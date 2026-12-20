@@ -725,28 +725,35 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
         dependency = clearGlassCountersResult.value();
     }
 
-    GpuTaskDesc clearOpaqueDesc = TaskDesc(s_ReflectionClearOpaqueRadianceTaskName, s_ReflectionClearCountersTaskLabel, dependency);
-    clearOpaqueDesc.setScheduling(ReflectionGraphicsComputeScheduling(GpuTaskCostHint::Small, true));
-    GpuClearTextureTaskDesc clearOpaqueTex;
-    clearOpaqueTex.destination = result.opaqueRadiance;
-    clearOpaqueTex.subresources = TextureSubresourceSet(0u, 1u, 0u, 1u);
-    clearOpaqueTex.valueType = GpuClearTextureTaskValueType::Float;
-    clearOpaqueTex.floatValue = Color(0.f, 0.f, 0.f, 0.f);
-    const auto clearOpaqueResult = graph.addClearTextureTask(clearOpaqueDesc, clearOpaqueTex);
-    if(!clearOpaqueResult.has_value())
-        return MakeUnexpected(Failure());
+    const b8 needFullOpaqueClear = feedbackWrites || resources.parameters.traceMode == s_ShaderReflectionModeDisabled;
+    const b8 needFullGlassClear = needFullOpaqueClear || inputs.fullGlassClearRequired;
+    if(needFullOpaqueClear){
+        GpuTaskDesc clearOpaqueDesc = TaskDesc(s_ReflectionClearOpaqueRadianceTaskName, s_ReflectionClearCountersTaskLabel, dependency);
+        clearOpaqueDesc.setScheduling(ReflectionGraphicsComputeScheduling(GpuTaskCostHint::Small, true));
+        GpuClearTextureTaskDesc clearOpaqueTex;
+        clearOpaqueTex.destination = result.opaqueRadiance;
+        clearOpaqueTex.subresources = TextureSubresourceSet(0u, 1u, 0u, 1u);
+        clearOpaqueTex.valueType = GpuClearTextureTaskValueType::Float;
+        clearOpaqueTex.floatValue = Color(0.f, 0.f, 0.f, 0.f);
+        const auto clearOpaqueResult = graph.addClearTextureTask(clearOpaqueDesc, clearOpaqueTex);
+        if(!clearOpaqueResult.has_value())
+            return MakeUnexpected(Failure());
+        dependency = clearOpaqueResult.value();
+    }
 
-    GpuTaskDesc clearGlassDesc = TaskDesc(s_ReflectionClearGlassRadianceTaskName, s_ReflectionClearCountersTaskLabel, clearOpaqueResult.value());
-    clearGlassDesc.setScheduling(ReflectionGraphicsComputeScheduling(GpuTaskCostHint::Small, true));
-    GpuClearTextureTaskDesc clearGlassTex;
-    clearGlassTex.destination = result.glassRadiance;
-    clearGlassTex.subresources = TextureSubresourceSet(0u, 1u, 0u, 1u);
-    clearGlassTex.valueType = GpuClearTextureTaskValueType::Float;
-    clearGlassTex.floatValue = Color(0.f, 0.f, 0.f, 0.f);
-    const auto clearGlassResult = graph.addClearTextureTask(clearGlassDesc, clearGlassTex);
-    if(!clearGlassResult.has_value())
-        return MakeUnexpected(Failure());
-    dependency = clearGlassResult.value();
+    if(needFullGlassClear){
+        GpuTaskDesc clearGlassDesc = TaskDesc(s_ReflectionClearGlassRadianceTaskName, s_ReflectionClearCountersTaskLabel, dependency);
+        clearGlassDesc.setScheduling(ReflectionGraphicsComputeScheduling(GpuTaskCostHint::Small, true));
+        GpuClearTextureTaskDesc clearGlassTex;
+        clearGlassTex.destination = result.glassRadiance;
+        clearGlassTex.subresources = TextureSubresourceSet(0u, 1u, 0u, 1u);
+        clearGlassTex.valueType = GpuClearTextureTaskValueType::Float;
+        clearGlassTex.floatValue = Color(0.f, 0.f, 0.f, 0.f);
+        const auto clearGlassResult = graph.addClearTextureTask(clearGlassDesc, clearGlassTex);
+        if(!clearGlassResult.has_value())
+            return MakeUnexpected(Failure());
+        dependency = clearGlassResult.value();
+    }
 
     GpuGraphResourceId classifyPixels;
     GpuGraphResourceId classifyArgs;
@@ -795,10 +802,18 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
             compactDependencies.push_back(captureDependency);
 
         Vector<GpuTaskResourceUse> compactUses;
-        compactUses.reserve(inputs.surfaceReads.size() + 3u);
+        compactUses.reserve(inputs.surfaceReads.size() + 5u);
         SetReflectionSurfaceReads(compactUses, inputs, result.frameParameters);
         compactUses.push_back(WriteUse(classifyPixels, ResourceStates::UnorderedAccess));
         compactUses.push_back(ReadWriteUse(classifyArgs, ResourceStates::UnorderedAccess));
+        if(!needFullOpaqueClear)
+            compactUses.push_back(WriteUse(result.opaqueRadiance, ResourceStates::UnorderedAccess));
+        else
+            compactUses.push_back(ReadWriteUse(result.opaqueRadiance, ResourceStates::UnorderedAccess));
+        if(!needFullGlassClear)
+            compactUses.push_back(WriteUse(result.glassRadiance, ResourceStates::UnorderedAccess));
+        else
+            compactUses.push_back(ReadWriteUse(result.glassRadiance, ResourceStates::UnorderedAccess));
         GpuTaskDesc compactDesc = TaskDesc(s_ReflectionCompactPixelsTaskName, s_ReflectionCompactPixelsTaskLabel);
         compactDesc
             .setDependencies(compactDependencies)
@@ -1210,6 +1225,7 @@ Expected<FrameGraphReflectionResolveResult> FrameGraphReflectionResolve::declare
     reflectionInputs.postGbufferTask = inputs.postGbufferTask;
     reflectionInputs.refractionCaptureTask = inputs.refractionCaptureTask;
     reflectionInputs.allowAsyncCompute = inputs.allowAsyncCompute;
+    reflectionInputs.fullGlassClearRequired = CanEnableDebugRuntime() && inputs.reflectionDebugOptions.debugView != ReflectionDebugView::None;
     auto reflectionGraphResult = DeclareReflectionTasks(reflectionResources, reflectionInputs, inputs.lightingTask, this.m_graph, this.m_graphics, this.m_reflectionSystem);
     if(!reflectionGraphResult.has_value())
         return MakeUnexpected(Failure());

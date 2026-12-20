@@ -430,6 +430,25 @@ class RefractionResolveHwFastCsgPipeline{
         mut GpuBuffer<u32> deferredPixels,
         out GpuRWTexture2D<f32x4> outputImage
     ){
+        const u32 localIndex = GpuGroupIndex();
+        [groupshared] Array<u32, 8u> g_NwbRefrFastMask;
+        [groupshared] Array<u32, 4u> g_NwbRefrFastBase;
+        if(localIndex == 0u){
+            g_NwbRefrFastMask[0u] = 0u;
+            g_NwbRefrFastMask[1u] = 0u;
+            g_NwbRefrFastMask[2u] = 0u;
+            g_NwbRefrFastMask[3u] = 0u;
+            g_NwbRefrFastMask[4u] = 0u;
+            g_NwbRefrFastMask[5u] = 0u;
+            g_NwbRefrFastMask[6u] = 0u;
+            g_NwbRefrFastMask[7u] = 0u;
+            g_NwbRefrFastBase[0u] = 0u;
+            g_NwbRefrFastBase[1u] = 0u;
+            g_NwbRefrFastBase[2u] = 0u;
+            g_NwbRefrFastBase[3u] = 0u;
+        }
+        GroupMemoryBarrierWithGroupSync();
+
         const u32x3u dispatchThreadID = GpuIndex3();
         const NwbRayTraceMaterialContextSlots materialContext = materialContextSlots.loadUniform();
         const u32 pixelCount = Min(pixelArguments[s_ShaderRefractionTileCounterWordIndex], pixelCapacity);
@@ -471,49 +490,95 @@ class RefractionResolveHwFastCsgPipeline{
         const b8 isShade = outcome == s_ShaderRefractionOutcomeShade;
         const b8 isFallback = outcome == s_ShaderRefractionOutcomeScreenFallback;
         const b8 isTir = outcome == s_ShaderRefractionOutcomeTir;
-        const u32 deferCount = WaveActiveCountBits(isDeferCsg);
-        const u32 shadeCount = WaveActiveCountBits(isShade);
-        const u32 fallbackCount = WaveActiveCountBits(isFallback);
-        const u32 tirCount = WaveActiveCountBits(isTir);
-        const u32 deferOffset = WavePrefixCountBits(isDeferCsg);
-        const u32 shadeOffset = WavePrefixCountBits(isShade);
-        const u32 fallbackOffset = WavePrefixCountBits(isFallback);
-        const u32 tirOffset = WavePrefixCountBits(isTir);
-
-        u32 deferBase = 0u;
-        u32 shadeBase = 0u;
-        u32 fallbackBase = 0u;
-        u32 tirBase = 0u;
-        if(WaveIsFirstLane()){
-            deferBase = NwbRefractionReserveGroupQueue(streamArgs, 0u, deferCount, deferredCapacity, true);
-            tirBase = NwbRefractionReserveGroupQueue(streamArgs, s_ShaderRefractionDeferredItemArgsWordOffset, tirCount, deferredCapacity, false);
-            shadeBase = NwbRefractionReserveGroupQueue(deferredArgs, s_ShaderRefractionShadeArgsWordOffset, shadeCount, deferredCapacity, false);
-            fallbackBase = NwbRefractionReserveGroupQueue(deferredArgs, s_ShaderRefractionFallbackArgsWordOffset, fallbackCount, deferredCapacity, false);
-        }
-        deferBase = WaveReadLaneFirst(deferBase);
-        tirBase = WaveReadLaneFirst(tirBase);
-        shadeBase = WaveReadLaneFirst(shadeBase);
-        fallbackBase = WaveReadLaneFirst(fallbackBase);
-
+        const u32 laneBit = 1u << (localIndex & 31u);
         if(isDeferCsg){
-            const u32 dstIndex = deferBase + deferOffset;
-            if(dstIndex < deferredCapacity)
-                NwbRefractionStorePackedStreamState(deferredPixels, dstIndex, packed, outWords);
+            if(localIndex < 32u)
+                InterlockedOr(g_NwbRefrFastMask[0u], laneBit);
+            else
+                InterlockedOr(g_NwbRefrFastMask[1u], laneBit);
         }
-        if(isTir){
-            const u32 dstIndex = tirBase + tirOffset;
-            if(dstIndex < deferredCapacity)
-                NwbRefractionStorePackedTirRecord(deferredPixels, deferredCapacity, dstIndex, packed, outWords);
+        else if(isTir){
+            if(localIndex < 32u)
+                InterlockedOr(g_NwbRefrFastMask[2u], laneBit);
+            else
+                InterlockedOr(g_NwbRefrFastMask[3u], laneBit);
         }
-        if(isShade){
-            const u32 dstIndex = shadeBase + shadeOffset;
-            if(dstIndex < deferredCapacity)
-                NwbRefractionStorePackedShadeRecord(deferredPixels, deferredCapacity, dstIndex, packed, outWords);
+        else if(isShade){
+            if(localIndex < 32u)
+                InterlockedOr(g_NwbRefrFastMask[4u], laneBit);
+            else
+                InterlockedOr(g_NwbRefrFastMask[5u], laneBit);
         }
-        if(isFallback){
-            const u32 dstIndex = fallbackBase + fallbackOffset;
-            if(dstIndex < deferredCapacity)
-                NwbRefractionStorePackedFallbackRecord(deferredPixels, deferredCapacity, dstIndex, packed, outWords);
+        else if(isFallback){
+            if(localIndex < 32u)
+                InterlockedOr(g_NwbRefrFastMask[6u], laneBit);
+            else
+                InterlockedOr(g_NwbRefrFastMask[7u], laneBit);
+        }
+        GroupMemoryBarrierWithGroupSync();
+
+        const u32 deferLo = g_NwbRefrFastMask[0u];
+        const u32 deferHi = g_NwbRefrFastMask[1u];
+        const u32 tirLo = g_NwbRefrFastMask[2u];
+        const u32 tirHi = g_NwbRefrFastMask[3u];
+        const u32 shadeLo = g_NwbRefrFastMask[4u];
+        const u32 shadeHi = g_NwbRefrFastMask[5u];
+        const u32 fbLo = g_NwbRefrFastMask[6u];
+        const u32 fbHi = g_NwbRefrFastMask[7u];
+        if((deferLo | deferHi | tirLo | tirHi | shadeLo | shadeHi | fbLo | fbHi) != 0u){
+            if(localIndex == 0u){
+                const u32 deferCount = CountSetBits(deferLo) + CountSetBits(deferHi);
+                const u32 tirCount = CountSetBits(tirLo) + CountSetBits(tirHi);
+                const u32 shadeCount = CountSetBits(shadeLo) + CountSetBits(shadeHi);
+                const u32 fallbackCount = CountSetBits(fbLo) + CountSetBits(fbHi);
+                g_NwbRefrFastBase[0u] = NwbRefractionReserveGroupQueue(streamArgs, 0u, deferCount, deferredCapacity, true);
+                g_NwbRefrFastBase[1u] = NwbRefractionReserveGroupQueue(streamArgs, s_ShaderRefractionDeferredItemArgsWordOffset, tirCount, deferredCapacity, false);
+                g_NwbRefrFastBase[2u] = NwbRefractionReserveGroupQueue(deferredArgs, s_ShaderRefractionShadeArgsWordOffset, shadeCount, deferredCapacity, false);
+                g_NwbRefrFastBase[3u] = NwbRefractionReserveGroupQueue(deferredArgs, s_ShaderRefractionFallbackArgsWordOffset, fallbackCount, deferredCapacity, false);
+            }
+            GroupMemoryBarrierWithGroupSync();
+
+            const u32 belowMask = laneBit - 1u;
+            if(isDeferCsg){
+                u32 deferOffset = 0u;
+                if(localIndex < 32u)
+                    deferOffset = CountSetBits(deferLo & belowMask);
+                else
+                    deferOffset = CountSetBits(deferLo) + CountSetBits(deferHi & belowMask);
+                const u32 dstIndex = g_NwbRefrFastBase[0u] + deferOffset;
+                if(dstIndex < deferredCapacity)
+                    NwbRefractionStorePackedStreamState(deferredPixels, dstIndex, packed, outWords);
+            }
+            else if(isTir){
+                u32 tirOffset = 0u;
+                if(localIndex < 32u)
+                    tirOffset = CountSetBits(tirLo & belowMask);
+                else
+                    tirOffset = CountSetBits(tirLo) + CountSetBits(tirHi & belowMask);
+                const u32 dstIndex = g_NwbRefrFastBase[1u] + tirOffset;
+                if(dstIndex < deferredCapacity)
+                    NwbRefractionStorePackedTirRecord(deferredPixels, deferredCapacity, dstIndex, packed, outWords);
+            }
+            else if(isShade){
+                u32 shadeOffset = 0u;
+                if(localIndex < 32u)
+                    shadeOffset = CountSetBits(shadeLo & belowMask);
+                else
+                    shadeOffset = CountSetBits(shadeLo) + CountSetBits(shadeHi & belowMask);
+                const u32 dstIndex = g_NwbRefrFastBase[2u] + shadeOffset;
+                if(dstIndex < deferredCapacity)
+                    NwbRefractionStorePackedShadeRecord(deferredPixels, deferredCapacity, dstIndex, packed, outWords);
+            }
+            else if(isFallback){
+                u32 fallbackOffset = 0u;
+                if(localIndex < 32u)
+                    fallbackOffset = CountSetBits(fbLo & belowMask);
+                else
+                    fallbackOffset = CountSetBits(fbLo) + CountSetBits(fbHi & belowMask);
+                const u32 dstIndex = g_NwbRefrFastBase[3u] + fallbackOffset;
+                if(dstIndex < deferredCapacity)
+                    NwbRefractionStorePackedFallbackRecord(deferredPixels, deferredCapacity, dstIndex, packed, outWords);
+            }
         }
     }
 }
@@ -815,6 +880,22 @@ class RefractionResolveHwFastTirPipeline{
         mut GpuBuffer<u32> deferredPixels,
         out GpuRWTexture2D<f32x4> outputImage
     ){
+        const u32 localIndex = GpuGroupIndex();
+        [groupshared] Array<u32, 6u> g_NwbRefrTirMask;
+        [groupshared] Array<u32, 3u> g_NwbRefrTirBase;
+        if(localIndex == 0u){
+            g_NwbRefrTirMask[0u] = 0u;
+            g_NwbRefrTirMask[1u] = 0u;
+            g_NwbRefrTirMask[2u] = 0u;
+            g_NwbRefrTirMask[3u] = 0u;
+            g_NwbRefrTirMask[4u] = 0u;
+            g_NwbRefrTirMask[5u] = 0u;
+            g_NwbRefrTirBase[0u] = 0u;
+            g_NwbRefrTirBase[1u] = 0u;
+            g_NwbRefrTirBase[2u] = 0u;
+        }
+        GroupMemoryBarrierWithGroupSync();
+
         const u32 itemIndex = GpuIndex3().x;
         const u32 tirCount = Min(tirArgs[s_ShaderRefractionTileCounterWordIndex], deferredCapacity);
         u32 outcome = s_ShaderRefractionOutcomeResolved;
@@ -843,39 +924,75 @@ class RefractionResolveHwFastTirPipeline{
         const b8 isDeferCsg = outcome == s_ShaderRefractionOutcomeDeferNextCsg;
         const b8 isShade = outcome == s_ShaderRefractionOutcomeShade;
         const b8 isFallback = outcome == s_ShaderRefractionOutcomeScreenFallback;
-        const u32 deferCount = WaveActiveCountBits(isDeferCsg);
-        const u32 shadeCount = WaveActiveCountBits(isShade);
-        const u32 fallbackCount = WaveActiveCountBits(isFallback);
-        const u32 deferOffset = WavePrefixCountBits(isDeferCsg);
-        const u32 shadeOffset = WavePrefixCountBits(isShade);
-        const u32 fallbackOffset = WavePrefixCountBits(isFallback);
-
-        u32 deferBase = 0u;
-        u32 shadeBase = 0u;
-        u32 fallbackBase = 0u;
-        if(WaveIsFirstLane()){
-            deferBase = NwbRefractionReserveGroupQueue(streamArgs, 0u, deferCount, deferredCapacity, true);
-            shadeBase = NwbRefractionReserveGroupQueue(deferredArgs, s_ShaderRefractionShadeArgsWordOffset, shadeCount, deferredCapacity, false);
-            fallbackBase = NwbRefractionReserveGroupQueue(deferredArgs, s_ShaderRefractionFallbackArgsWordOffset, fallbackCount, deferredCapacity, false);
-        }
-        deferBase = WaveReadLaneFirst(deferBase);
-        shadeBase = WaveReadLaneFirst(shadeBase);
-        fallbackBase = WaveReadLaneFirst(fallbackBase);
-
+        const u32 laneBit = 1u << (localIndex & 31u);
         if(isDeferCsg){
-            const u32 dstIndex = deferBase + deferOffset;
-            if(dstIndex < deferredCapacity)
-                NwbRefractionStorePackedStreamState(deferredPixels, dstIndex, packed, outWords);
+            if(localIndex < 32u)
+                InterlockedOr(g_NwbRefrTirMask[0u], laneBit);
+            else
+                InterlockedOr(g_NwbRefrTirMask[1u], laneBit);
         }
-        if(isShade){
-            const u32 dstIndex = shadeBase + shadeOffset;
-            if(dstIndex < deferredCapacity)
-                NwbRefractionStorePackedShadeRecord(deferredPixels, deferredCapacity, dstIndex, packed, outWords);
+        else if(isShade){
+            if(localIndex < 32u)
+                InterlockedOr(g_NwbRefrTirMask[2u], laneBit);
+            else
+                InterlockedOr(g_NwbRefrTirMask[3u], laneBit);
         }
-        if(isFallback){
-            const u32 dstIndex = fallbackBase + fallbackOffset;
-            if(dstIndex < deferredCapacity)
-                NwbRefractionStorePackedFallbackRecord(deferredPixels, deferredCapacity, dstIndex, packed, outWords);
+        else if(isFallback){
+            if(localIndex < 32u)
+                InterlockedOr(g_NwbRefrTirMask[4u], laneBit);
+            else
+                InterlockedOr(g_NwbRefrTirMask[5u], laneBit);
+        }
+        GroupMemoryBarrierWithGroupSync();
+
+        const u32 deferLo = g_NwbRefrTirMask[0u];
+        const u32 deferHi = g_NwbRefrTirMask[1u];
+        const u32 shadeLo = g_NwbRefrTirMask[2u];
+        const u32 shadeHi = g_NwbRefrTirMask[3u];
+        const u32 fbLo = g_NwbRefrTirMask[4u];
+        const u32 fbHi = g_NwbRefrTirMask[5u];
+        if((deferLo | deferHi | shadeLo | shadeHi | fbLo | fbHi) != 0u){
+            if(localIndex == 0u){
+                const u32 deferCount = CountSetBits(deferLo) + CountSetBits(deferHi);
+                const u32 shadeCount = CountSetBits(shadeLo) + CountSetBits(shadeHi);
+                const u32 fallbackCount = CountSetBits(fbLo) + CountSetBits(fbHi);
+                g_NwbRefrTirBase[0u] = NwbRefractionReserveGroupQueue(streamArgs, 0u, deferCount, deferredCapacity, true);
+                g_NwbRefrTirBase[1u] = NwbRefractionReserveGroupQueue(deferredArgs, s_ShaderRefractionShadeArgsWordOffset, shadeCount, deferredCapacity, false);
+                g_NwbRefrTirBase[2u] = NwbRefractionReserveGroupQueue(deferredArgs, s_ShaderRefractionFallbackArgsWordOffset, fallbackCount, deferredCapacity, false);
+            }
+            GroupMemoryBarrierWithGroupSync();
+
+            const u32 belowMask = laneBit - 1u;
+            if(isDeferCsg){
+                u32 deferOffset = 0u;
+                if(localIndex < 32u)
+                    deferOffset = CountSetBits(deferLo & belowMask);
+                else
+                    deferOffset = CountSetBits(deferLo) + CountSetBits(deferHi & belowMask);
+                const u32 dstIndex = g_NwbRefrTirBase[0u] + deferOffset;
+                if(dstIndex < deferredCapacity)
+                    NwbRefractionStorePackedStreamState(deferredPixels, dstIndex, packed, outWords);
+            }
+            else if(isShade){
+                u32 shadeOffset = 0u;
+                if(localIndex < 32u)
+                    shadeOffset = CountSetBits(shadeLo & belowMask);
+                else
+                    shadeOffset = CountSetBits(shadeLo) + CountSetBits(shadeHi & belowMask);
+                const u32 dstIndex = g_NwbRefrTirBase[1u] + shadeOffset;
+                if(dstIndex < deferredCapacity)
+                    NwbRefractionStorePackedShadeRecord(deferredPixels, deferredCapacity, dstIndex, packed, outWords);
+            }
+            else if(isFallback){
+                u32 fallbackOffset = 0u;
+                if(localIndex < 32u)
+                    fallbackOffset = CountSetBits(fbLo & belowMask);
+                else
+                    fallbackOffset = CountSetBits(fbLo) + CountSetBits(fbHi & belowMask);
+                const u32 dstIndex = g_NwbRefrTirBase[2u] + fallbackOffset;
+                if(dstIndex < deferredCapacity)
+                    NwbRefractionStorePackedFallbackRecord(deferredPixels, deferredCapacity, dstIndex, packed, outWords);
+            }
         }
     }
 }

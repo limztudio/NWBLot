@@ -519,6 +519,14 @@ class ReflectionCompactPixelsPipeline{
                 const VectorSingle glassNorm = VectorSingle(deferredResources.refractionNormalIor.loadUniform(texel));
                 hasGlass = IsFinite(glassNorm.w) && glassNorm.w > s_ReflectionGlassIorMin;
             }
+            if(!hasOpaque){
+                GpuRWTexture2D<f32x4> opaqueOutput = params.opaqueOutput;
+                opaqueOutput.storeUniform(pixel, f32x4(0.0f));
+            }
+            if(!hasGlass && glassDepth < 1.0f){
+                GpuRWTexture2D<f32x4> glassOutput = params.glassOutput;
+                glassOutput.storeUniform(pixel, f32x4(0.0f));
+            }
         }
 
         const u32 tileSub = localId.x >> 3u;

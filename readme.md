@@ -84,7 +84,7 @@ The root launcher discovers the `pipeline` command from `pipeline/launch.py`, us
 
 The `ui-skin` utility owns `utilities/ui_skin/launch.py` and generates artwork and atlas metadata through the same root entry point. See [its guide](utilities/ui_skin/README.md) for regeneration and texture conversion.
 
-Use `--with-profile` to start the log server with a launched application. Use `--run-seconds <N>` for a bounded profiling run.
+Use `--with-profile` to start the log server with a launched application. Use `--run-seconds <N>` for a bounded profiling run. The [logger guide](docs/logger.md) covers standalone logging, HTTP uploads, crash reports and the ADHD build sequence.
 
 ## Build configurations and outputs
 

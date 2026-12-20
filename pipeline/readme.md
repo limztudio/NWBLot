@@ -6,7 +6,8 @@ CMake uses `adhd_compiler` to compile `.adhd` sources. The Python launcher runs 
 asset stages in order. Use `--filesystem <name>` to choose the output format for the final stage.
 The launcher requires Python 3.8 or newer (for `argparse` `action="extend"` on `--asset-root`, `--input`, and `--shader-list`).
 `NWB_BUILD_PIPELINE` controls the asset tools and cook libraries. Runtime targets still build
-`adhd_compiler` when the pipeline is disabled.
+`adhd_compiler` when the pipeline is disabled. The build uses a private bootstrap executable to
+compile the [standalone logger](../docs/logger.md#compiler-startup) that the public compiler uses.
 
 Run the complete pipeline through the repository launcher:
 

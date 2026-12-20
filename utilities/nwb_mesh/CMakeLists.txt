@@ -1,10 +1,9 @@
-nwb_declare_static_library(nwb_mesh_ufbx)
-nwb_target_adhd_sources(nwb_mesh_ufbx NAMESPACE "NWB::NwbMesh::Ufbx" NO_SHADERS SOURCES "${CMAKE_CURRENT_LIST_DIR}/sdk/ufbx.adhd")
+nwb_declare_adhd_binding(nwb_mesh_ufbx NAMESPACE "NWB::NwbMesh::Ufbx" SOURCES "${CMAKE_CURRENT_LIST_DIR}/sdk/ufbx.adhd")
 target_link_libraries(nwb_mesh_ufbx PUBLIC nwb::ufbx)
 
 nwb_declare_static_library(nwb_mesh_sources)
 nwb_target_adhd_sources(nwb_mesh_sources NAMESPACE "NWB::NwbMesh::Source" NO_SHADERS SOURCES "${CMAKE_CURRENT_LIST_DIR}/source/*.adhd")
-target_link_libraries(nwb_mesh_sources PUBLIC nwb_common nwb_xml nwb_mesh_ufbx nwb_sdk_basis_image nwb::nlohmann_json nwb::miniz)
+target_link_libraries(nwb_mesh_sources PUBLIC nwb_common nwb_xml nwb_mesh_ufbx nwb_tex_conv_basis_image nwb::nlohmann_json nwb::miniz)
 
 file(GLOB _nwb_mesh_lib_adhd CONFIGURE_DEPENDS LIST_DIRECTORIES false "${CMAKE_CURRENT_LIST_DIR}/*.adhd")
 list(REMOVE_ITEM _nwb_mesh_lib_adhd "${CMAKE_CURRENT_LIST_DIR}/main.adhd")

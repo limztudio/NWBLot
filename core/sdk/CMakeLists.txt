@@ -1,11 +1,3 @@
-nwb_declare_static_library(nwb_sdk_freetype)
-nwb_target_adhd_sources(nwb_sdk_freetype NAMESPACE "NWB::Core" NO_SHADERS SOURCES "${CMAKE_CURRENT_LIST_DIR}/freetype.adhd")
-target_link_libraries(nwb_sdk_freetype PUBLIC nwb_alloc nwb::freetype)
-
-nwb_declare_static_library(nwb_sdk_harfbuzz)
-nwb_target_adhd_sources(nwb_sdk_harfbuzz NAMESPACE "NWB::Core" NO_SHADERS SOURCES "${CMAKE_CURRENT_LIST_DIR}/harfbuzz.adhd")
-target_link_libraries(nwb_sdk_harfbuzz PUBLIC nwb::harfbuzz)
-
 nwb_declare_static_library(nwb_sdk_rgd)
 target_sources(nwb_sdk_rgd PRIVATE "${CMAKE_CURRENT_LIST_DIR}/rgd.cpp")
 target_include_directories(nwb_sdk_rgd SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/3rd_parties")

@@ -52,6 +52,13 @@ function(nwb_declare_static_library target)
     nwb_apply_internal_target_defaults(${target})
 endfunction()
 
+function(nwb_declare_adhd_binding target)
+    set(NWB_ADHD_HEADER_BUNDLE "")
+    set(NWB_ADHD_HEADER_EXPORT_BUNDLE "")
+    nwb_declare_static_library(${target})
+    nwb_target_adhd_sources(${target} NO_SHADERS ${ARGN})
+endfunction()
+
 function(nwb_declare_interface_library target)
     add_library(${target} INTERFACE)
     target_link_libraries(${target} INTERFACE nwb::tsl_headers nwb_internal_headers)

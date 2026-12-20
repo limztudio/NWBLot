@@ -10,7 +10,7 @@
 #include <tests/unit/ui/name_cases.adhd>
 #include <tests/unit/ui/native_input.adhd>
 #include <impl/assets_texture/validation.adhd>
-#include <core/sdk/harfbuzz.adhd>
+#include <impl/ecs_ui/toolkit/text/sdk/harfbuzz.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

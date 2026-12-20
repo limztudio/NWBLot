@@ -7,7 +7,6 @@ endif()
 nwb_declare_static_library(nwb_test_common_names)
 nwb_target_adhd_sources(nwb_test_common_names NAMESPACE "NWB::Tests::CommonCases" SOURCES "${CMAKE_CURRENT_LIST_DIR}/common/name_cases.adhd")
 nwb_target_adhd_sources(nwb_test_common_names NAMESPACE "NWB::Tests" SOURCES
-    "${CMAKE_CURRENT_LIST_DIR}/common/cpu_task_test_sdk.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/common/memory.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/common/name_symbols.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/common/backend_allocation.adhd"

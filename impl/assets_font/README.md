@@ -34,4 +34,10 @@ The cooked Font runtime payload is a packed 24-byte `FON1` header followed by ex
 
 ## Dependencies
 
-FreeType and HarfBuzz are pinned static packages exposed as `nwb::freetype` and `nwb::harfbuzz`. Their current versions are recorded in `3rd_parties/freetype/nwb_update.txt` and `3rd_parties/harfbuzz/nwb_update.txt`. FreeType builds the TrueType/CFF/SFNT drivers with `raster`, `smooth`, `autofit`, and `sdf` modules; optional compression/image/shaping integrations are disabled. It shares HarfBuzz's script-list header through the header-only `nwb::harfbuzz_script_list` target. The `nwb_sdk_freetype` target exposes the [FreeType bindings](../../core/sdk/freetype.adhd) used by the font cooker, font builder and UI. The caller keeps the source bytes and library alive until the face closes. The UI selects bitmap strikes and prepares OpenType features in ADHD. HarfBuzz uses its internal Unicode implementation and OpenType shaping functions through [the shared bindings](../../core/sdk/harfbuzz.adhd). This software uses the FreeType library under its FreeType License; the upstream licence texts are preserved in `3rd_parties/freetype`.
+FreeType and HarfBuzz are pinned static packages exposed as `nwb::freetype` and `nwb::harfbuzz`. Their current versions are recorded in `3rd_parties/freetype/nwb_update.txt` and `3rd_parties/harfbuzz/nwb_update.txt`. FreeType builds the TrueType/CFF/SFNT drivers with `raster`, `smooth`, `autofit`, and `sdf` modules. Optional compression, image and shaping integrations are disabled. It shares HarfBuzz's script-list header through the header-only `nwb::harfbuzz_script_list` target.
+
+Font assets own the [FreeType binding](sdk/freetype.adhd). The font runtime, cooker, font builder and UI text service share it through `nwb_assets_font_freetype`. The caller keeps the source bytes and library alive until the face closes.
+
+UI text owns the [HarfBuzz binding](../ecs_ui/toolkit/text/sdk/harfbuzz.adhd). It selects bitmap strikes and prepares OpenType features in ADHD. HarfBuzz provides the Unicode implementation and OpenType shaping functions.
+
+This software uses the FreeType library under its FreeType License. The upstream licence texts are preserved in `3rd_parties/freetype`.

@@ -10,8 +10,10 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
+sys.path.insert(0, str(HERE.parents[1] / "common"))
 
 from pipeline_cli_tests import read_artifacts, run_command
+from png_fixture import write_png_rows
 
 
 TRIANGLE = "0 0 0\n1 0 0\n0 1 0\n"
@@ -66,7 +68,14 @@ def make_sources(raw: Path) -> None:
         '<Cells><DataArray type="Int32" Name="connectivity" format="ascii">0 1 2 3</DataArray>'
         '<DataArray type="Int32" Name="offsets" format="ascii">4</DataArray>'
         '<DataArray type="UInt8" Name="types" format="ascii">10</DataArray></Cells></Piece></UnstructuredGrid></VTKFile>', encoding=UTF8)
-    (raw / "shape.r8").write_bytes(bytes([0, 127, 255, 0, 0, 255]))
+    heights = bytes([0, 127, 255, 0, 0, 255])
+    (raw / "shape.r8").write_bytes(heights)
+    rows = bytearray()
+    for index, height in enumerate(heights):
+        if index % 3 == 0:
+            rows.append(0)
+        rows.extend((255, height, 0))
+    write_png_rows(raw / "shape.png", 3, 2, 2, rows)
     (raw / "mask.r8").write_bytes(bytes([255, 0]))
     (raw / "shape.raw").write_bytes(struct.pack(">4f", 1, 2, float("nan"), 4))
 
@@ -103,7 +112,11 @@ def verify(mesh: Path, builder: Path, root: Path) -> None:
         convert(extension, "--asset-type", "mesh", "--normal-mode", mode, name=extension.lower() + "_render")
     for extension in ("gltf", "glb", "stl", "ply", "tet", "node", "ele", "mesh", "msh", "vtk", "vtu"):
         convert(extension)
-    convert("r8", "--cols", "3", "--rows", "2", "--hole-mask", str(raw / "mask.r8"), name="terrain")
+    mask = str(raw / "mask.r8")
+    terrain = convert("r8", "--cols", "3", "--rows", "2", "--hole-mask", mask, name="terrain")
+    image = convert("png", "--heightmap-channel", "g", "--hole-mask", mask)
+    if image.read_bytes() != terrain.read_bytes():
+        raise AssertionError("the Basis image reader must preserve the selected channel and cell mask")
 
     floating = convert("raw", "--raw-format", "f32", "--raw-big-endian", "--cols", "2", "--rows", "2", name="floating")
     if '"nan"' not in floating.read_text(encoding=UTF8):

@@ -3,7 +3,7 @@
 
 
 #include <tests/common/capturing_logger.adhd>
-#include <tests/common/cpu_task_test_sdk.adhd>
+#include <tests/unit/task/cpu/sdk/submission.adhd>
 #include <tests/common/gtest_macros.adhd>
 #include <tests/unit/telemetry/suite.adhd>
 #include <tests/common/threads.adhd>

@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::NWB::Core::FreeTypeBitmapView")]
+[cpp_header("<core/sdk/freetype.h>"), cpp_name("::NWB::Core::FreeTypeBitmapView")]
 extern class FreeTypeBitmapView{
     Span<u8> pixels;
     u32 width;
@@ -14,13 +14,13 @@ extern class FreeTypeBitmapView{
     b8 colorBgra;
 };
 
-[cpp_name("::FT_Bitmap_Size")]
+[cpp_header("<core/sdk/freetype.h>"), cpp_name("::FT_Bitmap_Size")]
 extern class FreeTypeStrike{
     i64 y_ppem;
     i16 height;
 };
 
-[cpp_name("::FT_BBox")]
+[cpp_header("<core/sdk/freetype.h>"), cpp_name("::FT_BBox")]
 extern class FreeTypeOutlineBox{
     i64 xMin;
     i64 yMin;
@@ -32,25 +32,25 @@ extern class FreeTypeOutlineBox{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("FT_LOAD_NO_AUTOHINT")]
+[cpp_header("<core/sdk/freetype.h>"), cpp_name("FT_LOAD_NO_AUTOHINT")]
 extern const i32 s_FreeTypeLoadNoAutohint;
-[cpp_name("FT_LOAD_NO_SCALE")]
+[cpp_header("<core/sdk/freetype.h>"), cpp_name("FT_LOAD_NO_SCALE")]
 extern const i32 s_FreeTypeLoadNoScale;
 
-[cpp_name("FT_LOAD_NO_HINTING")]
+[cpp_header("<core/sdk/freetype.h>"), cpp_name("FT_LOAD_NO_HINTING")]
 extern const i32 s_FreeTypeLoadNoHinting;
 
-[cpp_name("FT_LOAD_NO_BITMAP")]
+[cpp_header("<core/sdk/freetype.h>"), cpp_name("FT_LOAD_NO_BITMAP")]
 extern const i32 s_FreeTypeLoadNoBitmap;
 
-[cpp_name("FT_LOAD_COLOR")]
+[cpp_header("<core/sdk/freetype.h>"), cpp_name("FT_LOAD_COLOR")]
 extern const i32 s_FreeTypeLoadColor;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::NWB::Core::FreeTypeLibrary")]
+[cpp_header("<core/sdk/freetype.h>"), cpp_name("::NWB::Core::FreeTypeLibrary")]
 extern class FreeTypeLibrary : NoCopy{
     i32 createLibrary();
     void addDefaultModules();
@@ -58,7 +58,7 @@ extern class FreeTypeLibrary : NoCopy{
     i32 setUnsignedProperty(const String module, const String property, const u32 value)const;
 };
 
-[cpp_name("::NWB::Core::FreeTypeFace")]
+[cpp_header("<core/sdk/freetype.h>"), cpp_name("::NWB::Core::FreeTypeFace")]
 extern class FreeTypeFace : NoCopy{
     i32 open(mut FreeTypeLibrary library, const Span<u8> bytes, const i64 index);
     i32 close();

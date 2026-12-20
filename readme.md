@@ -73,6 +73,7 @@ The repository launcher configures when needed, builds the selected target, and 
 ```powershell
 python -m launcher testbed --config dbg
 python -m launcher pipeline --help
+python -m launcher nwb-mesh -- --help
 python -m launcher ui-skin --help
 python -m launcher pipeline --list-filesystems
 python -m launcher pipeline --config dbg --filesystem volume --asset-root impl/assets CoolStuff/Testbed/assets --output runtime/res
@@ -169,6 +170,16 @@ asset.rod_chain = {
 };
 ```
 
+### Cooking collider geometry
+
+Convert raw meshes and heightmaps with [`nwb_mesh`](utilities/nwb_mesh/README.md) before building assets. For example, this command writes a standalone collision mesh.
+
+```sh
+python -m launcher nwb-mesh --working-directory . -- raw/bridge.obj --output assets/bridge.nwb --yes
+```
+
+The physics cooker reads inline NWB data and `.nwb` files. Use `source_mesh` for render meshes or collision meshes, `source_tet_mesh` for tetrahedral soft bodies, and `source_heightmap` for heightfields. A reference resolves relative to its owning file. To import an FBX directly as a collision mesh, pass `--asset-type collision_mesh`.
+
 ### Testing physics in Testbed
 
 The **Spawn** tab can add a vehicle or a controller to any scene. **Rod** creates a 13-particle chain pinned at one end. Use a `dbg` or `opt` build to see physics outlines. Spawning an item without a model turns on its outline automatically in these builds. Enable **SoftNorm** on the **Debug** tab to see the two transverse axes on each rod segment.
@@ -204,7 +215,7 @@ Project-owned abstract interfaces retain the lowercase `interface` annotation su
 
 ## Source and dependency registration
 
-Write implementation code under `impl/` in ADHD. Use typed SDK bindings for native calls that need pointers, external handles or allocator callbacks. The [physics source readers](impl/assets_physics/cook_source_io.adhd) show how to keep format parsing, geometry processing and validation in ADHD while sharing the [UFBX binding](core/sdk/ufbx.adhd) with the FBX conversion tool.
+Write implementation code under `impl/` in ADHD. Use typed SDK bindings for native calls that need pointers, external handles or allocator callbacks. The [mesh converter](utilities/nwb_mesh/source) owns foreign format parsing and uses [typed SDK bindings](utilities/nwb_mesh/sdk). The [physics geometry reader](impl/assets_physics/cook_source_io.adhd) consumes converted NWB metadata.
 
 `CMakePresets.json` defines supported build variants, and `configuration/UnityBuild.cmake` enables CMake Unity Build across the repository. Each target's nearest `CMakeLists.txt` owns its source list through `target_sources` (for C/C++ files) and `nwb_target_adhd_sources(<target> NAMESPACE "..." SOURCES ...)` (for `.adhd` files); add new source files there and use `python -m launcher build <target> --configure always` to refresh the build.
 

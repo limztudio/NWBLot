@@ -1,17 +1,26 @@
 # nwb_mesh
 
-`nwb_mesh` imports an FBX scene into NWB mesh metadata. It can write a
-standalone mesh, a self-contained asset bunch, a separately packaged model, or
-the skeleton and skin assets for a skinned mesh. It also refreshes existing NWB
-mesh assets into the canonical stream layout.
+`nwb_mesh` converts geometry to editable `.nwb` files. Convert raw geometry once,
+then use the NWB file as a standalone asset or reference it from another
+physics asset. Run the converter again when a source file or one of its
+sidecars changes.
 
-The executable target is `nwb_mesh`. The tool accepts the binary and
-ASCII FBX variants supported by the vendored ufbx loader.
+| Input | Default output | Other output choices |
+| --- | --- | --- |
+| FBX (binary or ASCII) | `bunch` | `collision_mesh`, `mesh`, `model`, `skeleton`, `skin` |
+| OBJ, glTF, GLB, STL, PLY | `collision_mesh` | `mesh` |
+| TET, Medit (`.mesh`), TetGen (`.node` and `.ele`), Gmsh (`.msh`), VTK, VTU | `physics_soft_body` | |
+| Heightmap image or raw sample grid | `heightfield` | |
+| NWB render mesh | Refresh the mesh streams | |
+
+The executable and CMake target are both `nwb_mesh`. The core mesh headers
+belong to `nwb_core_mesh`. Configure with `NWB_BUILD_UTILITIES=OFF` to build
+a pipeline that consumes previously converted assets without building the tool.
 
 ## Build and run
 
 The directory launcher is discovered by the repository root, builds the target
-as needed, and forwards arguments after `--`:
+as needed, and forwards arguments after `--`.
 
 ```sh
 python -m launcher nwb-mesh --build-only --config dbg
@@ -22,8 +31,7 @@ python -m launcher nwb-mesh --working-directory . -- assets/models/crate.fbx
 The build-only command prepares the utility without importing an asset. See
 [the launcher guide](../../launcher/README.md) for configuration and build options.
 The final command starts the interactive workflow. For CI and asset pipelines,
-pass `--yes` so that every unspecified option uses its default instead of
-prompting:
+pass `--yes` to accept defaults for all unspecified options and disable prompts.
 
 ```sh
 python -m launcher nwb-mesh --working-directory . -- \
@@ -38,9 +46,96 @@ Without `--output`, the output path is the input path with its extension
 replaced by `.nwb`. Existing primary output files are never replaced unless
 `--force` is supplied or an interactive overwrite prompt is accepted.
 
-## Finding and selecting meshes
+## Cooking colliders
 
-List the visible mesh instances in a scene before exporting one:
+From the repository root, use `python -m launcher nwb-mesh --working-directory . --`
+in place of the executable in any of these commands.
+
+```sh
+nwb_mesh raw/bridge.obj --mesh deck -o assets/deck.nwb --yes
+nwb_mesh raw/vehicle.fbx --asset-type collision_mesh --mesh chassis -o assets/chassis.nwb --yes
+nwb_mesh raw/body.node -o assets/body.nwb --yes
+nwb_mesh raw/hills.r16 --cols 257 --rows 257 --height-max 80 --hole-mask raw/holes.png -o assets/hills.nwb --yes
+```
+
+The physics cooker reads inline NWB geometry and NWB references. It rejects
+raw files in `source_mesh`, `source_tet_mesh` and `source_heightmap`. Paths
+resolve relative to the referencing document. The cook cache tracks the
+converted file. References must point directly to a file containing the
+converted geometry. If a file only supplies geometry, keep it outside the scanned
+asset roots and reference it by relative path to avoid packaging it twice.
+The source files, including OBJ material libraries, glTF
+buffers, TetGen pairs and masks, only need to be available during conversion.
+
+### Surface geometry
+
+`collision_mesh` stores vertices, triangle indices and any per-triangle
+material slots. The converter supplies default physics materials for those
+slots so the output can cook on its own. Each referencing collision mesh
+uses its own `materials` list. When that list is present, the source slots
+select its entries. An explicit `triangle_material_indices` list in the
+referencing asset takes precedence.
+
+Use `source_mesh` to reuse either a `collision_mesh` or a regular `mesh`.
+The following hull can live next to the converted `deck.nwb`.
+
+```text
+convex_hull asset;
+asset.source_mesh = "deck.nwb";
+asset.source_scale = [1, 1, 1];
+asset.source_offset = [0, 0.5, 0];
+```
+
+Use `--mesh` during conversion for source selection. OBJ groups and objects,
+glTF nodes and meshes, STL solids and named PLY objects use their source
+names. Use `source_submesh` in the physics asset to select a declaration in
+an NWB document. For example, `source_submesh = "mesh"` selects the mesh in
+an FBX import written as a bunch. With no selection the cooker reads the first
+matching declaration. Scale, rotation and translation remain per-collider
+settings. Mirrored transforms reverse winding.
+
+For a geometry-only render mesh from OBJ, glTF, GLB, STL or PLY, use
+`--asset-type mesh`. The converter generates face normals by default, or
+shared-position normals with `--normal-mode smooth`. It supplies zero UVs,
+the default vertex color and fallback tangents. These readers extract static
+geometry. Use `collision_mesh` to retain physics material slots.
+
+### Tetrahedra and heightfields
+
+A `physics_soft_body` file contains `tet_vertices` and flat, zero-based
+`tet_indices` in groups of four. It can also provide the topology for
+another soft body via `source_tet_mesh`. Supply either member of a TetGen
+pair and keep both files in the same directory until conversion finishes.
+
+A `heightfield` file contains `cols`, `rows`, row-major `heights` and
+optional `cell_holes` pairs. A second heightfield can reference these
+samples via `source_heightmap` and specify its own scale, origin and
+materials. Inline `cell_holes` in the second asset replace the source mask.
+
+Image inputs include PNG (including 16-bit PNG), JPEG, TGA, QOI, HDR and EXR.
+For raw data specify `--cols` and `--rows`. Each dimension must be at least
+two. Raw data defaults to little-endian. Floating-point NaNs are stored as
+`"nan"` for missing heights.
+
+| Extension | Sample format |
+| --- | --- |
+| `.r8` | Unsigned 8-bit |
+| `.raw`, `.bin`, `.r16`, `.u16` | Unsigned 16-bit |
+| `.i16`, `.i32` | Signed 16- or 32-bit |
+| `.f16`, `.f32`, `.r32` | Half or single precision |
+
+### Migrating existing physics metadata
+
+Move raw submesh selection to `--mesh` and FBX unit conversion to the
+converter. Use `--preserve-space` to keep source axes and units. Include
+`--include-hidden` when hidden FBX nodes contribute to a collider.
+Remove `source_normalize_units` from the physics asset. Move heightmap channel,
+range, byte order, sample format and hole-mask settings to the conversion
+command. Replace the raw path with the output `.nwb` path.
+
+## Finding and selecting FBX meshes
+
+List the visible mesh instances in a scene before exporting one.
 
 ```sh
 python -m launcher nwb-mesh --working-directory . -- assets/characters/hero.fbx --list-meshes
@@ -48,11 +143,11 @@ python -m launcher nwb-mesh --working-directory . -- assets/characters/hero.fbx 
 
 `--mesh` (or `-m`) selects `all` instances by default. It also accepts `first`,
 a zero-based instance index, a node name, or a mesh name. Name matching is
-case-insensitive; an exact match wins, otherwise a partial match selects every
+case-insensitive. An exact match wins. Otherwise, a partial match selects every
 matching instance. Hidden mesh nodes are excluded unless `--include-hidden` is
 present.
 
-For example, this writes a single static mesh asset from the first instance:
+For example, this writes a single static mesh asset from the first instance.
 
 ```sh
 python -m launcher nwb-mesh --working-directory . -- \
@@ -63,40 +158,38 @@ python -m launcher nwb-mesh --working-directory . -- \
     --yes
 ```
 
-Selected instances are merged into one exported mesh. Polygon faces are
-triangulated and degenerate triangles are discarded. The default
-`--triangle-area-length-squared-epsilon` is `1e-20`; set it to a larger
-non-negative finite value to discard smaller triangles.
+Selected instances are merged into one output. Render mesh conversion triangulates
+polygon faces and discards degenerate triangles. Increase
+`--triangle-area-length-squared-epsilon` from its `1e-20` default to discard
+smaller triangles.
 
-## Coordinate, vertex, and tangent handling
+## FBX coordinate, vertex, and tangent handling
 
-By default, the importer converts the scene to NWB space: `+X` right, `+Y` up,
-`+Z` forward, with one unit equal to one metre. `--preserve-space` retains the
+By default, the importer converts the scene to NWB space with `+X` right,
+`+Y` up and `+Z` forward. One unit equals one metre. `--preserve-space` retains the
 source axes and units. Node transforms are baked into the output mesh by
-default; pass `--local` to keep the selected mesh in its local space. `--scale`
+default. Pass `--local` to keep the selected mesh in its local space. `--scale`
 applies an additional positive uniform scale after import.
 
-`--normal-mode` selects one of these modes:
+`--normal-mode` controls render mesh normal generation.
 
 | Value | Result |
 | --- | --- |
-| `imported` (default) | Uses the loader-provided per-corner normal stream; the loader is configured to generate missing normals. |
+| `imported` (default) | Uses per-corner normals. The loader generates missing normals. |
 | `smooth` | Rebuilds smooth normals shared by identical output positions. |
 | `regenerate` | Rebuilds a face normal for every triangle. |
 
 NWB mesh assets always contain a tangent stream. Source tangents are retained
-when they are complete and `imported` normals are selected; otherwise tangents
+when they are complete and `imported` normals are selected. Otherwise tangents
 are regenerated from `uv0`. Missing or degenerate UVs use a safe fallback
 tangent frame. The tool reports which tangent path it used.
 
 `uv0` is imported when available and otherwise defaults to zero. Vertex colors
-are imported by default; use `--ignore-colors` to force the
-`--default-color R,G,B,A` value instead (the default is `1,1,1,1`).
+are imported by default. Use `--ignore-colors` to force the
+`--default-color R,G,B,A` value (the default is `1,1,1,1`).
 `--flip-winding` swaps the second and third vertex of every output triangle.
 
-## Output layouts
-
-`--asset-type` accepts `bunch`, `mesh`, `model`, `skeleton`, and `skin`.
+## FBX render asset layouts
 
 | Type | Files written | Intended use |
 | --- | --- | --- |
@@ -104,9 +197,9 @@ are imported by default; use `--ignore-colors` to force the
 | `mesh` | One mesh `.nwb` file. | A standalone mesh payload. Skin and skeleton data are not emitted. |
 | `model` | One model `.nwb` file with references to package assets. | Use when the referenced mesh, skin, and skeleton assets already exist. |
 | `skeleton` | One skeleton `.nwb` file. | A skinned source only. |
-| `skin` | One skin `.nwb` file with mesh and skeleton references. | A skinned source only; referenced assets are not written. |
+| `skin` | One skin `.nwb` file with mesh and skeleton references. | Requires a skinned source and existing referenced assets. |
 
-`--asset-type` accepts the five values in this table. The `asset_bunch` metadata declaration is a source-language construct; use `bunch` for the CLI output type.
+Choose `bunch` on the command line to generate an `asset_bunch` declaration.
 
 For model, skin, and separate-package output, generated asset paths
 are derived from the output path. For example, an output of
@@ -117,7 +210,7 @@ virtual root.
 
 `--separate-assets` is valid only with `--asset-type bunch`. Instead of writing
 one asset bunch, it writes the model to the requested output and its child
-assets in a directory named after the output stem:
+assets in a directory named after the output stem.
 
 ```text
 assets/characters/hero.nwb
@@ -132,16 +225,16 @@ skinned selection.
 
 ## Refreshing an NWB mesh asset
 
-Passing a `.nwb` input automatically enters refresh mode; `--refresh-nwb` can
+Passing a `.nwb` input automatically enters refresh mode. The `--refresh-nwb` flag can
 also force it. Refresh reads every mesh declaration, validates its supported
 mesh fields, canonicalizes and deduplicates supported vector streams, then
-rewrites only changed lists while preserving the rest of the document. Vector stream identity follows the existing numeric output policy:
+rewrites only changed lists while preserving the rest of the document. When the converter compares stream values,
 signed zero and magnitudes smaller than `1e-8` share the emitted zero value.
 Refresh remaps their vertex references together, so repeating the refresh keeps
 the same canonical bytes. Skinned refresh preserves the original position and
 skin influence pairing and leaves the influence list text unchanged.
 
-To make a canonical copy:
+Supply a second path to make a canonical copy.
 
 ```sh
 python -m launcher nwb-mesh --working-directory . -- \
@@ -150,7 +243,7 @@ python -m launcher nwb-mesh --working-directory . -- \
     --yes
 ```
 
-To replace the input in place, explicitly acknowledge the overwrite:
+Replacing the input in place requires explicit overwrite permission.
 
 ```sh
 python -m launcher nwb-mesh --working-directory . -- \
@@ -159,17 +252,17 @@ python -m launcher nwb-mesh --working-directory . -- \
 ```
 
 `--list-meshes` is only available for FBX input. Refresh rejects unsupported
-mesh fields rather than silently dropping them.
+mesh fields and leaves the original intact.
 
 ## Command-line reference
 
 | Option | Description |
 | --- | --- |
-| `input` | FBX input path, or an NWB mesh path for refresh mode. |
+| `input` | Mesh, heightfield source or NWB render mesh to refresh. |
 | `-o, --output PATH` | Primary output `.nwb` path. |
-| `--asset-type TYPE` | `bunch`, `mesh`, `model`, `skeleton`, or `skin`. |
-| `--virtual-root ROOT` | Virtual root for generated package references; defaults to `project`. |
-| `-m, --mesh SELECTOR` | `all`, `first`, an index, a node name, or a mesh name. |
+| `--asset-type TYPE` | `collision_mesh`, `physics_soft_body`, `heightfield`, `bunch`, `mesh`, `model`, `skeleton` or `skin`. |
+| `--virtual-root ROOT` | Virtual root for generated package references. Defaults to `project`. |
+| `-m, --mesh SELECTOR` | `all` or a name. FBX also accepts `first` or an index. |
 | `--normal-mode MODE` | `imported`, `smooth`, or `regenerate`. |
 | `--scale VALUE` | Positive finite uniform scale, applied after import. |
 | `--triangle-area-length-squared-epsilon VALUE` | Non-negative threshold for discarding degenerate triangles. |
@@ -182,10 +275,18 @@ mesh fields rather than silently dropping them.
 | `--separate-assets` | Write a bunch as a model plus child `.nwb` files. |
 | `--refresh-nwb` | Treat the input as an NWB mesh asset to canonicalize. |
 | `--list-meshes` | Print importable FBX mesh instances and exit. |
+| `--cols N`, `--rows N` | Raw sample dimensions or expected image dimensions. |
+| `--raw-format FORMAT` | Override the extension with `u8`, `i8`, `u16`, `i16`, `u32`, `i32`, `f16` or `f32`. |
+| `--raw-big-endian` | Read multi-byte raw grid values in big-endian order. |
+| `--heightmap-channel CHANNEL` | `r` (default), `g`, `b`, `a` or `luminance`. |
+| `--height-min VALUE`, `--height-max VALUE` | Heights for samples zero and one, respectively. Defaults are 0 and 1. |
+| `--hole-mask PATH` | Image at sample or cell dimensions, or a raw byte or packed bit per cell. |
+| `--hole-mask-channel CHANNEL` | Any height channel or `min_luma_alpha` (default). |
+| `--hole-mask-threshold VALUE` | Treat mask samples below this threshold as holes. Defaults to 0.5. |
 | `--force` | Allow replacement of an existing primary output file. |
 | `-y, --yes` | Use defaults for omitted import options and disable prompts. |
 | `-h, --help` | Show the executable's generated help text. |
 
 ## Library result contracts
 
-Scene, mesh, skin and canonical-stream producers return values through global `Expected<T, E>`. Checked enum parsers return the selected enum. Callers check success before moving candidates or writing assets; instance append, stream/index remapping, SDK triangulation scratch and interactive session state retain actual in/out contracts. Diagnostics remain at the owning logger/CLI boundary, and invalid CLI explanations reach stderr in `fin`. See [produced values and expected failures](../../docs/expected_results.md).
+Scene, mesh, skin and canonical-stream producers return values through global `Expected<T, E>`. Checked enum parsers return the selected enum. Callers check success before moving candidates or writing assets. Instance append, stream/index remapping, SDK triangulation scratch and interactive session state retain actual in/out contracts. Diagnostics remain at the owning logger/CLI boundary, and invalid CLI explanations reach stderr in `fin`. See [produced values and expected failures](../../docs/expected_results.md).

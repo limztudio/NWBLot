@@ -16,19 +16,20 @@ NWB_VULKAN_BEGIN
 namespace VulkanDetail{
 
 
-b8 BlasOpacityMicromapPolicy::PrepareBlasOpacityMicromapUsageOffsets(
+b8 PrepareBlasOpacityMicromapUsageOffsetsRange(
     const VulkanContext& context,
     const RayTracingGeometryDesc* const geometries,
     const usize geometryCount,
+    const usize geometryOffset,
     const TStringView operation,
     OpacityMicromapUsageOffsetVector& outUsageOffsets,
-    OpacityMicromapUsageVector& outUsageCounts,
+    usize& inOutTotalUsageCount,
     b8& outHasOpacityMicromap
 ){
-    usize totalOpacityMicromapUsageCount = 0u;
     outHasOpacityMicromap = false;
     for(usize i = 0u; i < geometryCount; ++i){
-        outUsageOffsets[i] = Limit<usize>::s_Max;
+        const usize globalIndex = geometryOffset + i;
+        outUsageOffsets[globalIndex] = Limit<usize>::s_Max;
         if(geometries[i].geometryType != RayTracingGeometryType::Triangles)
             continue;
 
@@ -48,15 +49,30 @@ b8 BlasOpacityMicromapPolicy::PrepareBlasOpacityMicromapUsageOffsets(
             NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to {}: triangle OMM usage counts are null"), operation);
             return false;
         }
-        if(totalOpacityMicromapUsageCount > Limit<usize>::s_Max - triangles.numOmmUsageCounts){
+        if(inOutTotalUsageCount > Limit<usize>::s_Max - triangles.numOmmUsageCounts){
             NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to {}: triangle OMM usage-count storage overflows"), operation);
             return false;
         }
 
         outHasOpacityMicromap = true;
-        outUsageOffsets[i] = totalOpacityMicromapUsageCount;
-        totalOpacityMicromapUsageCount += triangles.numOmmUsageCounts;
+        outUsageOffsets[globalIndex] = inOutTotalUsageCount;
+        inOutTotalUsageCount += triangles.numOmmUsageCounts;
     }
+    return true;
+}
+
+b8 BlasOpacityMicromapPolicy::PrepareBlasOpacityMicromapUsageOffsets(
+    const VulkanContext& context,
+    const RayTracingGeometryDesc* const geometries,
+    const usize geometryCount,
+    const TStringView operation,
+    OpacityMicromapUsageOffsetVector& outUsageOffsets,
+    OpacityMicromapUsageVector& outUsageCounts,
+    b8& outHasOpacityMicromap
+){
+    usize totalOpacityMicromapUsageCount = 0u;
+    if(!PrepareBlasOpacityMicromapUsageOffsetsRange(context, geometries, geometryCount, 0u, operation, outUsageOffsets, totalOpacityMicromapUsageCount, outHasOpacityMicromap))
+        return false;
     outUsageCounts.resize(totalOpacityMicromapUsageCount);
     return true;
 }
@@ -124,6 +140,30 @@ b8 BlasOpacityMicromapPolicy::ValidateOpacityMicromapStorageAndFillUsages(
     return true;
 }
 
+void AttachBlasOpacityMicromapGeometriesRange(
+    const RayTracingGeometryDesc* const geometries,
+    const usize geometryCount,
+    const usize geometryOffset,
+    const OpacityMicromapUsageOffsetVector& opacityMicromapUsageOffsets,
+    const OpacityMicromapUsageVector& opacityMicromapUsageCounts,
+    OpacityMicromapGeometryVector& inOutOpacityMicromapGeometries,
+    BlasGeometryScratch& inOutBlasScratch
+)noexcept{
+    for(usize i = 0u; i < geometryCount; ++i){
+        const usize globalIndex = geometryOffset + i;
+        if(opacityMicromapUsageOffsets[globalIndex] == Limit<usize>::s_Max)
+            continue;
+
+        VkAccelerationStructureTrianglesOpacityMicromapEXT& ommGeometry = inOutOpacityMicromapGeometries[globalIndex];
+        const u32 usageCount = geometries[i].geometryData.triangles.numOmmUsageCounts;
+        if(usageCount != 0u)
+            ommGeometry.pUsageCounts = opacityMicromapUsageCounts.data() + opacityMicromapUsageOffsets[globalIndex];
+        else
+            ommGeometry.pUsageCounts = nullptr;
+        inOutBlasScratch.geometries[globalIndex].geometry.triangles.pNext = &ommGeometry;
+    }
+}
+
 void BlasOpacityMicromapPolicy::AttachBlasOpacityMicromapGeometries(
     const RayTracingGeometryDesc* const geometries,
     const usize geometryCount,
@@ -132,15 +172,15 @@ void BlasOpacityMicromapPolicy::AttachBlasOpacityMicromapGeometries(
     OpacityMicromapGeometryVector& inOutOpacityMicromapGeometries,
     BlasGeometryScratch& inOutBlasScratch
 )noexcept{
-    for(usize i = 0u; i < geometryCount; ++i){
-        if(opacityMicromapUsageOffsets[i] == Limit<usize>::s_Max)
-            continue;
-
-        VkAccelerationStructureTrianglesOpacityMicromapEXT& ommGeometry = inOutOpacityMicromapGeometries[i];
-        const u32 usageCount = geometries[i].geometryData.triangles.numOmmUsageCounts;
-        ommGeometry.pUsageCounts = usageCount != 0u ? opacityMicromapUsageCounts.data() + opacityMicromapUsageOffsets[i] : nullptr;
-        inOutBlasScratch.geometries[i].geometry.triangles.pNext = &ommGeometry;
-    }
+    AttachBlasOpacityMicromapGeometriesRange(
+        geometries,
+        geometryCount,
+        0u,
+        opacityMicromapUsageOffsets,
+        opacityMicromapUsageCounts,
+        inOutOpacityMicromapGeometries,
+        inOutBlasScratch
+    );
 }
 
 

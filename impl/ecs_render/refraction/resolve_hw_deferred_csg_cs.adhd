@@ -65,7 +65,7 @@ class RefractionResolveHwDeferredCsgPipeline{
         GroupMemoryBarrierWithGroupSync();
 
         const u32 deferredCount = Min(deferredItemArgs[s_ShaderRefractionDeferredItemArgsWordOffset + 3u], deferredCapacity);
-        const u32 rayIndex = NwbOpticalDispatchRay(deferredCount, s_ShaderRefractionDeferredGroupSize, s_RefractionSparseGroups, GpuGroupId3().x, localIndex);
+        const u32 rayIndex = NwbOpticalDispatchRay(deferredCount, s_ShaderRefractionDeferredGroupSize, s_RefractionDeferredSparseGroups, GpuGroupId3().x, localIndex);
         u32 outcome = s_ShaderRefractionOutcomeResolved;
         u32 packed = 0u;
         NwbRefractionOutputWords outWords;
@@ -140,8 +140,8 @@ class RefractionResolveHwDeferredCsgPipeline{
             if(localIndex == 0u){
                 const u32 shadeCount = CountSetBits(shadeLo) + CountSetBits(shadeHi);
                 const u32 fallbackCount = CountSetBits(fbLo) + CountSetBits(fbHi);
-                g_NwbRefrDefBase[0u] = NwbRefractionReserveGroupQueue(deferredArgs, s_ShaderRefractionShadeArgsWordOffset, shadeCount, deferredCapacity, false);
-                g_NwbRefrDefBase[1u] = NwbRefractionReserveGroupQueue(deferredArgs, s_ShaderRefractionFallbackArgsWordOffset, fallbackCount, deferredCapacity, false);
+                g_NwbRefrDefBase[0u] = NwbRefractionReserveGroupQueue(deferredArgs, s_ShaderRefractionShadeArgsWordOffset, shadeCount, deferredCapacity, 1u);
+                g_NwbRefrDefBase[1u] = NwbRefractionReserveGroupQueue(deferredArgs, s_ShaderRefractionFallbackArgsWordOffset, fallbackCount, deferredCapacity, 1u);
             }
             GroupMemoryBarrierWithGroupSync();
 

@@ -55,6 +55,27 @@ public:
 
 };
 
+[[nodiscard]] b8 PrepareBlasOpacityMicromapUsageOffsetsRange(
+    const VulkanContext& context,
+    const RayTracingGeometryDesc* geometries,
+    usize geometryCount,
+    usize geometryOffset,
+    TStringView operation,
+    OpacityMicromapUsageOffsetVector& outUsageOffsets,
+    usize& inOutTotalUsageCount,
+    b8& outHasOpacityMicromap
+);
+
+void AttachBlasOpacityMicromapGeometriesRange(
+    const RayTracingGeometryDesc* geometries,
+    usize geometryCount,
+    usize geometryOffset,
+    const OpacityMicromapUsageOffsetVector& opacityMicromapUsageOffsets,
+    const OpacityMicromapUsageVector& opacityMicromapUsageCounts,
+    OpacityMicromapGeometryVector& inOutOpacityMicromapGeometries,
+    BlasGeometryScratch& inOutBlasScratch
+)noexcept;
+
 
 };
 

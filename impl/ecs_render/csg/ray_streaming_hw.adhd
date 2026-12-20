@@ -122,6 +122,12 @@ u32 NwbCsgRayTryOpaqueOccludedStreamingHwFromHeader(
         return 0u;
     if(outsideRoot && state.totalWinding != 0)
         return 2u;
+    if(state.nearCut0Near || state.nearCut0Far)
+        return 2u;
+#if !NWB_CSG_STREAM_SINGLE_CUTTER
+    if(state.nearCut1Near || state.nearCut1Far)
+        return 2u;
+#endif
     if(NwbCsgRayStreamingOpaqueAnyCapOrStartSolid(state, cuts, segment, minimum, maximum))
         return 1u;
     return 0u;
@@ -235,7 +241,9 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
             const VectorSingle checkSeg = VectorSingle(ray.TMin, segEnd, 0.0f, 0.0f);
             if(
                 NwbCsgRayCutCoversSegment(VectorSingle(cuts.cut0.x, cuts.cut0.y, 0.0f, 0.0f), checkSeg, cutoffMargin)
+#if !NWB_CSG_STREAM_SINGLE_CUTTER
                 || (cuts.cutCount == 2u && NwbCsgRayCutCoversSegment(VectorSingle(cuts.cut1.x, cuts.cut1.y, 0.0f, 0.0f), checkSeg, cutoffMargin))
+#endif
             )
                 return 0u;
             if(cuts.cutCount >= 1u && cuts.cut0.x < fastHitT - fastTieMargin && fastHitT + fastTieMargin < cuts.cut0.y){
@@ -513,8 +521,11 @@ void NwbCsgRayResolveStreamingWithBehindHw(
             b8 bFrontFace = false;
             u32 bPrim = s_ShaderCsgRayInvalidIndex;
             f32x2u bBary = f32x2u(0.0f);
+            u32 behindFlags = RAY_FLAG_NONE;
+            if((phaseBehindMask & skippedClassMask) == 0u)
+                behindFlags = RAY_FLAG_FORCE_OPAQUE;
             RayQuery<RAY_FLAG_NONE> behindQuery;
-            behindQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_NONE, phaseBehindMask, behindRay);
+            behindQuery.TraceRayInline(tlas.getUniform(), behindFlags, phaseBehindMask, behindRay);
             while(behindQuery.Proceed()){
                 if(behindQuery.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE){
                     const u32 candId = behindQuery.CandidateInstanceID();
@@ -684,6 +695,8 @@ void NwbCsgRayResolveStreamingWithBehindHw(
                     && (NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgHeader, streamInst).z & s_ShaderCsgRayReceiverIsolated) != 0u
                 ){
                     effectiveBehindMask = behindInstanceMask & ~s_ShaderRtCsgInstanceMask;
+                    if((csgHeader.headerFlags & s_ShaderCsgRayHeaderNoOrdinaryTransparent) != 0u)
+                        effectiveBehindMask &= ~s_ShaderRtOpticalTransparentInstanceMask;
                 }
             }
             phase = 2u;

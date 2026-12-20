@@ -3,17 +3,6 @@
 
 
 #include "surface_reconstruct.adhd"
-#if NWB_RT_CSG_ENABLED
-#ifndef NWB_CSG_RAY_HARDWARE
-#define NWB_CSG_RAY_HARDWARE 1
-#endif
-#ifndef NWB_CSG_RAY_STRICT_NORMALS
-#define NWB_CSG_RAY_STRICT_NORMALS 1
-#endif
-#include "impl/ecs_render/optics/ray_precision.adhd"
-#include "impl/ecs_render/csg/ray_collect.adhd"
-#include "csg_surface_hit.adhd"
-#endif
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -99,6 +88,18 @@ NwbRayTraceGeometryHit NwbRayTraceClosestOrdinaryGeometryHit(const GpuAccelStruc
 }
 
 #if NWB_RT_CSG_ENABLED
+#ifndef NWB_CSG_RAY_HARDWARE
+#define NWB_CSG_RAY_HARDWARE 1
+#endif
+#ifndef NWB_CSG_RAY_STRICT_NORMALS
+#define NWB_CSG_RAY_STRICT_NORMALS 1
+#endif
+#include "impl/ecs_render/optics/ray_precision.adhd"
+#include "impl/ecs_render/csg/ray_collect.adhd"
+#include "csg_surface_hit.adhd"
+#endif
+
+#if NWB_RT_CSG_ENABLED
 NwbRayTraceGeometryHit NwbRayTraceClosestAllGeometryHit(const GpuAccelStruct tlas, const VectorSingle origin, const VectorSingle direction, const f32 minDistance, const f32 maxDistance){
     return NwbRayTraceClosestGeometryHitWithMask(tlas, s_ShaderRayTracingAllInstanceMask, origin, direction, minDistance, maxDistance);
 }
@@ -141,13 +142,18 @@ NwbRayTraceGeometryHit NwbRayTraceCsgFallbackFromFastHit(
     out b8 outKeptFastClosest
 ){
     NwbRayTraceGeometryHit hit;
+    b8 needOrdinaryQuery = false;
     if(fastValid && (!fastClosest.hit || (NwbHeapRtInstanceMaterials(csgMaterialSlot)[fastClosest.instance].flags & s_ShaderRtInstanceMaterialFlagCsgShadow) == 0u)){
         hit = fastClosest;
         outKeptFastClosest = true;
     }
     else{
-        hit = NwbRayTraceClosestOrdinaryGeometryHit(tlas, origin, direction, minDistance, maxDistance);
+        hit.distance = maxDistance;
+        hit.queryBudgetUnits = 1u;
+        hit.physicalQueries = 1u;
+        hit.cutter = s_ShaderCsgRayInvalidIndex;
         outKeptFastClosest = false;
+        needOrdinaryQuery = true;
     }
     NwbRayTraceCsgClosestGeometryHitWithFastHint(
         tlas,
@@ -161,6 +167,7 @@ NwbRayTraceGeometryHit NwbRayTraceCsgFallbackFromFastHit(
         fastClosest.hit,
         fastClosest.instance,
         fastClosest.distance,
+        needOrdinaryQuery,
         hit,
         outKeptFastClosest
     );

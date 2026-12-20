@@ -4,6 +4,7 @@
 
 const u32 s_ReflectionSparseGroups = 1u;
 const u32 s_RefractionSparseGroups = 1u;
+const u32 s_RefractionDeferredSparseGroups = 16u;
 
 // Queue writers publish group counts with atomicMax. The dispatch size must grow monotonically.
 u32 NwbOpticalDispatchGroups(const u32 rays, const u32 groupSize, const u32 sparseGroups){

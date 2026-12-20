@@ -346,14 +346,14 @@ f32x3x4u NwbRefractionReconstructWorldToObject(
     return NwbRefractionReconstructWorldToObjectFromMaterial(csgContextSlot, material, instanceHeapSlot, instanceIndex);
 }
 
-u32 NwbRefractionReserveGroupQueue(mut GpuBuffer<u32> argsBuffer, const u32 argsWordOffset, const u32 totalCount, const u32 capacity, const b8 spreadSparse){
+u32 NwbRefractionReserveGroupQueue(mut GpuBuffer<u32> argsBuffer, const u32 argsWordOffset, const u32 totalCount, const u32 capacity, const u32 sparseGroups){
     if(totalCount == 0u)
         return 0u;
     const u32 baseIndex = argsBuffer.atomicAdd(argsWordOffset + 3u, totalCount);
     const u32 endCount = Min(baseIndex + totalCount, capacity);
     u32 groups = 0u;
-    if(spreadSparse)
-        groups = NwbOpticalDispatchGroups(endCount, s_ShaderRefractionDeferredGroupSize, s_RefractionSparseGroups);
+    if(sparseGroups > 1u)
+        groups = NwbOpticalDispatchGroups(endCount, s_ShaderRefractionDeferredGroupSize, sparseGroups);
     else
         groups = (endCount + s_ShaderRefractionDeferredGroupSize - 1u) / s_ShaderRefractionDeferredGroupSize;
     const u32 ignored = argsBuffer.atomicMax(argsWordOffset, groups);

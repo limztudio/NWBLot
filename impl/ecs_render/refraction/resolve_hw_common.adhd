@@ -264,14 +264,14 @@ b8 NwbRefractionTryResolveHardware(
     const u32 instanceHeapSlot = materialContext.meshInstances.slot;
     const u32 csgContextSlot = materialContext.csgContext.slot;
 
-#if NWB_REFRACTION_CSG_FAST || NWB_REFRACTION_CSG_STREAM || NWB_REFRACTION_CSG_DEFERRED_RESUME
-    const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(csgContextSlot);
 #if NWB_REFRACTION_CSG_FAST || NWB_REFRACTION_CSG_STREAM
-    if(!NwbCsgRaySupportsGlobalFastPath(csgHeader)){
-        outOutcome = s_ShaderRefractionOutcomeDeferNextCsg;
-        return false;
+    {
+        const NwbCsgRayContextHeader initCsgHeader = NwbCsgRayLoadHeader(csgContextSlot);
+        if(!NwbCsgRaySupportsGlobalFastPath(initCsgHeader)){
+            outOutcome = s_ShaderRefractionOutcomeDeferNextCsg;
+            return false;
+        }
     }
-#endif
 #endif
 
     VectorSingle camera = VectorSingle(0.0f);
@@ -329,136 +329,140 @@ b8 NwbRefractionTryResolveHardware(
             && (entry.frontBoundary || entry.capBoundary)
             && associationTolerance <= s_RefractionCertifiedAssociationMaxTolerance
             && cast<f32>(entry.cosine) > 0.05f
-            && NwbCsgRaySupportsGlobalFastPath(csgHeader)
-            && NwbCsgRaySupportsActiveReceiverBounds(csgHeader)
-            && (csgHeader.headerFlags & s_ShaderCsgRayHeaderNoOrdinaryTransparent) != 0u
         ){
-            const VectorSingle entryPos = VectorSingle(VectorSingle(entry.position).xyz, 0.0f);
+            const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(csgContextSlot);
+            if(
+                NwbCsgRaySupportsGlobalFastPath(csgHeader)
+                && NwbCsgRaySupportsActiveReceiverBounds(csgHeader)
+                && (csgHeader.headerFlags & s_ShaderCsgRayHeaderNoOrdinaryTransparent) != 0u
+            ){
+                const VectorSingle entryPos = VectorSingle(VectorSingle(entry.position).xyz, 0.0f);
 #if NWB_REFRACTION_CSG_FAST
-            if(!NwbCsgRayPointOutsideTransparentCutter(csgHeader, entryPos, associationTolerance)){
-                outOutcome = s_ShaderRefractionOutcomeDeferNextCsg;
-                return false;
-            }
+                if(!NwbCsgRayPointOutsideTransparentCutter(csgHeader, entryPos, associationTolerance)){
+                    outOutcome = s_ShaderRefractionOutcomeDeferNextCsg;
+                    return false;
+                }
 #endif
-            const f32 minEntryDist = Max(entryDistance - associationTolerance, entry.bias);
-            const VectorSingle probeWorld = VectorSingle(camera.xyz, 0.0f) + VectorSingle(entryIncident.xyz, 0.0f) * minEntryDist;
-            const VectorSingle probeWorld4 = VectorSingle(probeWorld.xyz, 1.0f);
-            const VectorSingle clipRow2 = VectorSingle(entryView.worldToClip[2u]);
-            const VectorSingle clipRow3 = VectorSingle(entryView.worldToClip[3u]);
-            const f32 winStartClipZ = Dot(clipRow2, probeWorld4);
-            const f32 winStartClipW = Dot(clipRow3, probeWorld4);
-            b8 frustumAndOpaqueOk = winStartClipW > s_RefractionMinClipW && winStartClipZ >= 0.0f;
-            if(frustumAndOpaqueOk){
-                const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
-                const f32 opqDepth = gbufferDepth.loadUniform(texel).x;
-                if(IsFinite(opqDepth) && opqDepth < 1.0f){
-                    const VectorSingle maxWorld4 = VectorSingle((camera + entryIncident * (entryDistance + associationTolerance)).xyz, 1.0f);
-                    const f32 maxClipZ = Dot(clipRow2, maxWorld4);
-                    const f32 maxClipW = Dot(clipRow3, maxWorld4);
-                    if(!(maxClipW > s_RefractionMinClipW && opqDepth > (maxClipZ / maxClipW) + 1.0e-4f)){
-                        const VectorSingle opqWorld = VectorSingle(VectorSingle(gbufferWorldPosition.loadUniform(texel)).xyz, 0.0f);
-                        if(!(Length((opqWorld - camera).xyz) > entryDistance + associationTolerance))
-                            frustumAndOpaqueOk = false;
+                const f32 minEntryDist = Max(entryDistance - associationTolerance, entry.bias);
+                const VectorSingle probeWorld = VectorSingle(camera.xyz, 0.0f) + VectorSingle(entryIncident.xyz, 0.0f) * minEntryDist;
+                const VectorSingle probeWorld4 = VectorSingle(probeWorld.xyz, 1.0f);
+                const VectorSingle clipRow2 = VectorSingle(entryView.worldToClip[2u]);
+                const VectorSingle clipRow3 = VectorSingle(entryView.worldToClip[3u]);
+                const f32 winStartClipZ = Dot(clipRow2, probeWorld4);
+                const f32 winStartClipW = Dot(clipRow3, probeWorld4);
+                b8 frustumAndOpaqueOk = winStartClipW > s_RefractionMinClipW && winStartClipZ >= 0.0f;
+                if(frustumAndOpaqueOk){
+                    const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
+                    const f32 opqDepth = gbufferDepth.loadUniform(texel).x;
+                    if(IsFinite(opqDepth) && opqDepth < 1.0f){
+                        const VectorSingle maxWorld4 = VectorSingle((camera + entryIncident * (entryDistance + associationTolerance)).xyz, 1.0f);
+                        const f32 maxClipZ = Dot(clipRow2, maxWorld4);
+                        const f32 maxClipW = Dot(clipRow3, maxWorld4);
+                        if(!(maxClipW > s_RefractionMinClipW && opqDepth > (maxClipZ / maxClipW) + 1.0e-4f)){
+                            const VectorSingle opqWorld = VectorSingle(VectorSingle(gbufferWorldPosition.loadUniform(texel)).xyz, 0.0f);
+                            if(!(Length((opqWorld - camera).xyz) > entryDistance + associationTolerance))
+                                frustumAndOpaqueOk = false;
+                        }
                     }
                 }
-            }
-            if(frustumAndOpaqueOk){
-                u32 matchedInst = 0u;
-                u32 matchCount = 0u;
-                b8 otherOverlap = false;
-                u32 mask = NwbCsgPointCandidates(csgContextSlot, csgHeader, entryPos, associationTolerance);
-                [loop] for(u32 i = 0u; i < csgHeader.activeReceiverCount; ++i){
-                    if(!NwbCsgNextPointCandidate(mask, i))
-                        break;
-                    VectorSingle rMin = VectorSingle(0.0f);
-                    VectorSingle rMax = VectorSingle(0.0f);
-                    NwbCsgRayLoadActiveReceiverBounds(csgContextSlot, csgHeader, i, rMin, rMax);
-                    if(NwbCsgRayPointOutsideAabb(entryPos, rMin, rMax, associationTolerance))
-                        continue;
-                    const u32 candInst = NwbCsgRayActiveInstance(csgContextSlot, csgHeader, i);
-                    const NwbCsgRayInstance candRec = NwbCsgRayLoadInstanceFromHeader(csgContextSlot, csgHeader, candInst);
-                    const NwbBvhNode candRoot = NwbCsgRayReceiverRoot(candRec);
-                    if(NwbCsgRayPointOutsideObjectAabb(candRec, candRoot, entryPos, associationTolerance))
-                        continue;
-                    const NwbRtInstanceMaterial candMat = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(candInst);
-                    if((candMat.flags & s_ShaderRtInstanceMaterialFlagTransparent) == 0u)
-                        continue;
-                    if(
-                        (candMat.flags & s_RefractionNonOpaqueInstanceMaterialFlags) == s_RefractionNonOpaqueInstanceMaterialFlags
-                        && NwbHeapMeshInstances(instanceHeapSlot).loadUniform(candMat.meshInstanceIndex).entityId == entry.primaryEntityId
-                    ){
-                        matchedInst = candInst;
-                        association.primaryAttributes = candMat.attributes;
-                        ++matchCount;
-                        if(matchCount > 1u){
+                if(frustumAndOpaqueOk){
+                    u32 matchedInst = 0u;
+                    u32 matchCount = 0u;
+                    b8 otherOverlap = false;
+                    u32 mask = NwbCsgPointCandidates(csgContextSlot, csgHeader, entryPos, associationTolerance);
+                    [loop] for(u32 i = 0u; i < csgHeader.activeReceiverCount; ++i){
+                        if(!NwbCsgNextPointCandidate(mask, i))
+                            break;
+                        VectorSingle rMin = VectorSingle(0.0f);
+                        VectorSingle rMax = VectorSingle(0.0f);
+                        NwbCsgRayLoadActiveReceiverBounds(csgContextSlot, csgHeader, i, rMin, rMax);
+                        if(NwbCsgRayPointOutsideAabb(entryPos, rMin, rMax, associationTolerance))
+                            continue;
+                        const u32 candInst = NwbCsgRayActiveInstance(csgContextSlot, csgHeader, i);
+                        const NwbCsgRayInstance candRec = NwbCsgRayLoadInstanceFromHeader(csgContextSlot, csgHeader, candInst);
+                        const NwbBvhNode candRoot = NwbCsgRayReceiverRoot(candRec);
+                        if(NwbCsgRayPointOutsideObjectAabb(candRec, candRoot, entryPos, associationTolerance))
+                            continue;
+                        const NwbRtInstanceMaterial candMat = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(candInst);
+                        if((candMat.flags & s_ShaderRtInstanceMaterialFlagTransparent) == 0u)
+                            continue;
+                        if(
+                            (candMat.flags & s_RefractionNonOpaqueInstanceMaterialFlags) == s_RefractionNonOpaqueInstanceMaterialFlags
+                            && NwbHeapMeshInstances(instanceHeapSlot).loadUniform(candMat.meshInstanceIndex).entityId == entry.primaryEntityId
+                        ){
+                            matchedInst = candInst;
+                            association.primaryAttributes = candMat.attributes;
+                            ++matchCount;
+                            if(matchCount > 1u){
+                                otherOverlap = true;
+                                break;
+                            }
+                            if(
+                                associationTolerance <= s_CsgReceiverMaskPadScale * s_ShaderCsgBoundsEpsilon
+                                && (NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgHeader, candInst).z & s_ShaderCsgRayReceiverClassIsolated) != 0u
+                            )
+                                break;
+                        }
+                        else{
                             otherOverlap = true;
                             break;
                         }
-                        if(
-                            associationTolerance <= s_CsgReceiverMaskPadScale * s_ShaderCsgBoundsEpsilon
-                            && (NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgHeader, candInst).z & s_ShaderCsgRayReceiverClassIsolated) != 0u
-                        )
-                            break;
                     }
-                    else{
-                        otherOverlap = true;
-                        break;
-                    }
-                }
-                if(matchCount == 1u && !otherOverlap){
+                    if(matchCount == 1u && !otherOverlap){
 #if NWB_REFRACTION_CSG_FAST
-                    b8 cutterClear = true;
+                        b8 cutterClear = true;
 #elif NWB_REFRACTION_CSG_STREAM
-                    b8 cutterClear = false;
-                    if(!entry.capBoundary)
-                        cutterClear = NwbCsgRayPointOutsideTransparentCutter(csgHeader, entryPos, associationTolerance);
-                    if(!cutterClear){
-                        const u32x4u range = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgHeader, matchedInst);
-                        if((range.z & s_ShaderCsgRayReceiverUnsupported) == 0u && range.x <= csgHeader.cutterCount && range.y <= csgHeader.cutterCount - range.x && range.y <= s_ShaderCsgRayMaxCutters){
-                            const f32 winEps = associationTolerance + s_ShaderCsgBoundsEpsilon + s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(entryDistance + associationTolerance, s_CsgRayDistanceMagnitudeMin);
-                            if(entry.capBoundary){
-                                b8 foundCapCutter = false;
-                                b8 blockingCutter = false;
-                                [loop] for(u32 k = 0u; k < range.y; ++k){
-                                    const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, csgHeader, range.x + k);
-                                    VectorSingle cutInterval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-                                    if(NwbCsgTryFastCutterObbInterval(camera, entryIncident, cutter, cutInterval) != s_CsgIntervalResultOk){
-                                        blockingCutter = true;
-                                        break;
-                                    }
-                                    if(cutInterval.y > cutInterval.x && cutInterval.y > entryDistance - winEps && cutInterval.x < entryDistance + winEps){
-                                        const b8 isExactBox = ((cutter.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) != 0u;
-                                        if(isExactBox && Abs(cutInterval.y - entryDistance) <= winEps && !foundCapCutter)
-                                            foundCapCutter = true;
-                                        else{
+                        b8 cutterClear = false;
+                        if(!entry.capBoundary)
+                            cutterClear = NwbCsgRayPointOutsideTransparentCutter(csgHeader, entryPos, associationTolerance);
+                        if(!cutterClear){
+                            const u32x4u range = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgHeader, matchedInst);
+                            if((range.z & s_ShaderCsgRayReceiverUnsupported) == 0u && range.x <= csgHeader.cutterCount && range.y <= csgHeader.cutterCount - range.x && range.y <= s_ShaderCsgRayMaxCutters){
+                                const f32 winEps = associationTolerance + s_ShaderCsgBoundsEpsilon + s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(entryDistance + associationTolerance, s_CsgRayDistanceMagnitudeMin);
+                                if(entry.capBoundary){
+                                    b8 foundCapCutter = false;
+                                    b8 blockingCutter = false;
+                                    [loop] for(u32 k = 0u; k < range.y; ++k){
+                                        const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, csgHeader, range.x + k);
+                                        VectorSingle cutInterval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+                                        if(NwbCsgTryFastCutterObbInterval(camera, entryIncident, cutter, cutInterval) != s_CsgIntervalResultOk){
                                             blockingCutter = true;
+                                            break;
+                                        }
+                                        if(cutInterval.y > cutInterval.x && cutInterval.y > entryDistance - winEps && cutInterval.x < entryDistance + winEps){
+                                            const b8 isExactBox = ((cutter.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) != 0u;
+                                            if(isExactBox && Abs(cutInterval.y - entryDistance) <= winEps && !foundCapCutter)
+                                                foundCapCutter = true;
+                                            else{
+                                                blockingCutter = true;
+                                                break;
+                                            }
+                                        }
+                                    }
+                                    cutterClear = foundCapCutter && !blockingCutter;
+                                }
+                                else{
+                                    cutterClear = true;
+                                    [loop] for(u32 k = 0u; k < range.y; ++k){
+                                        const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, csgHeader, range.x + k);
+                                        VectorSingle cutInterval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+                                        if(NwbCsgTryFastCutterObbInterval(camera, entryIncident, cutter, cutInterval) != s_CsgIntervalResultOk){
+                                            cutterClear = false;
+                                            break;
+                                        }
+                                        if(cutInterval.y > cutInterval.x && cutInterval.y > entryDistance - winEps && cutInterval.x < entryDistance + winEps){
+                                            cutterClear = false;
                                             break;
                                         }
                                     }
                                 }
-                                cutterClear = foundCapCutter && !blockingCutter;
-                            }
-                            else{
-                                cutterClear = true;
-                                [loop] for(u32 k = 0u; k < range.y; ++k){
-                                    const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, csgHeader, range.x + k);
-                                    VectorSingle cutInterval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-                                    if(NwbCsgTryFastCutterObbInterval(camera, entryIncident, cutter, cutInterval) != s_CsgIntervalResultOk){
-                                        cutterClear = false;
-                                        break;
-                                    }
-                                    if(cutInterval.y > cutInterval.x && cutInterval.y > entryDistance - winEps && cutInterval.x < entryDistance + winEps){
-                                        cutterClear = false;
-                                        break;
-                                    }
-                                }
                             }
                         }
-                    }
 #endif
-                    if(cutterClear){
-                        association.valid = true;
-                        association.primaryInstance = matchedInst;
+                        if(cutterClear){
+                            association.valid = true;
+                            association.primaryInstance = matchedInst;
+                        }
                     }
                 }
             }
@@ -517,18 +521,18 @@ b8 NwbRefractionTryResolveHardware(
         b8 csgCertified = false;
 #endif
 #if NWB_REFRACTION_CSG_STREAM || NWB_REFRACTION_CSG_DEFERRED_RESUME
-        if(
-            insideVolume
-            && !needEntry
-            && csgContextSlot != s_BindlessInvalidSlot
-            && NwbCsgRaySupportsGlobalFastPath(csgHeader)
-            && association.primaryInstance < csgHeader.instanceCount
-            && (NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgHeader, association.primaryInstance).z & s_ShaderCsgRayReceiverActive) != 0u
-        ){
-            const NwbCsgRayInstance pInst = NwbCsgRayLoadInstanceFromHeader(csgContextSlot, csgHeader, association.primaryInstance);
-            const VectorSingle seg = NwbCsgRayReceiverSegment(pInst, NwbCsgRayReceiverRoot(pInst), origin, rayDirection);
-            if(IsFinite(seg.y) && seg.y > minimum)
-                maximum = Min(maximum, seg.y + Max(entry.bias, s_ShaderCsgBoundsEpsilon) * 4.0f);
+        if(insideVolume && !needEntry && csgContextSlot != s_BindlessInvalidSlot){
+            const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(csgContextSlot);
+            if(
+                NwbCsgRaySupportsGlobalFastPath(csgHeader)
+                && association.primaryInstance < csgHeader.instanceCount
+                && (NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgHeader, association.primaryInstance).z & s_ShaderCsgRayReceiverActive) != 0u
+            ){
+                const NwbCsgRayInstance pInst = NwbCsgRayLoadInstanceFromHeader(csgContextSlot, csgHeader, association.primaryInstance);
+                const VectorSingle seg = NwbCsgRayReceiverSegment(pInst, NwbCsgRayReceiverRoot(pInst), origin, rayDirection);
+                if(IsFinite(seg.y) && seg.y > minimum)
+                    maximum = Min(maximum, seg.y + Max(entry.bias, s_ShaderCsgBoundsEpsilon) * 4.0f);
+            }
         }
 #endif
 #if NWB_REFRACTION_CSG_STREAM
@@ -549,6 +553,7 @@ b8 NwbRefractionTryResolveHardware(
 #endif
 #if NWB_REFRACTION_CSG_DEFERRED_RESUME
         {
+            const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(csgContextSlot);
             b8 needCsgFallback = false;
             b8 fromResume = false;
             b8 fallbackFastValid = false;
@@ -607,14 +612,14 @@ b8 NwbRefractionTryResolveHardware(
         {
 #if NWB_REFRACTION_CSG_STREAM
             u32 traceMask = s_ShaderRayTracingAllInstanceMask;
-            if(
-                insideVolume
-                && !needEntry
-                && csgContextSlot != s_BindlessInvalidSlot
-                && NwbCsgRaySupportsGlobalFastPath(csgHeader)
-                && !NwbCsgRayHitsOpaqueReceivers(csgHeader, origin, rayDirection, minimum, maximum)
-            )
-                traceMask &= ~s_ShaderRtCsgOpaqueInstanceMask;
+            if(insideVolume && !needEntry && csgContextSlot != s_BindlessInvalidSlot){
+                const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(csgContextSlot);
+                if(
+                    NwbCsgRaySupportsGlobalFastPath(csgHeader)
+                    && !NwbCsgRayHitsOpaqueReceivers(csgHeader, origin, rayDirection, minimum, maximum)
+                )
+                    traceMask &= ~s_ShaderRtCsgOpaqueInstanceMask;
+            }
             geometry = NwbRayTraceClosestGeometryHitWithMaskNoMatrix(tlas, traceMask, origin, rayDirection, minimum, maximum);
 #elif NWB_REFRACTION_CSG_FAST
             geometry = NwbRayTraceClosestGeometryHitWithMaskNoMatrix(tlas, s_ShaderRayTracingAllInstanceMask, origin, rayDirection, minimum, maximum);
@@ -623,87 +628,91 @@ b8 NwbRefractionTryResolveHardware(
 #endif
             NwbRefractionCountQueryWork(geometry);
 #if NWB_REFRACTION_CSG_FAST || NWB_REFRACTION_CSG_STREAM
-            if(!geometry.hit){
-                if(insideVolume){
-                    f32 segCutEntry = minimum;
-                    b8 insideCutsPossible = false;
-                    if(NwbCsgRayHitsOpaqueReceivers(csgHeader, origin, rayDirection, minimum, maximum))
-                        insideCutsPossible = NwbCsgRayGlobalCutterEntryT(csgHeader, origin, rayDirection, minimum, maximum, segCutEntry);
-                    else
-                        insideCutsPossible = NwbCsgRayTransparentCutterEntryT(csgHeader, origin, rayDirection, minimum, maximum, segCutEntry);
-                    if(!insideCutsPossible)
+            {
+                const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(csgContextSlot);
+                if(!geometry.hit){
+                    if(insideVolume){
+                        f32 segCutEntry = minimum;
+                        b8 insideCutsPossible = false;
+                        if(NwbCsgRayHitsOpaqueReceivers(csgHeader, origin, rayDirection, minimum, maximum))
+                            insideCutsPossible = NwbCsgRayGlobalCutterEntryT(csgHeader, origin, rayDirection, minimum, maximum, segCutEntry);
+                        else
+                            insideCutsPossible = NwbCsgRayTransparentCutterEntryT(csgHeader, origin, rayDirection, minimum, maximum, segCutEntry);
+                        if(!insideCutsPossible)
+                            csgCertified = true;
+                    }
+                    else if(NwbCsgRayMissCertified(csgContextSlot, csgHeader, origin, rayDirection, minimum, maximum)){
                         csgCertified = true;
+                    }
                 }
-                else if(NwbCsgRayMissCertified(csgContextSlot, csgHeader, origin, rayDirection, minimum, maximum)){
-                    csgCertified = true;
-                }
-            }
-            else if(insideVolume){
-                const f32 checkT = geometry.distance + entry.bias;
+                else if(insideVolume){
+                    const f32 checkT = geometry.distance + entry.bias;
 #if !NWB_REFRACTION_CSG_STREAM
-                if(association.valid && geometry.instance == association.primaryInstance && association.primaryInstance < csgHeader.instanceCount){
-                    const u32x4u pRange = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgHeader, association.primaryInstance);
-                    if(
-                        (pRange.z & s_ShaderCsgRayReceiverIsolated) != 0u
-                        && (pRange.z & s_ShaderCsgRayReceiverUnsupported) == 0u
-                        && pRange.x <= csgHeader.cutterCount
-                        && pRange.y <= csgHeader.cutterCount - pRange.x
-                    ){
-                        b8 clearOfCutters = true;
-                        [loop] for(u32 ci = 0u; ci < pRange.y; ++ci){
-                            const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, csgHeader, pRange.x + ci);
-                            VectorSingle cInt = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-                            if(NwbCsgTryFastCutterObbInterval(origin, rayDirection, cutter, cInt) != s_CsgIntervalResultOk || (cInt.y > cInt.x && cInt.y > minimum && cInt.x < checkT)){
-                                clearOfCutters = false;
-                                break;
+                    if(association.valid && geometry.instance == association.primaryInstance && association.primaryInstance < csgHeader.instanceCount){
+                        const u32x4u pRange = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgHeader, association.primaryInstance);
+                        if(
+                            (pRange.z & s_ShaderCsgRayReceiverIsolated) != 0u
+                            && (pRange.z & s_ShaderCsgRayReceiverUnsupported) == 0u
+                            && pRange.x <= csgHeader.cutterCount
+                            && pRange.y <= csgHeader.cutterCount - pRange.x
+                        ){
+                            b8 clearOfCutters = true;
+                            [loop] for(u32 ci = 0u; ci < pRange.y; ++ci){
+                                const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, csgHeader, pRange.x + ci);
+                                VectorSingle cInt = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+                                if(NwbCsgTryFastCutterObbInterval(origin, rayDirection, cutter, cInt) != s_CsgIntervalResultOk || (cInt.y > cInt.x && cInt.y > minimum && cInt.x < checkT)){
+                                    clearOfCutters = false;
+                                    break;
+                                }
                             }
+                            if(clearOfCutters)
+                                csgCertified = true;
                         }
-                        if(clearOfCutters)
+                    }
+#endif
+                    if(!csgCertified){
+                        f32 opqEntry = minimum;
+                        f32 opqExit = checkT;
+                        b8 insideCutsPossible = false;
+                        if(NwbCsgRayHitsOpaqueReceiversSegment(csgHeader, origin, rayDirection, minimum, checkT, opqEntry, opqExit)){
+                            f32 opqCutEntry = opqEntry;
+                            if(NwbCsgRayOpaqueCutterEntryT(csgHeader, origin, rayDirection, opqEntry, opqExit, opqCutEntry) && !NwbCsgRayHitStrictlyBeforeCut(minimum, true, opqCutEntry, true, checkT))
+                                insideCutsPossible = true;
+                        }
+                        if(!insideCutsPossible){
+                            f32 transCutEntry = minimum;
+                            if(NwbCsgRayTransparentCutterEntryT(csgHeader, origin, rayDirection, minimum, checkT, transCutEntry) && !NwbCsgRayHitStrictlyBeforeCut(minimum, true, transCutEntry, true, checkT))
+                                insideCutsPossible = true;
+                        }
+                        if(!insideCutsPossible)
                             csgCertified = true;
                     }
                 }
+                else{
+                    const u32 hitMatFlags = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(geometry.instance).flags;
+                    const b8 hitIsCsg = (hitMatFlags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
+                    const b8 hitIsTrans = (hitMatFlags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
+                    f32 hitTol = 0.0f;
+                    if(needEntry)
+                        hitTol = associationTolerance;
+                    u32 excludeInst = s_ShaderCsgRayInvalidIndex;
+#if NWB_REFRACTION_CSG_STREAM
+                    if(!needEntry && !insideVolume && association.valid && !exitedViaCap && !hitIsCsg)
+                        excludeInst = association.primaryInstance;
+#else
+                    if(!needEntry && !insideVolume && association.valid && !hitIsCsg)
+                        excludeInst = association.primaryInstance;
 #endif
-                if(!csgCertified){
-                    f32 opqEntry = minimum;
-                    f32 opqExit = checkT;
-                    b8 insideCutsPossible = false;
-                    if(NwbCsgRayHitsOpaqueReceiversSegment(csgHeader, origin, rayDirection, minimum, checkT, opqEntry, opqExit)){
-                        f32 opqCutEntry = opqEntry;
-                        if(NwbCsgRayOpaqueCutterEntryT(csgHeader, origin, rayDirection, opqEntry, opqExit, opqCutEntry) && !NwbCsgRayHitStrictlyBeforeCut(minimum, true, opqCutEntry, true, checkT))
-                            insideCutsPossible = true;
-                    }
-                    if(!insideCutsPossible){
-                        f32 transCutEntry = minimum;
-                        if(NwbCsgRayTransparentCutterEntryT(csgHeader, origin, rayDirection, minimum, checkT, transCutEntry) && !NwbCsgRayHitStrictlyBeforeCut(minimum, true, transCutEntry, true, checkT))
-                            insideCutsPossible = true;
-                    }
-                    if(!insideCutsPossible)
+                    if(NwbCsgRayHitCertifiedForClassExclude(csgContextSlot, csgHeader, origin, rayDirection, minimum, geometry.distance, hitTol, hitIsCsg, hitIsTrans, excludeInst))
                         csgCertified = true;
                 }
-            }
-            else{
-                const u32 hitMatFlags = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(geometry.instance).flags;
-                const b8 hitIsCsg = (hitMatFlags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
-                const b8 hitIsTrans = (hitMatFlags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
-                f32 hitTol = 0.0f;
-                if(needEntry)
-                    hitTol = associationTolerance;
-                u32 excludeInst = s_ShaderCsgRayInvalidIndex;
-#if NWB_REFRACTION_CSG_STREAM
-                if(!needEntry && !insideVolume && association.valid && !exitedViaCap && !hitIsCsg)
-                    excludeInst = association.primaryInstance;
-#else
-                if(!needEntry && !insideVolume && association.valid && !hitIsCsg)
-                    excludeInst = association.primaryInstance;
-#endif
-                if(NwbCsgRayHitCertifiedForClassExclude(csgContextSlot, csgHeader, origin, rayDirection, minimum, geometry.distance, hitTol, hitIsCsg, hitIsTrans, excludeInst))
-                    csgCertified = true;
             }
 #endif
         }
 #endif
 #if NWB_REFRACTION_CSG_STREAM && NWB_REFRACTION_CSG_ANALYTIC_ONLY
         if(!csgCertified && insideVolume){
+            const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(csgContextSlot);
             b8 hitCap = false;
             f32 capT = geometry.distance;
             u32 capCutter = s_ShaderCsgRayInvalidIndex;
@@ -741,6 +750,7 @@ b8 NwbRefractionTryResolveHardware(
 #endif
 #if NWB_REFRACTION_CSG_STREAM && !NWB_REFRACTION_CSG_ANALYTIC_ONLY
         if(!csgCertified){
+            const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(csgContextSlot);
             const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
             const VectorSingle d3 = VectorSingle(rayDirection.xyz, 0.0f);
             const VectorSingle p0 = o3 + d3 * minimum;
@@ -775,7 +785,11 @@ b8 NwbRefractionTryResolveHardware(
                     }
                 }
                 if(needEntryScan){
+                    const VectorSingle entryPt = o3 + d3 * entryDistance;
+                    u32 entryMask = NwbCsgPointCandidates(csgContextSlot, csgHeader, entryPt, associationTolerance);
                     [loop] for(u32 ai = 0u; ai < csgHeader.activeReceiverCount; ++ai){
+                        if(!NwbCsgNextPointCandidate(entryMask, ai))
+                            break;
                         const u32 candInst = NwbCsgRayActiveInstance(csgContextSlot, csgHeader, ai);
                         const NwbRtInstanceMaterial candMat = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(candInst);
                         if((candMat.flags & s_ShaderRtInstanceMaterialFlagRefractive) != 0u && NwbHeapMeshInstances(instanceHeapSlot).loadUniform(candMat.meshInstanceIndex).entityId == entry.primaryEntityId){
@@ -810,11 +824,20 @@ b8 NwbRefractionTryResolveHardware(
                 }
             }
             if(needOtherCheck){
-                const u32 otherStatus = NwbCsgRayFindOtherPointCutReceiver(csgContextSlot, csgHeader, origin, rayDirection, minimum, otherCheckMax, streamInst, otherInst);
-                if(otherStatus == 2u)
-                    otherBlocked = true;
-                else
+                if(
+                    insideVolume
+                    && (NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgHeader, streamInst).z & s_ShaderCsgRayReceiverIsolated) != 0u
+                    && (entry.bias * 2.0f) <= (s_CsgReceiverMaskPadScale - 1.0f) * s_ShaderCsgBoundsEpsilon
+                ){
                     tryStream = true;
+                }
+                else{
+                    const u32 otherStatus = NwbCsgRayFindOtherPointCutReceiver(csgContextSlot, csgHeader, origin, rayDirection, minimum, otherCheckMax, streamInst, otherInst);
+                    if(otherStatus == 2u)
+                        otherBlocked = true;
+                    else
+                        tryStream = true;
+                }
             }
             if(tryStream && !otherBlocked){
                 f32 streamFastTol = 0.0f;
@@ -956,7 +979,7 @@ b8 NwbRefractionTryResolveHardware(
             segmentOrigin = position;
 #if NWB_REFRACTION_CSG_FAST || NWB_REFRACTION_CSG_STREAM
             if(geometry.cutter == s_ShaderCsgRayInvalidIndex){
-                const NwbCsgRayInstance exitInst = NwbCsgRayLoadInstanceFromHeader(csgContextSlot, csgHeader, association.primaryInstance);
+                const NwbCsgRayInstance exitInst = NwbCsgRayLoadInstance(csgContextSlot, association.primaryInstance);
                 geometry.worldToObject = f32x3x4u(
                     exitInst.worldToObjectRow0.x, exitInst.worldToObjectRow0.y, exitInst.worldToObjectRow0.z, exitInst.worldToObjectRow0.w,
                     exitInst.worldToObjectRow1.x, exitInst.worldToObjectRow1.y, exitInst.worldToObjectRow1.z, exitInst.worldToObjectRow1.w,

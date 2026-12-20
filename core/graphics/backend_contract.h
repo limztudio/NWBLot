@@ -195,6 +195,7 @@ concept CommandListApi = requires(
     const RayTracingState& rayTracingState,
     const RayTracingDispatchRaysArguments& rayTracingArguments,
     const RayTracingGeometryDesc* geometries,
+    const RayTracingBottomLevelBuildDesc* blasBuilds,
     const RayTracingInstanceDesc* instances,
     const RayTracingOpacityMicromapDesc& opacityMicromapDesc,
     const RayTracingClusterOperationDesc& clusterOperationDesc,
@@ -268,6 +269,7 @@ concept CommandListApi = requires(
 
     commandList.buildOpacityMicromap(opacityMicromap, opacityMicromapDesc);
     commandList.buildBottomLevelAccelStruct(accelStruct, geometries, usize{}, RayTracingAccelStructBuildFlags::None);
+    commandList.buildBottomLevelAccelStructs(blasBuilds, usize{});
     commandList.buildTopLevelAccelStruct(accelStruct, instances, usize{}, RayTracingAccelStructBuildFlags::None);
     commandList.executeMultiIndirectClusterOperation(clusterOperationDesc);
     commandList.buildTopLevelAccelStructFromBuffer(accelStruct, &buffer, u64{}, usize{}, Span<const RayTracingAccelStructHandle>{}, RayTracingAccelStructBuildFlags::None);

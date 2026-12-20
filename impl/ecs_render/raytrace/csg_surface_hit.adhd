@@ -276,31 +276,49 @@ void NwbRayTraceCsgClosestGeometryHitWithFastHint(
     const b8 fastHit,
     const u32 fastInstance,
     const f32 fastDistance,
+    const b8 deferOrdinaryQuery,
     mut NwbRayTraceGeometryHit closest,
     mut b8 inOutKeptFastClosest
 ){
     u32 priorityInstance = s_ShaderCsgRayInvalidIndex;
-    if(
-        fastValid
-        && fastHit
-        && (NwbHeapRtInstanceMaterials(materialSlot)[fastInstance].flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u
-        && (NwbCsgRayReceiverRangeFromHeader(contextSlot, csgHeader, fastInstance).z & s_ShaderCsgRayReceiverActive) != 0u
-    ){
-        const NwbCsgRayInstance prioInst = NwbCsgRayLoadInstanceFromHeader(contextSlot, csgHeader, fastInstance);
-        const NwbBvhNode prioRoot = NwbCsgRayReceiverRoot(prioInst);
-        if(NwbCsgRayBoundsIntersect(prioInst, prioRoot, origin, direction, minimum, closest.distance))
-            priorityInstance = fastInstance;
+    b8 priorityIsolated = false;
+    NwbCsgRayInstance prioInst;
+    NwbBvhNode prioRoot;
+    if(fastValid && fastHit && (NwbHeapRtInstanceMaterials(materialSlot)[fastInstance].flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u){
+        const u32x4u prioRange = NwbCsgRayReceiverRangeFromHeader(contextSlot, csgHeader, fastInstance);
+        if((prioRange.z & s_ShaderCsgRayReceiverActive) != 0u){
+            prioInst = NwbCsgRayLoadInstanceFromHeader(contextSlot, csgHeader, fastInstance);
+            prioRoot = NwbCsgRayReceiverRoot(prioInst);
+            if(NwbCsgRayBoundsIntersect(prioInst, prioRoot, origin, direction, minimum, closest.distance)){
+                priorityInstance = fastInstance;
+                priorityIsolated = (prioRange.z & s_ShaderCsgRayReceiverIsolated) != 0u;
+            }
+        }
     }
     Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings;
     u32 cursor = 0u;
     u32 instanceIndex = 0u;
     b8 testPriority = priorityInstance != s_ShaderCsgRayInvalidIndex;
+    b8 pendingOrdinaryQuery = deferOrdinaryQuery;
     [loop] while(true){
+        const b8 wasPriority = testPriority;
         if(testPriority){
             testPriority = false;
             instanceIndex = priorityInstance;
         }
         else{
+            if(pendingOrdinaryQuery){
+                pendingOrdinaryQuery = false;
+                const NwbRayTraceGeometryHit ordHit = NwbRayTraceClosestOrdinaryGeometryHit(tlas, origin, direction, minimum, closest.distance);
+                const u32 totalBudget = closest.queryBudgetUnits + ordHit.queryBudgetUnits;
+                const u32 totalPhys = closest.physicalQueries + ordHit.physicalQueries;
+                if(ordHit.hit && (!closest.hit || ordHit.distance < closest.distance)){
+                    closest = ordHit;
+                    inOutKeptFastClosest = false;
+                }
+                closest.queryBudgetUnits = totalBudget;
+                closest.physicalQueries = totalPhys;
+            }
             if(!NwbCsgRayNextReceiver(contextSlot, csgHeader, origin, direction, minimum, closest.distance, cursor, instanceIndex))
                 break;
             if(instanceIndex == priorityInstance)
@@ -346,6 +364,17 @@ void NwbRayTraceCsgClosestGeometryHitWithFastHint(
         closest.physicalQueries = physicalQueries;
         if(closest.failure != 0u)
             return;
+        if(wasPriority){
+            const b8 priorityWon = geometry.hit && geometry.distance <= fastDistance;
+            if(priorityWon){
+                pendingOrdinaryQuery = false;
+                if(priorityIsolated){
+                    const VectorSingle p0 = VectorSingle(origin.xyz, 0.0f) + VectorSingle(direction.xyz, 0.0f) * minimum;
+                    if(!NwbCsgRayPointOutsideObjectAabb(prioInst, prioRoot, p0, 0.0f))
+                        return;
+                }
+            }
+        }
     }
 }
 
@@ -364,7 +393,7 @@ void NwbRayTraceCsgClosestGeometryHit<const u32 StackSize>(
     const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(contextSlot);
 #if NWB_CSG_RAY_HARDWARE
     b8 unusedKeptFast = false;
-    NwbRayTraceCsgClosestGeometryHitWithFastHint(tlas, contextSlot, materialSlot, csgHeader, origin, direction, minimum, false, false, s_ShaderCsgRayInvalidIndex, closest.distance, closest, unusedKeptFast);
+    NwbRayTraceCsgClosestGeometryHitWithFastHint(tlas, contextSlot, materialSlot, csgHeader, origin, direction, minimum, false, false, s_ShaderCsgRayInvalidIndex, closest.distance, false, closest, unusedKeptFast);
 #else
     u32 cursor = 0u;
     u32 instanceIndex = 0u;

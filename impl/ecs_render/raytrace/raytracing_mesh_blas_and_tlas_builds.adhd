@@ -233,7 +233,7 @@ b8 MatchesPreparedMeshBlasBuild(const MeshRayTracingResourceSnapshot meshResourc
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 RecordPreparedMeshBlasBuild(const PreparedMeshBlasBuild build, mut CommandList commandList){
+Expected<RayTracingGeometryDesc> ResolvePreparedMeshBlasGeometry(const PreparedMeshBlasBuild build){
     if(
         !build.positionBuffer.valid()
         || !build.triangleIndexBuffer.valid()
@@ -242,21 +242,14 @@ b8 RecordPreparedMeshBlasBuild(const PreparedMeshBlasBuild build, mut CommandLis
         || !PreparedMeshBlasValidationPolicy().hasValidRecordDimensions(build.vertexStride, build.vertexCount, build.indexCount)
         || build.blas.deref().getBackingBufferHandle() != build.blasBackingBuffer
     )
-        return false;
+        return MakeUnexpected(Failure());
 
     RayTracingGeometryTriangles triangles;
     triangles.setVertexBuffer(build.positionBuffer.deref()).setVertexFormat(Format::RGB32_FLOAT).setVertexStride(build.vertexStride).setVertexCount(build.vertexCount)
         .setIndexBuffer(build.triangleIndexBuffer.deref()).setIndexFormat(Format::R32_UINT).setIndexCount(build.indexCount);
     RayTracingGeometryDesc geometry;
     geometry.setTriangles(triangles).setFlags(RayTracingGeometryFlags::NoDuplicateAnyHitInvocation);
-    RayTracingAccelStructBuildFlags buildFlags = RayTracingAccelStructBuildFlags::PreferFastTrace;
-    if(build.runtimeMesh)
-        buildFlags |= RayTracingAccelStructBuildFlags::AllowUpdate;
-    if(build.performRefit)
-        buildFlags |= RayTracingAccelStructBuildFlags::PerformUpdate;
-
-    commandList.buildBottomLevelAccelStruct(build.blas.deref(), geometry, buildFlags);
-    return true;
+    return geometry;
 }
 
 void RendererRayTracingSystem::confirmPreparedMeshBlasBuilds(){
@@ -375,12 +368,34 @@ b8 RendererRayTracingSystem::recordPreparedMeshBlasBuilds(mut CommandList comman
             return false;
         }
     }
+    Vector<RayTracingGeometryDesc> geometries;
+    geometries.reserve(this.m_preparedMeshBlasBuilds.size());
     for(const PreparedMeshBlasBuild build : this.m_preparedMeshBlasBuilds){
-        if(!RecordPreparedMeshBlasBuild(build, commandList)){
+        const auto geometry = ResolvePreparedMeshBlasGeometry(build);
+        if(!geometry.has_value()){
             warning("RendererSystem: failed to record frozen BLAS build for mesh '{}'", build.meshName.resolvedText());
             return false;
         }
+        geometries.push_back(geometry.value());
     }
+
+    const Span<RayTracingGeometryDesc> geometrySpan = Span<RayTracingGeometryDesc>(geometries);
+    Vector<RayTracingBottomLevelBuildDesc> buildDescs;
+    buildDescs.reserve(this.m_preparedMeshBlasBuilds.size());
+    for(usize buildIndex = 0u; buildIndex < this.m_preparedMeshBlasBuilds.size(); ++buildIndex){
+        const PreparedMeshBlasBuild build = this.m_preparedMeshBlasBuilds[buildIndex];
+        RayTracingAccelStructBuildFlags buildFlags = RayTracingAccelStructBuildFlags::PreferFastTrace;
+        if(build.runtimeMesh)
+            buildFlags |= RayTracingAccelStructBuildFlags::AllowUpdate;
+        if(build.performRefit)
+            buildFlags |= RayTracingAccelStructBuildFlags::PerformUpdate;
+
+        RayTracingBottomLevelBuildDesc desc;
+        desc.setAccelStruct(build.blas.deref()).setGeometries(geometrySpan.subspan(buildIndex, 1u)).setBuildFlags(buildFlags);
+        buildDescs.push_back(desc);
+    }
+
+    commandList.buildBottomLevelAccelStructs(buildDescs);
     return true;
 }
 

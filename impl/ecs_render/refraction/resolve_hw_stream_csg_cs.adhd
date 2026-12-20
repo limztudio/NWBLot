@@ -8,6 +8,9 @@
 #define NWB_REFRACTION_CSG_STREAM 1
 #define NWB_CSG_EXACT_BOX_ONLY 1
 #define NWB_CSG_STREAM_SHARED_EDGE_DEDUP 0
+#ifndef NWB_CSG_STREAM_SINGLE_CUTTER
+#define NWB_CSG_STREAM_SINGLE_CUTTER 0
+#endif
 #define NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS 1
 
 #include "impl/ecs_render/raytrace/optical_dispatch.adhd"
@@ -17,6 +20,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+[shader_define("NWB_CSG_STREAM_SINGLE_CUTTER", "0", "1")]
 class RefractionResolveHwStreamCsgPipeline{
     [numthreads(s_ShaderRefractionDeferredGroupSize)]
     public void compute(
@@ -40,13 +44,17 @@ class RefractionResolveHwStreamCsgPipeline{
         out GpuRWTexture2D<f32x4> outputImage
     ){
         const u32 streamCount = Min(streamItemArgs[s_ShaderRefractionDenseArgumentWordOffset + 3u], pixelCapacity);
+        const u32 directCount = Min(deferredArgs[3u], streamCount);
         const u32 rayIndex = NwbOpticalDispatchRay(streamCount, s_ShaderRefractionDeferredGroupSize, s_RefractionSparseGroups, GpuGroupId3().x, GpuLocalIndex3().x);
         u32 itemIndex = s_ShaderCsgRayInvalidIndex;
         u32 outcome = s_ShaderRefractionOutcomeResolved;
         u32 packed = 0u;
         NwbRefractionOutputWords outWords;
         if(rayIndex < streamCount){
-            itemIndex = streamItemList[rayIndex];
+            if(rayIndex < directCount)
+                itemIndex = pixelCapacity - 1u - rayIndex;
+            else
+                itemIndex = streamItemList[rayIndex];
             if(itemIndex < pixelCapacity){
                 const NwbRefractionStreamState streamState = NwbRefractionLoadStreamState(deferredPixels, itemIndex);
                 packed = streamState.packedPixel;
@@ -94,9 +102,9 @@ class RefractionResolveHwStreamCsgPipeline{
         u32 shadeBase = 0u;
         u32 fallbackBase = 0u;
         if(WaveIsFirstLane()){
-            deferBase = NwbRefractionReserveGroupQueue(deferredItemArgs, s_ShaderRefractionDeferredItemArgsWordOffset, deferCount, pixelCapacity, true);
-            shadeBase = NwbRefractionReserveGroupQueue(deferredArgs, s_ShaderRefractionShadeArgsWordOffset, shadeCount, pixelCapacity, false);
-            fallbackBase = NwbRefractionReserveGroupQueue(deferredArgs, s_ShaderRefractionFallbackArgsWordOffset, fallbackCount, pixelCapacity, false);
+            deferBase = NwbRefractionReserveGroupQueue(deferredItemArgs, s_ShaderRefractionDeferredItemArgsWordOffset, deferCount, pixelCapacity, s_RefractionDeferredSparseGroups);
+            shadeBase = NwbRefractionReserveGroupQueue(deferredArgs, s_ShaderRefractionShadeArgsWordOffset, shadeCount, pixelCapacity, 1u);
+            fallbackBase = NwbRefractionReserveGroupQueue(deferredArgs, s_ShaderRefractionFallbackArgsWordOffset, fallbackCount, pixelCapacity, 1u);
         }
         deferBase = WaveReadLaneFirst(deferBase);
         shadeBase = WaveReadLaneFirst(shadeBase);
@@ -122,6 +130,7 @@ class RefractionResolveHwStreamCsgPipeline{
 }
 
 #undef NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS
+#undef NWB_CSG_STREAM_SINGLE_CUTTER
 #undef NWB_CSG_STREAM_SHARED_EDGE_DEDUP
 #undef NWB_CSG_EXACT_BOX_ONLY
 #undef NWB_REFRACTION_CSG_STREAM

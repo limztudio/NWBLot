@@ -461,6 +461,11 @@ public:
     void buildBottomLevelAccelStruct(RayTracingAccelStruct& accelStructResource, const Container& geometries, RayTracingAccelStructBuildFlags::Mask buildFlags = RayTracingAccelStructBuildFlags::None){
         buildBottomLevelAccelStruct(&accelStructResource, geometries.data(), geometries.size(), buildFlags);
     }
+    void buildBottomLevelAccelStructs(const RayTracingBottomLevelBuildDesc* builds, usize numBuilds);
+    template<GpuContiguousTypedContainer<RayTracingBottomLevelBuildDesc> Container>
+    void buildBottomLevelAccelStructs(const Container& builds){
+        buildBottomLevelAccelStructs(builds.data(), builds.size());
+    }
     void buildTopLevelAccelStruct(RayTracingAccelStruct* accelStructResource, const RayTracingInstanceDesc* instances, usize numInstances, RayTracingAccelStructBuildFlags::Mask buildFlags = RayTracingAccelStructBuildFlags::None);
     void buildTopLevelAccelStruct(RayTracingAccelStruct& accelStructResource, const RayTracingInstanceDesc* instances, usize numInstances, RayTracingAccelStructBuildFlags::Mask buildFlags = RayTracingAccelStructBuildFlags::None){
         buildTopLevelAccelStruct(&accelStructResource, instances, numInstances, buildFlags);

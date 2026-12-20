@@ -206,6 +206,15 @@ extern class RayTracingGeometryDesc{
     mut RayTracingGeometryDesc setTriangles(...);
 };
 
+[cpp_name("::NWB::Core::RayTracingBottomLevelBuildDesc")]
+extern class RayTracingBottomLevelBuildDesc{
+    usize numGeometries;
+    RayTracingAccelStructBuildFlags buildFlags;
+    mut RayTracingBottomLevelBuildDesc setAccelStruct(mut RayTracingAccelStruct accelStruct);
+    mut RayTracingBottomLevelBuildDesc setGeometries(const Span<RayTracingGeometryDesc> values);
+    mut RayTracingBottomLevelBuildDesc setBuildFlags(...);
+};
+
 [cpp_name("::NWB::Core::RayTracingGeometryLss")]
 extern class RayTracingGeometryLss{
     u64 indexOffset;

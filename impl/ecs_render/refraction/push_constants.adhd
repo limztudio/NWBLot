@@ -35,6 +35,7 @@ const u32 s_ShaderRefractionOutcomeDeferNextCsg = 1u;
 const u32 s_ShaderRefractionOutcomeShade = 2u;
 const u32 s_ShaderRefractionOutcomeScreenFallback = 3u;
 const u32 s_ShaderRefractionOutcomeTir = 4u;
+const u32 s_ShaderRefractionOutcomeDeferDirectStream = 5u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

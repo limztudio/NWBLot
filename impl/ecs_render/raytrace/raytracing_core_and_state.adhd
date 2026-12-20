@@ -273,10 +273,16 @@ Expected<b8> RendererRayTracingSystem::recordPreflightShadowVisibilityResources(
         return false;
 
     if(this.m_shadowVisibilityHardwareSupported){
-        if(meshBlasBuildsGraphOwned && !this.recordPreparedMeshBlasBuilds(commandList))
-            return MakeUnexpected(Failure());
-        if(sceneTlasBuildGraphOwned && !this.m_preparedSceneTlas.record(this.m_rayTracingState, commandList))
-            return MakeUnexpected(Failure());
+        if(meshBlasBuildsGraphOwned){
+            GpuTimingMeasure blasTiming(this.m_graphics.gpuTiming(), s_TimingScopeRayTracingBlasBuild, this.m_graphics.getDevice(), commandList);
+            if(!this.recordPreparedMeshBlasBuilds(commandList))
+                return MakeUnexpected(Failure());
+        }
+        if(sceneTlasBuildGraphOwned){
+            GpuTimingMeasure tlasTiming(this.m_graphics.gpuTiming(), s_TimingScopeRayTracingTlasBuild, this.m_graphics.getDevice(), commandList);
+            if(!this.m_preparedSceneTlas.record(this.m_rayTracingState, commandList))
+                return MakeUnexpected(Failure());
+        }
         return this.m_shadowVisibilityBackendPipelinePreflighted;
     }
 

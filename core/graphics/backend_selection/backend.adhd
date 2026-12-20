@@ -84,6 +84,7 @@ extern class CommandList{
     void dispatchRaysIndirect(...);
     void convertCoopVecMatrices(...);
     void buildBottomLevelAccelStruct(...);
+    void buildBottomLevelAccelStructs(...);
     void buildTopLevelAccelStruct(...);
     void buildOpacityMicromap(...);
     void buildTopLevelAccelStructFromBuffer(...);

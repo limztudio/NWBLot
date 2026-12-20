@@ -19,6 +19,8 @@ class RendererGpuTimingScopeReservations{
             && ReserveGpuTimingScope(Name("render.async_surfel_gi"), s_GpuTimingQueriesPerRange, graphics)
             && ReserveGpuTimingScope(Name("render.async_final"), s_GpuTimingQueriesPerRange, graphics)
             && ReserveGpuTimingScope(Name("render.shadow_visibility"), s_GpuTimingQueriesPerRange, graphics)
+            && ReserveGpuTimingScope(Name("render.raytrace.blas_build"), s_GpuTimingQueriesPerRange, graphics)
+            && ReserveGpuTimingScope(Name("render.raytrace.tlas_build"), s_GpuTimingQueriesPerRange, graphics)
             && ReserveGpuTimingScope(Name("render.shadow.light_space_views"), s_GpuTimingQueriesPerRange, graphics)
             && ReserveGpuTimingScope(Name("render.shadow.light_space_cull"), s_GpuTimingQueriesPerRange, graphics)
             && ReserveGpuTimingScope(Name("render.shadow.light_space_opaque_capture"), s_GpuTimingQueriesPerRange, graphics)

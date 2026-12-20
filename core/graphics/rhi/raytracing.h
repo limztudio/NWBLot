@@ -378,6 +378,22 @@ namespace RayTracingAccelStructBuildFlags{
     NWB_DEFINE_GRAPHICS_MASK_OPERATORS(Mask)
 };
 
+struct RayTracingBottomLevelBuildDesc{
+    RayTracingAccelStruct* accelStruct = nullptr;
+    const RayTracingGeometryDesc* geometries = nullptr;
+    usize numGeometries = 0u;
+    RayTracingAccelStructBuildFlags::Mask buildFlags = RayTracingAccelStructBuildFlags::None;
+
+
+public:
+    constexpr RayTracingBottomLevelBuildDesc& setAccelStruct(RayTracingAccelStruct* value)noexcept{ accelStruct = value; return *this; }
+    constexpr RayTracingBottomLevelBuildDesc& setAccelStruct(RayTracingAccelStruct& value)noexcept{ accelStruct = &value; return *this; }
+    constexpr RayTracingBottomLevelBuildDesc& setGeometries(const RayTracingGeometryDesc* value, usize count)noexcept{ geometries = value; numGeometries = count; return *this; }
+    constexpr RayTracingBottomLevelBuildDesc& setGeometries(Span<const RayTracingGeometryDesc> values)noexcept{ geometries = values.data(); numGeometries = values.size(); return *this; }
+    constexpr RayTracingBottomLevelBuildDesc& setBuildFlags(RayTracingAccelStructBuildFlags::Mask value)noexcept{ buildFlags = value; return *this; }
+
+};
+
 struct RayTracingAccelStructDesc{
     usize topLevelMaxInstances = 0;
     GraphicsVector<RayTracingGeometryDesc> bottomLevelGeometries;

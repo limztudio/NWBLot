@@ -210,6 +210,7 @@ Expected<FrameGraphTransparentCsgTaskResult> FrameGraphTransparentCsgTasks::decl
             combineCsgSystem.kernelPipelineCache()
         );
         intervalCombinePass.setTimingTicket(intervalCombinePayload.timingTicket);
+        intervalCombinePass.addRequiredCapabilities(GpuQueueCapability::Transfer);
         intervalCombinePass.endRenderPassAfterLaunch();
         intervalCombinePass.setDiscarded(lambda[mut combineIntervalsTiming]() -> void{
             DiscardGpuTimingMeasure(combineIntervalsTiming);

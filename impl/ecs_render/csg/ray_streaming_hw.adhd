@@ -488,102 +488,7 @@ void NwbCsgRayResolveStreamingWithBehindHw(
             }
             if(!NwbCsgRayHitsOpaqueReceivers(csgHeader, o3, d3, behindTMin, behindMax))
                 phaseBehindMask &= ~s_ShaderRtCsgOpaqueInstanceMask;
-            const b8 supportsActiveBounds = NwbCsgRaySupportsActiveReceiverBounds(csgHeader);
-            b8 hitsOtherBeforeSplit = !supportsActiveBounds;
-            if((phaseBehindMask & skippedClassMask) != 0u && supportsActiveBounds){
-                hitsOtherBeforeSplit = false;
-                const u32 opqCount = NwbCsgRayOpaqueActiveReceiverCount(csgContextSlot, csgHeader);
-                const b8 useFmaSlab = Abs(d3.x) > 1.0e-5f && Abs(d3.y) > 1.0e-5f && Abs(d3.z) > 1.0e-5f;
-                VectorSingle invDir = VectorSingle(0.0f);
-                VectorSingle minBias = VectorSingle(0.0f);
-                VectorSingle maxBias = VectorSingle(0.0f);
-                f32 fmaTMin = behindTMin;
-                f32 fmaTMax = behindMax;
-                if(useFmaSlab){
-                    invDir = NwbBvhSafeInvDir(d3);
-                    const f32 slabPad = 2.0e-4f * (Max(Max(Abs(o3.x), Abs(o3.y)), Abs(o3.z)) + 1.0f);
-                    const VectorSingle padVec = VectorSingle(slabPad, slabPad, slabPad, 0.0f);
-                    minBias = -(o3 + padVec) * invDir;
-                    maxBias = -(o3 - padVec) * invDir;
-                    fmaTMin = Max(0.0f, behindTMin - 1.0e-4f);
-                    fmaTMax = behindMax + 1.0e-4f;
-                }
-                if((phaseBehindMask & s_ShaderRtCsgTransparentInstanceMask) != 0u && (skippedClassMask & s_ShaderRtCsgTransparentInstanceMask) != 0u){
-                    b8 hitsOtherTrans = false;
-                    [loop] for(u32 i = opqCount; i < csgHeader.activeReceiverCount; ++i){
-                        const u32 candInst = NwbCsgRayActiveInstance(csgContextSlot, csgHeader, i);
-                        const b8 alreadySkipped = (candInst < 32u && (skippedMask & (1u << candInst)) != 0u) || (candInst >= 32u && (candInst == skip0 || candInst == skip1 || candInst == skip2));
-                        if(alreadySkipped)
-                            continue;
-                        VectorSingle rMin = VectorSingle(0.0f);
-                        VectorSingle rMax = VectorSingle(0.0f);
-                        NwbCsgRayLoadActiveReceiverBounds(csgContextSlot, csgHeader, i, rMin, rMax);
-                        f32 entry = 0.0f;
-                        b8 hitSlab = false;
-                        if(useFmaSlab)
-                            hitSlab = NwbBvhRayAabbIntervalPaddedFma(invDir, minBias, maxBias, fmaTMin, fmaTMax, rMin, rMax, entry);
-                        else
-                            hitSlab = NwbBvhRayConservativeAabb(o3, d3, behindTMin, behindMax, rMin, rMax, entry);
-                        if(hitSlab){
-                            hitsOtherTrans = true;
-                            if(entry <= skippedEndT + 1.0e-4f){
-                                hitsOtherBeforeSplit = true;
-                                break;
-                            }
-                        }
-                    }
-                    if(!hitsOtherTrans){
-                        phaseBehindMask &= ~s_ShaderRtCsgTransparentInstanceMask;
-                        if((csgHeader.headerFlags & s_ShaderCsgRayHeaderNoOrdinaryTransparent) != 0u)
-                            phaseBehindMask &= ~s_ShaderRtOpticalTransparentInstanceMask;
-                    }
-                }
-                if((phaseBehindMask & s_ShaderRtCsgOpaqueInstanceMask) != 0u && (skippedClassMask & s_ShaderRtCsgOpaqueInstanceMask) != 0u){
-                    b8 hitsOtherOpq = false;
-                    [loop] for(u32 i = 0u; i < opqCount; ++i){
-                        const u32 candInst = NwbCsgRayActiveInstance(csgContextSlot, csgHeader, i);
-                        const b8 alreadySkipped = (candInst < 32u && (skippedMask & (1u << candInst)) != 0u) || (candInst >= 32u && (candInst == skip0 || candInst == skip1 || candInst == skip2));
-                        if(alreadySkipped)
-                            continue;
-                        VectorSingle rMin = VectorSingle(0.0f);
-                        VectorSingle rMax = VectorSingle(0.0f);
-                        NwbCsgRayLoadActiveReceiverBounds(csgContextSlot, csgHeader, i, rMin, rMax);
-                        f32 entry = 0.0f;
-                        b8 hitSlab = false;
-                        if(useFmaSlab)
-                            hitSlab = NwbBvhRayAabbIntervalPaddedFma(invDir, minBias, maxBias, fmaTMin, fmaTMax, rMin, rMax, entry);
-                        else
-                            hitSlab = NwbBvhRayConservativeAabb(o3, d3, behindTMin, behindMax, rMin, rMax, entry);
-                        if(hitSlab){
-                            hitsOtherOpq = true;
-                            if(entry <= skippedEndT + 1.0e-4f){
-                                hitsOtherBeforeSplit = true;
-                                break;
-                            }
-                        }
-                    }
-                    if(!hitsOtherOpq)
-                        phaseBehindMask &= ~s_ShaderRtCsgOpaqueInstanceMask;
-                }
-            }
-            b8 isSplitPass = false;
-            f32 queryMax = behindMax;
-            const b8 splitSafeForOrdinaryTrans = (csgHeader.headerFlags & s_ShaderCsgRayHeaderNoOrdinaryTransparent) != 0u || (skippedClassMask & s_ShaderRtOpticalTransparentInstanceMask) == 0u;
-            if((phaseBehindMask & skippedClassMask) != 0u && splitSafeForOrdinaryTrans && !hitsOtherBeforeSplit && skippedEndT > behindTMin && skippedEndT < behindMax){
-                isSplitPass = true;
-                queryMax = skippedEndT;
-                phaseBehindMask &= ~skippedClassMask;
-            }
             if(phaseBehindMask == 0u){
-                if(isSplitPass){
-                    behindTMin = skippedEndT;
-                    skippedClassMask = 0u;
-                    skippedMask = 0u;
-                    skip0 = s_ShaderCsgRayInvalidIndex;
-                    skip1 = s_ShaderCsgRayInvalidIndex;
-                    skip2 = s_ShaderCsgRayInvalidIndex;
-                    continue;
-                }
                 if(pendingInst != s_ShaderCsgRayInvalidIndex){
                     outCertified = true;
                     outUseBoundary = true;
@@ -599,7 +504,7 @@ void NwbCsgRayResolveStreamingWithBehindHw(
             behindRay.Origin = o3.xyz;
             behindRay.Direction = d3.xyz;
             behindRay.TMin = behindTMin;
-            behindRay.TMax = queryMax;
+            behindRay.TMax = behindMax;
             if(!NwbCsgRayConsumeStreamingQuery(remainingQueries))
                 break;
             b8 behindHit = false;
@@ -627,15 +532,6 @@ void NwbCsgRayResolveStreamingWithBehindHw(
                 bBary = behindQuery.CommittedTriangleBarycentrics();
             }
             if(!behindHit){
-                if(isSplitPass){
-                    behindTMin = skippedEndT;
-                    skippedClassMask = 0u;
-                    skippedMask = 0u;
-                    skip0 = s_ShaderCsgRayInvalidIndex;
-                    skip1 = s_ShaderCsgRayInvalidIndex;
-                    skip2 = s_ShaderCsgRayInvalidIndex;
-                    continue;
-                }
                 if(pendingInst != s_ShaderCsgRayInvalidIndex){
                     outCertified = true;
                     outUseBoundary = true;

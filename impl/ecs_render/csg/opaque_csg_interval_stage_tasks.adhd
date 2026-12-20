@@ -154,6 +154,7 @@ Expected<OpaqueCsgIntervalStageTasks> OpaqueCsgIntervalStage::declare(const Opaq
         csgSystem.kernelPipelineCache()
     );
     intervalCombinePass.setRebindableTimingTicket(this.m_intervalCombineTimingTicket);
+    intervalCombinePass.addRequiredCapabilities(GpuQueueCapability::Transfer);
     intervalCombinePass.endRenderPassAfterLaunch();
     const auto intervalCombineTaskResult = intervalCombinePass.submitBatch(
         lambda[const computeInputsShared, mut csgSystem, mut csgTargets](mut GpuKernelCommandContext cmdContext, const GpuTaskRecordContext context) -> b8{

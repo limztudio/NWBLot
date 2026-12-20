@@ -126,6 +126,8 @@ Expected<void> DeferredBindlessDescriptorRegistrar::registerCsgIntervalTargets()
         || !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<f32x4>(this.m_heap, this.m_targets.transparentCsgRemovedIntervalCapNormal, this.m_targets.csgRemovedIntervalCapNormalFormat, TextureDimension::Texture2DArray), bindless.transparentCsgRemovedIntervalCapNormal)
         || !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<u32x4>(this.m_heap, this.m_targets.transparentCsgRemovedIntervalData, this.m_targets.csgRemovedIntervalDataFormat, TextureDimension::Texture2DArray), bindless.transparentCsgRemovedIntervalData)
         || !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<u32x2u>(this.m_heap, this.m_targets.transparentCsgRemovedIntervalCount, this.m_targets.csgRemovedIntervalCountFormat, TextureDimension::Texture2DArray), bindless.transparentCsgRemovedIntervalCount)
+        || !AssignDescriptorHandle(descriptors.registerRWBuffer<u32>(this.m_heap, this.m_targets.csgCombineOverflowPixels), bindless.csgCombineOverflowPixels)
+        || !AssignDescriptorHandle(descriptors.registerRWBuffer<u32>(this.m_heap, this.m_targets.csgCombineOverflowArgs), bindless.csgCombineOverflowArgs)
     )
         return MakeUnexpected(Failure());
     return Expected<void>();

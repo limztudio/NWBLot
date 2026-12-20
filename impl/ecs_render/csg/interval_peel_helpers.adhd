@@ -75,13 +75,10 @@ void NwbCsgBuildPixelRay(
     mut VectorSingle outRayBegin,
     mut VectorSingle outRayEnd
 ){
-    const VectorSingle clipX = Mul(worldToClip, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
-    const VectorSingle clipY = Mul(worldToClip, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-    const VectorSingle clipZ = Mul(worldToClip, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
     NwbMeshViewRayBasis basis;
-    basis.horizontal = f32x3u(clipX.x, clipY.x, clipZ.x);
-    basis.vertical = f32x3u(clipX.y, clipY.y, clipZ.y);
-    basis.forward = f32x3u(clipX.w, clipY.w, clipZ.w);
+    basis.horizontal = f32x3u(viewBuffer.worldToClip[0u].x, viewBuffer.worldToClip[0u].y, viewBuffer.worldToClip[0u].z);
+    basis.vertical = f32x3u(viewBuffer.worldToClip[1u].x, viewBuffer.worldToClip[1u].y, viewBuffer.worldToClip[1u].z);
+    basis.forward = f32x3u(viewBuffer.worldToClip[3u].x, viewBuffer.worldToClip[3u].y, viewBuffer.worldToClip[3u].z);
     const VectorSingle direction = NwbMeshViewBasisRayDirection(NwbMeshViewPixelNdc(pixel, extent), basis);
     const VectorSingle cameraPos = VectorSingle(viewBuffer.cameraPosition);
     const VectorSingle camera = VectorSingle(cameraPos.xyz, 1.0f);

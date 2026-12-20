@@ -77,6 +77,8 @@ class DeferredBindlessFrameResources{
     public GpuRWTexture2DArray<f32x4> transparentCsgRemovedIntervalCapNormal;
     public GpuRWTexture2DArray<u32x4> transparentCsgRemovedIntervalData;
     public GpuRWTexture2DArray<u32x2u> transparentCsgRemovedIntervalCount;
+    public GpuBuffer<u32> csgCombineOverflowPixels;
+    public GpuBuffer<u32> csgCombineOverflowArgs;
     public b8 slotsUploaded = false;
 
     public b8 valid()const{
@@ -161,6 +163,8 @@ class DeferredBindlessFrameResources{
             && this.transparentCsgRemovedIntervalCapNormal.valid()
             && this.transparentCsgRemovedIntervalData.valid()
             && this.transparentCsgRemovedIntervalCount.valid()
+            && this.csgCombineOverflowPixels.valid()
+            && this.csgCombineOverflowArgs.valid()
         ;
     }
 }
@@ -237,6 +241,8 @@ class DeferredFrameTargets{
     public TextureHandle transparentCsgRemovedIntervalCapNormal;
     public TextureHandle transparentCsgRemovedIntervalData;
     public TextureHandle transparentCsgRemovedIntervalCount;
+    public BufferHandle csgCombineOverflowPixels;
+    public BufferHandle csgCombineOverflowArgs;
     public TextureHandle opaqueColor;
     public TextureHandle compositeColor;
     public TextureHandle depth;
@@ -319,6 +325,8 @@ class DeferredFrameTargets{
             && this.transparentCsgRemovedIntervalCapNormal.valid()
             && this.transparentCsgRemovedIntervalData.valid()
             && this.transparentCsgRemovedIntervalCount.valid()
+            && this.csgCombineOverflowPixels.valid()
+            && this.csgCombineOverflowArgs.valid()
         ;
     }
 
@@ -358,6 +366,8 @@ void ResetCsgIntervalTargets(mut DeferredFrameTargets targets){
     targets.transparentCsgRemovedIntervalCapNormal.reset();
     targets.transparentCsgRemovedIntervalData.reset();
     targets.transparentCsgRemovedIntervalCount.reset();
+    targets.csgCombineOverflowPixels.reset();
+    targets.csgCombineOverflowArgs.reset();
 }
 
 

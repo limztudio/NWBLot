@@ -207,6 +207,33 @@ b8 RendererCsgSystem::createCsgPeelTargets(mut DeferredFrameTargets targets){
     const Expected<TextureHandle> transparentRemovedIntervalCount = CreateCsgTargetTexture(targets.width, targets.height, targets.csgRemovedIntervalCountFormat, s_RenderNameEngineDeferredTransparentCsgRemovedIntervalCount, 1u, false, "RendererSystem: failed to create deferred transparent CSG removed interval count target", this.m_graphics);
     if(!transparentRemovedIntervalCount.has_value()){ ResetCsgIntervalTargets(targets); return false; }
     targets.transparentCsgRemovedIntervalCount = transparentRemovedIntervalCount.value();
+    BufferDesc overflowPixelsDesc;
+    overflowPixelsDesc
+        .setByteSize(cast<u64>(targets.width) * cast<u64>(targets.height) * 4u)
+        .setStructStride(4u)
+        .setCanHaveUAVs(true)
+        .setCanHaveRawViews(true)
+        .setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer)
+        .setDebugName(s_RenderNameEngineDeferredCsgCombineOverflowPixels)
+        .enableAutomaticStateTracking(ResourceStates::Common)
+    ;
+    const Expected<BufferHandle> overflowPixels = this.m_graphics.createBuffer(overflowPixelsDesc);
+    if(!overflowPixels.has_value()){ ResetCsgIntervalTargets(targets); return false; }
+    targets.csgCombineOverflowPixels = overflowPixels.value();
+    BufferDesc overflowArgsDesc;
+    overflowArgsDesc
+        .setByteSize(16u)
+        .setStructStride(4u)
+        .setCanHaveUAVs(true)
+        .setCanHaveRawViews(true)
+        .setIsDrawIndirectArgs(true)
+        .setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer)
+        .setDebugName(s_RenderNameEngineDeferredCsgCombineOverflowArgs)
+        .enableAutomaticStateTracking(ResourceStates::Common)
+    ;
+    const Expected<BufferHandle> overflowArgs = this.m_graphics.createBuffer(overflowArgsDesc);
+    if(!overflowArgs.has_value()){ ResetCsgIntervalTargets(targets); return false; }
+    targets.csgCombineOverflowArgs = overflowArgs.value();
     return true;
 }
 
@@ -252,7 +279,8 @@ b8 RendererCsgSystem::createCsgIntervalPeelResources(mut DeferredFrameTargets ta
 
     if(
         !RegisterRendererComputePipeline<CsgSubsystem>(this.m_kernelPipelineCache, device, this.m_shaderSystem, GpuShaderId(CsgIntervalCombinePipeline, "compute"), GpuVariantName(CsgIntervalCombinePipeline, CsgIntervalCombinePipeline::NwbCsgExactBoxOnly::V0), false)
-        || !RegisterRendererComputePipeline<CsgSubsystem>(this.m_kernelPipelineCache, device, this.m_shaderSystem, GpuShaderId(CsgIntervalCombinePipeline, "compute"), GpuVariantName(CsgIntervalCombinePipeline, CsgIntervalCombinePipeline::NwbCsgExactBoxOnly::V1), false)
+        || !RegisterRendererComputePipeline<CsgSubsystem>(this.m_kernelPipelineCache, device, this.m_shaderSystem, GpuShaderId(CsgIntervalCombineFastPipeline, "compute"), GpuVariantName(CsgIntervalCombineFastPipeline, CsgIntervalCombineFastPipeline::NwbCsgExactBoxOnly::V1), false)
+        || !RegisterRendererComputePipeline<CsgSubsystem>(this.m_kernelPipelineCache, device, this.m_shaderSystem, GpuShaderId(CsgIntervalCombineOverflowPipeline, "compute"), GpuVariantName(CsgIntervalCombineOverflowPipeline, CsgIntervalCombineOverflowPipeline::NwbCsgExactBoxOnly::V1), false)
     ){
         error("RendererSystem: failed to create CSG interval compute pipeline");
         return false;
@@ -390,11 +418,31 @@ b8 RendererCsgSystem::dispatchCsgIntervalCombine(
             break;
         }
     }
-    CsgIntervalCombinePipeline::NwbCsgExactBoxOnly exactAxis = CsgIntervalCombinePipeline::NwbCsgExactBoxOnly::V0;
-    if(allExactBoxes)
-        exactAxis = CsgIntervalCombinePipeline::NwbCsgExactBoxOnly::V1;
-    assert(this.m_kernelPipelineCache.findPipeline(GpuShaderId(CsgIntervalCombinePipeline, "compute"), GpuVariantName(CsgIntervalCombinePipeline, exactAxis)).has_value());
     assert(frameBindings.bindingValid());
+    if(!allExactBoxes){
+        assert(this.m_kernelPipelineCache.findPipeline(GpuShaderId(CsgIntervalCombinePipeline, "compute"), GpuVariantName(CsgIntervalCombinePipeline, CsgIntervalCombinePipeline::NwbCsgExactBoxOnly::V0)).has_value());
+        return DispatchCsgIntervalCompute(
+            this.m_graphics,
+            this.m_kernelPipelineCache,
+            commandList,
+            targets,
+            csgFrameData,
+            csgResources,
+            frameBindings.meshView.heapHandle.handle,
+            true,
+            s_TimingScopeCsgIntervalCombine,
+            lambda[](mut GpuKernelCommandContext ctx, const CsgIntervalComputeDispatchPlan dispatchPlan) -> b8{
+                return GpuDispatchGroupsVariant(ctx, CsgIntervalCombinePipeline, CsgIntervalCombinePipeline::NwbCsgExactBoxOnly::V0, dispatchPlan.groupsX, dispatchPlan.groupsY, 1u, dispatchPlan.pushConstants);
+            });
+    }
+    assert(this.m_kernelPipelineCache.findPipeline(GpuShaderId(CsgIntervalCombineFastPipeline, "compute"), GpuVariantName(CsgIntervalCombineFastPipeline, CsgIntervalCombineFastPipeline::NwbCsgExactBoxOnly::V1)).has_value());
+    assert(this.m_kernelPipelineCache.findPipeline(GpuShaderId(CsgIntervalCombineOverflowPipeline, "compute"), GpuVariantName(CsgIntervalCombineOverflowPipeline, CsgIntervalCombineOverflowPipeline::NwbCsgExactBoxOnly::V1)).has_value());
+    assert(targets.csgCombineOverflowPixels.valid() && targets.csgCombineOverflowArgs.valid() && targets.bindless.csgCombineOverflowPixels.valid() && targets.bindless.csgCombineOverflowArgs.valid());
+    const BufferHandle overflowPixelsBuf = targets.csgCombineOverflowPixels;
+    const BufferHandle overflowArgsBuf = targets.csgCombineOverflowArgs;
+    const GpuBuffer<u32> overflowPixelsSlot = targets.bindless.csgCombineOverflowPixels;
+    const GpuBuffer<u32> overflowArgsSlot = targets.bindless.csgCombineOverflowArgs;
+    const u32 overflowCapacity = targets.width * targets.height;
     return DispatchCsgIntervalCompute(
         this.m_graphics,
         this.m_kernelPipelineCache,
@@ -405,8 +453,41 @@ b8 RendererCsgSystem::dispatchCsgIntervalCombine(
         frameBindings.meshView.heapHandle.handle,
         true,
         s_TimingScopeCsgIntervalCombine,
-        lambda[const exactAxis](mut GpuKernelCommandContext ctx, const CsgIntervalComputeDispatchPlan dispatchPlan) -> b8{
-            return GpuDispatchGroupsVariant(ctx, CsgIntervalCombinePipeline, exactAxis, dispatchPlan.groupsX, dispatchPlan.groupsY, 1u, dispatchPlan.pushConstants);
+        lambda[const overflowPixelsBuf, const overflowArgsBuf, const overflowPixelsSlot, const overflowArgsSlot, const overflowCapacity](mut GpuKernelCommandContext ctx, const CsgIntervalComputeDispatchPlan dispatchPlan) -> b8{
+            mut CommandList cmds = ctx.commandList();
+            const Array<u32, 4u> emptyOverflow(0u, 1u, 1u, 0u);
+            if(!cmds.tryWriteBuffer(overflowArgsBuf.deref(), emptyOverflow, 0u))
+                return false;
+            cmds.setBufferState(overflowArgsBuf.deref(), ResourceStates::UnorderedAccess);
+            cmds.setBufferState(overflowPixelsBuf.deref(), ResourceStates::UnorderedAccess);
+            cmds.commitBarriers();
+            if(!GpuDispatchGroupsVariant(
+                ctx,
+                CsgIntervalCombineFastPipeline,
+                CsgIntervalCombineFastPipeline::NwbCsgExactBoxOnly::V1,
+                dispatchPlan.groupsX,
+                dispatchPlan.groupsY,
+                1u,
+                dispatchPlan.pushConstants,
+                overflowPixelsSlot,
+                overflowArgsSlot,
+                overflowCapacity
+            ))
+                return false;
+            cmds.setBufferState(overflowArgsBuf.deref(), ResourceStates::ShaderResource | ResourceStates::IndirectArgument);
+            cmds.setBufferState(overflowPixelsBuf.deref(), ResourceStates::ShaderResource);
+            cmds.commitBarriers();
+            return GpuDispatchIndirectVariant(
+                ctx,
+                CsgIntervalCombineOverflowPipeline,
+                CsgIntervalCombineOverflowPipeline::NwbCsgExactBoxOnly::V1,
+                overflowArgsBuf,
+                0u,
+                dispatchPlan.pushConstants,
+                overflowPixelsSlot,
+                overflowArgsSlot,
+                overflowCapacity
+            );
         });
 }
 

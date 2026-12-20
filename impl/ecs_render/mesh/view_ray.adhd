@@ -21,15 +21,12 @@ VectorSingle NwbMeshViewPixelNdc(const u32x2u pixel, const u32x2u extent){
 }
 
 NwbMeshViewRayBasis NwbMeshViewBuildRayBasis(const u32 viewHeapSlot){
-    const MatrixSingle worldToClip = NwbMeshWorldToClip(viewHeapSlot);
-    const VectorSingle clipX = Mul(worldToClip, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
-    const VectorSingle clipY = Mul(worldToClip, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-    const VectorSingle clipZ = Mul(worldToClip, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+    const NwbMeshViewBuffer viewBuffer = NwbHeapMeshViewBuffer(viewHeapSlot);
 
     NwbMeshViewRayBasis result;
-    result.horizontal = f32x3u(clipX.x, clipY.x, clipZ.x);
-    result.vertical = f32x3u(clipX.y, clipY.y, clipZ.y);
-    result.forward = f32x3u(clipX.w, clipY.w, clipZ.w);
+    result.horizontal = f32x3u(viewBuffer.worldToClip[0u].x, viewBuffer.worldToClip[0u].y, viewBuffer.worldToClip[0u].z);
+    result.vertical = f32x3u(viewBuffer.worldToClip[1u].x, viewBuffer.worldToClip[1u].y, viewBuffer.worldToClip[1u].z);
+    result.forward = f32x3u(viewBuffer.worldToClip[3u].x, viewBuffer.worldToClip[3u].y, viewBuffer.worldToClip[3u].z);
     return result;
 }
 

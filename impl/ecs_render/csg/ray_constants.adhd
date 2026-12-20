@@ -25,6 +25,7 @@ const u32 s_ShaderCsgRayReceiverUnsupported = 2u;
 const u32 s_ShaderCsgRayReceiverAllClosed = 4u;
 const u32 s_ShaderCsgRayReceiverTransparent = 8u;
 const u32 s_ShaderCsgRayReceiverIsolated = 16u;
+const u32 s_ShaderCsgRayReceiverClassIsolated = 32u;
 const u32 s_ShaderCsgRayReceiverActiveIndexShift = 16u;
 const u32 s_ShaderCsgRayReceiverActiveIndexMask = 0xffu;
 const u32 s_ShaderCsgRayReceiverActiveIndexInvalid = 0xffu;

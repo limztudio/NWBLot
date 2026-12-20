@@ -381,6 +381,8 @@ b8 NwbRefractionTryResolveHardware(
                     if(NwbCsgRayPointOutsideObjectAabb(candRec, candRoot, entryPos, associationTolerance))
                         continue;
                     const NwbRtInstanceMaterial candMat = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(candInst);
+                    if((candMat.flags & s_ShaderRtInstanceMaterialFlagTransparent) == 0u)
+                        continue;
                     if(
                         (candMat.flags & s_RefractionNonOpaqueInstanceMaterialFlags) == s_RefractionNonOpaqueInstanceMaterialFlags
                         && NwbHeapMeshInstances(instanceHeapSlot).loadUniform(candMat.meshInstanceIndex).entityId == entry.primaryEntityId
@@ -394,7 +396,7 @@ b8 NwbRefractionTryResolveHardware(
                         }
                         if(
                             associationTolerance <= s_CsgReceiverMaskPadScale * s_ShaderCsgBoundsEpsilon
-                            && (NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgHeader, candInst).z & s_ShaderCsgRayReceiverIsolated) != 0u
+                            && (NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgHeader, candInst).z & s_ShaderCsgRayReceiverClassIsolated) != 0u
                         )
                             break;
                     }

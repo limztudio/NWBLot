@@ -64,6 +64,21 @@ void NwbCsgBoundsStoreFloat3AsFloat4(const u32 wordBase, const VectorSingle valu
     csgContext[wordBase + 3u] = 0u;
 }
 
+b8 NwbCsgBoundsUnitFaceSeparated(
+    const VectorSingle d,
+    const VectorSingle unitNormal,
+    const f32 rA,
+    const VectorSingle b0,
+    const VectorSingle b1,
+    const VectorSingle b2,
+    const f32 worldMargin
+){
+    const f32 rB = Abs(Dot(b0.xyz, unitNormal.xyz)) + Abs(Dot(b1.xyz, unitNormal.xyz)) + Abs(Dot(b2.xyz, unitNormal.xyz));
+    const f32 dist = Abs(Dot(d.xyz, unitNormal.xyz));
+    const f32 margin = (rA + rB + dist) * (64.0f * s_FloatEpsilon) + worldMargin;
+    return IsFinite(rA) && IsFinite(rB) && IsFinite(dist) && IsFinite(margin) && dist > rA + rB + margin;
+}
+
 class CsgReceiverBoundsFinalizePipeline{
     [numthreads(s_CsgBoundsFinalizeGroupSize)]
     public void compute(mut GpuBuffer<u32> csgContext){
@@ -92,6 +107,19 @@ class CsgReceiverBoundsFinalizePipeline{
         u32 threadOpqAny = 0u;
         u32 threadTransAny = 0u;
         u32 threadInvalid = 0u;
+        VectorSingle myCenter = VectorSingle(0.0f);
+        VectorSingle myA0 = VectorSingle(0.0f);
+        VectorSingle myA1 = VectorSingle(0.0f);
+        VectorSingle myA2 = VectorSingle(0.0f);
+        VectorSingle myN0 = VectorSingle(0.0f);
+        VectorSingle myN1 = VectorSingle(0.0f);
+        VectorSingle myN2 = VectorSingle(0.0f);
+        f32 myHalfProj0 = 0.0f;
+        f32 myHalfProj1 = 0.0f;
+        f32 myHalfProj2 = 0.0f;
+        f32 myPad = 0.0f;
+        u32 myTrans = 0u;
+        u32 myInstIdx = 0u;
 
         for(u32 activeIdx = lane; activeIdx < activeReceiverCount; activeIdx += s_CsgBoundsFinalizeGroupSize){
             const u32 instIdx = csgContext[activeReceiverWordOffset + activeIdx];
@@ -176,6 +204,32 @@ class CsgReceiverBoundsFinalizePipeline{
             if(activeIdx < s_CsgBoundsFinalizeGroupSize){
                 g_NwbCsgActiveMin[activeIdx] = wMin.xyz;
                 g_NwbCsgActiveMax[activeIdx] = wMax.xyz;
+                myCenter = wCenter;
+                myA0 = VectorSingle(aRow0.x, aRow1.x, aRow2.x, 0.0f) * localHalf.x;
+                myA1 = VectorSingle(aRow0.y, aRow1.y, aRow2.y, 0.0f) * localHalf.y;
+                myA2 = VectorSingle(aRow0.z, aRow1.z, aRow2.z, 0.0f) * localHalf.z;
+                const f32 lenSq0 = Dot(r0.xyz, r0.xyz);
+                if(IsFinite(lenSq0) && lenSq0 > 1.0e-10f){
+                    const f32 invLen0 = 1.0f / Sqrt(lenSq0);
+                    myN0 = r0 * invLen0;
+                    myHalfProj0 = localHalf.x * invLen0;
+                }
+                const f32 lenSq1 = Dot(r1.xyz, r1.xyz);
+                if(IsFinite(lenSq1) && lenSq1 > 1.0e-10f){
+                    const f32 invLen1 = 1.0f / Sqrt(lenSq1);
+                    myN1 = r1 * invLen1;
+                    myHalfProj1 = localHalf.y * invLen1;
+                }
+                const f32 lenSq2 = Dot(r2.xyz, r2.xyz);
+                if(IsFinite(lenSq2) && lenSq2 > 1.0e-10f){
+                    const f32 invLen2 = 1.0f / Sqrt(lenSq2);
+                    myN2 = r2 * invLen2;
+                    myHalfProj2 = localHalf.z * invLen2;
+                }
+                myPad = Max(pad.x, Max(pad.y, pad.z));
+                if(isTransparent)
+                    myTrans = 1u;
+                myInstIdx = instIdx;
             }
 
             threadMin = Min(threadMin, wMin);
@@ -220,37 +274,122 @@ class CsgReceiverBoundsFinalizePipeline{
 
         const f32x3u sceneMin = g_NwbCsgBoundsMin[0u];
         const f32x3u sceneMax = g_NwbCsgBoundsMax[0u];
-        const VectorSingle sceneExtent = Max(Abs(VectorSingle(sceneMin, 0.0f)), Abs(VectorSingle(sceneMax, 0.0f)));
-        if(
-            g_NwbCsgBoundsInvalid[0u] == 0u
-            && activeReceiverCount <= s_CsgBoundsFinalizeGroupSize
-            && All(sceneExtent.xyz < VectorSingle(1.0e30f).xyz)
-            && lane < activeReceiverCount
-        ){
-            const VectorSingle myMin = VectorSingle(g_NwbCsgActiveMin[lane], 0.0f);
-            const VectorSingle myMax = VectorSingle(g_NwbCsgActiveMax[lane], 0.0f);
-            const VectorSingle sepPad = VectorSingle(2.0f * s_CsgReceiverMaskPadScale * s_ShaderCsgBoundsEpsilon) + (256.0f * s_FloatEpsilon) * sceneExtent;
-            b8 isolated = true;
-            for(u32 i = 0u; i < activeReceiverCount; ++i){
-                if(i == lane)
-                    continue;
-                const VectorSingle oMin = VectorSingle(g_NwbCsgActiveMin[i], 0.0f);
-                const VectorSingle oMax = VectorSingle(g_NwbCsgActiveMax[i], 0.0f);
-                if(!(Any((myMax + sepPad).xyz < oMin.xyz) || Any((oMax + sepPad).xyz < myMin.xyz))){
-                    isolated = false;
-                    break;
-                }
-            }
-            const u32 instIdx = csgContext[activeReceiverWordOffset + lane];
-            const u32 flagsWord = rangeWordOffset + instIdx * 4u + 2u;
-            u32 flags = csgContext[flagsWord];
-            if(isolated)
-                flags |= s_ShaderCsgRayReceiverIsolated;
-            else
-                flags &= ~s_ShaderCsgRayReceiverIsolated;
-            csgContext[flagsWord] = flags;
+        const u32 boundsInvalid = g_NwbCsgBoundsInvalid[0u];
+        f32x3u opqMin = f32x3u(0.0f, 0.0f, 0.0f);
+        f32x3u opqMax = f32x3u(0.0f, 0.0f, 0.0f);
+        f32x3u transMin = f32x3u(0.0f, 0.0f, 0.0f);
+        f32x3u transMax = f32x3u(0.0f, 0.0f, 0.0f);
+        u32 opqAny = 0u;
+        u32 transAny = 0u;
+        if(lane == 0u){
+            opqMin = g_NwbCsgBoundsOpqMin[0u];
+            opqMax = g_NwbCsgBoundsOpqMax[0u];
+            transMin = g_NwbCsgBoundsTransMin[0u];
+            transMax = g_NwbCsgBoundsTransMax[0u];
+            opqAny = g_NwbCsgBoundsOpqAny[0u];
+            transAny = g_NwbCsgBoundsTransAny[0u];
         }
-        const b8 indexReceivers = g_NwbCsgBoundsInvalid[0u] == 0u
+        const VectorSingle sceneExtent = Max(Abs(VectorSingle(sceneMin, 0.0f)), Abs(VectorSingle(sceneMax, 0.0f)));
+        const b8 computeIsolation = boundsInvalid == 0u
+            && activeReceiverCount <= s_CsgBoundsFinalizeGroupSize
+            && All(sceneExtent.xyz < VectorSingle(1.0e30f).xyz);
+        if(computeIsolation){
+            GroupMemoryBarrierWithGroupSync();
+            if(lane < activeReceiverCount){
+                g_NwbCsgBoundsMin[lane] = myCenter.xyz;
+                g_NwbCsgBoundsMax[lane] = myA0.xyz;
+                g_NwbCsgBoundsOpqMin[lane] = myA1.xyz;
+                g_NwbCsgBoundsOpqMax[lane] = myA2.xyz;
+                g_NwbCsgBoundsTransMax[lane] = f32x3u(myPad, 0.0f, 0.0f);
+                g_NwbCsgBoundsTransAny[lane] = myTrans;
+            }
+            GroupMemoryBarrierWithGroupSync();
+            u32 overlapLo = 0u;
+            u32 overlapHi = 0u;
+            if(lane < activeReceiverCount){
+                const VectorSingle myMin = VectorSingle(g_NwbCsgActiveMin[lane], 0.0f);
+                const VectorSingle myMax = VectorSingle(g_NwbCsgActiveMax[lane], 0.0f);
+                const f32 maxSceneExtent = Max(sceneExtent.x, Max(sceneExtent.y, sceneExtent.z));
+                const VectorSingle sepPad = VectorSingle(2.0f * s_CsgReceiverMaskPadScale * s_ShaderCsgBoundsEpsilon) + (256.0f * s_FloatEpsilon) * sceneExtent;
+                const f32 baseWorldMargin = 2.0f * s_CsgReceiverMaskPadScale * s_ShaderCsgBoundsEpsilon + 256.0f * s_FloatEpsilon * maxSceneExtent;
+                for(u32 i = 0u; i < activeReceiverCount; ++i){
+                    if(i == lane)
+                        continue;
+                    const VectorSingle oMin = VectorSingle(g_NwbCsgActiveMin[i], 0.0f);
+                    const VectorSingle oMax = VectorSingle(g_NwbCsgActiveMax[i], 0.0f);
+                    if(Any((myMax + sepPad).xyz < oMin.xyz) || Any((oMax + sepPad).xyz < myMin.xyz))
+                        continue;
+                    const VectorSingle d = VectorSingle(g_NwbCsgBoundsMin[i], 0.0f) - myCenter;
+                    const VectorSingle b0 = VectorSingle(g_NwbCsgBoundsMax[i], 0.0f);
+                    const VectorSingle b1 = VectorSingle(g_NwbCsgBoundsOpqMin[i], 0.0f);
+                    const VectorSingle b2 = VectorSingle(g_NwbCsgBoundsOpqMax[i], 0.0f);
+                    const f32 worldMargin = myPad + g_NwbCsgBoundsTransMax[i].x + baseWorldMargin;
+                    if(NwbCsgBoundsUnitFaceSeparated(d, myN0, myHalfProj0, b0, b1, b2, worldMargin))
+                        continue;
+                    if(NwbCsgBoundsUnitFaceSeparated(d, myN1, myHalfProj1, b0, b1, b2, worldMargin))
+                        continue;
+                    if(NwbCsgBoundsUnitFaceSeparated(d, myN2, myHalfProj2, b0, b1, b2, worldMargin))
+                        continue;
+                    if(i < 32u)
+                        overlapLo |= 1u << i;
+                    else
+                        overlapHi |= 1u << (i - 32u);
+                }
+                g_NwbCsgBoundsInvalid[lane] = overlapLo;
+                g_NwbCsgBoundsOpqAny[lane] = overlapHi;
+            }
+            GroupMemoryBarrierWithGroupSync();
+            if(lane < activeReceiverCount){
+                b8 isolated = true;
+                b8 classIsolated = true;
+                const u32 myBit = 1u << (lane & 31u);
+                const b8 laneHi = lane >= 32u;
+                u32 remLo = overlapLo;
+                while(remLo != 0u){
+                    const u32 i = cast<u32>(CountTrailingZeros(remLo));
+                    remLo &= remLo - 1u;
+                    u32 otherMask = g_NwbCsgBoundsInvalid[i];
+                    if(laneHi)
+                        otherMask = g_NwbCsgBoundsOpqAny[i];
+                    if((otherMask & myBit) != 0u){
+                        isolated = false;
+                        if(g_NwbCsgBoundsTransAny[i] == myTrans){
+                            classIsolated = false;
+                            break;
+                        }
+                    }
+                }
+                if(isolated || classIsolated){
+                    u32 remHi = overlapHi;
+                    while(remHi != 0u){
+                        const u32 i = 32u + cast<u32>(CountTrailingZeros(remHi));
+                        remHi &= remHi - 1u;
+                        u32 otherMask = g_NwbCsgBoundsInvalid[i];
+                        if(laneHi)
+                            otherMask = g_NwbCsgBoundsOpqAny[i];
+                        if((otherMask & myBit) != 0u){
+                            isolated = false;
+                            if(g_NwbCsgBoundsTransAny[i] == myTrans){
+                                classIsolated = false;
+                                break;
+                            }
+                        }
+                    }
+                }
+                const u32 flagsWord = rangeWordOffset + myInstIdx * 4u + 2u;
+                u32 flags = csgContext[flagsWord];
+                if(isolated)
+                    flags |= s_ShaderCsgRayReceiverIsolated;
+                else
+                    flags &= ~s_ShaderCsgRayReceiverIsolated;
+                if(classIsolated)
+                    flags |= s_ShaderCsgRayReceiverClassIsolated;
+                else
+                    flags &= ~s_ShaderCsgRayReceiverClassIsolated;
+                csgContext[flagsWord] = flags;
+            }
+        }
+        const b8 indexReceivers = boundsInvalid == 0u
             && activeReceiverCount >= s_CsgReceiverMaskMinCount && activeReceiverCount <= s_CsgReceiverMaskBits
             && All(sceneExtent.xyz < VectorSingle(1.0e30f).xyz);
         if(indexReceivers){
@@ -292,42 +431,36 @@ class CsgReceiverBoundsFinalizePipeline{
                 | s_ShaderCsgRayHeaderNoOpaqueReceivers
                 | s_ShaderCsgRayHeaderNoTransparentReceivers
                 | s_ShaderCsgRayHeaderReceiverMasksValid;
-            if(g_NwbCsgBoundsInvalid[0u] == 0u){
-                const f32x3u gMin = g_NwbCsgBoundsMin[0u];
-                const f32x3u gMax = g_NwbCsgBoundsMax[0u];
-                csgContext[16u] = AsUInt(gMin.x);
-                csgContext[17u] = AsUInt(gMin.y);
-                csgContext[18u] = AsUInt(gMin.z);
-                csgContext[19u] = AsUInt(gMax.x);
-                csgContext[20u] = AsUInt(gMax.y);
-                csgContext[21u] = AsUInt(gMax.z);
+            if(boundsInvalid == 0u){
+                csgContext[16u] = AsUInt(sceneMin.x);
+                csgContext[17u] = AsUInt(sceneMin.y);
+                csgContext[18u] = AsUInt(sceneMin.z);
+                csgContext[19u] = AsUInt(sceneMax.x);
+                csgContext[20u] = AsUInt(sceneMax.y);
+                csgContext[21u] = AsUInt(sceneMax.z);
                 u32 newFlags = (headerFlags & ~allBoundsMask)
                     | s_ShaderCsgRayHeaderGlobalReceiverBoundsValid
                     | s_ShaderCsgRayHeaderActiveReceiverBoundsValid
                     | s_ShaderCsgRayHeaderOpaqueReceiverBoundsValid
                     | s_ShaderCsgRayHeaderTransparentReceiverBoundsValid;
-                if(g_NwbCsgBoundsOpqAny[0u] != 0u){
-                    const f32x3u oMin = g_NwbCsgBoundsOpqMin[0u];
-                    const f32x3u oMax = g_NwbCsgBoundsOpqMax[0u];
-                    csgContext[36u] = AsUInt(oMin.x);
-                    csgContext[37u] = AsUInt(oMin.y);
-                    csgContext[38u] = AsUInt(oMin.z);
-                    csgContext[39u] = AsUInt(oMax.x);
-                    csgContext[40u] = AsUInt(oMax.y);
-                    csgContext[41u] = AsUInt(oMax.z);
+                if(opqAny != 0u){
+                    csgContext[36u] = AsUInt(opqMin.x);
+                    csgContext[37u] = AsUInt(opqMin.y);
+                    csgContext[38u] = AsUInt(opqMin.z);
+                    csgContext[39u] = AsUInt(opqMax.x);
+                    csgContext[40u] = AsUInt(opqMax.y);
+                    csgContext[41u] = AsUInt(opqMax.z);
                 }
                 else{
                     newFlags |= s_ShaderCsgRayHeaderNoOpaqueReceivers;
                 }
-                if(g_NwbCsgBoundsTransAny[0u] != 0u){
-                    const f32x3u tMin = g_NwbCsgBoundsTransMin[0u];
-                    const f32x3u tMax = g_NwbCsgBoundsTransMax[0u];
-                    csgContext[42u] = AsUInt(tMin.x);
-                    csgContext[43u] = AsUInt(tMin.y);
-                    csgContext[44u] = AsUInt(tMin.z);
-                    csgContext[45u] = AsUInt(tMax.x);
-                    csgContext[46u] = AsUInt(tMax.y);
-                    csgContext[47u] = AsUInt(tMax.z);
+                if(transAny != 0u){
+                    csgContext[42u] = AsUInt(transMin.x);
+                    csgContext[43u] = AsUInt(transMin.y);
+                    csgContext[44u] = AsUInt(transMin.z);
+                    csgContext[45u] = AsUInt(transMax.x);
+                    csgContext[46u] = AsUInt(transMax.y);
+                    csgContext[47u] = AsUInt(transMax.z);
                 }
                 else{
                     newFlags |= s_ShaderCsgRayHeaderNoTransparentReceivers;

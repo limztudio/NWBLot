@@ -148,6 +148,8 @@ VectorHalf NwbRefractionResolveFastTwoStep(
                     if(NwbCsgRayPointOutsideObjectAabb(candRec, candRoot, entryPos, associationTolerance))
                         continue;
                     const NwbRtInstanceMaterial candMat = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(candInst);
+                    if((candMat.flags & s_ShaderRtInstanceMaterialFlagTransparent) == 0u)
+                        continue;
                     if(
                         (candMat.flags & s_RefractionNonOpaqueInstanceMaterialFlags) == s_RefractionNonOpaqueInstanceMaterialFlags
                         && NwbHeapMeshInstances(instanceHeapSlot).loadUniform(candMat.meshInstanceIndex).entityId == primaryEntityId
@@ -160,7 +162,7 @@ VectorHalf NwbRefractionResolveFastTwoStep(
                         }
                         if(
                             associationTolerance <= s_CsgReceiverMaskPadScale * s_ShaderCsgBoundsEpsilon
-                            && (NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgHeader, candInst).z & s_ShaderCsgRayReceiverIsolated) != 0u
+                            && (NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgHeader, candInst).z & s_ShaderCsgRayReceiverClassIsolated) != 0u
                         )
                             break;
                     }
@@ -242,10 +244,28 @@ VectorHalf NwbRefractionResolveFastTwoStep(
         }
         else{
             const f32 checkT = exitGeom.distance + entryBias;
-            if(exitGeom.instance == primaryInstance && primaryInstance < csgH.instanceCount){
+            f32 opqEntry = entryBias;
+            f32 opqExit = checkT;
+            b8 opqCutsPossible = false;
+            if(NwbCsgRayHitsOpaqueReceiversSegment(csgH, exitOrigin, dir0, entryBias, checkT, opqEntry, opqExit)){
+                f32 opqCutEntry = opqEntry;
+                if(NwbCsgRayOpaqueCutterEntryT(csgH, exitOrigin, dir0, opqEntry, opqExit, opqCutEntry) && !NwbCsgRayHitStrictlyBeforeCut(entryBias, true, opqCutEntry, true, checkT))
+                    opqCutsPossible = true;
+            }
+            b8 transCutsPossible = false;
+            if(!opqCutsPossible){
+                f32 transCutEntry = entryBias;
+                if(NwbCsgRayTransparentCutterEntryT(csgH, exitOrigin, dir0, entryBias, checkT, transCutEntry) && !NwbCsgRayHitStrictlyBeforeCut(entryBias, true, transCutEntry, true, checkT))
+                    transCutsPossible = true;
+            }
+            if(!opqCutsPossible && !transCutsPossible){
+                exitCertified = true;
+            }
+            else if(exitGeom.instance == primaryInstance && primaryInstance < csgH.instanceCount){
                 const u32x4u pRange = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgH, primaryInstance);
+                const b8 canCheckOwnCutters = (pRange.z & s_ShaderCsgRayReceiverIsolated) != 0u || ((pRange.z & s_ShaderCsgRayReceiverClassIsolated) != 0u && !opqCutsPossible);
                 if(
-                    (pRange.z & s_ShaderCsgRayReceiverIsolated) != 0u
+                    canCheckOwnCutters
                     && (pRange.z & s_ShaderCsgRayReceiverUnsupported) == 0u
                     && pRange.x <= csgH.cutterCount
                     && pRange.y <= csgH.cutterCount - pRange.x
@@ -262,23 +282,6 @@ VectorHalf NwbRefractionResolveFastTwoStep(
                     if(clearOfCutters)
                         exitCertified = true;
                 }
-            }
-            if(!exitCertified){
-                f32 opqEntry = entryBias;
-                f32 opqExit = checkT;
-                b8 insideCutsPossible = false;
-                if(NwbCsgRayHitsOpaqueReceiversSegment(csgH, exitOrigin, dir0, entryBias, checkT, opqEntry, opqExit)){
-                    f32 opqCutEntry = opqEntry;
-                    if(NwbCsgRayOpaqueCutterEntryT(csgH, exitOrigin, dir0, opqEntry, opqExit, opqCutEntry) && !NwbCsgRayHitStrictlyBeforeCut(entryBias, true, opqCutEntry, true, checkT))
-                        insideCutsPossible = true;
-                }
-                if(!insideCutsPossible){
-                    f32 transCutEntry = entryBias;
-                    if(NwbCsgRayTransparentCutterEntryT(csgH, exitOrigin, dir0, entryBias, checkT, transCutEntry) && !NwbCsgRayHitStrictlyBeforeCut(entryBias, true, transCutEntry, true, checkT))
-                        insideCutsPossible = true;
-                }
-                if(!insideCutsPossible)
-                    exitCertified = true;
             }
         }
     }
@@ -640,10 +643,28 @@ VectorHalf NwbRefractionResolveFastTir(
             }
             else{
                 const f32 checkT = exitGeom.distance + entryBias;
-                if(exitGeom.instance == primaryInstance && primaryInstance < csgH.instanceCount){
+                f32 opqEntry = entryBias;
+                f32 opqExit = checkT;
+                b8 opqCutsPossible = false;
+                if(NwbCsgRayHitsOpaqueReceiversSegment(csgH, exitOrigin, dir, entryBias, checkT, opqEntry, opqExit)){
+                    f32 opqCutEntry = opqEntry;
+                    if(NwbCsgRayOpaqueCutterEntryT(csgH, exitOrigin, dir, opqEntry, opqExit, opqCutEntry) && !NwbCsgRayHitStrictlyBeforeCut(entryBias, true, opqCutEntry, true, checkT))
+                        opqCutsPossible = true;
+                }
+                b8 transCutsPossible = false;
+                if(!opqCutsPossible){
+                    f32 transCutEntry = entryBias;
+                    if(NwbCsgRayTransparentCutterEntryT(csgH, exitOrigin, dir, entryBias, checkT, transCutEntry) && !NwbCsgRayHitStrictlyBeforeCut(entryBias, true, transCutEntry, true, checkT))
+                        transCutsPossible = true;
+                }
+                if(!opqCutsPossible && !transCutsPossible){
+                    exitCertified = true;
+                }
+                else if(exitGeom.instance == primaryInstance && primaryInstance < csgH.instanceCount){
                     const u32x4u pRange = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgH, primaryInstance);
+                    const b8 canCheckOwnCutters = (pRange.z & s_ShaderCsgRayReceiverIsolated) != 0u || ((pRange.z & s_ShaderCsgRayReceiverClassIsolated) != 0u && !opqCutsPossible);
                     if(
-                        (pRange.z & s_ShaderCsgRayReceiverIsolated) != 0u
+                        canCheckOwnCutters
                         && (pRange.z & s_ShaderCsgRayReceiverUnsupported) == 0u
                         && pRange.x <= csgH.cutterCount
                         && pRange.y <= csgH.cutterCount - pRange.x
@@ -660,23 +681,6 @@ VectorHalf NwbRefractionResolveFastTir(
                         if(clearOfCutters)
                             exitCertified = true;
                     }
-                }
-                if(!exitCertified){
-                    f32 opqEntry = entryBias;
-                    f32 opqExit = checkT;
-                    b8 insideCutsPossible = false;
-                    if(NwbCsgRayHitsOpaqueReceiversSegment(csgH, exitOrigin, dir, entryBias, checkT, opqEntry, opqExit)){
-                        f32 opqCutEntry = opqEntry;
-                        if(NwbCsgRayOpaqueCutterEntryT(csgH, exitOrigin, dir, opqEntry, opqExit, opqCutEntry) && !NwbCsgRayHitStrictlyBeforeCut(entryBias, true, opqCutEntry, true, checkT))
-                            insideCutsPossible = true;
-                    }
-                    if(!insideCutsPossible){
-                        f32 transCutEntry = entryBias;
-                        if(NwbCsgRayTransparentCutterEntryT(csgH, exitOrigin, dir, entryBias, checkT, transCutEntry) && !NwbCsgRayHitStrictlyBeforeCut(entryBias, true, transCutEntry, true, checkT))
-                            insideCutsPossible = true;
-                    }
-                    if(!insideCutsPossible)
-                        exitCertified = true;
                 }
             }
         }

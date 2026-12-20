@@ -40,8 +40,7 @@ extern b8 BasisToAstc(const BasisBlock block, mut Span<u8> output);
 extern b8 BasisUnpack(const BasisBlock block, mut Array<BasisColor, 16u> colors);
 
 [cpp_name("::NWB::Bindings::Basis::Transcode")]
-extern b8 BasisTranscode(mut auto decoder, const BasisTarget target, const Span<u8> source, mut Span<u8> output, const u32 elements,
-    const u32 columns, const u32 rows, const u32 width, const u32 height, const u32 level, const u32 pitch, const b8 alpha);
+extern b8 BasisTranscode(mut auto decoder, const BasisTarget target, const Span<u8> source, mut Span<u8> output, const u32 elements, const u32 columns, const u32 rows, const u32 width, const u32 height, const u32 level, const u32 pitch, const b8 alpha);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

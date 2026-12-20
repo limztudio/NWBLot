@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <logger/server/crash_values.adhd>
+#include "linux_frame_symbol_resolver.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -55,6 +55,124 @@ StringView SelectLinuxResolvedIpDetailLine(const b8 clientCallstackPresent){
     if(clientCallstackPresent)
         return s_LinuxClientCallstackDetail;
     return s_LinuxModuleRelativeDetail;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void AppendLinuxClientCallstack(const StringView callstack, const Span<LinuxProcessMemoryMapEntry> entries, const CrashSymbolicationConfig config, mut String report){
+    report.append(s_CrashSymbolicateInternalCallstackSectionHeader);
+#if defined(NWB_LOGSERVER_LINUX)
+    LinuxFrameSymbolResolver resolver;
+    resolver.reserve(CountTextNewlinesPlusOne(callstack));
+#endif
+    usize cursor = 0u;
+    while(true){
+        const auto line = NextTextLine(callstack, cursor);
+        if(!line.has_value())
+            break;
+        const StringView trimmed = TrimLeftView(line.value());
+        if(trimmed.empty())
+            continue;
+        report.append(trimmed);
+        const auto address = ParseCallstackFrameAddress(trimmed);
+        if(!entries.empty() && address.has_value()){
+            const auto mapping = FindLinuxProcessMemoryMapForAddress(entries, address.value());
+            if(mapping.has_value()){
+                const LinuxProcessMemoryMapEntry entry = mapping.value();
+                const u64 offset = address.value() - entry.begin;
+                const StringView module = SelectLinuxModuleDisplayPath(entry.path);
+                StringAppendFormat(report, " {}+", module);
+                AppendCrashHexAddress(offset, report);
+#if defined(NWB_LOGSERVER_LINUX)
+                if(!AddOverflows<u64>(offset, entry.fileOffset)){
+                    const auto symbol = resolver.resolve(module, offset + entry.fileOffset, config);
+                    if(symbol.has_value()){
+                        report.push_back(' ');
+                        report.append(symbol.value());
+                    }
+                }
+#endif
+            }
+        }
+        report.append(s_CrashSymbolicateReportLineEnd);
+    }
+}
+
+void AppendLinuxInstructionPointer(const StringView context, const b8 mapsPresent, const Span<LinuxProcessMemoryMapEntry> entries, const b8 hasStack, mut String report){
+    const auto ip = FindLineKeyValueU64(context, "instruction_pointer");
+    if(!ip.has_value() || ip.value() == 0ul){
+        report.append("detail=ELF/DWARF stack resolver requires a Linux core artifact; instruction pointer mapping unavailable\n");
+        return;
+    }
+    report.append("instruction_pointer=");
+    AppendCrashHexAddress(ip.value(), report);
+    report.append(s_CrashSymbolicateReportLineEnd);
+    if(!mapsPresent){
+        report.append("detail=proc maps missing for module lookup; symbolic frame resolution unavailable\n");
+        return;
+    }
+    const auto mapping = FindLinuxProcessMemoryMapForAddress(entries, ip.value());
+    if(!mapping.has_value()){
+        report.append("detail=instruction pointer was not found in proc maps\n");
+        return;
+    }
+    const LinuxProcessMemoryMapEntry entry = mapping.value();
+    const u64 offset = ip.value() - entry.begin;
+    report.append("instruction_pointer_module=");
+    report.append(SelectLinuxModuleDisplayPath(entry.path));
+    report.append("\nmodule_relative_ip=");
+    AppendCrashHexAddress(offset, report);
+#if defined(NWB_LOGSERVER_LINUX)
+    report.append("\nsymbolication_relative_ip=");
+    if(AddOverflows<u64>(offset, entry.fileOffset))
+        report.append("unavailable");
+    else
+        AppendCrashHexAddress(offset + entry.fileOffset, report);
+#endif
+    report.append(SelectLinuxResolvedIpDetailLine(hasStack));
+}
+
+void AppendLinuxArtifactSummary(const Path directory, const CrashSymbolicationConfig config, mut String report){
+    String callstack;
+    const auto stackRead = ReadTextFile(directory / s_CallstackFileName, callstack);
+    const b8 hasStack = stackRead.has_value() && !callstack.empty();
+    report.append(SelectLinuxResolverStatusHeader(hasStack));
+    if(!stackRead.has_value() && stackRead.error() != ErrorCondition::no_such_file_or_directory)
+        AppendNativeFailure("read_linux_client_callstack", stackRead.error(), report);
+
+    const Path core = directory / s_LinuxCoreFileName;
+    const auto regular = IsRegularFile(core);
+    if(!regular.has_value()){
+        CaptureServerWarning("logger_server_linux_symbols", StringFormat("Log server: failed to inspect Linux core artifact '{}': {}", PathToString(core), ErrorCodeMessage(regular.error())));
+        report.append(s_LinuxCoreInspectFailedLine);
+    }
+    else
+        report.append(SelectLinuxCoreArtifactStatusLine(regular.value()));
+
+    String context;
+    String maps;
+    const auto contextRead = ReadTextFile(directory / s_CpuContextFileName, context);
+    const auto mapsRead = ReadTextFile(directory / s_ProcMapsFileName, maps);
+    const b8 mapsPresent = mapsRead.has_value() && !maps.empty();
+    report.append(SelectLinuxProcMapsStatusLine(mapsPresent));
+    if(!contextRead.has_value()){
+        context.clear();
+        if(contextRead.error() != ErrorCondition::no_such_file_or_directory)
+            AppendNativeFailure("read_linux_cpu_context", contextRead.error(), report);
+    }
+    if(!mapsRead.has_value() && mapsRead.error() != ErrorCondition::no_such_file_or_directory)
+        AppendNativeFailure("read_linux_proc_maps", mapsRead.error(), report);
+
+    Vector<LinuxProcessMemoryMapEntry> entries;
+    if(mapsPresent){
+        entries.reserve(CountTextNewlinesPlusOne(maps));
+        ParseLinuxProcessMemoryMaps(maps, entries);
+    }
+    AppendLinuxInstructionPointer(context, mapsPresent, Span<LinuxProcessMemoryMapEntry>(entries), hasStack, report);
+    if(hasStack)
+        AppendLinuxClientCallstack(callstack, Span<LinuxProcessMemoryMapEntry>(entries), config, report);
 }
 
 

@@ -2,7 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <logger/server/crash_values.adhd>
+#include "crash_ingest_failure.adhd"
+#include "crash_types.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -154,6 +155,64 @@ b8 HasNonEmptyRequiredManifestSummary(
     const StringView event
 ){
     return !crashId.empty() && !platform.empty() && !reasonKind.empty() && !artifactStrategy.empty() && !event.empty();
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<CrashPackageSummary, CrashIngestFailure> ValidateCrashManifest(const Path directory){
+    String source;
+    const auto read = ReadTextFile(directory / s_ManifestFileName, source);
+    if(!read.has_value())
+        return MakeUnexpected(MakeCrashIngestCodeFailure("missing manifest.json", read.error()));
+    const StringView text = source;
+    const auto format = FindGeneratedCrashJsonStringValue(text, s_ManifestFormatKey);
+    const auto crashId = FindGeneratedCrashJsonStringValue(text, s_ManifestCrashIdKey);
+    const auto platform = FindGeneratedCrashJsonStringValue(text, s_ManifestPlatformKey);
+    const auto reason = FindGeneratedCrashJsonStringValue(text, s_ManifestReasonKindKey);
+    const auto code = FindGeneratedCrashJsonUnsignedValue(text, s_ManifestReasonCodeKey);
+    const auto thread = FindGeneratedCrashJsonUnsignedValue(text, s_ManifestThreadIdKey);
+    const auto event = FindGeneratedCrashJsonStringValue(text, s_ManifestEventKey);
+    const auto expression = FindGeneratedCrashJsonStringValue(text, s_ManifestTriggerExpressionKey);
+    const auto message = FindGeneratedCrashJsonStringValue(text, s_ManifestTriggerMessageKey);
+    const auto file = FindGeneratedCrashJsonStringValue(text, s_ManifestTriggerFileKey);
+    const auto line = FindGeneratedCrashJsonUnsignedValue(text, s_ManifestTriggerLineKey);
+    const auto strategy = FindGeneratedCrashJsonStringValue(text, s_ManifestArtifactStrategyKey);
+    if(!format.has_value() || !crashId.has_value() || !platform.has_value() || !reason.has_value() || !code.has_value()
+        || !thread.has_value() || !event.has_value() || !expression.has_value() || !message.has_value() || !file.has_value() || !line.has_value() || !strategy.has_value()
+        || !HasGeneratedCrashJsonStringValue(text, s_ManifestApplicationKey)
+        || !HasGeneratedCrashJsonStringValue(text, s_ManifestVersionKey)
+        || !HasGeneratedCrashJsonStringValue(text, s_ManifestBuildIdKey)
+        || !HasGeneratedCrashJsonStringValue(text, s_ManifestAbiKey)
+        || !FindGeneratedCrashJsonUnsignedValue(text, s_ManifestProcessIdKey).has_value()
+        || !FindGeneratedCrashJsonBoolValue(text, s_ManifestHasExceptionContextKey).has_value()
+        || !FindGeneratedCrashJsonUnsignedValue(text, s_ManifestFaultAddressKey).has_value()
+        || !FindGeneratedCrashJsonUnsignedValue(text, s_ManifestInstructionPointerKey).has_value()
+        || !FindGeneratedCrashJsonUnsignedValue(text, s_ManifestStackPointerKey).has_value()
+        || !FindGeneratedCrashJsonUnsignedValue(text, s_ManifestFramePointerKey).has_value()
+        || !HasGeneratedCrashJsonStringValue(text, s_ManifestTriggerCategoryKey)
+        || !HasGeneratedCrashJsonStringValue(text, s_ManifestDumpDetailModeKey)
+        || !HasGeneratedCrashJsonStringValue(text, s_ManifestHandlerLifetimeKey))
+        return MakeUnexpected(MakeCrashIngestFailure("manifest.json is missing required fields"));
+    if(format.value() != s_ManifestFormatValue)
+        return MakeUnexpected(MakeCrashIngestFailure("manifest.json has unsupported crash package format"));
+    if(!HasNonEmptyRequiredManifestSummary(crashId.value(), platform.value(), reason.value(), strategy.value(), event.value()))
+        return MakeUnexpected(MakeCrashIngestFailure("manifest.json contains empty required fields"));
+
+    CrashPackageSummary summary;
+    summary.crashId = crashId.value();
+    summary.platform = platform.value();
+    summary.reasonKind = reason.value();
+    summary.reasonCode = code.value();
+    summary.threadId = thread.value();
+    summary.event = event.value();
+    summary.triggerExpression = expression.value();
+    summary.triggerMessage = message.value();
+    summary.triggerFile = file.value();
+    summary.triggerLine = line.value();
+    summary.artifactStrategy = strategy.value();
+    return summary;
 }
 
 

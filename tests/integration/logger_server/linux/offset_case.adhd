@@ -9,7 +9,6 @@
 
 
 void VerifyLoggerServerCrash_LinuxCrashPackageDoesNotWrapSymbolOffset(mut LoggerServerCrash self){
-    HeapStorage testArena = HeapStorage();
     const StringView group = "logger_server_linux_offset_overflow_test";
     const StringView stem = "linux_offset_overflow_001";
     RemoveTestArtifacts(group);
@@ -18,7 +17,7 @@ void VerifyLoggerServerCrash_LinuxCrashPackageDoesNotWrapSymbolOffset(mut Logger
     BeginArchiveWithManifest("linux-offset-overflow-test", s_Linux, s_Crash, s_Signal, 11u, ManifestEventField::Include, ManifestTriggerFields(), archive);
     AppendArchiveFile(s_CpuContextFileName, "instruction_pointer=4097\n", archive);
     AppendArchiveFile(s_ProcMapsFileName, "1000-2000 r-xp ffffffffffffffff 00:00 0 /tmp/overflow\n", archive);
-    const CrashIngestResult result = ProcessCrashArchive(testArena, group, stem, StringView(archive));
+    const CrashIngestResult result = ProcessCrashArchive(group, stem, StringView(archive));
     ASSERT_TRUE(result.accepted);
 
     const Expected<String> reportResult = ReadServerSymbolicationText(group, stem);

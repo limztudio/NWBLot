@@ -5,7 +5,7 @@
 #include "crash_observation.adhd"
 #include "protocol_sdk.adhd"
 #include "shutdown_capture.adhd"
-#include "symbolication_sdk.adhd"
+#include <logger/server/crash_ingest.adhd>
 #include <logger/server/crash_auth.adhd>
 #include <logger/server/crash_manifest_validator.adhd>
 #include <logger/server/crash_path_names.adhd>
@@ -23,20 +23,6 @@
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-[cpp_header("<logger/server/crash_ingest.h>"), cpp_name("::NWB::Log::CrashIngestConfig")]
-extern class CrashIngestConfig{
-    Path storageDirectory;
-    CrashRetentionConfig retention;
-};
-[cpp_header("<logger/server/crash_ingest.h>"), cpp_name("::NWB::Log::CrashIngestResult")]
-extern class CrashIngestResult{
-    PlatformOwnedString message;
-    LogType type;
-    b8 accepted;
-};
-[cpp_header("<logger/server/crash_ingest.h>"), cpp_name("::NWB::Log::ProcessCrashUpload")]
-extern CrashIngestResult ProcessCrashUpload(mut HeapStorage storage, const Path archive, const CrashIngestConfig config);
 
 const u32 s_ShutdownMessageCount = 32u;
 const StringView s_TestSourceFilename = "suite.adhd";
@@ -93,8 +79,7 @@ class LoggerProducerContracts{
 
 
 b8 CrashIngestMessageContains(const CrashIngestResult result, const StringView needle){
-    const auto nativeText = AppendPlatformText(PlatformTextLiteral(""), needle);
-    return Contains(result.message, nativeText);
+    return Contains(StringView(result.message), needle);
 }
 
 b8 IsWindowsLoggerCrashPlatform(){
@@ -201,8 +186,8 @@ b8 WriteArchive(const StringView testGroup, const StringView stem, const StringV
     return WriteTextFile(ArchivePath(testGroup, stem), archive);
 }
 
-CrashIngestConfig MakeIngestConfig(mut HeapStorage testArena, const StringView testGroup){
-    CrashIngestConfig config = CrashIngestConfig(testArena);
+CrashIngestConfig MakeIngestConfig(const StringView testGroup){
+    CrashIngestConfig config;
     config.storageDirectory = StorageDirectory(testGroup);
     return config;
 }
@@ -214,14 +199,14 @@ void BuildLinuxCrashArchive(const StringView crashId, mut String archive){
     AppendArchiveFile(s_ProcMapsFileName, "00400000-00452000 r-xp 00000000 08:01 123 /tmp/nwb_loader\n", archive);
 }
 
-CrashIngestResult ProcessCrashArchive(mut HeapStorage testArena, const StringView testGroup, const StringView stem, const StringView archive, const CrashIngestConfig config){
+CrashIngestResult ProcessCrashArchive(const StringView testGroup, const StringView stem, const StringView archive, const CrashIngestConfig config){
     EXPECT_TRUE(WriteArchive(testGroup, stem, archive));
-    return ProcessCrashUpload(testArena, ArchivePath(testGroup, stem), config);
+    return ProcessCrashUpload(ArchivePath(testGroup, stem), config);
 }
 
-CrashIngestResult ProcessCrashArchive(mut HeapStorage testArena, const StringView testGroup, const StringView stem, const StringView archive){
-    const CrashIngestConfig config = MakeIngestConfig(testArena, testGroup);
-    return ProcessCrashArchive(testArena, testGroup, stem, archive, config);
+CrashIngestResult ProcessCrashArchive(const StringView testGroup, const StringView stem, const StringView archive){
+    const CrashIngestConfig config = MakeIngestConfig(testGroup);
+    return ProcessCrashArchive(testGroup, stem, archive, config);
 }
 
 Expected<String> ReadServerSymbolicationText(const StringView testGroup, const StringView stem){

@@ -565,9 +565,9 @@ void CrashIngestWorker::run(){
             ingestConfig.symbolication.symbolStoreDirectory = m_config.symbolication.symbolStoreDirectory;
             ingestConfig.retention = m_config.retention;
 
-            const Path archivePath(ingestArena, AStringView(crashUpload->path.data()));
+            const ::Path<::ArenaBase> archivePath(ingestArena, AStringView(crashUpload->path.data()));
             CrashIngestResult ingestResult = ProcessCrashUpload(ingestArena, archivePath, ingestConfig);
-            m_sink.deliverCrashIngestMessage(Move(ingestResult.message), ingestResult.type);
+            m_sink.deliverCrashIngestMessage(ConvertString(ingestArena, AStringView(ingestResult.message)), ingestResult.type);
         }
 
         if(m_exit.load(MemoryOrder::acquire))

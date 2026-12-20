@@ -1,0 +1,170 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "crash_types.adhd"
+#include "crash_symbolicate_internal.adhd"
+#include "minidump_reader.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#if defined(NWB_LOGSERVER_WINDOWS)
+[cpp_header("<core/sdk/windows_symbols.h>"), cpp_name("::NWB::Core::WindowsSymbols::ContextSize")]
+extern usize WindowsContextSize();
+
+[cpp_header("<core/sdk/windows_symbols.h>"), cpp_name("::NWB::Core::WindowsSymbols")]
+extern class WindowsSymbols{
+    Expected<void, ErrorCode> initialize(const Func<64u, Expected<usize>(const u64, const u32)> lookup, const StringView searchPath, const Span<u8> dump, const usize contextOffset);
+    b8 loadModule(const u64 address, const u32 size, const Span<u8> name);
+    Optional<u64> symbol(const u64 address, mut String name);
+    Optional<u32> sourceLine(const u64 address, mut String file);
+    u64 programCounter()const;
+    b8 advance();
+};
+
+const Name s_WindowsSymbolStorageName = "logger/server/windows_symbols";
+
+void LoadDumpModules(const Span<u8> bytes, const DumpStream stream, mut WindowsSymbols symbols, mut String report){
+    if(!stream.present){
+        report.append(s_Win32MissingModuleListReport);
+        return;
+    }
+    const auto count = stream.recordCount(bytes, s_MinidumpModuleBytes);
+    if(!count.has_value()){
+        report.append(s_CrashSymbolicateWin32InvalidModuleListReport);
+        return;
+    }
+    u32 loaded = 0u;
+    for(usize index = 0u; index < count.value(); ++index){
+        const usize record = stream.offset + size_of<u32>() + index * s_MinidumpModuleBytes;
+        const auto module = ReadDumpModule(bytes, record);
+        if(!module.has_value()){
+            report.append(s_CrashSymbolicateWin32InvalidModuleListReport);
+            return;
+        }
+        const Span<u8> name = bytes.subspan(module.value().nameOffset, module.value().nameBytes);
+        if(symbols.loadModule(module.value().address, module.value().size, name))
+            ++loaded;
+    }
+    StringAppendFormat(report, "modules_loaded={}\n", loaded);
+}
+
+void AppendResolvedSymbol(const u32 index, const u64 address, mut WindowsSymbols symbols, mut String report){
+    StringAppendFormat(report, "#{} ", index);
+    AppendCrashHexAddress(address, report);
+    String name;
+    const auto displacement = symbols.symbol(address, name);
+    if(displacement.has_value()){
+        report.push_back(' ');
+        report.append(name);
+        if(displacement.value() != 0ul){
+            report.push_back('+');
+            AppendCrashHexAddress(displacement.value(), report);
+        }
+    }
+    else
+        report.append(" <unknown>");
+    String file;
+    const auto line = symbols.sourceLine(address, file);
+    if(line.has_value())
+        StringAppendFormat(report, " at {}:{}", file, line.value());
+    report.append(s_CrashSymbolicateReportLineEnd);
+}
+
+b8 AppendWindowsClientCallstack(const Path directory, mut WindowsSymbols symbols, mut String report){
+    String text;
+    const auto read = ReadTextFile(directory / s_CallstackFileName, text);
+    if(!read.has_value()){
+        if(read.error() != ErrorCondition::no_such_file_or_directory)
+            AppendNativeFailure("read_client_callstack", read.error(), report);
+        return false;
+    }
+    u32 count = 0u;
+    usize cursor = 0u;
+    while(true){
+        const auto line = NextTextLine(text, cursor);
+        if(!line.has_value())
+            break;
+        const auto address = ParseCallstackFrameAddress(line.value());
+        if(!address.has_value() || address.value() == 0ul)
+            continue;
+        AppendResolvedSymbol(count, address.value(), symbols, report);
+        ++count;
+    }
+    return count != 0u;
+}
+
+void AppendWindowsMinidumpStack(const Path directory, const CrashPackageSummary summary, const CrashSymbolicationConfig config, mut String report){
+    Vector<u8> dump;
+    const auto read = ReadBinaryFile(directory / s_ProcessDumpFileName, dump);
+    if(!read.has_value() || dump.empty()){
+        report.append(s_Win32MissingDumpPrefix);
+        report.append(s_ProcessDumpFileName);
+        report.append(s_Win32MissingDumpSuffix);
+        if(!read.has_value())
+            AppendNativeFailure("read_windows_minidump", read.error(), report);
+        else
+            report.append("stack_decode=unavailable\n");
+        return;
+    }
+    const Span<u8> bytes(dump);
+    const auto streams = ReadDumpStreams(bytes);
+    if(!streams.has_value()){
+        report.append(s_Win32MissingThreadContextReport);
+        report.append("stack_decode=unavailable\n");
+        return;
+    }
+    const auto context = FindDumpContext(bytes, streams.value(), summary.threadId, WindowsContextSize());
+    if(!context.has_value()){
+        report.append(s_Win32MissingThreadContextReport);
+        report.append("stack_decode=unavailable\n");
+        return;
+    }
+    const auto memory = ReadDumpRanges(bytes, streams.value());
+    if(!memory.has_value()){
+        report.append(s_Win32InvalidMemoryRangesReport);
+        report.append("stack_decode=unavailable\n");
+        return;
+    }
+
+    const Span<DumpRange> ranges(memory.value());
+    const Func<64u, Expected<usize>(const u64, const u32)> lookup = lambda[const ranges](const u64 address, const u32 size) -> Expected<usize>{
+        return DumpMemoryOffset(ranges, address, size);
+    };
+    const String path = StringFormat("{};{}", PathToString(directory), PathToString(EffectiveSymbolStoreDirectory(config)));
+    GlobalAllocator storage(s_WindowsSymbolStorageName);
+    WindowsSymbols symbols(storage);
+    const auto started = symbols.initialize(lookup, path, bytes, context.value().offset);
+    if(!started.has_value()){
+        report.append(s_Win32SymInitializeFailedReport);
+        AppendNativeFailure("initialize_windows_symbols", started.error(), report);
+        return;
+    }
+
+    report.append(s_Win32DecodedResolverPrefix);
+    StringAppendFormat(report, "{}\nthread_id={}\n", path, context.value().threadId);
+    LoadDumpModules(bytes, streams.value().modules, symbols, report);
+    report.append(s_CrashSymbolicateInternalCallstackSectionHeader);
+    if(AppendWindowsClientCallstack(directory, symbols, report))
+        return;
+    if(symbols.programCounter() == 0ul){
+        report.append(s_Win32NoFramesDecodedLine);
+        report.append("stack_decode=unavailable\n");
+        return;
+    }
+    for(u32 index = 0u; index < s_CrashSymbolicateWin32MaxWindowsStackFrames; ++index){
+        const u64 address = symbols.programCounter();
+        if(address == 0ul)
+            break;
+        AppendResolvedSymbol(index, address, symbols, report);
+        if(!symbols.advance())
+            break;
+    }
+}
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

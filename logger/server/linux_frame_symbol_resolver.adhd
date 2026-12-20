@@ -2,7 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <logger/server/crash_values.adhd>
+#include "crash_types.adhd"
+#include "crash_symbolicate_internal.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -59,6 +60,124 @@ Expected<String> ExtractLinuxSymbolizerResult(const StringView outputText){
         return MakeUnexpected(Failure());
     return outSymbol;
 }
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#if defined(NWB_LOGSERVER_LINUX)
+[cpp_header("<global/process_capture.h>"), cpp_name("::ProcessExecutionDetail::s_DefaultCaptureOutputMaxBytes")]
+extern const usize s_SymbolizerOutputLimit;
+
+[cpp_header("<core/alloc/scratch.h>"), cpp_name("::NWB::Core::Alloc::ScratchArena")]
+extern class SymbolizerWorkspace;
+
+[cpp_header("<global/process_capture.h>"), cpp_name("::CaptureProcessOutput")]
+extern Expected<void, ProcessCaptureFailure> CaptureSymbolizerOutput(mut String output, mut SymbolizerWorkspace storage, const Span<StringView> arguments);
+
+const Name s_SymbolizerStorageName = "logger/server/symbolizer";
+const StringView s_SymbolizerCategory = "logger_server_linux_symbols";
+
+Expected<String> RunLinuxSymbolizer(const Span<StringView> arguments){
+    SymbolizerWorkspace storage(s_SymbolizerStorageName);
+    String output;
+    output.reserve(s_SymbolizerOutputLimit);
+    const auto captured = CaptureSymbolizerOutput(output, storage, arguments);
+    if(!captured.has_value()){
+        const ProcessCaptureFailure failure = captured.error();
+        const String detail = StringFormat("Linux symbolizer capture failed: phase {}, native {}, completion {}, exit {}, signal {}, truncated {}",
+            cast<u32>(failure.kind), cast<i32>(failure.nativeError), cast<i32>(failure.completionError), failure.exitCode, failure.terminationSignal, failure.outputTruncated);
+        CaptureDiagnosticMessage(s_SymbolizerCategory, detail);
+        return MakeUnexpected(Failure());
+    }
+    return ExtractLinuxSymbolizerResult(output);
+}
+
+Expected<String> SymbolizeLinuxAddress(const StringView module, const u64 offset){
+    String address;
+    address.reserve(s_CrashSymbolicateInternalHexAddressPrefix.size() + s_HexU64DigitCount);
+    address.append(s_CrashSymbolicateInternalHexAddressPrefix);
+    AppendHexU64(offset, address);
+    String object;
+    object.append(s_CrashSymbolicateLinuxLlvmSymbolizerObjectPrefix);
+    object.append(module);
+    const Array<StringView, 6u> llvm(
+        s_CrashSymbolicateLinuxLlvmSymbolizerTool,
+        s_CrashSymbolicateLinuxLlvmSymbolizerDemangleFlag,
+        s_CrashSymbolicateLinuxLlvmSymbolizerFunctionsFlag,
+        s_CrashSymbolicateLinuxLlvmSymbolizerInliningFlag,
+        StringView(object),
+        StringView(address)
+    );
+    const auto symbol = RunLinuxSymbolizer(Span<StringView>(llvm));
+    if(symbol.has_value())
+        return symbol.value();
+    const Array<StringView, 7u> addr2line(
+        s_CrashSymbolicateLinuxAddr2LineTool,
+        s_CrashSymbolicateLinuxAddr2LineFunctionsFlag,
+        s_CrashSymbolicateLinuxAddr2LineDemangleFlag,
+        s_CrashSymbolicateLinuxAddr2LineInlineFlag,
+        s_CrashSymbolicateLinuxAddr2LineExeFlag,
+        module,
+        StringView(address)
+    );
+    return RunLinuxSymbolizer(Span<StringView>(addr2line));
+}
+
+Expected<Path> FindLinuxSymbolFile(const StringView module, const CrashSymbolicationConfig config){
+    if(IsRejectedLinuxModulePath(module))
+        return MakeUnexpected(Failure());
+    const Path path(module);
+    const auto regular = IsRegularFile(path);
+    if(!regular.has_value()){
+        CaptureServerWarning(s_SymbolizerCategory, StringFormat("Log server: failed to inspect Linux symbol module '{}': {}", PathToString(path), ErrorCodeMessage(regular.error())));
+        return MakeUnexpected(Failure());
+    }
+    if(regular.value())
+        return path;
+    const Path store = EffectiveSymbolStoreDirectory(config);
+    const PlatformStringView filename = path.filenameView();
+    if(store.empty() || filename.empty())
+        return MakeUnexpected(Failure());
+    const Path candidate = store / filename;
+    const auto available = IsRegularFile(candidate);
+    if(!available.has_value()){
+        CaptureServerWarning(s_SymbolizerCategory, StringFormat("Log server: failed to inspect Linux symbol-store candidate '{}': {}", PathToString(candidate), ErrorCodeMessage(available.error())));
+        return MakeUnexpected(Failure());
+    }
+    if(!available.value())
+        return MakeUnexpected(Failure());
+    return candidate;
+}
+
+class LinuxSymbolFile{
+    public String module;
+    public String path;
+}
+
+class LinuxFrameSymbolResolver{
+    private Vector<LinuxSymbolFile> m_cache;
+
+    public void reserve(const usize frameCount){ this.m_cache.reserve(frameCount); }
+
+    public Expected<String> resolve(const StringView module, const u64 offset, const CrashSymbolicationConfig config){
+        for(const LinuxSymbolFile entry : this.m_cache){
+            if(StringView(entry.module) != module)
+                continue;
+            if(entry.path.empty())
+                return MakeUnexpected(Failure());
+            return SymbolizeLinuxAddress(entry.path, offset);
+        }
+        const auto file = FindLinuxSymbolFile(module, config);
+        AppendArenaElement<LinuxSymbolFile>(this.m_cache);
+        this.m_cache.back().module = module;
+        if(!file.has_value())
+            return MakeUnexpected(Failure());
+        this.m_cache.back().path = PathToString(file.value());
+        return SymbolizeLinuxAddress(this.m_cache.back().path, offset);
+    }
+}
+#endif
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

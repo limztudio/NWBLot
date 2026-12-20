@@ -2,7 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <logger/server/crash_values.adhd>
+#include "crash_ingest_failure.adhd"
+#include "crash_values.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -47,6 +48,66 @@ b8 IsCrashArchivePayloadWithinBounds(const usize archiveByteCount, const usize c
 
 b8 IsValidCrashArchiveFooter(const StringView separator, const StringView endMarker, const StringView expectedEndMarker){
     return separator.empty() && endMarker == expectedEndMarker;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<void, ErrorCode> WriteExtractedArchiveFile(const Path packageDirectory, const StringView relativePath, const Span<u8> bytes){
+    const Path outputPath = packageDirectory / relativePath;
+    const Path directory = outputPath.parentPath();
+    if(!directory.empty()){
+        const auto ensured = EnsureDirectories(directory);
+        if(!ensured.has_value())
+            return MakeUnexpected(ensured.error());
+    }
+    if(!CanRepresentStreamSize(bytes.size()))
+        return MakeUnexpected(MakeErrorCode(ErrorCondition::value_too_large));
+    if(!WriteBinaryFile(outputPath, bytes))
+        return MakeUnexpected(MakeErrorCode(ErrorCondition::io_error));
+    return Expected<void, ErrorCode>();
+}
+
+Expected<void, CrashIngestFailure> ExtractCrashArchive(const Path archive, const Path directory){
+    Vector<u8> bytes;
+    const auto read = ReadBinaryFile(archive, bytes);
+    if(!read.has_value())
+        return MakeUnexpected(MakeCrashIngestCodeFailure("failed to read crash archive", read.error()));
+
+    usize cursor = 0u;
+    const auto signature = NextLfByteLine(bytes, cursor);
+    if(!signature.has_value() || signature.value() != s_ArchiveHeaderLine)
+        return MakeUnexpected(MakeCrashIngestFailure("invalid crash archive header"));
+    const auto emptied = EnsureEmptyDirectory(directory);
+    if(!emptied.has_value())
+        return MakeUnexpected(MakeCrashIngestCodeFailure("failed to create extracted crash package directory", emptied.error()));
+
+    usize fileCount = 0u;
+    while(cursor < bytes.size()){
+        const auto line = NextLfByteLine(bytes, cursor);
+        if(!line.has_value())
+            return MakeUnexpected(MakeCrashIngestFailure("truncated crash archive file header"));
+        const auto header = ParseCrashArchiveFileHeaderBody(line.value(), s_ArchiveFileHeaderPrefix);
+        if(!header.has_value() || !IsSafeArchiveRelativePath(header.value().relativePath))
+            return MakeUnexpected(MakeCrashIngestFailure("malformed crash archive file header"));
+        const usize count = header.value().fileSize;
+        if(!IsCrashArchivePayloadWithinBounds(bytes.size(), cursor, count))
+            return MakeUnexpected(MakeCrashIngestFailure("truncated crash archive file payload"));
+
+        const auto written = WriteExtractedArchiveFile(directory, header.value().relativePath, Span<u8>(bytes).subspan(cursor, count));
+        if(!written.has_value())
+            return MakeUnexpected(MakeCrashIngestCodeFailure("failed to write extracted crash package file", written.error()));
+        cursor += count;
+        const auto separator = NextLfByteLine(bytes, cursor);
+        const auto marker = NextLfByteLine(bytes, cursor);
+        if(!separator.has_value() || !marker.has_value() || !IsValidCrashArchiveFooter(separator.value(), marker.value(), s_ArchiveEntryEndLine))
+            return MakeUnexpected(MakeCrashIngestFailure(s_CrashIngestMalformedFileFooterDetail));
+        ++fileCount;
+    }
+    if(fileCount == 0u)
+        return MakeUnexpected(MakeCrashIngestFailure("crash archive contained no files"));
+    return Expected<void, CrashIngestFailure>();
 }
 
 

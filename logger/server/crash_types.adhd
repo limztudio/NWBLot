@@ -1,0 +1,67 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "crash_paths.adhd"
+#include "crash_retention.adhd"
+#include "crash_values.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class CrashSymbolicationConfig{
+    public Path symbolStoreDirectory;
+}
+
+class CrashPackageSummary{
+    public String crashId;
+    public String platform;
+    public String reasonKind;
+    public String artifactStrategy;
+    public String event;
+    public String triggerExpression;
+    public String triggerMessage;
+    public String triggerFile;
+    public u64 reasonCode = 0ul;
+    public u64 threadId = 0ul;
+    public u64 triggerLine = 0ul;
+}
+
+class CrashIngestConfig{
+    public Path storageDirectory;
+    public CrashSymbolicationConfig symbolication;
+    public CrashRetentionConfig retention;
+}
+
+class CrashIngestResult{
+    public String message;
+    public LogType type = LogType::Error;
+    public b8 accepted = false;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void CaptureServerWarning(const StringView category, const StringView message){
+    DiagnosticEventRecord record;
+    record.event = s_DiagnosticEventWarning;
+    record.category = category;
+    record.message = message;
+    CaptureDiagnosticEventAtCallSite(record);
+}
+
+void AppendNativeFailure(const StringView operation, const ErrorCode code, mut String report){
+    StringAppendFormat(report, "operation={}\nnative_category={}\nnative_code={}\n", operation, ErrorCodeCategoryName(code), code.value());
+}
+
+Path EffectiveSymbolStoreDirectory(const CrashSymbolicationConfig config){
+    if(!config.symbolStoreDirectory.empty())
+        return config.symbolStoreDirectory;
+    return CrashDefaultRootDirectory() / s_CrashSymbolStoreDirectoryName;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

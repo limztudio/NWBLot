@@ -6,7 +6,7 @@
 
 
 #include <logger/common.h>
-#include <logger/server/crash_ingest.h>
+#include <logger/server/crash_ingest.adhd.h>
 #include <logger/server/server_values.adhd.h>
 #include <logger/telemetry/ingest.adhd.h>
 

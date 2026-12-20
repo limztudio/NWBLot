@@ -1,0 +1,123 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <logger/rgd/decode.adhd>
+#include "crash_report_composer.adhd"
+#include "crash_symbolicate_aftermath.adhd"
+#include "crash_symbolicate_android.adhd"
+#include "crash_symbolicate_linux.adhd"
+#include "crash_symbolicate_rgd.adhd"
+#include "windows_symbols.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void AppendOptionalTextFile(const Path directory, const StringView fileName, const StringView label, mut String report){
+    String text;
+    const auto read = ReadTextFile(directory / fileName, text);
+    if(!read.has_value()){
+        if(read.error() != ErrorCondition::no_such_file_or_directory){
+            StringAppendFormat(report, "\n[{}]\nstatus=read_failed\n", label);
+            AppendNativeFailure(fileName, read.error(), report);
+        }
+        return;
+    }
+    if(text.empty())
+        return;
+    StringAppendFormat(report, "\n[{}]\n", label);
+    report.append(text);
+    if(NeedsTrailingReportNewline(text))
+        report.append(s_CrashSymbolicateReportLineEnd);
+}
+
+void AppendSymbolStoreStatus(const CrashSymbolicationConfig config, mut String report){
+    const Path store = EffectiveSymbolStoreDirectory(config);
+    const auto exists = IsDirectory(store);
+    const StringView status = SelectSymbolStoreStatusText(exists.has_value(), exists.has_value() && exists.value());
+    StringAppendFormat(report, "symbol_store={}\nsymbol_store_status={}\n", PathToString(store), status);
+}
+
+void AppendExceptionSummary(const CrashPackageSummary summary, mut String report){
+    report.append(s_CrashSymbolicateExceptionKey);
+    if(summary.reasonKind == s_SignalReasonKind)
+        StringAppendFormat(report, "{} ({})", PosixSignalName(summary.reasonCode), summary.reasonCode);
+    else if(summary.reasonKind == s_WindowsExceptionReasonKind){
+        report.append(WindowsExceptionName(summary.reasonCode));
+        report.push_back(' ');
+        AppendCrashHexAddress(summary.reasonCode, report);
+    }
+    else if(summary.reasonKind == s_TerminateReasonKind)
+        report.append("std::terminate");
+    else if(summary.reasonKind == s_ManualDumpReasonKind)
+        report.append("manual diagnostic dump");
+    else if(summary.reasonKind == s_GpuCrashReasonKind)
+        report.append("GPU device removed / crash");
+    else
+        report.append(summary.reasonKind);
+    report.append(s_CrashSymbolicateReportLineEnd);
+}
+
+void AppendRadeonGpuDetectiveSummary(const Path directory, mut String report){
+    const Path capture = directory / s_GpuDetectiveCaptureFileName;
+    const auto regular = IsRegularFile(capture);
+    if(!regular.has_value()){
+        CaptureServerWarning("logger_server_rgd", StringFormat("Log server: failed to inspect Radeon GPU Detective capture '{}': {}", PathToString(capture), ErrorCodeMessage(regular.error())));
+        report.append(s_CrashSymbolicateRgdGpuDetectiveSectionHeader);
+        report.append(s_RgdInspectFailedStatusLine);
+        return;
+    }
+    if(!regular.value())
+        return;
+    const auto decoded = DecodeRgdCrashDump(PathToString(capture));
+    if(decoded.has_value())
+        AppendDecodedRgdReport(true, decoded.value(), report);
+    else
+        AppendDecodedRgdReport(false, decoded.error(), report);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+String BuildCrashSymbolicationReport(const Path directory, const CrashPackageSummary summary, const CrashSymbolicationConfig config){
+    String details;
+    details.reserve(s_CrashSymbolicateInternalCrashReportReserveBytes);
+    StringAppendFormat(details, "package={}\ncrash_id={}\nplatform={}\nreason={}\nartifact_strategy={}\n", PathToString(directory), summary.crashId, summary.platform, summary.reasonKind, summary.artifactStrategy);
+    AppendSymbolStoreStatus(config, details);
+    StringAppendFormat(details, "\n[event]\nevent={}\n", summary.event);
+    if(!HasCrashHeadlineFields(summary.triggerExpression, summary.triggerMessage, summary.triggerFile, summary.triggerLine))
+        AppendExceptionSummary(summary, details);
+
+    if(summary.platform == s_WindowsPlatformName){
+#if defined(NWB_LOGSERVER_WINDOWS)
+        AppendWindowsMinidumpStack(directory, summary, config, details);
+#else
+        details.append("status=not_decoded\nresolver=windows_pdb_minidump\ndetail=Windows minidump resolver is only available on Windows logserver builds\n");
+#endif
+    }
+    else if(summary.platform == s_LinuxPlatformName)
+        AppendLinuxArtifactSummary(directory, config, details);
+    else if(summary.platform == s_AndroidPlatformName){
+        String tombstone;
+        const auto read = ReadTextFile(directory / s_AndroidTombstoneFileName, tombstone);
+        AppendParsedAndroidTombstoneReport(read.has_value() && !tombstone.empty(), tombstone, details);
+    }
+    else
+        details.append("status=not_decoded\nresolver=unknown\ndetail=unknown crash platform\n");
+
+    AppendOptionalTextFile(directory, s_GpuCrashReportFileName, "gpu_crash", details);
+    AppendRadeonGpuDetectiveSummary(directory, details);
+    AppendAftermathGpuDumpSummary(directory, details);
+    AppendOptionalTextFile(directory, s_CpuContextFileName, "cpu_context", details);
+    AppendOptionalTextFile(directory, s_MetadataFileName, "metadata", details);
+    AppendOptionalTextFile(directory, s_BreadcrumbsFileName, "breadcrumbs", details);
+    AppendOptionalTextFile(directory, s_SymbolicationFileName, "client_symbolication_note", details);
+    AppendOptionalTextFile(directory, s_AndroidCollectionFileName, "android_collection", details);
+    return BuildOrderedCrashReport(summary, details);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

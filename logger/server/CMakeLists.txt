@@ -1,14 +1,19 @@
 nwb_declare_static_library(nwb_logserver_core)
-nwb_target_adhd_sources(nwb_logserver_core NAMESPACE "NWB::Log" SOURCES "${CMAKE_CURRENT_LIST_DIR}/*.adhd")
+nwb_target_adhd_sources(nwb_logserver_core NAMESPACE "NWB::Log" NO_SHADERS SOURCES "${CMAKE_CURRENT_LIST_DIR}/*.adhd")
 target_sources(nwb_logserver_core PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/clipboard_text.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/crash_ingest.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/crash_symbolicate.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/log_row_painter.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/module.cpp"
 )
 if(WIN32)
-    target_link_libraries(nwb_logserver_core PRIVATE dbghelp)
+    nwb_target_adhd_definitions(nwb_logserver_core NWB_LOGSERVER_WINDOWS=1)
+    target_link_libraries(nwb_logserver_core PUBLIC nwb_sdk_windows_symbols)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    nwb_target_adhd_definitions(nwb_logserver_core NWB_LOGSERVER_LINUX=1)
+endif()
+get_property(_aftermath GLOBAL PROPERTY NWB_AFTERMATH_RUNTIME)
+if(_aftermath)
+    nwb_target_adhd_definitions(nwb_logserver_core NWB_LOGSERVER_AFTERMATH=1)
 endif()
 target_link_libraries(nwb_logserver_core
     PUBLIC
@@ -18,7 +23,6 @@ target_link_libraries(nwb_logserver_core
         nwb_crash
         nwb_logtelemetry
         nwb_logrgd
-    PRIVATE
         nwb::aftermath_headers
 )
 

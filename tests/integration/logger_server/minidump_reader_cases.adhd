@@ -1,0 +1,140 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <logger/server/minidump_reader.adhd>
+#include <tests/common/gtest_macros.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void PutDumpField<T>(const usize offset, const T value, mut Vector<u8> bytes){
+    const Span<u8> source = PodBytes(value);
+    ASSERT_LE(offset, bytes.size());
+    ASSERT_LE(source.size(), bytes.size() - offset);
+    for(usize i = 0u; i < source.size(); ++i)
+        bytes[offset + i] = source[i];
+}
+
+void SetDumpStream(const usize offset, const u32 kind, const u32 count, const u32 start, mut Vector<u8> bytes){
+    PutDumpField(offset, kind, bytes);
+    PutDumpField(offset + 4u, count, bytes);
+    PutDumpField(offset + 8u, start, bytes);
+}
+
+Vector<u8> SampleDump(){
+    Vector<u8> bytes;
+    bytes.resize(168u, 0u);
+    PutDumpField(0u, 0x504d444du, bytes);
+    PutDumpField(4u, 0x8000a793u, bytes);
+    PutDumpField(8u, 2u, bytes);
+    PutDumpField(12u, 33u, bytes);
+    SetDumpStream(33u, 3u, 52u, 57u, bytes);
+    SetDumpStream(45u, 9u, 32u, 109u, bytes);
+    PutDumpField(57u, 1u, bytes);
+    PutDumpField(61u, 42u, bytes);
+    PutDumpField(85u, 0x4000ul, bytes);
+    PutDumpField(93u, 8u, bytes);
+    PutDumpField(97u, 141u, bytes);
+    PutDumpField(101u, 8u, bytes);
+    PutDumpField(105u, 149u, bytes);
+    PutDumpField(109u, 1ul, bytes);
+    PutDumpField(117u, 157ul, bytes);
+    PutDumpField(125u, 0x100000040ul, bytes);
+    PutDumpField(133u, 11ul, bytes);
+    return bytes;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyDumpUnalignedRecords(){
+    const Vector<u8> bytes = SampleDump();
+    const Span<u8> view(bytes);
+    const auto streams = ReadDumpStreams(view);
+    ASSERT_TRUE(streams.has_value());
+    const auto context = FindDumpContext(view, streams.value(), 42ul, 8u);
+    ASSERT_TRUE(context.has_value());
+    EXPECT_EQ(context.value().threadId, 42u);
+    EXPECT_EQ(context.value().offset, 149u);
+    EXPECT_TRUE(FindDumpContext(view, streams.value(), 0ul, 8u).has_value());
+    EXPECT_FALSE(FindDumpContext(view, streams.value(), 9ul, 8u).has_value());
+    EXPECT_FALSE(FindDumpContext(view, streams.value(), 0x10000002aul, 8u).has_value());
+    EXPECT_FALSE(FindDumpContext(view, streams.value(), 42ul, 9u).has_value());
+
+    const auto memory = ReadDumpRanges(view, streams.value());
+    ASSERT_TRUE(memory.has_value());
+    const Span<DumpRange> ranges(memory.value());
+    ASSERT_EQ(ranges.size(), 2u);
+    const auto first = DumpMemoryOffset(ranges, 0x4002ul, 6u);
+    const auto high = DumpMemoryOffset(ranges, 0x100000043ul, 8u);
+    ASSERT_TRUE(first.has_value());
+    ASSERT_TRUE(high.has_value());
+    EXPECT_EQ(first.value(), 143u);
+    EXPECT_EQ(high.value(), 160u);
+    EXPECT_FALSE(DumpMemoryOffset(ranges, 0x4002ul, 7u).has_value());
+    EXPECT_FALSE(DumpMemoryOffset(ranges, 0x40ul, 1u).has_value());
+    EXPECT_FALSE(DumpMemoryOffset(ranges, 0x10000004bul, 1u).has_value());
+}
+
+void VerifyDumpRejectsBrokenRanges(){
+    Vector<u8> bytes = SampleDump();
+    for(usize length = 0u; length < 141u; ++length){
+        const Span<u8> prefix = Span<u8>(bytes).first(length);
+        EXPECT_FALSE(ReadDumpStreams(prefix).has_value());
+    }
+    const auto streams = ReadDumpStreams(Span<u8>(bytes));
+    ASSERT_TRUE(streams.has_value());
+    for(usize length = 141u; length < bytes.size(); ++length){
+        const Span<u8> prefix = Span<u8>(bytes).first(length);
+        EXPECT_FALSE(ReadDumpRanges(prefix, streams.value()).has_value());
+    }
+    PutDumpField(125u, u64.max - 2ul, bytes);
+    EXPECT_FALSE(ReadDumpRanges(Span<u8>(bytes), streams.value()).has_value());
+    PutDumpField(125u, 7ul, bytes);
+    PutDumpField(117u, 0x10000009dul, bytes);
+    EXPECT_FALSE(ReadDumpRanges(Span<u8>(bytes), streams.value()).has_value());
+    PutDumpField(117u, 157ul, bytes);
+    PutDumpField(109u, u64.max, bytes);
+    EXPECT_FALSE(ReadDumpRanges(Span<u8>(bytes), streams.value()).has_value());
+    PutDumpField(8u, u32.max, bytes);
+    EXPECT_FALSE(ReadDumpStreams(Span<u8>(bytes)).has_value());
+}
+
+void VerifyDumpModuleNames(){
+    Vector<u8> bytes;
+    bytes.resize(119u, 0u);
+    PutDumpField(1u, 0x100000001ul, bytes);
+    PutDumpField(9u, 4096u, bytes);
+    PutDumpField(21u, 109u, bytes);
+    PutDumpField(109u, 4u, bytes);
+    PutDumpField(113u, 0x00420041u, bytes);
+    const auto module = ReadDumpModule(Span<u8>(bytes), 1u);
+    ASSERT_TRUE(module.has_value());
+    EXPECT_EQ(module.value().nameOffset, 113u);
+    EXPECT_EQ(module.value().nameBytes, 4u);
+    EXPECT_EQ(module.value().address, 0x100000001ul);
+    bytes.back() = 1u;
+    EXPECT_FALSE(ReadDumpModule(Span<u8>(bytes), 1u).has_value());
+    bytes.back() = 0u;
+    PutDumpField(109u, 3u, bytes);
+    EXPECT_FALSE(ReadDumpModule(Span<u8>(bytes), 1u).has_value());
+    PutDumpField(109u, 6u, bytes);
+    EXPECT_FALSE(ReadDumpModule(Span<u8>(bytes), 1u).has_value());
+    PutDumpField(21u, u32.max, bytes);
+    EXPECT_FALSE(ReadDumpModule(Span<u8>(bytes), 1u).has_value());
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(MinidumpReader, UnalignedStreamsKeepFullAddressesAndThreadIds, VerifyDumpUnalignedRecords)
+NWB_ADHD_GTEST(MinidumpReader, RejectsTruncationOverflowAndImpossibleRecordCounts, VerifyDumpRejectsBrokenRanges)
+NWB_ADHD_GTEST(MinidumpReader, RequiresCompleteTerminatedUtf16ModuleNames, VerifyDumpModuleNames)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

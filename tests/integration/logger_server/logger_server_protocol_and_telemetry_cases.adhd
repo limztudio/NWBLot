@@ -267,15 +267,14 @@ void VerifyLoggerProducerContracts_SimultaneousProcessedFilesKeepIndependentReco
 }
 
 void VerifyLoggerProducerContracts_MissingArchiveRetainsNativeReadFailureInOwningRejection(mut LoggerProducerContracts self){
-    HeapStorage testArena = HeapStorage();
     const StringView group = "logger_server_missing_archive_native_error_test";
     const StringView stem = "missing_archive_001";
     RemoveTestArtifacts(group);
-    const CrashIngestConfig config = MakeIngestConfig(testArena, group);
+    const CrashIngestConfig config = MakeIngestConfig(group);
     const Path path = ArchivePath(group, stem);
     const Expected<u64, ErrorCode> missing = FileSize(path);
     ASSERT_FALSE(missing.has_value());
-    const CrashIngestResult result = ProcessCrashUpload(testArena, path, config);
+    const CrashIngestResult result = ProcessCrashUpload(path, config);
     EXPECT_FALSE(result.accepted);
     EXPECT_TRUE(CrashIngestMessageContains(result, "failed to read crash archive"));
     const String nativeText = StringFormat("native_category='{}'; native_code={}", ErrorCodeCategoryName(missing.error()), missing.error().value());

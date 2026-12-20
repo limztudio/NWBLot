@@ -3,7 +3,7 @@
 
 
 #include "../name_cases.adhd"
-#include "../symbolication_sdk.adhd"
+#include <logger/server/crash_symbolicate.adhd>
 #include <tests/common/capturing_logger.adhd>
 #include <tests/common/gtest_macros.adhd>
 #include <tests/common/memory.adhd>
@@ -13,10 +13,27 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+static_assert(s_MinidumpSignature == s_DumpSignature);
+static_assert(s_MinidumpVersion == s_DumpVersion);
+static_assert(s_MinidumpThreads == s_ThreadListStream);
+static_assert(s_MinidumpModules == s_ModuleListStream);
+static_assert(s_MinidumpMemory64 == s_Memory64ListStream);
+static_assert(s_MinidumpException == s_ExceptionStream);
+static_assert(s_MinidumpHeaderBytes == size_of<WinDumpHeader>());
+static_assert(s_MinidumpDirectoryBytes == size_of<WinDumpDirectory>());
+static_assert(s_MinidumpLocationBytes == size_of<WinDumpLocation>());
+static_assert(s_MinidumpDescriptorBytes == size_of<WinDumpMemoryRange>());
+static_assert(s_MinidumpExceptionBytes == size_of<WinDumpException>());
+static_assert(s_MinidumpExceptionContextOffset == offset_of<WinDumpException>(ThreadContext));
+static_assert(s_MinidumpModuleBytes == size_of<WinDumpModule>());
+static_assert(s_MinidumpModuleNameOffset == offset_of<WinDumpModule>(ModuleNameRva));
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 [arena]
 class MinidumpBoundaryTests{
-    private HeapStorage m_storage;
-    private ScratchStorage m_scratch = ScratchStorage(s_LoggerCrashFixtureNameTestsMinidumpBoundaryScratch);
     private Path m_directory = Path("logserver_minidump_boundary_tests");
     private CapturingLogger m_logger;
     private LoggerRegistrationGuard m_registration = LoggerRegistrationGuard(this.m_logger, LoggerBreakPolicy::ReportOnly);
@@ -34,13 +51,11 @@ class MinidumpBoundaryTests{
     }
 
     public String symbolicate(const u64 threadId){
-        CrashPackageSummary summary(this.m_storage);
+        CrashPackageSummary summary;
         summary.platform = "windows";
         summary.threadId = threadId;
-        DumpSymbolicationConfig config(this.m_storage);
-        const DumpScratchPath directory(this.m_scratch, this.m_directory);
-        const auto report = SymbolicateDump(directory, summary, config, this.m_storage, this.m_scratch);
-        return String(StringView(report));
+        CrashSymbolicationConfig config;
+        return BuildCrashSymbolicationReport(this.m_directory, summary, config);
     }
 
     public Expected<String> report(const Span<u8> bytes){

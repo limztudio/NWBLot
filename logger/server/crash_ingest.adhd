@@ -1,0 +1,102 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "crash_archive_extractor.adhd"
+#include "crash_manifest_validator.adhd"
+#include "crash_symbolicate.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const StringView s_CrashIngestCategory = "logger_server_crash_ingest";
+
+LogType AcceptedCrashLogType(const StringView event){
+    if(event == s_DiagnosticEventAssert)
+        return LogType::Assert;
+    if(event == s_DiagnosticEventError)
+        return LogType::Error;
+    if(event == s_DiagnosticEventFatal)
+        return LogType::Fatal;
+    return LogType::EssentialInfo;
+}
+
+void ApplyCrashRetention(const Path root, const StringView directory, const usize limit, const StringView label){
+    const auto status = ApplyDirectoryRetention(root / directory, limit);
+    if(!status.has_value())
+        CaptureServerWarning(s_CrashIngestCategory, StringFormat("Failed to apply retention to {}: {}", label, ErrorCodeMessage(status.error())));
+}
+
+void ApplyRetention(const CrashIngestConfig config){
+    const Path root = CrashStorageDirectory(config.storageDirectory);
+    ApplyCrashRetention(root, s_CrashExtractedDirectoryName, config.retention.maxExtractedPackages, "extracted crash packages");
+    ApplyCrashRetention(root, s_CrashRawDirectoryName, config.retention.maxRawArchives, "raw crash archives");
+    ApplyCrashRetention(root, s_CrashInvalidDirectoryName, config.retention.maxInvalidArchives, "invalid crash archives");
+}
+
+CrashIngestResult RejectCrashUpload(const Path archive, const Path directory, const CrashIngestConfig config, const CrashIngestFailure failure){
+    if(!RemoveAllIfExists(directory).has_value())
+        CaptureServerWarning(s_CrashIngestCategory, "Failed to remove rejected crash package directory");
+    const auto moved = MovePathToDirectory(archive, CrashInvalidDirectory(config.storageDirectory));
+    if(!moved.has_value())
+        CaptureServerWarning(s_CrashIngestCategory, "Failed to move rejected crash archive to invalid directory");
+    ApplyRetention(config);
+
+    CrashIngestResult result;
+    String path;
+    if(moved.has_value())
+        path = PathToString(moved.value());
+    else
+        path = PathToString(archive);
+    result.message = StringFormat("Crash upload rejected: {}; raw='{}'", failure.detail, path);
+    if(failure.code.has_value())
+        StringAppendFormat(result.message, "; native_category='{}'; native_code={}", ErrorCodeCategoryName(failure.code.value()), failure.code.value().value());
+    return result;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+CrashIngestResult ProcessCrashUpload(const Path archive, const CrashIngestConfig config){
+    const Path directory = CrashExtractedPackageDirectory(config.storageDirectory, archive);
+    const auto extracted = ExtractCrashArchive(archive, directory);
+    if(!extracted.has_value())
+        return RejectCrashUpload(archive, directory, config, extracted.error());
+    const auto summary = ValidateCrashManifest(directory);
+    if(!summary.has_value())
+        return RejectCrashUpload(archive, directory, config, summary.error());
+
+    CrashIngestResult result;
+    result.message = BuildCrashSymbolicationReport(directory, summary.value(), config.symbolication);
+    if(!WriteTextFile(directory / s_ServerSymbolicationFileName, result.message))
+        CaptureServerWarning(s_CrashIngestCategory, "Failed to persist server crash symbolication report; retaining the package and returning the in-memory report");
+
+    const auto raw = MovePathToDirectory(archive, CrashRawDirectory(config.storageDirectory));
+    if(!raw.has_value()){
+        const auto removed = RemoveFile(archive);
+        if(!removed.has_value() || !removed.value())
+            CaptureServerWarning(s_CrashIngestCategory, "Failed to remove crash archive that could not be retained");
+    }
+    ApplyRetention(config);
+    result.accepted = true;
+    if(NeedsTrailingReportNewline(result.message) && !result.message.empty())
+        result.message.append(s_CrashSymbolicateReportLineEnd);
+    result.message.append("\ningest:\ningest_status=accepted\nraw_archive=");
+    if(raw.has_value()){
+        result.type = AcceptedCrashLogType(summary.value().event);
+        result.message.append(PathToString(raw.value()));
+        result.message.append(s_CrashSymbolicateReportLineEnd);
+    }
+    else{
+        result.type = LogType::Warning;
+        result.message.append(PathToString(archive));
+        result.message.append("\nwarning=raw upload archive could not be retained\n");
+    }
+    return result;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

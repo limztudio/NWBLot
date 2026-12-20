@@ -1,0 +1,278 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "minidump_image.adhd"
+#include "crash_symbolicate_win32.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_MinidumpSignature = 0x504d444du;
+const u32 s_MinidumpVersion = 0xa793u;
+const u32 s_MinidumpThreads = 3u;
+const u32 s_MinidumpModules = 4u;
+const u32 s_MinidumpMemory = 5u;
+const u32 s_MinidumpException = 6u;
+const u32 s_MinidumpMemory64 = 9u;
+const usize s_MinidumpHeaderBytes = 32u;
+const usize s_MinidumpDirectoryBytes = 3u * size_of<u32>();
+const usize s_MinidumpLocationBytes = 2u * size_of<u32>();
+const usize s_MinidumpDescriptorBytes = 2u * size_of<u64>();
+const usize s_MinidumpThreadStackOffset = 24u;
+const usize s_MinidumpThreadContextOffset = s_MinidumpThreadStackOffset + s_MinidumpDescriptorBytes;
+const usize s_MinidumpThreadBytes = s_MinidumpThreadContextOffset + s_MinidumpLocationBytes;
+const usize s_MinidumpExceptionContextOffset = 160u;
+const usize s_MinidumpExceptionBytes = s_MinidumpExceptionContextOffset + s_MinidumpLocationBytes;
+const usize s_MinidumpModuleNameOffset = 20u;
+const usize s_MinidumpModuleBytes = 108u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class DumpStream{
+    public b8 present = false;
+    public usize offset = 0u;
+    public usize size = 0u;
+
+    public void select(const u32 start, const u32 count){
+        if(this.present)
+            return;
+        this.present = true;
+        this.offset = start;
+        this.size = count;
+    }
+
+    public Expected<usize> recordCount(const Span<u8> bytes, const usize stride)const{
+        if(!this.present)
+            return 0u;
+        if(this.size < size_of<u32>())
+            return MakeUnexpected(Failure());
+        usize at = this.offset;
+        const auto count = ReadPOD<u32>(bytes, at);
+        if(!count.has_value() || !IsValidMinidumpRecordCount(this.size, size_of<u32>(), stride, count.value()))
+            return MakeUnexpected(Failure());
+        return cast<usize>(count.value());
+    }
+}
+
+class DumpStreams{
+    public DumpStream threads;
+    public DumpStream modules;
+    public DumpStream memory;
+    public DumpStream memory64;
+    public DumpStream exception;
+}
+
+class DumpContext{
+    public u32 threadId = 0u;
+    public usize offset = 0u;
+}
+
+class DumpRange{
+    public u64 address;
+    public u64 size;
+    public usize offset;
+
+    public DumpRange(const u64 address, const u64 size, const usize offset){
+        this.address = address;
+        this.size = size;
+        this.offset = offset;
+    }
+}
+
+class DumpModule{
+    public u64 address = 0ul;
+    public u32 size = 0u;
+    public usize nameOffset = 0u;
+    public usize nameBytes = 0u;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<DumpStreams> ReadDumpStreams(const Span<u8> bytes){
+    if(bytes.size() < s_MinidumpHeaderBytes)
+        return MakeUnexpected(Failure());
+    usize cursor = 0u;
+    const auto signature = ReadPOD<u32>(bytes, cursor);
+    const auto version = ReadPOD<u32>(bytes, cursor);
+    const auto count = ReadPOD<u32>(bytes, cursor);
+    const auto first = ReadPOD<u32>(bytes, cursor);
+    if(!signature.has_value() || signature.value() != s_MinidumpSignature || !version.has_value() || (version.value() & 0xffffu) != s_MinidumpVersion)
+        return MakeUnexpected(Failure());
+    if(!first.has_value() || !count.has_value() || !IsValidMinidumpRecordCount(bytes.size(), first.value(), s_MinidumpDirectoryBytes, count.value()))
+        return MakeUnexpected(Failure());
+
+    DumpStreams streams;
+    cursor = first.value();
+    for(u32 i = 0u; i < count.value(); ++i){
+        const auto kind = ReadPOD<u32>(bytes, cursor);
+        const auto size = ReadPOD<u32>(bytes, cursor);
+        const auto offset = ReadPOD<u32>(bytes, cursor);
+        if(!kind.has_value() || !size.has_value() || !offset.has_value() || !IsValidMinidumpByteRange(bytes.size(), offset.value(), size.value()))
+            return MakeUnexpected(Failure());
+        switch(kind.value()){
+        case s_MinidumpThreads: streams.threads.select(offset.value(), size.value()); break;
+        case s_MinidumpModules: streams.modules.select(offset.value(), size.value()); break;
+        case s_MinidumpMemory: streams.memory.select(offset.value(), size.value()); break;
+        case s_MinidumpMemory64: streams.memory64.select(offset.value(), size.value()); break;
+        case s_MinidumpException: streams.exception.select(offset.value(), size.value()); break;
+        default: break;
+        }
+    }
+    return streams;
+}
+
+Expected<DumpContext> ReadDumpContextAt(const Span<u8> bytes, const u32 id, const usize location, const usize contextSize){
+    usize cursor = location;
+    const auto size = ReadPOD<u32>(bytes, cursor);
+    const auto start = ReadPOD<u32>(bytes, cursor);
+    if(!size.has_value() || !start.has_value() || size.value() < contextSize || !IsValidMinidumpByteRange(bytes.size(), start.value(), size.value()))
+        return MakeUnexpected(Failure());
+    DumpContext result;
+    result.threadId = id;
+    result.offset = start.value();
+    return result;
+}
+
+Expected<DumpContext> FindDumpContext(const Span<u8> bytes, const DumpStreams streams, const u64 threadId, const usize contextSize){
+    if(streams.exception.present){
+        if(streams.exception.size < s_MinidumpExceptionBytes)
+            return MakeUnexpected(Failure());
+        usize cursor = streams.exception.offset;
+        const auto id = ReadPOD<u32>(bytes, cursor);
+        if(!id.has_value())
+            return MakeUnexpected(Failure());
+        return ReadDumpContextAt(bytes, id.value(), streams.exception.offset + s_MinidumpExceptionContextOffset, contextSize);
+    }
+    if(threadId > u32.max)
+        return MakeUnexpected(Failure());
+    const auto count = streams.threads.recordCount(bytes, s_MinidumpThreadBytes);
+    if(!count.has_value())
+        return MakeUnexpected(Failure());
+    for(usize i = 0u; i < count.value(); ++i){
+        const usize record = streams.threads.offset + size_of<u32>() + i * s_MinidumpThreadBytes;
+        usize cursor = record;
+        const auto id = ReadPOD<u32>(bytes, cursor);
+        if(!id.has_value())
+            return MakeUnexpected(Failure());
+        if(threadId == 0ul || threadId == id.value())
+            return ReadDumpContextAt(bytes, id.value(), record + s_MinidumpThreadContextOffset, contextSize);
+    }
+    return MakeUnexpected(Failure());
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 AddDumpRange(const usize length, const u64 address, const u64 offset, const u64 size, mut Vector<DumpRange> ranges){
+    if(size == 0ul)
+        return true;
+    if(!IsValidMinidumpByteRange(length, offset, size) || !IsRepresentableDumpMemoryRange(address, size))
+        return false;
+    ranges.emplace_back(address, size, cast<usize>(offset));
+    return true;
+}
+
+b8 AppendDumpDescriptors(const Span<u8> bytes, const DumpStream stream, const usize stride, const usize field, mut Vector<DumpRange> ranges){
+    const auto count = stream.recordCount(bytes, stride);
+    if(!count.has_value() || AddOverflows<usize>(ranges.size(), count.value()))
+        return false;
+    ranges.reserve(ranges.size() + count.value());
+    for(usize i = 0u; i < count.value(); ++i){
+        usize cursor = stream.offset + size_of<u32>() + i * stride + field;
+        const auto address = ReadPOD<u64>(bytes, cursor);
+        const auto size = ReadPOD<u32>(bytes, cursor);
+        const auto start = ReadPOD<u32>(bytes, cursor);
+        if(!address.has_value() || !size.has_value() || !start.has_value() || !AddDumpRange(bytes.size(), address.value(), start.value(), size.value(), ranges))
+            return false;
+    }
+    return true;
+}
+
+b8 AppendDumpMemory64(const Span<u8> bytes, const DumpStream stream, mut Vector<DumpRange> ranges){
+    if(!stream.present)
+        return true;
+    const usize header = 2u * size_of<u64>();
+    if(stream.size < header)
+        return false;
+    usize cursor = stream.offset;
+    const auto count = ReadPOD<u64>(bytes, cursor);
+    const auto start = ReadPOD<u64>(bytes, cursor);
+    if(!count.has_value() || !start.has_value() || start.value() > bytes.size()
+        || !IsValidMinidumpRecordCount(stream.size, header, s_MinidumpDescriptorBytes, count.value()) || AddOverflows<u64>(ranges.size(), count.value()))
+        return false;
+    u64 offset = start.value();
+    ranges.reserve(ranges.size() + cast<usize>(count.value()));
+    for(u64 i = 0ul; i < count.value(); ++i){
+        const auto address = ReadPOD<u64>(bytes, cursor);
+        const auto size = ReadPOD<u64>(bytes, cursor);
+        if(!address.has_value() || !size.has_value() || !AddDumpRange(bytes.size(), address.value(), offset, size.value(), ranges))
+            return false;
+        offset += size.value();
+    }
+    return true;
+}
+
+Expected<Vector<DumpRange>> ReadDumpRanges(const Span<u8> bytes, const DumpStreams streams){
+    Vector<DumpRange> ranges;
+    if(!AppendDumpDescriptors(bytes, streams.threads, s_MinidumpThreadBytes, s_MinidumpThreadStackOffset, ranges)
+        || !AppendDumpDescriptors(bytes, streams.memory, s_MinidumpDescriptorBytes, 0u, ranges)
+        || !AppendDumpMemory64(bytes, streams.memory64, ranges))
+        return MakeUnexpected(Failure());
+    return ranges;
+}
+
+Expected<usize> DumpMemoryOffset(const Span<DumpRange> ranges, const u64 address, const u32 size){
+    for(const DumpRange range : ranges){
+        usize offset = 0u;
+        const auto match = ClassifyDumpMemoryRangeRead(range.address, range.size, address, size, offset);
+        if(match == DumpMemoryRangeMatch::Outside)
+            continue;
+        if(match == DumpMemoryRangeMatch::PartialOverflow)
+            break;
+        return range.offset + offset;
+    }
+    return MakeUnexpected(Failure());
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<DumpModule> ReadDumpModule(const Span<u8> bytes, const usize record){
+    if(!IsValidMinidumpByteRange(bytes.size(), record, s_MinidumpModuleBytes))
+        return MakeUnexpected(Failure());
+    usize cursor = record;
+    const auto address = ReadPOD<u64>(bytes, cursor);
+    const auto size = ReadPOD<u32>(bytes, cursor);
+    cursor = record + s_MinidumpModuleNameOffset;
+    const auto name = ReadPOD<u32>(bytes, cursor);
+    if(!address.has_value() || !size.has_value() || !name.has_value())
+        return MakeUnexpected(Failure());
+    cursor = name.value();
+    const auto length = ReadPOD<u32>(bytes, cursor);
+    if(!length.has_value() || !IsValidMinidumpWideStringByteCount(length.value(), size_of<u16>()))
+        return MakeUnexpected(Failure());
+    if(!IsValidMinidumpByteRange(bytes.size(), cursor, cast<u64>(length.value()) + size_of<u16>()))
+        return MakeUnexpected(Failure());
+    usize terminator = cursor + length.value();
+    const auto end = ReadPOD<u16>(bytes, terminator);
+    if(!end.has_value() || end.value() != 0u)
+        return MakeUnexpected(Failure());
+    DumpModule module;
+    module.address = address.value();
+    module.size = size.value();
+    module.nameOffset = cursor;
+    module.nameBytes = length.value();
+    return module;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

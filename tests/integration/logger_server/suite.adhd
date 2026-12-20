@@ -20,8 +20,7 @@ class CaptureRecoverableErrorForCrashObservation{}
 
 
 void VerifyCrashReportComposerTests_TombstoneStackMovesBeforeDetailsWithoutBorrowingClearedText(){
-    HeapStorage testArena = HeapStorage();
-    CrashPackageSummary summary = CrashPackageSummary(testArena);
+    CrashPackageSummary summary;
     summary.triggerMessage = "fault";
     String details = "package=one\n[tombstone_callstack]\nframe-one\n[metadata]\nkey=value\n";
 
@@ -30,8 +29,7 @@ void VerifyCrashReportComposerTests_TombstoneStackMovesBeforeDetailsWithoutBorro
 }
 
 void VerifyCrashReportComposerTests_EmptyPrimaryStackTakesPrecedenceOverTombstone(){
-    HeapStorage testArena = HeapStorage();
-    CrashPackageSummary summary = CrashPackageSummary(testArena);
+    CrashPackageSummary summary;
     String details = "[callstack]\n\n[tombstone_callstack]\nfallback\n";
 
     const String report = BuildOrderedCrashReport(summary, details);
@@ -39,8 +37,7 @@ void VerifyCrashReportComposerTests_EmptyPrimaryStackTakesPrecedenceOverTombston
 }
 
 void VerifyCrashReportComposerTests_TrimsAcrossRemovedSection(){
-    HeapStorage testArena = HeapStorage();
-    CrashPackageSummary summary = CrashPackageSummary(testArena);
+    CrashPackageSummary summary;
     String before = " \n[callstack]\nframe\n[metadata]\n value \n";
     const String first = BuildOrderedCrashReport(summary, before);
     EXPECT_EQ(StringView(first), "callstack:\nframe\n\ndetails:\n[metadata]\n value\n");
@@ -272,7 +269,6 @@ void VerifyLoggerServerCrash_LinuxAssertCrashProducesObservableLoggerReport(mut 
     if(!IsDesktopLinuxLoggerCrashPlatform())
         return;
 
-    HeapStorage testArena = HeapStorage();
     const StringView group = "logger_server_linux_assert_observe_test";
     const StringView stem = "linux_assert_observe_001";
     RemoveTestArtifacts(group);
@@ -322,7 +318,7 @@ void VerifyLoggerServerCrash_LinuxAssertCrashProducesObservableLoggerReport(mut 
     ASSERT_TRUE(external.has_value());
     const b8 externalSymbolizerAvailable = external.value();
 
-    const CrashIngestResult result = ProcessCrashUpload(testArena, archivePath, MakeIngestConfig(testArena, group));
+    const CrashIngestResult result = ProcessCrashUpload(archivePath, MakeIngestConfig(group));
     EXPECT_TRUE(result.accepted);
     EXPECT_EQ(result.type, LogType::Assert);
 
@@ -348,7 +344,6 @@ void VerifyLoggerServerCrash_RecoverableErrorDiagnosticProducesObservableLoggerR
     if(!IsDesktopLoggerCrashPlatform())
         return;
 
-    HeapStorage testArena = HeapStorage();
     const StringView group = "logger_server_recoverable_error_observe_test";
     const StringView stem = "recoverable_error_observe_001";
     const StringView errorMessage = "recoverable logger error observation";
@@ -398,7 +393,7 @@ void VerifyLoggerServerCrash_RecoverableErrorDiagnosticProducesObservableLoggerR
         externalSymbolizerAvailable = external.value();
     }
 
-    const CrashIngestResult result = ProcessCrashUpload(testArena, archivePath, MakeIngestConfig(testArena, group));
+    const CrashIngestResult result = ProcessCrashUpload(archivePath, MakeIngestConfig(group));
     EXPECT_TRUE(result.accepted);
     EXPECT_EQ(result.type, LogType::Error);
 
@@ -426,7 +421,6 @@ void VerifyLoggerServerCrash_RecoverableErrorDiagnosticProducesObservableLoggerR
 }
 
 void VerifyLoggerServerCrash_LinuxCrashPackageReportsMissingProcMaps(mut LoggerServerCrash self){
-    HeapStorage testArena = HeapStorage();
     const StringView group = "logger_server_linux_missing_maps_test";
     const StringView stem = "linux_missing_maps_001";
     RemoveTestArtifacts(group);
@@ -435,7 +429,7 @@ void VerifyLoggerServerCrash_LinuxCrashPackageReportsMissingProcMaps(mut LoggerS
     BeginArchiveWithManifest("linux-missing-maps-test", s_Linux, s_Crash, s_Signal, 11u, ManifestEventField::Include, ManifestTriggerFields(), archive);
     AppendArchiveFile(s_CpuContextFileName, "instruction_pointer=4198964\n", archive);
 
-    const CrashIngestResult result = ProcessCrashArchive(testArena, group, stem, StringView(archive));
+    const CrashIngestResult result = ProcessCrashArchive(group, stem, StringView(archive));
     EXPECT_TRUE(result.accepted);
 
     const Expected<String> reportResult = ReadServerSymbolicationText(group, stem);
@@ -449,7 +443,6 @@ void VerifyLoggerServerCrash_LinuxCrashPackageReportsMissingProcMaps(mut LoggerS
 }
 
 void VerifyLoggerServerCrash_LinuxCrashPackageReportsUnmappedInstructionPointer(mut LoggerServerCrash self){
-    HeapStorage testArena = HeapStorage();
     const StringView group = "logger_server_linux_unmapped_ip_test";
     const StringView stem = "linux_unmapped_ip_001";
     RemoveTestArtifacts(group);
@@ -459,7 +452,7 @@ void VerifyLoggerServerCrash_LinuxCrashPackageReportsUnmappedInstructionPointer(
     AppendArchiveFile(s_CpuContextFileName, "instruction_pointer=7340032\n", archive);
     AppendArchiveFile(s_ProcMapsFileName, "00400000-00452000 r-xp 00000000 08:01 123 /tmp/nwb_loader\n", archive);
 
-    const CrashIngestResult result = ProcessCrashArchive(testArena, group, stem, StringView(archive));
+    const CrashIngestResult result = ProcessCrashArchive(group, stem, StringView(archive));
     EXPECT_TRUE(result.accepted);
 
     const Expected<String> reportResult = ReadServerSymbolicationText(group, stem);
@@ -473,7 +466,6 @@ void VerifyLoggerServerCrash_LinuxCrashPackageReportsUnmappedInstructionPointer(
 }
 
 void VerifyLoggerServerCrash_AndroidCrashPackageReportsTombstoneWithoutFrames(mut LoggerServerCrash self){
-    HeapStorage testArena = HeapStorage();
     const StringView group = "logger_server_android_no_frames_test";
     const StringView stem = "android_no_frames_001";
     RemoveTestArtifacts(group);
@@ -482,7 +474,7 @@ void VerifyLoggerServerCrash_AndroidCrashPackageReportsTombstoneWithoutFrames(mu
     BeginArchiveWithManifest("android-no-frames-test", "android", s_Crash, s_ManualDump, 0u, ManifestEventField::Include, ManifestTriggerFields(), archive);
     AppendArchiveFile(s_AndroidTombstoneFileName, "pid: 7, tid: 7, name: nwb\nbacktrace:\n", archive);
 
-    const CrashIngestResult result = ProcessCrashArchive(testArena, group, stem, StringView(archive));
+    const CrashIngestResult result = ProcessCrashArchive(group, stem, StringView(archive));
     EXPECT_TRUE(result.accepted);
 
     const Expected<String> reportResult = ReadServerSymbolicationText(group, stem);
@@ -497,7 +489,6 @@ void VerifyLoggerServerCrash_AndroidCrashPackageReportsTombstoneWithoutFrames(mu
 }
 
 void VerifyLoggerServerCrash_WindowsCrashPackageReportsMissingMinidump(mut LoggerServerCrash self){
-    HeapStorage testArena = HeapStorage();
     const StringView group = "logger_server_windows_missing_dump_test";
     const StringView stem = "windows_missing_dump_001";
     RemoveTestArtifacts(group);
@@ -505,7 +496,7 @@ void VerifyLoggerServerCrash_WindowsCrashPackageReportsMissingMinidump(mut Logge
     String archive = "";
     BeginArchiveWithManifest("windows-missing-dump-test", s_Windows, s_Crash, s_WindowsExceptionCategory, 0xC0000005u, ManifestEventField::Include, ManifestTriggerFields(), archive);
 
-    const CrashIngestResult result = ProcessCrashArchive(testArena, group, stem, StringView(archive));
+    const CrashIngestResult result = ProcessCrashArchive(group, stem, StringView(archive));
     EXPECT_TRUE(result.accepted);
 
     const Expected<String> reportResult = ReadServerSymbolicationText(group, stem);
@@ -527,7 +518,6 @@ void VerifyLoggerServerCrash_WindowsCrashPackageReportsMissingMinidump(mut Logge
 }
 
 void VerifyLoggerServerCrash_WindowsCrashPackageDecodesGpuDetectiveCaptureInProcess(mut LoggerServerCrash self){
-    HeapStorage testArena = HeapStorage();
     const StringView group = "logger_server_gpu_detective_test";
     const StringView stem = "gpu_detective_001";
     RemoveTestArtifacts(group);
@@ -536,7 +526,7 @@ void VerifyLoggerServerCrash_WindowsCrashPackageDecodesGpuDetectiveCaptureInProc
     BeginArchiveWithManifest("gpu-detective-test", s_Windows, s_Crash, s_WindowsExceptionCategory, 0xC0000005u, ManifestEventField::Include, ManifestTriggerFields(), archive);
     AppendArchiveFile(s_GpuDetectiveCaptureFileName, "not a valid radeon gpu detective capture\n", archive);
 
-    const CrashIngestResult result = ProcessCrashArchive(testArena, group, stem, StringView(archive));
+    const CrashIngestResult result = ProcessCrashArchive(group, stem, StringView(archive));
     EXPECT_TRUE(result.accepted);
 
     const Expected<String> reportResult = ReadServerSymbolicationText(group, stem);
@@ -549,14 +539,13 @@ void VerifyLoggerServerCrash_WindowsCrashPackageDecodesGpuDetectiveCaptureInProc
 }
 
 void VerifyLoggerServerCrash_InvalidCrashPackageIsRejected(mut LoggerServerCrash self){
-    HeapStorage testArena = HeapStorage();
     const StringView group = "logger_server_invalid_crash_test";
     const StringView stem = "invalid_001";
     RemoveTestArtifacts(group);
 
     String archive = "";
     archive.append(s_InvalidArchiveHeader);
-    const CrashIngestResult result = ProcessCrashArchive(testArena, group, stem, StringView(archive));
+    const CrashIngestResult result = ProcessCrashArchive(group, stem, StringView(archive));
 
     EXPECT_FALSE(result.accepted);
     EXPECT_EQ(result.type, LogType::Error);
@@ -568,7 +557,6 @@ void VerifyLoggerServerCrash_InvalidCrashPackageIsRejected(mut LoggerServerCrash
 }
 
 void VerifyLoggerServerCrash_UnsafeArchiveEntryCannotEscapePackageDirectory(mut LoggerServerCrash self){
-    HeapStorage testArena = HeapStorage();
     const StringView group = "logger_server_unsafe_archive_20261107";
     const StringView stem = "unsafe_001";
     const Path testDirectory = TestCaseDirectory(group);
@@ -579,7 +567,7 @@ void VerifyLoggerServerCrash_UnsafeArchiveEntryCannotEscapePackageDirectory(mut 
     String archive = "";
     archive.append(s_ArchiveHeaderText);
     AppendArchiveFile("../escape", "payload", archive);
-    const CrashIngestResult result = ProcessCrashArchive(testArena, group, stem, StringView(archive));
+    const CrashIngestResult result = ProcessCrashArchive(group, stem, StringView(archive));
     EXPECT_FALSE(result.accepted);
     EXPECT_TRUE(CrashIngestMessageContains(result, "malformed crash archive file header"));
     const Path escapePath = StorageDirectory(group) / "packages" / "escape";
@@ -590,14 +578,13 @@ void VerifyLoggerServerCrash_UnsafeArchiveEntryCannotEscapePackageDirectory(mut 
 }
 
 void VerifyLoggerServerCrash_CrashManifestWithoutEventIsRejected(mut LoggerServerCrash self){
-    HeapStorage testArena = HeapStorage();
     const StringView group = "logger_server_missing_event_manifest_crash_test";
     const StringView stem = "missing_event_manifest_001";
     RemoveTestArtifacts(group);
 
     String archive = "";
     BeginArchiveWithManifest("missing-event-manifest-test", s_Linux, s_Crash, s_Signal, 11u, ManifestEventField::Omit, ManifestTriggerFields(), archive);
-    const CrashIngestResult result = ProcessCrashArchive(testArena, group, stem, StringView(archive));
+    const CrashIngestResult result = ProcessCrashArchive(group, stem, StringView(archive));
 
     EXPECT_FALSE(result.accepted);
     EXPECT_EQ(result.type, LogType::Error);
@@ -608,7 +595,6 @@ void VerifyLoggerServerCrash_CrashManifestWithoutEventIsRejected(mut LoggerServe
 }
 
 void VerifyLoggerServerCrash_InvalidManifestBooleanIsRejectedWhileFalseAndZeroRemainValid(mut LoggerServerCrash self){
-    HeapStorage testArena = HeapStorage();
     const StringView group = "logger_server_boolean_manifest_test";
     const StringView validStem = "valid_false_001";
     const StringView invalidStem = "invalid_boolean_001";
@@ -616,7 +602,7 @@ void VerifyLoggerServerCrash_InvalidManifestBooleanIsRejectedWhileFalseAndZeroRe
 
     String validArchive = "";
     BeginArchiveWithManifest(validStem, s_Linux, s_Crash, s_Signal, 0u, ManifestEventField::Include, ManifestTriggerFields(), validArchive);
-    const CrashIngestResult validResult = ProcessCrashArchive(testArena, group, validStem, StringView(validArchive));
+    const CrashIngestResult validResult = ProcessCrashArchive(group, validStem, StringView(validArchive));
     ASSERT_TRUE(validResult.accepted);
 
     String manifest = BuildManifest(invalidStem, s_Linux, s_Crash, s_Signal, 0u, ManifestEventField::Include, ManifestTriggerFields());
@@ -628,7 +614,7 @@ void VerifyLoggerServerCrash_InvalidManifestBooleanIsRejectedWhileFalseAndZeroRe
     String invalidArchive = "";
     invalidArchive.append(s_ArchiveHeaderText);
     AppendArchiveFile(s_ManifestFileName, StringView(manifest), invalidArchive);
-    const CrashIngestResult invalidResult = ProcessCrashArchive(testArena, group, invalidStem, StringView(invalidArchive));
+    const CrashIngestResult invalidResult = ProcessCrashArchive(group, invalidStem, StringView(invalidArchive));
     EXPECT_FALSE(invalidResult.accepted);
     EXPECT_TRUE(CrashIngestMessageContains(invalidResult, "manifest.json is missing required fields"));
     ExpectIsRegularFile(InvalidArchivePath(group, invalidStem), true);
@@ -638,29 +624,28 @@ void VerifyLoggerServerCrash_InvalidManifestBooleanIsRejectedWhileFalseAndZeroRe
 }
 
 void VerifyLoggerServerCrash_CrashRetentionPrunesOldestAcceptedUploads(mut LoggerServerCrash self){
-    HeapStorage testArena = HeapStorage();
     const StringView group = "logger_server_retention_accepted_test";
     const StringView stem0 = "retention_001";
     const StringView stem1 = "retention_002";
     const StringView stem2 = "retention_003";
     RemoveTestArtifacts(group);
 
-    CrashIngestConfig config = MakeIngestConfig(testArena, group);
+    CrashIngestConfig config = MakeIngestConfig(group);
     config.retention.maxExtractedPackages = 2u;
     config.retention.maxRawArchives = 2u;
     config.retention.maxInvalidArchives = 0u;
 
     String archive0 = "";
     BuildLinuxCrashArchive(stem0, archive0);
-    EXPECT_TRUE(ProcessCrashArchive(testArena, group, stem0, StringView(archive0), config).accepted);
+    EXPECT_TRUE(ProcessCrashArchive(group, stem0, StringView(archive0), config).accepted);
 
     String archive1 = "";
     BuildLinuxCrashArchive(stem1, archive1);
-    EXPECT_TRUE(ProcessCrashArchive(testArena, group, stem1, StringView(archive1), config).accepted);
+    EXPECT_TRUE(ProcessCrashArchive(group, stem1, StringView(archive1), config).accepted);
 
     String archive2 = "";
     BuildLinuxCrashArchive(stem2, archive2);
-    EXPECT_TRUE(ProcessCrashArchive(testArena, group, stem2, StringView(archive2), config).accepted);
+    EXPECT_TRUE(ProcessCrashArchive(group, stem2, StringView(archive2), config).accepted);
 
     ExpectPathExists(ExtractedPackageDirectory(group, stem0), false);
     ExpectPathExists(RawArchivePath(group, stem0), false);
@@ -673,7 +658,6 @@ void VerifyLoggerServerCrash_CrashRetentionPrunesOldestAcceptedUploads(mut Logge
 }
 
 void VerifyLoggerServerCrash_AcceptedCrashWarnsWhenRawArchiveCannotBeRetained(mut LoggerServerCrash self){
-    HeapStorage testArena = HeapStorage();
     const StringView group = "logger_server_raw_archive_failed_test";
     const StringView stem = "raw_blocked_001";
     RemoveTestArtifacts(group);
@@ -686,8 +670,8 @@ void VerifyLoggerServerCrash_AcceptedCrashWarnsWhenRawArchiveCannotBeRetained(mu
     EXPECT_TRUE(EnsureDirectories(storageDir).has_value());
     EXPECT_TRUE(WriteTextFile(rawDirFile, "blocked"));
 
-    const CrashIngestConfig config = MakeIngestConfig(testArena, group);
-    const CrashIngestResult result = ProcessCrashArchive(testArena, group, stem, StringView(archive), config);
+    const CrashIngestConfig config = MakeIngestConfig(group);
+    const CrashIngestResult result = ProcessCrashArchive(group, stem, StringView(archive), config);
 
     EXPECT_TRUE(result.accepted);
     EXPECT_EQ(result.type, LogType::Warning);
@@ -699,24 +683,23 @@ void VerifyLoggerServerCrash_AcceptedCrashWarnsWhenRawArchiveCannotBeRetained(mu
 }
 
 void VerifyLoggerServerCrash_CrashRetentionPrunesOldestInvalidUploads(mut LoggerServerCrash self){
-    HeapStorage testArena = HeapStorage();
     const StringView group = "logger_server_retention_invalid_test";
     const StringView stem0 = "invalid_retention_001";
     const StringView stem1 = "invalid_retention_002";
     RemoveTestArtifacts(group);
 
-    CrashIngestConfig config = MakeIngestConfig(testArena, group);
+    CrashIngestConfig config = MakeIngestConfig(group);
     config.retention.maxExtractedPackages = 0u;
     config.retention.maxRawArchives = 0u;
     config.retention.maxInvalidArchives = 1u;
 
     String archive0 = "";
     archive0.append(s_InvalidArchiveHeader);
-    EXPECT_FALSE(ProcessCrashArchive(testArena, group, stem0, StringView(archive0), config).accepted);
+    EXPECT_FALSE(ProcessCrashArchive(group, stem0, StringView(archive0), config).accepted);
 
     String archive1 = "";
     archive1.append(s_InvalidArchiveHeader);
-    EXPECT_FALSE(ProcessCrashArchive(testArena, group, stem1, StringView(archive1), config).accepted);
+    EXPECT_FALSE(ProcessCrashArchive(group, stem1, StringView(archive1), config).accepted);
 
     ExpectPathExists(InvalidArchivePath(group, stem0), false);
     ExpectIsRegularFile(InvalidArchivePath(group, stem1), true);

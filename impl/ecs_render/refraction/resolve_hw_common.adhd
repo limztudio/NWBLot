@@ -29,10 +29,16 @@
 #include "resolve_common.adhd"
 #include "impl/ecs_render/raytrace/material_context_slots_types.adhd"
 #include "impl/ecs_render/mesh/bindless_heap_mesh.adhd"
+#if !NWB_REFRACTION_CSG_FAST && !NWB_REFRACTION_CSG_STREAM
 #include "impl/ecs_render/scene/lighting.adhd"
+#endif
 #include "interface_hit.adhd"
 #include "diagnostics.adhd"
+#if !NWB_REFRACTION_CSG_FAST && !NWB_REFRACTION_CSG_STREAM
 #include "hardware_background_trace.adhd"
+#else
+const u32 s_RefractionMaxBackgroundLayers = 3u;
+#endif
 #if NWB_REFRACTION_CSG_FAST || NWB_REFRACTION_CSG_STREAM || NWB_REFRACTION_CSG_DEFERRED_RESUME
 #include "resolve_hw_records.adhd"
 #endif
@@ -206,6 +212,7 @@ b8 NwbRefractionTryResolveHardware(
     const GpuConstant<NwbMeshViewBuffer> viewBuffer,
     const u32 viewHeapSlot,
     const NwbRayTraceMaterialContextSlots materialContext,
+#if !NWB_REFRACTION_CSG_FAST && !NWB_REFRACTION_CSG_STREAM
     const GpuTexture2D<f32x4> refractionDepth,
     const GpuTexture2D<f32x4> refractionInstance,
     const GpuTexture2D<f32x4> avboitAccumColor,
@@ -213,10 +220,15 @@ b8 NwbRefractionTryResolveHardware(
     const GpuTexture2D<f32x4> avboitForegroundExtinction,
     const GpuTexture2D<f32x4> opaqueColor,
     const GpuTexture2D<f32x4> opaqueReflection,
+#endif
+#if !NWB_REFRACTION_CSG_STREAM || NWB_REFRACTION_CSG_ANALYTIC_ONLY
     const GpuTexture2D<f32x4> gbufferDepth,
     const GpuTexture2D<f32x4> gbufferWorldPosition,
+#endif
+#if !NWB_REFRACTION_CSG_FAST && !NWB_REFRACTION_CSG_STREAM
     const GpuConstant<NwbSceneShadingBuffer> sceneShading,
     const GpuBuffer<NwbSceneLight> lightList,
+#endif
     const u32 width,
     const u32 height,
     const u32 flags,
@@ -1049,6 +1061,24 @@ b8 NwbRefractionTryResolveHardware(
         return false;
 #else
         else if(!nonOpaque && !skippedQuery){
+#if NWB_REFRACTION_CSG_DEFERRED_RESUME
+            if(layer == 0u){
+                NwbRefractionPackShadeOutcome(position, rayDirection, NwbRefractionToPendingHit(geometry), outContinuationAttenuation, outWords, outOutcome);
+                return false;
+            }
+#if !NWB_REFRACTION_ALL_TRANSPARENT_REFRACTIVE
+            VectorHalf radiance = VectorHalf(0.0h);
+            NwbRefractionCount(s_ShaderRefractionCounterCachedHitAttempts);
+            if(NwbRefractionHardwareCachedHit(viewBuffer.loadUniform(), refractionDepth, refractionInstance, avboitAccumColor, avboitAccumExtinction, avboitForegroundExtinction, opaqueColor, opaqueReflection, gbufferDepth, gbufferWorldPosition, width, height, flags, position, entry, false, radiance)){
+                NwbRefractionCount(s_ShaderRefractionCounterCachedOpaqueReturns);
+                const VectorHalf combined = (accumulated + radiance * transmittance) * outContinuationAttenuation;
+                outRadiance = VectorHalf(combined.x, combined.y, combined.z, 1.0h);
+                return true;
+            }
+            NwbRefractionCount(s_ShaderRefractionCounterCachedHitMisses);
+            NwbRefractionCount(s_ShaderRefractionCounterShadedOpaqueReturns);
+#endif
+#else
             VectorHalf radiance = VectorHalf(0.0h);
             NwbRefractionCount(s_ShaderRefractionCounterCachedHitAttempts);
             if(NwbRefractionHardwareCachedHit(viewBuffer.loadUniform(), refractionDepth, refractionInstance, avboitAccumColor, avboitAccumExtinction, avboitForegroundExtinction, opaqueColor, opaqueReflection, gbufferDepth, gbufferWorldPosition, width, height, flags, position, entry, layer == 0u, radiance)){
@@ -1059,11 +1089,6 @@ b8 NwbRefractionTryResolveHardware(
             }
             NwbRefractionCount(s_ShaderRefractionCounterCachedHitMisses);
             NwbRefractionCount(s_ShaderRefractionCounterShadedOpaqueReturns);
-#if NWB_REFRACTION_CSG_DEFERRED_RESUME
-            if(layer == 0u){
-                NwbRefractionPackShadeOutcome(position, rayDirection, NwbRefractionToPendingHit(geometry), outContinuationAttenuation, outWords, outOutcome);
-                return false;
-            }
 #endif
         }
 #if NWB_REFRACTION_CSG_DEFERRED_RESUME && NWB_REFRACTION_ALL_TRANSPARENT_REFRACTIVE && !NWB_REFRACTION_DIAGNOSTICS
@@ -1133,16 +1158,6 @@ b8 NwbRefractionTryResolveHardware(
     }
 #if NWB_REFRACTION_CSG_FAST || NWB_REFRACTION_CSG_STREAM
     if(pendingOpaqueHit){
-        VectorHalf radiance = VectorHalf(0.0h);
-        NwbRefractionCount(s_ShaderRefractionCounterCachedHitAttempts);
-        if(NwbRefractionHardwareCachedHit(viewBuffer.loadUniform(), refractionDepth, refractionInstance, avboitAccumColor, avboitAccumExtinction, avboitForegroundExtinction, opaqueColor, opaqueReflection, gbufferDepth, gbufferWorldPosition, width, height, flags, pendingHitPos, entry, true, radiance)){
-            NwbRefractionCount(s_ShaderRefractionCounterCachedOpaqueReturns);
-            const VectorHalf combined = radiance * outContinuationAttenuation;
-            outRadiance = VectorHalf(combined.x, combined.y, combined.z, 1.0h);
-            return true;
-        }
-        NwbRefractionCount(s_ShaderRefractionCounterCachedHitMisses);
-        NwbRefractionCount(s_ShaderRefractionCounterShadedOpaqueReturns);
         NwbRefractionPackShadeOutcome(pendingHitPos, pendingHitDir, pendingHitGeom, outContinuationAttenuation, outWords, outOutcome);
         return false;
     }
@@ -1155,6 +1170,7 @@ VectorHalf NwbRefractionResolveHardware(
     const GpuConstant<NwbMeshViewBuffer> viewBuffer,
     const u32 viewHeapSlot,
     const NwbRayTraceMaterialContextSlots materialContext,
+#if !NWB_REFRACTION_CSG_FAST && !NWB_REFRACTION_CSG_STREAM
     const GpuTexture2D<f32x4> refractionDepth,
     const GpuTexture2D<f32x4> refractionInstance,
     const GpuTexture2D<f32x4> avboitAccumColor,
@@ -1162,10 +1178,15 @@ VectorHalf NwbRefractionResolveHardware(
     const GpuTexture2D<f32x4> avboitForegroundExtinction,
     const GpuTexture2D<f32x4> opaqueColor,
     const GpuTexture2D<f32x4> opaqueReflection,
+#endif
+#if !NWB_REFRACTION_CSG_STREAM || NWB_REFRACTION_CSG_ANALYTIC_ONLY
     const GpuTexture2D<f32x4> gbufferDepth,
     const GpuTexture2D<f32x4> gbufferWorldPosition,
+#endif
+#if !NWB_REFRACTION_CSG_FAST && !NWB_REFRACTION_CSG_STREAM
     const GpuConstant<NwbSceneShadingBuffer> sceneShading,
     const GpuBuffer<NwbSceneLight> lightList,
+#endif
     const u32 width,
     const u32 height,
     const u32 flags,
@@ -1195,6 +1216,7 @@ VectorHalf NwbRefractionResolveHardware(
             viewBuffer,
             viewHeapSlot,
             materialContext,
+#if !NWB_REFRACTION_CSG_FAST && !NWB_REFRACTION_CSG_STREAM
             refractionDepth,
             refractionInstance,
             avboitAccumColor,
@@ -1202,10 +1224,15 @@ VectorHalf NwbRefractionResolveHardware(
             avboitForegroundExtinction,
             opaqueColor,
             opaqueReflection,
+#endif
+#if !NWB_REFRACTION_CSG_STREAM || NWB_REFRACTION_CSG_ANALYTIC_ONLY
             gbufferDepth,
             gbufferWorldPosition,
+#endif
+#if !NWB_REFRACTION_CSG_FAST && !NWB_REFRACTION_CSG_STREAM
             sceneShading,
             lightList,
+#endif
             width,
             height,
             flags,

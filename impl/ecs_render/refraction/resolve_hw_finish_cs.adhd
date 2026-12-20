@@ -16,6 +16,15 @@
 class RefractionResolveHwShadePipeline{
     [numthreads(s_ShaderRefractionDeferredGroupSize)]
     public void compute(
+        const GpuTexture2D<f32x4> refractionDepth,
+        const GpuTexture2D<f32x4> refractionInstance,
+        const GpuTexture2D<f32x4> avboitAccumColor,
+        const GpuTexture2D<f32x4> avboitAccumExtinction,
+        const GpuTexture2D<f32x4> avboitForegroundExtinction,
+        const GpuTexture2D<f32x4> opaqueColor,
+        const GpuTexture2D<f32x4> opaqueReflection,
+        const GpuTexture2D<f32x4> gbufferDepth,
+        const GpuTexture2D<f32x4> gbufferWorldPosition,
         const GpuConstant<NwbMeshViewBuffer> view,
         const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
         const GpuConstant<NwbSceneShadingBuffer> sceneShading,
@@ -24,6 +33,7 @@ class RefractionResolveHwShadePipeline{
         const GpuBuffer<u32> deferredPixels,
         const u32 width,
         const u32 height,
+        const u32 flags,
         const u32 deferredCapacity,
         out GpuRWTexture2D<f32x4> outputImage
     ){
@@ -36,6 +46,35 @@ class RefractionResolveHwShadePipeline{
         const u32x2u pixel = u32x2u(rec.packedPixel & 0xffffu, rec.packedPixel >> 16u);
         if(pixel.x >= width || pixel.y >= height)
             return;
+
+        const i32x3u pixelTexel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
+        const VectorSingle packedIdentity = VectorSingle(refractionInstance.loadUniform(pixelTexel));
+        NwbRefractionEntry cachedEntry;
+        cachedEntry.primaryEntityId = NwbAvboitUnpackRefractionEntityId(f32x2u(packedIdentity.x, packedIdentity.y));
+        VectorHalf cachedRadiance = VectorHalf(0.0h);
+        if(NwbRefractionHardwareCachedHit(
+            view.loadUniform(),
+            refractionDepth,
+            refractionInstance,
+            avboitAccumColor,
+            avboitAccumExtinction,
+            avboitForegroundExtinction,
+            opaqueColor,
+            opaqueReflection,
+            gbufferDepth,
+            gbufferWorldPosition,
+            width,
+            height,
+            flags,
+            VectorSingle(rec.position, 0.0f),
+            cachedEntry,
+            true,
+            cachedRadiance
+        )){
+            const VectorHalf cachedCombined = cachedRadiance * VectorHalf(rec.contAtten);
+            outputImage.store(pixel, f32x4(cast<f32>(cachedCombined.x), cast<f32>(cachedCombined.y), cast<f32>(cachedCombined.z), 1.0f));
+            return;
+        }
 
         const NwbRayTraceMaterialContextSlots materialContext = materialContextSlots.loadUniform();
         const u32 instanceMaterialSlot = materialContext.instanceMaterial.slot;

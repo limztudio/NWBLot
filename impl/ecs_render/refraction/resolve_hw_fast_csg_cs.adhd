@@ -22,11 +22,6 @@ VectorHalf NwbRefractionResolveFastTwoStep(
     const GpuTexture2D<f32x4> refractionNormalIor,
     const GpuTexture2D<f32x4> refractionTintCoverage,
     const GpuTexture2D<f32x4> refractionInstance,
-    const GpuTexture2D<f32x4> avboitAccumColor,
-    const GpuTexture2D<f32x4> avboitAccumExtinction,
-    const GpuTexture2D<f32x4> avboitForegroundExtinction,
-    const GpuTexture2D<f32x4> opaqueColor,
-    const GpuTexture2D<f32x4> opaqueReflection,
     const GpuTexture2D<f32x4> gbufferDepth,
     const GpuTexture2D<f32x4> gbufferWorldPosition,
     const u32 width,
@@ -403,13 +398,6 @@ VectorHalf NwbRefractionResolveFastTwoStep(
     }
 
     const VectorSingle hitPos = bgOrigin + outgoing * bgGeom.distance;
-    NwbRefractionEntry cachedEntry;
-    cachedEntry.primaryEntityId = primaryEntityId;
-    VectorHalf radiance = VectorHalf(0.0h);
-    if(NwbRefractionHardwareCachedHit(viewBuffer.loadUniform(), refractionDepth, refractionInstance, avboitAccumColor, avboitAccumExtinction, avboitForegroundExtinction, opaqueColor, opaqueReflection, gbufferDepth, gbufferWorldPosition, width, height, flags, hitPos, cachedEntry, true, radiance)){
-        const VectorHalf combined = radiance * contAtten;
-        return VectorHalf(combined.x, combined.y, combined.z, 1.0h);
-    }
     NwbRefractionPackShadeOutcome(hitPos, outgoing, NwbRefractionToPendingHit(bgGeom), contAtten, outWords, outOutcome);
     return VectorHalf(0.0h);
 }
@@ -421,19 +409,12 @@ class RefractionResolveHwFastCsgPipeline{
         const GpuTexture2D<f32x4> refractionNormalIor,
         const GpuTexture2D<f32x4> refractionTintCoverage,
         const GpuTexture2D<f32x4> refractionInstance,
-        const GpuTexture2D<f32x4> avboitAccumColor,
-        const GpuTexture2D<f32x4> avboitAccumExtinction,
-        const GpuTexture2D<f32x4> avboitForegroundExtinction,
-        const GpuTexture2D<f32x4> opaqueColor,
-        const GpuTexture2D<f32x4> opaqueReflection,
         const GpuTexture2D<f32x4> gbufferDepth,
         const GpuTexture2D<f32x4> gbufferWorldPosition,
         const GpuConstant<NwbMeshViewBuffer> view,
         const GpuBuffer<u32> pixelList,
         const GpuBuffer<u32> pixelArguments,
         const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
-        const GpuConstant<NwbSceneShadingBuffer> sceneShading,
-        const GpuBuffer<NwbSceneLight> lightList,
         const u32 width,
         const u32 height,
         const u32 flags,
@@ -465,11 +446,6 @@ class RefractionResolveHwFastCsgPipeline{
                     refractionNormalIor,
                     refractionTintCoverage,
                     refractionInstance,
-                    avboitAccumColor,
-                    avboitAccumExtinction,
-                    avboitForegroundExtinction,
-                    opaqueColor,
-                    opaqueReflection,
                     gbufferDepth,
                     gbufferWorldPosition,
                     width,
@@ -541,21 +517,8 @@ class RefractionResolveHwFastCsgPipeline{
 
 VectorHalf NwbRefractionResolveFastTir(
     const GpuAccelStruct tlas,
-    const GpuConstant<NwbMeshViewBuffer> viewBuffer,
     const NwbRayTraceMaterialContextSlots materialContext,
-    const GpuTexture2D<f32x4> refractionDepth,
     const GpuTexture2D<f32x4> refractionNormalIor,
-    const GpuTexture2D<f32x4> refractionInstance,
-    const GpuTexture2D<f32x4> avboitAccumColor,
-    const GpuTexture2D<f32x4> avboitAccumExtinction,
-    const GpuTexture2D<f32x4> avboitForegroundExtinction,
-    const GpuTexture2D<f32x4> opaqueColor,
-    const GpuTexture2D<f32x4> opaqueReflection,
-    const GpuTexture2D<f32x4> gbufferDepth,
-    const GpuTexture2D<f32x4> gbufferWorldPosition,
-    const u32 width,
-    const u32 height,
-    const u32 flags,
     const u32x2u pixel,
     const NwbRefractionTirRecord rec,
     out NwbRefractionOutputWords outWords,
@@ -829,13 +792,6 @@ VectorHalf NwbRefractionResolveFastTir(
     }
 
     const VectorSingle hitPos = bgOrigin + outgoing * bgGeom.distance;
-    NwbRefractionEntry cachedEntry;
-    cachedEntry.primaryEntityId = rec.primaryEntityId;
-    VectorHalf radiance = VectorHalf(0.0h);
-    if(NwbRefractionHardwareCachedHit(viewBuffer.loadUniform(), refractionDepth, refractionInstance, avboitAccumColor, avboitAccumExtinction, avboitForegroundExtinction, opaqueColor, opaqueReflection, gbufferDepth, gbufferWorldPosition, width, height, flags, hitPos, cachedEntry, true, radiance)){
-        const VectorHalf combined = radiance * contAtten;
-        return VectorHalf(combined.x, combined.y, combined.z, 1.0h);
-    }
     NwbRefractionPackShadeOutcome(hitPos, outgoing, NwbRefractionToPendingHit(bgGeom), contAtten, outWords, outOutcome);
     return VectorHalf(0.0h);
 }
@@ -843,22 +799,11 @@ VectorHalf NwbRefractionResolveFastTir(
 class RefractionResolveHwFastTirPipeline{
     [numthreads(s_ShaderRefractionDeferredGroupSize)]
     public void compute(
-        const GpuTexture2D<f32x4> refractionDepth,
         const GpuTexture2D<f32x4> refractionNormalIor,
-        const GpuTexture2D<f32x4> refractionInstance,
-        const GpuTexture2D<f32x4> avboitAccumColor,
-        const GpuTexture2D<f32x4> avboitAccumExtinction,
-        const GpuTexture2D<f32x4> avboitForegroundExtinction,
-        const GpuTexture2D<f32x4> opaqueColor,
-        const GpuTexture2D<f32x4> opaqueReflection,
-        const GpuTexture2D<f32x4> gbufferDepth,
-        const GpuTexture2D<f32x4> gbufferWorldPosition,
-        const GpuConstant<NwbMeshViewBuffer> view,
         const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
         const GpuBuffer<u32> tirArgs,
         const u32 width,
         const u32 height,
-        const u32 flags,
         const u32 deferredCapacity,
         const GpuAccelStruct tlas,
         mut GpuBuffer<u32> streamArgs,
@@ -879,21 +824,8 @@ class RefractionResolveHwFastTirPipeline{
                 const NwbRayTraceMaterialContextSlots materialContext = materialContextSlots.loadUniform();
                 const VectorHalf resolved = NwbRefractionResolveFastTir(
                     tlas,
-                    view,
                     materialContext,
-                    refractionDepth,
                     refractionNormalIor,
-                    refractionInstance,
-                    avboitAccumColor,
-                    avboitAccumExtinction,
-                    avboitForegroundExtinction,
-                    opaqueColor,
-                    opaqueReflection,
-                    gbufferDepth,
-                    gbufferWorldPosition,
-                    width,
-                    height,
-                    flags,
                     pixel,
                     rec,
                     outWords,

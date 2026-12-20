@@ -608,38 +608,23 @@ void NwbCsgRayResolveStreamingWithBehindHw(
             b8 bFrontFace = false;
             u32 bPrim = s_ShaderCsgRayInvalidIndex;
             f32x2u bBary = f32x2u(0.0f);
-            if((phaseBehindMask & skippedClassMask) == 0u){
-                RayQuery<RAY_FLAG_FORCE_OPAQUE> behindOpaqueQuery;
-                behindOpaqueQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, phaseBehindMask, behindRay);
-                while(behindOpaqueQuery.Proceed()){}
-                if(behindOpaqueQuery.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
-                    behindHit = true;
-                    bInst = behindOpaqueQuery.CommittedInstanceID();
-                    bT = behindOpaqueQuery.CommittedRayT();
-                    bFrontFace = behindOpaqueQuery.CommittedTriangleFrontFace();
-                    bPrim = behindOpaqueQuery.CommittedPrimitiveIndex();
-                    bBary = behindOpaqueQuery.CommittedTriangleBarycentrics();
+            RayQuery<RAY_FLAG_NONE> behindQuery;
+            behindQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_NONE, phaseBehindMask, behindRay);
+            while(behindQuery.Proceed()){
+                if(behindQuery.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE){
+                    const u32 candId = behindQuery.CandidateInstanceID();
+                    const b8 alreadySkipped = (candId < 32u && (skippedMask & (1u << candId)) != 0u) || (candId >= 32u && (candId == skip0 || candId == skip1 || candId == skip2));
+                    if(!alreadySkipped)
+                        behindQuery.CommitNonOpaqueTriangleHit();
                 }
             }
-            else{
-                RayQuery<RAY_FLAG_NONE> behindQuery;
-                behindQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_NONE, phaseBehindMask, behindRay);
-                while(behindQuery.Proceed()){
-                    if(behindQuery.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE){
-                        const u32 candId = behindQuery.CandidateInstanceID();
-                        const b8 alreadySkipped = (candId < 32u && (skippedMask & (1u << candId)) != 0u) || (candId >= 32u && (candId == skip0 || candId == skip1 || candId == skip2));
-                        if(!alreadySkipped)
-                            behindQuery.CommitNonOpaqueTriangleHit();
-                    }
-                }
-                if(behindQuery.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
-                    behindHit = true;
-                    bInst = behindQuery.CommittedInstanceID();
-                    bT = behindQuery.CommittedRayT();
-                    bFrontFace = behindQuery.CommittedTriangleFrontFace();
-                    bPrim = behindQuery.CommittedPrimitiveIndex();
-                    bBary = behindQuery.CommittedTriangleBarycentrics();
-                }
+            if(behindQuery.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
+                behindHit = true;
+                bInst = behindQuery.CommittedInstanceID();
+                bT = behindQuery.CommittedRayT();
+                bFrontFace = behindQuery.CommittedTriangleFrontFace();
+                bPrim = behindQuery.CommittedPrimitiveIndex();
+                bBary = behindQuery.CommittedTriangleBarycentrics();
             }
             if(!behindHit){
                 if(isSplitPass){

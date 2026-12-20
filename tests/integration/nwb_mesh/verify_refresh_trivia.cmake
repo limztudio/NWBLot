@@ -49,8 +49,31 @@ file(READ "${identity_repeat}" identity_repeat_bytes HEX)
 if(NOT identity_first_bytes STREQUAL identity_repeat_bytes)
     message(FATAL_ERROR "Emitted-identity refresh must be byte-idempotent after its first pass")
 endif()
-if(FBX_REFRESH_EMITTED_IDENTITY_ONLY)
+if(NWB_MESH_REFRESH_EMITTED_IDENTITY_ONLY)
     return()
+endif()
+
+set(skin_metadata [=[skin weights;
+weights.mesh = asset;
+weights.influences = [
+    { "joints": [2, 0, 0, 0], "weights": [1, 0, 0, 0] },
+    { "joints": [1, 0, 0, 0], "weights": [1, 0, 0, 0] },
+    { "joints": [0, 0, 0, 0], "weights": [1, 0, 0, 0] },
+];
+]=])
+set(skin_input "${OUTPUT_DIR}/skinned.nwb")
+set(skin_output "${OUTPUT_DIR}/skinned_refreshed.nwb")
+file(WRITE "${skin_input}" "${identity_source}${skin_metadata}")
+execute_process(COMMAND "${NWB_MESH_EXE}" "${skin_input}" --output "${skin_output}" --yes --force
+    RESULT_VARIABLE result OUTPUT_VARIABLE stdout ERROR_VARIABLE stderr TIMEOUT ${nwb_mesh_process_timeout_seconds})
+if(NOT result EQUAL 0)
+    message(FATAL_ERROR "Skinned refresh failed: ${stdout}\n${stderr}")
+endif()
+nwb_require_match("${stdout}" "skin: 3 -> 3" "Refresh did not retain the three linked influences")
+file(READ "${skin_output}" skin_refreshed)
+string(FIND "${skin_refreshed}" "${skin_metadata}" skin_position)
+if(skin_position EQUAL -1)
+    message(FATAL_ERROR "Refresh changed the linked skin data")
 endif()
 
 set(mesh_source [=[mesh asset;

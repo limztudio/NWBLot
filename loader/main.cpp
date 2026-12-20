@@ -8,7 +8,9 @@
 #include <loader/crash_reporting.adhd.h>
 #include <loader/resource_mount_resolver.adhd.h>
 
-#include <logger/client/module.h>
+#include <logger/client/module.adhd.h>
+#include <logger/client/standalone.adhd.h>
+#include <logger/common/options.adhd.h>
 
 #include <core/alloc/module.h>
 #include <core/common/application_entry.h>
@@ -388,7 +390,7 @@ b8 ApplyGraphicsOptions(NWB::Core::GraphicsRuntime& graphics, const LoaderRuntim
 
 b8 UploadTelemetry(void* userData, const void* bytes, const usize byteCount){
     auto* logger = static_cast<NWB::Log::Client*>(userData);
-    return logger && logger->enqueueTelemetry(bytes, byteCount);
+    return logger && logger->enqueueTelemetry(BinaryByteView{ static_cast<const u8*>(bytes), byteCount });
 }
 
 int RunProjectRuntime(const LoaderOptions& options, NWB::Core::Alloc::ScratchArena& scratchArena, void* nativeInstance, NWB::Log::Client* telemetryClient){
@@ -621,10 +623,10 @@ int EntryPoint(const isize argc, CharT** argv, void* nativeInstance){
     LoaderOptions options(commandLineArena);
     CLI::App app{ s_LoaderAppName.data() };
 
-    AInteropString address(Get<static_cast<usize>(NWB::Log::ArgCommand::LogAddress)>(NWB::Log::s_ArgDefault));
-    u16 port = Get<static_cast<usize>(NWB::Log::ArgCommand::LogPort)>(NWB::Log::s_ArgDefault);
-    NWB::Log::ArgAddOption<NWB::Log::ArgCommand::LogAddress>(app, address);
-    NWB::Log::ArgAddOption<NWB::Log::ArgCommand::LogPort>(app, port);
+    AInteropString address(NWB::Log::s_DefaultLogAddress);
+    u16 port = NWB::Log::s_DefaultLogPort;
+    app.add_option(NWB::Log::s_LogAddressOption.data(), address, NWB::Log::s_LogAddressDescription.data())->default_val(NWB::Log::s_DefaultLogAddress);
+    app.add_option(NWB::Log::s_LogPortOption.data(), port, NWB::Log::s_LogPortDescription.data())->default_val(NWB::Log::s_DefaultLogPort);
     app.add_option(NWB::Log::s_CrashUploadTokenOption.data(), options.crashUploadToken, "Bearer token sent with crash uploads");
     app.add_flag(s_ForceSdrOutputFlag.data(), options.flags.forceSdrOutput, "Force SDR presentation even when the project requests HDR10");
     app.add_flag(s_DisableHardwareRayTracingFlag.data(), options.flags.disableHardwareRayTracing, "Create the graphics device without hardware ray tracing capabilities");

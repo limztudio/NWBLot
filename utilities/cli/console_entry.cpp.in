@@ -5,7 +5,7 @@
 #include <@entry_header@>
 #include <core/common/application_entry.h>
 #include <utilities/cli/tool_cli.h>
-#include <logger/client/module.h>
+#include <logger/client/standalone.adhd.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

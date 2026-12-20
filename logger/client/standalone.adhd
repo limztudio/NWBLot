@@ -1,0 +1,68 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <logger/common/message.adhd>
+#include <logger/common/processed_file.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[arena]
+class ClientStandalone : PlatformLogSink{
+    private ProcessedMessageFile m_file;
+    private LogMessageQueue m_messages;
+    private LogSignal m_ready = LogSignal(0);
+    private LogAtomic<b8> m_stopping = LogAtomic<b8>(false);
+    private Optional<JoiningThread> m_worker;
+
+    public ~ClientStandalone(){
+        this.m_stopping.store(true, MemoryOrder::release);
+        this.m_ready.release();
+        if(this.m_worker.has_value())
+            this.m_worker.value().join();
+    }
+
+    public b8 init(){ return this.init(PlatformStringView()); }
+
+    public b8 init(const PlatformStringView name){
+        if(this.m_worker.has_value())
+            return false;
+        if(name.empty()){
+            if(!this.m_file.openByExecutableName())
+                return false;
+        }
+        else if(!this.m_file.open(name))
+            return false;
+        this.m_worker.emplace(lambda[mut this]() -> void{ this.run(); });
+        return true;
+    }
+
+    public void receive(const PlatformStringView text, const LogType kind)override{
+        this.m_messages.push(TimerNow(), kind, text);
+        this.m_ready.release();
+    }
+
+    private void run(){
+        LogMessage message;
+        Vector<LogTextUnit> buffer;
+        while(true){
+            this.m_ready.acquire();
+            if(!this.m_messages.pop(message)){
+                if(this.m_stopping.load(MemoryOrder::acquire))
+                    return;
+                continue;
+            }
+            message.format(buffer);
+            const PlatformStringView line = PlatformStringView(buffer.data(), buffer.size());
+            WriteConsoleLine(line, LogLevelUsesStderr(message.kind));
+            if(!this.m_file.writeLine(line))
+                WriteLogError("[ERROR] Log client: failed to write processed message to file.");
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

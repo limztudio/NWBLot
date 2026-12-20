@@ -1,17 +1,11 @@
+nwb_declare_static_library(nwb_logstandalone)
+nwb_target_adhd_sources(nwb_logstandalone NAMESPACE "NWB::Log" BOOTSTRAP NO_SHADERS SOURCES "${CMAKE_CURRENT_LIST_DIR}/standalone.adhd")
+target_link_libraries(nwb_logstandalone PUBLIC nwb_logcommon)
+
 nwb_declare_static_library(nwb_logclient)
-nwb_target_sources(nwb_logclient PRIVATE
-    "${CMAKE_CURRENT_LIST_DIR}/*.c"
-    "${CMAKE_CURRENT_LIST_DIR}/*.cc"
-    "${CMAKE_CURRENT_LIST_DIR}/*.cxx"
-    "${CMAKE_CURRENT_LIST_DIR}/*.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/*.h"
-    "${CMAKE_CURRENT_LIST_DIR}/*.hh"
-    "${CMAKE_CURRENT_LIST_DIR}/*.hxx"
-    "${CMAKE_CURRENT_LIST_DIR}/*.hpp"
-    "${CMAKE_CURRENT_LIST_DIR}/*.inl"
-    "${CMAKE_CURRENT_LIST_DIR}/*.ipp"
-    "${CMAKE_CURRENT_LIST_DIR}/*.ixx"
+nwb_target_adhd_sources(nwb_logclient NAMESPACE "NWB::Log" NO_SHADERS SOURCES
+    "${CMAKE_CURRENT_LIST_DIR}/http_log_transport.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/module.adhd"
 )
-target_link_libraries(nwb_logclient PUBLIC nwb_common)
-target_link_libraries(nwb_logclient PRIVATE nwb::curl)
+target_link_libraries(nwb_logclient PUBLIC nwb_logcommon nwb::curl)
 

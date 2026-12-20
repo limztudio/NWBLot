@@ -1,0 +1,207 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <logger/common/message_payload_codec.adhd>
+#include "http_log_transport.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const i32 s_HttpBadRequestCode = 400;
+const i32 s_HttpPayloadTooLargeCode = 413;
+const i32 s_HttpUnprocessableContentCode = 422;
+const i32 s_HttpSuccessRangeMin = 200;
+const i32 s_HttpSuccessRangeMax = 300;
+const u32 s_RetrySleepMs = 100u;
+const u32 s_MaxRetrySleepMs = 5000u;
+const StringView s_ClientPayloadCategory = "logger_client_payload";
+const StringView s_ClientDeliveryCategory = "logger_client_delivery";
+
+enum<u8> ClientPayloadKind{
+    None,
+    Message,
+    Telemetry
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[arena]
+class Client : PlatformLogSink{
+    private LogHttpTransport m_transport;
+    private String m_messageUrl;
+    private String m_telemetryUrl;
+    private LogMessageQueue m_messages;
+    private Futex m_telemetryLock;
+    private Deque<Vector<u8>> m_telemetry;
+    private Vector<u8> m_pending;
+    private b8 m_preferTelemetry = true;
+    private i32 m_lastHttpFailureStatus = -1;
+    private i32 m_lastCurlFailureCode = 0;
+    private LogAtomic<usize> m_rejected = LogAtomic<usize>(0u);
+    private LogAtomic<b8> m_stopping = LogAtomic<b8>(false);
+    private LogSignal m_interrupt = LogSignal(0);
+    private LogSignal m_ready = LogSignal(0);
+    private Optional<JoiningThread> m_worker;
+
+    public ~Client(){
+        this.m_stopping.store(true, MemoryOrder::release);
+        this.m_interrupt.release();
+        this.m_ready.release();
+        if(this.m_worker.has_value())
+            this.m_worker.value().join();
+    }
+
+    public b8 init(const StringView url){
+        if(this.m_worker.has_value() || !this.m_transport.init())
+            return false;
+        this.m_messageUrl = url;
+        this.m_telemetryUrl = JoinWithSingleSlash(url, s_TelemetryUploadEndpoint);
+        this.m_worker.emplace(lambda[mut this]() -> void{ this.run(); });
+        return true;
+    }
+
+    public void receive(const PlatformStringView text, const LogType kind)override{
+        this.m_messages.push(TimerNow(), kind, text);
+        this.m_ready.release();
+    }
+
+    public b8 enqueueTelemetry(const BinaryByteView bytes){
+        if(!bytes.hasData() || bytes.empty() || bytes.size() > s_MaxTelemetryUploadBytes){
+            this.m_rejected.fetch_add(1u, MemoryOrder::relaxed);
+            return false;
+        }
+        {
+            const auto guard = AcquireFutex(this.m_telemetryLock);
+            AppendQueuedItem<Vector<u8>>(this.m_telemetry);
+            AssignTriviallyCopyableVector(this.m_telemetry.back(), bytes.span());
+        }
+        this.m_ready.release();
+        return true;
+    }
+
+    public usize rejectedPayloadCount()const{ return this.m_rejected.load(MemoryOrder::acquire); }
+
+    private usize telemetryCount()const{
+        const auto guard = AcquireFutex(this.m_telemetryLock);
+        return this.m_telemetry.size();
+    }
+
+    private b8 takeTelemetry(){
+        const auto guard = AcquireFutex(this.m_telemetryLock);
+        if(this.m_telemetry.empty())
+            return false;
+        this.m_pending.swap(this.m_telemetry.front());
+        this.m_telemetry.pop_front();
+        this.m_preferTelemetry = false;
+        return true;
+    }
+
+    private void reject(const StringView detail, const StringView text){
+        this.m_rejected.fetch_add(1u, MemoryOrder::relaxed);
+        CaptureDiagnosticMessage(s_ClientPayloadCategory, detail);
+        WriteLogError(text);
+    }
+
+    private void encode(mut LogMessage message){
+        if(message.text.size() > s_MaxMessageTextUnits){
+            this.reject("Message exceeded the server upload limit", "[ERROR] Log client: message exceeded the server upload limit.");
+            message.set(Timer(), LogType::Error, PlatformTextLiteral("Logger client dropped an oversized message"));
+        }
+        const auto result = BuildMessagePayload(message, this.m_pending);
+        if(result.has_value())
+            return;
+        const String detail = StringFormat("Message payload admission failed: domain=MessagePayloadError code={}", cast<u32>(result.error()));
+        this.reject(detail, "[ERROR] Log client: message payload could not be encoded.");
+        message.set(Timer(), LogType::Error, PlatformTextLiteral("Logger client dropped an invalid message payload"));
+        if(!BuildMessagePayload(message, this.m_pending).has_value())
+            this.m_pending.clear();
+    }
+
+    private ClientPayloadKind selectNext(){
+        if(this.m_preferTelemetry && this.takeTelemetry())
+            return ClientPayloadKind::Telemetry;
+        LogMessage message;
+        if(this.m_messages.pop(message)){
+            this.encode(message);
+            this.m_preferTelemetry = true;
+            return ClientPayloadKind::Message;
+        }
+        if(!this.m_preferTelemetry && this.takeTelemetry())
+            return ClientPayloadKind::Telemetry;
+        return ClientPayloadKind::None;
+    }
+
+    private b8 complete(const UploadResult result){
+        if(result.transferCompleted)
+            this.m_lastCurlFailureCode = 0;
+        if(result.code != 0){
+            if(this.m_lastCurlFailureCode != result.code){
+                const StringView reason = CurlErrorText(result.code);
+                CaptureDiagnosticMessage(s_ClientDeliveryCategory, StringFormat("Logger {} failed: curl code={} detail={}", result.operation, result.code, reason));
+                WriteLogError(StringFormat("[ERROR] Log client: {} failed: {}.", result.operation, reason));
+                this.m_lastCurlFailureCode = result.code;
+            }
+            return false;
+        }
+        const i32 status = result.status;
+        if(status == s_HttpBadRequestCode || status == s_HttpPayloadTooLargeCode || status == s_HttpUnprocessableContentCode){
+            this.reject(StringFormat("Server rejected a logger payload with HTTP status {}", status), StringFormat("[ERROR] Log client: server rejected a payload with HTTP status {}.", status));
+        }
+        else if(status < s_HttpSuccessRangeMin || status >= s_HttpSuccessRangeMax){
+            if(this.m_lastHttpFailureStatus != status){
+                CaptureDiagnosticMessage(s_ClientDeliveryCategory, StringFormat("Logger delivery is waiting after HTTP status {}", status));
+                WriteLogError(StringFormat("[ERROR] Log client: delivery is waiting after HTTP status {}.", status));
+                this.m_lastHttpFailureStatus = status;
+            }
+            return false;
+        }
+        this.m_lastHttpFailureStatus = -1;
+        return true;
+    }
+
+    private b8 deliver(const String url){
+        if(this.m_pending.size() > s_MaxCurlBodySize){
+            this.reject("Payload exceeds curl's size limit", "[ERROR] Log client: payload exceeds the transport size limit.");
+            return true;
+        }
+        u32 delay = s_RetrySleepMs;
+        while(!this.m_pending.empty()){
+            if(this.complete(this.m_transport.send(url, Span<u8>(this.m_pending))))
+                return true;
+            if(this.m_stopping.load(MemoryOrder::acquire) || this.m_interrupt.try_acquire_for(WaitMilliseconds(delay))){
+                CaptureDiagnosticMessage(s_ClientDeliveryCategory, "Logger stopped with an unsent payload");
+                WriteLogError(StringFormat("[ERROR] Log client: stopped with an unsent payload and {} queued messages and {} queued telemetry streams.", this.m_messages.size(), this.telemetryCount()));
+                return false;
+            }
+            delay = Min<u32>(delay * 2u, s_MaxRetrySleepMs);
+        }
+        return true;
+    }
+
+    private void run(){
+        while(true){
+            this.m_ready.acquire();
+            const ClientPayloadKind kind = this.selectNext();
+            if(kind == ClientPayloadKind::None){
+                if(this.m_stopping.load(MemoryOrder::acquire))
+                    return;
+                continue;
+            }
+            if(kind == ClientPayloadKind::Telemetry){
+                if(!this.deliver(this.m_telemetryUrl))
+                    return;
+            }
+            else if(!this.deliver(this.m_messageUrl))
+                return;
+            this.m_pending.clear();
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

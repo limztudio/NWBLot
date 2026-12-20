@@ -30,7 +30,7 @@ void VerifyLogRowPainter_EmptyErrorRowsUseAlternatingColorsAndRestoreDeviceConte
     ASSERT_NE(WinSetTextColor(dc.native(), WinRgb(3u, 4u, 5u)), s_WinInvalidColor);
     ASSERT_NE(WinSetBackgroundMode(dc.native(), s_WinOpaque), 0);
 
-    const WinLogRow message(NativeLogText(storage, ProtocolText("")), LogType::Error);
+    const WinLogRow message(NativeLogText(storage, PlatformTextLiteral("")), LogType::Error);
     WinDrawItem item = WinDrawItem();
     item.hDC = dc.native();
     item.rcItem.right = 4;
@@ -52,7 +52,7 @@ void VerifyLogRowPainter_LongTextWrapsWithinHiddenParentClientWidth(){
     WinStaticWindow child(parent, s_Win32ChildStyle, 60, 100);
     ASSERT_TRUE(child.valid());
     child.useDefaultGuiFont();
-    const WinLogRow message(NativeLogText(storage, ProtocolText("A long message that must wrap across several narrow rows of the hidden logger window.")), LogType::Info);
+    const WinLogRow message(NativeLogText(storage, PlatformTextLiteral("A long message that must wrap across several narrow rows of the hidden logger window.")), LogType::Info);
     WinMeasureItem item = WinMeasureItem();
     WinMeasureLogRow(parent.native(), child.native(), message, item);
     EXPECT_GT(item.itemHeight, s_WinLogFontHeight);
@@ -80,12 +80,12 @@ void VerifyLoggerClipboardText_MultipleUnicodeMessagesPreserveOrderCrLfAndTermin
     HeapStorage storage;
     TestValueSlot<WinMessageDeque> slot;
     mut WinMessageDeque messages = slot.constructIn(storage);
-    messages.emplace_back(NativeLogText(storage, ProtocolText("first")), LogType::Info);
-    messages.emplace_back(NativeLogText(storage, ProtocolText("한글 Ω")), LogType::Warning);
+    messages.emplace_back(NativeLogText(storage, PlatformTextLiteral("first")), LogType::Info);
+    messages.emplace_back(NativeLogText(storage, PlatformTextLiteral("한글 Ω")), LogType::Warning);
     auto memory = WinBuildClipboardText(messages);
     ASSERT_TRUE(memory.has_value());
     const WinGlobalHandle handle = CheckedTestValue<WinClipboardText, WinClipboardFailure>(memory).native();
-    const PlatformStringView expected = ProtocolText("first\r\n한글 Ω\r\n");
+    const PlatformStringView expected = PlatformTextLiteral("first\r\n한글 Ω\r\n");
     EXPECT_GE(WinGlobalSize(handle), (expected.size() + 1u) * s_NativeCharacterBytes);
     WinGlobalTextLock text(handle);
     ASSERT_TRUE(text.valid());

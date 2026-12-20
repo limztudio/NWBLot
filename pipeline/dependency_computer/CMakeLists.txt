@@ -24,7 +24,6 @@ nwb_target_link_libraries_whole_archive(nwb_dependency_computer
 )
 target_link_libraries(nwb_dependency_computer PRIVATE
     nwb_pipeline_dependency_computer
-    nwb_logclient
 )
 target_compile_definitions(nwb_dependency_computer PRIVATE NWB_COOK=1 __TBB_NO_IMPLICIT_LINKAGE=1 __TBBMALLOC_NO_IMPLICIT_LINKAGE=1)
 

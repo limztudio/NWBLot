@@ -1,0 +1,55 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_header("<core/common/platform_log_sink.h>"), cpp_name("::NWB::Core::Common::PlatformLogSink")]
+extern class PlatformLogSink{
+    void receive(const PlatformStringView text, const LogType kind);
+};
+
+[cpp_header("<global/filesystem/platform_text_stream.h>"), cpp_name("::PlatformTextStream")]
+extern class LogTextStream{
+    b8 createExclusive(const Path path);
+    b8 writeLine(const PlatformStringView line);
+    b8 close();
+};
+
+[cpp_header("<global/filesystem/platform_text_stream.h>"), cpp_name("::WritePlatformConsoleLine")]
+extern void WriteConsoleLine(const PlatformStringView line, const b8 errorStream);
+
+[cpp_header("<global/basic_string.h>"), cpp_name("::tchar")]
+extern class LogTextUnit;
+
+[cpp_header("<global/sync.h>"), cpp_name("::Semaphore<>")]
+extern class LogSignal{
+    void acquire();
+    void release();
+    b8 try_acquire_for(const WaitMilliseconds duration);
+};
+
+[cpp_header("<chrono>"), cpp_name("::std::chrono::milliseconds")]
+extern class WaitMilliseconds;
+
+[cpp_header("<global/atomic.h>"), cpp_name("::Atomic")]
+extern class LogAtomic<T>{
+    T load(const MemoryOrder order)const;
+    void store(const T value, const MemoryOrder order);
+    T exchange(const T value, const MemoryOrder order);
+    T fetch_add(const T value, const MemoryOrder order);
+};
+
+[cpp_header("<global/algorithm.h>"), cpp_name("::AppendArenaElement")]
+extern void AppendQueuedItem<T>(mut Deque<T> items);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void WriteLogError(const StringView message){
+    const PlatformOwnedString line = AppendPlatformText(PlatformTextLiteral(""), message);
+    WriteConsoleLine(PlatformStringView(line), true);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

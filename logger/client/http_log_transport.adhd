@@ -1,0 +1,110 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <logger/common/platform.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_header("<core/sdk/curl.h>"), cpp_name("::CURLoption")]
+extern class CurlOption;
+
+[cpp_name("::CURLOPT_POST")]
+extern const CurlOption s_CurlPost;
+[cpp_name("::CURLOPT_NOSIGNAL")]
+extern const CurlOption s_CurlNoSignal;
+[cpp_name("::CURLOPT_CONNECTTIMEOUT_MS")]
+extern const CurlOption s_CurlConnectTimeout;
+[cpp_name("::CURLOPT_TIMEOUT_MS")]
+extern const CurlOption s_CurlTimeout;
+[cpp_name("::NWB::Core::Curl::s_MaxBodySize")]
+extern const usize s_MaxCurlBodySize;
+
+[cpp_name("::NWB::Core::Curl::Initialize")]
+extern i32 InitializeCurl();
+[cpp_name("::NWB::Core::Curl::ErrorText")]
+extern StringView CurlErrorText(const i32 code);
+
+[cpp_header("<core/sdk/curl.h>"), cpp_name("::NWB::Core::Curl::Easy")]
+extern class CurlEasy{
+    i32 open();
+    i32 setLong(const CurlOption option, const i32 value);
+    i32 setUrl(const String url);
+    i32 setBody(const Span<u8> bytes);
+    i32 setBodySize(const usize size);
+    i32 perform();
+    i32 readStatus(mut i32 status)const;
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const i32 s_ConnectTimeoutMs = 1000;
+const i32 s_RequestTimeoutMs = 2000;
+
+b8 CurlInitialized(const StringView operation, const i32 code){
+    if(code == 0)
+        return true;
+    const String detail = StringFormat("{}: native_category=curl native_code={} detail={}", operation, code, CurlErrorText(code));
+    DiagnosticEventRecord event;
+    event.event = s_DiagnosticEventError;
+    event.category = "logger_client_initialization";
+    event.message = StringView(detail);
+    CaptureDiagnosticEventAtCallSite(event);
+    return false;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class UploadResult{
+    public i32 code = 0;
+    public i32 status = 0;
+    public StringView operation = "";
+    public b8 transferCompleted = false;
+}
+
+class LogHttpTransport : NoCopy{
+    private CurlEasy m_curl;
+
+    public b8 init(){
+        return CurlInitialized("curl_global_init", InitializeCurl())
+            && CurlInitialized("curl_easy_init", this.m_curl.open())
+            && CurlInitialized("CURLOPT_POST", this.m_curl.setLong(s_CurlPost, 1))
+            && CurlInitialized("CURLOPT_NOSIGNAL", this.m_curl.setLong(s_CurlNoSignal, 1))
+            && CurlInitialized("CURLOPT_CONNECTTIMEOUT_MS", this.m_curl.setLong(s_CurlConnectTimeout, s_ConnectTimeoutMs))
+            && CurlInitialized("CURLOPT_TIMEOUT_MS", this.m_curl.setLong(s_CurlTimeout, s_RequestTimeoutMs));
+    }
+
+    public UploadResult send(const String url, const Span<u8> bytes){
+        UploadResult result;
+        result.operation = "setting URL";
+        result.code = this.m_curl.setUrl(url);
+        if(result.code != 0)
+            return result;
+        result.operation = "setting payload";
+        result.code = this.m_curl.setBody(bytes);
+        if(result.code != 0)
+            return result;
+        result.operation = "setting payload size";
+        result.code = this.m_curl.setBodySize(bytes.size());
+        if(result.code != 0)
+            return result;
+        result.operation = "sending payload";
+        result.code = this.m_curl.perform();
+        if(result.code != 0)
+            return result;
+        result.transferCompleted = true;
+        result.operation = "reading HTTP status";
+        result.code = this.m_curl.readStatus(result.status);
+        return result;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

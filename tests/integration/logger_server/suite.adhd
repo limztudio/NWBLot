@@ -72,18 +72,18 @@ void VerifyCrashManifestTests_FindsExactKeysAtBoundaries(){
 }
 
 void ExerciseMessageProgressesWhileTelemetryBacklogRemains(mut ShutdownCaptureServer server, const u16 port){
-    ProtocolClient client = ProtocolClient();
+    Client client = Client();
     ServerFirstRequestReleaseGuard releaseGate = ServerFirstRequestReleaseGuard(server);
     const String url = StringFormat("http://127.0.0.1:{}", port);
     ASSERT_TRUE(client.init(StringView(url)));
     Array<u8, 1> telemetry = Array<u8, 1>();
     telemetry[0] = 1u;
-    ASSERT_TRUE(EnqueueClientTelemetry(client, Span<u8>(telemetry)));
+    ASSERT_TRUE(client.enqueueTelemetry(BinaryViewFromBytes(Span<u8>(telemetry))));
     for(u32 attempt = 0u; attempt < 500u && !server.processingFirstRequest(); ++attempt)
         SleepMS(1u);
     ASSERT_TRUE(server.processingFirstRequest());
     for(u32 index = 0u; index < 3u; ++index)
-        ASSERT_TRUE(EnqueueClientTelemetry(client, Span<u8>(telemetry)));
+        ASSERT_TRUE(client.enqueueTelemetry(BinaryViewFromBytes(Span<u8>(telemetry))));
     EnqueueLogMessage(client, LogType::Info, "queued message");
     server.releaseFirstRequest();
     releaseGate.release();
@@ -102,7 +102,7 @@ void VerifyLogClientShutdown_MessageProgressesWhileTelemetryBacklogRemains(){
 }
 
 void ExerciseTelemetryProgressesWhileMessageBacklogRemains(mut ShutdownCaptureServer server, const u16 port){
-    ProtocolClient client = ProtocolClient();
+    Client client = Client();
     ServerFirstRequestReleaseGuard releaseGate = ServerFirstRequestReleaseGuard(server);
     const String url = StringFormat("http://127.0.0.1:{}", port);
     ASSERT_TRUE(client.init(StringView(url)));
@@ -114,7 +114,7 @@ void ExerciseTelemetryProgressesWhileMessageBacklogRemains(mut ShutdownCaptureSe
         EnqueueLogMessage(client, LogType::Info, "queued message");
     Array<u8, 1> telemetry = Array<u8, 1>();
     telemetry[0] = 1u;
-    ASSERT_TRUE(EnqueueClientTelemetry(client, Span<u8>(telemetry)));
+    ASSERT_TRUE(client.enqueueTelemetry(BinaryViewFromBytes(Span<u8>(telemetry))));
     server.releaseFirstRequest();
     releaseGate.release();
     for(u32 attempt = 0u; attempt < 500u && server.requestCount() < 2u; ++attempt)
@@ -132,7 +132,7 @@ void VerifyLogClientShutdown_TelemetryProgressesWhileMessageBacklogRemains(){
 }
 
 void ExerciseRetriesRejectedPayloadClient(mut ShutdownCaptureServer server, const u16 port){
-    ProtocolClient client = ProtocolClient();
+    Client client = Client();
     const String url = StringFormat("http://127.0.0.1:{}", port);
     ASSERT_TRUE(client.init(StringView(url)));
     EnqueueLogMessage(client, LogType::Info, "first payload");
@@ -158,7 +158,7 @@ void VerifyLogClientShutdown_ShutdownInterruptsBackoffAfterRepeatedTemporaryFail
     Timer stopStarted = TimerNow();
     BeginStderrCapture();
     {
-        ProtocolClient client = ProtocolClient();
+        Client client = Client();
         const String url = StringFormat("http://127.0.0.1:{}", port);
         const b8 initialized = client.init(StringView(url));
         EXPECT_TRUE(initialized);
@@ -183,7 +183,7 @@ void VerifyLogClientShutdown_TransportFailureIsVisibleWithoutDiagnosticCallback(
     String stderrText = "";
     BeginStderrCapture();
     {
-        ProtocolClient client = ProtocolClient();
+        Client client = Client();
         initialized = client.init(invalidUrl);
         if(initialized){
             EnqueueLogMessage(client, LogType::Info, "unsent payload");
@@ -197,7 +197,7 @@ void VerifyLogClientShutdown_TransportFailureIsVisibleWithoutDiagnosticCallback(
 }
 
 void ExercisePermanentBadRequestClient(mut ShutdownCaptureServer server, const u16 port){
-    ProtocolClient client = ProtocolClient();
+    Client client = Client();
     const String url = StringFormat("http://127.0.0.1:{}", port);
     ASSERT_TRUE(client.init(StringView(url)));
     EnqueueLogMessage(client, LogType::Info, "rejected payload");
@@ -218,11 +218,11 @@ void VerifyLogClientShutdown_PermanentBadRequestDoesNotBlockLaterMessages(){
 }
 
 void ExerciseOversizedMessageClient(mut ShutdownCaptureServer server, const u16 port){
-    ProtocolClient client = ProtocolClient();
+    Client client = Client();
     const String url = StringFormat("http://127.0.0.1:{}", port);
     ASSERT_TRUE(client.init(StringView(url)));
     String message;
-    message.resize(s_MaxClientMessageBytes / s_NativeCharacterBytes + 1u, 'x');
+    message.resize(s_MaxLogMessageUploadBytes / size_of<LogTextUnit>() + 1u, 'x');
     EnqueueLogMessage(client, LogType::Info, message);
     EnqueueLogMessage(client, LogType::Info, "later payload");
     for(u32 attempt = 0u; attempt < 500u && server.requestCount() < 2u; ++attempt)
@@ -242,15 +242,15 @@ void VerifyLogClientShutdown_OversizedMessageDoesNotBlockLaterMessages(){
 }
 
 void VerifyLogClientShutdown_OversizedTelemetryIsRejectedBeforeReadingItsBuffer(){
-    ProtocolClient client = ProtocolClient();
+    Client client = Client();
     const Array<u8, 1u> backing = Array<u8, 1u>(0u);
-    const BinaryByteView oversized = TestByteView(Span<u8>(backing), s_MaxClientTelemetryBytes + 1u, true);
-    EXPECT_FALSE(EnqueueTestTelemetryView(client, oversized));
+    const BinaryByteView oversized = TestByteView(Span<u8>(backing), s_MaxTelemetryUploadBytes + 1u, true);
+    EXPECT_FALSE(client.enqueueTelemetry(oversized));
     EXPECT_EQ(client.rejectedPayloadCount(), 1u);
 }
 
 void EnqueueShutdownMessages(const u16 port){
-    ProtocolClient client = ProtocolClient();
+    Client client = Client();
     const String url = StringFormat("http://127.0.0.1:{}", port);
     ASSERT_TRUE(client.init(StringView(url)));
 

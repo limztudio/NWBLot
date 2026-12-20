@@ -3,6 +3,7 @@
 
 
 #include "suite.adhd"
+#include <logger/client/standalone.adhd>
 #include <tests/common/gtest_macros.adhd>
 #include <tests/common/threads.adhd>
 
@@ -34,24 +35,65 @@ Path MakeTelemetryPublicationTestDirectory(){
 
 
 void VerifyLoggerProtocolTests_MessagePayloadReadsUnalignedBytesAndPreservesEmbeddedNulls(mut LoggerProtocolTests self){
-    HeapStorage storage;
-    const PlatformStringView message = ProtocolText("A\0Z");
-    const ProtocolMessage source = MakeProtocolMessage(storage, Timer(), LogType::Warning, message);
+    const PlatformStringView message = PlatformTextLiteral("A\0Z");
+    LogMessage source;
+    source.set(Timer(), LogType::Warning, message);
     Vector<u8> payload;
     ASSERT_TRUE(BuildMessagePayload(source, payload).has_value());
 
     Vector<u8> shifted;
-    shifted.resize(s_NativeCharacterBytes, 0u);
+    shifted.resize(size_of<LogTextUnit>(), 0u);
     AppendTriviallyCopyableVector(shifted, Span<u8>(payload));
-    const auto parsed = ParseMessagePayload(storage, Span<u8>(shifted).subspan(s_NativeCharacterBytes));
+    const auto parsed = ParseMessagePayload(BinaryViewFromBytes(Span<u8>(shifted).subspan(size_of<LogTextUnit>())));
     ASSERT_TRUE(parsed.has_value());
-    EXPECT_EQ(ProtocolMessageText(parsed.value()), message);
+    EXPECT_EQ(parsed.value().view(), message);
 
     shifted.back() = 1u;
-    const auto malformed = ParseMessagePayload(storage, Span<u8>(shifted).subspan(s_NativeCharacterBytes));
+    const auto malformed = ParseMessagePayload(BinaryViewFromBytes(Span<u8>(shifted).subspan(size_of<LogTextUnit>())));
     ASSERT_FALSE(malformed.has_value());
     EXPECT_FALSE(malformed.error().empty());
-    EXPECT_EQ(ProtocolMessageText(parsed.value()), message);
+    EXPECT_EQ(parsed.value().view(), message);
+}
+
+void VerifyLoggerProtocolTests_NativeMessageLayoutAndInvalidHeaders(mut LoggerProtocolTests self){
+    const Timer time = TimerNow();
+    LogMessage message;
+    message.set(time, LogType::EssentialInfo, PlatformTextLiteral("AB"));
+    Vector<u8> payload;
+    ASSERT_TRUE(BuildMessagePayload(message, payload).has_value());
+    ASSERT_EQ(payload.size(), size_of<Timer>() + 1u + 3u * size_of<LogTextUnit>());
+    EXPECT_TRUE(BytesMatch(Span<u8>(payload).first(size_of<Timer>()), PodBytes(time)));
+    EXPECT_EQ(payload[size_of<Timer>()], 1u);
+    const PlatformStringView expected = PlatformTextLiteral("AB\0");
+    EXPECT_TRUE(BytesMatch(Span<u8>(payload).subspan(size_of<Timer>() + 1u), PodArrayBytes<LogTextUnit>(Span<LogTextUnit>(expected.data(), expected.size()))));
+    for(usize size = 0u; size < s_MinLogPayloadBytes; ++size)
+        EXPECT_FALSE(ParseMessagePayload(TestByteView(Span<u8>(payload), size, true)).has_value());
+    EXPECT_FALSE(ParseMessagePayload(TestByteView(Span<u8>(payload), payload.size(), false)).has_value());
+    payload[size_of<Timer>()] = 255u;
+    EXPECT_FALSE(ParseMessagePayload(BinaryViewFromBytes(Span<u8>(payload))).has_value());
+}
+
+void VerifyLoggerProducerContracts_StandaloneShutdownDrainsQueuedErrors(mut LoggerProducerContracts self){
+    String captured;
+    BeginStderrCapture();
+    {
+        ClientStandalone logger;
+        const b8 ready = logger.init(PlatformTextLiteral("standalone_drain"));
+        EXPECT_TRUE(ready);
+        if(ready){
+            EXPECT_FALSE(logger.init());
+            logger.receive(PlatformTextLiteral("first standalone error"), LogType::Error);
+            logger.receive(PlatformTextLiteral("last standalone error"), LogType::CriticalWarning);
+        }
+    }
+    FinishStderrCapture(captured);
+    const usize first = captured.find("first standalone error");
+    EXPECT_LT(captured.find("[ERROR]:"), first);
+    const usize last = captured.find("last standalone error");
+    EXPECT_LT(captured.find("[CRITICAL WARNING]:"), last);
+    EXPECT_NE(first, usize.max);
+    EXPECT_NE(last, usize.max);
+    EXPECT_LT(first, last);
 }
 
 void VerifyLoggerProtocolTests_CrashUploadAuthorizationMatchesBearerToken(mut LoggerProtocolTests self){
@@ -194,10 +236,10 @@ void VerifyLoggerTelemetryPublication_TelemetryPublicationMovesCompletedBytesToN
 
 
 void VerifyLoggerProducerContracts_MessagePayloadRejectsInvalidTypeWithoutPublishingStaleBytes(mut LoggerProducerContracts self){
-    HeapStorage storage;
     Vector<u8> payload;
     payload.push_back(42u);
-    const ProtocolMessage source = MakeProtocolMessage(storage, Timer(), cast<LogType>(255u), ProtocolText("invalid"));
+    LogMessage source;
+    source.set(Timer(), cast<LogType>(255u), PlatformTextLiteral("invalid"));
     const auto built = BuildMessagePayload(source, payload);
     ASSERT_FALSE(built.has_value());
     EXPECT_EQ(built.error(), MessagePayloadError::InvalidType);
@@ -205,9 +247,8 @@ void VerifyLoggerProducerContracts_MessagePayloadRejectsInvalidTypeWithoutPublis
 }
 
 void VerifyLoggerProducerContracts_SimultaneousProcessedFilesKeepIndependentRecords(mut LoggerProducerContracts self){
-    HeapStorage testArena = HeapStorage();
-    ProcessedMessageFile first = ProcessedMessageFile(testArena);
-    ProcessedMessageFile second = ProcessedMessageFile(testArena);
+    ProcessedMessageFile first;
+    ProcessedMessageFile second;
     ASSERT_TRUE(first.open(PlatformTextLiteral("processed_file_isolation")));
     ASSERT_TRUE(second.open(PlatformTextLiteral("processed_file_isolation")));
     ASSERT_TRUE(first.writeLine(PlatformTextLiteral("first record")));
@@ -247,6 +288,8 @@ void VerifyLoggerProducerContracts_MissingArchiveRetainsNativeReadFailureInOwnin
 
 
 NWB_ADHD_GTEST_F(LoggerProtocolTests, MessagePayloadReadsUnalignedBytesAndPreservesEmbeddedNulls, VerifyLoggerProtocolTests_MessagePayloadReadsUnalignedBytesAndPreservesEmbeddedNulls)
+NWB_ADHD_GTEST_F(LoggerProtocolTests, NativeMessageLayoutAndInvalidHeaders, VerifyLoggerProtocolTests_NativeMessageLayoutAndInvalidHeaders)
+NWB_ADHD_GTEST_F(LoggerProducerContracts, StandaloneShutdownDrainsQueuedErrors, VerifyLoggerProducerContracts_StandaloneShutdownDrainsQueuedErrors)
 NWB_ADHD_GTEST_F(LoggerProtocolTests, CrashUploadAuthorizationMatchesBearerToken, VerifyLoggerProtocolTests_CrashUploadAuthorizationMatchesBearerToken)
 
 NWB_ADHD_GTEST_F(LoggerTelemetryPublication, TelemetryPublicationDoesNotReplaceExistingFinalFile, VerifyLoggerTelemetryPublication_TelemetryPublicationDoesNotReplaceExistingFinalFile)

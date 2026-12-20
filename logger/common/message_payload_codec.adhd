@@ -1,0 +1,84 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "message.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const usize s_LogMessageHeaderBytes = size_of<Timer>() + size_of<LogType>();
+const usize s_MinLogPayloadBytes = s_LogMessageHeaderBytes + size_of<LogTextUnit>();
+const usize s_MaxMessageTextUnits = (s_MaxLogMessageUploadBytes - s_MinLogPayloadBytes) / size_of<LogTextUnit>();
+const StringView s_TruncatedMessageError = "Received a truncated message";
+const StringView s_MalformedMessagePayloadError = "Received a malformed message payload";
+
+enum<u8> MessagePayloadError{
+    InvalidType,
+    SizeOverflow
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 ValidLogType(const LogType kind){
+    switch(kind){
+    case LogType::Info:
+    case LogType::EssentialInfo:
+    case LogType::Warning:
+    case LogType::CriticalWarning:
+    case LogType::Error:
+    case LogType::Fatal:
+    case LogType::Assert:
+        return true;
+    }
+    return false;
+}
+
+Expected<void, MessagePayloadError> BuildMessagePayload(const LogMessage message, mut Vector<u8> payload){
+    payload.clear();
+    if(!ValidLogType(message.kind))
+        return MakeUnexpected(MessagePayloadError::InvalidType);
+    usize payloadBytes = s_MinLogPayloadBytes;
+    if(!AddBinaryRepeatedReserveBytes(payloadBytes, message.text.size(), size_of<LogTextUnit>()))
+        return MakeUnexpected(MessagePayloadError::SizeOverflow);
+    payload.reserve(payloadBytes);
+    AppendPOD(payload, message.time);
+    AppendPOD(payload, message.kind);
+    AppendTriviallyCopyableVector(payload, PodArrayBytes<LogTextUnit>(Span<LogTextUnit>(message.text)));
+    AppendPOD(payload, LogTextUnit());
+    return Expected<void, MessagePayloadError>();
+}
+
+Expected<LogMessage, StringView> ParseMessagePayload(const BinaryByteView payload){
+    if(payload.size() < s_MinLogPayloadBytes)
+        return MakeUnexpected(s_TruncatedMessageError);
+    if(!payload.hasData())
+        return MakeUnexpected(s_MalformedMessagePayloadError);
+    usize cursor = 0u;
+    const auto time = ReadPOD<Timer>(payload, cursor);
+    const auto kind = ReadPOD<LogType>(payload, cursor);
+    if(!time.has_value() || !kind.has_value())
+        return MakeUnexpected(s_TruncatedMessageError);
+    if(!ValidLogType(kind.value()))
+        return MakeUnexpected(StringView("Received a message with an invalid type"));
+    const usize textBytes = payload.size() - cursor;
+    if(textBytes % size_of<LogTextUnit>() != 0u)
+        return MakeUnexpected(s_MalformedMessagePayloadError);
+    usize terminatorOffset = payload.size() - size_of<LogTextUnit>();
+    const auto terminator = ReadPOD<LogTextUnit>(payload, terminatorOffset);
+    if(!terminator.has_value() || terminator.value() != LogTextUnit())
+        return MakeUnexpected(StringView("Received a non-null-terminated message"));
+    LogMessage message;
+    message.time = time.value();
+    message.kind = kind.value();
+    if(!ReadBinaryVectorPayload(payload, textBytes / size_of<LogTextUnit>() - 1u, cursor, message.text).has_value())
+        return MakeUnexpected(s_MalformedMessagePayloadError);
+    return message;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

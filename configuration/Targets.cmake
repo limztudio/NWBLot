@@ -248,10 +248,15 @@ function(_nwb_collect_adhd_compiler_contract_args out_var)
 endfunction()
 
 function(nwb_target_adhd_sources target_name)
-    cmake_parse_arguments(PARSE_ARGV 1 ADHD "SMOKE_SHADERS;NO_SHADERS;EMIT_SLANG" "NAMESPACE" "SOURCES")
+    cmake_parse_arguments(PARSE_ARGV 1 ADHD "SMOKE_SHADERS;NO_SHADERS;EMIT_SLANG;BOOTSTRAP" "NAMESPACE" "SOURCES")
 
     if(DEFINED ADHD_UNPARSED_ARGUMENTS AND NOT "${ADHD_UNPARSED_ARGUMENTS}" STREQUAL "")
         message(FATAL_ERROR "nwb_target_adhd_sources: unparsed arguments '${ADHD_UNPARSED_ARGUMENTS}'; pass files under SOURCES")
+    endif()
+
+    set(compiler nwb_adhd_compiler)
+    if(ADHD_BOOTSTRAP)
+        set(compiler nwb_adhd_bootstrap)
     endif()
 
     _nwb_expand_unique_file_patterns(adhd_sources ${ADHD_SOURCES})
@@ -407,10 +412,10 @@ function(nwb_target_adhd_sources target_name)
 
                 add_custom_command(
                     OUTPUT ${_batch_outputs}
-                    COMMAND $<TARGET_FILE:nwb_adhd_compiler> ${_batch_input_args} -o "${_dir_out}" --depfile "${_batch_depfile}" ${_batch_slang_flags} -I "${CMAKE_CURRENT_LIST_DIR}" -I "${PROJECT_SOURCE_DIR}" ${extra_args} "$<TARGET_PROPERTY:${target_name},NWB_ADHD_DEFINITION_ARGUMENTS>"
+                    COMMAND $<TARGET_FILE:${compiler}> ${_batch_input_args} -o "${_dir_out}" --depfile "${_batch_depfile}" ${_batch_slang_flags} -I "${CMAKE_CURRENT_LIST_DIR}" -I "${PROJECT_SOURCE_DIR}" ${extra_args} "$<TARGET_PROPERTY:${target_name},NWB_ADHD_DEFINITION_ARGUMENTS>"
                     COMMAND_EXPAND_LISTS
                     DEPFILE "${_batch_depfile}"
-                    DEPENDS nwb_adhd_compiler ${_core_prelude_adhd_files} ${_batch_inputs} "${namespace_map_file}"
+                    DEPENDS ${compiler} ${_core_prelude_adhd_files} ${_batch_inputs} "${namespace_map_file}"
                     COMMENT "${_batch_comment}"
                     VERBATIM
                 )
@@ -560,5 +565,5 @@ function(nwb_target_console_entry target_name entry_header entry_function entry_
     set(_entry_source "${CMAKE_CURRENT_BINARY_DIR}/${target_name}_entry.cpp")
     configure_file("${CMAKE_SOURCE_DIR}/utilities/cli/console_entry.cpp.in" "${_entry_source}" @ONLY)
     target_sources(${target_name} PRIVATE "${_entry_source}")
-    target_link_libraries(${target_name} PRIVATE nwb_tool_cli nwb_logclient)
+    target_link_libraries(${target_name} PRIVATE nwb_tool_cli nwb_logstandalone)
 endfunction()

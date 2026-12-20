@@ -4,7 +4,7 @@ endif()
 
 nwb_declare_gtest_executable(nwb_logserver_crash_tests)
 nwb_target_adhd_sources(nwb_logserver_crash_tests NAMESPACE "NWB::Tests::LoggerCrashCases" SOURCES "${CMAKE_CURRENT_LIST_DIR}/*.adhd")
-target_link_libraries(nwb_logserver_crash_tests PRIVATE nwb_logserver_core nwb_crash_test_paths nwb_common nwb_crash_package nwb_alloc nwb_logclient nwb::aftermath_headers nwb::microhttpd nwb_logrgd)
+target_link_libraries(nwb_logserver_crash_tests PRIVATE nwb_logserver_core nwb_crash_test_paths nwb_common nwb_crash_package nwb_alloc nwb_logclient nwb_logstandalone nwb::aftermath_headers nwb::microhttpd nwb_logrgd)
 nwb_copy_aftermath_runtime(nwb_logserver_crash_tests)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     nwb_target_adhd_sources(nwb_logserver_crash_tests NAMESPACE "NWB::Tests::LoggerCrashCases" SOURCES "${CMAKE_CURRENT_LIST_DIR}/linux/*.adhd")

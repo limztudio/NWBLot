@@ -77,7 +77,7 @@ static int RunLogServer(u16 logPort, AStringView crashSymbolStoreDirectory, NWB:
 
 static int EntryPoint(isize argc, tchar** argv, void* nativeInstance){
     NWB::Core::Alloc::ScratchArena commandLineArena(NWB::Log::s_LogServerArenaNameLoggerServerCommandLine);
-    u16 logPort = Get<static_cast<usize>(NWB::Log::ArgCommand::LogPort)>(NWB::Log::s_ArgDefault);
+    u16 logPort = NWB::Log::s_DefaultLogPort;
     u16 readinessNotifyPort = 0u;
     AString<NWB::Core::Alloc::ScratchArena> crashSymbolStoreDirectory(commandLineArena);
     AString<NWB::Core::Alloc::ScratchArena> crashUploadToken(commandLineArena);
@@ -85,7 +85,7 @@ static int EntryPoint(isize argc, tchar** argv, void* nativeInstance){
     NWB::Log::CrashRetentionConfig crashRetentionConfig;
     CLI::App app{ NWB::Log::s_LogServerValueMainAppName.data() };
 
-    NWB::Log::ArgAddOption<NWB::Log::ArgCommand::LogPort>(app, logPort);
+    app.add_option(NWB::Log::s_LogPortOption.data(), logPort, NWB::Log::s_LogPortDescription.data())->default_val(NWB::Log::s_DefaultLogPort);
     app.add_option(NWB::Log::s_LogServerValueMainReadinessTokenOption.data(), readinessToken, NWB::Log::s_MainReadinessTokenOptionDescription.data());
     app.add_option(NWB::Log::s_LogServerValueMainReadinessNotifyPortOption.data(), readinessNotifyPort, NWB::Log::s_MainReadinessNotifyPortOptionDescription.data());
     app.add_option(NWB::Log::s_LogServerValueMainCrashSymbolStoreOption.data(), crashSymbolStoreDirectory, NWB::Log::s_MainCrashSymbolStoreOptionDescription.data());

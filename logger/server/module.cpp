@@ -4,7 +4,7 @@
 
 #include "module.h"
 
-#include <logger/message_payload_codec.h>
+#include <logger/common/message_payload_codec.adhd.h>
 #include <logger/server/arena_names.adhd.h>
 #include <logger/server/clipboard_text.h>
 #include <logger/server/crash_auth.adhd.h>
@@ -1061,12 +1061,12 @@ MHD_Result ServerHttpHandler::RequestCallback(void* serverContext, MHD_Connectio
         thisPtr->enqueue(Move(result.message), result.type);
     }
     else{
-        auto message = MessagePayloadCodec::Parse(thisPtr->arena(), info->buffer, info->size);
+        auto message = ParseMessagePayload(thisPtr->arena(), BinaryByteView{ info->buffer, info->size });
         if(message)
-            thisPtr->enqueue(Move(*message));
+            thisPtr->enqueue(MakeTuple(message->time, message->kind, LogString(message->view(), thisPtr->arena())));
         else{
             responseStatus = MHD_HTTP_BAD_REQUEST;
-            LoggerServerImpl::EnqueueServerMessage(*thisPtr, message.error(), Core::Common::LogType::Error);
+            LoggerServerImpl::EnqueueServerMessage(*thisPtr, ConvertString(thisPtr->arena(), message.error()), Core::Common::LogType::Error);
         }
     }
 
@@ -1084,7 +1084,6 @@ b8 ServerHttpHandler::crashUploadAuthorized(MHD_Connection& connection)const noe
 
 Server::Server()
     : UpdateBaseType(s_ServerWorkerThreadName)
-    , m_processedMessageFile(BaseType::arena())
     , m_crashIngestWorker(BaseType::arena(), *this)
     , m_httpHandler(*this, BaseType::arena())
 {}

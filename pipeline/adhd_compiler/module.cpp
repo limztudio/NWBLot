@@ -2,16 +2,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include "module.h"
 #include "compile.h"
-
-#include <engine_namespace.h>
-
-#include <logger/client/module.h>
 
 #include <core/alloc/scratch.h>
 #include <core/assets/global.h>
 #include <core/assets/input_list.h>
-#include <core/common/application_entry.h>
 #include <core/common/log.h>
 
 #include <global/command_line.h>
@@ -23,14 +19,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_BEGIN
-namespace Pipeline{
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-namespace __hidden_adhd_compiler_module{
+NWB_ADHD_COMPILER_BEGIN
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -38,7 +27,6 @@ namespace __hidden_adhd_compiler_module{
 
 inline constexpr int s_ExitSuccess = 0;
 inline constexpr int s_ExitFailure = 1;
-inline constexpr int s_ExitFatal = -1;
 inline constexpr AStringView s_CliHelpRequestName = "CallForHelp";
 inline constexpr Name s_AdhdCompilerArena("pipeline/adhd_compiler");
 
@@ -65,7 +53,7 @@ static b8 AssignInputs(const Span<const AInteropString> values, Core::Assets::As
     return true;
 }
 
-static int RunAdhdCompilerTool(const int argc, char** argv){
+int RunAdhdCompilerTool(const int argc, char** argv){
     Core::Assets::AssetArena arena(s_AdhdCompilerArena);
     Core::Alloc::ScratchArena scratchArena(s_AdhdCompilerArena);
 
@@ -213,7 +201,7 @@ static int RunAdhdCompilerTool(const int argc, char** argv){
                 return s_ExitFailure;
         }
 
-        AdhdCompiler::AdhdCompileOptions compileOptions(arena);
+        AdhdCompileOptions compileOptions(arena);
         compileOptions.inputs = inputs;
         compileOptions.includeDirectories = includeDirs;
         compileOptions.cppHeaders = cppHeaders;
@@ -243,7 +231,7 @@ static int RunAdhdCompilerTool(const int argc, char** argv){
         compileOptions.emitShaderListPath = emitShaderListPath;
         compileOptions.noEmitSlang = noEmitSlang;
         compileOptions.emitOnlyProgrammaticGpu = emitOnlyProgrammaticGpu;
-        return AdhdCompiler::CompileAdhd(compileOptions) ? s_ExitSuccess : s_ExitFailure;
+        return CompileAdhd(compileOptions) ? s_ExitSuccess : s_ExitFailure;
     }, [&](const CLI::ParseError& error){
         if(AStringView(error.get_name()) == s_CliHelpRequestName){
             FOUNDATION_COUT << app.help();
@@ -259,20 +247,7 @@ static int RunAdhdCompilerTool(const int argc, char** argv){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-};
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-};
-NWB_END
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-NWB_DEFINE_CONSOLE_TOOL_ENTRY_POINT(NWB::Log::ClientStandalone, FOUNDATION_TEXT(NWB_PIPELINE_TOOL_NAME), NWB::Pipeline::__hidden_adhd_compiler_module::s_ExitFatal, NWB::Pipeline::__hidden_adhd_compiler_module::RunAdhdCompilerTool)
+NWB_ADHD_COMPILER_END
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

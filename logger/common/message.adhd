@@ -1,0 +1,97 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "platform.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const usize s_MaxLogMessageUploadBytes = 1024u * 1024u;
+const usize s_MaxTelemetryUploadBytes = 64u * 1024u * 1024u;
+const StringView s_TelemetryUploadEndpoint = "/telemetry";
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+StringView LogLevelName(const LogType kind){
+    switch(kind){
+    case LogType::Info: return "INFO";
+    case LogType::EssentialInfo: return "ESSENTIAL INFO";
+    case LogType::Warning: return "WARNING";
+    case LogType::CriticalWarning: return "CRITICAL WARNING";
+    case LogType::Assert: return "ASSERT";
+    case LogType::Error: return "ERROR";
+    case LogType::Fatal: return "FATAL";
+    }
+    return "UNKNOWN";
+}
+
+b8 LogLevelUsesStderr(const LogType kind){
+    return kind == LogType::CriticalWarning || kind == LogType::Assert || kind == LogType::Error || kind == LogType::Fatal;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class LogMessage{
+    public Timer time;
+    public LogType kind = LogType::Info;
+    public Vector<LogTextUnit> text;
+
+    public void set(const Timer timestamp, const LogType level, const PlatformStringView contents){
+        this.time = timestamp;
+        this.kind = level;
+        AssignTriviallyCopyableVector(this.text, contents);
+    }
+
+    public PlatformStringView view()const{
+        if(this.text.empty())
+            return PlatformStringView();
+        return PlatformStringView(this.text.data(), this.text.size());
+    }
+
+    public void format(mut Vector<LogTextUnit> line)const{
+        const String header = StringFormat("{} [{}]:\n", DurationInTimeDelta(this.time), LogLevelName(this.kind));
+        const PlatformOwnedString prefix = AppendPlatformText(PlatformTextLiteral(""), header);
+        AssignTriviallyCopyableVector(line, prefix);
+        AppendTriviallyCopyableVector(line, this.text);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[arena]
+class LogMessageQueue : NoCopy{
+    private Futex m_lock;
+    private Deque<LogMessage> m_messages;
+
+    public void push(const Timer time, const LogType kind, const PlatformStringView text){
+        const auto guard = AcquireFutex(this.m_lock);
+        AppendQueuedItem<LogMessage>(this.m_messages);
+        this.m_messages.back().set(time, kind, text);
+    }
+
+    public b8 pop(mut LogMessage output){
+        const auto guard = AcquireFutex(this.m_lock);
+        if(this.m_messages.empty())
+            return false;
+        output = this.m_messages.front();
+        this.m_messages.pop_front();
+        return true;
+    }
+
+    public usize size()const{
+        const auto guard = AcquireFutex(this.m_lock);
+        return this.m_messages.size();
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

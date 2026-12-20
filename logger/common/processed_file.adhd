@@ -1,0 +1,70 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "platform.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const i32 s_LocalTimeYearBase = 1900;
+const i32 s_LocalTimeMonthBase = 1;
+const usize s_MaxProcessedFileAttempts = 1024u;
+
+String ProcessTimestamp(const LocalTime local, const u64 counter){
+    return StringFormat("{:04}{:02}{:02}_{:02}{:02}{:02}_{}_{}",
+        local.tm_year + s_LocalTimeYearBase, local.tm_mon + s_LocalTimeMonthBase, local.tm_mday,
+        local.tm_hour, local.tm_min, local.tm_sec, CurrentProcessId(), counter);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[arena]
+class ProcessedMessageFile : NoCopy{
+    private LogTextStream m_stream;
+    private Path m_path;
+
+    public ~ProcessedMessageFile(){ this.close(); }
+
+    public b8 open(const PlatformStringView base){
+        this.close();
+        if(base.empty())
+            return false;
+        const auto local = GetLocalTime();
+        const auto directory = ExecutablePaths().directory();
+        if(!local.has_value() || !directory.has_value())
+            return false;
+        for(usize attempt = 0u; attempt < s_MaxProcessedFileAttempts; ++attempt){
+            const String stamp = ProcessTimestamp(local.value(), AllocateWrappingIdentity<ProcessedMessageFile>() - 1ul);
+            const PlatformOwnedString name = AppendPlatformText(base, StringFormat("_{}.log", stamp));
+            this.m_path = directory.value() / PlatformStringView(name);
+            if(this.m_stream.createExclusive(this.m_path))
+                return true;
+            const auto exists = FileExistsNoFollow(this.m_path);
+            if(!exists.has_value() || !exists.value())
+                return false;
+        }
+        return false;
+    }
+
+    public b8 openByExecutableName(){
+        const auto name = ExecutablePaths().name();
+        return name.has_value() && this.open(name.value().native());
+    }
+
+    public Path path()const{ return this.m_path; }
+
+    public b8 writeLine(const PlatformStringView line){ return this.m_stream.writeLine(line); }
+
+    public void close(){
+        if(!this.m_stream.close())
+            CaptureDiagnosticMessage("logger_processed_message_file", "Processed log stream failed while closing");
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

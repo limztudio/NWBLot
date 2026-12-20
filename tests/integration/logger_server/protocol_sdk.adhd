@@ -2,72 +2,29 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <logger/client/module.adhd>
+#include <logger/common/processed_file.adhd>
 #include <tests/common/memory.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<logger/client/module.h>"), cpp_name("::NWB::Log::Client")]
-extern class ProtocolClient{
-    b8 init(const StringView url);
-    usize rejectedPayloadCount()const;
-};
-
 [cpp_header("<core/common/log.h>"), cpp_name("::NWB::Core::Common::LoggerDetail::EnqueueMessage")]
-extern void EnqueueLogMessage(mut ProtocolClient client, const LogType kind, const StringView message);
+extern void EnqueueLogMessage(mut Client client, const LogType kind, const StringView message);
 
 [cpp_header("<global/filesystem/exclusive_publication.h>"), cpp_name("::PublishNewFileDurable")]
 extern FilePublicationResult PublishBytesView(const auto destination, const BinaryByteView bytes);
 
-[cpp_header("<logger/processed_message_file.h>"), cpp_name("::NWB::Log::ProcessedMessageFile")]
-extern class ProcessedMessageFile{
-    b8 open(const PlatformStringView name);
-    b8 writeLine(const PlatformStringView line);
-    Path path()const;
-    void close();
-};
-
 [cpp_header("<core/alloc/general.h>"), cpp_name("::Path<::NWB::Core::Alloc::GlobalArena>")]
 extern class LoggerPublicationPath;
 
-[cpp_header("<logger/common.h>"), cpp_name("::NWB::Log::s_MaxLogMessageUploadBytes")]
-extern const usize s_MaxClientMessageBytes;
-[cpp_header("<logger/common.h>"), cpp_name("::NWB::Log::s_MaxTelemetryUploadBytes")]
-extern const usize s_MaxClientTelemetryBytes;
-[cpp_name("::NWB::Tests::LoggerProtocolSdk::s_NativeCharacterBytes")]
-extern const usize s_NativeCharacterBytes;
 
-[cpp_name("::NWB::Tests::LoggerProtocolSdk::EnqueueTelemetry")]
-extern b8 EnqueueTestTelemetryView(mut ProtocolClient client, const BinaryByteView bytes);
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-[cpp_header("<logger/message_payload_codec.h>"), cpp_name("::NWB::Log::MessagePayloadError::Enum")]
-extern enum MessagePayloadError : u8{
-    InvalidType,
-    SizeOverflow
-};
-
-[cpp_header("<logger/common.h>"), cpp_name("::NWB::Log::MessageType")]
-extern class ProtocolMessage;
-
-[cpp_name("::NWB::Tests::LoggerProtocolSdk::Literal")]
-extern PlatformStringView ProtocolText(const StringView text);
-[cpp_name("::NWB::Tests::LoggerProtocolSdk::Message")]
-extern ProtocolMessage MakeProtocolMessage(mut HeapStorage storage, const Timer time, const LogType logType, const PlatformStringView text);
-[cpp_header("<logger/message_payload_codec.h>"), cpp_name("::NWB::Log::MessagePayloadCodec::Build")]
-extern Expected<void, MessagePayloadError> BuildMessagePayload(const ProtocolMessage message, mut Vector<u8> bytes);
-[cpp_name("::NWB::Tests::LoggerProtocolSdk::Parse")]
-extern Expected<ProtocolMessage, PlatformStringView> ParseMessagePayload(mut HeapStorage storage, const Span<u8> bytes);
-[cpp_name("::NWB::Tests::LoggerProtocolSdk::MessageText")]
-extern PlatformStringView ProtocolMessageText(const ProtocolMessage message);
-
-
-b8 EnqueueClientTelemetry(mut ProtocolClient client, const Span<u8> bytes){
-    return EnqueueTestTelemetryView(client, BinaryByteView(bytes.data(), bytes.size()));
-}
 
 FilePublicationResult PublishDurableBytes<T>(const T destination, const Span<u8> bytes){
-    return PublishBytesView(destination, BinaryByteView(bytes.data(), bytes.size()));
+    return PublishBytesView(destination, BinaryViewFromBytes(bytes));
 }
 
 

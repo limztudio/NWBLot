@@ -1,0 +1,15 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const StringView s_LogAddressOption = "-a,--logaddress";
+const StringView s_LogPortOption = "-p,--logport";
+const StringView s_DefaultLogAddress = "http://localhost";
+const u16 s_DefaultLogPort = 7117u;
+const StringView s_LogAddressDescription = "Log server address";
+const StringView s_LogPortDescription = "Log server port";
+const StringView s_CrashUploadTokenOption = "--crash-upload-token";
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

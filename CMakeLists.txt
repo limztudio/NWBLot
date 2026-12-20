@@ -42,6 +42,7 @@ nwb_configure_name_symbols()
 
 include("${PROJECT_SOURCE_DIR}/configuration/GlobalFoundation.cmake")
 add_subdirectory(core)
+add_subdirectory(logger/common)
 add_subdirectory(logger/telemetry)
 add_subdirectory(logger/client)
 add_subdirectory(logger/rgd)

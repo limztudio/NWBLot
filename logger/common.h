@@ -6,6 +6,9 @@
 
 
 #include "global.h"
+#include <logger/common/message.adhd.h>
+#include <logger/common/options.adhd.h>
+#include <logger/common/processed_file.adhd.h>
 
 #include <global/binary.h>
 #include <global/filesystem/executable_paths.h>
@@ -31,40 +34,6 @@ NWB_LOG_BEGIN
 using MessageType = Tuple<Timer, Core::Common::LogType::Enum, LogString>;
 using MessageQueue = ParallelQueue<MessageType, LogArena>;
 using LogBytes = Vector<u8, LogArena>;
-
-inline constexpr StringView s_TelemetryUploadEndpoint = "/telemetry";
-inline constexpr usize s_MaxLogMessageUploadBytes = 1024u * 1024u;
-inline constexpr usize s_MaxTelemetryUploadBytes = 64u * 1024u * 1024u;
-inline constexpr StringView s_CrashUploadTokenOption = "--crash-upload-token";
-inline constexpr i32 s_LocalTimeYearBase = 1900;
-inline constexpr i32 s_LocalTimeMonthBase = 1;
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-namespace ArgCommand{
-    enum Enum : u8{
-        LogAddress,
-        LogPort,
-    };
-};
-inline constexpr Array<StringView, 2u> s_ArgCmd = { "-a,--logaddress", "-p,--logport", };
-inline const Tuple< AStringView, u16 > s_ArgDefault = { "http://localhost", 7117u, };
-inline constexpr Array<StringView, 2u> s_ArgDesc = { "Log server address", "Log server port", };
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-template<ArgCommand::Enum Command, typename CLI, typename T>
-inline auto ArgAddOption(CLI& cli, T& arg){
-    return cli.add_option(s_ArgCmd[static_cast<usize>(Command)].data(), arg, s_ArgDesc[static_cast<usize>(Command)].data())->default_val(Get<static_cast<usize>(Command)>(s_ArgDefault));
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 
 [[nodiscard]] inline MessageType MakeMessageType(LogArena& arena)noexcept{
     return MakeTuple(Timer{}, Core::Common::LogType::Info, LogString(arena));
@@ -295,55 +264,6 @@ private:
     Timer m_lastUpdateTime;
     Futex m_waitMutex;
     ConditionVariableAny m_waitCv;
-};
-
-template<typename T>
-class QueuedLoggerWorkerBase : public LoggerWorkerBase<T>{
-    friend LoggerWorkerBase<T>;
-
-
-private:
-    static inline Futex s_GlobalInitMutex;
-    static inline b8 s_GlobalInit = false;
-
-
-private:
-    static void GlobalUpdate(T& self){
-        for(;;){
-            self.m_semaphore.acquire();
-
-            b8 updateSucceeded = self.internalUpdate();
-
-            if(!updateSucceeded){
-                self.m_exit.store(true, MemoryOrder::release);
-                break;
-            }
-
-            if(self.m_exit.load(MemoryOrder::acquire) && self.workerCanExit())
-                break;
-        }
-    }
-
-
-public:
-    explicit QueuedLoggerWorkerBase(const NameText<char> allocationLog)
-        : LoggerWorkerBase<T>(allocationLog)
-        , m_semaphore(0)
-    {}
-
-
-protected:
-    [[nodiscard]] b8 workerCanExit()const noexcept{ return true; }
-
-    void internalDestroy()noexcept{ m_semaphore.release(); }
-
-
-protected:
-    void enqueue(MessageType&& data){ LoggerWorkerBase<T>::m_messageQueue.emplace(Move(data)); m_semaphore.release(); }
-
-
-protected:
-    Semaphore<> m_semaphore;
 };
 
 

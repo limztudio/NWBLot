@@ -18,7 +18,7 @@ target_sources(nwb_loader PRIVATE "${CMAKE_CURRENT_LIST_DIR}/main.cpp")
 unset(_nwb_loader_adhd_sources)
 nwb_target_sources_standalone_runtime(nwb_loader)
 target_link_libraries(nwb_loader PUBLIC nwb_perf nwb_telemetry nwb_loader_runtime_constants)
-target_link_libraries(nwb_loader PRIVATE nwb_assets nwb_common nwb_crash nwb_alloc nwb_filesystem nwb_frame nwb_graphics nwb_shader_archive nwb_logclient nwb::cli11_headers)
+target_link_libraries(nwb_loader PRIVATE nwb_assets nwb_common nwb_crash nwb_alloc nwb_filesystem nwb_frame nwb_graphics nwb_shader_archive nwb_logclient nwb_logstandalone nwb::cli11_headers)
 
 if(NWB_BUILD_PIPELINE)
     target_compile_definitions(nwb_loader PRIVATE

@@ -1,5 +1,9 @@
 add_subdirectory(adhd_compiler)
 
+if(NOT NWB_BUILD_PIPELINE)
+    return()
+endif()
+
 nwb_declare_static_library(nwb_pipeline_tools_common)
 nwb_target_adhd_sources(nwb_pipeline_tools_common NAMESPACE "NWB::Pipeline" SOURCES "${CMAKE_CURRENT_LIST_DIR}/*.adhd")
 target_link_libraries(nwb_pipeline_tools_common PUBLIC nwb_assets_cook nwb_tool_cli)

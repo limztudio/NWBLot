@@ -5,7 +5,8 @@ The repository's `nwb_pipeline` CMake target builds `adhd_compiler`, `dependency
 CMake uses `adhd_compiler` to compile `.adhd` sources. The Python launcher runs the three
 asset stages in order and can select a project gatherer for the final stage.
 The launcher requires Python 3.8 or newer (for `argparse` `action="extend"` on `--asset-root`, `--input`, and `--shader-list`).
-`NWB_BUILD_PIPELINE` controls these targets and the asset build libraries.
+`NWB_BUILD_PIPELINE` controls the asset tools and cook libraries. Runtime targets still build
+`adhd_compiler` when the pipeline is disabled.
 
 Run the complete pipeline through the repository launcher:
 

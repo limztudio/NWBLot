@@ -58,9 +58,9 @@ if(NWB_BUILD_PIPELINE)
         message(FATAL_ERROR "NWB_BUILD_PIPELINE requires asset build targets to be configured.")
     endif()
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
-    add_subdirectory(pipeline)
 endif()
 
+add_subdirectory(pipeline)
 add_subdirectory(impl)
 
 if(NWB_BUILD_PIPELINE)

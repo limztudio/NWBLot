@@ -836,6 +836,18 @@ def run_shader_list_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> Non
     if "lighting_cs.adhd" not in dep_text or "overlay_ps.adhd" not in dep_text:
         raise AssertionError(f"shader_list depfile missing shader inputs:\n{dep_text}")
 
+    inputs = shader_root / "source paths.list"
+    inputs.write_bytes(f"\ufeff{cs_file}\r\n{ps_file}\r\n".encode("utf-8"))
+    from_list = gen_root / "from_list.shaders"
+    list_arguments = ["--input-list", inputs, "--emit-shader-list", from_list, "-I", src_root]
+    run_adhd_compiler(compiler, list_arguments, cwd=root, expect_ok=True)
+    if from_list.read_bytes() != list_out.read_bytes():
+        raise AssertionError("The compiler lost shader inputs supplied by the build's input list")
+    inputs.write_bytes(f"{cs_file}\n\n{ps_file}\n".encode("utf-8"))
+    error = run_adhd_compiler(compiler, list_arguments, cwd=root, expect_ok=False)
+    if "empty path" not in error.stdout + error.stderr or from_list.read_bytes() != list_out.read_bytes():
+        raise AssertionError("An invalid compiler input list changed the published shader list")
+
     macro = shader_dir / "threads.adhd"
     macro.write_text('#define ENTRY [numthreads(8), shader_define("BROKEN", "0", "1")]\n', encoding="utf-8")
     consumer = shader_dir / "macro.adhd"

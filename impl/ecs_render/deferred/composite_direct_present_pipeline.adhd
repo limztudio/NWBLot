@@ -9,10 +9,29 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[use_stage(DeferredCompositePipeline, "vertex"), raster(cull = "None", depth_clip = true), depth_stencil(test = true, write = true, func = "LessOrEqual")]
+class NwbDirectPresentVertexOutput{
+    [semantic("SV_Position")] public f32x4 position = f32x4(0.0f);
+    [semantic("TEXCOORD0")] public f32x2u uv = f32x2u(0.0f);
+    [semantic("TEXCOORD1")] public u32 hasOpaqueReflection = 0u;
+}
+
+[raster(cull = "None", depth_clip = true), depth_stencil(test = true, write = true, func = "LessOrEqual")]
 class DeferredCompositeDirectPresentPipeline{
+    public NwbDirectPresentVertexOutput vertex(
+        [semantic("SV_VertexID")] const u32 vertexIndex,
+        const DeferredCompositePushConstants compositePush
+    ){
+        const NwbFullscreenTriangleVertexOutput base = NwbFullscreenTriangleVertex(vertexIndex);
+        NwbDirectPresentVertexOutput output;
+        output.position = base.position;
+        output.uv = base.uv;
+        if(NwbDeferredOpaqueReflectionEnabled(compositePush))
+            output.hasOpaqueReflection = 1u;
+        return output;
+    }
+
     public NwbFullscreenTrianglePixelOutput fragment(
-        const NwbFullscreenTriangleVertexOutput input,
+        const NwbDirectPresentVertexOutput input,
         const DeferredCompositePushConstants compositePush,
         const GpuSampler linearSampler,
         const u32 presentationMode,
@@ -22,7 +41,7 @@ class DeferredCompositeDirectPresentPipeline{
         const GpuTexture2D<f32x4> outputLayerTexture
     ){
         const i32x3u texel = i32x3u(cast<i32>(input.position.x), cast<i32>(input.position.y), 0);
-        const VectorHalf compositeHalf = NwbEvaluateDeferredCompositeColor(compositePush, texel);
+        const VectorHalf compositeHalf = NwbEvaluateDeferredCompositeColor(compositePush, texel, input.hasOpaqueReflection != 0u);
         return NwbEvaluateDeferredPresentation(compositeHalf, input.uv, linearSampler, presentationMode, toneMap, exposure, shoulder, outputLayerTexture);
     }
 }

@@ -128,7 +128,7 @@ ReflectionSceneContentStamp ResolveReflectionSceneContentStamp(const ReflectionS
     return stamp;
 }
 
-ReflectionCompositeInputs MakeReflectionCompositeInputs(const GpuTexture2D<f32x4> opaqueRadiance, const GpuTexture2D<f32x4> glassRadiance, const GpuBuffer<u32> classifyArgs, const ReflectionDebugView debugView){
+ReflectionCompositeInputs MakeReflectionCompositeInputs(const GpuTexture2D<f32x4> opaqueRadiance, const GpuTexture2D<f32x4> glassRadiance, const GpuRawBuffer classifyArgs, const ReflectionDebugView debugView){
     ReflectionCompositeInputs inputs;
     inputs.opaqueRadiance = opaqueRadiance;
     inputs.glassRadiance = glassRadiance;
@@ -1237,9 +1237,9 @@ Expected<FrameGraphReflectionResolveResult> FrameGraphReflectionResolve::declare
     if(!reflectionGraphResult.has_value())
         return MakeUnexpected(Failure());
     result.reflectionGraph = reflectionGraphResult.value();
-    GpuBuffer<u32> compositeClassifyArgs;
+    GpuRawBuffer compositeClassifyArgs;
     if(reflectionGraphResult.value().classifyArgs.valid())
-        compositeClassifyArgs = reflectionResources.classifyArgsDescriptor;
+        compositeClassifyArgs = GpuRawBuffer(reflectionResources.classifyArgsDescriptor.slot);
     result.reflectionCompositeInputs = MakeReflectionCompositeInputs(
         reflectionResources.parameters.opaqueRadiance,
         reflectionResources.parameters.glassRadiance,

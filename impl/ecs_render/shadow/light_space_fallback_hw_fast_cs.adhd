@@ -333,7 +333,20 @@ b8 NwbLightSpaceHwDirectTraceRay(
     const b8 directHwOpaque = (csgFlags & s_ShaderCsgShadowFlagDirectHwOpaque) != 0u;
     const b8 hitsOpaque = !skipCsg && NwbCsgRayHitsOpaqueReceivers(g_NwbHwFastCsgHeader, origin, direction, minimum, maximum);
     f32 cutEntryT = minimum;
-    const b8 cutsPossible = hitsOpaque && NwbCsgRayOpaqueCutterEntryT(g_NwbHwFastCsgHeader, origin, direction, minimum, maximum, cutEntryT);
+    b8 cutsPossible = hitsOpaque && NwbCsgRayOpaqueCutterEntryT(g_NwbHwFastCsgHeader, origin, direction, minimum, maximum, cutEntryT);
+    b8 preSharedCutterOk = false;
+    VectorSingle preCInterval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+    f32 preEps0 = 0.0f;
+    f32 preEps1 = 0.0f;
+    if(cutsPossible && g_NwbHwFastHasSharedCutter != 0u){
+        if(NwbCsgTryExactBoxInterval(origin, direction, g_NwbHwFastSharedCutter, preCInterval) == s_CsgIntervalResultOk){
+            preSharedCutterOk = true;
+            preEps0 = 2.0f * s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(preCInterval.x), s_CsgRayDistanceMagnitudeMin);
+            preEps1 = 2.0f * s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(preCInterval.y), s_CsgRayDistanceMagnitudeMin);
+            if(preCInterval.y <= preCInterval.x || preCInterval.y + preEps1 < minimum || preCInterval.x - preEps0 > maximum)
+                cutsPossible = false;
+        }
+    }
     u32 traceMask = 0u;
     if(directHwOpaque)
         traceMask = s_ShaderRtShadowOpaqueInstanceMask;
@@ -367,18 +380,16 @@ b8 NwbLightSpaceHwDirectTraceRay(
         f32 wallMax = maximum;
         b8 checkedSharedCutter = false;
         RayQuery<RAY_FLAG_FORCE_OPAQUE> q2;
-        if(g_NwbHwFastHasSharedCutter != 0u){
-            VectorSingle cInterval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-            if(NwbCsgTryExactBoxInterval(origin, direction, g_NwbHwFastSharedCutter, cInterval) == s_CsgIntervalResultOk){
-                checkedSharedCutter = true;
-                const f32 c0 = cInterval.x;
-                const f32 c1 = cInterval.y;
-                const f32 eps0 = 2.0f * s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(c0), s_CsgRayDistanceMagnitudeMin);
-                const f32 eps1 = 2.0f * s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(c1), s_CsgRayDistanceMagnitudeMin);
-                if(c1 <= c0 || hitT < c0 - eps0 || hitT > c1 + eps1){
-                    outVisibility = VectorHalf(0.0h);
-                    return true;
-                }
+        if(preSharedCutterOk){
+            checkedSharedCutter = true;
+            const f32 c0 = preCInterval.x;
+            const f32 c1 = preCInterval.y;
+            const f32 eps0 = preEps0;
+            const f32 eps1 = preEps1;
+            if(c1 <= c0 || hitT < c0 - eps0 || hitT > c1 + eps1){
+                outVisibility = VectorHalf(0.0h);
+                return true;
+            }
                 if(hitT > c0 + eps0 && hitT < c1 - eps1){
                     b8 entrySafe = false;
                     if(minimum > c0 + eps0){
@@ -418,7 +429,6 @@ b8 NwbLightSpaceHwDirectTraceRay(
                             }
                         }
                     }
-                }
             }
         }
         if(!checkedSharedCutter){
@@ -541,65 +551,36 @@ b8 NwbLightSpaceHwStreamTraceRay(
 void NwbLightSpaceHwDirectLightPreCull(
     const VectorSingle position,
     const VectorSingle normal,
-    const NwbSceneLight light,
+    const NwbShadowLightCone cone,
     out b8 outBackfacing,
     out b8 outSkipCsg
 ){
     outBackfacing = false;
     outSkipCsg = false;
+    if(!cone.valid){
+        outBackfacing = true;
+        return;
+    }
     const VectorSingle preOrigin = VectorSingle(position.xyz, 0.0f) + VectorSingle(normal.xyz, 0.0f) * s_ShadowRayMinDistance;
-    f32 preConeSinHalf = 0.0f;
-    VectorSingle preCenterDir = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-    f32 preMaxDist = s_ShadowDirectionalRayMaxDistance;
-    if(light.params.y < s_SceneLightTypeDirectionalMax){
-        preCenterDir = VectorSingle(Normalize(VectorSingle(VectorSingle(light.direction).xyz, 0.0f).xyz).xyz, 0.0f);
-        const f32 halfAngle = Max(light.params2.x, 0.0f);
-        if(halfAngle < 0.25f * s_ShaderTwoPi){
-            preConeSinHalf = Sin(halfAngle);
-            outBackfacing = Dot(normal.xyz, preCenterDir.xyz) <= -preConeSinHalf;
+    const VectorSingle preCenterDir = VectorSingle(cone.centerDir);
+    f32 preMaxDist = cone.tMax;
+    if(!cone.directional)
+        preMaxDist = cone.tMax - s_ShadowRayEndDistanceBias;
+    if(cone.sinHalf < 1.0f)
+        outBackfacing = Dot(normal.xyz, preCenterDir.xyz) <= -cone.sinHalf;
+    if(!outBackfacing){
+        if(g_NwbHwFastClsBoundsState == 2u){
+            outSkipCsg = true;
         }
-        else{
-            preConeSinHalf = 1.0f;
-        }
-    }
-    else{
-        const VectorSingle preDelta = VectorSingle(VectorSingle(light.position).xyz, 0.0f) - VectorSingle(position.xyz, 0.0f);
-        const f32 dist = Length(preDelta.xyz);
-        if(dist <= s_ShadowLightDirectionEpsilon + s_ShadowRayEndDistanceBias){
-            outBackfacing = true;
-        }
-        else{
-            preCenterDir = preDelta / dist;
-            preMaxDist = dist - s_ShadowRayEndDistanceBias;
-            preConeSinHalf = Min(Max(light.params2.y, 0.0f) / dist, s_ShadowPointLightSineHalfAngleMax);
-            outBackfacing = Dot(normal.xyz, preCenterDir.xyz) <= -preConeSinHalf;
-        }
-    }
-    if(!outBackfacing && NwbCsgRaySupportsGlobalFastPath(g_NwbHwFastCsgHeader)){
-#if NWB_LIGHT_SPACE_OCCLUDER == 0
-        const b8 boundsValid = (g_NwbHwFastCsgHeader.headerFlags & s_ShaderCsgRayHeaderOpaqueReceiverBoundsValid) != 0u;
-        const b8 boundsEmpty = (g_NwbHwFastCsgHeader.headerFlags & s_ShaderCsgRayHeaderNoOpaqueReceivers) != 0u;
-        const VectorSingle clsMin = VectorSingle(g_NwbHwFastCsgHeader.opaqueReceiverMinX, g_NwbHwFastCsgHeader.opaqueReceiverMinY, g_NwbHwFastCsgHeader.opaqueReceiverMinZ, 0.0f);
-        const VectorSingle clsMax = VectorSingle(g_NwbHwFastCsgHeader.opaqueReceiverMaxX, g_NwbHwFastCsgHeader.opaqueReceiverMaxY, g_NwbHwFastCsgHeader.opaqueReceiverMaxZ, 0.0f);
-#else
-        const b8 boundsValid = (g_NwbHwFastCsgHeader.headerFlags & s_ShaderCsgRayHeaderTransparentReceiverBoundsValid) != 0u;
-        const b8 boundsEmpty = (g_NwbHwFastCsgHeader.headerFlags & s_ShaderCsgRayHeaderNoTransparentReceivers) != 0u;
-        const VectorSingle clsMin = VectorSingle(g_NwbHwFastCsgHeader.transparentReceiverMinX, g_NwbHwFastCsgHeader.transparentReceiverMinY, g_NwbHwFastCsgHeader.transparentReceiverMinZ, 0.0f);
-        const VectorSingle clsMax = VectorSingle(g_NwbHwFastCsgHeader.transparentReceiverMaxX, g_NwbHwFastCsgHeader.transparentReceiverMaxY, g_NwbHwFastCsgHeader.transparentReceiverMaxZ, 0.0f);
-#endif
-        if(boundsValid){
-            if(boundsEmpty){
-                outSkipCsg = true;
-            }
-            else{
-                const VectorSingle clsCenter = (clsMin + clsMax) * 0.5f;
-                const VectorSingle clsHalf = (clsMax - clsMin) * 0.5f;
-                const f32 clsRadius = Length(clsHalf.xyz);
-                const f32 maxProjDist = Max(Dot((clsCenter - preOrigin).xyz, preCenterDir.xyz) + clsRadius, 0.0f);
-                const f32 conePad = Min(maxProjDist, preMaxDist) * preConeSinHalf + 1.0e-3f;
-                f32 preEntry = 0.0f;
-                outSkipCsg = !NwbBvhRayConservativeAabb(preOrigin, preCenterDir, 0.0f, preMaxDist, clsMin - VectorSingle(conePad), clsMax + VectorSingle(conePad), preEntry);
-            }
+        else if(g_NwbHwFastClsBoundsState == 1u){
+            const VectorSingle clsMin = VectorSingle(g_NwbHwFastClsMin.x, g_NwbHwFastClsMin.y, g_NwbHwFastClsMin.z, 0.0f);
+            const VectorSingle clsMax = VectorSingle(g_NwbHwFastClsMax.x, g_NwbHwFastClsMax.y, g_NwbHwFastClsMax.z, 0.0f);
+            const VectorSingle clsCenter = VectorSingle(g_NwbHwFastClsCenterRadius.x, g_NwbHwFastClsCenterRadius.y, g_NwbHwFastClsCenterRadius.z, 0.0f);
+            const f32 clsRadius = g_NwbHwFastClsCenterRadius.w;
+            const f32 maxProjDist = Max(Dot((clsCenter - preOrigin).xyz, preCenterDir.xyz) + clsRadius, 0.0f);
+            const f32 conePad = Min(maxProjDist, preMaxDist) * cone.sinHalf + 1.0e-3f;
+            f32 preEntry = 0.0f;
+            outSkipCsg = !NwbBvhRayConservativeAabb(preOrigin, preCenterDir, 0.0f, preMaxDist, clsMin - VectorSingle(conePad), clsMax + VectorSingle(conePad), preEntry);
         }
     }
 }
@@ -684,10 +665,12 @@ b8 NwbLightSpaceHwFastTracePixel<const b8 directMode>(
             continue;
         }
 
+        NwbShadowLightCone lightCone;
+        NwbShadowPrepareLightCone(position, light, lightCone);
         b8 backfacing = false;
         b8 skipCsg = false;
         if(directMode){
-            NwbLightSpaceHwDirectLightPreCull(position, normal, light, backfacing, skipCsg);
+            NwbLightSpaceHwDirectLightPreCull(position, normal, lightCone, backfacing, skipCsg);
             if(backfacing){
                 if(compose){
                     if(existing.w == 0.0f){
@@ -770,7 +753,7 @@ b8 NwbLightSpaceHwFastTracePixel<const b8 directMode>(
             VectorSingle direction = VectorSingle(0.0f);
             f32 minimum = 0.0f;
             f32 maximum = 0.0f;
-            if(NwbShadowBuildLightRay(position, normal, light, jitter, direction, minimum, maximum)){
+            if(NwbShadowSampleLightCone(lightCone, normal, jitter, direction, minimum, maximum)){
                 const VectorSingle origin = VectorSingle(position.xyz, 0.0f) + VectorSingle(normal.xyz, 0.0f) * minimum;
                 RayDesc csgRay;
                 csgRay.Origin = origin.xyz;

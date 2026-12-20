@@ -22,14 +22,20 @@ const f16x3 s_DeferredReflectionDebugFallbackColor = f16x3(1.0h, 0.25h, 0.1h);
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbDeferredHasOpaqueReflection(
-    const DeferredCompositePushConstants pushConstants,
-    const DeferredBindlessResourceSlots resources,
-    const i32x3u texel
-){
+b8 NwbDeferredOpaqueReflectionEnabled(const DeferredCompositePushConstants pushConstants){
     if(!pushConstants.opaqueReflection.valid())
         return false;
-    if(pushConstants.reflectionClassifyArgs.valid() && pushConstants.reflectionClassifyArgs.loadUniform(3u) == 0u)
+    if(pushConstants.reflectionClassifyArgs.valid() && pushConstants.reflectionClassifyArgs.loadU32Uniform(12u) == 0u)
+        return false;
+    return true;
+}
+
+b8 NwbDeferredHasOpaqueReflection(
+    const DeferredBindlessResourceSlots resources,
+    const i32x3u texel,
+    const b8 opaqueReflectionEnabled
+){
+    if(!opaqueReflectionEnabled)
         return false;
     if(resources.gbufferSpecularRoughness.valid()){
         const VectorSingle specSample = VectorSingle(resources.gbufferSpecularRoughness.loadUniform(texel));
@@ -41,7 +47,8 @@ b8 NwbDeferredHasOpaqueReflection(
 VectorHalf NwbEvaluateDeferredCompositeColor(
     const DeferredCompositePushConstants pushConstants,
     const DeferredBindlessResourceSlots resources,
-    const i32x3u texel
+    const i32x3u texel,
+    const b8 opaqueReflectionEnabled
 ){
     const GpuTexture2D<f32x4> opaqueReflectionTexture = pushConstants.opaqueReflection;
     const GpuTexture2D<f32x4> glassReflectionTexture = pushConstants.glassReflection;
@@ -81,7 +88,7 @@ VectorHalf NwbEvaluateDeferredCompositeColor(
         if(pushConstants.reflectionDebugView != 0u && glassReflectionTexture.valid())
             reflectionSource = cast<f16>(glassReflectionTexture.loadUniform(texel).w);
         VectorHalf opaqueReflection = VectorHalf(0.0h);
-        if(NwbDeferredHasOpaqueReflection(pushConstants, resources, texel)){
+        if(NwbDeferredHasOpaqueReflection(resources, texel, opaqueReflectionEnabled)){
             const VectorSingle opaqueReflectionSample = VectorSingle(opaqueReflectionTexture.loadUniform(texel));
             opaqueReflection = VectorHalf(cast<f16>(opaqueReflectionSample.x), cast<f16>(opaqueReflectionSample.y), cast<f16>(opaqueReflectionSample.z), cast<f16>(opaqueReflectionSample.w));
         }
@@ -106,7 +113,7 @@ VectorHalf NwbEvaluateDeferredCompositeColor(
                 compositeColor = opaqueColor;
         }
     }
-    else if(pushConstants.reflectionDebugView != 0u && reflectionSource <= 0.0h && NwbDeferredHasOpaqueReflection(pushConstants, resources, texel))
+    else if(pushConstants.reflectionDebugView != 0u && reflectionSource <= 0.0h && NwbDeferredHasOpaqueReflection(resources, texel, opaqueReflectionEnabled))
         reflectionSource = cast<f16>(opaqueReflectionTexture.loadUniform(texel).w);
 
     if(pushConstants.reflectionDebugView == s_ShaderReflectionDebugViewTraceSource){
@@ -130,10 +137,11 @@ VectorHalf NwbEvaluateDeferredCompositeColor(
 
 VectorHalf NwbEvaluateDeferredCompositeColor(
     const DeferredCompositePushConstants pushConstants,
-    const i32x3u texel
+    const i32x3u texel,
+    const b8 opaqueReflectionEnabled
 ){
     const DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(pushConstants.resourceSlots);
-    return NwbEvaluateDeferredCompositeColor(pushConstants, resources, texel);
+    return NwbEvaluateDeferredCompositeColor(pushConstants, resources, texel, opaqueReflectionEnabled);
 }
 
 
@@ -154,7 +162,8 @@ class DeferredCompositeComputePipeline{
             return;
 
         const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
-        const VectorHalf compositeColor = NwbEvaluateDeferredCompositeColor(pushConstants, resources, texel);
+        const b8 opaqueReflectionEnabled = NwbDeferredOpaqueReflectionEnabled(pushConstants);
+        const VectorHalf compositeColor = NwbEvaluateDeferredCompositeColor(pushConstants, resources, texel, opaqueReflectionEnabled);
         resources.compositeColorStorage.store(pixel, f32x4(cast<f32>(compositeColor.x), cast<f32>(compositeColor.y), cast<f32>(compositeColor.z), 1.0f));
     }
 }

@@ -221,7 +221,7 @@ b8 NwbRefractionTryResolveHardware(
     const GpuTexture2D<f32x4> opaqueColor,
     const GpuTexture2D<f32x4> opaqueReflection,
     const GpuTexture2D<f32x4> opaqueSpecular,
-    const GpuBuffer<u32> reflectionClassifyArgs,
+    const GpuRawBuffer reflectionClassifyArgs,
 #endif
 #if !NWB_REFRACTION_CSG_STREAM || NWB_REFRACTION_CSG_ANALYTIC_ONLY
     const GpuTexture2D<f32x4> gbufferDepth,
@@ -1197,7 +1197,7 @@ VectorHalf NwbRefractionResolveHardware(
     const GpuTexture2D<f32x4> opaqueColor,
     const GpuTexture2D<f32x4> opaqueReflection,
     const GpuTexture2D<f32x4> opaqueSpecular,
-    const GpuBuffer<u32> reflectionClassifyArgs,
+    const GpuRawBuffer reflectionClassifyArgs,
 #endif
 #if !NWB_REFRACTION_CSG_STREAM || NWB_REFRACTION_CSG_ANALYTIC_ONLY
     const GpuTexture2D<f32x4> gbufferDepth,

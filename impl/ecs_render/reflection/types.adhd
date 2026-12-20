@@ -104,7 +104,7 @@ class ReflectionSampleBase{
 class ReflectionCompositeInputs{
     public GpuTexture2D<f32x4> opaqueRadiance;
     public GpuTexture2D<f32x4> glassRadiance;
-    public GpuBuffer<u32> classifyArgs;
+    public GpuRawBuffer classifyArgs;
     public ReflectionDebugView debugView = ReflectionDebugView::None;
 }
 

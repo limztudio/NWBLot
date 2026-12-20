@@ -191,7 +191,7 @@ b8 NwbLightSpaceLoadReceiverWithHeader<const b8 allowBackground, const b8 highPr
     b8 receiverValid = true;
     if(!outBackground)
         receiverValid = NwbLightSpaceReceiverPositionWithHeader<highPrecisionPositionError>(deferred, receiverView, receiverCsgSampleState, csgHeader, width, height, csgFlags, receiverPixel, depth, outPosition, outPositionError);
-    if(receiverValid)
+    if(!outBackground && receiverValid)
         outNormal = NwbGBufferDecodeNormal(VectorSingle(deferred.gbufferNormal.loadUniform(texel)));
     return receiverValid;
 }
@@ -230,7 +230,7 @@ b8 NwbLightSpaceLoadReceiver<const b8 allowBackground, const b8 highPrecisionPos
 #else
     outPosition = VectorSingle(VectorSingle(deferred.gbufferWorldPosition.loadUniform(texel)).xyz, 0.0f);
 #endif
-    if(receiverValid)
+    if(!outBackground && receiverValid)
         outNormal = NwbGBufferDecodeNormal(VectorSingle(deferred.gbufferNormal.loadUniform(texel)));
     return receiverValid;
 }

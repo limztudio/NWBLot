@@ -127,7 +127,7 @@ Expected<DeferredGraphSuffixResult> DeferredGraphSuffixBuilder::declare(
         compositeResourceUses.push_back(ReadUse(inputs.reflectionGraph.opaqueRadiance));
         compositeResourceUses.push_back(ReadUse(inputs.reflectionGraph.glassRadiance));
         if(inputs.reflectionGraph.classifyArgs.valid())
-            compositeResourceUses.push_back(ReadUse(inputs.reflectionGraph.classifyArgs));
+            compositeResourceUses.push_back(ReadUse(inputs.reflectionGraph.classifyArgs, ResourceStates::ShaderResource | ResourceStates::IndirectArgument));
         compositeResourceUses.push_back(ReadUse(inputs.avboitAccumColor));
         compositeResourceUses.push_back(ReadUse(inputs.avboitAccumExtinction));
         compositeResourceUses.push_back(ReadUse(inputs.avboitForegroundColor));
@@ -232,7 +232,7 @@ Expected<DeferredGraphSuffixResult> DeferredGraphSuffixBuilder::declare(
         presentResourceUses.push_back(ReadUse(inputs.reflectionGraph.opaqueRadiance));
         presentResourceUses.push_back(ReadUse(inputs.reflectionGraph.glassRadiance));
         if(inputs.reflectionGraph.classifyArgs.valid())
-            presentResourceUses.push_back(ReadUse(inputs.reflectionGraph.classifyArgs));
+            presentResourceUses.push_back(ReadUse(inputs.reflectionGraph.classifyArgs, ResourceStates::ShaderResource | ResourceStates::IndirectArgument));
         presentResourceUses.push_back(ReadUse(inputs.avboitAccumColor));
         presentResourceUses.push_back(ReadUse(inputs.avboitAccumExtinction));
         presentResourceUses.push_back(ReadUse(inputs.avboitForegroundColor));

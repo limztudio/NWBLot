@@ -22,7 +22,7 @@ class RefractionResolveScreenPipeline{
         const GpuTexture2D<f32x4> opaqueColor,
         const GpuTexture2D<f32x4> opaqueReflection,
         const GpuTexture2D<f32x4> opaqueSpecular,
-        const GpuBuffer<u32> reflectionClassifyArgs,
+        const GpuRawBuffer reflectionClassifyArgs,
         const GpuTexture2D<f32x4> gbufferDepth,
         const GpuConstant<NwbMeshViewBuffer> view,
         const GpuBuffer<u32> tileList,

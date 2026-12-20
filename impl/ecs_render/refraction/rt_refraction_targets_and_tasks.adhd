@@ -439,7 +439,7 @@ Expected<GpuTaskId> FrameGraphRefractionResolve::declare(const FrameGraphRefract
     for(const GpuGraphResourceId input : refractionInputs)
         refractionUses.push_back(ReadUse(input));
     if(inputs.reflectionClassifyArgs.valid())
-        refractionUses.push_back(ReadUse(inputs.reflectionClassifyArgs));
+        refractionUses.push_back(ReadUse(inputs.reflectionClassifyArgs, ResourceStates::ShaderResource | ResourceStates::IndirectArgument));
     refractionUses.push_back(ReadUse(meshView, ResourceStates::ConstantBuffer));
     refractionUses.push_back(ReadUse(currentBindlessSlots, ResourceStates::ConstantBuffer));
     refractionUses.push_back(ReadUse(sceneShading, ResourceStates::ConstantBuffer));

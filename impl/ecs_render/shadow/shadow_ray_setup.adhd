@@ -60,6 +60,92 @@ b8 NwbShadowBuildLightRay(
     return outTEnd > outTMin;
 }
 
+class NwbShadowLightCone{
+    public f32x4 centerDir = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
+    public f32x4 tangent = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 bitangent = f32x4(0.0f, 0.0f, 1.0f, 0.0f);
+    public f32 tMax = 0.0f;
+    public f32 sinHalf = 0.0f;
+    public f32 cosHalf = 1.0f;
+    public b8 directional = false;
+    public b8 hasCone = false;
+    public b8 valid = false;
+}
+
+void NwbShadowPrepareLightCone(const VectorSingle worldPosition, const NwbSceneLight light, out NwbShadowLightCone outCone){
+    outCone = NwbShadowLightCone();
+    const VectorSingle worldPos3 = VectorSingle(worldPosition.xyz, 0.0f);
+    const VectorSingle lightPosition = VectorSingle(light.position);
+    const VectorSingle lightDirection = VectorSingle(light.direction);
+    const VectorSingle lightParams = VectorSingle(light.params);
+    const VectorSingle lightParams2 = VectorSingle(light.params2);
+    VectorSingle centerDir = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+    if(lightParams.y < s_SceneLightTypeDirectionalMax){
+        outCone.directional = true;
+        centerDir = VectorSingle(Normalize(VectorSingle(lightDirection.xyz, 0.0f).xyz).xyz, 0.0f);
+        outCone.tMax = s_ShadowDirectionalRayMaxDistance;
+        const f32 halfAngle = Max(lightParams2.x, 0.0f);
+        if(halfAngle < 0.25f * s_ShaderTwoPi)
+            outCone.sinHalf = Sin(halfAngle);
+        else
+            outCone.sinHalf = 1.0f;
+        if(lightParams2.x > 0.0f){
+            outCone.cosHalf = Cos(lightParams2.x);
+            outCone.hasCone = outCone.cosHalf < 1.0f;
+        }
+        outCone.valid = true;
+    }
+    else{
+        const VectorSingle delta = VectorSingle(lightPosition.xyz, 0.0f) - worldPos3;
+        const f32 dist = Length(delta.xyz);
+        outCone.tMax = dist;
+        if(dist > s_ShadowLightDirectionEpsilon){
+            centerDir = delta / dist;
+            outCone.sinHalf = Min(Max(lightParams2.y, 0.0f) / dist, s_ShadowPointLightSineHalfAngleMax);
+            const f32 rawSinHalf = Min(lightParams2.y / dist, s_ShadowPointLightSineHalfAngleMax);
+            outCone.cosHalf = Sqrt(Max(1.0f - rawSinHalf * rawSinHalf, 0.0f));
+            outCone.hasCone = rawSinHalf > 0.0f && outCone.cosHalf < 1.0f;
+            outCone.valid = dist > s_ShadowLightDirectionEpsilon + s_ShadowRayEndDistanceBias;
+        }
+    }
+    outCone.centerDir = f32x4(centerDir.x, centerDir.y, centerDir.z, 0.0f);
+    if(outCone.hasCone){
+        VectorSingle tangent = VectorSingle(0.0f);
+        VectorSingle bitangent = VectorSingle(0.0f);
+        NwbShadowBuildBasis(centerDir, tangent, bitangent);
+        outCone.tangent = f32x4(tangent.x, tangent.y, tangent.z, 0.0f);
+        outCone.bitangent = f32x4(bitangent.x, bitangent.y, bitangent.z, 0.0f);
+    }
+}
+
+b8 NwbShadowSampleLightCone(
+    const NwbShadowLightCone cone,
+    const VectorSingle normal,
+    const VectorSingle jitter,
+    mut VectorSingle outDirection,
+    mut f32 outTMin,
+    mut f32 outTEnd
+){
+    outTMin = s_ShadowRayMinDistance;
+    outTEnd = cone.tMax - s_ShadowRayEndDistanceBias;
+    const VectorSingle centerDir = VectorSingle(cone.centerDir);
+    if(cone.hasCone){
+        const f32 cosTheta = Lerp(cone.cosHalf, 1.0f, jitter.x);
+        const f32 sinTheta = Sqrt(Max(1.0f - cosTheta * cosTheta, 0.0f));
+        const f32 phi = s_ShaderTwoPi * jitter.y;
+        const VectorSingle dir = Cos(phi) * sinTheta * VectorSingle(cone.tangent)
+            + Sin(phi) * sinTheta * VectorSingle(cone.bitangent)
+            + cosTheta * centerDir;
+        outDirection = VectorSingle(Normalize(dir.xyz).xyz, 0.0f);
+    }
+    else{
+        outDirection = centerDir;
+    }
+    if(Dot(VectorSingle(normal.xyz, 0.0f).xyz, outDirection.xyz) <= 0.0f)
+        return false;
+    return outTEnd > outTMin;
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

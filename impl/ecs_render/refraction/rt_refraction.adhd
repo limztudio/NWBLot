@@ -410,7 +410,7 @@ b8 DispatchRefractionResolveScreen(
     const GpuTexture2D<f32x4> opaqueColor,
     const GpuTexture2D<f32x4> opaqueReflection,
     const GpuTexture2D<f32x4> opaqueSpecular,
-    const GpuBuffer<u32> reflectionClassifyArgs,
+    const GpuRawBuffer reflectionClassifyArgs,
     const GpuTexture2D<f32x4> gbufferDepth,
     const GpuConstant<NwbMeshViewBuffer> view,
     const GpuBuffer<u32> tileList,
@@ -465,7 +465,7 @@ b8 DispatchRefractionResolveHw(
     const GpuTexture2D<f32x4> opaqueColor,
     const GpuTexture2D<f32x4> opaqueReflection,
     const GpuTexture2D<f32x4> opaqueSpecular,
-    const GpuBuffer<u32> reflectionClassifyArgs,
+    const GpuRawBuffer reflectionClassifyArgs,
     const GpuTexture2D<f32x4> gbufferDepth,
     const GpuTexture2D<f32x4> gbufferWorldPosition,
     const GpuConstant<NwbMeshViewBuffer> view,
@@ -539,7 +539,7 @@ b8 RefractionRenderer::recordRefractionResolve(mut GpuKernelCommandContext ctx, 
     const GpuTexture2D<f32x4> opaqueColor = targets.bindless.slots.opaqueColor;
     const GpuTexture2D<f32x4> opaqueReflection = resources.opaqueReflection;
     const GpuTexture2D<f32x4> opaqueSpecular = targets.bindless.gbufferSpecularRoughness;
-    const GpuBuffer<u32> reflectionClassifyArgs = resources.reflectionClassifyArgs;
+    const GpuRawBuffer reflectionClassifyArgs = resources.reflectionClassifyArgs;
     const GpuTexture2D<f32x4> gbufferDepth = targets.bindless.slots.gbufferDepth;
     const GpuConstant<NwbMeshViewBuffer> view = resources.viewDescriptor;
     const GpuBuffer<u32> tileList(targets.avboit.refractionTileListDescriptor.slot);

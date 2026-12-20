@@ -14,7 +14,7 @@ class DeferredCompositePushConstants{
     public u32 refractionEnabled = 0u;
     public GpuTexture2D<f32x4> opaqueReflection;
     public GpuTexture2D<f32x4> glassReflection;
-    public GpuBuffer<u32> reflectionClassifyArgs;
+    public GpuRawBuffer reflectionClassifyArgs;
     public u32 reflectionDebugView = 0u;
 }
 

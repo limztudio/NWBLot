@@ -124,9 +124,10 @@ b8 NwbReflectionLoadSurfaceWithSample<const b8 glass>(
     VectorSingle packedNormal = VectorSingle(0.0f);
     VectorHalf f0 = VectorHalf(0.0h);
     f16 roughness = 0.0h;
+    const VectorSingle maxVal = VectorSingle(s_FloatMax);
     if(glass){
         packedNormal = firstSample;
-        if(!IsFinite(packedNormal.w) || packedNormal.w <= s_ReflectionGlassIorMin)
+        if((cast<u32>(Abs(packedNormal.w) <= s_FloatMax) & cast<u32>(packedNormal.w > s_ReflectionGlassIorMin)) == 0u)
             return false;
         const f16 ior = Clamp(cast<f16>(packedNormal.w), 1.0h, s_ReflectionGlassIorMax);
         const f16 ratio = (ior - 1.0h) / (ior + 1.0h);
@@ -135,11 +136,12 @@ b8 NwbReflectionLoadSurfaceWithSample<const b8 glass>(
     else{
         const VectorHalf specularRoughness = VectorHalf(cast<f16>(firstSample.x), cast<f16>(firstSample.y), cast<f16>(firstSample.z), cast<f16>(firstSample.w));
         f0 = Saturate(VectorHalf(specularRoughness.xyz, 0.0h));
-        if(!IsFinite(cast<f32>(specularRoughness.w)))
+        if(!(Abs(cast<f32>(specularRoughness.w)) <= s_FloatMax))
             return false;
         roughness = Saturate(specularRoughness.w);
     }
-    if(!IsFinite(VectorSingle(cast<f32>(f0.x), cast<f32>(f0.y), cast<f32>(f0.z), 0.0f)) || Max(f0.x, Max(f0.y, f0.z)) <= 0.0h)
+    const VectorSingle f0F = VectorSingle(cast<f32>(f0.x), cast<f32>(f0.y), cast<f32>(f0.z), 0.0f);
+    if((cast<u32>(All(Abs(f0F).xyz <= maxVal.xyz)) & cast<u32>(Max(f0.x, Max(f0.y, f0.z)) > 0.0h)) == 0u)
         return false;
 
     f32 depth = 0.0f;
@@ -147,7 +149,7 @@ b8 NwbReflectionLoadSurfaceWithSample<const b8 glass>(
     f32 originUncertainty = 0.0f;
     if(glass){
         depth = resources.refractionDepth.loadUniform(texel).x;
-        if(!IsFinite(depth) || depth < 0.0f || depth >= 1.0f)
+        if((cast<u32>(depth >= 0.0f) & cast<u32>(depth < 1.0f)) == 0u)
             return false;
 
         const f32 uvX = (cast<f32>(pixel.x) + 0.5f) / cast<f32>(params.width);
@@ -155,28 +157,28 @@ b8 NwbReflectionLoadSurfaceWithSample<const b8 glass>(
         const MatrixSingle clipToWorld = MatrixSingle(view.clipToWorld);
         const VectorSingle ndcXY = NwbUvToNdc(VectorSingle(uvX, uvY, 0.0f, 0.0f));
         const VectorSingle world = Mul(clipToWorld, VectorSingle(ndcXY.x, ndcXY.y, depth, 1.0f));
-        if(!IsFinite(world) || world.w == 0.0f)
+        if((cast<u32>(All(Abs(world) <= maxVal)) & cast<u32>(world.w != 0.0f)) == 0u)
             return false;
         position = VectorSingle((world / world.w).xyz, 0.0f);
 
         const f32 nextDepth = Min(AsFloat(AsUInt(depth) + s_ReflectionGlassDepthUncertaintySteps), 1.0f);
         const VectorSingle col2 = VectorSingle(view.clipToWorld[0u].z, view.clipToWorld[1u].z, view.clipToWorld[2u].z, view.clipToWorld[3u].z);
         const VectorSingle nextWorld = world + col2 * (nextDepth - depth);
-        if(!IsFinite(nextWorld) || nextWorld.w == 0.0f)
+        if((cast<u32>(All(Abs(nextWorld) <= maxVal)) & cast<u32>(nextWorld.w != 0.0f)) == 0u)
             return false;
         const VectorSingle nextPosition = VectorSingle((nextWorld / nextWorld.w).xyz, 0.0f);
-        if(!IsFinite(nextPosition))
+        if(!All(Abs(nextPosition).xyz <= maxVal.xyz))
             return false;
         originUncertainty = Length((nextPosition - position).xyz);
     }
     else{
         depth = resources.gbufferDepth.loadUniform(texel).x;
-        if(!IsFinite(depth) || depth < 0.0f || depth >= 1.0f)
+        if((cast<u32>(depth >= 0.0f) & cast<u32>(depth < 1.0f)) == 0u)
             return false;
         const VectorSingle loadedPosition = VectorSingle(resources.gbufferWorldPosition.loadUniform(texel));
         position = VectorSingle(loadedPosition.xyz, 0.0f);
     }
-    if(!IsFinite(position))
+    if(!All(Abs(position).xyz <= maxVal.xyz))
         return false;
 
     const VectorSingle cameraPosition = VectorSingle(view.cameraPosition);
@@ -195,7 +197,12 @@ b8 NwbReflectionLoadSurfaceWithSample<const b8 glass>(
     VectorHalf weight = NwbSchlickFresnel(f0, cosine);
     const f32 bias = Max(s_ReflectionSurfaceBiasMin, originUncertainty + Length(cameraRay.xyz) * s_ReflectionSurfaceBiasDistanceScale);
     const VectorSingle weightF = VectorSingle(cast<f32>(weight.x), cast<f32>(weight.y), cast<f32>(weight.z), 0.0f);
-    if(!IsFinite(bias) || !IsFinite(direction) || !IsFinite(weightF) || !IsFinite(position + normal * bias))
+    const VectorSingle biasedPos = position + normal * bias;
+    const u32 preValid = cast<u32>(Abs(bias) <= s_FloatMax)
+        & cast<u32>(All(Abs(direction).xyz <= maxVal.xyz))
+        & cast<u32>(All(Abs(weightF).xyz <= maxVal.xyz))
+        & cast<u32>(All(Abs(biasedPos).xyz <= maxVal.xyz));
+    if(preValid == 0u)
         return false;
 
     stableTraceEligible = cast<f32>(roughness) <= params.roughnessCutoff && bias < params.maxRayDistance;
@@ -211,7 +218,7 @@ b8 NwbReflectionLoadSurfaceWithSample<const b8 glass>(
     surface.roughness = roughness;
     surface.bias = bias;
     const VectorSingle finalWeightF = VectorSingle(cast<f32>(weight.x), cast<f32>(weight.y), cast<f32>(weight.z), 0.0f);
-    return IsFinite(direction) && IsFinite(finalWeightF);
+    return (cast<u32>(All(Abs(direction).xyz <= maxVal.xyz)) & cast<u32>(All(Abs(finalWeightF).xyz <= maxVal.xyz))) != 0u;
 }
 
 b8 NwbReflectionLoadSurface<const b8 glass>(

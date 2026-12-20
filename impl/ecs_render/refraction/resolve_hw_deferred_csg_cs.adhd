@@ -35,7 +35,7 @@ class RefractionResolveHwDeferredCsgPipeline{
         const GpuTexture2D<f32x4> opaqueColor,
         const GpuTexture2D<f32x4> opaqueReflection,
         const GpuTexture2D<f32x4> opaqueSpecular,
-        const GpuBuffer<u32> reflectionClassifyArgs,
+        const GpuRawBuffer reflectionClassifyArgs,
         const GpuTexture2D<f32x4> gbufferDepth,
         const GpuTexture2D<f32x4> gbufferWorldPosition,
         const GpuConstant<NwbMeshViewBuffer> view,

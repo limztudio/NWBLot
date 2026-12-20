@@ -44,6 +44,10 @@ const u32 s_LightSpaceHwMaxLdsReceivers = 32u;
 [groupshared] Array<u32, s_LightSpaceHwMaxLdsReceivers> g_NwbHwFastReceiverInst;
 [groupshared] NwbCsgCutter g_NwbHwFastSharedCutter;
 [groupshared] u32 g_NwbHwFastHasSharedCutter;
+[groupshared] f32x4u g_NwbHwFastClsCenterRadius;
+[groupshared] f32x4u g_NwbHwFastClsMin;
+[groupshared] f32x4u g_NwbHwFastClsMax;
+[groupshared] u32 g_NwbHwFastClsBoundsState;
 [groupshared] Array<u32, 2u> g_NwbHwFastDeferMask;
 [groupshared] u32 g_NwbHwFastDeferBase;
 #if NWB_LIGHT_SPACE_OCCLUDER == 0
@@ -87,6 +91,36 @@ void NwbLightSpaceHwInitShared<const b8 needOpaqueCsgMask>(const u32 csgContextS
             opaqueActiveCount = NwbCsgRayOpaqueActiveReceiverCount(csgContextSlot, h);
         g_NwbHwFastOpaqueActiveCount = opaqueActiveCount;
         g_NwbHwFastHasSharedCutter = 0u;
+        g_NwbHwFastClsBoundsState = 0u;
+        g_NwbHwFastClsCenterRadius = f32x4u(0.0f);
+        g_NwbHwFastClsMin = f32x4u(0.0f);
+        g_NwbHwFastClsMax = f32x4u(0.0f);
+        if(NwbCsgRaySupportsGlobalFastPath(h)){
+#if NWB_LIGHT_SPACE_OCCLUDER == 0
+            const b8 clsValid = (h.headerFlags & s_ShaderCsgRayHeaderOpaqueReceiverBoundsValid) != 0u;
+            const b8 clsEmpty = (h.headerFlags & s_ShaderCsgRayHeaderNoOpaqueReceivers) != 0u;
+            const VectorSingle clsMin = VectorSingle(h.opaqueReceiverMinX, h.opaqueReceiverMinY, h.opaqueReceiverMinZ, 0.0f);
+            const VectorSingle clsMax = VectorSingle(h.opaqueReceiverMaxX, h.opaqueReceiverMaxY, h.opaqueReceiverMaxZ, 0.0f);
+#else
+            const b8 clsValid = (h.headerFlags & s_ShaderCsgRayHeaderTransparentReceiverBoundsValid) != 0u;
+            const b8 clsEmpty = (h.headerFlags & s_ShaderCsgRayHeaderNoTransparentReceivers) != 0u;
+            const VectorSingle clsMin = VectorSingle(h.transparentReceiverMinX, h.transparentReceiverMinY, h.transparentReceiverMinZ, 0.0f);
+            const VectorSingle clsMax = VectorSingle(h.transparentReceiverMaxX, h.transparentReceiverMaxY, h.transparentReceiverMaxZ, 0.0f);
+#endif
+            if(clsValid){
+                if(clsEmpty){
+                    g_NwbHwFastClsBoundsState = 2u;
+                }
+                else{
+                    const VectorSingle clsCenter = (clsMin + clsMax) * 0.5f;
+                    const VectorSingle clsHalf = (clsMax - clsMin) * 0.5f;
+                    g_NwbHwFastClsCenterRadius = f32x4u(clsCenter.x, clsCenter.y, clsCenter.z, Length(clsHalf.xyz));
+                    g_NwbHwFastClsMin = f32x4u(clsMin.x, clsMin.y, clsMin.z, 0.0f);
+                    g_NwbHwFastClsMax = f32x4u(clsMax.x, clsMax.y, clsMax.z, 0.0f);
+                    g_NwbHwFastClsBoundsState = 1u;
+                }
+            }
+        }
 #if NWB_LIGHT_SPACE_OCCLUDER == 0
         g_NwbHwFastOpaqueCsgMask = 0u;
         g_NwbHwFastHasOpaqueCsgMask = 0u;
@@ -161,14 +195,7 @@ void NwbLightSpaceHwInitShared<const b8 needOpaqueCsgMask>(const u32 csgContextS
 }
 
 void NwbLightSpaceHwRecordSeenCut4(const f32 signedT, const u32 index, mut VectorSingle seen){
-    if(index == 0u)
-        seen.x = signedT;
-    else if(index == 1u)
-        seen.y = signedT;
-    else if(index == 2u)
-        seen.z = signedT;
-    else
-        seen.w = signedT;
+    seen = Select(VectorSingle(cast<f32>(index)) == VectorSingle(0.0f, 1.0f, 2.0f, 3.0f), VectorSingle(signedT), seen);
 }
 
 void NwbLightSpaceHwFastAppendDeferred(

@@ -96,7 +96,7 @@ class LightSpaceShadeArgsPipeline{
         if(groupCount == 0u)
             return;
         if(localIndex < viewCount && localIndex < 32u)
-            g_NwbShadeArgsViewMap[localIndex] = views[localIndex].map;
+            g_NwbShadeArgsViewMap[localIndex] = views.loadUniform(localIndex).map;
         if(localIndex == 0u){
             const u32 waveBase = shadeArgs.atomicAdd(3u, groupCount);
             g_NwbShadeArgsBase = waveBase;
@@ -129,7 +129,7 @@ class LightSpaceShadeArgsPipeline{
                         if(viewIndex < 32u)
                             viewMap = g_NwbShadeArgsViewMap[viewIndex];
                         else
-                            viewMap = views[viewIndex].map;
+                            viewMap = views.loadUniform(viewIndex).map;
                         const u32 pixelsPerView = viewMap.x * viewMap.y;
                         if(pixelIndex >= viewMap.z && (pixelIndex - viewMap.z) < pixelsPerView && viewMap.x != 0u){
                             found = true;
@@ -147,7 +147,7 @@ class LightSpaceShadeArgsPipeline{
                     const u32x2u pixel = u32x2u(localPixel % matchedViewMap.x, localPixel / matchedViewMap.x);
                     packedTexel = NwbLightSpacePackTexel(matchedViewIndex, pixel);
                 }
-                activeTexels[g_NwbShadeArgsBase + localOffset + writeIdx] = packedTexel;
+                activeTexels.storeUniform(g_NwbShadeArgsBase + localOffset + writeIdx, packedTexel);
                 ++writeIdx;
             }
         }
@@ -208,20 +208,21 @@ class LightSpaceShadePipeline{
     ){
         const u32 itemIndex = GpuIndex3().x;
         const u32 localIndex = GpuGroupIndex();
-        [groupshared] u32 g_NwbShadeAnyActive;
 #if NWB_LIGHT_SPACE_CSG_SHADE
         [groupshared] Array<u32, 2u> g_NwbShadeCutMask;
         [groupshared] u32 g_NwbShadeCutBase;
-#endif
+        [groupshared] NwbCsgRayContextHeader g_NwbShadeCsgHeader;
         if(localIndex == 0u){
-            g_NwbShadeAnyActive = 0u;
-#if NWB_LIGHT_SPACE_CSG_SHADE
             g_NwbShadeCutMask[0u] = 0u;
             g_NwbShadeCutMask[1u] = 0u;
             g_NwbShadeCutBase = 0u;
-#endif
+            NwbCsgRayContextHeader initHeader = NwbCsgRayContextHeader();
+            if(NwbCsgShadowEnabled(params.csgFlags))
+                initHeader = NwbCsgRayLoadHeader(csgContext.slot);
+            g_NwbShadeCsgHeader = initHeader;
         }
         GroupMemoryBarrierWithGroupSync();
+#endif
         const u32 activeCount = activeShadeArgs.loadUniform(3u);
         b8 active = itemIndex < activeCount;
         u32 packedTexel = 0u;
@@ -250,42 +251,34 @@ class LightSpaceShadePipeline{
             }
         }
         if(active){
-            count = counts[pixelIndex];
+            count = counts.loadUniform(pixelIndex);
 #if NWB_LIGHT_SPACE_CSG_SHADE
             if(NwbCsgShadowEnabled(params.csgFlags) && count > s_ShaderLightSpaceEventsPerTexel){
                 const NwbRayTraceMaterialContextSlots overflowSlots = materialContextSlots.loadUniform();
                 b8 hasOpaque = false;
                 [loop] for(u32 record = 0u; record < s_ShaderLightSpaceEventsPerTexel; ++record){
                     const u32 ovfPrimary = NwbLightSpaceEventPrimaryBase(view, pixel, record);
-                    const u32 inst = events[ovfPrimary + 1u] & s_ShaderLightSpaceEventInstanceMask;
+                    const u32 inst = events.loadUniform(ovfPrimary + 1u) & s_ShaderLightSpaceEventInstanceMask;
                     if(inst >= params.instanceCount || (NwbLightSpaceMaterial(overflowSlots, inst).flags & s_ShaderRtInstanceMaterialFlagTransparent) == 0u){
                         hasOpaque = true;
                         break;
                     }
                 }
-                counts[pixelIndex] = s_ShaderCsgShadowConservativeCount;
+                counts.storeUniform(pixelIndex, s_ShaderCsgShadowConservativeCount);
                 if(hasOpaque)
-                    csgOpaqueDepth[pixelIndex] = AsUInt(0.0f);
+                    csgOpaqueDepth.storeUniform(pixelIndex, AsUInt(0.0f));
             }
 #endif
             if(count == 0u || count > s_ShaderLightSpaceEventsPerTexel)
                 active = false;
         }
 
-        if(active)
-            InterlockedOr(g_NwbShadeAnyActive, 1u);
-        GroupMemoryBarrierWithGroupSync();
-        if(g_NwbShadeAnyActive == 0u)
-            return;
-
         b8 needsCut = false;
         if(active){
             const NwbRayTraceMaterialContextSlots contextSlots = materialContextSlots.loadUniform();
 #if NWB_LIGHT_SPACE_CSG_SHADE
             const b8 csgEnabled = NwbCsgShadowEnabled(params.csgFlags);
-            NwbCsgRayContextHeader csgHeader = NwbCsgRayContextHeader();
-            if(csgEnabled)
-                csgHeader = NwbCsgRayLoadHeader(csgContext.slot);
+            const NwbCsgRayContextHeader csgHeader = g_NwbShadeCsgHeader;
             b8 anyInvalid = false;
             b8 hasOpaqueCsg = false;
             b8 hasTransparentCsg = false;
@@ -300,6 +293,8 @@ class LightSpaceShadePipeline{
             NwbSwBvhInstance instance = NwbSwBvhInstance();
             NwbMeshInstanceData transform = NwbMeshInstanceData();
             LightSpaceCaptureTransformGpu cachedXform = LightSpaceCaptureTransformGpu();
+            b8 cachedTransformLoaded = false;
+            b8 cachedXformLoaded = false;
             const b8 useRegSort = count <= 4u;
             NwbLightSpaceEvent regEv0 = NwbLightSpaceEvent();
             NwbLightSpaceEvent regEv1 = NwbLightSpaceEvent();
@@ -325,8 +320,8 @@ class LightSpaceShadePipeline{
                         material = NwbLightSpaceMaterial(contextSlots, instanceIndex);
                         materialPtrs = GpuBuffer<NwbLightSpaceShadeMaterialPtrView>(contextSlots.instanceMaterial.slot).loadUniform(instanceIndex);
                         instance = NwbLightSpaceInstance(contextSlots, csgContext, params.csgFlags, instanceIndex);
-                        transform = contextSlots.meshInstances.loadUniform(material.meshInstanceIndex);
-                        cachedXform = captureTransforms.loadUniform(viewIndex * params.instanceCount + instanceIndex);
+                        cachedTransformLoaded = false;
+                        cachedXformLoaded = false;
 #if NWB_LIGHT_SPACE_CSG_SHADE
                         if(csgEnabled){
                             cachedCsgRange = NwbCsgRayReceiverRangeFromHeader(csgContext.slot, csgHeader, instanceIndex);
@@ -358,8 +353,13 @@ class LightSpaceShadePipeline{
 #if NWB_LIGHT_SPACE_CSG_SHADE
                         if((material.flags & s_ShaderRtInstanceMaterialFlagTransparent) == 0u){
                             VectorSingle towardLight = VectorSingle(VectorSingle(view.originOrDirection).xyz, 0.0f);
-                            if((view.light.w & s_ShaderLightSpaceFlagPoint) != 0u)
+                            if((view.light.w & s_ShaderLightSpaceFlagPoint) != 0u){
+                                if(!cachedTransformLoaded){
+                                    transform = contextSlots.meshInstances.loadUniform(material.meshInstanceIndex);
+                                    cachedTransformLoaded = true;
+                                }
                                 towardLight = VectorSingle(VectorSingle(view.originOrDirection).xyz, 0.0f) - NwbLightSpaceWorldPosition(transform, p0);
+                            }
                             const VectorSingle objectDirection = NwbSwBvhTransformVector(instance, towardLight);
                             if(IsFinite(geometric) && IsFinite(objectDirection)){
                                 u32 facing = 0u;
@@ -376,6 +376,14 @@ class LightSpaceShadePipeline{
                         }
                         else{
 #endif
+                        if(!cachedTransformLoaded){
+                            transform = contextSlots.meshInstances.loadUniform(material.meshInstanceIndex);
+                            cachedTransformLoaded = true;
+                        }
+                        if(!cachedXformLoaded){
+                            cachedXform = captureTransforms.loadUniform(viewIndex * params.instanceCount + instanceIndex);
+                            cachedXformLoaded = true;
+                        }
                         VectorSingle weights = VectorSingle(0.0f);
                         VectorSingle clip0 = VectorSingle(0.0f);
                         VectorSingle clip1 = VectorSingle(0.0f);
@@ -537,7 +545,9 @@ class LightSpaceShadePipeline{
                                 }
                                 curInst = inst;
                                 runIndex = 0u;
-                                const u32x4u range = NwbCsgRayReceiverRangeFromHeader(csgContext.slot, csgHeader, inst);
+                                u32x4u range = cachedCsgRange;
+                                if(inst != cachedInstanceIndex)
+                                    range = NwbCsgRayReceiverRangeFromHeader(csgContext.slot, csgHeader, inst);
                                 curActive = (range.z & s_ShaderCsgRayReceiverActive) != 0u;
                                 if(curActive){
                                     const b8 supported = range.x <= cutterCount
@@ -604,7 +614,7 @@ class LightSpaceShadePipeline{
                     cutPrefix = CountSetBits(cutLo & belowMask);
                 else
                     cutPrefix = CountSetBits(cutLo) + CountSetBits(cutHi & belowMask);
-                cutShadeTexels[g_NwbShadeCutBase + cutPrefix] = packedTexel;
+                cutShadeTexels.storeUniform(g_NwbShadeCutBase + cutPrefix, packedTexel);
             }
         }
 #endif

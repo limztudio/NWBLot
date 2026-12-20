@@ -220,9 +220,10 @@ b8 RendererDeferredSystem::createDeferredPresentPipeline(mut Framebuffer present
     const Name vsId = GpuShaderId(DeferredCompositePipeline, "vertex");
     const Name psId = GpuShaderId(DeferredCompositePipeline, "fragment");
     const u64 directStateKey = CombinePipelineStateKeyWithFramebuffer(GpuPipelineStateKey(DeferredCompositeDirectPresentPipeline), framebufferInfo);
+    const Name directVsId = GpuShaderId(DeferredCompositeDirectPresentPipeline, "vertex");
     const Name directPsId = GpuShaderId(DeferredCompositeDirectPresentPipeline, "fragment");
     const b8 hasPresent = this.m_graphicsPipelineCache.findGraphics(vsId, psId, s_ShaderArchiveDefaultVariant, stateKey).has_value();
-    const b8 hasDirectPresent = this.m_graphicsPipelineCache.findGraphics(vsId, directPsId, s_ShaderArchiveDefaultVariant, directStateKey).has_value();
+    const b8 hasDirectPresent = this.m_graphicsPipelineCache.findGraphics(directVsId, directPsId, s_ShaderArchiveDefaultVariant, directStateKey).has_value();
     if(hasPresent && hasDirectPresent)
         return true;
 
@@ -249,7 +250,7 @@ b8 RendererDeferredSystem::createDeferredPresentPipeline(mut Framebuffer present
     if(!hasDirectPresent){
         const GraphicsPipelineDesc directDesc = GpuBuildPipelineDesc(DeferredCompositeDirectPresentPipeline);
         const Expected<GraphicsPipelineHandle> directPipelineResult = this.m_graphicsPipelineCache.acquireDeclaredGraphics<ShaderArchivePathResolver>(
-            vsId,
+            directVsId,
             directPsId,
             s_ShaderArchiveDefaultVariant,
             GpuPipelineStateKey(DeferredCompositeDirectPresentPipeline),
@@ -459,7 +460,7 @@ b8 RendererDeferredSystem::renderDeferredDirectPresent(
 ){
     assert(presentationFrame.valid());
     assert(presentationFrame.framebuffer.deref().getDescription().colorAttachments.size() == 1u);
-    assert(this.m_graphicsPipelineCache.findGraphics(GpuShaderId(DeferredCompositePipeline, "vertex"), GpuShaderId(DeferredCompositeDirectPresentPipeline, "fragment"), s_ShaderArchiveDefaultVariant, CombinePipelineStateKeyWithFramebuffer(GpuPipelineStateKey(DeferredCompositeDirectPresentPipeline), FramebufferInfo(presentationFrame.framebuffer.deref().getFramebufferInfo()))).has_value());
+    assert(this.m_graphicsPipelineCache.findGraphics(GpuShaderId(DeferredCompositeDirectPresentPipeline, "vertex"), GpuShaderId(DeferredCompositeDirectPresentPipeline, "fragment"), s_ShaderArchiveDefaultVariant, CombinePipelineStateKeyWithFramebuffer(GpuPipelineStateKey(DeferredCompositeDirectPresentPipeline), FramebufferInfo(presentationFrame.framebuffer.deref().getFramebufferInfo()))).has_value());
 
     return ExecuteDeferredPresentRenderPass(
         this.m_graphics,

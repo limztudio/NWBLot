@@ -67,6 +67,27 @@ class NwbOpticalTraceResult{
 #if NWB_OPTICAL_CSG_FAST
     public b8 csgDeferred = false;
 #endif
+#if NWB_OPTICAL_CSG_CERT_ONLY
+    public b8 resumeValid = false;
+    public u32 resumeStep = 0u;
+    public u32 resumeQueryBudgetUnits = 0u;
+    public f32x3u resumeOrigin = f32x3u(0.0f);
+    public f32x3u resumePhysicalOrigin = f32x3u(0.0f);
+    public f32x3u resumeDirection = f32x3u(0.0f);
+    public f32 resumeContinuationUncertainty = 0.0f;
+    public f16x4 resumeThroughput = f16x4(0.0h);
+    public b8 resumeHasMedium = false;
+    public u32 resumeMediumInstance = 0u;
+    public u32 resumeMediumWinding = 0u;
+    public f32 resumeMediumIor = 1.0f;
+    public f16x4 resumeMediumAbsorption = f16x4(0.0h);
+    public b8 resumeFastHit = false;
+    public b8 resumeFastFrontFace = false;
+    public u32 resumeFastInstance = 0u;
+    public u32 resumeFastPrimitive = 0u;
+    public f32 resumeFastDistance = 0.0f;
+    public f32x2u resumeFastBarycentrics = f32x2u(0.0f);
+#endif
 #if NWB_OPTICAL_DEFERRED_SHADE
     public b8 shadeDeferred = false;
     public f32x3u shadePosition = f32x3u(0.0f);
@@ -93,6 +114,27 @@ class NwbOpticalInitialHit{
     public f32 distance = 0.0f;
     public f32x2u barycentrics = f32x2u(0.0f);
     public b8 frontFace = false;
+}
+#endif
+
+#if NWB_OPTICAL_CSG_FAST && !NWB_OPTICAL_CSG_CERT_ONLY
+class NwbOpticalResumeInput{
+    public b8 valid = false;
+    public u32 step = 0u;
+    public u32 queryBudgetUnits = 0u;
+    public u32 tirCount = 0u;
+    public b8 transparentPath = false;
+    public f32x3u origin = f32x3u(0.0f);
+    public f32x3u physicalOrigin = f32x3u(0.0f);
+    public f32x3u direction = f32x3u(0.0f);
+    public f32 distance = 0.0f;
+    public f32 continuationUncertainty = 0.0f;
+    public f16x4 throughput = f16x4(0.0h);
+    public b8 hasMedium = false;
+    public u32 mediumInstance = 0u;
+    public u32 mediumWinding = 0u;
+    public f32 mediumIor = 1.0f;
+    public f16x4 mediumAbsorption = f16x4(0.0h);
 }
 #endif
 

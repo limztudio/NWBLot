@@ -376,6 +376,7 @@ b8 RecordReflectionContinuationArgs(
     const ReflectionOpticalBatch resources,
     const ReflectionBuildArgsPipeline::NwbReflectionOpticalArgs argsVariant,
     const b8 transitionQueueRead,
+    const b8 initialHitsWrite,
     const b8 initialHitsRead,
     const b8 shadeRecordsWrite,
     const b8 shadeRecordsRead
@@ -397,6 +398,8 @@ b8 RecordReflectionContinuationArgs(
     commands.setBufferState(resources.queue.deref(), queueState);
     if(initialHitsRead)
         commands.setBufferState(resources.opticalInitialHits.deref(), ResourceStates::ShaderResource);
+    else if(initialHitsWrite)
+        commands.setBufferState(resources.opticalInitialHits.deref(), ResourceStates::UnorderedAccess);
     if(shadeRecordsRead)
         commands.setBufferState(resources.shadeRecords.deref(), ResourceStates::ShaderResource);
     else if(shadeRecordsWrite)
@@ -417,24 +420,24 @@ b8 RecordReflectionOpticalTrace(mut GpuKernelCommandContext ctx, const Reflectio
     if(!RecordReflectionOpticalStage(ctx, resources, resources.fastHardwareVariant, 0u, 0u, s_TimingScopeReflectionHardwareFast))
         return false;
     if(!resources.splitCsg){
-        if(!RecordReflectionContinuationArgs(ctx, resources, ReflectionBuildArgsPipeline::NwbReflectionOpticalArgs::V1, true, false, false, false))
+        if(!RecordReflectionContinuationArgs(ctx, resources, ReflectionBuildArgsPipeline::NwbReflectionOpticalArgs::V1, true, false, false, false, false))
             return false;
         return RecordReflectionOpticalStage(ctx, resources, resources.hardwareVariant, s_ReflectionIndirectArgumentBytes, 0u, s_TimingScopeReflectionHardwareDeferred);
     }
 
-    if(!RecordReflectionContinuationArgs(ctx, resources, ReflectionBuildArgsPipeline::NwbReflectionOpticalArgs::V1, false, true, true, false))
+    if(!RecordReflectionContinuationArgs(ctx, resources, ReflectionBuildArgsPipeline::NwbReflectionOpticalArgs::V1, false, true, false, true, false))
         return false;
     if(!RecordReflectionOpticalStage(ctx, resources, resources.opticalFastHardwareVariant.value(), s_ReflectionIndirectArgumentBytes, 0u, s_TimingScopeReflectionHardwareOpticalFast))
         return false;
-    if(!RecordReflectionContinuationArgs(ctx, resources, ReflectionBuildArgsPipeline::NwbReflectionOpticalArgs::V2, false, true, true, false))
+    if(!RecordReflectionContinuationArgs(ctx, resources, ReflectionBuildArgsPipeline::NwbReflectionOpticalArgs::V2, false, false, true, true, false))
         return false;
     if(!RecordReflectionOpticalStage(ctx, resources, resources.opticalStreamHardwareVariant.value(), s_ReflectionIndirectArgumentBytes * 2u, 0u, s_TimingScopeReflectionHardwareOpticalStream))
         return false;
-    if(!RecordReflectionContinuationArgs(ctx, resources, ReflectionBuildArgsPipeline::NwbReflectionOpticalArgs::V3, true, false, true, false))
+    if(!RecordReflectionContinuationArgs(ctx, resources, ReflectionBuildArgsPipeline::NwbReflectionOpticalArgs::V3, true, false, false, true, false))
         return false;
     if(!RecordReflectionOpticalStage(ctx, resources, resources.hardwareVariant, s_ReflectionIndirectArgumentBytes * 3u, 1u, s_TimingScopeReflectionHardwareDeferred))
         return false;
-    if(!RecordReflectionContinuationArgs(ctx, resources, ReflectionBuildArgsPipeline::NwbReflectionOpticalArgs::V4, false, false, false, true))
+    if(!RecordReflectionContinuationArgs(ctx, resources, ReflectionBuildArgsPipeline::NwbReflectionOpticalArgs::V4, false, false, false, false, true))
         return false;
     return RecordReflectionShadeStage(ctx, resources);
 }

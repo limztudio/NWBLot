@@ -242,6 +242,8 @@ NwbGiTraceHit NwbGiHwTraceClosest(
             f32 behindT = tMax;
             f32x2u behindBary = f32x2u(0.0f);
             u32 remainingQueries = s_CsgStreamingUnlimitedQueries;
+            b8 unusedHitClear = false;
+            b8 unusedCapClear = false;
             NwbCsgRayResolveStreamingWithBehindHw(
                 tlas,
                 csgContextSlot,
@@ -275,7 +277,9 @@ NwbGiTraceHit NwbGiHwTraceClosest(
                 behindInst,
                 behindPrim,
                 behindT,
-                behindBary
+                behindBary,
+                unusedHitClear,
+                unusedCapClear
             );
             if(certified){
                 if(useBoundary){

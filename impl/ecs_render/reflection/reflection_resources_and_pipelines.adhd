@@ -28,7 +28,7 @@ u64 ReflectionRayQueueBufferByteSize(const u32 capacity){
 }
 
 u64 ReflectionOpticalInitialHitsByteSize(const u32 capacity){
-    return cast<u64>(capacity) * 2u * cast<u64>(s_ShaderReflectionInitialHitWords) * s_ReflectionRayQueueElementBytes;
+    return cast<u64>(capacity) * cast<u64>(s_ShaderReflectionInitialHitWords + s_ShaderReflectionResumeStateWords) * s_ReflectionRayQueueElementBytes;
 }
 
 u64 ReflectionShadeRecordsByteSize(const u32 capacity){
@@ -384,7 +384,10 @@ ReflectionFrameSnapshot RendererReflectionSystem::snapshotFrameResources(
                 snapshot.hardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V5);
             snapshot.fastHardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V7);
             snapshot.opticalFastHardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V8);
-            snapshot.opticalStreamHardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V9);
+            if(scene.csgSingleExactBoxCutter)
+                snapshot.opticalStreamHardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V11);
+            else
+                snapshot.opticalStreamHardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V9);
             snapshot.buildOpticalArgsPipelineReady = this.m_kernelPipelineCache.findPipeline(buildArgsId, GpuVariantName(ReflectionBuildArgsPipeline, ReflectionBuildArgsPipeline::NwbReflectionOpticalArgs::V1, ReflectionBuildArgsPipeline::NwbRtCsgEnabled::V1)).has_value();
             snapshot.buildStreamOpticalArgsPipelineReady = this.m_kernelPipelineCache.findPipeline(buildArgsId, GpuVariantName(ReflectionBuildArgsPipeline, ReflectionBuildArgsPipeline::NwbReflectionOpticalArgs::V2, ReflectionBuildArgsPipeline::NwbRtCsgEnabled::V1)).has_value();
             snapshot.buildCsgOpticalArgsPipelineReady = this.m_kernelPipelineCache.findPipeline(buildArgsId, GpuVariantName(ReflectionBuildArgsPipeline, ReflectionBuildArgsPipeline::NwbReflectionOpticalArgs::V3, ReflectionBuildArgsPipeline::NwbRtCsgEnabled::V1)).has_value();

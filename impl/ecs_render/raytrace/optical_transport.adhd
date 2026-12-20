@@ -35,6 +35,7 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
 #elif NWB_OPTICAL_CSG_FAST
     , const NwbOpticalInitialHit initialHit
     , const u32 initialHitMode
+    , const NwbOpticalResumeInput resume
 #endif
 ){
     NwbOpticalTraceResult result;
@@ -56,7 +57,11 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
     Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> csgCrossings;
 #endif
 #if !NWB_OPTICAL_CSG_CERT_ONLY
-    if(!exterior && !originInAir){
+    if(!exterior && !originInAir
+#if NWB_OPTICAL_CSG_FAST
+        && !resume.valid
+#endif
+    ){
         direction = VectorSingle(Normalize(initDir3.xyz), 0.0f);
         if(!NwbOpticalBootstrap(
             tlas,
@@ -76,7 +81,36 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
     VectorHalf throughput = VectorHalf(1.0h, 1.0h, 1.0h, 0.0h);
     f32 minDistance = config.minDistance;
     f32 continuationUncertainty = 0.0f;
-    [loop] for(u32 step = 0u; step < s_ShaderOpticalMaxQueries; ++step){
+    u32 startStep = 0u;
+#if NWB_OPTICAL_CSG_FAST && !NWB_OPTICAL_CSG_CERT_ONLY
+    if(resume.valid){
+        origin = VectorSingle(resume.origin, 0.0f);
+        physicalOrigin = VectorSingle(resume.physicalOrigin, 0.0f);
+        direction = VectorSingle(resume.direction, 0.0f);
+        result.distance = resume.distance;
+        result.queryBudgetUnits = resume.queryBudgetUnits;
+        result.tirCount = resume.tirCount;
+        result.transparentPath = resume.transparentPath;
+        throughput = VectorHalf(resume.throughput);
+        continuationUncertainty = resume.continuationUncertainty;
+        minDistance = 0.0f;
+        startStep = resume.step;
+        if(resume.hasMedium){
+            NwbOpticalInstance medOpt;
+            if(!NwbOpticalReadInstance(config, resume.mediumInstance, medOpt, result))
+                return result;
+            media.count = 1u;
+            media.entries[0u].instance = resume.mediumInstance;
+            media.entries[0u].entityId = medOpt.entityId;
+            media.entries[0u].mode = medOpt.mode;
+            media.entries[0u].priority = medOpt.priority;
+            media.entries[0u].winding = resume.mediumWinding;
+            media.entries[0u].ior = resume.mediumIor;
+            media.entries[0u].absorption = resume.mediumAbsorption;
+        }
+    }
+#endif
+    [loop] for(u32 step = startStep; step < s_ShaderOpticalMaxQueries; ++step){
         const f32 remaining = config.maxDistance - result.distance;
         if(remaining <= minDistance){
             result.termination = s_ShaderOpticalTerminationRange;
@@ -109,10 +143,10 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
             media.count != 0u,
             activeMediumInstance,
 #if NWB_OPTICAL_CSG_CERT_ONLY
-            step == 0u,
+            step == startStep,
             initialHit,
 #elif NWB_OPTICAL_CSG_FAST
-            step == 0u,
+            step == startStep,
             initialHit,
             initialHitMode,
 #endif
@@ -129,8 +163,34 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
 #if NWB_RT_CSG_ENABLED
             , csgCrossings
 #endif
-        ))
+        )){
+#if NWB_OPTICAL_CSG_CERT_ONLY
+            if(result.csgDeferred && step > 0u && media.count <= 1u){
+                result.resumeValid = true;
+                result.resumeStep = step;
+                result.resumeQueryBudgetUnits = result.queryBudgetUnits - 1u;
+                result.resumeOrigin = origin.xyz;
+                result.resumePhysicalOrigin = physicalOrigin.xyz;
+                result.resumeDirection = direction.xyz;
+                result.resumeContinuationUncertainty = continuationUncertainty;
+                result.resumeThroughput = f16x4(throughput.x, throughput.y, throughput.z, 0.0h);
+                if(media.count == 1u){
+                    result.resumeHasMedium = true;
+                    result.resumeMediumInstance = media.entries[0u].instance;
+                    result.resumeMediumWinding = media.entries[0u].winding;
+                    result.resumeMediumIor = media.entries[0u].ior;
+                    result.resumeMediumAbsorption = media.entries[0u].absorption;
+                }
+                result.resumeFastHit = closestGeometry.hit;
+                result.resumeFastFrontFace = closestGeometry.frontFace;
+                result.resumeFastInstance = closestGeometry.instance;
+                result.resumeFastPrimitive = closestGeometry.primitive;
+                result.resumeFastDistance = closestGeometry.distance;
+                result.resumeFastBarycentrics = closestGeometry.barycentrics;
+            }
+#endif
             return result;
+        }
 
         if(!hit.hit){
             if(media.count != 0u){

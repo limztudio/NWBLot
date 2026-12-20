@@ -156,6 +156,18 @@ RayTracingSceneGraphResources RendererRayTracingSystem::snapshotSceneGraphResour
             }
         }
         resources.csgAllExactBoxes = allExactBoxes;
+        b8 singleExactBoxCutter = allExactBoxes;
+        if(singleExactBoxCutter){
+            for(const CsgShadowReceiverRangeGpu range : this.m_lightSpaceShadow.m_csg.snapshot.receiverRanges){
+                if((range.flags & s_ShaderCsgRayReceiverActive) == 0u)
+                    continue;
+                if((range.flags & s_ShaderCsgRayReceiverUnsupported) != 0u || range.cutterCount > 1u){
+                    singleExactBoxCutter = false;
+                    break;
+                }
+            }
+        }
+        resources.csgSingleExactBoxCutter = singleExactBoxCutter;
     }
     resources.materialContextSlotsDescriptor = state.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle.handle;
     resources.hardwareAvailable = true;

@@ -20,6 +20,31 @@ class NwbReflectionInitialHit{
     public b8 frontFace = false;
 }
 
+class NwbReflectionOpticalResumeState{
+    public f32x3u origin = f32x3u(0.0f);
+    public f32x3u physicalOrigin = f32x3u(0.0f);
+    public f32x3u direction = f32x3u(0.0f);
+    public f32 distance = 0.0f;
+    public f32 continuationUncertainty = 0.0f;
+    public f16x4 throughput = f16x4(0.0h);
+    public f16x4 surfaceWeight = f16x4(0.0h);
+    public u32 step = 0u;
+    public u32 queryBudgetUnits = 0u;
+    public u32 tirCount = 0u;
+    public b8 transparentPath = false;
+    public b8 hasMedium = false;
+    public u32 mediumInstance = 0u;
+    public u32 mediumWinding = 0u;
+    public f32 mediumIor = 1.0f;
+    public f16x4 mediumAbsorption = f16x4(0.0h);
+    public b8 fastHit = false;
+    public b8 fastFrontFace = false;
+    public u32 fastInstance = 0u;
+    public u32 fastPrimitive = 0u;
+    public f32 fastDistance = 0.0f;
+    public f32x2u fastBarycentrics = f32x2u(0.0f);
+}
+
 class NwbReflectionShadeRecord{
     public u32 packedPixel = 0u;
     public b8 applyDistanceFade = false;
@@ -39,8 +64,7 @@ class NwbReflectionShadeRecord{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void NwbReflectionStoreInitialHit(mut GpuBuffer<u32> buffer, const u32 index, const NwbReflectionInitialHit hit){
-    const u32 baseWord = index * s_ShaderReflectionInitialHitWords;
+void NwbReflectionStoreInitialHitAtWord(mut GpuBuffer<u32> buffer, const u32 baseWord, const NwbReflectionInitialHit hit){
     u32 instanceBits = hit.instance & 0x7fffffffu;
     if(hit.frontFace)
         instanceBits |= 0x80000000u;
@@ -51,8 +75,11 @@ void NwbReflectionStoreInitialHit(mut GpuBuffer<u32> buffer, const u32 index, co
     buffer.storeUniform(baseWord + 4u, AsUInt(hit.barycentrics.y));
 }
 
-NwbReflectionInitialHit NwbReflectionLoadInitialHit(const GpuBuffer<u32> buffer, const u32 index){
-    const u32 baseWord = index * s_ShaderReflectionInitialHitWords;
+void NwbReflectionStoreInitialHit(mut GpuBuffer<u32> buffer, const u32 index, const NwbReflectionInitialHit hit){
+    NwbReflectionStoreInitialHitAtWord(buffer, index * s_ShaderReflectionInitialHitWords, hit);
+}
+
+NwbReflectionInitialHit NwbReflectionLoadInitialHitAtWord(const GpuBuffer<u32> buffer, const u32 baseWord){
     NwbReflectionInitialHit hit;
     const u32 instanceBits = buffer.loadUniform(baseWord + 0u);
     hit.instance = instanceBits & 0x7fffffffu;
@@ -61,6 +88,79 @@ NwbReflectionInitialHit NwbReflectionLoadInitialHit(const GpuBuffer<u32> buffer,
     hit.distance = AsFloat(buffer.loadUniform(baseWord + 2u));
     hit.barycentrics = f32x2u(AsFloat(buffer.loadUniform(baseWord + 3u)), AsFloat(buffer.loadUniform(baseWord + 4u)));
     return hit;
+}
+
+NwbReflectionInitialHit NwbReflectionLoadInitialHit(const GpuBuffer<u32> buffer, const u32 index){
+    return NwbReflectionLoadInitialHitAtWord(buffer, index * s_ShaderReflectionInitialHitWords);
+}
+
+void NwbReflectionStoreResumeState(mut GpuBuffer<u32> buffer, const u32 baseWord, const NwbReflectionOpticalResumeState st){
+    buffer.storeUniform(baseWord + 0u, AsUInt(st.origin.x));
+    buffer.storeUniform(baseWord + 1u, AsUInt(st.origin.y));
+    buffer.storeUniform(baseWord + 2u, AsUInt(st.origin.z));
+    buffer.storeUniform(baseWord + 3u, AsUInt(st.physicalOrigin.x));
+    buffer.storeUniform(baseWord + 4u, AsUInt(st.physicalOrigin.y));
+    buffer.storeUniform(baseWord + 5u, AsUInt(st.physicalOrigin.z));
+    buffer.storeUniform(baseWord + 6u, AsUInt(st.direction.x));
+    buffer.storeUniform(baseWord + 7u, AsUInt(st.direction.y));
+    buffer.storeUniform(baseWord + 8u, AsUInt(st.direction.z));
+    buffer.storeUniform(baseWord + 9u, AsUInt(st.distance));
+    buffer.storeUniform(baseWord + 10u, AsUInt(st.continuationUncertainty));
+    buffer.storeUniform(baseWord + 11u, NwbPackHalf2x16(cast<f32>(st.throughput.x), cast<f32>(st.throughput.y)));
+    buffer.storeUniform(baseWord + 12u, NwbPackHalf2x16(cast<f32>(st.throughput.z), cast<f32>(st.mediumAbsorption.x)));
+    buffer.storeUniform(baseWord + 13u, NwbPackHalf2x16(cast<f32>(st.mediumAbsorption.y), cast<f32>(st.mediumAbsorption.z)));
+    buffer.storeUniform(baseWord + 14u, NwbPackHalf2x16(cast<f32>(st.surfaceWeight.x), cast<f32>(st.surfaceWeight.y)));
+    buffer.storeUniform(baseWord + 15u, (F32ToF16(cast<f32>(st.surfaceWeight.z)) & s_HalfBitsMask) | ((st.mediumWinding & 0xffffu) << 16u));
+    u32 flags = (st.step & 31u) | ((st.queryBudgetUnits & 31u) << 5u) | ((st.tirCount & 31u) << 10u);
+    if(st.transparentPath)
+        flags |= 0x8000u;
+    if(st.hasMedium)
+        flags |= 0x10000u;
+    if(st.fastHit)
+        flags |= 0x20000u;
+    if(st.fastFrontFace)
+        flags |= 0x40000u;
+    buffer.storeUniform(baseWord + 16u, flags);
+    buffer.storeUniform(baseWord + 17u, st.mediumInstance);
+    buffer.storeUniform(baseWord + 18u, AsUInt(st.mediumIor));
+    buffer.storeUniform(baseWord + 19u, st.fastInstance);
+    buffer.storeUniform(baseWord + 20u, st.fastPrimitive);
+    buffer.storeUniform(baseWord + 21u, AsUInt(st.fastDistance));
+    buffer.storeUniform(baseWord + 22u, AsUInt(st.fastBarycentrics.x));
+    buffer.storeUniform(baseWord + 23u, AsUInt(st.fastBarycentrics.y));
+}
+
+NwbReflectionOpticalResumeState NwbReflectionLoadResumeState(const GpuBuffer<u32> buffer, const u32 baseWord){
+    NwbReflectionOpticalResumeState st;
+    st.origin = f32x3u(AsFloat(buffer.loadUniform(baseWord + 0u)), AsFloat(buffer.loadUniform(baseWord + 1u)), AsFloat(buffer.loadUniform(baseWord + 2u)));
+    st.physicalOrigin = f32x3u(AsFloat(buffer.loadUniform(baseWord + 3u)), AsFloat(buffer.loadUniform(baseWord + 4u)), AsFloat(buffer.loadUniform(baseWord + 5u)));
+    st.direction = f32x3u(AsFloat(buffer.loadUniform(baseWord + 6u)), AsFloat(buffer.loadUniform(baseWord + 7u)), AsFloat(buffer.loadUniform(baseWord + 8u)));
+    st.distance = AsFloat(buffer.loadUniform(baseWord + 9u));
+    st.continuationUncertainty = AsFloat(buffer.loadUniform(baseWord + 10u));
+    const VectorSingle thrXY = NwbUnpackHalf2x16(buffer.loadUniform(baseWord + 11u));
+    const VectorSingle thrZAbsX = NwbUnpackHalf2x16(buffer.loadUniform(baseWord + 12u));
+    const VectorSingle absYZ = NwbUnpackHalf2x16(buffer.loadUniform(baseWord + 13u));
+    const VectorSingle swXY = NwbUnpackHalf2x16(buffer.loadUniform(baseWord + 14u));
+    const u32 w15 = buffer.loadUniform(baseWord + 15u);
+    const u32 flags = buffer.loadUniform(baseWord + 16u);
+    st.throughput = f16x4(cast<f16>(thrXY.x), cast<f16>(thrXY.y), cast<f16>(thrZAbsX.x), 0.0h);
+    st.mediumAbsorption = f16x4(cast<f16>(thrZAbsX.y), cast<f16>(absYZ.x), cast<f16>(absYZ.y), 0.0h);
+    st.surfaceWeight = f16x4(cast<f16>(swXY.x), cast<f16>(swXY.y), cast<f16>(F16ToF32(w15 & s_HalfBitsMask)), 0.0h);
+    st.mediumWinding = w15 >> 16u;
+    st.step = flags & 31u;
+    st.queryBudgetUnits = (flags >> 5u) & 31u;
+    st.tirCount = (flags >> 10u) & 31u;
+    st.transparentPath = (flags & 0x8000u) != 0u;
+    st.hasMedium = (flags & 0x10000u) != 0u;
+    st.fastHit = (flags & 0x20000u) != 0u;
+    st.fastFrontFace = (flags & 0x40000u) != 0u;
+    st.mediumInstance = buffer.loadUniform(baseWord + 17u);
+    st.mediumIor = AsFloat(buffer.loadUniform(baseWord + 18u));
+    st.fastInstance = buffer.loadUniform(baseWord + 19u);
+    st.fastPrimitive = buffer.loadUniform(baseWord + 20u);
+    st.fastDistance = AsFloat(buffer.loadUniform(baseWord + 21u));
+    st.fastBarycentrics = f32x2u(AsFloat(buffer.loadUniform(baseWord + 22u)), AsFloat(buffer.loadUniform(baseWord + 23u)));
+    return st;
 }
 
 void NwbReflectionStoreShadeRecord(mut GpuBuffer<u32> buffer, const u32 index, const NwbReflectionShadeRecord rec){

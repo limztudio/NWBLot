@@ -25,6 +25,7 @@ class RayTracingSceneGraphResources{
     public RayTracingOpticalSceneSnapshot opticalScene;
     public GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlotsDescriptor;
     public b8 csgAllExactBoxes = false;
+    public b8 csgSingleExactBoxCutter = false;
     public b8 hardwareAvailable = false;
 
     public b8 valid()const{

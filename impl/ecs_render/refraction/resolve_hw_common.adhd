@@ -859,6 +859,8 @@ b8 NwbRefractionTryResolveHardware(
                 if(insideVolume && !needEntry)
                     requiredHitInstance = association.primaryInstance;
                 u32 remainingQueries = s_CsgStreamingUnlimitedQueries;
+                b8 unusedHitClear = false;
+                b8 unusedCapClear = false;
                 NwbCsgRayResolveStreamingWithBehindHw(
                     tlas,
                     csgContextSlot,
@@ -892,7 +894,9 @@ b8 NwbRefractionTryResolveHardware(
                     behindInst,
                     behindPrim,
                     behindT,
-                    behindBary
+                    behindBary,
+                    unusedHitClear,
+                    unusedCapClear
                 );
                 if(csgCertified){
                     if(useBoundary){

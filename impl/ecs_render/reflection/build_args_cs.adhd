@@ -32,7 +32,7 @@ class ReflectionBuildArgsPipeline{
 #elif NWB_REFLECTION_OPTICAL_ARGS == 3
         const u32 candidates = counters.loadU32(s_ShaderReflectionCounterCsgOpticalCandidates);
         const u32 rayCount = Min(candidates, rayBudget);
-        const u32 groupCount = NwbOpticalDispatchGroups(rayCount, s_ShaderReflectionTraceGroupSize, s_ReflectionSparseGroups);
+        const u32 groupCount = NwbOpticalDispatchGroups(rayCount, s_ShaderReflectionTraceGroupSize, s_ReflectionDeferredSparseGroups);
         const u32 groupCountX = Min(groupCount, s_ShaderReflectionMaxGroupCountX);
         const u32 groupCountY = (groupCount + Max(groupCountX, 1u) - 1u) / Max(groupCountX, 1u);
         argsBuffer.storeU32x3(s_ShaderReflectionIndirectArgumentBytes * 3u, u32x3u(groupCountX, groupCountY, 1u));

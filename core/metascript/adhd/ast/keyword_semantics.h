@@ -154,6 +154,7 @@ public:
     inline static constexpr MStringView s_VkBinding = "vk_binding";
     inline static constexpr MStringView s_PushConstant = "push_constant";
     inline static constexpr MStringView s_Unroll = "unroll";
+    inline static constexpr MStringView s_ForceUnroll = "force_unroll";
     inline static constexpr MStringView s_Loop = "loop";
     inline static constexpr MStringView s_Branch = "branch";
     inline static constexpr MStringView s_Flatten = "flatten";

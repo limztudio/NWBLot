@@ -101,6 +101,22 @@ VectorSingle NwbRayTraceTriangleGeometricNormal(const NwbRtInstanceMaterial mate
     return NwbRayTraceTriangleGeometricNormalFromVertices(v0, v1, v2, worldToObject);
 }
 
+u32 NwbRayTraceU32x3Component(const u32x3u value, const u32 index){
+    if(index == 0u)
+        return value.x;
+    if(index == 1u)
+        return value.y;
+    return value.z;
+}
+
+f32 NwbRayTraceVectorComponent(const VectorSingle value, const u32 index){
+    if(index == 0u)
+        return value.x;
+    if(index == 1u)
+        return value.y;
+    return value.z;
+}
+
 b8 NwbRayTraceCoplanarSeam(const u32 instanceMaterialHeapSlot, const u32 instance, const u32 firstPrimitive, const u32 secondPrimitive){
     if(firstPrimitive == secondPrimitive)
         return true;
@@ -110,22 +126,28 @@ b8 NwbRayTraceCoplanarSeam(const u32 instanceMaterialHeapSlot, const u32 instanc
     const u32 secondBase = secondPrimitive * s_RaytraceTriangleCornerCount;
     const u32x3u first = u32x3u(indexBuffer[firstBase + 0u], indexBuffer[firstBase + 1u], indexBuffer[firstBase + 2u]);
     const u32x3u second = u32x3u(indexBuffer[secondBase + 0u], indexBuffer[secondBase + 1u], indexBuffer[secondBase + 2u]);
-    u32 opposite = s_RaytraceTriangleCornerCount;
+    b8 hasOpposite = false;
+    u32 oppositeVertex = 0u;
     for(u32 firstEdge = 0u; firstEdge < s_RaytraceTriangleCornerCount; ++firstEdge){
         for(u32 secondEdge = 0u; secondEdge < s_RaytraceTriangleCornerCount; ++secondEdge){
-            if(first[firstEdge] == second[(secondEdge + 1u) % s_RaytraceTriangleCornerCount] && first[(firstEdge + 1u) % s_RaytraceTriangleCornerCount] == second[secondEdge])
-                opposite = (secondEdge + 2u) % s_RaytraceTriangleCornerCount;
+            if(
+                NwbRayTraceU32x3Component(first, firstEdge) == NwbRayTraceU32x3Component(second, (secondEdge + 1u) % s_RaytraceTriangleCornerCount)
+                && NwbRayTraceU32x3Component(first, (firstEdge + 1u) % s_RaytraceTriangleCornerCount) == NwbRayTraceU32x3Component(second, secondEdge)
+            ){
+                oppositeVertex = NwbRayTraceU32x3Component(second, (secondEdge + 2u) % s_RaytraceTriangleCornerCount);
+                hasOpposite = true;
+            }
         }
     }
-    if(opposite == s_RaytraceTriangleCornerCount)
+    if(!hasOpposite)
         return false;
-    if(Any(u32x3u(second[opposite]) == first))
+    if(Any(u32x3u(oppositeVertex) == first))
         return false;
     const GpuBuffer<f32x3u> positionBuffer = material.positions;
     const VectorSingle v0 = VectorSingle(positionBuffer[first.x], 0.0f);
     const VectorSingle v1 = VectorSingle(positionBuffer[first.y], 0.0f);
     const VectorSingle v2 = VectorSingle(positionBuffer[first.z], 0.0f);
-    const VectorSingle v3 = VectorSingle(positionBuffer[second[opposite]], 0.0f);
+    const VectorSingle v3 = VectorSingle(positionBuffer[oppositeVertex], 0.0f);
     const VectorSingle a = NwbRayTraceScaleGeometryVector(v1 - v0);
     const VectorSingle b = NwbRayTraceScaleGeometryVector(v2 - v0);
     const VectorSingle c = NwbRayTraceScaleGeometryVector(v3 - v0);
@@ -155,17 +177,17 @@ b8 NwbRayTraceIncidentBoundary(const NwbRtInstanceMaterial material, const u32 f
     const u32x3u first = u32x3u(indexBuffer[firstBase + 0u], indexBuffer[firstBase + 1u], indexBuffer[firstBase + 2u]);
     const u32x3u second = u32x3u(indexBuffer[secondBase + 0u], indexBuffer[secondBase + 1u], indexBuffer[secondBase + 2u]);
     for(u32 firstCorner = 0u; firstCorner < s_RaytraceTriangleCornerCount; ++firstCorner){
-        const VectorSingle firstPosition = VectorSingle(positionBuffer[first[firstCorner]], 0.0f);
+        const VectorSingle firstPosition = VectorSingle(positionBuffer[NwbRayTraceU32x3Component(first, firstCorner)], 0.0f);
         for(u32 secondCorner = 0u; secondCorner < s_RaytraceTriangleCornerCount; ++secondCorner){
-            const VectorSingle secondPosition = VectorSingle(positionBuffer[second[secondCorner]], 0.0f);
+            const VectorSingle secondPosition = VectorSingle(positionBuffer[NwbRayTraceU32x3Component(second, secondCorner)], 0.0f);
             if(Any(firstPosition.xyz != secondPosition.xyz))
                 continue;
-            if(firstWeights[firstCorner] >= 1.0f - supportEpsilon && secondWeights[secondCorner] >= 1.0f - supportEpsilon)
+            if(NwbRayTraceVectorComponent(firstWeights, firstCorner) >= 1.0f - supportEpsilon && NwbRayTraceVectorComponent(secondWeights, secondCorner) >= 1.0f - supportEpsilon)
                 return true;
-            if(Abs(firstWeights[(firstCorner + 2u) % s_RaytraceTriangleCornerCount]) > supportEpsilon || Abs(secondWeights[(secondCorner + 1u) % s_RaytraceTriangleCornerCount]) > supportEpsilon)
+            if(Abs(NwbRayTraceVectorComponent(firstWeights, (firstCorner + 2u) % s_RaytraceTriangleCornerCount)) > supportEpsilon || Abs(NwbRayTraceVectorComponent(secondWeights, (secondCorner + 1u) % s_RaytraceTriangleCornerCount)) > supportEpsilon)
                 continue;
-            const VectorSingle firstNext = VectorSingle(positionBuffer[first[(firstCorner + 1u) % s_RaytraceTriangleCornerCount]], 0.0f);
-            const VectorSingle secondPrevious = VectorSingle(positionBuffer[second[(secondCorner + 2u) % s_RaytraceTriangleCornerCount]], 0.0f);
+            const VectorSingle firstNext = VectorSingle(positionBuffer[NwbRayTraceU32x3Component(first, (firstCorner + 1u) % s_RaytraceTriangleCornerCount)], 0.0f);
+            const VectorSingle secondPrevious = VectorSingle(positionBuffer[NwbRayTraceU32x3Component(second, (secondCorner + 2u) % s_RaytraceTriangleCornerCount)], 0.0f);
             if(All(firstNext.xyz == secondPrevious.xyz))
                 return true;
         }

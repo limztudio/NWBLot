@@ -94,6 +94,18 @@ NwbRayTraceGeometryHit NwbRayTraceCsgBoundaryGeometry(
                 if(cutterIndex == boundary.cutter)
                     continue;
                 const NwbCsgCutter other = NwbCsgRayLoadCutter(contextSlot, cutterIndex);
+#if NWB_CSG_EXACT_BOX_ONLY
+                VectorSingle interval = VectorSingle(0.0f);
+                if(NwbCsgTryExactBoxInterval(origin, direction, other, interval) != s_CsgIntervalResultOk){
+                    geometry.failure = s_ShaderCsgRayFailureTopology;
+                    geometry.distance = minimum;
+                    return geometry;
+                }
+                const b8 boundaryMatch =
+                    interval.y > interval.x
+                    && interval.y > 0.0f
+                    && (NwbCsgRaySameDistance(interval.x, boundary.distance) || NwbCsgRaySameDistance(interval.y, boundary.distance));
+#else
                 Array<f32x2u, s_ShaderCsgMaxIntervalsPerCutter> intervals;
                 u32 intervalCount = 0u;
                 if(!NwbCsgResolveCutterIntervals(other, origin, direction, searchMin, searchMax, intervals, intervalCount)){
@@ -111,6 +123,7 @@ NwbRayTraceGeometryHit NwbRayTraceCsgBoundaryGeometry(
                         break;
                     }
                 }
+#endif
                 if(!boundaryMatch)
                     continue;
                 VectorSingle otherNormal = VectorSingle(0.0f);

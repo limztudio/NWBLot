@@ -222,8 +222,8 @@ class DeferredLightingPipeline{
                     VectorSingle irradianceSum = VectorSingle(0.0f);
                     f32 compatibleWeightSum = 0.0f;
                     f32 coveredWeightSum = 0.0f;
-                    [unroll] for(i32 j = 0; j < s_ShaderSurfelUpsampleTapSide; ++j){
-                        [unroll] for(i32 i = 0; i < s_ShaderSurfelUpsampleTapSide; ++i){
+                    [force_unroll] for(i32 j = 0; j < s_ShaderSurfelUpsampleTapSide; ++j){
+                        [force_unroll] for(i32 i = 0; i < s_ShaderSurfelUpsampleTapSide; ++i){
                             const i32 relX = (baseTexelX + i) - cast<i32>(minHalfBaseX);
                             const i32 relY = (baseTexelY + j) - cast<i32>(minHalfBaseY);
                             const u32 cacheIndex = cast<u32>(relY) * coarseSideX + cast<u32>(relX);
@@ -289,11 +289,11 @@ class DeferredLightingPipeline{
 
                 VectorHalf causticSum = VectorHalf(0.0h);
                 f16 causticWeightSum = 0.0h;
-                [unroll] for(i32 cj = 0; cj < 2; ++cj){
+                [force_unroll] for(i32 cj = 0; cj < 2; ++cj){
                     f16 cwy = causticLerpFracY;
                     if(cj == 0)
                         cwy = 1.0h - causticLerpFracY;
-                    [unroll] for(i32 ci = 0; ci < 2; ++ci){
+                    [force_unroll] for(i32 ci = 0; ci < 2; ++ci){
                         const i32 crelX = (causticBaseTexel.x + ci) - causticMinGroupBaseX;
                         const i32 crelY = (causticBaseTexel.y + cj) - causticMinGroupBaseY;
                         const u32 ctileIdx = cast<u32>(crelY) * s_DeferredLightingCausticTileSide + cast<u32>(crelX);

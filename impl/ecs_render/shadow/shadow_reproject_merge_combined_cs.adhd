@@ -122,9 +122,9 @@ void NwbShadowMergeCombinedTiles(
     u32 temporalChangeSupportTrans = 0u;
 
     i32 cnt = 0;
-    [unroll] for(i32 dy = -1; dy <= 1; ++dy){
+    [force_unroll] for(i32 dy = -1; dy <= 1; ++dy){
         const u32 tileRow = (groupThreadID.y + cast<u32>(1 + dy)) * s_ShadowMergeTileSide;
-        [unroll] for(i32 dx = -1; dx <= 1; ++dx){
+        [force_unroll] for(i32 dx = -1; dx <= 1; ++dx){
             const u32 tileIdx = tileRow + (groupThreadID.x + cast<u32>(1 + dx));
             if(g_NwbShadowMergeValid[tileIdx] == 0u)
                 continue;

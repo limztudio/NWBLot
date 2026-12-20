@@ -131,11 +131,11 @@ void NwbCausticResolveUpsampleRun(
 
     VectorHalf sum = VectorHalf(0.0h);
     f16 weightSum = 0.0h;
-    [unroll] for(i32 j = 0; j < 2; ++j){
+    [force_unroll] for(i32 j = 0; j < 2; ++j){
         f16 wy = lerpFracY;
         if(j == 0)
             wy = 1.0h - lerpFracY;
-        [unroll] for(i32 i = 0; i < 2; ++i){
+        [force_unroll] for(i32 i = 0; i < 2; ++i){
             const i32 relX = (baseTexel.x + i) - minGroupBaseX;
             const i32 relY = (baseTexel.y + j) - minGroupBaseY;
             const u32 tileIdx = cast<u32>(relY) * s_CausticUpsampleSharedTileSide + cast<u32>(relX);

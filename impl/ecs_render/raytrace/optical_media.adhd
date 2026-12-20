@@ -123,9 +123,22 @@ NwbOpticalMedium NwbOpticalDominantMedium(const NwbOpticalMedia media){
     if(media.count == 0u)
         return result;
 #if NWB_OPTICAL_CLOSED_MEDIA
-    result = media.entries[media.count - 1u];
+#if defined(NWB_CAUSTIC_PHOTON_TRANSPORT)
+    [unroll]
+#else
+    [force_unroll]
+#endif
+    for(u32 index = 0u; index < s_ShaderOpticalMaxMedia; ++index){
+        if(index + 1u == media.count)
+            result = media.entries[index];
+    }
     if(result.mode == s_ShaderRtOpticalBoundaryClosedPriority){
-        [unroll] for(u32 index = 0u; index < s_ShaderOpticalMaxMedia; ++index){
+    #if defined(NWB_CAUSTIC_PHOTON_TRANSPORT)
+    [unroll]
+#else
+    [force_unroll]
+#endif
+    for(u32 index = 0u; index < s_ShaderOpticalMaxMedia; ++index){
             if(index < media.count){
                 const NwbOpticalMedium candidate = media.entries[index];
                 if(candidate.priority > result.priority || (candidate.priority == result.priority && candidate.entityId < result.entityId))
@@ -140,18 +153,34 @@ NwbOpticalMedium NwbOpticalDominantMedium(const NwbOpticalMedia media){
 #if NWB_OPTICAL_CLOSED_MEDIA
 b8 NwbOpticalApplyBoundary(const NwbOpticalMedium medium, const b8 entering, mut NwbOpticalMedia media, mut NwbOpticalTraceResult result){
     u32 existing = s_ShaderOpticalMaxMedia;
-    [unroll] for(u32 index = 0u; index < s_ShaderOpticalMaxMedia; ++index){
-        if(index < media.count && media.entries[index].instance == medium.instance)
+    u32 existingWinding = 0u;
+#if defined(NWB_CAUSTIC_PHOTON_TRANSPORT)
+    [unroll]
+#else
+    [force_unroll]
+#endif
+    for(u32 index = 0u; index < s_ShaderOpticalMaxMedia; ++index){
+        if(index < media.count && media.entries[index].instance == medium.instance){
             existing = index;
+            existingWinding = media.entries[index].winding;
+        }
     }
     result.termination = s_ShaderOpticalTerminationAmbiguous;
     if(entering){
         if(existing != s_ShaderOpticalMaxMedia){
-            if(media.entries[existing].winding == s_ShaderOpticalMaxWinding){
+            if(existingWinding == s_ShaderOpticalMaxWinding){
                 result.termination = s_ShaderOpticalTerminationMediumLimit;
                 return false;
             }
-            ++media.entries[existing].winding;
+        #if defined(NWB_CAUSTIC_PHOTON_TRANSPORT)
+    [unroll]
+#else
+    [force_unroll]
+#endif
+    for(u32 index = 0u; index < s_ShaderOpticalMaxMedia; ++index){
+                if(index == existing)
+                    ++media.entries[index].winding;
+            }
             return true;
         }
         if(media.count != 0u && media.entries[0].mode != medium.mode)
@@ -160,20 +189,42 @@ b8 NwbOpticalApplyBoundary(const NwbOpticalMedium medium, const b8 entering, mut
             result.termination = s_ShaderOpticalTerminationMediumLimit;
             return false;
         }
-        media.entries[media.count] = medium;
-        media.entries[media.count].winding = 1u;
+        NwbOpticalMedium inserted = medium;
+        inserted.winding = 1u;
+    #if defined(NWB_CAUSTIC_PHOTON_TRANSPORT)
+    [unroll]
+#else
+    [force_unroll]
+#endif
+    for(u32 index = 0u; index < s_ShaderOpticalMaxMedia; ++index){
+            if(index == media.count)
+                media.entries[index] = inserted;
+        }
         ++media.count;
         return true;
     }
     if(existing == s_ShaderOpticalMaxMedia)
         return false;
-    if(media.entries[existing].winding > 1u){
-        --media.entries[existing].winding;
+    if(existingWinding > 1u){
+    #if defined(NWB_CAUSTIC_PHOTON_TRANSPORT)
+    [unroll]
+#else
+    [force_unroll]
+#endif
+    for(u32 index = 0u; index < s_ShaderOpticalMaxMedia; ++index){
+            if(index == existing)
+                --media.entries[index].winding;
+        }
         return true;
     }
     if(medium.mode == s_ShaderRtOpticalBoundaryClosedNested && existing + 1u != media.count)
         return false;
-    [unroll] for(u32 index = 0u; index + 1u < s_ShaderOpticalMaxMedia; ++index){
+#if defined(NWB_CAUSTIC_PHOTON_TRANSPORT)
+    [unroll]
+#else
+    [force_unroll]
+#endif
+    for(u32 index = 0u; index + 1u < s_ShaderOpticalMaxMedia; ++index){
         if(index >= existing && index + 1u < media.count)
             media.entries[index] = media.entries[index + 1u];
     }

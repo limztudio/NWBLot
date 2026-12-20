@@ -168,7 +168,7 @@ b8 CppPortabilityChecker::checkStmt(const Stmt& stmt, MVector<ParseError>& error
         ok = false;
     }
     if(stmt.loopHint != LoopHintKind::None){
-        ReportAdhdDiagnostic(m_arena, errors, stmt.span, "shader loop attributes ('unroll', 'loop') can only be used inside GPU/shader code");
+        ReportAdhdDiagnostic(m_arena, errors, stmt.span, "shader loop attributes ('unroll', 'force_unroll', 'loop') can only be used inside GPU/shader code");
         ok = false;
     }
     if(stmt.branchHint != BranchHintKind::None){

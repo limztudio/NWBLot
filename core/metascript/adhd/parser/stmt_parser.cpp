@@ -978,6 +978,16 @@ b8 StmtParser::applyLoopHintAttributes(const Span<const ParsedAttribute> attribu
                 outUnrollCount = attr.arguments[0].text;
             }
         }
+        else if(attr.name == KeywordSemantics::s_ForceUnroll){
+            kind = LoopHintKind::ForceUnroll;
+            if(!attr.arguments.empty()){
+                if(attr.arguments.size() != 1u || (attr.arguments[0].kind != TokenType::IntegerLiteral && attr.arguments[0].kind != TokenType::Identifier)){
+                    m_cursor.error(attr.line, attr.column, "'[force_unroll(...)]' expects zero arguments or one positive integer count/constant");
+                    return false;
+                }
+                outUnrollCount = attr.arguments[0].text;
+            }
+        }
         else if(attr.name == KeywordSemantics::s_Loop){
             kind = LoopHintKind::Loop;
             if(!attr.arguments.empty()){
@@ -986,11 +996,11 @@ b8 StmtParser::applyLoopHintAttributes(const Span<const ParsedAttribute> attribu
             }
         }
         else{
-            m_cursor.error(attr.line, attr.column, "unsupported attribute on loop statement; expected 'unroll' or 'loop'");
+            m_cursor.error(attr.line, attr.column, "unsupported attribute on loop statement; expected 'unroll', 'force_unroll', or 'loop'");
             return false;
         }
         if(outHint != LoopHintKind::None){
-            m_cursor.error(attr.line, attr.column, "'[unroll]' and '[loop]' cannot be combined on the same loop");
+            m_cursor.error(attr.line, attr.column, "'[unroll]', '[force_unroll]', and '[loop]' cannot be combined on the same loop");
             return false;
         }
         outHint = kind;

@@ -59,13 +59,20 @@ void EmitLoopHint(MString& out, const LoopHintKind::Enum hint, const MStringView
         out.append("[loop]\r\n");
         return;
     }
+    MStringView attrName = "unroll";
+    if(hint == LoopHintKind::ForceUnroll)
+        attrName = "ForceUnroll";
     if(!countText.empty()){
-        out.append("[unroll(");
+        out.append("[");
+        out.append(attrName.data(), attrName.size());
+        out.append("(");
         out.append(countText.data(), countText.size());
         out.append(")]\r\n");
         return;
     }
-    out.append("[unroll]\r\n");
+    out.append("[");
+    out.append(attrName.data(), attrName.size());
+    out.append("]\r\n");
 }
 
 

@@ -130,8 +130,8 @@ class SurfelUpsamplePipeline{
         VectorSingle irradianceSum = VectorSingle(0.0f);
         f32 compatibleWeightSum = 0.0f;
         f32 coveredWeightSum = 0.0f;
-        [unroll] for(i32 j = 0; j < s_ShaderSurfelUpsampleTapSide; ++j){
-            [unroll] for(i32 i = 0; i < s_ShaderSurfelUpsampleTapSide; ++i){
+        [force_unroll] for(i32 j = 0; j < s_ShaderSurfelUpsampleTapSide; ++j){
+            [force_unroll] for(i32 i = 0; i < s_ShaderSurfelUpsampleTapSide; ++i){
                 VectorHalf tapValue = VectorHalf(0.0h);
                 VectorSingle tapNormal = VectorSingle(0.0f);
                 VectorSingle tapWorld = VectorSingle(0.0f);

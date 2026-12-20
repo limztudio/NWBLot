@@ -205,8 +205,8 @@ VectorSingle NwbShadowUpsampleEvalGuidedCombined(
         const VectorHalf anchorHalf = VectorHalf(g_NwbShadowUpsampleVis[visBase + anchorTileIdx]);
         const VectorSingle anchor = VectorSingle(cast<f32>(anchorHalf.x), cast<f32>(anchorHalf.y), cast<f32>(anchorHalf.z), cast<f32>(anchorHalf.w));
         result = anchor;
-        [unroll] for(i32 dy = -s_ShadowResolveGuidedRadius; dy <= s_ShadowResolveGuidedRadius; ++dy){
-            [unroll] for(i32 dx = -s_ShadowResolveGuidedRadius; dx <= s_ShadowResolveGuidedRadius; ++dx){
+        [force_unroll] for(i32 dy = -s_ShadowResolveGuidedRadius; dy <= s_ShadowResolveGuidedRadius; ++dy){
+            [force_unroll] for(i32 dx = -s_ShadowResolveGuidedRadius; dx <= s_ShadowResolveGuidedRadius; ++dx){
                 const u32 tapIndex = cast<u32>((dy + s_ShadowResolveGuidedRadius) * s_ShadowResolveGuidedTapSide + dx + s_ShadowResolveGuidedRadius);
                 if(tapIndex == anchorTap || (tapMask & (1u << tapIndex)) == 0u)
                     continue;
@@ -293,7 +293,7 @@ void NwbShadowGuidedUpsampleRun(
         const b8 allLit0 = !nonUniform0 && !NwbShadowUpsampleAnyNonLit(resolvedAnchor0);
         const b8 allLit1 = !hasSlot1 || (!nonUniform1 && !NwbShadowUpsampleAnyNonLit(resolvedAnchor1));
         if(allLit0 && allLit1){
-            [unroll] for(u32 q = 0u; q < 4u; ++q){
+            [force_unroll] for(u32 q = 0u; q < 4u; ++q){
                 const u32 px = basePixelX + (q & 1u) * s_ShaderShadowResolveGroupSize;
                 const u32 py = basePixelY + (q >> 1u) * s_ShaderShadowResolveGroupSize;
                 if(px < params.width && py < params.height){
@@ -311,7 +311,7 @@ void NwbShadowGuidedUpsampleRun(
         if(!depthLoaded){
             b8 localForeground = false;
             u32 nextBgMask = 0u;
-            [unroll] for(u32 q = 0u; q < 4u; ++q){
+            [force_unroll] for(u32 q = 0u; q < 4u; ++q){
                 const u32 px = basePixelX + (q & 1u) * s_ShaderShadowResolveGroupSize;
                 const u32 py = basePixelY + (q >> 1u) * s_ShaderShadowResolveGroupSize;
                 b8 bg = true;
@@ -338,7 +338,7 @@ void NwbShadowGuidedUpsampleRun(
             }
             depthLoaded = true;
             if(!anyForeground){
-                [unroll] for(u32 q = 0u; q < 4u; ++q){
+                [force_unroll] for(u32 q = 0u; q < 4u; ++q){
                     const u32 px = basePixelX + (q & 1u) * s_ShaderShadowResolveGroupSize;
                     const u32 py = basePixelY + (q >> 1u) * s_ShaderShadowResolveGroupSize;
                     if(px < params.width && py < params.height){
@@ -354,7 +354,7 @@ void NwbShadowGuidedUpsampleRun(
         if(!nonUniform0 && (!hasSlot1 || !nonUniform1)){
             const VectorSingle uniform0 = VectorSingle(cast<f32>(resolvedAnchor0.x), cast<f32>(resolvedAnchor0.y), cast<f32>(resolvedAnchor0.z), cast<f32>(resolvedAnchor0.w));
             const VectorSingle uniform1 = VectorSingle(cast<f32>(resolvedAnchor1.x), cast<f32>(resolvedAnchor1.y), cast<f32>(resolvedAnchor1.z), cast<f32>(resolvedAnchor1.w));
-            [unroll] for(u32 q = 0u; q < 4u; ++q){
+            [force_unroll] for(u32 q = 0u; q < 4u; ++q){
                 const u32 px = basePixelX + (q & 1u) * s_ShaderShadowResolveGroupSize;
                 const u32 py = basePixelY + (q >> 1u) * s_ShaderShadowResolveGroupSize;
                 if(px < params.width && py < params.height){
@@ -429,8 +429,8 @@ void NwbShadowGuidedUpsampleRun(
             VectorHalf localAnchor0 = VectorHalf(1.0h);
             VectorHalf localAnchor1 = VectorHalf(1.0h);
             if(nonUniform0 || (hasSlot1 && nonUniform1)){
-                [unroll] for(i32 dy = -s_ShadowResolveGuidedRadius; dy <= s_ShadowResolveGuidedRadius; ++dy){
-                    [unroll] for(i32 dx = -s_ShadowResolveGuidedRadius; dx <= s_ShadowResolveGuidedRadius; ++dx){
+                [force_unroll] for(i32 dy = -s_ShadowResolveGuidedRadius; dy <= s_ShadowResolveGuidedRadius; ++dy){
+                    [force_unroll] for(i32 dx = -s_ShadowResolveGuidedRadius; dx <= s_ShadowResolveGuidedRadius; ++dx){
                         const u32 tileIdx = cast<u32>((relBase.y + dy) * tileExtent.x + (relBase.x + dx));
                         if(g_NwbShadowUpsampleGeom[tileIdx].w < 0.0h)
                             continue;
@@ -511,7 +511,7 @@ void NwbShadowGuidedUpsampleRun(
             const f32 guidedEpsSq = guidedEps * guidedEps;
 
             Array<f32, s_ShadowResolveGuidedTapCount> tapCoefficients;
-            [unroll] for(u32 tapInit = 0u; tapInit < s_ShadowResolveGuidedTapCount; ++tapInit)
+            [force_unroll] for(u32 tapInit = 0u; tapInit < s_ShadowResolveGuidedTapCount; ++tapInit)
                 tapCoefficients[tapInit] = 0.0f;
             u32 validTapMask = 0u;
             u32 guidedTapMask = 0u;
@@ -519,8 +519,8 @@ void NwbShadowGuidedUpsampleRun(
             f32 sumG2 = 0.0f;
             f32 guidedWeightSum = 0.0f;
             f32 validWeightSum = 0.0f;
-            [unroll] for(i32 dy = -s_ShadowResolveGuidedRadius; dy <= s_ShadowResolveGuidedRadius; ++dy){
-                [unroll] for(i32 dx = -s_ShadowResolveGuidedRadius; dx <= s_ShadowResolveGuidedRadius; ++dx){
+            [force_unroll] for(i32 dy = -s_ShadowResolveGuidedRadius; dy <= s_ShadowResolveGuidedRadius; ++dy){
+                [force_unroll] for(i32 dx = -s_ShadowResolveGuidedRadius; dx <= s_ShadowResolveGuidedRadius; ++dx){
                     const u32 tapIndex = cast<u32>((dy + s_ShadowResolveGuidedRadius) * s_ShadowResolveGuidedTapSide + dx + s_ShadowResolveGuidedRadius);
                     const u32 tapBit = 1u << tapIndex;
                     const f32 spatialWeight = cast<f32>(weightsX[dx + s_ShadowResolveGuidedRadius] * weightsY[dy + s_ShadowResolveGuidedRadius]);
@@ -558,8 +558,8 @@ void NwbShadowGuidedUpsampleRun(
             f32 regressionScale = 0.0f;
             if(hasGuidedTaps)
                 regressionScale = guidedMeanG / (guidedVarG + guidedEpsSq);
-            [unroll] for(i32 dy = -s_ShadowResolveGuidedRadius; dy <= s_ShadowResolveGuidedRadius; ++dy){
-                [unroll] for(i32 dx = -s_ShadowResolveGuidedRadius; dx <= s_ShadowResolveGuidedRadius; ++dx){
+            [force_unroll] for(i32 dy = -s_ShadowResolveGuidedRadius; dy <= s_ShadowResolveGuidedRadius; ++dy){
+                [force_unroll] for(i32 dx = -s_ShadowResolveGuidedRadius; dx <= s_ShadowResolveGuidedRadius; ++dx){
                     const u32 tapIndex = cast<u32>((dy + s_ShadowResolveGuidedRadius) * s_ShadowResolveGuidedTapSide + dx + s_ShadowResolveGuidedRadius);
                     if((tapMask & (1u << tapIndex)) == 0u)
                         continue;
@@ -656,7 +656,7 @@ void NwbShadowGuidedUpsampleRun(
     u32 tapMask = 0u;
     b8 hasGuidedTaps = false;
     Array<f32, s_ShadowResolveGuidedTapCount> tapCoefficients;
-    [unroll] for(u32 tapInit = 0u; tapInit < s_ShadowResolveGuidedTapCount; ++tapInit)
+    [force_unroll] for(u32 tapInit = 0u; tapInit < s_ShadowResolveGuidedTapCount; ++tapInit)
         tapCoefficients[tapInit] = 0.0f;
 
     for(u32 slot = slotStart; slot < slotEnd; ++slot){
@@ -791,8 +791,8 @@ void NwbShadowGuidedUpsampleRun(
                 f32 sumG2 = 0.0f;
                 f32 guidedWeightSum = 0.0f;
                 f32 validWeightSum = 0.0f;
-                [unroll] for(i32 dy = -s_ShadowResolveGuidedRadius; dy <= s_ShadowResolveGuidedRadius; ++dy){
-                    [unroll] for(i32 dx = -s_ShadowResolveGuidedRadius; dx <= s_ShadowResolveGuidedRadius; ++dx){
+                [force_unroll] for(i32 dy = -s_ShadowResolveGuidedRadius; dy <= s_ShadowResolveGuidedRadius; ++dy){
+                    [force_unroll] for(i32 dx = -s_ShadowResolveGuidedRadius; dx <= s_ShadowResolveGuidedRadius; ++dx){
                         const u32 tapIndex = cast<u32>((dy + s_ShadowResolveGuidedRadius) * s_ShadowResolveGuidedTapSide + dx + s_ShadowResolveGuidedRadius);
                         const u32 tapBit = 1u << tapIndex;
                         const f32 spatialWeight = cast<f32>(weightsX[dx + s_ShadowResolveGuidedRadius] * weightsY[dy + s_ShadowResolveGuidedRadius]);
@@ -831,8 +831,8 @@ void NwbShadowGuidedUpsampleRun(
                 f32 regressionScale = 0.0f;
                 if(hasGuidedTaps)
                     regressionScale = guidedMeanG / (guidedVarG + guidedEpsSq);
-                [unroll] for(i32 dy = -s_ShadowResolveGuidedRadius; dy <= s_ShadowResolveGuidedRadius; ++dy){
-                    [unroll] for(i32 dx = -s_ShadowResolveGuidedRadius; dx <= s_ShadowResolveGuidedRadius; ++dx){
+                [force_unroll] for(i32 dy = -s_ShadowResolveGuidedRadius; dy <= s_ShadowResolveGuidedRadius; ++dy){
+                    [force_unroll] for(i32 dx = -s_ShadowResolveGuidedRadius; dx <= s_ShadowResolveGuidedRadius; ++dx){
                         const u32 tapIndex = cast<u32>((dy + s_ShadowResolveGuidedRadius) * s_ShadowResolveGuidedTapSide + dx + s_ShadowResolveGuidedRadius);
                         if((tapMask & (1u << tapIndex)) == 0u)
                             continue;
@@ -863,8 +863,8 @@ void NwbShadowGuidedUpsampleRun(
                 const VectorHalf anchorHalf = VectorHalf(g_NwbShadowUpsampleVis[anchorTileIdx]);
                 const VectorSingle anchor = VectorSingle(cast<f32>(anchorHalf.x), cast<f32>(anchorHalf.y), cast<f32>(anchorHalf.z), cast<f32>(anchorHalf.w));
                 result = anchor;
-                [unroll] for(i32 dy = -s_ShadowResolveGuidedRadius; dy <= s_ShadowResolveGuidedRadius; ++dy){
-                    [unroll] for(i32 dx = -s_ShadowResolveGuidedRadius; dx <= s_ShadowResolveGuidedRadius; ++dx){
+                [force_unroll] for(i32 dy = -s_ShadowResolveGuidedRadius; dy <= s_ShadowResolveGuidedRadius; ++dy){
+                    [force_unroll] for(i32 dx = -s_ShadowResolveGuidedRadius; dx <= s_ShadowResolveGuidedRadius; ++dx){
                         const u32 tapIndex = cast<u32>((dy + s_ShadowResolveGuidedRadius) * s_ShadowResolveGuidedTapSide + dx + s_ShadowResolveGuidedRadius);
                         if(tapIndex == anchorTap || (tapMask & (1u << tapIndex)) == 0u)
                             continue;

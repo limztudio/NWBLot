@@ -93,6 +93,7 @@ namespace LoopHintKind{
     enum Enum : u8{
         None = 0u,
         Unroll,
+        ForceUnroll,
         Loop,
     };
 };

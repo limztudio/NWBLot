@@ -721,9 +721,18 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(const LightSpaceShad
             return GpuGraphPassGuardResult::Fail;
         return GpuGraphPassGuardResult::Proceed;
     });
-    const u32 shadeArgsTotalGroups = DivideUp(snapshot.plan.totalPixels, s_ShaderLightSpaceShadeGroupSize * 4u);
+    u64 shadeActiveViewMask = u64.max;
+    if(directOpaqueCsg && snapshot.plan.viewCount <= 64u)
+        shadeActiveViewMask = snapshot.transparentActiveViewMask;
+    u32 scanTotalPixels = 0u;
+    for(u32 v = 0u; v < snapshot.plan.viewCount; ++v){
+        if(v < 64u && (shadeActiveViewMask & (1ull << v)) == 0u)
+            continue;
+        scanTotalPixels += snapshot.plan.views[v].map[0] * snapshot.plan.views[v].map[1];
+    }
+    const u32 shadeArgsTotalGroups = DivideUp(scanTotalPixels, s_ShaderLightSpaceShadeGroupSize * 4u);
     const u32 shadeArgsGroupsX = Max(Min(shadeArgsTotalGroups, s_ShaderLightSpaceShadeMaxGroupsX), 1u);
-    const u32 shadeArgsGroupsY = DivideUp(shadeArgsTotalGroups, shadeArgsGroupsX);
+    const u32 shadeArgsGroupsY = Max(DivideUp(shadeArgsTotalGroups, shadeArgsGroupsX), 1u);
     const auto shadeArgsResult = GpuGraphDispatchGroups(
         shadeArgsPass,
         LightSpaceShadeArgsPipeline,
@@ -733,7 +742,9 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(const LightSpaceShad
         snapshot.viewsDescriptor,
         snapshot.countsDescriptor,
         snapshot.plan.viewCount,
-        snapshot.plan.totalPixels,
+        scanTotalPixels,
+        cast<u32>(shadeActiveViewMask & 0xffffffffull),
+        cast<u32>(shadeActiveViewMask >> 32u),
         snapshot.activeTexelsDescriptor,
         snapshot.activeShadeArgsDescriptor
     );

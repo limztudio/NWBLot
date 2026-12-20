@@ -183,7 +183,7 @@ class NwbCsgShadowRayOpenVisitor : NwbCsgRayOpenVisitor{
     public f32x3u direction = f32x3u(0.0f);
     public NwbCsgShadowOpenOptics optics;
 
-    public u32 visit(const u32 primitive, const f32 distance, const f32x2u barycentrics, const f32 minimum, const f32 maximum, const Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts, const u32 cutCount)override{
+    public u32 visit(const u32 primitive, const f32 distance, const f32x2u barycentrics, const f32 minimum, const f32 maximum, const Array<NwbCsgRayCutInterval, s_ShaderCsgRayCutArrayCapacity> cuts, const u32 cutCount)override{
         if(!NwbCsgRayOpenBoundaryVisible(distance, minimum, maximum, cuts, cutCount))
             return 0u;
 

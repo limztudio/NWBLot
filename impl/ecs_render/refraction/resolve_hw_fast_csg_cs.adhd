@@ -5,6 +5,7 @@
 #define NWB_REFRACTION_DIAGNOSTICS 0
 #define NWB_RT_CSG_ENABLED 0
 #define NWB_REFRACTION_CSG_FAST 1
+#define NWB_RT_NO_GEOMETRY_MATRIX 1
 #define NWB_CSG_EXACT_BOX_ONLY 1
 #define NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS 1
 
@@ -317,17 +318,9 @@ VectorHalf NwbRefractionResolveFastTwoStep(
 
     const VectorSingle exitPos = exitOrigin + dir0 * exitGeom.distance;
     const f32 pathLength = entryBias + exitGeom.distance;
-    NwbRayTraceGeometryHit exitGeoWithMat = exitGeom;
-    {
-        const NwbCsgRayInstance exitInst = NwbCsgRayLoadInstanceFromHeader(csgContextSlot, g_NwbRefrCsgHeader, primaryInstance);
-        exitGeoWithMat.worldToObject = f32x3x4u(
-            exitInst.worldToObjectRow0.x, exitInst.worldToObjectRow0.y, exitInst.worldToObjectRow0.z, exitInst.worldToObjectRow0.w,
-            exitInst.worldToObjectRow1.x, exitInst.worldToObjectRow1.y, exitInst.worldToObjectRow1.z, exitInst.worldToObjectRow1.w,
-            exitInst.worldToObjectRow2.x, exitInst.worldToObjectRow2.y, exitInst.worldToObjectRow2.z, exitInst.worldToObjectRow2.w
-        );
-    }
+    const NwbCsgRayInstance exitInst = NwbCsgRayLoadInstanceFromHeader(csgContextSlot, g_NwbRefrCsgHeader, primaryInstance);
     const GpuBuffer<NwbRayTracePackedVertexAttrib> primaryAttributes = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(primaryInstance).attributes;
-    VectorSingle exitNormal = NwbRefractionExitNormal(exitGeoWithMat, primaryAttributes);
+    VectorSingle exitNormal = NwbRefractionExitNormal(exitGeom, primaryAttributes, NwbCsgRayWorldToObject(exitInst));
     const f32 exitDot = Dot(exitNormal.xyz, dir0.xyz);
     if(exitDot < 0.0f)
         exitNormal = VectorSingle((-exitNormal).xyz, 0.0f);
@@ -808,17 +801,9 @@ VectorHalf NwbRefractionResolveFastTir(
 
         exitPos = exitOrigin + dir * exitGeom.distance;
         pathLength += entryBias + exitGeom.distance;
-        NwbRayTraceGeometryHit exitGeoWithMat = exitGeom;
-        {
-            const NwbCsgRayInstance exitInst = NwbCsgRayLoadInstanceFromHeader(csgContextSlot, g_NwbRefrCsgHeader, primaryInstance);
-            exitGeoWithMat.worldToObject = f32x3x4u(
-                exitInst.worldToObjectRow0.x, exitInst.worldToObjectRow0.y, exitInst.worldToObjectRow0.z, exitInst.worldToObjectRow0.w,
-                exitInst.worldToObjectRow1.x, exitInst.worldToObjectRow1.y, exitInst.worldToObjectRow1.z, exitInst.worldToObjectRow1.w,
-                exitInst.worldToObjectRow2.x, exitInst.worldToObjectRow2.y, exitInst.worldToObjectRow2.z, exitInst.worldToObjectRow2.w
-            );
-        }
+        const NwbCsgRayInstance exitInst = NwbCsgRayLoadInstanceFromHeader(csgContextSlot, g_NwbRefrCsgHeader, primaryInstance);
         const GpuBuffer<NwbRayTracePackedVertexAttrib> primaryAttributes = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(primaryInstance).attributes;
-        VectorSingle exitNormal = NwbRefractionExitNormal(exitGeoWithMat, primaryAttributes);
+        VectorSingle exitNormal = NwbRefractionExitNormal(exitGeom, primaryAttributes, NwbCsgRayWorldToObject(exitInst));
         const f32 exitDot = Dot(exitNormal.xyz, dir.xyz);
         if(exitDot < 0.0f)
             exitNormal = VectorSingle((-exitNormal).xyz, 0.0f);
@@ -1063,6 +1048,7 @@ class RefractionResolveHwFastTirPipeline{
 
 #undef NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS
 #undef NWB_CSG_EXACT_BOX_ONLY
+#undef NWB_RT_NO_GEOMETRY_MATRIX
 #undef NWB_REFRACTION_CSG_FAST
 #undef NWB_RT_CSG_ENABLED
 #undef NWB_REFRACTION_DIAGNOSTICS

@@ -65,6 +65,9 @@ NwbRefractionCapturedEntryAssociation NwbRefractionTryAssociateCapturedEntry(
 VectorSingle NwbRefractionExitNormal(
     const NwbRayTraceGeometryHit geometry,
     const GpuBuffer<NwbRayTracePackedVertexAttrib> primaryAttributes
+#if NWB_RT_NO_GEOMETRY_MATRIX
+    , const MatrixSingle worldToObject
+#endif
 ){
 #if NWB_RT_CSG_ENABLED || NWB_REFRACTION_CSG_FAST || NWB_REFRACTION_CSG_STREAM
     if(geometry.cutter != s_ShaderCsgRayInvalidIndex)
@@ -78,7 +81,11 @@ VectorSingle NwbRefractionExitNormal(
     const VectorSingle n1 = NwbRayTraceDecodeVertexNormal(attributeBuffer[triangleBase + 1u].packedNormal);
     const VectorSingle n2 = NwbRayTraceDecodeVertexNormal(attributeBuffer[triangleBase + 2u].packedNormal);
     const VectorSingle weights = VectorSingle(1.0f - barycentrics.x - barycentrics.y, barycentrics.x, barycentrics.y, 0.0f);
+#if NWB_RT_NO_GEOMETRY_MATRIX
+    return NwbRayTraceTransformSurfaceNormal(worldToObject, n0 * weights.x + n1 * weights.y + n2 * weights.z);
+#else
     return NwbRayTraceTransformSurfaceNormal(MatrixSingle(geometry.worldToObject), n0 * weights.x + n1 * weights.y + n2 * weights.z);
+#endif
 }
 
 

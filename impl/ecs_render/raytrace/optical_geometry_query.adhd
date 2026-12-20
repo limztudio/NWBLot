@@ -821,6 +821,7 @@ b8 NwbOpticalQueryCheckBoundary(
     const b8 cutsPossible = NwbCsgRayTransparentCutterEntryT(csgHeader, origin, direction, ray.TMin, ray.TMax, cutEntryT);
     const b8 needCsgCheck = cutsPossible && (csgHeader.activeReceiverCount > 0u) && !NwbCsgRayPointOutsideTransparentCutter(csgHeader, hitPos3, tolerance);
     b8 csgFound = false;
+    u32 queryMask = s_ShaderRtOpticalTransparentInstanceMask;
     if(needCsgCheck){
         u32 cursor = 0u;
         u32 instance = 0u;
@@ -871,11 +872,9 @@ b8 NwbOpticalQueryCheckBoundary(
                 result.termination = s_ShaderOpticalTerminationAmbiguous;
             return csgFound;
         }
-        query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtShadowTransparentInstanceMask, ray);
+        queryMask = s_ShaderRtShadowTransparentInstanceMask;
     }
-    else{
-        query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtOpticalTransparentInstanceMask, ray);
-    }
+    query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, queryMask, ray);
     ++result.physicalQueries;
     b8 found = csgFound;
 #else

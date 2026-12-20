@@ -13,15 +13,26 @@
 #define NWB_REFRACTION_ALL_TRANSPARENT_REFRACTIVE 0
 #endif
 #define NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS 1
+#define NWB_CSG_RAY_UNIFORM_CONTEXT 1
+#define NWB_RT_NO_GEOMETRY_MATRIX (NWB_REFRACTION_ALL_TRANSPARENT_REFRACTIVE && !NWB_REFRACTION_DIAGNOSTICS)
+#if NWB_CSG_EXACT_BOX_ONLY == 2
+#define NWB_CSG_SINGLE_CUTTER 1
+#else
+#define NWB_CSG_SINGLE_CUTTER 0
+#endif
 
+#include "impl/ecs_render/csg/ray_constants.adhd"
 #include "impl/ecs_render/raytrace/optical_dispatch.adhd"
+
+[groupshared] NwbCsgRayContextHeader g_NwbRefrDefCsgHeader;
+
 #include "resolve_hw_common.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[shader_define("NWB_CSG_EXACT_BOX_ONLY", "0", "1"), shader_define("NWB_REFRACTION_ALL_TRANSPARENT_REFRACTIVE", "0", "1")]
+[shader_define("NWB_CSG_EXACT_BOX_ONLY", "0", "1", "2"), shader_define("NWB_REFRACTION_ALL_TRANSPARENT_REFRACTIVE", "0", "1")]
 class RefractionResolveHwDeferredCsgPipeline{
     [numthreads(s_ShaderRefractionDeferredGroupSize)]
     public void compute(
@@ -54,9 +65,11 @@ class RefractionResolveHwDeferredCsgPipeline{
         out GpuRWTexture2D<f32x4> outputImage
     ){
         const u32 localIndex = GpuGroupIndex();
+        const NwbRayTraceMaterialContextSlots materialContext = materialContextSlots.loadUniform();
         [groupshared] Array<u32, 4u> g_NwbRefrDefMask;
         [groupshared] Array<u32, 2u> g_NwbRefrDefBase;
         if(localIndex == 0u){
+            g_NwbRefrDefCsgHeader = NwbCsgRayLoadHeader(materialContext.csgContext.slot);
             g_NwbRefrDefMask[0u] = 0u;
             g_NwbRefrDefMask[1u] = 0u;
             g_NwbRefrDefMask[2u] = 0u;
@@ -78,7 +91,6 @@ class RefractionResolveHwDeferredCsgPipeline{
                 packed = streamState.packedPixel;
                 const u32x2u pixel = u32x2u(packed & 0xffffu, packed >> 16u);
                 if(pixel.x < width && pixel.y < height){
-                    const NwbRayTraceMaterialContextSlots materialContext = materialContextSlots.loadUniform();
                     NwbRefractionEntry entry;
                     if(NwbRefractionLoadStreamOrCachedEntry(view, materialContext, refractionDepth, refractionNormalIor, refractionInstance, refractionTintCoverage, width, height, pixel, streamState, entry)){
                         const VectorHalf resolved = NwbRefractionResolveHardware(
@@ -174,6 +186,9 @@ class RefractionResolveHwDeferredCsgPipeline{
     }
 }
 
+#undef NWB_CSG_SINGLE_CUTTER
+#undef NWB_RT_NO_GEOMETRY_MATRIX
+#undef NWB_CSG_RAY_UNIFORM_CONTEXT
 #undef NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS
 #undef NWB_REFRACTION_ALL_TRANSPARENT_REFRACTIVE
 #undef NWB_REFRACTION_CSG_DEFERRED_RESUME

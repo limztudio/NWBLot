@@ -36,7 +36,7 @@ NwbCsgRayCollection NwbCsgRayCollectCrossingsHw<T : NwbCsgRayOpenVisitor>(
     const VectorSingle worldDirection,
     const f32 minimum,
     const f32 maximum,
-    const Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts,
+    const Array<NwbCsgRayCutInterval, s_ShaderCsgRayCutArrayCapacity> cuts,
     const u32 cutCount,
     mut Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings,
     mut u32 crossingCount,
@@ -65,7 +65,7 @@ NwbCsgRayCollection NwbCsgRayCollectCrossingsHw<T : NwbCsgRayOpenVisitor>(
     }
 
     u32 csgMask = s_ShaderRtCsgOpaqueInstanceMask;
-    if((NwbHeapRtInstanceMaterials(materialSlot)[instanceIndex].flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u)
+    if((NwbHeapRtInstanceMaterials(materialSlot).loadUniform(instanceIndex).flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u)
         csgMask = s_ShaderRtCsgTransparentInstanceMask;
 
     RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> query;

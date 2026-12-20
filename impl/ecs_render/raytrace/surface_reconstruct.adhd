@@ -22,6 +22,10 @@
 #define NWB_RT_CSG_CAP_FIELDS (NWB_RT_CSG_ENABLED || NWB_OPTICAL_CSG_FAST || NWB_REFRACTION_CSG_FAST || NWB_REFRACTION_CSG_STREAM)
 #endif
 
+#ifndef NWB_RT_NO_GEOMETRY_MATRIX
+#define NWB_RT_NO_GEOMETRY_MATRIX 0
+#endif
+
 #ifndef NWB_CSG_RAY_OPTICAL_REUSE
 #define NWB_CSG_RAY_OPTICAL_REUSE 0
 #endif
@@ -58,7 +62,9 @@ class NwbRayTraceGeometryHit{
     public u32 primitive = 0u;
     public f32 distance = 0.0f;
     public f32x2u barycentrics = f32x2u(0.0f);
+#if !NWB_RT_NO_GEOMETRY_MATRIX
     public f32x3x4u worldToObject = f32x3x4u(0.0f);
+#endif
 #if NWB_RT_CSG_CAP_FIELDS
     public u32 cutter = s_ShaderCsgRayInvalidIndex;
     public f32x4 geometricNormal = f32x4(0.0f);
@@ -107,6 +113,7 @@ VectorSingle NwbRayTraceAttribNormal(const NwbRayTraceVertexAttrib attrib){
     return VectorSingle(cast<f32>(attrib.normal.x), cast<f32>(attrib.normal.y), cast<f32>(attrib.normal.z), 0.0f);
 }
 
+#if !NWB_RT_NO_GEOMETRY_MATRIX
 NwbMeshSurface NwbRayTraceEvaluateGeometrySurface(
     const NwbRtInstanceMaterial material,
     const u32 instanceHeapSlot,
@@ -261,6 +268,7 @@ NwbRayTraceSurfaceHit NwbRayTraceReconstructSurfaceHit(
 #endif
     return NwbRayTraceReconstructValidatedSurfaceHit(instanceMaterialHeapSlot, instanceHeapSlot, materialTypedHeapSlot, viewHeapSlot, origin, direction, geometry);
 }
+#endif
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

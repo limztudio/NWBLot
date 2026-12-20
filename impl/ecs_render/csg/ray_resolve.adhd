@@ -29,7 +29,7 @@ f32 NwbCsgRayCollapsedOpticalBoundary(
     const i32 initialWinding,
     const f32 minimum,
     const f32 maximum,
-    const Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts,
+    const Array<NwbCsgRayCutInterval, s_ShaderCsgRayCutArrayCapacity> cuts,
     const u32 cutCount
 ){
     u32 first = 0u;
@@ -51,7 +51,7 @@ f32 NwbCsgRayCollapsedOpticalBoundary(
             continue;
         if(initialGroupWinding + negativeDelta > 0 || initialGroupWinding + positiveDelta < 0 || ((initialGroupWinding == 0 || winding == 0) && (negativeDelta == 0 || positiveDelta == 0)))
             continue;
-        const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(materialSlot)[instanceIndex];
+        const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(materialSlot).loadUniform(instanceIndex);
         b8 tangent = true;
         const u32 groupBeginPrim = NwbCsgCrossingPrimitive(crossings[groupBegin].primitiveAndFlags);
         for(u32 index = groupBegin + 1u; index < first; ++index){
@@ -73,12 +73,17 @@ f32 NwbCsgRayCollapsedOpticalBoundary(
             continue;
         const f32 margin = s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Max(Abs(segment.x), Abs(segment.y)), s_CsgRayDistanceMagnitudeMin);
         b8 removed = false;
+#if NWB_CSG_SINGLE_CUTTER
+        if(cutCount != 0u && NwbCsgRayCutCoversSegment(VectorSingle(cuts[0u].distance.x, cuts[0u].distance.y, 0.0f, 0.0f), segment, margin))
+            removed = true;
+#else
         for(u32 index = 0u; index < cutCount; ++index){
             if(NwbCsgRayCutCoversSegment(VectorSingle(cuts[index].distance.x, cuts[index].distance.y, 0.0f, 0.0f), segment, margin)){
                 removed = true;
                 break;
             }
         }
+#endif
         if(!removed)
             return segment.x;
     }
@@ -95,16 +100,21 @@ b8 NwbCsgRayReceiverSegmentRemoved(
     const VectorSingle origin,
     const f32 minimum,
     const f32 maximum,
-    const Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts,
+    const Array<NwbCsgRayCutInterval, s_ShaderCsgRayCutArrayCapacity> cuts,
     const u32 cutCount
 ){
     const VectorSingle receiverSegment = VectorSingle(Max(segment.x, minimum), Min(segment.y, maximum), 0.0f, 0.0f);
     if(cutCount != 0u && receiverSegment.y > receiverSegment.x){
         const f32 cutoffMargin = s_CsgRayCutoffEpsilonScale * s_FloatEpsilon * (Length(VectorSingle(origin.xyz, 0.0f).xyz) + Max(Abs(receiverSegment.x), Abs(receiverSegment.y)) + 1.0f);
+#if NWB_CSG_SINGLE_CUTTER
+        if(NwbCsgRayCutCoversSegment(VectorSingle(cuts[0u].distance.x, cuts[0u].distance.y, 0.0f, 0.0f), receiverSegment, cutoffMargin))
+            return true;
+#else
         for(u32 index = 0u; index < cutCount; ++index){
             if(NwbCsgRayCutCoversSegment(VectorSingle(cuts[index].distance.x, cuts[index].distance.y, 0.0f, 0.0f), receiverSegment, cutoffMargin))
                 return true;
         }
+#endif
     }
     return false;
 }
@@ -116,7 +126,7 @@ NwbCsgRayBoundary NwbCsgRayResolveCollectedBoundary(
     const VectorSingle localOrigin,
     const f32 minimum,
     const f32 maximum,
-    const Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts,
+    const Array<NwbCsgRayCutInterval, s_ShaderCsgRayCutArrayCapacity> cuts,
     const u32 cutCount,
     const Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings,
     const u32 crossingCount,
@@ -165,7 +175,7 @@ NwbCsgRayClosedWindows NwbCsgRayResolveClosedWindows(
     const VectorSingle origin,
     const f32 minimum,
     const f32 maximum,
-    const Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts,
+    const Array<NwbCsgRayCutInterval, s_ShaderCsgRayCutArrayCapacity> cuts,
     const u32 cutCount,
     const Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings,
     const u32 crossingCount
@@ -263,7 +273,7 @@ NwbCsgRayResolution NwbCsgRayResolveBoundaryWithCrossings<const u32 StackSize>(
     if(result.boundary.failure != 0u)
         return result;
 
-    Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts;
+    Array<NwbCsgRayCutInterval, s_ShaderCsgRayCutArrayCapacity> cuts;
     u32 cutCount = 0u;
     b8 windowDependent = false;
     if(!NwbCsgRayLoadCutUnion(contextSlot, range, instance, root, origin, direction, minimum, maximum, cuts, cutCount, windowDependent)){

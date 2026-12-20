@@ -118,7 +118,7 @@ b8 NwbOpticalBootstrap(
     if(Any(o3 < boundsMin) || Any(o3 > boundsMax))
         return true;
 
-#if NWB_RT_CSG_ENABLED && !NWB_OPTICAL_CSG_FAST
+#if NWB_RT_CSG_ENABLED && !NWB_OPTICAL_CSG_FAST && !NWB_OPTICAL_DEFERRED_SHADE
     if(config.view.valid()){
         const VectorSingle loadedCameraPos = VectorSingle(config.view.loadUniform().cameraPosition);
         const VectorSingle cameraPos = VectorSingle(loadedCameraPos.xyz, 0.0f);

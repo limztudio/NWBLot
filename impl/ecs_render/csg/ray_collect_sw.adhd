@@ -19,7 +19,7 @@ NwbCsgRayCollection NwbCsgRayCollectCrossingsSw<const u32 StackSize, T : NwbCsgR
     const VectorSingle localDirection,
     const f32 minimum,
     const f32 maximum,
-    const Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts,
+    const Array<NwbCsgRayCutInterval, s_ShaderCsgRayCutArrayCapacity> cuts,
     const u32 cutCount,
     mut Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings,
     mut u32 crossingCount,

@@ -39,7 +39,9 @@ NwbRayTraceGeometryHit NwbRayTraceClosestGeometryHitWithMask(
         hit.primitive = query.CommittedPrimitiveIndex();
         hit.distance = query.CommittedRayT();
         hit.barycentrics = query.CommittedTriangleBarycentrics();
+#if !NWB_RT_NO_GEOMETRY_MATRIX
         hit.worldToObject = query.CommittedWorldToObject3x4();
+#endif
     }
     return hit;
 }
@@ -115,7 +117,7 @@ b8 NwbRayTraceFastClosestHitCertified(
     const NwbRayTraceGeometryHit fastClosest
 ){
     if(fastClosest.hit){
-        const u32 hitFlags = NwbHeapRtInstanceMaterials(csgMaterialSlot)[fastClosest.instance].flags;
+        const u32 hitFlags = NwbHeapRtInstanceMaterials(csgMaterialSlot).loadUniform(fastClosest.instance).flags;
         const b8 hitIsCsg = (hitFlags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
         const b8 hitIsTrans = (hitFlags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
         f32 hitTol = 0.0f;
@@ -143,7 +145,7 @@ NwbRayTraceGeometryHit NwbRayTraceCsgFallbackFromFastHit(
 ){
     NwbRayTraceGeometryHit hit;
     b8 needOrdinaryQuery = false;
-    if(fastValid && (!fastClosest.hit || (NwbHeapRtInstanceMaterials(csgMaterialSlot)[fastClosest.instance].flags & s_ShaderRtInstanceMaterialFlagCsgShadow) == 0u)){
+    if(fastValid && (!fastClosest.hit || (NwbHeapRtInstanceMaterials(csgMaterialSlot).loadUniform(fastClosest.instance).flags & s_ShaderRtInstanceMaterialFlagCsgShadow) == 0u)){
         hit = fastClosest;
         outKeptFastClosest = true;
     }
@@ -204,6 +206,7 @@ NwbRayTraceGeometryHit NwbRayTraceClosestGeometryHit(
 #endif
 }
 
+#if !NWB_RT_NO_GEOMETRY_MATRIX
 NwbRayTraceSurfaceHit NwbRayTraceClosestSurfaceHit(
     const GpuAccelStruct tlas,
     const u32 instanceMaterialHeapSlot,
@@ -219,6 +222,7 @@ NwbRayTraceSurfaceHit NwbRayTraceClosestSurfaceHit(
     const NwbRayTraceGeometryHit geometry = NwbRayTraceClosestGeometryHit(tlas, csgContextSlot, instanceMaterialHeapSlot, origin, direction, minDistance, maxDistance);
     return NwbRayTraceReconstructSurfaceHit(instanceMaterialHeapSlot, instanceHeapSlot, materialTypedHeapSlot, viewHeapSlot, origin, direction, geometry);
 }
+#endif
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

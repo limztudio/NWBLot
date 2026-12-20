@@ -29,12 +29,14 @@
 #include "resolve_common.adhd"
 #include "impl/ecs_render/raytrace/material_context_slots_types.adhd"
 #include "impl/ecs_render/mesh/bindless_heap_mesh.adhd"
-#if !NWB_REFRACTION_CSG_FAST && !NWB_REFRACTION_CSG_STREAM
+#if !NWB_REFRACTION_CSG_FAST && !NWB_REFRACTION_CSG_STREAM && !(NWB_REFRACTION_CSG_DEFERRED_RESUME && NWB_REFRACTION_ALL_TRANSPARENT_REFRACTIVE && !NWB_REFRACTION_DIAGNOSTICS)
 #include "impl/ecs_render/scene/lighting.adhd"
+#else
+#include "impl/ecs_render/scene/buffer.adhd"
 #endif
 #include "interface_hit.adhd"
 #include "diagnostics.adhd"
-#if !NWB_REFRACTION_CSG_FAST && !NWB_REFRACTION_CSG_STREAM
+#if !NWB_REFRACTION_CSG_FAST && !NWB_REFRACTION_CSG_STREAM && !(NWB_REFRACTION_CSG_DEFERRED_RESUME && NWB_REFRACTION_ALL_TRANSPARENT_REFRACTIVE && !NWB_REFRACTION_DIAGNOSTICS)
 #include "hardware_background_trace.adhd"
 #else
 const u32 s_RefractionMaxBackgroundLayers = 3u;
@@ -202,7 +204,7 @@ b8 NwbRefractionLoadStreamOrCachedEntry(
     if(streamState.mode == s_ShaderRefractionStreamModeCsg && streamState.volumeExited && streamState.assocValid){
         outEntry = NwbRefractionEntry();
         outEntry.bias = streamState.pathLength;
-#if NWB_REFRACTION_CSG_DEFERRED_RESUME
+#if NWB_REFRACTION_CSG_DEFERRED_RESUME && !NWB_REFRACTION_ALL_TRANSPARENT_REFRACTIVE
         const NwbRtInstanceMaterial primaryMat = NwbHeapRtInstanceMaterials(materialContext.instanceMaterial.slot).loadUniform(streamState.primaryInstance);
         outEntry.primaryEntityId = NwbHeapMeshInstances(materialContext.meshInstances.slot).loadUniform(primaryMat.meshInstanceIndex).entityId;
 #endif
@@ -558,7 +560,11 @@ b8 NwbRefractionTryResolveHardware(
 #endif
 #if NWB_REFRACTION_CSG_STREAM || NWB_REFRACTION_CSG_DEFERRED_RESUME
         if(insideVolume && !needEntry && csgContextSlot != s_BindlessInvalidSlot){
+#if NWB_REFRACTION_CSG_DEFERRED_RESUME
+            const NwbCsgRayContextHeader preCsgHeader = g_NwbRefrDefCsgHeader;
+#else
             const NwbCsgRayContextHeader preCsgHeader = NwbCsgRayLoadHeader(csgContextSlot);
+#endif
             if(NwbCsgRaySupportsGlobalFastPath(preCsgHeader)){
                 if(association.primaryInstance < preCsgHeader.instanceCount){
                     const u32x4u pRange = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, preCsgHeader, association.primaryInstance);
@@ -594,7 +600,7 @@ b8 NwbRefractionTryResolveHardware(
 #endif
 #if NWB_REFRACTION_CSG_DEFERRED_RESUME
         {
-            const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(csgContextSlot);
+            const NwbCsgRayContextHeader csgHeader = g_NwbRefrDefCsgHeader;
             b8 needCsgFallback = false;
             b8 fromResume = false;
             b8 fallbackFastValid = false;
@@ -644,8 +650,10 @@ b8 NwbRefractionTryResolveHardware(
                     maximum,
                     keptFast
                 );
+#if !NWB_RT_NO_GEOMETRY_MATRIX
                 if(fromResume && keptFast && geometry.hit)
                     geometry.worldToObject = NwbRefractionReconstructWorldToObject(csgContextSlot, instanceMaterialHeapSlot, instanceHeapSlot, geometry.instance);
+#endif
             }
             NwbRefractionCountQueryWork(geometry);
         }
@@ -1034,6 +1042,18 @@ b8 NwbRefractionTryResolveHardware(
             }
             pathLength += Length((position - segmentOrigin).xyz);
             segmentOrigin = position;
+#if NWB_RT_NO_GEOMETRY_MATRIX
+            MatrixSingle exitW2o = MatrixSingle(0.0f);
+            if(geometry.cutter == s_ShaderCsgRayInvalidIndex){
+#if NWB_REFRACTION_CSG_DEFERRED_RESUME
+                const NwbCsgRayInstance exitInst = NwbCsgRayLoadInstanceFromHeader(csgContextSlot, g_NwbRefrDefCsgHeader, association.primaryInstance);
+#else
+                const NwbCsgRayInstance exitInst = NwbCsgRayLoadInstance(csgContextSlot, association.primaryInstance);
+#endif
+                exitW2o = NwbCsgRayWorldToObject(exitInst);
+            }
+            VectorSingle exitNormal = NwbRefractionExitNormal(geometry, association.primaryAttributes, exitW2o);
+#else
 #if NWB_REFRACTION_CSG_FAST || NWB_REFRACTION_CSG_STREAM
             if(geometry.cutter == s_ShaderCsgRayInvalidIndex){
                 const NwbCsgRayInstance exitInst = NwbCsgRayLoadInstance(csgContextSlot, association.primaryInstance);
@@ -1045,6 +1065,7 @@ b8 NwbRefractionTryResolveHardware(
             }
 #endif
             VectorSingle exitNormal = NwbRefractionExitNormal(geometry, association.primaryAttributes);
+#endif
             const f32 exitDot = Dot(exitNormal.xyz, direction.xyz);
             if(exitDot < 0.0f)
                 exitNormal = VectorSingle((-exitNormal).xyz, 0.0f);

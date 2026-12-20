@@ -125,11 +125,12 @@ b8 NwbLightSpaceOpticalSample(
     mut VectorHalf visibility
 ){
     const u32 pixelIndex = NwbLightSpacePixelIndex(view, pixel);
-    const u32 count = counts[pixelIndex];
+    const u32 count = counts.loadUniform(pixelIndex);
+    const b8 csgEnabled = NwbCsgShadowEnabled(csgFlags);
+    if(csgEnabled && count == s_ShaderCsgShadowConservativeCount)
+        return false;
     if(count > s_ShaderLightSpaceEventsPerTexel)
         return false;
-
-    const b8 csgEnabled = NwbCsgShadowEnabled(csgFlags);
     VectorHalf opticalDepth = VectorHalf(0.0h);
     f16 interfaceProduct = 1.0h;
     u32 index = 0u;

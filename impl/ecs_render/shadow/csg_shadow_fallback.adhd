@@ -88,7 +88,7 @@ u32 NwbCsgShadowRayInstanceOptics(
     if(failure != 0u)
         return failure;
 
-    Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts;
+    Array<NwbCsgRayCutInterval, s_ShaderCsgRayCutArrayCapacity> cuts;
     u32 cutCount = 0u;
     b8 windowDependent = false;
     if(!NwbCsgRayLoadCutUnion(contextSlot, range, instance, root, origin, direction, minimum, maximum, cuts, cutCount, windowDependent))

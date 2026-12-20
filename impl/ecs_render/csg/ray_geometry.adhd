@@ -128,7 +128,7 @@ const f32 s_CsgRayCutoffEpsilonScale = 32.0f;
 const f32 s_CsgRayDistanceMagnitudeMin = 1.0e-4f;
 
 interface NwbCsgRayOpenVisitor{
-    u32 visit(const u32 primitive, const f32 distance, const f32x2u barycentrics, const f32 minimum, const f32 maximum, const Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts, const u32 cutCount);
+    u32 visit(const u32 primitive, const f32 distance, const f32x2u barycentrics, const f32 minimum, const f32 maximum, const Array<NwbCsgRayCutInterval, s_ShaderCsgRayCutArrayCapacity> cuts, const u32 cutCount);
 }
 
 class NwbCsgRaySolidIterator{
@@ -166,7 +166,7 @@ u32x4u NwbCsgRayReceiverRange(const u32 contextSlot, const u32 instanceIndex){
 
 u32 NwbCsgRayValidateReceiverRange(const u32 contextSlot, const u32x4u range){
     const u32 cutterCount = NwbCsgRayLoadHeader(contextSlot).cutterCount;
-    if((range.z & s_ShaderCsgRayReceiverUnsupported) != 0u || range.w == 0u || range.x > cutterCount || range.y > cutterCount - range.x || range.y > s_ShaderCsgRayMaxCutters)
+    if((range.z & s_ShaderCsgRayReceiverUnsupported) != 0u || range.w == 0u || range.x > cutterCount || range.y > cutterCount - range.x || range.y > s_ShaderCsgRayCutArrayCapacity)
         return s_ShaderCsgRayFailureUnsupported;
     return 0u;
 }
@@ -1503,7 +1503,7 @@ b8 NwbCsgRaySearchRange(const NwbCsgRayInstance instance, const NwbBvhNode root,
     return true;
 }
 
-u32 NwbCsgRayCompactCutUnion(mut Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts, const u32 cutCount){
+u32 NwbCsgRayCompactCutUnion(mut Array<NwbCsgRayCutInterval, s_ShaderCsgRayCutArrayCapacity> cuts, const u32 cutCount){
     u32 unionCount = 0u;
     for(u32 index = 0u; index < cutCount; ++index){
         if(unionCount == 0u || cuts[index].distance.x > cuts[unionCount - 1u].distance.y){
@@ -1528,7 +1528,7 @@ b8 NwbCsgRayLoadCutUnion(
     const VectorSingle direction,
     const f32 minimum,
     const f32 maximum,
-    mut Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts,
+    mut Array<NwbCsgRayCutInterval, s_ShaderCsgRayCutArrayCapacity> cuts,
     mut u32 cutCount,
     mut b8 windowDependent
 ){
@@ -1558,9 +1558,9 @@ b8 NwbCsgRayLoadCutUnion(
             const f32x2u interval = resolvedIntervals[intervalIndex];
             if(interval.y <= interval.x || interval.y <= 0.0f)
                 continue;
-            if(cutCount == s_ShaderCsgRayMaxCutters){
+            if(cutCount == s_ShaderCsgRayCutArrayCapacity){
                 cutCount = NwbCsgRayCompactCutUnion(cuts, cutCount);
-                if(cutCount == s_ShaderCsgRayMaxCutters)
+                if(cutCount == s_ShaderCsgRayCutArrayCapacity)
                     return false;
             }
             NwbCsgRayCutInterval cut;
@@ -1591,12 +1591,30 @@ b8 NwbCsgRayLoadCutUnion(
     const VectorSingle direction,
     const f32 minimum,
     const f32 maximum,
-    mut Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts,
+    mut Array<NwbCsgRayCutInterval, s_ShaderCsgRayCutArrayCapacity> cuts,
     mut u32 cutCount,
     mut b8 windowDependent
 ){
     cutCount = 0u;
     windowDependent = false;
+#if NWB_CSG_SINGLE_CUTTER
+    if(range.y == 0u)
+        return true;
+    const u32 cutterIndex = range.x;
+    const NwbCsgCutter cutter = NwbCsgRayLoadCutter(contextSlot, cutterIndex);
+    VectorSingle interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+    if(NwbCsgTryExactBoxInterval(origin, direction, cutter, interval) != s_CsgIntervalResultOk)
+        return false;
+    if(interval.y > interval.x && interval.y > 0.0f){
+        NwbCsgRayCutInterval cut;
+        cut.nearCutter = cutterIndex;
+        cut.farCutter = cutterIndex;
+        cut.distance = f32x2u(interval.x, interval.y);
+        cuts[0u] = cut;
+        cutCount = 1u;
+    }
+    return true;
+#else
     for(u32 index = 0u; index < range.y; ++index){
         const u32 cutterIndex = range.x + index;
         const NwbCsgCutter cutter = NwbCsgRayLoadCutter(contextSlot, cutterIndex);
@@ -1605,9 +1623,9 @@ b8 NwbCsgRayLoadCutUnion(
             return false;
         if(interval.y <= interval.x || interval.y <= 0.0f)
             continue;
-        if(cutCount == s_ShaderCsgRayMaxCutters){
+        if(cutCount == s_ShaderCsgRayCutArrayCapacity){
             cutCount = NwbCsgRayCompactCutUnion(cuts, cutCount);
-            if(cutCount == s_ShaderCsgRayMaxCutters)
+            if(cutCount == s_ShaderCsgRayCutArrayCapacity)
                 return false;
         }
         NwbCsgRayCutInterval cut;
@@ -1625,18 +1643,24 @@ b8 NwbCsgRayLoadCutUnion(
     if(cutCount > 1u)
         cutCount = NwbCsgRayCompactCutUnion(cuts, cutCount);
     return true;
+#endif
 }
 #endif
 
-b8 NwbCsgRayOpenBoundaryVisible(const f32 distance, const f32 minimum, const f32 maximum, const Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts, const u32 cutCount){
+b8 NwbCsgRayOpenBoundaryVisible(const f32 distance, const f32 minimum, const f32 maximum, const Array<NwbCsgRayCutInterval, s_ShaderCsgRayCutArrayCapacity> cuts, const u32 cutCount){
     if(distance <= minimum || distance >= maximum)
         return false;
+#if NWB_CSG_SINGLE_CUTTER
+    if(cutCount != 0u && distance >= cuts[0u].distance.x && distance <= cuts[0u].distance.y)
+        return false;
+#else
     for(u32 index = 0u; index < cutCount; ++index){
         if(distance < cuts[index].distance.x)
             break;
         if(distance <= cuts[index].distance.y)
             return false;
     }
+#endif
     return true;
 }
 
@@ -1648,7 +1672,7 @@ class NwbCsgRayNearestOpenVisitor : NwbCsgRayOpenVisitor{
     public u32 instanceIndex = 0u;
 #endif
 
-    public u32 visit(const u32 primitive, const f32 distance, const f32x2u barycentrics, const f32 minimum, const f32 maximum, const Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts, const u32 cutCount)override{
+    public u32 visit(const u32 primitive, const f32 distance, const f32x2u barycentrics, const f32 minimum, const f32 maximum, const Array<NwbCsgRayCutInterval, s_ShaderCsgRayCutArrayCapacity> cuts, const u32 cutCount)override{
         this.hasPositiveOpenEvent = true;
 #if NWB_CSG_RAY_STRICT_NORMALS
         if(this.boundary.hit && NwbCsgRaySameDistance(distance, this.boundary.distance) && NwbCsgRayOpenBoundaryVisible(distance, minimum, maximum, cuts, cutCount)){
@@ -1762,11 +1786,36 @@ NwbCsgRayCutIterator NwbCsgRayBeginCutWalk(const NwbCsgRayBoundary nearBoundary)
     return iterator;
 }
 
-b8 NwbCsgRayNextRetainedSpan(const NwbCsgRayBoundary farBoundary, const Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts, const u32 cutCount, mut NwbCsgRayCutIterator iterator, mut NwbCsgRayBoundary retainedNear, mut NwbCsgRayBoundary retainedFar){
+b8 NwbCsgRayNextRetainedSpan(const NwbCsgRayBoundary farBoundary, const Array<NwbCsgRayCutInterval, s_ShaderCsgRayCutArrayCapacity> cuts, const u32 cutCount, mut NwbCsgRayCutIterator iterator, mut NwbCsgRayBoundary retainedNear, mut NwbCsgRayBoundary retainedFar){
     retainedNear = NwbCsgRayBoundary();
     retainedFar = NwbCsgRayBoundary();
     if(iterator.cursor.distance >= farBoundary.distance)
         return false;
+#if NWB_CSG_SINGLE_CUTTER
+    if(iterator.index == 0u && cutCount != 0u){
+        const NwbCsgRayCutInterval cut = cuts[0u];
+        iterator.index = 1u;
+        if(cut.distance.y > iterator.cursor.distance && cut.distance.x < farBoundary.distance){
+            const b8 retained = cut.distance.x > iterator.cursor.distance;
+            if(retained){
+                retainedNear = iterator.cursor;
+                retainedFar.primitive = s_ShaderCsgRayInvalidIndex;
+                retainedFar.cutter = cut.nearCutter;
+                retainedFar.distance = cut.distance.x;
+            }
+            if(cut.distance.y > iterator.cursor.distance){
+                iterator.cursor = NwbCsgRayBoundary();
+                iterator.cursor.primitive = s_ShaderCsgRayInvalidIndex;
+                iterator.cursor.cutter = cut.farCutter;
+                iterator.cursor.distance = cut.distance.y;
+            }
+            if(retained)
+                return true;
+            if(iterator.cursor.distance >= farBoundary.distance)
+                return false;
+        }
+    }
+#else
     while(iterator.index < cutCount){
         const NwbCsgRayCutInterval cut = cuts[iterator.index];
         ++iterator.index;
@@ -1790,6 +1839,7 @@ b8 NwbCsgRayNextRetainedSpan(const NwbCsgRayBoundary farBoundary, const Array<Nw
         if(iterator.cursor.distance >= farBoundary.distance)
             return false;
     }
+#endif
     retainedNear = iterator.cursor;
     retainedFar = farBoundary;
     iterator.cursor = farBoundary;
@@ -1812,7 +1862,7 @@ b8 NwbCsgRaySelectSpanBoundary(const NwbCsgRayBoundary nearBoundary, const NwbCs
     return false;
 }
 
-b8 NwbCsgRaySubtractSpan(const NwbCsgRayBoundary nearBoundary, const NwbCsgRayBoundary farBoundary, const Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts, const u32 cutCount, const f32 minimum, const f32 maximum, mut NwbCsgRayBoundary result){
+b8 NwbCsgRaySubtractSpan(const NwbCsgRayBoundary nearBoundary, const NwbCsgRayBoundary farBoundary, const Array<NwbCsgRayCutInterval, s_ShaderCsgRayCutArrayCapacity> cuts, const u32 cutCount, const f32 minimum, const f32 maximum, mut NwbCsgRayBoundary result){
     NwbCsgRayCutIterator iterator = NwbCsgRayBeginCutWalk(nearBoundary);
     NwbCsgRayBoundary retainedNear;
     NwbCsgRayBoundary retainedFar;

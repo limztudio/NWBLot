@@ -243,6 +243,22 @@ b8 RefractionRenderer::prepareRefractionResources(){
                         GpuVariantName(RefractionResolveHwDeferredCsgPipeline, RefractionResolveHwDeferredCsgPipeline::NwbCsgExactBoxOnly::V1, RefractionResolveHwDeferredCsgPipeline::NwbRefractionAllTransparentRefractive::V1),
                         true
                     )
+                    && RegisterRendererComputePipeline<RefractiveSubsystem>(
+                        kernelPipelineCache,
+                        device,
+                        this.m_system.m_shaderSystem,
+                        GpuShaderId(RefractionResolveHwDeferredCsgPipeline, "compute"),
+                        GpuVariantName(RefractionResolveHwDeferredCsgPipeline, RefractionResolveHwDeferredCsgPipeline::NwbCsgExactBoxOnly::V2, RefractionResolveHwDeferredCsgPipeline::NwbRefractionAllTransparentRefractive::V0),
+                        true
+                    )
+                    && RegisterRendererComputePipeline<RefractiveSubsystem>(
+                        kernelPipelineCache,
+                        device,
+                        this.m_system.m_shaderSystem,
+                        GpuShaderId(RefractionResolveHwDeferredCsgPipeline, "compute"),
+                        GpuVariantName(RefractionResolveHwDeferredCsgPipeline, RefractionResolveHwDeferredCsgPipeline::NwbCsgExactBoxOnly::V2, RefractionResolveHwDeferredCsgPipeline::NwbRefractionAllTransparentRefractive::V1),
+                        true
+                    )
                 ;
             }
             if(!csg || diagnosticsEnabled || !fastCsgPrepared){
@@ -334,6 +350,8 @@ RayTracingRefractionGraphResources RefractionRenderer::snapshotRefractionGraphRe
             && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwDeferredCsgPipeline, "compute"), GpuVariantName(RefractionResolveHwDeferredCsgPipeline, RefractionResolveHwDeferredCsgPipeline::NwbCsgExactBoxOnly::V0, RefractionResolveHwDeferredCsgPipeline::NwbRefractionAllTransparentRefractive::V1)).has_value()
             && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwDeferredCsgPipeline, "compute"), GpuVariantName(RefractionResolveHwDeferredCsgPipeline, RefractionResolveHwDeferredCsgPipeline::NwbCsgExactBoxOnly::V1, RefractionResolveHwDeferredCsgPipeline::NwbRefractionAllTransparentRefractive::V0)).has_value()
             && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwDeferredCsgPipeline, "compute"), GpuVariantName(RefractionResolveHwDeferredCsgPipeline, RefractionResolveHwDeferredCsgPipeline::NwbCsgExactBoxOnly::V1, RefractionResolveHwDeferredCsgPipeline::NwbRefractionAllTransparentRefractive::V1)).has_value()
+            && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwDeferredCsgPipeline, "compute"), GpuVariantName(RefractionResolveHwDeferredCsgPipeline, RefractionResolveHwDeferredCsgPipeline::NwbCsgExactBoxOnly::V2, RefractionResolveHwDeferredCsgPipeline::NwbRefractionAllTransparentRefractive::V0)).has_value()
+            && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwDeferredCsgPipeline, "compute"), GpuVariantName(RefractionResolveHwDeferredCsgPipeline, RefractionResolveHwDeferredCsgPipeline::NwbCsgExactBoxOnly::V2, RefractionResolveHwDeferredCsgPipeline::NwbRefractionAllTransparentRefractive::V1)).has_value()
         ;
     }
     if(diagnosticsEnabled){
@@ -997,7 +1015,9 @@ b8 RefractionRenderer::recordRefractionResolveDeferredCsg(mut GpuKernelCommandCo
     const u32 deferredCapacity = cast<u32>(targets.avboit.refractionCsgDeferredPixels.deref().getCreationDescription().byteSize / (cast<u64>(s_ShaderRefractionDeferredRecordWords) * 4u));
 
     RefractionResolveHwDeferredCsgPipeline::NwbCsgExactBoxOnly exactAxis = RefractionResolveHwDeferredCsgPipeline::NwbCsgExactBoxOnly::V0;
-    if(resources.csgAllExactBoxes)
+    if(resources.csgSingleExactBoxCutter)
+        exactAxis = RefractionResolveHwDeferredCsgPipeline::NwbCsgExactBoxOnly::V2;
+    else if(resources.csgAllExactBoxes)
         exactAxis = RefractionResolveHwDeferredCsgPipeline::NwbCsgExactBoxOnly::V1;
     RefractionResolveHwDeferredCsgPipeline::NwbRefractionAllTransparentRefractive allRefrAxis = RefractionResolveHwDeferredCsgPipeline::NwbRefractionAllTransparentRefractive::V0;
     if(resources.csgAllTransparentRefractive)

@@ -58,6 +58,7 @@ NwbRayTraceGeometryHit NwbRayTraceCsgBoundaryGeometry(
     geometry.cutter = boundary.cutter;
     geometry.distance = boundary.distance;
     geometry.barycentrics = boundary.barycentrics;
+#if !NWB_RT_NO_GEOMETRY_MATRIX
     const NwbCsgRayInstance instance = NwbCsgRayLoadInstance(contextSlot, instanceIndex);
     const MatrixSingle worldToObject = NwbCsgRayWorldToObject(instance);
     geometry.worldToObject = f32x3x4u(
@@ -65,6 +66,7 @@ NwbRayTraceGeometryHit NwbRayTraceCsgBoundaryGeometry(
         worldToObject[1u].x, worldToObject[1u].y, worldToObject[1u].z, worldToObject[1u].w,
         worldToObject[2u].x, worldToObject[2u].y, worldToObject[2u].z, worldToObject[2u].w
     );
+#endif
 
     VectorSingle geomNormal = VectorSingle(0.0f);
     const VectorSingle dir3 = VectorSingle(direction.xyz, 0.0f);
@@ -83,7 +85,7 @@ NwbRayTraceGeometryHit NwbRayTraceCsgBoundaryGeometry(
             geometry.distance = minimum;
             return geometry;
         }
-#if NWB_CSG_RAY_STRICT_NORMALS
+#if NWB_CSG_RAY_STRICT_NORMALS && !NWB_CSG_SINGLE_CUTTER
         const u32x4u range = NwbCsgRayReceiverRange(contextSlot, instanceIndex);
         if(range.y > 1u){
             const f32 delta = Max(s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(boundary.distance), s_CsgRayDistanceMagnitudeMin) * 4.0f, s_ShaderCsgBoundsEpsilon);
@@ -141,7 +143,11 @@ NwbRayTraceGeometryHit NwbRayTraceCsgBoundaryGeometry(
 #endif
     }
     else{
-        const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(materialSlot)[instanceIndex];
+#if NWB_RT_NO_GEOMETRY_MATRIX
+        const NwbCsgRayInstance instance = NwbCsgRayLoadInstance(contextSlot, instanceIndex);
+        const MatrixSingle worldToObject = NwbCsgRayWorldToObject(instance);
+#endif
+        const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(materialSlot).loadUniform(instanceIndex);
         geomNormal = NwbRayTraceTriangleGeometricNormal(material, boundary.primitive, worldToObject);
     }
     geometry.geometricNormal = f32x4(geomNormal.x, geomNormal.y, geomNormal.z, 0.0f);
@@ -284,7 +290,7 @@ void NwbRayTraceCsgClosestGeometryHitWithFastHint(
     b8 priorityIsolated = false;
     NwbCsgRayInstance prioInst;
     NwbBvhNode prioRoot;
-    if(fastValid && fastHit && (NwbHeapRtInstanceMaterials(materialSlot)[fastInstance].flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u){
+    if(fastValid && fastHit && (NwbHeapRtInstanceMaterials(materialSlot).loadUniform(fastInstance).flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u){
         const u32x4u prioRange = NwbCsgRayReceiverRangeFromHeader(contextSlot, csgHeader, fastInstance);
         if((prioRange.z & s_ShaderCsgRayReceiverActive) != 0u){
             prioInst = NwbCsgRayLoadInstanceFromHeader(contextSlot, csgHeader, fastInstance);
@@ -364,14 +370,26 @@ void NwbRayTraceCsgClosestGeometryHitWithFastHint(
         closest.physicalQueries = physicalQueries;
         if(closest.failure != 0u)
             return;
-        if(wasPriority){
-            const b8 priorityWon = geometry.hit && geometry.distance <= fastDistance;
-            if(priorityWon){
+        if(wasPriority && geometry.hit){
+            const b8 priorityWon = geometry.distance <= fastDistance;
+            if(priorityWon)
                 pendingOrdinaryQuery = false;
-                if(priorityIsolated){
-                    const VectorSingle p0 = VectorSingle(origin.xyz, 0.0f) + VectorSingle(direction.xyz, 0.0f) * minimum;
-                    if(!NwbCsgRayPointOutsideObjectAabb(prioInst, prioRoot, p0, 0.0f))
-                        return;
+            if(priorityIsolated){
+                const VectorSingle p0 = VectorSingle(origin.xyz, 0.0f) + VectorSingle(direction.xyz, 0.0f) * minimum;
+                if(!NwbCsgRayPointOutsideObjectAabb(prioInst, prioRoot, p0, 0.0f)){
+                    if(!priorityWon && pendingOrdinaryQuery){
+                        pendingOrdinaryQuery = false;
+                        const NwbRayTraceGeometryHit ordHit = NwbRayTraceClosestOrdinaryGeometryHit(tlas, origin, direction, Max(minimum, fastDistance - s_ShaderCsgBoundsEpsilon), closest.distance);
+                        const u32 totalBudget = closest.queryBudgetUnits + ordHit.queryBudgetUnits;
+                        const u32 totalPhys = closest.physicalQueries + ordHit.physicalQueries;
+                        if(ordHit.hit && ordHit.distance < closest.distance){
+                            closest = ordHit;
+                            inOutKeptFastClosest = false;
+                        }
+                        closest.queryBudgetUnits = totalBudget;
+                        closest.physicalQueries = totalPhys;
+                    }
+                    return;
                 }
             }
         }

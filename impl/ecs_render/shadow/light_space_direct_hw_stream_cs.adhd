@@ -299,6 +299,8 @@ class LightSpaceDirectHwStreamPipeline{
                 VectorHalf result = VectorHalf(cast<f16>(existing.x), cast<f16>(existing.y), cast<f16>(existing.z), 0.0h);
                 u32 nextDeferredMask = 0u;
                 b8 fullDeferred = false;
+                NwbShadowLightCone lightCone;
+                NwbShadowPrepareLightCone(position, light, lightCone);
                 [loop] for(u32 sampleIndex = 0u; sampleIndex < sampleCount; ++sampleIndex){
                     if((activeMask & (1u << sampleIndex)) == 0u)
                         continue;
@@ -307,7 +309,7 @@ class LightSpaceDirectHwStreamPipeline{
                     VectorSingle direction = VectorSingle(0.0f);
                     f32 minimum = 0.0f;
                     f32 maximum = 0.0f;
-                    if(NwbShadowBuildLightRay(position, normal, light, jitter, direction, minimum, maximum)){
+                    if(NwbShadowSampleLightCone(lightCone, normal, jitter, direction, minimum, maximum)){
                         const VectorSingle origin = VectorSingle(position.xyz, 0.0f) + VectorSingle(normal.xyz, 0.0f) * minimum;
                         const u32 st = NwbLightSpaceHwDirectStreamTraceRay(csgContext.slot, tlas, origin, direction, minimum, maximum);
                         if(st == 1u){

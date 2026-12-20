@@ -9,6 +9,10 @@
 #error NWB_CSG_RAY_OPTICAL_REUSE must be zero or one
 #endif
 
+#ifndef NWB_CSG_SINGLE_CUTTER
+#define NWB_CSG_SINGLE_CUTTER 0
+#endif
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -30,6 +34,11 @@ const u32 s_ShaderCsgRayReceiverActiveIndexShift = 16u;
 const u32 s_ShaderCsgRayReceiverActiveIndexMask = 0xffu;
 const u32 s_ShaderCsgRayReceiverActiveIndexInvalid = 0xffu;
 const u32 s_ShaderCsgRayMaxCutters = 8u;
+#if NWB_CSG_SINGLE_CUTTER
+const u32 s_ShaderCsgRayCutArrayCapacity = 1u;
+#else
+const u32 s_ShaderCsgRayCutArrayCapacity = s_ShaderCsgRayMaxCutters;
+#endif
 
 const u32 s_ShaderCsgRayMembershipWordBits = 32u;
 const u32 s_ShaderCsgRayMembershipWordBytes = 4u;

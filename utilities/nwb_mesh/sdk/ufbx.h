@@ -25,7 +25,7 @@ NWB_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-namespace Core::Ufbx{
+namespace NwbMesh::Ufbx{
 
 [[nodiscard]] inline AStringView Text(const ufbx_string value)noexcept{
     return value.data ? AStringView(value.data, value.length) : AStringView{};

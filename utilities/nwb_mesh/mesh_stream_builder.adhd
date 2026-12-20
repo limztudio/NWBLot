@@ -63,7 +63,7 @@ void DropSourceMeshTangents(mut SourceMeshStreams inOutMesh){
     inOutMesh.vertexRefs = CompactSourceVertexRefsWithoutTangents(inOutMesh.vertexRefs, inOutMesh.indices);
 }
 
-Expected<TangentFrameRebuildResult> RebuildFbxTangents(mut Span<TangentFrameRebuildVertex> vertices, const Span<u32> indices, const f64 epsilon){
+Expected<TangentFrameRebuildResult> RebuildSourceTangents(mut Span<TangentFrameRebuildVertex> vertices, const Span<u32> indices, const f64 epsilon){
     return RebuildTangentFrames(vertices, indices, epsilon);
 }
 
@@ -115,7 +115,7 @@ Expected<SourceTangentReport> GenerateSourceMeshTangents(const b8 usedDefaultUvs
         return MakeUnexpected(Failure());
     }
 
-    const auto rebuildResult = RebuildFbxTangents(rebuildVertices, rebuildIndices, triangleAreaLengthSquaredEpsilon);
+    const auto rebuildResult = RebuildSourceTangents(rebuildVertices, rebuildIndices, triangleAreaLengthSquaredEpsilon);
     if(!rebuildResult.has_value()){
         error("Failed to build mesh: failed to generate source tangent stream");
         return MakeUnexpected(Failure());

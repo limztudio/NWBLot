@@ -11,39 +11,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void AppendLe16Bytes(mut Vector<u8> dst, const u16 val){
-    dst.push_back(cast<u8>(val & 0xFFu));
-    dst.push_back(cast<u8>((val >> 8u) & 0xFFu));
-}
-
-void AppendBe32Bytes(mut Vector<u8> dst, const u32 val){
-    dst.push_back(cast<u8>((val >> 24u) & 0xFFu));
-    dst.push_back(cast<u8>((val >> 16u) & 0xFFu));
-    dst.push_back(cast<u8>((val >> 8u) & 0xFFu));
-    dst.push_back(cast<u8>(val & 0xFFu));
-}
-
-void AppendLe32Bytes(mut Vector<u8> dst, const u32 val){
-    dst.push_back(cast<u8>(val & 0xFFu));
-    dst.push_back(cast<u8>((val >> 8u) & 0xFFu));
-    dst.push_back(cast<u8>((val >> 16u) & 0xFFu));
-    dst.push_back(cast<u8>((val >> 24u) & 0xFFu));
-}
-
-void AppendLeF32Bytes(mut Vector<u8> dst, const f32 val){
-    AppendLe32Bytes(dst, bit_cast<u32>(val));
-}
-
-u32 ComputeAdler32Bytes(const Span<u8> data){
-    u32 s1 = 1u;
-    u32 s2 = 0u;
-    for(usize i = 0u; i < data.size(); ++i){
-        s1 = (s1 + cast<u32>(data[i])) % 65521u;
-        s2 = (s2 + s1) % 65521u;
-    }
-    return (s2 << 16u) | s1;
-}
-
 b8 ParseAssetValueFromScript(
     const StringView scriptText,
     mut MetascriptDocument outDoc,
@@ -442,9 +409,9 @@ void VerifyPhysicsCook_Wave4RigAssetsFractureAndSubsystemParity(){
     const Path metaFile = tempRoot / "wave4_cook_diag.nwb";
     const Name vPath("tests/physics/wave4_diag");
 
-    const StringView cubeObjText =
-        "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nv 0 0 1\nv 1 0 1\nv 1 1 1\nv 0 1 1\nf 1 3 2\nf 1 4 3\nf 5 6 7\nf 5 7 8\nf 1 2 6\nf 1 6 5\nf 2 3 7\nf 2 7 6\nf 3 4 8\nf 3 8 7\nf 4 1 5\nf 4 5 8\n";
-    ASSERT_TRUE(WriteTextFile(tempRoot / "cube.obj", cubeObjText));
+    const StringView cubeText =
+        "collision_mesh asset; asset.vertices = [[0,0,0],[1,0,0],[1,1,0],[0,1,0],[0,0,1],[1,0,1],[1,1,1],[0,1,1]]; asset.indices = [0,2,1,0,3,2,4,5,6,4,6,7,0,1,5,0,5,4,1,2,6,1,6,5,2,3,7,2,7,6,3,0,4,3,4,7];";
+    ASSERT_TRUE(WriteTextFile(tempRoot / "cube.nwb", cubeText));
 
     {
         MetascriptDocument doc(testArena); MetascriptValue val(testArena);
@@ -620,12 +587,12 @@ void VerifyPhysicsCook_Wave4RigAssetsFractureAndSubsystemParity(){
         EXPECT_GE(fcReloaded.component.customHull.vertices.size(), cast<usize>(4u));
 
         MetascriptDocument fcMeshDoc(testArena); MetascriptValue fcMeshVal(testArena);
-        ASSERT_TRUE(ParseAssetValueFromScript("fracture_component asset; asset.source_mesh = \"cube.obj\";", fcMeshDoc, fcMeshVal));
+        ASSERT_TRUE(ParseAssetValueFromScript("fracture_component asset; asset.source_mesh = \"cube.nwb\";", fcMeshDoc, fcMeshVal));
         const auto fcMeshEntry = ParseFractureComponentCookMetadata(vPath, tempRoot / "fc_mesh.nwb", fcMeshVal);
         ASSERT_TRUE(fcMeshEntry.has_value());
         EXPECT_TRUE(fcMeshEntry.value().component.useCustomHull);
 
-        ExpectCookParseFailure(tempRoot / "fc_bad.nwb", vPath, "fracture_component asset; asset.source_mesh = \"cube.obj\"; asset.vertices = [[0,0,0]];", lambda[](const Name p, const Path f, const MetascriptValue v) -> b8{
+        ExpectCookParseFailure(tempRoot / "fc_bad.nwb", vPath, "fracture_component asset; asset.source_mesh = \"cube.nwb\"; asset.vertices = [[0,0,0]];", lambda[](const Name p, const Path f, const MetascriptValue v) -> b8{
             return ParseFractureComponentCookMetadata(p, f, v).has_value();
         }, testArena, logger);
 
@@ -838,124 +805,7 @@ void VerifyPhysicsCook_Wave4DependenciesAndSceneEntityValidation(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void AppendLe64Bytes(mut Vector<u8> dst, const u64 val){
-    AppendLe32Bytes(dst, cast<u32>(val & 0xFFFFFFFFull));
-    AppendLe32Bytes(dst, cast<u32>((val >> 32u) & 0xFFFFFFFFull));
-}
-
-void AppendLeF64Bytes(mut Vector<u8> dst, const f64 val){
-    AppendLe64Bytes(dst, bit_cast<u64>(val));
-}
-
-void AppendBeF32Bytes(mut Vector<u8> dst, const f32 val){
-    AppendBe32Bytes(dst, bit_cast<u32>(val));
-}
-
-void AppendZlibStoredBlockBytes(mut Vector<u8> dst, const Span<u8> raw){
-    dst.push_back(0x78u);
-    dst.push_back(0x01u);
-    dst.push_back(0x01u);
-    const u16 rawLen = cast<u16>(raw.size());
-    const u16 invRawLen = rawLen ^ 0xFFFFu;
-    AppendLe16Bytes(dst, rawLen);
-    AppendLe16Bytes(dst, invRawLen);
-    for(usize i = 0u; i < raw.size(); ++i)
-        dst.push_back(raw[i]);
-    AppendBe32Bytes(dst, ComputeAdler32Bytes(raw));
-}
-
-void AppendVtkZlibPayloadBytes(mut Vector<u8> dst, const Span<u8> raw, const b8 trailingEmpty){
-    Vector<u8> zbytes;
-    AppendZlibStoredBlockBytes(zbytes, raw);
-    if(!trailingEmpty){
-        AppendLe32Bytes(dst, 1u);
-        AppendLe32Bytes(dst, cast<u32>(raw.size()));
-        AppendLe32Bytes(dst, cast<u32>(raw.size()));
-        AppendLe32Bytes(dst, cast<u32>(zbytes.size()));
-        dst.insert(dst.end(), zbytes.begin(), zbytes.end());
-        return;
-    }
-    Vector<u8> empty;
-    AppendZlibStoredBlockBytes(empty, Span<u8>());
-    AppendLe32Bytes(dst, 2u);
-    AppendLe32Bytes(dst, cast<u32>(raw.size()));
-    AppendLe32Bytes(dst, 0u);
-    AppendLe32Bytes(dst, cast<u32>(zbytes.size()));
-    AppendLe32Bytes(dst, cast<u32>(empty.size()));
-    dst.insert(dst.end(), zbytes.begin(), zbytes.end());
-    dst.insert(dst.end(), empty.begin(), empty.end());
-}
-
-void AppendBase64Encoded(mut String outStr, const Span<u8> src){
-    const StringView b64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    usize i = 0u;
-    while(i < src.size()){
-        const u32 b0 = cast<u32>(src[i]);
-        u32 b1 = 0u;
-        u32 b2 = 0u;
-        const b8 hasB1 = (i + 1u) < src.size();
-        const b8 hasB2 = (i + 2u) < src.size();
-        if(hasB1)
-            b1 = cast<u32>(src[i + 1u]);
-        if(hasB2)
-            b2 = cast<u32>(src[i + 2u]);
-        const u32 triple = (b0 << 16u) | (b1 << 8u) | b2;
-        outStr.push_back(b64[(triple >> 18u) & 0x3Fu]);
-        outStr.push_back(b64[(triple >> 12u) & 0x3Fu]);
-        if(hasB1)
-            outStr.push_back(b64[(triple >> 6u) & 0x3Fu]);
-        else
-            outStr.push_back('=');
-        if(hasB2)
-            outStr.push_back(b64[triple & 0x3Fu]);
-        else
-            outStr.push_back('=');
-        i += 3u;
-    }
-}
-
-void AppendStrBytes(mut String outStr, const StringView sv){
-    for(usize i = 0u; i < sv.size(); ++i)
-        outStr.push_back(sv[i]);
-}
-
-void AppendDecUsize(mut String outStr, const usize val){
-    if(val == 0u){
-        outStr.push_back('0');
-        return;
-    }
-    String rev;
-    usize cur = val;
-    while(cur > 0u){
-        const u32 digit = cast<u32>(cur % 10u);
-        rev.push_back(cast<i8>('0') + cast<i8>(digit));
-        cur /= 10u;
-    }
-    for(usize idx = rev.size(); idx > 0u; --idx)
-        outStr.push_back(rev[idx - 1u]);
-}
-
-b8 TextContainsSubstr(const StringView hay, const StringView needle){
-    if(needle.empty())
-        return true;
-    if(needle.size() > hay.size())
-        return false;
-    const usize limit = hay.size() - needle.size();
-    for(usize i = 0u; i <= limit; ++i){
-        b8 matched = true;
-        for(usize j = 0u; j < needle.size(); ++j){
-            if(hay[i + j] != needle[j]){
-                matched = false;
-                break;
-            }
-        }
-        if(matched)
-            return true;
-    }
-    return false;
-}
-
-void VerifyPhysicsCook_Wave4BAssetsCodecsAndExternalImporters(){
+void VerifyPhysicsCook_Wave4BAssetsCodecs(){
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
     HeapStorage testArena(s_TestArena);
@@ -1088,295 +938,6 @@ void VerifyPhysicsCook_Wave4BAssetsCodecsAndExternalImporters(){
         }, testArena, logger);
     }
 
-    {
-        const Path mtlPath = tempRoot / "mats.mtl";
-        ASSERT_TRUE(WriteTextFile(mtlPath, "newmtl wood\nnewmtl steel\n"));
-        const Path objPath = tempRoot / "groups.obj";
-        const StringView objText = "mtllib mats.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\ng other_part\nusemtl steel\nf 1 2 3\ng alpha target_grp beta\nf 1 2 4\ng tail_part\nusemtl wood\nf 1 3 4\n";
-        ASSERT_TRUE(WriteTextFile(objPath, objText));
-
-        Vector<String> collectedMtls;
-        ASSERT_TRUE(CollectObjExternalMaterialPaths(objPath, lambda[mut collectedMtls](const StringView p) -> b8{
-            collectedMtls.push_back(String(p));
-            return true;
-        }));
-        ASSERT_EQ(collectedMtls.size(), cast<usize>(1u));
-        EXPECT_TRUE(TextContainsSubstr(StringView(collectedMtls[0u]), "mats.mtl"));
-
-        Vector<f32x4> verts;
-        Vector<u32> indices;
-        Vector<u16> triMats;
-        ASSERT_TRUE(LoadExternalMeshFile(
-            objPath,
-            VectorSingle(1.0f, 1.0f, 1.0f, 0.0f),
-            QuaternionIdentity(),
-            VectorZero(),
-            "target_grp",
-            false,
-            verts,
-            indices,
-            triMats
-        ));
-        ASSERT_EQ(indices.size(), cast<usize>(3u));
-        ASSERT_EQ(triMats.size(), cast<usize>(1u));
-        EXPECT_EQ(triMats[0u], cast<u16>(1u));
-    }
-
-    {
-        const Path gltfMirrorPath = tempRoot / "mirror_morph.gltf";
-        const StringView gltfJson = "{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"uri\":\"mirror_morph.bin\",\"byteLength\":80}],\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36},{\"buffer\":0,\"byteOffset\":36,\"byteLength\":36},{\"buffer\":0,\"byteOffset\":72,\"byteLength\":8}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},{\"bufferView\":1,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},{\"bufferView\":2,\"componentType\":5123,\"count\":3,\"type\":\"SCALAR\"}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"indices\":2,\"targets\":[{\"POSITION\":1}]}]}],\"nodes\":[{\"mesh\":0,\"scale\":[-1,1,1],\"weights\":[0.5]}],\"scenes\":[{\"nodes\":[0]}],\"scene\":0}";
-        ASSERT_TRUE(WriteTextFile(gltfMirrorPath, gltfJson));
-
-        Vector<String> paths;
-        ASSERT_TRUE(CollectGltfExternalBufferPaths(gltfMirrorPath, lambda[mut paths](const StringView source) -> b8{
-            paths.push_back(String(source));
-            return true;
-        }));
-        ASSERT_EQ(paths.size(), cast<usize>(1u));
-        EXPECT_EQ(StringView(paths.front()), StringView(PathToGenericString(tempRoot / "mirror_morph.bin")));
-
-        Vector<u8> bin;
-        AppendLeF32Bytes(bin, 0.0f); AppendLeF32Bytes(bin, 0.0f); AppendLeF32Bytes(bin, 0.0f);
-        AppendLeF32Bytes(bin, 1.0f); AppendLeF32Bytes(bin, 0.0f); AppendLeF32Bytes(bin, 0.0f);
-        AppendLeF32Bytes(bin, 0.0f); AppendLeF32Bytes(bin, 1.0f); AppendLeF32Bytes(bin, 0.0f);
-        AppendLeF32Bytes(bin, 0.0f); AppendLeF32Bytes(bin, 0.0f); AppendLeF32Bytes(bin, 2.0f);
-        AppendLeF32Bytes(bin, 0.0f); AppendLeF32Bytes(bin, 0.0f); AppendLeF32Bytes(bin, 2.0f);
-        AppendLeF32Bytes(bin, 0.0f); AppendLeF32Bytes(bin, 0.0f); AppendLeF32Bytes(bin, 2.0f);
-        AppendLe16Bytes(bin, 0u); AppendLe16Bytes(bin, 1u); AppendLe16Bytes(bin, 2u);
-        AppendLe16Bytes(bin, 0u);
-        ASSERT_TRUE(WriteBinaryFile(tempRoot / "mirror_morph.bin", bin));
-
-        Vector<f32x4> verts;
-        Vector<u32> indices;
-        Vector<u16> triMats;
-        ASSERT_TRUE(LoadExternalMeshFile(
-            gltfMirrorPath,
-            VectorSingle(1.0f, 1.0f, 1.0f, 0.0f),
-            QuaternionIdentity(),
-            VectorZero(),
-            "",
-            false,
-            verts,
-            indices,
-            triMats
-        ));
-        ASSERT_EQ(verts.size(), cast<usize>(3u));
-        ASSERT_EQ(indices.size(), cast<usize>(3u));
-        EXPECT_NEAR(verts[0u].z, 1.0f, 1.0e-5f);
-        EXPECT_NEAR(verts[1u].x, -1.0f, 1.0e-5f);
-        const VectorSingle e1 = VectorSingle(verts[indices[1u]]) - VectorSingle(verts[indices[0u]]);
-        const VectorSingle e2 = VectorSingle(verts[indices[2u]]) - VectorSingle(verts[indices[0u]]);
-        const f32x4 crossN(Cross(e1.xyz, e2.xyz));
-        EXPECT_GT(crossN.z, 0.0f);
-
-        const Path dracoPath = tempRoot / "bad_draco.gltf";
-        ASSERT_TRUE(WriteTextFile(dracoPath, "{\"asset\":{\"version\":\"2.0\"},\"extensionsRequired\":[\"KHR_draco_mesh_compression\"]}"));
-        EXPECT_FALSE(LoadExternalMeshFile(dracoPath, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), QuaternionIdentity(), VectorZero(), "", false, verts, indices, triMats));
-
-        const Path meshoptPath = tempRoot / "bad_meshopt.gltf";
-        ASSERT_TRUE(WriteTextFile(meshoptPath, "{\"asset\":{\"version\":\"2.0\"},\"extensionsRequired\":[\"EXT_meshopt_compression\"]}"));
-        EXPECT_FALSE(LoadExternalMeshFile(meshoptPath, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), QuaternionIdentity(), VectorZero(), "", false, verts, indices, triMats));
-    }
-
-    {
-        const Path stlAsciiPath = tempRoot / "solids.stl";
-        const StringView stlAscii = "solid part_a\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 5 0 0\nvertex 0 5 0\nendloop\nendfacet\nendsolid part_a\nsolid part_b\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nfacet normal 0 0 1\nouter loop\nvertex 1 0 0\nvertex 1 1 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid part_b\n";
-        ASSERT_TRUE(WriteTextFile(stlAsciiPath, stlAscii));
-
-        Vector<f32x4> verts;
-        Vector<u32> indices;
-        Vector<u16> triMats;
-        ASSERT_TRUE(LoadExternalMeshFile(stlAsciiPath, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), QuaternionIdentity(), VectorZero(), "part_b", false, verts, indices, triMats));
-        EXPECT_EQ(verts.size(), cast<usize>(4u));
-        EXPECT_EQ(indices.size(), cast<usize>(6u));
-
-        const Path stlBinPath = tempRoot / "quad_bin.stl";
-        Vector<u8> stlBin;
-        for(u32 h = 0u; h < 80u; ++h)
-            stlBin.push_back(0u);
-        AppendLe32Bytes(stlBin, 2u);
-        AppendLeF32Bytes(stlBin, 0.0f); AppendLeF32Bytes(stlBin, 0.0f); AppendLeF32Bytes(stlBin, 1.0f);
-        AppendLeF32Bytes(stlBin, 0.0f); AppendLeF32Bytes(stlBin, 0.0f); AppendLeF32Bytes(stlBin, 0.0f);
-        AppendLeF32Bytes(stlBin, 1.0f); AppendLeF32Bytes(stlBin, 0.0f); AppendLeF32Bytes(stlBin, 0.0f);
-        AppendLeF32Bytes(stlBin, 0.0f); AppendLeF32Bytes(stlBin, 1.0f); AppendLeF32Bytes(stlBin, 0.0f);
-        AppendLe16Bytes(stlBin, 0u);
-        AppendLeF32Bytes(stlBin, 0.0f); AppendLeF32Bytes(stlBin, 0.0f); AppendLeF32Bytes(stlBin, 1.0f);
-        AppendLeF32Bytes(stlBin, 1.0f); AppendLeF32Bytes(stlBin, 0.0f); AppendLeF32Bytes(stlBin, 0.0f);
-        AppendLeF32Bytes(stlBin, 1.0f); AppendLeF32Bytes(stlBin, 1.0f); AppendLeF32Bytes(stlBin, 0.0f);
-        AppendLeF32Bytes(stlBin, 0.0f); AppendLeF32Bytes(stlBin, 1.0f); AppendLeF32Bytes(stlBin, 0.0f);
-        AppendLe16Bytes(stlBin, 0u);
-        ASSERT_TRUE(WriteBinaryFile(stlBinPath, stlBin));
-        ASSERT_TRUE(LoadExternalMeshFile(stlBinPath, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), QuaternionIdentity(), VectorZero(), "", false, verts, indices, triMats));
-        EXPECT_EQ(verts.size(), cast<usize>(4u));
-        EXPECT_EQ(indices.size(), cast<usize>(6u));
-
-        const Path plyPath = tempRoot / "named.ply";
-        const StringView plyText = "ply\nformat ascii 1.0\ncomment object tri_one\nelement vertex 3\nproperty float x\nproperty float y\nproperty float z\nelement face 1\nproperty list uchar int vertex_indices\nend_header\n0 0 0\n1 0 0\n0 1 0\n3 0 1 2\n";
-        ASSERT_TRUE(WriteTextFile(plyPath, plyText));
-        EXPECT_FALSE(LoadExternalMeshFile(plyPath, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), QuaternionIdentity(), VectorZero(), "other_name", false, verts, indices, triMats));
-        ASSERT_TRUE(LoadExternalMeshFile(plyPath, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), QuaternionIdentity(), VectorZero(), "tri_one", false, verts, indices, triMats));
-        EXPECT_EQ(verts.size(), cast<usize>(3u));
-        EXPECT_EQ(indices.size(), cast<usize>(3u));
-    }
-
-    {
-        Vector<f32x4> tetVerts;
-        Vector<u32> tetIdx;
-
-        const Path gmsh2Path = tempRoot / "tet22.msh";
-        const StringView gmsh2Text = "$MeshFormat\n2.2 0 8\n$EndMeshFormat\n$Nodes\n4\n5000001 0 0 0\n5000002 1 0 0\n5000003 0 1 0\n5000004 0 0 1\n$EndNodes\n$Elements\n1\n1 4 0 5000001 5000002 5000003 5000004\n$EndElements\n";
-        ASSERT_TRUE(WriteTextFile(gmsh2Path, gmsh2Text));
-        ASSERT_TRUE(LoadExternalTetMeshFile(gmsh2Path, tetVerts, tetIdx));
-        EXPECT_EQ(tetVerts.size(), cast<usize>(4u));
-        ASSERT_EQ(tetIdx.size(), cast<usize>(4u));
-        EXPECT_EQ(tetIdx[3u], 3u);
-
-        const Path gmsh4BinPath = tempRoot / "tet41_bin.msh";
-        Vector<u8> msh4;
-        const StringView hdr4 = "$MeshFormat\n4.1 1 8\n";
-        for(usize i = 0u; i < hdr4.size(); ++i) msh4.push_back(cast<u8>(hdr4[i]));
-        AppendLe32Bytes(msh4, 1u);
-        const StringView nodesHdr = "\n$EndMeshFormat\n$Nodes\n";
-        for(usize i = 0u; i < nodesHdr.size(); ++i) msh4.push_back(cast<u8>(nodesHdr[i]));
-        AppendLe64Bytes(msh4, 1ull);
-        AppendLe64Bytes(msh4, 10ull);
-        AppendLe64Bytes(msh4, 5000001ull);
-        AppendLe64Bytes(msh4, 5000010ull);
-        AppendLe32Bytes(msh4, 3u);
-        AppendLe32Bytes(msh4, 1u);
-        AppendLe32Bytes(msh4, 0u);
-        AppendLe64Bytes(msh4, 10ull);
-        for(u64 tag = 5000001ull; tag <= 5000010ull; ++tag)
-            AppendLe64Bytes(msh4, tag);
-        AppendLeF64Bytes(msh4, 0.0); AppendLeF64Bytes(msh4, 0.0); AppendLeF64Bytes(msh4, 0.0);
-        AppendLeF64Bytes(msh4, 1.0); AppendLeF64Bytes(msh4, 0.0); AppendLeF64Bytes(msh4, 0.0);
-        AppendLeF64Bytes(msh4, 0.0); AppendLeF64Bytes(msh4, 1.0); AppendLeF64Bytes(msh4, 0.0);
-        AppendLeF64Bytes(msh4, 0.0); AppendLeF64Bytes(msh4, 0.0); AppendLeF64Bytes(msh4, 1.0);
-        for(u32 m = 4u; m < 10u; ++m){
-            AppendLeF64Bytes(msh4, 0.5); AppendLeF64Bytes(msh4, 0.25); AppendLeF64Bytes(msh4, 0.25);
-        }
-        const StringView elemsHdr = "\n$EndNodes\n$Elements\n";
-        for(usize i = 0u; i < elemsHdr.size(); ++i) msh4.push_back(cast<u8>(elemsHdr[i]));
-        AppendLe64Bytes(msh4, 1ull);
-        AppendLe64Bytes(msh4, 1ull);
-        AppendLe64Bytes(msh4, 1ull);
-        AppendLe64Bytes(msh4, 1ull);
-        AppendLe32Bytes(msh4, 3u);
-        AppendLe32Bytes(msh4, 1u);
-        AppendLe32Bytes(msh4, 11u);
-        AppendLe64Bytes(msh4, 1ull);
-        AppendLe64Bytes(msh4, 1ull);
-        for(u64 tag = 5000001ull; tag <= 5000010ull; ++tag)
-            AppendLe64Bytes(msh4, tag);
-        const StringView endElems = "\n$EndElements\n";
-        for(usize i = 0u; i < endElems.size(); ++i) msh4.push_back(cast<u8>(endElems[i]));
-        ASSERT_TRUE(WriteBinaryFile(gmsh4BinPath, msh4));
-        ASSERT_TRUE(LoadExternalTetMeshFile(gmsh4BinPath, tetVerts, tetIdx));
-        EXPECT_EQ(tetVerts.size(), cast<usize>(10u));
-        ASSERT_EQ(tetIdx.size(), cast<usize>(4u));
-
-        const Path tetNodePath = tempRoot / "big_ids.node";
-        const Path tetElePath = tempRoot / "big_ids.ele";
-        ASSERT_TRUE(WriteTextFile(tetNodePath, "4 3 0 0\n5000002 0 0 0\n5000003 1 0 0\n5000004 0 1 0\n5000005 0 0 1\n"));
-        ASSERT_TRUE(WriteTextFile(tetElePath, "1 4 0\n1 5000002 5000003 5000004 5000005\n"));
-        ASSERT_TRUE(LoadExternalTetMeshFile(tetElePath, tetVerts, tetIdx));
-        EXPECT_EQ(tetVerts.size(), cast<usize>(4u));
-        EXPECT_EQ(tetIdx.size(), cast<usize>(4u));
-
-        const Path meditPath = tempRoot / "simple.mesh";
-        ASSERT_TRUE(WriteTextFile(meditPath, "MeshVersionFormatted 2\nDimension 3\nVertices\n4\n0 0 0 0\n1 0 0 0\n0 1 0 0\n0 0 1 0\nTetrahedra\n1\n1 2 3 4 0\nEnd\n"));
-        ASSERT_TRUE(LoadExternalTetMeshFile(meditPath, tetVerts, tetIdx));
-        EXPECT_EQ(tetVerts.size(), cast<usize>(4u));
-        EXPECT_EQ(tetIdx.size(), cast<usize>(4u));
-
-        const Path vtkAsciiPath = tempRoot / "grid_ascii.vtk";
-        const StringView vtkAscii = "# vtk DataFile Version 4.2\ntet\nASCII\nDATASET UNSTRUCTURED_GRID\nPOINTS 4 float\n0 0 0\n1 0 0\n0 1 0\n0 0 1\nCELLS 1 5\n4 0 1 2 3\nCELL_TYPES 1\n10\n";
-        ASSERT_TRUE(WriteTextFile(vtkAsciiPath, vtkAscii));
-        ASSERT_TRUE(LoadExternalTetMeshFile(vtkAsciiPath, tetVerts, tetIdx));
-        EXPECT_EQ(tetVerts.size(), cast<usize>(4u));
-        EXPECT_EQ(tetIdx.size(), cast<usize>(4u));
-
-        const Path vtkBinPath = tempRoot / "grid51_bin.vtk";
-        Vector<u8> vtkBin;
-        const StringView vtkBinHdr = "# vtk DataFile Version 5.1\ntet\nBINARY\nDATASET UNSTRUCTURED_GRID\nPOINTS 4 float\n";
-        for(usize i = 0u; i < vtkBinHdr.size(); ++i) vtkBin.push_back(cast<u8>(vtkBinHdr[i]));
-        AppendBeF32Bytes(vtkBin, 0.0f); AppendBeF32Bytes(vtkBin, 0.0f); AppendBeF32Bytes(vtkBin, 0.0f);
-        AppendBeF32Bytes(vtkBin, 1.0f); AppendBeF32Bytes(vtkBin, 0.0f); AppendBeF32Bytes(vtkBin, 0.0f);
-        AppendBeF32Bytes(vtkBin, 0.0f); AppendBeF32Bytes(vtkBin, 1.0f); AppendBeF32Bytes(vtkBin, 0.0f);
-        AppendBeF32Bytes(vtkBin, 0.0f); AppendBeF32Bytes(vtkBin, 0.0f); AppendBeF32Bytes(vtkBin, 1.0f);
-        const StringView vtkCellsHdr = "\nCELLS 2 4\nOFFSETS vtktypeint32\n";
-        for(usize i = 0u; i < vtkCellsHdr.size(); ++i) vtkBin.push_back(cast<u8>(vtkCellsHdr[i]));
-        AppendBe32Bytes(vtkBin, 0u);
-        AppendBe32Bytes(vtkBin, 4u);
-        const StringView vtkConnHdr = "\nCONNECTIVITY vtktypeint32\n";
-        for(usize i = 0u; i < vtkConnHdr.size(); ++i) vtkBin.push_back(cast<u8>(vtkConnHdr[i]));
-        AppendBe32Bytes(vtkBin, 0u); AppendBe32Bytes(vtkBin, 1u); AppendBe32Bytes(vtkBin, 2u); AppendBe32Bytes(vtkBin, 3u);
-        const StringView vtkTypesHdr = "\nCELL_TYPES 1\n";
-        for(usize i = 0u; i < vtkTypesHdr.size(); ++i) vtkBin.push_back(cast<u8>(vtkTypesHdr[i]));
-        AppendBe32Bytes(vtkBin, 10u);
-        vtkBin.push_back(cast<u8>('\n'));
-        ASSERT_TRUE(WriteBinaryFile(vtkBinPath, vtkBin));
-        ASSERT_TRUE(LoadExternalTetMeshFile(vtkBinPath, tetVerts, tetIdx));
-        EXPECT_EQ(tetVerts.size(), cast<usize>(4u));
-        EXPECT_EQ(tetIdx.size(), cast<usize>(4u));
-
-        const Path vtuAsciiPath = tempRoot / "tet_ascii.vtu";
-        const StringView vtuAscii = "<?xml version=\"1.0\"?>\n<VTKFile type=\"UnstructuredGrid\" version=\"0.1\" byte_order=\"LittleEndian\">\n<UnstructuredGrid><Piece NumberOfPoints=\"4\" NumberOfCells=\"1\">\n<Points><DataArray type=\"Float32\" NumberOfComponents=\"3\" format=\"ascii\">0 0 0 1 0 0 0 1 0 0 0 1</DataArray></Points>\n<Cells>\n<DataArray type=\"Int32\" Name=\"connectivity\" format=\"ascii\">0 1 2 3</DataArray>\n<DataArray type=\"Int32\" Name=\"offsets\" format=\"ascii\">4</DataArray>\n<DataArray type=\"UInt8\" Name=\"types\" format=\"ascii\">10</DataArray>\n</Cells></Piece></UnstructuredGrid></VTKFile>\n";
-        ASSERT_TRUE(WriteTextFile(vtuAsciiPath, vtuAscii));
-        ASSERT_TRUE(LoadExternalTetMeshFile(vtuAsciiPath, tetVerts, tetIdx));
-        EXPECT_EQ(tetVerts.size(), cast<usize>(4u));
-        EXPECT_EQ(tetIdx.size(), cast<usize>(4u));
-
-        Vector<u8> ptsRaw;
-        AppendLeF32Bytes(ptsRaw, 0.0f); AppendLeF32Bytes(ptsRaw, 0.0f); AppendLeF32Bytes(ptsRaw, 0.0f);
-        AppendLeF32Bytes(ptsRaw, 1.0f); AppendLeF32Bytes(ptsRaw, 0.0f); AppendLeF32Bytes(ptsRaw, 0.0f);
-        AppendLeF32Bytes(ptsRaw, 0.0f); AppendLeF32Bytes(ptsRaw, 1.0f); AppendLeF32Bytes(ptsRaw, 0.0f);
-        AppendLeF32Bytes(ptsRaw, 0.0f); AppendLeF32Bytes(ptsRaw, 0.0f); AppendLeF32Bytes(ptsRaw, 1.0f);
-        for(u32 k = 0u; k < 6u; ++k){
-            AppendLeF32Bytes(ptsRaw, 0.5f); AppendLeF32Bytes(ptsRaw, 0.25f); AppendLeF32Bytes(ptsRaw, 0.25f);
-        }
-        Vector<u8> connRaw;
-        for(u32 ci = 0u; ci < 10u; ++ci)
-            AppendLe32Bytes(connRaw, ci);
-        Vector<u8> offRaw;
-        AppendLe32Bytes(offRaw, 10u);
-        Vector<u8> typeRaw;
-        typeRaw.push_back(24u);
-
-        Vector<u8> ptsPay; AppendVtkZlibPayloadBytes(ptsPay, Span<u8>(ptsRaw.data(), ptsRaw.size()), false);
-        Vector<u8> connPay; AppendVtkZlibPayloadBytes(connPay, Span<u8>(connRaw.data(), connRaw.size()), false);
-        Vector<u8> offPay; AppendVtkZlibPayloadBytes(offPay, Span<u8>(offRaw.data(), offRaw.size()), false);
-        Vector<u8> typePay; AppendVtkZlibPayloadBytes(typePay, Span<u8>(typeRaw.data(), typeRaw.size()), true);
-
-        String appB64;
-        const usize offPts = 0u;
-        AppendBase64Encoded(appB64, Span<u8>(ptsPay.data(), ptsPay.size()));
-        const usize offConn = appB64.size();
-        AppendBase64Encoded(appB64, Span<u8>(connPay.data(), connPay.size()));
-        const usize offOffsets = appB64.size();
-        AppendBase64Encoded(appB64, Span<u8>(offPay.data(), offPay.size()));
-        const usize offTypes = appB64.size();
-        AppendBase64Encoded(appB64, Span<u8>(typePay.data(), typePay.size()));
-
-        String vtuZlibXml;
-        AppendStrBytes(vtuZlibXml, "<VTKFile type=\"UnstructuredGrid\" version=\"1.0\" byte_order=\"LittleEndian\" header_type=\"UInt32\" compressor=\"vtkZLibDataCompressor\"><UnstructuredGrid><Piece NumberOfPoints=\"10\" NumberOfCells=\"1\"><Points><DataArray type=\"Float32\" NumberOfComponents=\"3\" format=\"appended\" offset=\"");
-        AppendDecUsize(vtuZlibXml, offPts);
-        AppendStrBytes(vtuZlibXml, "\"/></Points><Cells><DataArray type=\"Int32\" Name=\"connectivity\" format=\"appended\" offset=\"");
-        AppendDecUsize(vtuZlibXml, offConn);
-        AppendStrBytes(vtuZlibXml, "\"/><DataArray type=\"Int32\" Name=\"offsets\" format=\"appended\" offset=\"");
-        AppendDecUsize(vtuZlibXml, offOffsets);
-        AppendStrBytes(vtuZlibXml, "\"/><DataArray type=\"UInt8\" Name=\"types\" format=\"appended\" offset=\"");
-        AppendDecUsize(vtuZlibXml, offTypes);
-        AppendStrBytes(vtuZlibXml, "\"/></Cells></Piece></UnstructuredGrid><AppendedData encoding=\"base64\">_");
-        AppendStrBytes(vtuZlibXml, StringView(appB64));
-        AppendStrBytes(vtuZlibXml, "</AppendedData></VTKFile>\n");
-        const Path vtuZlibPath = tempRoot / "tet24_zlib.vtu";
-        ASSERT_TRUE(WriteTextFile(vtuZlibPath, vtuZlibXml));
-        ASSERT_TRUE(LoadExternalTetMeshFile(vtuZlibPath, tetVerts, tetIdx));
-        EXPECT_EQ(tetVerts.size(), cast<usize>(10u));
-        ASSERT_EQ(tetIdx.size(), cast<usize>(4u));
-    }
-
     EXPECT_TRUE(RemoveAllIfExists(tempRoot).has_value());
 }
 
@@ -1384,165 +945,79 @@ void VerifyPhysicsCook_Wave4BAssetsCodecsAndExternalImporters(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyPhysicsCook_HeightAndHoleSources(){
+void VerifyPhysicsCook_NwbGeometrySources(){
     CapturingLogger logger;
     LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::BreakOnFatal);
+    HeapStorage testArena(s_TestArena);
     const auto cwd = GetCurrentPath();
     ASSERT_TRUE(cwd.has_value());
-    const Path root = cwd.value() / "__nwb_physics_height_sources";
+    const Path root = cwd.value() / "__nwb_physics_geometry";
     ASSERT_TRUE(EnsureEmptyDirectory(root).has_value());
+    const Path owner = root / "owner.nwb";
+    const Name virtualPath("tests/physics/owner");
 
-    const Array<u8, 105u> interlaced(
-        0x89u, 0x50u, 0x4eu, 0x47u, 0x0du, 0x0au, 0x1au, 0x0au, 0x00u, 0x00u, 0x00u, 0x0du, 0x49u, 0x48u, 0x44u, 0x52u,
-        0x00u, 0x00u, 0x00u, 0x05u, 0x00u, 0x00u, 0x00u, 0x03u, 0x10u, 0x04u, 0x00u, 0x00u, 0x01u, 0xd6u, 0xa8u, 0xe1u,
-        0xa6u, 0x00u, 0x00u, 0x00u, 0x30u, 0x49u, 0x44u, 0x41u, 0x54u, 0x78u, 0x9cu, 0x1du, 0x89u, 0xc1u, 0x11u, 0x00u,
-        0x20u, 0x0cu, 0xc2u, 0xd2u, 0xeau, 0x20u, 0x6eu, 0x22u, 0xa3u, 0x75u, 0x73u, 0x3cu, 0x7cu, 0x41u, 0x12u, 0x00u,
-        0xb6u, 0x0du, 0x3du, 0x40u, 0x07u, 0x73u, 0x62u, 0x4au, 0xd8u, 0x81u, 0x75u, 0x98u, 0x11u, 0x50u, 0x09u, 0xa2u,
-        0x7eu, 0xc9u, 0x5eu, 0xdbu, 0x0fu, 0xceu, 0xebu, 0x11u, 0x24u, 0x38u, 0x21u, 0xdcu, 0x9bu, 0x00u, 0x00u, 0x00u,
-        0x00u, 0x49u, 0x45u, 0x4eu, 0x44u, 0xaeu, 0x42u, 0x60u, 0x82u
-    );
-    const Path image = root / "height.png";
-    ASSERT_TRUE(WriteBinaryFile(image, Span<u8>(interlaced)));
-    Vector<f32> heights;
-    Vector<u8> holes;
-    u32 width = 0u;
-    u32 height = 0u;
-    ASSERT_TRUE(LoadHeightmapImage(image, 0u, -1.0f, 1.0f, width, height, heights));
-    EXPECT_EQ(width, 5u);
-    EXPECT_EQ(height, 3u);
-    ASSERT_EQ(heights.size(), cast<usize>(15u));
-    for(usize y = 0u; y < 3u; ++y){
-        EXPECT_EQ(heights[y * 5u], -1.0f);
-        EXPECT_NEAR(heights[y * 5u + 2u], 1.0f / 65535.0f, 1.0e-6f);
-        EXPECT_EQ(heights[y * 5u + 4u], 1.0f);
-    }
-    ASSERT_TRUE(LoadHeightmapHoleMask(image, 5u, 3u, 0.5f, 3u, holes));
-    ASSERT_EQ(holes.size(), cast<usize>(1u));
-    EXPECT_EQ(holes[0u], 0xa5u);
-    ASSERT_TRUE(LoadHeightmapHoleMask(image, 6u, 4u, 0.5f, 3u, holes));
-    ASSERT_EQ(holes.size(), cast<usize>(2u));
-    EXPECT_EQ(holes[0u], 0x55u);
-    EXPECT_EQ(holes[1u], 0x55u);
-    EXPECT_FALSE(LoadHeightmapHoleMask(image, 4u, 4u, 0.5f, 3u, holes));
-    EXPECT_TRUE(holes.empty());
-    ASSERT_TRUE(WriteBinaryFile(image, Span<u8>(interlaced).subspan(0u, interlaced.size() - 12u)));
-    EXPECT_FALSE(LoadHeightmapImage(image, 0u, 0.0f, 1.0f, width, height, heights));
-    EXPECT_EQ(width, 0u);
-    EXPECT_EQ(height, 0u);
-    EXPECT_TRUE(heights.empty());
-
-    const Path raw = root / "height.raw";
-    Vector<u8> samples;
-    AppendBe32Bytes(samples, 0x80000000u);
-    AppendBe32Bytes(samples, 0x40007fffu);
-    ASSERT_TRUE(WriteBinaryFile(raw, samples));
-    ASSERT_TRUE(LoadHeightmapRawBinary(raw, 2u, 2u, 16u, true, false, true, 0.0f, 65535.0f, heights));
-    ASSERT_EQ(heights.size(), cast<usize>(4u));
-    EXPECT_EQ(heights[0u], 0.0f);
-    EXPECT_EQ(heights[1u], 32768.0f);
-    EXPECT_EQ(heights[2u], 49152.0f);
-    EXPECT_EQ(heights[3u], 65535.0f);
-    ASSERT_TRUE(LoadHeightmapRawBinary(raw, 2u, 2u, 16u, true, true, false, 0.0f, 1.0f, heights));
-    EXPECT_EQ(heights[2u], 2.0f);
-    EXPECT_NE(heights[3u], heights[3u]);
-    samples.back() = 0u;
-    samples[samples.size() - 2u] = 0x7cu;
-    ASSERT_TRUE(WriteBinaryFile(raw, samples));
-    EXPECT_FALSE(LoadHeightmapRawBinary(raw, 2u, 2u, 16u, true, true, false, 0.0f, 1.0f, heights));
-    EXPECT_TRUE(heights.empty());
-    samples.clear();
-    samples.push_back(0xa5u);
-    samples.push_back(0xffu);
-    ASSERT_TRUE(WriteBinaryFile(raw, samples));
-    ASSERT_TRUE(LoadHeightmapHoleMask(raw, 5u, 4u, 0.5f, 0u, holes));
-    ASSERT_EQ(holes.size(), cast<usize>(2u));
-    EXPECT_EQ(holes[0u], 0xa5u);
-    EXPECT_EQ(holes[1u], 0x0fu);
-    EXPECT_TRUE(RemoveAllIfExists(root).has_value());
-}
-
-void VerifyPhysicsCook_GmshTextBlocks(){
-    const auto cwd = GetCurrentPath();
-    ASSERT_TRUE(cwd.has_value());
-    const Path root = cwd.value() / "__nwb_physics_gmsh_blocks";
-    ASSERT_TRUE(EnsureEmptyDirectory(root).has_value());
-    const Path path = root / "cells.msh";
-    const StringView source =
-        "$MeshFormat\n4.1 0 8\n$EndMeshFormat\n$Nodes\n1 4 12 41\n3 1 0 4\n41\n12\n19\n28\n0 0 0\n1 0 0\n0 1 0\n0 0 1\n$EndNodes\n$Elements\n2 2 1 2\n2 1 2 1\n1 12 19 28\n3 2 4 1\n2 41 19 12 28\n$EndElements\n";
-    ASSERT_TRUE(WriteTextFile(path, source));
-    Vector<f32x4> vertices;
-    Vector<u32> indices;
-    ASSERT_TRUE(LoadExternalTetMeshFile(path, vertices, indices));
-    ASSERT_EQ(vertices.size(), cast<usize>(4u));
-    ASSERT_EQ(indices.size(), cast<usize>(4u));
-    EXPECT_EQ(indices[0u], 0u);
-    EXPECT_EQ(indices[1u], 2u);
-    EXPECT_EQ(indices[2u], 1u);
-    EXPECT_EQ(indices[3u], 3u);
-    ASSERT_TRUE(WriteTextFile(path, source.substr(0u, source.find("$EndElements"))));
-    EXPECT_FALSE(LoadExternalTetMeshFile(path, vertices, indices));
-    EXPECT_TRUE(vertices.empty());
-    EXPECT_TRUE(indices.empty());
-    EXPECT_TRUE(RemoveAllIfExists(root).has_value());
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-void VerifyPhysicsCook_SparseGlbTriangleStrip(){
-    const auto cwd = GetCurrentPath();
-    ASSERT_TRUE(cwd.has_value());
-    const Path root = cwd.value() / "__nwb_physics_sparse_glb";
-    ASSERT_TRUE(EnsureEmptyDirectory(root).has_value());
-    const Path path = root / "strip.glb";
-    String json;
-    json.append("{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"byteLength\":16}],");
-    json.append("\"bufferViews\":[{\"buffer\":0,\"byteLength\":3},{\"buffer\":0,\"byteOffset\":4,\"byteLength\":12}],");
-    json.append("\"accessors\":[{\"type\":\"VEC3\",\"count\":4,\"componentType\":5121,\"normalized\":true,\"sparse\":{\"count\":3,");
-    json.append("\"indices\":{\"componentType\":5121,\"bufferView\":0},\"values\":{\"bufferView\":1}}}],");
-    json.append("\"nodes\":[{\"name\":\"root\",\"children\":[1],\"translation\":[3,4,5]},{\"mesh\":0}],");
-    json.append("\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"mode\":5,\"material\":7}]}]}");
-    while((json.size() & 3u) != 0u)
-        json.push_back(' ');
-    const Array<u8, 16u> payload(1u, 2u, 3u, 0u, 255u, 0u, 0u, 0u, 255u, 0u, 255u, 255u, 0u, 0u, 0u, 0u);
-    Vector<u8> bytes;
-    AppendLe32Bytes(bytes, 0x46546c67u);
-    AppendLe32Bytes(bytes, 2u);
-    AppendLe32Bytes(bytes, cast<u32>(7u * sizeof(u32) + json.size() + payload.size()));
-    AppendLe32Bytes(bytes, cast<u32>(json.size()));
-    AppendLe32Bytes(bytes, 0x4e4f534au);
-    for(usize i = 0u; i < json.size(); ++i)
-        bytes.push_back(cast<u8>(json[i]));
-    AppendLe32Bytes(bytes, cast<u32>(payload.size()));
-    AppendLe32Bytes(bytes, 0x004e4942u);
-    const usize payloadOffset = bytes.size();
-    bytes.insert(bytes.end(), payload.begin(), payload.end());
-    ASSERT_TRUE(WriteBinaryFile(path, bytes));
-    ASSERT_TRUE(CollectGltfExternalBufferPaths(path, lambda[](const StringView unused) -> b8{ return false; }));
-
+    ASSERT_TRUE(WriteTextFile(root / "surface.NWB", "collision_mesh other; other.indices = []; collision_mesh selected; selected.vertices = [[0,0,0],[1,0,0],[0,1,0]]; selected.indices = [0,1,2]; selected.triangle_material_indices = [1];"));
+    PhysicsSourceMeshOptions options;
+    options.sourceMesh = "surface.NWB";
+    options.sourceSubmesh = "selected";
+    options.sourceScale = f32x4(-2.0f, 3.0f, 1.0f, 0.0f);
+    options.sourceOffset = f32x4(1.0f, 2.0f, 0.0f, 0.0f);
     Vector<f32x4> vertices;
     Vector<u32> indices;
     Vector<u16> slots;
-    ASSERT_TRUE(LoadExternalMeshFile(path, VectorSingle(1.0f), QuaternionIdentity(), VectorZero(), "root", false, vertices, indices, slots));
-    ASSERT_EQ(vertices.size(), cast<usize>(4u));
-    EXPECT_EQ(vertices[0u].x, 3.0f);
-    EXPECT_EQ(vertices[1u].x, 4.0f);
+    ASSERT_TRUE(LoadPhysicsSourceMeshWithOptions(owner, options, s_CollisionMeshDiagnosticPrefix, vertices, indices, slots));
+    ASSERT_EQ(vertices.size(), cast<usize>(3u));
+    EXPECT_EQ(vertices[1u].x, -1.0f);
     EXPECT_EQ(vertices[2u].y, 5.0f);
-    EXPECT_EQ(vertices[3u].z, 5.0f);
-    ASSERT_EQ(indices.size(), cast<usize>(6u));
-    EXPECT_EQ(indices[3u], 2u);
-    EXPECT_EQ(indices[4u], 1u);
-    EXPECT_EQ(indices[5u], 3u);
-    ASSERT_EQ(slots.size(), cast<usize>(2u));
-    EXPECT_EQ(slots[0u], 7u);
-    EXPECT_EQ(slots[1u], 7u);
-    bytes[payloadOffset] = 4u;
-    ASSERT_TRUE(WriteBinaryFile(path, bytes));
-    EXPECT_FALSE(LoadExternalMeshFile(path, VectorSingle(1.0f), QuaternionIdentity(), VectorZero(), "root", false, vertices, indices, slots));
-    EXPECT_TRUE(vertices.empty());
-    EXPECT_TRUE(indices.empty());
-    EXPECT_TRUE(slots.empty());
+    ASSERT_EQ(indices.size(), cast<usize>(3u));
+    EXPECT_EQ(indices[1u], 2u);
+    EXPECT_EQ(indices[2u], 1u);
+    ASSERT_EQ(slots.size(), cast<usize>(1u));
+    EXPECT_EQ(slots[0u], 1u);
+
+    MetascriptDocument doc(testArena);
+    MetascriptValue value(testArena);
+    ASSERT_TRUE(ParseAssetValueFromScript("collision_mesh asset; asset.source_mesh = \"surface.NWB\"; asset.source_submesh = \"selected\"; asset.materials = [{}]; asset.triangle_material_indices = [0];", doc, value));
+    const auto overridden = ParseCollisionMeshCookMetadata(virtualPath, owner, value);
+    ASSERT_TRUE(overridden.has_value());
+    ASSERT_EQ(overridden.value().mesh.triangleMaterialIndices.size(), cast<usize>(1u));
+    EXPECT_EQ(overridden.value().mesh.triangleMaterialIndices[0u], 0u);
+
+    ASSERT_TRUE(WriteTextFile(root / "broken.nwb", "collision_mesh asset; asset.vertices = [[0,0,0],[1,0,0],[0,1,0]]; asset.indices = [0,1,3];"));
+    ASSERT_TRUE(WriteTextFile(root / "terrain.nwb", "heightfield asset; asset.cols = 3; asset.rows = 2; asset.heights = [0,1,2,3,4,5]; asset.cell_holes = [[1,0]];"));
+    Vector<StringView> invalidTriangles;
+    invalidTriangles.push_back("collision_mesh asset; asset.source_mesh = \"surface.NWB\"; asset.source_submesh = \"missing\";");
+    invalidTriangles.push_back("collision_mesh asset; asset.source_mesh = \"surface.NWB\"; asset.source_submesh = \"selected\"; asset.materials = [{}];");
+    invalidTriangles.push_back("collision_mesh asset; asset.source_mesh = \"broken.nwb\";");
+    invalidTriangles.push_back("collision_mesh asset; asset.source_mesh = \"terrain.nwb\";");
+    invalidTriangles.push_back("collision_mesh asset; asset.source_mesh = \"surface.NWB\"; asset.source_submesh = \"selected\"; asset.source_scale = [1,0,1];");
+    ExpectCookParseFailureScripts(owner, virtualPath, invalidTriangles, lambda[](const Name path, const Path file, const MetascriptValue item) -> b8{
+        return ParseCollisionMeshCookMetadata(path, file, item).has_value();
+    }, testArena, logger);
+
+    Vector<StringView> invalidTetrahedra;
+    invalidTetrahedra.push_back("physics_soft_body asset; asset.tet_vertices = [[0,0,0]];");
+    invalidTetrahedra.push_back("physics_soft_body asset; asset.tet_indices = [0,1,2,3];");
+    invalidTetrahedra.push_back("physics_soft_body asset; asset.source_tet_mesh = \"surface.NWB\";");
+    invalidTetrahedra.push_back("physics_soft_body asset; asset.source_tet_mesh = \"volume.nwb\"; asset.tet_vertices = []; asset.tet_indices = [];");
+    ExpectCookParseFailureScripts(owner, virtualPath, invalidTetrahedra, lambda[](const Name path, const Path file, const MetascriptValue item) -> b8{
+        return ParseSoftBodyCookMetadata(path, file, item).has_value();
+    }, testArena, logger);
+
+    MetascriptDocument gridDoc(testArena);
+    MetascriptValue gridValue(testArena);
+    ASSERT_TRUE(ParseAssetValueFromScript("heightfield asset; asset.source_heightmap = \"terrain.nwb\";", gridDoc, gridValue));
+    const auto grid = ParseHeightfieldCookMetadata(virtualPath, owner, gridValue);
+    ASSERT_TRUE(grid.has_value());
+    ASSERT_EQ(grid.value().heightfield.cellHoles.size(), cast<usize>(1u));
+    EXPECT_EQ(grid.value().heightfield.cellHoles[0u], 2u);
+    Vector<StringView> invalidGrids;
+    invalidGrids.push_back("heightfield asset; asset.source_heightmap = \"surface.NWB\";");
+    invalidGrids.push_back("heightfield asset; asset.source_heightmap = \"terrain.nwb\"; asset.cols = 2;");
+    invalidGrids.push_back("heightfield asset; asset.source_heightmap = \"terrain.nwb\"; asset.heights = [0,1,2,3];");
+    ExpectCookParseFailureScripts(owner, virtualPath, invalidGrids, lambda[](const Name path, const Path file, const MetascriptValue item) -> b8{
+        return ParseHeightfieldCookMetadata(path, file, item).has_value();
+    }, testArena, logger);
     EXPECT_TRUE(RemoveAllIfExists(root).has_value());
 }
 
@@ -1550,13 +1025,11 @@ void VerifyPhysicsCook_SparseGlbTriangleStrip(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_ADHD_GTEST(PhysicsCookCases, SparseGlbTriangleStrip, VerifyPhysicsCook_SparseGlbTriangleStrip)
-NWB_ADHD_GTEST(PhysicsCookCases, HeightAndHoleSources, VerifyPhysicsCook_HeightAndHoleSources)
-NWB_ADHD_GTEST(PhysicsCookCases, GmshTextBlocks, VerifyPhysicsCook_GmshTextBlocks)
+NWB_ADHD_GTEST(PhysicsCookCases, NwbGeometrySources, VerifyPhysicsCook_NwbGeometrySources)
 NWB_ADHD_GTEST(PhysicsCookCases, SubsystemDiagnosticsNewFieldsAndGenerators, VerifyPhysicsCook_SubsystemDiagnosticsNewFieldsAndGenerators)
 NWB_ADHD_GTEST(PhysicsCookCases, Wave4RigAssetsFractureAndSubsystemParity, VerifyPhysicsCook_Wave4RigAssetsFractureAndSubsystemParity)
 NWB_ADHD_GTEST(PhysicsCookCases, Wave4DependenciesAndSceneEntityValidation, VerifyPhysicsCook_Wave4DependenciesAndSceneEntityValidation)
-NWB_ADHD_GTEST(PhysicsCookCases, Wave4BAssetsCodecsAndExternalImporters, VerifyPhysicsCook_Wave4BAssetsCodecsAndExternalImporters)
+NWB_ADHD_GTEST(PhysicsCookCases, Wave4BAssetsCodecs, VerifyPhysicsCook_Wave4BAssetsCodecs)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

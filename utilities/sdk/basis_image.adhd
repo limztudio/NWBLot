@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::NWB::Core::BasisFloatImage")]
+[cpp_name("::NWB::Utilities::BasisFloatImage")]
 extern class BasisFloatImage{
     u32 width()const;
     u32 height()const;

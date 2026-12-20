@@ -2,16 +2,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <core/sdk/ufbx.adhd>
+#include <utilities/nwb_mesh/sdk/ufbx.adhd>
 #include "geometry.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-b8 MatchesFbxMesh(const UfbxNode node, const UfbxMesh mesh, const StringView name){
-    return mesh.valid() && mesh.hasPosition() && mesh.vertexCount() > 0u && mesh.faceCount() > 0u && (name.empty() || node.name() == name || mesh.name() == name);
-}
 
 u16 FbxMaterialSlot(const UfbxNode node, const UfbxMesh mesh, const usize face){
     const u32 local = mesh.faceMaterial(face);
@@ -29,13 +25,15 @@ u16 FbxMaterialSlot(const UfbxNode node, const UfbxMesh mesh, const usize face){
     return cast<u16>(slot);
 }
 
-b8 AppendFbxMesh(const UfbxNode node, const UfbxMesh source, mut Vector<u32> triangles, mut b8 hasMaterials, mut SourceMesh mesh){
-    if(source.vertexCount() > u32.max - mesh.vertices.size())
+b8 AppendFbxMesh(const UfbxNode node, const UfbxMesh source, const b8 bakeTransforms, mut Vector<u32> triangles, mut b8 hasMaterials, mut SourceMesh mesh){
+    if(!source.hasPosition() || source.vertexCount() > u32.max - mesh.vertices.size())
         return false;
     const u32 base = cast<u32>(mesh.vertices.size());
-    const b8 flipped = UfbxDeterminant(node.geometryToWorld()) < 0.0;
+    const b8 flipped = bakeTransforms && UfbxDeterminant(node.geometryToWorld()) < 0.0;
     for(usize i = 0u; i < source.vertexCount(); ++i){
-        const UfbxVec3 p = UfbxTransformPosition(node.geometryToWorld(), source.vertex(i));
+        UfbxVec3 p = source.vertex(i);
+        if(bakeTransforms)
+            p = UfbxTransformPosition(node.geometryToWorld(), p);
         const VectorSingle point(cast<f32>(p.x), cast<f32>(p.y), cast<f32>(p.z), 0.0f);
         if(!IsFinite(point))
             return false;
@@ -72,45 +70,6 @@ b8 AppendFbxMesh(const UfbxNode node, const UfbxMesh source, mut Vector<u32> tri
                 slot = FbxMaterialSlot(node, source, i);
             mesh.material(before, slot);
         }
-    }
-    return true;
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-b8 LoadFbxMesh(const Path path, const StringView name, const b8 normalize, mut SourceMesh mesh){
-    UfbxDocument document;
-    UfbxLoadOptions options;
-    if(normalize){
-        options.target_axes.right = UfbxAxis::UFBX_COORDINATE_AXIS_POSITIVE_X;
-        options.target_axes.up = UfbxAxis::UFBX_COORDINATE_AXIS_POSITIVE_Y;
-        options.target_axes.front = UfbxAxis::UFBX_COORDINATE_AXIS_POSITIVE_Z;
-        options.target_unit_meters = 1.0;
-    }
-    UfbxError failure;
-    if(!document.load(PathToGenericString(path), options, failure))
-        return false;
-    usize vertices = 0u;
-    usize indices = 0u;
-    for(usize i = 0u; i < document.nodeCount(); ++i){
-        const UfbxNode node = document.node(i);
-        const UfbxMesh source = UfbxNodeMesh(node);
-        if(MatchesFbxMesh(node, source, name)){
-            vertices += source.vertexCount();
-            indices += source.triangleCount() * 3u;
-        }
-    }
-    mesh.vertices.reserve(vertices);
-    mesh.indices.reserve(indices);
-    Vector<u32> triangles;
-    b8 hasMaterials = false;
-    for(usize i = 0u; i < document.nodeCount(); ++i){
-        const UfbxNode node = document.node(i);
-        const UfbxMesh source = UfbxNodeMesh(node);
-        if(MatchesFbxMesh(node, source, name) && !AppendFbxMesh(node, source, triangles, hasMaterials, mesh))
-            return false;
     }
     return true;
 }

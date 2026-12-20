@@ -899,11 +899,8 @@ b8 ValidateScenePhysicsEntityReferences(
 
 
 b8 IsPhysicsExternalSourceKey(const StringView key){
-    return key == "source_mesh"
-        || key == "source_heightmap"
-        || key == "hole_mask_image"
+    return IsPhysicsGeometrySourceKey(key)
         || key == "source_material"
-        || key == "source_tet_mesh"
         || key == "urdf_file"
         || key == "mjcf_file"
         || key == "source_skeleton";
@@ -912,7 +909,6 @@ b8 IsPhysicsExternalSourceKey(const StringView key){
 b8 MetaTextMayContainExternalPhysicsSource(const StringView metaText){
     return metaText.find("source_mesh") != usize.max
         || metaText.find("source_heightmap") != usize.max
-        || metaText.find("hole_mask_image") != usize.max
         || metaText.find("source_material") != usize.max
         || metaText.find("source_tet_mesh") != usize.max
         || metaText.find("urdf_file") != usize.max
@@ -935,47 +931,14 @@ b8 CollectExternalPathsFromMetascriptValue(
                     return false;
                 }
                 const StringView refText = fieldVal.asString();
+                if(IsPhysicsGeometrySourceKey(key) && !IsPhysicsNwbPath(refText)){
+                    output.disableCache();
+                    canUseCache = false;
+                    return false;
+                }
                 Path resolved;
                 ResolvePhysicsSourcePath(ownerNwbFile, refText, resolved);
                 output.addPath(resolved);
-                if(key == "source_mesh" && (HasCaseInsensitiveExtensionSuffix(refText, ".gltf") || HasCaseInsensitiveExtensionSuffix(refText, ".glb"))){
-                    const b8 gltfOk = CollectGltfExternalBufferPaths(
-                        resolved,
-                        lambda[mut output](const StringView bufPathText) -> b8{
-                            output.addPath(bufPathText);
-                            return true;
-                        });
-                    if(!gltfOk){
-                        output.disableCache();
-                        canUseCache = false;
-                        return false;
-                    }
-                }
-                else if(key == "source_mesh" && HasCaseInsensitiveExtensionSuffix(refText, ".obj")){
-                    const b8 objOk = CollectObjExternalMaterialPaths(
-                        resolved,
-                        lambda[mut output](const StringView mtlPathText) -> b8{
-                            output.addPath(mtlPathText);
-                            return true;
-                        });
-                    if(!objOk){
-                        output.disableCache();
-                        canUseCache = false;
-                        return false;
-                    }
-                }
-                if(key == "source_tet_mesh"){
-                    if(HasCaseInsensitiveExtensionSuffix(refText, ".node")){
-                        Path elePath = resolved;
-                        elePath.replaceExtension(".ele");
-                        output.addPath(elePath);
-                    }
-                    else if(HasCaseInsensitiveExtensionSuffix(refText, ".ele")){
-                        Path nodePath = resolved;
-                        nodePath.replaceExtension(".node");
-                        output.addPath(nodePath);
-                    }
-                }
                 return true;
             }
             return CollectExternalPathsFromMetascriptValue(ownerNwbFile, fieldVal, output, canUseCache);

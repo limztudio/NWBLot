@@ -168,10 +168,11 @@ b8 LoadRigXmlText(
         return true;
     Path resolved;
     ResolvePhysicsSourcePath(file, fileRef, resolved);
-    if(!LoadPhysicsTextFile(resolved, outStorage)){
+    if(!ReadTextFile(resolved, outStorage).has_value()){
         error("{} '{}': failed to read {} file '{}'", prefix, PathToString(file), formatLabel, fileRef);
         return false;
     }
+    StripUtf8Bom(outStorage);
     outXmlView = StringView(outStorage);
     return true;
 }

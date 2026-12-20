@@ -239,26 +239,11 @@ f64 SourceNumber(const Span<u8> bytes, const usize pos, const SourceScalar kind,
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void ResolvePhysicsSourcePath(const Path baseFile, const StringView reference, mut Path result){
-    const Path candidate(reference);
-    if(candidate.isAbsolute()){
-        result = candidate.lexicallyNormal();
-        return;
-    }
-    const Path parent = baseFile.parentPath();
-    result = (parent / candidate).lexicallyNormal();
-}
-
-b8 LoadPhysicsTextFile(const Path filePath, mut String text){
-    text.clear();
-    Vector<u8> bytes;
-    if(!ReadBinaryFile(filePath, bytes).has_value())
-        return false;
-    usize start = 0u;
-    if(bytes.size() >= 3u && bytes[0u] == 0xefu && bytes[1u] == 0xbbu && bytes[2u] == 0xbfu)
-        start = 3u;
-    text.assign(SourceText(bytes).substr(start));
-    return true;
+Path MeshSidecarPath(const Path file, const StringView reference){
+    const Path path(reference);
+    if(path.isAbsolute())
+        return path.lexicallyNormal();
+    return (file.parentPath() / path).lexicallyNormal();
 }
 
 

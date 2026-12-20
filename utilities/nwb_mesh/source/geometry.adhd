@@ -38,45 +38,6 @@ class SourceMesh{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 TransformPhysicsSourceVertices(const VectorSingle scale, const VectorSingle rotation, const VectorSingle offset, mut Vector<f32x4> vertices, mut b8 inverted){
-    inverted = false;
-    const VectorSingle epsilon(1.0e-6f);
-    const VectorSingle factor = VectorSetW(scale, 0.0f);
-    const VectorSingle shift = VectorSetW(offset, 0.0f);
-    if(!IsFinite(factor) || !Vector3Greater(Abs(factor), epsilon) || !IsFinite(rotation) || !IsFinite(shift))
-        return false;
-
-    const f32 lengthSq = LengthSq(rotation);
-    VectorSingle quaternion = QuaternionIdentity();
-    if(lengthSq > 1.0e-8f)
-        quaternion = QuaternionNormalize(rotation);
-    inverted = (factor.x * factor.y) * factor.z < 0.0f;
-    if(Vector3LessOrEqual(Abs(factor - VectorSingle(1.0f)), epsilon) && Vector3LessOrEqual(Abs(quaternion), epsilon) && Vector3LessOrEqual(Abs(shift), epsilon))
-        return true;
-    for(usize i = 0u; i < vertices.size(); ++i){
-        const VectorSingle point = VectorSetW(VectorSingle(vertices[i]), 0.0f) * factor;
-        const VectorSingle transformed = Vector3Rotate(point, quaternion) + shift;
-        if(!IsFinite(transformed))
-            return false;
-        vertices[i] = f32x4(VectorSetW(transformed, 0.0f));
-    }
-    return true;
-}
-
-void ReverseTriangleWinding(mut Vector<u32> indices){
-    for(usize i = 0u; i + 2u < indices.size(); i += 3u)
-        Swap(indices[i + 1u], indices[i + 2u]);
-}
-
-void ReverseTetrahedronWinding(mut Vector<u32> indices){
-    for(usize i = 0u; i + 3u < indices.size(); i += 4u)
-        Swap(indices[i + 2u], indices[i + 3u]);
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 f32 EarArea(const VectorSingle a, const VectorSingle b, const VectorSingle c){
     return Cross(b - a, c - a).z;
 }

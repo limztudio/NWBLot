@@ -1,0 +1,173 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <utilities/nwb_mesh/heightfield_import.adhd>
+#include <utilities/nwb_mesh/mesh_build.adhd>
+#include <utilities/nwb_mesh/scene.adhd>
+#include <utilities/nwb_mesh/source/fbx.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 HasRenderOptions(const ToolCli app, const OptionPresence presence, const ImportOptions options){
+    return presence.normalMode || presence.defaultColor || presence.ignoreColors || options.separateAssets
+        || app.count(s_NwbMeshTriangleAreaEpsilonOption) != 0u || app.count(s_NwbMeshVirtualRootOption) != 0u;
+}
+
+i32 ExportCollisionMesh(const ToolCli app, const Path output, const ImportOptions options, const SourceMesh mesh){
+    if(!WriteCollisionMesh(output, mesh, options.scale, options.flipWinding))
+        return s_NwbMeshExitFailure;
+    [essential] info("Wrote {} (collision_mesh, vertices: {}, triangles: {})", PathToGenericString(output), mesh.vertices.size(), mesh.indices.size() / 3u);
+    return s_NwbMeshExitSuccess;
+}
+
+i32 ConvertFbxCollisionMesh(
+    const ToolCli app,
+    const ImportOptions options,
+    const Span<MeshInstance> instances,
+    const Span<usize> selection
+){
+    SourceMesh mesh;
+    Vector<u32> triangles;
+    b8 hasMaterials = false;
+    for(const usize index : selection){
+        const borrow MeshInstance instance = instances[index];
+        if(!AppendFbxMesh(instance.node, instance.mesh, options.bakeTransforms, triangles, hasMaterials, mesh))
+            return app.validationExit(s_NwbMeshInputOption, "Invalid FBX collision geometry.");
+    }
+    if(!ValidateTriangleSource(mesh))
+        return app.validationExit(s_NwbMeshSelectorOption, "The selection must contain valid triangles.");
+    return ExportCollisionMesh(app, Path(options.outputPath), options, mesh);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<MeshBuildResult> BuildSurfaceMesh(const SourceMesh source, const ImportOptions options, const NormalMode mode, const Vec4 color){
+    MeshBuildResult result;
+    ReserveSourceMeshStreamsCapacity(source.indices.size(), false, result.mesh);
+    SourceMeshBuildContext context(result.mesh);
+    ReserveSourceMeshBuildContext(source.indices.size(), false, context);
+    const VectorSingle scale(cast<f32>(options.scale));
+    if(!IsFinite(scale) || scale.x <= 0.0f)
+        return MakeUnexpected(Failure());
+
+    PositionNormalMap normals;
+    const f64 epsilon = options.triangleAreaLengthSquaredEpsilon;
+    usize first = 1u;
+    usize second = 2u;
+    if(options.flipWinding)
+        Swap(first, second);
+    if(mode == NormalMode::Smooth){
+        normals.reserve(source.vertices.size());
+        for(usize i = 0u; i < source.indices.size(); i += 3u){
+            const VectorSingle p0 = VectorSingle(source.vertices[source.indices[i]]) * scale;
+            const VectorSingle p1 = VectorSingle(source.vertices[source.indices[i + first]]) * scale;
+            const VectorSingle p2 = VectorSingle(source.vertices[source.indices[i + second]]) * scale;
+            AccumulateTriangleNormals(p0, p1, p2, epsilon, normals);
+        }
+    }
+
+    for(usize i = 0u; i < source.indices.size(); i += 3u){
+        const TriangleCornerIndices indices(source.indices[i], source.indices[i + first], source.indices[i + second]);
+        Array<SourceTriangleCorner, s_MeshletTriangleIndexCount> corners;
+        for(usize k = 0u; k < s_MeshletTriangleIndexCount; ++k){
+            const VectorSingle position = VectorSingle(source.vertices[indices[k]]) * scale;
+            if(!IsFinite(position))
+                return MakeUnexpected(Failure());
+            corners[k].position = Vec3(position);
+            corners[k].color = color;
+            corners[k].uv0 = Vec2(0.0f, 0.0f);
+        }
+        if(!AppendSourceTriangle(mode, false, epsilon, normals, corners, context))
+            return MakeUnexpected(Failure());
+    }
+    if(!FinalizeMeshStreams(mode, true, epsilon, result))
+        return MakeUnexpected(Failure());
+    return result;
+}
+
+i32 ExportSurfaceMesh(const ToolCli app, const Path output, const OptionPresence presence, const ImportOptions options, const SourceMesh source){
+    if(options.separateAssets || app.count(s_NwbMeshVirtualRootOption) != 0u)
+        return app.validationExit(s_NwbMeshAssetTypeOption, "A standalone mesh has no model package or virtual references.");
+    NormalMode mode = NormalMode::Regenerate;
+    if(presence.normalMode){
+        const auto parsed = ParseNormalModeText(options.normalMode);
+        if(!parsed.has_value() || parsed.value() == NormalMode::Imported)
+            return app.validationExit(s_NwbMeshNormalModeOption, "Geometry-only sources support regenerate or smooth.");
+        mode = parsed.value();
+    }
+    const auto color = ParseMeshColorText(options.defaultColorText);
+    if(!color.has_value())
+        return app.validationExit(s_NwbMeshDefaultColorOption, "Must contain four finite numbers, for example 1,1,1,1.");
+    const auto built = BuildSurfaceMesh(source, options, mode, color.value());
+    if(!built.has_value())
+        return app.validationExit(s_NwbMeshInputOption, "Failed to generate mesh streams. Check scale and non-degenerate triangles.");
+    if(!WriteMeshAsset(output, built.value().mesh))
+        return s_NwbMeshExitFailure;
+    [essential] info("Wrote {} (mesh, positions: {}, triangles: {}, normals: {}, default UVs and colors)", PathToGenericString(output), built.value().mesh.positions.size(), built.value().mesh.indices.size() / 3u, NormalModeText(mode));
+    return s_NwbMeshExitSuccess;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+i32 ConvertGeometry(
+    const ToolCli app,
+    const Path input,
+    const Path output,
+    const OptionPresence presence,
+    const ImportOptions options,
+    const HeightfieldOptions heightfield
+){
+    const String extension = PathToString(input.extension());
+    const MeshFormat format = MeshFormatFromExtension(extension);
+    if(options.listMeshes || presence.preserveSpace || presence.includeHidden || presence.local)
+        return app.validationExit(s_NwbMeshInputOption, "Scene listing, visibility and coordinate-space options require FBX.");
+    const b8 render = presence.assetType && EqualsAsciiIgnoreCase(options.assetType, s_MeshAssetTypeText);
+    if(!render && HasRenderOptions(app, presence, options))
+        return app.validationExit(s_NwbMeshInputOption, "Rendering and model packaging options require a render asset.");
+    if(format == MeshFormat::Unknown){
+        if(!IsHeightfieldSource(extension) && heightfield.rawFormat.empty())
+            return app.validationExit(s_NwbMeshInputOption, "Unsupported input format. See --help for available conversions.");
+        if(presence.assetType && !EqualsAsciiIgnoreCase(options.assetType, s_HeightfieldAssetTypeText))
+            return app.validationExit(s_NwbMeshAssetTypeOption, "Image and raw grid sources produce heightfield assets.");
+        if(presence.scale || presence.mesh || presence.flipWinding)
+            return app.validationExit(s_NwbMeshInputOption, "Use --height-min and --height-max to scale a heightfield.");
+        return ConvertHeightfield(app, input, output, heightfield);
+    }
+    if(HasHeightfieldOptions(app))
+        return app.validationExit(s_NwbMeshInputOption, "Heightfield options require an image or a raw grid.");
+    if(IsTetrahedralFormat(format)){
+        if(presence.assetType && !EqualsAsciiIgnoreCase(options.assetType, s_SoftBodyAssetTypeText))
+            return app.validationExit(s_NwbMeshAssetTypeOption, "Tetrahedral sources produce physics_soft_body assets.");
+        if(presence.mesh || presence.flipWinding)
+            return app.validationExit(s_NwbMeshInputOption, "Mesh selection and --flip-winding require a triangle mesh.");
+        const auto mesh = ImportTetrahedra(input);
+        if(!mesh.has_value())
+            return app.validationExit(s_NwbMeshInputOption, "Cannot read tetrahedral mesh. Check the topology and any paired files.");
+        if(!WriteTetMesh(output, mesh.value(), options.scale))
+            return s_NwbMeshExitFailure;
+        [essential] info("Wrote {} (physics_soft_body, vertices: {}, tetrahedra: {})", PathToGenericString(output), mesh.value().vertices.size(), mesh.value().indices.size() / 4u);
+        return s_NwbMeshExitSuccess;
+    }
+    if(presence.assetType && !render && !EqualsAsciiIgnoreCase(options.assetType, s_CollisionMeshAssetTypeText))
+        return app.validationExit(s_NwbMeshAssetTypeOption, "Surface sources produce collision_mesh or mesh assets.");
+    StringView name = options.meshSelector;
+    if(EqualsAsciiIgnoreCase(name, s_DefaultMeshSelectorText))
+        name = "";
+    const auto mesh = ImportTriangleMesh(input, name);
+    if(!mesh.has_value())
+        return app.validationExit(s_NwbMeshInputOption, "Cannot read triangle mesh. Check the selection, topology and referenced files.");
+    if(render)
+        return ExportSurfaceMesh(app, output, presence, options, mesh.value());
+    return ExportCollisionMesh(app, output, options, mesh.value());
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

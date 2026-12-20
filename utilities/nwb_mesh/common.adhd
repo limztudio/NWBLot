@@ -17,7 +17,7 @@ const Array<NormalMode, 3u> s_NormalModes = Array<NormalMode, 3u>(NormalMode::Im
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void AppendFbxOptions<Option, ToText>(mut String out, const Span<Option> values, const ToText toText){
+void AppendMeshOptionChoices<Option, ToText>(mut String out, const Span<Option> values, const ToText toText){
     for(usize i = 0u; i < values.size(); ++i){
         if(i > 0u){
             if(i + 1u == values.size())
@@ -30,7 +30,7 @@ void AppendFbxOptions<Option, ToText>(mut String out, const Span<Option> values,
 }
 
 void AppendOutputAssetTypeOptionsText(mut String out){
-    AppendFbxOptions(out, Span<OutputAssetType>(s_OutputAssetTypes), OutputAssetTypeText);
+    AppendMeshOptionChoices(out, Span<OutputAssetType>(s_OutputAssetTypes), OutputAssetTypeText);
 }
 
 String OutputAssetTypeOptionsText(){
@@ -53,7 +53,7 @@ Expected<OutputAssetType> ParseAssetTypeText(const StringView value){
 }
 
 void AppendNormalModeOptionsText(mut String out){
-    AppendFbxOptions(out, Span<NormalMode>(s_NormalModes), NormalModeText);
+    AppendMeshOptionChoices(out, Span<NormalMode>(s_NormalModes), NormalModeText);
 }
 
 String NormalModeErrorText(){
@@ -68,7 +68,7 @@ Expected<NormalMode> ParseNormalModeText(const StringView value){
     return ParseOptionText<NormalMode>(value, Span<NormalMode>(s_NormalModes), NormalModeText);
 }
 
-Expected<StringView> NextFbxColorComponentToken(const StringView text, mut usize inOutCursor){
+Expected<StringView> NextColorComponentToken(const StringView text, mut usize inOutCursor){
     while(inOutCursor < text.size() && (IsAsciiSpace(text[inOutCursor]) || text[inOutCursor] == s_AsciiCommaByte))
         ++inOutCursor;
     if(inOutCursor >= text.size())
@@ -79,11 +79,11 @@ Expected<StringView> NextFbxColorComponentToken(const StringView text, mut usize
     return text.substr(start, inOutCursor - start);
 }
 
-Expected<Vec4> ParseFbxColorText(const StringView text){
+Expected<Vec4> ParseMeshColorText(const StringView text){
     usize cursor = 0u;
     Array<f32, 4u> components;
     for(usize index = 0u; index < components.size(); ++index){
-        const auto token = NextFbxColorComponentToken(text, cursor);
+        const auto token = NextColorComponentToken(text, cursor);
         if(!token.has_value())
             return MakeUnexpected(Failure());
         const auto value = ParseF32(token.value());
@@ -91,7 +91,7 @@ Expected<Vec4> ParseFbxColorText(const StringView text){
             return MakeUnexpected(Failure());
         components[index] = value.value();
     }
-    if(NextFbxColorComponentToken(text, cursor).has_value())
+    if(NextColorComponentToken(text, cursor).has_value())
         return MakeUnexpected(Failure());
     return TryMakeFiniteColorVec4(components[0u], components[1u], components[2u], components[3u]);
 }

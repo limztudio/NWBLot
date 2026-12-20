@@ -6,7 +6,6 @@
 #include <utilities/nwb_mesh/mesh_refresh.adhd>
 #include <utilities/nwb_mesh/mesh_stream_canonicalizer.adhd>
 #include <impl/assets_mesh/source_metadata.adhd>
-#include <impl/assets_mesh/skin_cook.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

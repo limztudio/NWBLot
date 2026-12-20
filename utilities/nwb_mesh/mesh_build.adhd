@@ -115,6 +115,30 @@ b8 LoadCornerOutputTangentVector(const UfbxMesh mesh, const UfbxMatrix geometryT
     return true;
 }
 
+void AccumulateTriangleNormals(
+    const VectorSingle p0,
+    const VectorSingle p1,
+    const VectorSingle p2,
+    const f64 epsilon,
+    mut PositionNormalMap outNormals
+){
+    const VectorDouble face = BuildTriangleAreaNormal64(p0, p1, p2);
+    if(!HasUsableSourceTriangleArea(TriangleAreaNormalLengthSquared(face).x, epsilon))
+        return;
+    const PositionKey key0 = MakePositionKey(p0);
+    const PositionKey key1 = MakePositionKey(p1);
+    const PositionKey key2 = MakePositionKey(p2);
+    const Array<PositionKey, s_MeshletTriangleIndexCount> keys(key0, key1, key2);
+    for(const PositionKey key : keys){
+        PositionNormalRecord record;
+        if(outNormals.contains(key))
+            record.value = f64x4u(VectorDouble(outNormals[key].value) + face);
+        else
+            record.value = f64x4u(face);
+        outNormals.insert_or_assign(key, record);
+    }
+}
+
 Expected<PositionNormalMap> BuildSmoothPositionNormals(const UfbxMesh mesh, const UfbxNode node, const ImportOptions options, const b8 wantsSkinning, mut Vector<u32> inOutTriangleIndices){
     HashMap<PositionKey, PositionNormalRecord> outNormals;
     outNormals.reserve(mesh.vertexCount());
@@ -124,21 +148,7 @@ Expected<PositionNormalMap> BuildSmoothPositionNormals(const UfbxMesh mesh, cons
         const VectorSingle p0 = LoadCornerOutputPositionVector(mesh, node, importOptions, wantsSkinning, cornerIndices[0u]);
         const VectorSingle p1 = LoadCornerOutputPositionVector(mesh, node, importOptions, wantsSkinning, cornerIndices[1u]);
         const VectorSingle p2 = LoadCornerOutputPositionVector(mesh, node, importOptions, wantsSkinning, cornerIndices[2u]);
-        const VectorDouble face = BuildTriangleAreaNormal64(p0, p1, p2);
-        if(!HasUsableSourceTriangleArea(TriangleAreaNormalLengthSquared(face).x, importOptions.triangleAreaLengthSquaredEpsilon))
-            return true;
-        const PositionKey key0 = MakePositionKey(p0);
-        const PositionKey key1 = MakePositionKey(p1);
-        const PositionKey key2 = MakePositionKey(p2);
-        const Array<PositionKey, s_MeshletTriangleIndexCount> keys(key0, key1, key2);
-        for(const PositionKey key : keys){
-            PositionNormalRecord record;
-            if(outNormals.contains(key))
-                record.value = f64x4u(VectorDouble(outNormals[key].value) + face);
-            else
-                record.value = f64x4u(face);
-            outNormals.insert_or_assign(key, record);
-        }
+        AccumulateTriangleNormals(p0, p1, p2, importOptions.triangleAreaLengthSquaredEpsilon, outNormals);
         return true;
     }, inOutTriangleIndices))
         return MakeUnexpected(Failure());
@@ -151,6 +161,57 @@ Expected<PositionNormalMap> BuildSmoothPositionNormals(const UfbxMesh mesh, cons
         record.value = f64x4u(normal);
     });
     return outNormals;
+}
+
+b8 AppendSourceTriangle(
+    const NormalMode normalMode,
+    const b8 wantsSkinning,
+    const f64 epsilon,
+    const PositionNormalMap positionNormals,
+    mut Array<SourceTriangleCorner, s_MeshletTriangleIndexCount> triangleCorners,
+    mut SourceMeshBuildContext inOutMesh
+){
+    const VectorSingle p0(triangleCorners[0u].position, 0.0f);
+    const VectorSingle p1(triangleCorners[1u].position, 0.0f);
+    const VectorSingle p2(triangleCorners[2u].position, 0.0f);
+    if(!TriangleHasArea(p0, p1, p2, epsilon))
+        return true;
+
+    if(normalMode == NormalMode::Regenerate){
+        const VectorDouble faceNormal64 = BuildTriangleAreaNormal64(p0, p1, p2);
+        VectorDouble normalizedFaceNormal(0.0);
+        if(!VectorDouble3TryNormalize(faceNormal64, normalizedFaceNormal)){
+            error("Failed to build mesh: failed to regenerate mesh face normal");
+            return false;
+        }
+        const Vec3 regeneratedNormal(ConvertVectorDoubleToSingle(normalizedFaceNormal));
+        for(usize triangleCornerIndex = 0u; triangleCornerIndex < s_MeshletTriangleIndexCount; ++triangleCornerIndex)
+            triangleCorners[triangleCornerIndex].normal = regeneratedNormal;
+    }
+    else if(normalMode == NormalMode::Smooth){
+        for(mut SourceTriangleCorner corner : triangleCorners){
+            const PositionKey key = MakePositionKey(VectorSingle(corner.position, 0.0f));
+            if(!positionNormals.contains(key)){
+                error("Failed to build mesh: failed to generate smooth mesh normal");
+                return false;
+            }
+            VectorDouble generatedNormal(0.0);
+            if(!VectorDouble3TryNormalize(VectorDouble(positionNormals.at(key).value), generatedNormal)){
+                error("Failed to build mesh: failed to generate smooth mesh normal");
+                return false;
+            }
+            corner.normal = Vec3(ConvertVectorDoubleToSingle(generatedNormal));
+        }
+    }
+
+    for(usize triangleCornerIndex = 0u; triangleCornerIndex < s_MeshletTriangleIndexCount; ++triangleCornerIndex){
+        const SourceTriangleCorner corner = triangleCorners[triangleCornerIndex];
+        const auto vertexRefIndex = InternSourceCorner(corner, wantsSkinning, inOutMesh);
+        if(!vertexRefIndex.has_value())
+            return false;
+        inOutMesh.mesh.indices.push_back(vertexRefIndex.value());
+    }
+    return true;
 }
 
 b8 AppendInstanceMesh(const MeshInstance instance, const ImportOptions options, const b8 wantsSkinning, const NormalMode normalMode, const Vec4 defaultColor, mut Vector<u32> inOutTriangleIndices, mut SourceMeshBuildContext inOutMesh, mut FbxSkinExportContext inOutSkinContext, mut b8 inOutSawVertexColors, mut b8 inOutSawVertexUvs, mut b8 inOutUsedDefaultUvs){
@@ -196,9 +257,6 @@ b8 AppendInstanceMesh(const MeshInstance instance, const ImportOptions options, 
     const borrow PositionNormalMap positionNormals = smoothNormals;
     return VisitTriangulatedMeshTriangles(mesh, options.flipWinding, lambda[const mesh, const node, const normalToWorld, const importOptions, const wantsSkinning, const normalMode, const defaultColor, const importUvs, const importColors, const importTangents, const skin, const clusterIndices, const positionNormals, mut inOutMesh, mut inOutSawVertexColors, mut inOutSawVertexUvs, mut inOutUsedDefaultUvs](const TriangleCornerIndices cornerIndices) -> b8{
         Array<SourceTriangleCorner, s_MeshletTriangleIndexCount> triangleCorners;
-        VectorSingle p0(0.0f, 0.0f, 0.0f, 0.0f);
-        VectorSingle p1(0.0f, 0.0f, 0.0f, 0.0f);
-        VectorSingle p2(0.0f, 0.0f, 0.0f, 0.0f);
         for(usize triangleCornerIndex = 0u; triangleCornerIndex < s_MeshletTriangleIndexCount; ++triangleCornerIndex){
             const u32 cornerIndex = cornerIndices[triangleCornerIndex];
             const u32 logicalVertex = mesh.vertexIndex(cornerIndex);
@@ -206,32 +264,12 @@ b8 AppendInstanceMesh(const MeshInstance instance, const ImportOptions options, 
             SourceTriangleCorner corner;
             const VectorSingle position = LoadCornerOutputPositionVector(mesh, node, importOptions, wantsSkinning, cornerIndex);
             corner.position = Vec3(position);
-            if(triangleCornerIndex == 0u)
-                p0 = position;
-            else if(triangleCornerIndex == 1u)
-                p1 = position;
-            else
-                p2 = position;
-
             VectorSingle normal = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
             if(normalMode == NormalMode::Imported){
                 if(!LoadCornerOutputNormalVector(mesh, normalToWorld, importOptions, wantsSkinning, cornerIndex, normal)){
                     error("Failed to build mesh: imported normal is invalid");
                     return false;
                 }
-            }
-            else if(normalMode == NormalMode::Smooth){
-                const PositionKey key = MakePositionKey(position);
-                if(!positionNormals.contains(key)){
-                    error("Failed to build mesh: failed to generate smooth mesh normal");
-                    return false;
-                }
-                VectorDouble generatedNormal(0.0);
-                if(!VectorDouble3TryNormalize(VectorDouble(positionNormals.at(key).value), generatedNormal)){
-                    error("Failed to build mesh: failed to generate smooth mesh normal");
-                    return false;
-                }
-                normal = ConvertVectorDoubleToSingle(generatedNormal);
             }
             corner.normal = Vec3(normal);
 
@@ -273,29 +311,7 @@ b8 AppendInstanceMesh(const MeshInstance instance, const ImportOptions options, 
             triangleCorners[triangleCornerIndex] = corner;
         }
 
-        if(!TriangleHasArea(p0, p1, p2, importOptions.triangleAreaLengthSquaredEpsilon))
-            return true;
-
-        if(normalMode == NormalMode::Regenerate){
-            const VectorDouble faceNormal64 = BuildTriangleAreaNormal64(p0, p1, p2);
-            VectorDouble normalizedFaceNormal(0.0);
-            if(!VectorDouble3TryNormalize(faceNormal64, normalizedFaceNormal)){
-                error("Failed to build mesh: failed to regenerate mesh face normal");
-                return false;
-            }
-            const Vec3 regeneratedNormal(ConvertVectorDoubleToSingle(normalizedFaceNormal));
-            for(usize triangleCornerIndex = 0u; triangleCornerIndex < s_MeshletTriangleIndexCount; ++triangleCornerIndex)
-                triangleCorners[triangleCornerIndex].normal = regeneratedNormal;
-        }
-
-        for(usize triangleCornerIndex = 0u; triangleCornerIndex < s_MeshletTriangleIndexCount; ++triangleCornerIndex){
-            const SourceTriangleCorner corner = triangleCorners[triangleCornerIndex];
-            const auto vertexRefIndex = InternSourceCorner(corner, wantsSkinning, inOutMesh);
-            if(!vertexRefIndex.has_value())
-                return false;
-            inOutMesh.mesh.indices.push_back(vertexRefIndex.value());
-        }
-        return true;
+        return AppendSourceTriangle(normalMode, wantsSkinning, importOptions.triangleAreaLengthSquaredEpsilon, positionNormals, triangleCorners, inOutMesh);
     }, inOutTriangleIndices);
 }
 
@@ -316,6 +332,35 @@ Expected<usize> EstimateSelectedTriangleCorners(const Span<MeshInstance> instanc
             return MakeUnexpected(Failure());
     }
     return outTriangleCorners;
+}
+
+b8 FinalizeMeshStreams(const NormalMode normalMode, const b8 usedDefaultUvs, const f64 epsilon, mut MeshBuildResult result){
+    if(result.mesh.indices.empty()){
+        error("Failed to build mesh: selected meshes produced no triangles");
+        return false;
+    }
+    if(ShouldRegenerateSourceTangents(normalMode, SourceVertexRefsHaveCompleteTangents(result.mesh.vertexRefs, result.mesh.tangents.size()))){
+        DropSourceMeshTangents(result.mesh);
+        const auto tangentReport = GenerateSourceMeshTangents(usedDefaultUvs, epsilon, result.mesh);
+        if(!tangentReport.has_value())
+            return false;
+        result.tangentReport = tangentReport.value();
+    }
+    const auto canonicalized = CanonicalizeMeshStreams(
+        result.mesh.positions,
+        result.mesh.normals,
+        result.mesh.tangents,
+        result.mesh.uv0,
+        result.mesh.colors,
+        result.mesh.skin,
+        result.mesh.indices.size(),
+        PositionSkinRemap::Deduplicate,
+        result.mesh.vertexRefs
+    );
+    if(!canonicalized.has_value())
+        return false;
+    ApplyCanonicalizedStreams(canonicalized.value(), result.mesh);
+    return true;
 }
 
 Expected<MeshBuildResult> BuildMesh(const Span<MeshInstance> instances, const Span<usize> selection, const ImportOptions options, const b8 wantsSkinning, const Vec4 defaultColor){
@@ -364,17 +409,6 @@ Expected<MeshBuildResult> BuildMesh(const Span<MeshInstance> instances, const Sp
             return MakeUnexpected(Failure());
     }
 
-    if(result.mesh.indices.empty()){
-        error("Failed to build mesh: selected meshes produced no triangles");
-        return MakeUnexpected(Failure());
-    }
-    if(ShouldRegenerateSourceTangents(normalMode.value(), SourceVertexRefsHaveCompleteTangents(result.mesh.vertexRefs, result.mesh.tangents.size()))){
-        DropSourceMeshTangents(result.mesh);
-        const auto tangentReport = GenerateSourceMeshTangents(usedDefaultUvs, options.triangleAreaLengthSquaredEpsilon, result.mesh);
-        if(!tangentReport.has_value())
-            return MakeUnexpected(Failure());
-        result.tangentReport = tangentReport.value();
-    }
     if(wantsSkinning){
         if(skinContext.joints.empty()){
             error("Failed to build mesh: skinned mesh did not produce any skeleton joints");
@@ -385,20 +419,8 @@ Expected<MeshBuildResult> BuildMesh(const Span<MeshInstance> instances, const Sp
         result.inverseBindMatrices.swap(skinContext.inverseBindMatrices);
     }
 
-    const auto canonicalized = CanonicalizeMeshStreams(
-        result.mesh.positions,
-        result.mesh.normals,
-        result.mesh.tangents,
-        result.mesh.uv0,
-        result.mesh.colors,
-        result.mesh.skin,
-        result.mesh.indices.size(),
-        PositionSkinRemap::Deduplicate,
-        result.mesh.vertexRefs
-    );
-    if(!canonicalized.has_value())
+    if(!FinalizeMeshStreams(normalMode.value(), usedDefaultUvs, options.triangleAreaLengthSquaredEpsilon, result))
         return MakeUnexpected(Failure());
-    ApplyCanonicalizedStreams(canonicalized.value(), result.mesh);
     return result;
 }
 

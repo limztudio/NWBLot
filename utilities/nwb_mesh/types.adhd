@@ -13,6 +13,9 @@ const Name s_UtilityScratch = "utilities/nwb_mesh/utility_scratch";
 const f64 s_DefaultImportScale = 1.0;
 const StringView s_DefaultOutputAssetTypeText = "bunch";
 const StringView s_MeshAssetTypeText = "mesh";
+const StringView s_CollisionMeshAssetTypeText = "collision_mesh";
+const StringView s_SoftBodyAssetTypeText = "physics_soft_body";
+const StringView s_HeightfieldAssetTypeText = "heightfield";
 const StringView s_ModelAssetTypeText = "model";
 const StringView s_SkeletonAssetTypeText = "skeleton";
 const StringView s_SkinAssetTypeText = "skin";
@@ -47,7 +50,7 @@ const StringView s_NwbMeshInputOption = "input";
 const StringView s_NwbMeshOutputOption = "-o,--output";
 const StringView s_NwbMeshAssetTypeOption = "--asset-type";
 const StringView s_NwbMeshVirtualRootOption = "--virtual-root";
-const StringView s_NwbMeshMeshOption = "-m,--mesh";
+const StringView s_NwbMeshSelectorOption = "-m,--mesh";
 const StringView s_NwbMeshNormalModeOption = "--normal-mode";
 const StringView s_NwbMeshScaleOption = "--scale";
 const StringView s_NwbMeshTriangleAreaEpsilonOption = "--triangle-area-length-squared-epsilon";
@@ -151,11 +154,11 @@ class FbxMeshSkinningSummary{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsValidFbxImportScale(const f64 value){
+b8 IsValidMeshImportScale(const f64 value){
     return IsFinite(VectorDouble(value)) && value > 0.0;
 }
 
-b8 IsValidFbxTriangleAreaEpsilon(const f64 value){
+b8 IsValidTriangleAreaEpsilon(const f64 value){
     return IsFinite(VectorDouble(value)) && !(value < 0.0);
 }
 

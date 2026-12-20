@@ -247,7 +247,7 @@ b8 GltfRoots(const JsonValue doc, const JsonValue nodes, mut Vector<GltfNodeVisi
 b8 LoadGltfMesh(const Path path, const Span<u8> bytes, const StringView name, mut SourceMesh mesh){
     JsonDocument document;
     GlbBuffer binary;
-    if(!ReadGltfDocument(bytes, false, document, binary))
+    if(!ReadGltfDocument(bytes, document, binary))
         return false;
     GltfData data;
     data.root = document.root();

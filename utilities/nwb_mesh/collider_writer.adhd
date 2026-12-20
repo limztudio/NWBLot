@@ -1,0 +1,144 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <utilities/nwb_mesh/asset_writer.adhd>
+#include <utilities/nwb_mesh/source/mesh.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 AppendColliderVertices(const Span<f32x4> vertices, const f64 scale, mut String out){
+    const VectorSingle factor(cast<f32>(scale));
+    if(!IsFinite(factor) || factor.x <= 0.0f){
+        error("Mesh scale must be representable as a positive finite f32");
+        return false;
+    }
+    for(const f32x4 point : vertices){
+        const VectorSingle scaled = VectorSingle(point) * factor;
+        if(!IsFinite(scaled)){
+            error("Cannot export a non-finite scaled vertex");
+            return false;
+        }
+        StringAppendFormat(out, "    [{:.9g}, {:.9g}, {:.9g}],\n", scaled.x, scaled.y, scaled.z);
+    }
+    out.append(s_ListCloseSectionText);
+    return true;
+}
+
+void AppendColliderIndices(const Span<u32> indices, const usize arity, const b8 flipWinding, mut String out){
+    for(usize i = 0u; i < indices.size(); i += arity){
+        out.append(s_ListItemIndentText);
+        for(usize j = 0u; j < arity; ++j){
+            usize corner = j;
+            if(flipWinding && j != 0u)
+                corner = arity - j;
+            AppendMeshComponent(indices[i + corner], out);
+            out.append(",");
+            if(j + 1u < arity)
+                out.append(" ");
+        }
+        out.append("\n");
+    }
+    out.append(s_FormatListCloseText);
+}
+
+void AppendCollisionMaterialSlots(const Span<u16> slots, mut String out){
+    if(slots.empty())
+        return;
+    u16 highest = 0u;
+    out.append("\nasset.triangle_material_indices = [\n");
+    for(const u16 slot : slots){
+        if(slot > highest)
+            highest = slot;
+        out.append(s_ListItemIndentText);
+        AppendMeshComponent(slot, out);
+        out.append(s_EntrySuffixText);
+    }
+    out.append(s_ListCloseSectionText);
+    out.append("asset.materials = [\n");
+    for(usize i = 0u; i <= highest; ++i)
+        out.append("    {},\n");
+    out.append(s_FormatListCloseText);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 WriteCollisionMesh(const Path outputPath, const SourceMesh mesh, const f64 scale, const b8 flipWinding){
+    String text = "collision_mesh asset;\n\nasset.vertices = [\n";
+    if(!AppendColliderVertices(mesh.vertices, scale, text))
+        return false;
+    text.append("asset.indices = [\n");
+    AppendColliderIndices(mesh.indices, 3u, flipWinding, text);
+    AppendCollisionMaterialSlots(mesh.materials, text);
+    return WriteNwbTextFile(outputPath, s_CollisionMeshAssetTypeText, text);
+}
+
+b8 WriteTetMesh(const Path outputPath, const Tetrahedra mesh, const f64 scale){
+    String text = "physics_soft_body asset;\n\nasset.tet_vertices = [\n";
+    if(!AppendColliderVertices(mesh.vertices, scale, text))
+        return false;
+    text.append("asset.tet_indices = [\n");
+    AppendColliderIndices(mesh.indices, 4u, false, text);
+    return WriteNwbTextFile(outputPath, s_SoftBodyAssetTypeText, text);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class HeightfieldSamples{
+    public u32 cols = 0u;
+    public u32 rows = 0u;
+    public Vector<f32> heights;
+    public Vector<u8> holes;
+}
+
+b8 WriteHeightfield(const Path outputPath, const HeightfieldSamples samples){
+    if(samples.cols < 2u || samples.rows < 2u || samples.heights.size() != cast<usize>(samples.cols) * samples.rows){
+        error("Heightfield sample count does not match the grid");
+        return false;
+    }
+    const usize width = samples.cols - 1u;
+    const usize cells = width * (samples.rows - 1u);
+    if(!samples.holes.empty() && samples.holes.size() != (cells + 7u) / 8u){
+        error("Heightfield mask size does not match the grid");
+        return false;
+    }
+    String text = "heightfield asset;\n\n";
+    StringAppendFormat(text, "asset.cols = {};\nasset.rows = {};\nasset.heights = [\n", samples.cols, samples.rows);
+    for(usize i = 0u; i < samples.heights.size(); ++i){
+        if(i % samples.cols == 0u)
+            text.append(s_ListItemIndentText);
+        const f32 height = samples.heights[i];
+        if(height != height)
+            text.append("\"nan\",");
+        else if(IsFinite(VectorSingle(height)))
+            StringAppendFormat(text, "{:.9g},", height);
+        else{
+            error("Heightfield sample {} is infinite", i);
+            return false;
+        }
+        if((i + 1u) % samples.cols == 0u)
+            text.append("\n");
+        else
+            text.append(" ");
+    }
+    text.append(s_FormatListCloseText);
+    if(!samples.holes.empty()){
+        text.append("\nasset.cell_holes = [\n");
+        for(usize i = 0u; i < cells; ++i){
+            if((samples.holes[i >> 3u] & (1u << (i & 7u))) != 0u)
+                StringAppendFormat(text, "    [{}, {}],\n", i % width, i / width);
+        }
+        text.append(s_FormatListCloseText);
+    }
+    return WriteNwbTextFile(outputPath, s_HeightfieldAssetTypeText, text);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -20,6 +20,13 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             -DOUTPUT_DIR=${PROJECT_BINARY_DIR}/tests/integration/nwb_mesh/delayed_write_failure/$<CONFIG> -P ${CMAKE_CURRENT_LIST_DIR}/verify_delayed_write_failure.cmake)
     set_tests_properties(nwb_mesh_delayed_write_failure PROPERTIES TIMEOUT ${_nwb_mesh_integration_timeout_seconds})
 endif()
+if(TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
+    nwb_tool_executable_path(nwb_asset_builder _nwb_mesh_asset_builder)
+    add_test(NAME nwb_mesh_collider_pipeline COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/collider_cli_tests.py"
+        --nwb-mesh "${_nwb_mesh_exe}" --asset-builder "${_nwb_mesh_asset_builder}")
+    set_tests_properties(nwb_mesh_collider_pipeline PROPERTIES TIMEOUT ${_nwb_mesh_integration_timeout_seconds})
+    unset(_nwb_mesh_asset_builder)
+endif()
 unset(_nwb_mesh_exe)
 unset(_nwb_mesh_integration_timeout_seconds)
 
@@ -28,3 +35,7 @@ nwb_target_adhd_sources(nwb_mesh_skin_tests NAMESPACE "NWB::Tests::FbxSkinCases"
 target_link_libraries(nwb_mesh_skin_tests PRIVATE nwb_mesh_lib)
 
 target_include_directories(nwb_mesh_skin_tests BEFORE PRIVATE "$<TARGET_PROPERTY:nwb_mesh_lib,INTERFACE_INCLUDE_DIRECTORIES>")
+
+nwb_declare_gtest_executable(nwb_mesh_source_tests)
+nwb_target_adhd_sources(nwb_mesh_source_tests NAMESPACE "NWB::Tests::MeshSourceCases" SOURCES "${CMAKE_CURRENT_LIST_DIR}/source_tests.adhd")
+target_link_libraries(nwb_mesh_source_tests PRIVATE nwb_mesh_sources)

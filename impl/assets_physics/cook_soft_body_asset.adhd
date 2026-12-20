@@ -63,7 +63,7 @@ b8 FinalizeSoftBodyVolumeConstraintRestState(mut SoftBody sb){
     return true;
 }
 
-b8 BuildSoftBodyFromExternalTetMesh(
+b8 BuildSoftBodyFromTetMesh(
     const Path file,
     const Vector<f32x4> verts4,
     const Vector<u32> tetIndices,
@@ -76,7 +76,7 @@ b8 BuildSoftBodyFromExternalTetMesh(
     mut SoftBody outSb
 ){
     if(verts4.size() < 4u || verts4.size() > 2097151u || tetIndices.empty() || (tetIndices.size() % 4u) != 0u){
-        error("{} '{}': invalid external tet mesh topology", prefix, PathToString(file));
+        error("{} '{}': invalid tet mesh topology", prefix, PathToString(file));
         return false;
     }
     const usize pCount = verts4.size();
@@ -209,7 +209,7 @@ b8 BuildSoftBodyFromExternalTetMesh(
     }
 
     if(outSb.volumeConstraints.empty()){
-        error("{} '{}': external tet mesh contained no non-degenerate tetrahedra", prefix, PathToString(file));
+        error("{} '{}': tet mesh contained no non-degenerate tetrahedra", prefix, PathToString(file));
         return false;
     }
     return true;
@@ -226,6 +226,7 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
     StringView meshMode = "cloth";
     f32 tetCellSize = 0.25f;
     SoftBodyMeshCreateParams meshParams;
+    b8 hasInlineTetMesh = false;
     b8 hasSourceTetMesh = false;
     StringView sourceTetMesh = "";
     PhysicsSourceMeshOptions srcOpts;
@@ -334,7 +335,7 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
     if(!mapVal.forEachMapEntry(lambda[
         const file, const prefix, mut outSb,
         mut meshMode, mut tetCellSize, mut meshParams,
-        mut hasSourceTetMesh, mut sourceTetMesh, mut srcOpts,
+        mut hasInlineTetMesh, mut hasSourceTetMesh, mut sourceTetMesh, mut srcOpts,
         mut tetTotalMass, mut tetEdgeCompliance, mut tetVolumeCompliance, mut tetYoungsModulus, mut tetPoissonsRatio,
         mut hasClothGrid, mut hasTetraBox, mut hasExplicitTopology, mut generatedBody,
         mut hasRodChain, mut rodPoints, mut rodFixed, mut rodMass, mut rodStretch, mut rodBend, mut rodTwist,
@@ -421,6 +422,10 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
         if(key == "weld_epsilon") return ReadPhysicsF32Value(file, fieldVal, prefix, key, meshParams.weldEpsilon);
         if(key == "compute_rest_positions") return ReadPhysicsBoolValue(file, fieldVal, prefix, key, meshParams.computeRestPositions);
 
+        if(key == "tet_vertices" || key == "tet_indices"){
+            hasInlineTetMesh = true;
+            return true;
+        }
         if(key == "source_tet_mesh"){
             const Expected<StringView> srcRes = ReadPhysicsStringValue(file, fieldVal, prefix, key);
             if(!srcRes.has_value()) return false;
@@ -1014,6 +1019,7 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
     u32 generatorCount = 0u;
     if(srcOpts.hasSourceMesh) ++generatorCount;
     if(hasSourceTetMesh) ++generatorCount;
+    if(hasInlineTetMesh) ++generatorCount;
     if(hasClothGrid) ++generatorCount;
     if(hasTetraBox) ++generatorCount;
     if(hasRodChain) ++generatorCount;
@@ -1069,23 +1075,26 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
             );
         }
     }
-    else if(hasSourceTetMesh){
-        Path resolvedTet;
-        ResolvePhysicsSourcePath(file, sourceTetMesh, resolvedTet);
-        Vector<f32x4> verts4;
+    else if(hasSourceTetMesh || hasInlineTetMesh){
+        Vector<f32x4> vertices;
         Vector<u32> tetIndices;
-        if(!LoadExternalTetMeshFile(resolvedTet, verts4, tetIndices)){
-            error("{} '{}': failed to load external tet mesh '{}'", prefix, PathToString(file), sourceTetMesh);
-            return false;
+        if(hasSourceTetMesh){
+            if(!VisitPhysicsGeometry(file, "source_tet_mesh", sourceTetMesh, srcOpts.sourceSubmesh, prefix,
+                lambda[const prefix, mut vertices, mut tetIndices](const Path path, const StringView typeName, const MetascriptValue value) -> b8{
+                    return ReadPhysicsTopology(path, value, prefix, "tet_vertices", "tet_indices", vertices, tetIndices);
+                }))
+                return false;
+            b8 inverted = false;
+            if(!TransformPhysicsSourceVertices(VectorSingle(srcOpts.sourceScale), VectorSingle(srcOpts.sourceRotation), VectorSingle(srcOpts.sourceOffset), vertices, inverted)){
+                error("{} '{}': invalid source mesh transform", prefix, PathToString(file));
+                return false;
+            }
+            if(inverted)
+                ReverseTetrahedronWinding(tetIndices);
         }
-        b8 invertedTetOrientation = false;
-        if(!TransformPhysicsSourceVertices(VectorSingle(srcOpts.sourceScale), VectorSingle(srcOpts.sourceRotation), VectorSingle(srcOpts.sourceOffset), verts4, invertedTetOrientation)){
-            error("{} '{}': invalid source mesh transform", prefix, PathToString(file));
+        else if(!ReadPhysicsTopology(file, mapVal, prefix, "tet_vertices", "tet_indices", vertices, tetIndices))
             return false;
-        }
-        if(invertedTetOrientation)
-            ReverseTetrahedronWinding(tetIndices);
-        if(!BuildSoftBodyFromExternalTetMesh(file, verts4, tetIndices, tetTotalMass, tetEdgeCompliance, tetVolumeCompliance, tetYoungsModulus, tetPoissonsRatio, prefix, generatedBody))
+        if(!BuildSoftBodyFromTetMesh(file, vertices, tetIndices, tetTotalMass, tetEdgeCompliance, tetVolumeCompliance, tetYoungsModulus, tetPoissonsRatio, prefix, generatedBody))
             return false;
     }
 

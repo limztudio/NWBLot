@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/sdk/json.h>"), cpp_name("::NWB::Core::Json::Value")]
+[cpp_header("<utilities/nwb_mesh/sdk/json.h>"), cpp_name("::NWB::NwbMesh::Json::Value")]
 extern class JsonValue{
     b8 present()const;
     b8 object()const;
@@ -28,7 +28,7 @@ extern class JsonValue{
     b8 asBool()const;
 };
 
-[cpp_header("<core/sdk/json.h>"), cpp_name("::NWB::Core::Json::Document")]
+[cpp_header("<utilities/nwb_mesh/sdk/json.h>"), cpp_name("::NWB::NwbMesh::Json::Document")]
 extern class JsonDocument{
     b8 parse(const Span<u8> bytes);
     JsonValue root()const;
@@ -50,7 +50,7 @@ class GlbBuffer{
     public b8 present = false;
 }
 
-b8 ReadGltfDocument(const Span<u8> bytes, const b8 metadataOnly, mut JsonDocument document, mut GlbBuffer binary){
+b8 ReadGltfDocument(const Span<u8> bytes, mut JsonDocument document, mut GlbBuffer binary){
     if(bytes.size() < sizeof(u32))
         return false;
     if(bytes.size() < s_GlbHeader || SourceU32(bytes, 0u, false) != s_GlbMagic)
@@ -70,8 +70,6 @@ b8 ReadGltfDocument(const Span<u8> bytes, const b8 metadataOnly, mut JsonDocumen
         if(kind == s_GlbJson && !found){
             if(!document.parse(bytes.subspan(pos, count)) || !document.root().object())
                 return false;
-            if(metadataOnly)
-                return true;
             found = true;
         }
         else if(kind == s_GlbBin && !binary.present){
@@ -81,28 +79,6 @@ b8 ReadGltfDocument(const Span<u8> bytes, const b8 metadataOnly, mut JsonDocumen
         pos += count;
     }
     return found;
-}
-
-b8 CollectGltfExternalBufferPaths(const Path filePath, const Func<64u, b8(const StringView)> onPath){
-    const String suffix = PathToString(filePath.extension());
-    if(!EqualsAsciiIgnoreCase(suffix, ".gltf") && !EqualsAsciiIgnoreCase(suffix, ".glb"))
-        return true;
-    ReadOnlyFileMapping mapped;
-    JsonDocument document;
-    GlbBuffer binary;
-    if(!mapped.open(filePath) || !ReadGltfDocument(mapped.bytes(), true, document, binary))
-        return false;
-    const JsonValue buffers = document.root().field("buffers");
-    for(usize i = 0u; i < buffers.size(); ++i){
-        const JsonValue uri = buffers.at(i).field("uri");
-        if(!uri.string() || uri.text().starts_with("data:"))
-            continue;
-        Path path;
-        ResolvePhysicsSourcePath(filePath, uri.text(), path);
-        if(!onPath(PathToGenericString(path)))
-            return false;
-    }
-    return true;
 }
 
 
@@ -139,8 +115,7 @@ b8 ReadGltfBuffers(const Path path, const JsonValue doc, const GlbBuffer binary,
                 return false;
         }
         else{
-            Path resolved;
-            ResolvePhysicsSourcePath(path, reference, resolved);
+            const Path resolved = MeshSidecarPath(path, reference);
             if(!ReadBinaryFile(resolved, buffer.storage).has_value())
                 return false;
         }

@@ -1,0 +1,158 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <utilities/cli/tool_cli.adhd>
+#include <utilities/nwb_mesh/collider_writer.adhd>
+#include <utilities/nwb_mesh/source/heightmap.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const StringView s_ColumnsOption = "--cols";
+const StringView s_RowsOption = "--rows";
+const StringView s_RawFormatOption = "--raw-format";
+const StringView s_RawBigEndianOption = "--raw-big-endian";
+const StringView s_HeightmapChannelOption = "--heightmap-channel";
+const StringView s_MinHeightOption = "--height-min";
+const StringView s_MaxHeightOption = "--height-max";
+const StringView s_HoleMaskOption = "--hole-mask";
+const StringView s_HoleMaskChannelOption = "--hole-mask-channel";
+const StringView s_HoleMaskThresholdOption = "--hole-mask-threshold";
+
+class HeightfieldOptions{
+    public u32 cols = 0u;
+    public u32 rows = 0u;
+    public String rawFormat;
+    public b8 bigEndian = false;
+    public String channel = "r";
+    public f64 minimum = 0.0;
+    public f64 maximum = 1.0;
+    public String holeMask;
+    public String holeChannel = "min_luma_alpha";
+    public f64 threshold = 0.5;
+}
+
+void AddHeightfieldOptions(mut ToolCli app, mut HeightfieldOptions options){
+    app.addU32(s_ColumnsOption, "Heightfield width in samples (required for raw data)", options.cols);
+    app.addU32(s_RowsOption, "Heightfield depth in samples (required for raw data)", options.rows);
+    app.addText(s_RawFormatOption, "Raw sample format: u8, i8, u16, i16, u32, i32, f16 or f32", options.rawFormat);
+    app.addFlag(s_RawBigEndianOption, "Read raw samples in big-endian byte order", options.bigEndian);
+    app.addText(s_HeightmapChannelOption, "Height source: r, g, b, a or luminance", options.channel);
+    app.addF64(s_MinHeightOption, "Height corresponding to a sample of zero", options.minimum);
+    app.addF64(s_MaxHeightOption, "Height corresponding to a sample of one", options.maximum);
+    app.addText(s_HoleMaskOption, "Image or raw 8-bit cell mask", options.holeMask);
+    app.addText(s_HoleMaskChannelOption, "Mask source: r, g, b, a, luminance or min_luma_alpha", options.holeChannel);
+    app.addF64(s_HoleMaskThresholdOption, "Cells below this threshold become holes (default 0.5)", options.threshold);
+}
+
+b8 HasHeightfieldOptions(const ToolCli app){
+    return app.count(s_ColumnsOption) != 0u || app.count(s_RowsOption) != 0u || app.count(s_RawFormatOption) != 0u
+        || app.count(s_RawBigEndianOption) != 0u || app.count(s_HeightmapChannelOption) != 0u
+        || app.count(s_MinHeightOption) != 0u || app.count(s_MaxHeightOption) != 0u
+        || app.count(s_HoleMaskOption) != 0u || app.count(s_HoleMaskChannelOption) != 0u || app.count(s_HoleMaskThresholdOption) != 0u;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+StringView RawFormatFromExtension(const StringView extension){
+    if(EqualsAsciiIgnoreCase(extension, ".r8")) return "u8";
+    if(EqualsAsciiIgnoreCase(extension, ".r16") || EqualsAsciiIgnoreCase(extension, ".u16")
+        || EqualsAsciiIgnoreCase(extension, ".raw") || EqualsAsciiIgnoreCase(extension, ".bin")) return "u16";
+    if(EqualsAsciiIgnoreCase(extension, ".i16")) return "i16";
+    if(EqualsAsciiIgnoreCase(extension, ".i32")) return "i32";
+    if(EqualsAsciiIgnoreCase(extension, ".f16")) return "f16";
+    if(EqualsAsciiIgnoreCase(extension, ".r32") || EqualsAsciiIgnoreCase(extension, ".f32")) return "f32";
+    return "";
+}
+
+b8 IsHeightfieldSource(const StringView extension){
+    return !RawFormatFromExtension(extension).empty() || EqualsAsciiIgnoreCase(extension, ".hdr")
+        || EqualsAsciiIgnoreCase(extension, ".exr") || EqualsAsciiIgnoreCase(extension, ".png")
+        || EqualsAsciiIgnoreCase(extension, ".tga") || EqualsAsciiIgnoreCase(extension, ".qoi")
+        || EqualsAsciiIgnoreCase(extension, ".jpg") || EqualsAsciiIgnoreCase(extension, ".jpeg")
+        || EqualsAsciiIgnoreCase(extension, ".jfif");
+}
+
+u32 HeightfieldChannel(const StringView text){
+    if(text == "r") return 0u;
+    if(text == "g") return 1u;
+    if(text == "b") return 2u;
+    if(text == "a") return 3u;
+    if(text == "luminance") return 4u;
+    if(text == "min_luma_alpha") return 5u;
+    return u32.max;
+}
+
+u32 RawSampleBits(const StringView format){
+    if(format == "u8" || format == "i8") return 8u;
+    if(format == "u16" || format == "i16" || format == "f16") return 16u;
+    if(format == "u32" || format == "i32" || format == "f32") return 32u;
+    return 0u;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+i32 ConvertHeightfield(const ToolCli app, const Path path, const Path output, const HeightfieldOptions options){
+    HeightfieldSamples samples;
+    const f32 minimum = cast<f32>(options.minimum);
+    const f32 maximum = cast<f32>(options.maximum);
+    const f32 threshold = cast<f32>(options.threshold);
+    if(!IsFinite(VectorSingle(minimum, maximum, maximum - minimum, threshold)))
+        return app.validationExit(s_MinHeightOption, "Height range and mask threshold must be finite.");
+    const String extension = PathToString(path.extension());
+    StringView raw = RawFormatFromExtension(extension);
+    if(app.count(s_RawFormatOption) != 0u){
+        if(options.rawFormat.empty())
+            return app.validationExit(s_RawFormatOption, "Expected a raw sample format.");
+        raw = options.rawFormat;
+    }
+    if(!raw.empty()){
+        const u32 bits = RawSampleBits(raw);
+        if(bits == 0u)
+            return app.validationExit(s_RawFormatOption, "Expected u8, i8, u16, i16, u32, i32, f16 or f32.");
+        if(options.cols < 2u || options.rows < 2u)
+            return app.validationExit(s_ColumnsOption, "Raw heightfields require --cols and --rows of at least two.");
+        if(app.count(s_HeightmapChannelOption) != 0u)
+            return app.validationExit(s_HeightmapChannelOption, "Channel selection requires an image.");
+        samples.cols = options.cols;
+        samples.rows = options.rows;
+        if(!LoadHeightmapRawBinary(path, samples.cols, samples.rows, bits, options.bigEndian, raw[0u] == 'f', raw[0u] == 'i', minimum, maximum, samples.heights))
+            return app.validationExit(s_NwbMeshInputOption, "Invalid raw heightfield. Check dimensions, sample format and byte order.");
+    }
+    else{
+        if(options.bigEndian)
+            return app.validationExit(s_RawBigEndianOption, "Byte order applies only to raw data.");
+        const u32 channel = HeightfieldChannel(options.channel);
+        if(channel > 4u)
+            return app.validationExit(s_HeightmapChannelOption, "Expected r, g, b, a or luminance.");
+        if(!LoadHeightmapImage(path, channel, minimum, maximum, samples.cols, samples.rows, samples.heights))
+            return app.validationExit(s_NwbMeshInputOption, "Cannot decode heightmap image.");
+        if((app.count(s_ColumnsOption) != 0u && samples.cols != options.cols) || (app.count(s_RowsOption) != 0u && samples.rows != options.rows))
+            return app.validationExit(s_NwbMeshInputOption, "Heightmap dimensions differ from the requested size.");
+    }
+    if(samples.cols < 2u || samples.rows < 2u)
+        return app.validationExit(s_NwbMeshInputOption, "A heightfield needs at least two rows and columns.");
+    if(!options.holeMask.empty()){
+        const u32 channel = HeightfieldChannel(options.holeChannel);
+        if(channel > 5u)
+            return app.validationExit(s_HoleMaskChannelOption, "Expected r, g, b, a, luminance or min_luma_alpha.");
+        if(!LoadHeightmapHoleMask(Path(options.holeMask), samples.cols, samples.rows, threshold, channel, samples.holes))
+            return app.validationExit(s_HoleMaskOption, "Cannot decode hole mask or dimensions differ from the grid.");
+    }
+    else if(app.count(s_HoleMaskChannelOption) != 0u || app.count(s_HoleMaskThresholdOption) != 0u)
+        return app.validationExit(s_HoleMaskOption, "A hole mask is required when specifying the mask channel or threshold.");
+    if(!WriteHeightfield(output, samples))
+        return s_NwbMeshExitFailure;
+    [essential] info("Wrote {} (heightfield, {} x {})", PathToGenericString(output), samples.cols, samples.rows);
+    return s_NwbMeshExitSuccess;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

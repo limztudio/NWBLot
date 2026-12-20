@@ -17,45 +17,12 @@ TextCursor ObjLibraries(const StringView line){
     return TextCursor(StripSourceComment(line.substr(s_ObjMaterialLibrary.size())));
 }
 
-b8 CollectObjExternalMaterialPaths(const Path filePath, const Func<64u, b8(const StringView)> onPath){
-    if(!EqualsAsciiIgnoreCase(PathToString(filePath.extension()), ".obj"))
-        return true;
-    Vector<u8> bytes;
-    if(!ReadBinaryFile(filePath, bytes).has_value())
-        return false;
-    HashSet<String> seen;
-    TextCursor cursor(SourceText(bytes));
-    StringView line = "";
-    while(cursor.line(line)){
-        const StringView body = TrimLeftView(line);
-        if(!StartsWithToken(body, s_ObjMaterialLibrary))
-            continue;
-        TextCursor libraries = ObjLibraries(body);
-        StringView name = "";
-        while(libraries.token(name)){
-            Path path;
-            ResolvePhysicsSourcePath(filePath, name, path);
-            const auto regular = IsRegularFile(path);
-            if(!regular.has_value() || !regular.value())
-                continue;
-            const auto size = FileSize(path);
-            if(!size.has_value() || size.value() == 0u)
-                continue;
-            const String text = PathToGenericString(path);
-            if(seen.insert(text).second && !onPath(text))
-                return false;
-        }
-    }
-    return true;
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 void ReadObjMaterials(const Path filePath, const StringView name, mut HashMap<String, u16> slots){
-    Path path;
-    ResolvePhysicsSourcePath(filePath, name, path);
+    const Path path = MeshSidecarPath(filePath, name);
     Vector<u8> bytes;
     if(!ReadBinaryFile(path, bytes).has_value())
         return;

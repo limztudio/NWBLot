@@ -18,7 +18,7 @@ b8 ShouldPromptPreserveSpace(const b8 hasPreserveSpace, const b8 acceptDefaults,
     return !hasPreserveSpace && !acceptDefaults && !listMeshes;
 }
 
-Expected<b8> ParseFbxConfirmText(const StringView rawText){
+Expected<b8> ParseImportConfirmation(const StringView rawText){
     const StringView view = TrimView(rawText);
     if(EqualsAsciiIgnoreCase(view, "y") || EqualsAsciiIgnoreCase(view, "yes") || EqualsAsciiIgnoreCase(view, "true") || view == "1")
         return true;
@@ -31,6 +31,8 @@ String FormatAssetTypePromptLabel(){
     String prompt;
     prompt.reserve(80u);
     prompt.append("Asset type (");
+    prompt.append(s_CollisionMeshAssetTypeText);
+    prompt.append(s_OptionSeparatorText);
     AppendOutputAssetTypeOptionsText(prompt);
     prompt.append(")");
     return prompt;
@@ -45,7 +47,7 @@ String FormatNormalModePromptLabel(){
     return prompt;
 }
 
-StringView UnquoteFbxInputText(const StringView text){
+StringView UnquoteMeshPath(const StringView text){
     StringView view = TrimView(text);
     if(view.size() >= 2u){
         const u8 first = view[0u];

@@ -20,7 +20,7 @@
 
 
 NWB_BEGIN
-namespace Core{
+namespace Utilities{
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -33,8 +33,8 @@ public:
     void resize(u32 width, u32 height){ m_image.resize(width, height); }
     template<typename Allocator>
     [[nodiscard]] b8 load(const ::Path<Allocator>& path){
-        Alloc::ScratchArena scratch(Name("basis/image_path"));
-        AString<Alloc::ScratchArena> text(scratch);
+        Core::Alloc::ScratchArena scratch(Name("basis/image_path"));
+        AString<Core::Alloc::ScratchArena> text(scratch);
         return basisu::load_image_hdr(GenericNativeTextView(path.native(), text).data(), m_image, false);
     }
     [[nodiscard]] b8 resampleFrom(const BasisFloatImage& source, const AStringView filter, const u32 channels){

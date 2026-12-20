@@ -1,0 +1,136 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "gltf.adhd"
+#include "gmsh.adhd"
+#include "obj.adhd"
+#include "ply.adhd"
+#include "stl.adhd"
+#include "vtu.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+enum<u8> MeshFormat{
+    Unknown,
+    Fbx,
+    Obj,
+    Gltf,
+    Ply,
+    Stl,
+    Tet,
+    Medit,
+    TetGenNodes,
+    TetGenElements,
+    Gmsh,
+    Vtk,
+    Vtu
+}
+
+MeshFormat MeshFormatFromExtension(const StringView extension){
+    if(EqualsAsciiIgnoreCase(extension, ".fbx")) return MeshFormat::Fbx;
+    if(EqualsAsciiIgnoreCase(extension, ".obj")) return MeshFormat::Obj;
+    if(EqualsAsciiIgnoreCase(extension, ".gltf") || EqualsAsciiIgnoreCase(extension, ".glb")) return MeshFormat::Gltf;
+    if(EqualsAsciiIgnoreCase(extension, ".ply")) return MeshFormat::Ply;
+    if(EqualsAsciiIgnoreCase(extension, ".stl")) return MeshFormat::Stl;
+    if(EqualsAsciiIgnoreCase(extension, ".tet")) return MeshFormat::Tet;
+    if(EqualsAsciiIgnoreCase(extension, ".mesh")) return MeshFormat::Medit;
+    if(EqualsAsciiIgnoreCase(extension, ".node")) return MeshFormat::TetGenNodes;
+    if(EqualsAsciiIgnoreCase(extension, ".ele")) return MeshFormat::TetGenElements;
+    if(EqualsAsciiIgnoreCase(extension, ".msh")) return MeshFormat::Gmsh;
+    if(EqualsAsciiIgnoreCase(extension, ".vtk")) return MeshFormat::Vtk;
+    if(EqualsAsciiIgnoreCase(extension, ".vtu")) return MeshFormat::Vtu;
+    return MeshFormat::Unknown;
+}
+
+b8 IsTetrahedralFormat(const MeshFormat format){
+    return format == MeshFormat::Tet || format == MeshFormat::Medit || format == MeshFormat::TetGenNodes
+        || format == MeshFormat::TetGenElements || format == MeshFormat::Gmsh || format == MeshFormat::Vtk || format == MeshFormat::Vtu;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 ReadTriangleMesh(const Path path, const MeshFormat format, const StringView name, mut SourceMesh mesh){
+    ReadOnlyFileMapping file;
+    if(!file.open(path) || file.bytes().empty())
+        return false;
+    switch(format){
+        case MeshFormat::Obj: return LoadObjMesh(path, file.bytes(), name, mesh);
+        case MeshFormat::Gltf: return LoadGltfMesh(path, file.bytes(), name, mesh);
+        case MeshFormat::Stl: return LoadStlMesh(file.bytes(), name, mesh);
+        case MeshFormat::Ply: return LoadPlyMesh(file.bytes(), name, mesh);
+        default: return false;
+    }
+}
+
+b8 ReadTetrahedra(const Path path, const MeshFormat format, mut Tetrahedra mesh){
+    if(format == MeshFormat::TetGenElements || format == MeshFormat::TetGenNodes)
+        return ReadTetGen(path, format == MeshFormat::TetGenElements, mesh);
+    ReadOnlyFileMapping file;
+    if(!file.open(path) || file.bytes().empty())
+        return false;
+    switch(format){
+        case MeshFormat::Tet: return ReadTet(file.bytes(), mesh);
+        case MeshFormat::Medit: return ReadMedit(file.bytes(), mesh);
+        case MeshFormat::Gmsh:{
+            GmshReader reader;
+            return reader.read(file.bytes(), mesh);
+        }
+        case MeshFormat::Vtk:{
+            VtkReader reader;
+            return reader.read(file.bytes(), mesh);
+        }
+        case MeshFormat::Vtu:{
+            VtuReader reader;
+            return reader.read(file.bytes(), mesh);
+        }
+        default: return false;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 ValidateImportedMesh(const Span<f32x4> vertices, const Span<u32> indices, const usize arity){
+    if(vertices.size() < arity || indices.empty() || indices.size() % arity != 0u)
+        return false;
+    for(const f32x4 point : vertices){
+        if(!IsFinite(VectorSingle(point)))
+            return false;
+    }
+    for(const u32 index : indices){
+        if(index >= vertices.size())
+            return false;
+    }
+    return true;
+}
+
+b8 ValidateTriangleSource(const SourceMesh mesh){
+    return ValidateImportedMesh(mesh.vertices, mesh.indices, 3u)
+        && (mesh.materials.empty() || mesh.materials.size() == mesh.indices.size() / 3u);
+}
+
+Expected<SourceMesh> ImportTriangleMesh(const Path path, const StringView name){
+    const MeshFormat format = MeshFormatFromExtension(PathToString(path.extension()));
+    SourceMesh mesh;
+    if(!ReadTriangleMesh(path, format, name, mesh) || !ValidateTriangleSource(mesh))
+        return MakeUnexpected(Failure());
+    return mesh;
+}
+
+Expected<Tetrahedra> ImportTetrahedra(const Path path){
+    const MeshFormat format = MeshFormatFromExtension(PathToString(path.extension()));
+    Tetrahedra mesh;
+    if(!ReadTetrahedra(path, format, mesh) || !ValidateImportedMesh(mesh.vertices, mesh.indices, 4u))
+        return MakeUnexpected(Failure());
+    return mesh;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

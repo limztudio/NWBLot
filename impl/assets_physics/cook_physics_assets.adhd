@@ -2,8 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/assets_mesh/source_metadata.adhd>
-#include <impl/assets_physics/cook_components.adhd>
 #include <impl/assets_physics/cook_source_io.adhd>
 #include <impl/assets_physics/physics_asset_binary_codec.adhd>
 
@@ -270,20 +268,6 @@ Expected<CollisionLayerMatrixCookEntry> ParseCollisionLayerMatrixCookMetadata(co
     return entry;
 }
 
-b8 HasCaseInsensitiveExtensionSuffix(const StringView text, const StringView lowerExt){
-    if(text.size() < lowerExt.size())
-        return false;
-    const usize start = text.size() - lowerExt.size();
-    for(usize i = 0u; i < lowerExt.size(); ++i){
-        u8 ch = cast<u8>(text[start + i]);
-        if(ch >= 65u && ch <= 90u)
-            ch = cast<u8>(ch + 32u);
-        if(ch != cast<u8>(lowerExt[i]))
-            return false;
-    }
-    return true;
-}
-
 b8 LoadCookPhysicsMaterialFromNwb(
     const Path ownerNwbFile,
     const StringView sourceMaterialRef,
@@ -370,290 +354,6 @@ b8 ParsePhysicsMaterialListWithSources(
     return true;
 }
 
-b8 ExtractNwbMeshPositionsAndIndices(
-    const Path sourceFile,
-    const StringView prefix,
-    const MetascriptValue meshVal,
-    mut Vector<f32x4> outVertices,
-    mut Vector<u32> outIndices
-){
-    Vector<f32x3u> positions3;
-    if(!FillMeshMetadataFloatListField<f32x3u, 3u>(sourceFile, meshVal, s_MeshPositionsFieldNameView, positions3))
-        return false;
-    outVertices.clear();
-    outVertices.reserve(positions3.size());
-    for(usize vi = 0u; vi < positions3.size(); ++vi)
-        outVertices.push_back(f32x4(positions3[vi], 0.0f));
-
-    Vector<u32> rawIndices;
-    if(!ParseMeshSourceIndices(sourceFile, meshVal, rawIndices) || (rawIndices.size() % 3u) != 0u){
-        error("{} '{}': source .nwb mesh 'indices' must be non-empty triangle triples", prefix, PathToString(sourceFile));
-        return false;
-    }
-
-    const Optional<const MetascriptValue> refOpt = meshVal.borrowField(s_MeshVertexRefsFieldNameView);
-    if(!refOpt.has_value()){
-        error("{} '{}': source .nwb mesh missing required 'vertex_refs'", prefix, PathToString(sourceFile));
-        return false;
-    }
-    if(!refOpt.value().isList()){
-        error("{} '{}': source .nwb 'vertex_refs' must be a list", prefix, PathToString(sourceFile));
-        return false;
-    }
-    const Span<MetascriptValue> refs = refOpt.value().listView();
-    Vector<u32> posRefs;
-    posRefs.resize(refs.size());
-    for(usize ri = 0u; ri < refs.size(); ++ri){
-        if(!refs[ri].isList() || refs[ri].listView().size() < 1u){
-            error("{} '{}': source .nwb 'vertex_refs[{}]' must be a list", prefix, PathToString(sourceFile), ri);
-            return false;
-        }
-        u32 posIdx = 0u;
-        if(!ReadPhysicsU32Value(sourceFile, refs[ri].listView()[0u], prefix, s_MeshVertexRefsFieldNameView, posIdx))
-            return false;
-        if(cast<usize>(posIdx) >= outVertices.size()){
-            error("{} '{}': source .nwb vertex_ref position index {} out of bounds", prefix, PathToString(sourceFile), posIdx);
-            return false;
-        }
-        posRefs[ri] = posIdx;
-    }
-    outIndices.resize(rawIndices.size());
-    for(usize ii = 0u; ii < rawIndices.size(); ++ii){
-        if(cast<usize>(rawIndices[ii]) >= posRefs.size()){
-            error("{} '{}': source .nwb index {} out of vertex_refs bounds", prefix, PathToString(sourceFile), rawIndices[ii]);
-            return false;
-        }
-        outIndices[ii] = posRefs[rawIndices[ii]];
-    }
-    return true;
-}
-
-class PhysicsSourceMeshOptions{
-    public b8 hasSourceMesh = false;
-    public StringView sourceMesh = "";
-    public b8 hasSourceTransformOrFilter = false;
-    public f32x4 sourceScale(1.0f, 1.0f, 1.0f, 0.0f);
-    public f32x4 sourceRotation(0.0f, 0.0f, 0.0f, 1.0f);
-    public u32 srcRotFieldCount = 0u;
-    public f32x4 sourceOffset(0.0f, 0.0f, 0.0f, 0.0f);
-    public StringView sourceSubmesh = "";
-    public b8 sourceNormalizeUnits = false;
-}
-
-b8 TryReadPhysicsSourceMeshField(
-    const Path file,
-    const StringView key,
-    const MetascriptValue fieldVal,
-    const StringView prefix,
-    mut PhysicsSourceMeshOptions opts,
-    mut b8 outHandled
-){
-    outHandled = true;
-    if(key == "source_mesh"){
-        const Expected<StringView> srcRes = ReadPhysicsStringValue(file, fieldVal, prefix, key);
-        if(!srcRes.has_value())
-            return false;
-        opts.sourceMesh = srcRes.value();
-        opts.hasSourceMesh = true;
-        return true;
-    }
-    if(key == "source_scale"){
-        opts.hasSourceTransformOrFilter = true;
-        const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, prefix, key, 0.0f);
-        if(!v.has_value()) return false;
-        opts.sourceScale = v.value();
-        return true;
-    }
-    if(key == "source_offset"){
-        opts.hasSourceTransformOrFilter = true;
-        const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, prefix, key, 0.0f);
-        if(!v.has_value()) return false;
-        opts.sourceOffset = v.value();
-        return true;
-    }
-    if(key == "source_submesh"){
-        opts.hasSourceTransformOrFilter = true;
-        const Expected<StringView> subRes = ReadPhysicsStringValue(file, fieldVal, prefix, key);
-        if(!subRes.has_value())
-            return false;
-        opts.sourceSubmesh = subRes.value();
-        return true;
-    }
-    if(key == "source_normalize_units"){
-        opts.hasSourceTransformOrFilter = true;
-        return ReadPhysicsBoolValue(file, fieldVal, prefix, key, opts.sourceNormalizeUnits);
-    }
-    VectorSingle rotVec(opts.sourceRotation);
-    b8 srcRotOk = false;
-    if(TryReadPhysicsRotationField(file, key, fieldVal, prefix, "source_rotation", "source_rotation_euler", "source_rotation_euler_degrees", opts.srcRotFieldCount, rotVec, srcRotOk)){
-        opts.hasSourceTransformOrFilter = true;
-        if(srcRotOk)
-            opts.sourceRotation = f32x4(rotVec);
-        return srcRotOk;
-    }
-    outHandled = false;
-    return true;
-}
-
-b8 ValidatePhysicsSourceMeshOptions(
-    const Path file,
-    const StringView prefix,
-    const PhysicsSourceMeshOptions opts,
-    const b8 hasPrimarySource
-){
-    if(opts.hasSourceTransformOrFilter && !hasPrimarySource){
-        error("{} '{}': 'source_scale'/'source_rotation'/'source_offset'/'source_submesh'/'source_normalize_units' require 'source_mesh'", prefix, PathToString(file));
-        return false;
-    }
-    return true;
-}
-
-b8 LoadPhysicsNwbSourceMesh(
-    const Path ownerNwbFile,
-    const Path resolvedPath,
-    const PhysicsSourceMeshOptions opts,
-    const StringView prefix,
-    const b8 reverseTriangleWinding,
-    mut Vector<f32x4> outVertices,
-    mut Vector<u32> outIndices
-){
-    b8 foundVar = false;
-    b8 extractOk = false;
-    if(!VisitMetadataDocumentFile(resolvedPath, prefix, lambda[const resolvedPath, const opts, const prefix, mut foundVar, mut extractOk, mut outVertices, mut outIndices](const MetascriptDocument doc) -> b8{
-        doc.forEachDeclaration(lambda[const resolvedPath, const opts, const prefix, const doc, mut foundVar, mut extractOk, mut outVertices, mut outIndices](const StringView declType, const StringView declVar) -> b8{
-            if(declType == "mesh" && (opts.sourceSubmesh.empty() || declVar == opts.sourceSubmesh)){
-                foundVar = true;
-                const Optional<const MetascriptValue> valOpt = doc.borrowVariable(declVar);
-                if(!valOpt.has_value() || !valOpt.value().isMap()){
-                    error("{} '{}': source .nwb mesh variable '{}' must be a map", prefix, PathToString(resolvedPath), declVar);
-                    extractOk = false;
-                    return false;
-                }
-                extractOk = ExtractNwbMeshPositionsAndIndices(resolvedPath, prefix, valOpt.value(), outVertices, outIndices);
-                return false;
-            }
-            return true;
-        });
-        if(!foundVar){
-            error("{} '{}': source .nwb contains no matching mesh declaration", prefix, PathToString(resolvedPath));
-            return false;
-        }
-        return extractOk;
-    }))
-        return false;
-    if(!extractOk)
-        return false;
-    b8 invertedOrientation = false;
-    if(!TransformPhysicsSourceVertices(
-        VectorSingle(opts.sourceScale),
-        VectorSingle(opts.sourceRotation),
-        VectorSingle(opts.sourceOffset),
-        outVertices,
-        invertedOrientation
-    )){
-        error("{} '{}': invalid source mesh transform", prefix, PathToString(ownerNwbFile));
-        return false;
-    }
-    if(reverseTriangleWinding && invertedOrientation)
-        ReverseTriangleWinding(outIndices);
-    return true;
-}
-
-b8 LoadPhysicsSourceMeshWithOptions(
-    const Path ownerNwbFile,
-    const PhysicsSourceMeshOptions opts,
-    const StringView prefix,
-    mut Vector<f32x4> outVertices,
-    mut Vector<u32> outIndices,
-    mut Vector<u16> outTriMaterialIndices
-){
-    outVertices.clear();
-    outIndices.clear();
-    outTriMaterialIndices.clear();
-    Path resolvedPath;
-    ResolvePhysicsSourcePath(ownerNwbFile, opts.sourceMesh, resolvedPath);
-
-    if(HasCaseInsensitiveExtensionSuffix(opts.sourceMesh, ".nwb"))
-        return LoadPhysicsNwbSourceMesh(ownerNwbFile, resolvedPath, opts, prefix, true, outVertices, outIndices);
-
-    if(!LoadExternalMeshFile(
-        resolvedPath,
-        VectorSingle(opts.sourceScale),
-        VectorSingle(opts.sourceRotation),
-        VectorSingle(opts.sourceOffset),
-        opts.sourceSubmesh,
-        opts.sourceNormalizeUnits,
-        outVertices,
-        outIndices,
-        outTriMaterialIndices
-    )){
-        error("{} '{}': failed to load external mesh file '{}'", prefix, PathToString(ownerNwbFile), opts.sourceMesh);
-        return false;
-    }
-    return true;
-}
-
-b8 LoadPhysicsSourceMeshTriangles(
-    const Path ownerNwbFile,
-    const PhysicsSourceMeshOptions opts,
-    const StringView prefix,
-    mut Vector<f32x4> outVertices,
-    mut Vector<u32> outIndices
-){
-    outVertices.clear();
-    outIndices.clear();
-    Path resolvedPath;
-    ResolvePhysicsSourcePath(ownerNwbFile, opts.sourceMesh, resolvedPath);
-
-    if(HasCaseInsensitiveExtensionSuffix(opts.sourceMesh, ".nwb"))
-        return LoadPhysicsNwbSourceMesh(ownerNwbFile, resolvedPath, opts, prefix, true, outVertices, outIndices);
-
-    if(!LoadExternalMeshTriangles(
-        resolvedPath,
-        VectorSingle(opts.sourceScale),
-        VectorSingle(opts.sourceRotation),
-        VectorSingle(opts.sourceOffset),
-        opts.sourceSubmesh,
-        opts.sourceNormalizeUnits,
-        outVertices,
-        outIndices
-    )){
-        error("{} '{}': failed to load external mesh file '{}'", prefix, PathToString(ownerNwbFile), opts.sourceMesh);
-        return false;
-    }
-    return true;
-}
-
-b8 LoadPhysicsSourceMeshVertices(
-    const Path ownerNwbFile,
-    const PhysicsSourceMeshOptions opts,
-    const StringView prefix,
-    mut Vector<f32x4> outVertices
-){
-    outVertices.clear();
-    Path resolvedPath;
-    ResolvePhysicsSourcePath(ownerNwbFile, opts.sourceMesh, resolvedPath);
-
-    if(HasCaseInsensitiveExtensionSuffix(opts.sourceMesh, ".nwb")){
-        Vector<u32> parsedIndices;
-        return LoadPhysicsNwbSourceMesh(ownerNwbFile, resolvedPath, opts, prefix, false, outVertices, parsedIndices);
-    }
-
-    if(!LoadExternalMeshVertices(
-        resolvedPath,
-        VectorSingle(opts.sourceScale),
-        VectorSingle(opts.sourceRotation),
-        VectorSingle(opts.sourceOffset),
-        opts.sourceSubmesh,
-        opts.sourceNormalizeUnits,
-        outVertices
-    )){
-        error("{} '{}': failed to load external mesh file '{}'", prefix, PathToString(ownerNwbFile), opts.sourceMesh);
-        return false;
-    }
-    return true;
-}
-
 b8 ParseSidednessField(
     const Path file,
     const MetascriptValue fieldVal,
@@ -705,26 +405,6 @@ b8 ConstructCookBoxHull(
     HullShape boxHull = built.value();
     ApplyBoxHullRotation(boxRotation, boxHull);
     outHull = boxHull;
-    return true;
-}
-
-b8 ValidateCookTriangleMesh(
-    const Path file,
-    const StringView prefix,
-    const Span<f32x4> vertices,
-    const Span<u32> indices,
-    const StringView emptyMsg
-){
-    if(vertices.empty() || indices.empty() || (indices.size() % 3u) != 0u){
-        error("{} '{}': {}", prefix, PathToString(file), emptyMsg);
-        return false;
-    }
-    for(usize i = 0u; i < indices.size(); ++i){
-        if(cast<usize>(indices[i]) >= vertices.size()){
-            error("{} '{}': mesh index {} out of vertex bounds", prefix, PathToString(file), indices[i]);
-            return false;
-        }
-    }
     return true;
 }
 
@@ -1051,31 +731,6 @@ Expected<CollisionMeshCookEntry> ParseCollisionMeshCookMetadata(const Name virtu
     return entry;
 }
 
-b8 ParseHeightmapChannelField(
-    const Path file,
-    const MetascriptValue fieldVal,
-    const StringView prefix,
-    const StringView key,
-    const b8 allowMinLumaAlpha,
-    mut u32 outChannel
-){
-    const Expected<StringView> chRes = ReadPhysicsStringValue(file, fieldVal, prefix, key);
-    if(!chRes.has_value())
-        return false;
-    const StringView ch = chRes.value();
-    if(ch == "r") outChannel = 0u;
-    else if(ch == "g") outChannel = 1u;
-    else if(ch == "b") outChannel = 2u;
-    else if(ch == "a") outChannel = 3u;
-    else if(ch == "luminance") outChannel = 4u;
-    else if(allowMinLumaAlpha && ch == "min_luma_alpha") outChannel = 5u;
-    else{
-        error("{} '{}': invalid channel '{}' for field '{}'", prefix, PathToString(file), ch, key);
-        return false;
-    }
-    return true;
-}
-
 b8 BuildCookHeightfieldFromMapValue(
     const Path file,
     const MetascriptValue mapVal,
@@ -1090,15 +745,6 @@ b8 BuildCookHeightfieldFromMapValue(
     b8 hasHeights = false;
     b8 hasSourceHeightmap = false;
     StringView sourceHeightmap = "";
-    u32 heightmapChannel = 0u;
-    f32 heightMin = 0.0f;
-    f32 heightMax = 1.0f;
-    u32 rawBits = 0u;
-    b8 rawBigEndian = false;
-    b8 hasRawFloat = false;
-    b8 rawFloat = false;
-    b8 hasRawSigned = false;
-    b8 rawSigned = false;
     VectorSingle scale(1.0f, 1.0f, 1.0f, 0.0f);
     VectorSingle origin(0.0f);
     f32 thickness = 0.0f;
@@ -1106,17 +752,11 @@ b8 BuildCookHeightfieldFromMapValue(
     Vector<SurfaceMaterial> materials;
     Vector<u16> cellMaterialIndices;
     Vector<u8> cellHoles;
-    b8 hasHoleMaskImage = false;
-    StringView holeMaskImage = "";
-    f32 holeMaskThreshold = 0.5f;
-    u32 holeMaskChannel = 5u;
 
     if(!mapVal.forEachMapEntry(lambda[
         const file, const prefix, mut cols, mut rows, mut hasCols, mut hasRows, mut heights, mut hasHeights,
-        mut hasSourceHeightmap, mut sourceHeightmap, mut heightmapChannel, mut heightMin, mut heightMax,
-        mut rawBits, mut rawBigEndian, mut hasRawFloat, mut rawFloat, mut hasRawSigned, mut rawSigned,
-        mut scale, mut origin, mut thickness, mut flipDiagonal,
-        mut materials, mut cellMaterialIndices, mut hasHoleMaskImage, mut holeMaskImage, mut holeMaskThreshold, mut holeMaskChannel
+        mut hasSourceHeightmap, mut sourceHeightmap, mut scale, mut origin, mut thickness, mut flipDiagonal,
+        mut materials, mut cellMaterialIndices
     ](const StringView key, const MetascriptValue fieldVal) -> b8{
         if(key == "cols"){
             hasCols = true;
@@ -1138,36 +778,11 @@ b8 BuildCookHeightfieldFromMapValue(
             hasSourceHeightmap = true;
             return true;
         }
-        if(key == "heightmap_channel")
-            return ParseHeightmapChannelField(file, fieldVal, prefix, key, false, heightmapChannel);
-        if(key == "height_min") return ReadPhysicsF32Value(file, fieldVal, prefix, key, heightMin);
-        if(key == "height_max") return ReadPhysicsF32Value(file, fieldVal, prefix, key, heightMax);
-        if(key == "raw_bits") return ReadPhysicsU32Value(file, fieldVal, prefix, key, rawBits);
-        if(key == "raw_big_endian") return ReadPhysicsBoolValue(file, fieldVal, prefix, key, rawBigEndian);
-        if(key == "raw_float"){
-            hasRawFloat = true;
-            return ReadPhysicsBoolValue(file, fieldVal, prefix, key, rawFloat);
-        }
-        if(key == "raw_signed"){
-            hasRawSigned = true;
-            return ReadPhysicsBoolValue(file, fieldVal, prefix, key, rawSigned);
-        }
         if(key == "scale") return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, scale);
         if(key == "origin") return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, origin);
         if(key == "thickness") return ReadPhysicsF32Value(file, fieldVal, prefix, key, thickness);
         if(key == "flip_diagonal") return ReadPhysicsBoolValue(file, fieldVal, prefix, key, flipDiagonal);
         if(key == "cell_holes") return true;
-        if(key == "hole_mask_image"){
-            const Expected<StringView> srcRes = ReadPhysicsStringValue(file, fieldVal, prefix, key);
-            if(!srcRes.has_value())
-                return false;
-            holeMaskImage = srcRes.value();
-            hasHoleMaskImage = true;
-            return true;
-        }
-        if(key == "hole_mask_threshold") return ReadPhysicsF32Value(file, fieldVal, prefix, key, holeMaskThreshold);
-        if(key == "hole_mask_channel")
-            return ParseHeightmapChannelField(file, fieldVal, prefix, key, true, holeMaskChannel);
         if(key == "materials")
             return ParsePhysicsMaterialListWithSources(file, fieldVal, prefix, "materials", materials);
         if(key == "cell_material_indices")
@@ -1177,7 +792,7 @@ b8 BuildCookHeightfieldFromMapValue(
     }))
         return false;
 
-    if(!IsFinite(VectorSingle(thickness, heightMin, heightMax, holeMaskThreshold)) || thickness < 0.0f){
+    if(!IsFinite(VectorSingle(thickness)) || thickness < 0.0f){
         error("{} '{}': invalid heightfield scalar fields", prefix, PathToString(file));
         return false;
     }
@@ -1186,69 +801,16 @@ b8 BuildCookHeightfieldFromMapValue(
         return false;
     }
     if(hasSourceHeightmap){
-        Path resolvedSource;
-        ResolvePhysicsSourcePath(file, sourceHeightmap, resolvedSource);
-        const b8 isRawU8 = HasCaseInsensitiveExtensionSuffix(sourceHeightmap, ".r8");
-        const b8 isRawU16 = HasCaseInsensitiveExtensionSuffix(sourceHeightmap, ".r16")
-            || HasCaseInsensitiveExtensionSuffix(sourceHeightmap, ".u16")
-            || HasCaseInsensitiveExtensionSuffix(sourceHeightmap, ".raw")
-            || HasCaseInsensitiveExtensionSuffix(sourceHeightmap, ".bin");
-        const b8 isRawI16 = HasCaseInsensitiveExtensionSuffix(sourceHeightmap, ".i16");
-        const b8 isRawI32 = HasCaseInsensitiveExtensionSuffix(sourceHeightmap, ".i32");
-        const b8 isRawF16 = HasCaseInsensitiveExtensionSuffix(sourceHeightmap, ".f16");
-        const b8 isRawF32 = HasCaseInsensitiveExtensionSuffix(sourceHeightmap, ".r32") || HasCaseInsensitiveExtensionSuffix(sourceHeightmap, ".f32");
-        if(isRawU8 || isRawU16 || isRawI16 || isRawI32 || isRawF16 || isRawF32){
-            u32 bits = 16u;
-            b8 useFloat = false;
-            b8 useSigned = false;
-            if(isRawU8){
-                bits = 8u;
-            }
-            else if(isRawI16){
-                bits = 16u;
-                useSigned = true;
-            }
-            else if(isRawI32){
-                bits = 32u;
-                useSigned = true;
-            }
-            else if(isRawF16){
-                bits = 16u;
-                useFloat = true;
-            }
-            else if(isRawF32){
-                bits = 32u;
-                useFloat = true;
-            }
-            if(rawBits != 0u)
-                bits = rawBits;
-            if(hasRawFloat)
-                useFloat = rawFloat;
-            if(hasRawSigned)
-                useSigned = rawSigned;
-            if(cols < 2u || rows < 2u){
-                error("{} '{}': raw heightmap requires explicit 'cols' >= 2 and 'rows' >= 2", prefix, PathToString(file));
-                return false;
-            }
-            if(!LoadHeightmapRawBinary(resolvedSource, cols, rows, bits, rawBigEndian, useFloat, useSigned, heightMin, heightMax, heights)){
-                error("{} '{}': failed to load raw heightmap '{}'", prefix, PathToString(file), sourceHeightmap);
-                return false;
-            }
+        u32 sourceCols = 0u;
+        u32 sourceRows = 0u;
+        if(!LoadPhysicsHeightmap(file, sourceHeightmap, prefix, sourceCols, sourceRows, heights, cellHoles))
+            return false;
+        if((hasCols && cols != sourceCols) || (hasRows && rows != sourceRows)){
+            error("{} '{}': source heightfield dimensions ({}x{}) do not match specified cols/rows ({}x{})", prefix, PathToString(file), sourceCols, sourceRows, cols, rows);
+            return false;
         }
-        else{
-            u32 imgCols = 0u;
-            u32 imgRows = 0u;
-            if(!LoadHeightmapImage(resolvedSource, heightmapChannel, heightMin, heightMax, imgCols, imgRows, heights)){
-                error("{} '{}': failed to load heightmap image '{}'", prefix, PathToString(file), sourceHeightmap);
-                return false;
-            }
-            if((hasCols && cols != imgCols) || (hasRows && rows != imgRows)){
-                error("{} '{}': heightmap image dimensions ({}x{}) do not match specified cols/rows ({}x{})", prefix, PathToString(file), imgCols, imgRows, cols, rows);
-                return false;
-            }
-            cols = imgCols;
-            rows = imgRows;
-        }
+        cols = sourceCols;
+        rows = sourceRows;
     }
 
     f32 minY = 0.0f;
@@ -1268,21 +830,9 @@ b8 BuildCookHeightfieldFromMapValue(
     }
 
     const Optional<const MetascriptValue> holesOpt = mapVal.borrowField("cell_holes");
-    if(holesOpt.has_value() && hasHoleMaskImage){
-        error("{} '{}': 'cell_holes' cannot be combined with 'hole_mask_image'", prefix, PathToString(file));
-        return false;
-    }
     if(holesOpt.has_value()){
         if(!ParseHeightfieldCellHolesValue(file, holesOpt.value(), prefix, "cell_holes", cols, rows, cellHoles))
             return false;
-    }
-    else if(hasHoleMaskImage){
-        Path resolvedMask;
-        ResolvePhysicsSourcePath(file, holeMaskImage, resolvedMask);
-        if(!LoadHeightmapHoleMask(resolvedMask, cols, rows, holeMaskThreshold, holeMaskChannel, cellHoles)){
-            error("{} '{}': failed to load hole mask image '{}'", prefix, PathToString(file), holeMaskImage);
-            return false;
-        }
     }
 
     outHeightfield = HeightfieldShape();

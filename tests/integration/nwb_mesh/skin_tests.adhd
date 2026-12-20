@@ -136,16 +136,16 @@ void VerifyFbxSkin_RejectsLogicalVertexAtAndBeyondWeightList(){
 }
 
 void VerifyFbxOptions_RejectsNonFiniteAndBoundaryScaleOrEpsilon(){
-    EXPECT_FALSE(IsValidFbxImportScale(0.0));
-    EXPECT_FALSE(IsValidFbxImportScale(-0.0));
-    EXPECT_FALSE(IsValidFbxImportScale(s_QuietNaNF64));
-    EXPECT_FALSE(IsValidFbxImportScale(s_InfinityF64));
-    EXPECT_TRUE(IsValidFbxImportScale(s_MinNormalF64));
-    EXPECT_TRUE(IsValidFbxTriangleAreaEpsilon(0.0));
-    EXPECT_TRUE(IsValidFbxTriangleAreaEpsilon(-0.0));
-    EXPECT_FALSE(IsValidFbxTriangleAreaEpsilon(-s_MinNormalF64));
-    EXPECT_FALSE(IsValidFbxTriangleAreaEpsilon(s_QuietNaNF64));
-    EXPECT_FALSE(IsValidFbxTriangleAreaEpsilon(s_InfinityF64));
+    EXPECT_FALSE(IsValidMeshImportScale(0.0));
+    EXPECT_FALSE(IsValidMeshImportScale(-0.0));
+    EXPECT_FALSE(IsValidMeshImportScale(s_QuietNaNF64));
+    EXPECT_FALSE(IsValidMeshImportScale(s_InfinityF64));
+    EXPECT_TRUE(IsValidMeshImportScale(s_MinNormalF64));
+    EXPECT_TRUE(IsValidTriangleAreaEpsilon(0.0));
+    EXPECT_TRUE(IsValidTriangleAreaEpsilon(-0.0));
+    EXPECT_FALSE(IsValidTriangleAreaEpsilon(-s_MinNormalF64));
+    EXPECT_FALSE(IsValidTriangleAreaEpsilon(s_QuietNaNF64));
+    EXPECT_FALSE(IsValidTriangleAreaEpsilon(s_InfinityF64));
 }
 
 void VerifyFbxOptions_MixedSkinningSelectionIsRejected(){
@@ -274,16 +274,16 @@ void VerifyFbxSkin_FallbackNamesOnlyCollideWithPublishedNames(){
 
 void VerifyFbxOptions_BorrowsQuotedPromptTextAndParsesAsciiCase(){
     const StringView quoted = "  \"path with spaces\"  ";
-    const StringView unquoted = UnquoteFbxInputText(quoted);
+    const StringView unquoted = UnquoteMeshPath(quoted);
     const StringView s_ExpectedPath = "path with spaces";
     EXPECT_EQ(unquoted, s_ExpectedPath);
     EXPECT_EQ(unquoted.data(), quoted.substr(quoted.find(s_ExpectedPath)).data());
-    EXPECT_TRUE(UnquoteFbxInputText("  ''  ").empty());
-    EXPECT_EQ(UnquoteFbxInputText(" 'unmatched\" "), "'unmatched\"");
-    const auto yes = ParseFbxConfirmText(" \tYeS\n");
+    EXPECT_TRUE(UnquoteMeshPath("  ''  ").empty());
+    EXPECT_EQ(UnquoteMeshPath(" 'unmatched\" "), "'unmatched\"");
+    const auto yes = ParseImportConfirmation(" \tYeS\n");
     ASSERT_TRUE(yes.has_value());
     EXPECT_TRUE(yes.value());
-    EXPECT_FALSE(ParseFbxConfirmText("  ").has_value());
+    EXPECT_FALSE(ParseImportConfirmation("  ").has_value());
 }
 
 NWB_ADHD_GTEST(FbxOptions, BorrowsQuotedPromptTextAndParsesAsciiCase, VerifyFbxOptions_BorrowsQuotedPromptTextAndParsesAsciiCase)

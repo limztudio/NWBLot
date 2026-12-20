@@ -3,8 +3,7 @@
 
 
 #include <utilities/cli/tool_cli.adhd>
-#include <utilities/nwb_mesh/scene.adhd>
-#include <utilities/nwb_mesh/mesh_build.adhd>
+#include <utilities/nwb_mesh/geometry_import.adhd>
 #include <utilities/nwb_mesh/asset_writer.adhd>
 #include <utilities/nwb_mesh/refresh.adhd>
 #include <utilities/nwb_mesh/import_prompts.adhd>
@@ -51,7 +50,7 @@ b8 PromptBool(const StringView label, const b8 defaultValue, mut b8 prompted){
         line.clear();
         if(!ConsoleReadLine(line) || TrimView(line).empty())
             return defaultValue;
-        const auto parsed = ParseFbxConfirmText(line);
+        const auto parsed = ParseImportConfirmation(line);
         if(parsed.has_value())
             return parsed.value();
         ConsoleWrite("Please answer y or n.\n");
@@ -71,7 +70,7 @@ f64 PromptDouble(const StringView label, const f64 defaultValue, mut b8 prompted
         if(trimmed.empty())
             return defaultValue;
         const auto parsed = ParseF64FromChars(trimmed);
-        if(parsed.has_value() && IsValidFbxImportScale(parsed.value()))
+        if(parsed.has_value() && IsValidMeshImportScale(parsed.value()))
             return parsed.value();
         ConsoleWrite("Please enter a positive finite number.\n");
     }
@@ -80,25 +79,26 @@ f64 PromptDouble(const StringView label, const f64 defaultValue, mut b8 prompted
 b8 ValidateOutputOverwrite(const Path outputPath, const ImportOptions options, mut b8 prompted){
     const auto exists = FileExistsNoFollow(outputPath);
     if(!exists.has_value()){
-        warning("Failed to query output path: {}", ErrorCodeMessage(exists.error()));
+        error("Failed to query output path: {}", ErrorCodeMessage(exists.error()));
         return false;
     }
     if(!exists.value() || options.forceOverwrite)
         return true;
     if(options.acceptDefaults){
-        warning("Output already exists. Pass --force to overwrite: {}", outputPath);
+        error("Output already exists. Pass --force to overwrite: {}", outputPath);
         return false;
     }
     return PromptBool("Output already exists. Overwrite it?", false, prompted);
 }
 
 b8 ConfigurePromptsBeforeLoad(const OptionPresence presence, mut ImportOptions options, mut b8 prompted){
-    if(options.inputPath.empty() && (options.acceptDefaults || !PromptOption("Input FBX or NWB path", options.inputPath, prompted))){
-        warning("Input FBX or NWB path is required.");
+    if(options.inputPath.empty() && (options.acceptDefaults || !PromptOption("Input mesh, heightfield or NWB path", options.inputPath, prompted))){
+        warning("Input mesh, heightfield or NWB path is required.");
         return false;
     }
-    options.inputPath.assign(UnquoteFbxInputText(options.inputPath));
-    if(ShouldPromptPreserveSpace(presence.preserveSpace, options.acceptDefaults, options.listMeshes))
+    options.inputPath.assign(UnquoteMeshPath(options.inputPath));
+    const Path input(options.inputPath);
+    if(EqualsAsciiIgnoreCase(PathToString(input.extension()), ".fbx") && ShouldPromptPreserveSpace(presence.preserveSpace, options.acceptDefaults, options.listMeshes))
         options.preserveSpace = !PromptBool("Convert axes/units to NWB space (+X right, +Y up, +Z forward, 1 unit = 1 meter)?", true, prompted);
     return true;
 }
@@ -120,16 +120,17 @@ b8 ConfigurePromptsAfterLoad(const OptionPresence presence, const Span<MeshInsta
     }
     if(options.outputPath.empty())
         options.outputPath = PathToGenericString(DefaultMeshOutputPath(options.inputPath));
-    options.outputPath.assign(UnquoteFbxInputText(options.outputPath));
-    if(!presence.normalMode && !options.acceptDefaults && !PromptOption(FormatNormalModePromptLabel(), options.normalMode, prompted))
+    options.outputPath.assign(UnquoteMeshPath(options.outputPath));
+    const b8 collision = EqualsAsciiIgnoreCase(options.assetType, s_CollisionMeshAssetTypeText);
+    if(!collision && !presence.normalMode && !options.acceptDefaults && !PromptOption(FormatNormalModePromptLabel(), options.normalMode, prompted))
         return false;
     if(!presence.scale && !options.acceptDefaults)
         options.scale = PromptDouble("Additional uniform scale", options.scale, prompted);
     if(!presence.local && !options.acceptDefaults)
         options.bakeTransforms = PromptBool("Bake node transforms into the mesh?", options.bakeTransforms, prompted);
-    if(!presence.ignoreColors && !options.acceptDefaults)
+    if(!collision && !presence.ignoreColors && !options.acceptDefaults)
         options.importColors = PromptBool("Import FBX vertex colors when present?", options.importColors, prompted);
-    if(!presence.defaultColor && !options.acceptDefaults && !PromptOption("Default RGBA color for vertices without FBX color", options.defaultColorText, prompted))
+    if(!collision && !presence.defaultColor && !options.acceptDefaults && !PromptOption("Default RGBA color for vertices without FBX color", options.defaultColorText, prompted))
         return false;
     if(!presence.flipWinding && !options.acceptDefaults)
         options.flipWinding = PromptBool("Flip triangle winding?", options.flipWinding, prompted);
@@ -160,7 +161,7 @@ i32 RunNwbRefreshCommand(const ToolCli app, const OptionPresence presence, mut I
     }
     if(options.outputPath.empty())
         options.outputPath = options.inputPath;
-    options.outputPath.assign(UnquoteFbxInputText(options.outputPath));
+    options.outputPath.assign(UnquoteMeshPath(options.outputPath));
     const Path outputPath(options.outputPath);
     if(outputPath.empty())
         return app.validationExit(s_NwbMeshOutputOption, s_OutputPathEmptyText);
@@ -187,28 +188,38 @@ i32 ImportFbx(const ToolCli app, const OptionPresence presence, mut ImportOption
     }
     if(instances.empty()){
         if(options.includeHidden)
-            warning("No mesh instances found in FBX.");
+            error("No mesh instances found in FBX.");
         else
-            warning("No mesh instances found in FBX (use --include-hidden to include hidden nodes).");
+            error("No mesh instances found in FBX (use --include-hidden to include hidden nodes).");
         return s_NwbMeshExitFailure;
     }
     if(!ConfigurePromptsAfterLoad(presence, instances, options, prompted))
         return s_NwbMeshExitFailure;
 
+    const auto selection = SelectMeshInstances(instances, options.meshSelector);
+    if(!selection.has_value())
+        return app.validationExit(s_NwbMeshSelectorOption, "Must select an available zero-based index, node name, or mesh name.");
+    if(EqualsAsciiIgnoreCase(options.assetType, s_CollisionMeshAssetTypeText)){
+        if(HasRenderOptions(app, presence, options))
+            return app.validationExit(s_NwbMeshAssetTypeOption, "Rendering and packaging options do not apply to collision_mesh.");
+        const Path output(options.outputPath);
+        if(!EqualsAsciiIgnoreCase(PathToString(output.extension()), s_NwbFileExtensionText))
+            return app.validationExit(s_NwbMeshOutputOption, "Expected a .nwb output path.");
+        if(!ValidateOutputOverwrite(output, options, prompted))
+            return s_NwbMeshExitFailure;
+        return ConvertFbxCollisionMesh(app, options, instances, selection.value());
+    }
     const auto assetType = ParseAssetTypeText(options.assetType);
     if(!assetType.has_value())
-        return app.validationExit(s_NwbMeshAssetTypeOption, OutputAssetTypeErrorText());
+        return app.validationExit(s_NwbMeshAssetTypeOption, StringFormat("FBX output must be collision_mesh, {}.", OutputAssetTypeOptionsText()));
     options.assetType = OutputAssetTypeText(assetType.value());
     const auto normalMode = ParseNormalModeText(options.normalMode);
     if(!normalMode.has_value())
         return app.validationExit(s_NwbMeshNormalModeOption, NormalModeErrorText());
     options.normalMode = NormalModeText(normalMode.value());
-    const auto color = ParseFbxColorText(options.defaultColorText);
+    const auto color = ParseMeshColorText(options.defaultColorText);
     if(!color.has_value())
         return app.validationExit(s_NwbMeshDefaultColorOption, "Must contain four finite numbers, for example 1,1,1,1.");
-    const auto selection = SelectMeshInstances(instances, options.meshSelector);
-    if(!selection.has_value())
-        return app.validationExit(s_NwbMeshMeshOption, "Must select an available zero-based index, node name, or mesh name.");
     if(options.separateAssets && assetType.value() != OutputAssetType::Bunch)
         return app.validationExit(s_NwbMeshSeparateAssetsFlag, "Only valid with asset type 'bunch'.");
 
@@ -266,17 +277,18 @@ i32 ImportFbx(const ToolCli app, const OptionPresence presence, mut ImportOption
 
 i32 RunMeshCommand(const ConsoleArguments arguments, mut b8 prompted){
     ImportOptions options;
+    HeightfieldOptions heightfield;
     OptionPresence presence;
     ToolCli app(s_NwbMeshAppName);
     app.setHelpFlag(s_NwbMeshHelpFlag, "Show help");
     b8 local = false;
     b8 ignoreColors = false;
-    app.addText(s_NwbMeshInputOption, "Input FBX file path", options.inputPath);
+    app.addText(s_NwbMeshInputOption, "FBX, OBJ, glTF/GLB, STL, PLY, TET, MESH, NODE/ELE, MSH, VTK/VTU, heightmap image, raw grid or NWB file", options.inputPath);
     const auto outputOption = app.addText(s_NwbMeshOutputOption, "Output NWB asset metadata path", options.outputPath);
-    const String assetTypeDescription = StringFormat("Output asset type: {}", OutputAssetTypeOptionsText());
+    const String assetTypeDescription = StringFormat("Output asset type: collision_mesh, physics_soft_body, heightfield, {}", OutputAssetTypeOptionsText());
     const auto assetTypeOption = app.addText(s_NwbMeshAssetTypeOption, assetTypeDescription, options.assetType);
     app.addText(s_NwbMeshVirtualRootOption, "Virtual asset root used when output path is outside an assets directory", options.virtualRoot);
-    const auto meshOption = app.addText(s_NwbMeshMeshOption, "Mesh selector: all, first, zero-based index, node name, or mesh name", options.meshSelector);
+    const auto meshOption = app.addText(s_NwbMeshSelectorOption, "Mesh or group name, all, or for FBX a node name, first or zero-based index", options.meshSelector);
     const auto normalModeOption = app.addText(s_NwbMeshNormalModeOption, "Normal mode: imported, smooth shared-position normals, or regenerated per-triangle face normals", options.normalMode);
     const auto scaleOption = app.addF64(s_NwbMeshScaleOption, "Additional uniform scale applied after import", options.scale);
     app.addF64(s_NwbMeshTriangleAreaEpsilonOption, "Minimum squared triangle cross-product length kept during import", options.triangleAreaLengthSquaredEpsilon);
@@ -291,6 +303,7 @@ i32 RunMeshCommand(const ConsoleArguments arguments, mut b8 prompted){
     app.addFlag(s_NwbMeshForceFlag, "Overwrite an existing output file", options.forceOverwrite);
     app.addFlag(s_NwbMeshYesFlag, "Use defaults for any import options that were not supplied", options.acceptDefaults);
     app.addFlag(s_NwbMeshListMeshesFlag, "List importable mesh instances and exit", options.listMeshes);
+    AddHeightfieldOptions(app, heightfield);
     const auto parsed = app.parse(arguments);
     if(!parsed.ok())
         return parsed.exitLogged();
@@ -308,22 +321,36 @@ i32 RunMeshCommand(const ConsoleArguments arguments, mut b8 prompted){
     presence.ignoreColors = ignoreColorsOption.count() > s_CliOptionPresentCount;
     presence.flipWinding = flipWindingOption.count() > s_CliOptionPresentCount;
     if(!ConfigurePromptsBeforeLoad(presence, options, prompted))
-        return app.validationExit(s_NwbMeshInputOption, "Input FBX or NWB path is required.");
-    if(!IsValidFbxImportScale(options.scale))
+        return app.validationExit(s_NwbMeshInputOption, "Input mesh, heightfield or NWB path is required.");
+    if(!IsValidMeshImportScale(options.scale))
         return app.validationExit(s_NwbMeshScaleOption, "Must be a positive finite number.");
-    if(!IsValidFbxTriangleAreaEpsilon(options.triangleAreaLengthSquaredEpsilon))
+    if(!IsValidTriangleAreaEpsilon(options.triangleAreaLengthSquaredEpsilon))
         return app.validationExit(s_NwbMeshTriangleAreaEpsilonOption, "Must be a finite non-negative number.");
     const Path inputPath(options.inputPath);
     const auto regular = IsRegularFile(inputPath);
     if(!regular.has_value() && !IsMissingPathError(regular.error())){
-        warning("Failed to query input FBX path: {}", ErrorCodeMessage(regular.error()));
+        error("Failed to query input path: {}", ErrorCodeMessage(regular.error()));
         return s_NwbMeshExitFailure;
     }
     if(!regular.has_value() || !regular.value())
         return app.validationExit(s_NwbMeshInputOption, "Input path must name an existing regular file.");
-    if(IsNwbRefreshInputPath(options.refreshNwb, options.inputPath))
-        return RunNwbRefreshCommand(app, presence, options, prompted);
-    return ImportFbx(app, presence, options, prompted);
+    const b8 refresh = IsNwbRefreshInputPath(options.refreshNwb, options.inputPath);
+    const MeshFormat format = MeshFormatFromExtension(PathToString(inputPath.extension()));
+    if(refresh || format == MeshFormat::Fbx){
+        if(HasHeightfieldOptions(app))
+            return app.validationExit(s_NwbMeshInputOption, "Heightfield options require an image or a raw grid.");
+        if(refresh)
+            return RunNwbRefreshCommand(app, presence, options, prompted);
+        return ImportFbx(app, presence, options, prompted);
+    }
+    if(!presence.output)
+        options.outputPath = PathToGenericString(DefaultMeshOutputPath(options.inputPath));
+    const Path output(options.outputPath);
+    if(!EqualsAsciiIgnoreCase(PathToString(output.extension()), s_NwbFileExtensionText))
+        return app.validationExit(s_NwbMeshOutputOption, "Expected a .nwb output path.");
+    if(!ValidateOutputOverwrite(output, options, prompted))
+        return s_NwbMeshExitFailure;
+    return ConvertGeometry(app, inputPath, output, presence, options, heightfield);
 }
 
 

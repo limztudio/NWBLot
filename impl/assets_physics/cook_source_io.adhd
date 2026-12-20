@@ -2,135 +2,411 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "source/fbx.adhd"
-#include "source/gltf.adhd"
-#include "source/gmsh.adhd"
-#include "source/heightmap.adhd"
-#include "source/obj.adhd"
-#include "source/ply.adhd"
-#include "source/stl.adhd"
-#include "source/vtu.adhd"
+#include <impl/assets_mesh/source_metadata.adhd>
+#include <impl/assets_physics/cook_components.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ReadPhysicsMesh(const Path path, const StringView name, const b8 normalizeUnitsAndAxes, mut SourceMesh mesh){
-    const String ext = PathToString(path.extension());
-    if(EqualsAsciiIgnoreCase(ext, ".fbx"))
-        return LoadFbxMesh(path, name, normalizeUnitsAndAxes, mesh);
-    ReadOnlyFileMapping file;
-    if(!file.open(path) || file.bytes().empty())
-        return false;
-    if(EqualsAsciiIgnoreCase(ext, ".obj"))
-        return LoadObjMesh(path, file.bytes(), name, mesh);
-    if(EqualsAsciiIgnoreCase(ext, ".gltf") || EqualsAsciiIgnoreCase(ext, ".glb"))
-        return LoadGltfMesh(path, file.bytes(), name, mesh);
-    if(EqualsAsciiIgnoreCase(ext, ".stl"))
-        return LoadStlMesh(file.bytes(), name, mesh);
-    if(EqualsAsciiIgnoreCase(ext, ".ply"))
-        return LoadPlyMesh(file.bytes(), name, mesh);
-    return false;
+void ResolvePhysicsSourcePath(const Path baseFile, const StringView reference, mut Path result){
+    const Path candidate(reference);
+    if(candidate.isAbsolute()){
+        result = candidate.lexicallyNormal();
+        return;
+    }
+    const Path parent = baseFile.parentPath();
+    result = (parent / candidate).lexicallyNormal();
 }
 
-b8 ImportPhysicsMesh(
-    const Path filePath, const VectorSingle scale, const VectorSingle rotation, const VectorSingle offset, const StringView submeshName, const b8 normalizeUnitsAndAxes,
-    mut SourceMesh mesh
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 IsPhysicsGeometrySourceKey(const StringView key){
+    return key == "source_mesh" || key == "source_tet_mesh" || key == "source_heightmap";
+}
+
+b8 IsPhysicsNwbPath(const StringView reference){
+    const Path path(reference);
+    return EqualsAsciiIgnoreCase(PathToString(path.extension()), ".nwb");
+}
+
+b8 MatchesPhysicsGeometryType(const StringView field, const StringView typeName){
+    if(field == "source_mesh")
+        return typeName == "mesh" || typeName == "collision_mesh";
+    if(field == "source_tet_mesh")
+        return typeName == "physics_soft_body";
+    return field == "source_heightmap" && typeName == "heightfield";
+}
+
+b8 VisitPhysicsGeometry(
+    const Path ownerFile,
+    const StringView field,
+    const StringView reference,
+    const StringView name,
+    const StringView prefix,
+    const Func<64u, b8(const Path, const StringView, const MetascriptValue)> read
 ){
-    if(!ReadPhysicsMesh(filePath, submeshName, normalizeUnitsAndAxes, mesh) || mesh.vertices.empty() || mesh.indices.size() < 3u || mesh.indices.size() % 3u != 0u)
+    if(!IsPhysicsNwbPath(reference)){
+        error("{} '{}': '{}' requires a .nwb file. Convert '{}' with nwb_mesh first", prefix, PathToString(ownerFile), field, reference);
         return false;
-    if(!mesh.materials.empty() && mesh.materials.size() != mesh.indices.size() / 3u)
+    }
+    Path path;
+    ResolvePhysicsSourcePath(ownerFile, reference, path);
+    return VisitMetadataDocumentFile(path, prefix, lambda[const path, const field, const name, const prefix, const read](const MetascriptDocument doc) -> b8{
+        b8 found = false;
+        b8 ok = false;
+        doc.forEachDeclaration(lambda[const path, const field, const name, const prefix, const read, const doc, mut found, mut ok](const StringView typeName, const StringView variable) -> b8{
+            if(!MatchesPhysicsGeometryType(field, typeName) || (!name.empty() && name != variable))
+                return true;
+            found = true;
+            const auto value = doc.borrowVariable(variable);
+            if(!value.has_value() || !value.value().isMap()){
+                error("{} '{}': '{}' declaration '{}' must be a map", prefix, PathToString(path), typeName, variable);
+                return false;
+            }
+            ok = read(path, typeName, value.value());
+            return false;
+        });
+        if(!found)
+            error("{} '{}': no matching declaration for '{}' (selection '{}')", prefix, PathToString(path), field, name);
+        return ok;
+    });
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 TransformPhysicsSourceVertices(const VectorSingle scale, const VectorSingle rotation, const VectorSingle offset, mut Vector<f32x4> vertices, mut b8 inverted){
+    inverted = false;
+    const VectorSingle epsilon(1.0e-6f);
+    const VectorSingle factor = VectorSetW(scale, 0.0f);
+    const VectorSingle shift = VectorSetW(offset, 0.0f);
+    if(!IsFinite(factor) || !Vector3Greater(Abs(factor), epsilon) || !IsFinite(rotation) || !IsFinite(shift))
+        return false;
+
+    const f32 lengthSq = LengthSq(rotation);
+    VectorSingle quaternion = QuaternionIdentity();
+    if(lengthSq > 1.0e-8f)
+        quaternion = QuaternionNormalize(rotation);
+    inverted = (factor.x * factor.y) * factor.z < 0.0f;
+    if(Vector3LessOrEqual(Abs(factor - VectorSingle(1.0f)), epsilon) && Vector3LessOrEqual(Abs(quaternion), epsilon) && Vector3LessOrEqual(Abs(shift), epsilon))
+        return true;
+    for(usize i = 0u; i < vertices.size(); ++i){
+        const VectorSingle point = VectorSetW(VectorSingle(vertices[i]), 0.0f) * factor;
+        const VectorSingle transformed = Vector3Rotate(point, quaternion) + shift;
+        if(!IsFinite(transformed))
+            return false;
+        vertices[i] = f32x4(VectorSetW(transformed, 0.0f));
+    }
+    return true;
+}
+
+void ReverseTriangleWinding(mut Vector<u32> indices){
+    for(usize i = 0u; i + 2u < indices.size(); i += 3u)
+        Swap(indices[i + 1u], indices[i + 2u]);
+}
+
+void ReverseTetrahedronWinding(mut Vector<u32> indices){
+    for(usize i = 0u; i + 3u < indices.size(); i += 4u)
+        Swap(indices[i + 2u], indices[i + 3u]);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 ValidateCookTriangleMesh(
+    const Path file,
+    const StringView prefix,
+    const Span<f32x4> vertices,
+    const Span<u32> indices,
+    const StringView emptyMsg
+){
+    if(vertices.empty() || indices.empty() || (indices.size() % 3u) != 0u){
+        error("{} '{}': {}", prefix, PathToString(file), emptyMsg);
+        return false;
+    }
+    for(usize i = 0u; i < indices.size(); ++i){
+        if(cast<usize>(indices[i]) >= vertices.size()){
+            error("{} '{}': mesh index {} out of vertex bounds", prefix, PathToString(file), indices[i]);
+            return false;
+        }
+    }
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 ExtractNwbMeshPositionsAndIndices(
+    const Path sourceFile,
+    const StringView prefix,
+    const MetascriptValue meshVal,
+    mut Vector<f32x4> outVertices,
+    mut Vector<u32> outIndices
+){
+    Vector<f32x3u> positions3;
+    if(!FillMeshMetadataFloatListField<f32x3u, 3u>(sourceFile, meshVal, s_MeshPositionsFieldNameView, positions3))
+        return false;
+    outVertices.clear();
+    outVertices.reserve(positions3.size());
+    for(usize vi = 0u; vi < positions3.size(); ++vi)
+        outVertices.push_back(f32x4(positions3[vi], 0.0f));
+
+    Vector<u32> rawIndices;
+    if(!ParseMeshSourceIndices(sourceFile, meshVal, rawIndices) || (rawIndices.size() % 3u) != 0u){
+        error("{} '{}': source .nwb mesh 'indices' must be non-empty triangle triples", prefix, PathToString(sourceFile));
+        return false;
+    }
+
+    const Optional<const MetascriptValue> refOpt = meshVal.borrowField(s_MeshVertexRefsFieldNameView);
+    if(!refOpt.has_value()){
+        error("{} '{}': source .nwb mesh missing required 'vertex_refs'", prefix, PathToString(sourceFile));
+        return false;
+    }
+    if(!refOpt.value().isList()){
+        error("{} '{}': source .nwb 'vertex_refs' must be a list", prefix, PathToString(sourceFile));
+        return false;
+    }
+    const Span<MetascriptValue> refs = refOpt.value().listView();
+    Vector<u32> posRefs;
+    posRefs.resize(refs.size());
+    for(usize ri = 0u; ri < refs.size(); ++ri){
+        if(!refs[ri].isList() || refs[ri].listView().size() < 1u){
+            error("{} '{}': source .nwb 'vertex_refs[{}]' must be a list", prefix, PathToString(sourceFile), ri);
+            return false;
+        }
+        u32 posIdx = 0u;
+        if(!ReadPhysicsU32Value(sourceFile, refs[ri].listView()[0u], prefix, s_MeshVertexRefsFieldNameView, posIdx))
+            return false;
+        if(cast<usize>(posIdx) >= outVertices.size()){
+            error("{} '{}': source .nwb vertex_ref position index {} out of bounds", prefix, PathToString(sourceFile), posIdx);
+            return false;
+        }
+        posRefs[ri] = posIdx;
+    }
+    outIndices.resize(rawIndices.size());
+    for(usize ii = 0u; ii < rawIndices.size(); ++ii){
+        if(cast<usize>(rawIndices[ii]) >= posRefs.size()){
+            error("{} '{}': source .nwb index {} out of vertex_refs bounds", prefix, PathToString(sourceFile), rawIndices[ii]);
+            return false;
+        }
+        outIndices[ii] = posRefs[rawIndices[ii]];
+    }
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class PhysicsSourceMeshOptions{
+    public b8 hasSourceMesh = false;
+    public StringView sourceMesh = "";
+    public b8 hasSourceTransformOrFilter = false;
+    public f32x4 sourceScale(1.0f, 1.0f, 1.0f, 0.0f);
+    public f32x4 sourceRotation(0.0f, 0.0f, 0.0f, 1.0f);
+    public u32 srcRotFieldCount = 0u;
+    public f32x4 sourceOffset(0.0f, 0.0f, 0.0f, 0.0f);
+    public StringView sourceSubmesh = "";
+}
+
+b8 TryReadPhysicsSourceMeshField(
+    const Path file,
+    const StringView key,
+    const MetascriptValue fieldVal,
+    const StringView prefix,
+    mut PhysicsSourceMeshOptions opts,
+    mut b8 outHandled
+){
+    outHandled = true;
+    if(key == "source_mesh"){
+        const Expected<StringView> srcRes = ReadPhysicsStringValue(file, fieldVal, prefix, key);
+        if(!srcRes.has_value())
+            return false;
+        opts.sourceMesh = srcRes.value();
+        opts.hasSourceMesh = true;
+        return true;
+    }
+    if(key == "source_scale"){
+        opts.hasSourceTransformOrFilter = true;
+        const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, prefix, key, 0.0f);
+        if(!v.has_value()) return false;
+        opts.sourceScale = v.value();
+        return true;
+    }
+    if(key == "source_offset"){
+        opts.hasSourceTransformOrFilter = true;
+        const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, prefix, key, 0.0f);
+        if(!v.has_value()) return false;
+        opts.sourceOffset = v.value();
+        return true;
+    }
+    if(key == "source_submesh"){
+        opts.hasSourceTransformOrFilter = true;
+        const Expected<StringView> subRes = ReadPhysicsStringValue(file, fieldVal, prefix, key);
+        if(!subRes.has_value())
+            return false;
+        opts.sourceSubmesh = subRes.value();
+        return true;
+    }
+    VectorSingle rotVec(opts.sourceRotation);
+    b8 srcRotOk = false;
+    if(TryReadPhysicsRotationField(file, key, fieldVal, prefix, "source_rotation", "source_rotation_euler", "source_rotation_euler_degrees", opts.srcRotFieldCount, rotVec, srcRotOk)){
+        opts.hasSourceTransformOrFilter = true;
+        if(srcRotOk)
+            opts.sourceRotation = f32x4(rotVec);
+        return srcRotOk;
+    }
+    outHandled = false;
+    return true;
+}
+
+b8 ValidatePhysicsSourceMeshOptions(
+    const Path file,
+    const StringView prefix,
+    const PhysicsSourceMeshOptions opts,
+    const b8 hasPrimarySource
+){
+    if(opts.hasSourceTransformOrFilter && !hasPrimarySource){
+        error("{} '{}': 'source_scale'/'source_rotation'/'source_offset'/'source_submesh' require 'source_mesh' or 'source_tet_mesh'", prefix, PathToString(file));
+        return false;
+    }
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 ReadPhysicsTopology(
+    const Path file,
+    const MetascriptValue value,
+    const StringView prefix,
+    const StringView vertexField,
+    const StringView indexField,
+    mut Vector<f32x4> vertices,
+    mut Vector<u32> indices
+){
+    const auto points = value.borrowField(vertexField);
+    const auto elements = value.borrowField(indexField);
+    if(!points.has_value() || !elements.has_value()){
+        error("{} '{}': converted geometry requires both '{}' and '{}'", prefix, PathToString(file), vertexField, indexField);
+        return false;
+    }
+    return ReadPhysicsFloat3ArrayValue(file, points.value(), prefix, vertexField, vertices)
+        && ReadPhysicsU32ArrayValue(file, elements.value(), prefix, indexField, indices);
+}
+
+b8 ReadNwbTriangleSource(
+    const Path file,
+    const StringView typeName,
+    const MetascriptValue value,
+    const StringView prefix,
+    mut Vector<f32x4> vertices,
+    mut Vector<u32> indices,
+    mut Vector<u16> materialIndices
+){
+    if(typeName == "mesh")
+        return ExtractNwbMeshPositionsAndIndices(file, prefix, value, vertices, indices);
+    if(!ReadPhysicsTopology(file, value, prefix, "vertices", "indices", vertices, indices))
+        return false;
+    if(!ValidateCookTriangleMesh(file, prefix, vertices, indices, "source collision_mesh requires vertices and triangle triples"))
+        return false;
+    const auto slots = value.borrowField("triangle_material_indices");
+    if(slots.has_value()){
+        if(!ReadPhysicsU16ArrayValue(file, slots.value(), prefix, "triangle_material_indices", materialIndices))
+            return false;
+        if(!materialIndices.empty() && materialIndices.size() != indices.size() / 3u){
+            error("{} '{}': expected one material index per source triangle", prefix, PathToString(file));
+            return false;
+        }
+    }
+    return true;
+}
+
+b8 LoadPhysicsSourceMeshWithOptions(
+    const Path file,
+    const PhysicsSourceMeshOptions opts,
+    const StringView prefix,
+    mut Vector<f32x4> vertices,
+    mut Vector<u32> indices,
+    mut Vector<u16> materialIndices
+){
+    materialIndices.clear();
+    if(!VisitPhysicsGeometry(file, "source_mesh", opts.sourceMesh, opts.sourceSubmesh, prefix,
+        lambda[const prefix, mut vertices, mut indices, mut materialIndices](const Path path, const StringView typeName, const MetascriptValue value) -> b8{
+            return ReadNwbTriangleSource(path, typeName, value, prefix, vertices, indices, materialIndices);
+        }))
         return false;
     b8 inverted = false;
-    if(!TransformPhysicsSourceVertices(scale, rotation, offset, mesh.vertices, inverted))
+    if(!TransformPhysicsSourceVertices(VectorSingle(opts.sourceScale), VectorSingle(opts.sourceRotation), VectorSingle(opts.sourceOffset), vertices, inverted)){
+        error("{} '{}': invalid source mesh transform", prefix, PathToString(file));
         return false;
+    }
     if(inverted)
-        ReverseTriangleWinding(mesh.indices);
+        ReverseTriangleWinding(indices);
     return true;
 }
 
-b8 LoadExternalMeshFile(
-    const Path filePath, const VectorSingle scale, const VectorSingle rotation, const VectorSingle offset, const StringView submeshName, const b8 normalizeUnitsAndAxes,
-    mut Vector<f32x4> vertices, mut Vector<u32> indices, mut Vector<u16> materials
+b8 LoadPhysicsSourceMeshTriangles(
+    const Path file,
+    const PhysicsSourceMeshOptions opts,
+    const StringView prefix,
+    mut Vector<f32x4> vertices,
+    mut Vector<u32> indices
 ){
-    vertices.clear();
-    indices.clear();
-    materials.clear();
-    SourceMesh mesh;
-    if(!ImportPhysicsMesh(filePath, scale, rotation, offset, submeshName, normalizeUnitsAndAxes, mesh))
-        return false;
-    vertices.assign(mesh.vertices.begin(), mesh.vertices.end());
-    indices.assign(mesh.indices.begin(), mesh.indices.end());
-    materials.assign(mesh.materials.begin(), mesh.materials.end());
-    return true;
+    Vector<u16> materialIndices;
+    return LoadPhysicsSourceMeshWithOptions(file, opts, prefix, vertices, indices, materialIndices);
 }
 
-b8 LoadExternalMeshTriangles(
-    const Path filePath, const VectorSingle scale, const VectorSingle rotation, const VectorSingle offset, const StringView submeshName, const b8 normalizeUnitsAndAxes,
-    mut Vector<f32x4> vertices, mut Vector<u32> indices
-){
-    vertices.clear();
-    indices.clear();
-    SourceMesh mesh;
-    if(!ImportPhysicsMesh(filePath, scale, rotation, offset, submeshName, normalizeUnitsAndAxes, mesh))
-        return false;
-    vertices.assign(mesh.vertices.begin(), mesh.vertices.end());
-    indices.assign(mesh.indices.begin(), mesh.indices.end());
-    return true;
-}
-
-b8 LoadExternalMeshVertices(
-    const Path filePath, const VectorSingle scale, const VectorSingle rotation, const VectorSingle offset, const StringView submeshName, const b8 normalizeUnitsAndAxes,
+b8 LoadPhysicsSourceMeshVertices(
+    const Path file,
+    const PhysicsSourceMeshOptions opts,
+    const StringView prefix,
     mut Vector<f32x4> vertices
 ){
-    vertices.clear();
-    SourceMesh mesh;
-    if(!ImportPhysicsMesh(filePath, scale, rotation, offset, submeshName, normalizeUnitsAndAxes, mesh))
-        return false;
-    vertices.assign(mesh.vertices.begin(), mesh.vertices.end());
-    return true;
+    Vector<u32> indices;
+    return LoadPhysicsSourceMeshTriangles(file, opts, prefix, vertices, indices);
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ReadPhysicsTetrahedra(const Path path, mut Tetrahedra mesh){
-    const String ext = PathToString(path.extension());
-    const b8 element = EqualsAsciiIgnoreCase(ext, ".ele");
-    if(element || EqualsAsciiIgnoreCase(ext, ".node"))
-        return ReadTetGen(path, element, mesh);
-    ReadOnlyFileMapping file;
-    if(!file.open(path) || file.bytes().empty())
-        return false;
-    if(EqualsAsciiIgnoreCase(ext, ".tet"))
-        return ReadTet(file.bytes(), mesh);
-    if(EqualsAsciiIgnoreCase(ext, ".mesh"))
-        return ReadMedit(file.bytes(), mesh);
-    if(EqualsAsciiIgnoreCase(ext, ".msh")){
-        GmshReader reader;
-        return reader.read(file.bytes(), mesh);
-    }
-    if(EqualsAsciiIgnoreCase(ext, ".vtk")){
-        VtkReader reader;
-        return reader.read(file.bytes(), mesh);
-    }
-    if(EqualsAsciiIgnoreCase(ext, ".vtu")){
-        VtuReader reader;
-        return reader.read(file.bytes(), mesh);
-    }
-    return false;
-}
-
-b8 LoadExternalTetMeshFile(const Path filePath, mut Vector<f32x4> vertices, mut Vector<u32> indices){
-    vertices.clear();
-    indices.clear();
-    Tetrahedra mesh;
-    if(!ReadPhysicsTetrahedra(filePath, mesh) || mesh.vertices.size() < 4u || mesh.indices.size() < 4u || mesh.indices.size() % 4u != 0u)
-        return false;
-    vertices.assign(mesh.vertices.begin(), mesh.vertices.end());
-    indices.assign(mesh.indices.begin(), mesh.indices.end());
-    return true;
+b8 LoadPhysicsHeightmap(
+    const Path file,
+    const StringView reference,
+    const StringView prefix,
+    mut u32 cols,
+    mut u32 rows,
+    mut Vector<f32> heights,
+    mut Vector<u8> holes
+){
+    return VisitPhysicsGeometry(file, "source_heightmap", reference, "", prefix,
+        lambda[const prefix, mut cols, mut rows, mut heights, mut holes](const Path path, const StringView typeName, const MetascriptValue value) -> b8{
+            const auto width = value.borrowField("cols");
+            const auto depth = value.borrowField("rows");
+            const auto samples = value.borrowField("heights");
+            if(!width.has_value() || !depth.has_value() || !samples.has_value()){
+                error("{} '{}': converted heightfield requires 'cols', 'rows' and 'heights'", prefix, PathToString(path));
+                return false;
+            }
+            if(!ReadPhysicsU32Value(path, width.value(), prefix, "cols", cols)
+                || !ReadPhysicsU32Value(path, depth.value(), prefix, "rows", rows)
+                || !ReadPhysicsF32ArrayValue(path, samples.value(), prefix, "heights", true, heights))
+                return false;
+            if(cols < 2u || rows < 2u || heights.size() != cast<usize>(cols) * rows){
+                error("{} '{}': source heightfield dimensions do not match the sample grid", prefix, PathToString(path));
+                return false;
+            }
+            const auto mask = value.borrowField("cell_holes");
+            return !mask.has_value() || ParseHeightfieldCellHolesValue(path, mask.value(), prefix, "cell_holes", cols, rows, holes);
+        });
 }
 
 

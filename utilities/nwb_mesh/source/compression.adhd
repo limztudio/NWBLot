@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/sdk/miniz.h>"), cpp_name("::NWB::Core::Miniz::InflatedBuffer")]
+[cpp_header("<utilities/nwb_mesh/sdk/miniz.h>"), cpp_name("::NWB::NwbMesh::Miniz::InflatedBuffer")]
 extern class InflatedBuffer : NoCopy{
     b8 inflate(const Span<u8> source);
     mut Span<u8> bytes();
@@ -12,7 +12,7 @@ extern class InflatedBuffer : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/sdk/miniz.h>"), cpp_name("::NWB::Core::Miniz::IsEmptyStream")]
+[cpp_header("<utilities/nwb_mesh/sdk/miniz.h>"), cpp_name("::NWB::NwbMesh::Miniz::IsEmptyStream")]
 extern b8 IsEmptyZlibStream(const Span<u8> source);
 
 

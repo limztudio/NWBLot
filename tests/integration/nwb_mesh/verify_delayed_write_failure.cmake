@@ -10,7 +10,7 @@ if(NOT result EQUAL 0)
     message(FATAL_ERROR "Delayed-write control export failed:\n${stdout}\n${stderr}")
 endif()
 
-foreach(asset_type IN ITEMS mesh model bunch)
+foreach(asset_type IN ITEMS mesh model bunch collision_mesh)
     string(RANDOM LENGTH 12 ALPHABET "0123456789abcdef" invocation)
     set(failure_path "${OUTPUT_DIR}/${asset_type}_${invocation}.nwb")
     file(CREATE_LINK "/dev/full" "${failure_path}" SYMBOLIC RESULT link_result)

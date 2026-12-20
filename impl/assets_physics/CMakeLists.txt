@@ -36,9 +36,6 @@ target_link_libraries(nwb_assets_physics PUBLIC nwb_assets nwb_assets_subsystem 
 
 if(NWB_BUILD_PIPELINE)
     nwb_declare_static_library(nwb_assets_physics_cook)
-    nwb_target_adhd_sources(nwb_assets_physics_cook NAMESPACE "NWB::Impl::PhysicsSource" NO_SHADERS
-        SOURCES "${CMAKE_CURRENT_LIST_DIR}/source/*.adhd"
-    )
     nwb_target_adhd_sources(nwb_assets_physics_cook
         NAMESPACE "NWB::Impl"
         SOURCES
@@ -54,8 +51,7 @@ if(NWB_BUILD_PIPELINE)
             "${CMAKE_CURRENT_LIST_DIR}/cook_components.adhd"
             "${CMAKE_CURRENT_LIST_DIR}/cook_subsystem_components.adhd"
     )
-    target_link_libraries(nwb_assets_physics_cook PUBLIC nwb_assets nwb_assets_subsystem_cook nwb_assets_scene_cook nwb_assets_mesh_cook nwb_assets_skeleton_cook nwb_ecs_physics_components nwb_assets_physics_types)
-    target_link_libraries(nwb_assets_physics_cook PUBLIC nwb_sdk_ufbx nwb_sdk_basis_image nwb::nlohmann_json nwb::miniz)
+    target_link_libraries(nwb_assets_physics_cook PUBLIC nwb_assets nwb_assets_subsystem_cook nwb_assets_scene_cook nwb_assets_mesh_metadata nwb_assets_skeleton_cook nwb_ecs_physics_components nwb_assets_physics_types)
     target_compile_definitions(nwb_assets_physics_cook PRIVATE NWB_COOK=1)
 
     nwb_declare_static_library(nwb_assets_physics_volume_entry)

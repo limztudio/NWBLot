@@ -76,6 +76,7 @@ b8 NwbReflectionClassifySurfacePixel<const b8 glass>(
     b8 stableTraceEligible = false;
     b8 hardware = false;
     b8 screen = false;
+    f32 screenConfidenceThreshold = 0.0f;
     {
         const ReflectionFrameParameters params = frameParameters.loadUniform();
         if(params.traceMode == s_ShaderReflectionModeDisabled)
@@ -109,6 +110,7 @@ b8 NwbReflectionClassifySurfacePixel<const b8 glass>(
         hardware = params.hardwareEnabled != 0u
             && (params.traceMode == s_ShaderReflectionModeHardware || (hybrid && cast<f32>(maxWeight) >= params.minHybridHardwareWeight));
         screen = params.traceMode == s_ShaderReflectionModeScreen || hybrid;
+        screenConfidenceThreshold = params.screenConfidenceThreshold;
     }
 
     b8 hasScreenResult = false;
@@ -139,13 +141,19 @@ b8 NwbReflectionClassifySurfacePixel<const b8 glass>(
         }
     }
 
-    const VectorHalf environment = NwbReflectionEnvironment(frameParameters, surfaceDir);
     if(hasScreenResult){
         observations |= s_ReflectionReturnObservation;
-        const VectorHalf blended = surfaceWeight * Lerp(environment, screenRadiance, screenConfidence);
+        VectorHalf blended = VectorHalf(0.0h);
+        if(screenConfidence >= 1.0h){
+            blended = surfaceWeight * screenRadiance;
+        }
+        else{
+            const VectorHalf environment = NwbReflectionEnvironment(frameParameters, surfaceDir);
+            blended = surfaceWeight * Lerp(environment, screenRadiance, screenConfidence);
+        }
         const f16 encodedSource = cast<f16>(s_ShaderReflectionSourceScreen + s_ShaderReflectionSourceConfidenceEncodeScale * cast<f32>(screenConfidence));
         result = VectorHalf(blended.x, blended.y, blended.z, encodedSource);
-        if(cast<f32>(screenConfidence) >= frameParameters.loadUniform().screenConfidenceThreshold){
+        if(cast<f32>(screenConfidence) >= screenConfidenceThreshold){
 #if NWB_REFLECTION_DIAGNOSTICS
             {
                 const ReflectionFrameParameters diagParams = frameParameters.loadUniform();
@@ -159,6 +167,7 @@ b8 NwbReflectionClassifySurfacePixel<const b8 glass>(
         }
     }
     else{
+        const VectorHalf environment = NwbReflectionEnvironment(frameParameters, surfaceDir);
         const VectorHalf envWeighted = surfaceWeight * environment;
         result = VectorHalf(envWeighted.x, envWeighted.y, envWeighted.z, 1.0h);
     }

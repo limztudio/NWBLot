@@ -20,6 +20,13 @@ Format SelectGBufferAlbedoFormat(mut Device device){
     return SelectSupportedFormat(candidates, requiredSupport, device);
 }
 
+Format SelectGBufferSpecularRoughnessFormat(mut Device device){
+    Array<Format, 1u> candidates;
+    candidates[0u] = Format::RGBA8_UNORM_SRGB;
+    const FormatSupport requiredSupport = FormatSupport::Texture | FormatSupport::RenderTarget;
+    return SelectSupportedFormat(candidates, requiredSupport, device);
+}
+
 Format SelectDeferredOpaqueColorFormat(mut Device device){
     Array<Format, 1u> candidates;
     candidates[0u] = Format::RGBA16_FLOAT;

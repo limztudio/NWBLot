@@ -141,6 +141,7 @@ Expected<DeferredFrameTargets> RendererDeferredSystem::createDeferredFrameTarget
     const Format albedoFormat = SelectGBufferAlbedoFormat(device);
     const Format normalFormat = SelectGBufferAlbedoFormat(device);
     const Format worldPositionFormat = SelectGBufferAlbedoFormat(device);
+    const Format specularRoughnessFormat = SelectGBufferSpecularRoughnessFormat(device);
     const Format opaqueColorFormat = SelectDeferredOpaqueColorFormat(device);
     const Format compositeColorFormat = SelectDeferredCompositeColorFormat(device);
     const Format depthFormat = SelectGBufferDepthFormat(device);
@@ -159,6 +160,7 @@ Expected<DeferredFrameTargets> RendererDeferredSystem::createDeferredFrameTarget
         albedoFormat != Format::UNKNOWN
         && normalFormat != Format::UNKNOWN
         && worldPositionFormat != Format::UNKNOWN
+        && specularRoughnessFormat != Format::UNKNOWN
         && opaqueColorFormat != Format::UNKNOWN
         && compositeColorFormat != Format::UNKNOWN
         && depthFormat != Format::UNKNOWN
@@ -195,7 +197,7 @@ Expected<DeferredFrameTargets> RendererDeferredSystem::createDeferredFrameTarget
     createdTargets.albedoFormat = albedoFormat;
     createdTargets.normalFormat = normalFormat;
     createdTargets.worldPositionFormat = worldPositionFormat;
-    createdTargets.specularRoughnessFormat = worldPositionFormat;
+    createdTargets.specularRoughnessFormat = specularRoughnessFormat;
     createdTargets.opaqueColorFormat = opaqueColorFormat;
     createdTargets.compositeColorFormat = compositeColorFormat;
     createdTargets.depthFormat = depthFormat;

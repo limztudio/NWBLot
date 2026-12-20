@@ -154,6 +154,41 @@ class LightSpaceShadeArgsPipeline{
     }
 }
 
+void NwbLightSpaceShadeReadSortedHeader(
+    const b8 useRegSort,
+    const NwbLightSpaceEvent regEv0,
+    const NwbLightSpaceEvent regEv1,
+    const NwbLightSpaceEvent regEv2,
+    const NwbLightSpaceEvent regEv3,
+    mut GpuBuffer<u32> events,
+    const LightSpaceViewGpu view,
+    const u32x2u pixel,
+    const u32 index,
+    out f32 outDepth,
+    out u32 outInstAndFacing
+){
+    if(useRegSort){
+        if(index == 0u){
+            outDepth = regEv0.depth;
+            outInstAndFacing = regEv0.instanceAndFacing;
+        }
+        else if(index == 1u){
+            outDepth = regEv1.depth;
+            outInstAndFacing = regEv1.instanceAndFacing;
+        }
+        else if(index == 2u){
+            outDepth = regEv2.depth;
+            outInstAndFacing = regEv2.instanceAndFacing;
+        }
+        else{
+            outDepth = regEv3.depth;
+            outInstAndFacing = regEv3.instanceAndFacing;
+        }
+        return;
+    }
+    NwbLightSpaceLoadEventHeaderMut(events, view, pixel, index, outDepth, outInstAndFacing);
+}
+
 [shader_define("NWB_LIGHT_SPACE_CSG_SHADE", "0", "1")]
 class LightSpaceShadePipeline{
     [numthreads(s_ShaderLightSpaceShadeGroupSize)]
@@ -486,59 +521,55 @@ class LightSpaceShadePipeline{
                     }
                     else{
                         const u32 cutterCount = csgHeader.cutterCount;
-                        u32 first = 0u;
-                        while(first < count && !needsCut){
-                            f32 firstDepth = 0.0f;
-                            u32 firstInstAndFacing = 0u;
-                            NwbLightSpaceLoadEventHeaderMut(events, view, pixel, first, firstDepth, firstInstAndFacing);
-                            const u32 inst = firstInstAndFacing & s_ShaderLightSpaceEventInstanceMask;
-                            u32 end = first + 1u;
-                            while(end < count){
-                                f32 nextDepth = 0.0f;
-                                u32 nextInstAndFacing = 0u;
-                                NwbLightSpaceLoadEventHeaderMut(events, view, pixel, end, nextDepth, nextInstAndFacing);
-                                if((nextInstAndFacing & s_ShaderLightSpaceEventInstanceMask) != inst)
-                                    break;
-                                ++end;
-                            }
-                            const u32x4u range = NwbCsgRayReceiverRangeFromHeader(csgContext.slot, csgHeader, inst);
-                            if((range.z & s_ShaderCsgRayReceiverActive) != 0u){
-                                const u32 runCount = end - first;
-                                const b8 supported = range.x <= cutterCount
-                                    && range.y <= cutterCount - range.x
-                                    && range.y <= s_ShaderCsgRayMaxCutters
-                                    && (range.z & s_ShaderCsgRayReceiverUnsupported) == 0u
-                                    && range.w != 0u
-                                    && (runCount & 1u) == 0u;
-                                if(!supported){
+                        u32 curInst = 0xffffffffu;
+                        b8 curActive = false;
+                        u32 runIndex = 0u;
+                        f32 prevFarDepth = 0.0f;
+                        [loop] for(u32 k = 0u; k < count; ++k){
+                            f32 evDepth = 0.0f;
+                            u32 evInstAndFacing = 0u;
+                            NwbLightSpaceShadeReadSortedHeader(useRegSort, regEv0, regEv1, regEv2, regEv3, events, view, pixel, k, evDepth, evInstAndFacing);
+                            const u32 inst = evInstAndFacing & s_ShaderLightSpaceEventInstanceMask;
+                            if(inst != curInst){
+                                if(curActive && (runIndex & 1u) != 0u){
                                     needsCut = true;
                                     break;
                                 }
-                                f32 prevFarDepth = 0.0f;
-                                for(u32 k = first; k < end; ++k){
-                                    f32 evDepth = 0.0f;
-                                    u32 evInstAndFacing = 0u;
-                                    NwbLightSpaceLoadEventHeaderMut(events, view, pixel, k, evDepth, evInstAndFacing);
-                                    const b8 entering = (evInstAndFacing & s_ShaderLightSpaceEventEntering) != 0u;
-                                    const b8 evenIndex = ((k - first) & 1u) == 0u;
-                                    if((evInstAndFacing & s_ShaderLightSpaceEventClosed) == 0u || entering != evenIndex){
+                                curInst = inst;
+                                runIndex = 0u;
+                                const u32x4u range = NwbCsgRayReceiverRangeFromHeader(csgContext.slot, csgHeader, inst);
+                                curActive = (range.z & s_ShaderCsgRayReceiverActive) != 0u;
+                                if(curActive){
+                                    const b8 supported = range.x <= cutterCount
+                                        && range.y <= cutterCount - range.x
+                                        && range.y <= s_ShaderCsgRayMaxCutters
+                                        && (range.z & s_ShaderCsgRayReceiverUnsupported) == 0u
+                                        && range.w != 0u;
+                                    if(!supported){
                                         needsCut = true;
                                         break;
                                     }
-                                    if(evenIndex){
-                                        prevFarDepth = evDepth;
-                                    }
-                                    else{
-                                        const f32 nearDepth = evDepth;
-                                        if(!(prevFarDepth > nearDepth) || NwbShadowCrossingMatchesEndpoint(prevFarDepth, nearDepth)){
-                                            needsCut = true;
-                                            break;
-                                        }
-                                    }
                                 }
                             }
-                            first = end;
+                            if(curActive){
+                                const b8 entering = (evInstAndFacing & s_ShaderLightSpaceEventEntering) != 0u;
+                                const b8 evenIndex = (runIndex & 1u) == 0u;
+                                if((evInstAndFacing & s_ShaderLightSpaceEventClosed) == 0u || entering != evenIndex){
+                                    needsCut = true;
+                                    break;
+                                }
+                                if(evenIndex){
+                                    prevFarDepth = evDepth;
+                                }
+                                else if(!(prevFarDepth > evDepth) || NwbShadowCrossingMatchesEndpoint(prevFarDepth, evDepth)){
+                                    needsCut = true;
+                                    break;
+                                }
+                            }
+                            ++runIndex;
                         }
+                        if(!needsCut && curActive && (runIndex & 1u) != 0u)
+                            needsCut = true;
                     }
                 }
             }

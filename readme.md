@@ -203,6 +203,8 @@ Project-owned abstract interfaces retain the lowercase `interface` annotation su
 
 ## Source and dependency registration
 
+Write implementation code under `impl/` in ADHD. Use typed SDK bindings for native calls that need pointers, external handles or allocator callbacks. The [physics source readers](impl/assets_physics/cook_source_io.adhd) show how to keep format parsing, geometry processing and validation in ADHD while sharing the [UFBX binding](core/sdk/ufbx.adhd) with the FBX conversion tool.
+
 `CMakePresets.json` defines supported build variants, and `configuration/UnityBuild.cmake` enables CMake Unity Build across the repository. Each target's nearest `CMakeLists.txt` owns its source list through `target_sources` (for C/C++ files) and `nwb_target_adhd_sources(<target> NAMESPACE "..." SOURCES ...)` (for `.adhd` files); add new source files there and use `python -m launcher build <target> --configure always` to refresh the build.
 
 Third-party packages are vendored as flat top-level directories under `3rd_parties/`. Each package records its source and version in `nwb_update.txt`. See [Third-Party Packages](https://github.com/limztudio/NWBLot/wiki/Third-Party-Packages) before updating a dependency.

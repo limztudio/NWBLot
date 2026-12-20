@@ -1490,6 +1490,67 @@ void VerifyPhysicsCook_GmshTextBlocks(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+void VerifyPhysicsCook_SparseGlbTriangleStrip(){
+    const auto cwd = GetCurrentPath();
+    ASSERT_TRUE(cwd.has_value());
+    const Path root = cwd.value() / "__nwb_physics_sparse_glb";
+    ASSERT_TRUE(EnsureEmptyDirectory(root).has_value());
+    const Path path = root / "strip.glb";
+    String json;
+    json.append("{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"byteLength\":16}],");
+    json.append("\"bufferViews\":[{\"buffer\":0,\"byteLength\":3},{\"buffer\":0,\"byteOffset\":4,\"byteLength\":12}],");
+    json.append("\"accessors\":[{\"type\":\"VEC3\",\"count\":4,\"componentType\":5121,\"normalized\":true,\"sparse\":{\"count\":3,");
+    json.append("\"indices\":{\"componentType\":5121,\"bufferView\":0},\"values\":{\"bufferView\":1}}}],");
+    json.append("\"nodes\":[{\"name\":\"root\",\"children\":[1],\"translation\":[3,4,5]},{\"mesh\":0}],");
+    json.append("\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"mode\":5,\"material\":7}]}]}");
+    while((json.size() & 3u) != 0u)
+        json.push_back(' ');
+    const Array<u8, 16u> payload(1u, 2u, 3u, 0u, 255u, 0u, 0u, 0u, 255u, 0u, 255u, 255u, 0u, 0u, 0u, 0u);
+    Vector<u8> bytes;
+    AppendLe32Bytes(bytes, 0x46546c67u);
+    AppendLe32Bytes(bytes, 2u);
+    AppendLe32Bytes(bytes, cast<u32>(7u * sizeof(u32) + json.size() + payload.size()));
+    AppendLe32Bytes(bytes, cast<u32>(json.size()));
+    AppendLe32Bytes(bytes, 0x4e4f534au);
+    for(usize i = 0u; i < json.size(); ++i)
+        bytes.push_back(cast<u8>(json[i]));
+    AppendLe32Bytes(bytes, cast<u32>(payload.size()));
+    AppendLe32Bytes(bytes, 0x004e4942u);
+    const usize payloadOffset = bytes.size();
+    bytes.insert(bytes.end(), payload.begin(), payload.end());
+    ASSERT_TRUE(WriteBinaryFile(path, bytes));
+    ASSERT_TRUE(CollectGltfExternalBufferPaths(path, lambda[](const StringView unused) -> b8{ return false; }));
+
+    Vector<f32x4> vertices;
+    Vector<u32> indices;
+    Vector<u16> slots;
+    ASSERT_TRUE(LoadExternalMeshFile(path, VectorSingle(1.0f), QuaternionIdentity(), VectorZero(), "root", false, vertices, indices, slots));
+    ASSERT_EQ(vertices.size(), cast<usize>(4u));
+    EXPECT_EQ(vertices[0u].x, 3.0f);
+    EXPECT_EQ(vertices[1u].x, 4.0f);
+    EXPECT_EQ(vertices[2u].y, 5.0f);
+    EXPECT_EQ(vertices[3u].z, 5.0f);
+    ASSERT_EQ(indices.size(), cast<usize>(6u));
+    EXPECT_EQ(indices[3u], 2u);
+    EXPECT_EQ(indices[4u], 1u);
+    EXPECT_EQ(indices[5u], 3u);
+    ASSERT_EQ(slots.size(), cast<usize>(2u));
+    EXPECT_EQ(slots[0u], 7u);
+    EXPECT_EQ(slots[1u], 7u);
+    bytes[payloadOffset] = 4u;
+    ASSERT_TRUE(WriteBinaryFile(path, bytes));
+    EXPECT_FALSE(LoadExternalMeshFile(path, VectorSingle(1.0f), QuaternionIdentity(), VectorZero(), "root", false, vertices, indices, slots));
+    EXPECT_TRUE(vertices.empty());
+    EXPECT_TRUE(indices.empty());
+    EXPECT_TRUE(slots.empty());
+    EXPECT_TRUE(RemoveAllIfExists(root).has_value());
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(PhysicsCookCases, SparseGlbTriangleStrip, VerifyPhysicsCook_SparseGlbTriangleStrip)
 NWB_ADHD_GTEST(PhysicsCookCases, HeightAndHoleSources, VerifyPhysicsCook_HeightAndHoleSources)
 NWB_ADHD_GTEST(PhysicsCookCases, GmshTextBlocks, VerifyPhysicsCook_GmshTextBlocks)
 NWB_ADHD_GTEST(PhysicsCookCases, SubsystemDiagnosticsNewFieldsAndGenerators, VerifyPhysicsCook_SubsystemDiagnosticsNewFieldsAndGenerators)

@@ -226,6 +226,7 @@ class RuntimeMeshDynamicCpuBuffers{
 class RuntimeMeshDesc{
     public RuntimeMeshBuffers buffers;
     public NwbRuntimeMeshBounds localBounds;
+    public NwbRuntimeMeshBounds conservativeLocalBounds;
     public u64 version = 0u;
     public u64 geometryContentRevision = 0u;
     public Name meshKey = s_NameNone;

@@ -12,6 +12,22 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+void PopulateLightSpaceCasterWorldBounds(const MatrixSingle objectToWorld, const MeshRayTracingResourceSnapshot mesh, mut LightSpaceShadowCaster caster){
+    caster.worldBoundsValid = false;
+    NwbCsgBounds bounds = mesh.csgLocalBounds;
+    if(mesh.runtimeMesh)
+        bounds = mesh.conservativeLocalBounds;
+    if(!bounds.valid() || !bounds.finite())
+        return;
+    VectorSingle worldMin = VectorZero();
+    VectorSingle worldMax = VectorZero();
+    if(!TryTransformAabb(objectToWorld, VectorSingle(bounds.minBounds), VectorSingle(bounds.maxBounds), worldMin, worldMax))
+        return;
+    caster.worldBoundsMin = f32x4(worldMin);
+    caster.worldBoundsMax = f32x4(worldMax);
+    caster.worldBoundsValid = true;
+}
+
 class LightSpaceShadowSceneGather : NoCopy{
     private mut LightSpaceShadowState m_state;
     private const CsgShapeRegistry m_registry;
@@ -66,7 +82,7 @@ class LightSpaceShadowSceneGather : NoCopy{
             AppendLightSpaceCsgReceiver(this.m_state.m_csg, entity, transparent, objectToWorld, worldToObject, localMin, localMax, mesh);
     }
 
-    public void appendSoftwareCaster(const MeshRayTracingResourceSnapshot mesh){
+    public void appendSoftwareCaster(const MatrixSingle objectToWorld, const MeshRayTracingResourceSnapshot mesh){
         LightSpaceShadowCaster caster;
         caster.triangleIndexBuffer = mesh.triangleIndexBuffer;
         caster.meshletDescBuffer = mesh.meshletDescBuffer;
@@ -76,6 +92,7 @@ class LightSpaceShadowSceneGather : NoCopy{
             caster.meshletDescs = GpuBuffer<MeshletDesc>(mesh.meshletDescHeapHandle.slot());
             caster.meshletBounds = GpuBuffer<NwbRuntimeMeshBounds>(mesh.meshletLocalBoundsHeapHandle.slot());
         }
+        PopulateLightSpaceCasterWorldBounds(objectToWorld, mesh, caster);
         this.m_softwareCasters.push_back(caster);
     }
 
@@ -105,6 +122,7 @@ class LightSpaceShadowSceneGather : NoCopy{
         }
         caster.transparent = transparent;
         caster.csg = false;
+        PopulateLightSpaceCasterWorldBounds(objectToWorld, mesh, caster);
         this.m_state.m_casters.push_back(caster);
         AppendLightSpaceSceneBuffers(mesh, true, this.m_state.m_sceneBuffers);
     }

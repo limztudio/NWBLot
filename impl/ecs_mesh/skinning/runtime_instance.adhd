@@ -19,6 +19,11 @@ class MeshSkinningRuntimeInstance{
     public EntityID entity = s_InvalidEntityId;
     public Name sourceName = s_NameNone;
     public NwbRuntimeMeshBounds localBounds;
+    public NwbRuntimeMeshBounds unboundRestBounds;
+    public NwbRuntimeMeshBounds conservativeAnimatedBounds;
+    public Vector<f32x3u> jointRestMin;
+    public Vector<f32x3u> jointRestMax;
+    public Vector<u8> jointRestUsed;
     public Vector<f32x3u> restPositions;
     public Vector<f16x4u> restNormals;
     public Vector<f16x4u> restTangents;
@@ -62,6 +67,8 @@ class MeshSkinningRuntimeInstance{
     public u32 meshletAttributeRefCount = 0u;
     public u32 editRevision = 0u;
     public RuntimeMeshDirtyFlag dirtyFlags = RuntimeMeshDirtyFlag::All;
+    public b8 hasUnboundRestBounds = false;
+    public b8 conservativeLbsBoundsReady = false;
 
     public b8 hasCompleteSplitMeshPayload()const{
         return HasCompleteSplitMeshSkinningPayload(
@@ -194,6 +201,7 @@ Expected<RuntimeMeshDesc> BuildSkinnedRuntimeMeshDesc(
     mesh.attributeBuffer = instance.attributeBuffer;
     mesh.solidTriangleWords = instance.solidTriangleWords;
     mesh.localBounds = instance.localBounds;
+    mesh.conservativeLocalBounds = instance.conservativeAnimatedBounds;
     mesh.meshletCount = cast<u32>(instance.meshlets.size());
     mesh.meshletPrimitiveIndexCount = cast<u32>(instance.meshletPrimitiveIndices.size());
     mesh.dynamicMeshletBoundsFresh = boundsFresh;

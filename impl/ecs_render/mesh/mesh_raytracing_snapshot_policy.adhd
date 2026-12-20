@@ -53,6 +53,7 @@ class MeshRayTracingSnapshotPolicy{
         snapshot.swBvhNodeBuffer = mesh.swBvhNodeBuffer;
         snapshot.swBvhParentBuffer = mesh.swBvhParentBuffer;
         snapshot.csgLocalBounds = mesh.csgLocalBounds;
+        snapshot.conservativeLocalBounds = mesh.conservativeLocalBounds;
         snapshot.runtimeLocalBoundsHeapHandle = mesh.runtimeLocalBoundsHeapHandle;
         snapshot.meshletDescHeapHandle = GpuDescriptorHandleInvalid();
         snapshot.meshletLocalBoundsHeapHandle = GpuDescriptorHandleInvalid();
@@ -114,6 +115,9 @@ class MeshRayTracingSnapshotPolicy{
             && mesh.swBvhBuildAccepted == snapshot.swBvhBuildAccepted
             && mesh.csgLocalBounds.minBounds == snapshot.csgLocalBounds.minBounds
             && mesh.csgLocalBounds.maxBounds == snapshot.csgLocalBounds.maxBounds
+            && mesh.conservativeLocalBounds.minFlags == snapshot.conservativeLocalBounds.minFlags
+            && mesh.conservativeLocalBounds.minBounds == snapshot.conservativeLocalBounds.minBounds
+            && mesh.conservativeLocalBounds.maxBounds == snapshot.conservativeLocalBounds.maxBounds
         ;
     }
 }

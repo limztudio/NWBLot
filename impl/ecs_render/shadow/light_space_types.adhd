@@ -65,6 +65,9 @@ class LightSpaceShadowCaster{
     public u32 instanceIndex = 0u;
     public u32 indexCount = 0u;
     public u32 meshletCount = 0u;
+    public f32x4 worldBoundsMin = f32x4(0.0f);
+    public f32x4 worldBoundsMax = f32x4(0.0f);
+    public b8 worldBoundsValid = false;
     public b8 transparent = false;
     public b8 csg = false;
 }

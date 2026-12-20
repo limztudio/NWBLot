@@ -23,6 +23,7 @@ type InstanceGpuDataVector = Vector<NwbMeshInstanceData>;
 class MeshResources : MoveOnly{
     public RuntimeMeshBuffers buffers;
     public NwbCsgBounds csgLocalBounds;
+    public NwbCsgBounds conservativeLocalBounds;
     public Name meshName = s_NameNone;
     public BufferHandle emulationVertexBuffer;
     public ObjectGeometryCacheState objectGeometryCache;
@@ -104,6 +105,7 @@ class MeshBlasGraphState{
 class MeshRayTracingResourceSnapshot{
     public Span<u32> solidTriangleWords;
     public NwbCsgBounds csgLocalBounds;
+    public NwbCsgBounds conservativeLocalBounds;
     public RayTracingAccelStructHandle blas;
     public BufferHandle positionBuffer;
     public BufferHandle triangleIndexBuffer;
@@ -232,6 +234,9 @@ b8 MatchesMeshRayTracingSnapshotIdentity(const MeshRayTracingResourceSnapshot lh
         && lhs.runtimeGeometryContentRevision == rhs.runtimeGeometryContentRevision
         && lhs.csgLocalBounds.minBounds == rhs.csgLocalBounds.minBounds
         && lhs.csgLocalBounds.maxBounds == rhs.csgLocalBounds.maxBounds
+        && lhs.conservativeLocalBounds.minFlags == rhs.conservativeLocalBounds.minFlags
+        && lhs.conservativeLocalBounds.minBounds == rhs.conservativeLocalBounds.minBounds
+        && lhs.conservativeLocalBounds.maxBounds == rhs.conservativeLocalBounds.maxBounds
     ;
 }
 

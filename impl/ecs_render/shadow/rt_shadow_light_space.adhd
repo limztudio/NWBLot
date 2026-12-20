@@ -141,6 +141,97 @@ b8 HasAnyOrdinaryTransparentLightSpaceCaster(const b8 hasCsg, const Span<LightSp
     return false;
 }
 
+b8 CasterOverlapsPointCubeFace(const LightSpaceShadowCaster caster, const VectorSingle lightPos, const VectorSingle forward, const VectorSingle right, const VectorSingle up){
+    if(!caster.worldBoundsValid)
+        return true;
+    const VectorSingle pad(0.01f, 0.01f, 0.01f, 0.0f);
+    const VectorSingle bMin = VectorSingle(caster.worldBoundsMin) - pad;
+    const VectorSingle bMax = VectorSingle(caster.worldBoundsMax) + pad;
+    if(!IsFinite(bMin) || !IsFinite(bMax))
+        return true;
+    b8 allBehindFwd = true;
+    b8 allLeft = true;
+    b8 allRight = true;
+    b8 allBelow = true;
+    b8 allAbove = true;
+    for(u32 corner = 0u; corner < s_ShaderLightSpaceAabbCornerCount; ++corner){
+        f32 px = bMin.x;
+        if((corner & 1u) != 0u)
+            px = bMax.x;
+        f32 py = bMin.y;
+        if((corner & 2u) != 0u)
+            py = bMax.y;
+        f32 pz = bMin.z;
+        if((corner & 4u) != 0u)
+            pz = bMax.z;
+        const VectorSingle rel = VectorSingle(px, py, pz, 0.0f) - lightPos;
+        const f32 fwd = Dot(rel.xyz, forward.xyz);
+        const f32 rgt = Dot(rel.xyz, right.xyz);
+        const f32 upv = Dot(rel.xyz, up.xyz);
+        allBehindFwd = allBehindFwd && (fwd <= 0.0f);
+        allLeft = allLeft && (rgt < -fwd);
+        allRight = allRight && (rgt > fwd);
+        allBelow = allBelow && (upv < -fwd);
+        allAbove = allAbove && (upv > fwd);
+    }
+    return !(allBehindFwd || allLeft || allRight || allBelow || allAbove);
+}
+
+u64 ComputeLightSpaceTransparentActiveViewMask(const LightSpacePlan plan, const Span<NwbSceneLight> lights, const Span<LightSpaceShadowCaster> casters, const u32 csgFlags){
+    u64 activeMask = 0u;
+    for(u32 viewIndex = 0u; viewIndex < plan.viewCount; ++viewIndex){
+        if(viewIndex >= 64u)
+            break;
+        const LightSpaceViewGpu view = plan.views[viewIndex];
+        const b8 point = (view.light[3] & s_ShaderLightSpaceFlagPoint) != 0u;
+        if(!point){
+            for(const LightSpaceShadowCaster caster : casters){
+                if(LightSpaceCasterEligibleForCapturePass(caster.transparent, caster.csg, true, caster.indexCount, csgFlags)){
+                    activeMask |= 1ull << viewIndex;
+                    break;
+                }
+            }
+            continue;
+        }
+        const u32 lightIdx = view.light[0];
+        const u32 face = view.light[2];
+        if(lightIdx >= cast<u32>(lights.size()) || face >= s_ShaderLightSpaceCubeFaceCount){
+            activeMask |= 1ull << viewIndex;
+            continue;
+        }
+        const VectorSingle lightPos = VectorSingle(VectorSingle(lights[lightIdx].position).xyz, 0.0f);
+        if(!IsFinite(lightPos)){
+            activeMask |= 1ull << viewIndex;
+            continue;
+        }
+        VectorSingle forward(0.0f, 0.0f, -1.0f, 0.0f);
+        if(face == 0u)
+            forward = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+        else if(face == 1u)
+            forward = VectorSingle(-1.0f, 0.0f, 0.0f, 0.0f);
+        else if(face == 2u)
+            forward = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+        else if(face == 3u)
+            forward = VectorSingle(0.0f, -1.0f, 0.0f, 0.0f);
+        else if(face == 4u)
+            forward = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
+        VectorSingle helper(0.0f, 1.0f, 0.0f, 0.0f);
+        if(Abs(forward.y) > s_LightSpaceHelperAxisYMax)
+            helper = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
+        const VectorSingle right = VectorSingle(Normalize(Cross(helper.xyz, forward.xyz).xyz).xyz, 0.0f);
+        const VectorSingle up = VectorSingle(Cross(forward.xyz, right.xyz).xyz, 0.0f);
+        for(const LightSpaceShadowCaster caster : casters){
+            if(!LightSpaceCasterEligibleForCapturePass(caster.transparent, caster.csg, true, caster.indexCount, csgFlags))
+                continue;
+            if(CasterOverlapsPointCubeFace(caster, lightPos, forward, right, up)){
+                activeMask |= 1ull << viewIndex;
+                break;
+            }
+        }
+    }
+    return activeMask;
+}
+
 b8 CanScheduleLightSpaceDiagnosticReadback(const b8 hasCsg, const b8 hasReadbackBuffer, const b8 submissionValid, const u32 frameIndex, const u32 acceptedFrame){
     return CanEnableDebugRuntime() && hasCsg && hasReadbackBuffer && !submissionValid && IsLightSpaceDiagnosticIntervalDue(frameIndex, acceptedFrame);
 }
@@ -540,6 +631,10 @@ void RendererRayTracingSystem::prepareLightSpaceShadows(const Span<NwbSceneLight
         && !snapshot.captureTicket.reuse;
     if(snapshot.directSwOpaqueCsg)
         snapshot.csgFlags |= s_ShaderCsgShadowFlagDirectSwOpaque;
+    if(!snapshot.captureTicket.reuse)
+        snapshot.transparentActiveViewMask = ComputeLightSpaceTransparentActiveViewMask(snapshot.plan, lights, state.m_casters, snapshot.csgFlags);
+    else
+        snapshot.transparentActiveViewMask = u64.max;
     snapshot.ready = true;
     mut FrozenLightSpaceShadowSnapshot target = frozen.deref();
     target.casters.clear();

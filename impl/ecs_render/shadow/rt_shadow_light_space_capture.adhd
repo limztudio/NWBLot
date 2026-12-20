@@ -308,6 +308,8 @@ b8 LightSpaceShadowRecorder::captureAllViews(const LightSpaceShadowSnapshot snap
     if(!ValidateLightSpaceCaptureCasters(snapshot, transparent))
         return false;
     for(u32 view = 0u; view < snapshot.plan.viewCount; ++view){
+        if(transparent && view < 64u && (snapshot.transparentActiveViewMask & (1ull << view)) == 0u)
+            continue;
         FramebufferHandle framebuffer = snapshot.opaqueFramebuffers[view];
         if(transparent){
             framebuffer = snapshot.transparentFramebuffer;

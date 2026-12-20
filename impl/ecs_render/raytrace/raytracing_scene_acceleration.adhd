@@ -777,7 +777,7 @@ b8 RendererRayTracingSystem::prepareSceneSwBvhResources(){
         refitInput.rows[2u] = f32x4(objectToWorld[2u]);
         refitInput.meshNodes = instanceMaterial.nodes;
         sceneRefitInputs.push_back(refitInput);
-        lightSpaceGather.appendSoftwareCaster(meshResult.value().meshResources);
+        lightSpaceGather.appendSoftwareCaster(objectToWorld, meshResult.value().meshResources);
         instances.push_back(instance);
         instanceBvhPrimitives.push_back(bvhPrimitive);
         instanceMaterials.push_back(instanceMaterial);

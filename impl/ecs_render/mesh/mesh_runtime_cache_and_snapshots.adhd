@@ -112,6 +112,10 @@ void RefreshRuntimeMeshContent(mut MeshResources mesh, const RuntimeMeshDesc des
     mesh.dynamicMeshletBoundsFresh = desc.dynamicMeshletBoundsFresh;
     mesh.dynamicMeshletConesFresh = desc.dynamicMeshletConesFresh;
     RefreshRuntimeMeshCsgBounds(VectorSingle(desc.localBounds.minBounds, 0.0f), VectorSingle(desc.localBounds.maxBounds, 0.0f), desc.localBounds.finite(), mesh.csgLocalBounds);
+    if(desc.conservativeLocalBounds.valid() && desc.conservativeLocalBounds.finite())
+        RefreshRuntimeMeshCsgBounds(VectorSingle(desc.conservativeLocalBounds.minBounds, 0.0f), VectorSingle(desc.conservativeLocalBounds.maxBounds, 0.0f), true, mesh.conservativeLocalBounds);
+    else
+        mesh.conservativeLocalBounds = NwbCsgBounds();
 }
 
 Expected<mut MeshResources> RendererMeshSystem::createMeshResources(const AssetRef<Mesh> meshAsset){
@@ -150,6 +154,7 @@ Expected<mut MeshResources> RendererMeshSystem::createMeshResources(const AssetR
         return MakeUnexpected(Failure());
     }
     createdMesh.csgLocalBounds = csgLocalBounds.value();
+    createdMesh.conservativeLocalBounds = createdMesh.csgLocalBounds;
 
     const b8 rayQuerySupported = this.m_graphics.queryFeatureSupport(Feature::RayQuery);
 

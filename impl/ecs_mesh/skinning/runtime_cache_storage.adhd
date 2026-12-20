@@ -99,6 +99,70 @@ b8 BuildRuntimeZippedPayload(const Mesh mesh, const Span<SkinInfluence4> skinStr
         return false;
     }
     instance.localBounds = bounds.value();
+    instance.conservativeAnimatedBounds = instance.localBounds;
+    instance.hasUnboundRestBounds = false;
+    instance.unboundRestBounds = NwbRuntimeMeshBounds();
+    instance.conservativeLbsBoundsReady = true;
+    const usize jointCount = cast<usize>(instance.skeletonJointCount);
+    instance.jointRestMin.assign(jointCount, f32x3u(f32.max, f32.max, f32.max));
+    instance.jointRestMax.assign(jointCount, f32x3u(-f32.max, -f32.max, -f32.max));
+    instance.jointRestUsed.assign(jointCount, 0u);
+    VectorSingle unboundMin(f32.max, f32.max, f32.max, 0.0f);
+    VectorSingle unboundMax(-f32.max, -f32.max, -f32.max, 0.0f);
+    for(const MeshletPositionStreamRef posRef : runtimePositionRefs){
+        if(posRef.position >= instance.restPositions.size()){
+            instance.conservativeLbsBoundsReady = false;
+            break;
+        }
+        const VectorSingle p = VectorSingle(instance.restPositions[posRef.position], 0.0f);
+        if(!IsFinite(p)){
+            instance.conservativeLbsBoundsReady = false;
+            break;
+        }
+        if(posRef.skin >= skinStream.size() || jointCount == 0u){
+            unboundMin = Min(unboundMin, p);
+            unboundMax = Max(unboundMax, p);
+            instance.hasUnboundRestBounds = true;
+            continue;
+        }
+        const SkinInfluence4 inf = skinStream[posRef.skin];
+        const f32x4u w = inf.weight;
+        if(!IsFinite(VectorSingle(w.x, w.y, w.z, w.w)) || w.x < 0.0f || w.y < 0.0f || w.z < 0.0f || w.w < 0.0f){
+            instance.conservativeLbsBoundsReady = false;
+            break;
+        }
+        f32 validWeightSum = 0.0f;
+        b8 hasOutOfRange = false;
+        for(u32 k = 0u; k < s_SkinInfluenceJointCount; ++k){
+            f32 wk = w.w;
+            if(k == 0u)
+                wk = w.x;
+            else if(k == 1u)
+                wk = w.y;
+            else if(k == 2u)
+                wk = w.z;
+            if(wk <= s_SkinnedMeshEpsilon)
+                continue;
+            const usize j = cast<usize>(inf.joint[k]);
+            if(j >= jointCount){
+                hasOutOfRange = true;
+                continue;
+            }
+            validWeightSum += wk;
+            const VectorSingle curMin = Min(VectorSingle(instance.jointRestMin[j], 0.0f), p);
+            const VectorSingle curMax = Max(VectorSingle(instance.jointRestMax[j], 0.0f), p);
+            instance.jointRestMin[j] = f32x3u(curMin.x, curMin.y, curMin.z);
+            instance.jointRestMax[j] = f32x3u(curMax.x, curMax.y, curMax.z);
+            instance.jointRestUsed[j] = 1u;
+        }
+        if(hasOutOfRange || validWeightSum <= s_SkinnedMeshEpsilon){
+            unboundMin = Min(unboundMin, p);
+            unboundMax = Max(unboundMax, p);
+            instance.hasUnboundRestBounds = true;
+        }
+    }
+    if(instance.conservativeLbsBoundsReady && instance.hasUnboundRestBounds)
+        instance.unboundRestBounds = MakeRuntimeMeshLocalBounds(unboundMin, unboundMax);
     return true;
 }
 

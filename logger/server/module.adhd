@@ -1,0 +1,121 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "http_handler.adhd"
+#include "frame.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_header("<core/common/name_symbols.h>"), cpp_name("::NWB::Core::Common::NameSymbols::DecodeHashTokens")]
+extern void DecodeMessageSymbols(mut PlatformOwnedString text);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[arena]
+class Server : NoCopy{
+    private LogHttpService m_service;
+    private ProcessedMessageFile m_file;
+    private LogFrame m_frame;
+    private LogSignal m_finish = LogSignal(0);
+    private Optional<JoiningThread> m_worker;
+
+    public ~Server(){
+        this.m_service.stop();
+        if(this.m_worker.has_value()){
+            this.m_finish.release();
+            this.m_worker.value().join();
+        }
+        this.m_file.close();
+    }
+
+    public b8 init(const ServerOptions options){
+        if(!this.m_file.open(PlatformTextLiteral("logserver")))
+            return false;
+        if(!this.m_frame.init()){
+            this.m_service.messages.post("Log server frame initialization failed", LogType::Fatal);
+            this.flush();
+            return false;
+        }
+        this.loadNames();
+        if(!this.m_service.start(options))
+            return false;
+        this.m_worker.emplace(lambda[mut this]() -> void{ this.pump(); });
+        return true;
+    }
+
+    public i32 run(){
+        this.m_service.messages.post(StringFormat("Log server: listening on port {}", this.m_service.boundPort()), LogType::EssentialInfo);
+        this.m_frame.showFrame();
+        if(!this.m_frame.mainLoop()){
+            this.m_service.messages.post("Log server main loop failed", LogType::Error);
+            return s_LogServerValueMainLoggerServerExitFailure;
+        }
+        return s_LogServerValueMainLoggerServerExitSuccess;
+    }
+
+    public void reportFailure(const StringView detail){
+        this.m_service.messages.post(StringFormat("Exception: {}", detail), LogType::Fatal);
+    }
+
+    private void loadNames(){
+        const auto result = LoadDefaultFile();
+        b8 loaded = false;
+        if(result.has_value())
+            loaded = result.value();
+        else{
+            const DefaultFileLoadFailure failure = result.error();
+            loaded = failure.loadedAny;
+            this.m_service.messages.post(StringFormat("Log server: startup name-symbol filesystem load failed: [{}] {}", failure.code.value(), ErrorCodeMessage(failure.code)), LogType::Warning);
+        }
+        if(loaded)
+            this.m_service.messages.post("Log server: loaded startup name-symbol mappings", LogType::Info);
+    }
+
+    private void print(const PlatformStringView line, const LogType kind){
+        this.m_frame.print(line, kind);
+        if(!this.m_file.writeLine(line)){
+            const PlatformStringView failure = PlatformTextLiteral("Log server: failed to write processed message to file.");
+            this.m_frame.print(failure, LogType::Error);
+#if defined(NWB_LOGSERVER_WINDOWS)
+            WriteConsoleLine(failure, true);
+#endif
+        }
+    }
+
+    private void display(const PlatformStringView line, const LogType kind){
+        if(line.size() < s_TextLength || EntryCount() == 0u){
+            this.print(line, kind);
+            return;
+        }
+        PlatformOwnedString decoded = AppendPlatformText(line, "");
+        DecodeMessageSymbols(decoded);
+        this.print(PlatformStringView(decoded), kind);
+    }
+
+    private void flush(){
+        LogMessage message;
+        Vector<LogTextUnit> buffer;
+        while(this.m_service.messages.pop(message)){
+            message.format(buffer);
+            this.display(PlatformStringView(buffer.data(), buffer.size()), message.kind);
+        }
+    }
+
+    private void pump(){
+        while(true){
+            const b8 finished = this.m_finish.try_acquire_for(WaitMilliseconds(s_ServerUpdateIntervalMs));
+            this.flush();
+            if(finished)
+                return;
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

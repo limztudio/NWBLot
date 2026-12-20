@@ -561,6 +561,13 @@ function(nwb_finalize_adhd_shaders)
     endforeach()
 endfunction()
 
+function(nwb_target_application_entry target_name entry_header entry_function)
+    set(_entry_source "${CMAKE_CURRENT_BINARY_DIR}/${target_name}_entry.cpp")
+    configure_file("${CMAKE_SOURCE_DIR}/utilities/cli/application_entry.cpp.in" "${_entry_source}" @ONLY)
+    target_sources(${target_name} PRIVATE "${_entry_source}")
+    target_link_libraries(${target_name} PRIVATE nwb_tool_cli)
+endfunction()
+
 function(nwb_target_console_entry target_name entry_header entry_function entry_label entry_failure)
     set(_entry_source "${CMAKE_CURRENT_BINARY_DIR}/${target_name}_entry.cpp")
     configure_file("${CMAKE_SOURCE_DIR}/utilities/cli/console_entry.cpp.in" "${_entry_source}" @ONLY)

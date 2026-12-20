@@ -3,16 +3,13 @@
 
 
 #include "desktop_sdk.adhd"
-#include "../protocol_sdk.adhd"
 #include <tests/common/gtest_macros.adhd>
-#include <tests/common/value_storage.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 void VerifyLogRowPainter_EmptyErrorRowsUseAlternatingColorsAndRestoreDeviceContext(){
-    HeapStorage storage;
     WinDeviceContext dc = WinDeviceContext();
     ASSERT_TRUE(dc.valid());
     WinBitmapInfo bitmapInfo = WinBitmapInfo();
@@ -30,15 +27,16 @@ void VerifyLogRowPainter_EmptyErrorRowsUseAlternatingColorsAndRestoreDeviceConte
     ASSERT_NE(WinSetTextColor(dc.native(), WinRgb(3u, 4u, 5u)), s_WinInvalidColor);
     ASSERT_NE(WinSetBackgroundMode(dc.native(), s_WinOpaque), 0);
 
-    const WinLogRow message(NativeLogText(storage, PlatformTextLiteral("")), LogType::Error);
     WinDrawItem item = WinDrawItem();
     item.hDC = dc.native();
     item.rcItem.right = 4;
     item.rcItem.bottom = 4;
-    WinDrawLogRow(item, message);
+    const auto first = DrawRowEvent(item);
+    DrawLogRow(PlatformTextLiteral(""), LogType::Error, first);
     const u32 firstPixel = WinPixel(dc.native(), 1, 1);
     item.itemID = 1u;
-    WinDrawLogRow(item, message);
+    const auto second = DrawRowEvent(item);
+    DrawLogRow(PlatformTextLiteral(""), LogType::Error, second);
     EXPECT_EQ(firstPixel, WinRgb(170u, 0u, 0u));
     EXPECT_EQ(WinPixel(dc.native(), 1, 1), WinRgb(200u, 0u, 0u));
     EXPECT_EQ(WinTextColor(dc.native()), WinRgb(3u, 4u, 5u));
@@ -46,16 +44,16 @@ void VerifyLogRowPainter_EmptyErrorRowsUseAlternatingColorsAndRestoreDeviceConte
 }
 
 void VerifyLogRowPainter_LongTextWrapsWithinHiddenParentClientWidth(){
-    HeapStorage storage;
     WinStaticWindow parent(s_Win32PopupStyle, 60, 100);
     ASSERT_TRUE(parent.valid());
     WinStaticWindow child(parent, s_Win32ChildStyle, 60, 100);
     ASSERT_TRUE(child.valid());
     child.useDefaultGuiFont();
-    const WinLogRow message(NativeLogText(storage, PlatformTextLiteral("A long message that must wrap across several narrow rows of the hidden logger window.")), LogType::Info);
+    const PlatformStringView message = PlatformTextLiteral("A long message that must wrap across several narrow rows of the hidden logger window.");
     WinMeasureItem item = WinMeasureItem();
-    WinMeasureLogRow(parent.native(), child.native(), message, item);
-    EXPECT_GT(item.itemHeight, s_WinLogFontHeight);
+    auto event = MeasureRowEvent(parent.native(), child.native(), item);
+    MeasureLogRow(message, event);
+    EXPECT_GT(item.itemHeight, cast<u32>(s_LogServerValueFrameWinLogFontHeight));
 }
 
 
@@ -63,13 +61,11 @@ void VerifyLogRowPainter_LongTextWrapsWithinHiddenParentClientWidth(){
 
 
 void VerifyLoggerClipboardText_EmptyInputOwnsOneTerminatedNativeString(){
-    HeapStorage storage;
-    TestValueSlot<WinMessageDeque> slot;
-    mut WinMessageDeque messages = slot.constructIn(storage);
-    auto memory = WinBuildClipboardText(messages);
-    ASSERT_TRUE(memory.has_value());
-    const WinGlobalHandle handle = CheckedTestValue<WinClipboardText, WinClipboardFailure>(memory).native();
-    EXPECT_GE(WinGlobalSize(handle), s_NativeCharacterBytes);
+    DisplayedMessages messages;
+    ClipboardBuffer memory;
+    ASSERT_TRUE(BuildClipboardText(messages, memory).has_value());
+    const WinGlobalHandle handle = ClipboardHandle(memory);
+    EXPECT_GE(WinGlobalSize(handle), size_of<LogTextUnit>());
     WinGlobalTextLock text(handle);
     ASSERT_TRUE(text.valid());
     EXPECT_EQ(text.character(0u), 0u);
@@ -77,16 +73,14 @@ void VerifyLoggerClipboardText_EmptyInputOwnsOneTerminatedNativeString(){
 }
 
 void VerifyLoggerClipboardText_MultipleUnicodeMessagesPreserveOrderCrLfAndTerminator(){
-    HeapStorage storage;
-    TestValueSlot<WinMessageDeque> slot;
-    mut WinMessageDeque messages = slot.constructIn(storage);
-    messages.emplace_back(NativeLogText(storage, PlatformTextLiteral("first")), LogType::Info);
-    messages.emplace_back(NativeLogText(storage, PlatformTextLiteral("한글 Ω")), LogType::Warning);
-    auto memory = WinBuildClipboardText(messages);
-    ASSERT_TRUE(memory.has_value());
-    const WinGlobalHandle handle = CheckedTestValue<WinClipboardText, WinClipboardFailure>(memory).native();
+    DisplayedMessages messages;
+    messages.append(PlatformTextLiteral("first"), LogType::Info);
+    messages.append(PlatformTextLiteral("한글 Ω"), LogType::Warning);
+    ClipboardBuffer memory;
+    ASSERT_TRUE(BuildClipboardText(messages, memory).has_value());
+    const WinGlobalHandle handle = ClipboardHandle(memory);
     const PlatformStringView expected = PlatformTextLiteral("first\r\n한글 Ω\r\n");
-    EXPECT_GE(WinGlobalSize(handle), (expected.size() + 1u) * s_NativeCharacterBytes);
+    EXPECT_GE(WinGlobalSize(handle), (expected.size() + 1u) * size_of<LogTextUnit>());
     WinGlobalTextLock text(handle);
     ASSERT_TRUE(text.valid());
     EXPECT_EQ(text.view(expected.size()), expected);
@@ -95,22 +89,20 @@ void VerifyLoggerClipboardText_MultipleUnicodeMessagesPreserveOrderCrLfAndTermin
 }
 
 void VerifyLoggerClipboardText_NativeOwnershipFreesUntransferredMemoryAndReleasesTransferredMemory(){
-    HeapStorage storage;
-    TestValueSlot<WinMessageDeque> slot;
-    mut WinMessageDeque messages = slot.constructIn(storage);
+    DisplayedMessages messages;
     WinGlobalHandle freed = WinGlobalHandle();
     {
-        auto memory = WinBuildClipboardText(messages);
-        ASSERT_TRUE(memory.has_value());
-        freed = CheckedTestValue<WinClipboardText, WinClipboardFailure>(memory).native();
+        ClipboardBuffer memory;
+        ASSERT_TRUE(BuildClipboardText(messages, memory).has_value());
+        freed = ClipboardHandle(memory);
     }
     EXPECT_EQ(WinGlobalFlags(freed), s_WinInvalidMemory);
     WinGlobalHandle transferred = WinGlobalHandle();
     {
-        auto memory = WinBuildClipboardText(messages);
-        ASSERT_TRUE(memory.has_value());
-        transferred = CheckedTestValue<WinClipboardText, WinClipboardFailure>(memory).native();
-        CheckedTestValue<WinClipboardText, WinClipboardFailure>(memory).release();
+        ClipboardBuffer memory;
+        ASSERT_TRUE(BuildClipboardText(messages, memory).has_value());
+        transferred = ClipboardHandle(memory);
+        memory.release();
     }
     WinOwnedGlobalMemory cleanup(transferred);
     EXPECT_NE(WinGlobalFlags(transferred), s_WinInvalidMemory);
@@ -118,14 +110,14 @@ void VerifyLoggerClipboardText_NativeOwnershipFreesUntransferredMemoryAndRelease
 }
 
 void VerifyLoggerClipboardText_ByteCountRejectsOverflowBeforeNativeAllocation(){
-    const auto empty = WinClipboardBytes(0u);
+    const auto empty = ClipboardByteCount(0u);
     ASSERT_TRUE(empty.has_value());
-    EXPECT_EQ(empty.value(), s_NativeCharacterBytes);
-    const usize maxCharacters = (usize.max / s_NativeCharacterBytes) - 1u;
-    const auto boundary = WinClipboardBytes(maxCharacters);
+    EXPECT_EQ(empty.value(), size_of<LogTextUnit>());
+    const usize maxCharacters = (usize.max / size_of<LogTextUnit>()) - 1u;
+    const auto boundary = ClipboardByteCount(maxCharacters);
     ASSERT_TRUE(boundary.has_value());
-    EXPECT_EQ(boundary.value(), (maxCharacters + 1u) * s_NativeCharacterBytes);
-    const auto overflow = WinClipboardBytes(maxCharacters + 1u);
+    EXPECT_EQ(boundary.value(), (maxCharacters + 1u) * size_of<LogTextUnit>());
+    const auto overflow = ClipboardByteCount(maxCharacters + 1u);
     ASSERT_FALSE(overflow.has_value());
     EXPECT_EQ(overflow.error(), MakeErrorCode(ErrorCondition::value_too_large));
 }

@@ -6,6 +6,7 @@
 
 
 #include <engine_namespace.h>
+#include <core/sdk/windows_list.h>
 
 #include <global/basic_string.h>
 #include <global/termination.h>
@@ -17,6 +18,19 @@
 
 NWB_BEGIN
 namespace Tests::WindowsDesktop{
+
+[[nodiscard]] inline Core::DesktopListEvent DrawRowEvent(DRAWITEMSTRUCT& row)noexcept{
+    return Core::DesktopListEvent(Core::ListAction::Draw, nullptr, nullptr, &row, row.itemID);
+}
+
+[[nodiscard]] inline Core::DesktopListEvent MeasureRowEvent(HWND parent, HWND list, MEASUREITEMSTRUCT& row)noexcept{
+    return Core::DesktopListEvent(Core::ListAction::Measure, parent, list, &row, row.itemID);
+}
+
+[[nodiscard]] inline HGLOBAL ClipboardHandle(const Core::ClipboardBuffer& buffer)noexcept{
+    return static_cast<HGLOBAL>(buffer.native());
+}
+
 
 class DeviceContext final : NoCopy{
 public:

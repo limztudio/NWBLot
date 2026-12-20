@@ -2,7 +2,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <logger/server/server_values.adhd>
+#include "server_values.adhd"
+#include "crash_ingest.adhd"
+#include "server_messages.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -10,6 +12,75 @@
 
 b8 CanFitPendingCrashUploadPath(const usize pathByteLength){
     return pathByteLength < s_LogServerValueModuleMaxPendingCrashUploadPathText;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[arena]
+class CrashIngestWorker : NoCopy{
+    private CrashIngestConfig m_config;
+    private Deque<Path> m_pending;
+    private Futex m_lock;
+    private LogSignal m_ready = LogSignal(0);
+    private LogAtomic<b8> m_stopping = LogAtomic<b8>(false);
+    private Optional<JoiningThread> m_thread;
+
+    public ~CrashIngestWorker(){ this.stop(); }
+
+    public void start(const ServerOptions options, mut ServerMessages messages){
+        if(!options.symbolStore.empty())
+            this.m_config.symbolication.symbolStoreDirectory = Path(StringView(options.symbolStore));
+        this.m_config.retention = options.retention;
+        this.m_thread.emplace(lambda[mut this, mut messages]() -> void{ this.run(messages); });
+    }
+
+    public void stop(){
+        if(!this.m_thread.has_value())
+            return;
+        this.m_stopping.store(true, MemoryOrder::release);
+        this.m_ready.release();
+        this.m_thread.value().join();
+        this.m_thread.reset();
+    }
+
+    public b8 enqueue(const Path archive){
+        if(!CanFitPendingCrashUploadPath(PathToString(archive).size()))
+            return false;
+        {
+            const auto guard = AcquireFutex(this.m_lock);
+            AppendQueuedItem<Path>(this.m_pending);
+            this.m_pending.back() = archive;
+        }
+        this.m_ready.release();
+        return true;
+    }
+
+    private b8 pop(mut Path archive){
+        const auto guard = AcquireFutex(this.m_lock);
+        if(this.m_pending.empty())
+            return false;
+        archive = this.m_pending.front();
+        this.m_pending.pop_front();
+        return true;
+    }
+
+    private void process(const Path archive, mut ServerMessages messages){
+        const auto result = ProcessCrashUpload(archive, this.m_config);
+        messages.post(result.message, result.type);
+    }
+
+    private void run(mut ServerMessages messages){
+        Path archive;
+        while(true){
+            this.m_ready.acquire();
+            if(this.pop(archive))
+                this.process(archive, messages);
+            else if(this.m_stopping.load(MemoryOrder::acquire))
+                return;
+        }
+    }
 }
 
 

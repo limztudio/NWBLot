@@ -3,7 +3,7 @@
 
 
 #include <tests/common/win32_window_styles.adhd>
-#include <tests/common/memory.adhd>
+#include <logger/server/windows/desktop.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -125,43 +125,14 @@ extern usize WinGlobalSize(const WinGlobalHandle handle);
 [cpp_name("::GlobalFlags")]
 extern u32 WinGlobalFlags(const WinGlobalHandle handle);
 
-[cpp_header("<logger/server/clipboard_text.h>"), cpp_name("::NWB::Log::LogString")]
-extern class WinLogString;
+[cpp_name("::NWB::Tests::WindowsDesktop::DrawRowEvent")]
+extern DesktopListEvent DrawRowEvent(mut WinDrawItem item);
 
-[cpp_header("<tests/integration/logger_server/protocol_sdk.h>"), cpp_name("::NWB::Tests::LoggerProtocolSdk::NativeText")]
-extern WinLogString NativeLogText(mut HeapStorage storage, const PlatformStringView text);
+[cpp_name("::NWB::Tests::WindowsDesktop::MeasureRowEvent")]
+extern DesktopListEvent MeasureRowEvent(const WinWindowHandle parent, const WinWindowHandle list, mut WinMeasureItem item);
 
-[cpp_header("<logger/server/clipboard_text.h>"), cpp_name("::NWB::Log::FrameDetail::MessageItem")]
-extern class WinLogRow;
-
-[cpp_header("<logger/server/clipboard_text.h>"), cpp_name("::NWB::Log::FrameDetail::MessageDeque")]
-extern class WinMessageDeque{
-    void emplace_back(const WinLogString text, const LogType kind);
-};
-
-[cpp_header("<logger/server/clipboard_text.h>"), cpp_name("::NWB::Log::FrameDetail::ClipboardText")]
-extern class WinClipboardText{
-    WinGlobalHandle native()const;
-    void release();
-};
-
-[cpp_header("<logger/server/clipboard_text.h>"), cpp_name("::NWB::Log::FrameDetail::ClipboardTextFailure")]
-extern class WinClipboardFailure;
-
-[cpp_header("<logger/server/clipboard_text.h>"), cpp_name("::NWB::Log::FrameDetail::ClipboardByteCount")]
-extern Expected<usize, ErrorCode> WinClipboardBytes(const usize textCharacters);
-
-[cpp_header("<logger/server/clipboard_text.h>"), cpp_name("::NWB::Log::FrameDetail::BuildClipboardText")]
-extern Expected<WinClipboardText, WinClipboardFailure> WinBuildClipboardText(const WinMessageDeque messages);
-
-[cpp_header("<logger/server/log_row_painter.h>"), cpp_name("::NWB::Log::FrameDetail::LogRowPainter::Draw")]
-extern void WinDrawLogRow(mut WinDrawItem item, const WinLogRow row);
-
-[cpp_header("<logger/server/log_row_painter.h>"), cpp_name("::NWB::Log::FrameDetail::LogRowPainter::Measure")]
-extern void WinMeasureLogRow(const WinWindowHandle parent, const WinWindowHandle child, const WinLogRow row, mut WinMeasureItem item);
-
-[cpp_header("<logger/server/log_row_painter.h>"), cpp_name("::NWB::Log::FrameDetail::LogRowPainter::s_FontHeight")]
-extern const u32 s_WinLogFontHeight;
+[cpp_name("::NWB::Tests::WindowsDesktop::ClipboardHandle")]
+extern WinGlobalHandle ClipboardHandle(const ClipboardBuffer buffer);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -119,6 +119,11 @@ inline void DecodeHashTokens(ArenaT& arena, BasicString<CharT, ArenaT>& inOutTex
     }
 }
 
+template<typename CharT, ::ArenaLike ArenaT>
+inline void DecodeHashTokens(BasicString<CharT, ArenaT>& text){
+    DecodeHashTokens(text.get_allocator().arena(), text);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

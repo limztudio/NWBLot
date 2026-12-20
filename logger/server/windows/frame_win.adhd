@@ -1,0 +1,142 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "desktop.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 IsDisplayedMessageIndexValid(const usize itemIndex, const usize messageCount){
+    return itemIndex < messageCount;
+}
+
+b8 CanSynchronizeDisplayedMessageCount(const i64 existingCount, const usize messageCount){
+    if(existingCount < 0)
+        return false;
+    return cast<usize>(existingCount) <= messageCount;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_CopyKey = 'C';
+
+void CaptureClipboardFailure(const StringView operation, const ErrorCode code){
+    const String detail = StringFormat("{}: native_category={} native_code={}", operation, ErrorCodeCategoryName(code), code.value());
+    CaptureDiagnosticEventAtCallSite(LogDiagnostic(s_LogServerValueClipboardDiagnosticCategory, detail));
+}
+
+[arena]
+class WindowsLogFrame : NoCopy{
+    private DisplayedMessages m_messages;
+    private Futex m_lock;
+    private b8 m_refreshPending = false;
+    private DesktopListWindow m_window;
+
+    public b8 init(){
+        const Func<64u, b8(mut DesktopListEvent)> handler = lambda[mut this](mut DesktopListEvent event) -> b8{
+            return this.onEvent(event);
+        };
+        if(this.m_window.create(PlatformTextLiteral("NWB_LOGGER"), PlatformTextLiteral("NWBLogger"), PlatformTextLiteral("Terminal"), s_LogServerValueFrameWinLogFontHeight, handler))
+            return true;
+        CaptureDiagnosticEventAtCallSite(LogDiagnostic(s_LogServerValueFrameWinLifecycleDiagnosticCategory, "Log server: failed to initialize its message window"));
+        return false;
+    }
+
+    public void showFrame(){ this.m_window.show(); }
+    public b8 mainLoop(){ return this.m_window.run(); }
+
+    public void print(const PlatformStringView text, const LogType kind){
+        {
+            const auto guard = AcquireFutex(this.m_lock);
+            this.m_messages.append(text, kind);
+            if(this.m_refreshPending)
+                return;
+            this.m_refreshPending = true;
+        }
+        if(!this.m_window.postRefresh()){
+            {
+                const auto guard = AcquireFutex(this.m_lock);
+                this.m_refreshPending = false;
+            }
+            CaptureDiagnosticEventAtCallSite(LogDiagnostic(s_LogServerValueFrameWinMessagesDiagnosticCategory, "Log server: failed to schedule a list refresh"));
+        }
+    }
+
+    private b8 synchronize(){
+        usize count = 0u;
+        {
+            const auto guard = AcquireFutex(this.m_lock);
+            count = this.m_messages.rows.size();
+            this.m_refreshPending = false;
+        }
+        const i64 existing = this.m_window.rowCount();
+        if(!CanSynchronizeDisplayedMessageCount(existing, count))
+            return false;
+        for(usize i = cast<usize>(existing); i < count; ++i){
+            if(!this.m_window.appendRow())
+                return false;
+        }
+        return count == 0u || this.m_window.select(count - 1u);
+    }
+
+    private void copyMessages(){
+        ClipboardBuffer clipboard;
+        {
+            const auto guard = AcquireFutex(this.m_lock);
+            if(this.m_messages.rows.empty())
+                return;
+            const auto built = BuildClipboardText(this.m_messages, clipboard);
+            if(!built.has_value()){
+                CaptureClipboardFailure("build_clipboard_text", built.error());
+                return;
+            }
+        }
+        const auto result = this.m_window.publish(clipboard);
+        if(!result.has_value())
+            CaptureClipboardFailure("publish_clipboard_text", result.error());
+    }
+
+    private b8 refresh(const b8 reflow){
+        if(reflow){
+            this.m_window.redraw(false);
+            this.m_window.reset();
+        }
+        const b8 success = this.synchronize();
+        if(reflow){
+            this.m_window.redraw(true);
+            if(!this.m_window.repaint())
+                CaptureDiagnosticEventAtCallSite(LogDiagnostic(s_LogServerValueFrameWinLayoutDiagnosticCategory, "Log server: failed to redraw its list"));
+        }
+        if(!success)
+            CaptureDiagnosticEventAtCallSite(LogDiagnostic(s_LogServerValueFrameWinMessagesDiagnosticCategory, "Log server: failed to synchronize its list rows"));
+        return success;
+    }
+
+    private b8 onEvent(mut DesktopListEvent event){
+        if(event.action == ListAction::KeyDown){
+            if(!event.control || event.key != s_CopyKey)
+                return false;
+            this.copyMessages();
+            return true;
+        }
+        if(event.action == ListAction::Refresh || event.action == ListAction::Reflow)
+            return this.refresh(event.action == ListAction::Reflow);
+        const auto guard = AcquireFutex(this.m_lock);
+        if(!IsDisplayedMessageIndexValid(event.index, this.m_messages.rows.size()))
+            return true;
+        const borrow DisplayedLine row = this.m_messages.rows[event.index];
+        if(event.action == ListAction::Measure)
+            MeasureLogRow(row.view(), event);
+        else if(event.action == ListAction::Draw)
+            DrawLogRow(row.view(), row.kind, event);
+        return true;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -1,0 +1,58 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#pragma once
+
+
+#include "core.h"
+
+#include <global/binary.h>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ALLOC_BEGIN
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class ByteStorage final : NoCopy{
+public:
+    ~ByteStorage()noexcept{ CoreFree(m_bytes); }
+
+    [[nodiscard]] usize capacity()const noexcept{ return m_capacity; }
+    [[nodiscard]] b8 reserve(const usize count)noexcept{
+        if(count <= m_capacity)
+            return true;
+        auto* bytes = static_cast<u8*>(CoreRealloc(count, m_bytes));
+        if(!bytes)
+            return false;
+        m_bytes = bytes;
+        m_capacity = count;
+        return true;
+    }
+
+    [[nodiscard]] MutableByteView writable()noexcept{ return WritableBytes(Span<u8>(m_bytes, m_capacity)); }
+    [[nodiscard]] BinaryByteView view(const usize size)const noexcept{
+        FOUNDATION_ASSERT(size <= m_capacity);
+        return { m_bytes, size };
+    }
+
+
+private:
+    u8* m_bytes = nullptr;
+    usize m_capacity = 0u;
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ALLOC_END
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -2,6 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <logger/common/platform.adhd>
+#include "arena_names.adhd"
 #include "crash_types.adhd"
 #include "crash_symbolicate_internal.adhd"
 
@@ -75,7 +77,6 @@ extern class SymbolizerWorkspace;
 [cpp_header("<global/process_capture.h>"), cpp_name("::CaptureProcessOutput")]
 extern Expected<void, ProcessCaptureFailure> CaptureSymbolizerOutput(mut String output, mut SymbolizerWorkspace storage, const Span<StringView> arguments);
 
-const Name s_SymbolizerStorageName = "logger/server/symbolizer";
 const StringView s_SymbolizerCategory = "logger_server_linux_symbols";
 
 Expected<String> RunLinuxSymbolizer(const Span<StringView> arguments){
@@ -87,7 +88,7 @@ Expected<String> RunLinuxSymbolizer(const Span<StringView> arguments){
         const ProcessCaptureFailure failure = captured.error();
         const String detail = StringFormat("Linux symbolizer capture failed: phase {}, native {}, completion {}, exit {}, signal {}, truncated {}",
             cast<u32>(failure.kind), cast<i32>(failure.nativeError), cast<i32>(failure.completionError), failure.exitCode, failure.terminationSignal, failure.outputTruncated);
-        CaptureDiagnosticMessage(s_SymbolizerCategory, detail);
+        CaptureDiagnosticEventAtCallSite(LogDiagnostic(s_SymbolizerCategory, detail));
         return MakeUnexpected(Failure());
     }
     return ExtractLinuxSymbolizerResult(output);

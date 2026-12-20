@@ -230,7 +230,7 @@ def create_capture_backend():
     raise SmokeSkip(f"window handle capture is not implemented for {system}")
 
 
-def launch_logserver(args, executable, env):
+def launch_logserver(args, executable, env, *, extra_arguments=()):
     if args.no_logserver:
         log_directory = executable.resolve().parent
         log_pattern = standalone_log_pattern(executable)
@@ -250,7 +250,7 @@ def launch_logserver(args, executable, env):
     token = secrets.token_hex(16)
     with ReadinessChannel() as readiness_channel:
         process = CapturedProcessOutput.launch_captured_process(
-            [str(logserver), LIT_P, str(requested_port), READINESS_OPTION, token, READINESS_NOTIFY_PORT_OPTION, str(readiness_channel.port)],
+            [str(logserver), LIT_P, str(requested_port), READINESS_OPTION, token, READINESS_NOTIFY_PORT_OPTION, str(readiness_channel.port), *extra_arguments],
             args.working_directory,
             env,
             LIT_LOGSERVER,

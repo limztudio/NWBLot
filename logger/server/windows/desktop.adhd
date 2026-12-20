@@ -1,0 +1,88 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <logger/server/clipboard_text.adhd>
+#include <logger/server/log_row_colors.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_header("<core/sdk/windows_list.h>"), cpp_name("::NWB::Core::ClipboardBuffer")]
+extern class ClipboardBuffer{
+    Expected<MutableByteView, ErrorCode> allocate(const usize bytes);
+    Expected<void, ErrorCode> unlock();
+    void release();
+};
+
+[cpp_header("<core/sdk/windows_list.h>"), cpp_name("::NWB::Core::ListAction::Enum")]
+extern enum ListAction : u8{
+    Refresh,
+    Reflow,
+    KeyDown,
+    Measure,
+    Draw
+};
+
+[cpp_header("<core/sdk/windows_list.h>"), cpp_name("::NWB::Core::DesktopListEvent")]
+extern class DesktopListEvent{
+    ListAction action;
+    u32 index;
+    u32 key;
+    b8 control;
+    b8 measure(const PlatformStringView text, mut u32 height)const;
+    void setHeight(const u32 height);
+    b8 fill(const u32 color)const;
+    b8 draw(const PlatformStringView text, const u32 color)const;
+};
+
+[cpp_header("<core/sdk/windows_list.h>"), cpp_name("::NWB::Core::DesktopListWindow")]
+extern class DesktopListWindow{
+    b8 create(const PlatformStringView name, const PlatformStringView title, const PlatformStringView face, const i32 height, const Func<64u, b8(mut DesktopListEvent)> handler);
+    void show();
+    b8 run();
+    b8 postRefresh()const;
+    i64 rowCount()const;
+    b8 appendRow()const;
+    b8 select(const usize index)const;
+    void reset()const;
+    void redraw(const b8 enabled)const;
+    b8 repaint()const;
+    Expected<void, ErrorCode> publish(mut ClipboardBuffer memory)const;
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<void, ErrorCode> BuildClipboardText(const DisplayedMessages messages, mut ClipboardBuffer block){
+    const auto size = ClipboardStorageSize(messages);
+    if(!size.has_value())
+        return MakeUnexpected(size.error());
+    const auto memory = block.allocate(size.value());
+    if(!memory.has_value())
+        return MakeUnexpected(memory.error());
+    if(!WriteClipboardText(messages, memory.value()))
+        return MakeUnexpected(MakeErrorCode(ErrorCondition::value_too_large));
+    return block.unlock();
+}
+
+void MeasureLogRow(const PlatformStringView text, mut DesktopListEvent event){
+    u32 height = cast<u32>(s_LogServerValueFrameWinLogFontHeight);
+    if(!text.empty() && !event.measure(text, height))
+        CaptureDiagnosticEventAtCallSite(LogDiagnostic(s_LogServerValueFrameWinLayoutDiagnosticCategory, "Log server: failed to measure its log text"));
+    event.setHeight(height);
+}
+
+void DrawLogRow(const PlatformStringView text, const LogType kind, const DesktopListEvent event){
+    const LogRowColorPair colors = ResolveLogRowColorsByType(cast<u8>(kind), (event.index & 1u) != 0u);
+    if(!event.fill(colors.background))
+        CaptureDiagnosticEventAtCallSite(LogDiagnostic(s_LogServerValueFrameWinPaintDiagnosticCategory, "Log server: failed to fill its row background"));
+    if(!text.empty() && !event.draw(text, colors.text))
+        CaptureDiagnosticEventAtCallSite(LogDiagnostic(s_LogServerValueFrameWinPaintDiagnosticCategory, "Log server: failed to draw its log text"));
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

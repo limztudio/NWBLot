@@ -7,6 +7,7 @@
 
 #include <engine_namespace.h>
 #include <global/containers.h>
+#include <global/inplace_function.h>
 #include <CLI.hpp>
 
 
@@ -31,6 +32,8 @@ struct ConsoleArguments{
     }
 };
 
+[[nodiscard]] i32 RunGuardedApplication(const InplaceFunction<64u, i32()>& run, const InplaceFunction<64u, void(AStringView)>& report, i32 failure);
+
 void ConsoleWrite(AStringView text);
 void ConsoleWriteError(AStringView text);
 b8 ConsoleReadLine(AString<::ArenaBase>& line);
@@ -39,6 +42,7 @@ class ToolCliOption{
 public:
     explicit ToolCliOption(CLI::Option& option)noexcept : m_option(option){}
     void required(){ m_option.required(); }
+    void captureDefault(){ m_option.capture_default_str(); }
     void expected(i32 count){ m_option.expected(count); }
     void expectedRange(i32 minimum, i32 maximum){ m_option.expected(minimum, maximum); }
     [[nodiscard]] usize count()const{ return m_option.count(); }
@@ -75,6 +79,8 @@ public:
     ToolCliOption addTexts(AStringView names, AStringView description, Vector<AString<::ArenaBase>, ::ArenaBase>& output);
     ToolCliOption addFlag(AStringView names, AStringView description, b8& output);
     ToolCliOption addF64(AStringView names, AStringView description, f64& output);
+    ToolCliOption addU16(AStringView names, AStringView description, u16& output);
+    ToolCliOption addSize(AStringView names, AStringView description, usize& output);
     ToolCliOption addU32(AStringView names, AStringView description, u32& output);
     [[nodiscard]] ToolCliParseResult parse(const ConsoleArguments& arguments);
     [[nodiscard]] i32 validationExit(AStringView name, AStringView message)const;

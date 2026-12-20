@@ -2,14 +2,45 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <logger/server/frame.adhd>
-#include <logger/server/server_values.adhd>
+#include <logger/common/message.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#if defined(NWB_LOGSERVER_LINUX)
+[cpp_header("<global/posix_signal_event.h>"), cpp_name("::PosixSignalEvent")]
+extern class ExitSignals{
+    b8 listen(const ProcessSignal first, const ProcessSignal second);
+    b8 wait()const;
+};
+
+[cpp_header("<global/filesystem/platform_text_stream.h>"), cpp_name("::FlushPlatformConsole")]
+extern void FlushConsole(const b8 errorStream);
+
 const StringView s_LinuxConsoleStartupBanner = "nwb_logserver is running in console mode. Press Ctrl+C to exit.";
+
+class LinuxLogFrame : NoCopy{
+    private ExitSignals m_exit;
+    private Futex m_console;
+
+    public b8 init(){ return this.m_exit.listen(ProcessSignal::Interrupt, ProcessSignal::Terminate); }
+
+    public void showFrame(){
+        const PlatformOwnedString banner = AppendPlatformText(PlatformTextLiteral(""), s_LinuxConsoleStartupBanner);
+        this.print(PlatformStringView(banner), LogType::Info);
+    }
+
+    public b8 mainLoop()const{ return this.m_exit.wait(); }
+
+    public void print(const PlatformStringView line, const LogType kind){
+        const auto guard = AcquireFutex(this.m_console);
+        const b8 errorStream = LogLevelUsesStderr(kind);
+        WriteConsoleLine(line, errorStream);
+        FlushConsole(errorStream);
+    }
+}
+#endif
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

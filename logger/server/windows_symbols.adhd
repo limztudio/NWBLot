@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include "arena_names.adhd"
 #include "crash_types.adhd"
 #include "crash_symbolicate_internal.adhd"
 #include "minidump_reader.adhd"
@@ -23,8 +24,6 @@ extern class WindowsSymbols{
     u64 programCounter()const;
     b8 advance();
 };
-
-const Name s_WindowsSymbolStorageName = "logger/server/windows_symbols";
 
 void LoadDumpModules(const Span<u8> bytes, const DumpStream stream, mut WindowsSymbols symbols, mut String report){
     if(!stream.present){

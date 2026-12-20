@@ -19,10 +19,13 @@ from window_capture_termination import CaptureProcessTermination
 from window_capture_smoke import SKIP_EXIT_CODE, SmokeFailure, SmokeSkip, create_capture_backend, launch_logserver, require_normal_process_exit
 
 
-def post(port, path, body):
+def post(port, path, body, token=None):
     connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
     try:
-        connection.request("POST", path, body=body, headers={"Content-Type": "application/octet-stream"})
+        headers = {"Content-Type": "application/octet-stream"}
+        if token is not None:
+            headers["Authorization"] = f"Bearer {token}"
+        connection.request("POST", path, body=body, headers=headers)
         response = connection.getresponse()
         response.read()
         return response.status
@@ -58,6 +61,45 @@ def verify_telemetry_reports(runtime, data):
         raise SmokeFailure("a text-only stream should have an empty timing report with the CSV header")
 
 
+def crash_archive(index):
+    manifest = {
+        "format": "nwb-crash-package-v1", "crash_id": f"shutdown-{index}", "application": "http-test", "version": "1",
+        "build_id": "integration", "abi": "test", "platform": "linux", "reason_kind": "manual_dump", "reason_code": 0,
+        "process_id": 1, "thread_id": 7, "has_exception_context": False, "fault_address": 0,
+        "instruction_pointer": 0, "stack_pointer": 0, "frame_pointer": 0, "event": "manual_dump",
+        "trigger_category": "integration", "trigger_expression": "", "trigger_message": "saved", "trigger_file": "",
+        "trigger_line": 0, "dump_detail_mode": "small", "artifact_strategy": "unit_test", "handler_lifetime": "unit_test",
+    }
+    encoded = json.dumps(manifest, indent=2).encode("utf-8")
+    return b"NWBCRASHPKG 1\nFILE manifest.json %d\n" % len(encoded) + encoded + b"\nEND\n"
+
+
+def verify_shutdown(runtime, archives):
+    text = (runtime / "logger.log").read_text(encoding="utf-8")
+    if text.count("valid message\n") != 1:
+        raise SmokeFailure("shutdown lost or repeated an accepted log message")
+    if "owner=resolved logger fixture" not in text:
+        raise SmokeFailure("the server did not expand the name symbol from its local sidecar")
+    if not archives:
+        return
+    crashes = runtime / "crashes"
+    if any((crashes / "inbox").glob("*.nwbcrashpkg")):
+        raise SmokeFailure("shutdown left a completed upload in the inbox")
+    if any((crashes / "invalid").glob("*.nwbcrashpkg")):
+        raise SmokeFailure("an unauthorized crash upload reached archive processing")
+    stored = list((crashes / "raw").glob("*.nwbcrashpkg"))
+    if len(stored) != len(archives) or {item.read_bytes() for item in stored} != set(archives):
+        raise SmokeFailure("chunked upload processing lost or altered a raw crash archive")
+    reports = list((crashes / "packages").glob("*/server_symbolication.txt"))
+    if len(reports) != len(archives):
+        raise SmokeFailure("shutdown did not drain every completed crash package")
+    combined = "\n".join(path.read_text(encoding="utf-8") for path in reports)
+    for index in range(len(archives)):
+        marker = f"crash_id=shutdown-{index}\n"
+        if combined.count(marker) != 1 or text.count(marker) != 1:
+            raise SmokeFailure(f"shutdown did not publish a single report and log entry for crash {index}")
+
+
 def run_case(executable, root, block_storage):
     runtime = root / ("blocked" if block_storage else "stored")
     runtime.mkdir()
@@ -66,6 +108,8 @@ def run_case(executable, root, block_storage):
     if block_storage:
         (runtime / "telemetry").write_bytes(b"not a directory")
         (runtime / "crashes").write_bytes(b"not a directory")
+    identity = "_".join(f"{lane:016x}" for lane in range(1, 9))
+    (runtime / "fixture.namesym").write_text(f"nwb_namesym_v1\tproducer=fixture\n{identity}\truntime\tResolved Logger Fixture\n", encoding="utf-8")
     environment = os.environ.copy()
     for variable in ("PATH", "LD_LIBRARY_PATH"):
         environment[variable] = str(executable.parent) + os.pathsep + environment.get(variable, "")
@@ -74,14 +118,17 @@ def run_case(executable, root, block_storage):
     directory = baseline = pattern = None
     capture = None
     results = {}
+    archives = []
     try:
-        process, port, directory, baseline, pattern = launch_logserver(options, staged, environment)
+        token = None if block_storage else "logger-http-fixture"
+        arguments = () if token is None else ("--crash-upload-token", token)
+        process, port, directory, baseline, pattern = launch_logserver(options, staged, environment, extra_arguments=arguments)
         capture = getattr(process, "_nwb_output_capture", None)
         results["malformed_message"] = post(port, "/", b"x")
         if results["malformed_message"] != 400:
             raise SmokeFailure(f"malformed message returned {results['malformed_message']}, expected 400")
         encoding = "utf-16-le" if platform.system() == "Windows" else "utf-8"
-        payload = struct.pack("<qB", 0, 1) + ("valid message" + "\0").encode(encoding)
+        payload = struct.pack("<qB", 0, 1) + f"valid message\nowner={identity}\0".encode(encoding)
         results["oversized_message"] = post(port, "/", b"x" * (1024 * 1024 + 1))
         if results["oversized_message"] != 413:
             raise SmokeFailure(f"oversized message returned {results['oversized_message']}, expected 413")
@@ -105,6 +152,17 @@ def run_case(executable, root, block_storage):
             if results["valid_telemetry"] != 200:
                 raise SmokeFailure(f"valid telemetry returned {results['valid_telemetry']}, expected 200")
             verify_telemetry_reports(runtime, data)
+            results["unauthorized_crash"] = post(port, "/crash", b"denied")
+            if results["unauthorized_crash"] != 401:
+                raise SmokeFailure("the server accepted a crash upload without its configured token")
+            for index in range(4):
+                archive = crash_archive(index)
+                chunks = [archive[offset:offset + 53] for offset in range(0, len(archive), 53)]
+                status = post(port, "/crash", chunks, token)
+                if status != 200:
+                    raise SmokeFailure(f"chunked crash upload returned {status}, expected 200")
+                archives.append(archive)
+            results["completed_crashes"] = len(archives)
     finally:
         if process is not None:
             exit_code, tail = CaptureProcessTermination.terminate_process(process, "logger HTTP test", preserve_capture=True)
@@ -114,6 +172,7 @@ def run_case(executable, root, block_storage):
         if directory is not None:
             full_baseline, full_pattern = full_log_scope(baseline, pattern)
             (runtime / "logger.log").write_text(collect_log_delta(directory, full_baseline, full_pattern), encoding="utf-8")
+    verify_shutdown(runtime, archives)
     return results
 
 

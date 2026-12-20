@@ -22,6 +22,10 @@ target_include_directories(nwb_sdk_rgd SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/3rd
 target_link_libraries(nwb_sdk_rgd PUBLIC nwb_alloc PRIVATE nwb::rgd_backend)
 
 if(WIN32)
+    nwb_declare_static_library(nwb_sdk_windows_list)
+    target_sources(nwb_sdk_windows_list PRIVATE "${CMAKE_CURRENT_LIST_DIR}/windows_list.cpp")
+    target_link_libraries(nwb_sdk_windows_list PUBLIC nwb_alloc PRIVATE user32 gdi32)
+
     nwb_declare_static_library(nwb_sdk_windows_symbols)
     target_sources(nwb_sdk_windows_symbols PRIVATE "${CMAKE_CURRENT_LIST_DIR}/windows_symbols.cpp")
     target_link_libraries(nwb_sdk_windows_symbols PUBLIC nwb_alloc PRIVATE dbghelp)

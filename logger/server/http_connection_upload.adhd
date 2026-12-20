@@ -2,7 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <logger/server/server_values.adhd>
+#include <logger/common/processed_file.adhd>
+#include "crash_ingest_worker.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -17,6 +18,104 @@ enum<u8> ServerUploadKind{
 
 b8 CanAppendConnectionUploadBytes(const usize currentSize, const usize appendSize){
     return appendSize <= usize.max - currentSize;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_header("<core/alloc/byte_storage.h>"), cpp_name("::NWB::Core::Alloc::ByteStorage")]
+extern class UploadStorage{
+    usize capacity()const;
+    b8 reserve(const usize count);
+    MutableByteView writable();
+    BinaryByteView view(const usize size)const;
+};
+
+[cpp_header("<global/filesystem/exclusive_binary_stream.h>"), cpp_name("::ExclusiveBinaryStream")]
+extern class CrashUploadStream{
+    b8 create(const Path path);
+    b8 write(const Span<u8> bytes);
+    b8 close();
+};
+
+[arena]
+class ConnectionUpload : NoCopy{
+    public ServerUploadKind kind = ServerUploadKind::LogMessage;
+    public usize size = 0u;
+    public u32 rejection = 0u;
+    public Path archive;
+    private b8 m_owned = false;
+    private CrashUploadStream m_stream;
+    private UploadStorage m_buffer;
+
+    public ~ConnectionUpload(){ this.discard(); }
+
+    public Expected<void, ErrorCode> begin(const ServerUploadKind kind, mut ServerMessages messages){
+        this.kind = kind;
+        if(kind != ServerUploadKind::Crash)
+            return Expected<void, ErrorCode>();
+        const Path inbox = CrashDefaultRootDirectory() / s_CrashInboxDirectoryName;
+        const auto created = EnsureDirectories(inbox);
+        if(!created.has_value())
+            return MakeUnexpected(created.error());
+
+        const auto time = GetLocalTime();
+        LocalTime stamp;
+        if(time.has_value())
+            stamp = time.value();
+        else
+            messages.post("Failed to read local time for crash package name", LogType::Warning);
+        const String suffix = ProcessTimestamp(stamp, AllocateWrappingIdentity<ConnectionUpload>());
+        const String name = StringFormat("{}{}{}", s_CrashUploadArchiveFilePrefix, suffix, s_CrashUploadArchiveFileExtension);
+        this.archive = inbox / StringView(name);
+        if(!CanFitPendingCrashUploadPath(PathToString(this.archive).size()))
+            return MakeUnexpected(MakeErrorCode(ErrorCondition::filename_too_long));
+        this.m_owned = this.m_stream.create(this.archive);
+        if(!this.m_owned)
+            return MakeUnexpected(MakeErrorCode(ErrorCondition::io_error));
+        return Expected<void, ErrorCode>();
+    }
+
+    public b8 append(const Span<u8> chunk){
+        if(!CanAppendConnectionUploadBytes(this.size, chunk.size()))
+            return false;
+        const usize required = this.size + chunk.size();
+        if(this.kind == ServerUploadKind::Crash){
+            if(!this.m_owned || !this.m_stream.write(chunk))
+                return false;
+        }
+        else{
+            const usize capacity = this.m_buffer.capacity();
+            if(required > capacity && !this.m_buffer.reserve(NextGrowingCapacity(capacity, required, s_LogServerValueModuleConnectionInitialBufferCapacity)))
+                return false;
+            this.m_buffer.writable().subspan(this.size, chunk.size()).copyFrom(chunk);
+        }
+        this.size = required;
+        return true;
+    }
+
+    public BinaryByteView bytes()const{ return this.m_buffer.view(this.size); }
+
+    public b8 finishArchive(){
+        if(!this.m_owned)
+            return false;
+        this.m_owned = false;
+        return this.m_stream.close();
+    }
+
+    public void discard(){
+        if(!this.m_owned)
+            return;
+        this.m_owned = false;
+        if(!this.m_stream.close())
+            CaptureDiagnosticEventAtCallSite(LogDiagnostic(s_LogServerValueModuleUploadDiagnosticCategory, "Failed to close discarded crash upload stream"));
+        const auto removed = RemoveFile(this.archive);
+        if(!removed.has_value()){
+            const String detail = StringFormat("Failed to remove discarded crash upload '{}', error {}", PathToString(this.archive), removed.error().value());
+            CaptureDiagnosticEventAtCallSite(LogDiagnostic(s_LogServerValueModuleUploadDiagnosticCategory, detail));
+        }
+    }
 }
 
 

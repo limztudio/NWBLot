@@ -1,0 +1,46 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <logger/server/clipboard_text.adhd>
+#include <tests/common/gtest_macros.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyClipboardSerialization(){
+    DisplayedMessages messages;
+    const auto empty = ClipboardStorageSize(messages);
+    ASSERT_TRUE(empty.has_value());
+    EXPECT_EQ(empty.value(), size_of<LogTextUnit>());
+    Vector<u8> bytes;
+    bytes.resize(empty.value(), 0xffu);
+    ASSERT_TRUE(WriteClipboardText(messages, WritableBytes(bytes)));
+    for(const u8 byte : bytes)
+        EXPECT_EQ(byte, 0u);
+
+    messages.append(PlatformTextLiteral("first"), LogType::Info);
+    messages.append(PlatformTextLiteral("한글 Ω"), LogType::Warning);
+    const PlatformStringView expected = PlatformTextLiteral("first\r\n한글 Ω\r\n");
+    const auto size = ClipboardStorageSize(messages);
+    ASSERT_TRUE(size.has_value());
+    ASSERT_EQ(size.value(), (expected.size() + 1u) * size_of<LogTextUnit>());
+    bytes.resize(size.value(), 0xffu);
+    ASSERT_TRUE(WriteClipboardText(messages, WritableBytes(bytes)));
+    const Span<LogTextUnit> units(expected.data(), expected.size() + 1u);
+    EXPECT_TRUE(BytesMatch(Span<u8>(bytes), PodArrayBytes<LogTextUnit>(units)));
+    bytes.pop_back();
+    EXPECT_FALSE(WriteClipboardText(messages, WritableBytes(bytes)));
+    EXPECT_FALSE(ClipboardByteCount(usize.max).has_value());
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(LoggerClipboard, PreservesUnicodeLineBreaksAndTheNativeTerminator, VerifyClipboardSerialization)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

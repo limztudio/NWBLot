@@ -1,0 +1,38 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <utilities/cli/tool_cli.adhd>
+#include "module.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+i32 RunLogServer(const ConsoleArguments arguments){
+    ServerOptions options;
+    ToolCli app(s_LogServerValueMainAppName);
+    auto port = app.addU16(s_LogPortOption, s_LogPortDescription, options.port);
+    port.captureDefault();
+    app.addText(s_LogServerValueMainReadinessTokenOption, "Token returned by the readiness endpoint", options.readinessToken);
+    app.addU16(s_LogServerValueMainReadinessNotifyPortOption, "Loopback TCP port to notify with bound port and readiness token", options.notifyPort);
+    app.addText(s_LogServerValueMainCrashSymbolStoreOption, "Directory containing crash symbol files", options.symbolStore);
+    app.addText(s_CrashUploadTokenOption, "Bearer token required for crash uploads. Empty disables upload auth", options.crashUploadToken);
+    app.addSize(s_LogServerValueMainCrashRetainPackagesOption, "Maximum extracted crash packages to keep. Zero disables pruning", options.retention.maxExtractedPackages);
+    app.addSize(s_LogServerValueMainCrashRetainRawOption, "Maximum raw crash uploads to keep. Zero disables pruning", options.retention.maxRawArchives);
+    app.addSize(s_LogServerValueMainCrashRetainInvalidOption, "Maximum invalid crash uploads to keep. Zero disables pruning", options.retention.maxInvalidArchives);
+    const auto parsed = app.parse(arguments);
+    if(!parsed.ok())
+        return parsed.exitToConsole();
+
+    Server server;
+    if(!server.init(options))
+        return s_LogServerValueMainLoggerServerExitFailure;
+    const Func<64u, i32()> run = lambda[mut server]() -> i32{ return server.run(); };
+    const Func<64u, void(const StringView)> report = lambda[mut server](const StringView text) -> void{ server.reportFailure(text); };
+    return RunGuardedApplication(run, report, s_LogServerValueMainLoggerServerExitFailure);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

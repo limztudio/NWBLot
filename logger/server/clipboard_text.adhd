@@ -1,0 +1,76 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <logger/common/platform.adhd>
+#include "server_values.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class DisplayedLine{
+    public Vector<LogTextUnit> text;
+    public LogType kind = LogType::Info;
+
+    public PlatformStringView view()const{
+        if(this.text.empty())
+            return PlatformStringView();
+        return PlatformStringView(this.text.data(), this.text.size());
+    }
+}
+
+class DisplayedMessages{
+    public Deque<DisplayedLine> rows;
+
+    public void append(const PlatformStringView text, const LogType kind){
+        AppendQueuedItem<DisplayedLine>(this.rows);
+        this.rows.back().kind = kind;
+        AssignTriviallyCopyableVector(this.rows.back().text, text);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<usize, ErrorCode> ClipboardByteCount(const usize characters){
+    if(characters > usize.max / size_of<LogTextUnit>() - 1u)
+        return MakeUnexpected(MakeErrorCode(ErrorCondition::value_too_large));
+    return (characters + 1u) * size_of<LogTextUnit>();
+}
+
+Expected<usize, ErrorCode> ClipboardStorageSize(const DisplayedMessages messages){
+    usize count = 0u;
+    for(const DisplayedLine row : messages.rows){
+        if(!AddBinaryReserveBytes(count, row.text.size()) || !AddBinaryReserveBytes(count, s_LogServerValueClipboardLineBreakCharacterCount))
+            return MakeUnexpected(MakeErrorCode(ErrorCondition::value_too_large));
+    }
+    return ClipboardByteCount(count);
+}
+
+b8 WriteClipboardText(const DisplayedMessages messages, const MutableByteView output){
+    const PlatformStringView lineBreak = PlatformTextLiteral("\r\n");
+    const Span<u8> separator = PodArrayBytes<LogTextUnit>(Span<LogTextUnit>(lineBreak.data(), lineBreak.size()));
+    usize cursor = 0u;
+    for(const DisplayedLine row : messages.rows){
+        const Span<u8> bytes = PodArrayBytes<LogTextUnit>(Span<LogTextUnit>(row.text));
+        if(bytes.size() > output.size() - cursor)
+            return false;
+        output.subspan(cursor, bytes.size()).copyFrom(bytes);
+        cursor += bytes.size();
+        if(separator.size() > output.size() - cursor)
+            return false;
+        output.subspan(cursor, separator.size()).copyFrom(separator);
+        cursor += separator.size();
+    }
+    if(size_of<LogTextUnit>() > output.size() - cursor)
+        return false;
+    const LogTextUnit terminator = LogTextUnit();
+    output.subspan(cursor, size_of<LogTextUnit>()).copyFrom(PodBytes(terminator));
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

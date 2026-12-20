@@ -1,0 +1,41 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <logger/common/message.adhd>
+#include <logger/common/options.adhd>
+#include "crash_retention.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class ServerOptions{
+    public u16 port = s_DefaultLogPort;
+    public u16 notifyPort = 0u;
+    public String readinessToken;
+    public String crashUploadToken;
+    public String symbolStore;
+    public CrashRetentionConfig retention;
+}
+
+class ServerMessages : NoCopy{
+    private LogMessageQueue m_queue;
+
+    public void post(const StringView text, const LogType kind){
+        const PlatformOwnedString nativeText = AppendPlatformText(PlatformTextLiteral(""), text);
+        this.m_queue.push(TimerNow(), kind, PlatformStringView(nativeText));
+    }
+
+    public void post(const LogMessage message){
+        this.m_queue.push(message.time, message.kind, message.view());
+    }
+
+    public b8 pop(mut LogMessage message){
+        return this.m_queue.pop(message);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

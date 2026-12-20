@@ -7,6 +7,7 @@
 #include <core/common/log.h>
 
 #include <global/command_line.h>
+#include <global/terminal_entry.h>
 #include <global/text_utils.h>
 
 
@@ -19,6 +20,13 @@ namespace Utilities{
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+i32 RunGuardedApplication(const InplaceFunction<64u, i32()>& run, const InplaceFunction<64u, void(AStringView)>& report, const i32 failure){
+    return InvokeTerminalEntry<GeneralException>(run, [&](const GeneralException& error){
+        report(error.what());
+        return failure;
+    }, [failure]()noexcept{ return failure; });
+}
 
 void ConsoleWrite(const AStringView text){
     FOUNDATION_COUT << text;
@@ -68,6 +76,14 @@ ToolCliOption ToolCli::addFlag(const AStringView names, const AStringView descri
 }
 
 ToolCliOption ToolCli::addF64(const AStringView names, const AStringView description, f64& output){
+    return ToolCliOption(*m_app.add_option(AInteropString(names), output, AInteropString(description)));
+}
+
+ToolCliOption ToolCli::addU16(const AStringView names, const AStringView description, u16& output){
+    return ToolCliOption(*m_app.add_option(AInteropString(names), output, AInteropString(description)));
+}
+
+ToolCliOption ToolCli::addSize(const AStringView names, const AStringView description, usize& output){
     return ToolCliOption(*m_app.add_option(AInteropString(names), output, AInteropString(description)));
 }
 

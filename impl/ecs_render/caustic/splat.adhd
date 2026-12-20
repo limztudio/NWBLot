@@ -19,12 +19,21 @@ const f32 s_CausticSplatRejectMinDistance = 0.05f;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void NwbCausticAccumulate(mut GpuRWTexture2DArray<u32> accumulator, const u32 width, const u32 height, const i32x2u pixel, const u32 channel, const u32 value){
-    if(value == 0u)
-        return;
-    if(pixel.x < 0 || pixel.y < 0 || pixel.x >= cast<i32>(width) || pixel.y >= cast<i32>(height))
-        return;
-    accumulator.atomicAdd(u32x3u(cast<u32>(pixel.x), cast<u32>(pixel.y), channel), value);
+void NwbCausticAccumulateFlux(
+    mut GpuRWTexture2DArray<u32> accumulator,
+    const u32x2u pixel,
+    const VectorSingle flux,
+    const f32 weight
+){
+    const u32 r = NwbCausticFluxToFixedPoint(flux.x * weight);
+    const u32 g = NwbCausticFluxToFixedPoint(flux.y * weight);
+    const u32 b = NwbCausticFluxToFixedPoint(flux.z * weight);
+    if(r != 0u)
+        accumulator.atomicAdd(u32x3u(pixel.x, pixel.y, s_ShaderCausticAccumulatorChannelRed), r);
+    if(g != 0u)
+        accumulator.atomicAdd(u32x3u(pixel.x, pixel.y, s_ShaderCausticAccumulatorChannelGreen), g);
+    if(b != 0u)
+        accumulator.atomicAdd(u32x3u(pixel.x, pixel.y, s_ShaderCausticAccumulatorChannelBlue), b);
 }
 
 void NwbCausticSplatWrite(
@@ -74,29 +83,38 @@ void NwbCausticSplatWrite(
     if(Length((worldPos3 - sceneWorldPos).xyz) > rejectTolerance)
         return;
 
-    const f16 fracX = cast<f16>(screenX - cast<f32>(baseTexel.x));
-    const f16 fracY = cast<f16>(screenY - cast<f32>(baseTexel.y));
-    const f16 w00 = (1.0h - fracX) * (1.0h - fracY);
-    const f16 w10 = fracX * (1.0h - fracY);
-    const f16 w01 = (1.0h - fracX) * fracY;
-    const f16 w11 = fracX * fracY;
-    const i32x2u t00 = baseTexel;
-    const i32x2u t10 = i32x2u(baseTexel.x + 1, baseTexel.y);
-    const i32x2u t01 = i32x2u(baseTexel.x, baseTexel.y + 1);
-    const i32x2u t11 = i32x2u(baseTexel.x + 1, baseTexel.y + 1);
+    const VectorSingle fluxSingle = VectorSingle(cast<f32>(flux.x), cast<f32>(flux.y), cast<f32>(flux.z), 0.0f);
+    const f32 fracX = cast<f32>(cast<f16>(screenX - cast<f32>(baseTexel.x)));
+    const f32 fracY = cast<f32>(cast<f16>(screenY - cast<f32>(baseTexel.y)));
+    const u32 baseX = cast<u32>(baseTexel.x);
+    const u32 baseY = cast<u32>(baseTexel.y);
+    f32 wx0 = 1.0f - fracX;
+    f32 wx1 = 0.0f;
+    if(baseX + 1u < width){
+        if((baseX & 1u) == 0u)
+            wx0 = 1.0f;
+        else
+            wx1 = fracX;
+    }
+    f32 wy0 = 1.0f - fracY;
+    f32 wy1 = 0.0f;
+    if(baseY + 1u < height){
+        if((baseY & 1u) == 0u)
+            wy0 = 1.0f;
+        else
+            wy1 = fracY;
+    }
 
-    NwbCausticAccumulate(accumulator, width, height, t00, 0u, NwbCausticFluxToFixedPoint(cast<f32>(flux.x) * cast<f32>(w00)));
-    NwbCausticAccumulate(accumulator, width, height, t10, 0u, NwbCausticFluxToFixedPoint(cast<f32>(flux.x) * cast<f32>(w10)));
-    NwbCausticAccumulate(accumulator, width, height, t01, 0u, NwbCausticFluxToFixedPoint(cast<f32>(flux.x) * cast<f32>(w01)));
-    NwbCausticAccumulate(accumulator, width, height, t11, 0u, NwbCausticFluxToFixedPoint(cast<f32>(flux.x) * cast<f32>(w11)));
-    NwbCausticAccumulate(accumulator, width, height, t00, 1u, NwbCausticFluxToFixedPoint(cast<f32>(flux.y) * cast<f32>(w00)));
-    NwbCausticAccumulate(accumulator, width, height, t10, 1u, NwbCausticFluxToFixedPoint(cast<f32>(flux.y) * cast<f32>(w10)));
-    NwbCausticAccumulate(accumulator, width, height, t01, 1u, NwbCausticFluxToFixedPoint(cast<f32>(flux.y) * cast<f32>(w01)));
-    NwbCausticAccumulate(accumulator, width, height, t11, 1u, NwbCausticFluxToFixedPoint(cast<f32>(flux.y) * cast<f32>(w11)));
-    NwbCausticAccumulate(accumulator, width, height, t00, 2u, NwbCausticFluxToFixedPoint(cast<f32>(flux.z) * cast<f32>(w00)));
-    NwbCausticAccumulate(accumulator, width, height, t10, 2u, NwbCausticFluxToFixedPoint(cast<f32>(flux.z) * cast<f32>(w10)));
-    NwbCausticAccumulate(accumulator, width, height, t01, 2u, NwbCausticFluxToFixedPoint(cast<f32>(flux.z) * cast<f32>(w01)));
-    NwbCausticAccumulate(accumulator, width, height, t11, 2u, NwbCausticFluxToFixedPoint(cast<f32>(flux.z) * cast<f32>(w11)));
+    const u32 hx = baseX >> 1u;
+    const u32 hy = baseY >> 1u;
+    NwbCausticAccumulateFlux(accumulator, u32x2u(hx, hy), fluxSingle, wx0 * wy0);
+    if(wx1 > 0.0f)
+        NwbCausticAccumulateFlux(accumulator, u32x2u(hx + 1u, hy), fluxSingle, wx1 * wy0);
+    if(wy1 > 0.0f){
+        NwbCausticAccumulateFlux(accumulator, u32x2u(hx, hy + 1u), fluxSingle, wx0 * wy1);
+        if(wx1 > 0.0f)
+            NwbCausticAccumulateFlux(accumulator, u32x2u(hx + 1u, hy + 1u), fluxSingle, wx1 * wy1);
+    }
 }
 
 

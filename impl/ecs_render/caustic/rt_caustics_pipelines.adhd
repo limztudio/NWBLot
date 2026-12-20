@@ -362,7 +362,7 @@ b8 RendererRayTracingSystem::createCausticTargets(mut DeferredFrameTargets targe
     }
 
     TextureDesc accumulatorDesc = TextureDesc();
-    accumulatorDesc.setWidth(targets.width).setHeight(targets.height).setArraySize(s_ShaderCausticAccumulatorChannelCount).setDimension(TextureDimension::Texture2DArray).setFormat(targets.causticAccumulatorFormat).setIsUAV(true).setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setName(Name("engine/caustic/accumulator"));
+    accumulatorDesc.setWidth(halfWidth).setHeight(halfHeight).setArraySize(s_ShaderCausticAccumulatorChannelCount).setDimension(TextureDimension::Texture2DArray).setFormat(targets.causticAccumulatorFormat).setIsUAV(true).setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setName(Name("engine/caustic/accumulator"));
     auto causticAccumulatorResult = this.m_graphics.createTexture(accumulatorDesc);
     if(causticAccumulatorResult.has_value())
         targets.causticAccumulator = causticAccumulatorResult.value();

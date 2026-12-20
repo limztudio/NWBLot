@@ -298,15 +298,16 @@ b8 RendererRayTracingSystem::dispatchCausticAccumulatorDecay(mut GpuKernelComman
     )
         return false;
 
+    const RayTracingDispatchGroups groups = ResolveRayTracingDispatchGroups(targets.width, targets.height, s_CausticResolveDownscaleFactor, cast<u32>(s_ShaderCausticResolveGroupSize));
     return GpuDispatchGroups(
         ctx,
         CausticAccumulatorDecayPipeline,
-        DivideUp(targets.width, s_ShaderCausticResolveGroupSize),
-        DivideUp(targets.height, s_ShaderCausticResolveGroupSize),
+        groups.x,
+        groups.y,
         1u,
         targets.bindless.causticAccumulatorStorage,
-        targets.width,
-        targets.height,
+        groups.width,
+        groups.height,
         s_DefaultCausticTemporalDecay
     );
 }

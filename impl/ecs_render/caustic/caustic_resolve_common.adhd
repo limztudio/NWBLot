@@ -98,8 +98,7 @@ VectorSingle NwbCausticResolveWorldHalfToSingle(const VectorHalf world){
     return VectorSingle(cast<f32>(world.x), cast<f32>(world.y), cast<f32>(world.z), 0.0f);
 }
 
-f32 NwbCausticResolveHalfPixelArea(const NwbCausticResolveParams params, const GpuTexture2D<f32x4> geometryTex, const i32x2u halfTexel){
-    const VectorSingle center = NwbCausticResolveWorldHalfToSingle(NwbCausticResolveWorldAtHalf(geometryTex, halfTexel));
+f32 NwbCausticResolveHalfPixelArea(const NwbCausticResolveParams params, const GpuTexture2D<f32x4> geometryTex, const i32x2u halfTexel, const VectorSingle center){
     const i32x2u right = i32x2u(Min(halfTexel.x + 1, cast<i32>(params.halfWidth) - 1), halfTexel.y);
     const i32x2u down = i32x2u(halfTexel.x, Min(halfTexel.y + 1, cast<i32>(params.halfHeight) - 1));
     const VectorSingle dx = NwbCausticResolveWorldHalfToSingle(NwbCausticResolveWorldAtHalf(geometryTex, right)) - center;

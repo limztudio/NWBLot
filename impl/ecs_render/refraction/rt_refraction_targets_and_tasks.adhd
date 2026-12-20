@@ -20,6 +20,8 @@ const StringView s_RefractionTileArgumentsLabel = "Refraction Tile Arguments";
 const StringView s_RefractionTileArgumentsClearLabel = "Refraction Tile Arguments Clear";
 const StringView s_RefractionCsgDeferredPixelsLabel = "Refraction CSG Deferred Pixels";
 const StringView s_RefractionCsgStreamArgsLabel = "Refraction CSG Stream Args";
+const StringView s_RefractionCsgTirArgsLabel = "Refraction CSG TIR Args";
+const StringView s_RefractionCsgStreamDispatchArgsLabel = "Refraction CSG Stream Dispatch Args";
 const StringView s_RefractionCsgDeferredArgsLabel = "Refraction CSG Deferred Args";
 const StringView s_RefractionClassifyTilesLabel = "Refraction Classify Tiles";
 const StringView s_RefractionDiagnosticsCountersLabel = "Refraction Diagnostic Counters";
@@ -134,8 +136,10 @@ b8 RefractionTargetBuilder::ensureCsgBuffers(mut AvboitFrameTargets avboitTarget
     const u64 tileCount = layout.value().refractionTileCount;
     Expected<BufferHandle> csgDeferredPixels = CreateRefractionTileBuffer(this.m_graphics, ComputeRefractionCsgDeferredPixelsByteSize(tileCount), s_RenderIdentityEngineRefractionCsgDeferredPixels, false);
     Expected<BufferHandle> csgStreamArgs = CreateRefractionTileBuffer(this.m_graphics, cast<u64>(s_ShaderRefractionStreamArgumentBytes), s_RenderIdentityEngineRefractionCsgStreamArgs, true);
+    Expected<BufferHandle> csgTirArgs = CreateRefractionTileBuffer(this.m_graphics, cast<u64>(s_ShaderRefractionTirArgumentBytes), s_RenderIdentityEngineRefractionCsgTirArgs, true);
+    Expected<BufferHandle> csgStreamDispatchArgs = CreateRefractionTileBuffer(this.m_graphics, cast<u64>(s_ShaderRefractionStreamDispatchArgumentBytes), s_RenderIdentityEngineRefractionCsgStreamDispatchArgs, true);
     Expected<BufferHandle> csgDeferredArgs = CreateRefractionTileBuffer(this.m_graphics, cast<u64>(s_ShaderRefractionFinishArgumentBytes), s_RenderIdentityEngineRefractionCsgDeferredArgs, true);
-    if(!csgDeferredPixels.has_value() || !csgStreamArgs.has_value() || !csgDeferredArgs.has_value()){
+    if(!csgDeferredPixels.has_value() || !csgStreamArgs.has_value() || !csgTirArgs.has_value() || !csgStreamDispatchArgs.has_value() || !csgDeferredArgs.has_value()){
         LogFailedRefractionTileBuffers();
         return false;
     }
@@ -143,8 +147,10 @@ b8 RefractionTargetBuilder::ensureCsgBuffers(mut AvboitFrameTargets avboitTarget
     GpuDescriptorTracker staged;
     const auto pixels = staged.registerRWBuffer<u32>(heap, csgDeferredPixels.value());
     const auto streamArgs = staged.registerRWBuffer<u32>(heap, csgStreamArgs.value());
+    const auto tirArgs = staged.registerRWBuffer<u32>(heap, csgTirArgs.value());
+    const auto streamDispatchArgs = staged.registerRWBuffer<u32>(heap, csgStreamDispatchArgs.value());
     const auto deferredArgs = staged.registerRWBuffer<u32>(heap, csgDeferredArgs.value());
-    if(!pixels.has_value() || !streamArgs.has_value() || !deferredArgs.has_value()){
+    if(!pixels.has_value() || !streamArgs.has_value() || !tirArgs.has_value() || !streamDispatchArgs.has_value() || !deferredArgs.has_value()){
         staged.releaseAll(heap);
         error("RendererSystem: failed to register hardware CSG refraction buffers");
         return false;
@@ -152,9 +158,13 @@ b8 RefractionTargetBuilder::ensureCsgBuffers(mut AvboitFrameTargets avboitTarget
     avboitTargets.refractionCsgDescriptors = staged;
     avboitTargets.refractionCsgDeferredPixelsDescriptor = pixels.value();
     avboitTargets.refractionCsgStreamArgsDescriptor = streamArgs.value();
+    avboitTargets.refractionCsgTirArgsDescriptor = tirArgs.value();
+    avboitTargets.refractionCsgStreamDispatchArgsDescriptor = streamDispatchArgs.value();
     avboitTargets.refractionCsgDeferredArgsDescriptor = deferredArgs.value();
     avboitTargets.refractionCsgDeferredPixels = csgDeferredPixels.value();
     avboitTargets.refractionCsgStreamArgs = csgStreamArgs.value();
+    avboitTargets.refractionCsgTirArgs = csgTirArgs.value();
+    avboitTargets.refractionCsgStreamDispatchArgs = csgStreamDispatchArgs.value();
     avboitTargets.refractionCsgDeferredArgs = csgDeferredArgs.value();
 
     return true;
@@ -193,10 +203,14 @@ b8 RecordCsgRefractionResolve(
     const BufferHandle tileList = targets.avboit.refractionTileList;
     const BufferHandle tileArgs = targets.avboit.refractionTileArguments;
     const BufferHandle streamArgs = targets.avboit.refractionCsgStreamArgs;
+    const BufferHandle tirArgs = targets.avboit.refractionCsgTirArgs;
+    const BufferHandle streamDispatchArgs = targets.avboit.refractionCsgStreamDispatchArgs;
     const BufferHandle deferredArgs = targets.avboit.refractionCsgDeferredArgs;
     const BufferHandle pixels = targets.avboit.refractionCsgDeferredPixels;
     const Array<u32, 8u> emptyStream(0u, 1u, 1u, 0u, 0u, 1u, 1u, 0u);
     const Array<u32, 12u> emptyDeferred(0u, 1u, 1u, 0u, 0u, 1u, 1u, 0u, 0u, 1u, 1u, 0u);
+    const Array<u32, 4u> emptyTir(0u, 1u, 1u, 0u);
+    const Array<u32, 8u> emptyStreamDispatch(0u, 1u, 1u, 0u, 0u, 0u, 0u, 0u);
     ctx.endRenderPass();
     commands.setBufferState(tileList.deref(), ResourceStates::ShaderResource);
     commands.setBufferState(tileArgs.deref(), ResourceStates::ShaderResource | ResourceStates::IndirectArgument);
@@ -204,9 +218,16 @@ b8 RecordCsgRefractionResolve(
         commands.commitBarriers();
         return renderer.recordRefractionResolve(ctx, targets, resources);
     }
-    if(!commands.tryWriteBuffer(streamArgs.deref(), emptyStream, 0u) || !commands.tryWriteBuffer(deferredArgs.deref(), emptyDeferred, 0u))
+    if(
+        !commands.tryWriteBuffer(streamArgs.deref(), emptyStream, 0u)
+        || !commands.tryWriteBuffer(deferredArgs.deref(), emptyDeferred, 0u)
+        || !commands.tryWriteBuffer(tirArgs.deref(), emptyTir, 0u)
+        || !commands.tryWriteBuffer(streamDispatchArgs.deref(), emptyStreamDispatch, 0u)
+    )
         return false;
     commands.setBufferState(streamArgs.deref(), ResourceStates::UnorderedAccess);
+    commands.setBufferState(tirArgs.deref(), ResourceStates::UnorderedAccess);
+    commands.setBufferState(streamDispatchArgs.deref(), ResourceStates::UnorderedAccess);
     commands.setBufferState(deferredArgs.deref(), ResourceStates::UnorderedAccess);
     commands.setBufferState(pixels.deref(), ResourceStates::UnorderedAccess);
     commands.commitBarriers();
@@ -216,12 +237,9 @@ b8 RecordCsgRefractionResolve(
             return false;
     }
 
-    commands.setBufferState(streamArgs.deref(), ResourceStates::CopySource);
-    commands.setBufferState(tileArgs.deref(), ResourceStates::CopyDest);
-    commands.commitBarriers();
-    commands.copyBuffer(tileArgs.deref(), streamArgs.deref(), 0u, cast<u64>(s_ShaderRefractionDeferredItemArgsByteOffset), cast<u64>(s_ShaderRefractionDeferredArgumentBytes));
-    commands.setBufferState(tileArgs.deref(), ResourceStates::ShaderResource | ResourceStates::IndirectArgument);
+    commands.setBufferState(tirArgs.deref(), ResourceStates::ShaderResource | ResourceStates::IndirectArgument);
     commands.setBufferState(streamArgs.deref(), ResourceStates::UnorderedAccess);
+    commands.setBufferState(streamDispatchArgs.deref(), ResourceStates::UnorderedAccess);
     commands.setBufferState(pixels.deref(), ResourceStates::UnorderedAccess);
     commands.setBufferState(deferredArgs.deref(), ResourceStates::UnorderedAccess);
     commands.commitBarriers();
@@ -231,13 +249,9 @@ b8 RecordCsgRefractionResolve(
             return false;
     }
 
-    commands.setBufferState(deferredArgs.deref(), ResourceStates::CopySource);
-    commands.setBufferState(tileArgs.deref(), ResourceStates::CopyDest);
-    commands.commitBarriers();
-    commands.copyBuffer(tileArgs.deref(), deferredArgs.deref(), cast<u64>(s_ShaderRefractionDenseArgumentOffset), 0u, cast<u64>(s_ShaderRefractionDeferredArgumentBytes));
     commands.setBufferState(streamArgs.deref(), ResourceStates::ShaderResource | ResourceStates::IndirectArgument);
     commands.setBufferState(tileList.deref(), ResourceStates::UnorderedAccess);
-    commands.setBufferState(tileArgs.deref(), ResourceStates::UnorderedAccess);
+    commands.setBufferState(streamDispatchArgs.deref(), ResourceStates::UnorderedAccess);
     commands.setBufferState(pixels.deref(), ResourceStates::UnorderedAccess);
     commands.setBufferState(deferredArgs.deref(), ResourceStates::UnorderedAccess);
     commands.commitBarriers();
@@ -247,11 +261,8 @@ b8 RecordCsgRefractionResolve(
             return false;
     }
 
-    const Array<u32, 4u> emptyDeferredItems(0u, 1u, 1u, 0u);
-    if(!commands.tryWriteBuffer(streamArgs.deref(), emptyDeferredItems, cast<u64>(s_ShaderRefractionDeferredItemArgsByteOffset)))
-        return false;
     commands.setBufferState(tileList.deref(), ResourceStates::ShaderResource);
-    commands.setBufferState(tileArgs.deref(), ResourceStates::ShaderResource | ResourceStates::IndirectArgument);
+    commands.setBufferState(streamDispatchArgs.deref(), ResourceStates::ShaderResource | ResourceStates::IndirectArgument);
     commands.setBufferState(streamArgs.deref(), ResourceStates::UnorderedAccess);
     commands.setBufferState(pixels.deref(), ResourceStates::UnorderedAccess);
     commands.setBufferState(deferredArgs.deref(), ResourceStates::UnorderedAccess);
@@ -447,7 +458,7 @@ Expected<GpuTaskId> FrameGraphRefractionResolve::declare(const FrameGraphRefract
     refractionUses.push_back(WriteUse(refractionResolve, ResourceStates::UnorderedAccess));
     if(batchCsgRefraction){
         refractionUses.push_back(ReadWriteUse(tileList, ResourceStates::UnorderedAccess));
-        refractionUses.push_back(ReadWriteUse(tileArguments, ResourceStates::UnorderedAccess));
+        refractionUses.push_back(ReadUse(tileArguments, ResourceStates::ShaderResource | ResourceStates::IndirectArgument));
     }
     else{
         refractionUses.push_back(ReadUse(tileList));
@@ -469,14 +480,20 @@ Expected<GpuTaskId> FrameGraphRefractionResolve::declare(const FrameGraphRefract
     if(batchCsgRefraction){
         const auto deferredPixelsResult = this.m_graph.importBuffer(deferredTargets.avboit.refractionCsgDeferredPixels, BufferResourceDesc(s_RenderNameRenderRefractionCsgDeferredPixels, s_RefractionCsgDeferredPixelsLabel));
         const auto streamArgsResult = this.m_graph.importBuffer(deferredTargets.avboit.refractionCsgStreamArgs, BufferResourceDesc(s_RenderNameRenderRefractionCsgStreamArgs, s_RefractionCsgStreamArgsLabel));
+        const auto tirArgsResult = this.m_graph.importBuffer(deferredTargets.avboit.refractionCsgTirArgs, BufferResourceDesc(s_RenderNameRenderRefractionCsgTirArgs, s_RefractionCsgTirArgsLabel));
+        const auto streamDispatchArgsResult = this.m_graph.importBuffer(deferredTargets.avboit.refractionCsgStreamDispatchArgs, BufferResourceDesc(s_RenderNameRenderRefractionCsgStreamDispatchArgs, s_RefractionCsgStreamDispatchArgsLabel));
         const auto deferredArgsResult = this.m_graph.importBuffer(deferredTargets.avboit.refractionCsgDeferredArgs, BufferResourceDesc(s_RenderNameRenderRefractionCsgDeferredArgs, s_RefractionCsgDeferredArgsLabel));
-        if(!deferredPixelsResult.has_value() || !streamArgsResult.has_value() || !deferredArgsResult.has_value())
+        if(!deferredPixelsResult.has_value() || !streamArgsResult.has_value() || !tirArgsResult.has_value() || !streamDispatchArgsResult.has_value() || !deferredArgsResult.has_value())
             return MakeUnexpected(Failure());
         const GpuGraphResourceId deferredPixels = deferredPixelsResult.value();
         const GpuGraphResourceId streamArgs = streamArgsResult.value();
+        const GpuGraphResourceId tirArgs = tirArgsResult.value();
+        const GpuGraphResourceId streamDispatchArgs = streamDispatchArgsResult.value();
         const GpuGraphResourceId deferredArgs = deferredArgsResult.value();
 
         refractionUses.push_back(WriteUse(streamArgs, ResourceStates::UnorderedAccess));
+        refractionUses.push_back(WriteUse(tirArgs, ResourceStates::UnorderedAccess));
+        refractionUses.push_back(WriteUse(streamDispatchArgs, ResourceStates::UnorderedAccess));
         refractionUses.push_back(WriteUse(deferredArgs, ResourceStates::UnorderedAccess));
         refractionUses.push_back(WriteUse(deferredPixels, ResourceStates::UnorderedAccess));
     }

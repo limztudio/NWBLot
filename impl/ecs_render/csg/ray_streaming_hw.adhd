@@ -9,6 +9,10 @@
 #include "impl/ecs_render/optics/ray_precision.adhd"
 #endif
 
+#ifndef NWB_CSG_STREAM_CAP_CLEAR_TRACKING
+#define NWB_CSG_STREAM_CAP_CLEAR_TRACKING 1
+#endif
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -124,10 +128,10 @@ u32 NwbCsgRayTryOpaqueOccludedStreamingHwFromHeader(
         return 0u;
     if(outsideRoot && state.totalWinding != 0)
         return 2u;
-    if(state.nearCut0Near || state.nearCut0Far)
+    if((state.stateFlags & (s_CsgStreamFlagNearCut0Near | s_CsgStreamFlagNearCut0Far)) != 0u)
         return 2u;
 #if !NWB_CSG_STREAM_SINGLE_CUTTER
-    if(state.nearCut1Near || state.nearCut1Far)
+    if((state.stateFlags & (s_CsgStreamFlagNearCut1Near | s_CsgStreamFlagNearCut1Far)) != 0u)
         return 2u;
 #endif
     if(NwbCsgRayStreamingOpaqueAnyCapOrStartSolid(state, cuts, segment, minimum, maximum))
@@ -274,11 +278,13 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
     RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> query;
     query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, csgMask, ray);
 
+#if NWB_CSG_STREAM_CAP_CLEAR_TRACKING
     const VectorSingle o3Cap = VectorSingle(origin.xyz, 0.0f);
     const f32 oMaxCap = Max(Max(Abs(o3Cap.x), Abs(o3Cap.y)), Abs(o3Cap.z));
     const f32 capNearTol = Max(4.0e-6f, 16.0f * s_FloatEpsilon * Max(1.0f, oMaxCap + Max(Abs(ray.TMax), 1.0f)));
     b8 triNearCut0Near = false;
     b8 triNearCut0Far = false;
+#endif
 
     NwbCsgRayStreamingState state;
     state.bestTriT = maximum;
@@ -288,12 +294,14 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
         const f32 t = query.CandidateTriangleRayT();
         if(t <= 0.0f)
             continue;
+#if NWB_CSG_STREAM_CAP_CLEAR_TRACKING
         if(cuts.cutCount == 1u){
             if(Abs(t - cuts.cut0.x) <= capNearTol)
                 triNearCut0Near = true;
             if(Abs(t - cuts.cut0.y) <= capNearTol)
                 triNearCut0Far = true;
         }
+#endif
         if(noCutsFast){
             if(t <= minimum || t >= maximum)
                 continue;
@@ -301,12 +309,12 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
                 query.CommitNonOpaqueTriangleHit();
             }
             else{
-                if(state.hasBestTri && NwbCsgRaySameDistance(t, state.bestTriT)){
+                if((state.stateFlags & s_CsgStreamFlagHasBestTri) != 0u && NwbCsgRaySameDistance(t, state.bestTriT)){
                     query.Abort();
                     return 1u;
                 }
-                if(!state.hasBestTri || t < state.bestTriT){
-                    state.hasBestTri = true;
+                if((state.stateFlags & s_CsgStreamFlagHasBestTri) == 0u || t < state.bestTriT){
+                    state.stateFlags |= s_CsgStreamFlagHasBestTri;
                     state.bestTriT = t;
                     state.bestTriPrim = query.CandidatePrimitiveIndex();
                     state.bestTriBary = query.CandidateTriangleBarycentrics();
@@ -341,7 +349,7 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
                 outBoundary.barycentrics = query.CommittedTriangleBarycentrics();
             }
         }
-        else if(state.hasBestTri){
+        else if((state.stateFlags & s_CsgStreamFlagHasBestTri) != 0u){
             outBoundary.hit = true;
             outBoundary.primitive = state.bestTriPrim;
             outBoundary.cutter = s_ShaderCsgRayInvalidIndex;
@@ -351,6 +359,7 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
         return 0u;
     }
     const u32 finStatus = NwbCsgRayStreamingFinalizeBoundary(state, cuts, finalizeMin, maximum, checkTotalWinding, strictNormals, outBoundary);
+#if NWB_CSG_STREAM_CAP_CLEAR_TRACKING
     if(finStatus == 0u && outBoundary.hit && outBoundary.cutter != s_ShaderCsgRayInvalidIndex && cuts.cutCount == 1u && cuts.cut0.y - cuts.cut0.x > capNearTol){
         const b8 minCovers = ray.TMin <= segment.x || outBoundary.distance - ray.TMin > capNearTol;
         const b8 maxCovers = ray.TMax >= segment.y || ray.TMax - outBoundary.distance > capNearTol;
@@ -361,6 +370,7 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
                 outCapBoundaryClear = true;
         }
     }
+#endif
     return finStatus;
 }
 
@@ -462,9 +472,6 @@ void NwbCsgRayResolveStreamingWithBehindHw(
     if(otherInst != s_ShaderCsgRayInvalidIndex)
         phase = 0u;
     f32 streamMax = initialStreamMax;
-    b8 otherValid = false;
-    b8 otherCapClear = false;
-    NwbCsgRayBoundary otherBoundary;
     u32 skippedMask = 0u;
     u32 skip0 = s_ShaderCsgRayInvalidIndex;
     u32 skip1 = s_ShaderCsgRayInvalidIndex;
@@ -660,12 +667,12 @@ void NwbCsgRayResolveStreamingWithBehindHw(
         const u32 st = NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(tlas, csgContextSlot, csgHeader, materialSlot, testInst, origin, direction, testMin, testMax, strictNormals, canKeepFast, keepFastT, keepFastTol, remainingQueries, cand, candSegEnd, candCapClear, candRangeFlags);
         if(st == 2u){
             if(phase == 1u){
-                if(otherValid && otherBoundary.distance < fastT){
+                if(pendingInst != s_ShaderCsgRayInvalidIndex && pendingBoundary.distance < fastT){
                     outCertified = true;
                     outUseBoundary = true;
-                    outInst = otherInst;
-                    outBoundary = otherBoundary;
-                    outCapBoundaryClear = otherCapClear;
+                    outInst = pendingInst;
+                    outBoundary = pendingBoundary;
+                    outCapBoundaryClear = pendingCapClear;
                 }
                 else{
                     outCertified = true;
@@ -693,23 +700,26 @@ void NwbCsgRayResolveStreamingWithBehindHw(
         skippedEndT = Max(skippedEndT, candSegEnd + segEndPad);
 
         if(phase == 0u){
-            otherValid = cand.hit;
-            otherBoundary = cand;
-            otherCapClear = candCapClear;
-            if(otherValid && otherBoundary.distance < streamMax)
-                streamMax = otherBoundary.distance;
+            if(cand.hit){
+                pendingInst = otherInst;
+                pendingBoundary = cand;
+                pendingCapClear = candCapClear;
+                if(cand.distance < streamMax)
+                    streamMax = cand.distance;
+            }
             phase = 1u;
         }
         else if(phase == 1u){
+            const b8 otherValid = pendingInst != s_ShaderCsgRayInvalidIndex;
             b8 hasCand = false;
             u32 mergedInst = streamInst;
             NwbCsgRayBoundary mergedBoundary = cand;
             b8 mergedCapClear = candCapClear;
-            if(otherValid && (!cand.hit || otherBoundary.distance < cand.distance)){
+            if(otherValid && (!cand.hit || pendingBoundary.distance < cand.distance)){
                 hasCand = true;
-                mergedInst = otherInst;
-                mergedBoundary = otherBoundary;
-                mergedCapClear = otherCapClear;
+                mergedInst = pendingInst;
+                mergedBoundary = pendingBoundary;
+                mergedCapClear = pendingCapClear;
             }
             else if(cand.hit){
                 hasCand = true;
@@ -747,15 +757,22 @@ void NwbCsgRayResolveStreamingWithBehindHw(
                 pendingInst = mergedInst;
                 pendingBoundary = mergedBoundary;
                 pendingCapClear = mergedCapClear;
-                if(
-                    mergedInst == streamInst
-                    && fastHit
-                    && fastHitMatchesStream
-                    && (candRangeFlags & s_ShaderCsgRayReceiverIsolated) != 0u
-                ){
-                    effectiveBehindMask = behindInstanceMask & ~s_ShaderRtCsgInstanceMask;
-                    if((csgHeader.headerFlags & s_ShaderCsgRayHeaderNoOrdinaryTransparent) != 0u)
-                        effectiveBehindMask &= ~s_ShaderRtOpticalTransparentInstanceMask;
+                if(mergedInst == streamInst && fastHit && fastHitMatchesStream){
+                    if((candRangeFlags & s_ShaderCsgRayReceiverIsolated) != 0u){
+                        effectiveBehindMask = behindInstanceMask & ~s_ShaderRtCsgInstanceMask;
+                        if((csgHeader.headerFlags & s_ShaderCsgRayHeaderNoOrdinaryTransparent) != 0u)
+                            effectiveBehindMask &= ~s_ShaderRtOpticalTransparentInstanceMask;
+                    }
+                    else if((candRangeFlags & s_ShaderCsgRayReceiverClassIsolated) != 0u){
+                        if((candRangeFlags & s_ShaderCsgRayReceiverTransparent) != 0u){
+                            effectiveBehindMask = behindInstanceMask & ~s_ShaderRtCsgTransparentInstanceMask;
+                            if((csgHeader.headerFlags & s_ShaderCsgRayHeaderNoOrdinaryTransparent) != 0u)
+                                effectiveBehindMask &= ~s_ShaderRtOpticalTransparentInstanceMask;
+                        }
+                        else{
+                            effectiveBehindMask = behindInstanceMask & ~s_ShaderRtCsgOpaqueInstanceMask;
+                        }
+                    }
                 }
             }
             phase = 2u;

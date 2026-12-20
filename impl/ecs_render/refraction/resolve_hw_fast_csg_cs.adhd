@@ -14,6 +14,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+[groupshared] NwbCsgRayContextHeader g_NwbRefrCsgHeader;
+
+
 VectorHalf NwbRefractionResolveFastTwoStep(
     const GpuAccelStruct tlas,
     const GpuConstant<NwbMeshViewBuffer> viewBuffer,
@@ -41,12 +44,10 @@ VectorHalf NwbRefractionResolveFastTwoStep(
     const u32 instanceHeapSlot = materialContext.meshInstances.slot;
     const u32 csgContextSlot = materialContext.csgContext.slot;
 
-    VectorSingle entryPos = VectorSingle(0.0f);
     f32 entryBias = 0.0f;
     f16 entryIor = 1.0h;
     f16 entryCosine = 0.0h;
     VectorHalf entryTint = VectorHalf(0.0h);
-    u32 primaryEntityId = 0u;
     u32 primaryInstance = 0u;
     VectorSingle dir0 = VectorSingle(0.0f);
     VectorSingle exitOrigin = VectorSingle(0.0f);
@@ -60,12 +61,12 @@ VectorHalf NwbRefractionResolveFastTwoStep(
             return VectorHalf(0.0h);
 
         outValidEntry = true;
-        entryPos = VectorSingle(VectorSingle(entry.position).xyz, 0.0f);
+        const VectorSingle entryPos = VectorSingle(VectorSingle(entry.position).xyz, 0.0f);
         entryBias = entry.bias;
         entryIor = entry.ior;
         entryCosine = entry.cosine;
         entryTint = VectorHalf(entry.tint);
-        primaryEntityId = entry.primaryEntityId;
+        const u32 primaryEntityId = entry.primaryEntityId;
 
         if((flags & s_ShaderRefractionFlagEnabled) == 0u){
             NwbRefractionFallbackRecord fallbackRecord;
@@ -79,7 +80,7 @@ VectorHalf NwbRefractionResolveFastTwoStep(
             return VectorHalf(0.0h);
         }
 
-        const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(csgContextSlot);
+        const NwbCsgRayContextHeader csgHeader = g_NwbRefrCsgHeader;
         if(!NwbCsgRaySupportsGlobalFastPath(csgHeader)){
             outOutcome = s_ShaderRefractionOutcomeDeferNextCsg;
             return VectorHalf(0.0h);
@@ -92,7 +93,15 @@ VectorHalf NwbRefractionResolveFastTwoStep(
         const f32 associationTolerance = Max(entryBias * s_RefractionBiasToleranceScale, entryDistance * s_RefractionAssociationDistanceScale);
         NwbRefractionCapturedEntryAssociation association = NwbRefractionTryAssociateCapturedEntry(entryView, materialContext, certifiedInstanceIndex, instanceMaterialHeapSlot, instanceHeapSlot, entry, camera, entryDistance, associationTolerance);
         if(!association.valid && entry.capBoundary){
-            outOutcome = s_ShaderRefractionOutcomeDeferNextCsg;
+            if(
+                associationTolerance <= s_RefractionCertifiedAssociationMaxTolerance
+                && cast<f32>(entryCosine) > 0.05f
+                && NwbCsgRaySupportsActiveReceiverBounds(csgHeader)
+                && (csgHeader.headerFlags & s_ShaderCsgRayHeaderNoOrdinaryTransparent) != 0u
+            )
+                outOutcome = s_ShaderRefractionOutcomeDeferNextCsg;
+            else
+                outOutcome = s_ShaderRefractionOutcomeDeferDirectStream;
             return VectorHalf(0.0h);
         }
         if(
@@ -118,7 +127,7 @@ VectorHalf NwbRefractionResolveFastTwoStep(
             if(frustumAndOpaqueOk){
                 const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
                 const f32 opqDepth = gbufferDepth.loadUniform(texel).x;
-                if(IsFinite(opqDepth) && opqDepth < 1.0f){
+                if(opqDepth >= 0.0f && opqDepth < 1.0f){
                     const VectorSingle maxWorld4 = VectorSingle((camera + entryIncident * (entryDistance + associationTolerance)).xyz, 1.0f);
                     const f32 maxClipZ = Dot(clipRow2, maxWorld4);
                     const f32 maxClipW = Dot(clipRow3, maxWorld4);
@@ -133,8 +142,15 @@ VectorHalf NwbRefractionResolveFastTwoStep(
                 u32 matchedInst = 0u;
                 u32 matchCount = 0u;
                 b8 otherOverlap = false;
+                const u32 opaqueActiveCount = NwbCsgRayOpaqueActiveReceiverCount(csgContextSlot, csgHeader);
                 u32 mask = NwbCsgPointCandidates(csgContextSlot, csgHeader, entryPos, associationTolerance);
-                [loop] for(u32 i = 0u; i < csgHeader.activeReceiverCount; ++i){
+                if(mask != 0xffffffffu){
+                    if(opaqueActiveCount >= 32u)
+                        mask = 0u;
+                    else if(opaqueActiveCount != 0u)
+                        mask &= ~((1u << opaqueActiveCount) - 1u);
+                }
+                [loop] for(u32 i = opaqueActiveCount; i < csgHeader.activeReceiverCount; ++i){
                     if(!NwbCsgNextPointCandidate(mask, i))
                         break;
                     VectorSingle rMin = VectorSingle(0.0f);
@@ -208,30 +224,23 @@ VectorHalf NwbRefractionResolveFastTwoStep(
             return VectorHalf(0.0h, 0.0h, 0.0h, 1.0h);
 
         exitOrigin = entryPos + dir0 * entryBias;
-        if(
-            primaryInstance < csgHeader.instanceCount
-            && (NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgHeader, primaryInstance).z & s_ShaderCsgRayReceiverActive) != 0u
-        ){
-            const NwbCsgRayInstance pInst = NwbCsgRayLoadInstanceFromHeader(csgContextSlot, csgHeader, primaryInstance);
-            const VectorSingle seg = NwbCsgRayReceiverSegment(pInst, NwbCsgRayReceiverRoot(pInst), exitOrigin, dir0);
-            if(IsFinite(seg.y) && seg.y > entryBias)
-                exitMax = Min(exitMax, seg.y + Max(entryBias, s_ShaderCsgBoundsEpsilon) * 4.0f);
+        if(primaryInstance < csgHeader.instanceCount){
+            const u32x4u pRange = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgHeader, primaryInstance);
+            if((pRange.z & s_ShaderCsgRayReceiverActive) != 0u){
+                const NwbCsgRayInstance pInst = NwbCsgRayLoadInstanceFromHeader(csgContextSlot, csgHeader, primaryInstance);
+                const VectorSingle seg = NwbCsgRayReceiverSegment(pInst, NwbCsgRayReceiverRoot(pInst), exitOrigin, dir0);
+                if(seg.y > entryBias && seg.y <= s_FloatMax)
+                    exitMax = Min(exitMax, seg.y + Max(entryBias, s_ShaderCsgBoundsEpsilon) * 4.0f);
+            }
         }
-        if(!NwbCsgRayHitsOpaqueReceivers(csgHeader, exitOrigin, dir0, entryBias, exitMax))
+        if(!NwbCsgRayHitsOpaqueReceivers(csgHeader, exitOrigin, dir0, entryBias, exitMax + entryBias))
             exitMask &= ~s_ShaderRtCsgOpaqueInstanceMask;
     }
 
     const NwbRayTraceGeometryHit exitGeom = NwbRayTraceClosestGeometryHitWithMaskNoMatrix(tlas, exitMask, exitOrigin, dir0, entryBias, exitMax);
     b8 exitCertified = false;
     {
-        const NwbCsgRayContextHeader csgH = NwbCsgRayLoadHeader(csgContextSlot);
-        if(!NwbCsgRaySupportsGlobalFastPath(csgH)){
-            NwbRefractionStreamState st;
-            NwbRefractionPopulateStreamState(s_ShaderRefractionStreamModeCsg, 0u, 0u, true, primaryInstance, false, entryPos, dir0, 0.0f, VectorHalf(0.0h), exitGeom, st);
-            NwbRefractionPackStreamStateWords(st, outWords);
-            outOutcome = s_ShaderRefractionOutcomeDeferNextCsg;
-            return VectorHalf(0.0h);
-        }
+        const NwbCsgRayContextHeader csgH = g_NwbRefrCsgHeader;
         if(!exitGeom.hit){
             f32 segCutEntry = entryBias;
             b8 insideCutsPossible = false;
@@ -244,9 +253,9 @@ VectorHalf NwbRefractionResolveFastTwoStep(
         }
         else{
             const f32 checkT = exitGeom.distance + entryBias;
+            b8 opqCutsPossible = false;
             f32 opqEntry = entryBias;
             f32 opqExit = checkT;
-            b8 opqCutsPossible = false;
             if(NwbCsgRayHitsOpaqueReceiversSegment(csgH, exitOrigin, dir0, entryBias, checkT, opqEntry, opqExit)){
                 f32 opqCutEntry = opqEntry;
                 if(NwbCsgRayOpaqueCutterEntryT(csgH, exitOrigin, dir0, opqEntry, opqExit, opqCutEntry) && !NwbCsgRayHitStrictlyBeforeCut(entryBias, true, opqCutEntry, true, checkT))
@@ -286,13 +295,15 @@ VectorHalf NwbRefractionResolveFastTwoStep(
         }
     }
     if(!exitCertified){
+        const VectorSingle entryPos = exitOrigin - dir0 * entryBias;
         NwbRefractionStreamState st;
-        NwbRefractionPopulateStreamState(s_ShaderRefractionStreamModeCsg, 0u, 0u, true, primaryInstance, false, entryPos, dir0, 0.0f, VectorHalf(0.0h), exitGeom, st);
+        NwbRefractionPopulateStreamState(s_ShaderRefractionStreamModeCsg, 0u, 0u, true, primaryInstance, false, false, entryPos, dir0, 0.0f, VectorHalf(0.0h), exitGeom, st);
         NwbRefractionPackStreamStateWords(st, outWords);
         outOutcome = s_ShaderRefractionOutcomeDeferNextCsg;
         return VectorHalf(0.0h);
     }
     if(!exitGeom.hit || exitGeom.instance != primaryInstance || exitGeom.frontFace){
+        const VectorSingle entryPos = exitOrigin - dir0 * entryBias;
         NwbRefractionFallbackRecord fallbackRecord;
         fallbackRecord.packedPixel = 0u;
         fallbackRecord.volumeExited = false;
@@ -305,10 +316,10 @@ VectorHalf NwbRefractionResolveFastTwoStep(
     }
 
     const VectorSingle exitPos = exitOrigin + dir0 * exitGeom.distance;
-    const f32 pathLength = Length((exitPos - entryPos).xyz);
+    const f32 pathLength = entryBias + exitGeom.distance;
     NwbRayTraceGeometryHit exitGeoWithMat = exitGeom;
     {
-        const NwbCsgRayInstance exitInst = NwbCsgRayLoadInstance(csgContextSlot, primaryInstance);
+        const NwbCsgRayInstance exitInst = NwbCsgRayLoadInstanceFromHeader(csgContextSlot, g_NwbRefrCsgHeader, primaryInstance);
         exitGeoWithMat.worldToObject = f32x3x4u(
             exitInst.worldToObjectRow0.x, exitInst.worldToObjectRow0.y, exitInst.worldToObjectRow0.z, exitInst.worldToObjectRow0.w,
             exitInst.worldToObjectRow1.x, exitInst.worldToObjectRow1.y, exitInst.worldToObjectRow1.z, exitInst.worldToObjectRow1.w,
@@ -326,7 +337,7 @@ VectorHalf NwbRefractionResolveFastTwoStep(
         NwbRefractionTirRecord tirRec;
         tirRec.packedPixel = 0u;
         tirRec.primaryInstance = primaryInstance;
-        tirRec.primaryEntityId = primaryEntityId;
+        tirRec.primaryEntityId = 0u;
         tirRec.entryBias = entryBias;
         tirRec.segmentOrigin = exitPos.xyz;
         tirRec.pathLength = pathLength;
@@ -348,7 +359,7 @@ VectorHalf NwbRefractionResolveFastTwoStep(
     if(bgGeom.hit)
         hitMatFlags = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(bgGeom.instance).flags;
     {
-        const NwbCsgRayContextHeader csgH = NwbCsgRayLoadHeader(csgContextSlot);
+        const NwbCsgRayContextHeader csgH = g_NwbRefrCsgHeader;
         if(!bgGeom.hit){
             if(NwbCsgRayMissCertified(csgContextSlot, csgH, bgOrigin, outgoing, entryBias, s_RefractionMaxDistance))
                 bgCertified = true;
@@ -356,16 +367,13 @@ VectorHalf NwbRefractionResolveFastTwoStep(
         else{
             const b8 hitIsCsg = (hitMatFlags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
             const b8 hitIsTrans = (hitMatFlags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
-            u32 excludeInst = s_ShaderCsgRayInvalidIndex;
-            if(!hitIsCsg)
-                excludeInst = primaryInstance;
-            if(NwbCsgRayHitCertifiedForClassExclude(csgContextSlot, csgH, bgOrigin, outgoing, entryBias, bgGeom.distance, 0.0f, hitIsCsg, hitIsTrans, excludeInst))
+            if(NwbCsgRayHitCertifiedForClassExclude(csgContextSlot, csgH, bgOrigin, outgoing, entryBias, bgGeom.distance, 0.0f, hitIsCsg, hitIsTrans, primaryInstance))
                 bgCertified = true;
         }
     }
     if(!bgCertified){
         NwbRefractionStreamState st;
-        NwbRefractionPopulateStreamState(s_ShaderRefractionStreamModeCsg, 1u, 0u, true, primaryInstance, true, exitPos, outgoing, entryBias, contAtten, bgGeom, st);
+        NwbRefractionPopulateStreamState(s_ShaderRefractionStreamModeCsg, 1u, 0u, true, primaryInstance, true, false, exitPos, outgoing, entryBias, contAtten, bgGeom, st);
         NwbRefractionPackStreamStateWords(st, outWords);
         outOutcome = s_ShaderRefractionOutcomeDeferDirectStream;
         return VectorHalf(0.0h);
@@ -394,7 +402,7 @@ VectorHalf NwbRefractionResolveFastTwoStep(
             return VectorHalf(0.0h);
         }
         NwbRefractionStreamState st;
-        NwbRefractionPopulateStreamState(s_ShaderRefractionStreamModeCsg, 1u, 0u, true, primaryInstance, true, exitPos, outgoing, entryBias, contAtten, bgGeom, st);
+        NwbRefractionPopulateStreamState(s_ShaderRefractionStreamModeCsg, 1u, 0u, true, primaryInstance, true, false, exitPos, outgoing, entryBias, contAtten, bgGeom, st);
         NwbRefractionPackStreamStateWords(st, outWords);
         outOutcome = s_ShaderRefractionOutcomeDeferDirectStream;
         return VectorHalf(0.0h);
@@ -426,14 +434,18 @@ class RefractionResolveHwFastCsgPipeline{
         const u32 deferredCapacity,
         const GpuAccelStruct tlas,
         mut GpuBuffer<u32> streamArgs,
+        mut GpuBuffer<u32> tirArgs,
+        mut GpuBuffer<u32> streamDispatchArgs,
         mut GpuBuffer<u32> deferredArgs,
         mut GpuBuffer<u32> deferredPixels,
         out GpuRWTexture2D<f32x4> outputImage
     ){
         const u32 localIndex = GpuGroupIndex();
+        const NwbRayTraceMaterialContextSlots materialContext = materialContextSlots.loadUniform();
         [groupshared] Array<u32, 10u> g_NwbRefrFastMask;
         [groupshared] Array<u32, 5u> g_NwbRefrFastBase;
         if(localIndex == 0u){
+            g_NwbRefrCsgHeader = NwbCsgRayLoadHeader(materialContext.csgContext.slot);
             g_NwbRefrFastMask[0u] = 0u;
             g_NwbRefrFastMask[1u] = 0u;
             g_NwbRefrFastMask[2u] = 0u;
@@ -453,7 +465,6 @@ class RefractionResolveHwFastCsgPipeline{
         GroupMemoryBarrierWithGroupSync();
 
         const u32x3u dispatchThreadID = GpuIndex3();
-        const NwbRayTraceMaterialContextSlots materialContext = materialContextSlots.loadUniform();
         const u32 pixelCount = Min(pixelArguments[s_ShaderRefractionTileCounterWordIndex], pixelCapacity);
         u32 outcome = s_ShaderRefractionOutcomeResolved;
         u32 packed = 0u;
@@ -545,10 +556,13 @@ class RefractionResolveHwFastCsgPipeline{
                 const u32 fallbackCount = CountSetBits(fbLo) + CountSetBits(fbHi);
                 const u32 directCount = CountSetBits(directLo) + CountSetBits(directHi);
                 g_NwbRefrFastBase[0u] = NwbRefractionReserveGroupQueue(streamArgs, 0u, deferCount, deferredCapacity, s_RefractionSparseGroups);
-                g_NwbRefrFastBase[1u] = NwbRefractionReserveGroupQueue(streamArgs, s_ShaderRefractionDeferredItemArgsWordOffset, tirCount, deferredCapacity, 1u);
+                g_NwbRefrFastBase[1u] = NwbRefractionReserveGroupQueue(tirArgs, 0u, tirCount, deferredCapacity, 1u);
                 g_NwbRefrFastBase[2u] = NwbRefractionReserveGroupQueue(deferredArgs, s_ShaderRefractionShadeArgsWordOffset, shadeCount, deferredCapacity, 1u);
                 g_NwbRefrFastBase[3u] = NwbRefractionReserveGroupQueue(deferredArgs, s_ShaderRefractionFallbackArgsWordOffset, fallbackCount, deferredCapacity, 1u);
-                g_NwbRefrFastBase[4u] = NwbRefractionReserveGroupQueue(deferredArgs, 0u, directCount, deferredCapacity, s_RefractionSparseGroups);
+                g_NwbRefrFastBase[4u] = NwbRefractionReserveGroupQueue(streamDispatchArgs, 0u, directCount, deferredCapacity, s_RefractionSparseGroups);
+                if(directCount != 0u){
+                    const u32 ignoredDirect = streamDispatchArgs.atomicAdd(s_ShaderRefractionStreamDirectCountWordOffset, directCount);
+                }
             }
             GroupMemoryBarrierWithGroupSync();
 
@@ -655,7 +669,7 @@ VectorHalf NwbRefractionResolveFastTir(
         const NwbRayTraceGeometryHit entryGeom = NwbRayTraceClosestGeometryHitWithMaskNoMatrix(tlas, s_ShaderRayTracingAllInstanceMask, camera, entryIncident, minEntry, maxEntry);
         b8 entryCertified = false;
         NwbRtInstanceMaterial entryMat = NwbRtInstanceMaterial();
-        const NwbCsgRayContextHeader csgH = NwbCsgRayLoadHeader(csgContextSlot);
+        const NwbCsgRayContextHeader csgH = g_NwbRefrCsgHeader;
         if(!entryGeom.hit){
             entryCertified = NwbCsgRayMissCertified(csgContextSlot, csgH, camera, entryIncident, minEntry, maxEntry);
         }
@@ -667,7 +681,7 @@ VectorHalf NwbRefractionResolveFastTir(
         }
         if(!entryCertified){
             NwbRefractionStreamState st;
-            NwbRefractionPopulateStreamState(s_ShaderRefractionStreamModeCsg, 0u, 0u, false, 0u, false, segOrigin, refractedDir, 0.0f, VectorHalf(0.0h), entryGeom, st);
+            NwbRefractionPopulateStreamState(s_ShaderRefractionStreamModeCsg, 0u, 0u, false, 0u, false, false, segOrigin, refractedDir, 0.0f, VectorHalf(0.0h), entryGeom, st);
             NwbRefractionPackStreamStateWords(st, outWords);
             outOutcome = s_ShaderRefractionOutcomeDeferDirectStream;
             return VectorHalf(0.0h);
@@ -702,24 +716,24 @@ VectorHalf NwbRefractionResolveFastTir(
         f32 exitMax = s_RefractionMaxDistance;
         u32 exitMask = s_ShaderRayTracingAllInstanceMask;
         {
-            const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(csgContextSlot);
-            if(
-                primaryInstance < csgHeader.instanceCount
-                && (NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgHeader, primaryInstance).z & s_ShaderCsgRayReceiverActive) != 0u
-            ){
-                const NwbCsgRayInstance pInst = NwbCsgRayLoadInstanceFromHeader(csgContextSlot, csgHeader, primaryInstance);
-                const VectorSingle seg = NwbCsgRayReceiverSegment(pInst, NwbCsgRayReceiverRoot(pInst), exitOrigin, dir);
-                if(IsFinite(seg.y) && seg.y > entryBias)
-                    exitMax = Min(exitMax, seg.y + Max(entryBias, s_ShaderCsgBoundsEpsilon) * 4.0f);
+            const NwbCsgRayContextHeader csgHeader = g_NwbRefrCsgHeader;
+            if(primaryInstance < csgHeader.instanceCount){
+                const u32x4u pRange = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgHeader, primaryInstance);
+                if((pRange.z & s_ShaderCsgRayReceiverActive) != 0u){
+                    const NwbCsgRayInstance pInst = NwbCsgRayLoadInstanceFromHeader(csgContextSlot, csgHeader, primaryInstance);
+                    const VectorSingle seg = NwbCsgRayReceiverSegment(pInst, NwbCsgRayReceiverRoot(pInst), exitOrigin, dir);
+                    if(seg.y > entryBias && seg.y <= s_FloatMax)
+                        exitMax = Min(exitMax, seg.y + Max(entryBias, s_ShaderCsgBoundsEpsilon) * 4.0f);
+                }
             }
-            if(!NwbCsgRayHitsOpaqueReceivers(csgHeader, exitOrigin, dir, entryBias, exitMax))
+            if(!NwbCsgRayHitsOpaqueReceivers(csgHeader, exitOrigin, dir, entryBias, exitMax + entryBias))
                 exitMask &= ~s_ShaderRtCsgOpaqueInstanceMask;
         }
 
         const NwbRayTraceGeometryHit exitGeom = NwbRayTraceClosestGeometryHitWithMaskNoMatrix(tlas, exitMask, exitOrigin, dir, entryBias, exitMax);
         b8 exitCertified = false;
         {
-            const NwbCsgRayContextHeader csgH = NwbCsgRayLoadHeader(csgContextSlot);
+            const NwbCsgRayContextHeader csgH = g_NwbRefrCsgHeader;
             if(!exitGeom.hit){
                 f32 segCutEntry = entryBias;
                 b8 insideCutsPossible = false;
@@ -732,9 +746,9 @@ VectorHalf NwbRefractionResolveFastTir(
             }
             else{
                 const f32 checkT = exitGeom.distance + entryBias;
+                b8 opqCutsPossible = false;
                 f32 opqEntry = entryBias;
                 f32 opqExit = checkT;
-                b8 opqCutsPossible = false;
                 if(NwbCsgRayHitsOpaqueReceiversSegment(csgH, exitOrigin, dir, entryBias, checkT, opqEntry, opqExit)){
                     f32 opqCutEntry = opqEntry;
                     if(NwbCsgRayOpaqueCutterEntryT(csgH, exitOrigin, dir, opqEntry, opqExit, opqCutEntry) && !NwbCsgRayHitStrictlyBeforeCut(entryBias, true, opqCutEntry, true, checkT))
@@ -775,7 +789,7 @@ VectorHalf NwbRefractionResolveFastTir(
         }
         if(!exitCertified){
             NwbRefractionStreamState st;
-            NwbRefractionPopulateStreamState(s_ShaderRefractionStreamModeCsg, bounce + queryOffset, bounce, true, primaryInstance, false, segOrigin, dir, pathLength, VectorHalf(0.0h), exitGeom, st);
+            NwbRefractionPopulateStreamState(s_ShaderRefractionStreamModeCsg, bounce + queryOffset, bounce, true, primaryInstance, false, false, segOrigin, dir, pathLength, VectorHalf(0.0h), exitGeom, st);
             NwbRefractionPackStreamStateWords(st, outWords);
             outOutcome = s_ShaderRefractionOutcomeDeferNextCsg;
             return VectorHalf(0.0h);
@@ -793,10 +807,10 @@ VectorHalf NwbRefractionResolveFastTir(
         }
 
         exitPos = exitOrigin + dir * exitGeom.distance;
-        pathLength += Length((exitPos - segOrigin).xyz);
+        pathLength += entryBias + exitGeom.distance;
         NwbRayTraceGeometryHit exitGeoWithMat = exitGeom;
         {
-            const NwbCsgRayInstance exitInst = NwbCsgRayLoadInstance(csgContextSlot, primaryInstance);
+            const NwbCsgRayInstance exitInst = NwbCsgRayLoadInstanceFromHeader(csgContextSlot, g_NwbRefrCsgHeader, primaryInstance);
             exitGeoWithMat.worldToObject = f32x3x4u(
                 exitInst.worldToObjectRow0.x, exitInst.worldToObjectRow0.y, exitInst.worldToObjectRow0.z, exitInst.worldToObjectRow0.w,
                 exitInst.worldToObjectRow1.x, exitInst.worldToObjectRow1.y, exitInst.worldToObjectRow1.z, exitInst.worldToObjectRow1.w,
@@ -832,7 +846,7 @@ VectorHalf NwbRefractionResolveFastTir(
     if(bgGeom.hit)
         hitMatFlags = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(bgGeom.instance).flags;
     {
-        const NwbCsgRayContextHeader csgH = NwbCsgRayLoadHeader(csgContextSlot);
+        const NwbCsgRayContextHeader csgH = g_NwbRefrCsgHeader;
         if(!bgGeom.hit){
             if(NwbCsgRayMissCertified(csgContextSlot, csgH, bgOrigin, outgoing, entryBias, s_RefractionMaxDistance))
                 bgCertified = true;
@@ -840,16 +854,13 @@ VectorHalf NwbRefractionResolveFastTir(
         else{
             const b8 hitIsCsg = (hitMatFlags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
             const b8 hitIsTrans = (hitMatFlags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
-            u32 excludeInst = s_ShaderCsgRayInvalidIndex;
-            if(!hitIsCsg)
-                excludeInst = primaryInstance;
-            if(NwbCsgRayHitCertifiedForClassExclude(csgContextSlot, csgH, bgOrigin, outgoing, entryBias, bgGeom.distance, 0.0f, hitIsCsg, hitIsTrans, excludeInst))
+            if(NwbCsgRayHitCertifiedForClassExclude(csgContextSlot, csgH, bgOrigin, outgoing, entryBias, bgGeom.distance, 0.0f, hitIsCsg, hitIsTrans, primaryInstance))
                 bgCertified = true;
         }
     }
     if(!bgCertified){
         NwbRefractionStreamState st;
-        NwbRefractionPopulateStreamState(s_ShaderRefractionStreamModeCsg, exitBounce + 1u + queryOffset, exitBounce, true, primaryInstance, true, exitPos, outgoing, rec.entryBias, contAtten, bgGeom, st);
+        NwbRefractionPopulateStreamState(s_ShaderRefractionStreamModeCsg, exitBounce + 1u + queryOffset, exitBounce, true, primaryInstance, true, false, exitPos, outgoing, rec.entryBias, contAtten, bgGeom, st);
         NwbRefractionPackStreamStateWords(st, outWords);
         outOutcome = s_ShaderRefractionOutcomeDeferDirectStream;
         return VectorHalf(0.0h);
@@ -878,7 +889,7 @@ VectorHalf NwbRefractionResolveFastTir(
             return VectorHalf(0.0h);
         }
         NwbRefractionStreamState st;
-        NwbRefractionPopulateStreamState(s_ShaderRefractionStreamModeCsg, exitBounce + 1u + queryOffset, exitBounce, true, primaryInstance, true, exitPos, outgoing, rec.entryBias, contAtten, bgGeom, st);
+        NwbRefractionPopulateStreamState(s_ShaderRefractionStreamModeCsg, exitBounce + 1u + queryOffset, exitBounce, true, primaryInstance, true, false, exitPos, outgoing, rec.entryBias, contAtten, bgGeom, st);
         NwbRefractionPackStreamStateWords(st, outWords);
         outOutcome = s_ShaderRefractionOutcomeDeferDirectStream;
         return VectorHalf(0.0h);
@@ -900,14 +911,17 @@ class RefractionResolveHwFastTirPipeline{
         const u32 deferredCapacity,
         const GpuAccelStruct tlas,
         mut GpuBuffer<u32> streamArgs,
+        mut GpuBuffer<u32> streamDispatchArgs,
         mut GpuBuffer<u32> deferredArgs,
         mut GpuBuffer<u32> deferredPixels,
         out GpuRWTexture2D<f32x4> outputImage
     ){
         const u32 localIndex = GpuGroupIndex();
+        const NwbRayTraceMaterialContextSlots materialContext = materialContextSlots.loadUniform();
         [groupshared] Array<u32, 8u> g_NwbRefrTirMask;
         [groupshared] Array<u32, 4u> g_NwbRefrTirBase;
         if(localIndex == 0u){
+            g_NwbRefrCsgHeader = NwbCsgRayLoadHeader(materialContext.csgContext.slot);
             g_NwbRefrTirMask[0u] = 0u;
             g_NwbRefrTirMask[1u] = 0u;
             g_NwbRefrTirMask[2u] = 0u;
@@ -933,7 +947,6 @@ class RefractionResolveHwFastTirPipeline{
             packed = rec.packedPixel;
             const u32x2u pixel = u32x2u(packed & 0xffffu, packed >> 16u);
             if(pixel.x < width && pixel.y < height){
-                const NwbRayTraceMaterialContextSlots materialContext = materialContextSlots.loadUniform();
                 const VectorHalf resolved = NwbRefractionResolveFastTir(
                     tlas,
                     materialContext,
@@ -996,7 +1009,10 @@ class RefractionResolveHwFastTirPipeline{
                 g_NwbRefrTirBase[0u] = NwbRefractionReserveGroupQueue(streamArgs, 0u, deferCount, deferredCapacity, s_RefractionSparseGroups);
                 g_NwbRefrTirBase[1u] = NwbRefractionReserveGroupQueue(deferredArgs, s_ShaderRefractionShadeArgsWordOffset, shadeCount, deferredCapacity, 1u);
                 g_NwbRefrTirBase[2u] = NwbRefractionReserveGroupQueue(deferredArgs, s_ShaderRefractionFallbackArgsWordOffset, fallbackCount, deferredCapacity, 1u);
-                g_NwbRefrTirBase[3u] = NwbRefractionReserveGroupQueue(deferredArgs, 0u, directCount, deferredCapacity, s_RefractionSparseGroups);
+                g_NwbRefrTirBase[3u] = NwbRefractionReserveGroupQueue(streamDispatchArgs, 0u, directCount, deferredCapacity, s_RefractionSparseGroups);
+                if(directCount != 0u){
+                    const u32 ignoredDirect = streamDispatchArgs.atomicAdd(s_ShaderRefractionStreamDirectCountWordOffset, directCount);
+                }
             }
             GroupMemoryBarrierWithGroupSync();
 

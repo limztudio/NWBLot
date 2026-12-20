@@ -39,7 +39,7 @@ NwbRefractionCapturedEntryAssociation NwbRefractionTryAssociateCapturedEntry(
     const f32 associationTolerance
 ){
     NwbRefractionCapturedEntryAssociation result;
-#if NWB_RT_CSG_ENABLED
+#if NWB_RT_CSG_ENABLED || NWB_REFRACTION_CSG_FAST || NWB_REFRACTION_CSG_STREAM
     return result;
 #else
     if(!entry.frontBoundary || certifiedInstanceIndex >= materialContext.opticalInstanceCount || associationTolerance > s_RefractionCertifiedAssociationMaxTolerance)

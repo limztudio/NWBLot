@@ -39,6 +39,19 @@ class NwbCsgRayTwoCuts{
 #endif
 }
 
+const u32 s_CsgStreamFlagNearCut0Near = 1u;
+const u32 s_CsgStreamFlagNearCut0Far = 2u;
+const u32 s_CsgStreamFlagNearCut1Near = 4u;
+const u32 s_CsgStreamFlagNearCut1Far = 8u;
+const u32 s_CsgStreamFlagHasOppositeTie = 16u;
+const u32 s_CsgStreamFlagHasAmbiguousTie = 32u;
+const u32 s_CsgStreamFlagHasBestTri = 64u;
+const u32 s_CsgStreamFlagHasBestOpen = 128u;
+const u32 s_CsgStreamFlagBestTriDeltaPos = 256u;
+const u32 s_CsgStreamFlagBestTriIntervalShift = 9u;
+const u32 s_CsgStreamFlagBestTriIntervalMask = 3u;
+const u32 s_CsgStreamFlagBestTriMetaMask = s_CsgStreamFlagHasBestTri | s_CsgStreamFlagBestTriDeltaPos | (s_CsgStreamFlagBestTriIntervalMask << s_CsgStreamFlagBestTriIntervalShift);
+
 class NwbCsgRayStreamingState{
     public i32 totalWinding = 0;
     public i32 windingAfterMin = 0;
@@ -48,12 +61,7 @@ class NwbCsgRayStreamingState{
     public i32 wCut1Near = 0;
     public i32 wCut1Far = 0;
 #endif
-    public b8 nearCut0Near = false;
-    public b8 nearCut0Far = false;
-#if !NWB_CSG_STREAM_SINGLE_CUTTER
-    public b8 nearCut1Near = false;
-    public b8 nearCut1Far = false;
-#endif
+    public u32 stateFlags = 0u;
     public u32 hitCount = 0u;
     public f32x4 seenT0 = f32x4(0.0f);
     public f32x4 seenT1 = f32x4(0.0f);
@@ -69,19 +77,13 @@ class NwbCsgRayStreamingState{
     public u32x4u seenP3 = u32x4u(0u);
 #endif
 #endif
-    public b8 hasOppositeTie = false;
     public f32 minOppositeTieT = 0.0f;
 #if NWB_CSG_STREAM_SHARED_EDGE_DEDUP
-    public b8 hasAmbiguousTie = false;
     public f32 minAmbiguousTieT = 0.0f;
 #endif
-    public b8 hasBestTri = false;
     public f32 bestTriT = 0.0f;
     public u32 bestTriPrim = s_ShaderCsgRayInvalidIndex;
     public f32x2u bestTriBary = f32x2u(0.0f);
-    public i32 bestTriDelta = 0;
-    public u32 bestTriInterval = 0u;
-    public b8 hasBestOpen = false;
     public f32 bestOpenT = 0.0f;
     public u32 bestOpenPrim = s_ShaderCsgRayInvalidIndex;
     public f32x2u bestOpenBary = f32x2u(0.0f);
@@ -286,7 +288,7 @@ b8 NwbCsgRayTwoCutsOverlapWindow(const NwbCsgRayTwoCuts cuts, const f32 windowMi
     return hit != 0u;
 }
 
-u32 NwbCsgRayFindOtherPointCutReceiver(
+u32 NwbCsgRayFindOtherPointCutReceiverExclude2(
     const u32 contextSlot,
     const NwbCsgRayContextHeader header,
     const VectorSingle origin,
@@ -294,6 +296,7 @@ u32 NwbCsgRayFindOtherPointCutReceiver(
     const f32 minimum,
     const f32 maximum,
     const u32 excludeInstance,
+    const u32 excludeInstance2,
     out u32 outOtherInstance
 ){
     outOtherInstance = s_ShaderCsgRayInvalidIndex;
@@ -313,7 +316,7 @@ u32 NwbCsgRayFindOtherPointCutReceiver(
         if(!NwbCsgNextPointCandidate(mask, i))
             break;
         const u32 candInst = NwbCsgRayActiveInstance(contextSlot, header, i);
-        if(candInst == excludeInstance)
+        if(candInst == excludeInstance || candInst == excludeInstance2)
             continue;
         VectorSingle rMin = VectorSingle(0.0f);
         VectorSingle rMax = VectorSingle(0.0f);
@@ -340,6 +343,19 @@ u32 NwbCsgRayFindOtherPointCutReceiver(
         foundCount = 1u;
     }
     return foundCount;
+}
+
+u32 NwbCsgRayFindOtherPointCutReceiver(
+    const u32 contextSlot,
+    const NwbCsgRayContextHeader header,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 maximum,
+    const u32 excludeInstance,
+    out u32 outOtherInstance
+){
+    return NwbCsgRayFindOtherPointCutReceiverExclude2(contextSlot, header, origin, direction, minimum, maximum, excludeInstance, s_ShaderCsgRayInvalidIndex, outOtherInstance);
 }
 
 b8 NwbCsgRayHitAnalyticCertified(
@@ -532,16 +548,16 @@ b8 NwbCsgRayStreamingConsumeCrossing(
         return false;
     if(cuts.cutCount >= 1u){
         if(NwbCsgRaySameDistance(distance, cuts.cut0.x))
-            state.nearCut0Near = true;
+            state.stateFlags |= s_CsgStreamFlagNearCut0Near;
         if(NwbCsgRaySameDistance(distance, cuts.cut0.y))
-            state.nearCut0Far = true;
+            state.stateFlags |= s_CsgStreamFlagNearCut0Far;
     }
 #if !NWB_CSG_STREAM_SINGLE_CUTTER
     if(cuts.cutCount == 2u){
         if(NwbCsgRaySameDistance(distance, cuts.cut1.x))
-            state.nearCut1Near = true;
+            state.stateFlags |= s_CsgStreamFlagNearCut1Near;
         if(NwbCsgRaySameDistance(distance, cuts.cut1.y))
-            state.nearCut1Far = true;
+            state.stateFlags |= s_CsgStreamFlagNearCut1Far;
     }
 #endif
 
@@ -587,8 +603,8 @@ b8 NwbCsgRayStreamingConsumeCrossing(
             if(NwbCsgRaySharedEdgeAtBary(material, sameTiePrim, primitive, barycentrics)){
                 u32 dummyInterval = 0u;
                 if(strictNormals && distance > minimum && NwbCsgRayStreamingIsUncut(distance, cuts, dummyInterval)){
-                    if(!state.hasAmbiguousTie || distance < state.minAmbiguousTieT){
-                        state.hasAmbiguousTie = true;
+                    if((state.stateFlags & s_CsgStreamFlagHasAmbiguousTie) == 0u || distance < state.minAmbiguousTieT){
+                        state.stateFlags |= s_CsgStreamFlagHasAmbiguousTie;
                         state.minAmbiguousTieT = distance;
                     }
                 }
@@ -602,8 +618,8 @@ b8 NwbCsgRayStreamingConsumeCrossing(
         if(oppHit && NwbCsgRayStreamingIsUncut(distance, cuts, oppDummy)){
             if(NwbCsgRaySameDistance(distance, minimum))
                 return false;
-            if(distance > minimum && (!state.hasOppositeTie || distance < state.minOppositeTieT)){
-                state.hasOppositeTie = true;
+            if(distance > minimum && ((state.stateFlags & s_CsgStreamFlagHasOppositeTie) == 0u || distance < state.minOppositeTieT)){
+                state.stateFlags |= s_CsgStreamFlagHasOppositeTie;
                 state.minOppositeTieT = distance;
             }
         }
@@ -716,8 +732,8 @@ b8 NwbCsgRayStreamingConsumeCrossing(
         if(oppHit && NwbCsgRayStreamingIsUncut(distance, cuts, oppDummy)){
             if(NwbCsgRaySameDistance(distance, minimum))
                 return false;
-            if(distance > minimum && (!state.hasOppositeTie || distance < state.minOppositeTieT)){
-                state.hasOppositeTie = true;
+            if(distance > minimum && ((state.stateFlags & s_CsgStreamFlagHasOppositeTie) == 0u || distance < state.minOppositeTieT)){
+                state.stateFlags |= s_CsgStreamFlagHasOppositeTie;
                 state.minOppositeTieT = distance;
             }
         }
@@ -770,12 +786,13 @@ b8 NwbCsgRayStreamingConsumeCrossing(
 
     u32 intervalId = 0u;
     if(distance > minimum && distance < state.bestTriT && NwbCsgRayStreamingIsUncut(distance, cuts, intervalId)){
-        state.hasBestTri = true;
+        u32 bestBits = s_CsgStreamFlagHasBestTri | ((intervalId & s_CsgStreamFlagBestTriIntervalMask) << s_CsgStreamFlagBestTriIntervalShift);
+        if(windingDelta > 0)
+            bestBits |= s_CsgStreamFlagBestTriDeltaPos;
+        state.stateFlags = (state.stateFlags & ~s_CsgStreamFlagBestTriMetaMask) | bestBits;
         state.bestTriT = distance;
         state.bestTriPrim = primitive;
         state.bestTriBary = barycentrics;
-        state.bestTriDelta = windingDelta;
-        state.bestTriInterval = intervalId;
     }
     return true;
 }
@@ -799,10 +816,10 @@ b8 NwbCsgRayStreamingConsumeOpen(
     u32 dummyInterval = 0u;
     if(!NwbCsgRayStreamingIsUncut(distance, cuts, dummyInterval))
         return true;
-    if(strictNormals && state.hasBestOpen && NwbCsgRaySameDistance(distance, state.bestOpenT))
+    if(strictNormals && (state.stateFlags & s_CsgStreamFlagHasBestOpen) != 0u && NwbCsgRaySameDistance(distance, state.bestOpenT))
         return false;
-    if(!state.hasBestOpen || distance < state.bestOpenT){
-        state.hasBestOpen = true;
+    if((state.stateFlags & s_CsgStreamFlagHasBestOpen) == 0u || distance < state.bestOpenT){
+        state.stateFlags |= s_CsgStreamFlagHasBestOpen;
         state.bestOpenT = distance;
         state.bestOpenPrim = primitive;
         state.bestOpenBary = barycentrics;
@@ -858,15 +875,20 @@ u32 NwbCsgRayStreamingFinalizeBoundary(
     }
 #endif
 
-    if(state.hasBestTri && state.bestTriT < outBoundary.distance){
+    const b8 hasBestTri = (state.stateFlags & s_CsgStreamFlagHasBestTri) != 0u;
+    const u32 bestTriInterval = (state.stateFlags >> s_CsgStreamFlagBestTriIntervalShift) & s_CsgStreamFlagBestTriIntervalMask;
+    if(hasBestTri && state.bestTriT < outBoundary.distance){
+        i32 bestTriDelta = -1;
+        if((state.stateFlags & s_CsgStreamFlagBestTriDeltaPos) != 0u)
+            bestTriDelta = 1;
         i32 wBefore = -state.windingAfterMin;
-        if(state.bestTriInterval == 1u && minimum <= cuts.cut0.y)
+        if(bestTriInterval == 1u && minimum <= cuts.cut0.y)
             wBefore = -state.wCut0Far;
 #if !NWB_CSG_STREAM_SINGLE_CUTTER
-        else if(state.bestTriInterval == 2u && minimum <= cuts.cut1.y)
+        else if(bestTriInterval == 2u && minimum <= cuts.cut1.y)
             wBefore = -state.wCut1Far;
 #endif
-        if(wBefore != 0 && (wBefore + state.bestTriDelta) != 0)
+        if(wBefore != 0 && (wBefore + bestTriDelta) != 0)
             return 1u;
         outBoundary.hit = true;
         outBoundary.primitive = state.bestTriPrim;
@@ -875,7 +897,7 @@ u32 NwbCsgRayStreamingFinalizeBoundary(
         outBoundary.barycentrics = state.bestTriBary;
     }
 
-    if(state.hasBestOpen){
+    if((state.stateFlags & s_CsgStreamFlagHasBestOpen) != 0u){
         if(strictNormals && outBoundary.hit && NwbCsgRaySameDistance(state.bestOpenT, outBoundary.distance))
             return 1u;
         if(!outBoundary.hit || state.bestOpenT < outBoundary.distance){
@@ -891,23 +913,23 @@ u32 NwbCsgRayStreamingFinalizeBoundary(
     if(strictNormals && outBoundary.hit && outBoundary.cutter != s_ShaderCsgRayInvalidIndex && cuts.hasCutterSeamTie)
         return 1u;
 #endif
-    if(outBoundary.hit && state.hasOppositeTie && (state.minOppositeTieT <= outBoundary.distance || NwbCsgRaySameDistance(state.minOppositeTieT, outBoundary.distance)))
+    if(outBoundary.hit && (state.stateFlags & s_CsgStreamFlagHasOppositeTie) != 0u && (state.minOppositeTieT <= outBoundary.distance || NwbCsgRaySameDistance(state.minOppositeTieT, outBoundary.distance)))
         return 1u;
 #if NWB_CSG_STREAM_SHARED_EDGE_DEDUP
-    if(strictNormals && outBoundary.hit && state.hasAmbiguousTie && (state.minAmbiguousTieT <= outBoundary.distance || NwbCsgRaySameDistance(state.minAmbiguousTieT, outBoundary.distance)))
+    if(strictNormals && outBoundary.hit && (state.stateFlags & s_CsgStreamFlagHasAmbiguousTie) != 0u && (state.minAmbiguousTieT <= outBoundary.distance || NwbCsgRaySameDistance(state.minAmbiguousTieT, outBoundary.distance)))
         return 1u;
 #endif
     if(cuts.cutCount >= 1u){
-        if(state.nearCut0Near && (cuts.cut0.x > minimum || NwbCsgRaySameDistance(cuts.cut0.x, minimum)) && (!outBoundary.hit || cuts.cut0.x <= outBoundary.distance || NwbCsgRaySameDistance(cuts.cut0.x, outBoundary.distance)))
+        if((state.stateFlags & s_CsgStreamFlagNearCut0Near) != 0u && (cuts.cut0.x > minimum || NwbCsgRaySameDistance(cuts.cut0.x, minimum)) && (!outBoundary.hit || cuts.cut0.x <= outBoundary.distance || NwbCsgRaySameDistance(cuts.cut0.x, outBoundary.distance)))
             return 1u;
-        if(state.nearCut0Far && (cuts.cut0.y > minimum || NwbCsgRaySameDistance(cuts.cut0.y, minimum)) && (!outBoundary.hit || cuts.cut0.y <= outBoundary.distance || NwbCsgRaySameDistance(cuts.cut0.y, outBoundary.distance) || (state.hasBestTri && state.bestTriInterval >= 1u)))
+        if((state.stateFlags & s_CsgStreamFlagNearCut0Far) != 0u && (cuts.cut0.y > minimum || NwbCsgRaySameDistance(cuts.cut0.y, minimum)) && (!outBoundary.hit || cuts.cut0.y <= outBoundary.distance || NwbCsgRaySameDistance(cuts.cut0.y, outBoundary.distance) || (hasBestTri && bestTriInterval >= 1u)))
             return 1u;
     }
 #if !NWB_CSG_STREAM_SINGLE_CUTTER
     if(cuts.cutCount == 2u){
-        if(state.nearCut1Near && (cuts.cut1.x > minimum || NwbCsgRaySameDistance(cuts.cut1.x, minimum)) && (!outBoundary.hit || cuts.cut1.x <= outBoundary.distance || NwbCsgRaySameDistance(cuts.cut1.x, outBoundary.distance)))
+        if((state.stateFlags & s_CsgStreamFlagNearCut1Near) != 0u && (cuts.cut1.x > minimum || NwbCsgRaySameDistance(cuts.cut1.x, minimum)) && (!outBoundary.hit || cuts.cut1.x <= outBoundary.distance || NwbCsgRaySameDistance(cuts.cut1.x, outBoundary.distance)))
             return 1u;
-        if(state.nearCut1Far && (cuts.cut1.y > minimum || NwbCsgRaySameDistance(cuts.cut1.y, minimum)) && (!outBoundary.hit || cuts.cut1.y <= outBoundary.distance || NwbCsgRaySameDistance(cuts.cut1.y, outBoundary.distance) || (state.hasBestTri && state.bestTriInterval == 2u)))
+        if((state.stateFlags & s_CsgStreamFlagNearCut1Far) != 0u && (cuts.cut1.y > minimum || NwbCsgRaySameDistance(cuts.cut1.y, minimum)) && (!outBoundary.hit || cuts.cut1.y <= outBoundary.distance || NwbCsgRaySameDistance(cuts.cut1.y, outBoundary.distance) || (hasBestTri && bestTriInterval == 2u)))
             return 1u;
     }
 #endif
@@ -947,8 +969,9 @@ b8 NwbCsgRayStreamingOpaqueAnyCapOrStartSolid(
     return false;
 }
 
-b8 NwbCsgRayStreamingCapNormal(
+b8 NwbCsgRayStreamingCapNormalFromHeader(
     const u32 contextSlot,
+    const NwbCsgRayContextHeader header,
     const NwbCsgRayBoundary boundary,
     const VectorSingle worldPosition,
     const b8 strictNormals,
@@ -957,10 +980,20 @@ b8 NwbCsgRayStreamingCapNormal(
     outNormal = VectorSingle(0.0f);
     if(boundary.cutter == s_ShaderCsgRayInvalidIndex)
         return false;
-    const NwbCsgCutter cutter = NwbCsgRayLoadCutter(contextSlot, boundary.cutter);
+    const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(contextSlot, header, boundary.cutter);
     if(strictNormals && !NwbCsgCutterNormalUnique(cutter, worldPosition))
         return false;
     return NwbCsgCutterCapNormal(cutter, worldPosition, outNormal);
+}
+
+b8 NwbCsgRayStreamingCapNormal(
+    const u32 contextSlot,
+    const NwbCsgRayBoundary boundary,
+    const VectorSingle worldPosition,
+    const b8 strictNormals,
+    out VectorSingle outNormal
+){
+    return NwbCsgRayStreamingCapNormalFromHeader(contextSlot, NwbCsgRayLoadHeader(contextSlot), boundary, worldPosition, strictNormals, outNormal);
 }
 
 b8 NwbCsgRayPointOutsideOtherActiveReceivers(

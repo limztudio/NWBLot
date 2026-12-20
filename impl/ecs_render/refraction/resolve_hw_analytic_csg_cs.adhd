@@ -9,6 +9,9 @@
 #define NWB_REFRACTION_CSG_ANALYTIC_ONLY 1
 #define NWB_CSG_EXACT_BOX_ONLY 1
 #define NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS 1
+#ifndef NWB_CSG_STREAM_SINGLE_CUTTER
+#define NWB_CSG_STREAM_SINGLE_CUTTER 0
+#endif
 
 #include "impl/ecs_render/raytrace/optical_dispatch.adhd"
 #include "resolve_hw_common.adhd"
@@ -17,6 +20,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+[shader_define("NWB_CSG_STREAM_SINGLE_CUTTER", "0", "1")]
 class RefractionResolveHwAnalyticCsgPipeline{
     [numthreads(s_ShaderRefractionDeferredGroupSize)]
     public void compute(
@@ -94,7 +98,7 @@ class RefractionResolveHwAnalyticCsgPipeline{
         u32 shadeBase = 0u;
         u32 fallbackBase = 0u;
         if(WaveIsFirstLane()){
-            deferBase = NwbRefractionReserveGroupQueue(streamItemArgs, s_ShaderRefractionDenseArgumentWordOffset, deferCount, pixelCapacity, s_RefractionSparseGroups);
+            deferBase = NwbRefractionReserveGroupQueue(streamItemArgs, 0u, deferCount, pixelCapacity, s_RefractionSparseGroups);
             shadeBase = NwbRefractionReserveGroupQueue(deferredArgs, s_ShaderRefractionShadeArgsWordOffset, shadeCount, pixelCapacity, 1u);
             fallbackBase = NwbRefractionReserveGroupQueue(deferredArgs, s_ShaderRefractionFallbackArgsWordOffset, fallbackCount, pixelCapacity, 1u);
         }
@@ -121,6 +125,7 @@ class RefractionResolveHwAnalyticCsgPipeline{
     }
 }
 
+#undef NWB_CSG_STREAM_SINGLE_CUTTER
 #undef NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS
 #undef NWB_CSG_EXACT_BOX_ONLY
 #undef NWB_REFRACTION_CSG_ANALYTIC_ONLY

@@ -305,10 +305,10 @@ b8 NwbCsgSwBoundaryLeafCsgPtr(
         const f32 t = triangle.crossing.distance;
         if(t <= minimum || t >= maximum)
             return true;
-        if(strictNormals && state.hasBestTri && NwbCsgRaySameDistance(t, state.bestTriT))
+        if(strictNormals && (state.stateFlags & s_CsgStreamFlagHasBestTri) != 0u && NwbCsgRaySameDistance(t, state.bestTriT))
             return false;
-        if(!state.hasBestTri || t < state.bestTriT){
-            state.hasBestTri = true;
+        if((state.stateFlags & s_CsgStreamFlagHasBestTri) == 0u || t < state.bestTriT){
+            state.stateFlags |= s_CsgStreamFlagHasBestTri;
             state.bestTriT = t;
             state.bestTriPrim = primitive;
             state.bestTriBary = triangle.crossing.barycentrics;
@@ -651,7 +651,7 @@ u32 NwbCsgRayTryResolveBoundaryStreamingSwFromHeaderLds(
         }
     }
     if(noCutsFast){
-        if(state.hasBestTri){
+        if((state.stateFlags & s_CsgStreamFlagHasBestTri) != 0u){
             outBoundary.hit = true;
             outBoundary.primitive = state.bestTriPrim;
             outBoundary.cutter = s_ShaderCsgRayInvalidIndex;
@@ -998,7 +998,7 @@ u32 NwbCsgRayTryResolveBoundaryStreamingSwFromHeader<const u32 StackSize>(
         }
     }
     if(noCutsFast){
-        if(state.hasBestTri){
+        if((state.stateFlags & s_CsgStreamFlagHasBestTri) != 0u){
             outBoundary.hit = true;
             outBoundary.primitive = state.bestTriPrim;
             outBoundary.cutter = s_ShaderCsgRayInvalidIndex;

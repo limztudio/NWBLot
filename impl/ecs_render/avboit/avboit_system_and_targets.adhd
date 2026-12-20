@@ -163,6 +163,8 @@ void RendererAvboitSystem::resetAvboitFrameTargets(mut AvboitFrameTargets target
     targets.refractionTileArguments.reset();
     targets.refractionCsgDeferredPixels.reset();
     targets.refractionCsgStreamArgs.reset();
+    targets.refractionCsgTirArgs.reset();
+    targets.refractionCsgStreamDispatchArgs.reset();
     targets.refractionCsgDeferredArgs.reset();
 
     targets = AvboitFrameTargets();

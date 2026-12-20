@@ -899,12 +899,13 @@ b8 NwbCsgRayNoSingleReceiverContainsBoth(
     return NwbCsgRayNoSingleReceiverContainsBothExclude(contextSlot, header, pointA, pointB, padB, s_ShaderCsgRayInvalidIndex);
 }
 
-b8 NwbCsgRayFindSingleContainingReceiver(
+b8 NwbCsgRayFindSingleContainingReceiverExclude(
     const u32 contextSlot,
     const NwbCsgRayContextHeader header,
     const VectorSingle pointA,
     const VectorSingle pointB,
     const f32 padB,
+    const u32 excludeInstance,
     out u32 outInstance
 ){
     outInstance = s_ShaderCsgRayInvalidIndex;
@@ -923,6 +924,8 @@ b8 NwbCsgRayFindSingleContainingReceiver(
         if(NwbCsgRayPointOutsideAabb(pointA, rMin, rMax, 0.0f) || NwbCsgRayPointOutsideAabb(pointB, rMin, rMax, padB))
             continue;
         const u32 candInst = NwbCsgRayActiveInstance(contextSlot, header, i);
+        if(candInst == excludeInstance)
+            continue;
         const NwbCsgRayInstance inst = NwbCsgRayLoadInstanceFromHeader(contextSlot, header, candInst);
         const NwbBvhNode root = NwbCsgRayReceiverRoot(inst);
         if(!NwbCsgRayPointOutsideObjectAabb(inst, root, pointA, 0.0f) && !NwbCsgRayPointOutsideObjectAabb(inst, root, pointB, padB)){
@@ -933,6 +936,17 @@ b8 NwbCsgRayFindSingleContainingReceiver(
         }
     }
     return foundCount == 1u;
+}
+
+b8 NwbCsgRayFindSingleContainingReceiver(
+    const u32 contextSlot,
+    const NwbCsgRayContextHeader header,
+    const VectorSingle pointA,
+    const VectorSingle pointB,
+    const f32 padB,
+    out u32 outInstance
+){
+    return NwbCsgRayFindSingleContainingReceiverExclude(contextSlot, header, pointA, pointB, padB, s_ShaderCsgRayInvalidIndex, outInstance);
 }
 
 b8 NwbCsgRayPointOutsideGlobalCutter(const NwbCsgRayContextHeader header, const VectorSingle point, const f32 extraPad){

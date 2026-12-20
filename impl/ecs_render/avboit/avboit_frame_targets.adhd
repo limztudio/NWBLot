@@ -45,6 +45,8 @@ class AvboitFrameTargets{
     public GpuBuffer<u32> refractionTileArgumentsDescriptor;
     public GpuBuffer<u32> refractionCsgDeferredPixelsDescriptor;
     public GpuBuffer<u32> refractionCsgStreamArgsDescriptor;
+    public GpuBuffer<u32> refractionCsgTirArgsDescriptor;
+    public GpuBuffer<u32> refractionCsgStreamDispatchArgsDescriptor;
     public GpuBuffer<u32> refractionCsgDeferredArgsDescriptor;
     public GpuConstant<DeferredBindlessResourceSlots> deferredSlotsBufferDescriptor;
     public TextureHandle lowRasterTarget;
@@ -71,14 +73,20 @@ class AvboitFrameTargets{
     public BufferHandle refractionTileArguments;
     public BufferHandle refractionCsgDeferredPixels;
     public BufferHandle refractionCsgStreamArgs;
+    public BufferHandle refractionCsgTirArgs;
+    public BufferHandle refractionCsgStreamDispatchArgs;
     public BufferHandle refractionCsgDeferredArgs;
 
     public b8 csgRefractionBuffersValid()const{
         return this.refractionCsgDeferredPixels.valid()
             && this.refractionCsgStreamArgs.valid()
+            && this.refractionCsgTirArgs.valid()
+            && this.refractionCsgStreamDispatchArgs.valid()
             && this.refractionCsgDeferredArgs.valid()
             && this.refractionCsgDeferredPixelsDescriptor.valid()
             && this.refractionCsgStreamArgsDescriptor.valid()
+            && this.refractionCsgTirArgsDescriptor.valid()
+            && this.refractionCsgStreamDispatchArgsDescriptor.valid()
             && this.refractionCsgDeferredArgsDescriptor.valid();
     }
 

@@ -20,6 +20,7 @@ class NwbRefractionStreamState{
     public b8 volumeExited = false;
     public b8 fastHit = false;
     public b8 fastFrontFace = false;
+    public b8 exitedViaCap = false;
     public u32 queryIndex = 0u;
     public u32 internalBounce = 0u;
     public u32 primaryInstance = 0u;
@@ -91,6 +92,8 @@ void NwbRefractionPackStreamStateWords(const NwbRefractionStreamState st, out Nw
         packedFlags |= 16u;
     if(st.fastFrontFace)
         packedFlags |= 32u;
+    if(st.exitedViaCap)
+        packedFlags |= 16384u;
     outWords.w0 = u32x4u(st.packedPixel, packedFlags, st.primaryInstance, st.fastInstance);
     outWords.w1 = u32x4u(AsUInt(st.segmentOrigin.x), AsUInt(st.segmentOrigin.y), AsUInt(st.segmentOrigin.z), AsUInt(st.pathLength));
     outWords.w2 = u32x4u(AsUInt(st.direction.x), AsUInt(st.direction.y), AsUInt(st.direction.z), AsUInt(st.fastDistance));
@@ -138,6 +141,7 @@ NwbRefractionStreamState NwbRefractionLoadStreamState(const GpuBuffer<u32> buffe
     st.volumeExited = (packedFlags & 8u) != 0u;
     st.fastHit = (packedFlags & 16u) != 0u;
     st.fastFrontFace = (packedFlags & 32u) != 0u;
+    st.exitedViaCap = (packedFlags & 16384u) != 0u;
     st.queryIndex = (packedFlags >> 6u) & 0xfu;
     st.internalBounce = (packedFlags >> 10u) & 0xfu;
     st.primaryInstance = buffer[baseWord + 2u];

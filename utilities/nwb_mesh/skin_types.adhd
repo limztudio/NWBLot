@@ -1,0 +1,209 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <utilities/nwb_mesh/skin_matrix_types.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 ValidateSplitSkinSourceCounts(
+    const usize skinCount,
+    const usize skeletonJointCount,
+    const usize bindPoseMatrixCount,
+    const usize inverseBindMatrixCount
+){
+    if(skinCount == 0u){
+        error("Failed to write NWB model: skinned model requires source skin influences");
+        return false;
+    }
+    if(skeletonJointCount == 0u){
+        error("Failed to write NWB model: skinned model requires skeleton joints");
+        return false;
+    }
+    if(bindPoseMatrixCount != skeletonJointCount){
+        error("Failed to write NWB model: skeleton bind-pose matrix count must match joint count");
+        return false;
+    }
+    if(inverseBindMatrixCount != skeletonJointCount){
+        error("Failed to write NWB model: skin inverse bind matrix count must match joint count");
+        return false;
+    }
+    return true;
+}
+
+b8 ValidateSkeletonOutputInputCounts(const usize jointCount, const usize bindPoseCount, const usize inverseBindCount){
+    if(jointCount != bindPoseCount || inverseBindCount != jointCount){
+        error("Failed to write NWB skeleton: joint and matrix counts differ");
+        return false;
+    }
+    if(jointCount > s_MaxSkeletonJointCount){
+        error("Failed to write NWB skeleton: skeleton has more than {} joints", s_MaxSkeletonJointCount);
+        return false;
+    }
+    return true;
+}
+
+Expected<u32> TryComputeSkeletonJointHierarchyDepth(const Span<u32> parentIndices, const usize jointIndex){
+    u32 depth = 0u;
+    u32 parentIndex = parentIndices[jointIndex];
+    for(usize guard = 0u; parentIndex != s_MeshMissingStreamIndex; ++guard){
+        if(guard >= parentIndices.size() || cast<usize>(parentIndex) >= parentIndices.size()){
+            error("Failed to write NWB skeleton: skeleton hierarchy contains a cycle");
+            return MakeUnexpected(Failure());
+        }
+        ++depth;
+        parentIndex = parentIndices[cast<usize>(parentIndex)];
+    }
+    return depth;
+}
+
+b8 RemapSkinInfluence(const Span<u16> oldToNewJointIndices, mut MeshSkinInfluence inOutInfluence){
+    for(usize slot = 0u; slot < s_SkinInfluenceJointCount; ++slot){
+        const u16 oldJointIndex = inOutInfluence.joint[slot];
+        if(cast<usize>(oldJointIndex) >= oldToNewJointIndices.size()){
+            error("Failed to write NWB skin: skin influence references out-of-range joint {}", oldJointIndex);
+            return false;
+        }
+        inOutInfluence.joint[slot] = oldToNewJointIndices[cast<usize>(oldJointIndex)];
+    }
+    return true;
+}
+
+b8 TryAccumulateFbxSkinWeight(
+    const f64 value,
+    const u32 clusterIndex,
+    const Span<u16> clusterJoints,
+    mut u32 inOutWrittenInfluenceCount,
+    mut f64 inOutWeightSum,
+    mut MeshSkinInfluence inOutResult
+){
+    if(!IsFinite(VectorDouble(value))){
+        error("Failed to build mesh: skin contains a non-finite weight");
+        return false;
+    }
+    if(value <= 0.0)
+        return true;
+    if(cast<usize>(clusterIndex) >= clusterJoints.size()){
+        error("Failed to build mesh: skin weight references an out-of-range cluster");
+        return false;
+    }
+    const usize slot = cast<usize>(inOutWrittenInfluenceCount);
+    inOutResult.joint[slot] = clusterJoints[cast<usize>(clusterIndex)];
+    inOutResult.weight[slot] = cast<f32>(value);
+    inOutWeightSum += value;
+    ++inOutWrittenInfluenceCount;
+    return true;
+}
+
+b8 TryNormalizeFbxSkinInfluenceWeights(const f64 weightSum, const VectorSingle rawWeights, mut VectorSingle outWeights){
+    if(!IsFinite(VectorDouble(weightSum)) || weightSum <= 0.0){
+        error("Failed to build mesh: skinned mesh contains a vertex with no positive skin weights");
+        return false;
+    }
+    const f32 normalization = cast<f32>(s_UniformScaleNumerator / weightSum);
+    outWeights = rawWeights * VectorSingle(normalization);
+    return true;
+}
+
+b8 EqualMeshSkinInfluence(const MeshSkinInfluence lhs, const MeshSkinInfluence rhs){
+    for(usize i = 0u; i < s_SkinInfluenceJointCount; ++i){
+        if(lhs.joint[i] != rhs.joint[i] || FbxFloatingHashBits(lhs.weight[i]) != FbxFloatingHashBits(rhs.weight[i]))
+            return false;
+    }
+    return true;
+}
+
+usize HashMeshSkinInfluence(const MeshSkinInfluence value){
+    usize seed = HashValue(value.joint[0u]);
+    for(usize i = 1u; i < s_SkinInfluenceJointCount; ++i)
+        seed = HashCombineValue(seed, value.joint[i]);
+    for(usize i = 0u; i < s_SkinInfluenceJointCount; ++i)
+        seed = HashCombineValue(seed, FbxFloatingHashBits(value.weight[i]));
+    return seed;
+}
+
+b8 SameEmittedStreamValue(const MeshSkinInfluence lhs, const MeshSkinInfluence rhs){
+    return EqualMeshSkinInfluence(lhs, rhs);
+}
+
+b8 LessEmittedStreamValue(const MeshSkinInfluence lhs, const MeshSkinInfluence rhs){
+    for(usize i = 0u; i < s_SkinInfluenceJointCount; ++i){
+        if(lhs.joint[i] != rhs.joint[i])
+            return lhs.joint[i] < rhs.joint[i];
+    }
+    for(usize i = 0u; i < s_SkinInfluenceJointCount; ++i){
+        const u32 lhsBits = FbxFloatingHashBits(lhs.weight[i]);
+        const u32 rhsBits = FbxFloatingHashBits(rhs.weight[i]);
+        if(lhsBits != rhsBits)
+            return lhsBits < rhsBits;
+    }
+    return false;
+}
+
+b8 ValidateFbxNewSkeletonJointCapacity(const usize jointCount){
+    if(jointCount >= s_MaxSkeletonJointCount){
+        error("Failed to build mesh: skeleton has more than {} joints", s_MaxSkeletonJointCount);
+        return false;
+    }
+    return true;
+}
+
+usize AccumulateFbxJointCapacity(const usize currentCount, const usize clusterCount){
+    const usize remaining = s_MaxSkeletonJointCount - currentCount;
+    if(clusterCount < remaining)
+        return currentCount + clusterCount;
+    return currentCount + remaining;
+}
+
+Expected<usize> ValidateFbxSkinClusterCount(const usize clusterCount, const usize currentJointCount){
+    if(clusterCount == 0u){
+        error("Failed to build mesh: skin deformer contains no clusters");
+        return MakeUnexpected(Failure());
+    }
+    if(clusterCount > cast<usize>(u32.max)){
+        error("Failed to build mesh: skin deformer has too many clusters");
+        return MakeUnexpected(Failure());
+    }
+    if(clusterCount > usize.max - currentJointCount){
+        error("Failed to build mesh: skin deformer cluster count overflows skeleton joint capacity");
+        return MakeUnexpected(Failure());
+    }
+    return currentJointCount + clusterCount;
+}
+
+b8 ValidateFbxSkinLogicalVertex(const u32 logicalVertex, const usize vertexCount){
+    if(cast<usize>(logicalVertex) >= vertexCount){
+        error("Failed to build mesh: skin deformer does not contain weights for every logical vertex");
+        return false;
+    }
+    return true;
+}
+
+b8 ValidateFbxSkinVertexWeightRange(const u32 weightBegin, const u32 numWeights, const usize totalWeights){
+    if(cast<usize>(weightBegin) <= totalWeights && cast<usize>(numWeights) <= totalWeights - cast<usize>(weightBegin))
+        return true;
+
+    error("Failed to build mesh: skin vertex weight range is out of bounds");
+    return false;
+}
+
+b8 IsBeforeFbxSkeletonJointSortKey(
+    const u32 lhsDepth,
+    const u32 rhsDepth,
+    const StringView lhsName,
+    const StringView rhsName,
+    const usize lhsIndex,
+    const usize rhsIndex
+){
+    if(lhsDepth != rhsDepth)
+        return lhsDepth < rhsDepth;
+    if(lhsName != rhsName)
+        return lhsName < rhsName;
+    return lhsIndex < rhsIndex;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

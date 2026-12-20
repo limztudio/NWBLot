@@ -10,6 +10,7 @@ TOOL_CONFIG = "fin"
 TOOLDBG_CONFIG = "tooldbg"
 CMAKE_CROSS_CONFIGS_KEY = "CMAKE_CROSS_CONFIGS"
 CROSS_CONFIG_TARGET_SEPARATOR = ":"
+MESH_TOOL_TARGET = "nwb_mesh"
 TOOL_TARGETS = frozenset((
     "nwb_pipeline",
     "nwb_utilities",
@@ -17,7 +18,7 @@ TOOL_TARGETS = frozenset((
     "nwb_dependency_computer",
     "nwb_asset_builder",
     "nwb_asset_gatherer",
-    "nwb_fbx_to_nwb",
+    MESH_TOOL_TARGET,
     "nwb_font_builder",
     "nwb_tex_conv",
     "nwb_vendor_slangc",

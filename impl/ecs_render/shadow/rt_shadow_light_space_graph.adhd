@@ -721,7 +721,7 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(const LightSpaceShad
             return GpuGraphPassGuardResult::Fail;
         return GpuGraphPassGuardResult::Proceed;
     });
-    const u32 shadeArgsTotalGroups = DivideUp(snapshot.plan.totalPixels, s_ShaderLightSpaceShadeGroupSize);
+    const u32 shadeArgsTotalGroups = DivideUp(snapshot.plan.totalPixels, s_ShaderLightSpaceShadeGroupSize * 4u);
     const u32 shadeArgsGroupsX = Max(Min(shadeArgsTotalGroups, s_ShaderLightSpaceShadeMaxGroupsX), 1u);
     const u32 shadeArgsGroupsY = DivideUp(shadeArgsTotalGroups, shadeArgsGroupsX);
     const auto shadeArgsResult = GpuGraphDispatchGroups(

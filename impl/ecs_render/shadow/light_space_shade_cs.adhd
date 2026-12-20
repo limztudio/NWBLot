@@ -17,8 +17,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[groupshared] Array<u32x4u, 32u> g_NwbShadeArgsViewMap;
-
 class NwbLightSpaceShadeMaterialPtrView{
     public u32 pad0 = 0u;
     public u32 pad1 = 0u;
@@ -59,82 +57,98 @@ class LightSpaceShadeArgsPipeline{
     ){
         const u32x3u groupId = GpuGroupId3();
         const u32 localIndex = GpuGroupIndex();
-        [groupshared] Array<u32, 4u> g_NwbShadeArgsMask;
+        [groupshared] Array<u32x4u, 32u> g_NwbShadeArgsViewMap;
+        [groupshared] u32 g_NwbShadeArgsGroupCount;
         [groupshared] u32 g_NwbShadeArgsBase;
         if(localIndex == 0u){
-            g_NwbShadeArgsMask[0u] = 0u;
-            g_NwbShadeArgsMask[1u] = 0u;
-            g_NwbShadeArgsMask[2u] = 0u;
-            g_NwbShadeArgsMask[3u] = 0u;
+            g_NwbShadeArgsGroupCount = 0u;
             g_NwbShadeArgsBase = 0u;
         }
+        const u32 groupsTotal = (totalPixels + s_ShaderLightSpaceShadeGroupSize * 4u - 1u) / (s_ShaderLightSpaceShadeGroupSize * 4u);
+        const u32 groupsX = Max(Min(groupsTotal, s_ShaderLightSpaceShadeMaxGroupsX), 1u);
+        const u32 basePixel = ((groupId.y * groupsX + groupId.x) * s_ShaderLightSpaceShadeGroupSize + localIndex) * 4u;
+        u32 activeBits = 0u;
+        if(basePixel + 3u < totalPixels){
+            const u32x4u c4 = GpuBuffer<u32x4u>(counts.slot).loadUniform(basePixel >> 2u);
+            if(c4.x != 0u)
+                activeBits |= 1u;
+            if(c4.y != 0u)
+                activeBits |= 2u;
+            if(c4.z != 0u)
+                activeBits |= 4u;
+            if(c4.w != 0u)
+                activeBits |= 8u;
+        }
+        else{
+            [force_unroll] for(u32 laneOff = 0u; laneOff < 4u; ++laneOff){
+                const u32 px = basePixel + laneOff;
+                if(px < totalPixels && counts.loadUniform(px) != 0u)
+                    activeBits |= (1u << laneOff);
+            }
+        }
+        const u32 localCount = CountSetBits(activeBits);
+        GroupMemoryBarrierWithGroupSync();
+        u32 localOffset = 0u;
+        if(localCount != 0u)
+            InterlockedAdd(g_NwbShadeArgsGroupCount, localCount, localOffset);
+        GroupMemoryBarrierWithGroupSync();
+        const u32 groupCount = g_NwbShadeArgsGroupCount;
+        if(groupCount == 0u)
+            return;
         if(localIndex < viewCount && localIndex < 32u)
             g_NwbShadeArgsViewMap[localIndex] = views[localIndex].map;
-        GroupMemoryBarrierWithGroupSync();
-        const u32 groupsTotal = (totalPixels + s_ShaderLightSpaceShadeGroupSize - 1u) / s_ShaderLightSpaceShadeGroupSize;
-        const u32 groupsX = Max(Min(groupsTotal, s_ShaderLightSpaceShadeMaxGroupsX), 1u);
-        const u32 pixelIndex = (groupId.y * groupsX + groupId.x) * s_ShaderLightSpaceShadeGroupSize + localIndex;
-        b8 active = pixelIndex < totalPixels && counts[pixelIndex] != 0u;
-        if(active){
-            const u32 activeBit = 1u << (localIndex & 31u);
-            if(localIndex < 32u)
-                InterlockedOr(g_NwbShadeArgsMask[0u], activeBit);
-            else
-                InterlockedOr(g_NwbShadeArgsMask[1u], activeBit);
+        if(localIndex == 0u){
+            const u32 waveBase = shadeArgs.atomicAdd(3u, groupCount);
+            g_NwbShadeArgsBase = waveBase;
+            const u32 neededGroups = (waveBase + groupCount + s_ShaderLightSpaceShadeGroupSize - 1u) / s_ShaderLightSpaceShadeGroupSize;
+            shadeArgs.atomicMax(0u, neededGroups);
         }
         GroupMemoryBarrierWithGroupSync();
-        if((g_NwbShadeArgsMask[0u] | g_NwbShadeArgsMask[1u]) == 0u)
-            return;
-
-        u32 packedTexel = 0u;
-        if(active){
-            b8 found = false;
-            for(u32 viewIndex = 0u; viewIndex < viewCount; ++viewIndex){
-                u32x4u viewMap = u32x4u(0u);
-                if(viewIndex < 32u)
-                    viewMap = g_NwbShadeArgsViewMap[viewIndex];
-                else
-                    viewMap = views[viewIndex].map;
-                const u32 pixelsPerView = viewMap.x * viewMap.y;
-                const u32 localPixel = pixelIndex - viewMap.z;
-                if(pixelIndex >= viewMap.z && localPixel < pixelsPerView && viewMap.x != 0u){
-                    const u32x2u pixel = u32x2u(localPixel % viewMap.x, localPixel / viewMap.x);
-                    packedTexel = NwbLightSpacePackTexel(viewIndex, pixel);
-                    found = true;
-                    break;
+        if(activeBits != 0u){
+            u32 cachedViewIndex = 0xffffffffu;
+            u32x4u cachedViewMap = u32x4u(0u);
+            u32 writeIdx = 0u;
+            [force_unroll] for(u32 k = 0u; k < 4u; ++k){
+                if((activeBits & (1u << k)) == 0u)
+                    continue;
+                const u32 pixelIndex = basePixel + k;
+                b8 found = false;
+                u32 matchedViewIndex = 0u;
+                u32x4u matchedViewMap = u32x4u(0u);
+                if(cachedViewIndex != 0xffffffffu){
+                    const u32 cachedPixels = cachedViewMap.x * cachedViewMap.y;
+                    if(pixelIndex >= cachedViewMap.z && (pixelIndex - cachedViewMap.z) < cachedPixels && cachedViewMap.x != 0u){
+                        found = true;
+                        matchedViewIndex = cachedViewIndex;
+                        matchedViewMap = cachedViewMap;
+                    }
                 }
-            }
-            if(!found)
-                active = false;
-        }
-        if(active){
-            const u32 laneBit = 1u << (localIndex & 31u);
-            if(localIndex < 32u)
-                InterlockedOr(g_NwbShadeArgsMask[2u], laneBit);
-            else
-                InterlockedOr(g_NwbShadeArgsMask[3u], laneBit);
-        }
-        GroupMemoryBarrierWithGroupSync();
-        const u32 compactLo = g_NwbShadeArgsMask[2u];
-        const u32 compactHi = g_NwbShadeArgsMask[3u];
-        if((compactLo | compactHi) != 0u){
-            if(localIndex == 0u){
-                const u32 waveCount = CountSetBits(compactLo) + CountSetBits(compactHi);
-                const u32 waveBase = shadeArgs.atomicAdd(3u, waveCount);
-                g_NwbShadeArgsBase = waveBase;
-                const u32 neededGroups = (waveBase + waveCount + s_ShaderLightSpaceShadeGroupSize - 1u) / s_ShaderLightSpaceShadeGroupSize;
-                shadeArgs.atomicMax(0u, neededGroups);
-            }
-            GroupMemoryBarrierWithGroupSync();
-            if(active){
-                const u32 laneBit = 1u << (localIndex & 31u);
-                const u32 belowMask = laneBit - 1u;
-                u32 prefix = 0u;
-                if(localIndex < 32u)
-                    prefix = CountSetBits(compactLo & belowMask);
-                else
-                    prefix = CountSetBits(compactLo) + CountSetBits(compactHi & belowMask);
-                activeTexels[g_NwbShadeArgsBase + prefix] = packedTexel;
+                if(!found){
+                    for(u32 viewIndex = 0u; viewIndex < viewCount; ++viewIndex){
+                        u32x4u viewMap = u32x4u(0u);
+                        if(viewIndex < 32u)
+                            viewMap = g_NwbShadeArgsViewMap[viewIndex];
+                        else
+                            viewMap = views[viewIndex].map;
+                        const u32 pixelsPerView = viewMap.x * viewMap.y;
+                        if(pixelIndex >= viewMap.z && (pixelIndex - viewMap.z) < pixelsPerView && viewMap.x != 0u){
+                            found = true;
+                            matchedViewIndex = viewIndex;
+                            matchedViewMap = viewMap;
+                            cachedViewIndex = viewIndex;
+                            cachedViewMap = viewMap;
+                            break;
+                        }
+                    }
+                }
+                u32 packedTexel = 0xffffffffu;
+                if(found){
+                    const u32 localPixel = pixelIndex - matchedViewMap.z;
+                    const u32x2u pixel = u32x2u(localPixel % matchedViewMap.x, localPixel / matchedViewMap.x);
+                    packedTexel = NwbLightSpacePackTexel(matchedViewIndex, pixel);
+                }
+                activeTexels[g_NwbShadeArgsBase + localOffset + writeIdx] = packedTexel;
+                ++writeIdx;
             }
         }
     }

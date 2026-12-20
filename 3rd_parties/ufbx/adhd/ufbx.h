@@ -28,6 +28,10 @@ NWB_BEGIN
 
 namespace Bindings::Ufbx{
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 [[nodiscard]] inline AStringView Text(const ufbx_string value)noexcept{
     return value.data ? AStringView(value.data, value.length) : AStringView{};
 }
@@ -152,6 +156,9 @@ inline void FormatError(const ufbx_error& error, const Span<u8> buffer, AString<
 [[nodiscard]] inline ufbx_real Determinant(const ufbx_matrix& matrix)noexcept{ return ufbx_matrix_determinant(&matrix); }
 [[nodiscard]] inline ufbx_vec3 TransformPosition(const ufbx_matrix& matrix, const ufbx_vec3 value)noexcept{ return ufbx_transform_position(&matrix, value); }
 [[nodiscard]] inline ufbx_vec3 TransformDirection(const ufbx_matrix& matrix, const ufbx_vec3 value)noexcept{ return ufbx_transform_direction(&matrix, value); }
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 };

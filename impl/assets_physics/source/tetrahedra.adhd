@@ -1,0 +1,189 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "reader.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class Tetrahedra{
+    public Vector<f32x4> vertices;
+    public Vector<u32> indices;
+
+    public b8 appendPoint(mut TextCursor cursor){
+        VectorSingle point = VectorZero();
+        if(!cursor.point(point) || this.vertices.size() >= u32.max)
+            return false;
+        this.vertices.push_back(f32x4(point));
+        return true;
+    }
+
+    public b8 appendCell(mut TextCursor cursor, const u64 origin){
+        for(u32 k = 0u; k < 4u; ++k){
+            u64 index = 0ul;
+            if(!cursor.readUint(index) || index < origin || index - origin >= this.vertices.size())
+                return false;
+            this.indices.push_back(cast<u32>(index - origin));
+        }
+        return true;
+    }
+}
+
+void SplitTetLines(const Span<u8> bytes, mut Vector<StringView> lines){
+    TextCursor cursor(SourceText(bytes));
+    StringView line = "";
+    while(cursor.line(line)){
+        const StringView trimmed = StripSourceComment(line);
+        if(!trimmed.empty())
+            lines.push_back(trimmed);
+    }
+}
+
+b8 ReadTet(const Span<u8> bytes, mut Tetrahedra mesh){
+    Vector<StringView> lines;
+    SplitTetLines(bytes, lines);
+    if(lines.size() < 2u)
+        return false;
+    TextCursor first(lines[0u]);
+    StringView tag = "";
+    if(!first.token(tag))
+        return false;
+    if(tag == "v" || tag == "t"){
+        mesh.vertices.reserve(lines.size() / 2u + 4u);
+        mesh.indices.reserve(lines.size() * 2u + 4u);
+        for(const StringView line : lines){
+            TextCursor item(line);
+            if(!item.token(tag))
+                return false;
+            if(tag == "v"){
+                if(!mesh.appendPoint(item))
+                    return false;
+            }
+            else if(tag != "t" || !mesh.appendCell(item, 0ul))
+                return false;
+        }
+        return true;
+    }
+
+    first.pos = 0u;
+    TextCursor second(lines[1u]);
+    u64 points = 0ul;
+    u64 cells = 0ul;
+    if(!first.readUint(points) || !second.readUint(cells) || points < 4u || points > u32.max || cells == 0u
+        || points > lines.size() - 2u || cells > lines.size() - 2u - points)
+        return false;
+    mesh.vertices.reserve(cast<usize>(points));
+    mesh.indices.reserve(cast<usize>(cells) * 4u);
+    for(usize i = 0u; i < points; ++i){
+        TextCursor item(lines[i + 2u]);
+        if(!mesh.appendPoint(item))
+            return false;
+    }
+    for(usize i = 0u; i < cells; ++i){
+        TextCursor item(lines[i + 2u + cast<usize>(points)]);
+        u64 count = 0ul;
+        if(!item.readUint(count) || count != 4u || !mesh.appendCell(item, 0ul))
+            return false;
+    }
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 ReadTetGen(const Path path, const b8 elementPath, mut Tetrahedra mesh){
+    Path nodePath = path;
+    Path elePath = path;
+    if(elementPath)
+        nodePath.replaceExtension(".node");
+    else
+        elePath.replaceExtension(".ele");
+    ReadOnlyFileMapping nodes;
+    ReadOnlyFileMapping elements;
+    if(!nodes.open(nodePath) || !elements.open(elePath))
+        return false;
+    Vector<StringView> nodeLines;
+    Vector<StringView> elementLines;
+    SplitTetLines(nodes.bytes(), nodeLines);
+    SplitTetLines(elements.bytes(), elementLines);
+    if(nodeLines.empty() || elementLines.empty())
+        return false;
+    TextCursor nodeHeader(nodeLines[0u]);
+    TextCursor elementHeader(elementLines[0u]);
+    u64 points = 0ul;
+    u64 dimension = 0ul;
+    u64 cells = 0ul;
+    u64 count = 0ul;
+    if(!nodeHeader.readUint(points) || !nodeHeader.readUint(dimension) || dimension != 3u || points < 4u || points > u32.max || points >= nodeLines.size())
+        return false;
+    if(!elementHeader.readUint(cells) || !elementHeader.readUint(count) || count < 4u || cells == 0u || cells >= elementLines.size())
+        return false;
+    HashMap<i64, u32> ids;
+    ids.reserve(cast<usize>(points));
+    mesh.vertices.reserve(cast<usize>(points));
+    for(usize i = 0u; i < points; ++i){
+        TextCursor item(nodeLines[i + 1u]);
+        i64 id = 0;
+        if(!item.readInt(id) || !mesh.appendPoint(item))
+            return false;
+        ids.insert_or_assign(id, cast<u32>(i));
+    }
+    mesh.indices.reserve(cast<usize>(cells) * 4u);
+    for(usize i = 0u; i < cells; ++i){
+        TextCursor item(elementLines[i + 1u]);
+        i64 id = 0;
+        if(!item.readInt(id))
+            return false;
+        for(u32 k = 0u; k < 4u; ++k){
+            if(!item.readInt(id))
+                return false;
+            const auto found = ids.find(id);
+            if(found == ids.end())
+                return false;
+            mesh.indices.push_back(found.value());
+        }
+    }
+    return true;
+}
+
+b8 ReadMedit(const Span<u8> bytes, mut Tetrahedra mesh){
+    TextCursor cursor(SourceText(bytes));
+    cursor.skipComments = true;
+    StringView tag = "";
+    StringView reference = "";
+    while(cursor.token(tag)){
+        if(tag == "End")
+            break;
+        u64 count = 0ul;
+        if(tag == "MeshVersionFormatted" || tag == "Dimension"){
+            if(!cursor.readUint(count) || (tag == "Dimension" && count != 3u))
+                return false;
+        }
+        else if(tag == "Vertices"){
+            if(!cursor.readUint(count) || count < 4u || count > u32.max || count > (bytes.size() - cursor.pos) / 4u)
+                return false;
+            mesh.vertices.reserve(cast<usize>(count));
+            for(usize i = 0u; i < count; ++i){
+                if(!mesh.appendPoint(cursor) || !cursor.token(reference))
+                    return false;
+            }
+        }
+        else if(tag == "Tetrahedra"){
+            if(!cursor.readUint(count) || count == 0u || mesh.vertices.empty() || count > (bytes.size() - cursor.pos) / 5u)
+                return false;
+            mesh.indices.reserve(cast<usize>(count) * 4u);
+            for(usize i = 0u; i < count; ++i){
+                if(!mesh.appendCell(cursor, 1ul) || !cursor.token(reference))
+                    return false;
+            }
+        }
+    }
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

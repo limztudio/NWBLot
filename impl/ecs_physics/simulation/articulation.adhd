@@ -77,18 +77,18 @@ class MjcfBodyInertiaAccum{
 
 VectorSingle QuatFromMjcfTagAttributes(const StringView tag, const f32 angleScale){
     StringView vs = "";
-    if(UrdfExtractAttributeValue(tag, "quat", vs)){
+    if(XmlReadAttribute(tag, "quat", vs)){
         Array<f32, 6u> qv;
         u32 qc = 0u;
         if(UrdfParseF32List(vs, 4u, qv, qc) && qc == 4u)
             return SafeNormalizeQuat(VectorSingle(qv[1u], qv[2u], qv[3u], qv[0u]));
     }
-    if(UrdfExtractAttributeValue(tag, "euler", vs)){
+    if(XmlReadAttribute(tag, "euler", vs)){
         VectorSingle eul(0.0f);
         if(UrdfParseVec3(vs, eul))
             return QuatFromUrdfRpy(eul.x * angleScale, eul.y * angleScale, eul.z * angleScale);
     }
-    if(UrdfExtractAttributeValue(tag, "axisangle", vs)){
+    if(XmlReadAttribute(tag, "axisangle", vs)){
         Array<f32, 6u> av;
         u32 ac = 0u;
         if(UrdfParseF32List(vs, 4u, av, ac) && ac == 4u){
@@ -131,14 +131,14 @@ void MjcfComputeGeomMassAndDiagInertia(
 
     f32 explicitMass = -1.0f;
     StringView ms = "";
-    if(UrdfExtractAttributeValue(tag, "mass", ms)){
+    if(XmlReadAttribute(tag, "mass", ms)){
         f32 mv = 0.0f;
         if(UrdfParseF32(ms, mv) && mv > 0.0f)
             explicitMass = mv;
     }
     f32 density = 1000.0f;
     StringView ds = "";
-    if(UrdfExtractAttributeValue(tag, "density", ds)){
+    if(XmlReadAttribute(tag, "density", ds)){
         f32 dv = 1000.0f;
         if(UrdfParseF32(ds, dv) && dv > 0.0f)
             density = dv;
@@ -224,8 +224,8 @@ void MjcfComputeGeomMassAndDiagInertia(
 
 f32 MjcfParseSolrefCompliance(const StringView tag){
     StringView sr = "";
-    if(!UrdfExtractAttributeValue(tag, "solref", sr)){
-        if(!UrdfExtractAttributeValue(tag, "solreflimit", sr))
+    if(!XmlReadAttribute(tag, "solref", sr)){
+        if(!XmlReadAttribute(tag, "solreflimit", sr))
             return 0.0f;
     }
     Array<f32, 6u> sv;
@@ -310,7 +310,7 @@ b8 ParseMjcfArticulation(
 
         if(tagName == "compiler"){
             StringView angS = "";
-            if(UrdfExtractAttributeValue(tag, "angle", angS)){
+            if(XmlReadAttribute(tag, "angle", angS)){
                 if(angS == "radian")
                     angleScale = 1.0f;
                 else if(angS == "degree")
@@ -369,13 +369,13 @@ b8 ParseMjcfArticulation(
         if(inAsset){
             if(tagName == "mesh"){
                 MjcfNamedMesh nm;
-                UrdfExtractAttributeValue(tag, "name", nm.name);
-                UrdfExtractAttributeValue(tag, "file", nm.file);
+                XmlReadAttribute(tag, "name", nm.name);
+                XmlReadAttribute(tag, "file", nm.file);
                 if(nm.name.empty() && !nm.file.empty())
                     nm.name = nm.file;
                 StringView scS = "";
                 VectorSingle scV(1.0f, 1.0f, 1.0f, 0.0f);
-                if(UrdfExtractAttributeValue(tag, "scale", scS) && UrdfParseVec3(scS, scV))
+                if(XmlReadAttribute(tag, "scale", scS) && UrdfParseVec3(scS, scV))
                     nm.scale = f32x4(Max(1.0e-3f, Abs(scV).x), Max(1.0e-3f, Abs(scV).y), Max(1.0e-3f, Abs(scV).z), 0.0f);
                 namedMeshes.push_back(nm);
             }
@@ -395,25 +395,25 @@ b8 ParseMjcfArticulation(
             if(actKind != 255u){
                 MjcfActuatorRecord rec;
                 rec.kind = actKind;
-                UrdfExtractAttributeValue(tag, "joint", rec.jointName);
+                XmlReadAttribute(tag, "joint", rec.jointName);
                 StringView vs = "";
-                if(UrdfExtractAttributeValue(tag, "kp", vs)){
+                if(XmlReadAttribute(tag, "kp", vs)){
                     f32 val = 0.0f;
                     if(UrdfParseF32(vs, val))
                         rec.kp = Max(0.0f, val);
                 }
-                if(UrdfExtractAttributeValue(tag, "kv", vs)){
+                if(XmlReadAttribute(tag, "kv", vs)){
                     f32 val = 0.0f;
                     if(UrdfParseF32(vs, val))
                         rec.kv = Max(0.0f, val);
                 }
-                if(UrdfExtractAttributeValue(tag, "forcerange", vs)){
+                if(XmlReadAttribute(tag, "forcerange", vs)){
                     Array<f32, 6u> fr;
                     u32 fc = 0u;
                     if(UrdfParseF32List(vs, 2u, fr, fc) && fc == 2u)
                         rec.maxForce = Max(Abs(VectorSingle(fr[0u])).x, Abs(VectorSingle(fr[1u])).x);
                 }
-                if(rec.maxForce <= 0.0f && UrdfExtractAttributeValue(tag, "ctrlrange", vs)){
+                if(rec.maxForce <= 0.0f && XmlReadAttribute(tag, "ctrlrange", vs)){
                     Array<f32, 6u> cr;
                     u32 cc = 0u;
                     if(UrdfParseF32List(vs, 2u, cr, cc) && cc == 2u)
@@ -429,7 +429,7 @@ b8 ParseMjcfArticulation(
             if(tagName == "fixed"){
                 MjcfFixedTendonRecord ftr;
                 StringView rS = "";
-                if(UrdfExtractAttributeValue(tag, "range", rS)){
+                if(XmlReadAttribute(tag, "range", rS)){
                     Array<f32, 6u> rv;
                     u32 rc = 0u;
                     if(UrdfParseF32List(rS, 2u, rv, rc) && rc == 2u){
@@ -439,7 +439,7 @@ b8 ParseMjcfArticulation(
                     }
                 }
                 StringView lS = "";
-                if(UrdfExtractAttributeValue(tag, "limited", lS) && (lS == "true" || lS == "1"))
+                if(XmlReadAttribute(tag, "limited", lS) && (lS == "true" || lS == "1"))
                     ftr.isEquality = false;
                 else if(ftr.hasRange)
                     ftr.isEquality = false;
@@ -454,7 +454,7 @@ b8 ParseMjcfArticulation(
             else if(tagName == "spatial"){
                 MjcfSpatialTendonRecord str;
                 StringView rS = "";
-                if(UrdfExtractAttributeValue(tag, "range", rS)){
+                if(XmlReadAttribute(tag, "range", rS)){
                     Array<f32, 6u> rv;
                     u32 rc = 0u;
                     if(UrdfParseF32List(rS, 2u, rv, rc) && rc == 2u){
@@ -464,17 +464,17 @@ b8 ParseMjcfArticulation(
                     }
                 }
                 StringView lS = "";
-                if(UrdfExtractAttributeValue(tag, "limited", lS) && (lS == "true" || lS == "1"))
+                if(XmlReadAttribute(tag, "limited", lS) && (lS == "true" || lS == "1"))
                     str.isEquality = false;
                 else if(str.hasRange)
                     str.isEquality = false;
                 StringView vs = "";
-                if(UrdfExtractAttributeValue(tag, "stiffness", vs)){
+                if(XmlReadAttribute(tag, "stiffness", vs)){
                     f32 k = 0.0f;
                     if(UrdfParseF32(vs, k))
                         str.stiffness = Max(0.0f, k);
                 }
-                if(UrdfExtractAttributeValue(tag, "damping", vs)){
+                if(XmlReadAttribute(tag, "damping", vs)){
                     f32 dp = 0.0f;
                     if(UrdfParseF32(vs, dp))
                         str.damping = Max(0.0f, dp);
@@ -490,10 +490,10 @@ b8 ParseMjcfArticulation(
             else if(inFixedTendon && tagName == "joint" && !fixedTendonRecords.empty()){
                 mut MjcfFixedTendonRecord ftr = fixedTendonRecords[fixedTendonRecords.size() - 1u];
                 StringView jn = "";
-                if(UrdfExtractAttributeValue(tag, "joint", jn) && !jn.empty() && ftr.jointNames.size() < 8u){
+                if(XmlReadAttribute(tag, "joint", jn) && !jn.empty() && ftr.jointNames.size() < 8u){
                     f32 coef = 1.0f;
                     StringView cs = "";
-                    if(UrdfExtractAttributeValue(tag, "coef", cs))
+                    if(XmlReadAttribute(tag, "coef", cs))
                         UrdfParseF32(cs, coef);
                     ftr.jointNames.push_back(jn);
                     ftr.coefs.push_back(coef);
@@ -502,7 +502,7 @@ b8 ParseMjcfArticulation(
             else if(inSpatialTendon && tagName == "site" && !spatialTendonRecords.empty()){
                 mut MjcfSpatialTendonRecord str = spatialTendonRecords[spatialTendonRecords.size() - 1u];
                 StringView sn = "";
-                if(UrdfExtractAttributeValue(tag, "site", sn) && !sn.empty() && str.siteNames.size() < 8u)
+                if(XmlReadAttribute(tag, "site", sn) && !sn.empty() && str.siteNames.size() < 8u)
                     str.siteNames.push_back(sn);
             }
             continue;
@@ -512,11 +512,11 @@ b8 ParseMjcfArticulation(
             if(tagName == "connect"){
                 MjcfEqualityRecord eq;
                 eq.kind = 0u;
-                UrdfExtractAttributeValue(tag, "body1", eq.nameA);
-                UrdfExtractAttributeValue(tag, "body2", eq.nameB);
+                XmlReadAttribute(tag, "body1", eq.nameA);
+                XmlReadAttribute(tag, "body2", eq.nameB);
                 StringView aS = "";
                 VectorSingle anc(0.0f);
-                if(UrdfExtractAttributeValue(tag, "anchor", aS) && UrdfParseVec3(aS, anc))
+                if(XmlReadAttribute(tag, "anchor", aS) && UrdfParseVec3(aS, anc))
                     eq.anchor = f32x4(anc, 0.0f);
                 eq.compliance = MjcfParseSolrefCompliance(tag);
                 equalityRecords.push_back(eq);
@@ -524,10 +524,10 @@ b8 ParseMjcfArticulation(
             else if(tagName == "weld"){
                 MjcfEqualityRecord eq;
                 eq.kind = 1u;
-                UrdfExtractAttributeValue(tag, "body1", eq.nameA);
-                UrdfExtractAttributeValue(tag, "body2", eq.nameB);
+                XmlReadAttribute(tag, "body1", eq.nameA);
+                XmlReadAttribute(tag, "body2", eq.nameB);
                 StringView rpS = "";
-                if(UrdfExtractAttributeValue(tag, "relpose", rpS)){
+                if(XmlReadAttribute(tag, "relpose", rpS)){
                     VectorSingle pos3(0.0f);
                     if(UrdfParseVec3(rpS, pos3)){
                         eq.relposePos = f32x4(pos3, 0.0f);
@@ -563,12 +563,12 @@ b8 ParseMjcfArticulation(
             else if(tagName == "joint"){
                 MjcfEqualityRecord eq;
                 eq.kind = 2u;
-                UrdfExtractAttributeValue(tag, "joint1", eq.nameA);
-                UrdfExtractAttributeValue(tag, "joint2", eq.nameB);
+                XmlReadAttribute(tag, "joint1", eq.nameA);
+                XmlReadAttribute(tag, "joint2", eq.nameB);
                 StringView pcS = "";
                 Array<f32, 6u> pcv;
                 u32 pcc = 0u;
-                if(UrdfExtractAttributeValue(tag, "polycoef", pcS) && UrdfParseF32List(pcS, 5u, pcv, pcc)){
+                if(XmlReadAttribute(tag, "polycoef", pcS) && UrdfParseF32List(pcS, 5u, pcv, pcc)){
                     if(pcc >= 1u)
                         eq.polycoef0 = pcv[0u];
                     if(pcc >= 2u)
@@ -590,12 +590,12 @@ b8 ParseMjcfArticulation(
 
             VectorSingle pos(0.0f);
             StringView sVal = "";
-            if(UrdfExtractAttributeValue(tag, "pos", sVal))
+            if(XmlReadAttribute(tag, "pos", sVal))
                 UrdfParseVec3(sVal, pos);
             const VectorSingle rot = QuatFromMjcfTagAttributes(tag, angleScale);
 
             StringView bName = "";
-            UrdfExtractAttributeValue(tag, "name", bName);
+            XmlReadAttribute(tag, "name", bName);
 
             ArticulationLinkDef d;
             d.parentIndex = parentOutIdx;
@@ -641,10 +641,10 @@ b8 ParseMjcfArticulation(
             }
             else if(tagName == "site"){
                 StringView sName = "";
-                if(UrdfExtractAttributeValue(tag, "name", sName) && !sName.empty()){
+                if(XmlReadAttribute(tag, "name", sName) && !sName.empty()){
                     VectorSingle sPos(0.0f);
                     StringView spS = "";
-                    if(UrdfExtractAttributeValue(tag, "pos", spS))
+                    if(XmlReadAttribute(tag, "pos", spS))
                         UrdfParseVec3(spS, sPos);
                     MjcfNamedSite ns;
                     ns.name = sName;
@@ -655,7 +655,7 @@ b8 ParseMjcfArticulation(
             }
             else if(tagName == "joint"){
                 StringView jtS = "";
-                UrdfExtractAttributeValue(tag, "type", jtS);
+                XmlReadAttribute(tag, "type", jtS);
                 if(jtS == "free"){
                     if(curIdx == 0u)
                         outResult.fixedBase = false;
@@ -671,7 +671,7 @@ b8 ParseMjcfArticulation(
                     jointAngleScale = 1.0f;
 
                 StringView jName = "";
-                if(UrdfExtractAttributeValue(tag, "name", jName) && !jName.empty()){
+                if(XmlReadAttribute(tag, "name", jName) && !jName.empty()){
                     MjcfNamedJoint nj;
                     nj.name = jName;
                     nj.linkIndex = curIdx;
@@ -681,12 +681,12 @@ b8 ParseMjcfArticulation(
 
                 VectorSingle jAxis(0.0f, 0.0f, 1.0f, 0.0f);
                 StringView axS = "";
-                if(UrdfExtractAttributeValue(tag, "axis", axS) && UrdfParseVec3(axS, jAxis))
+                if(XmlReadAttribute(tag, "axis", axS) && UrdfParseVec3(axS, jAxis))
                     jAxis = SafeNormalizeVec3(jAxis, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
 
                 VectorSingle jPos(0.0f);
                 StringView posS = "";
-                if(UrdfExtractAttributeValue(tag, "pos", posS))
+                if(XmlReadAttribute(tag, "pos", posS))
                     UrdfParseVec3(posS, jPos);
 
                 if(jCnt == 0u){
@@ -711,12 +711,12 @@ b8 ParseMjcfArticulation(
                 }
 
                 StringView vs = "";
-                if(UrdfExtractAttributeValue(tag, "damping", vs)){
+                if(XmlReadAttribute(tag, "damping", vs)){
                     f32 dp = 0.0f;
                     if(UrdfParseF32(vs, dp))
                         d.jointDamping = Max(d.jointDamping, Max(0.0f, dp));
                 }
-                if(UrdfExtractAttributeValue(tag, "armature", vs)){
+                if(XmlReadAttribute(tag, "armature", vs)){
                     f32 arm = 0.0f;
                     if(UrdfParseF32(vs, arm)){
                         const f32 cArm = Max(0.0f, arm);
@@ -728,28 +728,28 @@ b8 ParseMjcfArticulation(
                             d.armature = f32x4(d.armature.x, d.armature.y, Max(d.armature.z, cArm), 0.0f);
                     }
                 }
-                if(UrdfExtractAttributeValue(tag, "frictionloss", vs)){
+                if(XmlReadAttribute(tag, "frictionloss", vs)){
                     f32 fl = 0.0f;
                     if(UrdfParseF32(vs, fl))
                         d.jointFriction = Max(d.jointFriction, Max(0.0f, fl));
                 }
                 f32 springTarget = 0.0f;
                 b8 hasSpringTarget = false;
-                if(UrdfExtractAttributeValue(tag, "springref", vs)){
+                if(XmlReadAttribute(tag, "springref", vs)){
                     f32 sr = 0.0f;
                     if(UrdfParseF32(vs, sr)){
                         springTarget = sr * jointAngleScale;
                         hasSpringTarget = true;
                     }
                 }
-                else if(UrdfExtractAttributeValue(tag, "ref", vs)){
+                else if(XmlReadAttribute(tag, "ref", vs)){
                     f32 rf = 0.0f;
                     if(UrdfParseF32(vs, rf)){
                         springTarget = rf * jointAngleScale;
                         hasSpringTarget = true;
                     }
                 }
-                if(UrdfExtractAttributeValue(tag, "stiffness", vs)){
+                if(XmlReadAttribute(tag, "stiffness", vs)){
                     f32 kp = 0.0f;
                     if(UrdfParseF32(vs, kp) && kp > 0.0f){
                         if(jCnt == 0u){
@@ -773,7 +773,7 @@ b8 ParseMjcfArticulation(
                     }
                 }
                 StringView rngS = "";
-                if(UrdfExtractAttributeValue(tag, "range", rngS)){
+                if(XmlReadAttribute(tag, "range", rngS)){
                     Array<f32, 6u> rv;
                     u32 rc = 0u;
                     if(UrdfParseF32List(rngS, 2u, rv, rc) && rc == 2u){
@@ -801,7 +801,7 @@ b8 ParseMjcfArticulation(
                         }
                         StringView limS = "";
                         b8 isLim = true;
-                        if(UrdfExtractAttributeValue(tag, "limited", limS) && (limS == "false" || limS == "0"))
+                        if(XmlReadAttribute(tag, "limited", limS) && (limS == "false" || limS == "0"))
                             isLim = false;
                         if(isLim)
                             d.enableLimit = true;
@@ -811,16 +811,16 @@ b8 ParseMjcfArticulation(
             else if(tagName == "inertial"){
                 VectorSingle cPos(0.0f);
                 StringView sVal = "";
-                if(UrdfExtractAttributeValue(tag, "pos", sVal))
+                if(XmlReadAttribute(tag, "pos", sVal))
                     UrdfParseVec3(sVal, cPos);
                 d.comLocal = f32x4(cPos, 0.0f);
                 f32 massVal = d.mass;
-                if(UrdfExtractAttributeValue(tag, "mass", sVal) && UrdfParseF32(sVal, massVal))
+                if(XmlReadAttribute(tag, "mass", sVal) && UrdfParseF32(sVal, massVal))
                     d.mass = Max(1.0e-3f, massVal);
                 const VectorSingle qI = QuatFromMjcfTagAttributes(tag, angleScale);
                 StringView fiS = "";
                 StringView diS = "";
-                if(UrdfExtractAttributeValue(tag, "fullinertia", fiS)){
+                if(XmlReadAttribute(tag, "fullinertia", fiS)){
                     Array<f32, 6u> iv;
                     u32 ic = 0u;
                     if(UrdfParseF32List(fiS, 6u, iv, ic) && ic == 6u){
@@ -830,7 +830,7 @@ b8 ParseMjcfArticulation(
                         d.useFullInertiaTensor = true;
                     }
                 }
-                else if(UrdfExtractAttributeValue(tag, "diaginertia", diS)){
+                else if(XmlReadAttribute(tag, "diaginertia", diS)){
                     VectorSingle diag(0.05f, 0.05f, 0.05f, 0.0f);
                     if(UrdfParseVec3(diS, diag)){
                         const SymMat3 rawI(Max(1.0e-4f, diag.x), 0.0f, 0.0f, Max(1.0e-4f, diag.y), 0.0f, Max(1.0e-4f, diag.z));
@@ -844,16 +844,16 @@ b8 ParseMjcfArticulation(
             else if(tagName == "geom"){
                 ArticulationImportedGeom g;
                 g.linkIndex = curIdx;
-                UrdfExtractAttributeValue(tag, "name", g.name);
+                XmlReadAttribute(tag, "name", g.name);
                 b8 isVisual = false;
                 StringView ctS = "";
-                if(UrdfExtractAttributeValue(tag, "contype", ctS)){
+                if(XmlReadAttribute(tag, "contype", ctS)){
                     f32 ct = 1.0f;
                     if(UrdfParseF32(ctS, ct) && ct <= 0.0f)
                         isVisual = true;
                 }
                 StringView caS = "";
-                if(UrdfExtractAttributeValue(tag, "conaffinity", caS)){
+                if(XmlReadAttribute(tag, "conaffinity", caS)){
                     f32 ca = 1.0f;
                     if(UrdfParseF32(caS, ca) && ca <= 0.0f)
                         isVisual = true;
@@ -861,23 +861,23 @@ b8 ParseMjcfArticulation(
                 g.isCollision = !isVisual;
 
                 StringView typeS = "";
-                UrdfExtractAttributeValue(tag, "type", typeS);
+                XmlReadAttribute(tag, "type", typeS);
                 VectorSingle gPos(0.0f);
                 StringView pS = "";
-                if(UrdfExtractAttributeValue(tag, "pos", pS))
+                if(XmlReadAttribute(tag, "pos", pS))
                     UrdfParseVec3(pS, gPos);
                 VectorSingle gRot = QuatFromMjcfTagAttributes(tag, angleScale);
 
                 Array<f32, 6u> sv;
                 u32 sc = 0u;
                 StringView sizeS = "";
-                if(UrdfExtractAttributeValue(tag, "size", sizeS))
+                if(XmlReadAttribute(tag, "size", sizeS))
                     UrdfParseF32List(sizeS, 6u, sv, sc);
 
                 Array<f32, 6u> ftv;
                 u32 ftc = 0u;
                 StringView ftS = "";
-                const b8 hasFromTo = UrdfExtractAttributeValue(tag, "fromto", ftS) && UrdfParseF32List(ftS, 6u, ftv, ftc) && ftc == 6u;
+                const b8 hasFromTo = XmlReadAttribute(tag, "fromto", ftS) && UrdfParseF32List(ftS, 6u, ftv, ftc) && ftc == 6u;
                 if(hasFromTo){
                     const VectorSingle a(ftv[0u], ftv[1u], ftv[2u], 0.0f);
                     const VectorSingle b(ftv[3u], ftv[4u], ftv[5u], 0.0f);
@@ -924,7 +924,7 @@ b8 ParseMjcfArticulation(
                 else if(typeS == "mesh"){
                     g.geomType = ArticulationGeomType::Mesh;
                     StringView meshAttr = "";
-                    UrdfExtractAttributeValue(tag, "mesh", meshAttr);
+                    XmlReadAttribute(tag, "mesh", meshAttr);
                     g.meshFilename = meshAttr;
                     g.size = f32x4(1.0f, 1.0f, 1.0f, 0.0f);
                     for(usize mi = 0u; mi < namedMeshes.size(); ++mi){

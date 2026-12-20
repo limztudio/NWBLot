@@ -4,29 +4,12 @@
 
 #include "basis_encoder.h"
 
-#include <core/alloc/scratch.h>
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 NWB_BEGIN
 namespace TexConv{
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-b8 BasisFloatImage::load(const ::Path<::ArenaBase>& path){
-    Core::Alloc::ScratchArena scratch(Name("basis/image_path"));
-    AString<Core::Alloc::ScratchArena> text(scratch);
-    return basisu::load_image_hdr(GenericNativeTextView(path.native(), text).data(), m_image, false);
-}
-
-b8 BasisFloatImage::resampleFrom(const BasisFloatImage& source, const AStringView filter, const u32 channels){
-    const AInteropString name(filter);
-    return basisu::image_resample(source.m_image, m_image, name.c_str(), 1.0f, false, 0u, channels);
-}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

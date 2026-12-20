@@ -1,0 +1,220 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "tetrahedra.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class VtkCells{
+    public Vector<u32> offsets;
+    public Vector<u32> connectivity;
+    public Vector<i32> types;
+
+    public b8 extract(const b8 leadingOffset, mut Tetrahedra mesh)const{
+        if(mesh.vertices.size() < 4u || this.types.empty() || this.offsets.size() != this.types.size() + cast<usize>(leadingOffset))
+            return false;
+        mesh.indices.reserve(this.types.size() * 4u);
+        usize begin = 0u;
+        if(leadingOffset)
+            begin = this.offsets.front();
+        for(usize i = 0u; i < this.types.size(); ++i){
+            const usize end = this.offsets[i + cast<usize>(leadingOffset)];
+            if(end < begin || end > this.connectivity.size())
+                return false;
+            if(this.types[i] == 10 || this.types[i] == 24){
+                if(end - begin < 4u)
+                    return false;
+                for(usize k = 0u; k < 4u; ++k){
+                    const u32 vertex = this.connectivity[begin + k];
+                    if(vertex >= mesh.vertices.size())
+                        return false;
+                    mesh.indices.push_back(vertex);
+                }
+            }
+            begin = end;
+        }
+        return !mesh.indices.empty();
+    }
+}
+
+b8 VtkBinaryPoint(const Span<u8> bytes, const usize pos, const SourceScalar kind, const usize width, const b8 big, mut Tetrahedra mesh){
+    const VectorSingle point(
+        cast<f32>(SourceNumber(bytes, pos, kind, big)),
+        cast<f32>(SourceNumber(bytes, pos + width, kind, big)),
+        cast<f32>(SourceNumber(bytes, pos + 2u * width, kind, big)),
+        0.0f
+    );
+    if(!IsFinite(point))
+        return false;
+    mesh.vertices.push_back(f32x4(point));
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class VtkReader{
+    private TextCursor m_cursor("");
+    private Span<u8> m_bytes;
+    private b8 m_binary = false;
+
+    private b8 nextIndex(const usize width, mut u32 result){
+        u64 value = 0ul;
+        if(this.m_binary){
+            if(width > this.m_bytes.size() - this.m_cursor.pos)
+                return false;
+            value = SourceWord(this.m_bytes, this.m_cursor.pos, width, true);
+            this.m_cursor.pos += width;
+        }
+        else if(!this.m_cursor.readUint(value))
+            return false;
+        if(value > u32.max)
+            return false;
+        result = cast<u32>(value);
+        return true;
+    }
+
+    private b8 array(const StringView expected, const u64 count, mut Vector<u32> result){
+        StringView line = "";
+        if(!this.m_cursor.nextLine(line))
+            return false;
+        TextCursor header(line);
+        StringView tag = "";
+        StringView kind = "";
+        if(!header.token(tag) || tag != expected || !header.token(kind))
+            return false;
+        usize width = 4u;
+        if(kind == "vtktypeint64" || kind == "long" || kind == "unsigned_long")
+            width = 8u;
+        const usize remaining = this.m_bytes.size() - this.m_cursor.pos;
+        if(count > remaining || (this.m_binary && count > remaining / width))
+            return false;
+        result.reserve(cast<usize>(count));
+        for(usize i = 0u; i < count; ++i){
+            u32 value = 0u;
+            if(!this.nextIndex(width, value))
+                return false;
+            result.push_back(value);
+        }
+        return true;
+    }
+
+    private b8 points(mut TextCursor header, mut Tetrahedra mesh){
+        u64 count = 0ul;
+        StringView format = "";
+        if(!header.readUint(count) || !header.token(format) || count < 4u || count > u32.max || (format != "float" && format != "double"))
+            return false;
+        SourceScalar kind = SourceScalar::F32;
+        if(format == "double")
+            kind = SourceScalar::F64;
+        const usize width = ScalarByteSize(kind);
+        const usize remaining = this.m_bytes.size() - this.m_cursor.pos;
+        if(count > remaining / 3u || (this.m_binary && count > remaining / (3u * width)))
+            return false;
+        mesh.vertices.reserve(cast<usize>(count));
+        for(usize i = 0u; i < count; ++i){
+            if(this.m_binary){
+                if(!VtkBinaryPoint(this.m_bytes, this.m_cursor.pos, kind, width, true, mesh))
+                    return false;
+                this.m_cursor.pos += 3u * width;
+            }
+            else if(!mesh.appendPoint(this.m_cursor))
+                return false;
+        }
+        return true;
+    }
+
+    private b8 cells(mut TextCursor header, mut VtkCells result){
+        u64 count = 0ul;
+        u64 total = 0ul;
+        if(!header.readUint(count) || !header.readUint(total) || count == 0u)
+            return false;
+        result.offsets.clear();
+        result.connectivity.clear();
+        const StringView offsetTag = "OFFSETS";
+        if(TrimLeftView(this.m_cursor.text.substr(this.m_cursor.pos)).starts_with(offsetTag))
+            return this.array(offsetTag, count, result.offsets) && this.array("CONNECTIVITY", total, result.connectivity);
+
+        const usize remaining = this.m_bytes.size() - this.m_cursor.pos;
+        if(count > remaining || total > remaining || (this.m_binary && total > remaining / sizeof(u32)))
+            return false;
+        result.offsets.reserve(cast<usize>(count) + 1u);
+        result.offsets.push_back(0u);
+        result.connectivity.reserve(cast<usize>(total));
+        for(usize i = 0u; i < count; ++i){
+            u32 size = 0u;
+            if(!this.nextIndex(sizeof(u32), size) || size > u32.max - result.connectivity.size())
+                return false;
+            for(usize k = 0u; k < size; ++k){
+                u32 index = 0u;
+                if(!this.nextIndex(sizeof(u32), index) || (this.m_binary && index > i32.max))
+                    return false;
+                result.connectivity.push_back(index);
+            }
+            result.offsets.push_back(cast<u32>(result.connectivity.size()));
+        }
+        return true;
+    }
+
+    private b8 types(mut TextCursor header, mut VtkCells result){
+        u64 count = 0ul;
+        const usize remaining = this.m_bytes.size() - this.m_cursor.pos;
+        if(!header.readUint(count) || count > remaining || (this.m_binary && count > remaining / sizeof(i32)))
+            return false;
+        result.types.reserve(cast<usize>(count));
+        for(usize i = 0u; i < count; ++i){
+            if(this.m_binary){
+                result.types.push_back(bit_cast<i32>(SourceU32(this.m_bytes, this.m_cursor.pos, true)));
+                this.m_cursor.pos += sizeof(i32);
+            }
+            else{
+                i64 kind = 0;
+                if(!this.m_cursor.readInt(kind) || kind < i32.min || kind > i32.max)
+                    return false;
+                result.types.push_back(cast<i32>(kind));
+            }
+        }
+        return true;
+    }
+
+    public b8 read(const Span<u8> bytes, mut Tetrahedra mesh){
+        this.m_bytes = bytes;
+        this.m_cursor.text = SourceText(bytes);
+        StringView line = "";
+        if(!this.m_cursor.nextLine(line) || !line.starts_with("# vtk DataFile Version") || !this.m_cursor.line(line) || !this.m_cursor.nextLine(line))
+            return false;
+        this.m_binary = line == "BINARY";
+        if((!this.m_binary && line != "ASCII") || !this.m_cursor.nextLine(line) || line != "DATASET UNSTRUCTURED_GRID")
+            return false;
+        VtkCells result;
+        while(this.m_cursor.nextLine(line)){
+            TextCursor header(line);
+            StringView tag = "";
+            if(!header.token(tag))
+                continue;
+            if(tag == "POINTS"){
+                if(!this.points(header, mesh))
+                    return false;
+            }
+            else if(tag == "CELLS"){
+                if(!this.cells(header, result))
+                    return false;
+            }
+            else if(tag == "CELL_TYPES"){
+                if(!this.types(header, result))
+                    return false;
+                if(!mesh.vertices.empty() && !result.offsets.empty())
+                    break;
+            }
+        }
+        return result.extract(true, mesh);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

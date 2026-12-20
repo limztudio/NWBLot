@@ -1,0 +1,319 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+StringView SourceText(const Span<u8> bytes){
+    return ReadBinaryTextSlice(bytes, 0u, bytes.size()).value();
+}
+
+b8 StartsWithToken(const StringView text, const StringView token){
+    return text.size() > token.size() && text.starts_with(token) && IsAsciiSpace(text[token.size()]);
+}
+
+StringView StripSourceComment(const StringView line){
+    for(usize i = 0u; i < line.size(); ++i){
+        if(line[i] == '#')
+            return TrimView(line.substr(0u, i));
+    }
+    return TrimView(line);
+}
+
+b8 ParseSourceInteger(const StringView token, mut i64 result){
+    if(token.empty() || token.size() >= 64u)
+        return false;
+    usize start = 0u;
+    if(token[0u] == '+'){
+        if(token.size() == 1u || token[1u] == '-' || token[1u] == '+')
+            return false;
+        start = 1u;
+    }
+    const auto parsed = ParseI64(token.substr(start));
+    if(!parsed.has_value())
+        return false;
+    result = parsed.value();
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class TextCursor{
+    public StringView text;
+    public usize pos = 0u;
+    public b8 skipComments = false;
+
+    public TextCursor(const StringView source){
+        this.text = source;
+    }
+
+    public b8 line(mut StringView result){
+        if(this.pos >= this.text.size())
+            return false;
+        const usize first = this.pos;
+        while(this.pos < this.text.size() && this.text[this.pos] != '\r' && this.text[this.pos] != '\n')
+            ++this.pos;
+        result = this.text.substr(first, this.pos - first);
+        if(this.pos < this.text.size() && this.text[this.pos] == '\r')
+            ++this.pos;
+        if(this.pos < this.text.size() && this.text[this.pos] == '\n')
+            ++this.pos;
+        return true;
+    }
+
+    public b8 nextLine(mut StringView result){
+        while(this.line(result)){
+            result = TrimView(result);
+            if(!result.empty())
+                return true;
+        }
+        return false;
+    }
+
+    public b8 token(mut StringView result){
+        while(this.pos < this.text.size()){
+            if(IsAsciiSpace(this.text[this.pos]))
+                ++this.pos;
+            else if(this.skipComments && this.text[this.pos] == '#'){
+                StringView ignored = "";
+                if(!this.line(ignored))
+                    return false;
+            }
+            else
+                break;
+        }
+        const usize first = this.pos;
+        while(this.pos < this.text.size() && !IsAsciiSpace(this.text[this.pos]) && (!this.skipComments || this.text[this.pos] != '#'))
+            ++this.pos;
+        result = this.text.substr(first, this.pos - first);
+        return this.pos > first;
+    }
+
+    public b8 readInt(mut i64 result){
+        StringView word = "";
+        return this.token(word) && ParseSourceInteger(word, result);
+    }
+
+    public b8 readUint(mut u64 result){
+        i64 number = 0;
+        if(!this.readInt(number) || number < 0)
+            return false;
+        result = cast<u64>(number);
+        return true;
+    }
+
+    public b8 readFloat(mut f32 result){
+        StringView word = "";
+        if(!this.token(word) || word.size() >= 128u)
+            return false;
+        const auto parsed = ParseFiniteF32AllowUnderflow(word);
+        if(!parsed.has_value())
+            return false;
+        result = parsed.value();
+        return true;
+    }
+
+    public b8 point(mut VectorSingle vertex){
+        f32 x = 0.0f;
+        f32 y = 0.0f;
+        f32 z = 0.0f;
+        if(!this.readFloat(x) || !this.readFloat(y) || !this.readFloat(z))
+            return false;
+        vertex = VectorSingle(x, y, z, 0.0f);
+        return true;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+enum<u8> SourceScalar{
+    Unknown,
+    I8,
+    U8,
+    I16,
+    U16,
+    I32,
+    U32,
+    I64,
+    U64,
+    F32,
+    F64
+}
+
+usize ScalarByteSize(const SourceScalar kind){
+    switch(kind){
+    case SourceScalar::I8:
+    case SourceScalar::U8:
+        return 1u;
+    case SourceScalar::I16:
+    case SourceScalar::U16:
+        return 2u;
+    case SourceScalar::I32:
+    case SourceScalar::U32:
+    case SourceScalar::F32:
+        return 4u;
+    case SourceScalar::I64:
+    case SourceScalar::U64:
+    case SourceScalar::F64:
+        return 8u;
+    default:
+        return 0u;
+    }
+}
+
+u16 SourceU16(const Span<u8> bytes, const usize pos, const b8 big){
+    if(big)
+        return cast<u16>(cast<u16>(bytes[pos]) << 8u | bytes[pos + 1u]);
+    return cast<u16>(bytes[pos] | cast<u16>(bytes[pos + 1u]) << 8u);
+}
+
+u32 SourceU32(const Span<u8> bytes, const usize pos, const b8 big){
+    const u32 first = SourceU16(bytes, pos, big);
+    const u32 last = SourceU16(bytes, pos + 2u, big);
+    if(big)
+        return first << 16u | last;
+    return first | last << 16u;
+}
+
+u64 SourceU64(const Span<u8> bytes, const usize pos, const b8 big){
+    const u64 first = SourceU32(bytes, pos, big);
+    const u64 last = SourceU32(bytes, pos + 4u, big);
+    if(big)
+        return first << 32u | last;
+    return first | last << 32u;
+}
+
+u64 SourceWord(const Span<u8> bytes, const usize pos, const usize width, const b8 big){
+    if(width == 4u)
+        return SourceU32(bytes, pos, big);
+    return SourceU64(bytes, pos, big);
+}
+
+b8 SourceInteger(const Span<u8> bytes, const usize pos, const SourceScalar kind, const b8 big, mut i64 result){
+    switch(kind){
+    case SourceScalar::I8:
+        result = bit_cast<i8>(bytes[pos]);
+        return true;
+    case SourceScalar::U8:
+        result = bytes[pos];
+        return true;
+    case SourceScalar::I16:
+        result = bit_cast<i16>(SourceU16(bytes, pos, big));
+        return true;
+    case SourceScalar::U16:
+        result = SourceU16(bytes, pos, big);
+        return true;
+    case SourceScalar::I32:
+        result = bit_cast<i32>(SourceU32(bytes, pos, big));
+        return true;
+    case SourceScalar::U32:
+        result = SourceU32(bytes, pos, big);
+        return true;
+    case SourceScalar::I64:
+        result = bit_cast<i64>(SourceU64(bytes, pos, big));
+        return true;
+    case SourceScalar::U64:
+        result = bit_cast<i64>(SourceU64(bytes, pos, big));
+        return result >= 0;
+    default:
+        return false;
+    }
+}
+
+f64 SourceNumber(const Span<u8> bytes, const usize pos, const SourceScalar kind, const b8 big){
+    if(kind == SourceScalar::F32)
+        return cast<f64>(bit_cast<f32>(SourceU32(bytes, pos, big)));
+    if(kind == SourceScalar::F64)
+        return bit_cast<f64>(SourceU64(bytes, pos, big));
+    if(kind == SourceScalar::U64)
+        return cast<f64>(SourceU64(bytes, pos, big));
+    i64 result = 0;
+    if(!SourceInteger(bytes, pos, kind, big, result))
+        return 0.0;
+    return cast<f64>(result);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void ResolvePhysicsSourcePath(const Path baseFile, const StringView reference, mut Path result){
+    const Path candidate(reference);
+    if(candidate.isAbsolute()){
+        result = candidate.lexicallyNormal();
+        return;
+    }
+    const Path parent = baseFile.parentPath();
+    result = (parent / candidate).lexicallyNormal();
+}
+
+b8 LoadPhysicsTextFile(const Path filePath, mut String text){
+    text.clear();
+    Vector<u8> bytes;
+    if(!ReadBinaryFile(filePath, bytes).has_value())
+        return false;
+    usize start = 0u;
+    if(bytes.size() >= 3u && bytes[0u] == 0xefu && bytes[1u] == 0xbbu && bytes[2u] == 0xbfu)
+        start = 3u;
+    text.assign(SourceText(bytes).substr(start));
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class SourceBase64{
+    public usize pos = 0u;
+    private u32 accumulator = 0u;
+    private u32 bits = 0u;
+
+    public b8 decode(const StringView text, const b8 stopOnPadding, const usize target, mut Vector<u8> bytes){
+        while(bytes.size() < target && this.pos < text.size()){
+            const u8 ch = cast<u8>(text[this.pos]);
+            ++this.pos;
+            if(IsAsciiSpace(ch))
+                continue;
+            if(ch == '='){
+                if(stopOnPadding)
+                    break;
+                this.bits = 0u;
+                this.accumulator = 0u;
+                continue;
+            }
+            u32 digit = 0u;
+            if(ch >= 'A' && ch <= 'Z')
+                digit = ch - 'A';
+            else if(ch >= 'a' && ch <= 'z')
+                digit = ch - 'a' + 26u;
+            else if(ch >= '0' && ch <= '9')
+                digit = ch - '0' + 52u;
+            else if(ch == '+')
+                digit = 62u;
+            else if(ch == '/')
+                digit = 63u;
+            else
+                return false;
+            this.accumulator = (this.accumulator << 6u) | digit;
+            this.bits += 6u;
+            if(this.bits >= 8u){
+                this.bits -= 8u;
+                bytes.push_back(cast<u8>((this.accumulator >> this.bits) & 0xffu));
+            }
+        }
+        return true;
+    }
+}
+
+b8 DecodeSourceBase64(const StringView encoded, mut Vector<u8> bytes){
+    bytes.clear();
+    bytes.reserve((encoded.size() / 4u) * 3u + 3u);
+    SourceBase64 decoder;
+    return decoder.decode(encoded, true, usize.max, bytes);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

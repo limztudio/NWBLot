@@ -1,0 +1,311 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "geometry.adhd"
+#include "gltf_accessor.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 GltfNumbers(const JsonValue list, mut Span<f32> values){
+    if(!list.array() || list.size() != values.size())
+        return false;
+    for(usize i = 0u; i < values.size(); ++i){
+        const JsonValue number = list.at(i);
+        if(!number.number())
+            return false;
+        values[i] = cast<f32>(number.asNumber());
+        if(!IsFinite(VectorSingle(values[i])))
+            return false;
+    }
+    return true;
+}
+
+b8 GltfLocalTransform(const JsonValue node, mut MatrixSingle matrix){
+    const JsonValue transform = node.field("matrix");
+    if(transform.present()){
+        Array<f32, 16u> m;
+        if(!GltfNumbers(transform, m))
+            return false;
+        matrix = MatrixSingle(
+            VectorSingle(m[0u], m[4u], m[8u], m[12u]),
+            VectorSingle(m[1u], m[5u], m[9u], m[13u]),
+            VectorSingle(m[2u], m[6u], m[10u], m[14u]),
+            VectorSingle(m[3u], m[7u], m[11u], m[15u])
+        );
+        return true;
+    }
+    Array<f32, 3u> t(0.0f, 0.0f, 0.0f);
+    Array<f32, 4u> q(0.0f, 0.0f, 0.0f, 1.0f);
+    Array<f32, 3u> s(1.0f, 1.0f, 1.0f);
+    const JsonValue translation = node.field("translation");
+    const JsonValue rotation = node.field("rotation");
+    const JsonValue scale = node.field("scale");
+    if((translation.present() && !GltfNumbers(translation, t))
+        || (rotation.present() && !GltfNumbers(rotation, q))
+        || (scale.present() && !GltfNumbers(scale, s)))
+        return false;
+    matrix = Mul(Mul(MatrixTranslation(t[0u], t[1u], t[2u]), MatrixRotationQuaternion(VectorSingle(q[0u], q[1u], q[2u], q[3u]))), MatrixScaling(s[0u], s[1u], s[2u]));
+    return true;
+}
+
+b8 ApplyGltfMorphs(const GltfData data, const JsonValue targets, const JsonValue weights, mut Vector<f32x4> positions){
+    if(!targets.array())
+        return false;
+    Vector<f32x4> deltas;
+    for(usize i = 0u; i < targets.size(); ++i){
+        const JsonValue target = targets.at(i);
+        if(!target.object())
+            return false;
+        if(i >= weights.size())
+            continue;
+        const JsonValue weight = weights.at(i);
+        if(!weight.number())
+            return false;
+        const f32 amount = cast<f32>(weight.asNumber());
+        if(!IsFinite(VectorSingle(amount)))
+            return false;
+        const JsonValue position = target.field("POSITION");
+        if(amount == 0.0f || !position.present())
+            continue;
+        if(!ReadGltfPositions(data, position, deltas) || deltas.size() != positions.size())
+            return false;
+        const VectorSingle factor(amount);
+        for(usize k = 0u; k < positions.size(); ++k)
+            positions[k] = f32x4(VectorMultiplyAdd(VectorSingle(deltas[k]), factor, VectorSingle(positions[k])));
+    }
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 EmitGltfTriangles(const Span<u32> raw, const i64 mode, const b8 flipped, mut Vector<u32> indices){
+    if(mode == 4 && raw.size() % 3u != 0u)
+        return false;
+    usize step = 1u;
+    if(mode == 4)
+        step = 3u;
+    for(usize i = 0u; i + 2u < raw.size(); i += step){
+        u32 a = raw[i];
+        u32 b = raw[i + 1u];
+        u32 c = raw[i + 2u];
+        if(mode == 5 && (i & 1u) != 0u)
+            Swap(a, b);
+        if(mode == 6)
+            a = raw[0u];
+        if(mode != 4 && (a == b || b == c || a == c))
+            continue;
+        if(flipped)
+            Swap(b, c);
+        indices.push_back(a);
+        indices.push_back(b);
+        indices.push_back(c);
+    }
+    return true;
+}
+
+class GltfMeshPart{
+    public Vector<f32x4> positions;
+    public Vector<u32> indices;
+
+    public b8 append(const GltfData data, const JsonValue primitive, const JsonValue weights, const MatrixSingle world, const b8 flipped, mut SourceMesh mesh, mut b8 hasMaterials){
+        if(!primitive.object())
+            return false;
+        const JsonValue extensions = primitive.field("extensions");
+        if(extensions.present() && (!extensions.object() || extensions.field("KHR_draco_mesh_compression").present() || extensions.field("EXT_meshopt_compression").present()))
+            return false;
+        i64 mode = 4;
+        const JsonValue topology = primitive.field("mode");
+        if(topology.present()){
+            if(!topology.integer())
+                return false;
+            mode = topology.asInt();
+        }
+        if(mode != 4 && mode != 5 && mode != 6)
+            return true;
+        const JsonValue attributes = primitive.field("attributes");
+        if(!attributes.object())
+            return false;
+        const JsonValue position = attributes.field("POSITION");
+        if(!position.unsignedInteger())
+            return true;
+        if(!ReadGltfPositions(data, position, this.positions) || this.positions.size() > u32.max - mesh.vertices.size())
+            return false;
+        const JsonValue targets = primitive.field("targets");
+        if(targets.present() && !ApplyGltfMorphs(data, targets, weights, this.positions))
+            return false;
+
+        const JsonValue material = primitive.field("material");
+        u16 slot = 0u;
+        if(material.present()){
+            if(!material.unsignedInteger() || material.asUint() > u16.max)
+                return false;
+            slot = cast<u16>(material.asUint());
+            hasMaterials = true;
+        }
+        const u32 base = cast<u32>(mesh.vertices.size());
+        for(usize i = 0u; i < this.positions.size(); ++i){
+            const VectorSingle point = VectorSetW(Vector3Transform(VectorSetW(VectorSingle(this.positions[i]), 1.0f), world), 0.0f);
+            if(!IsFinite(point))
+                return false;
+            mesh.vertices.push_back(f32x4(point));
+        }
+        const JsonValue index = primitive.field("indices");
+        if(index.present()){
+            if(!ReadGltfIndices(data, index, this.indices))
+                return false;
+            for(mut u32 vertex : this.indices){
+                if(vertex >= this.positions.size())
+                    return false;
+                vertex += base;
+            }
+        }
+        else{
+            this.indices.resize(this.positions.size());
+            for(usize i = 0u; i < this.indices.size(); ++i)
+                this.indices[i] = base + cast<u32>(i);
+        }
+        const usize before = mesh.indices.size() / 3u;
+        if(!EmitGltfTriangles(this.indices, mode, flipped, mesh.indices))
+            return false;
+        if(hasMaterials)
+            mesh.material(before, slot);
+        return true;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 AppendGltfMesh(const GltfData data, const usize index, const JsonValue nodeWeights, const MatrixSingle world, const StringView name, const b8 selected, mut SourceMesh mesh, mut b8 hasMaterials){
+    const JsonValue entry = data.root.field("meshes").at(index);
+    const JsonValue primitives = entry.field("primitives");
+    if(!primitives.array())
+        return false;
+    if(!selected && !name.empty() && entry.field("name").text() != name)
+        return true;
+    JsonValue weights = nodeWeights;
+    if(weights.size() == 0u)
+        weights = entry.field("weights");
+    const f32 det = Dot(world[0u].xyz, Cross(world[1u], world[2u]).xyz);
+    if(!IsFinite(VectorSingle(det)))
+        return false;
+    GltfMeshPart part;
+    for(usize i = 0u; i < primitives.size(); ++i){
+        if(!part.append(data, primitives.at(i), weights, world, det < 0.0f, mesh, hasMaterials))
+            return false;
+    }
+    return true;
+}
+
+class GltfNodeVisit{
+    public usize index = 0u;
+    public f32x4x4 parent = f32x4x4(MatrixIdentity());
+    public b8 selected = false;
+}
+
+b8 GltfRoots(const JsonValue doc, const JsonValue nodes, mut Vector<GltfNodeVisit> stack){
+    const JsonValue scenes = doc.field("scenes");
+    if(scenes.size() != 0u){
+        usize scene = 0u;
+        if(!GltfOptionalSize(doc, "scene", scene) || scene >= scenes.size())
+            return false;
+        const JsonValue roots = scenes.at(scene).field("nodes");
+        if(roots.array()){
+            for(usize i = roots.size(); i > 0u; --i){
+                stack.emplace_back();
+                if(!GltfUnsigned(roots.at(i - 1u), stack.back().index))
+                    return false;
+            }
+            return true;
+        }
+    }
+    Vector<u8> hasParent;
+    hasParent.resize(nodes.size(), 0u);
+    for(usize i = 0u; i < nodes.size(); ++i){
+        const JsonValue children = nodes.at(i).field("children");
+        for(usize j = 0u; j < children.size(); ++j){
+            usize index = 0u;
+            if(GltfUnsigned(children.at(j), index) && index < nodes.size())
+                hasParent[index] = 1u;
+        }
+    }
+    for(usize i = nodes.size(); i > 0u; --i){
+        if(hasParent[i - 1u] == 0u){
+            stack.emplace_back();
+            stack.back().index = i - 1u;
+        }
+    }
+    return true;
+}
+
+b8 LoadGltfMesh(const Path path, const Span<u8> bytes, const StringView name, mut SourceMesh mesh){
+    JsonDocument document;
+    GlbBuffer binary;
+    if(!ReadGltfDocument(bytes, false, document, binary))
+        return false;
+    GltfData data;
+    data.root = document.root();
+    const JsonValue required = data.root.field("extensionsRequired");
+    if(required.present() && (!required.array() || required.size() != 0u))
+        return false;
+    const JsonValue entries = data.root.field("meshes");
+    if(entries.size() == 0u || !ReadGltfBuffers(path, data.root, binary, data.buffers))
+        return false;
+
+    const JsonValue nodes = data.root.field("nodes");
+    b8 hasMaterials = false;
+    if(nodes.size() == 0u){
+        for(usize i = 0u; i < entries.size(); ++i){
+            if(!AppendGltfMesh(data, i, JsonValue(), MatrixIdentity(), name, false, mesh, hasMaterials))
+                return false;
+        }
+    }
+    else{
+        Vector<GltfNodeVisit> stack;
+        if(!GltfRoots(data.root, nodes, stack))
+            return false;
+        Vector<u8> visited;
+        visited.resize(nodes.size(), 0u);
+        while(!stack.empty()){
+            const GltfNodeVisit visit = stack.back();
+            stack.pop_back();
+            if(visit.index >= nodes.size() || visited[visit.index] != 0u)
+                return false;
+            visited[visit.index] = 1u;
+            const JsonValue node = nodes.at(visit.index);
+            MatrixSingle local = MatrixIdentity();
+            if(!node.object() || !GltfLocalTransform(node, local))
+                return false;
+            const MatrixSingle world = Mul(MatrixSingle(visit.parent), local);
+            const b8 selected = visit.selected || name.empty() || node.field("name").text() == name;
+            const JsonValue reference = node.field("mesh");
+            if(reference.present()){
+                usize index = 0u;
+                const JsonValue weights = node.field("weights");
+                if(!GltfUnsigned(reference, index) || (weights.present() && !weights.array()) || !AppendGltfMesh(data, index, weights, world, name, selected, mesh, hasMaterials))
+                    return false;
+            }
+            const JsonValue children = node.field("children");
+            if(children.present() && !children.array())
+                return false;
+            for(usize i = children.size(); i > 0u; --i){
+                stack.emplace_back();
+                if(!GltfUnsigned(children.at(i - 1u), stack.back().index))
+                    return false;
+                stack.back().parent = f32x4x4(world);
+                stack.back().selected = selected;
+            }
+        }
+    }
+    return name.empty() || mesh.compact();
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

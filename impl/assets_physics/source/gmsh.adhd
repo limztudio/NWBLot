@@ -1,0 +1,349 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "tetrahedra.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const Array<usize, 32u> s_GmshNodesPerElement(0u, 2u, 3u, 4u, 4u, 8u, 6u, 5u, 3u, 6u, 9u, 10u, 27u, 18u, 14u, 1u, 8u, 20u, 15u, 13u, 9u, 10u, 12u, 15u, 15u, 21u, 4u, 5u, 6u, 20u, 35u, 56u);
+
+usize GmshElementWidth(const i64 kind){
+    if(kind == 92)
+        return 64u;
+    if(kind == 93)
+        return 125u;
+    if(kind <= 0 || cast<usize>(kind) >= s_GmshNodesPerElement.size())
+        return 0u;
+    return s_GmshNodesPerElement[cast<usize>(kind)];
+}
+
+class GmshBlock{
+    public i64 dimension = 0;
+    public i64 kind = 0;
+    public u64 count = 0ul;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class GmshReader{
+    public TextCursor cursor("");
+    public Span<u8> bytes;
+    private b8 m_v2 = false;
+    private b8 m_binary = false;
+    private b8 m_big = false;
+    private usize m_width = sizeof(u64);
+    private HashMap<u64, u32> m_ids;
+
+    private b8 marker(const StringView expected){
+        StringView line = "";
+        return this.cursor.nextLine(line) && line == expected;
+    }
+
+    private b8 format(){
+        StringView line = "";
+        if(!this.cursor.nextLine(line))
+            return false;
+        TextCursor header(line);
+        f32 version = 0.0f;
+        i64 encoding = 0;
+        u64 width = 8ul;
+        if(!header.readFloat(version) || !header.readInt(encoding) || (encoding != 0 && encoding != 1))
+            return false;
+        if(header.readUint(width))
+            this.m_width = cast<usize>(width);
+        this.m_v2 = version >= 2.0f && version < 3.0f;
+        if(!this.m_v2 && !(version >= 4.0f && version < 5.0f))
+            return false;
+        this.m_binary = encoding == 1;
+        if(this.m_binary){
+            if((this.m_width != 4u && this.m_width != 8u) || this.bytes.size() - this.cursor.pos < sizeof(u32))
+                return false;
+            this.m_big = SourceU32(this.bytes, this.cursor.pos, false) != 1u;
+            if(this.m_big && SourceU32(this.bytes, this.cursor.pos, true) != 1u)
+                return false;
+            this.cursor.pos += sizeof(u32);
+        }
+        return this.marker("$EndMeshFormat");
+    }
+
+    private b8 section(mut u64 blocks, mut u64 count){
+        if(this.m_binary && !this.m_v2){
+            if(this.bytes.size() - this.cursor.pos < 4u * this.m_width)
+                return false;
+            blocks = SourceWord(this.bytes, this.cursor.pos, this.m_width, this.m_big);
+            count = SourceWord(this.bytes, this.cursor.pos + this.m_width, this.m_width, this.m_big);
+            this.cursor.pos += 4u * this.m_width;
+            return true;
+        }
+        StringView line = "";
+        if(!this.cursor.nextLine(line))
+            return false;
+        TextCursor header(line);
+        return (this.m_v2 || header.readUint(blocks)) && header.readUint(count);
+    }
+
+    private b8 block(mut GmshBlock result){
+        if(this.m_binary){
+            const usize tagBytes = 3u * sizeof(u32);
+            const usize start = this.cursor.pos;
+            if(this.bytes.size() - start < tagBytes + this.m_width)
+                return false;
+            result.dimension = bit_cast<i32>(SourceU32(this.bytes, start, this.m_big));
+            result.kind = bit_cast<i32>(SourceU32(this.bytes, start + 2u * sizeof(u32), this.m_big));
+            result.count = SourceWord(this.bytes, start + tagBytes, this.m_width, this.m_big);
+            this.cursor.pos += tagBytes + this.m_width;
+            return true;
+        }
+        StringView line = "";
+        if(!this.cursor.nextLine(line))
+            return false;
+        TextCursor header(line);
+        u64 entity = 0ul;
+        return header.readInt(result.dimension) && result.dimension >= 0 && header.readUint(entity) && header.readInt(result.kind) && header.readUint(result.count);
+    }
+
+    private b8 binaryPoint(const usize stride, mut Tetrahedra mesh){
+        const usize pos = this.cursor.pos;
+        const VectorSingle point(
+            cast<f32>(bit_cast<f64>(SourceU64(this.bytes, pos, this.m_big))),
+            cast<f32>(bit_cast<f64>(SourceU64(this.bytes, pos + sizeof(f64), this.m_big))),
+            cast<f32>(bit_cast<f64>(SourceU64(this.bytes, pos + 2u * sizeof(f64), this.m_big))),
+            0.0f
+        );
+        if(!IsFinite(point))
+            return false;
+        mesh.vertices.push_back(f32x4(point));
+        this.cursor.pos += stride;
+        return true;
+    }
+
+    private b8 nodesV2(const u64 count, mut Tetrahedra mesh){
+        if(this.m_binary && count > (this.bytes.size() - this.cursor.pos) / (sizeof(i32) + 3u * sizeof(f64)))
+            return false;
+        for(usize i = 0u; i < count; ++i){
+            const u32 index = cast<u32>(mesh.vertices.size());
+            u64 id = 0ul;
+            if(this.m_binary){
+                id = SourceU32(this.bytes, this.cursor.pos, this.m_big);
+                this.cursor.pos += sizeof(i32);
+                if(id > i32.max || !this.binaryPoint(3u * sizeof(f64), mesh))
+                    return false;
+            }
+            else{
+                StringView line = "";
+                if(!this.cursor.nextLine(line))
+                    return false;
+                TextCursor record(line);
+                if(!record.readUint(id) || !mesh.appendPoint(record))
+                    return false;
+            }
+            this.m_ids.insert_or_assign(id, index);
+        }
+        return true;
+    }
+
+    private b8 nodeBlock(mut Tetrahedra mesh){
+        GmshBlock header;
+        if(!this.block(header) || header.count > u32.max - mesh.vertices.size())
+            return false;
+        usize stride = 3u * sizeof(f64);
+        if(this.m_binary){
+            if(header.kind != 0){
+                if(header.dimension < 0 || header.dimension > 3)
+                    return false;
+                stride += cast<usize>(header.dimension) * sizeof(f64);
+            }
+            if(header.count > (this.bytes.size() - this.cursor.pos) / (this.m_width + stride))
+                return false;
+        }
+        StringView line = "";
+        for(usize i = 0u; i < header.count; ++i){
+            u64 id = 0ul;
+            if(this.m_binary){
+                id = SourceWord(this.bytes, this.cursor.pos, this.m_width, this.m_big);
+                this.cursor.pos += this.m_width;
+            }
+            else{
+                if(!this.cursor.nextLine(line))
+                    return false;
+                TextCursor record(line);
+                if(!record.readUint(id))
+                    return false;
+            }
+            this.m_ids.insert_or_assign(id, cast<u32>(mesh.vertices.size() + i));
+        }
+        for(usize i = 0u; i < header.count; ++i){
+            if(this.m_binary){
+                if(!this.binaryPoint(stride, mesh))
+                    return false;
+            }
+            else{
+                if(!this.cursor.nextLine(line))
+                    return false;
+                TextCursor record(line);
+                if(!mesh.appendPoint(record))
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    private b8 nodes(mut Tetrahedra mesh){
+        u64 blocks = 0ul;
+        u64 count = 0ul;
+        if(!this.section(blocks, count) || count > u32.max - mesh.vertices.size())
+            return false;
+        const usize capacity = mesh.vertices.size() + Min(cast<usize>(count), (this.bytes.size() - this.cursor.pos) / 8u + 1u);
+        mesh.vertices.reserve(capacity);
+        this.m_ids.reserve(capacity);
+        if(this.m_v2){
+            if(!this.nodesV2(count, mesh))
+                return false;
+        }
+        else{
+            for(u64 i = 0ul; i < blocks; ++i){
+                if(!this.nodeBlock(mesh))
+                    return false;
+            }
+        }
+        return this.marker("$EndNodes");
+    }
+
+    private b8 appendIndex(const u64 id, mut Tetrahedra mesh)const{
+        const auto found = this.m_ids.find(id);
+        if(found == this.m_ids.end())
+            return false;
+        mesh.indices.push_back(found.value());
+        return true;
+    }
+
+    private b8 binaryElements(const i64 kind, const u64 count, const usize tags, const usize width, mut Tetrahedra mesh){
+        const usize nodes = GmshElementWidth(kind);
+        const usize stride = (1u + tags + nodes) * width;
+        if(nodes == 0u || count > (this.bytes.size() - this.cursor.pos) / stride)
+            return false;
+        if(kind == 4 || kind == 11){
+            for(usize i = 0u; i < count; ++i){
+                const usize base = this.cursor.pos + i * stride + (1u + tags) * width;
+                for(usize k = 0u; k < 4u; ++k){
+                    const u64 id = SourceWord(this.bytes, base + k * width, width, this.m_big);
+                    if((this.m_v2 && id > i32.max) || !this.appendIndex(id, mesh))
+                        return false;
+                }
+            }
+        }
+        this.cursor.pos += cast<usize>(count) * stride;
+        return true;
+    }
+
+    private b8 textElements(const i64 blockKind, const u64 count, mut Tetrahedra mesh){
+        StringView line = "";
+        for(u64 i = 0ul; i < count; ++i){
+            if(!this.cursor.nextLine(line))
+                return false;
+            i64 kind = blockKind;
+            if(!this.m_v2 && kind != 4 && kind != 11)
+                continue;
+            TextCursor item(line);
+            u64 id = 0ul;
+            if(!item.readUint(id))
+                return false;
+            if(this.m_v2){
+                u64 tags = 0ul;
+                if(!item.readInt(kind) || !item.readUint(tags))
+                    return false;
+                for(u64 t = 0ul; t < tags; ++t){
+                    if(!item.readUint(id))
+                        return false;
+                }
+                if(kind != 4 && kind != 11)
+                    continue;
+            }
+            for(u32 k = 0u; k < 4u; ++k){
+                if(!item.readUint(id) || !this.appendIndex(id, mesh))
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    private b8 elements(mut Tetrahedra mesh){
+        u64 blocks = 0ul;
+        u64 count = 0ul;
+        if(this.m_ids.empty() || !this.section(blocks, count))
+            return false;
+        mesh.indices.reserve(mesh.indices.size() + Min(cast<usize>(count), (this.bytes.size() - this.cursor.pos) / 4u) * 4u);
+        if(this.m_v2 && this.m_binary){
+            while(count != 0u){
+                const usize pos = this.cursor.pos;
+                if(this.bytes.size() - pos < 3u * sizeof(i32))
+                    return false;
+                const i32 kind = bit_cast<i32>(SourceU32(this.bytes, pos, this.m_big));
+                const u32 run = SourceU32(this.bytes, pos + sizeof(i32), this.m_big);
+                const u32 tags = SourceU32(this.bytes, pos + 2u * sizeof(i32), this.m_big);
+                this.cursor.pos += 3u * sizeof(i32);
+                if(run == 0u || run > i32.max || run > count || tags > i32.max || !this.binaryElements(kind, run, tags, sizeof(i32), mesh))
+                    return false;
+                count -= run;
+            }
+        }
+        else if(this.m_v2){
+            if(!this.textElements(0, count, mesh))
+                return false;
+        }
+        else{
+            for(u64 i = 0ul; i < blocks; ++i){
+                GmshBlock header;
+                if(!this.block(header))
+                    return false;
+                if(this.m_binary){
+                    if(!this.binaryElements(header.kind, header.count, 0u, this.m_width, mesh))
+                        return false;
+                }
+                else if(!this.textElements(header.kind, header.count, mesh))
+                    return false;
+            }
+        }
+        return this.marker("$EndElements");
+    }
+
+    public b8 read(const Span<u8> data, mut Tetrahedra mesh){
+        this.bytes = data;
+        this.cursor.text = SourceText(data);
+        b8 configured = false;
+        StringView tag = "";
+        while(this.cursor.nextLine(tag)){
+            if(tag == "$MeshFormat"){
+                if(!this.format())
+                    return false;
+                configured = true;
+            }
+            else if(tag == "$Nodes"){
+                if(!configured || !this.nodes(mesh))
+                    return false;
+            }
+            else if(tag == "$Elements"){
+                if(!configured || !this.elements(mesh))
+                    return false;
+            }
+            else if(tag.size() >= 2u && tag[0u] == '$' && !tag.starts_with("$End")){
+                String endTag("$End");
+                endTag.append(tag.substr(1u));
+                StringView skipped = "";
+                while(this.cursor.nextLine(skipped) && skipped != endTag){}
+                if(skipped != endTag)
+                    return false;
+            }
+        }
+        return true;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

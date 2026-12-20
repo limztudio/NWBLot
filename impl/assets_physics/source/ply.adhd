@@ -1,0 +1,237 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "geometry.adhd"
+#include "reader.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+enum<u8> PlyFormat{
+    Unknown,
+    Ascii,
+    BinaryLE,
+    BinaryBE
+}
+
+class PlyProperty{
+    public StringView name = "";
+    public SourceScalar countKind = SourceScalar::Unknown;
+    public SourceScalar kind = SourceScalar::Unknown;
+}
+
+class PlyElement{
+    public StringView name = "";
+    public usize count = 0u;
+    public Vector<PlyProperty> properties;
+    public usize x = usize.max;
+    public usize y = usize.max;
+    public usize z = usize.max;
+    public usize face = usize.max;
+
+    public void add(const PlyProperty prop){
+        const usize index = this.properties.size();
+        if(this.name == "vertex"){
+            if(prop.name == "x") this.x = index;
+            else if(prop.name == "y") this.y = index;
+            else if(prop.name == "z") this.z = index;
+        }
+        else if(this.name == "face" && prop.countKind != SourceScalar::Unknown && (prop.name == "vertex_indices" || prop.name == "vertex_index"))
+            this.face = index;
+        this.properties.push_back(prop);
+    }
+}
+
+SourceScalar PlyScalar(const StringView name){
+    if(name == "char" || name == "int8") return SourceScalar::I8;
+    if(name == "uchar" || name == "uint8") return SourceScalar::U8;
+    if(name == "short" || name == "int16") return SourceScalar::I16;
+    if(name == "ushort" || name == "uint16") return SourceScalar::U16;
+    if(name == "int" || name == "int32") return SourceScalar::I32;
+    if(name == "uint" || name == "uint32") return SourceScalar::U32;
+    if(name == "float" || name == "float32") return SourceScalar::F32;
+    if(name == "double" || name == "float64") return SourceScalar::F64;
+    return SourceScalar::Unknown;
+}
+
+b8 ReadPlyHeader(mut TextCursor cursor, const StringView requested, mut PlyFormat format, mut Vector<PlyElement> elements){
+    StringView line = "";
+    if(!cursor.line(line) || TrimView(line) != "ply")
+        return false;
+    b8 matched = requested.empty();
+    while(cursor.nextLine(line)){
+        TextCursor tokens(line);
+        StringView tag = "";
+        StringView word = "";
+        if(!tokens.token(tag))
+            continue;
+        if(tag == "comment" || tag == "obj_info"){
+            if(tokens.token(word) && (word == "name" || word == "object") && TrimView(line.substr(tokens.pos)) == requested)
+                matched = true;
+            continue;
+        }
+        if(tag == "end_header")
+            return matched && format != PlyFormat::Unknown;
+        if(!tokens.token(word))
+            return false;
+        if(tag == "format"){
+            StringView version = "";
+            if(!tokens.token(version) || version != "1.0")
+                return false;
+            if(word == "ascii") format = PlyFormat::Ascii;
+            else if(word == "binary_little_endian") format = PlyFormat::BinaryLE;
+            else if(word == "binary_big_endian") format = PlyFormat::BinaryBE;
+            else return false;
+        }
+        else if(tag == "element"){
+            u64 count = 0ul;
+            if(!tokens.readUint(count) || count > usize.max)
+                return false;
+            elements.emplace_back();
+            elements.back().name = word;
+            elements.back().count = cast<usize>(count);
+            if(word == requested)
+                matched = true;
+        }
+        else if(tag == "property" && !elements.empty()){
+            PlyProperty prop;
+            if(word == "list"){
+                StringView countName = "";
+                if(!tokens.token(countName) || !tokens.token(word))
+                    return false;
+                prop.countKind = PlyScalar(countName);
+                if(prop.countKind == SourceScalar::Unknown)
+                    return false;
+            }
+            prop.kind = PlyScalar(word);
+            if(prop.kind == SourceScalar::Unknown || !tokens.token(prop.name))
+                return false;
+            elements.back().add(prop);
+        }
+        else
+            return false;
+    }
+    return false;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 PlyReadInt(const Span<u8> bytes, mut TextCursor cursor, const PlyFormat format, const SourceScalar kind, mut i64 value){
+    if(format == PlyFormat::Ascii)
+        return cursor.readInt(value);
+    const usize size = ScalarByteSize(kind);
+    if(size > bytes.size() - cursor.pos || !SourceInteger(bytes, cursor.pos, kind, format == PlyFormat::BinaryBE, value))
+        return false;
+    cursor.pos += size;
+    return true;
+}
+
+b8 ReadPlyList(const Span<u8> bytes, mut TextCursor cursor, const PlyFormat format, const PlyProperty prop, const b8 isFace, mut Vector<u32> face, mut SourceMesh mesh){
+    i64 length = 0;
+    if(!PlyReadInt(bytes, cursor, format, prop.countKind, length) || length < 0)
+        return false;
+    const usize count = cast<usize>(length);
+    usize width = ScalarByteSize(prop.kind);
+    if(format == PlyFormat::Ascii)
+        width = 1u;
+    if(count > (bytes.size() - cursor.pos) / width)
+        return false;
+    if(!isFace){
+        if(format == PlyFormat::Ascii){
+            StringView ignored = "";
+            for(usize i = 0u; i < count; ++i){
+                if(!cursor.token(ignored))
+                    return false;
+            }
+        }
+        else
+            cursor.pos += count * width;
+        return true;
+    }
+    face.clear();
+    face.reserve(count);
+    for(usize i = 0u; i < count; ++i){
+        i64 index = 0;
+        if(!PlyReadInt(bytes, cursor, format, prop.kind, index) || index < 0 || cast<usize>(index) >= mesh.vertices.size())
+            return false;
+        face.push_back(cast<u32>(index));
+    }
+    return count < 3u || TriangulatePolygon(face, mesh);
+}
+
+b8 ReadPlyScalar(const Span<u8> bytes, mut TextCursor cursor, const PlyFormat format, const SourceScalar kind, const b8 coordinate, mut f32 result){
+    if(format == PlyFormat::Ascii){
+        if(coordinate)
+            return cursor.readFloat(result);
+        StringView ignored = "";
+        return cursor.token(ignored);
+    }
+    const usize width = ScalarByteSize(kind);
+    if(width > bytes.size() - cursor.pos)
+        return false;
+    if(coordinate){
+        result = cast<f32>(SourceNumber(bytes, cursor.pos, kind, format == PlyFormat::BinaryBE));
+        if(!IsFinite(VectorSingle(result)))
+            return false;
+    }
+    cursor.pos += width;
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 LoadPlyMesh(const Span<u8> bytes, const StringView name, mut SourceMesh mesh){
+    TextCursor cursor(SourceText(bytes));
+    PlyFormat format = PlyFormat::Unknown;
+    Vector<PlyElement> elements;
+    if(!ReadPlyHeader(cursor, name, format, elements))
+        return false;
+    Vector<u32> face;
+    for(const PlyElement element : elements){
+        const b8 vertex = element.name == "vertex";
+        if(vertex && (element.x == usize.max || element.y == usize.max || element.z == usize.max))
+            return false;
+        if(element.properties.empty())
+            continue;
+        const usize remaining = bytes.size() - cursor.pos;
+        if(element.count > remaining / element.properties.size())
+            return false;
+        if(vertex)
+            mesh.vertices.reserve(mesh.vertices.size() + element.count);
+        for(usize item = 0u; item < element.count; ++item){
+            f32 x = 0.0f;
+            f32 y = 0.0f;
+            f32 z = 0.0f;
+            for(usize i = 0u; i < element.properties.size(); ++i){
+                const PlyProperty prop = element.properties[i];
+                if(prop.countKind != SourceScalar::Unknown){
+                    if(!ReadPlyList(bytes, cursor, format, prop, i == element.face, face, mesh))
+                        return false;
+                    continue;
+                }
+                f32 value = 0.0f;
+                if(!ReadPlyScalar(bytes, cursor, format, prop.kind, i == element.x || i == element.y || i == element.z, value))
+                    return false;
+                if(i == element.x) x = value;
+                else if(i == element.y) y = value;
+                else if(i == element.z) z = value;
+            }
+            if(vertex){
+                if(mesh.vertices.size() >= u32.max)
+                    return false;
+                mesh.vertices.push_back(f32x4(x, y, z, 0.0f));
+            }
+        }
+    }
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

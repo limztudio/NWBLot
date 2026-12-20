@@ -1,0 +1,324 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/xml.adhd>
+#include "compression.adhd"
+#include "vtk.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+SourceScalar VtuScalar(const StringView kind){
+    if(kind == "Float32") return SourceScalar::F32;
+    if(kind == "Float64") return SourceScalar::F64;
+    if(kind == "Int32") return SourceScalar::I32;
+    if(kind == "UInt32") return SourceScalar::U32;
+    if(kind == "Int64") return SourceScalar::I64;
+    if(kind == "UInt64") return SourceScalar::U64;
+    if(kind == "Int16") return SourceScalar::I16;
+    if(kind == "UInt16") return SourceScalar::U16;
+    if(kind == "Int8") return SourceScalar::I8;
+    if(kind == "UInt8") return SourceScalar::U8;
+    return SourceScalar::Unknown;
+}
+
+StringView VtuAttribute(const StringView tag, const StringView key){
+    StringView value = "";
+    if(!XmlReadAttribute(tag, key, value))
+        return "";
+    return value;
+}
+
+class VtuArray{
+    public StringView tag = "";
+    public StringView content = "";
+    public StringView name = "";
+    public b8 points = false;
+
+    private b8 appendValue(const i64 value, mut VtkCells cells)const{
+        if(this.name == "types"){
+            if(value < i32.min || value > i32.max)
+                return false;
+            cells.types.push_back(cast<i32>(value));
+        }
+        else{
+            if(value < 0 || value > cast<i64>(u32.max))
+                return false;
+            if(this.name == "offsets")
+                cells.offsets.push_back(cast<u32>(value));
+            else
+                cells.connectivity.push_back(cast<u32>(value));
+        }
+        return true;
+    }
+
+    public b8 ascii(mut VtkCells cells, mut Tetrahedra mesh)const{
+        TextCursor cursor(TrimView(this.content));
+        while(cursor.pos < cursor.text.size()){
+            if(this.points){
+                if(!mesh.appendPoint(cursor))
+                    return false;
+            }
+            else{
+                i64 value = 0;
+                if(!cursor.readInt(value) || !this.appendValue(value, cells))
+                    return false;
+            }
+        }
+        return !this.points || mesh.vertices.size() >= 4u;
+    }
+
+    public b8 binary(const Span<u8> bytes, const SourceScalar kind, const b8 big, mut VtkCells cells, mut Tetrahedra mesh)const{
+        const usize width = ScalarByteSize(kind);
+        if(width == 0u || bytes.size() % width != 0u)
+            return false;
+        if(this.points){
+            const usize stride = 3u * width;
+            if(bytes.size() % stride != 0u)
+                return false;
+            mesh.vertices.reserve(bytes.size() / stride);
+            for(usize pos = 0u; pos < bytes.size(); pos += stride){
+                if(!VtkBinaryPoint(bytes, pos, kind, width, big, mesh))
+                    return false;
+            }
+            return mesh.vertices.size() >= 4u;
+        }
+        const usize count = bytes.size() / width;
+        if(this.name == "types")
+            cells.types.reserve(cells.types.size() + count);
+        else if(this.name == "offsets")
+            cells.offsets.reserve(cells.offsets.size() + count);
+        else
+            cells.connectivity.reserve(cells.connectivity.size() + count);
+        for(usize pos = 0u; pos < bytes.size(); pos += width){
+            i64 value = 0;
+            if(!SourceInteger(bytes, pos, kind, big, value) || !this.appendValue(value, cells))
+                return false;
+        }
+        return true;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class VtuEncoding{
+    public usize width = sizeof(u32);
+    public b8 big = false;
+    public b8 compressed = false;
+
+    public b8 configure(const StringView tag){
+        if(VtuAttribute(tag, "type") != "UnstructuredGrid")
+            return false;
+        const StringView order = VtuAttribute(tag, "byte_order");
+        const StringView header = VtuAttribute(tag, "header_type");
+        const StringView compressor = VtuAttribute(tag, "compressor");
+        this.big = order == "BigEndian";
+        if(!this.big && !order.empty() && order != "LittleEndian")
+            return false;
+        if(header == "UInt64")
+            this.width = sizeof(u64);
+        else if(!header.empty() && header != "UInt32")
+            return false;
+        this.compressed = compressor == "vtkZLibDataCompressor";
+        return this.compressed || compressor.empty();
+    }
+
+    private u64 word(const Span<u8> bytes, const usize index)const{
+        return SourceWord(bytes, index * this.width, this.width, this.big);
+    }
+
+    public b8 decode(const StringView encoded, mut Vector<u8> bytes)const{
+        SourceBase64 decoder;
+        usize header = this.width;
+        if(this.compressed)
+            header *= 3u;
+        if(!decoder.decode(encoded, false, header, bytes) || bytes.size() != header)
+            return false;
+        const u64 size = this.word(bytes, 0u);
+        if(!this.compressed){
+            if(size > encoded.size() - header)
+                return false;
+            const usize total = header + cast<usize>(size);
+            return decoder.decode(encoded, false, total, bytes) && bytes.size() == total;
+        }
+        if(size == 0u || size > (encoded.size() - header) / this.width)
+            return false;
+        header += cast<usize>(size) * this.width;
+        if(!decoder.decode(encoded, false, header, bytes) || bytes.size() != header)
+            return false;
+        usize total = header;
+        for(usize i = 0u; i < size; ++i){
+            const u64 count = this.word(bytes, 3u + i);
+            if(count > encoded.size() - total)
+                return false;
+            total += cast<usize>(count);
+        }
+        return decoder.decode(encoded, false, total, bytes) && bytes.size() == total;
+    }
+
+    public b8 unpack(const Span<u8> bytes, const VtuArray entry, const SourceScalar kind, mut VtkCells cells, mut Tetrahedra mesh)const{
+        if(bytes.size() < this.width)
+            return false;
+        const u64 count = this.word(bytes, 0u);
+        if(!this.compressed){
+            if(count > bytes.size() - this.width)
+                return false;
+            return entry.binary(bytes.subspan(this.width, cast<usize>(count)), kind, this.big, cells, mesh);
+        }
+        if(bytes.size() < 3u * this.width || count == 0u || count > bytes.size() / this.width - 3u)
+            return false;
+        const u64 blockSize = this.word(bytes, 1u);
+        const u64 lastSize = this.word(bytes, 2u);
+        if(count > 1u && blockSize > (usize.max - lastSize) / (count - 1u))
+            return false;
+        usize offset = (3u + cast<usize>(count)) * this.width;
+        Vector<u8> output;
+        for(usize i = 0u; i < count; ++i){
+            const u64 length = this.word(bytes, i + 3u);
+            if(length > bytes.size() - offset)
+                return false;
+            u64 expected = blockSize;
+            if(i + 1u == count)
+                expected = lastSize;
+            const Span<u8> compressedBytes = bytes.subspan(offset, cast<usize>(length));
+            if(expected == 0u){
+                if(length != 0u && !IsEmptyZlibStream(compressedBytes))
+                    return false;
+            }
+            else{
+                InflatedBuffer block;
+                if(!block.inflate(compressedBytes) || block.bytes().size() != expected)
+                    return false;
+                if(count == 1u)
+                    return entry.binary(block.bytes(), kind, this.big, cells, mesh);
+                const Span<u8> decoded = block.bytes();
+                output.insert(output.end(), decoded.begin(), decoded.end());
+            }
+            offset += cast<usize>(length);
+        }
+        return entry.binary(output, kind, this.big, cells, mesh);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const StringView s_VtuEndArray = "</DataArray>";
+const StringView s_VtuEndAppended = "</AppendedData>";
+
+class VtuReader{
+    private VtuEncoding m_encoding;
+    private b8 m_base64 = true;
+    private Span<u8> m_appended;
+    private Vector<VtuArray> m_arrays;
+
+    private b8 arrays(const Span<u8> bytes){
+        const StringView xml = SourceText(bytes);
+        usize pos = 0u;
+        b8 configured = false;
+        b8 points = false;
+        b8 cells = false;
+        while(pos < xml.size()){
+            StringView tag = "";
+            b8 found = false;
+            if(!XmlNextTag(xml, pos, tag, found))
+                return false;
+            if(!found)
+                break;
+            const b8 closing = tag[0u] == '/';
+            if(closing)
+                tag = TrimView(tag.substr(1u));
+            const b8 empty = !tag.empty() && tag.back() == '/';
+            if(empty)
+                tag = TrimView(tag.substr(0u, tag.size() - 1u));
+            TextCursor words(tag);
+            StringView name = "";
+            if(!words.token(name))
+                continue;
+            if(name == "VTKFile" && !closing){
+                if(!this.m_encoding.configure(tag))
+                    return false;
+                configured = true;
+            }
+            else if(name == "Points" || name == "Cells"){
+                points = !closing && !empty && name == "Points";
+                cells = !closing && !empty && name == "Cells";
+            }
+            else if(name == "AppendedData" && !closing && !empty){
+                const usize close = xml.find(s_VtuEndAppended, pos);
+                const usize marker = xml.find('_', pos);
+                if(close == usize.max || marker >= close)
+                    return false;
+                const StringView encoding = VtuAttribute(tag, "encoding");
+                this.m_base64 = encoding.empty() || encoding == "base64";
+                if(!this.m_base64 && encoding != "raw")
+                    return false;
+                this.m_appended = bytes.subspan(marker + 1u, close - marker - 1u);
+                pos = close + s_VtuEndAppended.size();
+            }
+            else if(name == "DataArray" && !closing && (points || cells)){
+                VtuArray entry;
+                entry.tag = tag;
+                entry.points = points;
+                entry.name = VtuAttribute(tag, "Name");
+                if(!empty){
+                    const usize close = xml.find(s_VtuEndArray, pos);
+                    if(close == usize.max)
+                        return false;
+                    entry.content = xml.substr(pos, close - pos);
+                    pos = close + s_VtuEndArray.size();
+                }
+                if(points || entry.name == "connectivity" || entry.name == "offsets" || entry.name == "types")
+                    this.m_arrays.push_back(entry);
+            }
+        }
+        return configured;
+    }
+
+    private b8 decode(const VtuArray entry, mut VtkCells cells, mut Tetrahedra mesh)const{
+        const SourceScalar kind = VtuScalar(VtuAttribute(entry.tag, "type"));
+        if(kind == SourceScalar::Unknown)
+            return false;
+        const StringView format = VtuAttribute(entry.tag, "format");
+        if(format.empty() || format == "ascii")
+            return entry.ascii(cells, mesh);
+        StringView encoded = "";
+        if(format == "binary")
+            encoded = TrimView(entry.content);
+        else if(format == "appended"){
+            TextCursor value(VtuAttribute(entry.tag, "offset"));
+            u64 offset = 0ul;
+            if(!value.readUint(offset) || offset >= this.m_appended.size())
+                return false;
+            const Span<u8> bytes = this.m_appended.subspan(cast<usize>(offset));
+            if(!this.m_base64)
+                return this.m_encoding.unpack(bytes, entry, kind, cells, mesh);
+            encoded = SourceText(bytes);
+        }
+        else
+            return false;
+
+        Vector<u8> bytes;
+        return this.m_encoding.decode(encoded, bytes) && this.m_encoding.unpack(bytes, entry, kind, cells, mesh);
+    }
+
+    public b8 read(const Span<u8> bytes, mut Tetrahedra mesh){
+        if(!this.arrays(bytes))
+            return false;
+        VtkCells cells;
+        for(const VtuArray entry : this.m_arrays){
+            if(!this.decode(entry, cells, mesh))
+                return false;
+        }
+        return cells.extract(false, mesh);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

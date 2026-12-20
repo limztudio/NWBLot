@@ -1,0 +1,180 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "reader.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const f32 s_Inv255 = 1.0f / 255.0f;
+const f32 s_Inv65535 = 1.0f / 65535.0f;
+
+f32 ScaleHeight(const f32 value, const f32 scale, const f32 bias){
+    return VectorMultiplyAdd(VectorSingle(value), VectorSingle(scale), VectorSingle(bias)).x;
+}
+
+void StoreHeightGroup(mut Vector<f32> heights, const usize pos, const VectorSingle values){
+    heights[pos] = values.x;
+    heights[pos + 1u] = values.y;
+    heights[pos + 2u] = values.z;
+    heights[pos + 3u] = values.w;
+}
+
+void SetHole(mut Vector<u8> holes, const usize cell){
+    holes[cell >> 3u] |= cast<u8>(1u << (cell & 7u));
+}
+
+void StoreHoleGroup(mut Vector<u8> holes, const usize cell, const VectorSingle values, const f32 threshold){
+    if(values.x < threshold) SetHole(holes, cell);
+    if(values.y < threshold) SetHole(holes, cell + 1u);
+    if(values.z < threshold) SetHole(holes, cell + 2u);
+    if(values.w < threshold) SetHole(holes, cell + 3u);
+}
+
+f32 SmallRawSample(const Span<u8> bytes, const usize index, const u32 bits, const b8 big, const b8 isSigned){
+    if(bits == 8u){
+        if(isSigned)
+            return cast<f32>(bit_cast<i8>(bytes[index]));
+        return cast<f32>(bytes[index]);
+    }
+    const u16 value = SourceU16(bytes, index * sizeof(u16), big);
+    if(isSigned)
+        return cast<f32>(bit_cast<i16>(value));
+    return cast<f32>(value);
+}
+
+void ScaleRawIntegers(const Span<u8> bytes, const u32 bits, const b8 big, const b8 isSigned, const f32 minimum, const f32 range, mut Vector<f32> heights){
+    if(bits == 32u){
+        const f64 inverse = 1.0 / 4294967295.0;
+        for(usize i = 0u; i < heights.size(); ++i){
+            const u32 raw = SourceU32(bytes, i * sizeof(u32), big);
+            f64 value = cast<f64>(raw);
+            if(isSigned)
+                value = cast<f64>(bit_cast<i32>(raw)) + 2147483648.0;
+            heights[i] = ScaleHeight(cast<f32>(value * inverse), range, minimum);
+        }
+        return;
+    }
+    f32 scale = s_Inv255 * range;
+    f32 bias = minimum;
+    if(bits == 16u)
+        scale = s_Inv65535 * range;
+    if(isSigned){
+        if(bits == 8u)
+            bias += 128.0f * scale;
+        else
+            bias += 32768.0f * scale;
+    }
+    usize i = 0u;
+    while(i + 4u <= heights.size()){
+        const VectorSingle samples(
+            SmallRawSample(bytes, i, bits, big, isSigned),
+            SmallRawSample(bytes, i + 1u, bits, big, isSigned),
+            SmallRawSample(bytes, i + 2u, bits, big, isSigned),
+            SmallRawSample(bytes, i + 3u, bits, big, isSigned)
+        );
+        StoreHeightGroup(heights, i, VectorMultiplyAdd(samples, VectorSingle(scale), VectorSingle(bias)));
+        i += 4u;
+    }
+    while(i < heights.size()){
+        heights[i] = ScaleHeight(SmallRawSample(bytes, i, bits, big, isSigned), scale, bias);
+        ++i;
+    }
+}
+
+b8 ScaleRawFloats(const Span<u8> bytes, const u32 bits, const b8 big, const f32 minimum, const f32 range, mut Vector<f32> heights){
+    usize i = 0u;
+    while(i < heights.size()){
+        if(bits == 32u && !big && (i & 3u) == 0u && i + 4u <= heights.size()){
+            const usize pos = i * sizeof(f32);
+            const VectorSingle samples(
+                bit_cast<f32>(SourceU32(bytes, pos, false)),
+                bit_cast<f32>(SourceU32(bytes, pos + sizeof(f32), false)),
+                bit_cast<f32>(SourceU32(bytes, pos + 2u * sizeof(f32), false)),
+                bit_cast<f32>(SourceU32(bytes, pos + 3u * sizeof(f32), false))
+            );
+            if(IsFinite(samples)){
+                StoreHeightGroup(heights, i, VectorMultiplyAdd(samples, VectorSingle(range), VectorSingle(minimum)));
+                i += 4u;
+                continue;
+            }
+        }
+        f32 value = 0.0f;
+        if(bits == 16u)
+            value = ConvertHalfToFloat(SourceU16(bytes, i * sizeof(u16), big));
+        else
+            value = bit_cast<f32>(SourceU32(bytes, i * sizeof(f32), big));
+        if(IsFinite(VectorSingle(value)))
+            heights[i] = ScaleHeight(value, range, minimum);
+        else if(value != value)
+            heights[i] = value;
+        else
+            return false;
+        ++i;
+    }
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 LoadHeightmapRawBinary(
+    const Path path, const u32 cols, const u32 rows, const u32 bits, const b8 big, const b8 isFloat, const b8 isSigned,
+    const f32 minimum, const f32 maximum, mut Vector<f32> heights
+){
+    heights.clear();
+    if(cols < 2u || rows < 2u || !IsFinite(VectorSingle(minimum, maximum, 0.0f, 0.0f)))
+        return false;
+    if((bits != 8u && bits != 16u && bits != 32u) || (bits == 8u && isFloat))
+        return false;
+    const u64 count = cast<u64>(cols) * rows;
+    const usize stride = bits / 8u;
+    ReadOnlyFileMapping file;
+    if(count > usize.max / sizeof(f32) || !file.open(path) || file.bytes().size() != count * stride)
+        return false;
+    heights.resize(cast<usize>(count));
+    if(!isFloat)
+        ScaleRawIntegers(file.bytes(), bits, big, isSigned, minimum, maximum - minimum, heights);
+    else if(!ScaleRawFloats(file.bytes(), bits, big, minimum, maximum - minimum, heights)){
+        heights.clear();
+        return false;
+    }
+    return true;
+}
+
+b8 LoadRawHoleMask(const Path path, const usize cells, const f32 threshold, mut Vector<u8> holes){
+    ReadOnlyFileMapping file;
+    if(!file.open(path))
+        return false;
+    const Span<u8> bytes = file.bytes();
+    const usize count = (cells + 7u) / 8u;
+    if(bytes.size() == cells){
+        holes.resize(count, 0u);
+        usize i = 0u;
+        while(i + 4u <= cells){
+            const VectorSingle values(cast<f32>(bytes[i]), cast<f32>(bytes[i + 1u]), cast<f32>(bytes[i + 2u]), cast<f32>(bytes[i + 3u]));
+            StoreHoleGroup(holes, i, values * VectorSingle(s_Inv255), threshold);
+            i += 4u;
+        }
+        while(i < cells){
+            if(cast<f32>(bytes[i]) * s_Inv255 < threshold)
+                SetHole(holes, i);
+            ++i;
+        }
+        return true;
+    }
+    if(bytes.size() != count)
+        return false;
+    holes.assign(bytes.begin(), bytes.end());
+    const usize remaining = cells & 7u;
+    if(remaining != 0u)
+        holes.back() &= cast<u8>((1u << remaining) - 1u);
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

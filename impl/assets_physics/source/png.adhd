@@ -1,0 +1,185 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "compression.adhd"
+#include "reader.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const usize s_PngSignatureSize = 8u;
+const usize s_PngChunkTagSize = 4u;
+const usize s_PngChunkPrefix = sizeof(u32) + s_PngChunkTagSize;
+const usize s_PngCrcSize = sizeof(u32);
+const usize s_PngHeaderLength = 13u;
+const usize s_PngDepthOffset = 2u * sizeof(u32);
+const usize s_PngHeaderSize = s_PngSignatureSize + s_PngChunkPrefix + s_PngHeaderLength + s_PngCrcSize;
+
+b8 IsPng16(const Span<u8> bytes){
+    return bytes.size() >= s_PngHeaderSize && SourceU64(bytes, 0u, true) == 0x89504e470d0a1a0aul
+        && SourceU32(bytes, s_PngSignatureSize, true) == s_PngHeaderLength
+        && SourceText(bytes).substr(s_PngSignatureSize + sizeof(u32), s_PngChunkTagSize) == "IHDR"
+        && bytes[s_PngSignatureSize + s_PngChunkPrefix + s_PngDepthOffset] == 16u;
+}
+
+u8 PngPaeth(const u8 left, const u8 above, const u8 corner){
+    const i32 dx = cast<i32>(above) - cast<i32>(corner);
+    const i32 dy = cast<i32>(left) - cast<i32>(corner);
+    const i32 da = Abs(dx);
+    const i32 db = Abs(dy);
+    const i32 dc = Abs(dx + dy);
+    if(da <= db && da <= dc)
+        return left;
+    if(db <= dc)
+        return above;
+    return corner;
+}
+
+b8 UnfilterPngRow(mut Span<u8> raw, const usize start, const usize length, const usize pixel, const b8 first){
+    const u8 filter = raw[start];
+    if(filter == 0u)
+        return true;
+    if(filter > 4u)
+        return false;
+    for(usize i = 0u; i < length; ++i){
+        const usize pos = start + 1u + i;
+        u8 left = 0u;
+        u8 above = 0u;
+        u8 corner = 0u;
+        if(i >= pixel)
+            left = raw[pos - pixel];
+        if(!first){
+            above = raw[pos - length - 1u];
+            if(i >= pixel)
+                corner = raw[pos - length - 1u - pixel];
+        }
+        u32 prediction = 0u;
+        if(filter == 1u)
+            prediction = left;
+        else if(filter == 2u)
+            prediction = above;
+        else if(filter == 3u)
+            prediction = (cast<u32>(left) + above) >> 1u;
+        else
+            prediction = PngPaeth(left, above, corner);
+        raw[pos] = cast<u8>(raw[pos] + prediction);
+    }
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const Array<usize, 7u> s_PngStartX(0u, 4u, 0u, 2u, 0u, 1u, 0u);
+const Array<usize, 7u> s_PngStartY(0u, 0u, 4u, 0u, 2u, 0u, 1u);
+const Array<usize, 7u> s_PngStepX(8u, 8u, 4u, 4u, 2u, 2u, 1u);
+const Array<usize, 7u> s_PngStepY(8u, 8u, 8u, 4u, 4u, 2u, 2u);
+
+class Png16 : NoCopy{
+    public u32 width = 0u;
+    public u32 height = 0u;
+    public usize channels = 0u;
+    private b8 m_interlaced = false;
+    private InflatedBuffer m_raw;
+    private Vector<u8> m_pixels;
+
+    private b8 readHeader(const Span<u8> data){
+        if(data.size() != s_PngHeaderLength || data[s_PngDepthOffset] != 16u)
+            return false;
+        this.width = SourceU32(data, 0u, true);
+        this.height = SourceU32(data, sizeof(u32), true);
+        if(this.width == 0u || this.height == 0u || data[10u] != 0u || data[11u] != 0u || data[12u] > 1u)
+            return false;
+        this.m_interlaced = data[12u] == 1u;
+        const u8 color = data[9u];
+        if(color == 0u) this.channels = 1u;
+        else if(color == 2u) this.channels = 3u;
+        else if(color == 4u) this.channels = 2u;
+        else if(color == 6u) this.channels = 4u;
+        else return false;
+        return true;
+    }
+
+    private b8 reconstruct(mut Span<u8> raw){
+        const usize pixel = this.channels * sizeof(u16);
+        const usize rowBytes = cast<usize>(this.width) * pixel;
+        if(this.height > raw.size() / rowBytes)
+            return false;
+        if(!this.m_interlaced){
+            if(this.height > raw.size() / (rowBytes + 1u) || (rowBytes + 1u) * this.height != raw.size())
+                return false;
+            for(usize y = 0u; y < this.height; ++y){
+                if(!UnfilterPngRow(raw, y * (rowBytes + 1u), rowBytes, pixel, y == 0u))
+                    return false;
+            }
+            return true;
+        }
+        this.m_pixels.resize(rowBytes * this.height);
+        usize start = 0u;
+        for(usize pass = 0u; pass < s_PngStepX.size(); ++pass){
+            const usize x0 = s_PngStartX[pass];
+            const usize y0 = s_PngStartY[pass];
+            if(x0 >= this.width || y0 >= this.height)
+                continue;
+            const usize dx = s_PngStepX[pass];
+            const usize dy = s_PngStepY[pass];
+            const usize length = ((this.width - x0 + dx - 1u) / dx) * pixel;
+            for(usize y = y0; y < this.height; y += dy){
+                if(length + 1u > raw.size() - start || !UnfilterPngRow(raw, start, length, pixel, y == y0))
+                    return false;
+                ++start;
+                for(usize x = x0; x < this.width; x += dx){
+                    const usize dst = y * rowBytes + x * pixel;
+                    for(usize i = 0u; i < pixel; ++i)
+                        this.m_pixels[dst + i] = raw[start + i];
+                    start += pixel;
+                }
+            }
+        }
+        return start == raw.size();
+    }
+
+    public b8 read(const Span<u8> bytes){
+        usize pos = s_PngSignatureSize;
+        Vector<u8> compressed;
+        compressed.reserve(bytes.size());
+        while(bytes.size() - pos >= s_PngChunkPrefix + s_PngCrcSize){
+            const usize size = SourceU32(bytes, pos, true);
+            const StringView tag = SourceText(bytes).substr(pos + sizeof(u32), s_PngChunkTagSize);
+            pos += s_PngChunkPrefix;
+            if(size > bytes.size() - pos - s_PngCrcSize)
+                return false;
+            const Span<u8> payload = bytes.subspan(pos, size);
+            pos += size + s_PngCrcSize;
+            if(tag == "IHDR"){
+                if(this.channels != 0u || !this.readHeader(payload))
+                    return false;
+            }
+            else if(tag == "IDAT"){
+                if(this.channels == 0u)
+                    return false;
+                compressed.insert(compressed.end(), payload.begin(), payload.end());
+            }
+            else if(tag == "IEND"){
+                if(compressed.empty() || !this.m_raw.inflate(compressed))
+                    return false;
+                return this.reconstruct(this.m_raw.bytes());
+            }
+        }
+        return false;
+    }
+
+    public Span<u8> row(const usize y){
+        const usize length = cast<usize>(this.width) * this.channels * sizeof(u16);
+        if(this.m_interlaced)
+            return Span<u8>(this.m_pixels).subspan(y * length, length);
+        return this.m_raw.bytes().subspan(y * (length + 1u) + 1u, length);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -1,0 +1,133 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "geometry.adhd"
+#include "reader.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class StlVertexKey{
+    public u32 x;
+    public u32 y;
+    public u32 z;
+
+    public StlVertexKey(const VectorSingle p){
+        this.x = bit_cast<u32>(p.x);
+        this.y = bit_cast<u32>(p.y);
+        this.z = bit_cast<u32>(p.z);
+    }
+
+    public b8 operator==(const StlVertexKey other)const{
+        return this.x == other.x && this.y == other.y && this.z == other.z;
+    }
+
+    public usize hash()const{
+        u64 h = cast<u64>(this.x) * 0x9e3779b185ebca87ul;
+        h = (h ^ (cast<u64>(this.y) * 0xc2b2ae3d27d4eb4ful)) * 0x165667b19e3779f9ul;
+        h ^= cast<u64>(this.z) * 0x85ebca77c2b2ae63ul;
+        return cast<usize>(h ^ (h >> 32u));
+    }
+}
+
+b8 AppendStlVertex(const VectorSingle position, mut HashMap<StlVertexKey, u32> seen, mut SourceMesh mesh){
+    if(!IsFinite(position))
+        return false;
+    const VectorSingle point = position + VectorZero();
+    const StlVertexKey key(point);
+    const auto found = seen.find(key);
+    if(found != seen.end()){
+        mesh.indices.push_back(found.value());
+        return true;
+    }
+    if(mesh.vertices.size() >= u32.max)
+        return false;
+    const u32 index = cast<u32>(mesh.vertices.size());
+    mesh.vertices.push_back(f32x4(point));
+    seen.emplace(key, index);
+    mesh.indices.push_back(index);
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const usize s_StlNameBytes = 80u;
+const usize s_StlHeaderBytes = s_StlNameBytes + sizeof(u32);
+const usize s_StlPointBytes = 3u * sizeof(f32);
+const usize s_StlTriangleBytes = 4u * s_StlPointBytes + sizeof(u16);
+
+b8 LoadBinaryStl(const Span<u8> bytes, const StringView name, const usize count, mut SourceMesh mesh){
+    if(!name.empty()){
+        usize end = 0u;
+        while(end < s_StlNameBytes && bytes[end] != 0u)
+            ++end;
+        if(TrimView(SourceText(bytes).substr(0u, end)) != name)
+            return false;
+    }
+    const usize vertexCount = count * 3u;
+    if(vertexCount > u32.max)
+        return false;
+    HashMap<StlVertexKey, u32> seen;
+    mesh.vertices.reserve(vertexCount / 2u + 16u);
+    mesh.indices.reserve(vertexCount);
+    seen.reserve(vertexCount / 2u + 16u);
+    for(usize i = 0u; i < count; ++i){
+        const usize start = s_StlHeaderBytes + i * s_StlTriangleBytes + s_StlPointBytes;
+        for(usize corner = 0u; corner < 3u; ++corner){
+            const usize pos = start + corner * s_StlPointBytes;
+            const VectorSingle p(
+                bit_cast<f32>(SourceU32(bytes, pos, false)),
+                bit_cast<f32>(SourceU32(bytes, pos + sizeof(f32), false)),
+                bit_cast<f32>(SourceU32(bytes, pos + 2u * sizeof(f32), false)),
+                0.0f
+            );
+            if(!AppendStlVertex(p, seen, mesh))
+                return false;
+        }
+    }
+    return true;
+}
+
+b8 LoadStlMesh(const Span<u8> bytes, const StringView name, mut SourceMesh mesh){
+    const StringView text = SourceText(bytes);
+    const StringView head = TrimLeftView(text).substr(0u, 512u);
+    const b8 ascii = head.starts_with("solid") && (head.find("facet") != usize.max || head.find("endsolid") != usize.max) && head.find("vertex") != usize.max;
+    if(!ascii && bytes.size() >= s_StlHeaderBytes){
+        const usize count = SourceU32(bytes, s_StlNameBytes, false);
+        if(count > 0u && bytes.size() == s_StlHeaderBytes + count * s_StlTriangleBytes)
+            return LoadBinaryStl(bytes, name, count, mesh);
+    }
+
+    const usize estimate = bytes.size() / 64u + 16u;
+    HashMap<StlVertexKey, u32> seen;
+    mesh.vertices.reserve(estimate);
+    mesh.indices.reserve(estimate);
+    seen.reserve(estimate);
+    b8 selected = name.empty();
+    TextCursor cursor(text);
+    StringView line = "";
+    while(cursor.nextLine(line)){
+        TextCursor tokens(line);
+        StringView keyword = "";
+        if(!tokens.token(keyword))
+            continue;
+        if(keyword == "solid")
+            selected = name.empty() || TrimView(line.substr(tokens.pos)) == name;
+        else if(keyword == "endsolid")
+            selected = false;
+        else if(keyword == "vertex"){
+            VectorSingle p = VectorZero();
+            if(!tokens.point(p) || (selected && !AppendStlVertex(p, seen, mesh)))
+                return false;
+        }
+    }
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

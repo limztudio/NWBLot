@@ -1,0 +1,182 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "reader.adhd"
+#include "geometry.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const StringView s_ObjMaterialLibrary = "mtllib";
+const StringView s_ObjNewMaterial = "newmtl";
+const StringView s_ObjUseMaterial = "usemtl";
+
+TextCursor ObjLibraries(const StringView line){
+    return TextCursor(StripSourceComment(line.substr(s_ObjMaterialLibrary.size())));
+}
+
+b8 CollectObjExternalMaterialPaths(const Path filePath, const Func<64u, b8(const StringView)> onPath){
+    if(!EqualsAsciiIgnoreCase(PathToString(filePath.extension()), ".obj"))
+        return true;
+    Vector<u8> bytes;
+    if(!ReadBinaryFile(filePath, bytes).has_value())
+        return false;
+    HashSet<String> seen;
+    TextCursor cursor(SourceText(bytes));
+    StringView line = "";
+    while(cursor.line(line)){
+        const StringView body = TrimLeftView(line);
+        if(!StartsWithToken(body, s_ObjMaterialLibrary))
+            continue;
+        TextCursor libraries = ObjLibraries(body);
+        StringView name = "";
+        while(libraries.token(name)){
+            Path path;
+            ResolvePhysicsSourcePath(filePath, name, path);
+            const auto regular = IsRegularFile(path);
+            if(!regular.has_value() || !regular.value())
+                continue;
+            const auto size = FileSize(path);
+            if(!size.has_value() || size.value() == 0u)
+                continue;
+            const String text = PathToGenericString(path);
+            if(seen.insert(text).second && !onPath(text))
+                return false;
+        }
+    }
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void ReadObjMaterials(const Path filePath, const StringView name, mut HashMap<String, u16> slots){
+    Path path;
+    ResolvePhysicsSourcePath(filePath, name, path);
+    Vector<u8> bytes;
+    if(!ReadBinaryFile(path, bytes).has_value())
+        return;
+    TextCursor cursor(SourceText(bytes));
+    StringView line = "";
+    while(cursor.nextLine(line) && slots.size() < u16.max){
+        if(!StartsWithToken(line, s_ObjNewMaterial))
+            continue;
+        const StringView material = StripSourceComment(line.substr(s_ObjNewMaterial.size()));
+        if(!material.empty())
+            slots.try_emplace(String(material), cast<u16>(slots.size()));
+    }
+}
+
+b8 ObjGroupIncludes(const StringView list, const StringView name){
+    TextCursor groups(list);
+    StringView word = "";
+    while(groups.token(word)){
+        if(word == name)
+            return true;
+    }
+    return false;
+}
+
+b8 ReadObjFace(const StringView line, const usize count, mut Vector<u32> indices){
+    indices.clear();
+    TextCursor tokens(line);
+    StringView word = "";
+    while(tokens.token(word)){
+        if(word[0u] == '#')
+            break;
+        i64 index = 0;
+        if(!ParseSourceInteger(word.substr(0u, word.find('/')), index) || index == 0)
+            return false;
+        if(index > 0)
+            --index;
+        else
+            index += cast<i64>(count);
+        if(index < 0 || cast<usize>(index) >= count)
+            return false;
+        indices.push_back(cast<u32>(index));
+    }
+    return indices.size() >= 3u;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 LoadObjMesh(const Path path, const Span<u8> bytes, const StringView name, mut SourceMesh mesh){
+    mesh.vertices.reserve(bytes.size() / 48u + 16u);
+    mesh.indices.reserve(bytes.size() / 24u + 16u);
+    Vector<u32> face;
+    HashMap<String, u16> slots;
+    StringView object = "";
+    StringView groups = "";
+    StringView material = "";
+    b8 selected = name.empty();
+    b8 resolved = false;
+    u16 slot = 0u;
+
+    TextCursor cursor(SourceText(bytes));
+    StringView line = "";
+    while(cursor.line(line)){
+        const StringView body = TrimLeftView(line);
+        if(StartsWithToken(body, "v")){
+            TextCursor coords(body.substr(1u));
+            VectorSingle point = VectorZero();
+            if(!coords.point(point) || mesh.vertices.size() >= u32.max)
+                return false;
+            mesh.vertices.push_back(f32x4(point));
+        }
+        else if(StartsWithToken(body, "o") || StartsWithToken(body, "g")){
+            if(body[0u] == 'o')
+                object = StripSourceComment(body.substr(1u));
+            else
+                groups = StripSourceComment(body.substr(1u));
+            selected = name.empty() || object == name || ObjGroupIncludes(groups, name);
+        }
+        else if(StartsWithToken(body, s_ObjMaterialLibrary)){
+            TextCursor libraries = ObjLibraries(body);
+            StringView library = "";
+            while(libraries.token(library))
+                ReadObjMaterials(path, library, slots);
+        }
+        else if(StartsWithToken(body, s_ObjUseMaterial)){
+            const StringView next = StripSourceComment(body.substr(s_ObjUseMaterial.size()));
+            if(!next.empty()){
+                material = next;
+                resolved = false;
+            }
+        }
+        else if(StartsWithToken(body, "f")){
+            if(!ReadObjFace(body.substr(1u), mesh.vertices.size(), face))
+                return false;
+            if(!selected)
+                continue;
+            const usize before = mesh.indices.size() / 3u;
+            if(!TriangulatePolygon(face, mesh))
+                return false;
+            if(material.empty())
+                continue;
+            if(!resolved){
+                const String key(material);
+                const auto found = slots.find(key);
+                if(found != slots.end())
+                    slot = found.value();
+                else{
+                    if(slots.size() >= u16.max)
+                        return false;
+                    slot = cast<u16>(slots.size());
+                    slots.emplace(key, slot);
+                }
+                resolved = true;
+            }
+            mesh.material(before, slot);
+        }
+    }
+    return name.empty() || mesh.compact();
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -23,24 +23,6 @@ namespace TexConv{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class BasisFloatImage{
-public:
-    u32 width()const{ return m_image.get_width(); }
-    u32 height()const{ return m_image.get_height(); }
-    void resize(u32 width, u32 height){ m_image.resize(width, height); }
-    b8 load(const ::Path<::ArenaBase>& path);
-    b8 resampleFrom(const BasisFloatImage& source, AStringView filter, u32 channels);
-    SIMDVectorSingle pixel(const u32 x, const u32 y)const{
-        const auto& rgba = m_image(x, y);
-        return VectorSet(rgba[0], rgba[1], rgba[2], rgba[3]);
-    }
-    void setPixel(const u32 x, const u32 y, const SIMDVectorSingle color){
-        m_image(x, y).set(VectorGetX(color), VectorGetY(color), VectorGetZ(color), VectorGetW(color));
-    }
-private:
-    basisu::imagef m_image;
-};
-
 struct BasisSliceDescription{
     u32 sourceIndex;
     u32 mipIndex;

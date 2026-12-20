@@ -2,16 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::NWB::TexConv::BasisFloatImage")]
-extern class BasisFloatImage{
-    u32 width()const;
-    u32 height()const;
-    void resize(const u32 width, const u32 height);
-    b8 load(const Path path);
-    b8 resampleFrom(const BasisFloatImage source, const StringView filter, const u32 channels);
-    VectorSingle pixel(const u32 x, const u32 y)const;
-    void setPixel(const u32 x, const u32 y, const VectorSingle color);
-};
+#include <core/sdk/basis_image.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

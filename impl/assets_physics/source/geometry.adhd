@@ -1,0 +1,176 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class SourceMesh{
+    public Vector<f32x4> vertices;
+    public Vector<u32> indices;
+    public Vector<u16> materials;
+
+    public void material(const usize before, const u16 slot){
+        if(this.materials.size() < before)
+            this.materials.resize(before, 0u);
+        this.materials.resize(this.indices.size() / 3u, slot);
+    }
+
+    public b8 compact(){
+        if(this.vertices.empty() || this.indices.empty())
+            return true;
+        Vector<u32> remap;
+        remap.resize(this.vertices.size(), u32.max);
+        Vector<f32x4> compacted;
+        compacted.reserve(this.vertices.size());
+        for(mut u32 index : this.indices){
+            if(index >= this.vertices.size())
+                return false;
+            if(remap[index] == u32.max){
+                remap[index] = cast<u32>(compacted.size());
+                compacted.push_back(this.vertices[index]);
+            }
+            index = remap[index];
+        }
+        this.vertices = compacted;
+        return true;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 TransformPhysicsSourceVertices(const VectorSingle scale, const VectorSingle rotation, const VectorSingle offset, mut Vector<f32x4> vertices, mut b8 inverted){
+    inverted = false;
+    const VectorSingle epsilon(1.0e-6f);
+    const VectorSingle factor = VectorSetW(scale, 0.0f);
+    const VectorSingle shift = VectorSetW(offset, 0.0f);
+    if(!IsFinite(factor) || !Vector3Greater(Abs(factor), epsilon) || !IsFinite(rotation) || !IsFinite(shift))
+        return false;
+
+    const f32 lengthSq = LengthSq(rotation);
+    VectorSingle quaternion = QuaternionIdentity();
+    if(lengthSq > 1.0e-8f)
+        quaternion = QuaternionNormalize(rotation);
+    inverted = (factor.x * factor.y) * factor.z < 0.0f;
+    if(Vector3LessOrEqual(Abs(factor - VectorSingle(1.0f)), epsilon) && Vector3LessOrEqual(Abs(quaternion), epsilon) && Vector3LessOrEqual(Abs(shift), epsilon))
+        return true;
+    for(usize i = 0u; i < vertices.size(); ++i){
+        const VectorSingle point = VectorSetW(VectorSingle(vertices[i]), 0.0f) * factor;
+        const VectorSingle transformed = Vector3Rotate(point, quaternion) + shift;
+        if(!IsFinite(transformed))
+            return false;
+        vertices[i] = f32x4(VectorSetW(transformed, 0.0f));
+    }
+    return true;
+}
+
+void ReverseTriangleWinding(mut Vector<u32> indices){
+    for(usize i = 0u; i + 2u < indices.size(); i += 3u)
+        Swap(indices[i + 1u], indices[i + 2u]);
+}
+
+void ReverseTetrahedronWinding(mut Vector<u32> indices){
+    for(usize i = 0u; i + 3u < indices.size(); i += 4u)
+        Swap(indices[i + 2u], indices[i + 3u]);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+f32 EarArea(const VectorSingle a, const VectorSingle b, const VectorSingle c){
+    return Cross(b - a, c - a).z;
+}
+
+usize FindPolygonEar(const Span<f32x4> points, const Span<usize> remaining, const f32 orientation){
+    const usize count = remaining.size();
+    usize fallback = usize.max;
+    for(usize i = 0u; i < count; ++i){
+        const usize prev = remaining[(i + count - 1u) % count];
+        const usize curr = remaining[i];
+        const usize next = remaining[(i + 1u) % count];
+        const VectorSingle a(points[prev]);
+        const VectorSingle b(points[curr]);
+        const VectorSingle c(points[next]);
+        const f32 area = EarArea(a, b, c) * orientation;
+        if(fallback == usize.max && area >= -1.0e-12f)
+            fallback = i;
+        if(area <= 1.0e-12f)
+            continue;
+        b8 inside = false;
+        for(const usize test : remaining){
+            if(test == prev || test == curr || test == next)
+                continue;
+            const VectorSingle q(points[test]);
+            if(EarArea(a, b, q) * orientation >= -1.0e-9f && EarArea(b, c, q) * orientation >= -1.0e-9f && EarArea(c, a, q) * orientation >= -1.0e-9f){
+                inside = true;
+                break;
+            }
+        }
+        if(!inside)
+            return i;
+    }
+    if(fallback == usize.max)
+        return 0u;
+    return fallback;
+}
+
+b8 TriangulatePolygon(const Span<u32> polygon, mut SourceMesh mesh){
+    const usize count = polygon.size();
+    if(count < 3u)
+        return false;
+    if(count == 3u){
+        mesh.indices.insert(mesh.indices.end(), polygon.begin(), polygon.end());
+        return true;
+    }
+    VectorSingle face = VectorZero();
+    for(usize i = 0u; i < count; ++i){
+        const VectorSingle a(mesh.vertices[polygon[i]]);
+        const VectorSingle b(mesh.vertices[polygon[(i + 1u) % count]]);
+        face = VectorMultiplyAdd((a - b).yzxw, (a + b).zxyw, face);
+    }
+    if(!(LengthSq(face.xyz) > 1.0e-20f)){
+        for(usize i = 1u; i + 1u < count; ++i){
+            mesh.indices.push_back(polygon[0u]);
+            mesh.indices.push_back(polygon[i]);
+            mesh.indices.push_back(polygon[i + 1u]);
+        }
+        return true;
+    }
+    const VectorSingle normal = Normalize(face.xyz);
+    VectorSingle axis(1.0f, 0.0f, 0.0f, 0.0f);
+    if(Abs(normal.x) > 0.9f)
+        axis = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+    const VectorSingle uAxis = Normalize(Cross(axis, normal).xyz);
+    const VectorSingle vAxis = Cross(normal, uAxis);
+
+    Vector<f32x4> points;
+    Vector<usize> remaining;
+    points.resize(count);
+    remaining.resize(count);
+    for(usize i = 0u; i < count; ++i){
+        const VectorSingle point(mesh.vertices[polygon[i]]);
+        points[i] = f32x4(Dot(point.xyz, uAxis.xyz), Dot(point.xyz, vAxis.xyz), 0.0f, 0.0f);
+        remaining[i] = i;
+    }
+    VectorSingle area = VectorZero();
+    for(usize i = 0u; i < count; ++i)
+        area += Cross(VectorSingle(points[i]), VectorSingle(points[(i + 1u) % count]));
+    f32 orientation = 1.0f;
+    if(area.z < 0.0f)
+        orientation = -1.0f;
+    while(remaining.size() > 3u){
+        const usize size = remaining.size();
+        const usize ear = FindPolygonEar(points, remaining, orientation);
+        mesh.indices.push_back(polygon[remaining[(ear + size - 1u) % size]]);
+        mesh.indices.push_back(polygon[remaining[ear]]);
+        mesh.indices.push_back(polygon[remaining[(ear + 1u) % size]]);
+        remaining.erase(remaining.begin() + cast<isize>(ear));
+    }
+    for(const usize index : remaining)
+        mesh.indices.push_back(polygon[index]);
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

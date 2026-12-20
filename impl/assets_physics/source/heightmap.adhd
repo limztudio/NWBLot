@@ -1,0 +1,235 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <core/sdk/basis_image.adhd>
+#include "png.adhd"
+#include "raw_heightmap.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+VectorSingle Luminance4(const VectorSingle red, const VectorSingle green, const VectorSingle blue){
+    return VectorMultiplyAdd(red, VectorSingle(0.2126f), VectorMultiplyAdd(green, VectorSingle(0.7152f), blue * VectorSingle(0.0722f)));
+}
+
+f32 MaskSample(const VectorSingle pixel, const u32 mode){
+    if(mode < 4u)
+        return VectorGetByIndex(pixel, mode);
+    const f32 redGreen = ScaleHeight(pixel.x, 0.2126f, 0.7152f * pixel.y);
+    const f32 luminance = ScaleHeight(pixel.z, 0.0722f, redGreen);
+    if(mode == 5u && pixel.w < luminance)
+        return pixel.w;
+    return luminance;
+}
+
+VectorSingle PngPixel(const Span<u8> row, const usize x, const usize channels){
+    const usize pos = x * channels * sizeof(u16);
+    const f32 r = cast<f32>(SourceU16(row, pos, true));
+    f32 g = r;
+    f32 b = r;
+    f32 a = 65535.0f;
+    if(channels >= 3u){
+        g = cast<f32>(SourceU16(row, pos + sizeof(u16), true));
+        b = cast<f32>(SourceU16(row, pos + 2u * sizeof(u16), true));
+    }
+    if(channels == 2u || channels == 4u)
+        a = cast<f32>(SourceU16(row, pos + (channels - 1u) * sizeof(u16), true));
+    return VectorSingle(r, g, b, a);
+}
+
+VectorSingle PngChannel4(const Span<u8> row, const usize x, const usize channels, const usize channel){
+    const usize step = channels * sizeof(u16);
+    const usize pos = x * step + channel * sizeof(u16);
+    return VectorSingle(
+        cast<f32>(SourceU16(row, pos, true)),
+        cast<f32>(SourceU16(row, pos + step, true)),
+        cast<f32>(SourceU16(row, pos + 2u * step, true)),
+        cast<f32>(SourceU16(row, pos + 3u * step, true))
+    );
+}
+
+VectorSingle PngSamples4(const Span<u8> row, const usize x, const usize channels, const u32 mode){
+    if(mode < 3u && channels >= 3u)
+        return PngChannel4(row, x, channels, mode);
+    if(mode == 3u){
+        if(channels == 2u || channels == 4u)
+            return PngChannel4(row, x, channels, channels - 1u);
+        return VectorSingle(65535.0f);
+    }
+    const VectorSingle red = PngChannel4(row, x, channels, 0u);
+    if(channels < 3u)
+        return red;
+    return Luminance4(red, PngChannel4(row, x, channels, 1u), PngChannel4(row, x, channels, 2u));
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class HeightImage : NoCopy{
+    public u32 width = 0u;
+    public u32 height = 0u;
+    private Png16 m_png;
+    private BasisFloatImage m_hdr;
+
+    public b8 open(const Path path){
+        ReadOnlyFileMapping file;
+        if(!file.open(path))
+            return false;
+        if(IsPng16(file.bytes())){
+            if(!this.m_png.read(file.bytes()))
+                return false;
+            this.width = this.m_png.width;
+            this.height = this.m_png.height;
+        }
+        else{
+            file.close();
+            if(!this.m_hdr.load(path))
+                return false;
+            this.width = this.m_hdr.width();
+            this.height = this.m_hdr.height();
+        }
+        return true;
+    }
+
+    private VectorSingle hdrGroup(const u32 x, const u32 y, const u32 mode)const{
+        const MatrixSingle channels = Transpose(MatrixSingle(
+            this.m_hdr.pixel(x, y), this.m_hdr.pixel(x + 1u, y), this.m_hdr.pixel(x + 2u, y), this.m_hdr.pixel(x + 3u, y)
+        ));
+        if(mode < 4u)
+            return channels[mode];
+        const VectorSingle luminance = Luminance4(channels[0u], channels[1u], channels[2u]);
+        if(mode == 5u)
+            return Min(channels[3u], luminance);
+        return luminance;
+    }
+
+    public b8 heights(const u32 mode, const f32 minimum, const f32 range, mut Vector<f32> result){
+        const usize channels = this.m_png.channels;
+        const b8 png = channels != 0u;
+        const usize count = cast<usize>(this.width) * this.height;
+        if(this.width < 2u || this.height < 2u || count > usize.max / sizeof(f32))
+            return false;
+        if(png && mode == 3u && channels != 2u && channels != 4u){
+            result.resize(count, minimum + range);
+            return true;
+        }
+        result.resize(count);
+        f32 scale = range;
+        if(png)
+            scale *= s_Inv65535;
+        for(u32 y = 0u; y < this.height; ++y){
+            const usize base = cast<usize>(y) * this.width;
+            Span<u8> row;
+            if(png)
+                row = this.m_png.row(y);
+            u32 x = 0u;
+            while(this.width - x >= 4u){
+                VectorSingle values = VectorZero();
+                if(png)
+                    values = PngSamples4(row, x, channels, mode);
+                else{
+                    values = this.hdrGroup(x, y, mode);
+                    if(!IsFinite(values))
+                        return false;
+                }
+                StoreHeightGroup(result, base + x, VectorMultiplyAdd(values, VectorSingle(scale), VectorSingle(minimum)));
+                x += 4u;
+            }
+            while(x < this.width){
+                if(png){
+                    const VectorSingle pixel = PngPixel(row, x, channels);
+                    if(mode == 4u && channels >= 3u)
+                        result[base + x] = ScaleHeight(MaskSample(pixel * VectorSingle(s_Inv65535), mode), range, minimum);
+                    else if(mode == 4u)
+                        result[base + x] = ScaleHeight(pixel.x, scale, minimum);
+                    else
+                        result[base + x] = ScaleHeight(VectorGetByIndex(pixel, mode), scale, minimum);
+                }
+                else{
+                    const f32 sample = MaskSample(this.m_hdr.pixel(x, y), mode);
+                    if(!IsFinite(VectorSingle(sample)))
+                        return false;
+                    result[base + x] = ScaleHeight(sample, range, minimum);
+                }
+                ++x;
+            }
+        }
+        return true;
+    }
+
+    public b8 mask(const u32 cols, const u32 rows, const u32 mode, const f32 threshold, mut Vector<u8> holes){
+        if((this.width != cols || this.height != rows) && (this.width != cols - 1u || this.height != rows - 1u))
+            return false;
+        const u32 width = cols - 1u;
+        const usize channels = this.m_png.channels;
+        holes.resize((cast<usize>(width) * (rows - 1u) + 7u) / 8u, 0u);
+        for(u32 y = 0u; y < rows - 1u; ++y){
+            const usize base = cast<usize>(y) * width;
+            Span<u8> row;
+            if(channels != 0u)
+                row = this.m_png.row(y);
+            u32 x = 0u;
+            while(width - x >= 4u){
+                VectorSingle values = VectorZero();
+                if(channels == 0u)
+                    values = this.hdrGroup(x, y, mode);
+                else{
+                    values = PngSamples4(row, x, channels, mode) * VectorSingle(s_Inv65535);
+                    if(mode == 5u)
+                        values = Min(values, PngSamples4(row, x, channels, 3u) * VectorSingle(s_Inv65535));
+                }
+                StoreHoleGroup(holes, base + x, values, threshold);
+                x += 4u;
+            }
+            while(x < width){
+                VectorSingle pixel = VectorZero();
+                if(channels != 0u)
+                    pixel = PngPixel(row, x, channels) * VectorSingle(s_Inv65535);
+                else
+                    pixel = this.m_hdr.pixel(x, y);
+                if(MaskSample(pixel, mode) < threshold)
+                    SetHole(holes, base + x);
+                ++x;
+            }
+        }
+        return true;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 LoadHeightmapImage(const Path path, const u32 mode, const f32 minimum, const f32 maximum, mut u32 cols, mut u32 rows, mut Vector<f32> heights){
+    heights.clear();
+    cols = 0u;
+    rows = 0u;
+    if(mode > 4u || !IsFinite(VectorSingle(minimum, maximum, 0.0f, 0.0f)))
+        return false;
+    HeightImage image;
+    if(!image.open(path) || !image.heights(mode, minimum, maximum - minimum, heights)){
+        heights.clear();
+        return false;
+    }
+    cols = image.width;
+    rows = image.height;
+    return true;
+}
+
+b8 LoadHeightmapHoleMask(const Path path, const u32 cols, const u32 rows, const f32 threshold, const u32 mode, mut Vector<u8> holes){
+    holes.clear();
+    if(cols < 2u || rows < 2u || mode > 5u || !IsFinite(VectorSingle(threshold)))
+        return false;
+    const String extension = PathToString(path.extension());
+    if(EqualsAsciiIgnoreCase(extension, ".raw") || EqualsAsciiIgnoreCase(extension, ".r8") || EqualsAsciiIgnoreCase(extension, ".bin"))
+        return LoadRawHoleMask(path, cast<usize>(cols - 1u) * (rows - 1u), threshold, holes);
+    HeightImage image;
+    return image.open(path) && image.mask(cols, rows, mode, threshold, holes);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

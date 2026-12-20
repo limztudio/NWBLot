@@ -8,6 +8,7 @@
 #include <engine_namespace.h>
 
 #include <global/basic_string.h>
+#include <global/optional.h>
 #include <global/span.h>
 #include <global/string_view.h>
 #include <global/type_properties.h>
@@ -24,32 +25,39 @@ NWB_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-namespace FbxToNwb::Ufbx{
+namespace Core::Ufbx{
 
 [[nodiscard]] inline AStringView Text(const ufbx_string value)noexcept{
     return value.data ? AStringView(value.data, value.length) : AStringView{};
 }
 
+[[nodiscard]] inline Optional<u32> MaterialId(const ufbx_material_list& materials, const usize index)noexcept{
+    if(index >= materials.count || !materials[index])
+        return {};
+    return materials[index]->typed_id;
+}
+
 struct Node{
     const ufbx_node* ptr = nullptr;
-    [[nodiscard]] constexpr bool valid()const noexcept{ return ptr != nullptr; }
+    [[nodiscard]] constexpr b8 valid()const noexcept{ return ptr != nullptr; }
     [[nodiscard]] usize identity()const noexcept{ return reinterpret_cast<usize>(ptr); }
     [[nodiscard]] AStringView name()const noexcept{ return ptr ? Text(ptr->name) : AStringView{}; }
     [[nodiscard]] Node parent()const noexcept{ return {ptr ? ptr->parent : nullptr}; }
-    [[nodiscard]] bool visible()const noexcept{ return ptr && ptr->visible; }
+    [[nodiscard]] Optional<u32> materialId(const usize index)const noexcept{ return MaterialId(ptr->materials, index); }
+    [[nodiscard]] b8 visible()const noexcept{ return ptr && ptr->visible; }
     [[nodiscard]] const ufbx_matrix& geometryToWorld()const noexcept{ return ptr->geometry_to_world; }
 };
 
 struct Cluster{
     const ufbx_skin_cluster* ptr = nullptr;
-    [[nodiscard]] constexpr bool valid()const noexcept{ return ptr != nullptr; }
+    [[nodiscard]] constexpr b8 valid()const noexcept{ return ptr != nullptr; }
     [[nodiscard]] Node bone()const noexcept{ return {ptr->bone_node}; }
     [[nodiscard]] const ufbx_matrix& geometryToBone()const noexcept{ return ptr->geometry_to_bone; }
 };
 
 struct Skin{
     const ufbx_skin_deformer* ptr = nullptr;
-    [[nodiscard]] constexpr bool valid()const noexcept{ return ptr != nullptr; }
+    [[nodiscard]] constexpr b8 valid()const noexcept{ return ptr != nullptr; }
     [[nodiscard]] usize clusterCount()const noexcept{ return ptr->clusters.count; }
     [[nodiscard]] usize vertexCount()const noexcept{ return ptr->vertices.count; }
     [[nodiscard]] usize weightCount()const noexcept{ return ptr->weights.count; }
@@ -60,8 +68,13 @@ struct Skin{
 
 struct Mesh{
     const ufbx_mesh* ptr = nullptr;
-    [[nodiscard]] constexpr bool valid()const noexcept{ return ptr != nullptr; }
+    [[nodiscard]] constexpr b8 valid()const noexcept{ return ptr != nullptr; }
     [[nodiscard]] AStringView name()const noexcept{ return ptr ? Text(ptr->name) : AStringView{}; }
+    [[nodiscard]] ufbx_vec3 vertex(const usize index)const noexcept{ return ptr->vertices[index]; }
+    [[nodiscard]] b8 isHole(const usize face)const noexcept{ return face < ptr->face_hole.count && ptr->face_hole[face]; }
+    [[nodiscard]] usize faceMaterialCount()const noexcept{ return ptr->face_material.count; }
+    [[nodiscard]] u32 faceMaterial(const usize face)const noexcept{ return ptr->face_material[face]; }
+    [[nodiscard]] Optional<u32> materialId(const usize index)const noexcept{ return MaterialId(ptr->materials, index); }
     [[nodiscard]] usize triangleCount()const noexcept{ return ptr ? ptr->num_triangles : 0u; }
     [[nodiscard]] usize maxFaceTriangles()const noexcept{ return ptr->max_face_triangles; }
     [[nodiscard]] usize cornerCount()const noexcept{ return ptr->vertex_indices.count; }
@@ -74,20 +87,20 @@ struct Mesh{
     [[nodiscard]] u32 triangulate(const Span<u32> indices, const ufbx_face face)const noexcept{
         return ufbx_triangulate_face(indices.data(), indices.size(), ptr, face);
     }
-    [[nodiscard]] bool skinnedIsLocal()const noexcept{ return ptr->skinned_is_local; }
-    [[nodiscard]] bool hasPosition()const noexcept{ return ptr->vertex_position.exists; }
+    [[nodiscard]] b8 skinnedIsLocal()const noexcept{ return ptr->skinned_is_local; }
+    [[nodiscard]] b8 hasPosition()const noexcept{ return ptr->vertex_position.exists; }
     [[nodiscard]] ufbx_vec3 position(const u32 corner)const noexcept{ return ufbx_get_vertex_vec3(&ptr->vertex_position, corner); }
     [[nodiscard]] ufbx_vec3 skinnedPosition(const u32 corner)const noexcept{ return ufbx_get_vertex_vec3(&ptr->skinned_position, corner); }
-    [[nodiscard]] bool hasNormal()const noexcept{ return ptr->vertex_normal.exists; }
+    [[nodiscard]] b8 hasNormal()const noexcept{ return ptr->vertex_normal.exists; }
     [[nodiscard]] ufbx_vec3 normal(const u32 corner)const noexcept{ return ufbx_get_vertex_vec3(&ptr->vertex_normal, corner); }
     [[nodiscard]] ufbx_vec3 skinnedNormal(const u32 corner)const noexcept{ return ufbx_get_vertex_vec3(&ptr->skinned_normal, corner); }
-    [[nodiscard]] bool hasTangent()const noexcept{ return ptr->vertex_tangent.exists; }
+    [[nodiscard]] b8 hasTangent()const noexcept{ return ptr->vertex_tangent.exists; }
     [[nodiscard]] ufbx_vec3 tangent(const u32 corner)const noexcept{ return ufbx_get_vertex_vec3(&ptr->vertex_tangent, corner); }
-    [[nodiscard]] bool hasBitangent()const noexcept{ return ptr->vertex_bitangent.exists; }
+    [[nodiscard]] b8 hasBitangent()const noexcept{ return ptr->vertex_bitangent.exists; }
     [[nodiscard]] ufbx_vec3 bitangent(const u32 corner)const noexcept{ return ufbx_get_vertex_vec3(&ptr->vertex_bitangent, corner); }
-    [[nodiscard]] bool hasUv()const noexcept{ return ptr->vertex_uv.exists; }
+    [[nodiscard]] b8 hasUv()const noexcept{ return ptr->vertex_uv.exists; }
     [[nodiscard]] ufbx_vec2 uv(const u32 corner)const noexcept{ return ufbx_get_vertex_vec2(&ptr->vertex_uv, corner); }
-    [[nodiscard]] bool hasColor()const noexcept{ return ptr->vertex_color.exists; }
+    [[nodiscard]] b8 hasColor()const noexcept{ return ptr->vertex_color.exists; }
     [[nodiscard]] ufbx_vec4 color(const u32 corner)const noexcept{ return ufbx_get_vertex_vec4(&ptr->vertex_color, corner); }
 };
 
@@ -112,7 +125,7 @@ public:
             ufbx_free_scene(m_scene);
     }
 
-    [[nodiscard]] bool load(const AStringView path, const ufbx_load_opts& options, ufbx_error& error)noexcept{
+    [[nodiscard]] b8 load(const AStringView path, const ufbx_load_opts& options, ufbx_error& error)noexcept{
         ufbx_scene* loaded = ufbx_load_file_len(path.data(), path.size(), &options, &error);
         if(!loaded)
             return false;

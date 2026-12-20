@@ -37,6 +37,8 @@ extern Expected<f64> ParseF64(const StringView a0);
 
 extern Expected<f64> ParseF64FromChars(const StringView a0);
 
+extern Expected<f32> ParseFiniteF32AllowUnderflow(const StringView text);
+
 extern Expected<f32> ParseFiniteF32ViaF64(const StringView a0);
 
 extern Expected<u8> ParseHexDigit(const isize a0);

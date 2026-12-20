@@ -3,6 +3,7 @@
 
 
 #include <impl/ecs_physics/simulation/articulation_import.adhd>
+#include "xml.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -27,152 +28,6 @@ class UrdfParsedJointData{
     public StringView mimicJointName = "";
     public f32 mimicMultiplier = 1.0f;
     public f32 mimicOffset = 0.0f;
-}
-
-usize UrdfFindSubstringFrom(const StringView hay, const StringView needle, const usize startPos){
-    if(needle.empty() || startPos >= hay.size() || needle.size() > hay.size() - startPos)
-        return s_NullIndex;
-    const usize limit = hay.size() - needle.size();
-    for(usize i = startPos; i <= limit; ++i){
-        b8 matched = true;
-        for(usize k = 0u; k < needle.size(); ++k){
-            if(hay[i + k] != needle[k]){
-                matched = false;
-                break;
-            }
-        }
-        if(matched)
-            return i;
-    }
-    return s_NullIndex;
-}
-
-usize XmlFindTagEnd(const StringView xml, const usize startPos){
-    u8 quote = 0u;
-    for(usize i = startPos; i < xml.size(); ++i){
-        const u8 ch = cast<u8>(xml[i]);
-        if(quote != 0u){
-            if(ch == quote)
-                quote = 0u;
-        }
-        else if(ch == '"' || ch == '\''){
-            quote = ch;
-        }
-        else if(ch == '>'){
-            return i;
-        }
-    }
-    return s_NullIndex;
-}
-
-b8 XmlNextTag(const StringView xml, mut usize inOutCursor, mut StringView outTag, mut b8 outHasTag){
-    const StringView s_XmlCommentOpen = "<!--";
-    const StringView s_XmlCommentClose = "-->";
-    const StringView s_XmlCdataOpen = "<![CDATA[";
-    const StringView s_XmlCdataClose = "]]>";
-    const StringView s_XmlProcessingOpen = "<?";
-    const StringView s_XmlProcessingClose = "?>";
-    outTag = StringView();
-    outHasTag = false;
-    while(inOutCursor < xml.size()){
-        const usize lt = UrdfFindSubstringFrom(xml, "<", inOutCursor);
-        if(lt == s_NullIndex){
-            inOutCursor = xml.size();
-            return true;
-        }
-        if(xml.substr(lt).starts_with(s_XmlCommentOpen)){
-            const usize cEnd = UrdfFindSubstringFrom(xml, s_XmlCommentClose, lt + s_XmlCommentOpen.size());
-            if(cEnd == s_NullIndex)
-                return false;
-            inOutCursor = cEnd + s_XmlCommentClose.size();
-            continue;
-        }
-        if(xml.substr(lt).starts_with(s_XmlCdataOpen)){
-            const usize cdataEnd = UrdfFindSubstringFrom(xml, s_XmlCdataClose, lt + s_XmlCdataOpen.size());
-            if(cdataEnd == s_NullIndex)
-                return false;
-            inOutCursor = cdataEnd + s_XmlCdataClose.size();
-            continue;
-        }
-        if(xml.substr(lt).starts_with(s_XmlProcessingOpen)){
-            const usize piEnd = UrdfFindSubstringFrom(xml, s_XmlProcessingClose, lt + s_XmlProcessingOpen.size());
-            if(piEnd == s_NullIndex)
-                return false;
-            inOutCursor = piEnd + s_XmlProcessingClose.size();
-            continue;
-        }
-        const usize gt = XmlFindTagEnd(xml, lt + 1u);
-        if(gt == s_NullIndex)
-            return false;
-        inOutCursor = gt + 1u;
-        const StringView tag = TrimView(xml.substr(lt + 1u, gt - lt - 1u));
-        if(tag.empty() || tag[0u] == '!')
-            continue;
-        outTag = tag;
-        outHasTag = true;
-        return true;
-    }
-    return true;
-}
-
-b8 IsXmlWhitespaceByte(const u8 ch){
-    return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r';
-}
-
-b8 UrdfExtractAttributeValue(const StringView tagBody, const StringView attrName, mut StringView outVal){
-    usize pos = 0u;
-    while(pos < tagBody.size() && !IsXmlWhitespaceByte(cast<u8>(tagBody[pos])) && tagBody[pos] != '/')
-        ++pos;
-
-    while(pos < tagBody.size()){
-        while(pos < tagBody.size() && IsXmlWhitespaceByte(cast<u8>(tagBody[pos])))
-            ++pos;
-        if(pos >= tagBody.size() || tagBody[pos] == '/')
-            break;
-
-        const usize nameStart = pos;
-        while(
-            pos < tagBody.size()
-            && !IsXmlWhitespaceByte(cast<u8>(tagBody[pos]))
-            && tagBody[pos] != '='
-            && tagBody[pos] != '/'
-            && tagBody[pos] != '"'
-            && tagBody[pos] != '\''
-        )
-            ++pos;
-        const StringView name = tagBody.substr(nameStart, pos - nameStart);
-        if(name.empty()){
-            ++pos;
-            continue;
-        }
-
-        while(pos < tagBody.size() && IsXmlWhitespaceByte(cast<u8>(tagBody[pos])))
-            ++pos;
-        if(pos >= tagBody.size() || tagBody[pos] != '=')
-            continue;
-        ++pos;
-
-        while(pos < tagBody.size() && IsXmlWhitespaceByte(cast<u8>(tagBody[pos])))
-            ++pos;
-        if(pos >= tagBody.size())
-            return false;
-        const u8 quote = cast<u8>(tagBody[pos]);
-        if(quote != '"' && quote != '\'')
-            return false;
-        ++pos;
-        const usize valStart = pos;
-        while(pos < tagBody.size() && cast<u8>(tagBody[pos]) != quote)
-            ++pos;
-        if(pos >= tagBody.size())
-            return false;
-        const StringView val = tagBody.substr(valStart, pos - valStart);
-        ++pos;
-        if(name == attrName){
-            outVal = val;
-            return true;
-        }
-    }
-    return false;
 }
 
 b8 UrdfParseF32(const StringView s, mut f32 outVal){
@@ -264,7 +119,7 @@ b8 ParseUrdfArticulation(
             curLink = UrdfParsedLinkData();
             curLink.rawInertiaTensor = SymMat3(0.05f, 0.0f, 0.0f, 0.05f, 0.0f, 0.05f);
             curLink.inertiaTensor = curLink.rawInertiaTensor;
-            UrdfExtractAttributeValue(tag, "name", curLink.name);
+            XmlReadAttribute(tag, "name", curLink.name);
             inLink = true;
             inJoint = false;
             linkSection = 0u;
@@ -290,9 +145,9 @@ b8 ParseUrdfArticulation(
         }
         else if(tagName == "joint"){
             curJoint = UrdfParsedJointData();
-            UrdfExtractAttributeValue(tag, "name", curJoint.name);
+            XmlReadAttribute(tag, "name", curJoint.name);
             StringView jtText = "";
-            if(UrdfExtractAttributeValue(tag, "type", jtText)){
+            if(XmlReadAttribute(tag, "type", jtText)){
                 if(jtText == "fixed") curJoint.jointType = ArticulationJointType::Fixed;
                 else if(jtText == "revolute") curJoint.jointType = ArticulationJointType::Revolute;
                 else if(jtText == "continuous") curJoint.jointType = ArticulationJointType::Revolute;
@@ -361,7 +216,7 @@ b8 ParseUrdfArticulation(
                 if(tagName == "mass"){
                     StringView valS = "";
                     f32 mVal = 1.0f;
-                    if(UrdfExtractAttributeValue(tag, "value", valS) && UrdfParseF32(valS, mVal)){
+                    if(XmlReadAttribute(tag, "value", valS) && UrdfParseF32(valS, mVal)){
                         curLink.mass = Max(1.0e-3f, mVal);
                         curLink.hasInertial = true;
                     }
@@ -369,13 +224,13 @@ b8 ParseUrdfArticulation(
                 else if(tagName == "origin"){
                     StringView xyzS = "";
                     VectorSingle xyz(0.0f);
-                    if(UrdfExtractAttributeValue(tag, "xyz", xyzS) && UrdfParseVec3(xyzS, xyz)){
+                    if(XmlReadAttribute(tag, "xyz", xyzS) && UrdfParseVec3(xyzS, xyz)){
                         curLink.comLocal = f32x4(xyz, 0.0f);
                         curLink.hasInertial = true;
                     }
                     StringView rpyS = "";
                     VectorSingle rpy(0.0f);
-                    if(UrdfExtractAttributeValue(tag, "rpy", rpyS) && UrdfParseVec3(rpyS, rpy)){
+                    if(XmlReadAttribute(tag, "rpy", rpyS) && UrdfParseVec3(rpyS, rpy)){
                         curLink.inertialRpy = f32x4(rpy, 0.0f);
                         curLink.hasInertial = true;
                     }
@@ -384,12 +239,12 @@ b8 ParseUrdfArticulation(
                     f32 ixx = 0.05f; f32 ixy = 0.0f; f32 ixz = 0.0f;
                     f32 iyy = 0.05f; f32 iyz = 0.0f; f32 izz = 0.05f;
                     StringView vs = "";
-                    if(UrdfExtractAttributeValue(tag, "ixx", vs)) UrdfParseF32(vs, ixx);
-                    if(UrdfExtractAttributeValue(tag, "ixy", vs)) UrdfParseF32(vs, ixy);
-                    if(UrdfExtractAttributeValue(tag, "ixz", vs)) UrdfParseF32(vs, ixz);
-                    if(UrdfExtractAttributeValue(tag, "iyy", vs)) UrdfParseF32(vs, iyy);
-                    if(UrdfExtractAttributeValue(tag, "iyz", vs)) UrdfParseF32(vs, iyz);
-                    if(UrdfExtractAttributeValue(tag, "izz", vs)) UrdfParseF32(vs, izz);
+                    if(XmlReadAttribute(tag, "ixx", vs)) UrdfParseF32(vs, ixx);
+                    if(XmlReadAttribute(tag, "ixy", vs)) UrdfParseF32(vs, ixy);
+                    if(XmlReadAttribute(tag, "ixz", vs)) UrdfParseF32(vs, ixz);
+                    if(XmlReadAttribute(tag, "iyy", vs)) UrdfParseF32(vs, iyy);
+                    if(XmlReadAttribute(tag, "iyz", vs)) UrdfParseF32(vs, iyz);
+                    if(XmlReadAttribute(tag, "izz", vs)) UrdfParseF32(vs, izz);
                     curLink.rawInertiaTensor = SymMat3(Max(1.0e-4f, ixx), ixy, ixz, Max(1.0e-4f, iyy), iyz, Max(1.0e-4f, izz));
                     const VectorSingle qI = QuatFromUrdfRpy(curLink.inertialRpy.x, curLink.inertialRpy.y, curLink.inertialRpy.z);
                     curLink.inertiaTensor = RotateSymInertiaTensor(curLink.rawInertiaTensor, qI);
@@ -402,9 +257,9 @@ b8 ParseUrdfArticulation(
                     VectorSingle xyz(0.0f);
                     VectorSingle rpy(0.0f);
                     StringView sVal = "";
-                    if(UrdfExtractAttributeValue(tag, "xyz", sVal))
+                    if(XmlReadAttribute(tag, "xyz", sVal))
                         UrdfParseVec3(sVal, xyz);
-                    if(UrdfExtractAttributeValue(tag, "rpy", sVal))
+                    if(XmlReadAttribute(tag, "rpy", sVal))
                         UrdfParseVec3(sVal, rpy);
                     curSectionOrigin = Transform3D(xyz, QuatFromUrdfRpy(rpy.x, rpy.y, rpy.z));
                 }
@@ -418,7 +273,7 @@ b8 ParseUrdfArticulation(
                     if(tagName == "box"){
                         StringView sizeS = "";
                         VectorSingle fullSize(0.5f, 0.5f, 0.5f, 0.0f);
-                        if(UrdfExtractAttributeValue(tag, "size", sizeS) && UrdfParseVec3(sizeS, fullSize)){
+                        if(XmlReadAttribute(tag, "size", sizeS) && UrdfParseVec3(sizeS, fullSize)){
                             g.geomType = ArticulationGeomType::Box;
                             g.size = f32x4(Max(1.0e-3f, 0.5f * fullSize.x), Max(1.0e-3f, 0.5f * fullSize.y), Max(1.0e-3f, 0.5f * fullSize.z), 0.0f);
                             validG = true;
@@ -427,7 +282,7 @@ b8 ParseUrdfArticulation(
                     else if(tagName == "sphere"){
                         StringView radS = "";
                         f32 rad = 0.25f;
-                        if(UrdfExtractAttributeValue(tag, "radius", radS) && UrdfParseF32(radS, rad)){
+                        if(XmlReadAttribute(tag, "radius", radS) && UrdfParseF32(radS, rad)){
                             g.geomType = ArticulationGeomType::Sphere;
                             g.radius = Max(1.0e-3f, rad);
                             g.size = f32x4(g.radius, g.radius, g.radius, 0.0f);
@@ -439,8 +294,8 @@ b8 ParseUrdfArticulation(
                         StringView ls = "";
                         f32 rad = 0.25f;
                         f32 len = 0.5f;
-                        const b8 hasR = UrdfExtractAttributeValue(tag, "radius", rs) && UrdfParseF32(rs, rad);
-                        const b8 hasL = UrdfExtractAttributeValue(tag, "length", ls) && UrdfParseF32(ls, len);
+                        const b8 hasR = XmlReadAttribute(tag, "radius", rs) && UrdfParseF32(rs, rad);
+                        const b8 hasL = XmlReadAttribute(tag, "length", ls) && UrdfParseF32(ls, len);
                         if(hasR || hasL){
                             g.geomType = ArticulationGeomType::Cylinder;
                             g.radius = Max(1.0e-3f, rad);
@@ -451,10 +306,10 @@ b8 ParseUrdfArticulation(
                     }
                     else if(tagName == "mesh"){
                         g.geomType = ArticulationGeomType::Mesh;
-                        UrdfExtractAttributeValue(tag, "filename", g.meshFilename);
+                        XmlReadAttribute(tag, "filename", g.meshFilename);
                         StringView scS = "";
                         VectorSingle sc(1.0f, 1.0f, 1.0f, 0.0f);
-                        if(UrdfExtractAttributeValue(tag, "scale", scS))
+                        if(XmlReadAttribute(tag, "scale", scS))
                             UrdfParseVec3(scS, sc);
                         g.size = f32x4(sc, 0.0f);
                         validG = true;
@@ -466,37 +321,37 @@ b8 ParseUrdfArticulation(
         }
         else if(inJoint){
             if(tagName == "parent"){
-                UrdfExtractAttributeValue(tag, "link", curJoint.parentLink);
+                XmlReadAttribute(tag, "link", curJoint.parentLink);
             }
             else if(tagName == "child"){
-                UrdfExtractAttributeValue(tag, "link", curJoint.childLink);
+                XmlReadAttribute(tag, "link", curJoint.childLink);
             }
             else if(tagName == "origin"){
                 VectorSingle xyz(0.0f);
                 VectorSingle rpy(0.0f);
                 StringView sVal = "";
-                if(UrdfExtractAttributeValue(tag, "xyz", sVal))
+                if(XmlReadAttribute(tag, "xyz", sVal))
                     UrdfParseVec3(sVal, xyz);
-                if(UrdfExtractAttributeValue(tag, "rpy", sVal))
+                if(XmlReadAttribute(tag, "rpy", sVal))
                     UrdfParseVec3(sVal, rpy);
                 curJoint.parentToJoint = Transform3D(xyz, QuatFromUrdfRpy(rpy.x, rpy.y, rpy.z));
             }
             else if(tagName == "axis"){
                 VectorSingle ax(1.0f, 0.0f, 0.0f, 0.0f);
                 StringView sVal = "";
-                if(UrdfExtractAttributeValue(tag, "xyz", sVal) && UrdfParseVec3(sVal, ax))
+                if(XmlReadAttribute(tag, "xyz", sVal) && UrdfParseVec3(sVal, ax))
                     curJoint.axisLocal = f32x4(SafeNormalizeVec3(ax, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f)), 0.0f);
             }
             else if(tagName == "limit"){
                 StringView vs = "";
                 b8 hasLim = false;
-                if(UrdfExtractAttributeValue(tag, "lower", vs) && UrdfParseF32(vs, curJoint.lowerLimit))
+                if(XmlReadAttribute(tag, "lower", vs) && UrdfParseF32(vs, curJoint.lowerLimit))
                     hasLim = true;
-                if(UrdfExtractAttributeValue(tag, "upper", vs) && UrdfParseF32(vs, curJoint.upperLimit))
+                if(XmlReadAttribute(tag, "upper", vs) && UrdfParseF32(vs, curJoint.upperLimit))
                     hasLim = true;
-                if(UrdfExtractAttributeValue(tag, "effort", vs))
+                if(XmlReadAttribute(tag, "effort", vs))
                     UrdfParseF32(vs, curJoint.effort);
-                if(UrdfExtractAttributeValue(tag, "velocity", vs)){
+                if(XmlReadAttribute(tag, "velocity", vs)){
                     f32 velLim = 0.0f;
                     if(UrdfParseF32(vs, velLim))
                         curJoint.velocityLimit = Max(0.0f, velLim);
@@ -505,20 +360,20 @@ b8 ParseUrdfArticulation(
             }
             else if(tagName == "dynamics"){
                 StringView vs = "";
-                if(UrdfExtractAttributeValue(tag, "damping", vs))
+                if(XmlReadAttribute(tag, "damping", vs))
                     UrdfParseF32(vs, curJoint.damping);
-                if(UrdfExtractAttributeValue(tag, "friction", vs))
+                if(XmlReadAttribute(tag, "friction", vs))
                     UrdfParseF32(vs, curJoint.friction);
             }
             else if(tagName == "mimic"){
                 StringView jNameS = "";
-                if(UrdfExtractAttributeValue(tag, "joint", jNameS) && !jNameS.empty()){
+                if(XmlReadAttribute(tag, "joint", jNameS) && !jNameS.empty()){
                     curJoint.hasMimic = true;
                     curJoint.mimicJointName = jNameS;
                     StringView vs = "";
-                    if(UrdfExtractAttributeValue(tag, "multiplier", vs))
+                    if(XmlReadAttribute(tag, "multiplier", vs))
                         UrdfParseF32(vs, curJoint.mimicMultiplier);
-                    if(UrdfExtractAttributeValue(tag, "offset", vs))
+                    if(XmlReadAttribute(tag, "offset", vs))
                         UrdfParseF32(vs, curJoint.mimicOffset);
                 }
             }

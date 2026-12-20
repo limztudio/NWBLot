@@ -1,0 +1,154 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "reader.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_header("<core/sdk/json.h>"), cpp_name("::NWB::Core::Json::Value")]
+extern class JsonValue{
+    b8 present()const;
+    b8 object()const;
+    b8 array()const;
+    b8 number()const;
+    b8 integer()const;
+    b8 unsignedInteger()const;
+    b8 boolean()const;
+    b8 string()const;
+    usize size()const;
+    JsonValue field(const StringView name)const;
+    JsonValue at(const usize index)const;
+    StringView text()const;
+    u64 asUint()const;
+    i64 asInt()const;
+    f64 asNumber()const;
+    b8 asBool()const;
+};
+
+[cpp_header("<core/sdk/json.h>"), cpp_name("::NWB::Core::Json::Document")]
+extern class JsonDocument{
+    b8 parse(const Span<u8> bytes);
+    JsonValue root()const;
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_GlbMagic = 0x46546c67u;
+const u32 s_GlbJson = 0x4e4f534au;
+const u32 s_GlbBin = 0x004e4942u;
+const usize s_GlbHeader = 3u * sizeof(u32);
+const usize s_GlbChunkHeader = 2u * sizeof(u32);
+const StringView s_DataEncoding = ";base64,";
+
+class GlbBuffer{
+    public Span<u8> bytes;
+    public b8 present = false;
+}
+
+b8 ReadGltfDocument(const Span<u8> bytes, const b8 metadataOnly, mut JsonDocument document, mut GlbBuffer binary){
+    if(bytes.size() < sizeof(u32))
+        return false;
+    if(bytes.size() < s_GlbHeader || SourceU32(bytes, 0u, false) != s_GlbMagic)
+        return document.parse(bytes) && document.root().object();
+    const u32 version = SourceU32(bytes, sizeof(u32), false);
+    const usize length = SourceU32(bytes, 2u * sizeof(u32), false);
+    if(version != 2u || length < s_GlbHeader + s_GlbChunkHeader || length > bytes.size())
+        return false;
+    usize pos = s_GlbHeader;
+    b8 found = false;
+    while(length - pos >= s_GlbChunkHeader){
+        const usize count = SourceU32(bytes, pos, false);
+        const u32 kind = SourceU32(bytes, pos + sizeof(u32), false);
+        pos += s_GlbChunkHeader;
+        if(count > length - pos)
+            return false;
+        if(kind == s_GlbJson && !found){
+            if(!document.parse(bytes.subspan(pos, count)) || !document.root().object())
+                return false;
+            if(metadataOnly)
+                return true;
+            found = true;
+        }
+        else if(kind == s_GlbBin && !binary.present){
+            binary.bytes = bytes.subspan(pos, count);
+            binary.present = true;
+        }
+        pos += count;
+    }
+    return found;
+}
+
+b8 CollectGltfExternalBufferPaths(const Path filePath, const Func<64u, b8(const StringView)> onPath){
+    const String suffix = PathToString(filePath.extension());
+    if(!EqualsAsciiIgnoreCase(suffix, ".gltf") && !EqualsAsciiIgnoreCase(suffix, ".glb"))
+        return true;
+    ReadOnlyFileMapping mapped;
+    JsonDocument document;
+    GlbBuffer binary;
+    if(!mapped.open(filePath) || !ReadGltfDocument(mapped.bytes(), true, document, binary))
+        return false;
+    const JsonValue buffers = document.root().field("buffers");
+    for(usize i = 0u; i < buffers.size(); ++i){
+        const JsonValue uri = buffers.at(i).field("uri");
+        if(!uri.string() || uri.text().starts_with("data:"))
+            continue;
+        Path path;
+        ResolvePhysicsSourcePath(filePath, uri.text(), path);
+        if(!onPath(PathToGenericString(path)))
+            return false;
+    }
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class GltfBuffer{
+    public Vector<u8> storage;
+    public Span<u8> view;
+}
+
+b8 ReadGltfBuffers(const Path path, const JsonValue doc, const GlbBuffer binary, mut Vector<GltfBuffer> buffers){
+    const JsonValue list = doc.field("buffers");
+    if(list.present() && !list.array())
+        return false;
+    buffers.reserve(list.size());
+    for(usize i = 0u; i < list.size(); ++i){
+        const JsonValue entry = list.at(i);
+        if(!entry.object())
+            return false;
+        buffers.emplace_back();
+        mut GltfBuffer buffer = buffers.back();
+        const JsonValue uri = entry.field("uri");
+        if(i == 0u && binary.present && !uri.present()){
+            buffer.view = binary.bytes;
+            continue;
+        }
+        if(!uri.string())
+            return false;
+        const StringView reference = uri.text();
+        if(reference.starts_with("data:")){
+            const usize offset = reference.find(s_DataEncoding);
+            if(offset == usize.max || !DecodeSourceBase64(reference.substr(offset + s_DataEncoding.size()), buffer.storage))
+                return false;
+        }
+        else{
+            Path resolved;
+            ResolvePhysicsSourcePath(path, reference, resolved);
+            if(!ReadBinaryFile(resolved, buffer.storage).has_value())
+                return false;
+        }
+        buffer.view = buffer.storage;
+    }
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -1,0 +1,135 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+usize XmlFindTagEnd(const StringView xml, const usize startPos){
+    u8 quote = 0u;
+    for(usize i = startPos; i < xml.size(); ++i){
+        const u8 ch = cast<u8>(xml[i]);
+        if(quote != 0u){
+            if(ch == quote)
+                quote = 0u;
+        }
+        else if(ch == '"' || ch == '\''){
+            quote = ch;
+        }
+        else if(ch == '>'){
+            return i;
+        }
+    }
+    return usize.max;
+}
+
+b8 XmlNextTag(const StringView xml, mut usize inOutCursor, mut StringView outTag, mut b8 outHasTag){
+    const StringView s_XmlCommentOpen = "<!--";
+    const StringView s_XmlCommentClose = "-->";
+    const StringView s_XmlCdataOpen = "<![CDATA[";
+    const StringView s_XmlCdataClose = "]]>";
+    const StringView s_XmlProcessingOpen = "<?";
+    const StringView s_XmlProcessingClose = "?>";
+    outTag = StringView();
+    outHasTag = false;
+    while(inOutCursor < xml.size()){
+        const usize lt = xml.find("<", inOutCursor);
+        if(lt == usize.max){
+            inOutCursor = xml.size();
+            return true;
+        }
+        if(xml.substr(lt).starts_with(s_XmlCommentOpen)){
+            const usize cEnd = xml.find(s_XmlCommentClose, lt + s_XmlCommentOpen.size());
+            if(cEnd == usize.max)
+                return false;
+            inOutCursor = cEnd + s_XmlCommentClose.size();
+            continue;
+        }
+        if(xml.substr(lt).starts_with(s_XmlCdataOpen)){
+            const usize cdataEnd = xml.find(s_XmlCdataClose, lt + s_XmlCdataOpen.size());
+            if(cdataEnd == usize.max)
+                return false;
+            inOutCursor = cdataEnd + s_XmlCdataClose.size();
+            continue;
+        }
+        if(xml.substr(lt).starts_with(s_XmlProcessingOpen)){
+            const usize piEnd = xml.find(s_XmlProcessingClose, lt + s_XmlProcessingOpen.size());
+            if(piEnd == usize.max)
+                return false;
+            inOutCursor = piEnd + s_XmlProcessingClose.size();
+            continue;
+        }
+        const usize gt = XmlFindTagEnd(xml, lt + 1u);
+        if(gt == usize.max)
+            return false;
+        inOutCursor = gt + 1u;
+        const StringView tag = TrimView(xml.substr(lt + 1u, gt - lt - 1u));
+        if(tag.empty() || tag[0u] == '!')
+            continue;
+        outTag = tag;
+        outHasTag = true;
+        return true;
+    }
+    return true;
+}
+
+b8 IsXmlWhitespaceByte(const u8 ch){
+    return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r';
+}
+
+b8 XmlReadAttribute(const StringView tagBody, const StringView attrName, mut StringView outVal){
+    usize pos = 0u;
+    while(pos < tagBody.size() && !IsXmlWhitespaceByte(cast<u8>(tagBody[pos])) && tagBody[pos] != '/')
+        ++pos;
+
+    while(pos < tagBody.size()){
+        while(pos < tagBody.size() && IsXmlWhitespaceByte(cast<u8>(tagBody[pos])))
+            ++pos;
+        if(pos >= tagBody.size() || tagBody[pos] == '/')
+            break;
+
+        const usize nameStart = pos;
+        while(
+            pos < tagBody.size()
+            && !IsXmlWhitespaceByte(cast<u8>(tagBody[pos]))
+            && tagBody[pos] != '='
+            && tagBody[pos] != '/'
+            && tagBody[pos] != '"'
+            && tagBody[pos] != '\''
+        )
+            ++pos;
+        const StringView name = tagBody.substr(nameStart, pos - nameStart);
+        if(name.empty()){
+            ++pos;
+            continue;
+        }
+
+        while(pos < tagBody.size() && IsXmlWhitespaceByte(cast<u8>(tagBody[pos])))
+            ++pos;
+        if(pos >= tagBody.size() || tagBody[pos] != '=')
+            continue;
+        ++pos;
+
+        while(pos < tagBody.size() && IsXmlWhitespaceByte(cast<u8>(tagBody[pos])))
+            ++pos;
+        if(pos >= tagBody.size())
+            return false;
+        const u8 quote = cast<u8>(tagBody[pos]);
+        if(quote != '"' && quote != '\'')
+            return false;
+        ++pos;
+        const usize valStart = pos;
+        while(pos < tagBody.size() && cast<u8>(tagBody[pos]) != quote)
+            ++pos;
+        if(pos >= tagBody.size())
+            return false;
+        const StringView val = tagBody.substr(valStart, pos - valStart);
+        ++pos;
+        if(name == attrName){
+            outVal = val;
+            return true;
+        }
+    }
+    return false;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

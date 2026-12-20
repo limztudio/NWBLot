@@ -864,15 +864,26 @@ void AppendZlibStoredBlockBytes(mut Vector<u8> dst, const Span<u8> raw){
     AppendBe32Bytes(dst, ComputeAdler32Bytes(raw));
 }
 
-void AppendVtkZlibPayloadBytes(mut Vector<u8> dst, const Span<u8> raw){
+void AppendVtkZlibPayloadBytes(mut Vector<u8> dst, const Span<u8> raw, const b8 trailingEmpty){
     Vector<u8> zbytes;
     AppendZlibStoredBlockBytes(zbytes, raw);
-    AppendLe32Bytes(dst, 1u);
+    if(!trailingEmpty){
+        AppendLe32Bytes(dst, 1u);
+        AppendLe32Bytes(dst, cast<u32>(raw.size()));
+        AppendLe32Bytes(dst, cast<u32>(raw.size()));
+        AppendLe32Bytes(dst, cast<u32>(zbytes.size()));
+        dst.insert(dst.end(), zbytes.begin(), zbytes.end());
+        return;
+    }
+    Vector<u8> empty;
+    AppendZlibStoredBlockBytes(empty, Span<u8>());
+    AppendLe32Bytes(dst, 2u);
     AppendLe32Bytes(dst, cast<u32>(raw.size()));
-    AppendLe32Bytes(dst, cast<u32>(raw.size()));
+    AppendLe32Bytes(dst, 0u);
     AppendLe32Bytes(dst, cast<u32>(zbytes.size()));
-    for(usize i = 0u; i < zbytes.size(); ++i)
-        dst.push_back(zbytes[i]);
+    AppendLe32Bytes(dst, cast<u32>(empty.size()));
+    dst.insert(dst.end(), zbytes.begin(), zbytes.end());
+    dst.insert(dst.end(), empty.begin(), empty.end());
 }
 
 void AppendBase64Encoded(mut String outStr, const Span<u8> src){
@@ -1116,6 +1127,14 @@ void VerifyPhysicsCook_Wave4BAssetsCodecsAndExternalImporters(){
         const StringView gltfJson = "{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"uri\":\"mirror_morph.bin\",\"byteLength\":80}],\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36},{\"buffer\":0,\"byteOffset\":36,\"byteLength\":36},{\"buffer\":0,\"byteOffset\":72,\"byteLength\":8}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},{\"bufferView\":1,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},{\"bufferView\":2,\"componentType\":5123,\"count\":3,\"type\":\"SCALAR\"}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"indices\":2,\"targets\":[{\"POSITION\":1}]}]}],\"nodes\":[{\"mesh\":0,\"scale\":[-1,1,1],\"weights\":[0.5]}],\"scenes\":[{\"nodes\":[0]}],\"scene\":0}";
         ASSERT_TRUE(WriteTextFile(gltfMirrorPath, gltfJson));
 
+        Vector<String> paths;
+        ASSERT_TRUE(CollectGltfExternalBufferPaths(gltfMirrorPath, lambda[mut paths](const StringView source) -> b8{
+            paths.push_back(String(source));
+            return true;
+        }));
+        ASSERT_EQ(paths.size(), cast<usize>(1u));
+        EXPECT_EQ(StringView(paths.front()), StringView(PathToGenericString(tempRoot / "mirror_morph.bin")));
+
         Vector<u8> bin;
         AppendLeF32Bytes(bin, 0.0f); AppendLeF32Bytes(bin, 0.0f); AppendLeF32Bytes(bin, 0.0f);
         AppendLeF32Bytes(bin, 1.0f); AppendLeF32Bytes(bin, 0.0f); AppendLeF32Bytes(bin, 0.0f);
@@ -1324,10 +1343,10 @@ void VerifyPhysicsCook_Wave4BAssetsCodecsAndExternalImporters(){
         Vector<u8> typeRaw;
         typeRaw.push_back(24u);
 
-        Vector<u8> ptsPay; AppendVtkZlibPayloadBytes(ptsPay, Span<u8>(ptsRaw.data(), ptsRaw.size()));
-        Vector<u8> connPay; AppendVtkZlibPayloadBytes(connPay, Span<u8>(connRaw.data(), connRaw.size()));
-        Vector<u8> offPay; AppendVtkZlibPayloadBytes(offPay, Span<u8>(offRaw.data(), offRaw.size()));
-        Vector<u8> typePay; AppendVtkZlibPayloadBytes(typePay, Span<u8>(typeRaw.data(), typeRaw.size()));
+        Vector<u8> ptsPay; AppendVtkZlibPayloadBytes(ptsPay, Span<u8>(ptsRaw.data(), ptsRaw.size()), false);
+        Vector<u8> connPay; AppendVtkZlibPayloadBytes(connPay, Span<u8>(connRaw.data(), connRaw.size()), false);
+        Vector<u8> offPay; AppendVtkZlibPayloadBytes(offPay, Span<u8>(offRaw.data(), offRaw.size()), false);
+        Vector<u8> typePay; AppendVtkZlibPayloadBytes(typePay, Span<u8>(typeRaw.data(), typeRaw.size()), true);
 
         String appB64;
         const usize offPts = 0u;
@@ -1365,6 +1384,114 @@ void VerifyPhysicsCook_Wave4BAssetsCodecsAndExternalImporters(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+void VerifyPhysicsCook_HeightAndHoleSources(){
+    CapturingLogger logger;
+    LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::BreakOnFatal);
+    const auto cwd = GetCurrentPath();
+    ASSERT_TRUE(cwd.has_value());
+    const Path root = cwd.value() / "__nwb_physics_height_sources";
+    ASSERT_TRUE(EnsureEmptyDirectory(root).has_value());
+
+    const Array<u8, 105u> interlaced(
+        0x89u, 0x50u, 0x4eu, 0x47u, 0x0du, 0x0au, 0x1au, 0x0au, 0x00u, 0x00u, 0x00u, 0x0du, 0x49u, 0x48u, 0x44u, 0x52u,
+        0x00u, 0x00u, 0x00u, 0x05u, 0x00u, 0x00u, 0x00u, 0x03u, 0x10u, 0x04u, 0x00u, 0x00u, 0x01u, 0xd6u, 0xa8u, 0xe1u,
+        0xa6u, 0x00u, 0x00u, 0x00u, 0x30u, 0x49u, 0x44u, 0x41u, 0x54u, 0x78u, 0x9cu, 0x1du, 0x89u, 0xc1u, 0x11u, 0x00u,
+        0x20u, 0x0cu, 0xc2u, 0xd2u, 0xeau, 0x20u, 0x6eu, 0x22u, 0xa3u, 0x75u, 0x73u, 0x3cu, 0x7cu, 0x41u, 0x12u, 0x00u,
+        0xb6u, 0x0du, 0x3du, 0x40u, 0x07u, 0x73u, 0x62u, 0x4au, 0xd8u, 0x81u, 0x75u, 0x98u, 0x11u, 0x50u, 0x09u, 0xa2u,
+        0x7eu, 0xc9u, 0x5eu, 0xdbu, 0x0fu, 0xceu, 0xebu, 0x11u, 0x24u, 0x38u, 0x21u, 0xdcu, 0x9bu, 0x00u, 0x00u, 0x00u,
+        0x00u, 0x49u, 0x45u, 0x4eu, 0x44u, 0xaeu, 0x42u, 0x60u, 0x82u
+    );
+    const Path image = root / "height.png";
+    ASSERT_TRUE(WriteBinaryFile(image, Span<u8>(interlaced)));
+    Vector<f32> heights;
+    Vector<u8> holes;
+    u32 width = 0u;
+    u32 height = 0u;
+    ASSERT_TRUE(LoadHeightmapImage(image, 0u, -1.0f, 1.0f, width, height, heights));
+    EXPECT_EQ(width, 5u);
+    EXPECT_EQ(height, 3u);
+    ASSERT_EQ(heights.size(), cast<usize>(15u));
+    for(usize y = 0u; y < 3u; ++y){
+        EXPECT_EQ(heights[y * 5u], -1.0f);
+        EXPECT_NEAR(heights[y * 5u + 2u], 1.0f / 65535.0f, 1.0e-6f);
+        EXPECT_EQ(heights[y * 5u + 4u], 1.0f);
+    }
+    ASSERT_TRUE(LoadHeightmapHoleMask(image, 5u, 3u, 0.5f, 3u, holes));
+    ASSERT_EQ(holes.size(), cast<usize>(1u));
+    EXPECT_EQ(holes[0u], 0xa5u);
+    ASSERT_TRUE(LoadHeightmapHoleMask(image, 6u, 4u, 0.5f, 3u, holes));
+    ASSERT_EQ(holes.size(), cast<usize>(2u));
+    EXPECT_EQ(holes[0u], 0x55u);
+    EXPECT_EQ(holes[1u], 0x55u);
+    EXPECT_FALSE(LoadHeightmapHoleMask(image, 4u, 4u, 0.5f, 3u, holes));
+    EXPECT_TRUE(holes.empty());
+    ASSERT_TRUE(WriteBinaryFile(image, Span<u8>(interlaced).subspan(0u, interlaced.size() - 12u)));
+    EXPECT_FALSE(LoadHeightmapImage(image, 0u, 0.0f, 1.0f, width, height, heights));
+    EXPECT_EQ(width, 0u);
+    EXPECT_EQ(height, 0u);
+    EXPECT_TRUE(heights.empty());
+
+    const Path raw = root / "height.raw";
+    Vector<u8> samples;
+    AppendBe32Bytes(samples, 0x80000000u);
+    AppendBe32Bytes(samples, 0x40007fffu);
+    ASSERT_TRUE(WriteBinaryFile(raw, samples));
+    ASSERT_TRUE(LoadHeightmapRawBinary(raw, 2u, 2u, 16u, true, false, true, 0.0f, 65535.0f, heights));
+    ASSERT_EQ(heights.size(), cast<usize>(4u));
+    EXPECT_EQ(heights[0u], 0.0f);
+    EXPECT_EQ(heights[1u], 32768.0f);
+    EXPECT_EQ(heights[2u], 49152.0f);
+    EXPECT_EQ(heights[3u], 65535.0f);
+    ASSERT_TRUE(LoadHeightmapRawBinary(raw, 2u, 2u, 16u, true, true, false, 0.0f, 1.0f, heights));
+    EXPECT_EQ(heights[2u], 2.0f);
+    EXPECT_NE(heights[3u], heights[3u]);
+    samples.back() = 0u;
+    samples[samples.size() - 2u] = 0x7cu;
+    ASSERT_TRUE(WriteBinaryFile(raw, samples));
+    EXPECT_FALSE(LoadHeightmapRawBinary(raw, 2u, 2u, 16u, true, true, false, 0.0f, 1.0f, heights));
+    EXPECT_TRUE(heights.empty());
+    samples.clear();
+    samples.push_back(0xa5u);
+    samples.push_back(0xffu);
+    ASSERT_TRUE(WriteBinaryFile(raw, samples));
+    ASSERT_TRUE(LoadHeightmapHoleMask(raw, 5u, 4u, 0.5f, 0u, holes));
+    ASSERT_EQ(holes.size(), cast<usize>(2u));
+    EXPECT_EQ(holes[0u], 0xa5u);
+    EXPECT_EQ(holes[1u], 0x0fu);
+    EXPECT_TRUE(RemoveAllIfExists(root).has_value());
+}
+
+void VerifyPhysicsCook_GmshTextBlocks(){
+    const auto cwd = GetCurrentPath();
+    ASSERT_TRUE(cwd.has_value());
+    const Path root = cwd.value() / "__nwb_physics_gmsh_blocks";
+    ASSERT_TRUE(EnsureEmptyDirectory(root).has_value());
+    const Path path = root / "cells.msh";
+    const StringView source =
+        "$MeshFormat\n4.1 0 8\n$EndMeshFormat\n$Nodes\n1 4 12 41\n3 1 0 4\n41\n12\n19\n28\n0 0 0\n1 0 0\n0 1 0\n0 0 1\n$EndNodes\n$Elements\n2 2 1 2\n2 1 2 1\n1 12 19 28\n3 2 4 1\n2 41 19 12 28\n$EndElements\n";
+    ASSERT_TRUE(WriteTextFile(path, source));
+    Vector<f32x4> vertices;
+    Vector<u32> indices;
+    ASSERT_TRUE(LoadExternalTetMeshFile(path, vertices, indices));
+    ASSERT_EQ(vertices.size(), cast<usize>(4u));
+    ASSERT_EQ(indices.size(), cast<usize>(4u));
+    EXPECT_EQ(indices[0u], 0u);
+    EXPECT_EQ(indices[1u], 2u);
+    EXPECT_EQ(indices[2u], 1u);
+    EXPECT_EQ(indices[3u], 3u);
+    ASSERT_TRUE(WriteTextFile(path, source.substr(0u, source.find("$EndElements"))));
+    EXPECT_FALSE(LoadExternalTetMeshFile(path, vertices, indices));
+    EXPECT_TRUE(vertices.empty());
+    EXPECT_TRUE(indices.empty());
+    EXPECT_TRUE(RemoveAllIfExists(root).has_value());
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(PhysicsCookCases, HeightAndHoleSources, VerifyPhysicsCook_HeightAndHoleSources)
+NWB_ADHD_GTEST(PhysicsCookCases, GmshTextBlocks, VerifyPhysicsCook_GmshTextBlocks)
 NWB_ADHD_GTEST(PhysicsCookCases, SubsystemDiagnosticsNewFieldsAndGenerators, VerifyPhysicsCook_SubsystemDiagnosticsNewFieldsAndGenerators)
 NWB_ADHD_GTEST(PhysicsCookCases, Wave4RigAssetsFractureAndSubsystemParity, VerifyPhysicsCook_Wave4RigAssetsFractureAndSubsystemParity)
 NWB_ADHD_GTEST(PhysicsCookCases, Wave4DependenciesAndSceneEntityValidation, VerifyPhysicsCook_Wave4DependenciesAndSceneEntityValidation)

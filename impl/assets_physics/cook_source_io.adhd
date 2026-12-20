@@ -2,47 +2,136 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::NWB::PhysicsCookIO::ResolvePhysicsSourcePath")]
-extern void ResolvePhysicsSourcePath(const auto baseFile, const StringView relativeOrAbs, mut Path outPath);
+#include "source/fbx.adhd"
+#include "source/gltf.adhd"
+#include "source/gmsh.adhd"
+#include "source/heightmap.adhd"
+#include "source/obj.adhd"
+#include "source/ply.adhd"
+#include "source/stl.adhd"
+#include "source/vtu.adhd"
 
-[cpp_name("::NWB::PhysicsCookIO::TransformPhysicsSourceVertices")]
-extern b8 TransformPhysicsSourceVertices(const VectorSingle scale, const VectorSingle rotation, const VectorSingle offset, mut Vector<f32x4> vertices, mut b8 outInvertedOrientation);
 
-[cpp_name("::NWB::PhysicsCookIO::ReverseTriangleWinding")]
-extern void ReverseTriangleWinding(mut Vector<u32> indices);
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-[cpp_name("::NWB::PhysicsCookIO::ReverseTetrahedronWinding")]
-extern void ReverseTetrahedronWinding(mut Vector<u32> tetIndices);
 
-[cpp_name("::NWB::PhysicsCookIO::LoadExternalMeshVertices")]
-extern b8 LoadExternalMeshVertices(const Path filePath, const VectorSingle scale, const VectorSingle rotation, const VectorSingle offset, const StringView submeshName, const b8 normalizeUnitsAndAxes, mut Vector<f32x4> outVertices);
+b8 ReadPhysicsMesh(const Path path, const StringView name, const b8 normalizeUnitsAndAxes, mut SourceMesh mesh){
+    const String ext = PathToString(path.extension());
+    if(EqualsAsciiIgnoreCase(ext, ".fbx"))
+        return LoadFbxMesh(path, name, normalizeUnitsAndAxes, mesh);
+    ReadOnlyFileMapping file;
+    if(!file.open(path) || file.bytes().empty())
+        return false;
+    if(EqualsAsciiIgnoreCase(ext, ".obj"))
+        return LoadObjMesh(path, file.bytes(), name, mesh);
+    if(EqualsAsciiIgnoreCase(ext, ".gltf") || EqualsAsciiIgnoreCase(ext, ".glb"))
+        return LoadGltfMesh(path, file.bytes(), name, mesh);
+    if(EqualsAsciiIgnoreCase(ext, ".stl"))
+        return LoadStlMesh(file.bytes(), name, mesh);
+    if(EqualsAsciiIgnoreCase(ext, ".ply"))
+        return LoadPlyMesh(file.bytes(), name, mesh);
+    return false;
+}
 
-[cpp_name("::NWB::PhysicsCookIO::LoadExternalMeshTriangles")]
-extern b8 LoadExternalMeshTriangles(const Path filePath, const VectorSingle scale, const VectorSingle rotation, const VectorSingle offset, const StringView submeshName, const b8 normalizeUnitsAndAxes, mut Vector<f32x4> outVertices, mut Vector<u32> outIndices);
+b8 ImportPhysicsMesh(
+    const Path filePath, const VectorSingle scale, const VectorSingle rotation, const VectorSingle offset, const StringView submeshName, const b8 normalizeUnitsAndAxes,
+    mut SourceMesh mesh
+){
+    if(!ReadPhysicsMesh(filePath, submeshName, normalizeUnitsAndAxes, mesh) || mesh.vertices.empty() || mesh.indices.size() < 3u || mesh.indices.size() % 3u != 0u)
+        return false;
+    if(!mesh.materials.empty() && mesh.materials.size() != mesh.indices.size() / 3u)
+        return false;
+    b8 inverted = false;
+    if(!TransformPhysicsSourceVertices(scale, rotation, offset, mesh.vertices, inverted))
+        return false;
+    if(inverted)
+        ReverseTriangleWinding(mesh.indices);
+    return true;
+}
 
-[cpp_name("::NWB::PhysicsCookIO::LoadExternalMeshFile")]
-extern b8 LoadExternalMeshFile(const Path filePath, const VectorSingle scale, const VectorSingle rotation, const VectorSingle offset, const StringView submeshName, const b8 normalizeUnitsAndAxes, mut Vector<f32x4> outVertices, mut Vector<u32> outIndices, mut Vector<u16> outTriangleMaterialIndices);
+b8 LoadExternalMeshFile(
+    const Path filePath, const VectorSingle scale, const VectorSingle rotation, const VectorSingle offset, const StringView submeshName, const b8 normalizeUnitsAndAxes,
+    mut Vector<f32x4> vertices, mut Vector<u32> indices, mut Vector<u16> materials
+){
+    vertices.clear();
+    indices.clear();
+    materials.clear();
+    SourceMesh mesh;
+    if(!ImportPhysicsMesh(filePath, scale, rotation, offset, submeshName, normalizeUnitsAndAxes, mesh))
+        return false;
+    vertices.assign(mesh.vertices.begin(), mesh.vertices.end());
+    indices.assign(mesh.indices.begin(), mesh.indices.end());
+    materials.assign(mesh.materials.begin(), mesh.materials.end());
+    return true;
+}
 
-[cpp_name("::NWB::PhysicsCookIO::CollectGltfExternalBufferPaths")]
-extern b8 CollectGltfExternalBufferPaths(const Path filePath, const auto onPath);
+b8 LoadExternalMeshTriangles(
+    const Path filePath, const VectorSingle scale, const VectorSingle rotation, const VectorSingle offset, const StringView submeshName, const b8 normalizeUnitsAndAxes,
+    mut Vector<f32x4> vertices, mut Vector<u32> indices
+){
+    vertices.clear();
+    indices.clear();
+    SourceMesh mesh;
+    if(!ImportPhysicsMesh(filePath, scale, rotation, offset, submeshName, normalizeUnitsAndAxes, mesh))
+        return false;
+    vertices.assign(mesh.vertices.begin(), mesh.vertices.end());
+    indices.assign(mesh.indices.begin(), mesh.indices.end());
+    return true;
+}
 
-[cpp_name("::NWB::PhysicsCookIO::CollectObjExternalMaterialPaths")]
-extern b8 CollectObjExternalMaterialPaths(const Path filePath, const auto onPath);
+b8 LoadExternalMeshVertices(
+    const Path filePath, const VectorSingle scale, const VectorSingle rotation, const VectorSingle offset, const StringView submeshName, const b8 normalizeUnitsAndAxes,
+    mut Vector<f32x4> vertices
+){
+    vertices.clear();
+    SourceMesh mesh;
+    if(!ImportPhysicsMesh(filePath, scale, rotation, offset, submeshName, normalizeUnitsAndAxes, mesh))
+        return false;
+    vertices.assign(mesh.vertices.begin(), mesh.vertices.end());
+    return true;
+}
 
-[cpp_name("::NWB::PhysicsCookIO::LoadHeightmapImage")]
-extern b8 LoadHeightmapImage(const Path filePath, const u32 channelMode, const f32 heightMin, const f32 heightMax, mut u32 outCols, mut u32 outRows, mut Vector<f32> outHeights);
 
-[cpp_name("::NWB::PhysicsCookIO::LoadHeightmapRawBinary")]
-extern b8 LoadHeightmapRawBinary(const Path filePath, const u32 cols, const u32 rows, const u32 bitsPerSample, const b8 bigEndian, const b8 isFloat, const b8 isSigned, const f32 heightMin, const f32 heightMax, mut Vector<f32> outHeights);
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-[cpp_name("::NWB::PhysicsCookIO::LoadHeightmapHoleMask")]
-extern b8 LoadHeightmapHoleMask(const Path filePath, const u32 expectedCols, const u32 expectedRows, const f32 threshold, const u32 channelMode, mut Vector<u8> outCellHoles);
 
-[cpp_name("::NWB::PhysicsCookIO::LoadPhysicsTextFile")]
-extern b8 LoadPhysicsTextFile(const Path filePath, mut String outText);
+b8 ReadPhysicsTetrahedra(const Path path, mut Tetrahedra mesh){
+    const String ext = PathToString(path.extension());
+    const b8 element = EqualsAsciiIgnoreCase(ext, ".ele");
+    if(element || EqualsAsciiIgnoreCase(ext, ".node"))
+        return ReadTetGen(path, element, mesh);
+    ReadOnlyFileMapping file;
+    if(!file.open(path) || file.bytes().empty())
+        return false;
+    if(EqualsAsciiIgnoreCase(ext, ".tet"))
+        return ReadTet(file.bytes(), mesh);
+    if(EqualsAsciiIgnoreCase(ext, ".mesh"))
+        return ReadMedit(file.bytes(), mesh);
+    if(EqualsAsciiIgnoreCase(ext, ".msh")){
+        GmshReader reader;
+        return reader.read(file.bytes(), mesh);
+    }
+    if(EqualsAsciiIgnoreCase(ext, ".vtk")){
+        VtkReader reader;
+        return reader.read(file.bytes(), mesh);
+    }
+    if(EqualsAsciiIgnoreCase(ext, ".vtu")){
+        VtuReader reader;
+        return reader.read(file.bytes(), mesh);
+    }
+    return false;
+}
 
-[cpp_name("::NWB::PhysicsCookIO::LoadExternalTetMeshFile")]
-extern b8 LoadExternalTetMeshFile(const Path filePath, mut Vector<f32x4> outVertices, mut Vector<u32> outTetIndices);
+b8 LoadExternalTetMeshFile(const Path filePath, mut Vector<f32x4> vertices, mut Vector<u32> indices){
+    vertices.clear();
+    indices.clear();
+    Tetrahedra mesh;
+    if(!ReadPhysicsTetrahedra(filePath, mesh) || mesh.vertices.size() < 4u || mesh.indices.size() < 4u || mesh.indices.size() % 4u != 0u)
+        return false;
+    vertices.assign(mesh.vertices.begin(), mesh.vertices.end());
+    indices.assign(mesh.indices.begin(), mesh.indices.end());
+    return true;
+}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -4,7 +4,7 @@
 
 #include "crash_symbolicate.h"
 
-#include <logger/rgd/decode.h>
+#include <logger/rgd/decode.adhd.h>
 #include <logger/server/crash_report_composer.adhd.h>
 #include <logger/server/crash_symbolicate_aftermath.adhd.h>
 #include <logger/server/crash_symbolicate_android.adhd.h>
@@ -208,7 +208,7 @@ static void AppendRadeonGpuDetectiveSummary(const CrashScratchPath& packageDirec
 #else
     const AString<Core::Alloc::ScratchArena> capturePath = PathToString<char>(arena, rgdCapture);
 #endif
-    const auto decoded = Rgd::DecodeCrashDumpToText(capturePath);
+    const auto decoded = DecodeRgdCrashDump(arena, capturePath);
     if(!decoded){
         AppendDecodedRgdReport(false, decoded.error(), outReport);
         return;

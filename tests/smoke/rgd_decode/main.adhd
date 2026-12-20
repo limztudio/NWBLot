@@ -76,6 +76,62 @@ void VerifyRgdDecodeEmptyContainer(){
     VerifyRgdFixtureRejectsPayload(s_RgdEmptyContainerPath, emptyContainer, "Failed to remove admitted-container fixture", "parse_failed");
 }
 
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class ReportCapture : IRgdSource{
+    public b8 faults = false;
+    public u32 historyOpens = 0u;
+
+    public b8 systemInfo(mut RgdNativeText text)override{ text.assign("GPU"); return true; }
+    public b8 markerSummary(mut RgdNativeText text)override{ text.assign("Draw"); return true; }
+    public b8 markerTree(mut RgdNativeText text)override{ text.assign("Pass"); return true; }
+    public void inputInfo(mut RgdNativeText text)override{ text.assign("Source\n"); }
+    public usize kernelEventCount()const override{ return 4u; }
+    public Optional<u64> pageFaultAddress(const usize index)const override{
+        if(this.faults && index % 2u == 1u)
+            return Optional<u64>(0x123456780ul + index);
+        return Optional<u64>();
+    }
+    public b8 openHistory()override{ ++this.historyOpens; return true; }
+    public b8 resourceHistory(const u64 address, mut RgdNativeText text)override{
+        if(address == 0x123456781ul){
+            text.assign("Resource");
+            return true;
+        }
+        return false;
+    }
+}
+
+void VerifyRgdSummary(){
+    ReportCapture capture;
+    const String plain = FormatRgdSummary(capture);
+    EXPECT_EQ(capture.historyOpens, 0u);
+    EXPECT_EQ(plain.find("PAGE FAULT SUMMARY"), usize.max);
+    EXPECT_EQ(plain.find("Source\nGPU\n"), 0u);
+    EXPECT_LT(plain.find("MARKERS IN PROGRESS"), plain.find("EXECUTION MARKER TREE"));
+    EXPECT_NE(plain.find("[ ] not started\n\nPass"), usize.max);
+
+    capture.faults = true;
+    const String faults = FormatRgdSummary(capture);
+    EXPECT_EQ(capture.historyOpens, 1u);
+    EXPECT_NE(faults.find("PAGE FAULT SUMMARY"), usize.max);
+    EXPECT_NE(faults.find("Offending VA: 0x123456781\n\nResource\n"), usize.max);
+    EXPECT_NE(faults.find("Offending VA: 0x123456783\n\nERROR: failed to serialize page-fault resource history."), usize.max);
+}
+
+void VerifyInvalidRgdPaths(){
+    EXPECT_FALSE(DecodeRgdCrashDump("").has_value());
+    const StringView bytes = "name\0suffix";
+    EXPECT_FALSE(DecodeRgdCrashDump(bytes).has_value());
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(RgdDecode, SummaryIncludesOnlyFaultingAddresses, VerifyRgdSummary)
+NWB_ADHD_GTEST(RgdDecode, RefusesEmptyAndEmbeddedNullPaths, VerifyInvalidRgdPaths)
 NWB_ADHD_GTEST(RgdDecode, MissingFileFailsGracefully, VerifyRgdDecodeMissingFile)
 NWB_ADHD_GTEST(RgdDecode, GarbageInputFailsGracefully, VerifyRgdDecodeGarbageInput)
 NWB_ADHD_GTEST(RgdDecode, AdmittedContainerWithoutCrashChunksFailsGracefully, VerifyRgdDecodeEmptyContainer)

@@ -2,11 +2,132 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::AInteropString")]
-extern class RgdDecodedText;
+#include "arena_names.adhd"
+#include "decode_values.adhd"
 
-[cpp_name("::NWB::Log::Rgd::DecodeCrashDumpToText")]
-extern Expected<RgdDecodedText, StringView> DecodeRgdCrashDump(const StringView filePath);
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_name("::AInteropString")]
+extern class RgdNativeText{
+    void assign(const StringView text);
+};
+
+interface IRgdSource{
+    b8 systemInfo(mut RgdNativeText text);
+    b8 markerSummary(mut RgdNativeText text);
+    b8 markerTree(mut RgdNativeText text);
+    usize kernelEventCount()const;
+    Optional<u64> pageFaultAddress(const usize index)const;
+    b8 openHistory();
+    b8 resourceHistory(const u64 address, mut RgdNativeText text);
+    void inputInfo(mut RgdNativeText text);
+}
+
+[cpp_header("<core/sdk/rgd.h>"), cpp_name("::NWB::Core::RgdSession")]
+extern class RgdCapture : IRgdSource{
+    b8 open(const StringView path);
+    b8 openChunks();
+    b8 closeChunks();
+    b8 closeStream();
+    b8 parse();
+    b8 systemInfo(mut RgdNativeText text);
+    b8 markerSummary(mut RgdNativeText text);
+    b8 markerTree(mut RgdNativeText text);
+    usize kernelEventCount()const;
+    Optional<u64> pageFaultAddress(const usize index)const;
+    b8 openHistory();
+    b8 resourceHistory(const u64 address, mut RgdNativeText text);
+    void inputInfo(mut RgdNativeText text);
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void AppendRgdSection(const StringView title, const StringView divider, mut String output){
+    StringAppendFormat(output, "\n\n{}\n{}\n{}\n\n", divider, title, divider);
+}
+
+void AppendRgdMarkers<Capture : IRgdSource>(mut Capture capture, mut String output){
+    RgdNativeText summary;
+    if(!capture.markerSummary(summary))
+        output.append("ERROR: failed to serialize the execution marker summary.\n");
+    AppendRgdSection("MARKERS IN PROGRESS", s_RgdDecodeValueMarkersInProgressDivider, output);
+    output.append(StringView(summary));
+
+    RgdNativeText tree;
+    if(!capture.markerTree(tree))
+        output.append("ERROR: failed to serialize the execution marker tree.\n");
+    AppendRgdSection("EXECUTION MARKER TREE", s_RgdDecodeValueExecutionMarkerTreeDivider, output);
+    StringAppendFormat(output, "Legend\n{}\n[X] finished\n[>] in progress\n[ ] not started\n\n", s_RgdDecodeValueLegendDivider);
+    output.append(StringView(tree));
+}
+
+void AppendRgdPageFaults<Capture : IRgdSource>(mut Capture capture, mut String output){
+    b8 first = true;
+    b8 historyReady = false;
+    const usize count = capture.kernelEventCount();
+    for(usize i = 0u; i < count; ++i){
+        const auto address = capture.pageFaultAddress(i);
+        if(!address.has_value())
+            continue;
+        if(first){
+            first = false;
+            AppendRgdSection("PAGE FAULT SUMMARY", s_RgdDecodeValuePageFaultSummaryDivider, output);
+            historyReady = capture.openHistory();
+            if(!historyReady)
+                output.append("ERROR: failed to initialize page-fault resource history.\n");
+        }
+        StringAppendFormat(output, "Offending VA: 0x{:x}\n\n", address.value());
+        RgdNativeText resource;
+        if(historyReady && !capture.resourceHistory(address.value(), resource))
+            output.append("ERROR: failed to serialize page-fault resource history.\n");
+        output.append(StringView(resource));
+        output.push_back('\n');
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+String FormatRgdSummary<Capture : IRgdSource>(mut Capture capture){
+    String summary;
+    RgdNativeText info;
+    if(!capture.systemInfo(info))
+        summary.append("ERROR: failed to serialize system information.\n");
+    summary.append(StringView(info));
+    summary.push_back('\n');
+    AppendRgdMarkers(capture, summary);
+    AppendRgdPageFaults(capture, summary);
+    RgdNativeText input;
+    capture.inputInfo(input);
+    String output = String(StringView(input));
+    output.append(summary);
+    return output;
+}
+
+Expected<String, StringView> DecodeRgdCrashDump(const StringView filePath){
+    if(filePath.empty() || HasEmbeddedNull(filePath))
+        return MakeUnexpected(s_RgdDecodeValueRdfOpenFailedError);
+    GlobalAllocator storage(s_RgdArenaNameLogRgdDecodeScratch);
+    RgdCapture capture(storage);
+    if(!capture.open(filePath))
+        return MakeUnexpected(s_RgdDecodeValueRdfOpenFailedError);
+    const b8 parsed = capture.openChunks();
+    const b8 chunksClosed = capture.closeChunks();
+    const b8 streamClosed = capture.closeStream();
+    if(!parsed)
+        return MakeUnexpected(s_RgdDecodeValueParseFailedError);
+    if(!chunksClosed || !streamClosed)
+        return MakeUnexpected(s_RgdDecodeValueRdfCloseFailedError);
+    if(!capture.parse())
+        return MakeUnexpected(s_RgdDecodeValueParseFailedError);
+
+    return FormatRgdSummary(capture);
+}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

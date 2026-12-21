@@ -19,10 +19,10 @@ const Name s_SurfelGraphCellHeads = "render.surfel_gi.cell_heads";
 const Name s_SurfelGraphFreeList = "render.surfel_gi.free_list";
 const Name s_SurfelGraphPoolSnapshot = "render.surfel_gi.pool_snapshot";
 const Name s_SurfelGraphCellHeadSnapshot = "render.surfel_gi.cell_head_snapshot";
+const Name s_SurfelGraphTouchedBuckets = "render.surfel_gi.touched_buckets";
 const Name s_SurfelGraphTraceArgs = "render.surfel_gi.trace_args";
 const Name s_SurfelGraphIrradianceClear = "render.surfel_gi.irradiance_clear";
 const Name s_SurfelGraphAgeFree = "render.surfel_gi.age_free";
-const Name s_SurfelGraphCellHeadClear = "render.surfel_gi.cell_head_clear";
 const Name s_SurfelGraphHashBuild = "render.surfel_gi.hash_build";
 const Name s_SurfelGraphSpawn = "render.surfel_gi.spawn";
 const Name s_SurfelGraphTraceBuildArgs = "render.surfel_gi.trace_build_args";
@@ -56,6 +56,7 @@ const Name s_SurfelResourceTraceFinalizeArgs = "surfel_trace_finalize_args";
 const Name s_SurfelResourceFreeList = "surfel_free_list";
 const Name s_SurfelResourcePoolSnapshot = "surfel_pool_snapshot";
 const Name s_SurfelResourceCellHeadSnapshot = "surfel_cell_head_snapshot";
+const Name s_SurfelResourceTouchedBuckets = "surfel_touched_buckets";
 const Name s_SurfelGraphInitializePoolClear = "render.surfel_gi.initialize_pool_clear";
 const Name s_SurfelGraphInitializeCellHeadClear = "render.surfel_gi.initialize_cell_head_clear";
 const Name s_SurfelGraphInitializeCounterClear = "render.surfel_gi.initialize_counter_clear";
@@ -72,7 +73,7 @@ const StringView s_SurfelCounterName = "render.surfel_gi.counter";
 const StringView s_SurfelCounterLabel = "Surfel Counter";
 const StringView s_SurfelCounterReadbackName = "render.surfel_gi.counter_readback";
 const StringView s_SurfelCounterReadbackLabel = "Surfel Counter Readback";
-const usize s_SurfelResourceUseCapacity = 29u;
+const usize s_SurfelResourceUseCapacity = 30u;
 const usize s_SurfelTraceResourceUseCapacity = 19u;
 const usize s_SurfelCsgTraceContextUseCapacity = 2u;
 
@@ -136,7 +137,7 @@ SurfelGiResolveSize MakeSurfelGiResolveSize(const u32 width, const u32 height, c
     return size;
 }
 
-static_assert(size_of<NwbSurfelConstants>() == 64u, "NwbSurfelConstants must stay 64 bytes");
+static_assert(size_of<NwbSurfelConstants>() == 80u, "NwbSurfelConstants must stay 80 bytes");
 static_assert(is_standard_layout<NwbSurfelConstants>(), "NwbSurfelConstants must stay GPU-uploadable");
 static_assert(is_trivially_copyable<NwbSurfelConstants>(), "NwbSurfelConstants must stay trivially copyable");
 static_assert(offset_of<NwbSurfelConstants>(cellSize) == 16u);

@@ -275,7 +275,6 @@ b8 NwbOpticalQueryClosestSurfaceHit(
                 if(certified && hitIsTrans)
                     outHitClearOfCutters = true;
 #endif
-#if !NWB_OPTICAL_CSG_FAST || NWB_OPTICAL_CSG_CERT_ONLY
                 if(!certified && minimum == 0.0f){
                     const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
                     const VectorSingle d3 = VectorSingle(direction.xyz, 0.0f);
@@ -286,22 +285,11 @@ b8 NwbOpticalQueryClosestSurfaceHit(
                             if(!hitIsCsg || NwbCsgRayPointOutsideOpaqueCutter(csgHeader, hitPos, pad)){
                                 certified = true;
                             }
+#if !NWB_OPTICAL_CSG_FAST || NWB_OPTICAL_CSG_CERT_ONLY
                             else if(fastClosest.instance < csgHeader.instanceCount){
                                 const u32x4u hitRange = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgHeader, fastClosest.instance);
                                 if((hitRange.z & s_ShaderCsgRayReceiverUnsupported) == 0u && hitRange.x <= csgHeader.cutterCount && hitRange.y <= csgHeader.cutterCount - hitRange.x){
                                     const f32 cutEps = pad + s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(fastClosest.distance), s_CsgRayDistanceMagnitudeMin);
-#if NWB_CSG_STREAM_SINGLE_CUTTER
-                                    b8 clearCut = false;
-                                    if(hitRange.y == 0u){
-                                        clearCut = true;
-                                    }
-                                    else if(hitRange.y == 1u){
-                                        const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, csgHeader, hitRange.x);
-                                        VectorSingle cInt = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-                                        if(NwbCsgTryFastCutterObbInterval(origin, direction, cutter, cInt) == s_CsgIntervalResultOk && !(cInt.y > cInt.x && fastClosest.distance >= cInt.x - cutEps && fastClosest.distance <= cInt.y + cutEps))
-                                            clearCut = true;
-                                    }
-#else
                                     b8 clearCut = true;
                                     [loop] for(u32 ci = 0u; ci < hitRange.y; ++ci){
                                         const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, csgHeader, hitRange.x + ci);
@@ -311,11 +299,11 @@ b8 NwbOpticalQueryClosestSurfaceHit(
                                             break;
                                         }
                                     }
-#endif
                                     if(clearCut)
                                         certified = true;
                                 }
                             }
+#endif
                         }
                         else if(NwbCsgRayPointOutsideTransparentCutter(csgHeader, hitPos, pad)){
                             certified = true;
@@ -325,7 +313,6 @@ b8 NwbOpticalQueryClosestSurfaceHit(
                         }
                     }
                 }
-#endif
             }
         }
         else{

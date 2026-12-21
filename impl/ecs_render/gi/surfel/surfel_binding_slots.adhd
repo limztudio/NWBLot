@@ -20,7 +20,7 @@ const f32 s_ShaderSurfelUpsampleWorldSpacingMin = 1e-4f;
 const f32 s_ShaderSurfelUpsampleWorldSigmaScale = 3.0f;
 const i32 s_ShaderSurfelUpsampleTapSide = 2;
 
-const u32 s_ShaderSurfelConstantsFloat4Count = 4u;
+const u32 s_ShaderSurfelConstantsFloat4Count = 5u;
 
 const u32 s_ShaderSurfelTraceBuildArgsGroupSizeX = 1u;
 const u32 s_ShaderSurfelTraceBuildArgsGroupSizeY = 1u;
@@ -36,7 +36,9 @@ const u32 s_ShaderSurfelTraceIndirectArgsWordCount = 3u;
 const u32 s_ShaderSurfelCounterBumpTop = 0u;
 const u32 s_ShaderSurfelCounterFreeTop = 1u;
 const u32 s_ShaderSurfelCounterTraceGeometryFailure = 2u;
-const u32 s_ShaderSurfelCounterSize = 3u;
+const u32 s_ShaderSurfelCounterTouchedBase = 3u;
+const u32 s_ShaderSurfelTouchedSlotCount = 3u;
+const u32 s_ShaderSurfelCounterSize = 6u;
 
 const u32 s_ShaderSurfelRecordSize = 64u;
 const u32 s_ShaderSurfelPositionByteOffset = 0u;

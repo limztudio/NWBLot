@@ -104,6 +104,7 @@ class RayTracingSurfelPersistentResourceSnapshot{
     public BufferHandle freeListBuffer;
     public BufferHandle poolSnapshotBuffer;
     public BufferHandle cellHeadSnapshotBuffer;
+    public BufferHandle touchedBucketsBuffer;
     public BufferHandle counterReadbackBuffer;
     public QueueSubmissionToken countReadbackSubmissionToken;
 }

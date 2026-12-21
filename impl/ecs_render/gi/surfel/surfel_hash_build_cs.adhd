@@ -17,7 +17,8 @@ class SurfelHashBuildPipeline{
         const GpuConstant<NwbSurfelConstants> constantsBuffer,
         mut GpuRWRawBuffer pool,
         mut GpuBuffer<u32> cellHead,
-        const GpuBuffer<u32> counter
+        mut GpuBuffer<u32> counter,
+        mut GpuBuffer<u32> touchedBuckets
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32 surfelIndex = dispatchThreadID.x;
@@ -38,6 +39,12 @@ class SurfelHashBuildPipeline{
         const u32 bucket = NwbSurfelHashCell(cell, cellCount);
 
         const u32 previousHead = cellHead.atomicExchange(bucket, surfelIndex);
+        if(previousHead == s_ShaderSurfelCellInvalid){
+            const u32 writeSlot = constants.touchedWriteSlot;
+            const u32 touchedIdx = counter.atomicAdd(s_ShaderSurfelCounterTouchedBase + writeSlot, 1u);
+            if(touchedIdx < constants.poolCapacity)
+                touchedBuckets[writeSlot * constants.poolCapacity + touchedIdx] = bucket;
+        }
         pool.storeUniform<i32x3u>(baseOffset + s_ShaderSurfelCellByteOffset, cell);
         pool.storeUniform<u32>(baseOffset + s_ShaderSurfelNextInCellByteOffset, previousHead);
     }

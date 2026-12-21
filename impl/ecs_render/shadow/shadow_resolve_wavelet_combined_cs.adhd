@@ -88,7 +88,6 @@ class ShadowResolveWaveletCombinedPipeline{
         const b8 singleWaveTile = WaveGetLaneCount() >= threadCount;
         const u32 slotStart = params.lightSlotStart;
         const u32 slotEnd = Min(slotStart + params.lightSlotCount, s_ShaderSceneShadowSlotCount);
-        VectorHalf centerGeom = VectorHalf(0.0h);
         b8 centerValid = false;
         f32 centerDistance = 0.0f;
         f32 invTwoSigmaDistanceSq = 0.0f;
@@ -177,14 +176,6 @@ class ShadowResolveWaveletCombinedPipeline{
                 continue;
             }
             if(!tileGeomLoaded){
-                if(inBounds)
-                    centerGeom = this.combinedShadowWaveletGeometry(geometry, texel);
-                centerValid = inBounds && centerGeom.w > s_ShadowGeometryValidThreshold;
-                centerDistance = cast<f32>(centerGeom.z);
-                const f32 sigmaDistance = Max(centerDistance * s_ShadowResolveWaveletDistFrac * cast<f32>(step), s_ShadowResolveSigmaDistanceMin);
-                invTwoSigmaDistanceSq = s_CombinedShadowWaveletLog2E / (2.0f * sigmaDistance * sigmaDistance);
-                if(centerValid)
-                    centerNormal = NwbOctDecodeNormal(VectorSingle(cast<f32>(centerGeom.x), cast<f32>(centerGeom.y), 0.0f, 0.0f));
                 for(u32 index = lane; index < tileTexels; index += threadCount){
                     const i32x2u tap = i32x2u(tileOrigin.x + cast<i32>(index % cast<u32>(tileWidth)), tileOrigin.y + cast<i32>(index / cast<u32>(tileWidth)));
                     f16x4 packedGeom = f16x4(0.0h, 0.0h, 0.0h, -1.0h);
@@ -205,6 +196,16 @@ class ShadowResolveWaveletCombinedPipeline{
                     }
                 }
                 GroupMemoryBarrierWithGroupSync();
+                if(inBounds){
+                    const u32 centerIdx = cast<u32>((cast<i32>(groupThreadID.y) + s_ShadowResolveKernelRadius * step) * tileWidth + (cast<i32>(groupThreadID.x) + s_ShadowResolveKernelRadius * step));
+                    const VectorHalf cg = VectorHalf(g_NwbCombinedShadowWaveletGeom[centerIdx]);
+                    centerValid = cg.w >= 0.0h;
+                    centerDistance = cast<f32>(cg.w);
+                    const f32 sigmaDistance = Max(centerDistance * s_ShadowResolveWaveletDistFrac * cast<f32>(step), s_ShadowResolveSigmaDistanceMin);
+                    invTwoSigmaDistanceSq = s_CombinedShadowWaveletLog2E / (2.0f * sigmaDistance * sigmaDistance);
+                    if(centerValid)
+                        centerNormal = VectorSingle(cast<f32>(cg.x), cast<f32>(cg.y), cast<f32>(cg.z), 0.0f);
+                }
             }
             else if(rgbVary){
                 for(u32 index = lane; index < tileTexels; index += threadCount){
@@ -229,6 +230,8 @@ class ShadowResolveWaveletCombinedPipeline{
                     if(opaqueVary || rgbVary){
                         [unroll] for(i32 ky = -s_ShadowResolveKernelRadius; ky <= s_ShadowResolveKernelRadius; ++ky){
                             [unroll] for(i32 kx = -s_ShadowResolveKernelRadius; kx <= s_ShadowResolveKernelRadius; ++kx){
+                                if((!opaqueVary || localOpaqueVary) && (!rgbVary || localRgbVary))
+                                    break;
                                 const u32 index = cast<u32>((cast<i32>(groupThreadID.y) + (ky + s_ShadowResolveKernelRadius) * step) * tileWidth + (cast<i32>(groupThreadID.x) + (kx + s_ShadowResolveKernelRadius) * step));
                                 if(g_NwbCombinedShadowWaveletGeom[index].w < 0.0h)
                                     continue;
@@ -238,6 +241,8 @@ class ShadowResolveWaveletCombinedPipeline{
                                 if(rgbVary && Any(VectorHalf(tap.y, tap.z, tap.w, 0.0h) != centerRgb))
                                     localRgbVary = true;
                             }
+                            if((!opaqueVary || localOpaqueVary) && (!rgbVary || localRgbVary))
+                                break;
                         }
                     }
                     if(!localOpaqueVary && !localRgbVary){

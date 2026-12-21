@@ -145,6 +145,9 @@ class NwbLightSpaceCaptureParams{
     public u32 instanceIndex = 0u;
     public u32 instanceCount = 0u;
     public u32 csgFlags = 0u;
+    public u32 mapWidth = 0u;
+    public u32 mapHeight = 0u;
+    public u32 mapOffset = 0u;
 }
 
 class NwbLightSpaceShadeParams{

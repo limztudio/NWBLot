@@ -20,6 +20,10 @@ class NwbSurfelConstants{
     public u32 resolveFactor = 1u;
     public u32 traceIndex = 0u;
     public u32 traceScheduled = 0u;
+    public u32 touchedClearSlot = 0u;
+    public u32 touchedWriteSlot = 0u;
+    public u32 touchedPad0 = 0u;
+    public u32 touchedPad1 = 0u;
 }
 
 

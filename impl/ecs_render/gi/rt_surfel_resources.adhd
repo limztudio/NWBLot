@@ -29,6 +29,7 @@ const StringView s_SurfelCellHeadsGraphLabel = "Surfel Cell Heads";
 const StringView s_SurfelFreeListGraphLabel = "Surfel Free List";
 const StringView s_SurfelPoolSnapshotGraphLabel = "Surfel Pool Snapshot";
 const StringView s_SurfelCellHeadSnapshotGraphLabel = "Surfel Cell Head Snapshot";
+const StringView s_SurfelTouchedBucketsGraphLabel = "Surfel Touched Buckets";
 const StringView s_SurfelTraceArgsGraphLabel = "Surfel Trace Arguments";
 const StringView s_SurfelTraceDeferredArgsGraphLabel = "Surfel Trace Deferred Arguments";
 const StringView s_SurfelTraceDeferredListGraphLabel = "Surfel Trace Deferred List";
@@ -78,7 +79,8 @@ b8 HasCompletePersistentSurfelGraphResources(
     const b8 hasTraceFinalizeArgs,
     const b8 hasFreeList,
     const b8 hasPoolSnapshot,
-    const b8 hasCellHeadSnapshot
+    const b8 hasCellHeadSnapshot,
+    const b8 hasTouchedBuckets
 ){
     return hasConstants
         && hasPool
@@ -96,6 +98,7 @@ b8 HasCompletePersistentSurfelGraphResources(
         && hasFreeList
         && hasPoolSnapshot
         && hasCellHeadSnapshot
+        && hasTouchedBuckets
     ;
 }
 
@@ -204,6 +207,11 @@ b8 ImportOptionalSurfelBuffers(const SurfelGiResourceInputs inputs, const b8 app
     if(!surfelCellHeadSnapshotResult.has_value())
         return false;
     result.surfelCellHeadSnapshot = surfelCellHeadSnapshotResult.value();
+    const auto surfelTouchedBucketsResult = ImportSurfelBuffer(graph, result.resourceUses, inputs.rayTracingSurfelResources.touchedBucketsBuffer, Name(s_SurfelGraphTouchedBuckets),
+        s_SurfelTouchedBucketsGraphLabel, ResourceStates::UnorderedAccess, true, appendUse);
+    if(!surfelTouchedBucketsResult.has_value())
+        return false;
+    result.surfelTouchedBuckets = surfelTouchedBucketsResult.value();
     return true;
 }
 
@@ -353,7 +361,8 @@ b8 SurfelGiResourceBuilder::prepare(const SurfelGiResourceInputs inputs, mut Sur
         result.surfelTraceFinalizeArgs.valid(),
         result.surfelFreeList.valid(),
         result.surfelPoolSnapshot.valid(),
-        result.surfelCellHeadSnapshot.valid()
+        result.surfelCellHeadSnapshot.valid(),
+        result.surfelTouchedBuckets.valid()
     );
     result.graphOwnsSurfelGiResolve = CanGraphOwnSurfelGiResolve(
         inputs.hasSurfelWork,
@@ -504,6 +513,7 @@ RayTracingSurfelPersistentResourceSnapshot RendererRayTracingSystem::snapshotSur
     snapshot.freeListBuffer = this.m_rayTracingState.surfelGi.m_surfelFreeListBuffer;
     snapshot.poolSnapshotBuffer = this.m_rayTracingState.surfelGi.m_surfelPoolSnapshotBuffer;
     snapshot.cellHeadSnapshotBuffer = this.m_rayTracingState.surfelGi.m_surfelCellHeadSnapshotBuffer;
+    snapshot.touchedBucketsBuffer = this.m_rayTracingState.surfelGi.m_surfelTouchedBucketsBuffer;
     snapshot.counterReadbackBuffer = this.m_rayTracingState.surfelGi.m_surfelCounterReadback.stagingBuffer();
     snapshot.countReadbackSubmissionToken = this.m_rayTracingState.surfelGi.m_surfelCounterReadback.token();
     return snapshot;
@@ -571,7 +581,7 @@ Expected<Optional<GpuUploadBlobId>> RendererRayTracingSystem::retainPreparedSurf
     }
 
     assert(targets.surfelResolveFactor == this.requestedSurfelResolveFactor());
-    const NwbSurfelConstants params = BuildSurfelFrameConstants(
+    NwbSurfelConstants params = BuildSurfelFrameConstants(
         this.m_surfelGiQualitySettings,
         this.m_rayTracingState.surfelGi.m_surfelSeeded,
         this.m_rayTracingState.surfelGi.m_surfelHashCellCount,
@@ -580,6 +590,8 @@ Expected<Optional<GpuUploadBlobId>> RendererRayTracingSystem::retainPreparedSurf
         targets.width,
         targets.height
     );
+    params.touchedClearSlot = this.m_rayTracingState.surfelGi.m_surfelCellHeadTouchedSlot;
+    params.touchedWriteSlot = this.m_rayTracingState.surfelGi.m_surfelFreeTouchedSlot;
     const auto blob = graph.copyUploadValue(params);
     if(!blob.has_value())
         return MakeUnexpected(Failure());
@@ -607,7 +619,11 @@ void RendererRayTracingSystem::releaseSurfelGiHeapHandles(){
     RetireDescriptor(heap, this.m_rayTracingState.surfelGi.m_surfelCellHeadSnapshotHeapHandle);
     RetireDescriptor(heap, this.m_rayTracingState.surfelGi.m_surfelCellHeadRoHeapHandle);
     RetireDescriptor(heap, this.m_rayTracingState.surfelGi.m_surfelCellHeadSnapshotRwHeapHandle);
+    RetireDescriptor(heap, this.m_rayTracingState.surfelGi.m_surfelTouchedBucketsHeapHandle);
     this.m_rayTracingState.surfelGi.m_surfelCellHeadSwapPending = false;
+    this.m_rayTracingState.surfelGi.m_surfelCellHeadTouchedSlot = 0u;
+    this.m_rayTracingState.surfelGi.m_surfelCellHeadSnapshotTouchedSlot = 1u;
+    this.m_rayTracingState.surfelGi.m_surfelFreeTouchedSlot = 2u;
 }
 
 b8 RendererRayTracingSystem::recordSurfelResourceInitializationLifecycle(){
@@ -619,6 +635,9 @@ b8 RendererRayTracingSystem::recordSurfelResourceInitializationLifecycle(){
 
 void RendererRayTracingSystem::finalizeSurfelResourceInitialization(){
     FinalizeSurfelResourceInitializationLifecycle(this.m_rayTracingState.surfelGi.m_surfelResourcesClearPending, this.m_rayTracingState.surfelGi.m_surfelResourcesNeedClear);
+    this.m_rayTracingState.surfelGi.m_surfelCellHeadTouchedSlot = 0u;
+    this.m_rayTracingState.surfelGi.m_surfelCellHeadSnapshotTouchedSlot = 1u;
+    this.m_rayTracingState.surfelGi.m_surfelFreeTouchedSlot = 2u;
 }
 
 void RendererRayTracingSystem::prepareSurfelCellHeadPingPong(){
@@ -637,6 +656,13 @@ void RendererRayTracingSystem::prepareSurfelCellHeadPingPong(){
     const GpuTypedDescriptor<GpuBuffer<u32>> prevHeadRo = surfel.m_surfelCellHeadRoHeapHandle;
     surfel.m_surfelCellHeadRoHeapHandle = surfel.m_surfelCellHeadSnapshotHeapHandle;
     surfel.m_surfelCellHeadSnapshotHeapHandle = prevHeadRo;
+
+    const u32 oldHeadSlot = surfel.m_surfelCellHeadTouchedSlot;
+    const u32 oldSnapSlot = surfel.m_surfelCellHeadSnapshotTouchedSlot;
+    const u32 oldFreeSlot = surfel.m_surfelFreeTouchedSlot;
+    surfel.m_surfelCellHeadTouchedSlot = oldSnapSlot;
+    surfel.m_surfelCellHeadSnapshotTouchedSlot = oldFreeSlot;
+    surfel.m_surfelFreeTouchedSlot = oldHeadSlot;
 }
 
 b8 RendererRayTracingSystem::ensureSurfelResources(){
@@ -706,6 +732,9 @@ b8 RendererRayTracingSystem::ensureSurfelResources(){
         || !EnsureSurfelBuffer(MakeSurfelStructuredDesc(ComputeSurfelBufferByteSize(size_of<u32>(), cellCount), size_of<u32>(), true, false,
             ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name(s_SurfelResourceCellHeadSnapshot)), "RendererSystem: failed to create surfel cell-head snapshot buffer", false, false,
             this.m_graphics, this.m_rayTracingState.surfelGi, this.m_rayTracingState.surfelGi.m_surfelCellHeadSnapshotBuffer)
+        || !EnsureSurfelBuffer(MakeSurfelStructuredDesc(ComputeSurfelBufferByteSize(size_of<u32>(), poolCapacity * s_ShaderSurfelTouchedSlotCount), size_of<u32>(), true, false,
+            ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name(s_SurfelResourceTouchedBuckets)), "RendererSystem: failed to create surfel touched-buckets buffer", true, false,
+            this.m_graphics, this.m_rayTracingState.surfelGi, this.m_rayTracingState.surfelGi.m_surfelTouchedBucketsBuffer)
         || !EnsureSurfelBuffer(constantsDesc, "RendererSystem: failed to create surfel constant buffer", false, false,
             this.m_graphics, this.m_rayTracingState.surfelGi, this.m_rayTracingState.surfelGi.m_surfelConstants)
     )
@@ -736,6 +765,7 @@ b8 RendererRayTracingSystem::ensureSurfelResources(){
         || !EnsureHeapBuffer(GpuDescriptorClass::StorageBuffer, false, heap, this.m_rayTracingState.surfelGi.m_surfelCellHeadSnapshotBuffer.deref(), this.m_rayTracingState.surfelGi.m_surfelCellHeadSnapshotHeapHandle)
         || !EnsureHeapBuffer(GpuDescriptorClass::StorageBuffer, false, heap, this.m_rayTracingState.surfelGi.m_surfelCellHeadBuffer.deref(), this.m_rayTracingState.surfelGi.m_surfelCellHeadRoHeapHandle)
         || !EnsureHeapBuffer(GpuDescriptorClass::StorageBuffer, true, heap, this.m_rayTracingState.surfelGi.m_surfelCellHeadSnapshotBuffer.deref(), this.m_rayTracingState.surfelGi.m_surfelCellHeadSnapshotRwHeapHandle)
+        || !EnsureHeapBuffer(GpuDescriptorClass::StorageBuffer, true, heap, this.m_rayTracingState.surfelGi.m_surfelTouchedBucketsBuffer.deref(), this.m_rayTracingState.surfelGi.m_surfelTouchedBucketsHeapHandle)
     ){
         error("RendererSystem: failed to register persistent surfel resources in the descriptor heap");
         return false;

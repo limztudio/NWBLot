@@ -70,7 +70,7 @@ NwbCsgRemovedCapSample NwbCsgSampleRemovedCapAtPixel(
     const GpuRWTexture2DArray<u32x2u> removedIntervalCount,
     const u32 receiverIndex
 ){
-    return NwbCsgSampleRemovedCapAtPixelWithDims(pixel, workRect, removedIntervalDepth.getDimensions(), removedIntervalDepth, removedIntervalData, removedIntervalCount, receiverIndex);
+    return NwbCsgSampleRemovedCapAtPixelWithDims(pixel, workRect, removedIntervalDepth.getDimensionsUniform(), removedIntervalDepth, removedIntervalData, removedIntervalCount, receiverIndex);
 }
 
 NwbCsgRemovedCapSample NwbCsgSampleNearestRemovedCap(
@@ -93,7 +93,7 @@ NwbCsgRemovedCapSample NwbCsgSampleNearestRemovedCap(
     if(distanceX > cast<u32>(s_ShaderCsgRemovedIntervalCapNeighborRadius) || distanceY > cast<u32>(s_ShaderCsgRemovedIntervalCapNeighborRadius))
         return unavailable;
 
-    const u32x3u dims = removedIntervalDepth.getDimensions();
+    const u32x3u dims = removedIntervalDepth.getDimensionsUniform();
     NwbCsgRemovedCapSample result = NwbCsgSampleRemovedCapAtPixelWithDims(pixel, workRect, dims, removedIntervalDepth, removedIntervalData, removedIntervalCount, receiverIndex);
     if(result.visible)
         return result;

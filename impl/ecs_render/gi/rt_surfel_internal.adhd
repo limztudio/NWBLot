@@ -102,6 +102,7 @@ class SurfelGiResourcePlan{
     public GpuGraphResourceId surfelFreeList;
     public GpuGraphResourceId surfelPoolSnapshot;
     public GpuGraphResourceId surfelCellHeadSnapshot;
+    public GpuGraphResourceId surfelTouchedBuckets;
     public GpuGraphResourceId sceneBvhNodes;
     public GpuGraphResourceId sceneInstances;
     public GpuGraphResourceId tlas;

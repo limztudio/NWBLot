@@ -93,12 +93,12 @@ b8 IsAcceptedCausticsPacketMerges(
     ;
 }
 
-b8 AreAllSurfelGiPreparedPrefixTasksAbsent(const b8 ageFreeValid, const b8 cellHeadClearValid, const b8 hashBuildValid, const b8 spawnValid, const b8 traceBuildArgsValid, const b8 traceValid, const b8 resolveValid){
-    return !ageFreeValid && !cellHeadClearValid && !hashBuildValid && !spawnValid && !traceBuildArgsValid && !traceValid && !resolveValid;
+b8 AreAllSurfelGiPreparedPrefixTasksAbsent(const b8 ageFreeValid, const b8 hashBuildValid, const b8 spawnValid, const b8 traceBuildArgsValid, const b8 traceValid, const b8 resolveValid){
+    return !ageFreeValid && !hashBuildValid && !spawnValid && !traceBuildArgsValid && !traceValid && !resolveValid;
 }
 
-b8 AreAllSurfelGiPreparedPrefixTasksPresent(const b8 ageFreeValid, const b8 cellHeadClearValid, const b8 hashBuildValid, const b8 spawnValid, const b8 traceBuildArgsValid, const b8 traceValid, const b8 resolveValid){
-    return ageFreeValid && cellHeadClearValid && hashBuildValid && spawnValid && traceBuildArgsValid && traceValid && resolveValid;
+b8 AreAllSurfelGiPreparedPrefixTasksPresent(const b8 ageFreeValid, const b8 hashBuildValid, const b8 spawnValid, const b8 traceBuildArgsValid, const b8 traceValid, const b8 resolveValid){
+    return ageFreeValid && hashBuildValid && spawnValid && traceBuildArgsValid && traceValid && resolveValid;
 }
 
 
@@ -557,18 +557,16 @@ void SurfelCausticsMergeValidator::validate(
         (!pipeline.m_surfelGiGraph.m_deferredSurfelGiIrradianceClearTask.valid() && pipeline.m_surfelGiGraph.m_deferredSurfelGiResolveTask.valid())
         || (pipeline.m_surfelGiGraph.m_deferredSurfelGiIrradianceClearTask.valid() && compiledPlan.tasksSharePacket(pipeline.m_surfelGiGraph.m_deferredSurfelGiIrradianceClearTask, pipeline.m_surfelGiGraph.m_deferredSurfelGiTask));
     const b8 ageFreeValid = pipeline.m_surfelGiGraph.m_deferredSurfelGiAgeFreeTask.valid();
-    const b8 cellHeadClearValid = pipeline.m_surfelGiGraph.m_deferredSurfelGiCellHeadClearTask.valid();
     const b8 hashBuildValid = pipeline.m_surfelGiGraph.m_deferredSurfelGiHashBuildTask.valid();
     const b8 spawnValid = pipeline.m_surfelGiGraph.m_deferredSurfelGiSpawnTask.valid();
     const b8 traceBuildArgsValid = pipeline.m_surfelGiGraph.m_deferredSurfelGiTraceBuildArgsTask.valid();
     const b8 traceValid = pipeline.m_surfelGiGraph.m_deferredSurfelGiTraceTask.valid();
     const b8 resolveValid = pipeline.m_surfelGiGraph.m_deferredSurfelGiResolveTask.valid();
     outResult.surfelGiPreparedPrefixMergedIntoGiPacket =
-        AreAllSurfelGiPreparedPrefixTasksAbsent(ageFreeValid, cellHeadClearValid, hashBuildValid, spawnValid, traceBuildArgsValid, traceValid, resolveValid)
+        AreAllSurfelGiPreparedPrefixTasksAbsent(ageFreeValid, hashBuildValid, spawnValid, traceBuildArgsValid, traceValid, resolveValid)
         || (
-            AreAllSurfelGiPreparedPrefixTasksPresent(ageFreeValid, cellHeadClearValid, hashBuildValid, spawnValid, traceBuildArgsValid, traceValid, resolveValid)
+            AreAllSurfelGiPreparedPrefixTasksPresent(ageFreeValid, hashBuildValid, spawnValid, traceBuildArgsValid, traceValid, resolveValid)
             && compiledPlan.tasksSharePacket(pipeline.m_surfelGiGraph.m_deferredSurfelGiAgeFreeTask, pipeline.m_surfelGiGraph.m_deferredSurfelGiTask)
-            && compiledPlan.tasksSharePacket(pipeline.m_surfelGiGraph.m_deferredSurfelGiCellHeadClearTask, pipeline.m_surfelGiGraph.m_deferredSurfelGiTask)
             && compiledPlan.tasksSharePacket(pipeline.m_surfelGiGraph.m_deferredSurfelGiHashBuildTask, pipeline.m_surfelGiGraph.m_deferredSurfelGiTask)
             && compiledPlan.tasksSharePacket(pipeline.m_surfelGiGraph.m_deferredSurfelGiSpawnTask, pipeline.m_surfelGiGraph.m_deferredSurfelGiTask)
             && compiledPlan.tasksSharePacket(pipeline.m_surfelGiGraph.m_deferredSurfelGiTraceBuildArgsTask, pipeline.m_surfelGiGraph.m_deferredSurfelGiTask)

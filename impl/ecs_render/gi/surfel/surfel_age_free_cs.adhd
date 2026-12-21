@@ -17,11 +17,20 @@ class SurfelAgeFreePipeline{
         mut GpuRWRawBuffer pool,
         mut GpuBuffer<u32> counter,
         mut GpuBuffer<u32> freeList,
-        mut GpuRWRawBuffer snapshotPool
+        mut GpuRWRawBuffer snapshotPool,
+        mut GpuBuffer<u32> cellHead,
+        const GpuBuffer<u32> touchedBuckets
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32 surfelIndex = dispatchThreadID.x;
         const NwbSurfelConstants constants = constantsBuffer.loadUniform();
+        const u32 clearSlot = constants.touchedClearSlot;
+        const u32 touchedCount = Min(counter[s_ShaderSurfelCounterTouchedBase + clearSlot], constants.poolCapacity);
+        if(surfelIndex < touchedCount){
+            const u32 dirtyBucket = touchedBuckets[clearSlot * constants.poolCapacity + surfelIndex];
+            if(dirtyBucket < constants.hashCellCount)
+                cellHead[dirtyBucket] = s_ShaderSurfelCellInvalid;
+        }
         const u32 activeLimit = Min(counter[s_ShaderSurfelCounterBumpTop], constants.poolCapacity);
         if(surfelIndex >= activeLimit)
             return;

@@ -53,7 +53,6 @@ const Name s_LightSpaceGraphCsgDepthClear = "render.light_space_shadow.csg_depth
 const Name s_LightSpaceGraphCsgUpload = "render.light_space_shadow.csg_upload";
 const Name s_LightSpaceGraphCsgPayloadUpload = "render.light_space_shadow.csg_payload_upload";
 const Name s_LightSpaceGraphCsgBoundsFinalize = "render.light_space_shadow.csg_bounds_finalize";
-const Name s_LightSpaceGraphShadeArgs = "render.light_space_shadow.shade_args";
 const Name s_LightSpaceGraphShadeCut = "render.light_space_shadow.shade_cut";
 const Name s_LightSpaceGraphCutShadeTexels = "render.light_space_shadow.cut_shade_texels";
 const Name s_LightSpaceGraphCutShadeArgs = "render.light_space_shadow.cut_shade_args";
@@ -219,8 +218,10 @@ class LightSpaceCaptureHistory{
     }
 
     public void recordCapture(const LightSpaceCaptureTicket ticket){
-        if(ticket.valid() && ticket.sequence == this.m_pendingTicket.sequence && !ticket.reuse && !this.m_pendingTicket.reuse)
+        if(ticket.valid() && ticket.sequence == this.m_pendingTicket.sequence && !ticket.reuse && !this.m_pendingTicket.reuse){
             this.m_captureRecorded = true;
+            this.m_countsInitialized = true;
+        }
     }
 
     public b8 accept(const LightSpaceCaptureTicket ticket){
@@ -250,6 +251,11 @@ class LightSpaceCaptureHistory{
         this.m_pendingTicket = LightSpaceCaptureTicket();
         this.m_captureRecorded = false;
         this.m_frameAccepted = false;
+        this.m_countsInitialized = false;
+    }
+
+    public b8 countsInitialized()const{
+        return this.m_countsInitialized;
     }
 
     public u64 acceptedCaptures()const{
@@ -275,6 +281,7 @@ class LightSpaceCaptureHistory{
     private b8 m_accepted = false;
     private b8 m_captureRecorded = false;
     private b8 m_frameAccepted = false;
+    private b8 m_countsInitialized = false;
 }
 
 

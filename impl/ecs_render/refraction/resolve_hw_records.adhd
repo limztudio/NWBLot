@@ -330,7 +330,11 @@ f32x3x4u NwbRefractionReconstructWorldToObjectFromMaterial(
     const u32 instanceIndex
 ){
     if((material.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u){
+#if NWB_CSG_RAY_USE_LDS_HEADER
+        const NwbCsgRayInstance csgInst = NwbCsgRayLoadInstanceFromHeader(csgContextSlot, g_NwbCsgRayLdsHeader, instanceIndex);
+#else
         const NwbCsgRayInstance csgInst = NwbCsgRayLoadInstance(csgContextSlot, instanceIndex);
+#endif
         return f32x3x4u(
             csgInst.worldToObjectRow0.x, csgInst.worldToObjectRow0.y, csgInst.worldToObjectRow0.z, csgInst.worldToObjectRow0.w,
             csgInst.worldToObjectRow1.x, csgInst.worldToObjectRow1.y, csgInst.worldToObjectRow1.z, csgInst.worldToObjectRow1.w,

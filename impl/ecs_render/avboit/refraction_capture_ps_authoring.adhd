@@ -33,12 +33,12 @@ NwbAvboitRefractionCapturePixelOutput NwbAvboitRefractionCapturePsMain<TProvider
     if(input.position.z > opaqueDepth)
         discard;
 
-    const NwbMeshMaterialContext materialContext = NwbAvboitMaterialContext(push);
-    const NwbMeshSurfaceInputs surfaceInputs = NwbAvboitSurfaceInputs(input, materialContext);
 #if NWB_CSG_ENABLED
     if(NwbAvboitCsgPixelDiscard(push, VectorSingle(input.position), VectorSingle(input.worldPosition)))
         discard;
 #endif
+    const NwbMeshMaterialContext materialContext = NwbAvboitMaterialContext(push);
+    const NwbMeshSurfaceInputs surfaceInputs = NwbAvboitSurfaceInputs(input, materialContext);
 
     const NwbMeshSurface surface = provider.evaluate(surfaceInputs);
     const f32 ior = cast<f32>(surface.refractionIor);

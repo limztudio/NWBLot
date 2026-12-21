@@ -19,6 +19,7 @@ const u32 s_ShadowMergeTileTexels = s_ShadowMergeTileSide * s_ShadowMergeTileSid
 
 [groupshared] Array<u32, s_ShadowMergeTileTexels> g_NwbShadowMergeValid;
 [groupshared] Array<f16x4, s_ShadowMergeTileTexels> g_NwbShadowMergeSoft;
+[groupshared] u32 g_NwbShadowMergeAnyValid;
 
 void NwbShadowMergeCombinedTiles(
     const i32x2u texel,
@@ -252,47 +253,89 @@ class ShadowReprojectMergeCombinedPipeline{
             cast<i32>(groupID.y * s_ShaderShadowResolveGroupSize) - 1
         );
 
-        for(u32 index = lane; index < s_ShadowMergeTileTexels; index += threadCount){
-            const i32 offX = cast<i32>(index % s_ShadowMergeTileSide);
-            const i32 offY = cast<i32>(index / s_ShadowMergeTileSide);
+        const i32x2u clampedTexel = i32x2u(Clamp(texel.x, 0, hw - 1), Clamp(texel.y, 0, hh - 1));
+        if(lane == 0u)
+            g_NwbShadowMergeAnyValid = 0u;
+        GroupMemoryBarrierWithGroupSync();
+
+        const VectorHalf gc = NwbShadowMergeGeometry(geometryCurr, clampedTexel);
+        const b8 valid = inBounds && (gc.w > s_ShadowGeometryValidThreshold);
+        u32 centerValid = 0u;
+        if(!(gc.w <= s_ShadowGeometryValidThreshold))
+            centerValid = 1u;
+        g_NwbShadowMergeValid[(groupThreadID.y + 1u) * s_ShadowMergeTileSide + (groupThreadID.x + 1u)] = centerValid;
+        if(valid)
+            InterlockedOr(g_NwbShadowMergeAnyValid, 1u);
+
+        if(lane < 36u){
+            i32 offX = 0;
+            i32 offY = 0;
+            u32 borderIdx = 0u;
+            if(lane < 10u){
+                offX = cast<i32>(lane);
+                offY = 0;
+                borderIdx = lane;
+            }
+            else if(lane < 20u){
+                offX = cast<i32>(lane - 10u);
+                offY = 9;
+                borderIdx = 90u + (lane - 10u);
+            }
+            else if(lane < 28u){
+                offX = 0;
+                offY = cast<i32>(1u + lane - 20u);
+                borderIdx = (1u + lane - 20u) * s_ShadowMergeTileSide;
+            }
+            else{
+                offX = 9;
+                offY = cast<i32>(1u + lane - 28u);
+                borderIdx = (1u + lane - 28u) * s_ShadowMergeTileSide + 9u;
+            }
             const i32x2u tap = i32x2u(Clamp(tileOrigin.x + offX, 0, hw - 1), Clamp(tileOrigin.y + offY, 0, hh - 1));
             u32 tapValid = 0u;
             if(!(NwbShadowMergeGeometry(geometryCurr, tap).w <= s_ShadowGeometryValidThreshold))
                 tapValid = 1u;
-            g_NwbShadowMergeValid[index] = tapValid;
+            g_NwbShadowMergeValid[borderIdx] = tapValid;
         }
         GroupMemoryBarrierWithGroupSync();
 
         const u32 slotEnd = Min(params.lightSlotCount, s_ShaderSceneShadowSlotCount);
-        b8 valid = false;
+        if(g_NwbShadowMergeAnyValid == 0u){
+            if(inBounds){
+                for(u32 slot = 0u; slot < slotEnd; ++slot){
+                    opaqueHistoryOut.storeUniform(u32x3u(h.x, h.y, slot), f32x4(1.0f, 1.0f, 1.0f, 1.0f));
+                    opaqueMomentsOut.storeUniform(u32x3u(h.x, h.y, slot), f32x4(1.0f, 1.0f, 0.0f, 0.0f));
+                    transparentHistoryOut.storeUniform(u32x3u(h.x, h.y, slot), f32x4(1.0f, 1.0f, 1.0f, 1.0f));
+                    transparentMomentsOut.storeUniform(u32x3u(h.x, h.y, slot), f32x4(1.0f, 1.0f, 0.0f, 0.0f));
+                }
+            }
+            return;
+        }
+
         NwbShadowMergeReprojection reprojection;
         b8 historyAccepted = false;
-        if(inBounds){
-            const VectorHalf gc = NwbShadowMergeGeometry(geometryCurr, texel);
-            valid = gc.w > s_ShadowGeometryValidThreshold;
-            if(valid){
-                const u32x2u fullDims = worldPosition.getDimensions();
-                const u32 fullWidth = fullDims.x;
-                const u32 fullHeight = fullDims.y;
-                u32 anyHistoryValid = 0u;
-                if(params.historyValid != 0u)
-                    anyHistoryValid = 1u;
-                const VectorSingle currentNormal = NwbOctDecodeNormal(VectorSingle(cast<f32>(gc.x), cast<f32>(gc.y), 0.0f, 0.0f));
-                const f32 currentCameraDistance = cast<f32>(gc.z);
-                const i32x2u full = i32x2u(
-                    cast<i32>(Min(h.x * params.receiverFactor, fullWidth - 1u)),
-                    cast<i32>(Min(h.y * params.receiverFactor, fullHeight - 1u))
-                );
-                const VectorSingle worldPositionSample = VectorSingle(worldPosition.loadUniform(i32x3u(full.x, full.y, 0)));
-                const VectorSingle currentWorldPosition = VectorSingle(
-                    cast<f32>(cast<f16>(worldPositionSample.x)),
-                    cast<f32>(cast<f16>(worldPositionSample.y)),
-                    cast<f32>(cast<f16>(worldPositionSample.z)),
-                    0.0f
-                );
-                reprojection = NwbShadowReprojectHistory(currentWorldPosition, MatrixSingle(params.prevWorldToClip), anyHistoryValid, halfWidth, halfHeight);
-                historyAccepted = NwbShadowMergeHistoryAccepted(reprojection, true, geometryPrev, currentNormal, currentCameraDistance);
-            }
+        if(valid){
+            const u32x2u fullDims = worldPosition.getDimensions();
+            const u32 fullWidth = fullDims.x;
+            const u32 fullHeight = fullDims.y;
+            u32 anyHistoryValid = 0u;
+            if(params.historyValid != 0u)
+                anyHistoryValid = 1u;
+            const VectorSingle currentNormal = NwbOctDecodeNormal(VectorSingle(cast<f32>(gc.x), cast<f32>(gc.y), 0.0f, 0.0f));
+            const f32 currentCameraDistance = cast<f32>(gc.z);
+            const i32x2u full = i32x2u(
+                cast<i32>(Min(h.x * params.receiverFactor, fullWidth - 1u)),
+                cast<i32>(Min(h.y * params.receiverFactor, fullHeight - 1u))
+            );
+            const VectorSingle worldPositionSample = VectorSingle(worldPosition.loadUniform(i32x3u(full.x, full.y, 0)));
+            const VectorSingle currentWorldPosition = VectorSingle(
+                cast<f32>(cast<f16>(worldPositionSample.x)),
+                cast<f32>(cast<f16>(worldPositionSample.y)),
+                cast<f32>(cast<f16>(worldPositionSample.z)),
+                0.0f
+            );
+            reprojection = NwbShadowReprojectHistory(currentWorldPosition, MatrixSingle(params.prevWorldToClip), anyHistoryValid, halfWidth, halfHeight);
+            historyAccepted = NwbShadowMergeHistoryAccepted(reprojection, true, geometryPrev, currentNormal, currentCameraDistance);
         }
 
         const b8 acceptOpaqueHistory = historyAccepted && ((params.historyValid & s_ShaderShadowCombinedHistoryOpaqueMask) != 0u);

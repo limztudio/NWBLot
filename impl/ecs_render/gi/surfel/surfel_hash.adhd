@@ -21,6 +21,11 @@ i32x3u NwbSurfelCellCoord(const VectorSingle worldPosition, const f32 cellSize){
     return i32x3u(cast<i32>(scaled.x), cast<i32>(scaled.y), cast<i32>(scaled.z));
 }
 
+i32x3u NwbSurfelCellCoordInv(const VectorSingle worldPosition, const f32 invCellSize){
+    const VectorSingle scaled = Floor(VectorSingle(worldPosition.xyz, 0.0f) * invCellSize);
+    return i32x3u(cast<i32>(scaled.x), cast<i32>(scaled.y), cast<i32>(scaled.z));
+}
+
 b8 NwbSurfelSameCell(const i32x3u ownerCell, const i32x3u visitedCell){
     return ownerCell.x == visitedCell.x && ownerCell.y == visitedCell.y && ownerCell.z == visitedCell.z;
 }

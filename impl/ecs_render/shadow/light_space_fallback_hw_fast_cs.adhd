@@ -439,10 +439,11 @@ b8 NwbLightSpaceHwDirectTraceRay<const b8 directHwOpaque>(
                             RayDesc rayAfter = csgRay;
                             rayAfter.TMin = afterMin;
                             rayAfter.TMax = maximum;
-                            csgQuery.TraceRayInline(tlas.getUniform(), 0u, traceMask, rayAfter);
-                            while(csgQuery.Proceed()){}
-                            if(csgQuery.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
-                                if(!NwbLightSpaceHwIsOpaqueCsgInstance(contextSlot, csgQuery.CommittedInstanceID(), instanceCount) || csgQuery.CommittedRayT() > c1 + eps1){
+                            RayQuery<RAY_FLAG_FORCE_OPAQUE> afterQuery;
+                            afterQuery.TraceRayInline(tlas.getUniform(), 0u, traceMask, rayAfter);
+                            while(afterQuery.Proceed()){}
+                            if(afterQuery.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
+                                if(!NwbLightSpaceHwIsOpaqueCsgInstance(contextSlot, afterQuery.CommittedInstanceID(), instanceCount) || afterQuery.CommittedRayT() > c1 + eps1){
                                     outVisibility = VectorHalf(0.0h);
                                     return true;
                                 }
@@ -476,9 +477,10 @@ b8 NwbLightSpaceHwDirectTraceRay<const b8 directHwOpaque>(
             RayDesc wallRay = csgRay;
             wallRay.TMin = hitT;
             wallRay.TMax = wallMax;
-            csgQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRtShadowOpaqueInstanceMask, wallRay);
-            while(csgQuery.Proceed()){}
-            if(csgQuery.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
+            RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> wallQuery;
+            wallQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRtShadowOpaqueInstanceMask, wallRay);
+            while(wallQuery.Proceed()){}
+            if(wallQuery.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
                 outVisibility = VectorHalf(0.0h);
                 return true;
             }

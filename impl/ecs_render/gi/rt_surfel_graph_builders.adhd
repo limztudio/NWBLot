@@ -232,12 +232,14 @@ b8 SurfelGiGraphCoordinator::declareDeferredSurfelGiTask(
     surfelGiScheduling.allowMergeAcrossConsumerFrontier = true;
     ConfigureComputeEffectRoutingHint(true, allowAsyncCompute, surfelGiScheduling);
     if(surfelGiResourcePlan.graphOwnsSurfelGiResolve){
-        const Array<GpuTaskResourceUse, 5u> ageFreeResourceUses(
+        const Array<GpuTaskResourceUse, 7u> ageFreeResourceUses(
             ReadUse(surfelGiResourcePlan.surfelConstants, ResourceStates::ConstantBuffer),
-            WriteUse(surfelGiResourcePlan.surfelPool, ResourceStates::UnorderedAccess),
-            WriteUse(surfelGiResourcePlan.surfelCounter, ResourceStates::UnorderedAccess),
+            ReadWriteUse(surfelGiResourcePlan.surfelPool, ResourceStates::UnorderedAccess),
+            ReadWriteUse(surfelGiResourcePlan.surfelCounter, ResourceStates::UnorderedAccess),
             WriteUse(surfelGiResourcePlan.surfelFreeList, ResourceStates::UnorderedAccess),
-            WriteUse(surfelGiResourcePlan.surfelPoolSnapshot, ResourceStates::UnorderedAccess)
+            WriteUse(surfelGiResourcePlan.surfelPoolSnapshot, ResourceStates::UnorderedAccess),
+            WriteUse(surfelGiResourcePlan.surfelCellHead, ResourceStates::UnorderedAccess),
+            ReadUse(surfelGiResourcePlan.surfelTouchedBuckets, ResourceStates::ShaderResource)
         );
 
         GpuTaskSchedulingHint ageFreeScheduling = surfelGiScheduling;
@@ -263,35 +265,19 @@ b8 SurfelGiGraphCoordinator::declareDeferredSurfelGiTask(
         }
         this.m_deferredSurfelGiAgeFreeTask = deferredSurfelGiAgeFreeTaskResult.value();
 
-        GpuTaskSchedulingHint cellHeadClearScheduling = surfelGiScheduling;
-        cellHeadClearScheduling.allowParallelRecording = true;
-        GpuTaskDesc cellHeadClearDesc;
-        cellHeadClearDesc
-            .setIdentity(Name(s_SurfelGraphCellHeadClear))
-            .setMarkerLabel(s_SurfelCellHeadClearMarkerLabel)
-            .setScheduling(cellHeadClearScheduling)
-            .setDependency(this.m_deferredSurfelGiAgeFreeTask)
-        ;
-        const auto deferredSurfelGiCellHeadClearTaskResult = context.graph.addClearBufferTask(cellHeadClearDesc, SurfelBufferClear(surfelGiResourcePlan.surfelCellHead, s_ShaderSurfelCellInvalid));
-        if(!deferredSurfelGiCellHeadClearTaskResult.has_value()){
-            this.m_deferredSurfelGiCellHeadClearTask = GpuTaskId();
-            warning("RendererSystem: could not declare graph-owned deferred surfel cell-head clear");
-            return false;
-        }
-        this.m_deferredSurfelGiCellHeadClearTask = deferredSurfelGiCellHeadClearTaskResult.value();
-
-        const Array<GpuTaskResourceUse, 4u> hashBuildResourceUses(
+        const Array<GpuTaskResourceUse, 5u> hashBuildResourceUses(
             ReadUse(surfelGiResourcePlan.surfelConstants, ResourceStates::ConstantBuffer),
             ReadWriteUse(surfelGiResourcePlan.surfelPool, ResourceStates::UnorderedAccess),
             ReadWriteUse(surfelGiResourcePlan.surfelCellHead, ResourceStates::UnorderedAccess),
-            ReadWriteUse(surfelGiResourcePlan.surfelCounter, ResourceStates::UnorderedAccess)
+            ReadWriteUse(surfelGiResourcePlan.surfelCounter, ResourceStates::UnorderedAccess),
+            WriteUse(surfelGiResourcePlan.surfelTouchedBuckets, ResourceStates::UnorderedAccess)
         );
         GpuTaskDesc hashBuildDesc;
         hashBuildDesc
             .setIdentity(Name(s_SurfelGraphHashBuild))
             .setMarkerLabel(s_SurfelHashBuildMarkerLabel)
             .setScheduling(surfelGiScheduling)
-            .setDependency(this.m_deferredSurfelGiCellHeadClearTask)
+            .setDependency(this.m_deferredSurfelGiAgeFreeTask)
             .setResourceUses(hashBuildResourceUses)
         ;
         const auto deferredSurfelGiHashBuildTaskResult = surfelGiTasks.declarePhaseTask(hashBuildDesc, deferredLightingResources, SurfelGraphPhase::HashBuild, deferredTargets, timingTicket, asyncTiming);
@@ -302,7 +288,7 @@ b8 SurfelGiGraphCoordinator::declareDeferredSurfelGiTask(
         }
         this.m_deferredSurfelGiHashBuildTask = deferredSurfelGiHashBuildTaskResult.value();
 
-        const Array<GpuTaskResourceUse, 10u> spawnResourceUses(
+        const Array<GpuTaskResourceUse, 11u> spawnResourceUses(
             ReadUse(worldPosition),
             ReadUse(normal),
             ReadUse(surfelGiResourcePlan.surfelConstants, ResourceStates::ConstantBuffer),
@@ -312,7 +298,8 @@ b8 SurfelGiGraphCoordinator::declareDeferredSurfelGiTask(
             ReadWriteUse(surfelGiResourcePlan.surfelCounter, ResourceStates::UnorderedAccess),
             ReadWriteUse(surfelGiResourcePlan.surfelFreeList, ResourceStates::UnorderedAccess),
             ReadUse(surfelGiResourcePlan.surfelPoolSnapshot, ResourceStates::ShaderResource),
-            ReadUse(surfelGiResourcePlan.surfelCellHeadSnapshot, ResourceStates::ShaderResource)
+            ReadUse(surfelGiResourcePlan.surfelCellHeadSnapshot, ResourceStates::ShaderResource),
+            WriteUse(surfelGiResourcePlan.surfelTouchedBuckets, ResourceStates::UnorderedAccess)
         );
         GpuTaskDesc spawnDesc;
         spawnDesc.setIdentity(Name(s_SurfelGraphSpawn)).setMarkerLabel(s_SurfelSpawnMarkerLabel).setScheduling(surfelGiScheduling).setDependency(this.m_deferredSurfelGiHashBuildTask).setResourceUses(spawnResourceUses);
@@ -326,7 +313,7 @@ b8 SurfelGiGraphCoordinator::declareDeferredSurfelGiTask(
 
         const Array<GpuTaskResourceUse, 6u> traceBuildArgsResourceUses(
             ReadUse(surfelGiResourcePlan.surfelConstants, ResourceStates::ConstantBuffer),
-            ReadUse(surfelGiResourcePlan.surfelCounter, ResourceStates::UnorderedAccess),
+            ReadWriteUse(surfelGiResourcePlan.surfelCounter, ResourceStates::UnorderedAccess),
             WriteUse(surfelGiResourcePlan.surfelTraceIndirectArgs, ResourceStates::UnorderedAccess),
             WriteUse(surfelGiResourcePlan.surfelTraceDeferredArgs, ResourceStates::UnorderedAccess),
             WriteUse(surfelGiResourcePlan.surfelTraceFallbackArgs, ResourceStates::UnorderedAccess),

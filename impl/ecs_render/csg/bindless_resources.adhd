@@ -14,17 +14,17 @@ DeferredBindlessResourceSlots NwbCsgBindlessResources(const u32 csgContextHeapSl
 }
 
 u32 NwbCsgReceiverEventLayerCount(const u32 csgContextHeapSlot){
-    const u32x3u dims = NwbCsgBindlessResources(csgContextHeapSlot).csgReceiverEventData.getDimensions();
+    const u32x3u dims = NwbCsgBindlessResources(csgContextHeapSlot).csgReceiverEventData.getDimensionsUniform();
     return Min(dims.z, s_ShaderCsgReceiverEventLayerCount);
 }
 
 u32 NwbCsgReceiverSpanLayerCount(const u32 csgContextHeapSlot){
-    const u32x3u dims = NwbCsgBindlessResources(csgContextHeapSlot).csgReceiverSpanData.getDimensions();
+    const u32x3u dims = NwbCsgBindlessResources(csgContextHeapSlot).csgReceiverSpanData.getDimensionsUniform();
     return Min(dims.z, s_ShaderCsgReceiverSpanLayerCount);
 }
 
 u32 NwbCsgRemovedIntervalLayerCount(const u32 csgContextHeapSlot){
-    const u32x3u dims = NwbCsgClipContextSlotsCurrent(csgContextHeapSlot).removedIntervalDepth.getDimensions();
+    const u32x3u dims = NwbCsgClipContextSlotsCurrent(csgContextHeapSlot).removedIntervalDepth.getDimensionsUniform();
     return Min(dims.z, s_ShaderCsgRemovedIntervalLayerCount);
 }
 

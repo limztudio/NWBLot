@@ -232,7 +232,7 @@ void NwbCsgCollectCutterIntervalsOnRay(
 }
 
 u32 NwbCsgReceiverSpanBuildLoadEventCount(const u32 csgContextHeapSlot, const u32x2u pixel, const u32 eventLayerCount, mut u32 inOutFlags){
-    const u32 eventCount = NwbCsgBindlessResources(csgContextHeapSlot).csgReceiverEventCount.load(u32x3u(pixel.x, pixel.y, 0u));
+    const u32 eventCount = NwbCsgBindlessResources(csgContextHeapSlot).csgReceiverEventCount.loadUniform(u32x3u(pixel.x, pixel.y, 0u));
     if(eventCount > eventLayerCount)
         inOutFlags |= s_ShaderCsgReceiverSpanEventOverflowFlag;
 
@@ -241,7 +241,7 @@ u32 NwbCsgReceiverSpanBuildLoadEventCount(const u32 csgContextHeapSlot, const u3
 
 NwbCsgReceiverSurfaceEvent NwbCsgReceiverSpanBuildLoadEvent(const u32 csgContextHeapSlot, const u32x2u pixel, const u32 eventIndex){
     const u32x3u texel = u32x3u(pixel.x, pixel.y, eventIndex);
-    const u32x2u data = NwbCsgBindlessResources(csgContextHeapSlot).csgReceiverEventData.load(texel);
+    const u32x2u data = NwbCsgBindlessResources(csgContextHeapSlot).csgReceiverEventData.loadUniform(texel);
 
     NwbCsgReceiverSurfaceEvent result;
     result.receiverIndex = data.x >> 1u;

@@ -64,6 +64,7 @@ class RtSurfelGiState{
     public BufferHandle m_surfelFreeListBuffer;
     public BufferHandle m_surfelPoolSnapshotBuffer;
     public BufferHandle m_surfelCellHeadSnapshotBuffer;
+    public BufferHandle m_surfelTouchedBucketsBuffer;
     public GpuReadbackHandle<u32> m_surfelCounterReadback;
     public BufferHandle m_surfelConstants;
 
@@ -86,11 +87,15 @@ class RtSurfelGiState{
     public GpuTypedDescriptor<GpuBuffer<u32>> m_surfelCellHeadSnapshotHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
     public GpuTypedDescriptor<GpuBuffer<u32>> m_surfelCellHeadRoHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
     public GpuTypedDescriptor<GpuBuffer<u32>> m_surfelCellHeadSnapshotRwHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
+    public GpuTypedDescriptor<GpuBuffer<u32>> m_surfelTouchedBucketsHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
 
     public u32 m_surfelTraceGeometryFailureFlags = 0u;
     public u32 m_surfelPoolCapacity = s_ShaderSurfelPoolCapacity;
     public u32 m_surfelHashCellCount = s_ShaderSurfelHashCellCount;
     public u32 m_surfelFrameIndex = 0u;
+    public u32 m_surfelCellHeadTouchedSlot = 0u;
+    public u32 m_surfelCellHeadSnapshotTouchedSlot = 1u;
+    public u32 m_surfelFreeTouchedSlot = 2u;
 
     public b8 m_surfelTraceHwPipelineFailed = false;
     public b8 m_surfelUseHwTrace = false;

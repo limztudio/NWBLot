@@ -19,7 +19,7 @@ static_assert(size_of<LightSpaceCaptureTransformGpu>() == 96u);
 
 static_assert(size_of<NwbLightSpaceViewParams>() == 12u);
 static_assert(size_of<NwbLightSpaceCullParams>() == 16u);
-static_assert(size_of<NwbLightSpaceCaptureParams>() == 16u);
+static_assert(size_of<NwbLightSpaceCaptureParams>() == 28u);
 static_assert(size_of<NwbLightSpaceShadeParams>() == 16u);
 static_assert(size_of<NwbLightSpaceResolveParams>() == 36u);
 static_assert(size_of<NwbLightSpaceFallbackParams>() == 32u);
@@ -90,6 +90,7 @@ class LightSpaceShadowSnapshot{
     public Span<u8> csgContextBytes;
     public Span<BufferHandle> csgDynamicBounds;
     public b8 ready = false;
+    public b8 countsInitialized = false;
     public b8 csgAllExactBoxes = false;
     public b8 csgSingleSharedOpaqueCutter = false;
     public b8 csgAllOpaqueClosed = false;

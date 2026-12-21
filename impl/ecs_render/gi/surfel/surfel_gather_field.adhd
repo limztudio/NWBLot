@@ -34,6 +34,7 @@ b8 NwbSurfelGatherField<const b8 boundedByPoolCapacity>(
 
     const f32 cellSize = constants.cellSize;
     const f32 safeCellSize = Max(cellSize, s_ShaderSurfelHashCellSizeMin);
+    const f32 invCellSize = 1.0f / safeCellSize;
     const u32 cellMask = constants.hashCellCount - 1u;
     const f32 normalBias = constants.normalBias;
     const f32 radius = Max(constants.defaultRadius, s_ShaderSurfelRadiusMin);
@@ -46,9 +47,9 @@ b8 NwbSurfelGatherField<const b8 boundedByPoolCapacity>(
 
     VectorHalf irradianceSum = VectorHalf(0.0h);
     f16 totalWeight = 0.0h;
-    const i32x3u baseCell = NwbSurfelCellCoord(biasedPosition, safeCellSize);
-    const i32x3u radiusMinCell = NwbSurfelCellCoord(biasedPosition - VectorSingle(radius, radius, radius, 0.0f), safeCellSize);
-    const i32x3u radiusMaxCell = NwbSurfelCellCoord(biasedPosition + VectorSingle(radius, radius, radius, 0.0f), safeCellSize);
+    const i32x3u baseCell = NwbSurfelCellCoordInv(biasedPosition, invCellSize);
+    const i32x3u radiusMinCell = NwbSurfelCellCoordInv(biasedPosition - VectorSingle(radius, radius, radius, 0.0f), invCellSize);
+    const i32x3u radiusMaxCell = NwbSurfelCellCoordInv(biasedPosition + VectorSingle(radius, radius, radius, 0.0f), invCellSize);
     const i32 minCellX = Max(radiusMinCell.x, baseCell.x - s_ShaderSurfelGatherCellExtent);
     const i32 minCellY = Max(radiusMinCell.y, baseCell.y - s_ShaderSurfelGatherCellExtent);
     const i32 minCellZ = Max(radiusMinCell.z, baseCell.z - s_ShaderSurfelGatherCellExtent);
@@ -83,7 +84,7 @@ b8 NwbSurfelGatherField<const b8 boundedByPoolCapacity>(
 
                 const i32x3u cell = i32x3u(cx, cy, cz);
                 const u32 bucket = (hashYZ ^ (cast<u32>(cx) * s_ShaderSurfelHashPrimeX)) & cellMask;
-                u32 id = cellHead[bucket];
+                u32 id = cellHead.loadUniform(bucket);
                 u32 walk = 0u;
                 [loop] while(NwbSurfelGatherFieldIndexValid<boundedByPoolCapacity>(id, poolCapacity) && walk < s_ShaderSurfelMaxWalk){
                     const u32 nextInCell = pool[id].nextInCell;

@@ -75,6 +75,10 @@ u32 NwbLightSpacePixelIndex(const LightSpaceViewGpu view, const u32x2u pixel){
     return view.map.z + pixel.y * view.map.x + pixel.x;
 }
 
+u32 NwbLightSpacePixelIndexDirect(const u32 mapWidth, const u32 mapOffset, const u32x2u pixel){
+    return mapOffset + pixel.y * mapWidth + pixel.x;
+}
+
 u32 NwbLightSpaceEventChunkBase(const LightSpaceViewGpu view, const u32x2u pixel, const u32 eventIndex){
     const u32 pixelsPerView = view.map.x * view.map.y;
     const u32 localPixel = pixel.y * view.map.x + pixel.x;
@@ -95,6 +99,26 @@ void NwbLightSpaceStoreCaptureEvent(
     const u32 primitive
 ){
     const u32 primaryBase = NwbLightSpaceEventPrimaryBase(view, pixel, eventIndex);
+    events.storeUniform(primaryBase + 0u, AsUInt(depth));
+    events.storeUniform(primaryBase + 1u, instanceAndFacing);
+    events.storeUniform(primaryBase + 2u, primitive);
+}
+
+void NwbLightSpaceStoreCaptureEventDirect(
+    mut GpuBuffer<u32> events,
+    const u32 mapWidth,
+    const u32 mapHeight,
+    const u32 mapOffset,
+    const u32x2u pixel,
+    const u32 eventIndex,
+    const f32 depth,
+    const u32 instanceAndFacing,
+    const u32 primitive
+){
+    const u32 pixelsPerView = mapWidth * mapHeight;
+    const u32 localPixel = pixel.y * mapWidth + pixel.x;
+    const u32 chunkBase = (mapOffset * s_ShaderLightSpaceEventChunkSize + (eventIndex >> 2u) * pixelsPerView + localPixel) * s_ShaderLightSpaceEventChunkWords;
+    const u32 primaryBase = chunkBase + (eventIndex & 3u) * s_ShaderLightSpaceEventPrimaryWords;
     events.storeUniform(primaryBase + 0u, AsUInt(depth));
     events.storeUniform(primaryBase + 1u, instanceAndFacing);
     events.storeUniform(primaryBase + 2u, primitive);

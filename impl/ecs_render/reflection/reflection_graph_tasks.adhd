@@ -394,10 +394,6 @@ void TransitionReflectionOpticalStage(
         commands.setBufferState(resources.shadeRecords.deref(), ResourceStates::ShaderResource);
     else if(shadeRecordsWrite)
         commands.setBufferState(resources.shadeRecords.deref(), ResourceStates::UnorderedAccess);
-    if(resources.writeOpaque)
-        commands.setTextureState(resources.opaqueRadiance.deref(), s_AllSubresources, ResourceStates::UnorderedAccess);
-    if(resources.writeGlass)
-        commands.setTextureState(resources.glassRadiance.deref(), s_AllSubresources, ResourceStates::UnorderedAccess);
     commands.commitBarriers();
 }
 
@@ -430,13 +426,13 @@ b8 RecordReflectionOpticalTrace(mut GpuKernelCommandContext ctx, const Reflectio
         return RecordReflectionOpticalStage(ctx, resources, resources.hardwareVariant, resources.stageArgs[0u], 0u, 0u, s_TimingScopeReflectionHardwareDeferred);
     }
 
-    TransitionReflectionOpticalStage(commands, resources, resources.stageArgs[0u], false, true, false, true, false);
+    TransitionReflectionOpticalStage(commands, resources, resources.stageArgs[0u], false, true, false, false, false);
     if(!RecordReflectionOpticalStage(ctx, resources, resources.opticalFastHardwareVariant.value(), resources.stageArgs[0u], 0u, 0u, s_TimingScopeReflectionHardwareOpticalFast))
         return false;
-    TransitionReflectionOpticalStage(commands, resources, resources.stageArgs[1u], false, false, true, true, false);
+    TransitionReflectionOpticalStage(commands, resources, resources.stageArgs[1u], false, false, true, false, false);
     if(!RecordReflectionOpticalStage(ctx, resources, resources.opticalStreamHardwareVariant.value(), resources.stageArgs[1u], 0u, 0u, s_TimingScopeReflectionHardwareOpticalStream))
         return false;
-    TransitionReflectionOpticalStage(commands, resources, resources.stageArgs[2u], true, false, false, true, false);
+    TransitionReflectionOpticalStage(commands, resources, resources.stageArgs[2u], true, false, false, false, false);
     if(!RecordReflectionOpticalStage(ctx, resources, resources.hardwareVariant, resources.stageArgs[2u], 0u, 1u, s_TimingScopeReflectionHardwareDeferred))
         return false;
     TransitionReflectionOpticalStage(commands, resources, resources.stageArgs[3u], false, false, false, false, true);

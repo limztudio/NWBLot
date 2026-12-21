@@ -17,28 +17,31 @@ class LightSpaceCaptureTransparentPixelPipeline{
         const NwbLightSpaceCaptureVertex input,
         [semantic("SV_PrimitiveID")] const u32 primitive,
         const NwbLightSpaceCaptureParams params,
-        const GpuBuffer<LightSpaceViewGpu> views,
         mut GpuBuffer<u32> counts,
-        mut GpuBuffer<u32> events
+        mut GpuBuffer<u32> events,
+        mut GpuBuffer<u32> activeTexels,
+        mut GpuBuffer<u32> activeShadeArgs
     ){
-        const LightSpaceViewGpu view = views.loadUniform(params.viewIndex);
         const VectorSingle inputPos = VectorSingle(input.position);
-        if(view.depthRange.w == 0.0f || inputPos.x < 0.0f || inputPos.y < 0.0f)
+        if(params.mapWidth == 0u || params.mapHeight == 0u || inputPos.x < 0.0f || inputPos.y < 0.0f)
             return;
 
         const u32x2u pixel = u32x2u(cast<u32>(inputPos.x), cast<u32>(inputPos.y));
-        if(pixel.x >= view.map.x || pixel.y >= view.map.y)
+        if(pixel.x >= params.mapWidth || pixel.y >= params.mapHeight)
             return;
 
-        const u32 pixelIndex = NwbLightSpacePixelIndex(view, pixel);
-        if(counts[pixelIndex] > s_ShaderLightSpaceEventsPerTexel)
-            return;
-
+        const u32 pixelIndex = NwbLightSpacePixelIndexDirect(params.mapWidth, params.mapOffset, pixel);
         const u32 record = counts.atomicAdd(pixelIndex, 1u);
+        if(record == 0u){
+            const u32 outIndex = activeShadeArgs.atomicAdd(3u, 1u);
+            activeTexels.storeUniform(outIndex, NwbLightSpacePackTexel(params.viewIndex, pixel));
+            if((outIndex & (s_ShaderLightSpaceShadeGroupSize - 1u)) == 0u)
+                activeShadeArgs.atomicAdd(0u, 1u);
+        }
         if(record >= s_ShaderLightSpaceEventsPerTexel)
             return;
 
-        NwbLightSpaceStoreCaptureEvent(events, view, pixel, record, inputPos.z, input.instanceIndex, input.primitiveBase + primitive);
+        NwbLightSpaceStoreCaptureEventDirect(events, params.mapWidth, params.mapHeight, params.mapOffset, pixel, record, inputPos.z, input.instanceIndex, input.primitiveBase + primitive);
     }
 }
 
@@ -51,7 +54,9 @@ void NwbLightSpaceCaptureOpaqueCsgFragment(
     const GpuBuffer<u32> csgContext,
     mut GpuBuffer<u32> counts,
     mut GpuBuffer<u32> events,
-    mut GpuBuffer<u32> csgOpaqueDepth
+    mut GpuBuffer<u32> csgOpaqueDepth,
+    mut GpuBuffer<u32> activeTexels,
+    mut GpuBuffer<u32> activeShadeArgs
 ){
     const LightSpaceViewGpu view = views.loadUniform(params.viewIndex);
     const VectorSingle inputPos = VectorSingle(input.position);
@@ -63,7 +68,7 @@ void NwbLightSpaceCaptureOpaqueCsgFragment(
         return;
 
     const u32 pixelIndex = NwbLightSpacePixelIndex(view, pixel);
-    const u32 existingDepth = csgOpaqueDepth[pixelIndex];
+    const u32 existingDepth = csgOpaqueDepth.loadUniform(pixelIndex);
     if(existingDepth == 0u)
         return;
 
@@ -147,12 +152,18 @@ void NwbLightSpaceCaptureOpaqueCsgFragment(
         }
     }
 
-    if(counts[pixelIndex] >= s_ShaderLightSpaceEventsPerTexel){
+    if(counts.loadUniform(pixelIndex) >= s_ShaderLightSpaceEventsPerTexel){
         csgOpaqueDepth.atomicMin(pixelIndex, AsUInt(0.0f));
         return;
     }
 
     const u32 record = counts.atomicAdd(pixelIndex, 1u);
+    if(record == 0u){
+        const u32 outIndex = activeShadeArgs.atomicAdd(3u, 1u);
+        activeTexels.storeUniform(outIndex, NwbLightSpacePackTexel(params.viewIndex, pixel));
+        if((outIndex & (s_ShaderLightSpaceShadeGroupSize - 1u)) == 0u)
+            activeShadeArgs.atomicAdd(0u, 1u);
+    }
     if(record >= s_ShaderLightSpaceEventsPerTexel){
         csgOpaqueDepth.atomicMin(pixelIndex, AsUInt(0.0f));
         return;
@@ -173,9 +184,11 @@ class LightSpaceCapturePixelPipeline{
         const GpuBuffer<u32> csgContext,
         mut GpuBuffer<u32> counts,
         mut GpuBuffer<u32> events,
-        mut GpuBuffer<u32> csgOpaqueDepth
+        mut GpuBuffer<u32> csgOpaqueDepth,
+        mut GpuBuffer<u32> activeTexels,
+        mut GpuBuffer<u32> activeShadeArgs
     ){
-        NwbLightSpaceCaptureOpaqueCsgFragment(input, primitive, captureTransforms, params, views, csgContext, counts, events, csgOpaqueDepth);
+        NwbLightSpaceCaptureOpaqueCsgFragment(input, primitive, captureTransforms, params, views, csgContext, counts, events, csgOpaqueDepth, activeTexels, activeShadeArgs);
     }
 }
 

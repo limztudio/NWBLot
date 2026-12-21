@@ -131,9 +131,10 @@ b8 FlushLightSpaceCaptureRun(
                 batchCount,
                 snapshot.captureTransformsDescriptor,
                 captureParams,
-                snapshot.viewsDescriptor,
                 snapshot.countsDescriptor,
-                snapshot.eventsDescriptor
+                snapshot.eventsDescriptor,
+                snapshot.activeTexelsDescriptor,
+                snapshot.activeShadeArgsDescriptor
             );
         }
         else if(captureMode == s_LightSpaceCaptureModeOldOpaqueCsgPs){
@@ -149,7 +150,9 @@ b8 FlushLightSpaceCaptureRun(
                 snapshot.csgContextDescriptor,
                 snapshot.countsDescriptor,
                 snapshot.eventsDescriptor,
-                snapshot.csgOpaqueDepthDescriptor
+                snapshot.csgOpaqueDepthDescriptor,
+                snapshot.activeTexelsDescriptor,
+                snapshot.activeShadeArgsDescriptor
             );
         }
         else{
@@ -274,6 +277,9 @@ b8 RecordLightSpaceCaptureView(
     captureParams.viewIndex = viewIndex;
     captureParams.instanceCount = snapshot.instanceCount;
     captureParams.csgFlags = snapshot.csgFlags;
+    captureParams.mapWidth = snapshot.plan.views[viewIndex].map[0];
+    captureParams.mapHeight = snapshot.plan.views[viewIndex].map[1];
+    captureParams.mapOffset = snapshot.plan.views[viewIndex].map[2];
     BufferHandle boundIndexBuffer;
     if(transparent){
         if(!RecordLightSpaceCaptureMdiPass(snapshot, viewIndex, true, true, false, s_LightSpaceCaptureModeTransparentPs, captureParams, boundIndexBuffer, ctx))

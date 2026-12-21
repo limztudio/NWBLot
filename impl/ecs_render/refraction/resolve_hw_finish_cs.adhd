@@ -40,7 +40,7 @@ class RefractionResolveHwShadePipeline{
         out GpuRWTexture2D<f32x4> outputImage
     ){
         const u32 idx = GpuIndex3().x;
-        const u32 shadeCount = Min(deferredArgs[s_ShaderRefractionShadeArgsWordOffset + 3u], deferredCapacity);
+        const u32 shadeCount = Min(deferredArgs.loadUniform(s_ShaderRefractionShadeArgsWordOffset + 3u), deferredCapacity);
         if(idx >= shadeCount)
             return;
 
@@ -144,7 +144,7 @@ class RefractionResolveHwScreenFallbackPipeline{
         out GpuRWTexture2D<f32x4> outputImage
     ){
         const u32 idx = GpuIndex3().x;
-        const u32 fallbackCount = Min(deferredArgs[s_ShaderRefractionFallbackArgsWordOffset + 3u], deferredCapacity);
+        const u32 fallbackCount = Min(deferredArgs.loadUniform(s_ShaderRefractionFallbackArgsWordOffset + 3u), deferredCapacity);
         if(idx >= fallbackCount)
             return;
 

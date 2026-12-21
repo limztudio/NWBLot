@@ -47,7 +47,7 @@ void NwbCsgMarkReceiverSurfaceEvent(const u32 csgContextHeapSlot, const VectorSi
 
     DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(csgSlots.deferredBindlessResources);
     GpuRWTexture2DArray<u32x2u> receiverEventData = resources.csgReceiverEventData;
-    const u32 layerCount = Min(receiverEventData.getDimensions().z, s_ShaderCsgReceiverEventLayerCount);
+    const u32 layerCount = Min(receiverEventData.getDimensionsUniform().z, s_ShaderCsgReceiverEventLayerCount);
     if(layerCount == 0u)
         return;
 
@@ -67,10 +67,10 @@ void NwbCsgMarkReceiverSurfaceEvent(const u32 csgContextHeapSlot, const VectorSi
 
 u32x2u NwbCsgIntervalSampleFrameExtent(const u32 csgContextHeapSlot){
 #if NWB_CSG_REMOVED_INTERVAL_SAMPLE_ENABLED
-    const u32x3u dims = NwbCsgClipContextSlotsCurrent(csgContextHeapSlot).removedIntervalDepth.getDimensions();
+    const u32x3u dims = NwbCsgClipContextSlotsCurrent(csgContextHeapSlot).removedIntervalDepth.getDimensionsUniform();
     return u32x2u(dims.x, dims.y);
 #elif NWB_CSG_RECEIVER_EVENTS_WRITABLE
-    const u32x3u dims = NwbCsgBindlessResources(csgContextHeapSlot).csgReceiverEventData.getDimensions();
+    const u32x3u dims = NwbCsgBindlessResources(csgContextHeapSlot).csgReceiverEventData.getDimensionsUniform();
     return u32x2u(dims.x, dims.y);
 #else
     return u32x2u(1u, 1u);
@@ -110,24 +110,26 @@ b8 NwbCsgIntervalSamplePixelInWorkRect(const u32 csgContextHeapSlot, const i32x2
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbCsgReceiverRemovedIntervalPixelDiscardAtPixel(const u32 csgContextHeapSlot, const u32x2u intervalPixel, const u32 receiverIndex, const f32 receiverLinearDepth, const f32 linearDepthTolerance){
-    if(!NwbCsgIntervalSamplePixelInWorkRect(csgContextHeapSlot, i32x2u(cast<i32>(intervalPixel.x), cast<i32>(intervalPixel.y))))
-        return false;
-
-    const CsgClipContextSlots csgSlots = NwbCsgClipContextSlotsCurrent(csgContextHeapSlot);
-    const u32 removedIntervalLayerCount = NwbCsgRemovedIntervalLayerCount(csgContextHeapSlot);
-    const u32 rawIntervalCount = csgSlots.removedIntervalCount.load(u32x3u(intervalPixel.x, intervalPixel.y, 0u)).x;
+b8 NwbCsgReceiverRemovedIntervalPixelDiscardAtPixelWithSlots(
+    const CsgClipContextSlots csgSlots,
+    const u32 removedIntervalLayerCount,
+    const u32x2u intervalPixel,
+    const u32 receiverIndex,
+    const f32 receiverLinearDepth,
+    const f32 linearDepthTolerance
+){
+    const u32 rawIntervalCount = csgSlots.removedIntervalCount.loadUniform(u32x3u(intervalPixel.x, intervalPixel.y, 0u)).x;
     const u32 intervalCount = Min(rawIntervalCount, removedIntervalLayerCount);
     [unroll] for(u32 layerIndex = 0u; layerIndex < s_ShaderCsgRemovedIntervalLayerCount; ++layerIndex){
         if(layerIndex >= intervalCount)
             break;
 
         const u32x3u texel = u32x3u(intervalPixel.x, intervalPixel.y, layerIndex);
-        const u32x4 intervalData = csgSlots.removedIntervalData.load(texel);
+        const u32x4 intervalData = csgSlots.removedIntervalData.loadUniform(texel);
         if(intervalData.x != receiverIndex)
             continue;
 
-        const VectorSingle intervalDepth = VectorSingle(csgSlots.removedIntervalDepth.load(texel));
+        const VectorSingle intervalDepth = VectorSingle(csgSlots.removedIntervalDepth.loadUniform(texel));
         if(receiverLinearDepth + linearDepthTolerance < intervalDepth.z)
             continue;
         if(receiverLinearDepth > intervalDepth.w + linearDepthTolerance)
@@ -139,17 +141,32 @@ b8 NwbCsgReceiverRemovedIntervalPixelDiscardAtPixel(const u32 csgContextHeapSlot
     return false;
 }
 
-b8 NwbCsgReceiverIntervalPixelDiscardChecked(const u32 csgContextHeapSlot, const VectorSingle rasterPosition, const u32 receiverIndex, const VectorSingle worldPosition, const f32 worldDistanceTolerance){
-    const i32x2u pixelInt = i32x2u(cast<i32>(rasterPosition.x), cast<i32>(rasterPosition.y));
-    if(!NwbCsgIntervalSamplePixelInWorkRect(csgContextHeapSlot, pixelInt))
+b8 NwbCsgReceiverRemovedIntervalPixelDiscardAtPixel(const u32 csgContextHeapSlot, const u32x2u intervalPixel, const u32 receiverIndex, const f32 receiverLinearDepth, const f32 linearDepthTolerance){
+    if(!NwbCsgIntervalSamplePixelInWorkRect(csgContextHeapSlot, i32x2u(cast<i32>(intervalPixel.x), cast<i32>(intervalPixel.y))))
         return false;
 
+    const CsgClipContextSlots csgSlots = NwbCsgClipContextSlotsCurrent(csgContextHeapSlot);
+    const u32 removedIntervalLayerCount = Min(csgSlots.removedIntervalDepth.getDimensionsUniform().z, s_ShaderCsgRemovedIntervalLayerCount);
+    return NwbCsgReceiverRemovedIntervalPixelDiscardAtPixelWithSlots(csgSlots, removedIntervalLayerCount, intervalPixel, receiverIndex, receiverLinearDepth, linearDepthTolerance);
+}
+
+b8 NwbCsgReceiverIntervalPixelDiscardChecked(const u32 csgContextHeapSlot, const VectorSingle rasterPosition, const u32 receiverIndex, const VectorSingle worldPosition, const f32 worldDistanceTolerance){
+    const i32x2u pixelInt = i32x2u(cast<i32>(rasterPosition.x), cast<i32>(rasterPosition.y));
+    const CsgClipContextSlots csgSlots = NwbCsgClipContextSlotsCurrent(csgContextHeapSlot);
+    const u32x3u dims = csgSlots.removedIntervalDepth.getDimensionsUniform();
+    if(pixelInt.x < 0 || pixelInt.y < 0 || cast<u32>(pixelInt.x) >= dims.x || cast<u32>(pixelInt.y) >= dims.y)
+        return false;
+
+    const CsgIntervalSampleStateGpuData sampleState = NwbHeapCsgIntervalSampleState(csgSlots.intervalSampleState);
+    if(cast<u32>(pixelInt.x) < sampleState.workMinX || cast<u32>(pixelInt.y) < sampleState.workMinY || cast<u32>(pixelInt.x) >= sampleState.workMaxX || cast<u32>(pixelInt.y) >= sampleState.workMaxY)
+        return false;
+
+    const u32 removedIntervalLayerCount = Min(dims.z, s_ShaderCsgRemovedIntervalLayerCount);
     const u32x2u pixel = u32x2u(cast<u32>(pixelInt.x), cast<u32>(pixelInt.y));
-    const u32 viewSlot = NwbCsgIntervalSampleStateCurrent(csgContextHeapSlot).meshView.slot;
-    const VectorSingle cameraPosition = NwbMeshCameraPosition(viewSlot);
+    const VectorSingle cameraPosition = NwbMeshCameraPosition(sampleState.meshView.slot);
     const f32 receiverLinearDepth = Length((VectorSingle(worldPosition.xyz, 0.0f) - VectorSingle(cameraPosition.xyz, 0.0f)).xyz);
     const f32 linearDepthTolerance = Abs(worldDistanceTolerance) * s_ShaderCsgReceiverIntervalLinearDepthToleranceScale;
-    if(NwbCsgReceiverRemovedIntervalPixelDiscardAtPixel(csgContextHeapSlot, pixel, receiverIndex, receiverLinearDepth, linearDepthTolerance))
+    if(NwbCsgReceiverRemovedIntervalPixelDiscardAtPixelWithSlots(csgSlots, removedIntervalLayerCount, pixel, receiverIndex, receiverLinearDepth, linearDepthTolerance))
         return true;
 
 #if NWB_CSG_RECEIVER_INTERVAL_DISCARD_NEIGHBOR_RADIUS > 0
@@ -159,10 +176,12 @@ b8 NwbCsgReceiverIntervalPixelDiscardChecked(const u32 csgContextHeapSlot, const
                 continue;
 
             const i32x2u intervalPixel = i32x2u(pixelInt.x + offsetX, pixelInt.y + offsetY);
-            if(!NwbCsgIntervalSamplePixelInWorkRect(csgContextHeapSlot, intervalPixel))
+            if(intervalPixel.x < 0 || intervalPixel.y < 0 || cast<u32>(intervalPixel.x) >= dims.x || cast<u32>(intervalPixel.y) >= dims.y)
+                continue;
+            if(cast<u32>(intervalPixel.x) < sampleState.workMinX || cast<u32>(intervalPixel.y) < sampleState.workMinY || cast<u32>(intervalPixel.x) >= sampleState.workMaxX || cast<u32>(intervalPixel.y) >= sampleState.workMaxY)
                 continue;
 
-            if(NwbCsgReceiverRemovedIntervalPixelDiscardAtPixel(csgContextHeapSlot, u32x2u(cast<u32>(intervalPixel.x), cast<u32>(intervalPixel.y)), receiverIndex, receiverLinearDepth, linearDepthTolerance))
+            if(NwbCsgReceiverRemovedIntervalPixelDiscardAtPixelWithSlots(csgSlots, removedIntervalLayerCount, u32x2u(cast<u32>(intervalPixel.x), cast<u32>(intervalPixel.y)), receiverIndex, receiverLinearDepth, linearDepthTolerance))
                 return true;
         }
     }
@@ -193,7 +212,7 @@ NwbCsgIntervalCapPixel NwbCsgSampleNearestIntervalCap(const u32 csgContextHeapSl
     if(!IsFinite(VectorSingle(worldPos.xyz, 0.0f)))
         return result;
 
-    const VectorSingle loadedNormal = VectorSingle(csgSlots.removedIntervalCapNormal.load(u32x3u(sample.pixel.x, sample.pixel.y, sample.layerIndex)));
+    const VectorSingle loadedNormal = VectorSingle(csgSlots.removedIntervalCapNormal.loadUniform(u32x3u(sample.pixel.x, sample.pixel.y, sample.layerIndex)));
     const VectorHalf capHalfNormal = VectorHalf(cast<f16>(loadedNormal.x), cast<f16>(loadedNormal.y), cast<f16>(loadedNormal.z), 0.0h);
     const VectorSingle capSingleNormal = VectorSingle(cast<f32>(capHalfNormal.x), cast<f32>(capHalfNormal.y), cast<f32>(capHalfNormal.z), 0.0f);
     result.worldPosition = worldPos.xyz;

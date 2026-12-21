@@ -57,7 +57,8 @@ class SurfelSpawnPipeline{
         mut GpuBuffer<f32x4> guidePool,
         [globallycoherent] mut GpuBuffer<u32> cellHead,
         [globallycoherent] mut GpuBuffer<u32> counter,
-        [globallycoherent] mut GpuBuffer<u32> freeList
+        [globallycoherent] mut GpuBuffer<u32> freeList,
+        mut GpuBuffer<u32> touchedBuckets
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
         const NwbSurfelConstants constants = constantsBuffer.loadUniform();
@@ -235,6 +236,12 @@ class SurfelSpawnPipeline{
         [unroll] for(u32 guideLane = 0u; guideLane < s_ShaderSurfelGuideFloat4sPerSurfel; ++guideLane)
             guidePool[slot * s_ShaderSurfelGuideFloat4sPerSurfel + guideLane] = f32x4(s_ShaderSurfelGuideInitialWeight);
         pool.storeUniform<NwbSurfel>(slot * s_ShaderSurfelRecordSize, surfel);
+        if(oldHead == s_ShaderSurfelCellInvalid){
+            const u32 writeSlot = constants.touchedWriteSlot;
+            const u32 touchedIdx = counter.atomicAdd(s_ShaderSurfelCounterTouchedBase + writeSlot, 1u);
+            if(touchedIdx < poolCapacity)
+                touchedBuckets[writeSlot * poolCapacity + touchedIdx] = bucket;
+        }
         this.publishSpawnHead(cellHead, bucket, slot);
     }
 }

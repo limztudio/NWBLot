@@ -278,7 +278,7 @@ AssetRef<ComputeShader> SelectLightSpaceComputeShader(const u32 stage, const b8 
                 return AssetRef<ComputeShader>(GpuShaderId(LightSpaceFallbackHwFastPipeline, "compute"));
             return AssetRef<ComputeShader>(GpuShaderId(LightSpaceFallbackSwFastPipeline, "compute"));
         case 14u:
-            return AssetRef<ComputeShader>(GpuShaderId(LightSpaceShadeArgsPipeline, "compute"));
+            return AssetRef<ComputeShader>(GpuShaderId(LightSpaceClearCountsPipeline, "compute"));
         case 15u:
             return AssetRef<ComputeShader>(GpuShaderId(CsgReceiverBoundsFinalizePipeline, "compute"));
         case 16u:
@@ -577,6 +577,7 @@ void RendererRayTracingSystem::prepareLightSpaceShadows(const Span<NwbSceneLight
     );
     snapshot.captureTicket = state.m_captureHistory.prepare(identity, state.m_settings.captureCadence);
     snapshot.captureHistory = Optional<mut LightSpaceCaptureHistory>(state.m_captureHistory);
+    snapshot.countsInitialized = state.m_captureHistory.countsInitialized();
     if(!snapshot.captureTicket.reuse){
         snapshot.plan = plan;
         state.m_captureBuffers.assign(state.m_sceneBuffers.begin(), state.m_sceneBuffers.end());
@@ -736,7 +737,7 @@ b8 LightSpaceResourceSet::ensureLightSpaceShadowPipelines(){
         return false;
     this.m_kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(LightSpaceViewPipeline, "compute"), 0u);
     this.m_kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(LightSpaceCullPipeline, "compute"), 0u);
-    this.m_kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(LightSpaceShadeArgsPipeline, "compute"), 0u);
+    this.m_kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(LightSpaceClearCountsPipeline, "compute"), 0u);
     this.m_kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(LightSpaceShadePipeline, "compute"), 0u);
     this.m_kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(LightSpaceDirectHwCsgPipeline, "compute"), 0u);
     this.m_kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(LightSpaceDirectHwStreamPipeline, "compute"), 0u);
@@ -1284,7 +1285,7 @@ u32 RendererRayTracingSystem::invalidateLightSpaceShaderPipelines(const Name sha
         shaderAssetId == GpuShaderId(LightSpaceViewPipeline, "compute")
         || shaderAssetId == GpuShaderId(LightSpaceCullPipeline, "compute")
         || shaderAssetId == GpuShaderId(LightSpaceShadePipeline, "compute")
-        || shaderAssetId == GpuShaderId(LightSpaceShadeArgsPipeline, "compute")
+        || shaderAssetId == GpuShaderId(LightSpaceClearCountsPipeline, "compute")
         || shaderAssetId == GpuShaderId(CsgReceiverBoundsFinalizePipeline, "compute")
         || shaderAssetId == GpuShaderId(LightSpaceShadeCsgCutPipeline, "compute")
         || shaderAssetId == GpuShaderId(LightSpaceFallbackPipeline, "compute")

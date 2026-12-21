@@ -31,11 +31,11 @@ b8 ParseSceneCookValue(const StringView scriptText, mut MetascriptDocument outDo
 void InitTestSceneCookPaths(mut HeapStorage testArena, mut CookResolvedPaths paths){
     paths.repoRoot = Path(SceneCookTestRepoRoot());
     ResolvedAssetRoot root(testArena);
-    ASSERT_TRUE(root.virtualRoot.assign("test"));
-    Path assetsDir(SceneCookTestDir());
-    assetsDir /= "assets";
-    root.path = assetsDir;
-    paths.assetRoots.push_back(root);
+    ASSERT_TRUE(root.virtualRoot.assign("test/logics"));
+    Path logicsDir(SceneCookTestDir());
+    logicsDir /= "logics";
+    root.path = logicsDir;
+    paths.logicRoots.push_back(root);
 }
 
 void VerifySceneCook_LogicComponentValidAndAssetDeps(){
@@ -77,12 +77,13 @@ void VerifySceneCook_LogicComponentRejectsInvalid(){
     CookResolvedPaths paths(testArena);
     InitTestSceneCookPaths(testArena, paths);
 
-    Array<StringView, 5u> badScripts;
+    Array<StringView, 6u> badScripts;
     badScripts[0u] = "logic_component asset; asset.script = \"test/logics/does_not_exist.adhd\";";
     badScripts[1u] = "logic_component asset; asset.script = \"test/logics/test_counter_logic.adhd\"; asset.variables = { \"noSuchField\": 1 };";
     badScripts[2u] = "logic_component asset; asset.script = \"test/logics/test_counter_logic.adhd\"; asset.variables = { \"flag\": 2 };";
     badScripts[3u] = "logic_component asset; asset.script = \"test/logics/test_counter_logic.adhd\"; asset.variables = { \"countLimit\": -1 };";
     badScripts[4u] = "logic_component asset; asset.script = \"test/logics/test_counter_logic.adhd\"; asset.variables = { \"mode\": \"Gamma\" };";
+    badScripts[5u] = "logic_component asset; asset.script = \"test/logics/../logics/test_counter_logic.adhd\";";
 
     for(usize i = 0u; i < badScripts.size(); ++i){
         MetascriptDocument doc(testArena);
@@ -104,13 +105,14 @@ void VerifySceneCook_LogicMetadataTracksTransitiveIncludes(){
     HeapStorage testArena;
     CookResolvedPaths paths(testArena);
     InitTestSceneCookPaths(testArena, paths);
-    Path resolved;
-    ASSERT_TRUE(TryResolveLogicPathFromAssetRoots(Span<ResolvedAssetRoot>(paths.assetRoots), "test/logics/test_counter_logic.adhd", resolved));
+    const Expected<Path> resolvedOpt = ResolveCookLogicPath(paths, "test/logics/test_counter_logic.adhd");
+    ASSERT_TRUE(resolvedOpt.has_value());
+    const Path resolved = resolvedOpt.value();
 
     Vector<Path> includeDirs;
-    includeDirs.reserve(paths.assetRoots.size() + 1u);
+    includeDirs.reserve(paths.logicRoots.size() + 1u);
     AppendOwnedPath(includeDirs, paths.repoRoot);
-    for(const ResolvedAssetRoot root : paths.assetRoots)
+    for(const ResolvedAssetRoot root : paths.logicRoots)
         AppendOwnedPath(includeDirs, root.path);
 
     BridgedLogicMetadata meta;

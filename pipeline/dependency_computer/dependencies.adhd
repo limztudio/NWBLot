@@ -17,6 +17,7 @@ namespace_wrapper NWB_DEPENDENCY_COMPUTER;
 class AssetDependencyOptions{
     public Vector<String> inputs;
     public Vector<String> assetRoots;
+    public Vector<String> logicRoots;
     public String repoRoot;
     public String outputPath;
 }
@@ -106,11 +107,17 @@ class DependencyProviderCatalog : NoCopy{
         const auto roots = ResolvePipelineAssetRoots(repo.value(), options.inputs, options.assetRoots, AssetRootDuplicatePolicy::HostFilesystem, s_DiagnosticPrefix, "no asset roots available for dependency resolution");
         if(!roots.has_value())
             return false;
+        const auto logicRoots = ResolvePipelineLogicRoots(repo.value(), options.logicRoots, s_DiagnosticPrefix);
+        if(!logicRoots.has_value())
+            return false;
         CookFileCatalog discovered(this.m_workspace);
         discovered.setRepoRoot(repo.value());
         discovered.paths.assetRoots.reserve(roots.value().size());
         for(const PipelineAssetRoot root : roots.value())
             discovered.appendRoot(root.path, root.virtualRoot.view());
+        discovered.paths.logicRoots.reserve(logicRoots.value().size());
+        for(const PipelineAssetRoot root : logicRoots.value())
+            discovered.appendLogicRoot(root.path, root.virtualRoot.view());
         if(!discovered.discover(s_NwbExtension))
             return false;
 

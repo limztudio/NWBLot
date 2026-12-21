@@ -10,6 +10,10 @@
 
 #include "cook_paths.h"
 
+#include <global/algorithm.h>
+#include <global/filesystem/operations.h>
+#include <global/text_trim_parse.h>
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -31,6 +35,33 @@ inline constexpr AStringView s_ImplDirectoryName = "impl";
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+[[nodiscard]] static b8 IsValidVirtualSlashPath(const AStringView text)noexcept{
+    if(text.empty() || text.front() == '/' || text.back() == '/')
+        return false;
+    usize segStart = 0u;
+    for(usize i = 0u; i <= text.size(); ++i){
+        if(i < text.size() && text[i] == '\\')
+            return false;
+        if(i == text.size() || text[i] == '/'){
+            const AStringView seg = text.substr(segStart, i - segStart);
+            if(seg.empty() || seg == "." || seg == "..")
+                return false;
+            segStart = i + 1u;
+        }
+    }
+    return true;
+}
+
+[[nodiscard]] static b8 AsciiPrefixMatchesCanonical(const AStringView fullPath, const AStringView canonicalPrefix)noexcept{
+    if(fullPath.size() <= canonicalPrefix.size() + 1u || fullPath[canonicalPrefix.size()] != '/')
+        return false;
+    for(usize i = 0u; i < canonicalPrefix.size(); ++i){
+        if(Canonicalize(fullPath[i]) != canonicalPrefix[i])
+            return false;
+    }
+    return true;
+}
 
 [[maybe_unused]] static void CanonicalizeRootIdentity([[maybe_unused]] const AssetRootDuplicatePolicy::Enum duplicatePolicy, [[maybe_unused]] ScratchString& identity)noexcept{
 #if defined(FOUNDATION_PLATFORM_WINDOWS)
@@ -151,6 +182,84 @@ Expected<CookVector<ResolvedAssetRoot>, AssetRootResolutionError> ResolveAssetRo
         roots.emplace_back(Move(path), virtualRoot);
     }
     return roots;
+}
+
+Expected<CookVector<ResolvedAssetRoot>, AssetRootResolutionError> ResolveLogicRootSpecs(const Path& repoRoot, const Span<const CookString> specs, [[maybe_unused]] ScratchArena& scratchArena){
+    CookArena& arena = repoRoot.arena();
+    CookVector<ResolvedAssetRoot> roots(arena);
+    roots.reserve(specs.size());
+    for(usize sourceIndex = 0u; sourceIndex < specs.size(); ++sourceIndex){
+        const AStringView rawSpec = TrimView(AStringView(specs[sourceIndex]));
+        const usize eqPos = rawSpec.find('=');
+        if(eqPos == AStringView::npos || eqPos == 0u || eqPos + 1u >= rawSpec.size()){
+            return MakeUnexpected(AssetRootResolutionError{ .inputPath = Path(arena, rawSpec), .sourceIndex = sourceIndex, .reason = AssetRootResolutionFailure::ResolvePath, .error = {}, });
+        }
+        AStringView prefix = TrimView(rawSpec.substr(0u, eqPos));
+        const AStringView dirText = TrimView(rawSpec.substr(eqPos + 1u));
+        while(!prefix.empty() && prefix.back() == '/')
+            prefix.remove_suffix(1u);
+        if(!__hidden_cook_paths::IsValidVirtualSlashPath(prefix) || dirText.empty() || prefix.size() > ACompactString::s_MaxLength){
+            return MakeUnexpected(AssetRootResolutionError{ .inputPath = Path(arena, rawSpec), .sourceIndex = sourceIndex, .reason = AssetRootResolutionFailure::ResolvePath, .error = {}, });
+        }
+        ACompactString prefixCompact;
+        if(!prefixCompact.assign(prefix) || prefixCompact.empty()){
+            return MakeUnexpected(AssetRootResolutionError{ .inputPath = Path(arena, rawSpec), .sourceIndex = sourceIndex, .reason = AssetRootResolutionFailure::ResolvePath, .error = {}, });
+        }
+        auto resolved = ResolveAbsolutePath(arena, repoRoot, dirText);
+        if(!resolved){
+            return MakeUnexpected(AssetRootResolutionError{ .inputPath = Path(arena, dirText), .sourceIndex = sourceIndex, .reason = AssetRootResolutionFailure::ResolvePath, .error = resolved.error(), });
+        }
+        roots.emplace_back(Move(*resolved), prefixCompact.view());
+    }
+    return roots;
+}
+
+Expected<Path> ResolveVirtualLogicPath(const Span<const ResolvedAssetRoot> logicRoots, const AStringView virtualPath, AssetArena& arena, Alloc::ScratchArena& scratchArena){
+    if(logicRoots.empty() || !__hidden_cook_paths::IsValidVirtualSlashPath(virtualPath))
+        return MakeUnexpected(Failure{});
+
+    struct MatchEntry final{
+        usize rootIndex = 0u;
+        usize prefixLen = 0u;
+    };
+    Vector<MatchEntry, Alloc::ScratchArena> matches(scratchArena);
+    matches.reserve(logicRoots.size());
+    for(usize i = 0u; i < logicRoots.size(); ++i){
+        const AStringView prefix = logicRoots[i].virtualRoot.view();
+        if(prefix.empty())
+            continue;
+        if(__hidden_cook_paths::AsciiPrefixMatchesCanonical(virtualPath, prefix))
+            matches.push_back(MatchEntry{ i, prefix.size() });
+    }
+    if(matches.empty())
+        return MakeUnexpected(Failure{});
+
+    for(usize i = 1u; i < matches.size(); ++i){
+        const MatchEntry key = matches[i];
+        usize j = i;
+        while(j > 0u && matches[j - 1u].prefixLen < key.prefixLen){
+            matches[j] = matches[j - 1u];
+            --j;
+        }
+        matches[j] = key;
+    }
+
+    for(const MatchEntry& match : matches){
+        const ResolvedAssetRoot& root = logicRoots[match.rootIndex];
+        const AStringView rel = virtualPath.substr(match.prefixLen + 1u);
+        Path candidate(arena, root.path);
+        usize segStart = 0u;
+        for(usize i = 0u; i <= rel.size(); ++i){
+            if(i == rel.size() || rel[i] == '/'){
+                candidate /= rel.substr(segStart, i - segStart);
+                segStart = i + 1u;
+            }
+        }
+        const auto regular = IsRegularFile(candidate);
+        if(regular && *regular)
+            return candidate;
+    }
+    return MakeUnexpected(Failure{});
 }
 
 

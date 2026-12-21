@@ -584,17 +584,17 @@ b8 ResolveAndValidateLogicComponentEntry(const CookResolvedPaths resolvedPaths, 
     entry.assetDependencies.clear();
     entry.resolved = false;
 
-    const Expected<Path> scriptDiskPath = ResolveCookVirtualAssetPath(resolvedPaths, entry.scriptPathText.view());
+    const Expected<Path> scriptDiskPath = ResolveCookLogicPath(resolvedPaths, entry.scriptPathText.view());
     if(!scriptDiskPath.has_value()){
-        error("{} '{}': logic script '{}' does not resolve against any asset root", s_LogicDiagnosticPrefix, PathToString(entry.nwbFilePath), entry.scriptPathText.view());
+        error("{} '{}': logic script '{}' does not resolve against any logic root", s_LogicDiagnosticPrefix, PathToString(entry.nwbFilePath), entry.scriptPathText.view());
         return false;
     }
 
     Vector<Path> includeDirs;
-    includeDirs.reserve(resolvedPaths.assetRoots.size() + 1u);
+    includeDirs.reserve(resolvedPaths.logicRoots.size() + 1u);
     if(!resolvedPaths.repoRoot.empty())
         AppendOwnedPath(includeDirs, resolvedPaths.repoRoot);
-    for(const ResolvedAssetRoot root : resolvedPaths.assetRoots)
+    for(const ResolvedAssetRoot root : resolvedPaths.logicRoots)
         AppendOwnedPath(includeDirs, root.path);
 
     BridgedLogicMetadata meta;

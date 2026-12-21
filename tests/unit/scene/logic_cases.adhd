@@ -3,8 +3,8 @@
 
 
 #include <tests/unit/scene/suite.adhd>
-#include <tests/unit/scene/assets/logics/test_counter_logic.adhd>
-#include <tests/unit/scene/assets/logics/test_fixed_logic.adhd>
+#include <tests/unit/scene/logics/test_counter_logic.adhd>
+#include <tests/unit/scene/logics/test_fixed_logic.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -5,9 +5,9 @@
 #include "physics_interaction.adhd"
 #include "physics_scenes.adhd"
 #include "logic_inspector_ui.adhd"
-#include "assets/logics/camera_controller_logic.adhd"
-#include "assets/logics/character_controller_logic.adhd"
-#include "assets/logics/vehicle_controller_logic.adhd"
+#include "logics/camera_controller_logic.adhd"
+#include "logics/character_controller_logic.adhd"
+#include "logics/vehicle_controller_logic.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

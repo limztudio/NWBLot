@@ -49,7 +49,7 @@ extern class ParsedAssetMetadata{
 extern class CookExternalSourceCollectContext{
     DiscoveredNwbFile discoveredNwbFile;
     Path repoRoot;
-    Span<ResolvedAssetRoot> assetRoots;
+    Span<ResolvedAssetRoot> logicRoots;
     StringView metaText;
     Optional<const MetascriptDocument> parseDocument()const;
 };

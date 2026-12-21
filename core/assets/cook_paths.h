@@ -51,6 +51,7 @@ struct AssetRootResolutionError{
 struct ResolvedCookPaths{
     Path repoRoot;
     CookVector<ResolvedAssetRoot> assetRoots;
+    CookVector<ResolvedAssetRoot> logicRoots;
     CookVector<Path> shaderSources;
     Path outputDirectory;
     Path cacheDirectory;
@@ -60,6 +61,7 @@ public:
     explicit ResolvedCookPaths(CookArena& arena)noexcept
         : repoRoot(arena)
         , assetRoots(arena)
+        , logicRoots(arena)
         , shaderSources(arena)
         , outputDirectory(arena)
         , cacheDirectory(arena)
@@ -80,6 +82,24 @@ template<typename ArenaT>
 }
 
 [[nodiscard]] Expected<CookVector<ResolvedAssetRoot>, AssetRootResolutionError> ResolveAssetRoots(const Path& repoRoot, Span<const CookString> sources, b8 inferFromInputs, AssetRootDuplicatePolicy::Enum duplicatePolicy, ScratchArena& scratchArena);
+[[nodiscard]] Expected<CookVector<ResolvedAssetRoot>, AssetRootResolutionError> ResolveLogicRootSpecs(const Path& repoRoot, Span<const CookString> specs, ScratchArena& scratchArena);
+[[nodiscard]] Expected<Path> ResolveVirtualLogicPath(Span<const ResolvedAssetRoot> logicRoots, AStringView virtualPath, AssetArena& arena, Alloc::ScratchArena& scratchArena);
+
+template<typename ArenaT>
+[[nodiscard]] inline Expected<::Path<ArenaT>> ResolveVirtualLogicPathFromRoots(ArenaT& arena, const Span<const ResolvedAssetRoot> logicRoots, const AStringView virtualPath){
+    if(logicRoots.empty())
+        return MakeUnexpected(Failure{});
+    ScratchArena scratch(Name("ResolveVirtualLogicPathFromRoots"));
+    const auto path = ResolveVirtualLogicPath(logicRoots, virtualPath, logicRoots[0].path.arena(), scratch);
+    if(!path)
+        return MakeUnexpected(Failure{});
+    return ::Path<ArenaT>(arena, *path);
+}
+
+template<typename ArenaT>
+[[nodiscard]] inline Expected<::Path<ArenaT>> ResolveCookLogicPath(ArenaT& arena, const ResolvedCookPaths& paths, const AStringView virtualPath){
+    return ResolveVirtualLogicPathFromRoots(arena, paths.logicRoots, virtualPath);
+}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

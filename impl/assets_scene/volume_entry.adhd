@@ -157,25 +157,6 @@ b8 ExtractLogicComponentDependencies(const CookDependencyItemContext context, mu
     return true;
 }
 
-b8 TryResolveLogicPathFromAssetRoots(const Span<ResolvedAssetRoot> assetRoots, const StringView virtualPathText, mut Path outDiskPath){
-    for(usize i = 0u; i < assetRoots.size(); ++i){
-        const StringView rootPrefix = assetRoots[i].virtualRoot.view();
-        if(rootPrefix.empty() || virtualPathText.size() <= rootPrefix.size() + 1u)
-            continue;
-        if(!virtualPathText.starts_with(rootPrefix) || virtualPathText[rootPrefix.size()] != '/')
-            continue;
-        const StringView rel = virtualPathText.substr(rootPrefix.size() + 1u);
-        Path candidate = assetRoots[i].path;
-        candidate /= rel;
-        const auto regular = IsRegularFile(candidate);
-        if(regular.has_value() && regular.value()){
-            outDiskPath = candidate;
-            return true;
-        }
-    }
-    return false;
-}
-
 b8 CollectLogicExternalSourceFiles(const CookExternalSourceCollectContext context, mut CookExternalSourceOutput output){
     if(context.metaText.find("logic_component") == usize.max)
         return true;
@@ -187,15 +168,15 @@ b8 CollectLogicExternalSourceFiles(const CookExternalSourceCollectContext contex
     }
 
     Vector<Path> includeDirs;
-    includeDirs.reserve(context.assetRoots.size() + 1u);
+    includeDirs.reserve(context.logicRoots.size() + 1u);
     if(!context.repoRoot.empty())
         AppendOwnedPath(includeDirs, context.repoRoot);
-    for(usize i = 0u; i < context.assetRoots.size(); ++i)
-        AppendOwnedPath(includeDirs, context.assetRoots[i].path);
+    for(usize i = 0u; i < context.logicRoots.size(); ++i)
+        AppendOwnedPath(includeDirs, context.logicRoots[i].path);
 
     const borrow MetascriptDocument doc = parsedDoc.value();
-    const borrow auto assetRoots = context.assetRoots;
-    doc.forEachDeclaration(lambda[const doc, const assetRoots, const includeDirs, mut output](const StringView declType, const StringView declVar) -> b8{
+    const borrow auto logicRoots = context.logicRoots;
+    doc.forEachDeclaration(lambda[const doc, const logicRoots, const includeDirs, mut output](const StringView declType, const StringView declVar) -> b8{
         if(declType != "logic_component")
             return true;
         const Optional<const MetascriptValue> varVal = doc.borrowVariable(declVar);
@@ -206,11 +187,12 @@ b8 CollectLogicExternalSourceFiles(const CookExternalSourceCollectContext contex
             output.disableCache();
             return false;
         }
-        Path resolved;
-        if(!TryResolveLogicPathFromAssetRoots(assetRoots, scriptVal.value().asString(), resolved)){
+        const Expected<Path> resolvedOpt = ResolveVirtualLogicPathFromRoots(logicRoots, scriptVal.value().asString());
+        if(!resolvedOpt.has_value()){
             output.disableCache();
             return false;
         }
+        const Path resolved = resolvedOpt.value();
         output.addPath(resolved);
         BridgedLogicMetadata meta;
         if(!meta.extractFromFile(resolved, Span<Path>(includeDirs))){

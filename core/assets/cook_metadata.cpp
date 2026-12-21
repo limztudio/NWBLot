@@ -142,7 +142,7 @@ b8 ParseAssetMetadata(
     ParsedAssetMetadata& outMetadata,
     const Span<const DiscoveredNwbFile> nwbFiles,
     const Path& repoRoot,
-    const Span<const ResolvedAssetRoot> assetRoots,
+    const Span<const ResolvedAssetRoot> logicRoots,
     const Path& assetCacheDirectory,
     const b8 allowEmptyMetadata
 ){
@@ -207,7 +207,7 @@ b8 ParseAssetMetadata(
                     entry.parsedDocument.get(),
                     discoveredNwbFile,
                     repoRoot,
-                    assetRoots,
+                    logicRoots,
                     AStringView(entry.metaText),
                     producerDigest,
                     registrySnapshot,
@@ -285,7 +285,7 @@ b8 ParseAssetMetadata(
                     assetCacheDirectory,
                     discoveredNwbFile,
                     repoRoot,
-                    assetRoots,
+                    logicRoots,
                     metaTextView,
                     producerDigest,
                     registrySnapshot,

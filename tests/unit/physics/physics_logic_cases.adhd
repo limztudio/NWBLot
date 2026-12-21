@@ -6,7 +6,7 @@
 #include <impl/ecs_scene/logic_system.adhd>
 #include <tests/common/ecs_test_world.adhd>
 #include <tests/common/gtest_macros.adhd>
-#include <tests/unit/physics/assets/logics/test_physics_fixed_logic.adhd>
+#include <tests/unit/physics/logics/test_physics_fixed_logic.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -37,7 +37,7 @@ extern mut HeapStorageVector<Entry> GraphicsRegistryEntries<Entry>(mut CookEntry
 [cpp_name("::NWB::Tests::GraphicsCookToolSdk::HasBucket")]
 extern b8 HasCookEntryRegistryBucket(const CookEntryRegistry registry, const Name type);
 [cpp_header("<core/assets/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::ParseAssetMetadata")]
-extern b8 ParseGraphicsAssetMetadata(mut auto outputStorage, mut auto scheduler, mut auto scratch, mut ParsedAssetMetadata metadata, const auto files, const auto repoRoot, const auto assetRoots, const auto cache);
+extern b8 ParseGraphicsAssetMetadata(mut auto outputStorage, mut auto scheduler, mut auto scratch, mut ParsedAssetMetadata metadata, const auto files, const auto repoRoot, const auto logicRoots, const auto cache);
 [cpp_header("<core/assets/cook_metadata_internal.h>"), cpp_name("::NWB::Core::Assets::CookMetadataDetail::CopyPairedSidecarRules")]
 extern void CopyGraphicsSidecarRules(mut ScratchStorageVector<AssetPairedSidecarRule> rules);
 [cpp_header("<core/assets/paths.h>"), cpp_name("::NWB::Core::Assets::ResolveVirtualAssetPath")]

@@ -35,6 +35,7 @@ enum<u8> PipelineTool{
 class PipelineOptions{
     public Vector<String> inputs;
     public Vector<String> assetRoots;
+    public Vector<String> logicRoots;
     public Vector<String> shaderSources;
     public String repoRoot;
     public String outputPath;
@@ -84,6 +85,7 @@ Optional<i32> ParsePipelineOptions(const ConsoleArguments arguments, const Pipel
         outputOption.required();
         app.addText("--repo-root", "Repository root; defaults to the working directory", options.repoRoot);
         app.addTexts("--asset-root", "Asset root directories used to resolve virtual paths", options.assetRoots);
+        app.addTexts("--logic-root", "Logic virtual path root mappings (<prefix>=<directory>)", options.logicRoots);
     }
     if(tool == PipelineTool::AssetBuilder){
         app.addText("--asset-type", "Asset build domain; graphics is currently supported", assetType);
@@ -126,7 +128,7 @@ Optional<i32> ParsePipelineOptions(const ConsoleArguments arguments, const Pipel
         error("Pipeline: provide --input or --input-list");
         return Optional<i32>(s_PipelineExitFailure);
     }
-    if(!ValidPipelineInputs(options.inputs) || !ValidPipelineInputs(options.assetRoots) || !ValidPipelineInputs(shaderLists) || !ValidPipelineText(options.repoRoot) || !ValidPipelineText(options.outputPath) || !ValidPipelineText(options.shaderCompositionManifest))
+    if(!ValidPipelineInputs(options.inputs) || !ValidPipelineInputs(options.assetRoots) || !ValidPipelineInputs(options.logicRoots) || !ValidPipelineInputs(shaderLists) || !ValidPipelineText(options.repoRoot) || !ValidPipelineText(options.outputPath) || !ValidPipelineText(options.shaderCompositionManifest))
         return Optional<i32>(s_PipelineExitFailure);
     if(options.outputPath.empty()){
         error("Pipeline: output path must not be empty");

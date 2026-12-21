@@ -57,6 +57,17 @@ Expected<Vector<PipelineAssetRoot>> ResolvePipelineAssetRoots(const Path repo, c
     return ResolvePipelineRootSources(repo, roots, false, policy, tool, emptyError);
 }
 
+Expected<Vector<PipelineAssetRoot>> ResolvePipelineLogicRoots(const Path repo, const Vector<String> specs, const StringView tool){
+    if(specs.empty())
+        return Vector<PipelineAssetRoot>();
+    const auto roots = ResolveCookLogicRootEntries<PipelineAssetRoot>(repo, specs, lambda[const tool](const StringView input) -> void{
+        error("{}: failed to resolve logic root from '{}'", tool, input);
+    });
+    if(!roots.has_value())
+        return MakeUnexpected(Failure());
+    return roots.value();
+}
+
 void LogCookInputSelectionFailure(const CookInputSelectionError failure, const StringView tool){
     switch(failure.reason){
         case CookInputSelectionFailure::ResolveInput:

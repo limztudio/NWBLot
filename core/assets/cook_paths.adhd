@@ -6,6 +6,7 @@
 extern class CookResolvedPaths{
     Path repoRoot;
     Vector<ResolvedAssetRoot> assetRoots;
+    Vector<ResolvedAssetRoot> logicRoots;
     Vector<Path> shaderSources;
     Path outputDirectory;
     Path cacheDirectory;
@@ -13,6 +14,12 @@ extern class CookResolvedPaths{
 
 [cpp_name("::NWB::Core::Assets::ResolveCookVirtualAssetPath")]
 extern Expected<Path> ResolveCookVirtualAssetPath(const CookResolvedPaths paths, const StringView name);
+
+[cpp_name("::NWB::Core::Assets::ResolveCookLogicPath")]
+extern Expected<Path> ResolveCookLogicPath(const CookResolvedPaths paths, const StringView virtualPath);
+
+[cpp_name("::NWB::Core::Assets::ResolveVirtualLogicPathFromRoots")]
+extern Expected<Path> ResolveVirtualLogicPathFromRoots(const Span<ResolvedAssetRoot> logicRoots, const StringView virtualPath);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

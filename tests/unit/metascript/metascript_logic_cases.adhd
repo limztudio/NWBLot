@@ -34,7 +34,7 @@ void VerifyMetascriptLogic_ValidLogicCodegenAndMetadata(){
     AdhdTestArena ta;
     CompilerOptions options;
     options.source = logicSource;
-    options.virtualFilePath = "assets/logics/sample_spinner.adhd";
+    options.virtualFilePath = "logics/sample_spinner.adhd";
     options.logicVirtualPath = "project/logics/sample_spinner.adhd";
     options.emitCpp = true;
     CompileResult result(ta.arena);
@@ -54,7 +54,7 @@ void VerifyMetascriptLogic_ValidLogicCodegenAndMetadata(){
     EXPECT_NE(header.find("hasFixedUpdate"), usize.max);
 
     CompilerLogicMetadataTestResult meta(ta.arena);
-    RunExtractLogicMetadata(logicSource, "assets/logics/sample_spinner.adhd", ta.arena, meta);
+    RunExtractLogicMetadata(logicSource, "logics/sample_spinner.adhd", ta.arena, meta);
     ASSERT_TRUE(meta.ok);
     EXPECT_EQ(MStringAsView(meta.className), "SampleSpinnerLogic");
     EXPECT_EQ(meta.fieldCount, 3u);

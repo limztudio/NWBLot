@@ -57,7 +57,8 @@ u32 NwbLightSpaceHwDirectStreamTraceRay(
     const VectorSingle origin,
     const VectorSingle direction,
     const f32 minimum,
-    const f32 maximum
+    const f32 maximum,
+    const b8 slabOnly
 ){
     if(!NwbCsgRayHitsOpaqueReceivers(g_NwbHwFastCsgHeader, origin, direction, minimum, maximum))
         return 0u;
@@ -165,6 +166,12 @@ u32 NwbLightSpaceHwDirectStreamTraceRay(
     if(hasCut && !hasNearCapBand){
         const f32 afterEps = 2.0f * s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(c1), s_CsgRayDistanceMagnitudeMin);
         ray.TMin = Max(minimum, c1 - afterEps);
+    }
+    else if(slabOnly && hasCut && hasNearCapBand){
+        const f32 c0Eps = 2.0f * s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(c0), s_CsgRayDistanceMagnitudeMin);
+        const f32 c1Eps = 2.0f * s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(c1), s_CsgRayDistanceMagnitudeMin);
+        ray.TMin = Max(minimum, c0 - 2.0f * c0Eps);
+        ray.TMax = Min(maximum, c1 + 2.0f * c1Eps);
     }
     RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> q;
     q.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtCsgOpaqueInstanceMask, ray);
@@ -305,12 +312,15 @@ class LightSpaceDirectHwStreamPipeline{
                     continue;
                 }
                 if(!fastCapable || existing.w == 0.0f){
+                    if(!fastCapable && existing.w < 0.0f)
+                        outputStorage.storeUniform(outputPixel, f32x4(existing.x, existing.x, existing.x, existing.w));
                     anyDeferred = true;
                     continue;
                 }
 
                 const u32 activeMask = cast<u32>(-existing.w + 0.5f);
-                VectorHalf result = VectorHalf(cast<f16>(existing.x), cast<f16>(existing.y), cast<f16>(existing.z), 0.0h);
+                const u32 cutSlabMask = cast<u32>(existing.z + 0.5f);
+                VectorHalf result = VectorHalf(cast<f16>(existing.x), cast<f16>(existing.x), cast<f16>(existing.x), 0.0h);
                 u32 nextDeferredMask = 0u;
                 b8 fullDeferred = false;
                 NwbShadowLightCone lightCone;
@@ -325,7 +335,8 @@ class LightSpaceDirectHwStreamPipeline{
                     f32 maximum = 0.0f;
                     if(NwbShadowSampleLightCone(lightCone, normal, jitter, direction, minimum, maximum)){
                         const VectorSingle origin = VectorSingle(position.xyz, 0.0f) + VectorSingle(normal.xyz, 0.0f) * minimum;
-                        const u32 st = NwbLightSpaceHwDirectStreamTraceRay(csgContext.slot, tlas, origin, direction, minimum, maximum);
+                        const b8 slabOnly = (cutSlabMask & (1u << sampleIndex)) != 0u;
+                        const u32 st = NwbLightSpaceHwDirectStreamTraceRay(csgContext.slot, tlas, origin, direction, minimum, maximum, slabOnly);
                         if(st == 1u){
                             visibility = VectorHalf(0.0h);
                         }

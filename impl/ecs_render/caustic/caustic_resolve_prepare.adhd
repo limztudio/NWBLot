@@ -8,47 +8,96 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#if NWB_CAUSTIC_RESOLVE_COMPILED_STAGE == 0 || NWB_CAUSTIC_RESOLVE_COMPILED_STAGE == 3
+
+const u32 s_CausticPrepareTileSide = s_ShaderCausticResolveGroupSize + 1u;
+[groupshared] Array<f16x4, s_CausticPrepareTileSide * s_CausticPrepareTileSide> g_NwbCausticPrepareGeom;
+
+f16x4 NwbCausticPrepareSampleGeom(
+    const NwbCausticResolveParams params,
+    const GpuTexture2D<f32x4> worldPositionTex,
+    const GpuTexture2D<f32x4> depthTex,
+    const u32 hx,
+    const u32 hy
+){
+    const i32 fx = Min(cast<i32>(hx) * 2, cast<i32>(params.width) - 1);
+    const i32 fy = Min(cast<i32>(hy) * 2, cast<i32>(params.height) - 1);
+    const i32x3u fullCoord = i32x3u(fx, fy, 0);
+    const VectorSingle worldSample = VectorSingle(worldPositionTex.loadUniform(fullCoord));
+    const f32 depthValue = depthTex.loadUniform(fullCoord).x;
+    f16 validity = 1.0h;
+    if(depthValue >= s_SceneBackgroundDepth)
+        validity = 0.0h;
+    return f16x4(cast<f16>(worldSample.x), cast<f16>(worldSample.y), cast<f16>(worldSample.z), validity);
+}
+
 void NwbCausticResolvePrepareRun(
     const NwbCausticResolveParams params,
-    const GpuTexture2D<f32x4> geometryTex,
+    const GpuTexture2D<f32x4> worldPositionTex,
+    const GpuTexture2D<f32x4> depthTex,
     const GpuTexture2DArray<u32> accumulatorTex,
     const u32x3u dispatchThreadID,
     const u32x3u groupThreadID,
     const u32x3u groupID,
     mut GpuBuffer<u32> activityOutput,
-    out GpuRWTexture2D<f32x4> resolveOutput
+    out GpuRWTexture2D<f32x4> resolveOutput,
+    out GpuRWTexture2D<f32x4> geometryOutput
 ){
     const u32x2u pixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
     const i32x2u texel = i32x2u(cast<i32>(pixel.x), cast<i32>(pixel.y));
     const b8 inBounds = pixel.x < params.halfWidth && pixel.y < params.halfHeight;
-    VectorHalf result = VectorHalf(0.0h, 0.0h, 0.0h, 1.0h);
-    if(inBounds){
-        const VectorHalf centerGeom = NwbCausticResolveGeometryAtHalf(geometryTex, texel);
-        if(centerGeom.w > s_CausticResolveValidThreshold){
-            VectorSingle flux = VectorSingle(
-                cast<f32>(accumulatorTex.loadUniform(i32x4u(texel.x, texel.y, cast<i32>(s_ShaderCausticAccumulatorChannelRed), 0))),
-                cast<f32>(accumulatorTex.loadUniform(i32x4u(texel.x, texel.y, cast<i32>(s_ShaderCausticAccumulatorChannelGreen), 0))),
-                cast<f32>(accumulatorTex.loadUniform(i32x4u(texel.x, texel.y, cast<i32>(s_ShaderCausticAccumulatorChannelBlue), 0))),
-                0.0f
-            );
-            if(flux.x > 0.0f || flux.y > 0.0f || flux.z > 0.0f){
-                f32 edgeScale = 1.0f;
-                if(pixel.x * 2u + 1u >= params.width)
-                    edgeScale *= 2.0f;
-                if(pixel.y * 2u + 1u >= params.height)
-                    edgeScale *= 2.0f;
-                flux = (flux * edgeScale) / s_CausticFixedPointScale;
-                const VectorSingle center = NwbCausticResolveWorldHalfToSingle(VectorHalf(centerGeom.x, centerGeom.y, centerGeom.z, 0.0h));
-                const f32 area = NwbCausticResolveHalfPixelArea(params, geometryTex, texel, center);
-                const VectorSingle scaled = (flux / area) * params.causticIntensity;
-                result = VectorHalf(cast<f16>(scaled.x), cast<f16>(scaled.y), cast<f16>(scaled.z), 1.0h);
-            }
-        }
-        resolveOutput.storeUniform(pixel, f32x4(cast<f32>(result.x), cast<f32>(result.y), cast<f32>(result.z), cast<f32>(result.w)));
-    }
     const u32 threadIndex = groupThreadID.y * s_ShaderCausticResolveGroupSize + groupThreadID.x;
-    NwbCausticResolvePublishActivity(params, VectorHalf(result.x, result.y, result.z, 0.0h), inBounds, u32x2u(groupID.x, groupID.y), threadIndex, activityOutput);
+    const u32 maxHx = params.halfWidth - 1u;
+    const u32 maxHy = params.halfHeight - 1u;
+    const f16x4 selfGeom = NwbCausticPrepareSampleGeom(params, worldPositionTex, depthTex, Min(pixel.x, maxHx), Min(pixel.y, maxHy));
+    g_NwbCausticPrepareGeom[groupThreadID.y * s_CausticPrepareTileSide + groupThreadID.x] = selfGeom;
+    if(inBounds)
+        geometryOutput.storeUniform(pixel, f32x4(cast<f32>(selfGeom.x), cast<f32>(selfGeom.y), cast<f32>(selfGeom.z), cast<f32>(selfGeom.w)));
+    if(threadIndex < s_ShaderCausticResolveGroupSize * 2u){
+        u32 bx = s_ShaderCausticResolveGroupSize;
+        u32 by = threadIndex;
+        if(threadIndex >= s_ShaderCausticResolveGroupSize){
+            bx = threadIndex - s_ShaderCausticResolveGroupSize;
+            by = s_ShaderCausticResolveGroupSize;
+        }
+        const u32 bhx = Min(groupID.x * s_ShaderCausticResolveGroupSize + bx, maxHx);
+        const u32 bhy = Min(groupID.y * s_ShaderCausticResolveGroupSize + by, maxHy);
+        g_NwbCausticPrepareGeom[by * s_CausticPrepareTileSide + bx] = NwbCausticPrepareSampleGeom(params, worldPositionTex, depthTex, bhx, bhy);
+    }
+    GroupMemoryBarrierWithGroupSync();
+
+    VectorHalf result = VectorHalf(0.0h, 0.0h, 0.0h, 1.0h);
+    if(inBounds && selfGeom.w > s_CausticResolveValidThreshold){
+        VectorSingle flux = VectorSingle(
+            cast<f32>(accumulatorTex.loadUniform(i32x4u(texel.x, texel.y, cast<i32>(s_ShaderCausticAccumulatorChannelRed), 0))),
+            cast<f32>(accumulatorTex.loadUniform(i32x4u(texel.x, texel.y, cast<i32>(s_ShaderCausticAccumulatorChannelGreen), 0))),
+            cast<f32>(accumulatorTex.loadUniform(i32x4u(texel.x, texel.y, cast<i32>(s_ShaderCausticAccumulatorChannelBlue), 0))),
+            0.0f
+        );
+        if(flux.x > 0.0f || flux.y > 0.0f || flux.z > 0.0f){
+            f32 edgeScale = 1.0f;
+            if(pixel.x * 2u + 1u >= params.width)
+                edgeScale *= 2.0f;
+            if(pixel.y * 2u + 1u >= params.height)
+                edgeScale *= 2.0f;
+            flux = (flux * edgeScale) / s_CausticFixedPointScale;
+            const VectorSingle center = NwbCausticResolveWorldHalfToSingle(VectorHalf(selfGeom.x, selfGeom.y, selfGeom.z, 0.0h));
+            const u32 ldsBase = groupThreadID.y * s_CausticPrepareTileSide + groupThreadID.x;
+            const f16x4 rightGeom = g_NwbCausticPrepareGeom[ldsBase + 1u];
+            const f16x4 downGeom = g_NwbCausticPrepareGeom[ldsBase + s_CausticPrepareTileSide];
+            const VectorSingle dx = NwbCausticResolveWorldHalfToSingle(VectorHalf(rightGeom.x, rightGeom.y, rightGeom.z, 0.0h)) - center;
+            const VectorSingle dy = NwbCausticResolveWorldHalfToSingle(VectorHalf(downGeom.x, downGeom.y, downGeom.z, 0.0h)) - center;
+            const f32 area = Max(Length(Cross(dx.xyz, dy.xyz).xyz), s_CausticResolveMinPixelArea);
+            const VectorSingle scaled = (flux / area) * params.causticIntensity;
+            result = VectorHalf(cast<f16>(scaled.x), cast<f16>(scaled.y), cast<f16>(scaled.z), 1.0h);
+        }
+    }
+    const b8 outActive = NwbCausticResolvePublishActivity(params, VectorHalf(result.x, result.y, result.z, 0.0h), inBounds, u32x2u(groupID.x, groupID.y), threadIndex, activityOutput);
+    if(inBounds && outActive)
+        resolveOutput.storeUniform(pixel, f32x4(cast<f32>(result.x), cast<f32>(result.y), cast<f32>(result.z), cast<f32>(result.w)));
 }
+
+#endif
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -55,22 +55,25 @@ void NwbCausticResolveUpsampleRun(
     const i32 hh = cast<i32>(params.halfHeight);
     const i32 minGroupBaseX = cast<i32>(groupId.x * (s_ShaderCausticResolveGroupSize / s_CausticUpsampleDownscaleFactor)) - 1;
     const i32 minGroupBaseY = cast<i32>(groupId.y * (s_ShaderCausticResolveGroupSize / s_CausticUpsampleDownscaleFactor)) - 1;
+    u32 tileMask = 0xfu;
+    u32 minTileX = 0u;
+    u32 minTileY = 0u;
     if((params.activityFlags & s_ShaderCausticResolveActivityInputFlag) != 0u){
         const i32 maxX = hw - 1;
         const i32 maxY = hh - 1;
-        const u32 minTileX = cast<u32>(Clamp(minGroupBaseX, 0, maxX)) / s_ShaderCausticResolveGroupSize;
-        const u32 minTileY = cast<u32>(Clamp(minGroupBaseY, 0, maxY)) / s_ShaderCausticResolveGroupSize;
+        minTileX = cast<u32>(Clamp(minGroupBaseX, 0, maxX)) / s_ShaderCausticResolveGroupSize;
+        minTileY = cast<u32>(Clamp(minGroupBaseY, 0, maxY)) / s_ShaderCausticResolveGroupSize;
         const u32 maxTileX = cast<u32>(Clamp(minGroupBaseX + cast<i32>(s_CausticUpsampleSharedTileSide - 1u), 0, maxX)) / s_ShaderCausticResolveGroupSize;
         const u32 maxTileY = cast<u32>(Clamp(minGroupBaseY + cast<i32>(s_CausticUpsampleSharedTileSide - 1u), 0, maxY)) / s_ShaderCausticResolveGroupSize;
         const u32 tilesX = (params.halfWidth + s_ShaderCausticResolveGroupSize - 1u) / s_ShaderCausticResolveGroupSize;
-        b8 groupActive = false;
+        tileMask = 0u;
         for(u32 ty = minTileY; ty <= maxTileY; ++ty){
             for(u32 tx = minTileX; tx <= maxTileX; ++tx){
                 if(activityInput.loadUniform(ty * tilesX + tx) != 0u)
-                    groupActive = true;
+                    tileMask |= 1u << (((ty - minTileY) << 1u) | (tx - minTileX));
             }
         }
-        if(!groupActive)
+        if(tileMask == 0u)
             return;
     }
     const i32 fw = cast<i32>(params.width);
@@ -82,9 +85,19 @@ void NwbCausticResolveUpsampleRun(
         const i32 offY = cast<i32>(lane / s_CausticUpsampleSharedTileSide);
         const i32x2u tap = i32x2u(Clamp(minGroupBaseX + offX, 0, hw - 1), Clamp(minGroupBaseY + offY, 0, hh - 1));
         const VectorSingle geomSample = VectorSingle(geometryTex.loadUniform(i32x3u(tap.x, tap.y, 0)));
-        const VectorSingle colorSample = VectorSingle(inputColorTex.loadUniform(i32x3u(tap.x, tap.y, 0)));
         g_NwbCausticUpsampleGeom[lane] = f16x4(cast<f16>(geomSample.x), cast<f16>(geomSample.y), cast<f16>(geomSample.z), cast<f16>(geomSample.w));
-        g_NwbCausticUpsampleColor[lane] = f16x4(cast<f16>(colorSample.x), cast<f16>(colorSample.y), cast<f16>(colorSample.z), 0.0h);
+        f16x4 packedColor = f16x4(0.0h, 0.0h, 0.0h, 0.0h);
+        b8 tapTileActive = true;
+        if((params.activityFlags & s_ShaderCausticResolveActivityInputFlag) != 0u){
+            const u32 tx = cast<u32>(tap.x) / s_ShaderCausticResolveGroupSize;
+            const u32 ty = cast<u32>(tap.y) / s_ShaderCausticResolveGroupSize;
+            tapTileActive = (tileMask & (1u << (((ty - minTileY) << 1u) | (tx - minTileX)))) != 0u;
+        }
+        if(tapTileActive){
+            const VectorSingle colorSample = VectorSingle(inputColorTex.loadUniform(i32x3u(tap.x, tap.y, 0)));
+            packedColor = f16x4(cast<f16>(colorSample.x), cast<f16>(colorSample.y), cast<f16>(colorSample.z), 0.0h);
+        }
+        g_NwbCausticUpsampleColor[lane] = packedColor;
     }
     const i32x2u fullTap0 = i32x2u(
         Clamp(fullGroupBaseX + cast<i32>(lane % s_CausticUpsampleFullTileSide), 0, fw - 1),

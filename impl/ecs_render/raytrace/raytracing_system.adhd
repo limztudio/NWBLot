@@ -365,7 +365,7 @@ class RendererRayTracingSystem : NoCopy{
         mut GpuTimingSubmissionTicket timingTicket,
         mut Optional<GpuTimingMeasure> causticResolveTiming
     );
-    public Expected<GpuTaskId> declareCausticResolvePrepareTask(const GpuTaskDesc desc, const borrow b8 causticProducerDispatched, mut GpuTaskGraph graph, mut DeferredFrameTargets targets);
+    public Expected<GpuTaskId> declareCausticResolvePrepareTask(const GpuTaskDesc desc, const borrow b8 causticProducerDispatched, mut GpuTaskGraph graph, mut DeferredFrameTargets targets, mut GpuTimingSubmissionTicket timingTicket, mut Optional<GpuTimingMeasure> causticResolveTiming);
     public Expected<GpuTaskId> declareCausticResolveWaveletTask(const GpuTaskDesc desc, const u32 passIndex, const borrow b8 causticProducerDispatched, mut GpuTaskGraph graph, mut DeferredFrameTargets targets);
     public Expected<GpuTaskId> declareCausticResolveUpsampleTask(const GpuTaskDesc desc, const borrow b8 causticProducerDispatched, mut GpuTaskGraph graph, mut DeferredFrameTargets targets);
     public b8 dispatchCausticGeometryDownsample(mut GpuKernelCommandContext ctx, mut DeferredFrameTargets targets);

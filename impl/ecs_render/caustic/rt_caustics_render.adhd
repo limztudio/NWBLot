@@ -137,15 +137,23 @@ Expected<GpuTaskId> DeclareCausticResolveStagePass(
     GpuTexture2D<f32x4> worldPositionTex = GpuTexture2D<f32x4>();
     GpuTexture2D<f32x4> depthTex = GpuTexture2D<f32x4>();
     GpuTexture2D<f32x4> inputColorTex = GpuTexture2D<f32x4>();
-    const GpuTexture2D<f32x4> geometryTex(targets.bindless.causticResolveGeometry.slot);
+    GpuTexture2D<f32x4> geometryTex = GpuTexture2D<f32x4>();
+    GpuRWTexture2D<f32x4> geometryOutput = GpuRWTexture2D<f32x4>();
     GpuTexture2DArray<u32> accumulatorTex = GpuTexture2DArray<u32>();
-    if(stage == CausticResolveStage::PrepareDownsample)
+    if(stage == CausticResolveStage::PrepareDownsample){
+        worldPositionTex = GpuTexture2D<f32x4>(targets.bindless.slots.gbufferWorldPosition.slot);
+        depthTex = GpuTexture2D<f32x4>(targets.bindless.slots.gbufferDepth.slot);
         accumulatorTex = GpuTexture2DArray<u32>(targets.bindless.causticAccumulator.slot);
-    else if(stage == CausticResolveStage::Wavelet)
+        geometryOutput = GpuRWTexture2D<f32x4>(targets.bindless.causticResolveGeometryStorage.slot);
+    }
+    else if(stage == CausticResolveStage::Wavelet){
+        geometryTex = GpuTexture2D<f32x4>(targets.bindless.causticResolveGeometry.slot);
         inputColorTex = GpuTexture2D<f32x4>(input.sampledSlot);
+    }
     else if(stage == CausticResolveStage::Upsample){
         worldPositionTex = GpuTexture2D<f32x4>(targets.bindless.slots.gbufferWorldPosition.slot);
         depthTex = GpuTexture2D<f32x4>(targets.bindless.slots.gbufferDepth.slot);
+        geometryTex = GpuTexture2D<f32x4>(targets.bindless.causticResolveGeometry.slot);
         inputColorTex = GpuTexture2D<f32x4>(input.sampledSlot);
     }
     const GpuBuffer<u32> activityInput = activitySlots.input;
@@ -178,7 +186,8 @@ Expected<GpuTaskId> DeclareCausticResolveStagePass(
         activityInput,
         resolveParams,
         activitySlots.output,
-        resolveOutput
+        resolveOutput,
+        geometryOutput
     );
 }
 
@@ -757,31 +766,101 @@ b8 RendererRayTracingSystem::dispatchCausticGeometryDownsample(mut GpuKernelComm
     );
 }
 
-Expected<GpuTaskId> RendererRayTracingSystem::declareCausticResolvePrepareTask(const GpuTaskDesc desc, const borrow b8 causticProducerDispatched, mut GpuTaskGraph graph, mut DeferredFrameTargets targets){
+Expected<GpuTaskId> RendererRayTracingSystem::declareCausticResolvePrepareTask(const GpuTaskDesc desc, const borrow b8 causticProducerDispatched, mut GpuTaskGraph graph, mut DeferredFrameTargets targets, mut GpuTimingSubmissionTicket timingTicket, mut Optional<GpuTimingMeasure> causticResolveTiming){
     if(!targets.bindless.valid())
         return MakeUnexpected(Failure());
 
     const RayTracingDispatchGroups groups = ResolveRayTracingDispatchGroups(targets.width, targets.height, s_CausticResolveDownscaleFactor, cast<u32>(s_ShaderCausticResolveGroupSize));
     const f32 effectiveIntensity = EffectiveCausticIntensity(s_DefaultCausticTemporalDecay);
     const b8 prepareToHalfB = IsCausticPrepareOutputHalfB(cast<u32>(s_ShaderCausticResolvePassCount));
+    const CausticResolvePassResources input = MakeCausticResolvePassResources(targets, !prepareToHalfB);
+    const CausticResolvePassResources output = MakeCausticResolvePassResources(targets, prepareToHalfB);
+    if(!input.texture.valid() || !output.texture.valid() || input.texture == output.texture)
+        return MakeUnexpected(Failure());
 
-    return DeclareCausticResolveStagePass(
-        desc,
-        causticProducerDispatched,
-        CausticResolvePipeline::NwbCausticResolveCompiledStage::V0,
-        MakeCausticResolvePassResources(targets, !prepareToHalfB),
-        MakeCausticResolvePassResources(targets, prepareToHalfB),
+    const CausticResolveActivitySnapshot expectedActivity = this.causticResolveActivitySnapshot(targets);
+    const CausticResolveActivityIdentity expectedActivityId = expectedActivity.identity();
+    const CausticResolveActivitySlots activitySlots = ResolveCausticActivitySlots(
+        CausticResolveStage::PrepareDownsample,
+        0u,
+        s_ShaderCausticResolvePassCount,
+        expectedActivity.valid(),
+        expectedActivity.descriptors[0u].handle,
+        expectedActivity.descriptors[1u].handle
+    );
+    u32 activityFlags = 0u;
+    if(activitySlots.input.valid())
+        activityFlags |= s_ShaderCausticResolveActivityInputFlag;
+    if(activitySlots.output.valid())
+        activityFlags |= s_ShaderCausticResolveActivityOutputFlag;
+
+    const NwbCausticResolveParams resolveParams = ResolveCausticResolveParams(
+        targets.width,
+        targets.height,
         effectiveIntensity,
         1u,
         CausticResolveStage::PrepareDownsample,
-        groups.x,
-        groups.y,
-        this,
-        this.m_graphics,
-        this.m_kernelPipelineCache,
-        graph,
-        targets
+        activityFlags
     );
+    const GpuTexture2D<f32x4> worldPositionTex(targets.bindless.slots.gbufferWorldPosition.slot);
+    const GpuTexture2D<f32x4> depthTex(targets.bindless.slots.gbufferDepth.slot);
+    const GpuTexture2D<f32x4> inputColorTex = GpuTexture2D<f32x4>();
+    const GpuTexture2D<f32x4> geometryTex = GpuTexture2D<f32x4>();
+    const GpuTexture2DArray<u32> accumulatorTex(targets.bindless.causticAccumulator.slot);
+    const GpuBuffer<u32> activityInput = activitySlots.input;
+    const GpuRWTexture2D<f32x4> resolveOutput(output.storageSlot);
+    const GpuRWTexture2D<f32x4> geometryOutput(targets.bindless.causticResolveGeometryStorage.slot);
+
+    Vector<GpuTaskResourceUse> prepareResourceUses;
+    if(!graph.collectBindlessResourceUses(prepareResourceUses, this.m_graphics.getDevice().getDescriptorHeap(), GpuCollectResources(CausticResolvePipeline, worldPositionTex, depthTex, inputColorTex, geometryTex, accumulatorTex, activityInput, activitySlots.output, resolveOutput, geometryOutput)))
+        return MakeUnexpected(Failure());
+    GpuTaskDesc prepareDesc = desc;
+    prepareDesc.setResourceUses(prepareResourceUses);
+
+    const borrow RendererRayTracingSystem rtRef = this;
+    mut DeferredFrameTargets targetsRef = targets;
+    const borrow b8 producerDispatchedRef = causticProducerDispatched;
+    mut Optional<GpuTimingMeasure> timingRef = causticResolveTiming;
+    mut GraphicsRuntime gfxRef = this.m_graphics;
+
+    GpuGraphComputePass pass(prepareDesc, graph, this.m_graphics, this.m_kernelPipelineCache);
+    pass.setTimingTicket(timingTicket);
+    pass.setRecordGuard(lambda[const rtRef, mut targetsRef, const producerDispatchedRef, const expectedActivityId, mut timingRef](const GpuTaskRecordContext context) -> GpuGraphPassGuardResult{
+        DiscardGpuTimingMeasure(timingRef);
+        if(!expectedActivityId.matches(rtRef.causticResolveActivitySnapshot(targetsRef)))
+            return GpuGraphPassGuardResult::Fail;
+        if(!producerDispatchedRef)
+            return GpuGraphPassGuardResult::Skip;
+        return GpuGraphPassGuardResult::Proceed;
+    });
+    pass.setDiscarded(lambda[mut timingRef]() -> void{
+        DiscardGpuTimingMeasure(timingRef);
+    });
+    return pass.submitBatch(lambda[mut gfxRef, mut timingRef, const groups, const worldPositionTex, const depthTex, const inputColorTex, const geometryTex, const accumulatorTex, const activityInput, const resolveParams, const activitySlots, const resolveOutput, const geometryOutput](mut GpuKernelCommandContext cmdCtx, const GpuTaskRecordContext context) -> b8{
+        timingRef.emplace(gfxRef.gpuTiming(), s_TimingScopeCausticResolve, gfxRef.getDevice(), cmdCtx.commandList());
+        if(!GpuDispatchGroupsVariant(
+            cmdCtx,
+            CausticResolvePipeline,
+            CausticResolvePipeline::NwbCausticResolveCompiledStage::V0,
+            groups.x,
+            groups.y,
+            1u,
+            worldPositionTex,
+            depthTex,
+            inputColorTex,
+            geometryTex,
+            accumulatorTex,
+            activityInput,
+            resolveParams,
+            activitySlots.output,
+            resolveOutput,
+            geometryOutput
+        )){
+            DiscardGpuTimingMeasure(timingRef);
+            return false;
+        }
+        return FinishSplitGpuTimingMarker(timingRef);
+    });
 }
 
 Expected<GpuTaskId> RendererRayTracingSystem::declareCausticResolveWaveletTask(const GpuTaskDesc desc, const u32 passIndex, const borrow b8 causticProducerDispatched, mut GpuTaskGraph graph, mut DeferredFrameTargets targets){

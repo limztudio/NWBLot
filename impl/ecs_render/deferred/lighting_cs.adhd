@@ -88,6 +88,9 @@ class DeferredLightingPipeline{
 
 #if NWB_DEFERRED_CAUSTIC_MODE == 1
         b8 causticGroupActive = false;
+        u32 causticTileMask = 0xfu;
+        u32 causticMinTileX = 0u;
+        u32 causticMinTileY = 0u;
         i32 causticHw = 0;
         i32 causticHh = 0;
         i32 causticMinGroupBaseX = 0;
@@ -98,22 +101,25 @@ class DeferredLightingPipeline{
             causticHh = cast<i32>(causticHalfDims.y);
             causticMinGroupBaseX = cast<i32>(groupId.x * (s_ShaderDeferredLightingGroupSize / 2u)) - 1;
             causticMinGroupBaseY = cast<i32>(groupId.y * (s_ShaderDeferredLightingGroupSize / 2u)) - 1;
-            if(!causticActivity.valid())
+            if(!causticActivity.valid()){
                 causticGroupActive = true;
+            }
             else{
                 const i32 maxX = causticHw - 1;
                 const i32 maxY = causticHh - 1;
-                const u32 minTileX = cast<u32>(Clamp(causticMinGroupBaseX, 0, maxX)) / s_ShaderCausticResolveGroupSize;
-                const u32 minTileY = cast<u32>(Clamp(causticMinGroupBaseY, 0, maxY)) / s_ShaderCausticResolveGroupSize;
+                causticMinTileX = cast<u32>(Clamp(causticMinGroupBaseX, 0, maxX)) / s_ShaderCausticResolveGroupSize;
+                causticMinTileY = cast<u32>(Clamp(causticMinGroupBaseY, 0, maxY)) / s_ShaderCausticResolveGroupSize;
                 const u32 maxTileX = cast<u32>(Clamp(causticMinGroupBaseX + cast<i32>(s_DeferredLightingCausticTileSide - 1u), 0, maxX)) / s_ShaderCausticResolveGroupSize;
                 const u32 maxTileY = cast<u32>(Clamp(causticMinGroupBaseY + cast<i32>(s_DeferredLightingCausticTileSide - 1u), 0, maxY)) / s_ShaderCausticResolveGroupSize;
                 const u32 tilesX = (causticHalfDims.x + s_ShaderCausticResolveGroupSize - 1u) / s_ShaderCausticResolveGroupSize;
-                for(u32 ty = minTileY; ty <= maxTileY; ++ty){
-                    for(u32 tx = minTileX; tx <= maxTileX; ++tx){
+                causticTileMask = 0u;
+                for(u32 ty = causticMinTileY; ty <= maxTileY; ++ty){
+                    for(u32 tx = causticMinTileX; tx <= maxTileX; ++tx){
                         if(causticActivity.loadUniform(ty * tilesX + tx) != 0u)
-                            causticGroupActive = true;
+                            causticTileMask |= 1u << (((ty - causticMinTileY) << 1u) | (tx - causticMinTileX));
                     }
                 }
+                causticGroupActive = causticTileMask != 0u;
             }
         }
 #endif
@@ -175,9 +181,19 @@ class DeferredLightingPipeline{
             const i32 tapY = Clamp(causticMinGroupBaseY + offY, 0, causticHh - 1);
             const i32x3u tapCoord = i32x3u(tapX, tapY, 0);
             const VectorSingle geomSample = VectorSingle(causticHalfGeometry.loadUniform(tapCoord));
-            const VectorSingle colorSample = VectorSingle(causticHalfColor.loadUniform(tapCoord));
             g_NwbLightingCausticGeom[lane] = f16x4(cast<f16>(geomSample.x), cast<f16>(geomSample.y), cast<f16>(geomSample.z), cast<f16>(geomSample.w));
-            g_NwbLightingCausticColor[lane] = f16x4(cast<f16>(colorSample.x), cast<f16>(colorSample.y), cast<f16>(colorSample.z), 0.0h);
+            f16x4 packedColor = f16x4(0.0h, 0.0h, 0.0h, 0.0h);
+            b8 tapTileActive = true;
+            if(causticActivity.valid()){
+                const u32 tx = cast<u32>(tapX) / s_ShaderCausticResolveGroupSize;
+                const u32 ty = cast<u32>(tapY) / s_ShaderCausticResolveGroupSize;
+                tapTileActive = (causticTileMask & (1u << (((ty - causticMinTileY) << 1u) | (tx - causticMinTileX)))) != 0u;
+            }
+            if(tapTileActive){
+                const VectorSingle colorSample = VectorSingle(causticHalfColor.loadUniform(tapCoord));
+                packedColor = f16x4(cast<f16>(colorSample.x), cast<f16>(colorSample.y), cast<f16>(colorSample.z), 0.0h);
+            }
+            g_NwbLightingCausticColor[lane] = packedColor;
         }
 #endif
 

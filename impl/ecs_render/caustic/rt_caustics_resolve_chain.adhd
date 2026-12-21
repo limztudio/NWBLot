@@ -402,36 +402,11 @@ Expected<CausticsStagePrefixResult> CausticsResolveChainBuilder::declarePrefixTa
 }
 
 Expected<CausticsGeometryAndResolveResult> CausticsResolveChainBuilder::declareGeometryAndResolve(const CausticsGeometryAndResolveInputs inputs){
-    const GpuTexture2D<f32x4> worldPositionHandle = inputs.targets.bindless.slots.gbufferWorldPosition;
-    const GpuTexture2D<f32x4> depthHandle = inputs.targets.bindless.slots.gbufferDepth;
-    const GpuRWTexture2D<f32x4> outputHandle = inputs.targets.bindless.causticResolveGeometryStorage;
-    Vector<GpuTaskResourceUse> geometryResourceUses;
-    if(!this.m_graph.collectBindlessResourceUses(geometryResourceUses, this.m_raytracingSystem.graphics().getDevice().getDescriptorHeap(), GpuCollectResources(CausticGeometryDownsamplePipeline, worldPositionHandle, depthHandle, outputHandle)))
-        return MakeUnexpected(Failure());
-
     GpuTaskSchedulingHint geometryScheduling = inputs.baseScheduling;
     geometryScheduling.mergeWithPrevious = true;
-    GpuTaskDesc geometryDesc;
-    if(inputs.hardwareCaustics)
-        geometryDesc.setIdentity(Name(s_CausticsNameRenderHardwareCausticsGeometryDownsample)).setMarkerLabel("Hardware Caustics Geometry Downsample");
-    else
-        geometryDesc.setIdentity(Name(s_CausticsNameRenderSoftwareCausticsGeometryDownsample)).setMarkerLabel("Software Caustics Geometry Downsample");
-    geometryDesc
-        .setScheduling(geometryScheduling)
-        .setDependency(inputs.photonTask)
-        .setResourceUses(geometryResourceUses)
-    ;
-    const auto causticGeometryTaskResult = this.m_raytracingSystem.declareCausticGeometryDownsampleTask(geometryDesc, inputs.producerDispatched, this.m_graph, inputs.targets, inputs.timingTicket, inputs.resolveTiming);
-    if(!causticGeometryTaskResult.has_value()){
-        if(inputs.hardwareCaustics)
-            warning("RendererSystem: could not declare hardware-caustics geometry graph task");
-        else
-            warning("RendererSystem: could not declare deferred software-caustics geometry graph task");
-        return MakeUnexpected(Failure());
-    }
 
     CausticsResolveChainInputs resolveChainInputs(inputs.targets, inputs.producerDispatched, inputs.timingTicket, inputs.resolveTiming);
-    resolveChainInputs.geometryTask = causticGeometryTaskResult.value();
+    resolveChainInputs.geometryTask = inputs.photonTask;
     resolveChainInputs.baseScheduling = geometryScheduling;
     resolveChainInputs.fuseUpsample = inputs.fuseUpsample;
 
@@ -453,7 +428,7 @@ Expected<CausticsGeometryAndResolveResult> CausticsResolveChainBuilder::declareG
     result.causticResolveWaveletTasks = resolveChainResult.value().causticResolveWaveletTasks;
     result.causticResolveUpsampleTask = resolveChainResult.value().causticResolveUpsampleTask;
     result.causticsTask = resolveChainResult.value().causticsTask;
-    result.causticGeometryTask = causticGeometryTaskResult.value();
+    result.causticGeometryTask = resolveChainResult.value().causticResolvePrepareTask;
     result.causticResolveHalf = inputs.stageTargets.causticResolveHalf;
     result.causticResolveGeometry = inputs.stageTargets.causticResolveGeometry;
     result.causticResolveActivity = resolveChainResult.value().causticResolveActivity;
@@ -500,7 +475,7 @@ Expected<CausticsResolveChainResult> CausticsResolveChainBuilder::declare(const 
         stageDesc.setIdentity(name.identity).setMarkerLabel(name.label).setScheduling(stageScheduling).setDependency(previousTask);
         Expected<GpuTaskId> stageTask = MakeUnexpected(Failure());
         if(stageIndex == 0u)
-            stageTask = this.m_raytracingSystem.declareCausticResolvePrepareTask(stageDesc, inputs.producerDispatched, this.m_graph, inputs.targets);
+            stageTask = this.m_raytracingSystem.declareCausticResolvePrepareTask(stageDesc, inputs.producerDispatched, this.m_graph, inputs.targets, inputs.timingTicket, inputs.resolveTiming);
         else if(stageIndex == lastStage)
             stageTask = this.m_raytracingSystem.declareCausticResolveUpsampleTask(stageDesc, inputs.producerDispatched, this.m_graph, inputs.targets);
         else

@@ -144,6 +144,10 @@ b8 NwbLightSpaceOpticalSample(
         return false;
     if(count > s_ShaderLightSpaceEventsPerTexel)
         return false;
+    if(count == 0u){
+        visibility = VectorHalf(1.0h);
+        return true;
+    }
     VectorHalf opticalDepth = VectorHalf(0.0h);
     f16 interfaceProduct = 1.0h;
     u32 index = 0u;

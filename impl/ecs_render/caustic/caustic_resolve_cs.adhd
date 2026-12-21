@@ -22,7 +22,8 @@ class CausticResolvePipeline{
         const GpuBuffer<u32> activityInput,
         const NwbCausticResolveParams params,
         mut GpuBuffer<u32> activityOutput,
-        out GpuRWTexture2D<f32x4> resolveOutput
+        out GpuRWTexture2D<f32x4> resolveOutput,
+        out GpuRWTexture2D<f32x4> geometryOutput
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32x3u groupThreadID = GpuLocalIndex3();
@@ -45,7 +46,7 @@ class CausticResolvePipeline{
 #endif
 #if NWB_CAUSTIC_RESOLVE_COMPILED_STAGE == 0 || NWB_CAUSTIC_RESOLVE_COMPILED_STAGE == 3
         if(stage == s_ShaderCausticResolveStagePrepareDownsample){
-            NwbCausticResolvePrepareRun(params, geometryTex, accumulatorTex, dispatchThreadID, groupThreadID, groupID, activityOutput, resolveOutput);
+            NwbCausticResolvePrepareRun(params, worldPositionTex, depthTex, accumulatorTex, dispatchThreadID, groupThreadID, groupID, activityOutput, resolveOutput, geometryOutput);
             return;
         }
 #endif

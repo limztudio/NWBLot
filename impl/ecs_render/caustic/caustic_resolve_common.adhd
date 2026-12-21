@@ -115,15 +115,15 @@ f16 NwbCausticResolveKernelWeight(const i32 offset){
     return 0.0625h;
 }
 
-b8 NwbCausticResolveInputInactive(const NwbCausticResolveParams params, const GpuBuffer<u32> activityInput, const u32x2u group, const u32 threadIndex){
+u32 NwbCausticResolveInputActivityMask(const NwbCausticResolveParams params, const GpuBuffer<u32> activityInput, const u32x2u group, const u32 threadIndex){
     const u32 step = NwbCausticResolveStepWidth(params);
     const b8 smallStep = step * 2u <= s_ShaderCausticResolveGroupSize;
     if((params.activityFlags & s_ShaderCausticResolveActivityInputFlag) == 0u || (!smallStep && step % s_ShaderCausticResolveGroupSize != 0u))
-        return false;
+        return 0xffffffffu;
     u32 side = s_CausticResolveLargeStepActivitySpan;
     if(smallStep)
         side = s_CausticResolveSmallStepActivitySpan;
-    b8 localActive = false;
+    u32 localBit = 0u;
     if(threadIndex < side * side){
         const u32 tilesX = (params.halfWidth + s_ShaderCausticResolveGroupSize - 1u) / s_ShaderCausticResolveGroupSize;
         const u32 tilesY = (params.halfHeight + s_ShaderCausticResolveGroupSize - 1u) / s_ShaderCausticResolveGroupSize;
@@ -138,23 +138,23 @@ b8 NwbCausticResolveInputInactive(const NwbCausticResolveParams params, const Gp
         if(tileX >= 0 && tileY >= 0 && tileX < cast<i32>(tilesX) && tileY < cast<i32>(tilesY)){
             const u32 index = cast<u32>(tileY) * tilesX + cast<u32>(tileX);
             if(activityInput.loadUniform(index) != 0u)
-                localActive = true;
+                localBit = 1u << threadIndex;
         }
     }
     if(WaveGetLaneCount() >= s_ShaderCausticResolveGroupSize * s_ShaderCausticResolveGroupSize)
-        return !WaveActiveAnyTrue(localActive);
+        return WaveActiveBitOr(localBit);
     if(threadIndex == 0u)
         g_NwbCausticResolveInputActivity = 0u;
     GroupMemoryBarrierWithGroupSync();
-    if(localActive)
-        InterlockedOr(g_NwbCausticResolveInputActivity, 1u);
+    if(localBit != 0u)
+        InterlockedOr(g_NwbCausticResolveInputActivity, localBit);
     GroupMemoryBarrierWithGroupSync();
-    return g_NwbCausticResolveInputActivity == 0u;
+    return g_NwbCausticResolveInputActivity;
 }
 
-void NwbCausticResolvePublishActivity(const NwbCausticResolveParams params, const VectorHalf color, const b8 inBounds, const u32x2u group, const u32 threadIndex, mut GpuBuffer<u32> activityOutput){
+b8 NwbCausticResolvePublishActivity(const NwbCausticResolveParams params, const VectorHalf color, const b8 inBounds, const u32x2u group, const u32 threadIndex, mut GpuBuffer<u32> activityOutput){
     if((params.activityFlags & s_ShaderCausticResolveActivityOutputFlag) == 0u)
-        return;
+        return true;
     const VectorSingle colorSingle = NwbCausticResolveWorldHalfToSingle(color);
     const b8 localActive = inBounds && Any(colorSingle != VectorSingle(0.0f));
     if(WaveGetLaneCount() >= s_ShaderCausticResolveGroupSize * s_ShaderCausticResolveGroupSize){
@@ -166,7 +166,7 @@ void NwbCausticResolvePublishActivity(const NwbCausticResolveParams params, cons
                 activeVal = 1u;
             activityOutput.storeUniform(group.y * tilesX + group.x, activeVal);
         }
-        return;
+        return anyActive;
     }
     if(threadIndex == 0u)
         g_NwbCausticResolveOutputActivity = 0u;
@@ -174,10 +174,12 @@ void NwbCausticResolvePublishActivity(const NwbCausticResolveParams params, cons
     if(localActive)
         InterlockedOr(g_NwbCausticResolveOutputActivity, 1u);
     GroupMemoryBarrierWithGroupSync();
+    const u32 outActive = g_NwbCausticResolveOutputActivity;
     if(threadIndex == 0u){
         const u32 tilesX = (params.halfWidth + s_ShaderCausticResolveGroupSize - 1u) / s_ShaderCausticResolveGroupSize;
-        activityOutput.storeUniform(group.y * tilesX + group.x, g_NwbCausticResolveOutputActivity);
+        activityOutput.storeUniform(group.y * tilesX + group.x, outActive);
     }
+    return outActive != 0u;
 }
 
 

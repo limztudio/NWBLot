@@ -263,6 +263,34 @@ b8 NwbLightSpaceHwPointOutsideOpaqueReceivers(const VectorSingle point){
     return NwbLightSpaceHwPointOutsideOpaqueReceivers(point, 0.0f);
 }
 
+b8 NwbLightSpaceHwEntrySafeBeforeCut(
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 maximum,
+    const VectorSingle point,
+    const f32 cutStartLimit
+){
+    if(NwbCsgRayPointOutsideOpaqueReceivers(g_NwbHwFastCsgHeader, point, 0.0f))
+        return true;
+    if(g_NwbHwFastHasActiveBounds == 0u)
+        return false;
+    const b8 allClosed = (g_NwbHwFastCsgHeader.headerFlags & s_ShaderCsgRayHeaderAllOpaqueClosed) != 0u;
+    [loop] for(u32 ai = 0u; ai < g_NwbHwFastOpaqueActiveCount; ++ai){
+        const VectorSingle instMin = VectorSingle(g_NwbHwFastReceiverMin[ai]);
+        const VectorSingle instMax = VectorSingle(g_NwbHwFastReceiverMax[ai]);
+        if(!NwbCsgRayPointOutsideAabb(point, instMin, instMax, 0.0f)){
+            if(!allClosed)
+                return false;
+            f32 rEntry = 0.0f;
+            f32 rExit = 0.0f;
+            if(NwbBvhRayConservativeAabbInterval(origin, direction, minimum, maximum, instMin, instMax, rEntry, rExit) && rExit >= cutStartLimit)
+                return false;
+        }
+    }
+    return true;
+}
+
 u32 NwbLightSpaceHwTrySingleSharedCutterAfterHit(
     const GpuAccelStruct tlas,
     const VectorSingle origin,
@@ -336,8 +364,10 @@ b8 NwbLightSpaceHwDirectTraceRay<const b8 directHwOpaque>(
     const u32 contextSlot,
     const b8 skipCsg,
     const b8 pixelOutsideOpaqueReceivers,
-    mut VectorHalf outVisibility
+    mut VectorHalf outVisibility,
+    mut b8 outCutSlabOnly
 ){
+    outCutSlabOnly = false;
     const b8 hitsOpaque = !skipCsg && NwbCsgRayHitsOpaqueReceivers(g_NwbHwFastCsgHeader, origin, direction, minimum, maximum);
 #if NWB_LIGHT_SPACE_SHARED_CUTTER
     b8 preSharedCutterOk = false;
@@ -424,13 +454,19 @@ b8 NwbLightSpaceHwDirectTraceRay<const b8 directHwOpaque>(
                         }
                         else{
                             const VectorSingle p0 = VectorSingle(origin.xyz, 0.0f) + VectorSingle(direction.xyz, 0.0f) * minimum;
-                            entrySafe = NwbLightSpaceHwPointOutsideOpaqueReceivers(p0);
+                            if(directHwOpaque)
+                                entrySafe = NwbLightSpaceHwEntrySafeBeforeCut(origin, direction, minimum, maximum, p0, c0 - eps0);
+                            else
+                                entrySafe = NwbLightSpaceHwPointOutsideOpaqueReceivers(p0);
                         }
                     }
                     if(maximum < c1 - eps1){
                         if(entrySafe){
                             resolved = true;
                             resolvedLit = true;
+                        }
+                        else if(directHwOpaque && minimum < c0 - eps0){
+                            outCutSlabOnly = true;
                         }
                     }
                     else if(maximum > c1 + eps1){
@@ -450,6 +486,8 @@ b8 NwbLightSpaceHwDirectTraceRay<const b8 directHwOpaque>(
                             }
                             else{
                                 wallMax = Min(maximum, c1 - eps1);
+                                if(directHwOpaque && minimum < c0 - eps0)
+                                    outCutSlabOnly = true;
                                 const VectorSingle p1 = VectorSingle(origin.xyz, 0.0f) + VectorSingle(direction.xyz, 0.0f) * maximum;
                                 if(entrySafe && NwbLightSpaceHwPointOutsideOpaqueReceivers(p1)){
                                     resolved = true;
@@ -780,6 +818,7 @@ b8 NwbLightSpaceHwFastTracePixel<const b8 directMode, const b8 directHwOpaque>(
 #endif
         }
         u32 nextDeferredMask = 0u;
+        u32 cutSlabMask = 0u;
         b8 fullDeferred = false;
         [loop] for(u32 sampleIndex = 0u; sampleIndex < sampleCount; ++sampleIndex){
             if((activeMask & (1u << sampleIndex)) == 0u)
@@ -797,9 +836,10 @@ b8 NwbLightSpaceHwFastTracePixel<const b8 directMode, const b8 directHwOpaque>(
                 csgRay.TMin = minimum;
                 csgRay.TMax = maximum;
                 b8 traceOk = true;
+                b8 cutSlabOnly = false;
 #if NWB_LIGHT_SPACE_OCCLUDER == 0
                 if(directMode)
-                    traceOk = NwbLightSpaceHwDirectTraceRay<directHwOpaque>(contextSlots, params.instanceCount, params.csgFlags, tlas, origin, direction, minimum, maximum, csgRay, csgContext.slot, skipCsg, pixelOutsideOpaqueReceivers, visibility);
+                    traceOk = NwbLightSpaceHwDirectTraceRay<directHwOpaque>(contextSlots, params.instanceCount, params.csgFlags, tlas, origin, direction, minimum, maximum, csgRay, csgContext.slot, skipCsg, pixelOutsideOpaqueReceivers, visibility, cutSlabOnly);
                 else
                     traceOk = NwbLightSpaceHwStreamTraceRay(contextSlots, params.instanceCount, params.csgFlags, tlas, origin, direction, minimum, maximum, csgRay, csgContext.slot, visibility);
 #else
@@ -809,6 +849,8 @@ b8 NwbLightSpaceHwFastTracePixel<const b8 directMode, const b8 directHwOpaque>(
 #if NWB_LIGHT_SPACE_OCCLUDER == 0
                     if(sampleIndex < 8u){
                         nextDeferredMask |= (1u << sampleIndex);
+                        if(cutSlabOnly)
+                            cutSlabMask |= (1u << sampleIndex);
                         continue;
                     }
 #else
@@ -854,6 +896,8 @@ b8 NwbLightSpaceHwFastTracePixel<const b8 directMode, const b8 directHwOpaque>(
 #if NWB_LIGHT_SPACE_OCCLUDER == 0
             if(compose)
                 outputStorage.storeUniform(outputPixel, f32x4(composeWallVis, cast<f32>(result.x), 0.0f, -cast<f32>(nextDeferredMask)));
+            else if(directMode)
+                outputStorage.storeUniform(outputPixel, f32x4(cast<f32>(result.x), cast<f32>(result.x), cast<f32>(cutSlabMask), -cast<f32>(nextDeferredMask)));
             else
                 outputStorage.storeUniform(outputPixel, f32x4(cast<f32>(result.x), cast<f32>(result.y), cast<f32>(result.z), -cast<f32>(nextDeferredMask)));
 #else

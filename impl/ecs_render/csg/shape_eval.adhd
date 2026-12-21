@@ -123,6 +123,66 @@ b8 NwbCsgExactBoxCapNormal(const NwbCsgCutter cutter, const VectorSingle worldPo
     return true;
 }
 
+u32 NwbCsgExactBoxUniqueCapNormal(const NwbCsgCutter cutter, const VectorSingle worldPosition, mut VectorSingle normal){
+    normal = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
+    if(((cutter.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) == 0u)
+        return 1u;
+    const VectorSingle point = VectorSingle(worldPosition.xyz, 1.0f);
+    const VectorSingle row0 = VectorSingle(cutter.worldToShapeRow0);
+    const VectorSingle row1 = VectorSingle(cutter.worldToShapeRow1);
+    const VectorSingle row2 = VectorSingle(cutter.worldToShapeRow2);
+    const VectorSingle param0 = VectorSingle(cutter.parameter0);
+    const VectorSingle local = VectorSingle(Dot(row0, point), Dot(row1, point), Dot(row2, point), 0.0f);
+    const VectorSingle q = Abs(local) - VectorSingle(param0.xyz, 0.0f);
+    const VectorSingle absPoint = Abs(point);
+    const VectorSingle absLocalError = VectorSingle(
+        Dot(Abs(row0), absPoint),
+        Dot(Abs(row1), absPoint),
+        Dot(Abs(row2), absPoint),
+        0.0f
+    );
+    const VectorSingle error = (Abs(VectorSingle(param0.xyz, 0.0f)) + absLocalError) * (s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon);
+    const f32 maximum = Max(q.x, Max(q.y, q.z));
+    const f32 tolerance = 2.0f * Max(error.x, Max(error.y, error.z));
+    u32 faceCount = 0u;
+    if(q.x >= maximum - tolerance)
+        faceCount += 1u;
+    if(q.y >= maximum - tolerance)
+        faceCount += 1u;
+    if(q.z >= maximum - tolerance)
+        faceCount += 1u;
+    if(faceCount != 1u)
+        return 1u;
+
+    const VectorSingle outside = Max(q, VectorSingle(0.0f));
+    VectorSingle shapeNormal = VectorSingle(0.0f);
+    if(Dot(outside.xyz, outside.xyz) > s_SafeFrameNormalizeMinLengthSquared){
+        const VectorSingle signs = VectorSingle(
+            cast<f32>(NwbCsgNonZeroSign(local.x)),
+            cast<f32>(NwbCsgNonZeroSign(local.y)),
+            cast<f32>(NwbCsgNonZeroSign(local.z)),
+            0.0f
+        );
+        shapeNormal = NwbSafeFrameNormalize(outside * signs, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+    }
+    else if(q.x >= q.y && q.x >= q.z){
+        shapeNormal = VectorSingle(cast<f32>(NwbCsgNonZeroSign(local.x)), 0.0f, 0.0f, 0.0f);
+    }
+    else if(q.y >= q.z){
+        shapeNormal = VectorSingle(0.0f, cast<f32>(NwbCsgNonZeroSign(local.y)), 0.0f, 0.0f);
+    }
+    else{
+        shapeNormal = VectorSingle(0.0f, 0.0f, cast<f32>(NwbCsgNonZeroSign(local.z)), 0.0f);
+    }
+
+    const VectorSingle worldNormal = -NwbCsgTransformShapeNormalToWorldUnnormalized(VectorSingle(shapeNormal.xyz, 0.0f), cutter);
+    const f32 lengthSquared = Dot(worldNormal.xyz, worldNormal.xyz);
+    if(!IsFinite(worldNormal) || !IsFinite(lengthSquared) || lengthSquared <= 0.0f)
+        return 2u;
+    normal = VectorSingle((worldNormal * Rsqrt(lengthSquared)).xyz, 0.0f);
+    return 0u;
+}
+
 #if !NWB_CSG_EXACT_BOX_ONLY
 f32 NwbCsgEvaluateDistance(const VectorSingle worldPosition, const NwbCsgCutter cutter){
     return NwbEvalCsgShape(cutter.shapeType, NwbCsgTransformWorldToShape(worldPosition, cutter), cutter).distance;

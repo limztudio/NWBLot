@@ -30,8 +30,8 @@ class NwbCsgRayTwoCuts{
     public u32 cutCount = 0u;
     public f32x2u cut0 = f32x2u(0.0f);
     public u32 cut0Near = s_ShaderCsgRayInvalidIndex;
-    public u32 cut0Far = s_ShaderCsgRayInvalidIndex;
 #if !NWB_CSG_STREAM_SINGLE_CUTTER
+    public u32 cut0Far = s_ShaderCsgRayInvalidIndex;
     public f32x2u cut1 = f32x2u(0.0f);
     public u32 cut1Near = s_ShaderCsgRayInvalidIndex;
     public u32 cut1Far = s_ShaderCsgRayInvalidIndex;
@@ -137,7 +137,6 @@ u32 NwbCsgRayLoadTwoAnalyticCutsFromHeader(
         if(interval.y > interval.x && interval.y > 0.0f){
             outCuts.cut0 = f32x2u(interval.x, interval.y);
             outCuts.cut0Near = cutterIndex;
-            outCuts.cut0Far = cutterIndex;
             outCuts.cutCount = 1u;
         }
     }
@@ -168,7 +167,6 @@ u32 NwbCsgRayLoadTwoAnalyticCutsFromHeader(
         if(outCuts.cutCount == 0u){
             outCuts.cut0 = f32x2u(interval.x, interval.y);
             outCuts.cut0Near = cutterIndex;
-            outCuts.cut0Far = cutterIndex;
             outCuts.cutCount = 1u;
         }
         else{
@@ -854,7 +852,11 @@ u32 NwbCsgRayStreamingFinalizeBoundary(
         if(cuts.cut0.y > minimum && cuts.cut0.y < outBoundary.distance && state.wCut0Far != 0){
             outBoundary.hit = true;
             outBoundary.primitive = s_ShaderCsgRayInvalidIndex;
+#if NWB_CSG_STREAM_SINGLE_CUTTER
+            outBoundary.cutter = cuts.cut0Near;
+#else
             outBoundary.cutter = cuts.cut0Far;
+#endif
             outBoundary.distance = cuts.cut0.y;
         }
     }
@@ -1180,10 +1182,8 @@ b8 NwbCsgRayTryExactBoxInteriorCap(
     if((!isolated || pad > s_CsgReceiverMaskPadScale * s_ShaderCsgBoundsEpsilon) && !NwbCsgRayPointOutsideOtherActiveReceivers(contextSlot, header, capPos, pad, primaryInstance))
         return false;
     const NwbCsgCutter bestCutter = NwbCsgRayLoadCutterFromHeader(contextSlot, header, bestCutterIdx);
-    if(!NwbCsgExactBoxNormalUnique(capPos, bestCutter))
-        return false;
     VectorSingle capNormal = VectorSingle(0.0f);
-    if(!NwbCsgExactBoxCapNormal(bestCutter, capPos, capNormal))
+    if(NwbCsgExactBoxUniqueCapNormal(bestCutter, capPos, capNormal) != 0u)
         return false;
     if(Dot(capNormal.xyz, d3.xyz) <= 0.0f)
         return false;

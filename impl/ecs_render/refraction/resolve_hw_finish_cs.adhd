@@ -72,7 +72,7 @@ class RefractionResolveHwShadePipeline{
             cachedRadiance
         )){
             const VectorHalf cachedCombined = cachedRadiance * VectorHalf(rec.contAtten);
-            outputImage.store(pixel, f32x4(cast<f32>(cachedCombined.x), cast<f32>(cachedCombined.y), cast<f32>(cachedCombined.z), 1.0f));
+            outputImage.storeUniform(pixel, f32x4(cast<f32>(cachedCombined.x), cast<f32>(cachedCombined.y), cast<f32>(cachedCombined.z), 1.0f));
             return;
         }
 
@@ -115,7 +115,7 @@ class RefractionResolveHwShadePipeline{
             VectorSingle(rec.rayDirection, 0.0f)
         );
         const VectorHalf combined = shaded * VectorHalf(rec.contAtten);
-        outputImage.store(pixel, f32x4(cast<f32>(combined.x), cast<f32>(combined.y), cast<f32>(combined.z), 1.0f));
+        outputImage.storeUniform(pixel, f32x4(cast<f32>(combined.x), cast<f32>(combined.y), cast<f32>(combined.z), 1.0f));
     }
 }
 
@@ -166,7 +166,7 @@ class RefractionResolveHwScreenFallbackPipeline{
         else{
             NwbRefractionEntry entry;
             if(!NwbRefractionLoadEntry(viewData, refractionDepth, refractionNormalIor, refractionInstance, refractionTintCoverage, width, height, pixel, entry)){
-                outputImage.store(pixel, f32x4(0.0f));
+                outputImage.storeUniform(pixel, f32x4(0.0f));
                 return;
             }
             continuationEntry = entry;
@@ -198,7 +198,7 @@ class RefractionResolveHwScreenFallbackPipeline{
             requireMatchingPrimary
         );
         const VectorHalf resolvedColor = VectorHalf((backgroundRadiance * contAtten).xyz, 1.0h);
-        outputImage.store(pixel, f32x4(cast<f32>(resolvedColor.x), cast<f32>(resolvedColor.y), cast<f32>(resolvedColor.z), 1.0f));
+        outputImage.storeUniform(pixel, f32x4(cast<f32>(resolvedColor.x), cast<f32>(resolvedColor.y), cast<f32>(resolvedColor.z), 1.0f));
     }
 }
 

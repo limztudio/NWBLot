@@ -8,6 +8,10 @@
 #define NWB_RT_NO_GEOMETRY_MATRIX 1
 #define NWB_CSG_EXACT_BOX_ONLY 1
 #define NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS 1
+#define NWB_CSG_RAY_USE_LDS_HEADER 1
+#ifndef NWB_CSG_SINGLE_CUTTER
+#define NWB_CSG_SINGLE_CUTTER 0
+#endif
 
 #include "resolve_hw_common.adhd"
 
@@ -15,7 +19,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[groupshared] NwbCsgRayContextHeader g_NwbRefrCsgHeader;
+[groupshared] u32 g_NwbRefrFastOpaqueActiveCount;
 
 
 VectorHalf NwbRefractionResolveFastTwoStep(
@@ -81,7 +85,7 @@ VectorHalf NwbRefractionResolveFastTwoStep(
             return VectorHalf(0.0h);
         }
 
-        const NwbCsgRayContextHeader csgHeader = g_NwbRefrCsgHeader;
+        const NwbCsgRayContextHeader csgHeader = g_NwbCsgRayLdsHeader;
         if(!NwbCsgRaySupportsGlobalFastPath(csgHeader)){
             outOutcome = s_ShaderRefractionOutcomeDeferNextCsg;
             return VectorHalf(0.0h);
@@ -143,7 +147,7 @@ VectorHalf NwbRefractionResolveFastTwoStep(
                 u32 matchedInst = 0u;
                 u32 matchCount = 0u;
                 b8 otherOverlap = false;
-                const u32 opaqueActiveCount = NwbCsgRayOpaqueActiveReceiverCount(csgContextSlot, csgHeader);
+                const u32 opaqueActiveCount = g_NwbRefrFastOpaqueActiveCount;
                 u32 mask = NwbCsgPointCandidates(csgContextSlot, csgHeader, entryPos, associationTolerance);
                 if(mask != 0xffffffffu){
                     if(opaqueActiveCount >= 32u)
@@ -241,7 +245,7 @@ VectorHalf NwbRefractionResolveFastTwoStep(
     const NwbRayTraceGeometryHit exitGeom = NwbRayTraceClosestGeometryHitWithMaskNoMatrix(tlas, exitMask, exitOrigin, dir0, entryBias, exitMax);
     b8 exitCertified = false;
     {
-        const NwbCsgRayContextHeader csgH = g_NwbRefrCsgHeader;
+        const NwbCsgRayContextHeader csgH = g_NwbCsgRayLdsHeader;
         if(!exitGeom.hit){
             f32 segCutEntry = entryBias;
             b8 insideCutsPossible = false;
@@ -281,6 +285,14 @@ VectorHalf NwbRefractionResolveFastTwoStep(
                     && pRange.y <= csgH.cutterCount - pRange.x
                 ){
                     b8 clearOfCutters = true;
+#if NWB_CSG_SINGLE_CUTTER
+                    if(pRange.y == 1u){
+                        const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, csgH, pRange.x);
+                        VectorSingle cInt = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+                        if(NwbCsgTryExactBoxInterval(exitOrigin, dir0, cutter, cInt) != s_CsgIntervalResultOk || (cInt.y > cInt.x && cInt.y > entryBias && cInt.x < checkT))
+                            clearOfCutters = false;
+                    }
+#else
                     [loop] for(u32 ci = 0u; ci < pRange.y; ++ci){
                         const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, csgH, pRange.x + ci);
                         VectorSingle cInt = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
@@ -289,6 +301,7 @@ VectorHalf NwbRefractionResolveFastTwoStep(
                             break;
                         }
                     }
+#endif
                     if(clearOfCutters)
                         exitCertified = true;
                 }
@@ -318,7 +331,7 @@ VectorHalf NwbRefractionResolveFastTwoStep(
 
     const VectorSingle exitPos = exitOrigin + dir0 * exitGeom.distance;
     const f32 pathLength = entryBias + exitGeom.distance;
-    const NwbCsgRayInstance exitInst = NwbCsgRayLoadInstanceFromHeader(csgContextSlot, g_NwbRefrCsgHeader, primaryInstance);
+    const NwbCsgRayInstance exitInst = NwbCsgRayLoadInstanceFromHeader(csgContextSlot, g_NwbCsgRayLdsHeader, primaryInstance);
     const GpuBuffer<NwbRayTracePackedVertexAttrib> primaryAttributes = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(primaryInstance).attributes;
     VectorSingle exitNormal = NwbRefractionExitNormal(exitGeom, primaryAttributes, NwbCsgRayWorldToObject(exitInst));
     const f32 exitDot = Dot(exitNormal.xyz, dir0.xyz);
@@ -352,7 +365,7 @@ VectorHalf NwbRefractionResolveFastTwoStep(
     if(bgGeom.hit)
         hitMatFlags = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(bgGeom.instance).flags;
     {
-        const NwbCsgRayContextHeader csgH = g_NwbRefrCsgHeader;
+        const NwbCsgRayContextHeader csgH = g_NwbCsgRayLdsHeader;
         if(!bgGeom.hit){
             if(NwbCsgRayMissCertified(csgContextSlot, csgH, bgOrigin, outgoing, entryBias, s_RefractionMaxDistance))
                 bgCertified = true;
@@ -406,6 +419,7 @@ VectorHalf NwbRefractionResolveFastTwoStep(
     return VectorHalf(0.0h);
 }
 
+[shader_define("NWB_CSG_SINGLE_CUTTER", "0", "1")]
 class RefractionResolveHwFastCsgPipeline{
     [numthreads(s_ShaderRefractionDeferredGroupSize)]
     public void compute(
@@ -438,7 +452,8 @@ class RefractionResolveHwFastCsgPipeline{
         [groupshared] Array<u32, 10u> g_NwbRefrFastMask;
         [groupshared] Array<u32, 5u> g_NwbRefrFastBase;
         if(localIndex == 0u){
-            g_NwbRefrCsgHeader = NwbCsgRayLoadHeader(materialContext.csgContext.slot);
+            g_NwbCsgRayLdsHeader = NwbCsgRayLoadHeaderRaw(materialContext.csgContext.slot);
+            g_NwbRefrFastOpaqueActiveCount = NwbCsgRayOpaqueActiveReceiverCount(materialContext.csgContext.slot, g_NwbCsgRayLdsHeader);
             g_NwbRefrFastMask[0u] = 0u;
             g_NwbRefrFastMask[1u] = 0u;
             g_NwbRefrFastMask[2u] = 0u;
@@ -487,9 +502,9 @@ class RefractionResolveHwFastCsgPipeline{
                     outcome
                 );
                 if(!validEntry)
-                    outputImage.store(pixel, f32x4(0.0f));
+                    outputImage.storeUniform(pixel, f32x4(0.0f));
                 else if(outcome == s_ShaderRefractionOutcomeResolved)
-                    outputImage.store(pixel, f32x4(cast<f32>(resolved.x), cast<f32>(resolved.y), cast<f32>(resolved.z), cast<f32>(resolved.w)));
+                    outputImage.storeUniform(pixel, f32x4(cast<f32>(resolved.x), cast<f32>(resolved.y), cast<f32>(resolved.z), cast<f32>(resolved.w)));
             }
         }
 
@@ -662,7 +677,7 @@ VectorHalf NwbRefractionResolveFastTir(
         const NwbRayTraceGeometryHit entryGeom = NwbRayTraceClosestGeometryHitWithMaskNoMatrix(tlas, s_ShaderRayTracingAllInstanceMask, camera, entryIncident, minEntry, maxEntry);
         b8 entryCertified = false;
         NwbRtInstanceMaterial entryMat = NwbRtInstanceMaterial();
-        const NwbCsgRayContextHeader csgH = g_NwbRefrCsgHeader;
+        const NwbCsgRayContextHeader csgH = g_NwbCsgRayLdsHeader;
         if(!entryGeom.hit){
             entryCertified = NwbCsgRayMissCertified(csgContextSlot, csgH, camera, entryIncident, minEntry, maxEntry);
         }
@@ -709,7 +724,7 @@ VectorHalf NwbRefractionResolveFastTir(
         f32 exitMax = s_RefractionMaxDistance;
         u32 exitMask = s_ShaderRayTracingAllInstanceMask;
         {
-            const NwbCsgRayContextHeader csgHeader = g_NwbRefrCsgHeader;
+            const NwbCsgRayContextHeader csgHeader = g_NwbCsgRayLdsHeader;
             if(primaryInstance < csgHeader.instanceCount){
                 const u32x4u pRange = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgHeader, primaryInstance);
                 if((pRange.z & s_ShaderCsgRayReceiverActive) != 0u){
@@ -726,7 +741,7 @@ VectorHalf NwbRefractionResolveFastTir(
         const NwbRayTraceGeometryHit exitGeom = NwbRayTraceClosestGeometryHitWithMaskNoMatrix(tlas, exitMask, exitOrigin, dir, entryBias, exitMax);
         b8 exitCertified = false;
         {
-            const NwbCsgRayContextHeader csgH = g_NwbRefrCsgHeader;
+            const NwbCsgRayContextHeader csgH = g_NwbCsgRayLdsHeader;
             if(!exitGeom.hit){
                 f32 segCutEntry = entryBias;
                 b8 insideCutsPossible = false;
@@ -766,6 +781,14 @@ VectorHalf NwbRefractionResolveFastTir(
                         && pRange.y <= csgH.cutterCount - pRange.x
                     ){
                         b8 clearOfCutters = true;
+#if NWB_CSG_SINGLE_CUTTER
+                        if(pRange.y == 1u){
+                            const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, csgH, pRange.x);
+                            VectorSingle cInt = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+                            if(NwbCsgTryExactBoxInterval(exitOrigin, dir, cutter, cInt) != s_CsgIntervalResultOk || (cInt.y > cInt.x && cInt.y > entryBias && cInt.x < checkT))
+                                clearOfCutters = false;
+                        }
+#else
                         [loop] for(u32 ci = 0u; ci < pRange.y; ++ci){
                             const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, csgH, pRange.x + ci);
                             VectorSingle cInt = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
@@ -774,6 +797,7 @@ VectorHalf NwbRefractionResolveFastTir(
                                 break;
                             }
                         }
+#endif
                         if(clearOfCutters)
                             exitCertified = true;
                     }
@@ -801,7 +825,7 @@ VectorHalf NwbRefractionResolveFastTir(
 
         exitPos = exitOrigin + dir * exitGeom.distance;
         pathLength += entryBias + exitGeom.distance;
-        const NwbCsgRayInstance exitInst = NwbCsgRayLoadInstanceFromHeader(csgContextSlot, g_NwbRefrCsgHeader, primaryInstance);
+        const NwbCsgRayInstance exitInst = NwbCsgRayLoadInstanceFromHeader(csgContextSlot, g_NwbCsgRayLdsHeader, primaryInstance);
         const GpuBuffer<NwbRayTracePackedVertexAttrib> primaryAttributes = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(primaryInstance).attributes;
         VectorSingle exitNormal = NwbRefractionExitNormal(exitGeom, primaryAttributes, NwbCsgRayWorldToObject(exitInst));
         const f32 exitDot = Dot(exitNormal.xyz, dir.xyz);
@@ -831,7 +855,7 @@ VectorHalf NwbRefractionResolveFastTir(
     if(bgGeom.hit)
         hitMatFlags = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(bgGeom.instance).flags;
     {
-        const NwbCsgRayContextHeader csgH = g_NwbRefrCsgHeader;
+        const NwbCsgRayContextHeader csgH = g_NwbCsgRayLdsHeader;
         if(!bgGeom.hit){
             if(NwbCsgRayMissCertified(csgContextSlot, csgH, bgOrigin, outgoing, entryBias, s_RefractionMaxDistance))
                 bgCertified = true;
@@ -885,6 +909,7 @@ VectorHalf NwbRefractionResolveFastTir(
     return VectorHalf(0.0h);
 }
 
+[shader_define("NWB_CSG_SINGLE_CUTTER", "0", "1")]
 class RefractionResolveHwFastTirPipeline{
     [numthreads(s_ShaderRefractionDeferredGroupSize)]
     public void compute(
@@ -906,7 +931,7 @@ class RefractionResolveHwFastTirPipeline{
         [groupshared] Array<u32, 8u> g_NwbRefrTirMask;
         [groupshared] Array<u32, 4u> g_NwbRefrTirBase;
         if(localIndex == 0u){
-            g_NwbRefrCsgHeader = NwbCsgRayLoadHeader(materialContext.csgContext.slot);
+            g_NwbCsgRayLdsHeader = NwbCsgRayLoadHeaderRaw(materialContext.csgContext.slot);
             g_NwbRefrTirMask[0u] = 0u;
             g_NwbRefrTirMask[1u] = 0u;
             g_NwbRefrTirMask[2u] = 0u;
@@ -942,7 +967,7 @@ class RefractionResolveHwFastTirPipeline{
                     outcome
                 );
                 if(outcome == s_ShaderRefractionOutcomeResolved)
-                    outputImage.store(pixel, f32x4(cast<f32>(resolved.x), cast<f32>(resolved.y), cast<f32>(resolved.z), cast<f32>(resolved.w)));
+                    outputImage.storeUniform(pixel, f32x4(cast<f32>(resolved.x), cast<f32>(resolved.y), cast<f32>(resolved.z), cast<f32>(resolved.w)));
             }
         }
 
@@ -1046,6 +1071,8 @@ class RefractionResolveHwFastTirPipeline{
     }
 }
 
+#undef NWB_CSG_SINGLE_CUTTER
+#undef NWB_CSG_RAY_USE_LDS_HEADER
 #undef NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS
 #undef NWB_CSG_EXACT_BOX_ONLY
 #undef NWB_RT_NO_GEOMETRY_MATRIX

@@ -149,7 +149,14 @@ b8 RefractionRenderer::prepareRefractionResources(){
                     device,
                     this.m_system.m_shaderSystem,
                     GpuShaderId(RefractionResolveHwFastCsgPipeline, "compute"),
-                    s_ShaderArchiveDefaultVariant,
+                    GpuVariantName(RefractionResolveHwFastCsgPipeline, RefractionResolveHwFastCsgPipeline::NwbCsgSingleCutter::V0),
+                    true
+                ) && RegisterRendererComputePipeline<RefractiveSubsystem>(
+                    kernelPipelineCache,
+                    device,
+                    this.m_system.m_shaderSystem,
+                    GpuShaderId(RefractionResolveHwFastCsgPipeline, "compute"),
+                    GpuVariantName(RefractionResolveHwFastCsgPipeline, RefractionResolveHwFastCsgPipeline::NwbCsgSingleCutter::V1),
                     true
                 );
                 const b8 fastTirReady = fastReady && RegisterRendererComputePipeline<RefractiveSubsystem>(
@@ -157,7 +164,14 @@ b8 RefractionRenderer::prepareRefractionResources(){
                     device,
                     this.m_system.m_shaderSystem,
                     GpuShaderId(RefractionResolveHwFastTirPipeline, "compute"),
-                    s_ShaderArchiveDefaultVariant,
+                    GpuVariantName(RefractionResolveHwFastTirPipeline, RefractionResolveHwFastTirPipeline::NwbCsgSingleCutter::V0),
+                    true
+                ) && RegisterRendererComputePipeline<RefractiveSubsystem>(
+                    kernelPipelineCache,
+                    device,
+                    this.m_system.m_shaderSystem,
+                    GpuShaderId(RefractionResolveHwFastTirPipeline, "compute"),
+                    GpuVariantName(RefractionResolveHwFastTirPipeline, RefractionResolveHwFastTirPipeline::NwbCsgSingleCutter::V1),
                     true
                 );
                 const b8 analyticReady = fastTirReady
@@ -338,8 +352,10 @@ RayTracingRefractionGraphResources RefractionRenderer::snapshotRefractionGraphRe
         ;
         resources.fastCsgPipelinesReady = csg
             && !diagnosticsEnabled
-            && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwFastCsgPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
-            && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwFastTirPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
+            && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwFastCsgPipeline, "compute"), GpuVariantName(RefractionResolveHwFastCsgPipeline, RefractionResolveHwFastCsgPipeline::NwbCsgSingleCutter::V0)).has_value()
+            && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwFastCsgPipeline, "compute"), GpuVariantName(RefractionResolveHwFastCsgPipeline, RefractionResolveHwFastCsgPipeline::NwbCsgSingleCutter::V1)).has_value()
+            && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwFastTirPipeline, "compute"), GpuVariantName(RefractionResolveHwFastTirPipeline, RefractionResolveHwFastTirPipeline::NwbCsgSingleCutter::V0)).has_value()
+            && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwFastTirPipeline, "compute"), GpuVariantName(RefractionResolveHwFastTirPipeline, RefractionResolveHwFastTirPipeline::NwbCsgSingleCutter::V1)).has_value()
             && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwAnalyticCsgPipeline, "compute"), GpuVariantName(RefractionResolveHwAnalyticCsgPipeline, RefractionResolveHwAnalyticCsgPipeline::NwbCsgStreamSingleCutter::V0)).has_value()
             && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwAnalyticCsgPipeline, "compute"), GpuVariantName(RefractionResolveHwAnalyticCsgPipeline, RefractionResolveHwAnalyticCsgPipeline::NwbCsgStreamSingleCutter::V1)).has_value()
             && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwStreamCsgPipeline, "compute"), GpuVariantName(RefractionResolveHwStreamCsgPipeline, RefractionResolveHwStreamCsgPipeline::NwbCsgStreamSingleCutter::V0)).has_value()
@@ -739,9 +755,13 @@ b8 RefractionRenderer::recordRefractionResolveFastCsg(mut GpuKernelCommandContex
     const u32 pixelCapacity = cast<u32>(targets.avboit.refractionTileList.deref().getCreationDescription().byteSize / 4u);
     const u32 deferredCapacity = cast<u32>(targets.avboit.refractionCsgDeferredPixels.deref().getCreationDescription().byteSize / (cast<u64>(s_ShaderRefractionDeferredRecordWords) * 4u));
 
-    return GpuDispatchIndirect(
+    RefractionResolveHwFastCsgPipeline::NwbCsgSingleCutter singleCutterAxis = RefractionResolveHwFastCsgPipeline::NwbCsgSingleCutter::V0;
+    if(resources.csgSingleExactBoxCutter)
+        singleCutterAxis = RefractionResolveHwFastCsgPipeline::NwbCsgSingleCutter::V1;
+    return GpuDispatchIndirectVariant(
         ctx,
         RefractionResolveHwFastCsgPipeline,
+        singleCutterAxis,
         targets.avboit.refractionTileArguments,
         0u,
         targets.bindless.slots.refractionDepth,
@@ -789,9 +809,13 @@ b8 RefractionRenderer::recordRefractionResolveFastTirCsg(mut GpuKernelCommandCon
     const GpuBuffer<u32> deferredPixels(targets.avboit.refractionCsgDeferredPixelsDescriptor.slot);
     const u32 deferredCapacity = cast<u32>(targets.avboit.refractionCsgDeferredPixels.deref().getCreationDescription().byteSize / (cast<u64>(s_ShaderRefractionDeferredRecordWords) * 4u));
 
-    return GpuDispatchIndirect(
+    RefractionResolveHwFastTirPipeline::NwbCsgSingleCutter singleCutterAxis = RefractionResolveHwFastTirPipeline::NwbCsgSingleCutter::V0;
+    if(resources.csgSingleExactBoxCutter)
+        singleCutterAxis = RefractionResolveHwFastTirPipeline::NwbCsgSingleCutter::V1;
+    return GpuDispatchIndirectVariant(
         ctx,
         RefractionResolveHwFastTirPipeline,
+        singleCutterAxis,
         targets.avboit.refractionCsgTirArgs,
         0u,
         targets.bindless.slots.refractionNormalIor,

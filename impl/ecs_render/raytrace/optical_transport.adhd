@@ -353,7 +353,16 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
             const b8 entering = facing < 0.0f;
             if(entering){
                 const NwbRtInstanceMaterial hitMaterial = config.instanceMaterials.loadUniform(hit.instance);
+#if NWB_RT_NO_GEOMETRY_MATRIX
+                MatrixSingle enterW2O = MatrixSingle(0.0f);
+#if NWB_RT_CSG_CAP_FIELDS
+                if(closestGeometry.cutter == s_ShaderCsgRayInvalidIndex)
+#endif
+                    enterW2O = MatrixSingle(NwbOpticalReconstructWorldToObject(config.csgContext.slot, config.instanceMaterials.slot, config.instances.slot, hit.instance));
+                hit.surface = NwbRayTraceEvaluateGeometrySurfaceNoMatrix(hitMaterial, config.instances.slot, config.materialTyped.slot, config.view.slot, hitPos3, direction, closestGeometry, enterW2O);
+#else
                 hit.surface = NwbRayTraceEvaluateGeometrySurface(hitMaterial, config.instances.slot, config.materialTyped.slot, config.view.slot, hitPos3, direction, closestGeometry);
+#endif
                 if(!NwbOpticalSetMediumProperties(hit.surface, boundaryMedium, result))
                     return result;
             }

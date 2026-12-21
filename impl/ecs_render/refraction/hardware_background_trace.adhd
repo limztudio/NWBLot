@@ -39,7 +39,7 @@ VectorHalf NwbRefractionHardwareShadeSurfaceHit(
     for(u32 lightIndex = 0u; lightIndex < lightCount; ++lightIndex){
         VectorSingle lightVector = VectorSingle(0.0f);
         VectorHalf lightRadiance = VectorHalf(0.0h);
-        NwbSceneResolveLight(lightList[lightIndex], position, lightVector, lightRadiance);
+        NwbSceneResolveLight(lightList.loadUniform(lightIndex), position, lightVector, lightRadiance);
         const f32 nDotL = Max(Dot(normal.xyz, lightVector.xyz), 0.0f);
         radiance = radiance + lightRadiance * cast<f16>(nDotL);
     }

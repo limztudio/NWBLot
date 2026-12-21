@@ -182,11 +182,25 @@ b8 NwbOpticalBootstrap(
 
 #if NWB_OPTICAL_CSG_FAST || NWB_RT_CSG_ENABLED
     b8 csgContextReady = false;
+#if !NWB_CSG_RAY_USE_LDS_HEADER
     NwbCsgRayContextHeader probeCsgHeader = NwbCsgRayContextHeader();
     if(config.csgContext.valid()){
         probeCsgHeader = NwbCsgRayLoadHeader(config.csgContext.slot);
         csgContextReady = NwbCsgRaySupportsGlobalFastPath(probeCsgHeader);
     }
+#else
+    if(config.csgContext.valid())
+        csgContextReady = NwbCsgRaySupportsGlobalFastPath(NwbCsgRayLoadHeader(config.csgContext.slot));
+#endif
+#if NWB_CSG_RAY_USE_LDS_HEADER
+    if(csgContextReady && NwbCsgRayLoadHeader(config.csgContext.slot).cutterCount != 0u && (NwbCsgRayLoadHeader(config.csgContext.slot).headerFlags & s_ShaderCsgRayHeaderNoTransparentCutters) == 0u){
+        f32 cutterMinY = NwbCsgRayLoadHeader(config.csgContext.slot).globalCutterMinY;
+        f32 cutterMaxY = NwbCsgRayLoadHeader(config.csgContext.slot).globalCutterMaxY;
+        if((NwbCsgRayLoadHeader(config.csgContext.slot).headerFlags & s_ShaderCsgRayHeaderTransparentCutterBoundsValid) != 0u){
+            cutterMinY = NwbCsgRayLoadHeader(config.csgContext.slot).transparentCutterMinY;
+            cutterMaxY = NwbCsgRayLoadHeader(config.csgContext.slot).transparentCutterMaxY;
+        }
+#else
     if(csgContextReady && probeCsgHeader.cutterCount != 0u && (probeCsgHeader.headerFlags & s_ShaderCsgRayHeaderNoTransparentCutters) == 0u){
         f32 cutterMinY = probeCsgHeader.globalCutterMinY;
         f32 cutterMaxY = probeCsgHeader.globalCutterMaxY;
@@ -194,6 +208,7 @@ b8 NwbOpticalBootstrap(
             cutterMinY = probeCsgHeader.transparentCutterMinY;
             cutterMaxY = probeCsgHeader.transparentCutterMaxY;
         }
+#endif
         if(o3.y > cutterMaxY + tolerance)
             bootstrapDirection = VectorSingle(Normalize(VectorSingle(s_OpticalBootstrapMinorAxisA, -s_OpticalBootstrapMajorAxis, s_OpticalBootstrapMinorAxisB, 0.0f).xyz), 0.0f);
         else if(o3.y < cutterMinY - tolerance)
@@ -243,7 +258,11 @@ b8 NwbOpticalBootstrap(
         return false;
     }
     f32 probeCutEntryT = 0.0f;
+#if NWB_CSG_RAY_USE_LDS_HEADER
+    b8 probeCuts = NwbCsgRayTransparentCutterEntryT(NwbCsgRayLoadHeader(config.csgContext.slot), rayOrigin, bootstrapDirection, 0.0f, bootstrapDistance, probeCutEntryT);
+#else
     b8 probeCuts = NwbCsgRayTransparentCutterEntryT(probeCsgHeader, rayOrigin, bootstrapDirection, 0.0f, bootstrapDistance, probeCutEntryT);
+#endif
     if(probeCuts){
         [loop] for(u32 altTry = 0u; altTry < 4u && result.queryBudgetUnits + 2u < config.maxQueries; ++altTry){
             VectorSingle altDirection = VectorSingle(Normalize(VectorSingle(s_OpticalBootstrapMinorAxisA, -s_OpticalBootstrapMajorAxis, s_OpticalBootstrapMinorAxisB, 0.0f).xyz), 0.0f);
@@ -260,7 +279,11 @@ b8 NwbOpticalBootstrap(
             NwbOpticalBuildBootstrapRay(o3, boundsMin, boundsMax, tolerance, altDirection, altOrigin, altDistance);
             if(IsFinite(altDistance) && altDistance > 0.0f && IsFinite(altOrigin) && (Any(altOrigin < boundsMin) || Any(altOrigin > boundsMax))){
                 f32 altCutEntryT = 0.0f;
+#if NWB_CSG_RAY_USE_LDS_HEADER
+                if(NwbCsgRayTransparentCutterEntryT(NwbCsgRayLoadHeader(config.csgContext.slot), altOrigin, altDirection, 0.0f, altDistance, altCutEntryT))
+#else
                 if(NwbCsgRayTransparentCutterEntryT(probeCsgHeader, altOrigin, altDirection, 0.0f, altDistance, altCutEntryT))
+#endif
                     continue;
                 if(!NwbOpticalConsumeQuery(config, result))
                     return false;
@@ -293,7 +316,11 @@ b8 NwbOpticalBootstrap(
 #endif
 
 #if NWB_RT_CSG_ENABLED
+#if NWB_CSG_RAY_USE_LDS_HEADER
+    const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(config.csgContext.slot);
+#else
     const NwbCsgRayContextHeader csgHeader = probeCsgHeader;
+#endif
     f32 cutEntryT = 0.0f;
     const b8 cutsPossible = !csgContextReady || NwbCsgRayTransparentCutterEntryT(csgHeader, rayOrigin, bootstrapDirection, 0.0f, bootstrapDistance, cutEntryT);
     const b8 skipOrdinaryQuery = cutsPossible && csgContextReady && (csgHeader.headerFlags & s_ShaderCsgRayHeaderNoOrdinaryTransparent) != 0u;

@@ -378,7 +378,9 @@ ReflectionFrameSnapshot RendererReflectionSystem::snapshotFrameResources(
         else if(csg){
             snapshot.shadePipelineReady = this.m_kernelPipelineCache.findPipeline(shadeId, s_ShaderArchiveDefaultVariant).has_value();
             snapshot.buildShadeArgsPipelineReady = this.m_kernelPipelineCache.findPipeline(buildArgsId, GpuVariantName(ReflectionBuildArgsPipeline, ReflectionBuildArgsPipeline::NwbReflectionOpticalArgs::V4, ReflectionBuildArgsPipeline::NwbRtCsgEnabled::V1)).has_value();
-            if(scene.csgAllExactBoxes && !scene.opticalScene.hasUnspecifiedBoundaries && snapshot.shadePipelineReady && snapshot.buildShadeArgsPipelineReady)
+            if(scene.csgSingleExactBoxCutter && !scene.opticalScene.hasUnspecifiedBoundaries && snapshot.shadePipelineReady && snapshot.buildShadeArgsPipelineReady)
+                snapshot.hardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V12);
+            else if(scene.csgAllExactBoxes && !scene.opticalScene.hasUnspecifiedBoundaries && snapshot.shadePipelineReady && snapshot.buildShadeArgsPipelineReady)
                 snapshot.hardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V10);
             else
                 snapshot.hardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V5);

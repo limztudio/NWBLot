@@ -74,17 +74,37 @@ NwbRayTraceGeometryHit NwbRayTraceCsgBoundaryGeometry(
         const VectorSingle worldPosition = VectorSingle(origin.xyz, 0.0f) + dir3 * boundary.distance;
 #if NWB_CSG_RAY_STRICT_NORMALS
         const NwbCsgCutter cutter = NwbCsgRayLoadCutter(contextSlot, boundary.cutter);
+#if NWB_CSG_EXACT_BOX_ONLY
+        const u32 capNormalStatus = NwbCsgExactBoxUniqueCapNormal(cutter, worldPosition, geomNormal);
+        if(capNormalStatus == 1u){
+            geometry.failure = s_ShaderCsgRayFailureAmbiguousNormal;
+            geometry.distance = minimum;
+            return geometry;
+        }
+        if(capNormalStatus != 0u){
+            geometry.failure = s_ShaderCsgRayFailureTopology;
+            geometry.distance = minimum;
+            return geometry;
+        }
+#else
         if(!NwbCsgCutterNormalUnique(cutter, worldPosition)){
             geometry.failure = s_ShaderCsgRayFailureAmbiguousNormal;
             geometry.distance = minimum;
             return geometry;
         }
+        if(!NwbCsgCutterCapNormal(cutter, worldPosition, geomNormal)){
+            geometry.failure = s_ShaderCsgRayFailureTopology;
+            geometry.distance = minimum;
+            return geometry;
+        }
 #endif
+#else
         if(!NwbCsgRayBoundaryNormal(contextSlot, boundary, worldPosition, geomNormal)){
             geometry.failure = s_ShaderCsgRayFailureTopology;
             geometry.distance = minimum;
             return geometry;
         }
+#endif
 #if NWB_CSG_RAY_STRICT_NORMALS && !NWB_CSG_SINGLE_CUTTER
         const u32x4u range = NwbCsgRayReceiverRange(contextSlot, instanceIndex);
         if(range.y > 1u){

@@ -10,6 +10,8 @@
 #define NWB_RT_NO_GEOMETRY_MATRIX 1
 #define NWB_CSG_EXACT_BOX_ONLY 1
 #define NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS 1
+#define NWB_CSG_RAY_USE_LDS_HEADER 1
+#define NWB_REFRACTION_LDS_OPAQUE_COUNT 1
 #ifndef NWB_CSG_STREAM_SINGLE_CUTTER
 #define NWB_CSG_STREAM_SINGLE_CUTTER 0
 #endif
@@ -46,8 +48,16 @@ class RefractionResolveHwAnalyticCsgPipeline{
         mut GpuBuffer<u32> streamItemArgs,
         out GpuRWTexture2D<f32x4> outputImage
     ){
+        const u32 localIndex = GpuGroupIndex();
+        const NwbRayTraceMaterialContextSlots materialContext = materialContextSlots.loadUniform();
+        if(localIndex == 0u){
+            g_NwbCsgRayLdsHeader = NwbCsgRayLoadHeaderRaw(materialContext.csgContext.slot);
+            g_NwbRefrOpaqueActiveCount = NwbCsgRayOpaqueActiveReceiverCount(materialContext.csgContext.slot, g_NwbCsgRayLdsHeader);
+        }
+        GroupMemoryBarrierWithGroupSync();
+
         const u32 streamCount = Min(streamArgs[3u], pixelCapacity);
-        const u32 itemIndex = NwbOpticalDispatchRay(streamCount, s_ShaderRefractionDeferredGroupSize, s_RefractionSparseGroups, GpuGroupId3().x, GpuLocalIndex3().x);
+        const u32 itemIndex = NwbOpticalDispatchRay(streamCount, s_ShaderRefractionDeferredGroupSize, s_RefractionSparseGroups, GpuGroupId3().x, localIndex);
         u32 outcome = s_ShaderRefractionOutcomeResolved;
         u32 packed = 0u;
         NwbRefractionOutputWords outWords;
@@ -56,7 +66,6 @@ class RefractionResolveHwAnalyticCsgPipeline{
             packed = streamState.packedPixel;
             const u32x2u pixel = u32x2u(packed & 0xffffu, packed >> 16u);
             if(pixel.x < width && pixel.y < height){
-                const NwbRayTraceMaterialContextSlots materialContext = materialContextSlots.loadUniform();
                 NwbRefractionEntry entry;
                 if(NwbRefractionLoadStreamOrCachedEntry(view, materialContext, refractionDepth, refractionNormalIor, refractionInstance, refractionTintCoverage, width, height, pixel, streamState, entry)){
                     const VectorHalf resolved = NwbRefractionResolveHardware(
@@ -77,10 +86,10 @@ class RefractionResolveHwAnalyticCsgPipeline{
                         outcome
                     );
                     if(outcome == s_ShaderRefractionOutcomeResolved)
-                        outputImage.store(pixel, f32x4(cast<f32>(resolved.x), cast<f32>(resolved.y), cast<f32>(resolved.z), cast<f32>(resolved.w)));
+                        outputImage.storeUniform(pixel, f32x4(cast<f32>(resolved.x), cast<f32>(resolved.y), cast<f32>(resolved.z), cast<f32>(resolved.w)));
                 }
                 else{
-                    outputImage.store(pixel, f32x4(0.0f));
+                    outputImage.storeUniform(pixel, f32x4(0.0f));
                 }
             }
         }
@@ -127,6 +136,8 @@ class RefractionResolveHwAnalyticCsgPipeline{
 }
 
 #undef NWB_CSG_STREAM_SINGLE_CUTTER
+#undef NWB_REFRACTION_LDS_OPAQUE_COUNT
+#undef NWB_CSG_RAY_USE_LDS_HEADER
 #undef NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS
 #undef NWB_CSG_EXACT_BOX_ONLY
 #undef NWB_RT_NO_GEOMETRY_MATRIX

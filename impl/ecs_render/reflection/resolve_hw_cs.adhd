@@ -48,6 +48,7 @@
 #undef NWB_REFLECTION_DEFERRED_SHADE
 #define NWB_REFLECTION_DEFERRED_SHADE 1
 #define NWB_CSG_EXACT_BOX_ONLY 1
+#define NWB_RT_NO_GEOMETRY_MATRIX 1
 #elif NWB_REFLECTION_HW_VARIANT == 9
 #define NWB_REFLECTION_OPTICAL_TRANSPORT 1
 #define NWB_RT_CSG_ENABLED 0
@@ -61,6 +62,7 @@
 #define NWB_REFLECTION_DEFERRED_SHADE 1
 #define NWB_CSG_EXACT_BOX_ONLY 1
 #define NWB_CSG_STREAM_SHARED_EDGE_DEDUP 0
+#define NWB_RT_NO_GEOMETRY_MATRIX 1
 #elif NWB_REFLECTION_HW_VARIANT == 10
 #define NWB_REFLECTION_OPTICAL_TRANSPORT 1
 #define NWB_RT_CSG_ENABLED 1
@@ -71,6 +73,7 @@
 #define NWB_OPTICAL_NO_UNSPECIFIED 1
 #undef NWB_REFLECTION_DEFERRED_SHADE
 #define NWB_REFLECTION_DEFERRED_SHADE 1
+#define NWB_RT_NO_GEOMETRY_MATRIX 1
 #elif NWB_REFLECTION_HW_VARIANT == 11
 #define NWB_REFLECTION_OPTICAL_TRANSPORT 1
 #define NWB_RT_CSG_ENABLED 0
@@ -85,6 +88,19 @@
 #define NWB_CSG_EXACT_BOX_ONLY 1
 #define NWB_CSG_STREAM_SHARED_EDGE_DEDUP 0
 #define NWB_CSG_STREAM_SINGLE_CUTTER 1
+#define NWB_RT_NO_GEOMETRY_MATRIX 1
+#elif NWB_REFLECTION_HW_VARIANT == 12
+#define NWB_REFLECTION_OPTICAL_TRANSPORT 1
+#define NWB_RT_CSG_ENABLED 1
+#define NWB_CSG_RAY_HARDWARE 1
+#define NWB_CSG_RAY_STRICT_NORMALS 1
+#define NWB_CSG_EXACT_BOX_ONLY 1
+#define NWB_CSG_SINGLE_CUTTER 1
+#define NWB_OPTICAL_DEFERRED_SHADE 1
+#define NWB_OPTICAL_NO_UNSPECIFIED 1
+#undef NWB_REFLECTION_DEFERRED_SHADE
+#define NWB_REFLECTION_DEFERRED_SHADE 1
+#define NWB_RT_NO_GEOMETRY_MATRIX 1
 #else
 #error "Unsupported NWB_REFLECTION_HW_VARIANT"
 #endif
@@ -95,6 +111,10 @@
 
 #define NWB_REFLECTION_OPTICAL_TRANSPORT_UNSPECIFIED 2
 #define NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS 1
+#if NWB_REFLECTION_HW_VARIANT == 11
+#define NWB_CSG_RAY_USE_LDS_HEADER 1
+#define NWB_OPTICAL_USE_LDS_HEADER 1
+#endif
 
 #if NWB_REFLECTION_OPTICAL_TRANSPORT == NWB_REFLECTION_OPTICAL_TRANSPORT_UNSPECIFIED
 #define NWB_OPTICAL_CLOSED_MEDIA 0
@@ -261,7 +281,7 @@ b8 NwbReflectionTraceEscapeAirProbe(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[shader_define("NWB_REFLECTION_HW_VARIANT", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11")]
+[shader_define("NWB_REFLECTION_HW_VARIANT", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12")]
 class ReflectionResolveHwPipeline{
     [numthreads(s_ShaderReflectionTraceGroupSize)]
     public void compute(
@@ -290,7 +310,40 @@ class ReflectionResolveHwPipeline{
 #endif
     }
     const NwbRayTraceMaterialContextSlots materialContext = params.materialContext.loadUniform();
+#if !NWB_REFLECTION_DEFERRED_SHADE || NWB_REFLECTION_OPTICAL_FAST
     const NwbMeshViewBuffer view = NwbReflectionViewBuffer(frameParameters);
+#endif
+#if NWB_CSG_RAY_USE_LDS_HEADER
+    if(groupThreadId.x == 0u){
+        if(materialContext.csgContext.slot != s_BindlessInvalidSlot)
+            g_NwbCsgRayLdsHeader = NwbCsgRayLoadHeaderRaw(materialContext.csgContext.slot);
+        else
+            g_NwbCsgRayLdsHeader = NwbCsgRayContextHeader();
+        if(materialContext.opticalScene.slot != s_BindlessInvalidSlot)
+            g_NwbOpticalLdsSceneHeader = NwbOpticalLoadSceneHeaderRaw(materialContext.opticalScene.slot);
+        else
+            g_NwbOpticalLdsSceneHeader = NwbOpticalSceneHeader();
+#if NWB_REFLECTION_OPTICAL_CSG_FAST && !NWB_OPTICAL_CSG_CERT_ONLY
+        g_NwbOpticalDeferMaskLow = 0u;
+        g_NwbOpticalDeferMaskHigh = 0u;
+        g_NwbOpticalDeferBaseIndex = 0u;
+        g_NwbOpticalShadeMaskLow = 0u;
+        g_NwbOpticalShadeMaskHigh = 0u;
+        g_NwbOpticalShadeBaseIndex = 0u;
+#endif
+    }
+    GroupMemoryBarrierWithGroupSync();
+#elif NWB_REFLECTION_OPTICAL_CSG_FAST && !NWB_OPTICAL_CSG_CERT_ONLY
+    if(groupThreadId.x == 0u){
+        g_NwbOpticalDeferMaskLow = 0u;
+        g_NwbOpticalDeferMaskHigh = 0u;
+        g_NwbOpticalDeferBaseIndex = 0u;
+        g_NwbOpticalShadeMaskLow = 0u;
+        g_NwbOpticalShadeMaskHigh = 0u;
+        g_NwbOpticalShadeBaseIndex = 0u;
+    }
+    GroupMemoryBarrierWithGroupSync();
+#endif
 
 #if NWB_REFLECTION_OPTICAL_FAST
     GpuBuffer<u32> counters(params.counter.slot);
@@ -346,7 +399,9 @@ class ReflectionResolveHwPipeline{
                 deferToCsgOptical = true;
             }
             else{
+#if !NWB_CSG_RAY_USE_LDS_HEADER
                 const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(materialContext.csgContext.slot);
+#endif
                 const VectorSingle direction = VectorSingle(Normalize(rawDirection.xyz).xyz, 0.0f);
                 const f32 directionLengthSquared = Dot(direction.xyz, direction.xyz);
                 const NwbOpticalSceneHeader header = NwbOpticalLoadSceneHeader(opticalSceneHeapSlot);
@@ -374,7 +429,11 @@ class ReflectionResolveHwPipeline{
                         VectorSingle singleMax = VectorSingle(0.0f);
                         const u32 containCount = NwbCsgRayClassifyTransparentOriginPoint(
                             materialContext.csgContext.slot,
+#if NWB_CSG_RAY_USE_LDS_HEADER
+                            g_NwbCsgRayLdsHeader,
+#else
                             csgHeader,
+#endif
                             instanceMaterialHeapSlot,
                             traceOrigin,
                             0.0f,
@@ -531,7 +590,11 @@ class ReflectionResolveHwPipeline{
                             query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRayTracingAllInstanceMask, ray);
                             while(query.Proceed()){}
                             if(query.CommittedStatus() != COMMITTED_TRIANGLE_HIT){
+#if NWB_CSG_RAY_USE_LDS_HEADER
+                                const b8 missCertified = NwbCsgRayMissCertified(materialContext.csgContext.slot, g_NwbCsgRayLdsHeader, traceOrigin, direction, minDistance, maxDistance);
+#else
                                 const b8 missCertified = NwbCsgRayMissCertified(materialContext.csgContext.slot, csgHeader, traceOrigin, direction, minDistance, maxDistance);
+#endif
                                 if(!missCertified){
                                     deferToOpticalStream = true;
                                     deferFastMissCached = true;
@@ -567,8 +630,13 @@ class ReflectionResolveHwPipeline{
                                 if(hitIsTrans)
                                     hitTol = s_OpticsPositionToleranceScale * Max(NwbOpticsPositionUncertainty(traceOrigin), NwbOpticsPositionUncertainty(traceOrigin + direction * hitT));
                                 const b8 hitBlockedByCut =
+#if NWB_CSG_RAY_USE_LDS_HEADER
+                                    !NwbCsgRayHitCertifiedForClass(materialContext.csgContext.slot, g_NwbCsgRayLdsHeader, traceOrigin, direction, minDistance, hitT, hitTol, hitIsCsg, hitIsTrans)
+                                    && !NwbCsgRayHitAnalyticCertified(materialContext.csgContext.slot, g_NwbCsgRayLdsHeader, traceOrigin, direction, minDistance, hitT, hitTol, hitInstance, hitIsCsg);
+#else
                                     !NwbCsgRayHitCertifiedForClass(materialContext.csgContext.slot, csgHeader, traceOrigin, direction, minDistance, hitT, hitTol, hitIsCsg, hitIsTrans)
                                     && !NwbCsgRayHitAnalyticCertified(materialContext.csgContext.slot, csgHeader, traceOrigin, direction, minDistance, hitT, hitTol, hitInstance, hitIsCsg);
+#endif
                                 if(hitBlockedByCut || hitInstance >= opticalInstanceCount){
                                     deferToOpticalStream = true;
                                     if(hitBlockedByCut && hitInstance < opticalInstanceCount){
@@ -583,7 +651,11 @@ class ReflectionResolveHwPipeline{
                                 else{
                                     const NwbOpticalInstance opticalRecord = NwbOpticalLoadInstanceRecord(opticalSceneHeapSlot, hitInstance);
                                     if((opticalRecord.flags & s_ShaderRtOpticalInstanceFlagTransparent) != 0u){
+#if NWB_CSG_RAY_USE_LDS_HEADER
+                                        if(opticalRecord.mode != s_ShaderRtOpticalBoundaryUnspecified && NwbCsgRaySupportsGlobalFastPath(g_NwbCsgRayLdsHeader)){
+#else
                                         if(opticalRecord.mode != s_ShaderRtOpticalBoundaryUnspecified && NwbCsgRaySupportsGlobalFastPath(csgHeader)){
+#endif
                                             deferToOpticalCert = true;
                                             initialHit.instance = hitInstance;
                                             initialHit.primitive = hitPrim;
@@ -1348,16 +1420,6 @@ class ReflectionResolveHwPipeline{
         }
     }
 #else
-    if(groupThreadId.x == 0u){
-        g_NwbOpticalDeferMaskLow = 0u;
-        g_NwbOpticalDeferMaskHigh = 0u;
-        g_NwbOpticalDeferBaseIndex = 0u;
-        g_NwbOpticalShadeMaskLow = 0u;
-        g_NwbOpticalShadeMaskHigh = 0u;
-        g_NwbOpticalShadeBaseIndex = 0u;
-    }
-    GroupMemoryBarrierWithGroupSync();
-
     if(deferToNextOptical){
         const u32 laneBit = 1u << (groupThreadId.x & 31u);
         if(groupThreadId.x < 32u)
@@ -1642,6 +1704,18 @@ class ReflectionResolveHwPipeline{
 #endif
 #ifdef NWB_OPTICAL_CSG_CERT_ONLY
 #undef NWB_OPTICAL_CSG_CERT_ONLY
+#endif
+#ifdef NWB_OPTICAL_USE_LDS_HEADER
+#undef NWB_OPTICAL_USE_LDS_HEADER
+#endif
+#ifdef NWB_CSG_RAY_USE_LDS_HEADER
+#undef NWB_CSG_RAY_USE_LDS_HEADER
+#endif
+#ifdef NWB_RT_NO_GEOMETRY_MATRIX
+#undef NWB_RT_NO_GEOMETRY_MATRIX
+#endif
+#ifdef NWB_CSG_SINGLE_CUTTER
+#undef NWB_CSG_SINGLE_CUTTER
 #endif
 #ifdef NWB_OPTICAL_DEFERRED_SHADE
 #undef NWB_OPTICAL_DEFERRED_SHADE

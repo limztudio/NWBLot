@@ -12,13 +12,29 @@
 #define NWB_CSG_RAY_UNIFORM_CONTEXT 1
 #endif
 
-NwbCsgRayContextHeader NwbCsgRayLoadHeader(const u32 contextSlot){
+#ifndef NWB_CSG_RAY_USE_LDS_HEADER
+#define NWB_CSG_RAY_USE_LDS_HEADER 0
+#endif
+
+NwbCsgRayContextHeader NwbCsgRayLoadHeaderRaw(const u32 contextSlot){
 #if NWB_CSG_RAY_UNIFORM_CONTEXT
     return GpuBuffer<NwbCsgRayContextHeader>(contextSlot).loadUniform(0u);
 #else
     return GpuBuffer<NwbCsgRayContextHeader>(contextSlot)[0u];
 #endif
 }
+
+#if NWB_CSG_RAY_USE_LDS_HEADER
+[groupshared] NwbCsgRayContextHeader g_NwbCsgRayLdsHeader;
+
+NwbCsgRayContextHeader NwbCsgRayLoadHeader(const u32 contextSlot){
+    return g_NwbCsgRayLdsHeader;
+}
+#else
+NwbCsgRayContextHeader NwbCsgRayLoadHeader(const u32 contextSlot){
+    return NwbCsgRayLoadHeaderRaw(contextSlot);
+}
+#endif
 
 u32 NwbCsgRayLoadU32(const u32 contextSlot, const u32 byteOffset){
 #if NWB_CSG_RAY_UNIFORM_CONTEXT

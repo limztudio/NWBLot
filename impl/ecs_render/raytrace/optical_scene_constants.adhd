@@ -42,9 +42,25 @@ u32 NwbOpticalInstanceByteOffset(const u32 instance){
     return cast<u32>(size_of<NwbOpticalSceneHeader>()) + instance * cast<u32>(size_of<NwbOpticalInstance>());
 }
 
-NwbOpticalSceneHeader NwbOpticalLoadSceneHeader(const u32 opticalSceneSlot){
+#ifndef NWB_OPTICAL_USE_LDS_HEADER
+#define NWB_OPTICAL_USE_LDS_HEADER 0
+#endif
+
+NwbOpticalSceneHeader NwbOpticalLoadSceneHeaderRaw(const u32 opticalSceneSlot){
     return GpuBuffer<NwbOpticalSceneHeader>(opticalSceneSlot).loadUniform(0u);
 }
+
+#if NWB_OPTICAL_USE_LDS_HEADER
+[groupshared] NwbOpticalSceneHeader g_NwbOpticalLdsSceneHeader;
+
+NwbOpticalSceneHeader NwbOpticalLoadSceneHeader(const u32 opticalSceneSlot){
+    return g_NwbOpticalLdsSceneHeader;
+}
+#else
+NwbOpticalSceneHeader NwbOpticalLoadSceneHeader(const u32 opticalSceneSlot){
+    return NwbOpticalLoadSceneHeaderRaw(opticalSceneSlot);
+}
+#endif
 
 NwbOpticalInstance NwbOpticalLoadInstanceRecord(const u32 opticalSceneSlot, const u32 instance){
     return GpuBuffer<NwbOpticalInstance>(opticalSceneSlot).loadUniform(s_ShaderRtOpticalInstanceFirstElement + instance);

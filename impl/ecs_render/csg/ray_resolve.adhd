@@ -352,7 +352,7 @@ NwbCsgRayResolution NwbCsgRayResolveBoundaryWithCrossings<const u32 StackSize>(
 
     result.boundary = NwbCsgRayResolveCollectedBoundary(materialSlot, instanceIndex, root, localOrigin, minimum, maximum, cuts, cutCount, crossings, crossingCount, openVisitor.boundary);
 #if NWB_CSG_RAY_OPTICAL_REUSE
-    if(requestCertificate && !windowDependent && result.boundary.hit && result.boundary.failure == 0u && !openVisitor.hasPositiveOpenEvent && (NwbHeapRtInstanceMaterials(materialSlot)[instanceIndex].flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u){
+    if(requestCertificate && !windowDependent && result.boundary.hit && result.boundary.failure == 0u && !openVisitor.hasPositiveOpenEvent && (NwbHeapRtInstanceMaterials(materialSlot).loadUniform(instanceIndex).flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u){
         const VectorSingle position = VectorSingle(origin.xyz, 0.0f) + VectorSingle(direction.xyz, 0.0f) * result.boundary.distance;
         const f32 tolerance = s_OpticsPositionToleranceScale * Max(NwbOpticsPositionUncertainty(origin), NwbOpticsPositionUncertainty(position));
         const f32 windowMinimum = Max(0.0f, result.boundary.distance - tolerance);

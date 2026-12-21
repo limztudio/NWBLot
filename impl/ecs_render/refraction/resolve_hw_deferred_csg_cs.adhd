@@ -14,6 +14,7 @@
 #endif
 #define NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS 1
 #define NWB_CSG_RAY_UNIFORM_CONTEXT 1
+#define NWB_CSG_RAY_USE_LDS_HEADER 1
 #define NWB_RT_NO_GEOMETRY_MATRIX (NWB_REFRACTION_ALL_TRANSPARENT_REFRACTIVE && !NWB_REFRACTION_DIAGNOSTICS)
 #if NWB_CSG_EXACT_BOX_ONLY == 2
 #define NWB_CSG_SINGLE_CUTTER 1
@@ -23,9 +24,6 @@
 
 #include "impl/ecs_render/csg/ray_constants.adhd"
 #include "impl/ecs_render/raytrace/optical_dispatch.adhd"
-
-[groupshared] NwbCsgRayContextHeader g_NwbRefrDefCsgHeader;
-
 #include "resolve_hw_common.adhd"
 
 
@@ -69,7 +67,7 @@ class RefractionResolveHwDeferredCsgPipeline{
         [groupshared] Array<u32, 4u> g_NwbRefrDefMask;
         [groupshared] Array<u32, 2u> g_NwbRefrDefBase;
         if(localIndex == 0u){
-            g_NwbRefrDefCsgHeader = NwbCsgRayLoadHeader(materialContext.csgContext.slot);
+            g_NwbCsgRayLdsHeader = NwbCsgRayLoadHeaderRaw(materialContext.csgContext.slot);
             g_NwbRefrDefMask[0u] = 0u;
             g_NwbRefrDefMask[1u] = 0u;
             g_NwbRefrDefMask[2u] = 0u;
@@ -122,10 +120,10 @@ class RefractionResolveHwDeferredCsgPipeline{
                             outcome
                         );
                         if(outcome == s_ShaderRefractionOutcomeResolved)
-                            outputImage.store(pixel, f32x4(cast<f32>(resolved.x), cast<f32>(resolved.y), cast<f32>(resolved.z), cast<f32>(resolved.w)));
+                            outputImage.storeUniform(pixel, f32x4(cast<f32>(resolved.x), cast<f32>(resolved.y), cast<f32>(resolved.z), cast<f32>(resolved.w)));
                     }
                     else{
-                        outputImage.store(pixel, f32x4(0.0f));
+                        outputImage.storeUniform(pixel, f32x4(0.0f));
                     }
                 }
             }
@@ -188,6 +186,7 @@ class RefractionResolveHwDeferredCsgPipeline{
 
 #undef NWB_CSG_SINGLE_CUTTER
 #undef NWB_RT_NO_GEOMETRY_MATRIX
+#undef NWB_CSG_RAY_USE_LDS_HEADER
 #undef NWB_CSG_RAY_UNIFORM_CONTEXT
 #undef NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS
 #undef NWB_REFRACTION_ALL_TRANSPARENT_REFRACTIVE

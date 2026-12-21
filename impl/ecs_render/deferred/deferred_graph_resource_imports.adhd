@@ -126,17 +126,17 @@ Expected<GpuGraphResourceId> ImportDeferredAvboitTexture(
     return ImportExternalTexture(graph, texture, identity, label);
 }
 
-void DeferredAvboitResourceImports::capture(mut GpuTaskGraph graph, const DeferredFrameTargets deferredTargets, const b8 clearTargets, const b8 clearTransmittance){
+void DeferredAvboitResourceImports::capture(mut GpuTaskGraph graph, const DeferredFrameTargets deferredTargets, const b8 clearTargets, const b8 clearTransmittance, const b8 clearRefractionDepth, const b8 clearAvboitAccum, const b8 clearAvboitForeground){
     this.m_avboitLowRaster = ImportDeferredAvboitTexture(deferredTargets.avboit.lowRasterTarget, Name(s_DeferredImportNameRenderAvboitLowRaster), "AVBOIT Low Raster", clearTargets, graph);
-    this.m_avboitAccumColor = ImportDeferredAvboitTexture(deferredTargets.avboit.accumColor, Name(s_DeferredImportNameRenderAvboitAccumColor), "AVBOIT Accumulated Color", clearTargets, graph);
-    this.m_avboitAccumExtinction = ImportDeferredAvboitTexture(deferredTargets.avboit.accumExtinction, Name(s_DeferredImportNameRenderAvboitAccumExtinction), "AVBOIT Accumulated Extinction", clearTargets, graph);
-    this.m_refractionDepth = ImportDeferredAvboitTexture(deferredTargets.avboit.refractionDepth, Name(s_DeferredImportNameRenderAvboitRefractionDepth), "AVBOIT refractionDepth", clearTargets, graph);
+    this.m_avboitAccumColor = ImportDeferredAvboitTexture(deferredTargets.avboit.accumColor, Name(s_DeferredImportNameRenderAvboitAccumColor), "AVBOIT Accumulated Color", clearAvboitAccum, graph);
+    this.m_avboitAccumExtinction = ImportDeferredAvboitTexture(deferredTargets.avboit.accumExtinction, Name(s_DeferredImportNameRenderAvboitAccumExtinction), "AVBOIT Accumulated Extinction", clearAvboitAccum, graph);
+    this.m_refractionDepth = ImportDeferredAvboitTexture(deferredTargets.avboit.refractionDepth, Name(s_DeferredImportNameRenderAvboitRefractionDepth), "AVBOIT refractionDepth", clearRefractionDepth, graph);
     this.m_refractionNormalIor = ImportDeferredAvboitTexture(deferredTargets.avboit.refractionNormalIor, Name(s_DeferredImportNameRenderAvboitRefractionNormalIor), "AVBOIT refractionNormalIor", clearTargets, graph);
     this.m_refractionTintCoverage = ImportDeferredAvboitTexture(deferredTargets.avboit.refractionTintCoverage, Name(s_DeferredImportNameRenderAvboitRefractionTintCoverage), "AVBOIT refractionTintCoverage", clearTargets, graph);
     this.m_refractionInstance = ImportDeferredAvboitTexture(deferredTargets.avboit.refractionInstance, Name(s_DeferredImportNameRenderAvboitRefractionInstance), "AVBOIT refractionInstance", clearTargets, graph);
     this.m_refractionResolve = ImportDeferredAvboitTexture(deferredTargets.avboit.refractionResolve, Name(s_DeferredImportNameRenderAvboitRefractionResolve), "AVBOIT refractionResolve", clearTargets, graph);
-    this.m_avboitForegroundColor = ImportDeferredAvboitTexture(deferredTargets.avboit.foregroundAccumColor, Name(s_DeferredImportNameRenderAvboitAvboitForegroundColor), "AVBOIT avboitForegroundColor", clearTargets, graph);
-    this.m_avboitForegroundExtinction = ImportDeferredAvboitTexture(deferredTargets.avboit.foregroundAccumExtinction, Name(s_DeferredImportNameRenderAvboitAvboitForegroundExtinction), "AVBOIT avboitForegroundExtinction", clearTargets, graph);
+    this.m_avboitForegroundColor = ImportDeferredAvboitTexture(deferredTargets.avboit.foregroundAccumColor, Name(s_DeferredImportNameRenderAvboitAvboitForegroundColor), "AVBOIT avboitForegroundColor", clearAvboitForeground, graph);
+    this.m_avboitForegroundExtinction = ImportDeferredAvboitTexture(deferredTargets.avboit.foregroundAccumExtinction, Name(s_DeferredImportNameRenderAvboitAvboitForegroundExtinction), "AVBOIT avboitForegroundExtinction", clearAvboitForeground, graph);
     this.m_avboitTransmittance = ImportDeferredAvboitTexture(deferredTargets.avboit.transmittanceTexture, Name(s_DeferredImportNameRenderAvboitTransmittance), "AVBOIT Transmittance", clearTransmittance, graph);
     this.m_avboitCoverage = ImportExternalBuffer(graph, deferredTargets.avboit.coverageBuffer, Name(s_DeferredImportNameRenderAvboitCoverage), "AVBOIT Coverage");
     this.m_avboitDepthWarp = ImportExternalBuffer(graph, deferredTargets.avboit.depthWarpBuffer, Name(s_AvboitDepthWarpName), s_AvboitDepthWarpLabel);
@@ -261,7 +261,7 @@ Expected<DeferredGraphResourceImportResult> DeferredGraphResourceImportBuilder::
         }
     }
 
-    avboit.capture(this.m_graph, targets, inputs.clearAvboitTargets, inputs.clearAvboitTransmittance);
+    avboit.capture(this.m_graph, targets, inputs.clearAvboitTargets, inputs.clearAvboitTransmittance, inputs.clearRefractionDepth, inputs.clearAvboitAccum, inputs.clearAvboitForeground);
     if(!complete || !avboit.validRefractionInputs() || !avboit.validAvboitInputs()
         || !ValidDeferredOptionalGraphImports(inputs.hasCsgFrameWork, csg.valid(), materialContext.valid(), result.materialContextSlots.valid(),
             inputs.capturesLaggedLightingHistory, result.historyCopyShadowVisibility.valid() && result.historyCopyCausticIrradiance.valid()

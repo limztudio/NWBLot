@@ -157,7 +157,7 @@ Expected<DeferredGraphSuffixResult> DeferredGraphSuffixBuilder::declare(
             .setDependencies(compositeDependencies)
             .setResourceUses(compositeResourceUses)
         ;
-        const auto compositeTaskResult = this.m_deferredSystem.declareDeferredCompositeTask(compositeDesc, inputs.reflectionCompositeInputs, this.m_graph, inputs.targets, compositeTimingTicket);
+        const auto compositeTaskResult = this.m_deferredSystem.declareDeferredCompositeTask(compositeDesc, inputs.avboitForegroundEmpty, inputs.avboitAccumEmpty, inputs.reflectionCompositeInputs, this.m_graph, inputs.targets, compositeTimingTicket);
         if(!compositeTaskResult.has_value()){
             result.compositeTask = GpuTaskId();
             warning("RendererSystem: could not declare deferred-composite graph task");
@@ -294,6 +294,8 @@ Expected<DeferredGraphSuffixResult> DeferredGraphSuffixBuilder::declare(
     mut GraphicsRuntime graphicsRef = this.m_graphics;
     mut DeferredFrameTargets presentTargetsRef = inputs.targets;
     const ReflectionCompositeInputs reflectionCompositeInputsCopy = inputs.reflectionCompositeInputs;
+    const b8 avboitForegroundEmptyCopy = inputs.avboitForegroundEmpty;
+    const b8 avboitAccumEmptyCopy = inputs.avboitAccumEmpty;
     const AcquiredPresentationFrame presentationFrameCopy = presentationFrame;
     const GpuDescriptorHandle outputLayerSampledImage = outputLayer.sampledImage;
     const borrow GpuTaskId shadowVisibilityTaskRef = shadowVisibilityTask;
@@ -303,6 +305,8 @@ Expected<DeferredGraphSuffixResult> DeferredGraphSuffixBuilder::declare(
             mut graphicsRef,
             mut presentTargetsRef,
             const reflectionCompositeInputsCopy,
+            const avboitForegroundEmptyCopy,
+            const avboitAccumEmptyCopy,
             const presentationFrameCopy,
             const backbuffer,
             const outputLayerSampledImage,
@@ -328,7 +332,7 @@ Expected<DeferredGraphSuffixResult> DeferredGraphSuffixBuilder::declare(
             }
             b8 recorded = false;
             if(directCompositePresent)
-                recorded = deferredSystemRef.renderDeferredDirectPresent(cmdContext.commandList(), presentTargetsRef, reflectionCompositeInputsCopy, presentationFrameCopy, outputLayerSampledImage);
+                recorded = deferredSystemRef.renderDeferredDirectPresent(cmdContext.commandList(), presentTargetsRef, avboitForegroundEmptyCopy, avboitAccumEmptyCopy, reflectionCompositeInputsCopy, presentationFrameCopy, outputLayerSampledImage);
             else
                 recorded = deferredSystemRef.renderDeferredPresent(cmdContext.commandList(), presentTargetsRef, presentationFrameCopy, outputLayerSampledImage);
             if(shadowUsesCompute && recorded && asyncFinalTiming.has_value()){

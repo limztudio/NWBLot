@@ -68,6 +68,80 @@ b8 AreAllAvboitClearResourcesValid(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+b8 IsNonEmptyRect(const Rect r){
+    return r.maxX > r.minX && r.maxY > r.minY;
+}
+
+Rect UnionNonEmptyRects(const Rect a, const Rect b){
+    if(!IsNonEmptyRect(a))
+        return b;
+    if(!IsNonEmptyRect(b))
+        return a;
+    return Rect(Min(a.minX, b.minX), Max(a.maxX, b.maxX), Min(a.minY, b.minY), Max(a.maxY, b.maxY));
+}
+
+Rect IntersectNonEmptyRects(const Rect a, const Rect b){
+    if(!IsNonEmptyRect(a) || !IsNonEmptyRect(b))
+        return Rect(0, 0, 0, 0);
+    const i32 minX = Max(a.minX, b.minX);
+    const i32 maxX = Min(a.maxX, b.maxX);
+    const i32 minY = Max(a.minY, b.minY);
+    const i32 maxY = Min(a.maxY, b.maxY);
+    if(minX >= maxX || minY >= maxY)
+        return Rect(0, 0, 0, 0);
+    return Rect(minX, maxX, minY, maxY);
+}
+
+b8 RectIsFullScreen(const Rect r, const u32 width, const u32 height){
+    return r.minX <= 0 && r.minY <= 0 && r.maxX >= cast<i32>(width) && r.maxY >= cast<i32>(height);
+}
+
+Rect PadRectClamped(const Rect r, const i32 pad, const u32 width, const u32 height){
+    if(!IsNonEmptyRect(r))
+        return Rect(0, 0, 0, 0);
+    const i32 maxW = cast<i32>(width);
+    const i32 maxH = cast<i32>(height);
+    const i32 minX = Max(r.minX - pad, 0);
+    const i32 maxX = Min(r.maxX + pad, maxW);
+    const i32 minY = Max(r.minY - pad, 0);
+    const i32 maxY = Min(r.maxY + pad, maxH);
+    if(minX >= maxX || minY >= maxY)
+        return Rect(0, 0, 0, 0);
+    return Rect(minX, maxX, minY, maxY);
+}
+
+Rect AlignRectToTile64(const Rect r, const u32 width, const u32 height){
+    if(!IsNonEmptyRect(r) || width == 0u || height == 0u)
+        return Rect(0, 0, 0, 0);
+    const i32 maxW = cast<i32>(width);
+    const i32 maxH = cast<i32>(height);
+    const i32 minX = (Max(Min(r.minX, maxW), 0) / 64) * 64;
+    const i32 minY = (Max(Min(r.minY, maxH), 0) / 64) * 64;
+    const i32 rawMaxX = Max(Min(r.maxX, maxW), 0);
+    const i32 rawMaxY = Max(Min(r.maxY, maxH), 0);
+    const i32 maxX = Min(((rawMaxX + 63) / 64) * 64, maxW);
+    const i32 maxY = Min(((rawMaxY + 63) / 64) * 64, maxH);
+    if(minX >= maxX || minY >= maxY)
+        return Rect(0, 0, 0, 0);
+    return Rect(minX, maxX, minY, maxY);
+}
+
+Rect ComputeLowScissorFromFullRect(const Rect fullRect, const u32 fullW, const u32 fullH, const u32 lowW, const u32 lowH){
+    if(!IsNonEmptyRect(fullRect) || fullW == 0u || fullH == 0u || lowW == 0u || lowH == 0u)
+        return Rect(0, 0, 0, 0);
+    const i32 fw = cast<i32>(fullW);
+    const i32 fh = cast<i32>(fullH);
+    const i32 lw = cast<i32>(lowW);
+    const i32 lh = cast<i32>(lowH);
+    const i32 minX = Max((fullRect.minX * lw) / fw - 1, 0);
+    const i32 maxX = Min((fullRect.maxX * lw + fw - 1) / fw + 1, lw);
+    const i32 minY = Max((fullRect.minY * lh) / fh - 1, 0);
+    const i32 maxY = Min((fullRect.maxY * lh + fh - 1) / fh + 1, lh);
+    if(minX >= maxX || minY >= maxY)
+        return Rect(0, 0, 0, 0);
+    return Rect(minX, maxX, minY, maxY);
+}
+
 Expected<FrameGraphAvboitStageResult> FrameGraphAvboitStage::declare(const FrameGraphAvboitStageInputs inputs, const FrameGraphAvboitStageTiming timing, mut ObjectGeometryCacheGraph objectGeometry){
 
     AvboitPreGraphTaskPayload avboitPrePayload(this.m_avboitSystem, inputs.targets, timing.preTimingTicket, timing.transparentCsgIntervalsTiming);
@@ -117,9 +191,113 @@ Expected<FrameGraphAvboitStageResult> FrameGraphAvboitStage::declare(const Frame
     avboitOccupancyPayload.csgResources = inputs.csgResources;
     avboitOccupancyComputeEmulationPayload.csgResources = inputs.csgResources;
 
+    const u32 targetW = inputs.targets.width;
+    const u32 targetH = inputs.targets.height;
+    const u32 lowW = inputs.targets.avboit.lowWidth;
+    const u32 lowH = inputs.targets.avboit.lowHeight;
+    const Rect fullScreenRect(0, cast<i32>(targetW), 0, cast<i32>(targetH));
+    const Span<TransparentItemScreenBounds> bounds = this.m_materialSystem.preparedTransparentItemBounds();
+    const b8 canCull = inputs.hasTransparentRenderers
+        && inputs.refractionCaptureEnabled
+        && !inputs.instanceTransformPatchContributor.has_value()
+        && !bounds.empty()
+        && this.m_materialSystem.preparedTransparentScreenWidth() == targetW
+        && this.m_materialSystem.preparedTransparentScreenHeight() == targetH;
+
+    AvboitItemOverlapPlan overlapPlan;
+    Rect curRefractionRect(0, 0, 0, 0);
+    Rect curAvboitRect(0, 0, 0, 0);
+    b8 avboitForegroundEmpty = false;
+    b8 avboitAccumEmpty = false;
+    if(!inputs.hasTransparentRenderers){
+        avboitForegroundEmpty = true;
+        avboitAccumEmpty = true;
+    }
+    else if(canCull){
+        overlapPlan.enabled = true;
+        overlapPlan.entries.reserve(bounds.size());
+        b8 allTransparentRefractive = true;
+        for(usize i = 0u; i < bounds.size(); ++i){
+            const TransparentItemScreenBounds item = bounds[i];
+            Rect itemRect = fullScreenRect;
+            if(item.bounded)
+                itemRect = Rect(item.fullScreenRect.minX, item.fullScreenRect.maxX, item.fullScreenRect.minY, item.fullScreenRect.maxY);
+            if(item.refractive)
+                curRefractionRect = UnionNonEmptyRects(curRefractionRect, PadRectClamped(itemRect, 1, targetW, targetH));
+            else
+                allTransparentRefractive = false;
+
+            AvboitItemOverlapEntry entry;
+            entry.instanceIndex = item.instanceIndex;
+            if(!item.refractive){
+                entry.keep = true;
+                entry.hasScissor = false;
+                curAvboitRect = UnionNonEmptyRects(curAvboitRect, PadRectClamped(itemRect, 1, targetW, targetH));
+            }
+            else{
+                Rect overlap(0, 0, 0, 0);
+                for(usize j = 0u; j < bounds.size(); ++j){
+                    if(j == i || bounds[j].entityId == item.entityId)
+                        continue;
+                    Rect otherRect = fullScreenRect;
+                    if(bounds[j].bounded)
+                        otherRect = Rect(bounds[j].fullScreenRect.minX, bounds[j].fullScreenRect.maxX, bounds[j].fullScreenRect.minY, bounds[j].fullScreenRect.maxY);
+                    overlap = UnionNonEmptyRects(overlap, IntersectNonEmptyRects(itemRect, otherRect));
+                }
+                if(!IsNonEmptyRect(overlap))
+                    entry.keep = false;
+                else{
+                    entry.keep = true;
+                    entry.hasScissor = true;
+                    entry.fullScissor = PadRectClamped(overlap, 1, targetW, targetH);
+                    entry.lowScissor = ComputeLowScissorFromFullRect(entry.fullScissor, targetW, targetH, lowW, lowH);
+                    curAvboitRect = UnionNonEmptyRects(curAvboitRect, entry.fullScissor);
+                }
+            }
+            overlapPlan.entries.push_back(entry);
+        }
+        avboitForegroundEmpty = allTransparentRefractive;
+        avboitAccumEmpty = !IsNonEmptyRect(curAvboitRect);
+    }
+    else{
+        curRefractionRect = fullScreenRect;
+        curAvboitRect = fullScreenRect;
+    }
+
+    b8 refFullClearRequired = this.m_avboitSystem.refractionDepthNeedsFullClear();
+    if(inputs.hasTransparentRenderers && !canCull)
+        refFullClearRequired = true;
+    Rect refractionRenderArea = fullScreenRect;
+    if(!refFullClearRequired)
+        refractionRenderArea = AlignRectToTile64(UnionNonEmptyRects(curRefractionRect, this.m_avboitSystem.prevRefractionRenderRect()), targetW, targetH);
+    const b8 refractionHasPartialRenderArea = !refFullClearRequired && IsNonEmptyRect(refractionRenderArea) && !RectIsFullScreen(refractionRenderArea, targetW, targetH);
+    const b8 refractionSkipEmpty = !refFullClearRequired && !IsNonEmptyRect(refractionRenderArea);
+
+    const b8 accumFullClearRequired = !canCull
+        || this.m_avboitSystem.avboitAccumNeedsFullClear()
+        || (!avboitForegroundEmpty && this.m_avboitSystem.avboitForegroundNeedsFullClear());
+    Rect avboitAccumRenderArea = fullScreenRect;
+    if(!accumFullClearRequired)
+        avboitAccumRenderArea = AlignRectToTile64(UnionNonEmptyRects(curAvboitRect, this.m_avboitSystem.prevAvboitAccumRenderRect()), targetW, targetH);
+    const b8 avboitAccumHasRenderArea = !accumFullClearRequired && IsNonEmptyRect(avboitAccumRenderArea) && !RectIsFullScreen(avboitAccumRenderArea, targetW, targetH);
+    const b8 avboitSkipEmpty = !accumFullClearRequired && !IsNonEmptyRect(avboitAccumRenderArea);
+
+    if(!inputs.hasTransparentRenderers){
+        const b8 keepAccumClear = !inputs.clearTargets && this.m_avboitSystem.avboitAccumNeedsFullClear();
+        const b8 keepFgClear = !inputs.clearTargets && this.m_avboitSystem.avboitForegroundNeedsFullClear();
+        this.m_avboitSystem.recordDirtyRectState(Rect(0, 0, 0, 0), Rect(0, 0, 0, 0), false, keepAccumClear, keepFgClear, true, true);
+    }
+    else{
+        const b8 pendingFgClear = avboitForegroundEmpty;
+        this.m_avboitSystem.recordDirtyRectState(curRefractionRect, curAvboitRect, false, false, pendingFgClear, avboitForegroundEmpty, avboitAccumEmpty);
+    }
+
     const auto refractionCaptureTaskResult = DeclareAvboitRefractionCapture(
         inputs.csgFrameState, inputs.csgResources, inputs.frameBindings, inputs.meshViewState, avboitIntervalCompletionTask,
         inputs.refractionCaptureEnabled,
+        refractionRenderArea,
+        refractionHasPartialRenderArea,
+        refractionSkipEmpty,
         inputs.instanceTransformPatchContributor,
         this.m_graph, this.m_materialSystem, this.m_csgSystem,
         inputs.targets, objectGeometry, generatedGeometry, uploadedStreams
@@ -133,6 +311,7 @@ Expected<FrameGraphAvboitStageResult> FrameGraphAvboitStage::declare(const Frame
     const auto occupancyUploadChainResult = occupancyUploadChain.declare(
         inputs,
         inputs.targets.avboit.lowFramebuffer, MaterialPipelinePass::AvboitOccupancy, AvboitGeometryPhase::Occupancy, refractionCaptureTask, avboitIntervalOutputsGraphOwned, inputs.hasTransparentRenderers,
+        overlapPlan,
         avboitOccupancyPayload,
         avboitOccupancyComputeEmulationPayload,
         generatedGeometry,
@@ -201,6 +380,7 @@ Expected<FrameGraphAvboitStageResult> FrameGraphAvboitStage::declare(const Frame
         timing.depthWarpTimingTicket,
         this.m_timingFeedback
     );
+    depthWarpInputs.skipDispatch = avboitAccumEmpty;
     const auto avboitDepthWarpStageResult = avboitComputeEffectChainBuilder.declareDepthWarp(depthWarpInputs);
     if(!avboitDepthWarpStageResult.has_value()){
         this.m_avboitSystem.taskGraphStage().reset();
@@ -226,12 +406,13 @@ Expected<FrameGraphAvboitStageResult> FrameGraphAvboitStage::declare(const Frame
             timing.integrationTimingTicket,
             this.m_timingFeedback
         );
+        integrationInputs.skipDispatch = avboitAccumEmpty;
         if(!avboitComputeEffectChainBuilder.declareIntegration(integrationInputs)){
             warning("RendererSystem: could not declare deferred AVBOIT integration graph task");
             this.m_avboitSystem.taskGraphStage().reset();
             return MakeUnexpected(Failure());
         }
-        if(!this.declareAccumulation(inputs, timing, avboitIntervalOutputsGraphOwned, objectGeometry, generatedGeometry, uploadedStreams)){
+        if(!this.declareAccumulation(inputs, timing, avboitIntervalOutputsGraphOwned, overlapPlan, avboitAccumRenderArea, avboitAccumHasRenderArea, avboitForegroundEmpty, avboitSkipEmpty, objectGeometry, generatedGeometry, uploadedStreams)){
             this.m_avboitSystem.taskGraphStage().reset();
             return MakeUnexpected(Failure());
         }
@@ -246,6 +427,11 @@ b8 FrameGraphAvboitStage::declareAccumulation(
     const FrameGraphAvboitStageInputs inputs,
     const FrameGraphAvboitStageTiming timing,
     const b8 avboitIntervalOutputsGraphOwned,
+    const borrow AvboitItemOverlapPlan overlapPlan,
+    const Rect avboitAccumRenderArea,
+    const b8 avboitAccumHasRenderArea,
+    const b8 avboitForegroundEmpty,
+    const b8 avboitSkipEmptyRenderPass,
     mut ObjectGeometryCacheGraph objectGeometry,
     mut AvboitGeneratedGeometryReuse generatedGeometry,
     mut AvboitUploadedStreamState uploadedStreams
@@ -257,12 +443,17 @@ b8 FrameGraphAvboitStage::declareAccumulation(
     avboitAccumulationComputeEmulationPayload.frameBindings = inputs.frameBindings;
     avboitAccumulationPayload.hasTransparentRenderers = inputs.hasTransparentRenderers;
     avboitAccumulationPayload.csgResources = inputs.csgResources;
+    avboitAccumulationPayload.avboitAccumRenderArea = avboitAccumRenderArea;
+    avboitAccumulationPayload.avboitAccumHasRenderArea = avboitAccumHasRenderArea;
+    avboitAccumulationPayload.avboitForegroundEmpty = avboitForegroundEmpty;
+    avboitAccumulationPayload.avboitSkipEmptyRenderPass = avboitSkipEmptyRenderPass;
     avboitAccumulationComputeEmulationPayload.csgResources = inputs.csgResources;
 
     FrameGraphAvboitPassUploadChain accumulationUploadChain(this.m_graph, this.m_materialSystem, this.m_csgSystem);
     const auto accumulationUploadChainResult = accumulationUploadChain.declare(
         inputs,
         inputs.targets.avboit.accumulationFramebuffer, MaterialPipelinePass::AvboitAccumulate, AvboitGeometryPhase::Accumulation, this.m_avboitSystem.taskGraphStage().m_integrationTask, avboitIntervalOutputsGraphOwned, true,
+        overlapPlan,
         avboitAccumulationPayload,
         avboitAccumulationComputeEmulationPayload,
         generatedGeometry,

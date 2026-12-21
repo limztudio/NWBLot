@@ -57,13 +57,16 @@ VectorHalf NwbEvaluateDeferredCompositeColor(
     f16 frontTransmittance = 1.0h;
     VectorHalf frontColor = VectorHalf(0.0h);
     f16 reflectionSource = 0.0h;
+    const u32 flags = pushConstants.refractionEnabled;
     b8 hasRefraction = false;
     b8 hasTransmitted = false;
-    if(pushConstants.refractionEnabled != 0u){
+    if((flags & 1u) != 0u){
         const f32 refractionDepth = resources.refractionDepth.loadUniform(texel).x;
         if(refractionDepth < 1.0f){
             hasRefraction = true;
-            const f16 frontExtinction = cast<f16>(resources.avboitForegroundExtinction.loadUniform(texel).x);
+            f16 frontExtinction = 0.0h;
+            if((flags & 2u) == 0u)
+                frontExtinction = cast<f16>(resources.avboitForegroundExtinction.loadUniform(texel).x);
             if(frontExtinction > 0.0h){
                 const VectorSingle frontSample = VectorSingle(resources.avboitForegroundColor.loadUniform(texel));
                 frontColor = VectorHalf(cast<f16>(frontSample.x), cast<f16>(frontSample.y), cast<f16>(frontSample.z), 0.0h);

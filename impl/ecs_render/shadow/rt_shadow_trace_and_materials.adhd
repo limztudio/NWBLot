@@ -260,9 +260,13 @@ Expected<u32> RendererRayTracingSystem::renderGpuBvhShadowVisibility(
             GpuTimingMeasure opaqueTraceTiming(this.m_graphics.gpuTiming(), s_TimingScopeShadowOpaqueTrace, this.m_graphics.getDevice(), commandList);
 
             const u32 softSampleCount = SelectSoftShadowOpaqueSampleCount(this.softShadowTemporalHistoryUsable(), s_ShaderSwShadowSoftTemporalSpp, s_ShaderSwShadowSoftSpp);
+            const b8 directSwOpaque = lightSpace.has_value() && lightSpace.value().ready && lightSpace.value().directSwOpaqueCsg;
             if(lightSpace.has_value() && lightSpace.value().ready){
                 assert(splitSoftTransparentFold);
-                if(!LightSpaceShadowRecorder().resolve(lightSpace.value(), frameIndex, softSampleCount, targets.shadowSoftHalfA, targets.bindless.shadowSoftHalfAStorage, false, this.m_graphics, this.m_kernelPipelineCache, commandList, this.m_graphics.gpuTiming()))
+                GpuRWTexture2D<f32x4> geometryStorage = GpuRWTexture2D<f32x4>();
+                if(directSwOpaque)
+                    geometryStorage = targets.bindless.shadowSoftGeometryStorage;
+                if(!LightSpaceShadowRecorder().resolve(lightSpace.value(), frameIndex, softSampleCount, targets.shadowSoftHalfA, targets.bindless.shadowSoftHalfAStorage, geometryStorage, false, this.m_graphics, this.m_kernelPipelineCache, commandList, this.m_graphics.gpuTiming()))
                     return MakeUnexpected(Failure());
                 LightSpaceShadowLogReporter().reportCsgDispatch(
                     (lightSpace.value().csgFlags & s_ShaderCsgShadowFlagEnabled) != 0u,
@@ -301,7 +305,8 @@ Expected<u32> RendererRayTracingSystem::renderGpuBvhShadowVisibility(
             }
         }
 
-        if(!this.dispatchPrimarySoftShadowResolve(cmdCtx, targets, deferredLightingResources, frameIndex, softGroupsX, softGroupsY, splitOpaqueSoftResolve, splitSoftTransparentFold))
+        const b8 geometryAlreadyWritten = lightSpace.has_value() && lightSpace.value().ready && lightSpace.value().directSwOpaqueCsg;
+        if(!this.dispatchPrimarySoftShadowResolve(cmdCtx, targets, deferredLightingResources, frameIndex, softGroupsX, softGroupsY, splitOpaqueSoftResolve, splitSoftTransparentFold, geometryAlreadyWritten))
             return MakeUnexpected(Failure());
         if(splitSoftTransparentFold){
             this.reportSoftwareShadowTraversal(targets);
@@ -382,10 +387,11 @@ b8 RendererRayTracingSystem::dispatchPrimarySoftShadowResolve(
     const u32 softGroupsX,
     const u32 softGroupsY,
     const b8 splitOpaqueSoftResolve,
-    const b8 splitSoftTransparentFold
+    const b8 splitSoftTransparentFold,
+    const b8 geometryAlreadyWritten
 ){
     SoftShadowDenoiseDispatchOptions denoiseOptions;
-    denoiseOptions.dispatchOpaqueGeometry = true;
+    denoiseOptions.dispatchOpaqueGeometry = !geometryAlreadyWritten;
     denoiseOptions.dispatchOpaqueResolve = !splitOpaqueSoftResolve;
     denoiseOptions.dispatchTransparentTrace = !splitSoftTransparentFold;
     denoiseOptions.dispatchTransparentResolve = !splitSoftTransparentFold;

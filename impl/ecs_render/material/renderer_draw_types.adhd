@@ -110,6 +110,8 @@ class MaterialPassDrawItem{
     public u32 instanceIndex = 0u;
     public u32 materialConstantByteOffset = 0u;
     public u32 shadingModelId = 0u;
+    public Rect scissorRect = Rect(0, 0, 0, 0);
+    public b8 hasScissorRect = false;
     public b8 meshletConeCullScaleSafe = false;
 
     public MaterialPassDrawItem(){

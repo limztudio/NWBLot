@@ -172,6 +172,16 @@ class RefractionCaptureAttachments{
             uses.push_back(ReadWriteUse(this.instance, ResourceStates::RenderTarget));
         }
     }
+    public void appendUnifiedRasterUses(const GpuGraphResourceId opaqueDepth, const b8 clearDepthOnEntry, mut Vector<GpuTaskResourceUse> uses)const{
+        uses.push_back(ReadUse(opaqueDepth));
+        if(clearDepthOnEntry)
+            uses.push_back(WriteUse(this.depth, ResourceStates::DepthWrite));
+        else
+            uses.push_back(ReadWriteUse(this.depth, ResourceStates::DepthWrite));
+        uses.push_back(WriteUse(this.normalIor, ResourceStates::RenderTarget));
+        uses.push_back(WriteUse(this.tintCoverage, ResourceStates::RenderTarget));
+        uses.push_back(WriteUse(this.instance, ResourceStates::RenderTarget));
+    }
     public Expected<GpuTaskId> finalize(mut GpuTaskGraph graph, const borrow GpuTaskId dependency)const{
         const Array<GpuTaskResourceUse, 4u> uses(ReadUse(this.depth), ReadUse(this.normalIor), ReadUse(this.tintCoverage), ReadUse(this.instance));
         GpuTaskDesc desc = TaskDesc(s_RenderIdentityRenderRefractionCaptureFinalize, s_RefractionCaptureFinalizeLabel, dependency);
@@ -455,6 +465,9 @@ Expected<GpuTaskId> DeclareAvboitRefractionCapture(
     const borrow NwbMeshViewBuffer meshViewState,
     const GpuTaskId initialDependency,
     const b8 enabled,
+    const Rect refractionRenderArea,
+    const b8 refractionHasPartialRenderArea,
+    const b8 refractionSkipEmptyRenderPass,
     const Optional<mut IGpuTaskGraphInstanceTransformPatchContributor> instanceTransformPatchContributor,
     mut GpuTaskGraph graph,
     mut RendererMaterialSystem materialSystem,
@@ -778,7 +791,8 @@ Expected<GpuTaskId> DeclareAvboitRefractionCapture(
         }
         for(const GpuGraphResourceId output : computeEmulationOutputs)
             uses.push_back(ReadUse(output, s_ObjectGeometryRasterState));
-        attachments.appendRasterUses(opaqueDepth, true, uses);
+        const b8 clearDepthOnEntry = !refractionHasPartialRenderArea && !refractionSkipEmptyRenderPass;
+        attachments.appendUnifiedRasterUses(opaqueDepth, clearDepthOnEntry, uses);
 
         GpuTaskDesc rasterDesc = TaskDesc(Name("render.refraction.capture.raster"), s_RefractionCaptureRasterLabel, dependency);
         rasterDesc.setResourceUses(uses).setResourceSetUses(setSpan);
@@ -789,7 +803,9 @@ Expected<GpuTaskId> DeclareAvboitRefractionCapture(
         rasterPass.setTimingScope(s_TimingScopeAvboitRefractionCapture);
         rasterPass.endRenderPassBeforeLaunch();
         const auto rasterTask = rasterPass.submitBatch(
-            lambda[mut materialSystem, mut csgSystemRef, const targetsRef, const frameBindingsCopy, const csgResourcesCopy, const payloadShared, const instanceCount, const materialTypedByteCount, const hasCsg](mut GpuGraphicsCommandContext cmdCtx, const GpuTaskRecordContext context) -> b8{
+            lambda[mut materialSystem, mut csgSystemRef, const targetsRef, const frameBindingsCopy, const csgResourcesCopy, const payloadShared, const instanceCount, const materialTypedByteCount, const hasCsg, const refractionRenderArea, const refractionHasPartialRenderArea, const refractionSkipEmptyRenderPass](mut GpuGraphicsCommandContext cmdCtx, const GpuTaskRecordContext context) -> b8{
+                if(refractionSkipEmptyRenderPass)
+                    return true;
                 const borrow RefractionCaptureUnifiedRasterPayload batch = payloadShared.deref();
                 const RefractionCaptureValidationPolicy policy();
                 if(!targetsRef.avboit.refractionFramebuffer.valid() || !frameBindingsCopy.frameReady(instanceCount, materialTypedByteCount))
@@ -815,6 +831,8 @@ Expected<GpuTaskId> DeclareAvboitRefractionCapture(
                 mut CommandList commandList = cmdCtx.commandList();
                 mut Framebuffer refractionFramebuffer = targetsRef.avboit.refractionFramebuffer.deref();
                 RenderPassParameters renderPassParameters;
+                if(refractionHasPartialRenderArea)
+                    renderPassParameters.renderArea = refractionRenderArea;
                 const Color zero(0.0f, 0.0f, 0.0f, 0.0f);
                 for(u32 attachmentIndex = 0u; attachmentIndex < 3u; ++attachmentIndex){
                     renderPassParameters.colorClearValues[attachmentIndex] = zero;

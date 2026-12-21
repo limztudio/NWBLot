@@ -20,6 +20,7 @@ class AvboitDepthWarpStageInputs{
     public mut GpuTimingSubmissionTicket depthWarpTimingTicket;
     public mut RendererTaskTimingFeedback timingFeedback;
     public b8 hasTransparentRenderers;
+    public b8 skipDispatch = false;
 
     public AvboitDepthWarpStageInputs(
         const GpuGraphResourceId coverage,
@@ -57,6 +58,7 @@ class AvboitIntegrationStageInputs{
     public GpuTaskId depthWarpTask;
     public mut GpuTimingSubmissionTicket integrationTimingTicket;
     public mut RendererTaskTimingFeedback timingFeedback;
+    public b8 skipDispatch = false;
 
     public AvboitIntegrationStageInputs(
         const GpuGraphResourceId coverage,

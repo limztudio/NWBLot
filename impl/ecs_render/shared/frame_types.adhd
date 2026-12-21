@@ -126,10 +126,18 @@ NwbSceneLight MakeSceneLightGpuData(
 ){
     NwbSceneLight dst;
     dst.position = f32x4(position);
-    dst.direction = f32x4(direction);
+    VectorSingle unitDir = direction;
+    const f32 dirLenSq = Dot(direction.xyz, direction.xyz);
+    f32 preNormalized = 0.0f;
+    if(dirLenSq > s_SafeNormalizeMinLengthSquared){
+        unitDir = VectorSingle((direction * (1.0f / Sqrt(dirLenSq))).xyz, direction.w);
+        preNormalized = 1.0f;
+    }
+    dst.direction = f32x4(unitDir);
     dst.colorIntensity = f32x4(colorIntensity);
     dst.params = f32x4(range, lightType, shadowSlot, causticSlot);
-    dst.params2 = f32x4(angularRadius, sourceRadius, 0.0f, 0.0f);
+    const f32 invRange = 1.0f / Max(range, 0.0001f);
+    dst.params2 = f32x4(angularRadius, sourceRadius, invRange, preNormalized);
     return dst;
 }
 

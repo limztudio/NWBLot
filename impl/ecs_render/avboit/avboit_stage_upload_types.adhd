@@ -43,6 +43,27 @@ class FrameGraphAvboitStageInputs{
     }
 }
 
+class AvboitItemOverlapEntry{
+    public u32 instanceIndex = 0u;
+    public b8 keep = true;
+    public b8 hasScissor = false;
+    public Rect fullScissor = Rect(0, 0, 0, 0);
+    public Rect lowScissor = Rect(0, 0, 0, 0);
+}
+
+class AvboitItemOverlapPlan{
+    public Vector<AvboitItemOverlapEntry> entries;
+    public b8 enabled = false;
+
+    public Optional<AvboitItemOverlapEntry> find(const u32 instanceIndex)const{
+        for(const AvboitItemOverlapEntry entry : this.entries){
+            if(entry.instanceIndex == instanceIndex)
+                return Optional<AvboitItemOverlapEntry>(entry);
+        }
+        return Optional<AvboitItemOverlapEntry>();
+    }
+}
+
 class FrameGraphAvboitPassUploadChain : NoCopy{
     private mut GpuTaskGraph m_graph;
     private mut RendererMaterialSystem m_materialSystem;
@@ -61,6 +82,7 @@ class FrameGraphAvboitPassUploadChain : NoCopy{
         const GpuTaskId uploadTask,
         const b8 intervalOutputsGraphOwned,
         const b8 hasTransparentRenderers,
+        const borrow AvboitItemOverlapPlan overlapPlan,
         mut AvboitRasterPassTaskPayload rasterPayload,
         mut AvboitComputeEmulationTaskPayload computeEmulationPayload,
         mut AvboitGeneratedGeometryReuse generatedGeometry,

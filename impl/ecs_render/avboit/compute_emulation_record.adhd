@@ -87,6 +87,10 @@ class AvboitRasterPassTaskPayload{
     public b8 csgComputeEmulationOutputStatesGraphOwned = false;
     public b8 generatedGeometryReused = false;
     public b8 hasTransparentRenderers = false;
+    public Rect avboitAccumRenderArea = Rect(0, 0, 0, 0);
+    public b8 avboitAccumHasRenderArea = false;
+    public b8 avboitForegroundEmpty = false;
+    public b8 avboitSkipEmptyRenderPass = false;
 
     public AvboitRasterPassTaskPayload(
         mut RendererAvboitSystem avboitSystem,

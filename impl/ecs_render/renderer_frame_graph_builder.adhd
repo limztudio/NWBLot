@@ -209,6 +209,9 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     importInputs.captureHistory = captureHistory;
     importInputs.clearAvboitTargets = clearAvboitTargets;
     importInputs.clearAvboitTransmittance = this.m_avboitSystem.extinctionBuffersNeedClear();
+    importInputs.clearRefractionDepth = this.m_avboitSystem.refractionDepthNeedsFullClear();
+    importInputs.clearAvboitAccum = this.m_avboitSystem.avboitAccumNeedsFullClear() || (clearAvboitTargets && !hasTransparentRenderers);
+    importInputs.clearAvboitForeground = this.m_avboitSystem.avboitForegroundNeedsFullClear() || (clearAvboitTargets && !hasTransparentRenderers);
     importInputs.capturesLaggedLightingHistory = capturesLaggedLightingHistory;
     importInputs.hasCsgFrameWork = !csgFrameState.empty();
     auto deferredGraphResources = deferredGraphResourceImportBuilder.declare(importInputs);
@@ -743,6 +746,8 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     suffixInputs.avboitForegroundExtinction = graphResources.avboitForegroundExtinction;
     suffixInputs.refractionResolve = graphResources.refractionResolve;
     suffixInputs.refractionDepth = graphResources.refractionDepth;
+    suffixInputs.avboitForegroundEmpty = this.m_avboitSystem.currentAvboitForegroundEmpty();
+    suffixInputs.avboitAccumEmpty = this.m_avboitSystem.currentAvboitAccumEmpty();
     suffixInputs.currentBindlessSlots = graphResources.currentBindlessSlots;
     suffixInputs.reflectionGraph = reflectionResolveResult.value().reflectionGraph;
     suffixInputs.reflectionCompositeInputs = reflectionResolveResult.value().reflectionCompositeInputs;

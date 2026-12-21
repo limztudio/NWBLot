@@ -6,11 +6,39 @@ class RendererAvboitState : NoCopy{
     public SamplerHandle m_linearSampler = SamplerHandle();
     public b8 m_targetsNeedClear = true;
     public b8 m_extinctionBuffersNeedClear = true;
+    public b8 m_refractionDepthNeedsFullClear = true;
+    public Rect m_prevRefractionRenderRect = Rect(0, 0, 0, 0);
+    public b8 m_avboitAccumNeedsFullClear = true;
+    public b8 m_avboitForegroundNeedsFullClear = true;
+    public Rect m_prevAvboitAccumRenderRect = Rect(0, 0, 0, 0);
+    public Rect m_currentRefractionRect = Rect(0, 0, 0, 0);
+    public Rect m_currentAvboitAccumRect = Rect(0, 0, 0, 0);
+    public b8 m_currentAvboitForegroundEmpty = false;
+    public b8 m_currentAvboitAccumEmpty = false;
+    public b8 m_pendingRefractionDepthNeedsFullClear = true;
+    public b8 m_pendingAvboitAccumNeedsFullClear = true;
+    public b8 m_pendingAvboitForegroundNeedsFullClear = true;
+
+    public void resetDirtyRects(){
+        this.m_refractionDepthNeedsFullClear = true;
+        this.m_prevRefractionRenderRect = Rect(0, 0, 0, 0);
+        this.m_avboitAccumNeedsFullClear = true;
+        this.m_avboitForegroundNeedsFullClear = true;
+        this.m_prevAvboitAccumRenderRect = Rect(0, 0, 0, 0);
+        this.m_currentRefractionRect = Rect(0, 0, 0, 0);
+        this.m_currentAvboitAccumRect = Rect(0, 0, 0, 0);
+        this.m_currentAvboitForegroundEmpty = false;
+        this.m_currentAvboitAccumEmpty = false;
+        this.m_pendingRefractionDepthNeedsFullClear = true;
+        this.m_pendingAvboitAccumNeedsFullClear = true;
+        this.m_pendingAvboitForegroundNeedsFullClear = true;
+    }
 
     public void invalidateResources(){
         this.m_linearSampler.reset();
         this.m_targetsNeedClear = true;
         this.m_extinctionBuffersNeedClear = true;
+        this.resetDirtyRects();
     }
 }
 

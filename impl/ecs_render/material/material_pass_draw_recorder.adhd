@@ -87,7 +87,9 @@ class MaterialPassDrawRecorder : NoCopy{
         mut GraphicsPipelineHandle lastPipeline,
         mut BufferHandle lastBuffer,
         mut u32 lastIndexByteOffset,
-        mut b8 lastIndexed
+        mut b8 lastIndexed,
+        mut b8 lastHasScissor,
+        mut Rect lastScissor
     );
 }
 

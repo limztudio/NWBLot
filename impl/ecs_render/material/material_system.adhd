@@ -137,11 +137,18 @@ class RendererMaterialSystem : IPreparedMaterialLookup, MoveOnly{
         const b8 emulationOutputEntryStateGraphOwned,
         const b8 csgEmulationOutputEntryStateGraphOwned,
         const b8 emulationOutputReused,
-        const Optional<mut Optional<GpuTimingMeasure>> emulationOutputTiming
+        const Optional<mut Optional<GpuTimingMeasure>> emulationOutputTiming,
+        const Rect avboitAccumRenderArea,
+        const b8 avboitAccumHasRenderArea,
+        const b8 avboitForegroundEmpty,
+        const b8 avboitSkipEmptyRenderPass
     );
     public void beginPreparedFrameCache(){ this.m_materialState.clearPreparedFrameCache(); }
     public void clearPreparedFrameCache(){ this.m_materialState.clearPreparedFrameCache(); }
     public u64 lastGatheredStreamToken()const{ return this.m_materialState.m_lastGatheredStreamToken; }
+    public Span<TransparentItemScreenBounds> preparedTransparentItemBounds()const{ return this.m_materialState.m_preparedTransparentStreams.transparentItemBounds; }
+    public u32 preparedTransparentScreenWidth()const{ return this.m_materialState.m_preparedTransparentStreams.transparentScreenWidth; }
+    public u32 preparedTransparentScreenHeight()const{ return this.m_materialState.m_preparedTransparentStreams.transparentScreenHeight; }
     public b8 prepareMaterialPassResources(const FramebufferHandle framebuffer, const MaterialPipelinePass pass, const b8 transparent, const CsgFrameState csgFrameState);
     public b8 prepareMaterialPassResources(const FramebufferHandle framebuffer, const MaterialPipelinePass pass, const b8 transparent, const CsgFrameState csgFrameState, const Optional<const NwbMeshViewBuffer> csgWorkRegionMeshViewState);
     public b8 prepareMaterialPassResources(const FramebufferHandle framebuffer, const FramebufferHandle surfaceFramebuffer, const MaterialPipelinePass pass, const b8 transparent, const CsgFrameState csgFrameState, const Optional<const NwbMeshViewBuffer> csgWorkRegionMeshViewState);

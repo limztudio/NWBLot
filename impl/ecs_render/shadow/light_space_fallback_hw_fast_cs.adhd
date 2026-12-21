@@ -627,7 +627,8 @@ b8 NwbLightSpaceHwFastTracePixel<const b8 directMode, const b8 directHwOpaque>(
     const u32x2u pixel,
     const u32x2u fullExtent,
     mut GpuRWTexture2DArray<f32x4> outputStorage,
-    mut GpuBuffer<u32> csgContext
+    mut GpuBuffer<u32> csgContext,
+    mut GpuRWTexture2D<f32x4> geometryStorage
 ){
     const DeferredBindlessResourceSlots deferred = NwbLightSpaceDeferredResources(deferredResources);
     const NwbRayTraceMaterialContextSlots contextSlots = NwbLightSpaceMaterialContextSlots(materialContextSlots);
@@ -635,7 +636,7 @@ b8 NwbLightSpaceHwFastTracePixel<const b8 directMode, const b8 directHwOpaque>(
     VectorSingle position = VectorSingle(0.0f);
     VectorSingle normal = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
     VectorSingle positionError = VectorSingle(0.0f);
-    const b8 receiverValid = NwbLightSpaceLoadReceiverWithHeader<directMode, false>(deferred, receiverView, receiverCsgSampleState, g_NwbHwFastCsgHeader, params.width, params.height, params.receiverFactor, params.csgFlags, pixel, fullExtent, background, position, normal, positionError);
+    const b8 receiverValid = NwbLightSpaceLoadReceiverAndStoreGeometryWithHeader<directMode, false, directHwOpaque>(deferred, receiverView, receiverCsgSampleState, g_NwbHwFastCsgHeader, params.width, params.height, params.receiverFactor, params.csgFlags, pixel, fullExtent, background, position, normal, positionError, geometryStorage);
     const u32 lightCount = Min(NwbLightSpaceSceneLightCount(deferred), s_ShaderMaxSceneLights);
     const GpuBuffer<NwbSceneLight> lights = NwbLightSpaceSceneLights(deferred);
 
@@ -885,10 +886,11 @@ b8 NwbLightSpaceHwDirectTracePixel(
     const u32x2u pixel,
     const u32x2u fullExtent,
     mut GpuRWTexture2DArray<f32x4> outputStorage,
-    mut GpuBuffer<u32> csgContext
+    mut GpuBuffer<u32> csgContext,
+    mut GpuRWTexture2D<f32x4> geometryStorage
 ){
 #if NWB_LIGHT_SPACE_OCCLUDER == 0
-    return NwbLightSpaceHwFastTracePixel<true, true>(deferredResources, materialContextSlots, receiverView, receiverCsgSampleState, params, tlas, pixel, fullExtent, outputStorage, csgContext);
+    return NwbLightSpaceHwFastTracePixel<true, true>(deferredResources, materialContextSlots, receiverView, receiverCsgSampleState, params, tlas, pixel, fullExtent, outputStorage, csgContext, geometryStorage);
 #else
     return false;
 #endif
@@ -906,7 +908,8 @@ b8 NwbLightSpaceHwStreamTracePixel(
     mut GpuRWTexture2DArray<f32x4> outputStorage,
     mut GpuBuffer<u32> csgContext
 ){
-    return NwbLightSpaceHwFastTracePixel<false, false>(deferredResources, materialContextSlots, receiverView, receiverCsgSampleState, params, tlas, pixel, fullExtent, outputStorage, csgContext);
+    GpuRWTexture2D<f32x4> unusedGeometryStorage;
+    return NwbLightSpaceHwFastTracePixel<false, false>(deferredResources, materialContextSlots, receiverView, receiverCsgSampleState, params, tlas, pixel, fullExtent, outputStorage, csgContext, unusedGeometryStorage);
 }
 
 [shader_define("NWB_LIGHT_SPACE_OCCLUDER", "0", "1")]
@@ -966,7 +969,8 @@ class LightSpaceDirectHwCsgPipeline{
         mut GpuRWTexture2DArray<f32x4> outputStorage,
         mut GpuBuffer<u32> csgContext,
         mut GpuBuffer<u32> deferredFallbackList,
-        mut GpuBuffer<u32> deferredFallbackArgs
+        mut GpuBuffer<u32> deferredFallbackArgs,
+        mut GpuRWTexture2D<f32x4> geometryStorage
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
         NwbLightSpaceHwInitShared<true>(csgContext.slot, csgContext.valid(), GpuGroupIndex());
@@ -982,7 +986,7 @@ class LightSpaceDirectHwCsgPipeline{
 
         b8 anyDeferred = false;
         if(active)
-            anyDeferred = NwbLightSpaceHwDirectTracePixel(deferredResources, materialContextSlots, receiverView, receiverCsgSampleState, params, tlas, pixel, fullExtent, outputStorage, csgContext);
+            anyDeferred = NwbLightSpaceHwDirectTracePixel(deferredResources, materialContextSlots, receiverView, receiverCsgSampleState, params, tlas, pixel, fullExtent, outputStorage, csgContext, geometryStorage);
 
         NwbLightSpaceHwFastAppendDeferred(GpuGroupIndex(), anyDeferred, pixel, deferredFallbackList, deferredFallbackArgs);
     }

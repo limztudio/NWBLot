@@ -5,6 +5,7 @@
 #include <impl/ecs_render/mesh/runtime_constants.adhd>
 #include <impl/subsystems/mesh.adhd>
 #include <impl/ecs_render/csg/cutter_gpu_data.adhd>
+#include <impl/ecs_render/csg/clip_bounds.adhd>
 #include <impl/ecs_render/shared/renderer_push_constants_private.adhd>
 #include <impl/ecs_render/material/instance_typed_ranges.adhd>
 #include <impl/ecs_render/material/material_internal.adhd>
@@ -514,6 +515,40 @@ class TransparentBatchGatherState : NoCopy{
             return;
         const u32 index = appended.value().instanceIndex;
         const u32 constantOffset = appended.value().typedRanges.constantRange.byteOffset;
+
+        if(this.streams.transparentScreenWidth > 0u && this.streams.transparentScreenHeight > 0u){
+            TransparentItemScreenBounds boundsEntry;
+            boundsEntry.instanceIndex = index;
+            boundsEntry.entityId = entity.id;
+            boundsEntry.refractive = material.refractive;
+            if(this.meshView.has_value() && mesh.csgLocalBounds.valid()){
+                const MatrixSingle worldToClip = MatrixSingle(this.meshView.value().worldToClip);
+                if(IsFiniteCsgMatrix(worldToClip)){
+                    b8 hasPose = false;
+                    MatrixSingle localToWorld = MatrixIdentity();
+                    if(transform.has_value()){
+                        hasPose = true;
+                        localToWorld = MatrixAffineTransformation(VectorSingle(transform.value().scale), VectorSingle(0.0f, 0.0f, 0.0f, 0.0f), VectorSingle(transform.value().rotation), VectorSingle(transform.value().position));
+                    }
+                    b8 worldBoundsValid = false;
+                    VectorSingle worldMin = VectorZero();
+                    VectorSingle worldMax = VectorZero();
+                    LoadCsgReceiverWorldBoundsValuesFromMatrix(mesh.csgLocalBounds, hasPose, localToWorld, worldBoundsValid, worldMin, worldMax);
+                    if(worldBoundsValid){
+                        CsgFrameWorkRegion region;
+                        region.expandWorldBounds(worldToClip, worldMin, worldMax, this.streams.transparentScreenWidth, this.streams.transparentScreenHeight);
+                        if(!region.fullFrame){
+                            boundsEntry.bounded = true;
+                            if(region.bounded())
+                                boundsEntry.fullScreenRect = region.resolveRect(this.streams.transparentScreenWidth, this.streams.transparentScreenHeight);
+                            else
+                                boundsEntry.fullScreenRect = CsgWorkRect(0, 0, 0, 0);
+                        }
+                    }
+                }
+            }
+            this.streams.transparentItemBounds.push_back(boundsEntry);
+        }
 
         if(lookup.has_value()){
             for(usize d = 0u; d < this.dimCount; ++d)
@@ -1042,6 +1077,15 @@ b8 RendererMaterialSystem::prepareTransparentMaterialPassesImpl(
     if(s_RuntimeAssertionsEnabled)
         streams.materialTypedRanges.reserve(capacity);
     streams.materialTypedBytes.reserve(ResolveMaterialTypedReserve(capacity));
+    streams.transparentItemBounds.reserve(capacity);
+    for(usize p = 0u; p < passCount; ++p){
+        if(passes[p].pass == MaterialPipelinePass::AvboitAccumulate || passes[p].pass == MaterialPipelinePass::AvboitRefractionCapture){
+            const FramebufferInfoEx fullFbInfo = passes[p].framebuffer.deref().getFramebufferInfo();
+            streams.transparentScreenWidth = fullFbInfo.width;
+            streams.transparentScreenHeight = fullFbInfo.height;
+            break;
+        }
+    }
 
     Array<CsgFrameGpuData, s_MaterialPipelinePassCount> dimFrames;
     Array<u32, s_MaterialPipelinePassCount> dimWidths;

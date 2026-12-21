@@ -77,11 +77,11 @@ class RendererDeferredSystem : NoCopy{
     public b8 createDeferredDebugLinePipelines(mut Framebuffer debugFramebuffer, mut Framebuffer colorOnlyFramebuffer);
     public b8 createDeferredPresentPipeline(mut Framebuffer presentationFramebuffer);
     public void resetDeferredFrameTargets(mut DeferredFrameTargets targets);
-    public Expected<GpuTaskId> declareDeferredCompositeTask(const GpuTaskDesc desc, const ReflectionCompositeInputs reflectionInputs, mut GpuTaskGraph graph, mut DeferredFrameTargets targets, mut GpuTimingSubmissionTicket timingTicket);
+    public Expected<GpuTaskId> declareDeferredCompositeTask(const GpuTaskDesc desc, const b8 avboitForegroundEmpty, const b8 avboitAccumEmpty, const ReflectionCompositeInputs reflectionInputs, mut GpuTaskGraph graph, mut DeferredFrameTargets targets, mut GpuTimingSubmissionTicket timingTicket);
     public Expected<Optional<GpuTaskId>> declareDeferredDebugLinesTasks(const GpuGraphResourceId compositeColor, const GpuGraphResourceId depth, const GpuTaskId compositeTask, const MatrixSingle viewProj, mut GpuTaskGraph graph, mut DeferredFrameTargets targets, mut IDebugLineProvider provider);
     public b8 renderDeferredDebugLines(mut GpuGraphicsCommandContext ctx, mut DeferredFrameTargets targets, const MatrixSingle viewProj, const u32 depthVertexCount, const u32 overlayVertexCount);
     public b8 renderDeferredPresent(mut CommandList commandList, mut DeferredFrameTargets targets, const AcquiredPresentationFrame presentationFrame, const GpuDescriptorHandle outputLayerImage);
-    public b8 renderDeferredDirectPresent(mut CommandList commandList, mut DeferredFrameTargets targets, const ReflectionCompositeInputs reflectionInputs, const AcquiredPresentationFrame presentationFrame, const GpuDescriptorHandle outputLayerImage);
+    public b8 renderDeferredDirectPresent(mut CommandList commandList, mut DeferredFrameTargets targets, const b8 avboitForegroundEmpty, const b8 avboitAccumEmpty, const ReflectionCompositeInputs reflectionInputs, const AcquiredPresentationFrame presentationFrame, const GpuDescriptorHandle outputLayerImage);
 
     private b8 ensureDeferredDebugLineVertexBuffer(const usize requiredVertices);
 

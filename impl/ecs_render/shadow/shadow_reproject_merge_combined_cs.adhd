@@ -31,6 +31,8 @@ void NwbShadowMergeCombinedTiles(
     const b8 valid,
     const b8 acceptOpaqueHistory,
     const b8 acceptTransparentHistory,
+    const b8 opaqueTileUniform,
+    const b8 transTileUniform,
     const GpuTexture2DArray<f32x4> opaqueHistoryIn,
     const GpuTexture2DArray<f32x4> opaqueMomentsIn,
     const GpuTexture2DArray<f32x4> transparentHistoryIn,
@@ -64,40 +66,66 @@ void NwbShadowMergeCombinedTiles(
     f16 nOpaque = 0.0h;
     f16 m1PrevOpaque = 0.0h;
     f16 m2PrevOpaque = 0.0h;
+    b8 needOpaqueClamp = false;
     if(acceptOpaqueHistory){
-        const f16 histHalf = cast<f16>(opaqueHistoryIn.loadUniform(i32x4u(hp.x, hp.y, cast<i32>(slot), 0)).x);
         const VectorSingle momentSample = VectorSingle(opaqueMomentsIn.loadUniform(i32x4u(hp.x, hp.y, cast<i32>(slot), 0)));
-        histOpaque = cast<f32>(histHalf);
         m1PrevOpaque = cast<f16>(momentSample.x);
         m2PrevOpaque = cast<f16>(momentSample.y);
         nOpaque = cast<f16>(momentSample.z);
+        if(nOpaque > 0.0h){
+            if(opaqueTileUniform){
+                const f16 alpha = Max(1.0h / (nOpaque + 1.0h), cast<f16>(s_ShaderShadowTemporalAlphaMin));
+                const f16 nNext = Min(nOpaque + 1.0h, cast<f16>(s_ShaderShadowTemporalMaxHistory));
+                const f16 m1 = Lerp(m1PrevOpaque, curOpaqueHalf, alpha);
+                const f16 m2 = Lerp(m2PrevOpaque, curOpaqueHalf * curOpaqueHalf, alpha);
+                outOpaque.history = f32x4(curOpaque, curOpaque, curOpaque, 1.0f);
+                outOpaque.moments = f32x4(cast<f32>(m1), cast<f32>(m2), cast<f32>(nNext), 0.0f);
+            }
+            else{
+                const f16 histHalf = cast<f16>(opaqueHistoryIn.loadUniform(i32x4u(hp.x, hp.y, cast<i32>(slot), 0)).x);
+                histOpaque = cast<f32>(histHalf);
+                needOpaqueClamp = true;
+            }
+        }
     }
 
     VectorSingle histTrans = curTrans;
     f16 nTrans = 0.0h;
     f16 m1PrevTrans = 0.0h;
     f16 m2PrevTrans = 0.0h;
+    b8 needTransClamp = false;
     if(acceptTransparentHistory){
-        const VectorSingle historySample = VectorSingle(transparentHistoryIn.loadUniform(i32x4u(hp.x, hp.y, cast<i32>(slot), 0)));
         const VectorSingle momentSample = VectorSingle(transparentMomentsIn.loadUniform(i32x4u(hp.x, hp.y, cast<i32>(slot), 0)));
-        histTrans = VectorSingle(
-            cast<f32>(cast<f16>(historySample.x)),
-            cast<f32>(cast<f16>(historySample.y)),
-            cast<f32>(cast<f16>(historySample.z)),
-            0.0f
-        );
         m1PrevTrans = cast<f16>(momentSample.x);
         m2PrevTrans = cast<f16>(momentSample.y);
         nTrans = cast<f16>(momentSample.z);
+        if(nTrans > 0.0h){
+            if(transTileUniform){
+                const f16 alpha = Max(1.0h / (nTrans + 1.0h), cast<f16>(s_ShaderShadowTemporalAlphaMin));
+                const f16 nNext = Min(nTrans + 1.0h, cast<f16>(s_ShaderShadowTemporalMaxHistory));
+                const f16 m1 = Lerp(m1PrevTrans, lumaCur, alpha);
+                const f16 m2 = Lerp(m2PrevTrans, lumaCur * lumaCur, alpha);
+                outTransparent.history = f32x4(cast<f32>(currentVisibilitySample.x), cast<f32>(currentVisibilitySample.y), cast<f32>(currentVisibilitySample.z), 1.0f);
+                outTransparent.moments = f32x4(cast<f32>(m1), cast<f32>(m2), cast<f32>(nNext), 0.0f);
+            }
+            else{
+                const VectorSingle historySample = VectorSingle(transparentHistoryIn.loadUniform(i32x4u(hp.x, hp.y, cast<i32>(slot), 0)));
+                histTrans = VectorSingle(
+                    cast<f32>(cast<f16>(historySample.x)),
+                    cast<f32>(cast<f16>(historySample.y)),
+                    cast<f32>(cast<f16>(historySample.z)),
+                    0.0f
+                );
+                needTransClamp = true;
+            }
+        }
     }
 
-    const b8 needOpaqueClamp = acceptOpaqueHistory && nOpaque > 0.0h;
-    const b8 needTransClamp = acceptTransparentHistory && nTrans > 0.0h;
-    if(!needOpaqueClamp){
+    if(!needOpaqueClamp && (!acceptOpaqueHistory || nOpaque <= 0.0h)){
         outOpaque.history = f32x4(curOpaque, curOpaque, curOpaque, 1.0f);
         outOpaque.moments = f32x4(curOpaque, cast<f32>(curOpaqueHalf * curOpaqueHalf), 1.0f, 0.0f);
     }
-    if(!needTransClamp){
+    if(!needTransClamp && (!acceptTransparentHistory || nTrans <= 0.0h)){
         const f16 m1 = lumaCur;
         const f16 m2 = lumaCur * lumaCur;
         outTransparent.history = f32x4(cast<f32>(currentVisibilitySample.x), cast<f32>(currentVisibilitySample.y), cast<f32>(currentVisibilitySample.z), 1.0f);
@@ -254,9 +282,12 @@ class ShadowReprojectMergeCombinedPipeline{
         );
 
         const i32x2u clampedTexel = i32x2u(Clamp(texel.x, 0, hw - 1), Clamp(texel.y, 0, hh - 1));
-        if(lane == 0u)
-            g_NwbShadowMergeAnyValid = 0u;
-        GroupMemoryBarrierWithGroupSync();
+        const b8 singleWave = WaveGetLaneCount() >= threadCount;
+        if(!singleWave){
+            if(lane == 0u)
+                g_NwbShadowMergeAnyValid = 0u;
+            GroupMemoryBarrierWithGroupSync();
+        }
 
         const VectorHalf gc = NwbShadowMergeGeometry(geometryCurr, clampedTexel);
         const b8 valid = inBounds && (gc.w > s_ShadowGeometryValidThreshold);
@@ -264,7 +295,7 @@ class ShadowReprojectMergeCombinedPipeline{
         if(!(gc.w <= s_ShadowGeometryValidThreshold))
             centerValid = 1u;
         g_NwbShadowMergeValid[(groupThreadID.y + 1u) * s_ShadowMergeTileSide + (groupThreadID.x + 1u)] = centerValid;
-        if(valid)
+        if(!singleWave && valid)
             InterlockedOr(g_NwbShadowMergeAnyValid, 1u);
 
         if(lane < 36u){
@@ -297,10 +328,17 @@ class ShadowReprojectMergeCombinedPipeline{
                 tapValid = 1u;
             g_NwbShadowMergeValid[borderIdx] = tapValid;
         }
-        GroupMemoryBarrierWithGroupSync();
+        b8 anyValid = false;
+        if(singleWave){
+            anyValid = WaveActiveAnyTrue(valid);
+        }
+        else{
+            GroupMemoryBarrierWithGroupSync();
+            anyValid = g_NwbShadowMergeAnyValid != 0u;
+        }
 
         const u32 slotEnd = Min(params.lightSlotCount, s_ShaderSceneShadowSlotCount);
-        if(g_NwbShadowMergeAnyValid == 0u){
+        if(!anyValid){
             if(inBounds){
                 for(u32 slot = 0u; slot < slotEnd; ++slot){
                     opaqueHistoryOut.storeUniform(u32x3u(h.x, h.y, slot), f32x4(1.0f, 1.0f, 1.0f, 1.0f));
@@ -341,13 +379,53 @@ class ShadowReprojectMergeCombinedPipeline{
         const b8 acceptOpaqueHistory = historyAccepted && ((params.historyValid & s_ShaderShadowCombinedHistoryOpaqueMask) != 0u);
         const b8 acceptTransparentHistory = historyAccepted && ((params.historyValid & s_ShaderShadowCombinedHistoryTransparentMask) != 0u);
         for(u32 slot = 0u; slot < slotEnd; ++slot){
-            for(u32 index = lane; index < s_ShadowMergeTileTexels; index += threadCount){
-                const i32 offX = cast<i32>(index % s_ShadowMergeTileSide);
-                const i32 offY = cast<i32>(index / s_ShadowMergeTileSide);
-                const i32x2u tap = i32x2u(Clamp(tileOrigin.x + offX, 0, hw - 1), Clamp(tileOrigin.y + offY, 0, hh - 1));
-                const f16 op = cast<f16>(opaqueSoftTrace.loadUniform(i32x4u(tap.x, tap.y, cast<i32>(slot), 0)).x);
-                const VectorSingle trRaw = VectorSingle(transparentSoftTrace.loadUniform(i32x4u(tap.x, tap.y, cast<i32>(slot), 0)));
-                g_NwbShadowMergeSoft[index] = f16x4(op, cast<f16>(trRaw.x), cast<f16>(trRaw.y), cast<f16>(trRaw.z));
+            b8 opaqueTileUniform = false;
+            b8 transTileUniform = false;
+            if(singleWave){
+                const i32 offX0 = cast<i32>(lane % s_ShadowMergeTileSide);
+                const i32 offY0 = cast<i32>(lane / s_ShadowMergeTileSide);
+                const i32x2u tap0 = i32x2u(Clamp(tileOrigin.x + offX0, 0, hw - 1), Clamp(tileOrigin.y + offY0, 0, hh - 1));
+                const f16 op0 = cast<f16>(opaqueSoftTrace.loadUniform(i32x4u(tap0.x, tap0.y, cast<i32>(slot), 0)).x);
+                const VectorSingle trRaw0 = VectorSingle(transparentSoftTrace.loadUniform(i32x4u(tap0.x, tap0.y, cast<i32>(slot), 0)));
+                const f16 tr0x = cast<f16>(trRaw0.x);
+                const f16 tr0y = cast<f16>(trRaw0.y);
+                const f16 tr0z = cast<f16>(trRaw0.z);
+                g_NwbShadowMergeSoft[lane] = f16x4(op0, tr0x, tr0y, tr0z);
+
+                const f16 refOp = cast<f16>(WaveReadLaneFirst(cast<f32>(op0)));
+                const f16 refTrX = cast<f16>(WaveReadLaneFirst(cast<f32>(tr0x)));
+                const f16 refTrY = cast<f16>(WaveReadLaneFirst(cast<f32>(tr0y)));
+                const f16 refTrZ = cast<f16>(WaveReadLaneFirst(cast<f32>(tr0z)));
+                b8 localOpDiff = op0 != refOp;
+                b8 localTrDiff = tr0x != refTrX || tr0y != refTrY || tr0z != refTrZ;
+                const u32 idx1 = lane + threadCount;
+                if(idx1 < s_ShadowMergeTileTexels){
+                    const i32 offX1 = cast<i32>(idx1 % s_ShadowMergeTileSide);
+                    const i32 offY1 = cast<i32>(idx1 / s_ShadowMergeTileSide);
+                    const i32x2u tap1 = i32x2u(Clamp(tileOrigin.x + offX1, 0, hw - 1), Clamp(tileOrigin.y + offY1, 0, hh - 1));
+                    const f16 op1 = cast<f16>(opaqueSoftTrace.loadUniform(i32x4u(tap1.x, tap1.y, cast<i32>(slot), 0)).x);
+                    const VectorSingle trRaw1 = VectorSingle(transparentSoftTrace.loadUniform(i32x4u(tap1.x, tap1.y, cast<i32>(slot), 0)));
+                    const f16 tr1x = cast<f16>(trRaw1.x);
+                    const f16 tr1y = cast<f16>(trRaw1.y);
+                    const f16 tr1z = cast<f16>(trRaw1.z);
+                    g_NwbShadowMergeSoft[idx1] = f16x4(op1, tr1x, tr1y, tr1z);
+                    if(op1 != refOp)
+                        localOpDiff = true;
+                    if(tr1x != refTrX || tr1y != refTrY || tr1z != refTrZ)
+                        localTrDiff = true;
+                }
+                opaqueTileUniform = !WaveActiveAnyTrue(localOpDiff);
+                transTileUniform = !WaveActiveAnyTrue(localTrDiff);
+            }
+            else{
+                for(u32 index = lane; index < s_ShadowMergeTileTexels; index += threadCount){
+                    const i32 offX = cast<i32>(index % s_ShadowMergeTileSide);
+                    const i32 offY = cast<i32>(index / s_ShadowMergeTileSide);
+                    const i32x2u tap = i32x2u(Clamp(tileOrigin.x + offX, 0, hw - 1), Clamp(tileOrigin.y + offY, 0, hh - 1));
+                    const f16 op = cast<f16>(opaqueSoftTrace.loadUniform(i32x4u(tap.x, tap.y, cast<i32>(slot), 0)).x);
+                    const VectorSingle trRaw = VectorSingle(transparentSoftTrace.loadUniform(i32x4u(tap.x, tap.y, cast<i32>(slot), 0)));
+                    g_NwbShadowMergeSoft[index] = f16x4(op, cast<f16>(trRaw.x), cast<f16>(trRaw.y), cast<f16>(trRaw.z));
+                }
             }
             GroupMemoryBarrierWithGroupSync();
 
@@ -364,6 +442,8 @@ class ShadowReprojectMergeCombinedPipeline{
                     valid,
                     acceptOpaqueHistory,
                     acceptTransparentHistory,
+                    opaqueTileUniform,
+                    transTileUniform,
                     opaqueHistoryIn,
                     opaqueMomentsIn,
                     transparentHistoryIn,

@@ -295,7 +295,7 @@ Expected<u32> RendererRayTracingSystem::renderShadowVisibility(
                 if(!LightSpaceShadowRecorder().resolve(
                     lightSpace.value(),
                     frameIndex, softSampleCount,
-                    targets.shadowSoftHalfA, targets.bindless.shadowSoftHalfAStorage, false,
+                    targets.shadowSoftHalfA, targets.bindless.shadowSoftHalfAStorage, targets.bindless.shadowSoftGeometryStorage, false,
                     this.m_graphics, this.m_kernelPipelineCache,
                     commandList, this.m_graphics.gpuTiming()
                 ))
@@ -308,7 +308,7 @@ Expected<u32> RendererRayTracingSystem::renderShadowVisibility(
             if(!LightSpaceShadowRecorder().resolve(
                 lightSpace.value(),
                 frameIndex, softSampleCount,
-                targets.shadowSoftHalfA, targets.bindless.shadowSoftHalfAStorage, false,
+                targets.shadowSoftHalfA, targets.bindless.shadowSoftHalfAStorage, GpuRWTexture2D<f32x4>(), false,
                 this.m_graphics, this.m_kernelPipelineCache,
                 commandList, this.m_graphics.gpuTiming()
             ))
@@ -316,7 +316,7 @@ Expected<u32> RendererRayTracingSystem::renderShadowVisibility(
             LightSpaceShadowLogReporter().reportCsgDispatch(true, true, lightSpace.value().instanceCount, this.m_lightSpaceShadow.m_csgDispatchLogged);
         }
 
-        if(!this.dispatchPrimarySoftShadowResolve(cmdCtx, targets, deferredLightingResources, frameIndex, softGroupsX, softGroupsY, splitOpaqueSoftResolve, splitSoftTransparentFold))
+        if(!this.dispatchPrimarySoftShadowResolve(cmdCtx, targets, deferredLightingResources, frameIndex, softGroupsX, softGroupsY, splitOpaqueSoftResolve, splitSoftTransparentFold, directHwOpaque))
             return MakeUnexpected(Failure());
         return producedFrameIndex;
     }
@@ -376,7 +376,7 @@ b8 RendererRayTracingSystem::renderSoftTransparentShadowTrace(
         GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeShadowTransparentTrace, this.m_graphics.getDevice(), commandList);
 
         const u32 sampleCount = this.transparentShadowSampleCount();
-        if(!LightSpaceShadowRecorder().resolve(lightSpace.value(), frameIndex, sampleCount, targets.transparentSoftHalf, targets.bindless.transparentSoftHalfStorage, true, this.m_graphics, this.m_kernelPipelineCache, commandList, this.m_graphics.gpuTiming()))
+        if(!LightSpaceShadowRecorder().resolve(lightSpace.value(), frameIndex, sampleCount, targets.transparentSoftHalf, targets.bindless.transparentSoftHalfStorage, GpuRWTexture2D<f32x4>(), true, this.m_graphics, this.m_kernelPipelineCache, commandList, this.m_graphics.gpuTiming()))
             return false;
         this.reportTransparentShadowSampling(sampleCount);
         return true;
@@ -389,7 +389,7 @@ b8 RendererRayTracingSystem::renderSoftTransparentShadowTrace(
     if(composeCsg){
         if(!LightSpaceShadowRecorder().resolve(
             lightSpace.value(), frameIndex, this.transparentShadowSampleCount(),
-            targets.transparentSoftHalf, targets.bindless.transparentSoftHalfStorage, true,
+            targets.transparentSoftHalf, targets.bindless.transparentSoftHalfStorage, GpuRWTexture2D<f32x4>(), true,
             this.m_graphics, this.m_kernelPipelineCache,
             commandList, this.m_graphics.gpuTiming()
         ))

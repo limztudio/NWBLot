@@ -459,8 +459,12 @@ void NwbShadowGuidedUpsampleRun(
             const i32 rx = 1 + cast<i32>(lane % 5u);
             const i32 ry = 1 + cast<i32>(lane / 5u);
             b8 lAnyValid = false;
-            b8 lUniform0 = true;
-            b8 lUniform1 = true;
+            b8 lOpUniform0 = true;
+            b8 lTrUniform0 = true;
+            b8 lOpZero0 = true;
+            b8 lOpUniform1 = true;
+            b8 lTrUniform1 = true;
+            b8 lOpZero1 = true;
             u32 firstValidIdx = 0u;
             VectorHalf lAnchor0 = VectorHalf(1.0h);
             VectorHalf lAnchor1 = VectorHalf(1.0h);
@@ -471,30 +475,54 @@ void NwbShadowGuidedUpsampleRun(
                         continue;
                     if(nonUniform0){
                         const VectorHalf v0 = VectorHalf(g_NwbShadowUpsampleVis[tileIdx]);
+                        if(v0.x != 0.0h)
+                            lOpZero0 = false;
                         if(!lAnyValid)
                             lAnchor0 = v0;
-                        else if(Any(v0 != lAnchor0))
-                            lUniform0 = false;
+                        else{
+                            if(v0.x != lAnchor0.x)
+                                lOpUniform0 = false;
+                            if(Any(v0.yzw != lAnchor0.yzw))
+                                lTrUniform0 = false;
+                        }
                     }
                     if(hasSlot1 && nonUniform1){
                         const VectorHalf v1 = VectorHalf(g_NwbShadowUpsampleVis[s_ShadowUpsampleMaxTileTexels + tileIdx]);
+                        if(v1.x != 0.0h)
+                            lOpZero1 = false;
                         if(!lAnyValid)
                             lAnchor1 = v1;
-                        else if(Any(v1 != lAnchor1))
-                            lUniform1 = false;
+                        else{
+                            if(v1.x != lAnchor1.x)
+                                lOpUniform1 = false;
+                            if(Any(v1.yzw != lAnchor1.yzw))
+                                lTrUniform1 = false;
+                        }
                     }
                     if(!lAnyValid)
                         firstValidIdx = tileIdx;
                     lAnyValid = true;
                 }
             }
-            u32 packedState = (firstValidIdx & 63u) << 3u;
+            if(lAnyValid && nonUniform0 && lOpZero0){
+                lOpUniform0 = true;
+                lTrUniform0 = true;
+            }
+            if(lAnyValid && hasSlot1 && nonUniform1 && lOpZero1){
+                lOpUniform1 = true;
+                lTrUniform1 = true;
+            }
+            u32 packedState = (firstValidIdx & 63u) << 5u;
             if(lAnyValid)
                 packedState |= 1u;
-            if(lUniform0)
+            if(lOpUniform0)
                 packedState |= 2u;
-            if(lUniform1)
+            if(lTrUniform0)
                 packedState |= 4u;
+            if(lOpUniform1)
+                packedState |= 8u;
+            if(lTrUniform1)
+                packedState |= 16u;
             g_NwbShadowUpsampleLocalState[lane] = packedState;
         }
         GroupMemoryBarrierWithGroupSync();
@@ -525,9 +553,13 @@ void NwbShadowGuidedUpsampleRun(
             const u32 localStateIdx = cast<u32>((relBase.y - 1) * 5 + (relBase.x - 1));
             const u32 localState = g_NwbShadowUpsampleLocalState[localStateIdx];
             const b8 anyLocalValid = (localState & 1u) != 0u;
-            const b8 localUniform0 = (localState & 2u) != 0u;
-            const b8 localUniform1 = (localState & 4u) != 0u;
-            const u32 firstValidTileIdx = (localState >> 3u) & 63u;
+            const b8 localOpUniform0 = (localState & 2u) != 0u;
+            const b8 localTrUniform0 = (localState & 4u) != 0u;
+            const b8 localOpUniform1 = (localState & 8u) != 0u;
+            const b8 localTrUniform1 = (localState & 16u) != 0u;
+            const b8 localUniform0 = localOpUniform0 && localTrUniform0;
+            const b8 localUniform1 = localOpUniform1 && localTrUniform1;
+            const u32 firstValidTileIdx = (localState >> 5u) & 63u;
             VectorHalf localAnchor0 = VectorHalf(1.0h);
             VectorHalf localAnchor1 = VectorHalf(1.0h);
             if(anyLocalValid){
@@ -538,8 +570,12 @@ void NwbShadowGuidedUpsampleRun(
             }
 #else
             b8 anyLocalValid = false;
-            b8 localUniform0 = true;
-            b8 localUniform1 = true;
+            b8 localOpUniform0 = true;
+            b8 localTrUniform0 = true;
+            b8 localOpZero0 = true;
+            b8 localOpUniform1 = true;
+            b8 localTrUniform1 = true;
+            b8 localOpZero1 = true;
             VectorHalf localAnchor0 = VectorHalf(1.0h);
             VectorHalf localAnchor1 = VectorHalf(1.0h);
             if(nonUniform0 || (hasSlot1 && nonUniform1)){
@@ -550,22 +586,44 @@ void NwbShadowGuidedUpsampleRun(
                             continue;
                         if(nonUniform0){
                             const VectorHalf v0 = VectorHalf(g_NwbShadowUpsampleVis[tileIdx]);
+                            if(v0.x != 0.0h)
+                                localOpZero0 = false;
                             if(!anyLocalValid)
                                 localAnchor0 = v0;
-                            else if(Any(v0 != localAnchor0))
-                                localUniform0 = false;
+                            else{
+                                if(v0.x != localAnchor0.x)
+                                    localOpUniform0 = false;
+                                if(Any(v0.yzw != localAnchor0.yzw))
+                                    localTrUniform0 = false;
+                            }
                         }
                         if(hasSlot1 && nonUniform1){
                             const VectorHalf v1 = VectorHalf(g_NwbShadowUpsampleVis[s_ShadowUpsampleMaxTileTexels + tileIdx]);
+                            if(v1.x != 0.0h)
+                                localOpZero1 = false;
                             if(!anyLocalValid)
                                 localAnchor1 = v1;
-                            else if(Any(v1 != localAnchor1))
-                                localUniform1 = false;
+                            else{
+                                if(v1.x != localAnchor1.x)
+                                    localOpUniform1 = false;
+                                if(Any(v1.yzw != localAnchor1.yzw))
+                                    localTrUniform1 = false;
+                            }
                         }
                         anyLocalValid = true;
                     }
                 }
             }
+            if(anyLocalValid && nonUniform0 && localOpZero0){
+                localOpUniform0 = true;
+                localTrUniform0 = true;
+            }
+            if(anyLocalValid && hasSlot1 && nonUniform1 && localOpZero1){
+                localOpUniform1 = true;
+                localTrUniform1 = true;
+            }
+            const b8 localUniform0 = localOpUniform0 && localTrUniform0;
+            const b8 localUniform1 = localOpUniform1 && localTrUniform1;
 #endif
             if(!anyLocalValid){
                 if(!nonUniform0){
@@ -690,22 +748,34 @@ void NwbShadowGuidedUpsampleRun(
             f32 regressionScale = 0.0f;
             if(hasGuidedTaps)
                 regressionScale = guidedMeanG / (guidedVarG + guidedEpsSq);
-            const b8 needGuided0 = nonUniform0 && !localUniform0;
-            const b8 needGuided1 = hasSlot1 && nonUniform1 && !localUniform1;
+            const b8 needOp0 = nonUniform0 && !localOpUniform0;
+            const b8 needTr0 = nonUniform0 && !localTrUniform0;
+            const b8 needOp1 = hasSlot1 && nonUniform1 && !localOpUniform1;
+            const b8 needTr1 = hasSlot1 && nonUniform1 && !localTrUniform1;
             VectorSingle r0 = VectorSingle(1.0f);
             VectorSingle r1 = VectorSingle(1.0f);
             if(tapMask != 0u){
-                VectorSingle anchor0 = VectorSingle(1.0f);
-                VectorSingle anchor1 = VectorSingle(1.0f);
-                if(needGuided0){
+                f32 a0x = 1.0f;
+                VectorSingle a0yzw = VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
+                f32 r0x = 1.0f;
+                VectorSingle r0yzw = VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
+                f32 a1x = 1.0f;
+                VectorSingle a1yzw = VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
+                f32 r1x = 1.0f;
+                VectorSingle r1yzw = VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
+                if(needOp0 || needTr0){
                     const VectorHalf a0 = VectorHalf(g_NwbShadowUpsampleVis[anchorTileIdx]);
-                    anchor0 = VectorSingle(cast<f32>(a0.x), cast<f32>(a0.y), cast<f32>(a0.z), cast<f32>(a0.w));
-                    r0 = anchor0;
+                    a0x = cast<f32>(a0.x);
+                    a0yzw = VectorSingle(cast<f32>(a0.y), cast<f32>(a0.z), cast<f32>(a0.w), 0.0f);
+                    r0x = a0x;
+                    r0yzw = a0yzw;
                 }
-                if(needGuided1){
+                if(needOp1 || needTr1){
                     const VectorHalf a1 = VectorHalf(g_NwbShadowUpsampleVis[s_ShadowUpsampleMaxTileTexels + anchorTileIdx]);
-                    anchor1 = VectorSingle(cast<f32>(a1.x), cast<f32>(a1.y), cast<f32>(a1.z), cast<f32>(a1.w));
-                    r1 = anchor1;
+                    a1x = cast<f32>(a1.x);
+                    a1yzw = VectorSingle(cast<f32>(a1.y), cast<f32>(a1.z), cast<f32>(a1.w), 0.0f);
+                    r1x = a1x;
+                    r1yzw = a1yzw;
                 }
                 [force_unroll] for(i32 dy = -s_ShadowResolveGuidedRadius; dy <= s_ShadowResolveGuidedRadius; ++dy){
                     [force_unroll] for(i32 dx = -s_ShadowResolveGuidedRadius; dx <= s_ShadowResolveGuidedRadius; ++dx){
@@ -718,24 +788,34 @@ void NwbShadowGuidedUpsampleRun(
                             regressionWeight = 1.0f - regressionScale * (tapG[tapIndex] - guidedMeanG);
                         const f32 coeff = spatialWeight * invWeightSum * regressionWeight;
                         const u32 tileIdx = cast<u32>((relBase.y + dy) * tileStride + (relBase.x + dx));
-                        if(needGuided0){
+                        if(needOp0 || needTr0){
                             const VectorHalf v0h = VectorHalf(g_NwbShadowUpsampleVis[tileIdx]);
-                            const VectorSingle v0 = VectorSingle(cast<f32>(v0h.x), cast<f32>(v0h.y), cast<f32>(v0h.z), cast<f32>(v0h.w));
-                            r0 = r0 + coeff * (v0 - anchor0);
+                            if(needOp0)
+                                r0x = r0x + coeff * (cast<f32>(v0h.x) - a0x);
+                            if(needTr0)
+                                r0yzw = r0yzw + (VectorSingle(cast<f32>(v0h.y), cast<f32>(v0h.z), cast<f32>(v0h.w), 0.0f) - a0yzw) * coeff;
                         }
-                        if(needGuided1){
+                        if(needOp1 || needTr1){
                             const VectorHalf v1h = VectorHalf(g_NwbShadowUpsampleVis[s_ShadowUpsampleMaxTileTexels + tileIdx]);
-                            const VectorSingle v1 = VectorSingle(cast<f32>(v1h.x), cast<f32>(v1h.y), cast<f32>(v1h.z), cast<f32>(v1h.w));
-                            r1 = r1 + coeff * (v1 - anchor1);
+                            if(needOp1)
+                                r1x = r1x + coeff * (cast<f32>(v1h.x) - a1x);
+                            if(needTr1)
+                                r1yzw = r1yzw + (VectorSingle(cast<f32>(v1h.y), cast<f32>(v1h.z), cast<f32>(v1h.w), 0.0f) - a1yzw) * coeff;
                         }
                     }
                 }
                 if(hasGuidedTaps){
-                    if(needGuided0)
-                        r0 = Clamp(r0, VectorSingle(0.0f), VectorSingle(1.0f));
-                    if(needGuided1)
-                        r1 = Clamp(r1, VectorSingle(0.0f), VectorSingle(1.0f));
+                    if(needOp0)
+                        r0x = Clamp(r0x, 0.0f, 1.0f);
+                    if(needTr0)
+                        r0yzw = Clamp(r0yzw, VectorSingle(0.0f), VectorSingle(1.0f));
+                    if(needOp1)
+                        r1x = Clamp(r1x, 0.0f, 1.0f);
+                    if(needTr1)
+                        r1yzw = Clamp(r1yzw, VectorSingle(0.0f), VectorSingle(1.0f));
                 }
+                r0 = VectorSingle(r0x, r0yzw.x, r0yzw.y, r0yzw.z);
+                r1 = VectorSingle(r1x, r1yzw.x, r1yzw.y, r1yzw.z);
             }
 
             if(!nonUniform0){

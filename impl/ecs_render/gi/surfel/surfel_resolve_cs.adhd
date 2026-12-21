@@ -9,6 +9,16 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+const u32 s_SurfelResolveTileCapacity = 64u;
+const i32 s_SurfelResolveInvalidMin = 0x7fffffff;
+const i32 s_SurfelResolveInvalidMax = -0x7fffffff;
+
+[groupshared] Array<f32x4, s_SurfelResolveTileCapacity> g_SurfelResolveTilePosConf;
+[groupshared] Array<u32x4u, s_SurfelResolveTileCapacity> g_SurfelResolveTilePacked0;
+[groupshared] Array<u32x4u, s_SurfelResolveTileCapacity> g_SurfelResolveTilePacked1;
+[groupshared] u32 g_SurfelResolveTileCount;
+[groupshared] u32 g_SurfelResolveTileOverflow;
+
 class SurfelResolvePipeline{
     [numthreads(s_ShaderSurfelResolveGroupSize, s_ShaderSurfelResolveGroupSize)]
     public void compute(
@@ -20,6 +30,7 @@ class SurfelResolvePipeline{
         mut GpuRWTexture2D<f32x4> output
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
+        const u32 lane = GpuGroupIndex();
         const NwbSurfelConstants constants = constantsBuffer.loadUniform();
         const u32 factor = constants.resolveFactor;
         const u32 screenWidth = constants.screenWidth;
@@ -27,27 +38,179 @@ class SurfelResolvePipeline{
         const u32 halfWidth = (screenWidth + factor - 1u) / factor;
         const u32 halfHeight = (screenHeight + factor - 1u) / factor;
         const u32x2u halfPixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
-        if(halfPixel.x >= halfWidth || halfPixel.y >= halfHeight)
-            return;
+        const b8 inBounds = halfPixel.x < halfWidth && halfPixel.y < halfHeight;
 
-        const u32 fullPixelX = Min(halfPixel.x * factor, screenWidth - 1u);
-        const u32 fullPixelY = Min(halfPixel.y * factor, screenHeight - 1u);
-        const i32x3u loadCoord = i32x3u(cast<i32>(fullPixelX), cast<i32>(fullPixelY), 0);
-        const VectorSingle rawNormal = NwbGBufferQuantizeSampleXYZ(VectorSingle(normalTex.loadUniform(loadCoord)));
-        if(Dot(rawNormal.xyz, rawNormal.xyz) < s_ShaderSurfelGbufferNormalLengthSquaredMin){
-            output.storeUniform(halfPixel, f32x4(0.0f, 0.0f, 0.0f, 0.0f));
+        b8 valid = false;
+        VectorSingle worldPosition = VectorSingle(0.0f);
+        VectorSingle normal = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
+        VectorSingle biasedPosition = VectorSingle(0.0f);
+        i32 minCellX = s_SurfelResolveInvalidMin;
+        i32 minCellY = s_SurfelResolveInvalidMin;
+        i32 minCellZ = s_SurfelResolveInvalidMin;
+        i32 maxCellX = s_SurfelResolveInvalidMax;
+        i32 maxCellY = s_SurfelResolveInvalidMax;
+        i32 maxCellZ = s_SurfelResolveInvalidMax;
+
+        const f32 safeCellSize = Max(constants.cellSize, s_ShaderSurfelHashCellSizeMin);
+        const f32 invCellSize = 1.0f / safeCellSize;
+        const u32 cellMask = constants.hashCellCount - 1u;
+        const f32 radius = Max(constants.defaultRadius, s_ShaderSurfelRadiusMin);
+        const f32 radiusSq = radius * radius;
+        const f32 invRadius = 1.0f / radius;
+        const f16 invFullConf = cast<f16>(1.0f / s_ShaderSurfelGatherFullConfidenceSampleCount);
+
+        if(inBounds){
+            const u32 fullPixelX = Min(halfPixel.x * factor, screenWidth - 1u);
+            const u32 fullPixelY = Min(halfPixel.y * factor, screenHeight - 1u);
+            const i32x3u loadCoord = i32x3u(cast<i32>(fullPixelX), cast<i32>(fullPixelY), 0);
+            const VectorSingle rawNormal = NwbGBufferQuantizeSampleXYZ(VectorSingle(normalTex.loadUniform(loadCoord)));
+            if(Dot(rawNormal.xyz, rawNormal.xyz) >= s_ShaderSurfelGbufferNormalLengthSquaredMin){
+                valid = true;
+                const VectorSingle worldPositionLoad = VectorSingle(worldPositionTex.loadUniform(loadCoord));
+                const VectorHalf worldPositionSample = VectorHalf(cast<f16>(worldPositionLoad.x), cast<f16>(worldPositionLoad.y), cast<f16>(worldPositionLoad.z), 0.0h);
+                worldPosition = VectorSingle(cast<f32>(worldPositionSample.x), cast<f32>(worldPositionSample.y), cast<f32>(worldPositionSample.z), 0.0f);
+                normal = NwbGBufferDecodeNormal(rawNormal);
+                biasedPosition = VectorSingle(worldPosition.xyz, 0.0f) + VectorSingle(normal.xyz, 0.0f) * constants.normalBias;
+                const i32x3u baseCell = NwbSurfelCellCoordInv(biasedPosition, invCellSize);
+                const i32x3u radiusMinCell = NwbSurfelCellCoordInv(biasedPosition - VectorSingle(radius, radius, radius, 0.0f), invCellSize);
+                const i32x3u radiusMaxCell = NwbSurfelCellCoordInv(biasedPosition + VectorSingle(radius, radius, radius, 0.0f), invCellSize);
+                minCellX = Max(radiusMinCell.x, baseCell.x - s_ShaderSurfelGatherCellExtent);
+                minCellY = Max(radiusMinCell.y, baseCell.y - s_ShaderSurfelGatherCellExtent);
+                minCellZ = Max(radiusMinCell.z, baseCell.z - s_ShaderSurfelGatherCellExtent);
+                maxCellX = Min(radiusMaxCell.x, baseCell.x + s_ShaderSurfelGatherCellExtent);
+                maxCellY = Min(radiusMaxCell.y, baseCell.y + s_ShaderSurfelGatherCellExtent);
+                maxCellZ = Min(radiusMaxCell.z, baseCell.z + s_ShaderSurfelGatherCellExtent);
+            }
+        }
+
+        const b8 singleWave = WaveGetLaneCount() == 64u;
+        if(singleWave && !WaveActiveAnyTrue(valid)){
+            if(inBounds)
+                output.storeUniform(halfPixel, f32x4(0.0f, 0.0f, 0.0f, 0.0f));
             return;
         }
 
-        const VectorSingle worldPositionLoad = VectorSingle(worldPositionTex.loadUniform(loadCoord));
-        const VectorHalf worldPositionSample = VectorHalf(cast<f16>(worldPositionLoad.x), cast<f16>(worldPositionLoad.y), cast<f16>(worldPositionLoad.z), 0.0h);
-        const VectorSingle worldPosition = VectorSingle(cast<f32>(worldPositionSample.x), cast<f32>(worldPositionSample.y), cast<f32>(worldPositionSample.z), 0.0f);
-        const VectorSingle normal = NwbGBufferDecodeNormal(rawNormal);
+        b8 resolvedFromTile = false;
+        const b8 radiusWithinExtent = radius < safeCellSize * cast<f32>(s_ShaderSurfelGatherCellExtent);
+        if(singleWave && radiusWithinExtent){
+            const i32 tileMinX = WaveActiveMin(minCellX);
+            const i32 tileMinY = WaveActiveMin(minCellY);
+            const i32 tileMinZ = WaveActiveMin(minCellZ);
+            const i32 tileMaxX = WaveActiveMax(maxCellX);
+            const i32 tileMaxY = WaveActiveMax(maxCellY);
+            const i32 tileMaxZ = WaveActiveMax(maxCellZ);
+            const i32 spanX = tileMaxX - tileMinX + 1;
+            const i32 spanY = tileMaxY - tileMinY + 1;
+            const i32 spanZ = tileMaxZ - tileMinZ + 1;
+            const b8 canUseTile = spanX > 0 && spanY > 0 && spanZ > 0
+                && spanX <= 16 && spanY <= 16 && spanZ <= 16
+                && (spanX * spanY * spanZ) <= 128;
+            if(canUseTile){
+                if(lane == 0u){
+                    g_SurfelResolveTileCount = 0u;
+                    g_SurfelResolveTileOverflow = 0u;
+                }
+                GroupMemoryBarrierWithGroupSync();
+                const u32 cellCount = cast<u32>(spanX * spanY * spanZ);
+                const u32 uSpanX = cast<u32>(spanX);
+                const u32 uSpanXY = uSpanX * cast<u32>(spanY);
+                for(u32 idx = lane; idx < cellCount; idx += 64u){
+                    const i32 cz = tileMinZ + cast<i32>(idx / uSpanXY);
+                    const u32 rem = idx % uSpanXY;
+                    const i32 cy = tileMinY + cast<i32>(rem / uSpanX);
+                    const i32 cx = tileMinX + cast<i32>(rem % uSpanX);
+                    const i32x3u cell = i32x3u(cx, cy, cz);
+                    const u32 bucket = ((cast<u32>(cy) * s_ShaderSurfelHashPrimeY) ^ (cast<u32>(cz) * s_ShaderSurfelHashPrimeZ) ^ (cast<u32>(cx) * s_ShaderSurfelHashPrimeX)) & cellMask;
+                    u32 id = cellHead.loadUniform(bucket);
+                    u32 walk = 0u;
+                    [loop] while(id != s_ShaderSurfelCellInvalid && walk < s_ShaderSurfelMaxWalk){
+                        const u32 nextInCell = pool[id].nextInCell;
+                        const u32 sampleState = pool[id].sampleState;
+                        const u32 sampleCount = NwbSurfelSampleCount(sampleState);
+                        if(NwbSurfelIsAlive(sampleState) && sampleCount != 0u && NwbSurfelSameCell(pool[id].cell, cell)){
+                            u32 dst = 0u;
+                            InterlockedAdd(g_SurfelResolveTileCount, 1u, dst);
+                            if(dst < s_SurfelResolveTileCapacity){
+                                const f32x3u pos = pool[id].position;
+                                const f16 conf = Saturate(cast<f16>(sampleCount) * invFullConf);
+                                const u32 packedNormal = pool[id].packedNormal;
+                                const u32x2u shR = pool[id].shR;
+                                const u32x2u shG = pool[id].shG;
+                                const u32x2u shB = pool[id].shB;
+                                g_SurfelResolveTilePosConf[dst] = f32x4(pos.x, pos.y, pos.z, cast<f32>(conf));
+                                g_SurfelResolveTilePacked0[dst] = u32x4u(packedNormal, shR.x, shR.y, shG.x);
+                                g_SurfelResolveTilePacked1[dst] = u32x4u(shG.y, shB.x, shB.y, 0u);
+                            }
+                            else{
+                                g_SurfelResolveTileOverflow = 1u;
+                                break;
+                            }
+                        }
+                        id = nextInCell;
+                        ++walk;
+                    }
+                }
+                GroupMemoryBarrierWithGroupSync();
+                if(g_SurfelResolveTileOverflow == 0u){
+                    resolvedFromTile = true;
+                    if(inBounds){
+                        if(!valid){
+                            output.storeUniform(halfPixel, f32x4(0.0f, 0.0f, 0.0f, 0.0f));
+                        }
+                        else{
+                            const u32 count = g_SurfelResolveTileCount;
+                            const VectorSingle normal3 = VectorSingle(normal.xyz, 0.0f);
+                            const VectorHalf shBasis = NwbSurfelShReconstructionBasis(VectorHalf(cast<f16>(normal3.x), cast<f16>(normal3.y), cast<f16>(normal3.z), 0.0h));
+                            VectorHalf irradianceSum = VectorHalf(0.0h);
+                            f16 totalWeight = 0.0h;
+                            for(u32 s = 0u; s < count; ++s){
+                                const f32x4 posConf = g_SurfelResolveTilePosConf[s];
+                                const VectorSingle delta = biasedPosition - VectorSingle(posConf.x, posConf.y, posConf.z, 0.0f);
+                                const f32 distSq = Dot(delta.xyz, delta.xyz);
+                                if(distSq < radiusSq){
+                                    const u32x4u packed0 = g_SurfelResolveTilePacked0[s];
+                                    const VectorSingle surfelNormal = NwbUnpackOctNormalSnorm16(packed0.x);
+                                    const f16 normalWeight = cast<f16>(Saturate(Dot(normal3.xyz, surfelNormal.xyz)));
+                                    if(normalWeight > 0.0h){
+                                        const f16 distanceWeight = cast<f16>(Saturate(1.0f - Sqrt(distSq) * invRadius));
+                                        const f16 confidence = cast<f16>(posConf.w);
+                                        const f16 weight = normalWeight * distanceWeight * confidence;
+                                        if(weight > 0.0h){
+                                            const u32x4u packed1 = g_SurfelResolveTilePacked1[s];
+                                            const VectorHalf shR = NwbUnpackHalf4Half(u32x2u(packed0.y, packed0.z));
+                                            const VectorHalf shG = NwbUnpackHalf4Half(u32x2u(packed0.w, packed1.x));
+                                            const VectorHalf shB = NwbUnpackHalf4Half(u32x2u(packed1.y, packed1.z));
+                                            irradianceSum = irradianceSum + VectorHalf((NwbSurfelShReconstructWithScaledBasis(shR, shG, shB, shBasis) * weight).xyz, 0.0h);
+                                            totalWeight = totalWeight + weight;
+                                        }
+                                    }
+                                }
+                            }
+                            if(totalWeight < cast<f16>(s_ShaderSurfelGatherWeightEpsilon)){
+                                output.storeUniform(halfPixel, f32x4(0.0f, 0.0f, 0.0f, 0.0f));
+                            }
+                            else{
+                                const VectorHalf halfGi = VectorHalf((irradianceSum / totalWeight).xyz, 0.0h);
+                                const f16 coverage = cast<f16>(NwbSurfelGatherCoverage(cast<f32>(totalWeight)));
+                                output.storeUniform(halfPixel, f32x4(cast<f32>(halfGi.x), cast<f32>(halfGi.y), cast<f32>(halfGi.z), cast<f32>(coverage)));
+                            }
+                        }
+                    }
+                }
+            }
+        }
 
-        VectorHalf halfGi = VectorHalf(0.0h);
-        f16 coverage = 0.0h;
-        NwbSurfelGather(pool, cellHead, constants, worldPosition, normal, halfGi, coverage);
-        output.storeUniform(halfPixel, f32x4(cast<f32>(halfGi.x), cast<f32>(halfGi.y), cast<f32>(halfGi.z), cast<f32>(coverage)));
+        if(!resolvedFromTile && inBounds){
+            if(!valid){
+                output.storeUniform(halfPixel, f32x4(0.0f, 0.0f, 0.0f, 0.0f));
+            }
+            else{
+                VectorHalf halfGi = VectorHalf(0.0h);
+                f16 coverage = 0.0h;
+                NwbSurfelGather(pool, cellHead, constants, worldPosition, normal, halfGi, coverage);
+                output.storeUniform(halfPixel, f32x4(cast<f32>(halfGi.x), cast<f32>(halfGi.y), cast<f32>(halfGi.z), cast<f32>(coverage)));
+            }
+        }
     }
 }
 

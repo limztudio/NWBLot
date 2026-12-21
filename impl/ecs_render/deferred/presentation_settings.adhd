@@ -50,12 +50,20 @@ b8 ValidatePresentationSettings(const PresentationSettings settings){
 DeferredCompositePushConstants ResolveDeferredCompositePushConstants(
     const GpuConstant<DeferredBindlessResourceSlots> resourceSlots,
     const b8 hasRefractionFramebuffer,
+    const b8 avboitForegroundEmpty,
+    const b8 avboitAccumEmpty,
     const ReflectionCompositeInputs reflectionInputs
 ){
     DeferredCompositePushConstants pushConstants;
     pushConstants.resourceSlots = resourceSlots;
+    u32 flags = 0u;
     if(hasRefractionFramebuffer)
-        pushConstants.refractionEnabled = 1u;
+        flags |= 1u;
+    if(avboitForegroundEmpty)
+        flags |= 2u;
+    if(avboitAccumEmpty)
+        flags |= 4u;
+    pushConstants.refractionEnabled = flags;
     pushConstants.opaqueReflection = reflectionInputs.opaqueRadiance;
     pushConstants.glassReflection = reflectionInputs.glassRadiance;
     pushConstants.reflectionClassifyArgs = reflectionInputs.classifyArgs;

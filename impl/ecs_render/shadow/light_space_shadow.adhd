@@ -155,6 +155,7 @@ class LightSpaceShadowRecorder{
         const u32 sampleCount,
         const TextureHandle outputTexture,
         const GpuRWTexture2DArray<f32x4> outputStorage,
+        const GpuRWTexture2D<f32x4> shadowSoftGeometryStorage,
         const b8 transparent,
         mut GraphicsRuntime graphics,
         mut GpuKernelPipelineCache kernelPipelineCache,

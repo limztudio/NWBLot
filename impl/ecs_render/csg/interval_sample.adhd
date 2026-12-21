@@ -47,12 +47,10 @@ void NwbCsgMarkReceiverSurfaceEvent(const u32 csgContextHeapSlot, const VectorSi
 
     DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(csgSlots.deferredBindlessResources);
     GpuRWTexture2DArray<u32x2u> receiverEventData = resources.csgReceiverEventData;
-    const u32 layerCount = Min(receiverEventData.getDimensionsUniform().z, s_ShaderCsgReceiverEventLayerCount);
-    if(layerCount == 0u)
-        return;
+    const u32 layerCount = s_ShaderCsgReceiverEventLayerCount;
 
     GpuRWTexture2DArray<u32> receiverEventCount = resources.csgReceiverEventCount;
-    const u32 eventIndex = receiverEventCount.atomicAdd(u32x3u(pixel.x, pixel.y, 0u), 1u);
+    const u32 eventIndex = receiverEventCount.atomicAddUniform(u32x3u(pixel.x, pixel.y, 0u), 1u);
     if(eventIndex >= layerCount)
         return;
 

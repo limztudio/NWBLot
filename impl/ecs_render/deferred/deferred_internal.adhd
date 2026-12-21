@@ -93,7 +93,7 @@ class DeferredAvboitResourceImports{
     private Expected<GpuGraphResourceId> m_avboitMaterialDomain = MakeUnexpected(Failure());
     private Expected<GpuGraphResourceId> m_avboitCsgDomain = MakeUnexpected(Failure());
 
-    public void capture(mut GpuTaskGraph graph, const DeferredFrameTargets deferredTargets, const b8 clearTargets, const b8 clearTransmittance);
+    public void capture(mut GpuTaskGraph graph, const DeferredFrameTargets deferredTargets, const b8 clearTargets, const b8 clearTransmittance, const b8 clearRefractionDepth, const b8 clearAvboitAccum, const b8 clearAvboitForeground);
     public b8 validRefractionInputs()const;
     public b8 validAvboitInputs()const;
     public void publish(mut DeferredGraphResourceImportResult result)const;

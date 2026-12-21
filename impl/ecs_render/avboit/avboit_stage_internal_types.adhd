@@ -76,6 +76,11 @@ class FrameGraphAvboitStage : NoCopy{
         const FrameGraphAvboitStageInputs inputs,
         const FrameGraphAvboitStageTiming timing,
         const b8 avboitIntervalOutputsGraphOwned,
+        const borrow AvboitItemOverlapPlan overlapPlan,
+        const Rect avboitAccumRenderArea,
+        const b8 avboitAccumHasRenderArea,
+        const b8 avboitForegroundEmpty,
+        const b8 avboitSkipEmptyRenderPass,
         mut ObjectGeometryCacheGraph objectGeometry,
         mut AvboitGeneratedGeometryReuse generatedGeometry,
         mut AvboitUploadedStreamState uploadedStreams

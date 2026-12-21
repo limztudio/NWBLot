@@ -225,9 +225,11 @@ void RendererFramePipeline::render(const FramebufferPtr framebuffer){
     const RayTracingFrameCpuStateSnapshot rayTracingCpuState = this.m_rayTracingState.captureFrameCpuState();
     const b8 avboitTargetsNeedClear = this.m_avboitSystem.captureTargetClearState();
     const b8 avboitExtinctionBuffersNeedClear = this.m_avboitSystem.extinctionBuffersNeedClear();
+    const AvboitDirtyRectSnapshot avboitDirtyRectsSnapshot = this.m_avboitSystem.captureDirtyRectSnapshot();
     const b8 deferredBindlessSlotsUploaded = deferredTargets.bindless.slotsUploaded;
     FrameExecuteCpuSnapshot executeCpuRestoreSnapshot = FrameExecuteCpuSnapshot();
     executeCpuRestoreSnapshot.rayTracing = rayTracingCpuState;
+    executeCpuRestoreSnapshot.avboitDirtyRects = avboitDirtyRectsSnapshot;
     executeCpuRestoreSnapshot.avboitTargetsNeedClear = avboitTargetsNeedClear;
     executeCpuRestoreSnapshot.avboitExtinctionBuffersNeedClear = avboitExtinctionBuffersNeedClear;
     executeCpuRestoreSnapshot.deferredBindlessSlotsUploaded = deferredBindlessSlotsUploaded;
@@ -445,10 +447,14 @@ void RendererFramePipeline::render(const FramebufferPtr framebuffer){
                     this.m_rayTracingState.restoreCausticPacketCpuState(rayTracingCpuState);
                 if(!surfelGiSubmissionToken.valid())
                     this.m_rayTracingState.restoreSurfelGiPacketCpuState(rayTracingCpuState);
-                if(!avboitPreSubmissionToken.valid())
+                if(!avboitPreSubmissionToken.valid()){
                     this.m_avboitSystem.restoreTargetClearState(avboitTargetsNeedClear, avboitExtinctionBuffersNeedClear);
-                else if(!avboitCompletionSubmissionToken.valid())
+                    this.m_avboitSystem.restoreDirtyRectSnapshot(avboitDirtyRectsSnapshot);
+                }
+                else if(!avboitCompletionSubmissionToken.valid()){
                     this.m_avboitSystem.forceExtinctionClear();
+                    this.m_avboitSystem.forceDirtyRectFullClear();
+                }
             }
         }
 

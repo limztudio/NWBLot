@@ -746,7 +746,8 @@ b8 NwbLightSpaceSwFastTracePixel<const b8 directMode>(
     const u32x2u pixel,
     const u32x2u fullExtent,
     mut GpuRWTexture2DArray<f32x4> outputStorage,
-    mut GpuBuffer<u32> csgContext
+    mut GpuBuffer<u32> csgContext,
+    mut GpuRWTexture2D<f32x4> geometryStorage
 ){
     const DeferredBindlessResourceSlots deferred = NwbLightSpaceDeferredResources(deferredResources);
     const NwbRayTraceMaterialContextSlots contextSlots = NwbLightSpaceMaterialContextSlots(materialContextSlots);
@@ -754,7 +755,7 @@ b8 NwbLightSpaceSwFastTracePixel<const b8 directMode>(
     VectorSingle position = VectorSingle(0.0f);
     VectorSingle normal = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
     VectorSingle positionError = VectorSingle(0.0f);
-    const b8 receiverValid = NwbLightSpaceLoadReceiverWithHeader<directMode, false>(deferred, receiverView, receiverCsgSampleState, g_NwbSwFastCsgHeader, params.width, params.height, params.receiverFactor, params.csgFlags, pixel, fullExtent, background, position, normal, positionError);
+    const b8 receiverValid = NwbLightSpaceLoadReceiverAndStoreGeometryWithHeader<directMode, false, directMode>(deferred, receiverView, receiverCsgSampleState, g_NwbSwFastCsgHeader, params.width, params.height, params.receiverFactor, params.csgFlags, pixel, fullExtent, background, position, normal, positionError, geometryStorage);
     const u32 sampleCount = Clamp(params.sampleCount, 1u, s_ShaderSwShadowTransparentSpp);
     const u32 lightCount = Min(NwbLightSpaceSceneLightCount(deferred), s_ShaderMaxSceneLights);
     const GpuBuffer<NwbSceneLight> lights = NwbLightSpaceSceneLights(deferred);
@@ -988,8 +989,10 @@ class LightSpaceFallbackSwFastPipeline{
         }
 
         b8 anyDeferred = false;
-        if(active)
-            anyDeferred = NwbLightSpaceSwFastTracePixel<false>(deferredResources, materialContextSlots, receiverView, receiverCsgSampleState, params, localIndex, pixel, fullExtent, outputStorage, csgContext);
+        if(active){
+            GpuRWTexture2D<f32x4> unusedGeometryStorage;
+            anyDeferred = NwbLightSpaceSwFastTracePixel<false>(deferredResources, materialContextSlots, receiverView, receiverCsgSampleState, params, localIndex, pixel, fullExtent, outputStorage, csgContext, unusedGeometryStorage);
+        }
 
         NwbSwFastAppendDeferred(localIndex, anyDeferred, pixel, deferredFallbackList, deferredFallbackArgs);
     }
@@ -1006,7 +1009,8 @@ class LightSpaceDirectSwCsgPipeline{
         mut GpuRWTexture2DArray<f32x4> outputStorage,
         mut GpuBuffer<u32> csgContext,
         mut GpuBuffer<u32> deferredFallbackList,
-        mut GpuBuffer<u32> deferredFallbackArgs
+        mut GpuBuffer<u32> deferredFallbackArgs,
+        mut GpuRWTexture2D<f32x4> geometryStorage
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32 localIndex = GpuGroupIndex();
@@ -1023,7 +1027,7 @@ class LightSpaceDirectSwCsgPipeline{
 
         b8 anyDeferred = false;
         if(active)
-            anyDeferred = NwbLightSpaceSwFastTracePixel<true>(deferredResources, materialContextSlots, receiverView, receiverCsgSampleState, params, localIndex, pixel, fullExtent, outputStorage, csgContext);
+            anyDeferred = NwbLightSpaceSwFastTracePixel<true>(deferredResources, materialContextSlots, receiverView, receiverCsgSampleState, params, localIndex, pixel, fullExtent, outputStorage, csgContext, geometryStorage);
 
         NwbSwFastAppendDeferred(localIndex, anyDeferred, pixel, deferredFallbackList, deferredFallbackArgs);
     }

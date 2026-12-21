@@ -346,6 +346,7 @@ b8 LightSpaceShadowRecorder::resolve(
     const u32 sampleCount,
     const TextureHandle outputTexture,
     const GpuRWTexture2DArray<f32x4> outputStorage,
+    const GpuRWTexture2D<f32x4> shadowSoftGeometryStorage,
     const b8 transparent,
     mut GraphicsRuntime graphics,
     mut GpuKernelPipelineCache kernelPipelineCache,
@@ -459,7 +460,8 @@ b8 LightSpaceShadowRecorder::resolve(
                     outputStorage,
                     csgContext,
                     fallbackListDescriptor,
-                    fallbackArgsDescriptor
+                    fallbackArgsDescriptor,
+                    shadowSoftGeometryStorage
                 ))
                     return false;
             }
@@ -566,7 +568,8 @@ b8 LightSpaceShadowRecorder::resolve(
                     outputStorage,
                     csgContext,
                     fallbackListDescriptor,
-                    fallbackArgsDescriptor
+                    fallbackArgsDescriptor,
+                    shadowSoftGeometryStorage
                 ))
                     return false;
             }

@@ -145,17 +145,35 @@ b8 RendererDeferredSystem::createDeferredLightingPipeline(){
     if(!this.createDeferredLightingResources())
         return false;
 
-    if(this.m_kernelPipelineCache.findPipeline(GpuShaderId(DeferredLightingPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value())
-        return true;
-
-    return RegisterRendererComputePipeline<DeferredSubsystem>(
-        this.m_kernelPipelineCache,
-        this.m_graphics.getDevice(),
-        this.m_shaderSystem,
-        GpuShaderId(DeferredLightingPipeline, "compute"),
-        s_ShaderArchiveDefaultVariant,
-        false
+    const Name shaderId = GpuShaderId(DeferredLightingPipeline, "compute");
+    const Array<DeferredLightingPipeline::NwbDeferredSurfelFactor, 3u> surfelAxes(
+        DeferredLightingPipeline::NwbDeferredSurfelFactor::V0,
+        DeferredLightingPipeline::NwbDeferredSurfelFactor::V2,
+        DeferredLightingPipeline::NwbDeferredSurfelFactor::V4
     );
+    const Array<DeferredLightingPipeline::NwbDeferredCausticMode, 3u> causticAxes(
+        DeferredLightingPipeline::NwbDeferredCausticMode::V0,
+        DeferredLightingPipeline::NwbDeferredCausticMode::V1,
+        DeferredLightingPipeline::NwbDeferredCausticMode::V2
+    );
+    mut Device device = this.m_graphics.getDevice();
+    for(const DeferredLightingPipeline::NwbDeferredSurfelFactor surfelAxis : surfelAxes){
+        for(const DeferredLightingPipeline::NwbDeferredCausticMode causticAxis : causticAxes){
+            const AStringView variantName = GpuVariantName(DeferredLightingPipeline, causticAxis, surfelAxis);
+            if(this.m_kernelPipelineCache.findPipeline(shaderId, variantName).has_value())
+                continue;
+            if(!RegisterRendererComputePipeline<DeferredSubsystem>(
+                this.m_kernelPipelineCache,
+                device,
+                this.m_shaderSystem,
+                shaderId,
+                variantName,
+                false
+            ))
+                return false;
+        }
+    }
+    return true;
 }
 
 b8 RendererDeferredSystem::createDeferredCompositeResources(){
@@ -363,6 +381,8 @@ b8 ExecuteDeferredPresentRenderPass(
     const PresentationSettings settings,
     mut CommandList commandList,
     mut DeferredFrameTargets targets,
+    const b8 avboitForegroundEmpty,
+    const b8 avboitAccumEmpty,
     const ReflectionCompositeInputs reflectionInputs,
     const AcquiredPresentationFrame presentationFrame,
     const GpuDescriptorHandle outputLayerImage,
@@ -393,6 +413,8 @@ b8 ExecuteDeferredPresentRenderPass(
         const DeferredCompositePushConstants compositePush = ResolveDeferredCompositePushConstants(
             targets.bindless.slotsBufferDescriptor,
             targets.avboit.refractionFramebuffer.valid(),
+            avboitForegroundEmpty,
+            avboitAccumEmpty,
             reflectionInputs
         );
         drawOk = GpuDraw(
@@ -444,6 +466,8 @@ b8 RendererDeferredSystem::renderDeferredPresent(mut CommandList commandList, mu
         this.m_deferredState.m_presentationSettings,
         commandList,
         targets,
+        false,
+        false,
         unusedReflectionInputs,
         presentationFrame,
         outputLayerImage,
@@ -454,6 +478,8 @@ b8 RendererDeferredSystem::renderDeferredPresent(mut CommandList commandList, mu
 b8 RendererDeferredSystem::renderDeferredDirectPresent(
     mut CommandList commandList,
     mut DeferredFrameTargets targets,
+    const b8 avboitForegroundEmpty,
+    const b8 avboitAccumEmpty,
     const ReflectionCompositeInputs reflectionInputs,
     const AcquiredPresentationFrame presentationFrame,
     const GpuDescriptorHandle outputLayerImage
@@ -468,6 +494,8 @@ b8 RendererDeferredSystem::renderDeferredDirectPresent(
         this.m_deferredState.m_presentationSettings,
         commandList,
         targets,
+        avboitForegroundEmpty,
+        avboitAccumEmpty,
         reflectionInputs,
         presentationFrame,
         outputLayerImage,
@@ -605,7 +633,7 @@ Expected<GpuTaskId> RendererDeferredSystem::declareDeferredLightingTask(
     mut DeferredFrameTargets targets,
     mut GpuTimingSubmissionTicket timingTicket
 ){
-    assert(this.m_kernelPipelineCache.findPipeline(GpuShaderId(DeferredLightingPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value());
+    assert(this.m_kernelPipelineCache.findPipeline(GpuShaderId(DeferredLightingPipeline, "compute"), GpuVariantName(DeferredLightingPipeline, DeferredLightingPipeline::NwbDeferredCausticMode::V2, DeferredLightingPipeline::NwbDeferredSurfelFactor::V0)).has_value());
 
     GpuGraphComputePass pass(desc, graph, this.m_graphics, this.m_kernelPipelineCache);
     pass.setTimingScope(s_TimingScopeDeferredLighting);
@@ -638,46 +666,74 @@ Expected<GpuTaskId> RendererDeferredSystem::declareDeferredLightingTask(
             GpuTexture2D<f32x4> causticHalfGeometry = GpuTexture2D<f32x4>();
             GpuBuffer<u32> activityBuffer = GpuBuffer<u32>();
             u32 causticMode = 2u;
+            u32 halfWidth = 0u;
+            u32 halfHeight = 0u;
+            u32 causticHalfWidth = 0u;
+            u32 causticHalfHeight = 0u;
             if(useLagged){
                 resourceSlots = targetsRef.laggedLightingHistory.slotsBufferDescriptor;
                 halfIrradiance = targetsRef.laggedLightingHistory.slots.surfelIrradiance;
             }
             else{
-                if(useSurfelFused && targetsRef.surfelResolveFactor >= 2u && targetsRef.bindless.surfelIrradianceHalf.valid()){
+                if(useSurfelFused && (targetsRef.surfelResolveFactor == 2u || targetsRef.surfelResolveFactor == 4u) && targetsRef.bindless.surfelIrradianceHalf.valid() && targetsRef.surfelIrradianceHalf.valid()){
                     surfelUpsampleFactor = targetsRef.surfelResolveFactor;
                     halfIrradiance = targetsRef.bindless.surfelIrradianceHalf;
+                    const TextureDesc halfDesc = targetsRef.surfelIrradianceHalf.deref().getDescription();
+                    halfWidth = halfDesc.width;
+                    halfHeight = halfDesc.height;
                 }
                 if(useCausticFused){
                     causticMode = 0u;
-                    if(causticProducerDispatchedRef){
+                    if(causticProducerDispatchedRef && targetsRef.causticResolveHalf.valid()){
                         causticHalfColor = targetsRef.bindless.causticResolveHalf;
                         causticHalfGeometry = targetsRef.bindless.causticResolveGeometry;
                         activityBuffer = causticActivity;
+                        const TextureDesc causticHalfDesc = targetsRef.causticResolveHalf.deref().getDescription();
+                        causticHalfWidth = causticHalfDesc.width;
+                        causticHalfHeight = causticHalfDesc.height;
                         causticMode = 1u;
                     }
                 }
             }
+            DeferredLightingPipeline::NwbDeferredSurfelFactor surfelAxis = DeferredLightingPipeline::NwbDeferredSurfelFactor::V0;
+            if(surfelUpsampleFactor == 2u)
+                surfelAxis = DeferredLightingPipeline::NwbDeferredSurfelFactor::V2;
+            else if(surfelUpsampleFactor == 4u)
+                surfelAxis = DeferredLightingPipeline::NwbDeferredSurfelFactor::V4;
+            DeferredLightingPipeline::NwbDeferredCausticMode causticAxis = DeferredLightingPipeline::NwbDeferredCausticMode::V2;
+            if(causticMode == 0u)
+                causticAxis = DeferredLightingPipeline::NwbDeferredCausticMode::V0;
+            else if(causticMode == 1u)
+                causticAxis = DeferredLightingPipeline::NwbDeferredCausticMode::V1;
+            const u32 packedFullDims = NwbPackU16x2(targetsRef.width, targetsRef.height);
+            const u32 packedHalfDims = NwbPackU16x2(halfWidth, halfHeight);
+            const u32 packedCausticHalfDims = NwbPackU16x2(causticHalfWidth, causticHalfHeight);
             const u32 groupCountX = DivideUpWrapping(targetsRef.width, s_ShaderDeferredLightingGroupSize);
             const u32 groupCountY = DivideUpWrapping(targetsRef.height, s_ShaderDeferredLightingGroupSize);
-            return GpuDispatchGroups(
+            return GpuDispatchGroupsVariant(
                 cmdCtx,
                 DeferredLightingPipeline,
+                causticAxis,
+                surfelAxis,
                 groupCountX,
                 groupCountY,
                 1u,
                 resourceSlots,
                 halfIrradiance,
-                surfelUpsampleFactor,
+                packedFullDims,
                 causticHalfColor,
                 causticHalfGeometry,
                 activityBuffer,
-                causticMode
+                packedHalfDims,
+                packedCausticHalfDims
             );
         });
 }
 
 Expected<GpuTaskId> RendererDeferredSystem::declareDeferredCompositeTask(
     const GpuTaskDesc desc,
+    const b8 avboitForegroundEmpty,
+    const b8 avboitAccumEmpty,
     const ReflectionCompositeInputs reflectionInputs,
     mut GpuTaskGraph graph,
     mut DeferredFrameTargets targets,
@@ -691,6 +747,8 @@ Expected<GpuTaskId> RendererDeferredSystem::declareDeferredCompositeTask(
     const DeferredCompositePushConstants pushConstants = ResolveDeferredCompositePushConstants(
         targets.bindless.slotsBufferDescriptor,
         targets.avboit.refractionFramebuffer.valid(),
+        avboitForegroundEmpty,
+        avboitAccumEmpty,
         reflectionInputs
     );
     const u32 groupCountX = DivideUpWrapping(targets.width, s_ShaderDeferredCompositeGroupSize);

@@ -218,6 +218,10 @@ void RendererAvboitSystem::renderAvboitMaterialPass(
     const b8 csgComputeEmulationOutputStatesGraphOwned,
     const b8 generatedGeometryReused,
     const Optional<mut Optional<GpuTimingMeasure>> computeEmulationTiming,
+    const Rect avboitAccumRenderArea,
+    const b8 avboitAccumHasRenderArea,
+    const b8 avboitForegroundEmpty,
+    const b8 avboitSkipEmptyRenderPass,
     mut CommandList commandList,
     mut AvboitFrameTargets avboitTargets
 ){
@@ -237,7 +241,11 @@ void RendererAvboitSystem::renderAvboitMaterialPass(
         computeEmulationOutputStatesGraphOwned,
         csgComputeEmulationOutputStatesGraphOwned,
         generatedGeometryReused,
-        computeEmulationTiming
+        computeEmulationTiming,
+        avboitAccumRenderArea,
+        avboitAccumHasRenderArea,
+        avboitForegroundEmpty,
+        avboitSkipEmptyRenderPass
     );
     commandList.endRenderPass();
 }

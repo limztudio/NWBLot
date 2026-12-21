@@ -102,6 +102,40 @@ Expected<AvboitPassUploadResult> GatherAvboitPassUpload(
     return result;
 }
 
+void FilterAvboitDrawItemList(const MaterialPipelinePass pass, const borrow AvboitItemOverlapPlan plan, mut Vector<MaterialPassDrawItem> items){
+    if(items.empty())
+        return;
+    const b8 isLow = pass == MaterialPipelinePass::AvboitOccupancy;
+    usize writeIndex = 0u;
+    for(usize i = 0u; i < items.size(); ++i){
+        MaterialPassDrawItem item = items[i];
+        const auto found = plan.find(item.instanceIndex);
+        if(found.has_value()){
+            if(!found.value().keep)
+                continue;
+            item.hasScissorRect = found.value().hasScissor;
+            if(isLow)
+                item.scissorRect = found.value().lowScissor;
+            else
+                item.scissorRect = found.value().fullScissor;
+        }
+        items[writeIndex] = item;
+        ++writeIndex;
+    }
+    items.resize(writeIndex);
+}
+
+void FilterAvboitDrawItems(const MaterialPipelinePass pass, const borrow AvboitItemOverlapPlan plan, mut MaterialPassDrawItemPartitions drawItems){
+    if(!plan.enabled)
+        return;
+    FilterAvboitDrawItemList(pass, plan, drawItems.regular.meshDrawItems);
+    FilterAvboitDrawItemList(pass, plan, drawItems.regular.indexedDrawItems);
+    FilterAvboitDrawItemList(pass, plan, drawItems.regular.computeDrawItems);
+    FilterAvboitDrawItemList(pass, plan, drawItems.csg.meshDrawItems);
+    FilterAvboitDrawItemList(pass, plan, drawItems.csg.indexedDrawItems);
+    FilterAvboitDrawItemList(pass, plan, drawItems.csg.computeDrawItems);
+}
+
 Expected<FrameGraphAvboitMaterialUploadResult> FrameGraphAvboitPassUploadChain::declare(
     const FrameGraphAvboitStageInputs inputs,
     const FramebufferHandle framebuffer,
@@ -110,6 +144,7 @@ Expected<FrameGraphAvboitMaterialUploadResult> FrameGraphAvboitPassUploadChain::
     const GpuTaskId uploadTask,
     const b8 intervalOutputsGraphOwned,
     const b8 hasTransparentRenderers,
+    const borrow AvboitItemOverlapPlan overlapPlan,
     mut AvboitRasterPassTaskPayload rasterPayload,
     mut AvboitComputeEmulationTaskPayload computeEmulationPayload,
     mut AvboitGeneratedGeometryReuse generatedGeometry,
@@ -139,12 +174,15 @@ Expected<FrameGraphAvboitMaterialUploadResult> FrameGraphAvboitPassUploadChain::
         return MakeUnexpected(Failure());
     }
 
-    const b8 hasCsgDrawItems = uploadResult.value().hasCsgDrawItems;
+    if(overlapPlan.enabled && (pass == MaterialPipelinePass::AvboitOccupancy || pass == MaterialPipelinePass::AvboitAccumulate))
+        FilterAvboitDrawItems(pass, overlapPlan, drawItems);
+    const b8 hasDrawItems = !drawItems.empty();
+    const b8 hasCsgDrawItems = !drawItems.csg.empty();
     if(hasCsgDrawItems && !intervalOutputsGraphOwned){
         warning("RendererSystem: clipped AVBOIT draws require prepared interval outputs");
         return MakeUnexpected(Failure());
     }
-    if(!uploadResult.value().hasDrawItems){
+    if(!hasDrawItems){
         rasterPayload.snapshot.capture(drawItems, csgFrameData, instanceData.size(), materialTypedBytes.size());
         rasterPayload.phasePrepared = true;
         return result;
@@ -585,7 +623,8 @@ b8 AvboitRasterPassTaskPayload::record(mut CommandList commands)const{
     if(!this.phasePrepared || !this.snapshot.captured)
         return false;
     this.avboitSystem.renderPreparedGraphPass(commands, this.targets, this.pass, this.snapshot, this.csgResources,
-        this.frameBindings, this.computeEmulationOutputStatesGraphOwned, this.csgComputeEmulationOutputStatesGraphOwned, this.generatedGeometryReused, this.computeEmulationTiming);
+        this.frameBindings, this.computeEmulationOutputStatesGraphOwned, this.csgComputeEmulationOutputStatesGraphOwned, this.generatedGeometryReused, this.computeEmulationTiming,
+        this.avboitAccumRenderArea, this.avboitAccumHasRenderArea, this.avboitForegroundEmpty, this.avboitSkipEmptyRenderPass);
     return true;
 }
 

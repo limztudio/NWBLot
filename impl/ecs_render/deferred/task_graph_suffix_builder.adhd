@@ -26,6 +26,8 @@ class DeferredGraphSuffixInputs{
     public f32x4x4 viewProj(1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f);
     public ReflectionGraphResult reflectionGraph;
     public ReflectionCompositeInputs reflectionCompositeInputs;
+    public b8 avboitForegroundEmpty = false;
+    public b8 avboitAccumEmpty = false;
     public b8 useLaggedLightingHistory = false;
     public GpuTaskId lightingTask;
     public GpuTaskId avboitFinalTask;

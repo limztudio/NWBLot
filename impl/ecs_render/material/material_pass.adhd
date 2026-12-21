@@ -206,20 +206,31 @@ void MaterialPassDrawRecorder::drawComputeMaterialPassDrawItemPrepared(
     mut GraphicsPipelineHandle lastPipeline,
     mut BufferHandle lastBuffer,
     mut u32 lastIndexByteOffset,
-    mut b8 lastIndexed
+    mut b8 lastIndexed,
+    mut b8 lastHasScissor,
+    mut Rect lastScissor
 ){
     const GraphicsPipelineHandle pipeline = pipelineResources.emulationPipeline;
     const b8 indexed = pipelineResources.indexedGeometryOutput;
+    const b8 scissorChanged = drawItem.hasScissorRect != lastHasScissor
+        || (drawItem.hasScissorRect && (drawItem.scissorRect.minX != lastScissor.minX || drawItem.scissorRect.maxX != lastScissor.maxX || drawItem.scissorRect.minY != lastScissor.minY || drawItem.scissorRect.maxY != lastScissor.maxY));
     if(
         pipeline != lastPipeline
         || mesh.emulationVertexBuffer != lastBuffer
         || indexed != lastIndexed
         || (indexed && mesh.emulationIndexByteOffset != lastIndexByteOffset)
+        || scissorChanged
     ){
         GraphicsState graphicsState;
         graphicsState.setPipeline(pipeline.deref());
         graphicsState.setFramebuffer(context.framebuffer.deref());
-        graphicsState.setViewport(context.viewportState);
+        if(drawItem.hasScissorRect){
+            ViewportState itemViewport;
+            itemViewport.addViewport(context.viewportState.viewports[0u]).addScissorRect(drawItem.scissorRect);
+            graphicsState.setViewport(itemViewport);
+        }
+        else
+            graphicsState.setViewport(context.viewportState);
         VertexBufferBinding vertexBinding;
         vertexBinding.setBuffer(mesh.emulationVertexBuffer.deref());
         vertexBinding.setSlot(s_ShaderMeshEmulationVertexBufferIndex);
@@ -237,6 +248,8 @@ void MaterialPassDrawRecorder::drawComputeMaterialPassDrawItemPrepared(
         lastBuffer = mesh.emulationVertexBuffer;
         lastIndexed = indexed;
         lastIndexByteOffset = mesh.emulationIndexByteOffset;
+        lastHasScissor = drawItem.hasScissorRect;
+        lastScissor = drawItem.scissorRect;
     }
     if(pipeline != lastPipeline){
         this.m_graphics.getDevice().getDescriptorHeap().bindGraphics(context.commandList, pipeline.deref());
@@ -259,6 +272,8 @@ void MaterialPassDrawRecorder::drawComputeMaterialPassDrawItem(mut MaterialPassD
     BufferHandle lastBuffer;
     u32 lastIndexByteOffset = 0u;
     b8 lastIndexed = false;
+    b8 lastHasScissor = false;
+    Rect lastScissor(0, 0, 0, 0);
     const Optional<u32> clipContextHeapSlot = ResolveClipContextHeapSlot(context.csgResources);
     GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeRaster, this.m_graphics.getDevice(), context.commandList);
 
@@ -273,7 +288,9 @@ void MaterialPassDrawRecorder::drawComputeMaterialPassDrawItem(mut MaterialPassD
         lastPipeline,
         lastBuffer,
         lastIndexByteOffset,
-        lastIndexed
+        lastIndexed,
+        lastHasScissor,
+        lastScissor
     );
 }
 
@@ -299,6 +316,8 @@ void MaterialPassDrawRecorder::renderMeshMaterialPassDrawItems(mut MaterialPassD
     meshletState.setFramebuffer(context.framebuffer.deref());
     meshletState.setViewport(context.viewportState);
     MeshletPipelineHandle lastPipeline;
+    b8 lastHasScissor = false;
+    Rect lastScissor(0, 0, 0, 0);
 
     GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeMeshDispatch, this.m_graphics.getDevice(), context.commandList);
     for(const MaterialPassDrawItem drawItem : drawItems){
@@ -307,11 +326,24 @@ void MaterialPassDrawRecorder::renderMeshMaterialPassDrawItems(mut MaterialPassD
         assert(this.materialPassDrawResourcesReady(mesh, context.frameBindings));
         assert(pipelineResources.meshletPipeline.valid());
 
-        if(pipelineResources.meshletPipeline != lastPipeline){
+        const b8 scissorChanged = drawItem.hasScissorRect != lastHasScissor
+            || (drawItem.hasScissorRect && (drawItem.scissorRect.minX != lastScissor.minX || drawItem.scissorRect.maxX != lastScissor.maxX || drawItem.scissorRect.minY != lastScissor.minY || drawItem.scissorRect.maxY != lastScissor.maxY));
+        if(pipelineResources.meshletPipeline != lastPipeline || scissorChanged){
+            if(drawItem.hasScissorRect){
+                ViewportState itemViewport;
+                itemViewport.addViewport(context.viewportState.viewports[0u]).addScissorRect(drawItem.scissorRect);
+                meshletState.setViewport(itemViewport);
+            }
+            else
+                meshletState.setViewport(context.viewportState);
             meshletState.setPipeline(pipelineResources.meshletPipeline.deref());
             context.commandList.setMeshletState(meshletState);
-            heap.bindGraphics(context.commandList, pipelineResources.meshletPipeline.deref());
-            lastPipeline = pipelineResources.meshletPipeline;
+            if(pipelineResources.meshletPipeline != lastPipeline){
+                heap.bindGraphics(context.commandList, pipelineResources.meshletPipeline.deref());
+                lastPipeline = pipelineResources.meshletPipeline;
+            }
+            lastHasScissor = drawItem.hasScissorRect;
+            lastScissor = drawItem.scissorRect;
         }
 
         if(!this.setMaterialPassDrawPushConstantsPrepared(context, drawItem, mesh, baseFrameHeapSlots, usesAvboit, clipContextHeapSlot))
@@ -364,6 +396,8 @@ void MaterialPassDrawRecorder::renderComputeMaterialPassDrawItemsRasterOnly(mut 
     BufferHandle lastBuffer;
     u32 lastIndexByteOffset = 0u;
     b8 lastIndexed = false;
+    b8 lastHasScissor = false;
+    Rect lastScissor(0, 0, 0, 0);
 
     GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeRaster, this.m_graphics.getDevice(), context.commandList);
     for(const MaterialPassDrawItem drawItem : drawItems){
@@ -383,7 +417,9 @@ void MaterialPassDrawRecorder::renderComputeMaterialPassDrawItemsRasterOnly(mut 
             lastPipeline,
             lastBuffer,
             lastIndexByteOffset,
-            lastIndexed
+            lastIndexed,
+            lastHasScissor,
+            lastScissor
         );
     }
 }
@@ -432,17 +468,27 @@ void MaterialPassDrawRecorder::renderIndexedMaterialPassDrawItems(mut MaterialPa
     GraphicsPipelineHandle lastPipeline;
     BufferHandle lastBuffer;
     u32 lastIndexByteOffset = 0u;
+    b8 lastHasScissor = false;
+    Rect lastScissor(0, 0, 0, 0);
 
     GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeRaster, this.m_graphics.getDevice(), context.commandList);
     for(const MaterialPassDrawItem drawItem : drawItems){
         const MaterialPassMeshResourceSnapshot mesh = drawItem.mesh();
         const ObjectGeometryCacheSnapshot cache = mesh.objectGeometryCache;
         const GraphicsPipelineHandle pipeline = drawItem.pipeline().indexedPipeline;
-        if(pipeline != lastPipeline || cache.buffer != lastBuffer || cache.indexByteOffset != lastIndexByteOffset){
+        const b8 scissorChanged = drawItem.hasScissorRect != lastHasScissor
+            || (drawItem.hasScissorRect && (drawItem.scissorRect.minX != lastScissor.minX || drawItem.scissorRect.maxX != lastScissor.maxX || drawItem.scissorRect.minY != lastScissor.minY || drawItem.scissorRect.maxY != lastScissor.maxY));
+        if(pipeline != lastPipeline || cache.buffer != lastBuffer || cache.indexByteOffset != lastIndexByteOffset || scissorChanged){
             GraphicsState state;
             state.setPipeline(pipeline.deref());
             state.setFramebuffer(context.framebuffer.deref());
-            state.setViewport(context.viewportState);
+            if(drawItem.hasScissorRect){
+                ViewportState itemViewport;
+                itemViewport.addViewport(context.viewportState.viewports[0u]).addScissorRect(drawItem.scissorRect);
+                state.setViewport(itemViewport);
+            }
+            else
+                state.setViewport(context.viewportState);
             VertexBufferBinding vertexBinding;
             vertexBinding.setBuffer(cache.buffer.deref());
             vertexBinding.setSlot(s_ShaderMeshEmulationVertexBufferIndex);
@@ -456,6 +502,8 @@ void MaterialPassDrawRecorder::renderIndexedMaterialPassDrawItems(mut MaterialPa
             context.commandList.setGraphicsState(state);
             lastBuffer = cache.buffer;
             lastIndexByteOffset = cache.indexByteOffset;
+            lastHasScissor = drawItem.hasScissorRect;
+            lastScissor = drawItem.scissorRect;
         }
         if(pipeline != lastPipeline){
             heap.bindGraphics(context.commandList, pipeline.deref());
@@ -524,7 +572,11 @@ void RendererMaterialSystem::renderPreparedAvboitMaterialPass(
     const b8 emulationOutputEntryStateGraphOwned,
     const b8 csgEmulationOutputEntryStateGraphOwned,
     const b8 emulationOutputReused,
-    const Optional<mut Optional<GpuTimingMeasure>> emulationOutputTiming
+    const Optional<mut Optional<GpuTimingMeasure>> emulationOutputTiming,
+    const Rect avboitAccumRenderArea,
+    const b8 avboitAccumHasRenderArea,
+    const b8 avboitForegroundEmpty,
+    const b8 avboitSkipEmptyRenderPass
 ){
     auto discardEmulationOutputTiming = lambda[const emulationOutputTiming]() -> void{
         if(!emulationOutputTiming.has_value() || !emulationOutputTiming.value().has_value())
@@ -534,17 +586,37 @@ void RendererMaterialSystem::renderPreparedAvboitMaterialPass(
     };
     if(pass == MaterialPipelinePass::AvboitAccumulate && framebuffer.valid()){
         commands.endRenderPass();
+        if(avboitSkipEmptyRenderPass){
+            discardEmulationOutputTiming();
+            return;
+        }
         RenderPassParameters renderPassParameters;
+        if(avboitAccumHasRenderArea)
+            renderPassParameters.renderArea = avboitAccumRenderArea;
         const Color transparentBlack(0.0f, 0.0f, 0.0f, 0.0f);
-        for(u32 attachmentIndex = 0u; attachmentIndex < 4u; ++attachmentIndex){
+        for(u32 attachmentIndex = 0u; attachmentIndex < 2u; ++attachmentIndex){
             renderPassParameters.colorClearValues[attachmentIndex] = transparentBlack;
             renderPassParameters.colorAttachmentActions[attachmentIndex].loadAction = RenderPassLoadAction::Clear;
+            renderPassParameters.colorAttachmentActions[attachmentIndex].storeAction = RenderPassStoreAction::Store;
+        }
+        for(u32 attachmentIndex = 2u; attachmentIndex < 4u; ++attachmentIndex){
+            renderPassParameters.colorClearValues[attachmentIndex] = transparentBlack;
+            if(avboitForegroundEmpty){
+                renderPassParameters.colorAttachmentActions[attachmentIndex].loadAction = RenderPassLoadAction::Discard;
+                renderPassParameters.colorAttachmentActions[attachmentIndex].storeAction = RenderPassStoreAction::None;
+            }
+            else{
+                renderPassParameters.colorAttachmentActions[attachmentIndex].loadAction = RenderPassLoadAction::Clear;
+                renderPassParameters.colorAttachmentActions[attachmentIndex].storeAction = RenderPassStoreAction::Store;
+            }
         }
         commands.beginRenderPass(framebuffer.deref(), renderPassParameters);
     }
 
     const b8 avboitTargetsValid = avboitTargets.valid();
     if(!CanPrepareMaterialPassTargets(framebuffer.valid(), pass, avboitTargetsValid) || drawItems.empty()){
+        if(pass == MaterialPipelinePass::AvboitAccumulate && framebuffer.valid())
+            commands.endRenderPass();
         discardEmulationOutputTiming();
         return;
     }

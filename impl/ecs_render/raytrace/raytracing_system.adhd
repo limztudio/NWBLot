@@ -481,7 +481,8 @@ class RendererRayTracingSystem : NoCopy{
         const u32 softGroupsX,
         const u32 softGroupsY,
         const b8 splitOpaqueSoftResolve,
-        const b8 splitSoftTransparentFold
+        const b8 splitSoftTransparentFold,
+        const b8 geometryAlreadyWritten
     );
     private b8 dispatchSoftShadowDenoiseAndTransparentFold(
         mut GpuKernelCommandContext ctx,

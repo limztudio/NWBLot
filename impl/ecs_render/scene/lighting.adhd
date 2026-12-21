@@ -64,8 +64,13 @@ void NwbSceneResolveLight(const NwbSceneLight light, const VectorSingle worldPos
     const f32 lightType = lightParams.y;
     const VectorSingle fallbackDirection = VectorSingle(0.0f, 0.0f, -1.0f, 0.0f);
 
+    const VectorSingle lightParams2 = VectorSingle(light.params2);
+    const b8 dirNormalized = lightParams2.w != 0.0f;
     if(lightType < s_SceneLightTypeDirectionalMax){
-        lightVector = NwbSafeNormalize(VectorSingle(lightDirection.xyz, 0.0f), fallbackDirection);
+        if(dirNormalized)
+            lightVector = VectorSingle(lightDirection.xyz, 0.0f);
+        else
+            lightVector = NwbSafeNormalize(VectorSingle(lightDirection.xyz, 0.0f), fallbackDirection);
         radiance = baseRadiance;
         return;
     }
@@ -88,13 +93,20 @@ void NwbSceneResolveLight(const NwbSceneLight light, const VectorSingle worldPos
         lightVector = fallbackDirection;
 
     const f32 dist = distSq * invDist;
-    f16 attenuation = cast<f16>(Saturate(1.0f - dist / range));
+    f32 invRange = lightParams2.z;
+    if(invRange <= 0.0f)
+        invRange = 1.0f / range;
+    f16 attenuation = cast<f16>(Saturate(1.0f - dist * invRange));
     attenuation = attenuation * attenuation;
 
     if(lightType > s_SceneLightTypePointMax){
         const f32 innerConeCos = lightPosition.w;
         const f32 outerConeCos = lightDirection.w;
-        const VectorSingle emission = NwbSafeNormalize(VectorSingle(lightDirection.xyz, 0.0f), fallbackDirection);
+        VectorSingle emission = fallbackDirection;
+        if(dirNormalized)
+            emission = VectorSingle(lightDirection.xyz, 0.0f);
+        else
+            emission = NwbSafeNormalize(VectorSingle(lightDirection.xyz, 0.0f), fallbackDirection);
         const VectorSingle negLightVec = VectorSingle((-lightVector).xyz, 0.0f);
         attenuation = attenuation * cast<f16>(SmoothStep(outerConeCos, innerConeCos, Dot(negLightVec.xyz, emission.xyz)));
     }

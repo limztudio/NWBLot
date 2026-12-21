@@ -11,6 +11,7 @@
 
 class FrameExecuteCpuSnapshot{
     public RayTracingFrameCpuStateSnapshot rayTracing;
+    public AvboitDirtyRectSnapshot avboitDirtyRects;
     public b8 avboitTargetsNeedClear = false;
     public b8 avboitExtinctionBuffersNeedClear = false;
     public b8 deferredBindlessSlotsUploaded = false;

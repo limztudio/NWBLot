@@ -24,8 +24,10 @@ b8 NwbSurfelUpsampleNormalCompatible(const f32 normalDot){
     return normalDot >= s_ShaderSurfelUpsampleNormalGate;
 }
 
+const f32 s_SurfelCoverageLog2E = 1.4426950408889634f;
+
 f32 NwbSurfelUpsampleGeometryWeight(const f32 bilinearWeight, const f32 worldDistanceSquared, const f32 invTwoSigmaWorldSq){
-    return bilinearWeight * Exp(-worldDistanceSquared * invTwoSigmaWorldSq);
+    return bilinearWeight * Exp2(-worldDistanceSquared * (invTwoSigmaWorldSq * s_SurfelCoverageLog2E));
 }
 
 f32 NwbSurfelUpsampleCoveredWeight(const f32 geometryWeight, const f32 tapCoverage){
@@ -35,7 +37,7 @@ f32 NwbSurfelUpsampleCoveredWeight(const f32 geometryWeight, const f32 tapCovera
 f32x4 NwbSurfelUpsampleFinalize(const VectorSingle weightedIrradianceSum, const f32 coveredWeightSum, const f32 compatibleWeightSum){
     VectorSingle irradiance = VectorSingle(0.0f);
     if(coveredWeightSum > 0.0f)
-        irradiance = VectorSingle((weightedIrradianceSum / coveredWeightSum).xyz, 0.0f);
+        irradiance = VectorSingle((weightedIrradianceSum * (1.0f / coveredWeightSum)).xyz, 0.0f);
     f32 coverage = 0.0f;
     if(compatibleWeightSum > 0.0f)
         coverage = NwbSurfelCoverageClamp01(coveredWeightSum / compatibleWeightSum);

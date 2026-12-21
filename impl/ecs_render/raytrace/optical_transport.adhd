@@ -36,6 +36,7 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
     , const NwbOpticalInitialHit initialHit
     , const u32 initialHitMode
     , const NwbOpticalResumeInput resume
+    , const b8 originOutsideUncutTransparent
 #endif
 ){
     NwbOpticalTraceResult result;
@@ -86,6 +87,10 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
     f32 minDistance = config.minDistance;
     f32 continuationUncertainty = 0.0f;
     u32 startStep = 0u;
+#if NWB_OPTICAL_CSG_CERT_ONLY
+    u32 prevCapExitInst = s_ShaderCsgRayInvalidIndex;
+    u32 prevCapExitCutter = s_ShaderCsgRayInvalidIndex;
+#endif
 #if NWB_OPTICAL_CSG_FAST && !NWB_OPTICAL_CSG_CERT_ONLY
     if(resume.valid){
         origin = VectorSingle(resume.origin, 0.0f);
@@ -149,10 +154,13 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
 #if NWB_OPTICAL_CSG_CERT_ONLY
             step == startStep,
             initialHit,
+            prevCapExitInst,
+            prevCapExitCutter,
 #elif NWB_OPTICAL_CSG_FAST
             step == startStep,
             initialHit,
             initialHitMode,
+            step == startStep && !resume.valid && originOutsideUncutTransparent,
 #endif
             hit,
             closestGeometry,
@@ -377,10 +385,24 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
             direction = VectorSingle(boundary.direction.x, boundary.direction.y, boundary.direction.z, 0.0f);
             if(boundary.totalInternalReflection){
                 ++result.tirCount;
+#if NWB_OPTICAL_CSG_CERT_ONLY
+                prevCapExitInst = s_ShaderCsgRayInvalidIndex;
+                prevCapExitCutter = s_ShaderCsgRayInvalidIndex;
+#endif
             }
             else{
                 throughput = throughput * boundary.radianceTransmission;
                 media = transmittedMedia;
+#if NWB_OPTICAL_CSG_CERT_ONLY
+                if(!entering && closestGeometry.cutter != s_ShaderCsgRayInvalidIndex && transmittedMedia.count == 0u){
+                    prevCapExitInst = hit.instance;
+                    prevCapExitCutter = closestGeometry.cutter;
+                }
+                else{
+                    prevCapExitInst = s_ShaderCsgRayInvalidIndex;
+                    prevCapExitCutter = s_ShaderCsgRayInvalidIndex;
+                }
+#endif
             }
 #else
             result.termination = s_ShaderOpticalTerminationUnsupported;

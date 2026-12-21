@@ -210,6 +210,25 @@ NwbCsgRayInstance NwbCsgRayLoadInstance(const u32 contextSlot, const u32 instanc
     return NwbCsgRayLoadInstanceFromHeader(contextSlot, NwbCsgRayLoadHeader(contextSlot), instanceIndex);
 }
 
+f32x3x4u NwbCsgRayLoadWorldToObject(const u32 contextSlot, const u32 instanceIndex){
+    const u32 instanceByteOffset = NwbCsgRayLoadU32(contextSlot, 16u);
+    const u32 vecBase = (instanceByteOffset >> 4u) + instanceIndex * 6u;
+#if NWB_CSG_RAY_UNIFORM_CONTEXT
+    const f32x4u r0 = GpuBuffer<f32x4u>(contextSlot).loadUniform(vecBase + 0u);
+    const f32x4u r1 = GpuBuffer<f32x4u>(contextSlot).loadUniform(vecBase + 1u);
+    const f32x4u r2 = GpuBuffer<f32x4u>(contextSlot).loadUniform(vecBase + 2u);
+#else
+    const f32x4u r0 = GpuBuffer<f32x4u>(contextSlot)[vecBase + 0u];
+    const f32x4u r1 = GpuBuffer<f32x4u>(contextSlot)[vecBase + 1u];
+    const f32x4u r2 = GpuBuffer<f32x4u>(contextSlot)[vecBase + 2u];
+#endif
+    return f32x3x4u(
+        r0.x, r0.y, r0.z, r0.w,
+        r1.x, r1.y, r1.z, r1.w,
+        r2.x, r2.y, r2.z, r2.w
+    );
+}
+
 MatrixSingle NwbCsgRayWorldToObject(const NwbCsgRayInstance instance){
     return MatrixSingle(
         VectorSingle(instance.worldToObjectRow0),
@@ -749,11 +768,13 @@ u32 NwbCsgRayClassifyTransparentOriginPoint(
     const u32 excludeInstance,
     out u32 outSingleInstance,
     out VectorSingle outSingleMin,
-    out VectorSingle outSingleMax
+    out VectorSingle outSingleMax,
+    out b8 outAnyStrictlyCut
 ){
     outSingleInstance = s_ShaderCsgRayInvalidIndex;
     outSingleMin = VectorSingle(0.0f);
     outSingleMax = VectorSingle(0.0f);
+    outAnyStrictlyCut = false;
     if((header.headerFlags & s_ShaderCsgRayHeaderNoOrdinaryTransparent) == 0u || !NwbCsgRaySupportsActiveReceiverBounds(header))
         return 2u;
     if(header.activeReceiverCount == 0u)
@@ -804,8 +825,10 @@ u32 NwbCsgRayClassifyTransparentOriginPoint(
                     break;
                 }
             }
-            if(strictlyCut)
+            if(strictlyCut){
+                outAnyStrictlyCut = true;
                 continue;
+            }
         }
         ++containingCount;
         if(containingCount > 1u)
@@ -828,7 +851,8 @@ b8 NwbCsgRayPointOutsideOrStrictlyCutTransparent(
     u32 singleInstance = s_ShaderCsgRayInvalidIndex;
     VectorSingle singleMin = VectorSingle(0.0f);
     VectorSingle singleMax = VectorSingle(0.0f);
-    return NwbCsgRayClassifyTransparentOriginPoint(contextSlot, header, materialSlot, point, extraPad, excludeInstance, singleInstance, singleMin, singleMax) == 0u;
+    b8 unusedStrictlyCut = false;
+    return NwbCsgRayClassifyTransparentOriginPoint(contextSlot, header, materialSlot, point, extraPad, excludeInstance, singleInstance, singleMin, singleMax, unusedStrictlyCut) == 0u;
 }
 
 b8 NwbCsgRayTwoPointsOutsideClassReceivers(
@@ -1051,13 +1075,14 @@ b8 NwbCsgRayPointOutsideTransparentReceivers(const NwbCsgRayContextHeader header
     );
 }
 
-b8 NwbCsgRayMissCertified(
+b8 NwbCsgRayMissCertifiedExclude(
     const u32 contextSlot,
     const NwbCsgRayContextHeader header,
     const VectorSingle origin,
     const VectorSingle direction,
     const f32 minimum,
-    const f32 maximum
+    const f32 maximum,
+    const u32 excludeInstance
 ){
     if(!NwbCsgRaySupportsGlobalFastPath(header))
         return false;
@@ -1072,7 +1097,18 @@ b8 NwbCsgRayMissCertified(
     const VectorSingle p1 = o3 + d3 * maximum;
     if(NwbCsgRayPointOutsideGlobalReceivers(header, p1, 0.0f))
         return true;
-    return NwbCsgRayNoSingleReceiverContainsBoth(contextSlot, header, p0, p1, 0.0f);
+    return NwbCsgRayNoSingleReceiverContainsBothExclude(contextSlot, header, p0, p1, 0.0f, excludeInstance);
+}
+
+b8 NwbCsgRayMissCertified(
+    const u32 contextSlot,
+    const NwbCsgRayContextHeader header,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 maximum
+){
+    return NwbCsgRayMissCertifiedExclude(contextSlot, header, origin, direction, minimum, maximum, s_ShaderCsgRayInvalidIndex);
 }
 
 b8 NwbCsgRayHitCertified(

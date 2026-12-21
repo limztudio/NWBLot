@@ -75,7 +75,7 @@ class DeferredBindlessFrameResources{
     public GpuRWTexture2DArray<f32x4> transparentMomentsBStorage;
     public GpuRWTexture2DArray<f32x4> transparentCsgRemovedIntervalDepth;
     public GpuRWTexture2DArray<f32x4> transparentCsgRemovedIntervalCapNormal;
-    public GpuRWTexture2DArray<u32x4> transparentCsgRemovedIntervalData;
+    public GpuRWTexture2DArray<u32x2u> transparentCsgRemovedIntervalData;
     public GpuRWTexture2DArray<u32x2u> transparentCsgRemovedIntervalCount;
     public GpuBuffer<u32> csgCombineOverflowPixels;
     public GpuBuffer<u32> csgCombineOverflowArgs;

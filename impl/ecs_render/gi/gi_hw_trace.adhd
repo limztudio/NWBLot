@@ -266,6 +266,7 @@ NwbGiTraceHit NwbGiHwTraceClosest(
                 s_ShaderCsgRayInvalidIndex,
                 streamMax,
                 false,
+                false,
                 remainingQueries,
                 certified,
                 useBoundary,

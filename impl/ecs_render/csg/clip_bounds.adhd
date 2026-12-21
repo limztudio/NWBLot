@@ -57,7 +57,7 @@ CsgClipContextSlots ResolveCsgClipContextSlots(
     const GpuConstant<CsgIntervalSampleStateGpuData> intervalSampleState,
     const GpuRWTexture2DArray<f32x4> removedIntervalDepth,
     const GpuRWTexture2DArray<f32x4> removedIntervalCapNormal,
-    const GpuRWTexture2DArray<u32x4> removedIntervalData,
+    const GpuRWTexture2DArray<u32x2u> removedIntervalData,
     const GpuRWTexture2DArray<u32x2u> removedIntervalCount
 ){
     CsgClipContextSlots contextSlots;

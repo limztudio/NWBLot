@@ -34,7 +34,7 @@ class CsgIntervalCapFillPipeline{
         const VectorHalf specularRoughness = NwbPackMeshSurfaceReflection(VectorHalf(surface.specularF0), surface.roughness);
 
         NwbMeshGBufferOutput output;
-        output.baseColor = f32x4(cast<f32>(cast<f16>(clampedBaseColor.x)), cast<f32>(cast<f16>(clampedBaseColor.y)), cast<f32>(cast<f16>(clampedBaseColor.z)), cast<f32>(cast<f16>(receiver.rangeInfo.w)));
+        output.baseColor = f32x4(cast<f32>(cast<f16>(clampedBaseColor.x)), cast<f32>(cast<f16>(clampedBaseColor.y)), cast<f32>(cast<f16>(clampedBaseColor.z)), cast<f32>(receiver.rangeInfo.w) * (1.0f / 255.0f));
         output.normal = f32x4(cast<f32>(encodedNormal.x), cast<f32>(encodedNormal.y), cast<f32>(encodedNormal.z), cast<f32>(surface.param0));
         output.worldPosition = f32x4(cast<f32>(cast<f16>(cap.worldPosition.x)), cast<f32>(cast<f16>(cap.worldPosition.y)), cast<f32>(cast<f16>(cap.worldPosition.z)), cast<f32>(surface.param1));
         output.specularRoughness = f32x4(cast<f32>(specularRoughness.x), cast<f32>(specularRoughness.y), cast<f32>(specularRoughness.z), cast<f32>(specularRoughness.w));

@@ -357,7 +357,7 @@ u32 NwbCsgRayFindOtherPointCutReceiver(
     return NwbCsgRayFindOtherPointCutReceiverExclude2(contextSlot, header, origin, direction, minimum, maximum, excludeInstance, s_ShaderCsgRayInvalidIndex, outOtherInstance);
 }
 
-b8 NwbCsgRayHitAnalyticCertified(
+b8 NwbCsgRayHitAnalyticCertifiedWithOrigin(
     const u32 contextSlot,
     const NwbCsgRayContextHeader header,
     const VectorSingle origin,
@@ -366,7 +366,9 @@ b8 NwbCsgRayHitAnalyticCertified(
     const f32 hitT,
     const f32 hitTol,
     const u32 hitInstance,
-    const b8 hitIsCsg
+    const b8 hitIsCsg,
+    const b8 hitIsTrans,
+    const b8 originOutsideUncutTransparent
 ){
     if(!NwbCsgRaySupportsGlobalFastPath(header) || !NwbCsgRaySupportsGlobalReceiverBounds(header))
         return false;
@@ -401,17 +403,21 @@ b8 NwbCsgRayHitAnalyticCertified(
             if(!NwbCsgNextPointCandidate(mask, i))
                 break;
             u32 candInst = hitInstance;
+            u32x4u range = u32x4u(0u);
+            b8 rangeLoaded = false;
             f32 checkMin = hitT - winEps;
             f32 checkMax = checkT + winEps;
             if(pass == 0u){
-                const NwbCsgRayInstance hitRec = NwbCsgRayLoadInstanceFromHeader(contextSlot, header, hitInstance);
-                const NwbBvhNode hitRoot = NwbCsgRayReceiverRoot(hitRec);
-                if(!NwbCsgRayPointOutsideObjectAabb(hitRec, hitRoot, p0, 0.0f)){
-                    const VectorSingle seg = NwbCsgRayReceiverSegment(hitRec, hitRoot, origin, direction);
-                    if(seg.y <= seg.x)
-                        return false;
-                    checkMin = Max(winMin, seg.x - winEps);
-                    checkMax = Min(winMax, seg.y + winEps);
+                if(!(originOutsideUncutTransparent && hitIsTrans)){
+                    const NwbCsgRayInstance hitRec = NwbCsgRayLoadInstanceFromHeader(contextSlot, header, hitInstance);
+                    const NwbBvhNode hitRoot = NwbCsgRayReceiverRoot(hitRec);
+                    if(!NwbCsgRayPointOutsideObjectAabb(hitRec, hitRoot, p0, 0.0f)){
+                        const VectorSingle seg = NwbCsgRayReceiverSegment(hitRec, hitRoot, origin, direction);
+                        if(seg.y <= seg.x)
+                            return false;
+                        checkMin = Max(winMin, seg.x - winEps);
+                        checkMax = Min(winMax, seg.y + winEps);
+                    }
                 }
             }
             else{
@@ -427,15 +433,20 @@ b8 NwbCsgRayHitAnalyticCertified(
                 const NwbBvhNode candRoot = NwbCsgRayReceiverRoot(candRec);
                 if(NwbCsgRayPointOutsideObjectAabb(candRec, candRoot, p0, 0.0f) || NwbCsgRayPointOutsideObjectAabb(candRec, candRoot, hitPos, pad))
                     continue;
-                const VectorSingle seg = NwbCsgRayReceiverSegment(candRec, candRoot, origin, direction);
-                if(seg.y <= seg.x)
-                    return false;
-                checkMin = Max(winMin, seg.x - winEps);
-                checkMax = Min(winMax, seg.y + winEps);
+                range = NwbCsgRayReceiverRangeFromHeader(contextSlot, header, candInst);
+                rangeLoaded = true;
+                if(!(originOutsideUncutTransparent && (range.z & s_ShaderCsgRayReceiverTransparent) != 0u)){
+                    const VectorSingle seg = NwbCsgRayReceiverSegment(candRec, candRoot, origin, direction);
+                    if(seg.y <= seg.x)
+                        return false;
+                    checkMin = Max(winMin, seg.x - winEps);
+                    checkMax = Min(winMax, seg.y + winEps);
+                }
             }
             if(checkMax <= checkMin)
                 continue;
-            const u32x4u range = NwbCsgRayReceiverRangeFromHeader(contextSlot, header, candInst);
+            if(!rangeLoaded)
+                range = NwbCsgRayReceiverRangeFromHeader(contextSlot, header, candInst);
             if(
                 (range.z & s_ShaderCsgRayReceiverUnsupported) != 0u
                 || range.w == 0u
@@ -455,6 +466,20 @@ b8 NwbCsgRayHitAnalyticCertified(
         }
     }
     return true;
+}
+
+b8 NwbCsgRayHitAnalyticCertified(
+    const u32 contextSlot,
+    const NwbCsgRayContextHeader header,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 hitT,
+    const f32 hitTol,
+    const u32 hitInstance,
+    const b8 hitIsCsg
+){
+    return NwbCsgRayHitAnalyticCertifiedWithOrigin(contextSlot, header, origin, direction, minimum, hitT, hitTol, hitInstance, hitIsCsg, false, false);
 }
 
 void NwbCsgRayStreamingCheckSeen4(

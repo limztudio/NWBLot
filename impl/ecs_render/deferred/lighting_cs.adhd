@@ -66,15 +66,16 @@ class DeferredLightingPipeline{
         const b8 insideImage = pixel.x < dimensions.x && pixel.y < dimensions.y;
         const i32x2u pixelCoord = i32x2u(cast<i32>(pixel.x), cast<i32>(pixel.y));
         const i32x3u texel = i32x3u(pixelCoord.x, pixelCoord.y, 0);
-        f32 preloadedDepth = s_SceneBackgroundDepth;
+        VectorSingle preloadedBaseColor = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
         if(insideImage)
-            preloadedDepth = resources.gbufferDepth.loadUniform(texel).x;
+            preloadedBaseColor = VectorSingle(resources.gbufferBaseColor.loadUniform(texel));
+        const u32 preloadedShadingModel = cast<u32>(preloadedBaseColor.w * 255.0f + 0.5f);
+        const b8 pixelIsBackground = preloadedShadingModel >= 255u;
 
 #if NWB_DEFERRED_SURFEL_FACTOR >= 2
-        if(WaveGetLaneCount() >= s_ShaderDeferredLightingGroupSize * s_ShaderDeferredLightingGroupSize && !WaveActiveAnyTrue(preloadedDepth < s_SceneBackgroundDepth)){
+        if(WaveGetLaneCount() >= s_ShaderDeferredLightingGroupSize * s_ShaderDeferredLightingGroupSize && !WaveActiveAnyTrue(insideImage && !pixelIsBackground)){
             if(insideImage){
-                const VectorSingle baseColorSample = VectorSingle(resources.gbufferBaseColor.loadUniform(texel));
-                const VectorHalf shadedColor = Max(VectorHalf(cast<f16>(baseColorSample.x), cast<f16>(baseColorSample.y), cast<f16>(baseColorSample.z), 0.0h), VectorHalf(0.0h));
+                const VectorHalf shadedColor = Max(VectorHalf(cast<f16>(preloadedBaseColor.x), cast<f16>(preloadedBaseColor.y), cast<f16>(preloadedBaseColor.z), 0.0h), VectorHalf(0.0h));
                 resources.opaqueColorStorage.storeUniform(pixel, f32x4(cast<f32>(shadedColor.x), cast<f32>(shadedColor.y), cast<f32>(shadedColor.z), 1.0f));
             }
             return;
@@ -237,10 +238,8 @@ class DeferredLightingPipeline{
         NwbBxdfSurface surface;
 #if NWB_DEFERRED_SURFEL_FACTOR >= 2
         {
-            const f32 depth = preloadedDepth;
-            const VectorSingle baseColorSample = VectorSingle(resources.gbufferBaseColor.loadUniform(texel));
-            surface.baseColor = f16x4(cast<f16>(baseColorSample.x), cast<f16>(baseColorSample.y), cast<f16>(baseColorSample.z), 0.0h);
-            if(depth >= s_SceneBackgroundDepth)
+            surface.baseColor = f16x4(cast<f16>(preloadedBaseColor.x), cast<f16>(preloadedBaseColor.y), cast<f16>(preloadedBaseColor.z), 0.0h);
+            if(pixelIsBackground)
                 surface.isBackground = true;
             else{
                 const VectorSingle normalSample = VectorSingle(resources.gbufferNormal.loadUniform(texel));
@@ -304,7 +303,7 @@ class DeferredLightingPipeline{
                     const VectorHalf blended = Lerp(indirect, resolvedColor, Saturate(cast<f16>(upsampled.w)));
                     indirect = VectorHalf(blended.xyz, 0.0h);
                 }
-                surface.shadingModel = cast<u32>(baseColorSample.w + 0.5f);
+                surface.shadingModel = preloadedShadingModel;
                 surface.normal = f32x4(normal.x, normal.y, normal.z, 0.0f);
                 surface.param0 = cast<f16>(normalSample.w);
                 surface.worldPosition = f32x4(worldPosition.x, worldPosition.y, worldPosition.z, 0.0f);

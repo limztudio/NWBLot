@@ -24,7 +24,7 @@ const Format s_ShaderCsgReceiverSpanDataCoreFormat = Format::RGBA32_UINT;
 const Format s_ShaderCsgReceiverSpanCountCoreFormat = Format::RG32_UINT;
 const Format s_ShaderCsgRemovedIntervalDepthCoreFormat = Format::RGBA32_FLOAT;
 const Format s_ShaderCsgRemovedIntervalCapNormalCoreFormat = Format::RGBA16_FLOAT;
-const Format s_ShaderCsgRemovedIntervalDataCoreFormat = Format::RGBA32_UINT;
+const Format s_ShaderCsgRemovedIntervalDataCoreFormat = Format::RG32_UINT;
 const Format s_ShaderCsgRemovedIntervalCountCoreFormat = Format::RG32_UINT;
 const Name s_DeferredAlbedoTargetName = "engine/deferred/gbuffer_albedo";
 const Name s_DeferredNormalTargetName = "engine/deferred/gbuffer_normal";
@@ -138,7 +138,7 @@ Expected<DeferredFrameTargets> RendererDeferredSystem::createDeferredFrameTarget
         return MakeUnexpected(Failure());
 
     mut Device device = this.m_graphics.getDevice();
-    const Format albedoFormat = SelectGBufferAlbedoFormat(device);
+    const Format albedoFormat = SelectGBufferBaseColorFormat(device);
     const Format normalFormat = SelectGBufferAlbedoFormat(device);
     const Format worldPositionFormat = SelectGBufferAlbedoFormat(device);
     const Format specularRoughnessFormat = SelectGBufferSpecularRoughnessFormat(device);

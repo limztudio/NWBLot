@@ -40,9 +40,9 @@ VectorHalf NwbBxdfResolvedIndirect(const DeferredBindlessResourceSlots resources
 
 NwbBxdfSurface NwbBxdfLoadSurface(const DeferredBindlessResourceSlots resources, const i32x2u pixel){
     const i32x3u texel = i32x3u(pixel.x, pixel.y, 0);
-    const f32 depth = resources.gbufferDepth.loadUniform(texel).x;
     const VectorSingle baseColorSample = VectorSingle(resources.gbufferBaseColor.loadUniform(texel));
-    if(depth >= s_SceneBackgroundDepth){
+    const u32 shadingModel = cast<u32>(baseColorSample.w * 255.0f + 0.5f);
+    if(shadingModel >= 255u){
         NwbBxdfSurface surface;
         surface.baseColor = f16x4(cast<f16>(baseColorSample.x), cast<f16>(baseColorSample.y), cast<f16>(baseColorSample.z), 0.0h);
         surface.isBackground = true;
@@ -59,7 +59,7 @@ NwbBxdfSurface NwbBxdfLoadSurface(const DeferredBindlessResourceSlots resources,
 
     NwbBxdfSurface surface;
     surface.baseColor = f16x4(cast<f16>(baseColorSample.x), cast<f16>(baseColorSample.y), cast<f16>(baseColorSample.z), 0.0h);
-    surface.shadingModel = cast<u32>(baseColorSample.w + 0.5f);
+    surface.shadingModel = shadingModel;
     surface.normal = f32x4(normal.x, normal.y, normal.z, 0.0f);
     surface.param0 = cast<f16>(normalSample.w);
     surface.worldPosition = f32x4(worldPosition.x, worldPosition.y, worldPosition.z, 0.0f);

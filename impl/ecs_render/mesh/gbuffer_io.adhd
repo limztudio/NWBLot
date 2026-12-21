@@ -31,7 +31,7 @@ NwbMeshGBufferOutput NwbBuildMeshGBufferOutput(const NwbMeshSurface surface, con
     const VectorHalf reflection = NwbPackMeshSurfaceReflection(VectorHalf(surface.specularF0), surface.roughness);
 
     NwbMeshGBufferOutput output;
-    output.baseColor = f32x4(cast<f32>(clampedColor.x), cast<f32>(clampedColor.y), cast<f32>(clampedColor.z), cast<f32>(inputs.material.shadingModelId));
+    output.baseColor = f32x4(cast<f32>(clampedColor.x), cast<f32>(clampedColor.y), cast<f32>(clampedColor.z), cast<f32>(inputs.material.shadingModelId) * (1.0f / 255.0f));
     output.normal = f32x4(cast<f32>(encodedNormal.x), cast<f32>(encodedNormal.y), cast<f32>(encodedNormal.z), cast<f32>(surface.param0));
     output.worldPosition = f32x4(worldPosition.x, worldPosition.y, worldPosition.z, cast<f32>(surface.param1));
     output.specularRoughness = f32x4(cast<f32>(reflection.x), cast<f32>(reflection.y), cast<f32>(reflection.z), cast<f32>(reflection.w));

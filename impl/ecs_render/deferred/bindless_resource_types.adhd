@@ -58,7 +58,7 @@ class DeferredBindlessResourceSlots{
     public GpuRWTexture2DArray<u32x2u> csgReceiverSpanCount;
     public GpuRWTexture2DArray<f32x4> csgRemovedIntervalDepth;
     public GpuRWTexture2DArray<f32x4> csgRemovedIntervalCapNormal;
-    public GpuRWTexture2DArray<u32x4> csgRemovedIntervalData;
+    public GpuRWTexture2DArray<u32x2u> csgRemovedIntervalData;
     public GpuRWTexture2DArray<u32x2u> csgRemovedIntervalCount;
 }
 

@@ -297,7 +297,7 @@ Expected<CsgClipContextSlots> RendererCsgSystem::prepareCsgClipContextSlotData(
     GpuConstant<CsgIntervalSampleStateGpuData> sampleState = csgResources.intervalSampleStateHeapHandle.handle;
     GpuRWTexture2DArray<f32x4> removedDepth = targets.bindless.slots.csgRemovedIntervalDepth;
     GpuRWTexture2DArray<f32x4> removedCapNormal = targets.bindless.slots.csgRemovedIntervalCapNormal;
-    GpuRWTexture2DArray<u32x4> removedData = targets.bindless.slots.csgRemovedIntervalData;
+    GpuRWTexture2DArray<u32x2u> removedData = targets.bindless.slots.csgRemovedIntervalData;
     GpuRWTexture2DArray<u32x2u> removedCount = targets.bindless.slots.csgRemovedIntervalCount;
     if(transparentPass){
         sampleState = csgResources.transparentIntervalSampleStateHeapHandle.handle;

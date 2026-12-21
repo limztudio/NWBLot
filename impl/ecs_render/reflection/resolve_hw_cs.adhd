@@ -363,6 +363,7 @@ class ReflectionResolveHwPipeline{
     NwbReflectionInitialHit initialHit;
     NwbReflectionShadeRecord shadeRecord;
     b8 originInAirProven = false;
+    b8 originOutsideUncutTransparent = false;
     u32 packedPixel = 0u;
     if(rayIndex < rayCount){
         packedPixel = queueBuffer.loadUniform(rayIndex);
@@ -421,6 +422,8 @@ class ReflectionResolveHwPipeline{
                 }
                 else{
                     b8 originOutsideBounds = transparentCount == 0u || Any(traceOrigin < boundsMin) || Any(traceOrigin > boundsMax);
+                    b8 originStrictlyCut = false;
+                    originOutsideUncutTransparent = originOutsideBounds;
                     VectorSingle escapeBoundsMin = boundsMin;
                     VectorSingle escapeBoundsMax = boundsMax;
                     if(!originOutsideBounds){
@@ -440,10 +443,12 @@ class ReflectionResolveHwPipeline{
                             s_ShaderCsgRayInvalidIndex,
                             singleInst,
                             singleMin,
-                            singleMax
+                            singleMax,
+                            originStrictlyCut
                         );
                         if(containCount == 0u){
                             originOutsideBounds = true;
+                            originOutsideUncutTransparent = !originStrictlyCut;
                         }
                         else if(
                             containCount == 1u
@@ -596,6 +601,8 @@ class ReflectionResolveHwPipeline{
                             requiredQueries = 1u + escapeTraced;
                         }
                         originInAirProven = originInAir;
+                        if(originInAir && !originOutsideBounds)
+                            originOutsideUncutTransparent = !originStrictlyCut && Dot(direction.xyz, VectorSingle(surface.normal).xyz) > 0.05f;
                         if(!originInAir){
                             deferToOpticalStream = true;
                         }
@@ -649,10 +656,10 @@ class ReflectionResolveHwPipeline{
                                 const b8 hitBlockedByCut =
 #if NWB_CSG_RAY_USE_LDS_HEADER
                                     !NwbCsgRayHitCertifiedForClass(materialContext.csgContext.slot, g_NwbCsgRayLdsHeader, traceOrigin, direction, minDistance, hitT, hitTol, hitIsCsg, hitIsTrans)
-                                    && !NwbCsgRayHitAnalyticCertified(materialContext.csgContext.slot, g_NwbCsgRayLdsHeader, traceOrigin, direction, minDistance, hitT, hitTol, hitInstance, hitIsCsg);
+                                    && !NwbCsgRayHitAnalyticCertifiedWithOrigin(materialContext.csgContext.slot, g_NwbCsgRayLdsHeader, traceOrigin, direction, minDistance, hitT, hitTol, hitInstance, hitIsCsg, hitIsTrans, originOutsideUncutTransparent);
 #else
                                     !NwbCsgRayHitCertifiedForClass(materialContext.csgContext.slot, csgHeader, traceOrigin, direction, minDistance, hitT, hitTol, hitIsCsg, hitIsTrans)
-                                    && !NwbCsgRayHitAnalyticCertified(materialContext.csgContext.slot, csgHeader, traceOrigin, direction, minDistance, hitT, hitTol, hitInstance, hitIsCsg);
+                                    && !NwbCsgRayHitAnalyticCertifiedWithOrigin(materialContext.csgContext.slot, csgHeader, traceOrigin, direction, minDistance, hitT, hitTol, hitInstance, hitIsCsg, hitIsTrans, originOutsideUncutTransparent);
 #endif
                                 if(hitBlockedByCut || hitInstance >= opticalInstanceCount){
                                     deferToOpticalStream = true;
@@ -783,6 +790,8 @@ class ReflectionResolveHwPipeline{
             u32 deferredEntry = packedPixel;
             if(originInAirProven)
                 deferredEntry |= s_ShaderReflectionQueueOriginInAirFlag;
+            if(originOutsideUncutTransparent)
+                deferredEntry |= s_ShaderReflectionQueueOriginOutsideUncutTransFlag;
             if(deferFastMissCached){
                 deferredEntry |= s_ShaderReflectionQueueFastMissCachedFlag;
             }
@@ -1207,6 +1216,7 @@ class ReflectionResolveHwPipeline{
         originInAir = (rawPacked & s_ShaderReflectionQueueOriginInAirFlag) != 0u;
 #if !NWB_OPTICAL_CSG_CERT_ONLY
         const b8 hasResumeState = (rawPacked & s_ShaderReflectionQueueResumeStateFlag) != 0u;
+        const b8 originOutsideUncutTransparent = !hasResumeState && ((rawPacked & s_ShaderReflectionQueueOriginOutsideUncutTransFlag) != 0u);
         const b8 fastHitCached = (rawPacked & s_ShaderReflectionQueueFastHitCachedFlag) != 0u;
         const b8 fastMissCached = (rawPacked & s_ShaderReflectionQueueFastMissCachedFlag) != 0u;
         const u32 slotWord = params.queueCapacity * s_ShaderReflectionInitialHitWords + rayIndex * s_ShaderReflectionResumeStateWords;
@@ -1330,7 +1340,7 @@ class ReflectionResolveHwPipeline{
 #if NWB_OPTICAL_CSG_CERT_ONLY
             const NwbOpticalTraceResult result = NwbOpticalTrace(tlas, provider, config, traceOrigin, surfaceDirection, exterior, originInAir, initialHit);
 #else
-            const NwbOpticalTraceResult result = NwbOpticalTrace(tlas, provider, config, traceOrigin, surfaceDirection, exterior, originInAir, streamInitialHit, streamInitialHitMode, resumeInput);
+            const NwbOpticalTraceResult result = NwbOpticalTrace(tlas, provider, config, traceOrigin, surfaceDirection, exterior, originInAir, streamInitialHit, streamInitialHitMode, resumeInput, originOutsideUncutTransparent);
 #endif
             if(result.csgDeferred){
                 deferToNextOptical = true;

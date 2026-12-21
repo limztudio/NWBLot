@@ -77,6 +77,11 @@ b8 RefractionRenderer::prepareRefractionResources(){
         return false;
 
     mut GpuKernelPipelineCache kernelPipelineCache = this.m_system.kernelPipelineCache();
+    kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(RefractionResolveHwShadePipeline, "compute"), 0u);
+    kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(RefractionResolveHwScreenFallbackPipeline, "compute"), 0u);
+    kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(RefractionClassifyTilesPipeline, "compute"), 0u);
+    kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(RefractionClassifyPixelsPipeline, "compute"), 0u);
+    kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(RefractionFinalizeTilesPipeline, "compute"), 0u);
     if(
         !RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
             device,

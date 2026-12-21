@@ -123,7 +123,7 @@ b8 NwbCsgReceiverRemovedIntervalPixelDiscardAtPixelWithSlots(
             break;
 
         const u32x3u texel = u32x3u(intervalPixel.x, intervalPixel.y, layerIndex);
-        const u32x4 intervalData = csgSlots.removedIntervalData.loadUniform(texel);
+        const u32x2u intervalData = csgSlots.removedIntervalData.loadUniform(texel);
         if(intervalData.x != receiverIndex)
             continue;
 

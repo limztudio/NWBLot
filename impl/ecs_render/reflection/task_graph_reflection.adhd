@@ -24,6 +24,7 @@ class ReflectionGraphInputs{
     public b8 allowAsyncCompute = false;
     public b8 fullGlassClearRequired = false;
     public b8 preClassifyRefractionPixels = false;
+    public b8 preClassifyRefractionTiles = false;
     public BufferHandle refractionTileList;
     public BufferHandle refractionTileArguments;
     public GpuBuffer<u32> refractionTileListDescriptor;

@@ -103,6 +103,10 @@ class LightSpaceCullPipeline{
                             xform.positionsPtrLo = material.positionsPtrLo;
                             xform.positionsPtrHi = material.positionsPtrHi;
                             xform.cutFlags = s_ShaderLightSpaceCutFlagValid;
+                            xform.attributesPtrLo = caster.attributesPtrLo;
+                            xform.attributesPtrHi = caster.attributesPtrHi;
+                            if(caster.attributesPtrLo != 0u || caster.attributesPtrHi != 0u)
+                                xform.cutFlags |= s_ShaderLightSpaceCutFlagAttributesValid;
                         }
                     }
                 }

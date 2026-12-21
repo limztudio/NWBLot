@@ -33,6 +33,21 @@ class NwbLightSpaceShadeMaterialView{
     public const Ptr<NwbBvhNode> nodesPtr;
 }
 
+class NwbLightSpaceShadeTransformPtrView{
+    public f32x4 col0 = f32x4(0.0f);
+    public f32x4 col1 = f32x4(0.0f);
+    public f32x4 col2 = f32x4(0.0f);
+    public f32x4 col3 = f32x4(2.0f, 2.0f, 2.0f, 1.0f);
+    public f32x4 cutPixelMinMax = f32x4(0.0f);
+    public u32 positionsPtrLo = 0u;
+    public u32 positionsPtrHi = 0u;
+    public f32 cutMinDepth = 0.0f;
+    public u32 cutFlags = 0u;
+    public const Ptr<NwbRayTracePackedVertexAttrib> attributesPtr;
+    public u32 reservedPad0 = 0u;
+    public u32 reservedPad1 = 0u;
+}
+
 void NwbLightSpaceOrderEvents(mut NwbLightSpaceEvent first, mut NwbLightSpaceEvent second){
     if(NwbLightSpaceEventBefore(second, first)){
         const NwbLightSpaceEvent tmp = first;
@@ -203,7 +218,7 @@ class LightSpaceShadePipeline{
             NwbLightSpaceShadeMaterialView material;
             NwbSwBvhInstance instance = NwbSwBvhInstance();
             NwbMeshInstanceData transform = NwbMeshInstanceData();
-            LightSpaceCaptureTransformGpu cachedXform = LightSpaceCaptureTransformGpu();
+            NwbLightSpaceShadeTransformPtrView cachedXform = NwbLightSpaceShadeTransformPtrView();
             b8 cachedTransformLoaded = false;
             b8 cachedXformLoaded = false;
             const b8 useRegSort = count <= 4u;
@@ -304,7 +319,7 @@ class LightSpaceShadePipeline{
                             cachedTransformLoaded = true;
                         }
                         if(!cachedXformLoaded){
-                            cachedXform = captureTransforms.loadUniform(viewIndex * params.instanceCount + instanceIndex);
+                            cachedXform = GpuBuffer<NwbLightSpaceShadeTransformPtrView>(captureTransforms.slot).loadUniform(viewIndex * params.instanceCount + instanceIndex);
                             cachedXformLoaded = true;
                         }
                         VectorSingle weights = VectorSingle(0.0f);
@@ -331,9 +346,16 @@ class LightSpaceShadePipeline{
                             NwbRayTraceVertexAttrib a2 = NwbRayTraceVertexAttrib();
                             {
                                 const u32 attrBase = primitive * s_RaytraceTriangleCornerCount;
-                                a0 = NwbSwShadowLoadVertexAttrib(material.attributes, attrBase);
-                                a1 = NwbSwShadowLoadVertexAttrib(material.attributes, attrBase + 1u);
-                                a2 = NwbSwShadowLoadVertexAttrib(material.attributes, attrBase + 2u);
+                                if((cachedXform.cutFlags & s_ShaderLightSpaceCutFlagAttributesValid) != 0u){
+                                    a0 = NwbRayTraceDecodeVertexAttrib(cachedXform.attributesPtr[attrBase]);
+                                    a1 = NwbRayTraceDecodeVertexAttrib(cachedXform.attributesPtr[attrBase + 1u]);
+                                    a2 = NwbRayTraceDecodeVertexAttrib(cachedXform.attributesPtr[attrBase + 2u]);
+                                }
+                                else{
+                                    a0 = NwbSwShadowLoadVertexAttrib(material.attributes, attrBase);
+                                    a1 = NwbSwShadowLoadVertexAttrib(material.attributes, attrBase + 1u);
+                                    a2 = NwbSwShadowLoadVertexAttrib(material.attributes, attrBase + 2u);
+                                }
                             }
                             const VectorSingle local = p0 * weights.x + p1 * weights.y + p2 * weights.z;
                             const VectorSingle world = NwbLightSpaceWorldPosition(transform, local);

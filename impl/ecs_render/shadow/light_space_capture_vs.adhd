@@ -21,6 +21,10 @@ class NwbLightSpaceCaptureTransformPtrView{
     public const Ptr<f32x3u> positionsPtr;
     public f32 cutMinDepth = 0.0f;
     public u32 cutFlags = 0u;
+    public u32 attributesPtrLo = 0u;
+    public u32 attributesPtrHi = 0u;
+    public u32 reservedPad0 = 0u;
+    public u32 reservedPad1 = 0u;
 }
 
 

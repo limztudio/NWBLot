@@ -486,7 +486,7 @@ void NwbReflectionReserveCompactArgs(
     }
 }
 
-[shader_define("NWB_REFLECTION_COMPACT_REFRACTION", "0", "1")]
+[shader_define("NWB_REFLECTION_COMPACT_REFRACTION", "0", "1", "2")]
 class ReflectionCompactPixelsPipeline{
     [numthreads(s_ShaderReflectionCompactGroupSizeX, s_ShaderReflectionCompactGroupSizeY)]
     public void compute(
@@ -502,6 +502,8 @@ class ReflectionCompactPixelsPipeline{
         [groupshared] Array<u32, 2u> g_NwbReflectionCompactBase;
 #if NWB_REFLECTION_COMPACT_REFRACTION
         [groupshared] Array<u32, 4u> g_NwbReflectionRefrMask;
+#endif
+#if NWB_REFLECTION_COMPACT_REFRACTION == 1
         [groupshared] u32 g_NwbReflectionRefrBase;
 #endif
         const u32x3u groupId = GpuGroupId3();
@@ -529,6 +531,8 @@ class ReflectionCompactPixelsPipeline{
             g_NwbReflectionRefrMask[1u] = 0u;
             g_NwbReflectionRefrMask[2u] = 0u;
             g_NwbReflectionRefrMask[3u] = 0u;
+#endif
+#if NWB_REFLECTION_COMPACT_REFRACTION == 1
             g_NwbReflectionRefrBase = 0u;
 #endif
         }
@@ -629,7 +633,7 @@ class ReflectionCompactPixelsPipeline{
                     NwbReflectionReserveCompactArgs(glTotal, 4u, classifyArgs, glBase);
                     g_NwbReflectionCompactBase[1u] = glBase;
                 }
-#if NWB_REFLECTION_COMPACT_REFRACTION
+#if NWB_REFLECTION_COMPACT_REFRACTION == 1
                 const u32 rfTotal = CountSetBits(rf0) + CountSetBits(rf1) + CountSetBits(rf2) + CountSetBits(rf3);
                 if(rfTotal != 0u){
                     const u32 rfBase = refractionPixelArgs.atomicAdd(3u, rfTotal);
@@ -637,6 +641,35 @@ class ReflectionCompactPixelsPipeline{
                     const u32 rfEnd = Min(rfBase + rfTotal, refractionPixelCapacity);
                     const u32 rfGroups = (rfEnd + s_ShaderReflectionTraceGroupSize - 1u) / s_ShaderReflectionTraceGroupSize;
                     refractionPixelArgs.atomicMax(0u, rfGroups);
+                }
+#elif NWB_REFLECTION_COMPACT_REFRACTION == 2
+                const b8 rfTile0 = (rf0 | rf1) != 0u;
+                const b8 rfTile1 = (rf2 | rf3) != 0u;
+                u32 rfTileCount = 0u;
+                if(rfTile0)
+                    ++rfTileCount;
+                if(rfTile1)
+                    ++rfTileCount;
+                if(rfTileCount != 0u){
+                    const u32 rfTileBase = refractionPixelArgs.atomicAdd(3u, rfTileCount);
+                    const u32 rfTotalTiles = rfTileBase + rfTileCount;
+                    const u32 rfGroupsX = Min(rfTotalTiles, s_ShaderReflectionMaxGroupCountX);
+                    const u32 rfGroupsY = (rfTotalTiles + s_ShaderReflectionMaxGroupCountX - 1u) / s_ShaderReflectionMaxGroupCountX;
+                    refractionPixelArgs.atomicMax(0u, rfGroupsX);
+                    refractionPixelArgs.atomicMax(1u, rfGroupsY);
+                    const u32 tilesX = (params.width + s_ShaderReflectionClassifyGroupSize - 1u) / s_ShaderReflectionClassifyGroupSize;
+                    const u32 baseTileX = groupId.x * 2u;
+                    const u32 tileY = groupId.y;
+                    u32 rfTileWrite = rfTileBase;
+                    if(rfTile0){
+                        if(rfTileWrite < refractionPixelCapacity)
+                            refractionPixelList.storeUniform(rfTileWrite, tileY * tilesX + baseTileX);
+                        ++rfTileWrite;
+                    }
+                    if(rfTile1){
+                        if(rfTileWrite < refractionPixelCapacity)
+                            refractionPixelList.storeUniform(rfTileWrite, tileY * tilesX + baseTileX + 1u);
+                    }
                 }
 #endif
             }
@@ -668,7 +701,7 @@ class ReflectionCompactPixelsPipeline{
                     prefix = CountSetBits(gl0) + CountSetBits(gl1) + CountSetBits(gl2) + CountSetBits(gl3 & belowMask);
                 classifyPixels.storeUniform(params.width * params.height + g_NwbReflectionCompactBase[1u] + prefix, packedPixel);
             }
-#if NWB_REFLECTION_COMPACT_REFRACTION
+#if NWB_REFLECTION_COMPACT_REFRACTION == 1
             if(hasRefraction){
                 u32 prefix = 0u;
                 if(maskWord == 0u)

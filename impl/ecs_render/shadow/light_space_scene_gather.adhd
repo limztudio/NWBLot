@@ -85,6 +85,7 @@ class LightSpaceShadowSceneGather : NoCopy{
     public void appendSoftwareCaster(const MatrixSingle objectToWorld, const MeshRayTracingResourceSnapshot mesh){
         LightSpaceShadowCaster caster;
         caster.triangleIndexBuffer = mesh.triangleIndexBuffer;
+        caster.attributeBuffer = mesh.attributeBuffer;
         caster.meshletDescBuffer = mesh.meshletDescBuffer;
         caster.meshletBoundsBuffer = mesh.meshletLocalBoundsBuffer;
         caster.meshletCount = mesh.meshletCount;
@@ -111,6 +112,7 @@ class LightSpaceShadowSceneGather : NoCopy{
         AppendLightSpaceCsgReceiver(this.m_state.m_csg, entity, transparent, objectToWorld, worldToObject, localMin, localMax, mesh);
         LightSpaceShadowCaster caster;
         caster.triangleIndexBuffer = mesh.triangleIndexBuffer;
+        caster.attributeBuffer = mesh.attributeBuffer;
         caster.meshletDescBuffer = mesh.meshletDescBuffer;
         caster.meshletBoundsBuffer = mesh.meshletLocalBoundsBuffer;
         caster.instanceIndex = instanceIndex;

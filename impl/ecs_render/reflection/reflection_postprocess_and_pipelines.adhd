@@ -382,6 +382,13 @@ b8 RendererReflectionPipelines::prepare(const b8 prepareHardware, const b8 prepa
         compactId,
         GpuVariantName(ReflectionCompactPixelsPipeline, ReflectionCompactPixelsPipeline::NwbReflectionCompactRefraction::V1),
         false
+    ) && RegisterRendererComputePipeline<ReflectionSubsystem>(
+        kernelPipelineCache,
+        device,
+        this.m_shaders,
+        compactId,
+        GpuVariantName(ReflectionCompactPixelsPipeline, ReflectionCompactPixelsPipeline::NwbReflectionCompactRefraction::V2),
+        false
     );
     const Name classifyDenseId = GpuShaderId(ReflectionClassifyDensePipeline, "compute");
     const b8 classifyDenseOpaqueReady = RegisterRendererComputePipeline<ReflectionSubsystem>(

@@ -432,6 +432,11 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(const LightSpaceShad
         casterGpu.indexCount = caster.indexCount;
         casterGpu.meshletDescsSlot = caster.meshletDescs.slot;
         casterGpu.meshletBoundsSlot = caster.meshletBounds.slot;
+        if(caster.attributeBuffer.valid()){
+            const u64 attrAddr = caster.attributeBuffer.deref().getGpuVirtualAddress();
+            casterGpu.attributesPtrLo = cast<u32>(attrAddr & 0xffffffffull);
+            casterGpu.attributesPtrHi = cast<u32>(attrAddr >> 32u);
+        }
         cullCastersData.push_back(casterGpu);
         casterDrawOffset += drawCount;
     }

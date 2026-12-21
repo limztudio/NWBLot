@@ -58,6 +58,7 @@ class SoftShadowSplitRoute{
 
 class LightSpaceShadowCaster{
     public BufferHandle triangleIndexBuffer;
+    public BufferHandle attributeBuffer;
     public BufferHandle meshletDescBuffer;
     public BufferHandle meshletBoundsBuffer;
     public GpuBuffer<MeshletDesc> meshletDescs;

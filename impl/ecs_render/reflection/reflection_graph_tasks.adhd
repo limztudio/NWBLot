@@ -854,7 +854,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
     }
 
     const b8 fuseRefractionCompact = !feedbackWrites
-        && inputs.preClassifyRefractionPixels
+        && (inputs.preClassifyRefractionPixels || inputs.preClassifyRefractionTiles)
         && inputs.refractionTileList.valid()
         && inputs.refractionTileArguments.valid()
         && inputs.refractionTileListDescriptor.valid()
@@ -918,13 +918,17 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
         const u32 compactGroupsX = DivideUpWrapping(resources.parameters.width, s_ShaderReflectionCompactGroupSizeX);
         const u32 compactGroupsY = DivideUpWrapping(resources.parameters.height, s_ShaderReflectionCompactGroupSizeY);
         const borrow b8 compactHardwareReady = inputs.hardwarePreparationReady;
+        const b8 compactPreClassifyPixels = inputs.preClassifyRefractionPixels;
         const u32 compactRefrCap = inputs.refractionPixelCapacity;
         const GpuBuffer<u32> compactRefrListDesc = inputs.refractionTileListDescriptor;
         const GpuBuffer<u32> compactRefrArgsDesc = inputs.refractionTileArgumentsDescriptor;
         const auto compactTaskResult = compactPass.submitBatch(
-            lambda[const compactFrameParams, const compactPixelsDesc, const compactArgsDesc, const compactGroupsX, const compactGroupsY, const fuseRefractionCompact, const compactHardwareReady, const compactRefrCap, const compactRefrListDesc, const compactRefrArgsDesc](mut GpuKernelCommandContext ctx, const GpuTaskRecordContext context) -> b8{
-                if(fuseRefractionCompact && compactHardwareReady)
-                    return GpuDispatchGroupsVariant(ctx, ReflectionCompactPixelsPipeline, ReflectionCompactPixelsPipeline::NwbReflectionCompactRefraction::V1, compactGroupsX, compactGroupsY, 1u, compactFrameParams, compactPixelsDesc, compactArgsDesc, compactRefrCap, compactRefrListDesc, compactRefrArgsDesc);
+            lambda[const compactFrameParams, const compactPixelsDesc, const compactArgsDesc, const compactGroupsX, const compactGroupsY, const fuseRefractionCompact, const compactHardwareReady, const compactPreClassifyPixels, const compactRefrCap, const compactRefrListDesc, const compactRefrArgsDesc](mut GpuKernelCommandContext ctx, const GpuTaskRecordContext context) -> b8{
+                if(fuseRefractionCompact){
+                    if(compactHardwareReady && compactPreClassifyPixels)
+                        return GpuDispatchGroupsVariant(ctx, ReflectionCompactPixelsPipeline, ReflectionCompactPixelsPipeline::NwbReflectionCompactRefraction::V1, compactGroupsX, compactGroupsY, 1u, compactFrameParams, compactPixelsDesc, compactArgsDesc, compactRefrCap, compactRefrListDesc, compactRefrArgsDesc);
+                    return GpuDispatchGroupsVariant(ctx, ReflectionCompactPixelsPipeline, ReflectionCompactPixelsPipeline::NwbReflectionCompactRefraction::V2, compactGroupsX, compactGroupsY, 1u, compactFrameParams, compactPixelsDesc, compactArgsDesc, compactRefrCap, compactRefrListDesc, compactRefrArgsDesc);
+                }
                 return GpuDispatchGroupsVariant(ctx, ReflectionCompactPixelsPipeline, ReflectionCompactPixelsPipeline::NwbReflectionCompactRefraction::V0, compactGroupsX, compactGroupsY, 1u, compactFrameParams, compactPixelsDesc, compactArgsDesc, 0u, GpuBuffer<u32>(), GpuBuffer<u32>());
             });
         if(!compactTaskResult.has_value())
@@ -1342,6 +1346,7 @@ Expected<FrameGraphReflectionResolveResult> FrameGraphReflectionResolve::declare
     reflectionInputs.refractionCaptureTask = inputs.refractionCaptureTask;
     reflectionInputs.allowAsyncCompute = inputs.allowAsyncCompute;
     reflectionInputs.preClassifyRefractionPixels = inputs.preClassifyRefractionPixels;
+    reflectionInputs.preClassifyRefractionTiles = inputs.preClassifyRefractionTiles;
     reflectionInputs.refractionTileList = inputs.refractionTileList;
     reflectionInputs.refractionTileArguments = inputs.refractionTileArguments;
     reflectionInputs.refractionTileListDescriptor = inputs.refractionTileListDescriptor;

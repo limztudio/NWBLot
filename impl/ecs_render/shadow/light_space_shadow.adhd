@@ -13,9 +13,9 @@
 
 static_assert(align_of<LightSpaceViewGpu>() >= 16u);
 static_assert(size_of<LightSpaceViewGpu>() == cast<usize>(s_ShaderLightSpaceViewBytes));
-static_assert(size_of<LightSpaceCullCasterGpu>() == 24u);
+static_assert(size_of<LightSpaceCullCasterGpu>() == 32u);
 static_assert(align_of<LightSpaceCaptureTransformGpu>() >= 16u);
-static_assert(size_of<LightSpaceCaptureTransformGpu>() == 96u);
+static_assert(size_of<LightSpaceCaptureTransformGpu>() == 112u);
 
 static_assert(size_of<NwbLightSpaceViewParams>() == 12u);
 static_assert(size_of<NwbLightSpaceCullParams>() == 16u);

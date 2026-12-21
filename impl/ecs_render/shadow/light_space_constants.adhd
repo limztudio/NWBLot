@@ -34,6 +34,7 @@ const u32 s_ShaderLightSpaceShadeMaxGroupsX = 65535u;
 const u32 s_ShaderLightSpaceCutFlagBoundsValid = 1u << 0u;
 const u32 s_ShaderLightSpaceCutFlagNoOpaqueCutters = 1u << 1u;
 const u32 s_ShaderLightSpaceCutFlagValid = 1u << 2u;
+const u32 s_ShaderLightSpaceCutFlagAttributesValid = 1u << 3u;
 const u32 s_ShaderLightSpacePackedPrimitiveMask = 0xfffffu;
 const u32 s_ShaderLightSpacePackedInstanceShift = 20u;
 const u32 s_ShaderLightSpacePackedInstanceLimit = 4095u;

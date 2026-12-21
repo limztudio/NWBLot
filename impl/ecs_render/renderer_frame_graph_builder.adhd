@@ -655,16 +655,17 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     reflectionInputs.reflectionSceneAvailable = this.m_preparedReflectionSceneAvailable;
     reflectionInputs.useLaggedLightingHistory = useLaggedLightingHistory;
     reflectionInputs.allowAsyncCompute = features.frameLaggedAsyncLightingEnabled;
-    const b8 preClassifyRefractionPixels = refractionActive
+    const b8 canPreClassifyRefraction = refractionActive
         && refractionResources.valid()
-        && refractionResources.usesCsgPixelList()
         && deferredTargets.avboit.refractionTileList.valid()
         && deferredTargets.avboit.refractionTileArguments.valid()
         && deferredTargets.avboit.refractionTileListDescriptor.valid()
-        && deferredTargets.avboit.refractionTileArgumentsDescriptor.valid()
-        && deferredTargets.avboit.csgRefractionBuffersValid();
-    if(preClassifyRefractionPixels){
-        reflectionInputs.preClassifyRefractionPixels = true;
+        && deferredTargets.avboit.refractionTileArgumentsDescriptor.valid();
+    if(canPreClassifyRefraction){
+        if(refractionResources.usesCsgPixelList() && deferredTargets.avboit.csgRefractionBuffersValid())
+            reflectionInputs.preClassifyRefractionPixels = true;
+        else
+            reflectionInputs.preClassifyRefractionTiles = true;
         reflectionInputs.refractionTileList = deferredTargets.avboit.refractionTileList;
         reflectionInputs.refractionTileArguments = deferredTargets.avboit.refractionTileArguments;
         reflectionInputs.refractionTileListDescriptor = deferredTargets.avboit.refractionTileListDescriptor;

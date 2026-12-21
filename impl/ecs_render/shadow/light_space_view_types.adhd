@@ -23,6 +23,8 @@ class LightSpaceCullCasterGpu{
     public u32 indexCount = 0u;
     public u32 meshletDescsSlot = 0u;
     public u32 meshletBoundsSlot = 0u;
+    public u32 attributesPtrLo = 0u;
+    public u32 attributesPtrHi = 0u;
 }
 
 class LightSpaceCaptureTransformGpu{
@@ -35,6 +37,10 @@ class LightSpaceCaptureTransformGpu{
     public u32 positionsPtrHi = 0u;
     public f32 cutMinDepth = 0.0f;
     public u32 cutFlags = 0u;
+    public u32 attributesPtrLo = 0u;
+    public u32 attributesPtrHi = 0u;
+    public u32 reservedPad0 = 0u;
+    public u32 reservedPad1 = 0u;
 }
 
 

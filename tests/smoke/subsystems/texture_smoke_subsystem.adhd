@@ -1,0 +1,83 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "../texture_smoke_project.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[subsystem("texture_smoke"), subsystem_depends("renderer", "mesh")]
+class TextureSmokeSubsystem : ISubsystem{
+    private UniquePtr<FramebufferCapture> m_framebufferCapture = UniquePtr<FramebufferCapture>();
+    private EntityID m_whiteGround = s_InvalidEntityId;
+    private EntityID m_texturedSphere = s_InvalidEntityId;
+
+    public b8 initialize(mut SubsystemContext context)override{
+        if(!context.hasRuntime())
+            return true;
+        mut RuntimeContext rt = context.runtime().value();
+        mut World world = context.world();
+        if(!ApplySmokeRenderQualitySettings(SmokeRendererSystemRef(world)))
+            return false;
+        if(!ConfigureSmokeFramebufferCapture(
+            s_TextureSmokeProjectName,
+            s_TextureFramebufferCaptureDefaultFrameCount,
+            rt,
+            this.m_framebufferCapture
+        ))
+            return false;
+        if(!VerifyTextureSrgbClear(rt.graphics))
+            return false;
+
+        const EntityID activeCamera = CreateSmokeCamera(s_TextureCameraHeight, s_TextureCameraDistance, s_TextureCameraPitch, world);
+        this.m_whiteGround = CreateTintedStaticMeshEntity(
+            s_TextureGroundPlaneMesh,
+            s_WhiteGroundMaterial,
+            NameTextAscii(s_WhiteGroundMaterialInterface),
+            VectorSingle(1.0f, 1.0f, 1.0f, 1.0f),
+            VectorSingle(0.0f, 0.0f, 0.0f, 0.0f),
+            VectorSingle(3.25f, 1.0f, 3.25f, 0.0f),
+            world
+        );
+        this.m_texturedSphere = CreateTintedStaticMeshEntity(
+            s_TexturedSphereMesh,
+            s_TextureMaterial,
+            NameTextAscii(s_TextureMaterialInterface),
+            VectorSingle(1.0f, 1.0f, 1.0f, 1.0f),
+            VectorSingle(0.0f, 1.16f, 0.15f, 0.0f),
+            VectorSingle(1.1f, 1.1f, 1.1f, 0.0f),
+            world
+        );
+
+        const EntityID directionalLight = CreateSmokeDirectionalLight(
+            s_TextureDirectionalLightPitch, s_TextureDirectionalLightYaw, 0.0f,
+            VectorSingle(1.0f, 1.0f, 1.0f, 1.0f), s_TextureDirectionalLightIntensity, world
+        );
+        [essential] assert(
+            activeCamera.valid() && directionalLight.valid() && this.m_whiteGround.valid() && this.m_texturedSphere.valid(),
+            "TextureSmokeProject failed to create the white receiver and textured sphere"
+        );
+
+        [essential] info("TextureSmokeProject: white receiver + UV-mapped authored Texture2D sphere created");
+        return true;
+    }
+
+    public b8 onUpdate(mut SubsystemContext context, const f32 delta)override{
+        if(!context.hasRuntime())
+            return true;
+        UpdateSmokeFramebufferCapture(this.m_framebufferCapture);
+        return true;
+    }
+
+    public void deinitialize(mut SubsystemContext context)override{
+        if(!context.hasRuntime())
+            return;
+        StopAndResetSmokeFramebufferCapture(this.m_framebufferCapture);
+        [essential] info("TextureSmokeProject: shutdown");
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

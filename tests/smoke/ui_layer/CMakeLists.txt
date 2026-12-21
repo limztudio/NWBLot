@@ -47,10 +47,11 @@ function(nwb_add_ui_layer_skin_smoke_pair FIXTURE_NAME ENV_FLAG TIMEOUT_SECONDS)
 endfunction()
 
 nwb_declare_executable(nwb_ui_layer_smoke)
-nwb_target_adhd_sources(nwb_ui_layer_smoke NAMESPACE "NWB::Tests::Smoke" SOURCES "${CMAKE_CURRENT_LIST_DIR}/*.adhd")
-nwb_smoke_project_entry(nwb_ui_layer_smoke "tests/smoke/ui_layer/entry.adhd.h" "NWB::Tests::Smoke")
+nwb_target_adhd_sources(nwb_ui_layer_smoke NAMESPACE "NWB::Tests::Smoke" SOURCES "${CMAKE_CURRENT_LIST_DIR}/*.adhd" "${CMAKE_CURRENT_LIST_DIR}/subsystems/*.adhd")
+nwb_target_project_asset(nwb_ui_layer_smoke "project/project")
+nwb_enable_shader_hot_reload(nwb_ui_layer_smoke)
 set_target_properties(nwb_ui_layer_smoke PROPERTIES WIN32_EXECUTABLE ON VS_DEBUGGER_WORKING_DIRECTORY "${_nwb_ui_smoke_runtime_root}")
-nwb_target_link_libraries_whole_archive(nwb_ui_layer_smoke nwb_assets_shader nwb_assets_texture nwb_assets_ui_skin nwb_assets_font nwb_assets_font_atlas nwb_assets_sampler nwb_subsystems nwb_assets_scene)
+nwb_target_link_libraries_whole_archive(nwb_ui_layer_smoke nwb_fs_volume nwb_assets_shader nwb_assets_texture nwb_assets_ui_skin nwb_assets_font nwb_assets_font_atlas nwb_assets_sampler nwb_subsystem_ui nwb_assets_scene)
 target_link_libraries(nwb_ui_layer_smoke PRIVATE nwb_common nwb_alloc nwb_loader nwb_assets_graphics nwb_ecs_ui nwb_ui_widgets nwb_presentation_smoke_types nwb_smoke_runtime_helpers)
 if(COMMAND nwb_copy_aftermath_runtime)
     nwb_copy_aftermath_runtime(nwb_ui_layer_smoke)
@@ -60,7 +61,7 @@ if(TARGET nwb_logserver)
 endif()
 set(_nwb_ui_smoke_capture_args ${_nwb_smoke_optional_logserver_args} "$<IF:$<CONFIG:fin>,--no-gpu-validation,--gpu-validation>")
 
-nwb_add_fixture_smoke_assets(nwb_ui_layer_smoke_assets ui_layer "${_nwb_ui_smoke_runtime_root}" "UI" ASSET_ROOTS "impl/assets" "tests/smoke/ui_layer/assets"
+nwb_add_fixture_smoke_assets(nwb_ui_layer_smoke_assets ui_layer "${_nwb_ui_smoke_runtime_root}" "UI" ASSET_ROOTS "impl/assets" "tests/smoke/ui_layer/assets" SUBSYSTEM_ROOTS "impl/subsystems" "tests/smoke/ui_layer/subsystems"
     COMMENT "Cooking standalone UI smoke engine and fixture assets for $<CONFIG>...")
 add_dependencies(nwb_ui_layer_smoke nwb_ui_layer_smoke_assets)
 

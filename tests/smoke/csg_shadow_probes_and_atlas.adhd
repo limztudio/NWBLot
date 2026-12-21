@@ -25,15 +25,11 @@ const Array<GpuTimingScopeDefinition, s_CsgCausticGpuScopeCount> s_CausticGpuTim
     s_TimingScopeDeferredComposite,
     s_TimingScopeDeferredPresent
 );
-#if defined(NWB_CSG_CAUSTIC_SMOKE)
-const b8 s_CsgCausticSmokeEnabled = true;
-const SmokeMaterialRef s_CsgShadowGlassMaterial = "project/smoke/csg_caustic/materials/glass";
-const SmokeMaterialRef s_CsgShadowOpaqueMaterial = "project/smoke/csg_caustic/materials/receiver";
-#else
 const b8 s_CsgCausticSmokeEnabled = false;
-const SmokeMaterialRef s_CsgShadowGlassMaterial = "project/smoke/csg_shadow/materials/glass";
-const SmokeMaterialRef s_CsgShadowOpaqueMaterial = "project/smoke/csg_shadow/materials/opaque";
-#endif
+const SmokeMaterialRef s_CsgCausticGlassMaterial = "project/smoke/csg_caustic/materials/glass";
+const SmokeMaterialRef s_CsgCausticOpaqueMaterial = "project/smoke/csg_caustic/materials/receiver";
+const SmokeMaterialRef s_CsgShadowDefaultGlassMaterial = "project/smoke/csg_shadow/materials/glass";
+const SmokeMaterialRef s_CsgShadowDefaultOpaqueMaterial = "project/smoke/csg_shadow/materials/opaque";
 const usize s_CsgCausticCpuScopeCount = 5u;
 const usize s_CsgCausticScopeCount = s_CsgCausticGpuScopeCount + s_CsgCausticCpuScopeCount;
 const usize s_CsgCausticMaxIntervals = 2048u;
@@ -77,7 +73,7 @@ class CsgCausticTimingInterval{
 }
 
 class CsgCausticTimingProbe{
-    public CsgCausticTimingProbe(mut ProjectRuntimeContext context){
+    public CsgCausticTimingProbe(mut RuntimeContext context){
         this.m_context = context;
         this.m_cpu = SmokeCpuGpuTimingProbe(CsgCausticProbeOwnerLabel());
         this.m_unfocusedPass = TimingProbeUnfocusedPass(context.graphics);
@@ -474,7 +470,7 @@ class CsgCausticTimingProbe{
     private Vector<CsgCausticTimingInterval> m_intervals;
     private String m_output;
     private PresentationFpsSample m_commonPresentation = PresentationFpsSample();
-    private mut ProjectRuntimeContext m_context;
+    private mut RuntimeContext m_context;
     private TimingProbeUnfocusedPass m_unfocusedPass;
     private Timer m_preparationBegin = Timer();
     private u64 m_firstSource = 0u;
@@ -489,13 +485,13 @@ class CsgCausticTimingProbe{
 }
 
 class CsgShadowAtlas{
-    public b8 create(const CsgShadowMode mode, const SmokeMaterialRef opaqueMaterial, mut World world){
+    public b8 create(const CsgShadowMode mode, const b8 csgCausticSmokeEnabled, const SmokeMaterialRef opaqueMaterial, const SmokeMaterialRef glassMaterial, mut World world){
         if(mode.openAtlas)
-            return this.createOpenAtlas(mode, opaqueMaterial, world);
+            return this.createOpenAtlas(mode, csgCausticSmokeEnabled, opaqueMaterial, glassMaterial, world);
         if(mode.analyticAtlas)
-            this.createAnalyticAtlas(mode, opaqueMaterial, world);
+            this.createAnalyticAtlas(mode, csgCausticSmokeEnabled, opaqueMaterial, glassMaterial, world);
         else
-            this.createAtlas(mode, opaqueMaterial, world);
+            this.createAtlas(mode, csgCausticSmokeEnabled, opaqueMaterial, glassMaterial, world);
         return true;
     }
 
@@ -510,7 +506,7 @@ class CsgShadowAtlas{
         }
     }
 
-    private EntityID createBox(const SmokeBoxBounds box, const b8 transparent, const SmokeMeshRef mesh, const CsgShadowMode mode, const SmokeMaterialRef opaqueMaterial, mut World world){
+    private EntityID createBox(const SmokeBoxBounds box, const b8 transparent, const SmokeMeshRef mesh, const CsgShadowMode mode, const b8 csgCausticSmokeEnabled, const SmokeMaterialRef opaqueMaterial, const SmokeMaterialRef glassMaterial, mut World world){
         const VectorSingle minimum = VectorSingle(box.minimum, 0.0f);
         const VectorSingle maximum = VectorSingle(box.maximum, 0.0f);
         const VectorSingle center = (minimum + maximum) * 0.5f;
@@ -521,7 +517,7 @@ class CsgShadowAtlas{
             if(mode.openAtlas)
                 material = s_CsgShadowOpenMaterial;
             else
-                material = s_CsgShadowGlassMaterial;
+                material = glassMaterial;
         }
         NameTextAscii materialInterface = NameTextAscii(s_ShadowSmokeMaterialInterface);
         if(transparent && mode.openAtlas)
@@ -537,7 +533,7 @@ class CsgShadowAtlas{
             world
         );
         [essential] assert(entity.valid(), "CsgShadowSmokeProject: box creation failed");
-        if(s_CsgCausticSmokeEnabled && transparent){
+        if(csgCausticSmokeEnabled && transparent){
             mut RendererComponent renderer = world.entity(entity).getComponent<RendererComponent>();
             renderer.opticalBoundaryMode = OpticalBoundaryMode::ClosedNested;
         }
@@ -550,28 +546,28 @@ class CsgShadowAtlas{
         return entity;
     }
 
-    private EntityID createBox(const SmokeBoxBounds box, const b8 transparent, const CsgShadowMode mode, const SmokeMaterialRef opaqueMaterial, mut World world){
-        return this.createBox(box, transparent, s_CsgShadowCubeMesh, mode, opaqueMaterial, world);
+    private EntityID createBox(const SmokeBoxBounds box, const b8 transparent, const CsgShadowMode mode, const b8 csgCausticSmokeEnabled, const SmokeMaterialRef opaqueMaterial, const SmokeMaterialRef glassMaterial, mut World world){
+        return this.createBox(box, transparent, s_CsgShadowCubeMesh, mode, csgCausticSmokeEnabled, opaqueMaterial, glassMaterial, world);
     }
 
-    private void createReferencePieces(const SmokeBoxBounds box, const SmokeBoxBounds cutter, const b8 transparent, const CsgShadowMode mode, const SmokeMaterialRef opaqueMaterial, mut World world){
+    private void createReferencePieces(const SmokeBoxBounds box, const SmokeBoxBounds cutter, const b8 transparent, const CsgShadowMode mode, const b8 csgCausticSmokeEnabled, const SmokeMaterialRef opaqueMaterial, const SmokeMaterialRef glassMaterial, mut World world){
         Array<SmokeBoxBounds, 6u> pieces = Array<SmokeBoxBounds, 6u>();
         if(!BuildSmokeBoxSubtractionPieces(box, cutter, pieces)){
-            this.createBox(box, transparent, mode, opaqueMaterial, world);
+            this.createBox(box, transparent, mode, csgCausticSmokeEnabled, opaqueMaterial, glassMaterial, world);
             return;
         }
         for(const SmokeBoxBounds piece : pieces){
             if(SmokeBoxBoundsValid(piece))
-                this.createBox(piece, transparent, mode, opaqueMaterial, world);
+                this.createBox(piece, transparent, mode, csgCausticSmokeEnabled, opaqueMaterial, glassMaterial, world);
         }
     }
 
-    private void addCaster(const SmokeBoxBounds box, const SmokeBoxBounds cutterBox, const u32 groupIndex, const b8 transparent, const b8 moving, const CsgShadowMode mode, const SmokeMaterialRef opaqueMaterial, mut World world){
+    private void addCaster(const SmokeBoxBounds box, const SmokeBoxBounds cutterBox, const u32 groupIndex, const b8 transparent, const b8 moving, const CsgShadowMode mode, const b8 csgCausticSmokeEnabled, const SmokeMaterialRef opaqueMaterial, const SmokeMaterialRef glassMaterial, mut World world){
         if(mode.arm == CsgShadowArm::Reference){
-            this.createReferencePieces(box, cutterBox, transparent, mode, opaqueMaterial, world);
+            this.createReferencePieces(box, cutterBox, transparent, mode, csgCausticSmokeEnabled, opaqueMaterial, glassMaterial, world);
             return;
         }
-        const EntityID entity = this.createBox(box, transparent, mode, opaqueMaterial, world);
+        const EntityID entity = this.createBox(box, transparent, mode, csgCausticSmokeEnabled, opaqueMaterial, glassMaterial, world);
         const Name groupName = CsgShadowGroupName(groupIndex);
         AddStaticCsgMeshReceiver(entity, groupName, !transparent, transparent, world);
 
@@ -599,16 +595,16 @@ class CsgShadowAtlas{
         }
     }
 
-    private void createAtlas(const CsgShadowMode mode, const SmokeMaterialRef opaqueMaterial, mut World world){
-        if(s_CsgCausticSmokeEnabled){
+    private void createAtlas(const CsgShadowMode mode, const b8 csgCausticSmokeEnabled, const SmokeMaterialRef opaqueMaterial, const SmokeMaterialRef glassMaterial, mut World world){
+        if(csgCausticSmokeEnabled){
             const SmokeBoxBounds split = SmokeBoxBounds(f32x3u(-2.0f, -0.7f, -7.0f), f32x3u(-0.6f, 0.7f, -5.0f));
             const SmokeBoxBounds cavity = SmokeBoxBounds(f32x3u(-2.2f, -0.9f, -6.5f), f32x3u(-0.4f, 0.9f, -5.5f));
             if(mode.arm == CsgShadowArm::Reference)
-                this.createBox(split, true, s_CsgCausticSplitMesh, mode, opaqueMaterial, world);
+                this.createBox(split, true, s_CsgCausticSplitMesh, mode, csgCausticSmokeEnabled, opaqueMaterial, glassMaterial, world);
             else
-                this.addCaster(split, cavity, 2u, true, false, mode, opaqueMaterial, world);
+                this.addCaster(split, cavity, 2u, true, false, mode, csgCausticSmokeEnabled, opaqueMaterial, glassMaterial, world);
             const SmokeBoxBounds control = SmokeBoxBounds(f32x3u(0.6f, -0.7f, -7.0f), f32x3u(2.0f, 0.7f, -5.0f));
-            this.createBox(control, true, mode, opaqueMaterial, world);
+            this.createBox(control, true, mode, csgCausticSmokeEnabled, opaqueMaterial, glassMaterial, world);
             [essential] info("CsgCausticSmokeProject: split cavity has four interfaces before the receiver; control has two");
             return;
         }
@@ -640,24 +636,24 @@ class CsgShadowAtlas{
             u32 groupIndex = slot;
             if(slot == 5u)
                 groupIndex = 6u;
-            this.addCaster(box, cutter, groupIndex, slot >= 2u, hole, mode, opaqueMaterial, world);
+            this.addCaster(box, cutter, groupIndex, slot >= 2u, hole, mode, csgCausticSmokeEnabled, opaqueMaterial, glassMaterial, world);
             if(slot == 4u){
                 const VectorSingle shiftedZ = VectorSingle(box.minimum.z, box.maximum.z, cutter.minimum.z, cutter.maximum.z) - VectorSingle(0.5f);
                 const SmokeBoxBounds shiftedBox = SmokeBoxBounds(f32x3u(box.minimum.x, box.minimum.y, shiftedZ.x), f32x3u(box.maximum.x, box.maximum.y, shiftedZ.y));
                 const SmokeBoxBounds shiftedCutter = SmokeBoxBounds(f32x3u(cutter.minimum.x, cutter.minimum.y, shiftedZ.z), f32x3u(cutter.maximum.x, cutter.maximum.y, shiftedZ.w));
-                this.addCaster(shiftedBox, shiftedCutter, 5u, true, false, mode, opaqueMaterial, world);
+                this.addCaster(shiftedBox, shiftedCutter, 5u, true, false, mode, csgCausticSmokeEnabled, opaqueMaterial, glassMaterial, world);
             }
         }
     }
 
-    private void createAnalyticAtlas(const CsgShadowMode mode, const SmokeMaterialRef opaqueMaterial, mut World world){
+    private void createAnalyticAtlas(const CsgShadowMode mode, const b8 csgCausticSmokeEnabled, const SmokeMaterialRef opaqueMaterial, const SmokeMaterialRef glassMaterial, mut World world){
         for(u32 slot = 0u; slot < 6u; ++slot){
             const f32 centerX = (cast<f32>(slot % 3u) - 1.0f) * 2.0f;
             f32 centerY = -1.0f;
             if(slot < 3u)
                 centerY = 1.0f;
             const SmokeBoxBounds box = SmokeBoxBounds(f32x3u(centerX - 0.7f, centerY - 0.7f, -7.0f), f32x3u(centerX + 0.7f, centerY + 0.7f, -5.0f));
-            const EntityID entity = this.createBox(box, true, mode, opaqueMaterial, world);
+            const EntityID entity = this.createBox(box, true, mode, csgCausticSmokeEnabled, opaqueMaterial, glassMaterial, world);
             AddStaticCsgMeshReceiver(entity, CsgShadowAnalyticGroupName(slot), false, true, world);
         }
 
@@ -681,24 +677,24 @@ class CsgShadowAtlas{
         [essential] info("CsgShadowSmokeProject: analytic atlas tiles=6 shapes=plane,sphere,capsule");
     }
 
-    private b8 createOpenAtlas(const CsgShadowMode mode, const SmokeMaterialRef opaqueMaterial, mut World world){
+    private b8 createOpenAtlas(const CsgShadowMode mode, const b8 csgCausticSmokeEnabled, const SmokeMaterialRef opaqueMaterial, const SmokeMaterialRef glassMaterial, mut World world){
         const b8 clipped = mode.openCase == CsgShadowOpenCase::Clipped || mode.openCase == CsgShadowOpenCase::ClippedReference;
         if(mode.openCase == CsgShadowOpenCase::Reference){
-            if(!this.createBox(SmokeBoxBounds(f32x3u(-1.9f, -0.7f, -7.0f), f32x3u(-0.5f, 0.7f, -5.0f)), true, s_CsgShadowOpenFiveMesh, mode, opaqueMaterial, world).valid())
+            if(!this.createBox(SmokeBoxBounds(f32x3u(-1.9f, -0.7f, -7.0f), f32x3u(-0.5f, 0.7f, -5.0f)), true, s_CsgShadowOpenFiveMesh, mode, csgCausticSmokeEnabled, opaqueMaterial, glassMaterial, world).valid())
                 return false;
             for(u32 pair = 0u; pair < 3u; ++pair){
                 const f32 lower = -7.0f + cast<f32>(pair) * 0.8f;
-                if(!this.createBox(SmokeBoxBounds(f32x3u(0.5f, -0.7f, lower), f32x3u(1.9f, 0.7f, lower + 0.4f)), true, s_CsgShadowOpenPairMesh, mode, opaqueMaterial, world).valid())
+                if(!this.createBox(SmokeBoxBounds(f32x3u(0.5f, -0.7f, lower), f32x3u(1.9f, 0.7f, lower + 0.4f)), true, s_CsgShadowOpenPairMesh, mode, csgCausticSmokeEnabled, opaqueMaterial, glassMaterial, world).valid())
                     return false;
             }
         }
         else if(mode.openCase == CsgShadowOpenCase::ClippedReference){
             for(u32 pair = 0u; pair < 2u; ++pair){
                 const f32 lower = -6.5f + cast<f32>(pair);
-                if(!this.createBox(SmokeBoxBounds(f32x3u(-1.9f, -0.7f, lower), f32x3u(-0.5f, 0.7f, lower + 0.5f)), true, s_CsgShadowOpenPairMesh, mode, opaqueMaterial, world).valid())
+                if(!this.createBox(SmokeBoxBounds(f32x3u(-1.9f, -0.7f, lower), f32x3u(-0.5f, 0.7f, lower + 0.5f)), true, s_CsgShadowOpenPairMesh, mode, csgCausticSmokeEnabled, opaqueMaterial, glassMaterial, world).valid())
                     return false;
             }
-            if(!this.createBox(SmokeBoxBounds(f32x3u(0.5f, -0.7f, -6.6f), f32x3u(1.9f, 0.7f, -5.0f)), true, s_CsgShadowOpenFiveMesh, mode, opaqueMaterial, world).valid())
+            if(!this.createBox(SmokeBoxBounds(f32x3u(0.5f, -0.7f, -6.6f), f32x3u(1.9f, 0.7f, -5.0f)), true, s_CsgShadowOpenFiveMesh, mode, csgCausticSmokeEnabled, opaqueMaterial, glassMaterial, world).valid())
                 return false;
         }
         else{
@@ -716,7 +712,7 @@ class CsgShadowAtlas{
                     x = -1.2f;
                 }
                 const SmokeBoxBounds bounds = SmokeBoxBounds(f32x3u(x - 0.7f, -0.7f, -7.0f), f32x3u(x + 0.7f, 0.7f, -5.0f));
-                const EntityID receiver = this.createBox(bounds, true, tileMesh, mode, opaqueMaterial, world);
+                const EntityID receiver = this.createBox(bounds, true, tileMesh, mode, csgCausticSmokeEnabled, opaqueMaterial, glassMaterial, world);
                 const Name groupName = CsgShadowOpenGroupName(tile);
                 AddStaticCsgMeshReceiver(receiver, groupName, false, true, world);
 

@@ -1595,6 +1595,8 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
                 m->name == "subsystemTypeName"
                 || m->name == "subsystemClassName"
                 || m->name == "parentSubsystemTypeNames"
+                || m->name == "hasUpdate"
+                || m->name == "hasPostUpdate"
                 || m->name == "subsystemFieldCount"
                 || m->name == "subsystemFieldDescriptor"
                 || m->name == "readSubsystemField"
@@ -1620,6 +1622,28 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
                         isInit
                             ? "'[subsystem]' method 'initialize' must be 'public b8 initialize(mut SubsystemContext context)override'"
                             : "'[subsystem]' method 'deinitialize' must be 'public void deinitialize(mut SubsystemContext context)override'"
+                    );
+                    ok = false;
+                }
+            }
+            else if(!m->isDestructor && (m->name == "onUpdate" || m->name == "onPostUpdate")){
+                const b8 validReturn = m->returnType && m_symbols.resolveBaseTypeName(m->returnType->name) == "b8";
+                const b8 validCtx = m->params.size() == 2u
+                    && m->params[0].type
+                    && (m->params[0].mode == ParamPassingMode::Mut || m_symbols.resolveRefMode(m->params[0].type) == ParamPassingMode::Mut)
+                    && m_symbols.resolveBaseTypeName(m->params[0].type->name) == "SubsystemContext";
+                const b8 validDelta = m->params.size() == 2u
+                    && m->params[1].type
+                    && m_symbols.resolveBaseTypeName(m->params[1].type->name) == "f32"
+                    && m->params[1].mode != ParamPassingMode::Mut
+                    && m_symbols.resolveRefMode(m->params[1].type) == ParamPassingMode::None;
+                if(!m->isOverride || m->isStatic || m->isConst || m->access != AccessSpecifier::Public || !m->templateParams.empty() || !validReturn || !validCtx || !validDelta){
+                    reportError(
+                        errors,
+                        m->span,
+                        m->name == "onUpdate"
+                            ? "'[subsystem]' method 'onUpdate' must be 'public b8 onUpdate(mut SubsystemContext context, const f32 delta)override'"
+                            : "'[subsystem]' method 'onPostUpdate' must be 'public b8 onPostUpdate(mut SubsystemContext context, const f32 delta)override'"
                     );
                     ok = false;
                 }

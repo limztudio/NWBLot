@@ -1,0 +1,6 @@
+project asset;
+
+asset.start_scene = "project/scenes/transparent_multi";
+asset.window_title = "NWB Transparent Multi Smoke";
+asset.window_size = [1280, 900];
+asset.hdr10 = 0;

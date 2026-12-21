@@ -2,31 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <loader/project_entry.adhd>
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-ProjectFrameClientSize QueryProjectFrameClientSize(){
-    const ProjectFrameClientSize size = ProjectFrameClientSize();
-    return size;
-}
-
-PlatformStringView QueryProjectWindowTitle(){
-    const PlatformStringView title = PlatformTextLiteral("Missing project filesystem");
-    return title;
-}
-
-b8 ConfigureProjectRuntime(mut ProjectStartupContext context){
-    mut GraphicsRuntime graphics = context.graphics;
-    return graphics.setBindlessHeapAbi(s_DefaultBindlessHeapAbi);
-}
-
-UniquePtr<IProjectEntryCallbacks> CreateProjectEntryCallbacks(mut ProjectRuntimeContext context){
-    error("A project without storage reached callback creation");
-    return UniquePtr<IProjectEntryCallbacks>();
-}
+// Intentionally registers no filesystem provider so nwb_loader fails before frame initialization.
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

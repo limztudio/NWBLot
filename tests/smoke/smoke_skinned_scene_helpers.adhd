@@ -58,20 +58,6 @@ b8 SetSmokeSkeletonLocalJoints(const EntityID entity, const Span<f32x3x4> joints
     return true;
 }
 
-void AddSmokeSkinnedRenderSystems(mut World world, mut ProjectRuntimeContext context, const SmokeRenderQualitySettings baseSettings){
-    const SmokeRenderSystems systems = CreateSmokeRenderSystems(world, context, baseSettings);
-    world.addSystem<ModelSystem>(world, context.assetManager, CreateModelObjectRendererHooks());
-    mut MeshSkinningSystem meshSkinningSystem = world.addSystem<MeshSkinningSystem>(world, context.graphics, context.assetManager, systems.mesh, context.shaderPathResolver);
-    context.graphics.addRenderPassToBack(meshSkinningSystem);
-    context.graphics.addRenderPassToBack(systems.renderer);
-    mut FrameGraphRegistry registry = context.frameGraphRegistry;
-    registry.registerContributor(systems.renderer);
-}
-
-void AddSmokeSkinnedRenderSystems(mut World world, mut ProjectRuntimeContext context){
-    AddSmokeSkinnedRenderSystems(world, context, SmokeRenderQualitySettings());
-}
-
 Expected<SkeletonJointMatrixVector> LoadSmokeSkeletonBindJoints(
     const SmokeModelRef modelRef,
     const StringView projectName,
@@ -147,16 +133,6 @@ Expected<SkeletonJointMatrixVector> LoadSmokeSkeletonBindJoints(
     );
 }
 
-void DestroySmokeSkinnedRenderWorld(mut ProjectRuntimeContext context, mut NotNullUniquePtr<World> world){
-    if(!world.owner())
-        return;
-
-    mut World liveWorld = SmokeWorldRef(world);
-    context.graphics.removeRenderPass(SmokeMeshSkinningSystemRef(liveWorld));
-    RemoveSmokeRendererSystem(context, liveWorld);
-    FinishDestroyingSmokeWorld(context, world);
-}
-
 void SyncSmokeModelRuntimes(mut World world){
     const Optional<mut ModelSystem> models = world.borrowSystem<ModelSystem>();
     models.value().syncModelRuntimes();
@@ -199,18 +175,7 @@ void AnimateSkinningBenchmarkPoses(mut World world, const Span<EntityID> entitie
     }
 }
 
-Expected<NotNullUniquePtr<World>> CreateSmokeSkinnedRenderWorld(const StringView projectName, const SmokeRenderQualitySettings baseSettings, mut ProjectRuntimeContext context){
-    auto created = CreateSmokeWorld(projectName, context);
-    if(!created.has_value())
-        return MakeUnexpected(Failure());
-    mut NotNullUniquePtr<World> world = created.value();
-    AddSmokeSkinnedRenderSystems(SmokeWorldRef(world), context, baseSettings);
-    return TakeSmokeWorld(world);
-}
 
-Expected<NotNullUniquePtr<World>> CreateSmokeSkinnedRenderWorld(const StringView projectName, mut ProjectRuntimeContext context){
-    return CreateSmokeSkinnedRenderWorld(projectName, SmokeRenderQualitySettings(), context);
-}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

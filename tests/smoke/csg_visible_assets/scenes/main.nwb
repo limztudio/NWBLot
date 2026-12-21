@@ -8,7 +8,8 @@ asset.subsystems = [
     "shadow",
     "gi",
     "reflection",
-    "csg"
+    "csg",
+    "csg_visible"
 ];
 
 asset.assets = {

@@ -5,7 +5,7 @@
 #include <tests/common/capturing_logger.adhd>
 #include <tests/common/ecs_test_world.adhd>
 #include <tests/common/gtest_macros.adhd>
-#include <CoolStuff/Testbed/fly_camera_motion.adhd>
+#include <CoolStuff/Testbed/logics/fly_camera_motion.adhd>
 #include <impl/ecs_scene/camera_types.adhd>
 #include <tests/unit/scene/name_cases.adhd>
 #include <impl/assets_graphics/components.adhd>
@@ -94,10 +94,18 @@ SceneSubsystemFieldOverride MakeTestSubsystemOverride(const StringView name, con
 }
 
 Vector<u8> BuildTestProjectBinary(const Name startScene){
-    ProjectHeaderBinary header;
-    header.startSceneHash = startScene.hash();
     Vector<u8> binary;
-    AppendPOD(binary, header);
+    const b8 ok = SceneAssetBinaryCodec().serializeProject(
+        startScene.hash(),
+        StringView("Test Project"),
+        1280u,
+        720u,
+        false,
+        false,
+        true,
+        binary
+    );
+    EXPECT_TRUE(ok);
     return binary;
 }
 
@@ -573,7 +581,7 @@ void VerifySceneSubsystemAssets_LifecycleOrderingOverridesRollbackAndErrors(){
         EXPECT_FALSE(active.loadScene(SceneRef(s_SceneCaseProjectScenesMain), assets));
 
         const TestParentSubsystem parent = active.findSubsystem<TestParentSubsystem>().value();
-        const TestChildSubsystem child = active.findSubsystem<TestChildSubsystem>().value();
+        mut TestChildSubsystem child = active.findSubsystemMut<TestChildSubsystem>().value();
         EXPECT_EQ(parent.initOrderTag, 77);
         EXPECT_EQ(StringView(parent.label), "override_parent");
         EXPECT_EQ(parent.defaultRef.name(), Name("test/assets/custom_ref"));
@@ -582,6 +590,35 @@ void VerifySceneSubsystemAssets_LifecycleOrderingOverridesRollbackAndErrors(){
         EXPECT_EQ(child.observedParentTag(), 77);
         EXPECT_EQ(parent.initCount(), 1u);
         EXPECT_EQ(child.initCount(), 1u);
+        EXPECT_FALSE(parent.hasUpdate());
+        EXPECT_FALSE(parent.hasPostUpdate());
+        EXPECT_TRUE(child.hasUpdate());
+        EXPECT_TRUE(child.hasPostUpdate());
+
+        {
+            SubsystemContext updateCtx(tw.world, assets, active.scenePath(), active.loadedSubsystems());
+            updateCtx.setWorldTickDelta(0.5f);
+            EXPECT_FALSE(updateCtx.skipWorldTick());
+            ASSERT_TRUE(active.updateSubsystems(updateCtx, 0.5f));
+            EXPECT_FLOAT_EQ(updateCtx.worldTickDelta(), 0.5f);
+            EXPECT_FALSE(updateCtx.skipWorldTick());
+            ASSERT_TRUE(active.postUpdateSubsystems(updateCtx, 0.5f));
+            EXPECT_EQ(child.updateCount(), 1u);
+            EXPECT_EQ(child.postUpdateCount(), 1u);
+
+            child.customTickDelta = 0.25f;
+            child.skipTick = true;
+            ASSERT_TRUE(active.updateSubsystems(updateCtx, 0.5f));
+            EXPECT_FLOAT_EQ(updateCtx.worldTickDelta(), 0.25f);
+            EXPECT_TRUE(updateCtx.skipWorldTick());
+
+            child.failUpdate = true;
+            EXPECT_FALSE(active.updateSubsystems(updateCtx, 0.5f));
+            child.failUpdate = false;
+            child.failPostUpdate = true;
+            EXPECT_FALSE(active.postUpdateSubsystems(updateCtx, 0.5f));
+            child.failPostUpdate = false;
+        }
 
         active.deinitializeSubsystems(tw.world, assets);
         EXPECT_FALSE(active.subsystemsInitialized());
@@ -591,11 +628,16 @@ void VerifySceneSubsystemAssets_LifecycleOrderingOverridesRollbackAndErrors(){
         b8 sawEvents = false;
         tw.world.view<TestSubsystemLogComponent>().each(lambda[mut sawEvents](const EntityID entityId, const TestSubsystemLogComponent log) -> void{
             sawEvents = true;
-            ASSERT_EQ(log.events.size(), 4u);
+            ASSERT_EQ(log.events.size(), 9u);
             EXPECT_EQ(log.events[0u], 1);
             EXPECT_EQ(log.events[1u], 2);
-            EXPECT_EQ(log.events[2u], -2);
-            EXPECT_EQ(log.events[3u], -1);
+            EXPECT_EQ(log.events[2u], 10);
+            EXPECT_EQ(log.events[3u], 20);
+            EXPECT_EQ(log.events[4u], 10);
+            EXPECT_EQ(log.events[5u], 10);
+            EXPECT_EQ(log.events[6u], 20);
+            EXPECT_EQ(log.events[7u], -2);
+            EXPECT_EQ(log.events[8u], -1);
         });
         EXPECT_TRUE(sawEvents);
     }
@@ -625,7 +667,7 @@ void VerifySceneSubsystemAssets_LifecycleOrderingOverridesRollbackAndErrors(){
         engineSubs.push_back(MakeTestSceneSubsystemConfig(s_SceneSubsystemNameTransparent));
         source.setBinary(s_SceneCaseProjectScenesMain, BuildTestSceneBinary(engineSubs, sceneAssets, emptyEntities));
         ASSERT_TRUE(active.loadProjectStartScene(assets));
-        EXPECT_EQ(active.subsystemCount(), 4u);
+        EXPECT_EQ(active.subsystemCount(), 5u);
         EXPECT_FALSE(active.findSceneAsset(s_SceneFixtureNameNonexistentNickname).valid());
         ASSERT_TRUE(active.hasSubsystem<UiSubsystem>());
 
@@ -639,7 +681,7 @@ void VerifySceneSubsystemAssets_LifecycleOrderingOverridesRollbackAndErrors(){
         dupSubs.push_back(MakeTestSceneSubsystemConfig(s_SceneSubsystemNameRenderer));
         dupSubs.push_back(MakeTestSceneSubsystemConfig(s_SceneSubsystemNameRenderer));
         source.setBinary(s_SceneCaseProjectScenesDuplicateType, BuildTestSceneBinary(dupSubs, sceneAssets, emptyEntities));
-        EXPECT_FALSE(active.loadScene(SceneRef(s_SceneCaseProjectScenesDuplicateType), assets));
+        EXPECT_FALSE(active.loadScene(SceneRef(Name("project/scenes/duplicate_type")), assets));
         EXPECT_TRUE(SawCapturedError(logger, "duplicate subsystem entry"));
 
         Vector<SceneSubsystemConfig> brokenSubs;
@@ -647,7 +689,7 @@ void VerifySceneSubsystemAssets_LifecycleOrderingOverridesRollbackAndErrors(){
         source.setBinary(s_SceneCaseProjectScenesBroken, BuildTestSceneBinary(brokenSubs, sceneAssets, emptyEntities));
         EXPECT_FALSE(active.loadScene(SceneRef(s_SceneCaseProjectScenesBroken), assets));
         EXPECT_EQ(active.scene().name(), s_SceneCaseProjectScenesMain);
-        EXPECT_EQ(active.subsystemCount(), 4u);
+        EXPECT_EQ(active.subsystemCount(), 5u);
         const auto foundSceneAsset = active.findSceneAsset(s_SceneFixtureNameCesiumManModel);
         EXPECT_EQ(foundSceneAsset.name(), Name("project/characters/cesium_man/model"));
     }
@@ -1225,6 +1267,53 @@ void VerifySceneTransform_TryDecomposeRejectsNonFiniteTranslation(){
 }
 
 NWB_ADHD_GTEST(SceneTransform, TryDecomposeRejectsNonFiniteTranslation, VerifySceneTransform_TryDecomposeRejectsNonFiniteTranslation)
+
+void VerifyProjectAssetV2_RoundTripAndRejectInvalid(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
+
+    Vector<u8> binary;
+    ASSERT_TRUE(SceneAssetBinaryCodec().serializeProject(
+        s_SceneCaseProjectScenesMain.hash(),
+        StringView("Demo Window"),
+        1920u,
+        1080u,
+        true,
+        true,
+        false,
+        binary
+    ));
+
+    ProjectAsset loaded(s_DefaultProjectVirtualPath);
+    ASSERT_TRUE(loaded.loadBinary(binary));
+    EXPECT_EQ(loaded.startScene().name(), s_SceneCaseProjectScenesMain);
+    EXPECT_EQ(loaded.windowTitle(), "Demo Window");
+    EXPECT_EQ(loaded.windowWidth(), 1920u);
+    EXPECT_EQ(loaded.windowHeight(), 1080u);
+    EXPECT_TRUE(loaded.hdr10());
+    EXPECT_TRUE(loaded.swapChainReadback());
+    EXPECT_FALSE(loaded.asyncCompute());
+
+    Vector<u8> badTitle;
+    ASSERT_TRUE(SceneAssetBinaryCodec().serializeProject(s_SceneCaseProjectScenesMain.hash(), StringView(""), 1280u, 720u, false, false, true, badTitle));
+    EXPECT_FALSE(loaded.loadBinary(badTitle));
+    EXPECT_TRUE(SawCapturedError(logger, "window_title must not be empty"));
+
+    Vector<u8> badWidth;
+    ASSERT_TRUE(SceneAssetBinaryCodec().serializeProject(s_SceneCaseProjectScenesMain.hash(), StringView("Demo"), 0u, 720u, false, false, true, badWidth));
+    EXPECT_FALSE(loaded.loadBinary(badWidth));
+    EXPECT_TRUE(SawCapturedError(logger, "window_size must be positive"));
+
+    Vector<u8> badHeight;
+    ASSERT_TRUE(SceneAssetBinaryCodec().serializeProject(s_SceneCaseProjectScenesMain.hash(), StringView("Demo"), 1280u, 0u, false, false, true, badHeight));
+    EXPECT_FALSE(loaded.loadBinary(badHeight));
+
+    EXPECT_EQ(loaded.windowTitle(), "Demo Window");
+    EXPECT_EQ(loaded.windowWidth(), 1920u);
+    EXPECT_EQ(loaded.windowHeight(), 1080u);
+}
+
+NWB_ADHD_GTEST(SceneProjectAsset, V2RoundTripAndRejectInvalid, VerifyProjectAssetV2_RoundTripAndRejectInvalid)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

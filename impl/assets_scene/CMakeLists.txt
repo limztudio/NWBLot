@@ -7,6 +7,7 @@ nwb_target_adhd_sources(nwb_assets_scene_types
         "${CMAKE_CURRENT_LIST_DIR}/component_binary.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/scene_asset_binary_codec.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/scene_assets.adhd"
+        "${CMAKE_CURRENT_LIST_DIR}/subsystem_names.adhd"
 )
 target_link_libraries(nwb_assets_scene_types PUBLIC nwb_assets nwb_ecs nwb_ecs_scene)
 

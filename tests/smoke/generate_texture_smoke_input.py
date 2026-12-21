@@ -15,6 +15,10 @@ LIT_MAIN = "__main__"
 PROJECT_NWB = b"""project asset;
 
 asset.start_scene = "project/scenes/main";
+asset.window_title = "NWB Texture Smoke";
+asset.window_size = [1280, 900];
+asset.hdr10 = 0;
+asset.swap_chain_readback = 1;
 """
 
 SCENE_NWB = b"""scene asset;
@@ -26,7 +30,10 @@ asset.subsystems = [
     "bvh",
     "shadow",
     "gi",
-    "reflection"
+    "reflection",
+    "transparent",
+    "refractive",
+    "texture_smoke"
 ];
 
 asset.assets = {

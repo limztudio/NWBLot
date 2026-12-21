@@ -62,6 +62,7 @@
 
 #include <core/frame/arena_names.adhd>
 #include <core/frame/module.adhd>
+#include <core/frame/runtime_context.adhd>
 
 #include <core/graphics/backend_selection/backend.adhd>
 #include <core/graphics/backend_selection/raster_types.adhd>

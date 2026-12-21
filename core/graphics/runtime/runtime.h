@@ -28,6 +28,8 @@ NWB_CORE_BEGIN
 
 interface IGpuTaskGraphPresentationContributor;
 interface IGpuTaskGraphOutputLayerContributor;
+interface IGpuTaskGraphInstanceTransformPatchContributor;
+interface IDebugLineProvider;
 class GpuTaskScheduler;
 class GpuTaskGraph;
 struct GpuTaskId;
@@ -129,6 +131,30 @@ public:
     [[nodiscard]] Optional<NotNull<IGpuTaskGraphOutputLayerContributor*>> borrowTaskGraphOutputLayerContributor()const noexcept{
         if(m_taskGraphOutputLayerContributor)
             return MakeNotNull(m_taskGraphOutputLayerContributor);
+        return {};
+    }
+
+    void setInstanceTransformPatchContributor(IGpuTaskGraphInstanceTransformPatchContributor& contributor)noexcept{
+        m_instanceTransformPatchContributor = &contributor;
+    }
+
+    void clearInstanceTransformPatchContributor(const IGpuTaskGraphInstanceTransformPatchContributor& contributor)noexcept;
+
+    [[nodiscard]] Optional<NotNull<IGpuTaskGraphInstanceTransformPatchContributor*>> borrowInstanceTransformPatchContributor()const noexcept{
+        if(m_instanceTransformPatchContributor)
+            return MakeNotNull(m_instanceTransformPatchContributor);
+        return {};
+    }
+
+    void setDebugLineProvider(IDebugLineProvider& provider)noexcept{
+        m_debugLineProvider = &provider;
+    }
+
+    void clearDebugLineProvider(const IDebugLineProvider& provider)noexcept;
+
+    [[nodiscard]] Optional<NotNull<IDebugLineProvider*>> borrowDebugLineProvider()const noexcept{
+        if(m_debugLineProvider)
+            return MakeNotNull(m_debugLineProvider);
         return {};
     }
 
@@ -244,6 +270,8 @@ private:
     GraphicsModuleDetail::RenderPassCollection m_renderPasses;
     IGpuTaskGraphPresentationContributor* m_taskGraphPresentationContributor = nullptr;
     IGpuTaskGraphOutputLayerContributor* m_taskGraphOutputLayerContributor = nullptr;
+    IGpuTaskGraphInstanceTransformPatchContributor* m_instanceTransformPatchContributor = nullptr;
+    IDebugLineProvider* m_debugLineProvider = nullptr;
     Timer m_previousFrameTimestamp = {};
     f32 m_dpiScaleFactorX = 1.f;
     f32 m_dpiScaleFactorY = 1.f;

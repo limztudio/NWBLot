@@ -1,0 +1,7 @@
+project asset;
+
+asset.start_scene = "project/scenes/reflection";
+asset.window_title = "NWB Reflection Smoke";
+asset.window_size = [960, 720];
+asset.hdr10 = 0;
+asset.swap_chain_readback = 1;

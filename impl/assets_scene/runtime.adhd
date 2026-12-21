@@ -91,19 +91,45 @@ b8 EntityAsset::loadBinary(const Span<u8> binary){
 b8 ProjectAsset::validatePayload()const{
     if(!this.checkVirtualPath("ProjectAsset::validatePayload"))
         return false;
-    return ValidateProjectAssetPayload(this.m_startScene.valid());
+    return ValidateProjectAssetPayload(this.m_startScene.valid(), StringView(this.m_windowTitle), this.m_windowWidth, this.m_windowHeight);
 }
 
 b8 ProjectAsset::loadBinary(const Span<u8> binary){
-    const Expected<NameHash> startSceneHash = SceneAssetBinaryCodec().deserializeProject(binary);
-    if(!startSceneHash.has_value())
+    NameHash startSceneHash;
+    String windowTitle;
+    u16 windowWidth = s_DefaultProjectWindowWidth;
+    u16 windowHeight = s_DefaultProjectWindowHeight;
+    b8 hdr10 = false;
+    b8 swapChainReadback = false;
+    b8 asyncCompute = true;
+    if(!SceneAssetBinaryCodec().deserializeProject(
+        binary,
+        startSceneHash,
+        windowTitle,
+        windowWidth,
+        windowHeight,
+        hdr10,
+        swapChainReadback,
+        asyncCompute
+    ))
         return false;
-    const SceneRef startScene(Name(startSceneHash.value()));
+    const SceneRef startScene(Name(startSceneHash));
     ProjectAsset candidate(this.virtualPath());
     candidate.setStartScene(startScene);
+    candidate.setWindowTitle(StringView(windowTitle));
+    candidate.setWindowSize(windowWidth, windowHeight);
+    candidate.setHdr10(hdr10);
+    candidate.setSwapChainReadback(swapChainReadback);
+    candidate.setAsyncCompute(asyncCompute);
     if(!candidate.validatePayload())
         return false;
-    this.m_startScene = startScene;
+    this.m_startScene = candidate.m_startScene;
+    this.m_windowTitle = candidate.m_windowTitle;
+    this.m_windowWidth = candidate.m_windowWidth;
+    this.m_windowHeight = candidate.m_windowHeight;
+    this.m_hdr10 = candidate.m_hdr10;
+    this.m_swapChainReadback = candidate.m_swapChainReadback;
+    this.m_asyncCompute = candidate.m_asyncCompute;
     return true;
 }
 
@@ -454,6 +480,7 @@ void ActiveSceneSubsystems::unloadScene(){
         error("{}: unloadScene called while subsystems are still initialized; call deinitializeSubsystems first", s_ActiveSceneSubsystemsDiagnosticOwner);
         this.m_subsystemsInitialized = false;
     }
+    this.m_startupEntities.clear();
     this.m_contents.scene = SceneRef();
     this.m_contents.assets.clear();
     this.m_contents.subsystems.clear();
@@ -461,7 +488,11 @@ void ActiveSceneSubsystems::unloadScene(){
     this.m_contents.namedEntityCount = 0u;
 }
 
-b8 ActiveSceneSubsystems::initializeSubsystems(mut World world, const AssetManager assetManager){
+b8 ActiveSceneSubsystems::initializeSubsystems(mut World world, mut AssetManager assetManager){
+    return this.initializeSubsystems(world, assetManager, Optional<mut RuntimeContext>());
+}
+
+b8 ActiveSceneSubsystems::initializeSubsystems(mut World world, mut AssetManager assetManager, const Optional<mut RuntimeContext> runtime){
     if(!this.valid()){
         error("{}: cannot initialize subsystems before loading a valid scene", s_ActiveSceneSubsystemsDiagnosticOwner);
         return false;
@@ -471,27 +502,116 @@ b8 ActiveSceneSubsystems::initializeSubsystems(mut World world, const AssetManag
         return false;
     }
 
-    SubsystemContext context(world, assetManager, this.m_contents.scene.name(), Span<UniquePtr<ISubsystem>>(this.m_contents.subsystems));
-    for(usize i = 0u; i < this.m_contents.subsystems.size(); ++i){
-        mut ISubsystem sub = this.m_contents.subsystems[i].deref();
-        if(!sub.initialize(context)){
-            error("{}: subsystem '{}' initialize failed for scene '{}'", s_ActiveSceneSubsystemsDiagnosticOwner, sub.subsystemTypeName().resolvedText(), this.m_contents.scene.name().resolvedText());
-            for(isize rollback = cast<isize>(i) - 1; rollback >= 0; --rollback)
-                this.m_contents.subsystems[cast<usize>(rollback)].deref().deinitialize(context);
-            return false;
+    if(runtime.has_value()){
+        SubsystemContext context(world, assetManager, this.m_contents.scene.name(), Span<UniquePtr<ISubsystem>>(this.m_contents.subsystems), runtime.value(), this);
+        for(usize i = 0u; i < this.m_contents.subsystems.size(); ++i){
+            mut ISubsystem sub = this.m_contents.subsystems[i].deref();
+            if(!sub.initialize(context)){
+                error("{}: subsystem '{}' initialize failed for scene '{}'", s_ActiveSceneSubsystemsDiagnosticOwner, sub.subsystemTypeName().resolvedText(), this.m_contents.scene.name().resolvedText());
+                for(isize rollback = cast<isize>(i) - 1; rollback >= 0; --rollback)
+                    this.m_contents.subsystems[cast<usize>(rollback)].deref().deinitialize(context);
+                return false;
+            }
+        }
+    }
+    else{
+        SubsystemContext context(world, assetManager, this.m_contents.scene.name(), Span<UniquePtr<ISubsystem>>(this.m_contents.subsystems));
+        for(usize i = 0u; i < this.m_contents.subsystems.size(); ++i){
+            mut ISubsystem sub = this.m_contents.subsystems[i].deref();
+            if(!sub.initialize(context)){
+                error("{}: subsystem '{}' initialize failed for scene '{}'", s_ActiveSceneSubsystemsDiagnosticOwner, sub.subsystemTypeName().resolvedText(), this.m_contents.scene.name().resolvedText());
+                for(isize rollback = cast<isize>(i) - 1; rollback >= 0; --rollback)
+                    this.m_contents.subsystems[cast<usize>(rollback)].deref().deinitialize(context);
+                return false;
+            }
         }
     }
     this.m_subsystemsInitialized = true;
     return true;
 }
 
-void ActiveSceneSubsystems::deinitializeSubsystems(mut World world, const AssetManager assetManager){
+void ActiveSceneSubsystems::deinitializeSubsystems(mut World world, mut AssetManager assetManager){
+    this.deinitializeSubsystems(world, assetManager, Optional<mut RuntimeContext>());
+}
+
+void ActiveSceneSubsystems::deinitializeSubsystems(mut World world, mut AssetManager assetManager, const Optional<mut RuntimeContext> runtime){
     if(!this.m_subsystemsInitialized)
         return;
     this.m_subsystemsInitialized = false;
-    SubsystemContext context(world, assetManager, this.m_contents.scene.name(), Span<UniquePtr<ISubsystem>>(this.m_contents.subsystems));
-    for(isize i = cast<isize>(this.m_contents.subsystems.size()) - 1; i >= 0; --i)
-        this.m_contents.subsystems[cast<usize>(i)].deref().deinitialize(context);
+    if(runtime.has_value()){
+        SubsystemContext context(world, assetManager, this.m_contents.scene.name(), Span<UniquePtr<ISubsystem>>(this.m_contents.subsystems), runtime.value(), this);
+        for(isize i = cast<isize>(this.m_contents.subsystems.size()) - 1; i >= 0; --i)
+            this.m_contents.subsystems[cast<usize>(i)].deref().deinitialize(context);
+    }
+    else{
+        SubsystemContext context(world, assetManager, this.m_contents.scene.name(), Span<UniquePtr<ISubsystem>>(this.m_contents.subsystems));
+        for(isize i = cast<isize>(this.m_contents.subsystems.size()) - 1; i >= 0; --i)
+            this.m_contents.subsystems[cast<usize>(i)].deref().deinitialize(context);
+    }
+}
+
+b8 ActiveSceneSubsystems::updateSubsystems(mut SubsystemContext context, const f32 delta){
+    if(!this.m_subsystemsInitialized)
+        return true;
+    for(usize i = 0u; i < this.m_contents.subsystems.size(); ++i){
+        mut ISubsystem sub = this.m_contents.subsystems[i].deref();
+        if(!sub.hasUpdate())
+            continue;
+        if(!sub.onUpdate(context, delta)){
+            error("{}: subsystem '{}' onUpdate failed for scene '{}'", s_ActiveSceneSubsystemsDiagnosticOwner, sub.subsystemTypeName().resolvedText(), this.m_contents.scene.name().resolvedText());
+            return false;
+        }
+    }
+    return true;
+}
+
+b8 ActiveSceneSubsystems::postUpdateSubsystems(mut SubsystemContext context, const f32 delta){
+    if(!this.m_subsystemsInitialized)
+        return true;
+    for(usize i = 0u; i < this.m_contents.subsystems.size(); ++i){
+        mut ISubsystem sub = this.m_contents.subsystems[i].deref();
+        if(!sub.hasPostUpdate())
+            continue;
+        if(!sub.onPostUpdate(context, delta)){
+            error("{}: subsystem '{}' onPostUpdate failed for scene '{}'", s_ActiveSceneSubsystemsDiagnosticOwner, sub.subsystemTypeName().resolvedText(), this.m_contents.scene.name().resolvedText());
+            return false;
+        }
+    }
+    return true;
+}
+
+Name ActiveSceneSubsystems::scenePath()const{
+    return this.m_contents.scene.name();
+}
+
+Name ActiveSceneSubsystems::findSceneAssetPath(const Name nickname)const{
+    if(nickname == s_NameNone)
+        return s_NameNone;
+    const auto found = this.m_contents.assets.find(nickname);
+    if(found == this.m_contents.assets.end())
+        return s_NameNone;
+    return found.value().name();
+}
+
+Span<UniquePtr<ISubsystem>> ActiveSceneSubsystems::loadedSubsystems()const{
+    return Span<UniquePtr<ISubsystem>>(this.m_contents.subsystems);
+}
+
+b8 ActiveSceneSubsystems::instantiateStartupEntities(mut World world){
+    this.destroyStartupEntities(world);
+    return this.instantiateEntities(world, this.m_startupEntities);
+}
+
+void ActiveSceneSubsystems::destroyStartupEntities(mut World world){
+    this.destroyEntities(world, this.m_startupEntities);
+}
+
+Span<EntityID> ActiveSceneSubsystems::startupEntities()const{
+    return Span<EntityID>(this.m_startupEntities.entities);
+}
+
+EntityID ActiveSceneSubsystems::findStartupEntityByName(const Name name)const{
+    return this.m_startupEntities.findByName(name);
 }
 
 b8 ActiveSceneSubsystems::loadScene(const SceneRef scene, const AssetManager assetManager){

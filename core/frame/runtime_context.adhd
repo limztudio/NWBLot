@@ -1,0 +1,47 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_name("::NWB::Core::s_DefaultProjectFrameClientWidth")]
+extern const u16 s_DefaultProjectFrameClientWidth;
+[cpp_name("::NWB::Core::s_DefaultProjectFrameClientHeight")]
+extern const u16 s_DefaultProjectFrameClientHeight;
+
+[cpp_name("::NWB::Core::ProjectFrameClientSize")]
+extern class ProjectFrameClientSize{
+    u16 width;
+    u16 height;
+    ProjectFrameClientSize();
+    ProjectFrameClientSize(const u16 width, const u16 height);
+};
+
+[cpp_name("::NWB::Core::RuntimeContext")]
+extern class RuntimeContext{
+    GraphicsRuntime graphics;
+    InputDispatcher input;
+    IClipboardService clipboard;
+    ITextInputService textInput;
+    ICursorService cursor;
+    IAccessibilityService accessibility;
+    GlobalAllocator objectArena;
+    CpuTaskScheduler cpuTasks;
+    GpuTaskScheduler gpuTasks;
+    CpuTaskScope tasks;
+    AssetManager assetManager;
+    IFilesystem filesystem;
+    FrameGraphRegistry frameGraphRegistry;
+    Session perfSession;
+    ShaderArchivePathResolver shaderPathResolver;
+    Func<void()> requestQuit;
+    PlatformStringView windowTitle;
+    u16 windowWidth;
+    u16 windowHeight;
+    void setTelemetryCapture(const TelemetryCaptureOptions options);
+    b8 flushTelemetryUpload(const b8 clearAfterUpload = false);
+    void setPerfCapture(const PerfCaptureOptions options);
+    TimingView gpuTimingView()const;
+    ProjectFrameClientSize frameClientSize()const;
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

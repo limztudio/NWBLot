@@ -1,0 +1,6 @@
+project asset;
+
+asset.start_scene = "project/scenes/csg_skinned_transparent_sphere_visible";
+asset.window_title = "NWB Transparent Skinned Sphere CSG Smoke";
+asset.window_size = [1280, 900];
+asset.hdr10 = 0;

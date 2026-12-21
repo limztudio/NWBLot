@@ -8,7 +8,6 @@
 #include <impl/ecs_render/deferred/composite_pipeline.adhd>
 #include <impl/ecs_render/deferred/debug_line_pipeline.adhd>
 #include <impl/ecs_render/deferred/lighting_cs.adhd>
-#include <impl/subsystems/deferred.adhd>
 #include <impl/ecs_render/caustic/caustic_light_selector.adhd>
 #include <impl/ecs_render/shared/renderer_scene_private.adhd>
 #include <impl/assets_shader/asset.adhd>
@@ -162,7 +161,8 @@ b8 RendererDeferredSystem::createDeferredLightingPipeline(){
             const AStringView variantName = GpuVariantName(DeferredLightingPipeline, causticAxis, surfelAxis);
             if(this.m_kernelPipelineCache.findPipeline(shaderId, variantName).has_value())
                 continue;
-            if(!RegisterRendererComputePipeline<DeferredSubsystem>(
+            if(!RegisterRendererComputePipeline(
+                s_SubsystemNameDeferred,
                 this.m_kernelPipelineCache,
                 device,
                 this.m_shaderSystem,
@@ -187,7 +187,7 @@ b8 RendererDeferredSystem::createDeferredCompositeResources(){
         error("RendererSystem: failed to create deferred composite-compute binding layout");
         return false;
     }
-    ConfigureRendererComputeAutoAcquire<DeferredSubsystem>(this.m_kernelPipelineCache, device, this.m_shaderSystem);
+    ConfigureRendererComputeAutoAcquire(RendererComputeSubsystem::Deferred, this.m_kernelPipelineCache, device, this.m_shaderSystem);
 
     if(!this.m_graphicsPipelineCache.ensureBindingLayout()){
         error("RendererSystem: failed to create deferred graphics binding layout");
@@ -214,8 +214,7 @@ b8 RendererDeferredSystem::createDeferredCompositePipeline(){
     if(!this.createDeferredCompositeResources())
         return false;
 
-    if(!RegisterRendererComputePipeline<DeferredSubsystem>(
-        this.m_kernelPipelineCache,
+    if(!RegisterRendererComputePipeline(s_SubsystemNameDeferred, this.m_kernelPipelineCache,
         this.m_graphics.getDevice(),
         this.m_shaderSystem,
         GpuShaderId(DeferredCompositeComputePipeline, "compute"),
@@ -245,7 +244,7 @@ b8 RendererDeferredSystem::createDeferredPresentPipeline(mut Framebuffer present
     if(hasPresent && hasDirectPresent)
         return true;
 
-    if(!this.m_shaderSystem.hasSubsystem<DeferredSubsystem>())
+    if(!this.m_shaderSystem.hasSubsystem(s_SubsystemNameDeferred))
         return false;
 
     if(!hasPresent){
@@ -301,7 +300,7 @@ b8 CreateDeferredDebugLinePipelineVariant(
     if(graphicsPipelineCache.findGraphics(vsId, psId, s_ShaderArchiveDefaultVariant, stateKey).has_value())
         return true;
 
-    if(!graphicsPipelineCache.ensureBindingLayout() || !shaderSystem.hasSubsystem<DeferredSubsystem>())
+    if(!graphicsPipelineCache.ensureBindingLayout() || !shaderSystem.hasSubsystem(s_SubsystemNameDeferred))
         return false;
 
     Expected<GraphicsPipelineHandle> result = MakeUnexpected(Failure());

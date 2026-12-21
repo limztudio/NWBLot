@@ -337,6 +337,16 @@ void GraphicsRuntime::clearTaskGraphOutputLayerContributor(const IGpuTaskGraphOu
         m_taskGraphOutputLayerContributor = nullptr;
 }
 
+void GraphicsRuntime::clearInstanceTransformPatchContributor(const IGpuTaskGraphInstanceTransformPatchContributor& contributor)noexcept{
+    if(m_instanceTransformPatchContributor == &contributor)
+        m_instanceTransformPatchContributor = nullptr;
+}
+
+void GraphicsRuntime::clearDebugLineProvider(const IDebugLineProvider& provider)noexcept{
+    if(m_debugLineProvider == &provider)
+        m_debugLineProvider = nullptr;
+}
+
 TStringView GraphicsRuntime::getRendererString()const noexcept{
     return m_backend->getRendererString();
 }

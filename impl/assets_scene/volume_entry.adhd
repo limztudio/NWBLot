@@ -204,7 +204,7 @@ Expected<EntityAsset> CookEntityVolumeEntry(const EntityCookEntry entry){
 }
 
 Expected<ProjectAsset> CookProjectVolumeEntry(const ProjectCookEntry entry){
-    return BuildProjectAssetFromStartScene(entry.virtualPath, entry.startScene);
+    return BuildProjectAssetFromEntry(entry);
 }
 
 Expected<SceneAsset> CookSceneVolumeEntry(const SceneCookEntry entry){
@@ -288,7 +288,7 @@ b8 CollectSubsystemExternalSourceFiles(const CookExternalSourceCollectContext co
     }
 
     Vector<Path> includeDirs;
-    BuildSubsystemIncludeDirs(context.repoRoot, context.subsystemRoots, includeDirs);
+    BuildSubsystemIncludeDirs(context.repoRoot, context.subsystemRoots, context.logicRoots, includeDirs);
 
     const borrow MetascriptDocument doc = parsedDoc.value();
     const borrow auto subsystemRoots = context.subsystemRoots;

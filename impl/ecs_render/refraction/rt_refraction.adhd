@@ -12,7 +12,6 @@
 #include <impl/ecs_render/refraction/resolve_hw_deferred_csg_cs.adhd>
 #include <impl/ecs_render/refraction/resolve_screen_cs.adhd>
 #include <impl/ecs_render/refraction/push_constants.adhd>
-#include <impl/subsystems/refractive.adhd>
 #include <impl/ecs_render/raytrace/ray_trace_material_resources.adhd>
 #include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
 #include <impl/ecs_render/raytrace/rt_private.adhd>
@@ -79,24 +78,21 @@ b8 RefractionRenderer::prepareRefractionResources(){
 
     mut GpuKernelPipelineCache kernelPipelineCache = this.m_system.kernelPipelineCache();
     if(
-        !RegisterRendererComputePipeline<RefractiveSubsystem>(
-            kernelPipelineCache,
+        !RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
             device,
             this.m_system.m_shaderSystem,
             GpuShaderId(RefractionClassifyTilesPipeline, "compute"),
             s_ShaderArchiveDefaultVariant,
             false
         )
-        || !RegisterRendererComputePipeline<RefractiveSubsystem>(
-            kernelPipelineCache,
+        || !RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
             device,
             this.m_system.m_shaderSystem,
             GpuShaderId(RefractionClassifyPixelsPipeline, "compute"),
             s_ShaderArchiveDefaultVariant,
             false
         )
-        || !RegisterRendererComputePipeline<RefractiveSubsystem>(
-            kernelPipelineCache,
+        || !RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
             device,
             this.m_system.m_shaderSystem,
             GpuShaderId(RefractionFinalizeTilesPipeline, "compute"),
@@ -115,8 +111,7 @@ b8 RefractionRenderer::prepareRefractionResources(){
         const b8 isDense = dense != 0u;
         const StringView screenVariant = ResolveRefractionVariant(false, diagnosticsEnabled, csg, isDense);
         const b8 existed = kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveScreenPipeline, "compute"), screenVariant).has_value();
-        if(!RegisterRendererComputePipeline<RefractiveSubsystem>(
-            kernelPipelineCache,
+        if(!RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
             device,
             this.m_system.m_shaderSystem,
             GpuShaderId(RefractionResolveScreenPipeline, "compute"),
@@ -144,30 +139,26 @@ b8 RefractionRenderer::prepareRefractionResources(){
             b8 prepared = true;
             b8 fastCsgPrepared = false;
             if(csg && !diagnosticsEnabled){
-                const b8 fastReady = RegisterRendererComputePipeline<RefractiveSubsystem>(
-                    kernelPipelineCache,
+                const b8 fastReady = RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
                     device,
                     this.m_system.m_shaderSystem,
                     GpuShaderId(RefractionResolveHwFastCsgPipeline, "compute"),
                     GpuVariantName(RefractionResolveHwFastCsgPipeline, RefractionResolveHwFastCsgPipeline::NwbCsgSingleCutter::V0),
                     true
-                ) && RegisterRendererComputePipeline<RefractiveSubsystem>(
-                    kernelPipelineCache,
+                ) && RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
                     device,
                     this.m_system.m_shaderSystem,
                     GpuShaderId(RefractionResolveHwFastCsgPipeline, "compute"),
                     GpuVariantName(RefractionResolveHwFastCsgPipeline, RefractionResolveHwFastCsgPipeline::NwbCsgSingleCutter::V1),
                     true
                 );
-                const b8 fastTirReady = fastReady && RegisterRendererComputePipeline<RefractiveSubsystem>(
-                    kernelPipelineCache,
+                const b8 fastTirReady = fastReady && RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
                     device,
                     this.m_system.m_shaderSystem,
                     GpuShaderId(RefractionResolveHwFastTirPipeline, "compute"),
                     GpuVariantName(RefractionResolveHwFastTirPipeline, RefractionResolveHwFastTirPipeline::NwbCsgSingleCutter::V0),
                     true
-                ) && RegisterRendererComputePipeline<RefractiveSubsystem>(
-                    kernelPipelineCache,
+                ) && RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
                     device,
                     this.m_system.m_shaderSystem,
                     GpuShaderId(RefractionResolveHwFastTirPipeline, "compute"),
@@ -175,16 +166,14 @@ b8 RefractionRenderer::prepareRefractionResources(){
                     true
                 );
                 const b8 analyticReady = fastTirReady
-                    && RegisterRendererComputePipeline<RefractiveSubsystem>(
-                        kernelPipelineCache,
+                    && RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
                         device,
                         this.m_system.m_shaderSystem,
                         GpuShaderId(RefractionResolveHwAnalyticCsgPipeline, "compute"),
                         GpuVariantName(RefractionResolveHwAnalyticCsgPipeline, RefractionResolveHwAnalyticCsgPipeline::NwbCsgStreamSingleCutter::V0),
                         true
                     )
-                    && RegisterRendererComputePipeline<RefractiveSubsystem>(
-                        kernelPipelineCache,
+                    && RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
                         device,
                         this.m_system.m_shaderSystem,
                         GpuShaderId(RefractionResolveHwAnalyticCsgPipeline, "compute"),
@@ -192,32 +181,28 @@ b8 RefractionRenderer::prepareRefractionResources(){
                         true
                     );
                 const b8 streamReady = analyticReady
-                    && RegisterRendererComputePipeline<RefractiveSubsystem>(
-                        kernelPipelineCache,
+                    && RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
                         device,
                         this.m_system.m_shaderSystem,
                         GpuShaderId(RefractionResolveHwStreamCsgPipeline, "compute"),
                         GpuVariantName(RefractionResolveHwStreamCsgPipeline, RefractionResolveHwStreamCsgPipeline::NwbCsgStreamSingleCutter::V0),
                         true
                     )
-                    && RegisterRendererComputePipeline<RefractiveSubsystem>(
-                        kernelPipelineCache,
+                    && RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
                         device,
                         this.m_system.m_shaderSystem,
                         GpuShaderId(RefractionResolveHwStreamCsgPipeline, "compute"),
                         GpuVariantName(RefractionResolveHwStreamCsgPipeline, RefractionResolveHwStreamCsgPipeline::NwbCsgStreamSingleCutter::V1),
                         true
                     );
-                const b8 shadeReady = streamReady && RegisterRendererComputePipeline<RefractiveSubsystem>(
-                    kernelPipelineCache,
+                const b8 shadeReady = streamReady && RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
                     device,
                     this.m_system.m_shaderSystem,
                     GpuShaderId(RefractionResolveHwShadePipeline, "compute"),
                     s_ShaderArchiveDefaultVariant,
                     false
                 );
-                const b8 fallbackReady = shadeReady && RegisterRendererComputePipeline<RefractiveSubsystem>(
-                    kernelPipelineCache,
+                const b8 fallbackReady = shadeReady && RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
                     device,
                     this.m_system.m_shaderSystem,
                     GpuShaderId(RefractionResolveHwScreenFallbackPipeline, "compute"),
@@ -225,48 +210,42 @@ b8 RefractionRenderer::prepareRefractionResources(){
                     false
                 );
                 fastCsgPrepared = fallbackReady
-                    && RegisterRendererComputePipeline<RefractiveSubsystem>(
-                        kernelPipelineCache,
+                    && RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
                         device,
                         this.m_system.m_shaderSystem,
                         GpuShaderId(RefractionResolveHwDeferredCsgPipeline, "compute"),
                         GpuVariantName(RefractionResolveHwDeferredCsgPipeline, RefractionResolveHwDeferredCsgPipeline::NwbCsgExactBoxOnly::V0, RefractionResolveHwDeferredCsgPipeline::NwbRefractionAllTransparentRefractive::V0),
                         true
                     )
-                    && RegisterRendererComputePipeline<RefractiveSubsystem>(
-                        kernelPipelineCache,
+                    && RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
                         device,
                         this.m_system.m_shaderSystem,
                         GpuShaderId(RefractionResolveHwDeferredCsgPipeline, "compute"),
                         GpuVariantName(RefractionResolveHwDeferredCsgPipeline, RefractionResolveHwDeferredCsgPipeline::NwbCsgExactBoxOnly::V0, RefractionResolveHwDeferredCsgPipeline::NwbRefractionAllTransparentRefractive::V1),
                         true
                     )
-                    && RegisterRendererComputePipeline<RefractiveSubsystem>(
-                        kernelPipelineCache,
+                    && RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
                         device,
                         this.m_system.m_shaderSystem,
                         GpuShaderId(RefractionResolveHwDeferredCsgPipeline, "compute"),
                         GpuVariantName(RefractionResolveHwDeferredCsgPipeline, RefractionResolveHwDeferredCsgPipeline::NwbCsgExactBoxOnly::V1, RefractionResolveHwDeferredCsgPipeline::NwbRefractionAllTransparentRefractive::V0),
                         true
                     )
-                    && RegisterRendererComputePipeline<RefractiveSubsystem>(
-                        kernelPipelineCache,
+                    && RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
                         device,
                         this.m_system.m_shaderSystem,
                         GpuShaderId(RefractionResolveHwDeferredCsgPipeline, "compute"),
                         GpuVariantName(RefractionResolveHwDeferredCsgPipeline, RefractionResolveHwDeferredCsgPipeline::NwbCsgExactBoxOnly::V1, RefractionResolveHwDeferredCsgPipeline::NwbRefractionAllTransparentRefractive::V1),
                         true
                     )
-                    && RegisterRendererComputePipeline<RefractiveSubsystem>(
-                        kernelPipelineCache,
+                    && RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
                         device,
                         this.m_system.m_shaderSystem,
                         GpuShaderId(RefractionResolveHwDeferredCsgPipeline, "compute"),
                         GpuVariantName(RefractionResolveHwDeferredCsgPipeline, RefractionResolveHwDeferredCsgPipeline::NwbCsgExactBoxOnly::V2, RefractionResolveHwDeferredCsgPipeline::NwbRefractionAllTransparentRefractive::V0),
                         true
                     )
-                    && RegisterRendererComputePipeline<RefractiveSubsystem>(
-                        kernelPipelineCache,
+                    && RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
                         device,
                         this.m_system.m_shaderSystem,
                         GpuShaderId(RefractionResolveHwDeferredCsgPipeline, "compute"),
@@ -280,8 +259,7 @@ b8 RefractionRenderer::prepareRefractionResources(){
                     const b8 isDense = dense != 0u;
                     const StringView hwVariant = ResolveRefractionVariant(true, diagnosticsEnabled, csg, isDense);
                     const b8 existed = kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwPipeline, "compute"), hwVariant).has_value();
-                    if(!RegisterRendererComputePipeline<RefractiveSubsystem>(
-                        kernelPipelineCache,
+                    if(!RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
                         device,
                         this.m_system.m_shaderSystem,
                         GpuShaderId(RefractionResolveHwPipeline, "compute"),

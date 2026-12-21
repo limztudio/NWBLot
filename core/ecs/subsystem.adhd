@@ -2,14 +2,42 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+[cpp_name("::NWB::Core::ECS::ISceneContext")]
+extern class ISceneContext{
+    Name scenePath()const;
+    Name findSceneAssetPath(const Name nickname)const;
+    Span<UniquePtr<ISubsystem>> loadedSubsystems()const;
+    b8 hasSubsystemByName(const Name typeName)const;
+    b8 instantiateStartupEntities(mut World world);
+    void destroyStartupEntities(mut World world);
+    Span<EntityID> startupEntities()const;
+    EntityID findStartupEntityByName(const Name name)const;
+    Optional<const T> findSubsystem<T>()const;
+    Optional<mut T> findSubsystemMut<T>();
+    b8 hasSubsystem<T>()const;
+};
+
 [cpp_name("::NWB::Core::ECS::SubsystemContext")]
 extern class SubsystemContext{
-    SubsystemContext(mut World world, const AssetManager assetManager, const Name scenePath, const Span<UniquePtr<ISubsystem>> activeSubsystems);
+    SubsystemContext(mut World world, mut AssetManager assetManager, const Name scenePath, const Span<UniquePtr<ISubsystem>> activeSubsystems);
+    SubsystemContext(mut World world, mut AssetManager assetManager, const Name scenePath, const Span<UniquePtr<ISubsystem>> activeSubsystems, mut RuntimeContext runtime, mut ISceneContext scene);
     mut World world();
     const World world()const;
+    mut AssetManager assetManager();
     const AssetManager assetManager()const;
     Name scenePath()const;
+    b8 hasRuntime()const;
+    Optional<mut RuntimeContext> runtime();
+    Optional<const RuntimeContext> runtime()const;
+    Optional<mut ISceneContext> scene();
+    Optional<const ISceneContext> scene()const;
+    f32 worldTickDelta()const;
+    void setWorldTickDelta(const f32 delta);
+    b8 skipWorldTick()const;
+    void setSkipWorldTick(const b8 skip);
+    b8 hasSubsystemByName(const Name typeName)const;
     Optional<const T> findSubsystem<T>()const;
+    Optional<mut T> findSubsystemMut<T>();
     b8 hasSubsystem<T>()const;
 };
 
@@ -20,6 +48,10 @@ extern class ISubsystem{
     Span<Name> parentSubsystemTypeNames()const;
     b8 initialize(mut SubsystemContext context);
     void deinitialize(mut SubsystemContext context);
+    b8 onUpdate(mut SubsystemContext context, const f32 delta);
+    b8 onPostUpdate(mut SubsystemContext context, const f32 delta);
+    b8 hasUpdate()const;
+    b8 hasPostUpdate()const;
     usize subsystemFieldCount()const;
     LogicFieldDescriptor subsystemFieldDescriptor(const usize index)const;
     b8 readSubsystemField(const usize index, mut LogicFieldValue outValue)const;

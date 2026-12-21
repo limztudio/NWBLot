@@ -1,0 +1,128 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "../soft_shadow_test_project.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[subsystem("soft_shadow_test"), subsystem_depends("renderer", "mesh", "skinning")]
+class SoftShadowTestSubsystem : ISubsystem{
+    private UniquePtr<ShadowTimingRenderPass> m_timingRenderPass = UniquePtr<ShadowTimingRenderPass>();
+    private UniquePtr<FpsProbe> m_fpsProbe = UniquePtr<FpsProbe>();
+    private UniquePtr<GpuPassTimingProbe> m_gpuPassTimingProbe = UniquePtr<GpuPassTimingProbe>();
+    private ArrowYawInputHandler m_arrowYawInput = ArrowYawInputHandler();
+    private SoftShadowScene m_scene = SoftShadowScene();
+    private YawSpinController m_yaw = YawSpinController();
+    private SmokeWindowTitleThrottle m_titleThrottle = SmokeWindowTitleThrottle();
+    private f32 m_frozenYaw = -1.0f;
+    private f32 m_angularRadius = s_SoftShadowDefaultAngularRadius;
+    private f32 m_sourceRadius = s_SoftShadowDefaultSourceRadius;
+    private u32 m_rendererBaselineRenderedFrameCount = 0u;
+    private b8 m_timingEnabled = false;
+    private b8 m_rendererBaselineCapturePaused = false;
+
+    public b8 initialize(mut SubsystemContext context)override{
+        if(!context.hasRuntime())
+            return true;
+        mut RuntimeContext rt = context.runtime().value();
+        mut World world = context.world();
+        if(!ApplySmokeRenderQualitySettings(SmokeRendererSystemRef(world)))
+            return false;
+
+        this.m_timingRenderPass = MakeUnique<ShadowTimingRenderPass>(rt.graphics);
+        this.m_fpsProbe = MakeUnique<FpsProbe>(s_SoftShadowProjectName);
+        this.m_gpuPassTimingProbe = MakeUnique<GpuPassTimingProbe>(s_SoftShadowProjectName);
+        if(!this.m_timingRenderPass.valid() || !this.m_fpsProbe.valid() || !this.m_gpuPassTimingProbe.valid())
+            return false;
+
+        this.m_frozenYaw = ReadSmokeFrozenYawFromEnvironment("NWB_SOFT_SHADOW_TEST_SPIN_ANGLE");
+        this.m_timingEnabled = ReadSmokeEnvironmentFlag("NWB_SOFT_SHADOW_TEST_TIMING");
+        if(this.m_timingEnabled){
+            rt.setPerfCapture(PerfCaptureOptionsGpuTimingOnly());
+            if(!this.m_timingRenderPass.deref().start())
+                return false;
+        }
+        rt.input.addHandlerToBack(this.m_arrowYawInput);
+
+        this.m_angularRadius = ConfiguredAngularRadius();
+        this.m_sourceRadius = ConfiguredSourceRadius();
+        if(!this.m_scene.create(world, this.m_timingEnabled, this.m_angularRadius, this.m_sourceRadius))
+            return false;
+
+        if(this.m_timingEnabled){
+            const b8 hardwareAvailable = rt.graphics.queryFeatureSupport(Feature::RayTracingAccelStruct)
+                && rt.graphics.queryFeatureSupport(Feature::RayQuery);
+            StringView routeLabel = "software";
+            if(hardwareAvailable)
+                routeLabel = "hardware";
+            [essential] info("ShadowTimingProbe: natural shadow route {}", routeLabel);
+            [essential] info("ShadowTimingProbe: caustic emission 0");
+            [essential] info("ShadowTimingProbe: indirect response hemi-ambient");
+            [essential] info("ShadowTimingProbe: source extents angular={} radius={}", cast<f64>(this.m_angularRadius), cast<f64>(this.m_sourceRadius));
+        }
+        [essential] info("SoftShadowTestSmokeProject: opaque + glass characters on a ground plane, 3 coloured lights, angularRadius={} rad", cast<f64>(this.m_angularRadius));
+        return true;
+    }
+
+    public b8 onUpdate(mut SubsystemContext context, const f32 delta)override{
+        if(!context.hasRuntime())
+            return true;
+        mut RuntimeContext rt = context.runtime().value();
+        mut World world = context.world();
+        const u32 captureFreezeFrame = RendererBaselineCaptureFreezeFrame();
+        if(captureFreezeFrame != 0u && this.m_rendererBaselineRenderedFrameCount >= captureFreezeFrame){
+            SuspendSmokeCapture(rt.graphics, this.m_rendererBaselineCapturePaused, "SoftShadowTestSmokeProject", this.m_rendererBaselineRenderedFrameCount, "update callbacks");
+            context.setSkipWorldTick(true);
+            return true;
+        }
+
+        const f32 safeDelta = SafeRendererBaselineDelta(delta);
+        this.m_fpsProbe.deref().recordFrame(safeDelta);
+        if(this.m_timingEnabled)
+            this.m_gpuPassTimingProbe.deref().recordFrame(safeDelta, rt.gpuTimingView());
+        this.m_yaw.update(safeDelta, this.m_frozenYaw, this.m_frozenYaw >= 0.0f, this.m_arrowYawInput, s_SoftShadowManualYawSpeed, s_SoftShadowSpinSpeed, s_SoftShadowMaxSpinDelta);
+        if(this.m_titleThrottle.shouldUpdate(safeDelta, this.m_yaw.manualControl(), false))
+            this.updateWindowTitle(rt);
+        this.m_scene.spinCasters(world, this.m_yaw.yaw());
+        context.setWorldTickDelta(safeDelta);
+        return true;
+    }
+
+    public b8 onPostUpdate(mut SubsystemContext context, const f32 delta)override{
+        if(!context.hasRuntime() || context.skipWorldTick())
+            return true;
+        ++this.m_rendererBaselineRenderedFrameCount;
+        return true;
+    }
+
+    public void deinitialize(mut SubsystemContext context)override{
+        if(!context.hasRuntime())
+            return;
+        mut RuntimeContext rt = context.runtime().value();
+        if(this.m_timingRenderPass.valid())
+            this.m_timingRenderPass.deref().stop();
+        rt.graphics.setFrameSubmissionSuspended(false);
+        rt.input.removeHandler(this.m_arrowYawInput);
+        this.m_timingRenderPass.reset();
+        this.m_fpsProbe.reset();
+        this.m_gpuPassTimingProbe.reset();
+        [essential] info("SoftShadowTestSmokeProject: shutdown");
+    }
+
+    private void updateWindowTitle(mut RuntimeContext rt){
+        const VectorSingle display = CalculateSmokeYawDisplay(VectorSingle(this.m_yaw.yaw()), VectorSingle(s_TwoPi));
+        const f32 yawDegrees = display.y;
+        const f32 angleDegrees = this.m_angularRadius * 360.0f / s_TwoPi;
+        StringView manualSuffix = "";
+        if(this.m_yaw.manualControl())
+            manualSuffix = "  [manual: <- ->]";
+        const String suffix = StringFormat("  |  yaw {:.2f} deg  |  sun {:.2f} deg  |  src r {:.3f}{}", yawDegrees, angleDegrees, this.m_sourceRadius, manualSuffix);
+        SetSmokeWindowTitleSuffix(rt, rt.windowTitle, suffix);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

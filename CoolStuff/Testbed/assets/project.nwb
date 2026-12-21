@@ -1,4 +1,7 @@
 project asset;
 
 asset.start_scene = "project/scenes/main";
+asset.window_title = "NWB Testbed";
+asset.window_size = [1280, 720];
+asset.hdr10 = 1;
 

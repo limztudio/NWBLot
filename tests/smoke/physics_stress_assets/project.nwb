@@ -1,0 +1,6 @@
+project asset;
+
+asset.start_scene = "project/scenes/main";
+asset.window_title = "NWB Physics Stress Smoke";
+asset.window_size = [320, 240];
+asset.hdr10 = 0;

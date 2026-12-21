@@ -2,8 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/subsystems/csg.adhd>
-#include <impl/subsystems/deferred.adhd>
 #include <impl/ecs_render/csg/clip_bounds.adhd>
 #include <impl/ecs_render/csg/csg_system.adhd>
 #include <impl/ecs_render/csg/graph_types.adhd>
@@ -278,17 +276,17 @@ b8 RendererCsgSystem::createCsgIntervalPeelResources(mut DeferredFrameTargets ta
     }
 
     if(
-        !RegisterRendererComputePipeline<CsgSubsystem>(this.m_kernelPipelineCache, device, this.m_shaderSystem, GpuShaderId(CsgIntervalCombinePipeline, "compute"), GpuVariantName(CsgIntervalCombinePipeline, CsgIntervalCombinePipeline::NwbCsgExactBoxOnly::V0), false)
-        || !RegisterRendererComputePipeline<CsgSubsystem>(this.m_kernelPipelineCache, device, this.m_shaderSystem, GpuShaderId(CsgIntervalCombineFastPipeline, "compute"), GpuVariantName(CsgIntervalCombineFastPipeline, CsgIntervalCombineFastPipeline::NwbCsgExactBoxOnly::V1), false)
-        || !RegisterRendererComputePipeline<CsgSubsystem>(this.m_kernelPipelineCache, device, this.m_shaderSystem, GpuShaderId(CsgIntervalCombineOverflowPipeline, "compute"), GpuVariantName(CsgIntervalCombineOverflowPipeline, CsgIntervalCombineOverflowPipeline::NwbCsgExactBoxOnly::V1), false)
-        || !RegisterRendererComputePipeline<CsgSubsystem>(this.m_kernelPipelineCache, device, this.m_shaderSystem, GpuShaderId(CsgIntervalRectClearPipeline, "compute"), s_ShaderArchiveDefaultVariant, false)
+        !RegisterRendererComputePipeline(s_SubsystemNameCsg, this.m_kernelPipelineCache, device, this.m_shaderSystem, GpuShaderId(CsgIntervalCombinePipeline, "compute"), GpuVariantName(CsgIntervalCombinePipeline, CsgIntervalCombinePipeline::NwbCsgExactBoxOnly::V0), false)
+        || !RegisterRendererComputePipeline(s_SubsystemNameCsg, this.m_kernelPipelineCache, device, this.m_shaderSystem, GpuShaderId(CsgIntervalCombineFastPipeline, "compute"), GpuVariantName(CsgIntervalCombineFastPipeline, CsgIntervalCombineFastPipeline::NwbCsgExactBoxOnly::V1), false)
+        || !RegisterRendererComputePipeline(s_SubsystemNameCsg, this.m_kernelPipelineCache, device, this.m_shaderSystem, GpuShaderId(CsgIntervalCombineOverflowPipeline, "compute"), GpuVariantName(CsgIntervalCombineOverflowPipeline, CsgIntervalCombineOverflowPipeline::NwbCsgExactBoxOnly::V1), false)
+        || !RegisterRendererComputePipeline(s_SubsystemNameCsg, this.m_kernelPipelineCache, device, this.m_shaderSystem, GpuShaderId(CsgIntervalRectClearPipeline, "compute"), s_ShaderArchiveDefaultVariant, false)
     ){
         error("RendererSystem: failed to create CSG interval compute pipeline");
         return false;
     }
 
     if(capFillRequired){
-        if(!this.m_graphicsPipelineCache.ensureBindingLayout() || !this.m_shaderSystem.hasSubsystem<DeferredSubsystem>() || !this.m_shaderSystem.hasSubsystem<CsgSubsystem>()){
+        if(!this.m_graphicsPipelineCache.ensureBindingLayout() || !this.m_shaderSystem.hasSubsystem(s_SubsystemNameDeferred) || !this.m_shaderSystem.hasSubsystem(s_SubsystemNameCsg)){
             error("RendererSystem: failed to create CSG interval cap fill pipeline");
             return false;
         }
@@ -346,7 +344,7 @@ b8 RendererCsgSystem::createCsgIntervalSampleResources(mut DeferredFrameTargets 
 b8 RendererCsgSystem::prepareRefractionIntervalCapResources(const DeferredFrameTargets targets){
     if(!targets.avboit.refractionFramebuffer.valid())
         return false;
-    if(!this.m_graphicsPipelineCache.ensureBindingLayout() || !this.m_shaderSystem.hasSubsystem<DeferredSubsystem>() || !this.m_shaderSystem.hasSubsystem<CsgSubsystem>()){
+    if(!this.m_graphicsPipelineCache.ensureBindingLayout() || !this.m_shaderSystem.hasSubsystem(s_SubsystemNameDeferred) || !this.m_shaderSystem.hasSubsystem(s_SubsystemNameCsg)){
         error("RendererSystem: failed to create CSG refraction cap fill pipeline");
         return false;
     }

@@ -1,0 +1,20 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const Name s_SubsystemNameRenderer = "renderer";
+const Name s_SubsystemNameMesh = "mesh";
+const Name s_SubsystemNameDeferred = "deferred";
+const Name s_SubsystemNameBvh = "bvh";
+const Name s_SubsystemNameShadow = "shadow";
+const Name s_SubsystemNameGi = "gi";
+const Name s_SubsystemNameReflection = "reflection";
+const Name s_SubsystemNameSkinning = "skinning";
+const Name s_SubsystemNameTransparent = "transparent";
+const Name s_SubsystemNameRefractive = "refractive";
+const Name s_SubsystemNameCsg = "csg";
+const Name s_SubsystemNameUi = "ui";
+const Name s_SubsystemNamePhysics = "physics";
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

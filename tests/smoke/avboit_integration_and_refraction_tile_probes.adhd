@@ -672,13 +672,13 @@ b8 CompareIntegrationSlice(const StagingTextureMapping mapping, const AvboitInte
     return VerifyAvboitIntegrationSliceValues(phaseState, phase, slice, Span<f32>(observedPixels), Span<f32>(expectedPixels), extinctionFixed);
 }
 
-b8 RunAvboitIntegrationProbe(const ActiveSceneSubsystems sceneSubsystems, mut ProjectRuntimeContext context){
+b8 RunAvboitIntegrationProbe(const ISceneContext sceneContext, mut RuntimeContext context){
     AvboitIntegrationPhaseState phaseState = AvboitIntegrationPhaseState();
     mut GraphicsRuntime graphics = context.graphics;
     mut Device device = graphics.getDevice();
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
     const Name probeName = s_SmokeNameAvboitIntegrationProbe;
-    if(!sceneSubsystems.hasSubsystem<TransparentSubsystem>())
+    if(!sceneContext.hasSubsystemByName(s_SubsystemNameTransparent))
         return false;
     GpuKernelPipelineCache pipelineCache(graphics);
     const auto pipelineResult = pipelineCache.acquire<ShaderArchivePathResolver>(
@@ -991,7 +991,7 @@ b8 VerifyRefractionTileProbeReadback(
     return true;
 }
 
-b8 RunRefractionTileProbe(const ActiveSceneSubsystems sceneSubsystems, mut ProjectRuntimeContext context){
+b8 RunRefractionTileProbe(const ISceneContext sceneContext, mut RuntimeContext context){
     Vector<u32> reversedTiles;
     BuildRefractionProbeReversedTiles(reversedTiles);
 
@@ -999,7 +999,7 @@ b8 RunRefractionTileProbe(const ActiveSceneSubsystems sceneSubsystems, mut Proje
     mut Device device = graphics.getDevice();
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
     const Name probeName = s_SmokeNameRefractionTileProbe;
-    if(!sceneSubsystems.hasSubsystem<RefractiveSubsystem>())
+    if(!sceneContext.hasSubsystemByName(s_SubsystemNameRefractive))
         return false;
 
     GpuKernelPipelineCache pipelineCache(graphics);

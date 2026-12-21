@@ -9,7 +9,6 @@
 #include <impl/ecs_model/system.adhd>
 #include <impl/ecs_mesh/system.adhd>
 #include <impl/assets_material/asset.adhd>
-#include <loader/project_entry.adhd>
 #include <loader/runtime_constants.adhd>
 #include <impl/ecs_scene/module.adhd>
 #include "scene_types.adhd"
@@ -154,119 +153,6 @@ class SoftShadowScene{
     private EntityID m_groundEntity = s_InvalidEntityId;
 }
 
-[arena]
-class SoftShadowTestSmokeProject : IProjectEntryCallbacks{
-    public SoftShadowTestSmokeProject(mut NotNullUniquePtr<World> world, mut ProjectRuntimeContext context){
-        this.m_context = context;
-        this.m_world = TakeSmokeWorld(world);
-        this.m_timingRenderPass = ShadowTimingRenderPass(context.graphics);
-        this.m_fpsProbe = FpsProbe(s_SoftShadowProjectName);
-        this.m_gpuPassTimingProbe = GpuPassTimingProbe(s_SoftShadowProjectName);
-        this.m_frozenYaw = ReadSmokeFrozenYawFromEnvironment("NWB_SOFT_SHADOW_TEST_SPIN_ANGLE");
-    }
-
-    public ~SoftShadowTestSmokeProject(){
-        this.m_timingRenderPass.stop();
-        mut InputDispatcher input = this.m_context.input;
-        input.removeHandler(this.m_arrowYawInput);
-        this.destroyWorld();
-    }
-
-    public b8 onStartup()override{
-        this.m_timingEnabled = ReadSmokeEnvironmentFlag("NWB_SOFT_SHADOW_TEST_TIMING");
-        if(this.m_timingEnabled){
-            this.m_context.setPerfCapture(PerfCaptureOptionsGpuTimingOnly());
-            if(!this.m_timingRenderPass.start())
-                return false;
-        }
-        this.m_context.input.addHandlerToBack(this.m_arrowYawInput);
-
-        this.m_angularRadius = ConfiguredAngularRadius();
-        this.m_sourceRadius = ConfiguredSourceRadius();
-        if(!this.m_scene.create(SmokeWorldRef(this.m_world), this.m_timingEnabled, this.m_angularRadius, this.m_sourceRadius))
-            return false;
-
-        if(this.m_timingEnabled){
-            const b8 hardwareAvailable = this.m_context.graphics.queryFeatureSupport(Feature::RayTracingAccelStruct)
-                && this.m_context.graphics.queryFeatureSupport(Feature::RayQuery);
-            StringView routeLabel = "software";
-            if(hardwareAvailable)
-                routeLabel = "hardware";
-            [essential] info("ShadowTimingProbe: natural shadow route {}", routeLabel);
-            [essential] info("ShadowTimingProbe: caustic emission 0");
-            [essential] info("ShadowTimingProbe: indirect response hemi-ambient");
-            [essential] info("ShadowTimingProbe: source extents angular={} radius={}", cast<f64>(this.m_angularRadius), cast<f64>(this.m_sourceRadius));
-        }
-        [essential] info("SoftShadowTestSmokeProject: opaque + glass characters on a ground plane, 3 coloured lights, angularRadius={} rad", cast<f64>(this.m_angularRadius));
-        return true;
-    }
-
-    public void onShutdown()override{
-        this.m_timingRenderPass.stop();
-        this.m_context.graphics.setFrameSubmissionSuspended(false);
-        mut InputDispatcher input = this.m_context.input;
-        input.removeHandler(this.m_arrowYawInput);
-        this.destroyWorld();
-        [essential] info("SoftShadowTestSmokeProject: shutdown");
-    }
-
-    public b8 onUpdate(const f32 delta)override{
-        const u32 captureFreezeFrame = RendererBaselineCaptureFreezeFrame();
-        if(captureFreezeFrame != 0u && this.m_rendererBaselineRenderedFrameCount >= captureFreezeFrame){
-            SuspendSmokeCapture(this.m_context.graphics, this.m_rendererBaselineCapturePaused, "SoftShadowTestSmokeProject", this.m_rendererBaselineRenderedFrameCount, "update callbacks");
-            return true;
-        }
-
-        const f32 safeDelta = SafeRendererBaselineDelta(delta);
-        this.m_fpsProbe.recordFrame(safeDelta);
-        if(this.m_timingEnabled)
-            this.m_gpuPassTimingProbe.recordFrame(safeDelta, this.m_context.gpuTimingView());
-        this.m_yaw.update(safeDelta, this.m_frozenYaw, this.m_frozenYaw >= 0.0f, this.m_arrowYawInput, s_SoftShadowManualYawSpeed, s_SoftShadowSpinSpeed, s_SoftShadowMaxSpinDelta);
-        if(this.m_titleThrottle.shouldUpdate(safeDelta, this.m_yaw.manualControl(), false))
-            this.updateWindowTitle();
-        this.m_scene.spinCasters(SmokeWorldRef(this.m_world), this.m_yaw.yaw());
-        if(!TickSmokeWorld(safeDelta, SmokeWorldRef(this.m_world)))
-            return false;
-        ++this.m_rendererBaselineRenderedFrameCount;
-        return true;
-    }
-
-    private void destroyWorld(){
-        DestroySmokeSkinnedRenderWorld(this.m_context, this.m_world);
-    }
-
-    private void updateWindowTitle(){
-        const VectorSingle display = CalculateSmokeYawDisplay(VectorSingle(this.m_yaw.yaw()), VectorSingle(s_TwoPi));
-        const f32 yawDegrees = display.y;
-        const f32 angleDegrees = this.m_angularRadius * 360.0f / s_TwoPi;
-        StringView manualSuffix = "";
-        if(this.m_yaw.manualControl())
-            manualSuffix = "  [manual: <- ->]";
-        const String suffix = StringFormat("  |  yaw {:.2f} deg  |  sun {:.2f} deg  |  src r {:.3f}{}", yawDegrees, angleDegrees, this.m_sourceRadius, manualSuffix);
-        SetSmokeWindowTitleSuffix(this.m_context, GetProjectWindowTitle(), suffix);
-    }
-
-    private mut ProjectRuntimeContext m_context;
-    private NotNullUniquePtr<World> m_world;
-    private ShadowTimingRenderPass m_timingRenderPass;
-    private FpsProbe m_fpsProbe;
-    private GpuPassTimingProbe m_gpuPassTimingProbe;
-    private ArrowYawInputHandler m_arrowYawInput = ArrowYawInputHandler();
-    private SoftShadowScene m_scene = SoftShadowScene();
-    private YawSpinController m_yaw = YawSpinController();
-    private SmokeWindowTitleThrottle m_titleThrottle = SmokeWindowTitleThrottle();
-    private f32 m_frozenYaw;
-    private f32 m_angularRadius = s_SoftShadowDefaultAngularRadius;
-    private f32 m_sourceRadius = s_SoftShadowDefaultSourceRadius;
-    private u32 m_rendererBaselineRenderedFrameCount = 0u;
-    private b8 m_timingEnabled = false;
-    private b8 m_rendererBaselineCapturePaused = false;
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 f32 ConfiguredAngularRadius(){
     const Expected<f32> parsed = ReadSmokeEnvironmentF32("NWB_SOFT_SHADOW_TEST_ANGLE");
     if(!parsed.has_value())
@@ -291,21 +177,7 @@ f32 ConfiguredSourceRadius(){
     return 0.0f;
 }
 
-ProjectFrameClientSize GetProjectFrameClientSize(){
-    return ProjectFrameClientSize(1280, 900);
-}
 
-PlatformStringView GetProjectWindowTitle(){
-    return PlatformTextLiteral("NWB Soft Shadow Test");
-}
-
-UniquePtr<IProjectEntryCallbacks> CreateProjectCallbacks(mut ProjectRuntimeContext context){
-    auto world = CreateSmokeSkinnedRenderWorld(s_SoftShadowProjectName, SmokeRenderQualitySettings(), context);
-    if(!world.has_value())
-        return UniquePtr<IProjectEntryCallbacks>();
-    mut NotNullUniquePtr<World> owner = world.value();
-    return MakeUnique<SoftShadowTestSmokeProject>(owner, context);
-}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

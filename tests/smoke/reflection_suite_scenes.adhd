@@ -272,7 +272,7 @@ class ReflectionReferenceScene{
 
 
 class ReflectionRoughnessScene{
-    public ReflectionRoughnessScene(mut ProjectRuntimeContext context){
+    public ReflectionRoughnessScene(mut RuntimeContext context){
         this.m_context = context;
     }
 
@@ -472,7 +472,7 @@ class ReflectionRoughnessScene{
     }
 
     private Vector<f32x3x4> m_bindJoints;
-    private mut ProjectRuntimeContext m_context;
+    private mut RuntimeContext m_context;
     private EntityID m_camera = s_InvalidEntityId;
     private EntityID m_light = s_InvalidEntityId;
     private EntityID m_red = s_InvalidEntityId;

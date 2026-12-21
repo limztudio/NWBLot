@@ -98,8 +98,18 @@ def run_reflection_capture(
 ):
     output = args.output_directory / (stem + LIT_BMP)
     log_path = output.with_suffix(LIT_LOG)
+    command_args = args
+    if expected_dimensions is not None:
+        command_args = argparse.Namespace(**vars(args))
+        command_args.application_arg = [
+            *getattr(args, "application_arg", ()),
+            "--width",
+            str(expected_dimensions[0]),
+            "--height",
+            str(expected_dimensions[1]),
+        ]
     command = build_window_capture_command(
-        args,
+        command_args,
         output,
         frames=frames,
         log_output=log_path,

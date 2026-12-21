@@ -67,6 +67,9 @@ extern class FilesystemFactory;
 [cpp_header("<core/filesystem/factory.h>"), cpp_name("::NWB::Core::Filesystem::CreateFilesystem")]
 extern Expected<UniquePtr<IFilesystem>> CreateFilesystem(mut auto storage, const VolumeMountDesc mount, const FilesystemFactory factory);
 
+[cpp_header("<core/filesystem/factory.h>"), cpp_name("NWB_REGISTER_FILESYSTEM_PROVIDER")]
+extern registration FilesystemProvider(fsFactory, cacheFactory, existsProbe);
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

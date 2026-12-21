@@ -24,14 +24,6 @@ const StringView s_LoaderAppName = "loader";
 const StringView s_ForceSdrOutputFlag = "--sdr";
 const StringView s_DisableHardwareRayTracingFlag = "--disable-hardware-ray-tracing";
 const i32 s_UninitializedFrameExtent = 0;
-const u16 s_DefaultProjectFrameClientWidth = 1280u;
-const u16 s_DefaultProjectFrameClientHeight = 900u;
-
-
-class ProjectFrameClientSize{
-    public u16 width = s_DefaultProjectFrameClientWidth;
-    public u16 height = s_DefaultProjectFrameClientHeight;
-}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

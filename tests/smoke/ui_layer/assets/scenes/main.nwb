@@ -1,7 +1,11 @@
 scene asset;
 
+ui ui_sub;
+ui_sub.standalone = 1;
+
 asset.subsystems = [
-    "ui"
+    ui_sub,
+    "ui_layer_smoke"
 ];
 
 asset.assets = {

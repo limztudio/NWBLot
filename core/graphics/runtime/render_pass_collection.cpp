@@ -37,7 +37,15 @@ static void RemoveRenderPassFromList(RenderPassCollection::PassList& passes, con
 
 void RenderPassCollection::addToBack(IRenderPass& pass, const u32 width, const u32 height, const u32 samples){
     RemoveRenderPassFromList(m_passes, &pass);
-    m_passes.push_back(MakeNotNull(&pass));
+    const i32 passOrder = pass.renderPassOrder();
+    usize insertIndex = m_passes.size();
+    for(usize i = 0u; i < m_passes.size(); ++i){
+        if(m_passes[i]->renderPassOrder() > passOrder){
+            insertIndex = i;
+            break;
+        }
+    }
+    m_passes.insert(m_passes.begin() + static_cast<isize>(insertIndex), MakeNotNull(&pass));
 
     pass.backBufferResizing();
     pass.backBufferResized(width, height, samples);

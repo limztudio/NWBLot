@@ -16,6 +16,9 @@ LIT_MAIN = "__main__"
 PROJECT = """project asset;
 
 asset.start_scene = "project/scenes/main";
+asset.window_title = "NWB Renderer Gather Benchmark";
+asset.window_size = [960, 720];
+asset.hdr10 = 0;
 """
 
 MATERIAL = """material asset;
@@ -63,7 +66,7 @@ def generated_contents(mesh_text, surface_text):
     assets_lines = ("," + LIT_N).join(f'    "asset_{idx:03d}": "{item}"' for idx, item in enumerate(sorted(scene_assets)))
     scene_text = (
         "scene asset;\n\n"
-        'asset.subsystems = [\n    "renderer",\n    "mesh",\n    "deferred",\n    "bvh",\n    "shadow",\n    "gi",\n    "reflection",\n    "skinning",\n    "transparent",\n    "refractive"\n];\n\n'
+        'asset.subsystems = [\n    "renderer",\n    "mesh",\n    "deferred",\n    "bvh",\n    "shadow",\n    "gi",\n    "reflection",\n    "skinning",\n    "transparent",\n    "refractive",\n    "renderer_gather_benchmark"\n];\n\n'
         f"asset.assets = {{\n{assets_lines}\n}};\n"
     )
     result["scenes/main.nwb"] = crlf(scene_text)

@@ -24,7 +24,7 @@ const Name s_SkinnedCausticPlaneShapeName = "engine/csg/plane";
 
 
 class SkinnedCausticTransition : ISmokeCapturePredicate{
-    public SkinnedCausticTransition(mut ProjectRuntimeContext context){
+    public SkinnedCausticTransition(mut RuntimeContext context){
         this.m_context = context;
     }
 
@@ -274,7 +274,7 @@ class SkinnedCausticTransition : ISmokeCapturePredicate{
         }
     }
 
-    private mut ProjectRuntimeContext m_context;
+    private mut RuntimeContext m_context;
     private Vector<String> m_capturePaths;
     private UniquePtr<FramebufferCapture> m_capture = UniquePtr<FramebufferCapture>();
     private Timer m_transitionWarmupStart = Timer();

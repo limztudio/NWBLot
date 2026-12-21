@@ -3,11 +3,13 @@ nwb_target_adhd_sources(nwb_reflection_smoke NAMESPACE "NWB::Tests::Smoke" SOURC
             "${CMAKE_CURRENT_LIST_DIR}/reflection_optical_scenes.adhd"
             "${CMAKE_CURRENT_LIST_DIR}/reflection_suite_scenes.adhd"
             "${CMAKE_CURRENT_LIST_DIR}/reflection_probes_and_runtime.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/subsystems/reflection_smoke_subsystem.adhd"
         )
-nwb_target_adhd_definitions(nwb_reflection_smoke NWB_SMOKE_ENABLE_SWAP_CHAIN_READBACK=1)
-nwb_configure_runtime_smoke_target(nwb_reflection_smoke "${_nwb_transparent_multi_runtime_root}" reflection_probes_and_runtime nwb_ecs_model nwb_ecs_mesh_skinning)
+nwb_configure_runtime_smoke_target(nwb_reflection_smoke "${_nwb_transparent_multi_runtime_root}" "project/projects/reflection"
+    SUBSYSTEM_LIBS nwb_subsystem_renderer nwb_subsystem_mesh nwb_subsystem_skinning nwb_subsystem_csg
+    EXTRA_LIBS nwb_ecs_model nwb_ecs_mesh_skinning)
 set(_nwb_reflection_temporal_runtime_root "${CMAKE_BINARY_DIR}/Testing/reflection_temporal_smoke_runtime/$<CONFIG>")
-nwb_add_fixture_smoke_assets(nwb_reflection_temporal_smoke_assets reflection_temporal "${_nwb_reflection_temporal_runtime_root}" "reflection temporal" SMOKE_ROOTS reflection_temporal_assets)
+nwb_add_fixture_smoke_assets(nwb_reflection_temporal_smoke_assets reflection_temporal "${_nwb_reflection_temporal_runtime_root}" "reflection temporal" SMOKE_ROOTS reflection_temporal_assets INPUTS "tests/smoke/reflection_temporal_assets/projects/reflection.nwb")
 add_dependencies(nwb_reflection_smoke nwb_transparent_multi_smoke_assets nwb_reflection_temporal_smoke_assets)
 
 include("${CMAKE_CURRENT_LIST_DIR}/renderer_gather_benchmark.cmake")

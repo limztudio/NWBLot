@@ -10,7 +10,6 @@
 #include <impl/ecs_render/raytrace/renderer_raytracing_state.adhd>
 #include <impl/ecs_render/raytrace/rt_private.adhd>
 #include <impl/ecs_render/shader/shader_system.adhd>
-#include <impl/subsystems/gi.adhd>
 #include <impl/ecs_render/gi/quality_settings.adhd>
 #include <impl/ecs_render/gi/rt_surfel_internal.adhd>
 #include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
@@ -135,8 +134,7 @@ b8 EnsureCachedSurfelComputePipelineVariant(
         inOutFailed = true;
         return false;
     }
-    if(!RegisterRendererComputePipeline<GiSubsystem>(
-        kernelPipelineCache,
+    if(!RegisterRendererComputePipeline(s_SubsystemNameGi, kernelPipelineCache,
         device,
         shaderSystem,
         shaderId,

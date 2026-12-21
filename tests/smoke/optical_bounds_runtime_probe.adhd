@@ -584,11 +584,11 @@ b8 VerifyCoherentDualAndAutoStagingProbe(mut GraphicsRuntime graphics, mut GpuKe
     return true;
 }
 
-b8 RunOpticalBoundsProbe(const ActiveSceneSubsystems scene, mut ProjectRuntimeContext context){
+b8 RunOpticalBoundsProbe(const ISceneContext sceneContext, mut RuntimeContext context){
     mut GraphicsRuntime graphics = context.graphics;
     mut Device device = graphics.getDevice();
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
-    if(!scene.hasSubsystem<TransparentSubsystem>()){
+    if(!sceneContext.hasSubsystemByName(s_SubsystemNameTransparent)){
         error("OpticalBoundsProbe: production shader is unavailable");
         return false;
     }

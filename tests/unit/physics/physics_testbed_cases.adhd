@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <CoolStuff/Testbed/physics_controls.adhd>
+#include <CoolStuff/Testbed/logics/physics_controls.adhd>
 #include <impl/ecs_physics/simulation/solver.adhd>
 #include <tests/common/ecs_test_world.adhd>
 #include <tests/common/gtest_macros.adhd>

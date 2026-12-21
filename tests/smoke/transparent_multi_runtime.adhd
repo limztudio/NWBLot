@@ -3,7 +3,6 @@
 
 
 #include <impl/ecs_render/caustic/push_constants.adhd>
-#include <loader/project_entry.adhd>
 #include <loader/runtime_constants.adhd>
 #include "transparent_multi_scene_and_setup.adhd"
 
@@ -39,202 +38,6 @@ class FrameLaggedAsyncLightingToggleInputHandler : IInputEventHandler{
     private b8 m_toggleRequested = false;
 }
 
-[arena]
-class TransparentMultiSmokeProjectImpl : IProjectEntryCallbacks{
-    public TransparentMultiSmokeProjectImpl(mut NotNullUniquePtr<World> world, mut ProjectRuntimeContext context){
-        this.m_context = context;
-        this.m_world = TakeSmokeWorld(world);
-        this.m_timingRenderPass = AvboitTimingRenderPass(context.graphics);
-        this.m_fpsProbe = FpsProbe(TransparentMultiFpsLabel());
-        this.m_gpuPassTimingProbe = GpuPassTimingProbe(TransparentMultiFpsLabel());
-        this.m_frameLaggedAsyncLightingUnfocusedPass = TimingProbeUnfocusedPass(context.graphics);
-        this.m_rotationSpeed = ParseTransparentMultiRotationSpeed();
-        this.m_frozenAngle = ParseTransparentMultiFrozenAngle();
-    }
-
-    public ~TransparentMultiSmokeProjectImpl(){
-        this.m_timingRenderPass.stop();
-        mut InputDispatcher input = this.m_context.input;
-        input.removeHandler(this.m_arrowYawInput);
-        if(s_TransparentMultiFrameLaggedAsyncLighting){
-            this.m_context.input.removeHandler(this.m_frameLaggedAsyncLightingToggleInput);
-            this.removeFrameLaggedAsyncLightingUnfocusedPass();
-        }
-        this.destroyWorld();
-    }
-
-    public b8 onStartup()override{
-        this.m_context.setPerfCapture(PerfCaptureOptionsGpuTimingOnly());
-
-        b8 causticTiming = false;
-        if(s_TransparentMultiCausticSphere)
-            causticTiming = ReadSmokeEnvironmentFlag(s_TransparentMultiCausticTimingEnvironment);
-        if((causticTiming || ReadSmokeEnvironmentFlag("NWB_AVBOIT_SMOKE_TIMING")) && !this.m_timingRenderPass.start(causticTiming))
-            return false;
-
-        if(s_TransparentMultiCausticSphere && !this.configureFramebufferCapture())
-            return false;
-
-        this.m_context.input.addHandlerToBack(this.m_arrowYawInput);
-        if(s_TransparentMultiFrameLaggedAsyncLighting){
-            this.m_context.graphics.addRenderPassToBack(this.m_frameLaggedAsyncLightingUnfocusedPass);
-            this.m_frameLaggedAsyncLightingUnfocusedPassRegistered = true;
-            this.m_context.input.addHandlerToBack(this.m_frameLaggedAsyncLightingToggleInput);
-        }
-
-        f32 cameraDistance = s_TransparentCameraStartDepth;
-        if(s_TransparentMultiCausticSphere && causticTiming){
-            const Expected<String> presetText = ReadSmokeEnvironmentString("NWB_CAUSTIC_SMOKE_CAMERA_PRESET");
-            if(!presetText.has_value()){
-                error("CausticTimingProbe: camera preset is required");
-                return false;
-            }
-            const StringView preset = StringView(presetText.value());
-            if(preset != s_CausticPopulatedPreset && preset != s_CausticSparsePreset){
-                error("CausticTimingProbe: camera preset must be populated or sparse");
-                return false;
-            }
-            StringView presetLabel = s_CausticPopulatedPreset;
-            if(preset == s_CausticSparsePreset){
-                cameraDistance = cameraDistance * 2.0f;
-                presetLabel = s_CausticSparsePreset;
-            }
-            [essential] info(
-                "CausticTimingProbe: camera {} distance {} height {}"
-                , presetLabel
-                , cameraDistance
-                , s_TransparentMultiCameraTargetY
-            );
-            [essential] info(
-                "CausticTimingProbe: fixed delta {} yaw {} sphere scale {}"
-                , RendererBaselineFixedDelta()
-                , this.m_frozenAngle
-                , s_TransparentMultiCausticSphereScale
-            );
-            [essential] info("CausticTimingProbe: photon phases {}", s_CausticSphereTemporalPhaseCount);
-            [essential] info(
-                "CausticTimingProbe: directional pitch {} yaw {} intensity {}"
-                , s_TransparentMultiDefaultDirectionalLightPitch
-                , s_TransparentMultiDefaultDirectionalLightYaw
-                , s_TransparentMultiDefaultDirectionalLightIntensity
-            );
-        }
-
-        return PopulateTransparentMultiScene(
-            cameraDistance,
-            causticTiming,
-            this.m_sceneYaw.yaw(),
-            SmokeWorldRef(this.m_world),
-            this.m_sceneTransforms
-        );
-    }
-
-    public void onShutdown()override{
-        this.m_timingRenderPass.stop();
-        this.m_context.graphics.setFrameSubmissionSuspended(false);
-        mut InputDispatcher input = this.m_context.input;
-        input.removeHandler(this.m_arrowYawInput);
-        if(s_TransparentMultiFrameLaggedAsyncLighting){
-            this.m_context.input.removeHandler(this.m_frameLaggedAsyncLightingToggleInput);
-            this.removeFrameLaggedAsyncLightingUnfocusedPass();
-        }
-        this.destroyWorld();
-        [essential] info("TransparentMultiSmokeProject: shutdown");
-    }
-
-    public b8 onUpdate(const f32 delta)override{
-        u32 captureFreezeFrame = RendererBaselineCaptureFreezeFrame();
-        if(s_TransparentMultiCausticSphere){
-            UpdateSmokeFramebufferCapture(this.m_framebufferCapture);
-            if(SmokeFramebufferCaptureValid(this.m_framebufferCapture))
-                captureFreezeFrame = 0u;
-        }
-
-        if(captureFreezeFrame != 0u && this.m_rendererBaselineRenderedFrameCount >= captureFreezeFrame){
-            SuspendSmokeCapture(this.m_context.graphics, this.m_rendererBaselineCapturePaused, "TransparentMultiSmokeProject", this.m_rendererBaselineRenderedFrameCount, "rendered frames");
-            return true;
-        }
-
-        const f32 safeDelta = SafeRendererBaselineDelta(delta);
-
-        this.m_fpsProbe.recordFrame(safeDelta);
-        this.m_gpuPassTimingProbe.recordFrame(safeDelta, this.m_context.gpuTimingView());
-
-        if(s_TransparentMultiFrameLaggedAsyncLighting && this.m_frameLaggedAsyncLightingToggleInput.consumeToggleRequest()){
-            this.m_frameLaggedAsyncLightingEnabled = !this.m_frameLaggedAsyncLightingEnabled;
-            SmokeRendererSystemRef(SmokeWorldRef(this.m_world)).setFrameLaggedAsyncLightingEnabled(this.m_frameLaggedAsyncLightingEnabled);
-            if(this.m_frameLaggedAsyncLightingEnabled)
-                [essential] info("FrameLaggedAsyncLightingSmoke: F1 re-enabled frame-lagged async lighting");
-            else
-                [essential] info("FrameLaggedAsyncLightingSmoke: F1 requested current-frame path");
-        }
-
-        this.m_sceneYaw.update(
-            safeDelta,
-            this.m_frozenAngle,
-            IsFinite(VectorSingle(this.m_frozenAngle)),
-            this.m_arrowYawInput,
-            s_TransparentManualYawSpeed,
-            this.m_rotationSpeed,
-            s_TransparentMaxAnimationDelta
-        );
-        const f32 currentYaw = this.m_sceneYaw.yaw();
-        this.m_sceneTransforms.update(currentYaw, SmokeWorldRef(this.m_world));
-        if(this.m_titleThrottle.shouldUpdate(safeDelta, this.m_sceneYaw.manualControl(), false))
-            SetSmokeWindowTitleSuffix(this.m_context, GetProjectWindowTitle(), FormatSmokeYawWindowTitleSuffix(currentYaw, this.m_sceneYaw.manualControl(), s_TransparentMultiTwoPi));
-
-        if(!TickSmokeWorld(safeDelta, SmokeWorldRef(this.m_world)))
-            return false;
-        ++this.m_rendererBaselineRenderedFrameCount;
-        return true;
-    }
-
-    private void destroyWorld(){
-        if(s_TransparentMultiCausticSphere)
-            StopAndResetSmokeFramebufferCapture(this.m_framebufferCapture);
-        DestroySmokeRenderWorld(this.m_context, this.m_world);
-    }
-
-    private b8 configureFramebufferCapture(){
-        return ConfigureSmokeFramebufferCapture(
-            "CausticSphereSmokeProject",
-            s_CausticSphereDefaultCaptureFrameCount,
-            this.m_context,
-            this.m_framebufferCapture
-        );
-    }
-
-    private void removeFrameLaggedAsyncLightingUnfocusedPass(){
-        if(!this.m_frameLaggedAsyncLightingUnfocusedPassRegistered)
-            return;
-        this.m_context.graphics.removeRenderPass(this.m_frameLaggedAsyncLightingUnfocusedPass);
-        this.m_frameLaggedAsyncLightingUnfocusedPassRegistered = false;
-    }
-
-    private mut ProjectRuntimeContext m_context;
-    private NotNullUniquePtr<World> m_world;
-    private AvboitTimingRenderPass m_timingRenderPass;
-    private FpsProbe m_fpsProbe;
-    private GpuPassTimingProbe m_gpuPassTimingProbe;
-    private ArrowYawInputHandler m_arrowYawInput = ArrowYawInputHandler();
-    private UniquePtr<FramebufferCapture> m_framebufferCapture = UniquePtr<FramebufferCapture>();
-    private FrameLaggedAsyncLightingToggleInputHandler m_frameLaggedAsyncLightingToggleInput = FrameLaggedAsyncLightingToggleInputHandler();
-    private TimingProbeUnfocusedPass m_frameLaggedAsyncLightingUnfocusedPass;
-    private TransparentMultiSceneTransforms m_sceneTransforms = TransparentMultiSceneTransforms();
-    private YawSpinController m_sceneYaw = YawSpinController();
-    private SmokeWindowTitleThrottle m_titleThrottle = SmokeWindowTitleThrottle();
-    private f32 m_rotationSpeed;
-    private f32 m_frozenAngle;
-    private u32 m_rendererBaselineRenderedFrameCount = 0u;
-    private b8 m_rendererBaselineCapturePaused = false;
-    private b8 m_frameLaggedAsyncLightingUnfocusedPassRegistered = false;
-    private b8 m_frameLaggedAsyncLightingEnabled = true;
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 StringView TransparentMultiProjectName(){
     return "TransparentMultiSmokeProject";
 }
@@ -243,41 +46,30 @@ StringView CausticSphereProjectName(){
     return "CausticSphereSmokeProject";
 }
 
-StringView TransparentMultiFpsLabel(){
-#if defined(NWB_TRANSPARENT_MULTI_FRAME_LAGGED_ASYNC_LIGHTING_SMOKE)
-    return "FrameLaggedAsyncLightingSmokeProject";
-#elif defined(NWB_TRANSPARENT_MULTI_ENABLE_CSG)
-    return "TransparentCsgSmokeProject";
-#elif defined(NWB_TRANSPARENT_MULTI_CAUSTIC_SPHERE)
-    return CausticSphereProjectName();
-#else
+StringView TransparentMultiFpsLabel(const b8 frameLagged, const b8 enableCsg, const b8 causticSphere){
+    if(frameLagged)
+        return "FrameLaggedAsyncLightingSmokeProject";
+    if(enableCsg)
+        return "TransparentCsgSmokeProject";
+    if(causticSphere)
+        return CausticSphereProjectName();
     return TransparentMultiProjectName();
-#endif
 }
 
-Expected<NotNullUniquePtr<World>> CreateTransparentMultiWorld(mut ProjectRuntimeContext context){
-    auto created = CreateSmokeWorld(TransparentMultiProjectName(), context);
-    if(!created.has_value())
-        return MakeUnexpected(Failure());
-    mut NotNullUniquePtr<World> world = created.value();
-    ConfigureTransparentMultiRenderer(SmokeWorldRef(world), context);
-    return TakeSmokeWorld(world);
-}
-
-f32 DefaultTransparentMultiRotationSpeed(){
-    if(s_TransparentMultiCausticSphere)
+f32 DefaultTransparentMultiRotationSpeed(const b8 causticSphere){
+    if(causticSphere)
         return 0.0f;
     return 0.55f;
 }
 
-f32 ParseTransparentMultiRotationSpeed(){
+f32 ParseTransparentMultiRotationSpeed(const b8 causticSphere){
     const Expected<f32> parsed = ReadSmokeEnvironmentF32("NWB_TRANSPARENT_MULTI_SPIN_SPEED");
     if(!parsed.has_value())
-        return DefaultTransparentMultiRotationSpeed();
+        return DefaultTransparentMultiRotationSpeed(causticSphere);
     const f32 speed = parsed.value();
     if(IsFinite(VectorSingle(speed)) && speed >= 0.0f)
         return speed;
-    return DefaultTransparentMultiRotationSpeed();
+    return DefaultTransparentMultiRotationSpeed(causticSphere);
 }
 
 f32 ParseTransparentMultiFrozenAngle(){
@@ -288,30 +80,6 @@ f32 ParseTransparentMultiFrozenAngle(){
     if(IsFinite(VectorSingle(angle)))
         return angle;
     return bit_cast<f32>(s_TransparentMultiQuietNaNBits);
-}
-
-ProjectFrameClientSize GetProjectFrameClientSize(){
-    return ProjectFrameClientSize(1280, 900);
-}
-
-PlatformStringView GetProjectWindowTitle(){
-#if defined(NWB_TRANSPARENT_MULTI_FRAME_LAGGED_ASYNC_LIGHTING_SMOKE)
-    return PlatformTextLiteral("NWB Frame Lagged Async Lighting Smoke");
-#elif defined(NWB_TRANSPARENT_MULTI_ENABLE_CSG)
-    return PlatformTextLiteral("NWB Transparent CSG Smoke");
-#elif defined(NWB_TRANSPARENT_MULTI_CAUSTIC_SPHERE)
-    return PlatformTextLiteral("NWB Caustic Sphere Smoke");
-#else
-    return PlatformTextLiteral("NWB Transparent Multi Smoke");
-#endif
-}
-
-UniquePtr<IProjectEntryCallbacks> CreateProjectCallbacks(mut ProjectRuntimeContext context){
-    auto world = CreateTransparentMultiWorld(context);
-    if(!world.has_value())
-        return UniquePtr<IProjectEntryCallbacks>();
-    mut NotNullUniquePtr<World> owner = world.value();
-    return MakeUnique<TransparentMultiSmokeProjectImpl>(owner, context);
 }
 
 

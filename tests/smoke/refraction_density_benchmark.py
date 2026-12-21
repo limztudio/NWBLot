@@ -147,9 +147,9 @@ def wall_frames(log, sidecar, workload, start, stop, stall_threshold_ms):
             "interpretation": "FPS/GPU report alignment failed; no wall-frame comparison is inferred."}
 
 
-def launch_arguments(args, arm):
+def launch_arguments(args, arm, cell):
     return SimpleNamespace(no_logserver=False, logserver_executable=arm.logserver, log_port=0, working_directory=arm.runtime,
-        timeout=args.timeout, application_arg=[], software_vulkan="off")
+        timeout=args.timeout, application_arg=["--width", str(cell.width), "--height", str(cell.height)], software_vulkan="off")
 
 
 def acquire(args, arm, cell, block, position):
@@ -162,7 +162,7 @@ def acquire(args, arm, cell, block, position):
     workload = workload_for(arm, cell)
     symbols = load_name_symbols(arm.namesym, OBSERVED)
     timing_evidence = GpuTimingEvidence(symbols)
-    launch = launch_arguments(args, arm)
+    launch = launch_arguments(args, arm, cell)
     env, overrides = ab.configure_environment(build_launch_environment(launch), workload, sidecar)
     for name in ("NWB_SMOKE_FRAMEBUFFER_CAPTURE_PATH", "NWB_SMOKE_FRAMEBUFFER_CAPTURE_FRAME_COUNT", "NWB_REFRACTION_FRAME_GRAPH_SNAPSHOT_PATH"):
         env.pop(name, None)

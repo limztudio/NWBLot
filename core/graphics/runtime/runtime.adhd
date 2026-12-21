@@ -11,6 +11,8 @@ extern class GraphicsRuntime{
     Expected<SwapChainTransitionTicket> backBufferResizing(...);
     b8 cancelFramePresentationSignal(...);
     QueueSubmissionPreSubmitHook claimFramePresentationSignal(...);
+    void clearDebugLineProvider(...);
+    void clearInstanceTransformPatchContributor(...);
     void clearTaskGraphOutputLayerContributor(...);
     void clearTaskGraphPresentationContributor(...);
     b8 confirmFramePresentationSignal(...);
@@ -63,6 +65,10 @@ extern class GraphicsRuntime{
     void setTaskGraphPresentationContributor(...);
     Optional<mut IGpuTaskGraphOutputLayerContributor> borrowTaskGraphOutputLayerContributor()const;
     void setTaskGraphOutputLayerContributor(...);
+    Optional<mut IGpuTaskGraphInstanceTransformPatchContributor> borrowInstanceTransformPatchContributor()const;
+    void setInstanceTransformPatchContributor(...);
+    Optional<mut IDebugLineProvider> borrowDebugLineProvider()const;
+    void setDebugLineProvider(...);
     Expected<Vector<AdapterInfo>> enumerateAdapters(...);
     u64 registerShaderInvalidationListener(const Func<64u, u32(const Name)> listener);
     void unregisterShaderInvalidationListener(const u64 listenerId);

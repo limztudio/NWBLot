@@ -2,9 +2,10 @@ nwb_declare_executable(nwb_refraction_smoke)
 nwb_target_adhd_sources(nwb_refraction_smoke NAMESPACE "NWB::Tests::Smoke" SOURCES
             "${CMAKE_CURRENT_LIST_DIR}/refraction_gallery_scene.adhd"
             "${CMAKE_CURRENT_LIST_DIR}/refraction_scenes_and_runtime.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/subsystems/refraction_smoke_subsystem.adhd"
         )
-nwb_target_adhd_definitions(nwb_refraction_smoke NWB_SMOKE_ENABLE_SWAP_CHAIN_READBACK=1)
-nwb_configure_runtime_smoke_target(nwb_refraction_smoke "${_nwb_transparent_multi_runtime_root}" refraction_scenes_and_runtime)
+nwb_configure_runtime_smoke_target(nwb_refraction_smoke "${_nwb_transparent_multi_runtime_root}" "project/projects/refraction"
+    SUBSYSTEM_LIBS nwb_subsystem_renderer nwb_subsystem_mesh nwb_subsystem_csg)
 add_dependencies(nwb_refraction_smoke nwb_transparent_multi_smoke_assets)
 
 add_test(NAME nwb_refraction_capture_smoke COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/refraction_capture_smoke.py" "--executable" "$<TARGET_FILE:nwb_refraction_smoke>" "--working-directory" "${_nwb_transparent_multi_runtime_root}"

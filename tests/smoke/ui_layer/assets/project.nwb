@@ -1,4 +1,7 @@
 project asset;
 
+asset.window_title = "NWB UI Layer Smoke";
+asset.window_size = [960, 540];
+asset.hdr10 = 0;
+asset.swap_chain_readback = 1;
 asset.start_scene = "project/scenes/main";
-

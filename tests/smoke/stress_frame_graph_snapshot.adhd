@@ -4,7 +4,6 @@
 
 #include <tests/common/frame_graph_snapshot_validation.adhd>
 #include <tests/common/memory.adhd>
-#include <loader/project_entry.adhd>
 #include "presentation_types.adhd"
 #include "scene_types.adhd"
 
@@ -320,7 +319,7 @@ b8 ValidateStressFrameGraphSnapshot(const FrameGraphPayload payload, const u64 s
     return true;
 }
 
-b8 CaptureStressFrameGraphSnapshot(const StringView outputPath, const u64 completedFrames, mut ProjectRuntimeContext context){
+b8 CaptureStressFrameGraphSnapshot(const StringView outputPath, const u64 completedFrames, mut RuntimeContext context){
     mut GraphicsRuntime graphics = context.graphics;
     const u64 graphicsFrame = graphics.getFrameIndex();
     if(outputPath.empty() || completedFrames == 0u || graphicsFrame == 0u){

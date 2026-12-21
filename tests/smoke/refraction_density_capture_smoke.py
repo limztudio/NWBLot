@@ -43,7 +43,7 @@ def launch_density_capture(args, cell, output, log_path, environment):
     route = "hardware" if cell.route == "hardware" else "screen-space"
     other = "screen-space" if cell.route == "hardware" else "hardware"
     launch = SimpleNamespace(no_logserver=not bool(args.logserver_executable), logserver_executable=args.logserver_executable, log_port=0,
-        working_directory=args.working_directory, timeout=args.timeout, application_arg=args.application_arg, software_vulkan="off", output=output,
+        working_directory=args.working_directory, timeout=args.timeout, application_arg=[*args.application_arg, "--width", str(cell.width), "--height", str(cell.height)], software_vulkan="off", output=output,
         application_capture_frame_count=args.frames, expect_log_message=["RefractionSmokeProject: shutdown", "AVBOIT refraction resolve: " + route],
         reject_log_message=[*STRICT_LOG_FAILURE_MESSAGES, "AVBOIT refraction resolve: " + other], skip_log_message=[], skip_blocking_log_message=list(STRICT_LOG_FAILURE_MESSAGES))
     base_environment = build_launch_environment(launch)

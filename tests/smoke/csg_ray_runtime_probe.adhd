@@ -88,7 +88,7 @@ Expected<GpuTaskId> DeclareCsgRayProbe(
     return copyTask;
 }
 
-Expected<void> RunCsgRayRuntimeProbe(mut ProjectRuntimeContext context){
+Expected<void> RunCsgRayRuntimeProbe(mut RuntimeContext context){
     mut GraphicsRuntime graphics = context.graphics;
     mut Device device = graphics.getDevice();
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();

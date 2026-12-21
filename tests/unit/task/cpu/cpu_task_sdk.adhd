@@ -28,7 +28,7 @@ extern Expected<CpuTaskHandle, CpuTaskAdmissionError> SubmitAfter(mut CpuTaskSco
 extern b8 VerifyCheckedScopeDrainOnAdmissionFailure();
 [cpp_name("::NWB::Tests::CpuTaskSdk::VerifySubmitDetachedDoesNotParentOrInheritActiveScope")]
 extern b8 VerifySubmitDetachedDoesNotParentOrInheritActiveScope();
-[cpp_header("<loader/project_entry.h>"), cpp_name("::NWB::IProjectEntryCallbacks")]
+[cpp_header("<loader/callback_shutdown.h>"), cpp_name("::NWB::LoaderDetail::IShutdownCallback")]
 extern class ProjectShutdownListener{
     void onShutdown();
 };

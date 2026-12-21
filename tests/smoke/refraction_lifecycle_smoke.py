@@ -24,6 +24,7 @@ def capture_route(args, name, hardware):
         "--expect-log-message", "RefractionLifecycle: complete samples=7", "--expect-log-message", "RefractionSmokeProject: shutdown", "--expect-log-message",
         "AVBOIT refraction resolve: hardware" if args.require_hardware and hardware else "AVBOIT refraction resolve:" if hardware else "AVBOIT refraction resolve: screen-space"]
     command += ["--logserver-executable", str(args.logserver_executable)] if args.logserver_executable else ["--no-logserver"]
+    command += ["--application-arg=--width", "--application-arg=967", "--application-arg=--height", "--application-arg=727"]
     for argument in args.application_arg:
         command.append("--application-arg=" + argument)
     env = os.environ.copy()

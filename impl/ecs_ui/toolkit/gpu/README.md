@@ -2,14 +2,14 @@
 
 `nwb_ui_gpu` renders a frozen `Ui::DrawSnapshot` into a single-sample, full-output-size
 `RGBA16_FLOAT` texture. It borrows `GraphicsRuntime`, `AssetManager`, a shader path
-resolver, and `ActiveSceneSubsystemsRef` (supplied via `setActiveSceneSubsystems(...)`)
+resolver, and `SceneContextRef` (supplied via `setSceneContext(...)`)
 while owning its internal storage in the caller's mother arena (`GlobalArena`, propagated
 automatically without an explicit arena parameter in `.adhd`, or passed as the hidden
 leading `::ArenaBase&` in generated C++). It does not use ECS world APIs directly or
 use ImGui; its `nwb_assets_scene` dependency links the ECS and scene component targets
 transitively.
 
-Call `setActiveSceneSubsystems(...)` and ensure the graphics swap-chain framebuffers
+Call `setSceneContext(...)` and ensure the graphics swap-chain framebuffers
 exist before calling `validateResources(width, height)` (resource creation fails if
 `UiSubsystem` is absent), then call `setSkin(identity, loadedSkin, skinGeneration)`.
 Resource validation creates the presentation pipeline from that framebuffer compatibility

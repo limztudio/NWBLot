@@ -4,6 +4,7 @@
 
 #include <impl/assets_font_atlas/asset.adhd>
 #include <impl/assets_ui_skin/asset.adhd>
+#include <impl/ecs_ui/layer_system.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -13,10 +14,51 @@
 class UiSubsystem : ISubsystem{
     public Vector<AssetRef<FontAtlas>> basicFonts;
     public AssetRef<UiSkin> basicSkin = AssetRef<UiSkin>("engine/ui/skins/default/atlas");
+    public AssetRef<UiSkin> skin;
+    public b8 standalone = false;
 
     public UiSubsystem(){
         this.basicFonts.push_back(AssetRef<FontAtlas>("engine/ui/fonts/default/latin/atlas"));
         this.basicFonts.push_back(AssetRef<FontAtlas>("engine/ui/fonts/default/korean/atlas"));
+    }
+
+    public b8 initialize(mut SubsystemContext context)override{
+        if(!context.hasRuntime())
+            return true;
+        mut RuntimeContext rt = context.runtime().value();
+        mut World world = context.world();
+        if(!world.borrowSystem<UiLayerSystem>().has_value()){
+            UiLayerPresentation presentation = UiLayerPresentation::Scene;
+            if(this.standalone)
+                presentation = UiLayerPresentation::Standalone;
+            mut UiLayerSystem layer = world.addSystem<UiLayerSystem>(
+                world,
+                rt.graphics,
+                rt.input,
+                rt.clipboard,
+                rt.textInput,
+                rt.cursor,
+                rt.accessibility,
+                context.assetManager(),
+                rt.shaderPathResolver,
+                this.skin,
+                presentation
+            );
+            layer.configureDefaults(Span<AssetRef<FontAtlas>>(this.basicFonts), this.basicSkin);
+            const Optional<const ISceneContext> sceneOpt = context.scene();
+            layer.setSceneContext(sceneOpt);
+            rt.graphics.addRenderPassToBack(layer);
+        }
+        return true;
+    }
+
+    public void deinitialize(mut SubsystemContext context)override{
+        if(!context.hasRuntime())
+            return;
+        mut RuntimeContext rt = context.runtime().value();
+        const Optional<mut UiLayerSystem> layerOpt = context.world().borrowSystem<UiLayerSystem>();
+        if(layerOpt.has_value())
+            rt.graphics.removeRenderPass(layerOpt.value());
     }
 }
 

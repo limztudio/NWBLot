@@ -24,7 +24,8 @@ GpuResourceBinding MakeGpuResourceBinding(const u32 slot, const GpuResourceKind 
     return binding;
 }
 
-b8 RegisterRendererComputePipeline<SubsystemT>(
+b8 RegisterRendererComputePipeline(
+    const Name requiredSubsystem,
     mut GpuKernelPipelineCache cache,
     mut Device device,
     mut RendererShaderSystem shaderSystem,
@@ -32,7 +33,7 @@ b8 RegisterRendererComputePipeline<SubsystemT>(
     const StringView variantName,
     const b8 includeAccelStruct
 ){
-    if(!shaderSystem.hasSubsystem<SubsystemT>())
+    if(!shaderSystem.hasSubsystem(requiredSubsystem))
         return false;
     const GpuDescriptorHeap heap = device.getDescriptorHeap();
     if(!heap.isInitialized() || (includeAccelStruct && !heap.hasAccelStructLayout()))
@@ -46,14 +47,44 @@ b8 RegisterRendererComputePipeline<SubsystemT>(
     ).has_value();
 }
 
-void ConfigureRendererComputeAutoAcquire<SubsystemT>(
+enum<u8> RendererComputeSubsystem{
+    Renderer,
+    Mesh,
+    Deferred,
+    Bvh,
+    Shadow,
+    Gi,
+    Reflection,
+    Transparent,
+    Refractive,
+    Csg,
+}
+
+Name ResolveRendererComputeSubsystemName(const RendererComputeSubsystem requiredSubsystem){
+    switch(requiredSubsystem){
+        case RendererComputeSubsystem::Renderer: return s_SubsystemNameRenderer;
+        case RendererComputeSubsystem::Mesh: return s_SubsystemNameMesh;
+        case RendererComputeSubsystem::Deferred: return s_SubsystemNameDeferred;
+        case RendererComputeSubsystem::Bvh: return s_SubsystemNameBvh;
+        case RendererComputeSubsystem::Shadow: return s_SubsystemNameShadow;
+        case RendererComputeSubsystem::Gi: return s_SubsystemNameGi;
+        case RendererComputeSubsystem::Reflection: return s_SubsystemNameReflection;
+        case RendererComputeSubsystem::Transparent: return s_SubsystemNameTransparent;
+        case RendererComputeSubsystem::Refractive: return s_SubsystemNameRefractive;
+        case RendererComputeSubsystem::Csg: return s_SubsystemNameCsg;
+    }
+    return s_SubsystemNameRenderer;
+}
+
+void ConfigureRendererComputeAutoAcquire(
+    const RendererComputeSubsystem requiredSubsystem,
     mut GpuKernelPipelineCache cache,
     mut Device device,
     mut RendererShaderSystem shaderSystem
 ){
     cache.setAutoAcquire(
-        lambda[mut cache, mut device, mut shaderSystem](const Name shaderAssetId, const StringView variantName, const b8 includeAccelStruct, const ShaderLoadOptions loadOptions) -> Expected<ComputePipelineHandle>{
-            if(!shaderSystem.hasSubsystem<SubsystemT>())
+        lambda[const requiredSubsystem, mut cache, mut device, mut shaderSystem](const Name shaderAssetId, const StringView variantName, const b8 includeAccelStruct, const ShaderLoadOptions loadOptions) -> Expected<ComputePipelineHandle>{
+            if(!shaderSystem.hasSubsystem(ResolveRendererComputeSubsystemName(requiredSubsystem)))
                 return MakeUnexpected(Failure());
             const GpuDescriptorHeap heap = device.getDescriptorHeap();
             if(!heap.isInitialized() || (includeAccelStruct && !heap.hasAccelStructLayout()))

@@ -1,0 +1,8 @@
+scene asset;
+
+asset.subsystems = [
+    "renderer",
+    "transparent",
+    "refractive",
+    "avboit_depth_warp_probe"
+];

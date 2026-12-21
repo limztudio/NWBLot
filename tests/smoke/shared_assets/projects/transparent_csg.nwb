@@ -1,0 +1,6 @@
+project asset;
+
+asset.start_scene = "project/scenes/transparent_csg";
+asset.window_title = "NWB Transparent CSG Smoke";
+asset.window_size = [1280, 900];
+asset.hdr10 = 0;

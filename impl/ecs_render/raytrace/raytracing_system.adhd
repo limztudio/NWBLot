@@ -2,7 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/subsystems/renderer.adhd>
 #include <impl/ecs_render/gi/quality_settings.adhd>
 #include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
 #include <impl/ecs_render/raytrace/raytracing_system_foundation.adhd>
@@ -93,7 +92,7 @@ class RendererRayTracingSystem : NoCopy{
         this.m_kernelPipelineCache = GpuKernelPipelineCache(graphics, s_RayTracingPreferredWaveSize);
         this.m_graphicsPipelineCache = GpuGraphicsPipelineCache(graphics);
         this.m_refraction = RefractionRenderer(this, graphics);
-        ConfigureRendererComputeAutoAcquire<RendererSubsystem>(this.m_kernelPipelineCache, this.m_graphics.getDevice(), this.m_shaderSystem);
+        ConfigureRendererComputeAutoAcquire(RendererComputeSubsystem::Renderer, this.m_kernelPipelineCache, this.m_graphics.getDevice(), this.m_shaderSystem);
     }
 
     public mut GraphicsRuntime graphics(){ return this.m_graphics; }

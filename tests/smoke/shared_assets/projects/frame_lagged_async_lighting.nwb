@@ -1,0 +1,6 @@
+project asset;
+
+asset.start_scene = "project/scenes/frame_lagged_async_lighting";
+asset.window_title = "NWB Frame Lagged Async Lighting Smoke";
+asset.window_size = [1280, 900];
+asset.hdr10 = 0;

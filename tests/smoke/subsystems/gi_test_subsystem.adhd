@@ -1,0 +1,323 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "../gi_test_runtime.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[subsystem("gi_test"), subsystem_depends("renderer", "mesh", "csg")]
+class GiTestSubsystem : ISubsystem, ISmokeCapturePredicate{
+    private UniquePtr<CsgGiScene> m_csgGiScene = UniquePtr<CsgGiScene>();
+    private UniquePtr<FramebufferCapture> m_complexCapture = UniquePtr<FramebufferCapture>();
+    private PresentationFpsProbe m_presentationFpsProbe = PresentationFpsProbe();
+    private UniquePtr<GpuPassTimingProbe> m_gpuPassTimingProbe = UniquePtr<GpuPassTimingProbe>();
+    private Timer m_complexLiveWarmupStartTime = Timer();
+    private u64 m_complexLiveWarmupStartPresentations = 0u;
+    private EntityID m_floorEntity = s_InvalidEntityId;
+    private EntityID m_redWallEntity = s_InvalidEntityId;
+    private EntityID m_blueWallNegX = s_InvalidEntityId;
+    private EntityID m_whiteWallPosZ = s_InvalidEntityId;
+    private u32 m_rendererBaselineRenderedFrameCount = 0u;
+    private f32 m_complexMinLiveWarmupSeconds = s_GiComplexMinLiveWarmupSeconds;
+    private b8 m_rendererBaselineCapturePaused = false;
+    private b8 m_resolveSwitchEnabled = false;
+    private b8 m_complexSceneEnabled = false;
+    private b8 m_coverageViewEnabled = false;
+    private b8 m_complexLiveWarmupStarted = false;
+    private b8 m_complexLiveWarmupComplete = false;
+    private b8 m_complexCaptureReceiptLogged = false;
+
+    public b8 shouldCaptureComplex()const{
+        return this.m_complexLiveWarmupComplete;
+    }
+
+    public b8 shouldCaptureFrame(const u64 frame)const override{
+        return this.shouldCaptureComplex();
+    }
+
+    public b8 initialize(mut SubsystemContext context)override{
+        if(!context.hasRuntime())
+            return true;
+        mut RuntimeContext rt = context.runtime().value();
+        mut World world = context.world();
+        if(!ApplySmokeRenderQualitySettings(SmokeRendererSystemRef(world)))
+            return false;
+
+        this.m_csgGiScene = MakeUnique<CsgGiScene>(rt);
+        this.m_gpuPassTimingProbe = MakeUnique<GpuPassTimingProbe>(GiTestProjectName());
+        if(!this.m_csgGiScene.valid() || !this.m_gpuPassTimingProbe.valid())
+            return false;
+
+        const Expected<b8> csgGi = this.m_csgGiScene.deref().start(world);
+        if(!csgGi.has_value())
+            return false;
+        if(csgGi.value())
+            return true;
+
+        this.m_resolveSwitchEnabled = ReadSmokeEnvironmentFlag("NWB_GI_SMOKE_RESOLVE_SWITCH");
+        this.m_coverageViewEnabled = ReadSmokeEnvironmentFlag("NWB_GI_SMOKE_COVERAGE_VIEW");
+        this.m_complexSceneEnabled = this.m_coverageViewEnabled || ReadSmokeEnvironmentFlag("NWB_GI_SMOKE_COMPLEX_SCENE");
+        if(this.m_complexSceneEnabled){
+            this.m_complexMinLiveWarmupSeconds = s_GiComplexMinLiveWarmupSeconds;
+            const Expected<String> settleValue = ReadSmokeEnvironmentString("NWB_GI_SMOKE_MIN_SETTLE_SECONDS");
+            if(settleValue.has_value()){
+                const Expected<f32> requestedSettleSeconds = ParseF32(StringView(settleValue.value()));
+                if(!requestedSettleSeconds.has_value() || !IsFinite(VectorSingle(requestedSettleSeconds.value())) || requestedSettleSeconds.value() < s_GiComplexMinLiveWarmupSeconds){
+                    error("GiTestSmokeProject: NWB_GI_SMOKE_MIN_SETTLE_SECONDS requires at least 30 live seconds after the presentation warmup");
+                    return false;
+                }
+                this.m_complexMinLiveWarmupSeconds = requestedSettleSeconds.value();
+            }
+        }
+        if(this.m_resolveSwitchEnabled){
+            SmokeRendererSystemRef(world).setFrameLaggedAsyncLightingEnabled(true);
+            [essential] info("GiTestSmokeProject: surfel GI resolve switch probe enabled (lagged_lighting=1)");
+        }
+
+        f32 camHeight = s_GiCameraHeight;
+        f32 camDistance = s_GiCameraDistance;
+        f32 camPitch = s_GiCameraPitch;
+        f32 lightPitch = s_GiDirectionalLightPitch;
+        f32 lightYaw = s_GiDirectionalLightYaw;
+        f32 enclosureScale = s_GiBoxScale;
+        f32 wallHeightScale = s_GiBoxHeight;
+        SmokeMaterialRef enclosureMaterial = s_GiGroundOpaqueMaterial;
+        VectorSingle floorTint = VectorSingle(0.90f, 0.90f, 0.90f, 1.0f);
+        VectorSingle redWallTint = VectorSingle(0.80f, 0.08f, 0.08f, 1.0f);
+        VectorSingle blueWallTint = VectorSingle(0.08f, 0.08f, 0.80f, 1.0f);
+        VectorSingle whiteWallTint = VectorSingle(0.88f, 0.88f, 0.88f, 1.0f);
+        if(this.m_complexSceneEnabled){
+            camHeight = s_GiComplexCameraHeight;
+            camDistance = s_GiComplexCameraDistance;
+            camPitch = s_GiComplexCameraPitch;
+            lightPitch = s_GiComplexLightPitch;
+            lightYaw = 0.0f;
+            enclosureScale = s_GiBoxHalfExtent;
+            wallHeightScale = s_GiBoxHeight * 0.5f;
+            enclosureMaterial = s_GiDiffuseMaterial;
+            floorTint = VectorSingle(s_GiBlackEnclosureTint);
+            redWallTint = VectorSingle(s_GiBlackEnclosureTint);
+            blueWallTint = VectorSingle(s_GiBlackEnclosureTint);
+            whiteWallTint = VectorSingle(s_GiBlackEnclosureTint);
+        }
+
+        rt.setPerfCapture(PerfCaptureOptionsGpuTimingOnly());
+        const EntityID activeCamera = CreateSmokeCamera(camHeight, camDistance, camPitch, world);
+        const EntityID directionalLight = CreateSmokeDirectionalLight(
+            lightPitch,
+            lightYaw,
+            0.0f,
+            VectorSingle(1.00f, 0.96f, 0.88f, 1.0f),
+            s_GiDirectionalLightIntensity,
+            world
+        );
+        this.m_floorEntity = CreateTintedStaticMeshEntity(
+            s_GiGroundMesh,
+            enclosureMaterial,
+            NameTextAscii(s_SmokeSurfaceMaterialInterface),
+            floorTint,
+            VectorSingle(0.0f, 0.0f, 0.0f, 0.0f),
+            VectorSingle(enclosureScale, 1.0f, enclosureScale, 0.0f),
+            world
+        );
+
+        this.m_redWallEntity = this.createWall(VectorSingle(s_GiBoxHalfExtent, s_GiBoxHeight * 0.5f, 0.0f, 0.0f), redWallTint, -90.0f, enclosureScale, wallHeightScale, world);
+        this.m_blueWallNegX = this.createWall(VectorSingle(-s_GiBoxHalfExtent, s_GiBoxHeight * 0.5f, 0.0f, 0.0f), blueWallTint, 90.0f, enclosureScale, wallHeightScale, world);
+        this.m_whiteWallPosZ = this.createWall(VectorSingle(0.0f, s_GiBoxHeight * 0.5f, s_GiBoxHalfExtent, 0.0f), whiteWallTint, 180.0f, enclosureScale, wallHeightScale, world);
+
+        if(this.m_complexSceneEnabled && !CreateComplexGiScene(world, this.m_coverageViewEnabled))
+            return false;
+
+        [essential] assert(
+            activeCamera.valid() && directionalLight.valid() && this.m_floorEntity.valid() && this.m_redWallEntity.valid() && this.m_blueWallNegX.valid() && this.m_whiteWallPosZ.valid(),
+            "GiTestSmokeProject failed to create all scene entities"
+        );
+
+        if(this.m_complexSceneEnabled)
+            [essential] info("GiTestSmokeProject: closed black enclosure around camera and maze, small skylight, one vertical sun, red/blue bounce patches");
+        else
+            [essential] info("GiTestSmokeProject: open-top box + red/blue opposite walls, directional light -> indirect red+blue bleed on shadowed floor");
+
+        u32 complexFlag = 0u;
+        if(this.m_complexSceneEnabled)
+            complexFlag = 1u;
+        [essential] info("GiTestSmokeProject: complex_scene={}", complexFlag);
+
+        if(this.m_complexSceneEnabled){
+            [essential] info("GiTestSmokeProject: min_post_presentation_live_warmup_seconds={}", this.m_complexMinLiveWarmupSeconds);
+            const u32 captureFreezeFrame = RendererBaselineCaptureFreezeFrame();
+            if(captureFreezeFrame != 0u){
+                const FramebufferCaptureOptions options = MakeSmokeCaptureOptions(this, 1280u, 900u, true);
+                if(
+                    !ConfigureSmokeFramebufferCapture("GiTestSmokeProject", captureFreezeFrame, options, rt, this.m_complexCapture)
+                    || !SmokeFramebufferCaptureValid(this.m_complexCapture)
+                ){
+                    error("GiTestSmokeProject: complex GI baseline requires application framebuffer capture");
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    public b8 onUpdate(mut SubsystemContext context, const f32 delta)override{
+        if(!context.hasRuntime())
+            return true;
+        mut RuntimeContext rt = context.runtime().value();
+        mut World world = context.world();
+        if(this.m_csgGiScene.valid() && this.m_csgGiScene.deref().active()){
+            this.m_csgGiScene.deref().update();
+            context.setWorldTickDelta(1.0f / 60.0f);
+            return true;
+        }
+        const u32 captureFreezeFrame = RendererBaselineCaptureFreezeFrame();
+        const u64 successfulPresentations = rt.graphics.getSuccessfulPresentationCount();
+        u64 captureProgress = cast<u64>(this.m_rendererBaselineRenderedFrameCount);
+        u64 captureWarmup = cast<u64>(captureFreezeFrame);
+        if(this.m_complexSceneEnabled){
+            captureProgress = successfulPresentations;
+            captureWarmup = Max(cast<u64>(captureFreezeFrame), s_GiComplexCaptureWarmupPresentations);
+        }
+        f64 elapsedLiveSeconds = 0.0;
+        b8 liveWarmupComplete = !this.m_complexSceneEnabled;
+        if(this.m_complexSceneEnabled && !this.m_complexLiveWarmupComplete && captureFreezeFrame != 0u && successfulPresentations >= captureWarmup){
+            const Timer now = TimerNow();
+            if(!this.m_complexLiveWarmupStarted){
+                this.m_complexLiveWarmupStartTime = now;
+                this.m_complexLiveWarmupStartPresentations = successfulPresentations;
+                this.m_complexLiveWarmupStarted = true;
+                [essential] info(
+                    "GiTestSmokeProject: complex GI live warmup start graphics_frame={} presentations={} required_presentations={} required_seconds={}"
+                    , rt.graphics.getFrameIndex()
+                    , successfulPresentations
+                    , captureWarmup
+                    , cast<f64>(this.m_complexMinLiveWarmupSeconds)
+                );
+            }
+            else{
+                elapsedLiveSeconds = DurationInSeconds<f64>(now, this.m_complexLiveWarmupStartTime);
+                liveWarmupComplete = elapsedLiveSeconds >= cast<f64>(this.m_complexMinLiveWarmupSeconds) && successfulPresentations > this.m_complexLiveWarmupStartPresentations;
+            }
+        }
+        if(this.m_complexSceneEnabled && liveWarmupComplete && !this.m_complexLiveWarmupComplete){
+            this.m_complexLiveWarmupComplete = true;
+            [essential] info(
+                "GiTestSmokeProject: complex GI live warmup end graphics_frame={} presentations={} elapsed_seconds={}"
+                , rt.graphics.getFrameIndex()
+                , successfulPresentations
+                , elapsedLiveSeconds
+            );
+        }
+
+        UpdateSmokeFramebufferCapture(this.m_complexCapture);
+        if(SmokeFramebufferCaptureReady(this.m_complexCapture) && !this.m_complexCaptureReceiptLogged){
+            this.m_complexCaptureReceiptLogged = true;
+            [essential] info("GiTestSmokeProject: complex GI capture source_frame={}", SmokeFramebufferCapturedFrameIndex(this.m_complexCapture));
+        }
+
+        if(!this.m_complexSceneEnabled && captureFreezeFrame != 0u && captureProgress >= cast<u64>(captureFreezeFrame)){
+            SuspendSmokeCapture(rt.graphics, this.m_rendererBaselineCapturePaused, "GiTestSmokeProject", this.m_rendererBaselineRenderedFrameCount, "rendered frames");
+            context.setSkipWorldTick(true);
+            return true;
+        }
+
+        if(!this.samplePresentationFps(rt))
+            return false;
+
+        if(this.m_resolveSwitchEnabled && (this.m_rendererBaselineRenderedFrameCount == 30u || this.m_rendererBaselineRenderedFrameCount == 90u)){
+            SurfelGiQualitySettings settings = SurfelGiQualitySettings();
+            settings.resolveResolution = SurfelGiResolveResolution::Half;
+            if(this.m_rendererBaselineRenderedFrameCount == 30u)
+                settings.resolveResolution = SurfelGiResolveResolution::Quarter;
+            if(!SmokeRendererSystemRef(world).setSurfelGiQualitySettings(settings))
+                return false;
+            [essential] info("GiTestSmokeProject: requested surfel GI resolve switch factor={}", cast<u32>(settings.resolveResolution));
+        }
+
+        if(this.m_resolveSwitchEnabled && (this.m_rendererBaselineRenderedFrameCount == 150u || this.m_rendererBaselineRenderedFrameCount == 210u)){
+            ShadowQualitySettings settings = ShadowQualitySettings();
+            settings.receiverResolution = ShadowReceiverResolution::Half;
+            if(this.m_rendererBaselineRenderedFrameCount == 150u)
+                settings.receiverResolution = ShadowReceiverResolution::Quarter;
+            if(!SmokeRendererSystemRef(world).setShadowQualitySettings(settings))
+                return false;
+            [essential] info("GiTestSmokeProject: requested shadow receiver switch factor={}", cast<u32>(settings.receiverResolution));
+        }
+
+        const f32 safeDelta = SafeRendererBaselineDelta(delta);
+        this.m_gpuPassTimingProbe.deref().recordFrame(safeDelta, rt.gpuTimingView());
+        context.setWorldTickDelta(safeDelta);
+        return true;
+    }
+
+    public b8 onPostUpdate(mut SubsystemContext context, const f32 delta)override{
+        if(!context.hasRuntime() || context.skipWorldTick())
+            return true;
+        if(this.m_csgGiScene.valid() && this.m_csgGiScene.deref().active())
+            return true;
+        ++this.m_rendererBaselineRenderedFrameCount;
+        return true;
+    }
+
+    public void deinitialize(mut SubsystemContext context)override{
+        if(!context.hasRuntime())
+            return;
+        mut RuntimeContext rt = context.runtime().value();
+        rt.graphics.setFrameSubmissionSuspended(false);
+        StopAndResetSmokeFramebufferCapture(this.m_complexCapture);
+        if(this.m_csgGiScene.valid())
+            this.m_csgGiScene.deref().stop();
+        this.m_csgGiScene.reset();
+        this.m_gpuPassTimingProbe.reset();
+        [essential] info("GiTestSmokeProject: shutdown");
+    }
+
+    private b8 samplePresentationFps(mut RuntimeContext rt){
+        const u64 successfulPresentations = rt.graphics.getSuccessfulPresentationCount();
+        const PresentationFpsStatus status = this.m_presentationFpsProbe.observe(successfulPresentations, TimerNow());
+        if(status == PresentationFpsStatus::Invalid){
+            error("GiTestSmokeProject: presentation measurement invalid counter or clock");
+            return false;
+        }
+        if(status == PresentationFpsStatus::Waiting)
+            return true;
+
+        const PresentationFpsSample interval = this.m_presentationFpsProbe.interval();
+        [essential] info(
+            "GiTestSmokeProject: presentation fps avg={} presentations={} seconds={} first={} last={}"
+            , interval.averageFps()
+            , interval.presentations()
+            , interval.wallSeconds
+            , interval.firstPresentationCount
+            , interval.lastPresentationCount
+        );
+        return true;
+    }
+
+    private EntityID createWall(const VectorSingle position, const VectorSingle colorTint, const f32 yawDeg, const f32 width, const f32 height, mut World world){
+        SmokeMaterialRef material = s_GiGroundOpaqueMaterial;
+        if(this.m_complexSceneEnabled)
+            material = s_GiDiffuseMaterial;
+        const VectorSingle pitchQuat = QuaternionRotationRollPitchYawFromVector(VectorSingle(s_HalfPi, 0.0f, 0.0f, 0.0f));
+        const VectorSingle yawQuat = QuaternionRotationRollPitchYawFromVector(VectorSingle(0.0f, yawDeg, 0.0f, 0.0f) * (s_Pi / 180.0f));
+        const VectorSingle wallRotation = QuaternionMultiply(pitchQuat, yawQuat);
+        const EntityID entity = CreateTintedStaticMeshEntity(
+            s_GiGroundMesh,
+            material,
+            NameTextAscii(s_SmokeSurfaceMaterialInterface),
+            colorTint,
+            position,
+            VectorSingle(width, 1.0f, height, 0.0f),
+            world
+        );
+        if(entity.valid() && !SetSmokeEntityRotation(entity, wallRotation, world))
+            return s_InvalidEntityId;
+        return entity;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

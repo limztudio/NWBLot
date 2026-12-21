@@ -2,7 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/subsystems/csg.adhd>
 #include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
 #include <impl/ecs_csg/shape_registry.adhd>
 #include <impl/ecs_render/material/material_surface_lookup.adhd>
@@ -61,7 +60,7 @@ class RendererCsgSystem : NoCopy{
         this.m_meshSystem = meshSystem;
         this.m_kernelPipelineCache = GpuKernelPipelineCache(graphics);
         this.m_graphicsPipelineCache = GpuGraphicsPipelineCache(graphics);
-        ConfigureRendererComputeAutoAcquire<CsgSubsystem>(this.m_kernelPipelineCache, this.m_graphics.getDevice(), this.m_shaderSystem);
+        ConfigureRendererComputeAutoAcquire(RendererComputeSubsystem::Csg, this.m_kernelPipelineCache, this.m_graphics.getDevice(), this.m_shaderSystem);
     }
 
     public mut GraphicsRuntime graphics(){
@@ -85,7 +84,7 @@ class RendererCsgSystem : NoCopy{
         this.releaseCsgClipContextHeapHandles();
         this.m_kernelPipelineCache.reset();
         this.m_graphicsPipelineCache.reset();
-        ConfigureRendererComputeAutoAcquire<CsgSubsystem>(this.m_kernelPipelineCache, this.m_graphics.getDevice(), this.m_shaderSystem);
+        ConfigureRendererComputeAutoAcquire(RendererComputeSubsystem::Csg, this.m_kernelPipelineCache, this.m_graphics.getDevice(), this.m_shaderSystem);
         this.m_csgState.invalidateResources();
     }
 

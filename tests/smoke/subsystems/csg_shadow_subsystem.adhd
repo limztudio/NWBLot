@@ -1,0 +1,259 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "../csg_shadow_runtime.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[subsystem("csg_shadow"), subsystem_depends("renderer", "mesh")]
+class CsgShadowSubsystem : ISubsystem{
+    public b8 csgCausticSmoke = false;
+
+    private CsgShadowMode m_mode = CsgShadowMode();
+    private CsgShadowAtlas m_atlas = CsgShadowAtlas();
+    private UniquePtr<FramebufferCapture> m_capture = UniquePtr<FramebufferCapture>();
+    private UniquePtr<CsgCausticTimingProbe> m_timing = UniquePtr<CsgCausticTimingProbe>();
+    private u32 m_update = 0u;
+    private b8 m_timingActive = false;
+
+    public b8 initialize(mut SubsystemContext context)override{
+        if(!context.hasRuntime())
+            return true;
+        mut RuntimeContext rt = context.runtime().value();
+        mut World world = context.world();
+        mut RendererSystem renderer = SmokeRendererSystemRef(world);
+        if(!ApplySmokeRenderQualitySettings(renderer))
+            return false;
+        ReflectionSettings reflection = ReflectionSettings();
+        reflection.traceMode = ReflectionTraceMode::Disabled;
+        [essential] assert(renderer.setReflectionSettings(reflection), "Invalid CSG shadow reflection settings");
+        renderer.setRefractionEnabled(false);
+        PresentationSettings presentation = PresentationSettings();
+        presentation.toneMap = PresentationToneMap::LinearClamp;
+        [essential] assert(renderer.setPresentationSettings(presentation), "Invalid CSG shadow presentation settings");
+
+        this.m_timing = MakeUnique<CsgCausticTimingProbe>(rt.objectArena, rt);
+        if(!this.m_timing.valid())
+            return false;
+        if(!this.m_mode.read(this.csgCausticSmoke))
+            return false;
+
+        f32 cameraX = 0.0f;
+        if(this.m_mode.arm == CsgShadowArm::CameraShift)
+            cameraX = 0.3f;
+
+        f32 angularRadius = 0.0f;
+        if(this.m_mode.finiteLightSource && !this.m_mode.pointLight)
+            angularRadius = 0.005f;
+        f32 sourceRadius = 0.0f;
+        if(this.m_mode.finiteLightSource && this.m_mode.pointLight)
+            sourceRadius = 0.02f;
+        b8 enableCaustics = false;
+        SmokeMaterialRef opaqueMaterial = s_CsgShadowDefaultOpaqueMaterial;
+        SmokeMaterialRef glassMaterial = s_CsgShadowDefaultGlassMaterial;
+        if(this.csgCausticSmoke){
+            opaqueMaterial = s_CsgCausticOpaqueMaterial;
+            glassMaterial = s_CsgCausticGlassMaterial;
+            enableCaustics = !ReadSmokeEnvironmentFlag("NWB_CSG_CAUSTIC_DISABLED");
+            StringView photonState = "disabled";
+            if(enableCaustics)
+                photonState = "enabled";
+            [essential] info("CsgCausticSmokeProject: photons {}", photonState);
+        }
+
+        const EntityID camera = CreateSmokeCamera(0.0f, -s_ShadowSmokeCameraDepth, 0.0f, world);
+        [essential] assert(camera.valid(), "CsgShadowSmokeProject: camera creation failed");
+        mut TransformComponent cameraTransform = world.entity(camera).getComponent<TransformComponent>();
+        cameraTransform.position.x = cameraX;
+
+        const EntityID receiver = CreateTintedStaticMeshEntity(
+            s_CsgShadowPlaneMesh,
+            opaqueMaterial,
+            NameTextAscii(s_ShadowSmokeMaterialInterface),
+            VectorSet(1.0f, 1.0f, 1.0f, 1.0f),
+            VectorZero(),
+            VectorSet(4.0f, 1.0f, 3.0f, 0.0f),
+            world
+        );
+        [essential] assert(receiver.valid(), "CsgShadowSmokeProject: camera/receiver creation failed");
+        mut TransformComponent receiverTransform = world.entity(receiver).getComponent<TransformComponent>();
+        receiverTransform.rotation = f32x4(QuaternionRotationRollPitchYawFromVector(VectorSingle(-s_HalfPi, 0.0f, 0.0f, 0.0f)));
+
+        EntityID light = s_InvalidEntityId;
+        if(this.m_mode.pointLight)
+            light = CreatePointLightEntity(world, VectorSingle(0.0f, 0.0f, -12.0f, 0.0f), VectorSingle(1.0f, 1.0f, 1.0f, 1.0f), 1.0f, 30.0f);
+        else
+            light = CreateDirectionalLightEntity(world, 0.0f, 0.0f, 0.0f, VectorSingle(1.0f, 1.0f, 1.0f, 1.0f), 1.0f);
+        [essential] assert(light.valid(), "CsgShadowSmokeProject: light creation failed");
+        mut LightComponent lightComponent = world.entity(light).getComponent<LightComponent>();
+        lightComponent.angularRadius = angularRadius;
+        lightComponent.sourceRadius = sourceRadius;
+        lightComponent.enableCaustics = enableCaustics;
+
+        StringView sourceLabel = s_ShadowSmokeHard;
+        if(this.m_mode.finiteLightSource)
+            sourceLabel = s_ShadowSmokeFinite;
+        [essential] info("CsgShadowSmokeProject: light_source={} angular_radius={:.3f} source_radius={:.3f}", sourceLabel, angularRadius, sourceRadius);
+        if(!this.m_atlas.create(this.m_mode, this.csgCausticSmoke, opaqueMaterial, glassMaterial, world))
+            return false;
+        const b8 hardware = rt.graphics.queryFeatureSupport(Feature::RayQuery) && rt.graphics.queryFeatureSupport(Feature::RayTracingAccelStruct);
+
+        StringView lightLabel = s_ShadowSmokeDirectional;
+        if(this.m_mode.pointLight)
+            lightLabel = s_ShadowSmokePoint;
+        u32 hwVal = 0u;
+        if(hardware)
+            hwVal = 1u;
+        [essential] info(
+            "CsgShadowSmokeProject: atlas arm={} light={} hardware={} camera_x={} caster_z_max=-5 receiver_z=0"
+            , cast<u32>(this.m_mode.arm)
+            , lightLabel
+            , hwVal
+            , cast<f64>(cameraX)
+        );
+
+        if(!ConfigureSmokeFramebufferCapture("CsgShadowSmokeProject", s_ShadowSmokeDefaultCaptureFrameCount, rt, this.m_capture))
+            return false;
+
+        if(this.csgCausticSmoke && !this.configureTiming(rt, world))
+            return false;
+        return true;
+    }
+
+    public b8 onUpdate(mut SubsystemContext context, const f32 delta)override{
+        if(!context.hasRuntime())
+            return true;
+        UpdateSmokeFramebufferCapture(this.m_capture);
+        ++this.m_update;
+        if(this.m_mode.arm == CsgShadowArm::Moved && this.m_update == s_ShadowSmokeMoveUpdate){
+            this.m_atlas.moveCutters(context.world());
+            [essential] info("CsgShadowSmokeProject: cutters moved at update40");
+        }
+        context.setWorldTickDelta(RendererBaselineDelta(delta));
+        return true;
+    }
+
+    public b8 onPostUpdate(mut SubsystemContext context, const f32 delta)override{
+        if(!context.hasRuntime())
+            return true;
+        if(this.csgCausticSmoke && this.m_timingActive && this.m_timing.valid() && !this.m_timing.deref().update())
+            return false;
+        return true;
+    }
+
+    public void deinitialize(mut SubsystemContext context)override{
+        if(!context.hasRuntime())
+            return;
+        if(this.m_timing.valid()){
+            if(this.csgCausticSmoke && this.m_timingActive)
+                this.m_timing.deref().finish();
+            this.m_timing.deref().unregisterPass();
+        }
+        this.m_timingActive = false;
+        StopAndResetSmokeFramebufferCapture(this.m_capture);
+        this.m_timing.reset();
+        [essential] info("CsgShadowSmokeProject: shutdown");
+    }
+
+    private b8 configureTiming(mut RuntimeContext rt, mut World world){
+        const Expected<String> mode = ReadSmokeEnvironmentString("NWB_CSG_CAUSTIC_TIMING_MODE");
+        const Expected<String> output = ReadSmokeEnvironmentString("NWB_CSG_CAUSTIC_TIMING_FILE");
+        const Expected<String> cpuOutput = ReadSmokeEnvironmentString("NWB_CSG_CAUSTIC_CPU_GPU_FILE");
+        const Expected<String> start = ReadSmokeEnvironmentString("NWB_CSG_CAUSTIC_TIMING_START_FILE");
+        if(!mode.has_value()){
+            if(output.has_value() || cpuOutput.has_value() || start.has_value()){
+                error("CsgCausticTiming: mode and explicit output must agree");
+                return false;
+            }
+            return true;
+        }
+        const StringView modeView = StringView(mode.value());
+        const Expected<String> route = ReadSmokeEnvironmentString("NWB_CSG_CAUSTIC_TIMING_ROUTE");
+        StringView routeView = "";
+        if(route.has_value())
+            routeView = StringView(route.value());
+
+        const b8 rayTracing = rt.graphics.queryFeatureSupport(Feature::RayTracingAccelStruct);
+        const b8 rayQuery = rt.graphics.queryFeatureSupport(Feature::RayQuery);
+        const b8 hasCapture = this.m_capture.valid();
+        const usize receivers = world.view<StaticCsgMeshComponent>().candidateCount() + world.view<SkinnedCsgMeshComponent>().candidateCount();
+        const usize cutters = world.view<CsgCutterComponent>().candidateCount();
+        const b8 hasCaptureOrMissingQuit = hasCapture || !SmokeContextHasQuitCallback(rt);
+
+        if(
+            (modeView != "performance" && modeView != "diagnostic")
+            || (routeView != "hardware" && routeView != "software")
+            || !output.has_value()
+            || !start.has_value()
+            || hasCaptureOrMissingQuit
+            || (this.m_mode.arm != CsgShadowArm::Reference && this.m_mode.arm != CsgShadowArm::Cut)
+            || this.m_mode.pointLight
+            || this.m_mode.finiteLightSource
+            || this.m_mode.analyticAtlas
+            || this.m_mode.openAtlas
+            || ReadSmokeEnvironmentFlag("NWB_CSG_CAUSTIC_DISABLED")
+        ){
+            error("CsgCausticTiming: requires uncaptured directional hard-light reference/cut boxes and an explicit route");
+            return false;
+        }
+
+        const b8 hardware = rayTracing && rayQuery;
+        if(routeView == "hardware" && !hardware){
+            u32 rtVal = 0u;
+            if(rayTracing)
+                rtVal = 1u;
+            u32 rqVal = 0u;
+            if(rayQuery)
+                rqVal = 1u;
+            [essential] info("CsgCausticTiming: hardware unavailable rt_accel={} ray_query={}", rtVal, rqVal);
+            rt.requestQuit();
+            return true;
+        }
+        if((routeView == "hardware") != hardware){
+            error("CsgCausticTiming: actual route differs from requested acquisition");
+            return false;
+        }
+
+        usize expectedReceivers = 0u;
+        if(this.m_mode.arm == CsgShadowArm::Cut)
+            expectedReceivers = 1u;
+        if(receivers != expectedReceivers || cutters != receivers){
+            error("CsgCausticTiming: fixture receiver/cutter identity differs from selected arm");
+            return false;
+        }
+
+        StringView armLabel = "reference";
+        if(this.m_mode.arm == CsgShadowArm::Cut)
+            armLabel = "cut";
+        u32 expectedShaderCsg = 0u;
+        if(receivers != 0u)
+            expectedShaderCsg = 1u;
+        [essential] info(
+            "CsgCausticTiming: scene arm={} receivers={} cutters={} expected_shader_csg={} camera=960x720 light=directional capture=0"
+            , armLabel
+            , receivers
+            , cutters
+            , expectedShaderCsg
+        );
+
+        const StringView outputView = StringView(output.value());
+        StringView cpuOutputView = "";
+        if(cpuOutput.has_value())
+            cpuOutputView = StringView(cpuOutput.value());
+        const StringView startView = StringView(start.value());
+        const b8 diagnostic = modeView == "diagnostic";
+        const b8 hasCsg = receivers != 0u;
+
+        if(!this.m_timing.deref().initialize(diagnostic, hasCsg, hardware, outputView, cpuOutputView, startView))
+            return false;
+        this.m_timing.deref().registerPass();
+        this.m_timingActive = true;
+        return true;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

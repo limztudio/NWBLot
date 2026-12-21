@@ -3,7 +3,6 @@
 
 
 #include <impl/ecs_render/shadow/hardware_transparent_binding_slots.adhd>
-#include <impl/subsystems/shadow.adhd>
 #include <impl/ecs_render/raytrace/raytracing_system.adhd>
 #include <impl/ecs_render/shadow/hardware_transparent_shadow_resources.adhd>
 #include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
@@ -50,8 +49,7 @@ b8 HardwareTransparentShadowResources::prepareHardwareTransparentShadowResources
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
     if(!heap.isInitialized() || !heap.hasAccelStructLayout())
         return false;
-    if(!RegisterRendererComputePipeline<ShadowSubsystem>(
-        this.m_kernelPipelineCache,
+    if(!RegisterRendererComputePipeline(s_SubsystemNameShadow, this.m_kernelPipelineCache,
         device,
         this.m_shaderSystem,
         GpuShaderId(HardwareTransparentGatherPipeline, "compute"),
@@ -62,8 +60,7 @@ b8 HardwareTransparentShadowResources::prepareHardwareTransparentShadowResources
         state.m_pipelineFailed = true;
         return false;
     }
-    if(!RegisterRendererComputePipeline<ShadowSubsystem>(
-        this.m_kernelPipelineCache,
+    if(!RegisterRendererComputePipeline(s_SubsystemNameShadow, this.m_kernelPipelineCache,
         device,
         this.m_shaderSystem,
         GpuShaderId(HardwareTransparentEvaluatePipeline, "compute"),
@@ -74,8 +71,7 @@ b8 HardwareTransparentShadowResources::prepareHardwareTransparentShadowResources
         state.m_pipelineFailed = true;
         return false;
     }
-    if(!RegisterRendererComputePipeline<ShadowSubsystem>(
-        this.m_kernelPipelineCache,
+    if(!RegisterRendererComputePipeline(s_SubsystemNameShadow, this.m_kernelPipelineCache,
         device,
         this.m_shaderSystem,
         GpuShaderId(HardwareTransparentOverflowPipeline, "compute"),

@@ -39,6 +39,12 @@ using TexturePtr = Texture*;
     return *texture;
 }
 
+inline constexpr i32 s_RenderPassOrderPreRenderSkinning = -200;
+inline constexpr i32 s_RenderPassOrderPreRenderSoftBody = -100;
+inline constexpr i32 s_RenderPassOrderScene = 0;
+inline constexpr i32 s_RenderPassOrderUiOverlay = 100;
+inline constexpr i32 s_RenderPassOrderPostProcess = 200;
+
 class IRenderPass{
 public:
     explicit IRenderPass(GraphicsRuntime& graphics)noexcept
@@ -48,6 +54,8 @@ public:
 
 
 public:
+    [[nodiscard]] virtual i32 renderPassOrder()const noexcept{ return s_RenderPassOrderScene; }
+
     virtual b8 shouldRenderUnfocused(){ return false; }
 
     virtual b8 validateResources(u32, u32, u32){ return true; }

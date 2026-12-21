@@ -8,7 +8,6 @@
 #include <impl/ecs_render/shadow/light_space_capture_identity_builder.adhd>
 #include <impl/ecs_render/shared/renderer_scene_private.adhd>
 #include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
-#include <impl/subsystems/shadow.adhd>
 #include <impl/ecs_render/shadow/csg_bounds_finalize_cs.adhd>
 #include <impl/ecs_render/shadow/light_space_capture_ps.adhd>
 #include <impl/ecs_render/shadow/light_space_capture_vs.adhd>
@@ -755,12 +754,12 @@ b8 LightSpaceResourceSet::ensureLightSpaceShadowPipelines(){
         if(this.m_kernelPipelineCache.findPipeline(shaderRef.name(), variant).has_value())
             continue;
         const b8 includeAccelStruct = IsLightSpaceCsgFallbackPipelineIndex(index, hardwareCsg);
-        if(!RegisterRendererComputePipeline<ShadowSubsystem>(this.m_kernelPipelineCache, device, this.m_shaderSystem, shaderRef.name(), variant, includeAccelStruct)){
+        if(!RegisterRendererComputePipeline(s_SubsystemNameShadow, this.m_kernelPipelineCache, device, this.m_shaderSystem, shaderRef.name(), variant, includeAccelStruct)){
             state.m_pipelineFailed = true;
             return false;
         }
     }
-    if(!this.m_shaderSystem.hasSubsystem<ShadowSubsystem>()){
+    if(!this.m_shaderSystem.hasSubsystem(s_SubsystemNameShadow)){
         state.m_pipelineFailed = true;
         return false;
     }

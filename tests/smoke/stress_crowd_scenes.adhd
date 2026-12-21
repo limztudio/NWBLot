@@ -18,21 +18,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#if defined(NWB_HARDWARE_SHADOW_BOUNDARY_BENCHMARK)
-const b8 s_StressHardwareShadowBoundaryBenchmark = true;
-#else
-const b8 s_StressHardwareShadowBoundaryBenchmark = false;
-#endif
-#if defined(NWB_ASYNC_SHADOW_M4_BENCHMARK) || defined(NWB_HARDWARE_SHADOW_BOUNDARY_BENCHMARK)
-const b8 s_StressDefaultCsgEnabled = false;
-#else
-const b8 s_StressDefaultCsgEnabled = true;
-#endif
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 const usize s_StressCsgBodyCount = 20u;
 const usize s_StressCsgCutterCount = 2u;
 const f32 s_StressCutterHeight = 0.9f;
@@ -63,12 +48,12 @@ const SmokeMeshRef s_StressGroundMesh = "project/meshes/shadow_plane";
 
 
 class StressCsgScene{
-    public b8 initialize(const Span<EntityID> owners, const b8 opaqueOnly, const b8 comparison, mut World world){
+    public b8 initialize(const Span<EntityID> owners, const b8 opaqueOnly, const b8 comparison, const b8 defaultCsgEnabled, mut World world){
         String profile = "waist_bands";
         const Expected<String> profileText = ReadSmokeEnvironmentString("NWB_STRESS_CSG_PROFILE");
         if(profileText.has_value())
             profile = profileText.value();
-        else if(!s_StressDefaultCsgEnabled || opaqueOnly || comparison)
+        else if(!defaultCsgEnabled || opaqueOnly || comparison)
             return true;
         if(profile == "none")
             return true;
@@ -164,7 +149,7 @@ class StressCsgScene{
 }
 
 class StressCrowdScene{
-    public b8 initialize(mut ProjectRuntimeContext context, mut World world, const u32 charactersPerClass, const b8 comparison, const b8 opaqueOnly){
+    public b8 initialize(mut RuntimeContext context, mut World world, const u32 charactersPerClass, const b8 comparison, const b8 opaqueOnly, const b8 defaultCsgEnabled, const b8 hardwareShadowBoundaryBenchmark){
         this.m_charactersPerClass = charactersPerClass;
         this.m_comparison = comparison;
         this.m_opaqueOnly = opaqueOnly;
@@ -256,7 +241,7 @@ class StressCrowdScene{
                 return false;
             }
         }
-        if(!this.m_csgScene.initialize(this.m_characterOwners, this.m_opaqueOnly, this.m_comparison, world))
+        if(!this.m_csgScene.initialize(this.m_characterOwners, this.m_opaqueOnly, this.m_comparison, defaultCsgEnabled, world))
             return false;
 
         b8 allCharactersValid = spawnedOwnerCount == cast<usize>(characterCount);
@@ -269,7 +254,7 @@ class StressCrowdScene{
             "StressTestSmokeProject failed to create all scene entities"
         );
 
-        if(s_StressHardwareShadowBoundaryBenchmark){
+        if(hardwareShadowBoundaryBenchmark){
             const b8 rayQueryCapable = context.graphics.queryFeatureSupport(Feature::RayTracingAccelStruct)
                 && context.graphics.queryFeatureSupport(Feature::RayQuery);
             if(!rayQueryCapable){

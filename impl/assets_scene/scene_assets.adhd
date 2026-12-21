@@ -9,7 +9,7 @@
 
 
 const usize s_EntityHeaderBinaryBytes = 80u;
-const usize s_ProjectHeaderBinaryBytes = 72u;
+const usize s_ProjectHeaderBinaryBytes = 88u;
 const usize s_SceneHeaderBinaryBytes = 32u;
 const usize s_NameHashBinaryBytes = 64u;
 const usize s_SceneAssetEntryBinaryBytes = 128u;
@@ -25,6 +25,11 @@ class ProjectHeaderBinary{
     public u32 magic = s_ProjectMagic;
     public u32 version = s_ProjectVersion;
     public NameHash startSceneHash;
+    public u16 windowWidth = s_DefaultProjectWindowWidth;
+    public u16 windowHeight = s_DefaultProjectWindowHeight;
+    public u32 flags = s_ProjectFlagAsyncCompute;
+    public u32 windowTitleBytes = 0u;
+    public u32 reserved = 0u;
 }
 
 [serialize]
@@ -90,7 +95,14 @@ b8 IsAllowedEntityAssetField(const StringView fieldName){
 }
 
 b8 IsAllowedProjectAssetField(const StringView fieldName){
-    return fieldName == s_SceneStartSceneField;
+    return
+        fieldName == s_SceneStartSceneField
+        || fieldName == s_ProjectWindowTitleField
+        || fieldName == s_ProjectWindowSizeField
+        || fieldName == s_ProjectHdr10Field
+        || fieldName == s_ProjectSwapChainReadbackField
+        || fieldName == s_ProjectAsyncComputeField
+    ;
 }
 
 b8 IsAllowedSceneAssetField(const StringView fieldName){
@@ -121,12 +133,20 @@ b8 ValidateSceneAssetBinaryEntry(const Name nickname, const b8 hasValidRef, cons
     return false;
 }
 
-b8 ValidateProjectAssetPayload(const b8 hasStartScene){
-    if(hasStartScene)
-        return true;
-
-    error("ProjectAsset::validatePayload failed: start_scene must not be empty");
-    return false;
+b8 ValidateProjectAssetPayload(const b8 hasStartScene, const StringView windowTitle, const u16 windowWidth, const u16 windowHeight){
+    if(!hasStartScene){
+        error("ProjectAsset::validatePayload failed: start_scene must not be empty");
+        return false;
+    }
+    if(windowTitle.empty()){
+        error("ProjectAsset::validatePayload failed: window_title must not be empty");
+        return false;
+    }
+    if(windowWidth == 0u || windowHeight == 0u){
+        error("ProjectAsset::validatePayload failed: window_size must be positive ({}x{})", windowWidth, windowHeight);
+        return false;
+    }
+    return true;
 }
 
 b8 ValidateEntityAssetComponentCount(const usize componentCount){

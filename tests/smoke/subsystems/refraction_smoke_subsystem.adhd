@@ -1,0 +1,345 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "../refraction_scenes_and_runtime.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[subsystem("refraction_smoke"), subsystem_depends("renderer", "mesh")]
+class RefractionSmokeSubsystem : ISubsystem{
+    private UniquePtr<RefractionQueryDiagnostics> m_queryDiagnostics = UniquePtr<RefractionQueryDiagnostics>();
+    private UniquePtr<FramebufferCapture> m_framebufferCapture = UniquePtr<FramebufferCapture>();
+    private UniquePtr<AvboitTimingRenderPass> m_timingRenderPass = UniquePtr<AvboitTimingRenderPass>();
+    private UniquePtr<FpsProbe> m_fpsProbe = UniquePtr<FpsProbe>();
+    private UniquePtr<GpuPassTimingProbe> m_gpuPassTimingProbe = UniquePtr<GpuPassTimingProbe>();
+    private Vector<String> m_lifecyclePaths;
+    private String m_frameGraphSnapshotPath;
+    private Optional<u64> m_frameGraphTargetStart;
+    private EntityID m_glass = s_InvalidEntityId;
+    private usize m_lifecyclePhase = 0u;
+    private b8 m_lifecycleEnabled = false;
+    private b8 m_timingEnabled = false;
+    private b8 m_densityEnabled = false;
+    private b8 m_frameGraphSnapshotCompleted = false;
+
+    public b8 initialize(mut SubsystemContext context)override{
+        if(!context.hasRuntime())
+            return true;
+        mut RuntimeContext rt = context.runtime().value();
+        mut World world = context.world();
+        mut RendererSystem renderer = SmokeRendererSystemRef(world);
+        if(!ApplySmokeRenderQualitySettings(renderer))
+            return false;
+
+        ReflectionSettings reflection = ReflectionSettings();
+        reflection.traceMode = ReflectionTraceMode::Disabled;
+        const b8 reflectionApplied = renderer.setReflectionSettings(reflection);
+        [essential] assert(reflectionApplied, "RefractionSmokeProject: invalid reflection settings");
+        const Expected<f32> enabled = ReadSmokeEnvironmentF32("NWB_REFRACTION_SMOKE_ENABLED");
+        const b8 refractionEnabled = !enabled.has_value() || enabled.value() != 0.0f;
+        renderer.setRefractionEnabled(refractionEnabled);
+        const Expected<f32> hardware = ReadSmokeEnvironmentF32("NWB_REFRACTION_SMOKE_HARDWARE");
+        const b8 hardwareEnabled = !hardware.has_value() || hardware.value() != 0.0f;
+        renderer.setRefractionHardwareTracingEnabled(hardwareEnabled);
+        StringView status = "disabled";
+        if(refractionEnabled)
+            status = "enabled";
+        [essential] info("RefractionSmokeProject: refraction {}", status);
+
+        this.m_queryDiagnostics = MakeUnique<RefractionQueryDiagnostics>(rt);
+        this.m_timingRenderPass = MakeUnique<AvboitTimingRenderPass>(rt.graphics);
+        this.m_fpsProbe = MakeUnique<FpsProbe>(RefractionSmokeProjectName());
+        this.m_gpuPassTimingProbe = MakeUnique<GpuPassTimingProbe>(RefractionSmokeProjectName());
+        if(!this.m_queryDiagnostics.valid() || !this.m_timingRenderPass.valid() || !this.m_fpsProbe.valid() || !this.m_gpuPassTimingProbe.valid())
+            return false;
+
+        this.m_lifecycleEnabled = ReadSmokeEnvironmentFlag("NWB_REFRACTION_SMOKE_LIFECYCLE");
+        this.m_timingEnabled = ReadSmokeEnvironmentFlag("NWB_REFRACTION_SMOKE_TIMING");
+        const Expected<Optional<u32>> density = ReadRefractionDensityPercent();
+        if(!density.has_value())
+            return false;
+        const Optional<u32> densityValue = density.value();
+        this.m_densityEnabled = densityValue.has_value();
+
+        if(!this.m_queryDiagnostics.deref().configure(this.m_densityEnabled, this.m_lifecycleEnabled, this.m_timingEnabled, world))
+            return false;
+        if(!this.configureFrameGraphSnapshot())
+            return false;
+        if(this.m_timingEnabled){
+            rt.setPerfCapture(PerfCaptureOptionsGpuTimingOnly());
+            if(!this.m_timingRenderPass.deref().start())
+                return false;
+        }
+        if(!this.configureFramebufferCapture(rt))
+            return false;
+
+        const Expected<String> galleryCase = ReadSmokeEnvironmentString("NWB_REFRACTION_SMOKE_CASE");
+        const b8 hasGalleryCase = galleryCase.has_value();
+        if((hasGalleryCase && this.m_lifecycleEnabled) || (this.m_densityEnabled && (hasGalleryCase || this.m_lifecycleEnabled))){
+            error("RefractionSmokeProject: lifecycle, gallery, and density cases are mutually exclusive");
+            return false;
+        }
+        if(this.m_densityEnabled){
+            const Expected<EntityID> glassResult = CreateRefractionDensityScene(densityValue.value(), rt.frameClientSize(), world, rt);
+            if(!glassResult.has_value())
+                return false;
+            this.m_glass = glassResult.value();
+            return true;
+        }
+        if(hasGalleryCase){
+            const StringView caseView = StringView(galleryCase.value());
+            const b8 geometryPreview = ReadSmokeEnvironmentFlag("NWB_REFRACTION_SMOKE_GEOMETRY");
+            return CreateRefractionGalleryScene(caseView, geometryPreview, world);
+        }
+
+        const EntityID camera = CreateSmokeCamera(1.4f, 6.0f, 0.0f, world);
+        const EntityID light = CreateSmokeDirectionalLight(
+            0.6f,
+            0.4f,
+            0.0f,
+            VectorSingle(1.0f, 1.0f, 1.0f, 1.0f),
+            1.0f,
+            false,
+            world
+        );
+        const EntityID glassEntity = CreateTintedStaticMeshEntity(
+            s_RefractionSceneSphereMesh,
+            s_RefractionSceneClearMaterial,
+            NameTextAscii(s_SmokeSurfaceMaterialInterface),
+            VectorSingle(1.0f, 1.0f, 1.0f, 1.0f),
+            VectorSingle(0.0f, 1.4f, 0.0f, 0.0f),
+            VectorSingle(1.15f, 1.15f, 1.15f, 0.0f),
+            world
+        );
+        const b8 defaultSceneOk = camera.valid() && glassEntity.valid() && light.valid();
+        [essential] assert(defaultSceneOk, "RefractionSmokeProject: camera/glass/light creation failed");
+
+        u32 stripeCount = 20u;
+        f32 stripeStart = -2.85f;
+        if(this.m_lifecycleEnabled){
+            stripeCount = 48u;
+            stripeStart = -7.05f;
+        }
+        for(u32 stripe = 0u; stripe < stripeCount; ++stripe){
+            f32 value = 0.04f;
+            if((stripe & 1u) != 0u)
+                value = 0.92f;
+            const f32 x = cast<f32>(stripe) * 0.3f + stripeStart;
+            CreateRefractionScenePanel(
+                s_RefractionSceneOpaqueMaterial,
+                VectorSingle(value, value, value, 1.0f),
+                VectorSingle(x, 1.4f, 2.8f, 0.0f),
+                VectorSingle(0.15f, 1.0f, 2.0f, 0.0f),
+                world
+            );
+        }
+        CreateRefractionScenePanel(
+            s_RefractionSceneTransparentMaterial,
+            VectorSingle(1.0f, 0.025f, 0.025f, 0.75f),
+            VectorSingle(0.0f, 0.85f, -1.7f, 0.0f),
+            VectorSingle(1.6f, 1.0f, 0.08f, 0.0f),
+            world
+        );
+        CreateRefractionScenePanel(
+            s_RefractionSceneTransparentMaterial,
+            VectorSingle(0.025f, 0.1f, 1.0f, 0.70f),
+            VectorSingle(0.0f, 1.9f, 1.6f, 0.0f),
+            VectorSingle(2.0f, 1.0f, 0.12f, 0.0f),
+            world
+        );
+        this.m_glass = glassEntity;
+        [essential] info("RefractionSmokeProject: zero-coverage clear sphere + opaque stripes + foreground/background AVBOIT panels created");
+        if(this.m_lifecycleEnabled)
+            this.applyLifecyclePhase(world);
+        return true;
+    }
+
+    public b8 onUpdate(mut SubsystemContext context, const f32 delta)override{
+        if(!context.hasRuntime())
+            return true;
+        mut RuntimeContext rt = context.runtime().value();
+        mut World world = context.world();
+        if(this.m_queryDiagnostics.valid())
+            this.m_queryDiagnostics.deref().update(world);
+        UpdateSmokeFramebufferCapture(this.m_framebufferCapture);
+        if(!this.advanceLifecycleCapture(world))
+            return false;
+        if(!this.updateFrameGraphSnapshot(rt))
+            return false;
+        if(this.m_frameGraphSnapshotCompleted){
+            context.setSkipWorldTick(true);
+            return true;
+        }
+        if(this.m_timingEnabled){
+            this.m_fpsProbe.deref().recordFrame(delta);
+            this.m_gpuPassTimingProbe.deref().recordFrame(delta, rt.gpuTimingView());
+        }
+        f32 tickDelta = RendererBaselineDelta(delta);
+        if(this.m_densityEnabled)
+            tickDelta = 1.0f / 60.0f;
+        context.setWorldTickDelta(tickDelta);
+        return true;
+    }
+
+    public void deinitialize(mut SubsystemContext context)override{
+        if(!context.hasRuntime())
+            return;
+        if(this.m_timingRenderPass.valid())
+            this.m_timingRenderPass.deref().stop();
+        StopAndResetSmokeFramebufferCapture(this.m_framebufferCapture);
+        this.m_queryDiagnostics.reset();
+        this.m_timingRenderPass.reset();
+        this.m_fpsProbe.reset();
+        this.m_gpuPassTimingProbe.reset();
+        [essential] info("RefractionSmokeProject: shutdown");
+    }
+
+    private b8 configureFrameGraphSnapshot(){
+        const Expected<Optional<String>, ErrorCode> path = ReadEnvironmentVariable("NWB_REFRACTION_FRAME_GRAPH_SNAPSHOT_PATH");
+        if(!path.has_value()){
+            error("RefractionSmokeProject: failed to read frame-graph snapshot path");
+            return false;
+        }
+        if(!path.value().has_value())
+            return true;
+        const Expected<Optional<String>, ErrorCode> readback = ReadEnvironmentVariable("NWB_SMOKE_FRAMEBUFFER_CAPTURE_PATH");
+        const Expected<Optional<String>, ErrorCode> freeze = ReadEnvironmentVariable("NWB_RENDERER_BASELINE_CAPTURE_FREEZE_FRAME");
+        const StringView candidatePath = StringView(path.value().value());
+        if(
+            !readback.has_value()
+            || !freeze.has_value()
+            || candidatePath.empty()
+            || this.m_timingEnabled
+            || this.m_lifecycleEnabled
+            || (this.m_queryDiagnostics.valid() && this.m_queryDiagnostics.deref().enabled())
+            || readback.value().has_value()
+            || freeze.value().has_value()
+        ){
+            error("RefractionSmokeProject: a nonempty frame-graph snapshot path requires timing, lifecycle, framebuffer readback, and frame freeze disabled");
+            return false;
+        }
+        this.m_frameGraphSnapshotPath = candidatePath;
+        return true;
+    }
+
+    private b8 updateFrameGraphSnapshot(mut RuntimeContext rt){
+        if(this.m_frameGraphSnapshotPath.empty() || this.m_frameGraphSnapshotCompleted)
+            return true;
+        const auto observation = ObserveRefractionTargetFrames(s_RefractionFrameGraphRequiredFrames, rt.graphics, ProjectFrameClientSize(rt.windowWidth, rt.windowHeight), this.m_frameGraphTargetStart);
+        if(!observation.has_value())
+            return true;
+        const RefractionTargetFrames frames = observation.value();
+        const u64 completedFrames = frames.currentFrame - frames.startFrame;
+        if(!CaptureStressFrameGraphSnapshot(StringView(this.m_frameGraphSnapshotPath), completedFrames, rt))
+            return false;
+        this.m_frameGraphSnapshotCompleted = true;
+        [essential] info("RefractionFrameGraphSnapshot: target_extent {}x{} completed_target_frames {}", frames.extent.width, frames.extent.height, completedFrames);
+        RequestSmokeQuit(rt);
+        return true;
+    }
+
+    private b8 configureFramebufferCapture(mut RuntimeContext rt){
+        if(this.m_lifecycleEnabled){
+            const Expected<String> output = ReadSmokeEnvironmentString("NWB_SMOKE_FRAMEBUFFER_CAPTURE_PATH");
+            if(!output.has_value()){
+                error("RefractionSmokeProject: lifecycle requires application framebuffer capture");
+                return false;
+            }
+            const StringView outputView = StringView(output.value());
+            const auto captureFrames = ReadSmokeCaptureFrameCount(s_RefractionDefaultCaptureFrameCount);
+            if(!captureFrames.has_value()){
+                error("RefractionSmokeProject: lifecycle frame count must be a positive u32");
+                return false;
+            }
+            this.m_lifecyclePaths.reserve(s_RefractionLifecyclePhaseCount);
+            for(usize phase = 0u; phase < s_RefractionLifecyclePhaseCount; ++phase){
+                String phasePath;
+                if(phase + 1u == s_RefractionLifecyclePhaseCount){
+                    phasePath = String(outputView);
+                }
+                else{
+                    const StringView phaseName = RefractionLifecyclePhaseAt(phase).name;
+                    phasePath = StringFormat("{}.{}.bmp", outputView, phaseName);
+                }
+                this.m_lifecyclePaths.push_back(phasePath);
+            }
+            const StringView firstPath = StringView(this.m_lifecyclePaths[0u]);
+            FramebufferCaptureOptions options = FramebufferCaptureOptions();
+            options.requiredWidth = cast<u32>(rt.windowWidth);
+            options.requiredHeight = cast<u32>(rt.windowHeight);
+            options.quitWhenReady = false;
+            return StartNewSmokeFramebufferCapture(
+                firstPath,
+                captureFrames.value(),
+                options,
+                rt,
+                this.m_framebufferCapture
+            );
+        }
+
+        FramebufferCaptureOptions options = FramebufferCaptureOptions();
+        if(this.m_densityEnabled){
+            options.requiredWidth = cast<u32>(rt.windowWidth);
+            options.requiredHeight = cast<u32>(rt.windowHeight);
+            options.quitWhenReady = false;
+        }
+        if(this.m_queryDiagnostics.valid() && this.m_queryDiagnostics.deref().enabled()){
+            options = MakeSmokeCaptureOptions(
+                this.m_queryDiagnostics.deref(),
+                options.requiredWidth,
+                options.requiredHeight,
+                options.quitWhenReady
+            );
+        }
+        SmokeCaptureFactory captureFactory = SmokeCaptureFactory(rt);
+        Expected<UniquePtr<FramebufferCapture>> capture = captureFactory.configure(
+            RefractionSmokeProjectName(),
+            s_RefractionDefaultCaptureFrameCount,
+            options
+        );
+        if(!capture.has_value())
+            return false;
+        MoveSmokeFramebufferCapture(capture.value(), this.m_framebufferCapture);
+        return true;
+    }
+
+    private void applyLifecyclePhase(mut World world){
+        const RefractionLifecyclePhase phase = RefractionLifecyclePhaseAt(this.m_lifecyclePhase);
+        const b8 moved = SetSmokeEntityPosition(
+            this.m_glass,
+            VectorSingle(phase.glassX, 1.4f, 0.0f, 0.0f),
+            world
+        );
+        [essential] assert(moved, "RefractionSmokeProject: failed to move lifecycle glass");
+        SmokeRendererSystemRef(world).setRefractionEnabled(phase.enabled);
+        [essential] info("RefractionLifecycle: phase {} applied", phase.name);
+    }
+
+    private b8 advanceLifecycleCapture(mut World world){
+        if(!this.m_lifecycleEnabled || this.m_lifecyclePhase == s_RefractionLifecyclePhaseCount)
+            return true;
+        if(!SmokeFramebufferCaptureReady(this.m_framebufferCapture))
+            return true;
+        const u64 capturedFrame = SmokeFramebufferCapturedFrameIndex(this.m_framebufferCapture);
+        [essential] info("RefractionLifecycle: captured {} graphics frame {}", RefractionLifecyclePhaseAt(this.m_lifecyclePhase).name, capturedFrame);
+        ++this.m_lifecyclePhase;
+        if(this.m_lifecyclePhase == s_RefractionLifecyclePhaseCount){
+            [essential] info("RefractionLifecycle: complete samples=7");
+            FinishSmokeFramebufferCapture(this.m_framebufferCapture);
+            return true;
+        }
+        this.applyLifecyclePhase(world);
+        const StringView nextPath = StringView(this.m_lifecyclePaths[this.m_lifecyclePhase]);
+        if(!RearmSmokeFramebufferCapture(this.m_framebufferCapture, nextPath)){
+            error("RefractionSmokeProject: failed to advance lifecycle capture");
+            return false;
+        }
+        return true;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

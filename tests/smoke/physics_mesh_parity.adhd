@@ -2,7 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <loader/project_entry.adhd>
 #include <impl/assets_scene/asset.adhd>
 #include <impl/ecs_mesh/soft_body/system.adhd>
 #include <impl/ecs_mesh/system.adhd>
@@ -209,8 +208,8 @@ b8 ExecuteSmokeDualBufferBatchPatch(
 }
 
 b8 RunGpuParityWave4CContributorAndSoftBodyMeshSubtest(
-    mut ProjectRuntimeContext context,
-    const ActiveSceneSubsystemsRef activeSubsystems
+    mut RuntimeContext context,
+    const SceneContextRef sceneContext
 ){
     mut GraphicsRuntime graphics = context.graphics;
     mut Device device = graphics.getDevice();
@@ -225,7 +224,7 @@ b8 RunGpuParityWave4CContributorAndSoftBodyMeshSubtest(
     {
         World world(context.objectArena, context.cpuTasks);
         mut PhysicsSystem physSys = world.addSystem<PhysicsSystem>(world, graphics, context.assetManager, context.shaderPathResolver);
-        if(!ConfigureSmokeGpuResidentEcsWorld(world, physSys, activeSubsystems, "Wave4C"))
+        if(!ConfigureSmokeGpuResidentEcsWorld(world, physSys, sceneContext, "Wave4C"))
             return false;
 
         Entity e0 = SpawnSmokeGpuResidentBodyEntity(world, VectorSingle(0.0f, 2.0f, 0.0f, 0.0f), VectorSingle(2.0f, 0.0f, 0.0f, 0.0f), false, VectorSingle(0.0f), 0.35f, VectorSingle(1.5f, 2.0f, 0.75f, 0.0f));
@@ -549,7 +548,7 @@ b8 RunGpuParityWave4CContributorAndSoftBodyMeshSubtest(
     {
         World world(context.objectArena, context.cpuTasks);
         mut PhysicsSystem physSys = world.addSystem<PhysicsSystem>(world, graphics, context.assetManager, context.shaderPathResolver);
-        if(!ConfigureSmokeGpuResidentEcsWorld(world, physSys, activeSubsystems, "SoftBodyGpuToGpu"))
+        if(!ConfigureSmokeGpuResidentEcsWorld(world, physSys, sceneContext, "SoftBodyGpuToGpu"))
             return false;
         world.view<PhysicsWorldConfigComponent>().each(
             lambda[](const EntityID ent, mut PhysicsWorldConfigComponent cfg) -> void{
@@ -740,8 +739,8 @@ b8 RunGpuParityWave4CContributorAndSoftBodyMeshSubtest(
 b8 RunGpuParityWave5And6Subtest(
     mut GraphicsRuntime graphics,
     mut PhysicsGpuDispatcher gpuDispatcher,
-    mut ProjectRuntimeContext context,
-    const ActiveSceneSubsystemsRef activeSubsystems
+    mut RuntimeContext context,
+    const SceneContextRef sceneContext
 ){
     {
         PhysicsWorld qWorld;
@@ -835,7 +834,7 @@ b8 RunGpuParityWave5And6Subtest(
 
         World world(context.objectArena, context.cpuTasks);
         mut PhysicsSystem physSys = world.addSystem<PhysicsSystem>(world, graphics, context.assetManager, context.shaderPathResolver);
-        if(!ConfigureSmokeGpuResidentEcsWorld(world, physSys, activeSubsystems, "Wave6"))
+        if(!ConfigureSmokeGpuResidentEcsWorld(world, physSys, sceneContext, "Wave6"))
             return false;
 
         Entity e0 = SpawnSmokeGpuResidentBodyEntity(world, VectorSingle(2.0f, 3.0f, 0.0f, 0.0f), VectorSingle(3.0f, 0.0f, 0.0f, 0.0f), true, VectorSingle(0.5f, 0.5f, 0.5f, 0.0f), 0.0f, VectorSingle(2.0f, 0.5f, 4.0f, 0.0f));

@@ -3,30 +3,37 @@
 
 
 #include <loader/callback_shutdown.h>
-#include <loader/project_entry.h>
+#include <loader/project_asset_path.h>
 #include <loader/runtime_constants.adhd.h>
 #include <loader/crash_reporting.adhd.h>
 #include <loader/resource_mount_resolver.adhd.h>
+
+#include <impl/assets_scene/asset.adhd.h>
+#include <impl/ecs_scene/logic_system.adhd.h>
 
 #include <logger/client/module.adhd.h>
 #include <logger/client/standalone.adhd.h>
 #include <logger/common/options.adhd.h>
 
 #include <core/alloc/module.h>
+#include <core/assets/auto_registration.h>
+#include <core/assets/manager.h>
+#include <core/assets/registry.h>
 #include <core/common/application_entry.h>
 #include <core/crash/module.h>
 #include <core/crash/package_names.h>
+#include <core/ecs/subsystem.h>
+#include <core/ecs/world.h>
+#include <core/filesystem/factory.h>
 #include <core/frame/module.h>
-#include <core/assets/registry.h>
-#include <core/assets/manager.h>
-#include <core/assets/auto_registration.h>
+#include <core/frame/runtime_context.h>
 #include <core/graphics/rhi/gpu_crash_diagnostics.h>
 #include <core/graphics/shader_archive.h>
 
-#include <global/filesystem/executable_paths.h>
 #include <global/command_line.h>
-#include <global/terminal_entry.h>
 #include <global/filesystem.h>
+#include <global/filesystem/executable_paths.h>
+#include <global/terminal_entry.h>
 
 #if !defined(NWB_FINAL)
 #include <core/assets/override_binary_source.h>
@@ -69,9 +76,9 @@ struct LoaderRuntimeFlags{
     return address.empty() || port == s_StandaloneLoggerPort;
 }
 
-[[nodiscard]] b8 ValidateProjectFrameClientSize(const ProjectFrameClientSize& size){
-    if(size.width == s_EmptyFrameClientExtent || size.height == s_EmptyFrameClientExtent){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Invalid project frame client size: {}x{}"), size.width, size.height);
+[[nodiscard]] b8 ValidateProjectFrameClientSize(const u16 width, const u16 height){
+    if(width == s_EmptyFrameClientExtent || height == s_EmptyFrameClientExtent){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Invalid project frame client size: {}x{}"), width, height);
         return false;
     }
     return true;
@@ -116,8 +123,43 @@ b8 InstallCrashReporting(CrashArena& crashArena){
     return true;
 }
 
+struct LoaderShutdownHandler final : IShutdownCallback{
+    NWB::Core::ECS::World& world;
+    NWB::Impl::ActiveSceneSubsystems& activeSceneSubsystems;
+    NWB::Core::Assets::AssetManager& assetManager;
+    NWB::Core::RuntimeContext& runtimeContext;
+    NWB::Core::GraphicsRuntime& graphics;
+
+    LoaderShutdownHandler(
+        NWB::Core::ECS::World& inWorld,
+        NWB::Impl::ActiveSceneSubsystems& inSubsystems,
+        NWB::Core::Assets::AssetManager& inAssetManager,
+        NWB::Core::RuntimeContext& inRuntimeContext,
+        NWB::Core::GraphicsRuntime& inGraphics
+    )noexcept
+        : world(inWorld)
+        , activeSceneSubsystems(inSubsystems)
+        , assetManager(inAssetManager)
+        , runtimeContext(inRuntimeContext)
+        , graphics(inGraphics)
+    {}
+
+    virtual void onShutdown()override{
+        world.taskScope().wait();
+        activeSceneSubsystems.deinitializeSubsystems(world, assetManager, Optional<NotNull<NWB::Core::RuntimeContext*>>(MakeNotNull(&runtimeContext)));
+        const b8 deviceIdle = graphics.waitForIdle();
+        FOUNDATION_FATAL_ASSERT_MSG(deviceIdle || graphics.isDeviceLost(), FOUNDATION_TEXT("Loader: shutdown requires either a completed device join or terminal device loss"));
+        world.clear();
+        activeSceneSubsystems.unloadScene();
+    }
+};
+
 struct UpdateCallbackContext{
-    NWB::IProjectEntryCallbacks& callbacks;
+    NWB::Core::Frame& frame;
+    NWB::Core::ECS::World& world;
+    NWB::Impl::ActiveSceneSubsystems& activeSceneSubsystems;
+    NWB::Core::Assets::AssetManager& assetManager;
+    NWB::Core::RuntimeContext& runtimeContext;
 #if !defined(NWB_FINAL) && defined(NWB_SHADER_HOT_RELOAD_ENABLED)
     NWB::Core::GraphicsRuntime* graphics = nullptr;
     NWB::Core::Assets::OverrideAssetBinarySource* assetBinaryOverrides = nullptr;
@@ -125,9 +167,34 @@ struct UpdateCallbackContext{
     f32 shaderHotReloadTimer = 0.0f;
     Vector<Name, ::ArenaBase> reloadedShaderIds;
 
-    UpdateCallbackContext(NWB::IProjectEntryCallbacks& inCallbacks, NWB::Core::GraphicsArena& arena)noexcept
-        : callbacks(inCallbacks)
+    UpdateCallbackContext(
+        NWB::Core::Frame& inFrame,
+        NWB::Core::ECS::World& inWorld,
+        NWB::Impl::ActiveSceneSubsystems& inSubsystems,
+        NWB::Core::Assets::AssetManager& inAssetManager,
+        NWB::Core::RuntimeContext& inRuntimeContext,
+        NWB::Core::GraphicsArena& arena
+    )noexcept
+        : frame(inFrame)
+        , world(inWorld)
+        , activeSceneSubsystems(inSubsystems)
+        , assetManager(inAssetManager)
+        , runtimeContext(inRuntimeContext)
         , reloadedShaderIds(arena)
+    {}
+#else
+    UpdateCallbackContext(
+        NWB::Core::Frame& inFrame,
+        NWB::Core::ECS::World& inWorld,
+        NWB::Impl::ActiveSceneSubsystems& inSubsystems,
+        NWB::Core::Assets::AssetManager& inAssetManager,
+        NWB::Core::RuntimeContext& inRuntimeContext
+    )noexcept
+        : frame(inFrame)
+        , world(inWorld)
+        , activeSceneSubsystems(inSubsystems)
+        , assetManager(inAssetManager)
+        , runtimeContext(inRuntimeContext)
     {}
 #endif
 };
@@ -135,17 +202,23 @@ struct UpdateCallbackContext{
 struct LoaderOptions{
     AString<NWB::Core::Alloc::ScratchArena> logAddress;
     AString<NWB::Core::Alloc::ScratchArena> crashUploadToken;
+    AString<NWB::Core::Alloc::ScratchArena> projectAssetPath;
+    AString<NWB::Core::Alloc::ScratchArena> sceneAssetPath;
 #if !defined(NWB_FINAL) && defined(NWB_SHADER_HOT_RELOAD_ENABLED)
     AString<NWB::Core::Alloc::ScratchArena> shaderHotReloadListPath;
     Vector<AString<NWB::Core::Alloc::ScratchArena>, NWB::Core::Alloc::ScratchArena> shaderHotReloadIncludeDirs;
 #endif
     LoaderRuntimeFlags flags;
+    u16 windowWidth = 0u;
+    u16 windowHeight = 0u;
 
 
 public:
     explicit LoaderOptions(NWB::Core::Alloc::ScratchArena& arena)noexcept(noexcept(AString<NWB::Core::Alloc::ScratchArena>(arena)))
         : logAddress(arena)
         , crashUploadToken(arena)
+        , projectAssetPath(arena)
+        , sceneAssetPath(arena)
 #if !defined(NWB_FINAL) && defined(NWB_SHADER_HOT_RELOAD_ENABLED)
         , shaderHotReloadListPath(arena)
         , shaderHotReloadIncludeDirs(arena)
@@ -325,7 +398,34 @@ b8 ProjectTickCallback(void* userData, const f32 delta){
         }
     }
 #endif
-    return updateContext.callbacks.onUpdate(delta);
+
+    NWB::Core::ECS::SubsystemContext subsystemContext(
+        updateContext.world,
+        updateContext.assetManager,
+        updateContext.activeSceneSubsystems.scenePath(),
+        updateContext.activeSceneSubsystems.loadedSubsystems(),
+        &updateContext.runtimeContext,
+        &updateContext.activeSceneSubsystems
+    );
+    subsystemContext.setWorldTickDelta(delta);
+    subsystemContext.setSkipWorldTick(false);
+
+    if(!updateContext.activeSceneSubsystems.updateSubsystems(subsystemContext, delta))
+        return false;
+
+    if(!subsystemContext.skipWorldTick() && !updateContext.frame.quitRequested()){
+        const auto tickResult = updateContext.world.tick(subsystemContext.worldTickDelta());
+        if(!tickResult){
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Loader: ECS world tick failed"));
+            return false;
+        }
+    }
+
+    if(!updateContext.frame.quitRequested()){
+        if(!updateContext.activeSceneSubsystems.postUpdateSubsystems(subsystemContext, delta))
+            return false;
+    }
+    return true;
 }
 
 class FilesystemAssetBinarySource final : public NWB::Core::Assets::IAssetBinarySource{
@@ -395,33 +495,17 @@ b8 UploadTelemetry(void* userData, const void* bytes, const usize byteCount){
 
 int RunProjectRuntime(const LoaderOptions& options, NWB::Core::Alloc::ScratchArena& scratchArena, void* nativeInstance, NWB::Log::Client* telemetryClient){
     {
-        const NWB::ProjectFrameClientSize frameClientSize = NWB::QueryProjectFrameClientSize();
-        if(!ValidateProjectFrameClientSize(frameClientSize))
-            return s_LoaderExitFailure;
-
-        const TStringView projectWindowTitle = NWB::QueryProjectWindowTitle();
-        if(projectWindowTitle.empty()){
-            NWB_LOGGER_FATAL(FOUNDATION_TEXT("Invalid project window title"));
-            return s_LoaderExitFailure;
-        }
-
-        NWB::Core::Frame frame(nativeInstance, frameClientSize.width, frameClientSize.height);
-        if(telemetryClient)
-            frame.setTelemetryUploadCallback(&UploadTelemetry, telemetryClient);
-        frame.graphics().setWindowTitle(projectWindowTitle);
-        NWB::ProjectStartupContext startupContext{ frame.graphics(), frame.projectObjectArena(), {}, {}, {} };
-        if(!NWB::ConfigureProjectRuntime(startupContext)){
-            NWB_LOGGER_FATAL(FOUNDATION_TEXT("Loader: project runtime configuration failed before device initialization"));
-            return s_LoaderExitFailure;
-        }
-        if(!startupContext.filesystemFactory){
+        NWB::Core::Filesystem::FilesystemProviderCallbacks provider{};
+        if(!NWB::Core::Filesystem::FilesystemProviderRegistry::TryAcquire(provider) || !provider.filesystemFactory){
             NWB_LOGGER_CRITICAL_WARNING(FOUNDATION_TEXT("Loader: the project must supply an asset filesystem factory before device initialization"));
             return s_LoaderExitFailure;
         }
-        const b8 useDirectoryHint = !startupContext.filesystemExists;
+
+        const b8 useDirectoryHint = !provider.filesystemExists;
         if(useDirectoryHint)
-            startupContext.filesystemExists = [](const ::Path<::ArenaBase>& directory, AStringView){ return IsDirectory(directory); };
-        const auto resourceDirectoryResult = ResolveResourceMountDirectory(scratchArena, startupContext.filesystemExists);
+            provider.filesystemExists = [](const ::Path<::ArenaBase>& directory, AStringView){ return IsDirectory(directory); };
+
+        const auto resourceDirectoryResult = ResolveResourceMountDirectory(scratchArena, provider.filesystemExists);
         if(!resourceDirectoryResult){
             const auto& error = resourceDirectoryResult.error();
             if(!useDirectoryHint){
@@ -430,137 +514,221 @@ int RunProjectRuntime(const LoaderOptions& options, NWB::Core::Alloc::ScratchAre
             }
             NWB_LOGGER_WARNING(FOUNDATION_TEXT("Loader: failed to inspect {} '{}': {}; continuing with custom filesystem factory"), ConvertString(error.stage), PathToString<tchar>(error.path), ConvertString(error.code.message()));
         }
-        const NWB::Path resourceMountDirectory = resourceDirectoryResult ? NWB::Path(frame.projectObjectArena(), *resourceDirectoryResult) : NWB::Path(frame.projectObjectArena(), s_ResourceDirectoryName);
-        if(resourceDirectoryResult && !frame.graphics().hasPipelineCacheDirectory())
-            frame.graphics().setPipelineCacheDirectory(resourceMountDirectory);
-        const auto& cacheFactory = startupContext.pipelineCacheFilesystemFactory ? startupContext.pipelineCacheFilesystemFactory : startupContext.filesystemFactory;
-        if(!frame.graphics().setFilesystemFactory(cacheFactory))
-            return s_LoaderExitFailure;
-        if(!ApplyGraphicsOptions(frame.graphics(), options.flags))
-            return s_LoaderExitFailure;
 
-        if(!frame.init())
-            return s_LoaderExitFailure;
-        i32 initializedFrameWidth = s_UninitializedFrameExtent;
-        i32 initializedFrameHeight = s_UninitializedFrameExtent;
-        frame.graphics().getWindowDimensions(initializedFrameWidth, initializedFrameHeight);
-        NWB_LOGGER_ESSENTIAL_INFO(FOUNDATION_TEXT("Loader: frame initialized ({}x{})"), initializedFrameWidth, initializedFrameHeight);
+        NWB::Core::Alloc::GlobalArena bootArena(Name("loader/boot"));
+        const NWB::Path resourceMountDirectory = resourceDirectoryResult ? NWB::Path(bootArena, *resourceDirectoryResult) : NWB::Path(bootArena, s_ResourceDirectoryName);
 
-        NWB::Core::Filesystem::VolumeMountDesc graphicsMount(frame.projectObjectArena());
+        NWB::Core::Filesystem::VolumeMountDesc graphicsMount(bootArena);
         if(!graphicsMount.volumeName.assign(s_GraphicsVolumeName))
             return s_LoaderExitFailure;
         graphicsMount.mountDirectory = resourceMountDirectory;
-        auto graphicsFilesystemResult = NWB::Core::Filesystem::CreateFilesystem(frame.projectObjectArena(), graphicsMount, startupContext.filesystemFactory);
+        auto graphicsFilesystemResult = NWB::Core::Filesystem::CreateFilesystem(bootArena, graphicsMount, provider.filesystemFactory);
         if(!graphicsFilesystemResult)
             return s_LoaderExitFailure;
         UniquePtr<NWB::Core::Filesystem::IFilesystem> graphicsFilesystem = Move(*graphicsFilesystemResult);
         NWB_LOGGER_ESSENTIAL_INFO(FOUNDATION_TEXT("Loader: mounted graphics volume from '{}'"), PathToString<tchar>(resourceMountDirectory));
 
         {
-            FilesystemAssetBinarySource filesystemBinarySource(*graphicsFilesystem);
+            FilesystemAssetBinarySource bootBinarySource(*graphicsFilesystem);
+            NWB::Core::Assets::AssetRegistry bootAssetRegistry(bootArena);
+            NWB::Core::Assets::RegisterAutoCollectedAssetCodecs(bootAssetRegistry);
+            NWB::Core::Assets::AssetManager bootAssetManager(bootArena, bootAssetRegistry, bootBinarySource);
+
+            const AStringView projectPathText = options.projectAssetPath.empty()
+                ? ProjectAssetPathRegistry::DefaultPath()
+                : AStringView(options.projectAssetPath.data(), options.projectAssetPath.size());
+            const auto projectPathName = Name::FromText(projectPathText);
+            if(!projectPathName){
+                NWB_LOGGER_FATAL(FOUNDATION_TEXT("Loader: invalid project asset virtual path '{}'"), ConvertString(projectPathText));
+                return s_LoaderExitFailure;
+            }
+
+            auto loadedProject = bootAssetManager.loadSync(NWB::Impl::ProjectAsset::AssetTypeName(), *projectPathName);
+            if(!loadedProject){
+                NWB_LOGGER_FATAL(FOUNDATION_TEXT("Loader: failed to load project asset '{}'"), ConvertString(projectPathText));
+                return s_LoaderExitFailure;
+            }
+            const NWB::Impl::ProjectAsset* const projectAsset = NWB::Core::Assets::CastAsset<NWB::Impl::ProjectAsset>(loadedProject->get());
+            if(!projectAsset){
+                NWB_LOGGER_FATAL(FOUNDATION_TEXT("Loader: asset '{}' is not a ProjectAsset"), ConvertString(projectPathText));
+                return s_LoaderExitFailure;
+            }
+
+            const u16 frameClientWidth = options.windowWidth != 0u ? options.windowWidth : projectAsset->windowWidth();
+            const u16 frameClientHeight = options.windowHeight != 0u ? options.windowHeight : projectAsset->windowHeight();
+            if(!ValidateProjectFrameClientSize(frameClientWidth, frameClientHeight))
+                return s_LoaderExitFailure;
+
+            const AStringView titleUtf8 = projectAsset->windowTitle();
+            if(titleUtf8.empty()){
+                NWB_LOGGER_FATAL(FOUNDATION_TEXT("Invalid project window title"));
+                return s_LoaderExitFailure;
+            }
+            const TString projectWindowTitleOwned = ConvertString(bootArena, titleUtf8);
+            const TStringView projectWindowTitle(projectWindowTitleOwned);
+
+            NWB::Impl::SceneRef effectiveStartScene = projectAsset->startScene();
+            if(!options.sceneAssetPath.empty()){
+                const AStringView scenePathText(options.sceneAssetPath.data(), options.sceneAssetPath.size());
+                const auto scenePathName = Name::FromText(scenePathText);
+                if(!scenePathName){
+                    NWB_LOGGER_FATAL(FOUNDATION_TEXT("Loader: invalid --scene virtual path '{}'"), ConvertString(scenePathText));
+                    return s_LoaderExitFailure;
+                }
+                effectiveStartScene = NWB::Impl::SceneRef(*scenePathName);
+            }
+
+            const b8 projectHdr10 = projectAsset->hdr10();
+            const b8 projectSwapChainReadback = projectAsset->swapChainReadback();
+            const b8 projectAsyncCompute = projectAsset->asyncCompute();
+
+            NWB::Core::Frame frame(nativeInstance, frameClientWidth, frameClientHeight);
+            if(telemetryClient)
+                frame.setTelemetryUploadCallback(&UploadTelemetry, telemetryClient);
+            frame.graphics().setWindowTitle(projectWindowTitle);
+            if(resourceDirectoryResult && !frame.graphics().hasPipelineCacheDirectory())
+                frame.graphics().setPipelineCacheDirectory(NWB::Path(frame.projectObjectArena(), *resourceDirectoryResult));
+            const auto& cacheFactory = provider.pipelineCacheFilesystemFactory ? provider.pipelineCacheFilesystemFactory : provider.filesystemFactory;
+            if(!frame.graphics().setFilesystemFactory(cacheFactory))
+                return s_LoaderExitFailure;
+            if(!frame.graphics().setBindlessHeapAbi(NWB::Core::s_DefaultBindlessHeapAbi))
+                return s_LoaderExitFailure;
+            if(!frame.graphics().setHDR10OutputEnabled(projectHdr10))
+                return s_LoaderExitFailure;
+            if(!frame.graphics().setSwapChainReadbackEnabled(projectSwapChainReadback))
+                return s_LoaderExitFailure;
+            if(!frame.graphics().setAsyncComputeLaneEnabled(projectAsyncCompute))
+                return s_LoaderExitFailure;
+            if(!ApplyGraphicsOptions(frame.graphics(), options.flags))
+                return s_LoaderExitFailure;
+
+            if(!frame.init())
+                return s_LoaderExitFailure;
+            i32 initializedFrameWidth = s_UninitializedFrameExtent;
+            i32 initializedFrameHeight = s_UninitializedFrameExtent;
+            frame.graphics().getWindowDimensions(initializedFrameWidth, initializedFrameHeight);
+            NWB_LOGGER_ESSENTIAL_INFO(FOUNDATION_TEXT("Loader: frame initialized ({}x{})"), initializedFrameWidth, initializedFrameHeight);
+
+            {
+                FilesystemAssetBinarySource filesystemBinarySource(*graphicsFilesystem);
 #if !defined(NWB_FINAL)
-            UniquePtr<NWB::Core::Assets::OverrideAssetBinarySource> assetBinaryOverrides;
+                UniquePtr<NWB::Core::Assets::OverrideAssetBinarySource> assetBinaryOverrides;
 #if defined(NWB_SHADER_HOT_RELOAD_ENABLED)
-            UniquePtr<NWB::Core::Assets::IShaderHotReloader> shaderHotReloader;
-            if(options.flags.enableShaderHotReload){
-                shaderHotReloader = InitLoaderShaderHotReloader(frame.projectObjectArena(), options, resourceMountDirectory);
-                if(shaderHotReloader)
-                    assetBinaryOverrides = MakeUnique<NWB::Core::Assets::OverrideAssetBinarySource>(frame.projectObjectArena(), filesystemBinarySource);
-                else
-                    NWB_LOGGER_WARNING(FOUNDATION_TEXT("Loader: shader hot-reload initialization failed, disabling hot-reload"));
-            }
+                UniquePtr<NWB::Core::Assets::IShaderHotReloader> shaderHotReloader;
+                if(options.flags.enableShaderHotReload){
+                    shaderHotReloader = InitLoaderShaderHotReloader(frame.projectObjectArena(), options, resourceMountDirectory);
+                    if(shaderHotReloader)
+                        assetBinaryOverrides = MakeUnique<NWB::Core::Assets::OverrideAssetBinarySource>(frame.projectObjectArena(), filesystemBinarySource);
+                    else
+                        NWB_LOGGER_WARNING(FOUNDATION_TEXT("Loader: shader hot-reload initialization failed, disabling hot-reload"));
+                }
 #else
-            if(options.flags.enableShaderHotReload)
-                NWB_LOGGER_WARNING(FOUNDATION_TEXT("Loader: --shader-hot-reload requires NWB_BUILD_PIPELINE=ON"));
+                if(options.flags.enableShaderHotReload)
+                    NWB_LOGGER_WARNING(FOUNDATION_TEXT("Loader: --shader-hot-reload requires NWB_BUILD_PIPELINE=ON"));
 #endif
-            const NWB::Core::Assets::IAssetBinarySource& activeBinarySource = assetBinaryOverrides
-                ? static_cast<const NWB::Core::Assets::IAssetBinarySource&>(*assetBinaryOverrides)
-                : static_cast<const NWB::Core::Assets::IAssetBinarySource&>(filesystemBinarySource);
+                const NWB::Core::Assets::IAssetBinarySource& activeBinarySource = assetBinaryOverrides
+                    ? static_cast<const NWB::Core::Assets::IAssetBinarySource&>(*assetBinaryOverrides)
+                    : static_cast<const NWB::Core::Assets::IAssetBinarySource&>(filesystemBinarySource);
 #else
-            const NWB::Core::Assets::IAssetBinarySource& activeBinarySource = filesystemBinarySource;
+                const NWB::Core::Assets::IAssetBinarySource& activeBinarySource = filesystemBinarySource;
 #endif
 
-            NWB::Core::Assets::AssetRegistry assetRegistry(frame.projectObjectArena());
-            NWB::Core::Assets::RegisterAutoCollectedAssetCodecs(assetRegistry);
+                NWB::Core::Assets::AssetRegistry assetRegistry(frame.projectObjectArena());
+                NWB::Core::Assets::RegisterAutoCollectedAssetCodecs(assetRegistry);
+                NWB::Core::Assets::AssetManager assetManager(frame.projectObjectArena(), assetRegistry, activeBinarySource);
 
-            NWB::Core::Assets::AssetManager assetManager(frame.projectObjectArena(), assetRegistry, activeBinarySource);
+                auto archiveRecords = LoadShaderArchiveRecords(frame.projectObjectArena(), activeBinarySource);
+                if(!archiveRecords){
+                    NWB_LOGGER_FATAL(FOUNDATION_TEXT("Failed to load shader archive index '{}'"), ConvertString(NWB::Core::ShaderArchive::s_IndexVirtualPath));
+                    return s_LoaderExitFailure;
+                }
 
-            auto archiveRecords = LoadShaderArchiveRecords(frame.projectObjectArena(), activeBinarySource);
-            if(!archiveRecords){
-                NWB_LOGGER_FATAL(FOUNDATION_TEXT("Failed to load shader archive index '{}'"), ConvertString(NWB::Core::ShaderArchive::s_IndexVirtualPath));
-                return s_LoaderExitFailure;
-            }
+                const NWB::Core::GraphicsVector<NWB::Core::ShaderArchive::Record>& shaderArchiveRecords = *archiveRecords;
+                NWB::Core::CpuTaskScope projectTasks(frame.cpuTasks(), frame.cpuTasks().registerProfileLabel(s_ProjectTaskProfileName));
+                NWB::Core::RuntimeContext runtimeContext = {
+                    frame.graphics(),
+                    frame.input(),
+                    frame.clipboard(),
+                    frame.textInput(),
+                    frame.cursor(),
+                    frame.accessibility(),
+                    frame.projectObjectArena(),
+                    frame.cpuTasks(),
+                    frame.gpuTasks(),
+                    projectTasks,
+                    assetManager,
+                    *graphicsFilesystem,
+                    frame.frameGraphRegistry(),
+                    frame.perfSession(),
+                    {},
+                    {},
+                    {},
+                    {},
+                    {},
+                    projectWindowTitle,
+                    frameClientWidth,
+                    frameClientHeight,
+                };
+                runtimeContext.shaderPathResolver = [&shaderArchiveRecords](const Name& shaderName, const AStringView variantName, const Name& stageName){
+                    return NWB::Core::ShaderArchive::FindVirtualPath(shaderArchiveRecords, shaderName, variantName, stageName);
+                };
+                runtimeContext.telemetryCapture = [&frame](const NWB::Core::Telemetry::CaptureOptions& captureOptions){
+                    frame.setTelemetryCapture(captureOptions);
+                };
+                runtimeContext.telemetryUploadFlush = [&frame](const b8 clearAfterUpload){
+                    return frame.flushTelemetryUpload(clearAfterUpload);
+                };
+                runtimeContext.perfCapture = [&frame](const NWB::Core::Perf::CaptureOptions& captureOptions){
+                    frame.setPerfCapture(captureOptions);
+                };
+                runtimeContext.requestQuit = [&frame]()noexcept{
+                    frame.requestQuit();
+                };
 
-            const NWB::Core::GraphicsVector<NWB::Core::ShaderArchive::Record>& shaderArchiveRecords = *archiveRecords;
-            NWB::Core::CpuTaskScope projectTasks(frame.cpuTasks(), frame.cpuTasks().registerProfileLabel(s_ProjectTaskProfileName));
-            NWB::ProjectRuntimeContext context = {
-                frame.graphics(),
-                frame.input(),
-                frame.clipboard(),
-                frame.textInput(),
-                frame.cursor(),
-                frame.accessibility(),
-                frame.projectObjectArena(),
-                frame.cpuTasks(),
-                frame.gpuTasks(),
-                projectTasks,
-                assetManager,
-                *graphicsFilesystem,
-                frame.frameGraphRegistry(),
-                frame.perfSession(),
-                {},
-                {},
-                {},
-                {},
-                {},
-            };
-            context.shaderPathResolver = [&shaderArchiveRecords](const Name& shaderName, const AStringView variantName, const Name& stageName){
-                return NWB::Core::ShaderArchive::FindVirtualPath(shaderArchiveRecords, shaderName, variantName, stageName);
-            };
-            context.telemetryCapture = [&frame](const NWB::Core::Telemetry::CaptureOptions& captureOptions){
-                frame.setTelemetryCapture(captureOptions);
-            };
-            context.telemetryUploadFlush = [&frame](const b8 clearAfterUpload){
-                return frame.flushTelemetryUpload(clearAfterUpload);
-            };
-            context.perfCapture = [&frame](const NWB::Core::Perf::CaptureOptions& captureOptions){
-                frame.setPerfCapture(captureOptions);
-            };
-            context.requestQuit = [&frame]()noexcept{
-                frame.requestQuit();
-            };
+                NWB::Core::ECS::World world(frame.projectObjectArena(), frame.cpuTasks());
+                NWB::Impl::Scene::LogicSystem& logicSystem = world.addSystem<NWB::Impl::Scene::LogicSystem>();
+                NWB::Impl::ActiveSceneSubsystems activeSceneSubsystems(frame.projectObjectArena());
+                if(!activeSceneSubsystems.loadScene(effectiveStartScene, assetManager)){
+                    NWB_LOGGER_FATAL(FOUNDATION_TEXT("Loader: failed to load start scene '{}'"), ConvertString(effectiveStartScene.name().resolvedText()));
+                    return s_LoaderExitFailure;
+                }
 
-            auto callbacks = NWB::CreateProjectEntryCallbacks(context);
-            if(!callbacks){
-                NWB_LOGGER_FATAL(FOUNDATION_TEXT("CreateProjectEntryCallbacks failed: callback instance is null"));
-                return s_LoaderExitFailure;
-            }
-            CallbackShutdownGuard callbackShutdownGuard{ *callbacks, projectTasks };
+                LoaderShutdownHandler shutdownHandler{ world, activeSceneSubsystems, assetManager, runtimeContext, frame.graphics() };
+                CallbackShutdownGuard callbackShutdownGuard{ shutdownHandler, projectTasks };
+                callbackShutdownGuard.activate();
+
+                if(!activeSceneSubsystems.initializeSubsystems(world, assetManager, Optional<NotNull<NWB::Core::RuntimeContext*>>(MakeNotNull(&runtimeContext)))){
+                    NWB_LOGGER_FATAL(FOUNDATION_TEXT("Loader: scene subsystem initialization failed"));
+                    return s_LoaderExitFailure;
+                }
+                if(activeSceneSubsystems.hasAuthoredEntities() && activeSceneSubsystems.startupEntities().empty()){
+                    if(!activeSceneSubsystems.instantiateStartupEntities(world)){
+                        NWB_LOGGER_FATAL(FOUNDATION_TEXT("Loader: failed to instantiate start scene entities"));
+                        return s_LoaderExitFailure;
+                    }
+                }
+                logicSystem.syncInstances(world);
+
 #if !defined(NWB_FINAL) && defined(NWB_SHADER_HOT_RELOAD_ENABLED)
-            UpdateCallbackContext updateCallbackContext{ *callbacks, frame.projectObjectArena() };
-            updateCallbackContext.graphics = &frame.graphics();
-            updateCallbackContext.assetBinaryOverrides = assetBinaryOverrides.get();
-            updateCallbackContext.shaderHotReloader = shaderHotReloader.get();
+                UpdateCallbackContext updateCallbackContext{ frame, world, activeSceneSubsystems, assetManager, runtimeContext, frame.projectObjectArena() };
+                updateCallbackContext.graphics = &frame.graphics();
+                updateCallbackContext.assetBinaryOverrides = assetBinaryOverrides.get();
+                updateCallbackContext.shaderHotReloader = shaderHotReloader.get();
 #else
-            UpdateCallbackContext updateCallbackContext{ *callbacks };
+                UpdateCallbackContext updateCallbackContext{ frame, world, activeSceneSubsystems, assetManager, runtimeContext };
 #endif
+                NWB_LOGGER_ESSENTIAL_INFO(FOUNDATION_TEXT("Loader: project startup complete"));
+                frame.setProjectUpdateCallback(&ProjectTickCallback, &updateCallbackContext);
 
-            callbackShutdownGuard.activate();
-            if(!callbacks->onStartup()){
-                NWB_LOGGER_FATAL(FOUNDATION_TEXT("Project startup callback returned false"));
-                return s_LoaderExitFailure;
-            }
-            NWB_LOGGER_ESSENTIAL_INFO(FOUNDATION_TEXT("Loader: project startup complete"));
-            frame.setProjectUpdateCallback(&ProjectTickCallback, &updateCallbackContext);
+                if(!frame.showFrame()){
+                    NWB_LOGGER_ERROR(FOUNDATION_TEXT("Loader: frame show failed"));
+                    return s_LoaderExitFailure;
+                }
 
-            if(!frame.showFrame()){
-                NWB_LOGGER_ERROR(FOUNDATION_TEXT("Loader: frame show failed"));
-                return s_LoaderExitFailure;
-            }
-
-            if(!frame.mainLoop()){
-                NWB_LOGGER_ERROR(FOUNDATION_TEXT("Loader: frame main loop failed"));
-                return s_LoaderExitFailure;
+                if(!frame.mainLoop()){
+                    NWB_LOGGER_ERROR(FOUNDATION_TEXT("Loader: frame main loop failed"));
+                    return s_LoaderExitFailure;
+                }
             }
         }
         if(!graphicsFilesystem->unmount()){
@@ -625,9 +793,15 @@ int EntryPoint(const isize argc, CharT** argv, void* nativeInstance){
 
     AInteropString address(NWB::Log::s_DefaultLogAddress);
     u16 port = NWB::Log::s_DefaultLogPort;
+    AInteropString projectAssetPath;
+    AInteropString sceneAssetPath;
     app.add_option(NWB::Log::s_LogAddressOption.data(), address, NWB::Log::s_LogAddressDescription.data())->default_val(NWB::Log::s_DefaultLogAddress);
     app.add_option(NWB::Log::s_LogPortOption.data(), port, NWB::Log::s_LogPortDescription.data())->default_val(NWB::Log::s_DefaultLogPort);
     app.add_option(NWB::Log::s_CrashUploadTokenOption.data(), options.crashUploadToken, "Bearer token sent with crash uploads");
+    app.add_option("--project", projectAssetPath, "Virtual path to the ProjectAsset manifest (defaults to project/project)");
+    app.add_option("--scene", sceneAssetPath, "Override virtual path to the start SceneAsset");
+    app.add_option("--width", options.windowWidth, "Override project window client width");
+    app.add_option("--height", options.windowHeight, "Override project window client height");
     app.add_flag(s_ForceSdrOutputFlag.data(), options.flags.forceSdrOutput, "Force SDR presentation even when the project requests HDR10");
     app.add_flag(s_DisableHardwareRayTracingFlag.data(), options.flags.disableHardwareRayTracing, "Create the graphics device without hardware ray tracing capabilities");
 #if !defined(NWB_FINAL)
@@ -648,6 +822,10 @@ int EntryPoint(const isize argc, CharT** argv, void* nativeInstance){
         options.flags.useStandaloneLogger = ShouldUseStandaloneLogger(addressView, port);
         if(!options.flags.useStandaloneLogger)
             options.logAddress = StringFormat(commandLineArena, "{}:{}", addressView, port);
+        if(!projectAssetPath.empty())
+            options.projectAssetPath.assign(projectAssetPath.data(), projectAssetPath.size());
+        if(!sceneAssetPath.empty())
+            options.sceneAssetPath.assign(sceneAssetPath.data(), sceneAssetPath.size());
 #if !defined(NWB_FINAL) && defined(NWB_SHADER_HOT_RELOAD_ENABLED)
         if(!shaderHotReloadList.empty())
             options.shaderHotReloadListPath = shaderHotReloadList;
@@ -676,4 +854,3 @@ NWB_DEFINE_APPLICATION_ENTRY_POINT(__hidden_loader::EntryPoint)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-

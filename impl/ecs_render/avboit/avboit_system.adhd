@@ -2,7 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/subsystems/transparent.adhd>
 #include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
 #include <impl/ecs_csg/frame_state.adhd>
 #include <impl/ecs_render/avboit/avboit_frame_targets.adhd>
@@ -86,7 +85,7 @@ class RendererAvboitSystem : NoCopy{
         this.m_materialSystem = materialSystem;
         this.m_csgSystem = csgSystem;
         this.m_kernelPipelineCache = GpuKernelPipelineCache(graphics);
-        ConfigureRendererComputeAutoAcquire<TransparentSubsystem>(this.m_kernelPipelineCache, this.m_graphics.getDevice(), this.m_shaderSystem);
+        ConfigureRendererComputeAutoAcquire(RendererComputeSubsystem::Transparent, this.m_kernelPipelineCache, this.m_graphics.getDevice(), this.m_shaderSystem);
     }
 
     public mut GraphicsRuntime graphics(){
@@ -198,7 +197,7 @@ class RendererAvboitSystem : NoCopy{
 
     public void invalidateResources(){
         this.m_kernelPipelineCache.reset();
-        ConfigureRendererComputeAutoAcquire<TransparentSubsystem>(this.m_kernelPipelineCache, this.m_graphics.getDevice(), this.m_shaderSystem);
+        ConfigureRendererComputeAutoAcquire(RendererComputeSubsystem::Transparent, this.m_kernelPipelineCache, this.m_graphics.getDevice(), this.m_shaderSystem);
         this.m_avboitState.invalidateResources();
     }
 

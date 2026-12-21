@@ -13,12 +13,15 @@ nwb_target_adhd_sources(nwb_ecs_scene_tests NAMESPACE "NWB::Tests::SceneAssetCas
         "${CMAKE_CURRENT_LIST_DIR}/subsystems/test_cycle_a_subsystem.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/subsystems/test_cycle_b_subsystem.adhd"
 )
-nwb_target_adhd_sources(nwb_ecs_scene_tests NAMESPACE "NWB::Testbed" SOURCES "${PROJECT_SOURCE_DIR}/CoolStuff/Testbed/fly_camera_motion.adhd")
+nwb_target_adhd_sources(nwb_ecs_scene_tests NAMESPACE "NWB::Testbed" SOURCES "${PROJECT_SOURCE_DIR}/CoolStuff/Testbed/logics/fly_camera_motion.adhd")
 nwb_target_link_libraries_whole_archive(nwb_ecs_scene_tests
     nwb_assets_graphics
     nwb_assets_mesh
     nwb_assets_ui_skin
-    nwb_subsystems
+    nwb_subsystem_mesh
+    nwb_subsystem_renderer
+    nwb_subsystem_skinning
+    nwb_subsystem_ui
     nwb_assets_scene
 )
 target_link_libraries(nwb_ecs_scene_tests PRIVATE

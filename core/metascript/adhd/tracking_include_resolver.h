@@ -29,44 +29,15 @@ public:
         const MStringView rootSource,
         MVector<MString>& outIncludedPaths
     )
-        : m_inner(rootDirGeneric, Span<const MStringView>{}, arena, rootSource)
-        , m_includeDirs(arena)
-        , m_rootDir(rootDirGeneric.data(), rootDirGeneric.size(), arena)
+        : m_inner(rootDirGeneric, includeDirectories, arena, rootSource)
         , m_outIncludedPaths(outIncludedPaths)
-    {
-        m_includeDirs.reserve(includeDirectories.size());
-        for(const ::Path<MetaArena>& dir : includeDirectories){
-            if(dir.empty())
-                continue;
-            const auto resolved = ResolveComparisonPath(dir);
-            m_includeDirs.push_back(resolved ? PathToGenericString<MChar>(arena, *resolved) : PathToGenericString<MChar>(arena, dir));
-        }
-    }
+    {}
 
     [[nodiscard]] virtual b8 resolveInclude(const MStringView includePath, const b8 isAngleBracket, MetaArena& arena, MString& outResolvedKey, MString& outContent)override{
-        if(!isAngleBracket){
-            ::Path<MetaArena> candidate(arena, m_rootDir);
-            candidate /= includePath;
-            const auto regular = IsRegularFile(candidate);
-            if(regular && *regular && ReadTextFile(candidate, outContent)){
-                const auto resolved = ResolveComparisonPath(candidate);
-                outResolvedKey = resolved ? PathToGenericString<MChar>(arena, *resolved) : PathToGenericString<MChar>(arena, candidate);
-                recordUnique(outResolvedKey);
-                return true;
-            }
-        }
-        for(const MString& dir : m_includeDirs){
-            ::Path<MetaArena> candidate(arena, dir);
-            candidate /= includePath;
-            const auto regular = IsRegularFile(candidate);
-            if(regular && *regular && ReadTextFile(candidate, outContent)){
-                const auto resolved = ResolveComparisonPath(candidate);
-                outResolvedKey = resolved ? PathToGenericString<MChar>(arena, *resolved) : PathToGenericString<MChar>(arena, candidate);
-                recordUnique(outResolvedKey);
-                return true;
-            }
-        }
-        return m_inner.resolveInclude(includePath, isAngleBracket, arena, outResolvedKey, outContent);
+        if(!m_inner.resolveInclude(includePath, isAngleBracket, arena, outResolvedKey, outContent))
+            return false;
+        recordUnique(outResolvedKey);
+        return true;
     }
 
     [[nodiscard]] virtual b8 shouldSkipMissingInclude(const MStringView includePath, const b8 isAngleBracket)noexcept override{
@@ -102,8 +73,6 @@ private:
 
 private:
     AdhdBridgeIncludeResolver m_inner;
-    MVector<MString> m_includeDirs;
-    MString m_rootDir;
     MVector<MString>& m_outIncludedPaths;
 };
 

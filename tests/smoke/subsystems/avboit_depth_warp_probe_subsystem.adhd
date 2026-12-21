@@ -1,0 +1,104 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "../avboit_depth_warp_probe_interop.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[subsystem("avboit_depth_warp_probe"), subsystem_depends("renderer")]
+class AvboitDepthWarpProbeSubsystem : ISubsystem{
+    private GpuDescriptorTracker m_descriptors = GpuDescriptorTracker();
+    private Vector<AvboitDepthWarpCase> m_cases;
+    private UniquePtr<GpuKernelPipelineCache> m_pipelineCache = UniquePtr<GpuKernelPipelineCache>();
+    private BufferHandle m_coverage = BufferHandle();
+    private BufferHandle m_warp = BufferHandle();
+    private BufferHandle m_control = BufferHandle();
+    private BufferHandle m_slots = BufferHandle();
+    private GpuConstant<DeferredBindlessResourceSlots> m_slotsConst = GpuConstant<DeferredBindlessResourceSlots>();
+    private GpuReadbackHandle<u32> m_readback = GpuReadbackHandle<u32>();
+    private UniquePtr<DepthWarpUnfocusedPass> m_unfocusedPass = UniquePtr<DepthWarpUnfocusedPass>();
+    private b8 m_unfocusedPassRegistered = false;
+    private b8 m_completed = false;
+
+    public b8 initialize(mut SubsystemContext context)override{
+        if(!context.hasRuntime())
+            return true;
+        mut RuntimeContext rt = context.runtime().value();
+        const Optional<const ISceneContext> sceneOpt = context.scene();
+        if(!sceneOpt.has_value())
+            return false;
+
+        this.m_pipelineCache = MakeUnique<GpuKernelPipelineCache>(rt.objectArena, rt.graphics);
+        this.m_unfocusedPass = MakeUnique<DepthWarpUnfocusedPass>(rt.graphics);
+        if(!this.m_pipelineCache.valid() || !this.m_unfocusedPass.valid())
+            return false;
+
+        return InitializeDepthWarpProbeProject(
+            rt,
+            sceneOpt.value(),
+            this.m_cases,
+            this.m_pipelineCache.deref(),
+            this.m_coverage,
+            this.m_warp,
+            this.m_control,
+            this.m_slots,
+            this.m_readback,
+            this.m_descriptors,
+            this.m_slotsConst,
+            this.m_unfocusedPass.deref(),
+            this.m_unfocusedPassRegistered
+        );
+    }
+
+    public b8 onUpdate(mut SubsystemContext context, const f32 delta)override{
+        if(!context.hasRuntime() || this.m_completed)
+            return true;
+        mut RuntimeContext rt = context.runtime().value();
+        const Optional<const ISceneContext> sceneOpt = context.scene();
+        if(!sceneOpt.has_value() || !this.m_pipelineCache.valid())
+            return false;
+
+        return RunDepthWarpProbeProjectUpdate(
+            sceneOpt.value(),
+            this.m_cases,
+            this.m_coverage,
+            this.m_warp,
+            this.m_control,
+            this.m_slots,
+            this.m_slotsConst,
+            rt,
+            this.m_readback,
+            this.m_pipelineCache.deref(),
+            this.m_completed
+        );
+    }
+
+    public void deinitialize(mut SubsystemContext context)override{
+        if(!context.hasRuntime())
+            return;
+        mut RuntimeContext rt = context.runtime().value();
+        if(this.m_unfocusedPassRegistered && this.m_unfocusedPass.valid()){
+            rt.graphics.removeRenderPass(this.m_unfocusedPass.deref());
+            this.m_unfocusedPassRegistered = false;
+        }
+        if(!rt.graphics.waitForIdle())
+            error("AvboitDepthWarpProbe: shutdown completion wait failed");
+        this.m_readback.release();
+        mut GpuDescriptorHeap heap = rt.graphics.getDevice().getDescriptorHeap();
+        this.m_descriptors.releaseAll(heap);
+        if(this.m_pipelineCache.valid())
+            this.m_pipelineCache.deref().reset();
+        this.m_pipelineCache.reset();
+        this.m_unfocusedPass.reset();
+        u32 completedVal = 0u;
+        if(this.m_completed)
+            completedVal = 1u;
+        [essential] info("AvboitDepthWarpProbe: shutdown completed={}", completedVal);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -3,6 +3,7 @@
 
 
 #include <impl/assets_sampler/asset.adhd>
+#include <impl/ecs_render/module.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -19,6 +20,34 @@ class RendererSubsystem : ISubsystem{
         this.basicSamplers.push_back(AssetRef<Sampler>("engine/samplers/nearest_clamp"));
         this.basicSamplers.push_back(AssetRef<Sampler>("engine/samplers/nearest_mirror"));
         this.basicSamplers.push_back(AssetRef<Sampler>("engine/samplers/nearest_wrap"));
+    }
+
+    public b8 initialize(mut SubsystemContext context)override{
+        if(!context.hasRuntime())
+            return true;
+        mut RuntimeContext rt = context.runtime().value();
+        mut World world = context.world();
+        if(!world.borrowSystem<RendererSystem>().has_value()){
+            mut RendererSystem renderer = world.addSystem<RendererSystem>(world, rt.graphics, context.assetManager(), rt.shaderPathResolver);
+            const Optional<const ISceneContext> sceneOpt = context.scene();
+            renderer.setSceneContext(sceneOpt);
+            rt.graphics.addRenderPassToBack(renderer);
+            mut FrameGraphRegistry registry = rt.frameGraphRegistry;
+            registry.registerContributor(renderer);
+        }
+        return true;
+    }
+
+    public void deinitialize(mut SubsystemContext context)override{
+        if(!context.hasRuntime())
+            return;
+        mut RuntimeContext rt = context.runtime().value();
+        const Optional<mut RendererSystem> rendererOpt = context.world().borrowSystem<RendererSystem>();
+        if(rendererOpt.has_value()){
+            mut FrameGraphRegistry registry = rt.frameGraphRegistry;
+            registry.unregisterContributor(rendererOpt.value());
+            rt.graphics.removeRenderPass(rendererOpt.value());
+        }
     }
 }
 

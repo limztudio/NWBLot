@@ -129,7 +129,7 @@ class ReflectionOpticalCsgBuilder{
 }
 
 class ReflectionCsgContextProbe : ISmokeCapturePredicate{
-    public ReflectionCsgContextProbe(mut ProjectRuntimeContext context){
+    public ReflectionCsgContextProbe(mut RuntimeContext context){
         this.m_context = context;
     }
 
@@ -265,7 +265,7 @@ class ReflectionCsgContextProbe : ISmokeCapturePredicate{
     private Vector<String> m_capturePaths;
     private ReflectionCsgContextEntities m_entities = ReflectionCsgContextEntities();
     private UniquePtr<FramebufferCapture> m_capture = UniquePtr<FramebufferCapture>();
-    private mut ProjectRuntimeContext m_context;
+    private mut RuntimeContext m_context;
     private u64 m_phaseSource = 0u;
     private u64 m_targetSource = ~cast<u64>(0u);
     private u64 m_packetSource = ~cast<u64>(0u);
@@ -870,7 +870,7 @@ b8 CreateReflectionOpticalScene(const StringView caseName, mut World world){
 void ReportReflectionStagePackets(
     const u32 rayCapacity,
     const u64 sourceFrame,
-    mut ProjectRuntimeContext context,
+    mut RuntimeContext context,
     mut RendererSystem renderer
 ){
     const Array<Name, 2u> stages(s_ReflectionBuildArgsTaskName, s_SmokeTimingNameRenderReflectionHardware);

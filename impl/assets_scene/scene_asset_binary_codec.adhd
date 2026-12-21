@@ -257,9 +257,20 @@ b8 ReadSceneSubsystemOverride(const Span<u8> binary, mut usize cursor, mut Scene
 }
 
 class SceneAssetBinaryCodec{
-    private ProjectHeaderBinary makeProjectHeader(const NameHash startSceneHash)const{
+    private ProjectHeaderBinary makeProjectHeader(
+        const NameHash startSceneHash,
+        const u16 windowWidth,
+        const u16 windowHeight,
+        const u32 flags,
+        const u32 windowTitleBytes
+    )const{
         ProjectHeaderBinary header;
         header.startSceneHash = startSceneHash;
+        header.windowWidth = windowWidth;
+        header.windowHeight = windowHeight;
+        header.flags = flags;
+        header.windowTitleBytes = windowTitleBytes;
+        header.reserved = 0u;
         return header;
     }
 
@@ -306,11 +317,45 @@ class SceneAssetBinaryCodec{
         return true;
     }
 
-    public b8 serializeProject(const NameHash startSceneHash, mut Vector<u8> outBinary)const{
-        const ProjectHeaderBinary header = this.makeProjectHeader(startSceneHash);
+    public b8 serializeProject(
+        const NameHash startSceneHash,
+        const StringView windowTitle,
+        const u16 windowWidth,
+        const u16 windowHeight,
+        const b8 hdr10,
+        const b8 swapChainReadback,
+        const b8 asyncCompute,
+        mut Vector<u8> outBinary
+    )const{
+        static_assert(size_of<ProjectHeaderBinary>() == s_ProjectHeaderBinaryBytes);
+        if(windowTitle.size() > cast<usize>(u32.max)){
+            error("ProjectAssetCodec::serialize failed: window_title byte size overflows");
+            return false;
+        }
+        usize reserveBytes = s_ProjectHeaderBinaryBytes;
+        if(!AddBinaryRepeatedReserveBytes(reserveBytes, windowTitle.size(), 1u) || !CanStoreValueCount(outBinary, reserveBytes)){
+            error("ProjectAssetCodec::serialize failed: project payload byte size overflows");
+            return false;
+        }
+        u32 flags = 0u;
+        if(hdr10)
+            flags |= s_ProjectFlagHdr10;
+        if(swapChainReadback)
+            flags |= s_ProjectFlagSwapChainReadback;
+        if(asyncCompute)
+            flags |= s_ProjectFlagAsyncCompute;
+        const ProjectHeaderBinary header = this.makeProjectHeader(
+            startSceneHash,
+            windowWidth,
+            windowHeight,
+            flags,
+            cast<u32>(windowTitle.size())
+        );
         outBinary.clear();
-        outBinary.reserve(s_ProjectHeaderBinaryBytes);
+        outBinary.reserve(reserveBytes);
         AppendPOD(outBinary, header);
+        for(usize i = 0u; i < windowTitle.size(); ++i)
+            outBinary.push_back(cast<u8>(windowTitle[i]));
         return true;
     }
 
@@ -383,7 +428,17 @@ class SceneAssetBinaryCodec{
         return AppendBinaryVectorPayload(outBinary, scratchAssetEntries).has_value();
     }
 
-    public Expected<NameHash> deserializeProject(const Span<u8> binary)const{
+    public b8 deserializeProject(
+        const Span<u8> binary,
+        mut NameHash outStartSceneHash,
+        mut String outWindowTitle,
+        mut u16 outWindowWidth,
+        mut u16 outWindowHeight,
+        mut b8 outHdr10,
+        mut b8 outSwapChainReadback,
+        mut b8 outAsyncCompute
+    )const{
+        static_assert(size_of<ProjectHeaderBinary>() == s_ProjectHeaderBinaryBytes);
         usize cursor = 0u;
         const Expected<ProjectHeaderBinary> headerResult = ReadMagicVersionHeaderPayload<ProjectHeaderBinary>(
             binary,
@@ -394,10 +449,31 @@ class SceneAssetBinaryCodec{
             cursor
         );
         if(!headerResult.has_value())
-            return MakeUnexpected(Failure());
+            return false;
+        const ProjectHeaderBinary header = headerResult.value();
+        if(header.reserved != 0u){
+            error("ProjectAsset::loadBinary failed: unexpected non-zero reserved field");
+            return false;
+        }
+        const usize titleBytes = cast<usize>(header.windowTitleBytes);
+        if(cursor > binary.size() || titleBytes > binary.size() - cursor){
+            error("ProjectAsset::loadBinary failed: truncated window_title payload");
+            return false;
+        }
+        outWindowTitle.clear();
+        outWindowTitle.reserve(titleBytes);
+        for(usize i = 0u; i < titleBytes; ++i)
+            outWindowTitle.push_back(cast<i8>(binary[cursor + i]));
+        cursor += titleBytes;
         if(!ReadCompletePayload(binary, cursor, "ProjectAsset::loadBinary"))
-            return MakeUnexpected(Failure());
-        return headerResult.value().startSceneHash;
+            return false;
+        outStartSceneHash = header.startSceneHash;
+        outWindowWidth = header.windowWidth;
+        outWindowHeight = header.windowHeight;
+        outHdr10 = (header.flags & s_ProjectFlagHdr10) != 0u;
+        outSwapChainReadback = (header.flags & s_ProjectFlagSwapChainReadback) != 0u;
+        outAsyncCompute = (header.flags & s_ProjectFlagAsyncCompute) != 0u;
+        return true;
     }
 
     public b8 deserializeEntity<TComponent>(

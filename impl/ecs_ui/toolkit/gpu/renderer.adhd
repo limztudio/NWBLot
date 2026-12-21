@@ -17,7 +17,7 @@ class GpuRenderer : IGpuTaskGraphOutputLayerContributor, NoCopy{
     }
     public ~GpuRenderer(){ this.invalidateResources(); }
 
-    public void setActiveSceneSubsystems(const ActiveSceneSubsystemsRef subsystems){ this.m_state.value().m_activeSceneSubsystems = subsystems; }
+    public void setSceneContext(const SceneContextRef sceneContext){ this.m_state.value().m_sceneContext = sceneContext; }
 
     public b8 validateResources(const u32 width, const u32 height){
         mut GpuRendererState state = this.m_state.value();

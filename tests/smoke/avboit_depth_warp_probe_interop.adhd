@@ -216,8 +216,8 @@ Expected<GpuTaskId> DeclareDepthWarpBatch(mut DepthWarpProbeBatchTask payload, m
 }
 
 b8 InitializeDepthWarpProbeProject(
-    mut ProjectRuntimeContext context,
-    mut ActiveSceneSubsystems sceneSubsystems,
+    mut RuntimeContext context,
+    const ISceneContext sceneContext,
     mut Vector<AvboitDepthWarpCase> cases,
     mut GpuKernelPipelineCache pipelineCache,
     mut BufferHandle outCoverage,
@@ -242,9 +242,7 @@ b8 InitializeDepthWarpProbeProject(
         error("AvboitDepthWarpProbe: bindless heap is unavailable");
         return false;
     }
-    if(!sceneSubsystems.loadProjectStartScene(context.assetManager))
-        return false;
-    if(!sceneSubsystems.hasSubsystem<TransparentSubsystem>())
+    if(!sceneContext.hasSubsystemByName(s_SubsystemNameTransparent))
         return false;
     const auto pipelineResult = pipelineCache.acquire<ShaderArchivePathResolver>(
         GpuShaderId(AvboitDepthWarpPipeline, "compute"),
@@ -323,14 +321,14 @@ b8 CompareDepthWarpProbeBatch(mut Device device, mut GpuReadbackHandle<u32> read
 }
 
 b8 RunDepthWarpProbeProjectUpdate(
-    const ActiveSceneSubsystems sceneSubsystems,
+    const ISceneContext sceneContext,
     const Vector<AvboitDepthWarpCase> cases,
     const BufferHandle coverage,
     const BufferHandle warp,
     const BufferHandle control,
     const BufferHandle slots,
     const GpuConstant<DeferredBindlessResourceSlots> slotsConst,
-    mut ProjectRuntimeContext context,
+    mut RuntimeContext context,
     mut GpuReadbackHandle<u32> readback,
     mut GpuKernelPipelineCache pipelineCache,
     mut b8 outCompleted
@@ -359,7 +357,7 @@ b8 RunDepthWarpProbeProjectUpdate(
         if(!CompareDepthWarpProbeBatch(device, readback, payload))
             return false;
     }
-    if(!RunAvboitIntegrationProbe(sceneSubsystems, context) || !RunRefractionTileProbe(sceneSubsystems, context) || !RunOpticalBoundsProbe(sceneSubsystems, context))
+    if(!RunAvboitIntegrationProbe(sceneContext, context) || !RunRefractionTileProbe(sceneContext, context) || !RunOpticalBoundsProbe(sceneContext, context))
         return false;
     outCompleted = true;
     [essential] info("AvboitDepthWarpProbe: passed {} cases with full LUT/control comparison and sentinel tails", s_AvboitTotalCaseCount);

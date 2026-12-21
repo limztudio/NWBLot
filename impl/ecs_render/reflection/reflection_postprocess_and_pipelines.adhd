@@ -4,7 +4,6 @@
 
 #include <impl/ecs_render/reflection/push_constants.adhd>
 #include <impl/ecs_render/reflection/feedback_resources.adhd>
-#include <impl/subsystems/reflection.adhd>
 #include <impl/ecs_render/reflection/postprocess_resources.adhd>
 #include <impl/ecs_render/reflection/reflection_pipelines.adhd>
 #include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
@@ -186,8 +185,7 @@ b8 RendererReflectionPostprocess::prepareResources(const u32 width, const u32 he
     }
     const b8 active = settings.traceMode != ReflectionTraceMode::Disabled;
     if(settings.temporalEnabled && active){
-        this.m_temporalPipelineReady = RegisterRendererComputePipeline<ReflectionSubsystem>(
-            kernelPipelineCache,
+        this.m_temporalPipelineReady = RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache,
             device,
             this.m_shaders,
             GpuShaderId(ReflectionTemporalPipeline, "compute"),
@@ -209,15 +207,13 @@ b8 RendererReflectionPostprocess::prepareResources(const u32 width, const u32 he
         else if(radiusIndex == 2u)
             spatialAxis = ReflectionSpatialPipeline::NwbReflectionSpatialRadius::V3;
         kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(ReflectionSpatialPipeline, "compute"), s_ShaderReflectionTraceGroupSize);
-        this.m_spatialPipelinesReady[radiusIndex] = RegisterRendererComputePipeline<ReflectionSubsystem>(
-            kernelPipelineCache,
+        this.m_spatialPipelinesReady[radiusIndex] = RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache,
             device,
             this.m_shaders,
             GpuShaderId(ReflectionSpatialPipeline, "compute"),
             GpuVariantName(ReflectionSpatialPipeline, ReflectionSpatialPipeline::NwbReflectionSpatialIndirect::V0, spatialAxis),
             false
-        ) && RegisterRendererComputePipeline<ReflectionSubsystem>(
-            kernelPipelineCache,
+        ) && RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache,
             device,
             this.m_shaders,
             GpuShaderId(ReflectionSpatialPipeline, "compute"),
@@ -322,7 +318,7 @@ b8 AreReflectionHardwareVariantsReady(const GpuKernelPipelineCache cache, const 
 b8 RendererReflectionPipelines::prepare(const b8 prepareHardware, const b8 prepareCsgHardware, const u32 csgOpticalMode, mut GpuKernelPipelineCache kernelPipelineCache, mut ReflectionFrameSnapshot resources){
     mut Device device = this.m_graphics.getDevice();
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
-    ConfigureRendererComputeAutoAcquire<ReflectionSubsystem>(kernelPipelineCache, device, this.m_shaders);
+    ConfigureRendererComputeAutoAcquire(RendererComputeSubsystem::Reflection, kernelPipelineCache, device, this.m_shaders);
     if(!kernelPipelineCache.ensureBindingLayout())
         return false;
     kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(ReflectionCompactPixelsPipeline, "compute"), 0u);
@@ -334,16 +330,14 @@ b8 RendererReflectionPipelines::prepare(const b8 prepareHardware, const b8 prepa
     kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(ReflectionResolveHwShadePipeline, "compute"), 0u);
     kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(ReflectionSpatialPipeline, "compute"), s_ShaderReflectionTraceGroupSize);
     resources.depthPyramid.pipelineReady =
-        RegisterRendererComputePipeline<ReflectionSubsystem>(
-            kernelPipelineCache,
+        RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache,
             device,
             this.m_shaders,
             GpuShaderId(ReflectionDepthReduceMip0To2Pipeline, "compute"),
             s_ShaderArchiveDefaultVariant,
             false
         )
-        && RegisterRendererComputePipeline<ReflectionSubsystem>(
-            kernelPipelineCache,
+        && RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache,
             device,
             this.m_shaders,
             GpuShaderId(ReflectionDepthReduceChainPipeline, "compute"),
@@ -351,16 +345,14 @@ b8 RendererReflectionPipelines::prepare(const b8 prepareHardware, const b8 prepa
             false
         );
     const Name classifyId = GpuShaderId(ReflectionClassifyPipeline, "compute");
-    const b8 classifyOpaqueReady = RegisterRendererComputePipeline<ReflectionSubsystem>(
-        kernelPipelineCache,
+    const b8 classifyOpaqueReady = RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache,
         device,
         this.m_shaders,
         classifyId,
         GpuVariantName(ReflectionClassifyPipeline, ReflectionClassifyPipeline::NwbReflectionClassifySurface::V0),
         false
     );
-    const b8 classifyGlassReady = RegisterRendererComputePipeline<ReflectionSubsystem>(
-        kernelPipelineCache,
+    const b8 classifyGlassReady = RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache,
         device,
         this.m_shaders,
         classifyId,
@@ -368,21 +360,20 @@ b8 RendererReflectionPipelines::prepare(const b8 prepareHardware, const b8 prepa
         false
     );
     const Name compactId = GpuShaderId(ReflectionCompactPixelsPipeline, "compute");
-    const b8 compactReady = RegisterRendererComputePipeline<ReflectionSubsystem>(
-        kernelPipelineCache,
+    const b8 compactReady = RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache,
         device,
         this.m_shaders,
         compactId,
         GpuVariantName(ReflectionCompactPixelsPipeline, ReflectionCompactPixelsPipeline::NwbReflectionCompactRefraction::V0),
         false
-    ) && RegisterRendererComputePipeline<ReflectionSubsystem>(
-        kernelPipelineCache,
+    ) && RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache,
         device,
         this.m_shaders,
         compactId,
         GpuVariantName(ReflectionCompactPixelsPipeline, ReflectionCompactPixelsPipeline::NwbReflectionCompactRefraction::V1),
         false
-    ) && RegisterRendererComputePipeline<ReflectionSubsystem>(
+    ) && RegisterRendererComputePipeline(
+        s_SubsystemNameReflection,
         kernelPipelineCache,
         device,
         this.m_shaders,
@@ -391,30 +382,26 @@ b8 RendererReflectionPipelines::prepare(const b8 prepareHardware, const b8 prepa
         false
     );
     const Name classifyDenseId = GpuShaderId(ReflectionClassifyDensePipeline, "compute");
-    const b8 classifyDenseOpaqueReady = RegisterRendererComputePipeline<ReflectionSubsystem>(
-        kernelPipelineCache,
+    const b8 classifyDenseOpaqueReady = RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache,
         device,
         this.m_shaders,
         classifyDenseId,
         GpuVariantName(ReflectionClassifyDensePipeline, ReflectionClassifyDensePipeline::NwbReflectionClassifySurface::V0, ReflectionClassifyDensePipeline::NwbReflectionDiagnostics::V0),
         false
-    ) && RegisterRendererComputePipeline<ReflectionSubsystem>(
-        kernelPipelineCache,
+    ) && RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache,
         device,
         this.m_shaders,
         classifyDenseId,
         GpuVariantName(ReflectionClassifyDensePipeline, ReflectionClassifyDensePipeline::NwbReflectionClassifySurface::V0, ReflectionClassifyDensePipeline::NwbReflectionDiagnostics::V1),
         false
     );
-    const b8 classifyDenseGlassReady = RegisterRendererComputePipeline<ReflectionSubsystem>(
-        kernelPipelineCache,
+    const b8 classifyDenseGlassReady = RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache,
         device,
         this.m_shaders,
         classifyDenseId,
         GpuVariantName(ReflectionClassifyDensePipeline, ReflectionClassifyDensePipeline::NwbReflectionClassifySurface::V1, ReflectionClassifyDensePipeline::NwbReflectionDiagnostics::V0),
         false
-    ) && RegisterRendererComputePipeline<ReflectionSubsystem>(
-        kernelPipelineCache,
+    ) && RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache,
         device,
         this.m_shaders,
         classifyDenseId,
@@ -422,8 +409,7 @@ b8 RendererReflectionPipelines::prepare(const b8 prepareHardware, const b8 prepa
         false
     );
     resources.classifyPipelineReady = classifyOpaqueReady && classifyGlassReady && compactReady && classifyDenseOpaqueReady && classifyDenseGlassReady;
-    resources.buildArgsPipelineReady = RegisterRendererComputePipeline<ReflectionSubsystem>(
-        kernelPipelineCache,
+    resources.buildArgsPipelineReady = RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache,
         device,
         this.m_shaders,
         GpuShaderId(ReflectionBuildArgsPipeline, "compute"),
@@ -436,10 +422,10 @@ b8 RendererReflectionPipelines::prepare(const b8 prepareHardware, const b8 prepa
     if(CanPrepareReflectionHardwarePipelines(prepareHardware, rayQueryReady, true)){
         const Name resolveHwId = GpuShaderId(ReflectionResolveHwPipeline, "compute");
         if(
-            !RegisterRendererComputePipeline<ReflectionSubsystem>(kernelPipelineCache, device, this.m_shaders, resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V1), true)
-            || !RegisterRendererComputePipeline<ReflectionSubsystem>(kernelPipelineCache, device, this.m_shaders, resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V0), true)
-            || !RegisterRendererComputePipeline<ReflectionSubsystem>(kernelPipelineCache, device, this.m_shaders, resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V2), true)
-            || !RegisterRendererComputePipeline<ReflectionSubsystem>(kernelPipelineCache, device, this.m_shaders, resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V3), true)
+            !RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache, device, this.m_shaders, resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V1), true)
+            || !RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache, device, this.m_shaders, resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V0), true)
+            || !RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache, device, this.m_shaders, resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V2), true)
+            || !RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache, device, this.m_shaders, resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V3), true)
         ){
             resources.hardwarePipelineReady = false;
             return false;
@@ -453,20 +439,20 @@ b8 RendererReflectionPipelines::prepare(const b8 prepareHardware, const b8 prepa
         const b8 wantV4 = csgOpticalMode == 0u || csgOpticalMode >= 3u;
         const b8 wantV5 = csgOpticalMode == 1u || csgOpticalMode >= 3u;
         const b8 wantV6 = csgOpticalMode == 2u || csgOpticalMode >= 3u;
-        if(wantV4 && !RegisterRendererComputePipeline<ReflectionSubsystem>(kernelPipelineCache, device, this.m_shaders, resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V4), true))
+        if(wantV4 && !RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache, device, this.m_shaders, resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V4), true))
             return false;
         if(wantV5 && (
-            !RegisterRendererComputePipeline<ReflectionSubsystem>(kernelPipelineCache, device, this.m_shaders, resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V5), true)
-            || !RegisterRendererComputePipeline<ReflectionSubsystem>(kernelPipelineCache, device, this.m_shaders, resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V7), true)
-            || !RegisterRendererComputePipeline<ReflectionSubsystem>(kernelPipelineCache, device, this.m_shaders, resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V8), true)
-            || !RegisterRendererComputePipeline<ReflectionSubsystem>(kernelPipelineCache, device, this.m_shaders, resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V9), true)
-            || !RegisterRendererComputePipeline<ReflectionSubsystem>(kernelPipelineCache, device, this.m_shaders, resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V10), true)
-            || !RegisterRendererComputePipeline<ReflectionSubsystem>(kernelPipelineCache, device, this.m_shaders, resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V11), true)
-            || !RegisterRendererComputePipeline<ReflectionSubsystem>(kernelPipelineCache, device, this.m_shaders, resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V12), true)
-            || !RegisterRendererComputePipeline<ReflectionSubsystem>(kernelPipelineCache, device, this.m_shaders, shadeId, s_ShaderArchiveDefaultVariant, false)
+            !RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache, device, this.m_shaders, resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V5), true)
+            || !RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache, device, this.m_shaders, resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V7), true)
+            || !RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache, device, this.m_shaders, resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V8), true)
+            || !RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache, device, this.m_shaders, resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V9), true)
+            || !RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache, device, this.m_shaders, resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V10), true)
+            || !RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache, device, this.m_shaders, resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V11), true)
+            || !RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache, device, this.m_shaders, resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V12), true)
+            || !RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache, device, this.m_shaders, shadeId, s_ShaderArchiveDefaultVariant, false)
         ))
             return false;
-        if(wantV6 && !RegisterRendererComputePipeline<ReflectionSubsystem>(kernelPipelineCache, device, this.m_shaders, resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V6), true))
+        if(wantV6 && !RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache, device, this.m_shaders, resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V6), true))
             return false;
     }
     return true;

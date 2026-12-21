@@ -7,7 +7,6 @@
 #include <impl/assets_ui_skin/types.adhd>
 #include <impl/ecs_ui/toolkit/gpu/renderer_tasks.adhd>
 #include <impl/ecs_ui/toolkit/gpu/image_resources.adhd>
-#include <impl/subsystems/ui.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -20,7 +19,7 @@ class GpuRendererState : NoCopy{
     public mut AssetManager m_assets;
     public SharedPool m_versions = SharedPool();
     public ShaderArchivePathResolver m_resolver;
-    public ActiveSceneSubsystemsRef m_activeSceneSubsystems;
+    public SceneContextRef m_sceneContext = SceneContextRef();
     public GpuVersion<GpuSharedResources> m_resources;
     public GpuVersion<GpuSkinVersion> m_skin;
     public GpuImageCache m_imageCache;

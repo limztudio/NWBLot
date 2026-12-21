@@ -2,8 +2,56 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_mesh/soft_body/system.adhd>
+#include <impl/ecs_mesh/system.adhd>
+#include <impl/ecs_physics/system.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 [subsystem("physics")]
 class PhysicsSubsystem : ISubsystem{
+    public b8 initialize(mut SubsystemContext context)override{
+        if(!context.hasRuntime())
+            return true;
+        mut RuntimeContext rt = context.runtime().value();
+        mut World world = context.world();
+        if(!world.borrowSystem<PhysicsSystem>().has_value()){
+            mut PhysicsSystem physics = world.addSystem<PhysicsSystem>(world, rt.graphics, context.assetManager(), rt.shaderPathResolver);
+            const Optional<const ISceneContext> sceneOpt = context.scene();
+            physics.setSceneContext(sceneOpt);
+            physics.validateResources();
+            rt.graphics.setInstanceTransformPatchContributor(physics);
+            rt.graphics.setDebugLineProvider(physics);
+        }
+        const Optional<mut PhysicsSystem> physicsOpt = world.borrowSystem<PhysicsSystem>();
+        const Optional<mut MeshSystem> meshOpt = world.borrowSystem<MeshSystem>();
+        if(physicsOpt.has_value() && meshOpt.has_value() && !world.borrowSystem<SoftBodyMeshSystem>().has_value()){
+            mut SoftBodyMeshSystem softBody = world.addSystem<SoftBodyMeshSystem>(world, rt.graphics, context.assetManager(), meshOpt.value(), rt.shaderPathResolver);
+            softBody.setGpuParticleProvider(physicsOpt.value());
+            rt.graphics.addRenderPassToBack(softBody);
+        }
+        return true;
+    }
+
+    public void deinitialize(mut SubsystemContext context)override{
+        if(!context.hasRuntime())
+            return;
+        mut RuntimeContext rt = context.runtime().value();
+        mut World world = context.world();
+        const Optional<mut SoftBodyMeshSystem> softBodyOpt = world.borrowSystem<SoftBodyMeshSystem>();
+        if(softBodyOpt.has_value())
+            rt.graphics.removeRenderPass(softBodyOpt.value());
+        const Optional<mut PhysicsSystem> physicsOpt = world.borrowSystem<PhysicsSystem>();
+        if(physicsOpt.has_value()){
+            rt.graphics.clearInstanceTransformPatchContributor(physicsOpt.value());
+            rt.graphics.clearDebugLineProvider(physicsOpt.value());
+            const b8 deviceIdle = rt.graphics.waitForIdle();
+            [essential] assert(deviceIdle || rt.graphics.isDeviceLost(), "PhysicsSubsystem: teardown requires device idle or terminal loss");
+            physicsOpt.value().invalidateResources();
+        }
+    }
 }
 
 

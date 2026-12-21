@@ -70,6 +70,12 @@ class EntityCookEntry{
 class ProjectCookEntry{
     public Name virtualPath = s_NameNone;
     public SceneRef startScene;
+    public String windowTitle = String(s_DefaultProjectWindowTitle);
+    public u16 windowWidth = s_DefaultProjectWindowWidth;
+    public u16 windowHeight = s_DefaultProjectWindowHeight;
+    public b8 hdr10 = false;
+    public b8 swapChainReadback = false;
+    public b8 asyncCompute = true;
 }
 
 class RawSceneSubsystemEntry{
@@ -153,7 +159,16 @@ b8 SerializeEntityAsset(const EntityAsset entity, mut Vector<u8> outBinary){
 b8 SerializeProjectAsset(const ProjectAsset project, mut Vector<u8> outBinary){
     if(!project.validatePayload())
         return false;
-    return SceneAssetBinaryCodec().serializeProject(project.startScene().name().hash(), outBinary);
+    return SceneAssetBinaryCodec().serializeProject(
+        project.startScene().name().hash(),
+        project.windowTitle(),
+        project.windowWidth(),
+        project.windowHeight(),
+        project.hdr10(),
+        project.swapChainReadback(),
+        project.asyncCompute(),
+        outBinary
+    );
 }
 
 b8 SerializeSceneAsset(const SceneAsset scene, mut Vector<u8> outBinary){
@@ -176,12 +191,24 @@ Expected<EntityAsset> BuildEntityAssetFromComponents(const Name virtualPath, con
     return asset;
 }
 
-Expected<ProjectAsset> BuildProjectAssetFromStartScene(const Name virtualPath, const SceneRef startScene){
-    ProjectAsset asset(virtualPath);
-    asset.setStartScene(startScene);
+Expected<ProjectAsset> BuildProjectAssetFromEntry(const ProjectCookEntry entry){
+    ProjectAsset asset(entry.virtualPath);
+    asset.setStartScene(entry.startScene);
+    asset.setWindowTitle(StringView(entry.windowTitle));
+    asset.setWindowSize(entry.windowWidth, entry.windowHeight);
+    asset.setHdr10(entry.hdr10);
+    asset.setSwapChainReadback(entry.swapChainReadback);
+    asset.setAsyncCompute(entry.asyncCompute);
     if(!asset.validatePayload())
         return MakeUnexpected(Failure());
     return asset;
+}
+
+Expected<ProjectAsset> BuildProjectAssetFromStartScene(const Name virtualPath, const SceneRef startScene){
+    ProjectCookEntry entry;
+    entry.virtualPath = virtualPath;
+    entry.startScene = startScene;
+    return BuildProjectAssetFromEntry(entry);
 }
 
 Expected<SceneAsset> BuildSceneAssetFromContents(
@@ -897,6 +924,30 @@ Expected<EntityCookEntry> ParseEntityCookMetadata(const Name path, const Path fi
     return entry;
 }
 
+b8 ReadOptionalProjectWindowSize(const Path file, const MetascriptValue value, mut u16 outWidth, mut u16 outHeight){
+    const Optional<const MetascriptValue> field = value.borrowField(s_ProjectWindowSizeField);
+    if(!field.has_value())
+        return true;
+    if(!field.value().isList() || field.value().listView().size() != 2u){
+        error("{} '{}': field '{}' must be a 2-element integer list [width, height]", s_ProjectDiagnosticPrefix, PathToString(file), s_ProjectWindowSizeField);
+        return false;
+    }
+    const Span<MetascriptValue> items = field.value().listView();
+    if(!items[0u].isInteger() || !items[1u].isInteger()){
+        error("{} '{}': field '{}' entries must be integers", s_ProjectDiagnosticPrefix, PathToString(file), s_ProjectWindowSizeField);
+        return false;
+    }
+    const i64 w = items[0u].asInteger();
+    const i64 h = items[1u].asInteger();
+    if(w <= 0 || w > 65535 || h <= 0 || h > 65535){
+        error("{} '{}': field '{}' entries must be in 1..65535 (got {}x{})", s_ProjectDiagnosticPrefix, PathToString(file), s_ProjectWindowSizeField, w, h);
+        return false;
+    }
+    outWidth = cast<u16>(w);
+    outHeight = cast<u16>(h);
+    return true;
+}
+
 Expected<ProjectCookEntry> ParseProjectCookMetadata(const Name path, const Path file, const MetascriptValue value){
     ProjectCookEntry entry;
     if(!CheckMetadataAssetMap(file, value, s_ProjectDiagnosticPrefix) || !AssignCookEntryVirtualPath(path, file, s_ProjectDiagnosticPrefix, entry))
@@ -910,13 +961,42 @@ Expected<ProjectCookEntry> ParseProjectCookMetadata(const Name path, const Path 
     if(!ref.has_value())
         return MakeUnexpected(Failure());
     entry.startScene = ref.value();
-    if(!ValidateProjectAssetPayload(entry.startScene.valid()))
+    if(value.hasField(s_ProjectWindowTitleField)){
+        const auto titleField = ReadMetadataStringField(file, value, s_ProjectDiagnosticPrefix, s_ProjectWindowTitleField, true);
+        if(!titleField.has_value())
+            return MakeUnexpected(Failure());
+        entry.windowTitle = String(titleField.value().text);
+    }
+    if(!ReadOptionalProjectWindowSize(file, value, entry.windowWidth, entry.windowHeight))
+        return MakeUnexpected(Failure());
+    if(!ReadOptionalMetadataBoolField(file, value, s_ProjectDiagnosticPrefix, s_ProjectHdr10Field, entry.hdr10))
+        return MakeUnexpected(Failure());
+    if(!ReadOptionalMetadataBoolField(file, value, s_ProjectDiagnosticPrefix, s_ProjectSwapChainReadbackField, entry.swapChainReadback))
+        return MakeUnexpected(Failure());
+    if(!ReadOptionalMetadataBoolField(file, value, s_ProjectDiagnosticPrefix, s_ProjectAsyncComputeField, entry.asyncCompute))
+        return MakeUnexpected(Failure());
+    if(!ValidateProjectAssetPayload(entry.startScene.valid(), StringView(entry.windowTitle), entry.windowWidth, entry.windowHeight))
         return MakeUnexpected(Failure());
     return entry;
 }
 
-void BuildSubsystemIncludeDirs(const Path repoRoot, const Span<GlobalPath> subsystemRoots, mut Vector<Path> outDirs){
-    BuildLogicIncludeDirs(repoRoot, subsystemRoots, outDirs);
+void BuildSubsystemIncludeDirs(const Path repoRoot, const Span<GlobalPath> subsystemRoots, const Span<GlobalPath> logicRoots, mut Vector<Path> outDirs){
+    outDirs.clear();
+    outDirs.reserve((subsystemRoots.size() + logicRoots.size()) * 2u + 1u);
+    if(!repoRoot.empty())
+        AppendOwnedPath(outDirs, repoRoot);
+    for(usize i = 0u; i < subsystemRoots.size(); ++i){
+        AppendOwnedPath(outDirs, subsystemRoots[i]);
+        const GlobalPath parentDir = subsystemRoots[i].parentPath();
+        if(!parentDir.empty() && parentDir != subsystemRoots[i])
+            AppendOwnedPath(outDirs, parentDir);
+    }
+    for(usize i = 0u; i < logicRoots.size(); ++i){
+        AppendOwnedPath(outDirs, logicRoots[i]);
+        const GlobalPath parentDir = logicRoots[i].parentPath();
+        if(!parentDir.empty() && parentDir != logicRoots[i])
+            AppendOwnedPath(outDirs, parentDir);
+    }
 }
 
 b8 ReadSceneSubsystemEntries(const Path file, const MetascriptValue value, mut Vector<RawSceneSubsystemEntry> outEntries){
@@ -1172,7 +1252,7 @@ b8 ResolveAndValidateSceneEntry(const CookResolvedPaths resolvedPaths, mut Scene
     entry.resolved = false;
 
     Vector<Path> includeDirs;
-    BuildSubsystemIncludeDirs(resolvedPaths.repoRoot, Span<GlobalPath>(resolvedPaths.subsystemRoots), includeDirs);
+    BuildSubsystemIncludeDirs(resolvedPaths.repoRoot, Span<GlobalPath>(resolvedPaths.subsystemRoots), Span<GlobalPath>(resolvedPaths.logicRoots), includeDirs);
 
     HashMap<NameHash, u8> visitState;
     visitState.reserve(entry.rawSubsystems.size());

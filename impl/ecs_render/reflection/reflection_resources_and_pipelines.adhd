@@ -77,7 +77,7 @@ void RendererReflectionSystem::invalidateResources(){
     this.releaseTargets();
     this.m_pipelines.invalidate(this.m_resources);
     this.m_kernelPipelineCache.reset();
-    ConfigureRendererComputeAutoAcquire<ReflectionSubsystem>(this.m_kernelPipelineCache, this.m_graphics.getDevice(), this.m_shaders);
+    ConfigureRendererComputeAutoAcquire(RendererComputeSubsystem::Reflection, this.m_kernelPipelineCache, this.m_graphics.getDevice(), this.m_shaders);
 }
 
 b8 RendererReflectionSystem::prepareResources(const u32 width, const u32 height, const b8 prepareHardware, const b8 prepareCsgHardware, const u32 csgOpticalMode, const ReflectionSettings settings){

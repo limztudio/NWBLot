@@ -27,7 +27,7 @@ void PhysicsGpuDispatcherState::installPipelineAutoAcquire(){
         lambda[mut this](const Name shaderId, const StringView variantName, const b8 includeAccelStruct, const ShaderLoadOptions loadOptions) -> Expected<ComputePipelineHandle>{
             if(!this.m_pipelineCache.valid() || !this.m_assetManager.has_value())
                 return MakeUnexpected(Failure());
-            if(!this.m_activeSceneSubsystems.has_value() || !this.m_activeSceneSubsystems.value().hasSubsystem<PhysicsSubsystem>())
+            if(!this.m_sceneContext.has_value() || !this.m_sceneContext.value().hasSubsystemByName(s_SubsystemNamePhysics))
                 return MakeUnexpected(Failure());
             return this.m_pipelineCache.deref().acquire<ShaderArchivePathResolver>(
                 shaderId,
@@ -831,7 +831,7 @@ b8 PhysicsGpuDispatcherState::validateResources(){
     if(!this.ensurePipelineCacheInitialized())
         return false;
 
-    if(!this.m_activeSceneSubsystems.has_value() || !this.m_activeSceneSubsystems.value().hasSubsystem<PhysicsSubsystem>())
+    if(!this.m_sceneContext.has_value() || !this.m_sceneContext.value().hasSubsystemByName(s_SubsystemNamePhysics))
         return false;
 
     if(!this.m_pipelineCache.deref().ensureBindingLayout())
@@ -844,7 +844,7 @@ b8 PhysicsGpuDispatcherState::validateResources(){
 b8 PhysicsGpuDispatcherState::ensurePipeline(const Name shaderId, const StringView variant){
     if(!this.m_pipelinesReady || !this.m_pipelineCache.valid() || !this.m_graphics.has_value() || !this.m_assetManager.has_value())
         return false;
-    if(!this.m_activeSceneSubsystems.has_value() || !this.m_activeSceneSubsystems.value().hasSubsystem<PhysicsSubsystem>())
+    if(!this.m_sceneContext.has_value() || !this.m_sceneContext.value().hasSubsystemByName(s_SubsystemNamePhysics))
         return false;
     return this.m_pipelineCache.deref().acquire<ShaderArchivePathResolver>(
         shaderId,

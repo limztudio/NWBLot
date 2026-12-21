@@ -1,3 +1,7 @@
 project asset;
 
 asset.start_scene = "project/scenes/main";
+asset.window_title = "NWB CSG Visible Smoke";
+asset.window_size = [1280, 900];
+asset.hdr10 = 0;
+asset.swap_chain_readback = 1;

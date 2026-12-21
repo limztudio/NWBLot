@@ -1,0 +1,148 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "../flicker_test_project.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[subsystem("flicker_test"), subsystem_depends("renderer", "mesh", "skinning")]
+class FlickerTestSubsystem : ISubsystem{
+    private UniquePtr<FpsProbe> m_fpsProbe = UniquePtr<FpsProbe>();
+    private ArrowYawInputHandler m_arrowYawInput = ArrowYawInputHandler();
+    private EntityID m_opaqueOwner = s_InvalidEntityId;
+    private EntityID m_transparentOwner = s_InvalidEntityId;
+    private EntityID m_groundEntity = s_InvalidEntityId;
+    private YawSpinController m_yaw = YawSpinController();
+    private SmokeWindowTitleThrottle m_titleThrottle = SmokeWindowTitleThrottle();
+    private f32 m_frozenYaw = -1.0f;
+
+    public b8 initialize(mut SubsystemContext context)override{
+        if(!context.hasRuntime())
+            return true;
+        mut RuntimeContext rt = context.runtime().value();
+        mut World world = context.world();
+        if(!ApplySmokeRenderQualitySettings(SmokeRendererSystemRef(world)))
+            return false;
+
+        this.m_fpsProbe = MakeUnique<FpsProbe>(s_FlickerProjectName);
+        if(!this.m_fpsProbe.valid())
+            return false;
+        this.m_frozenYaw = ReadSmokeFrozenYawFromEnvironment("NWB_FLICKER_TEST_SPIN_ANGLE");
+        rt.input.addHandlerToBack(this.m_arrowYawInput);
+        const EntityID activeCamera = CreateSmokeCamera(s_FlickerCameraHeight, s_FlickerCameraDistance, s_FlickerCameraPitch, world);
+
+        const Expected<String> noCausticsValue = ReadSmokeEnvironmentString("NWB_FLICKER_TEST_NO_CAUSTICS");
+        const b8 disableCaustics = noCausticsValue.has_value() && StringView(noCausticsValue.value()).starts_with("1");
+
+        this.m_groundEntity = CreateTintedStaticMeshEntity(
+            s_FlickerGroundMesh,
+            s_FlickerOpaqueMaterial,
+            NameTextAscii(s_FlickerSmokeSurfaceMaterialInterface),
+            VectorSingle(0.82f, 0.82f, 0.85f, 1.0f),
+            VectorSingle(0.0f, 0.0f, 0.0f, 0.0f),
+            VectorSingle(s_FlickerGroundScale, 1.0f, s_FlickerGroundScale, 0.0f),
+            world
+        );
+
+        const SmokeTintedModelEntityResult opaqueModel = CreateTintedModelEntity(
+            s_FlickerModel,
+            s_FlickerOpaqueMaterial,
+            NameTextAscii(s_FlickerSmokeSurfaceMaterialInterface),
+            VectorSingle(0.86f, 0.80f, 0.74f, 1.0f),
+            VectorSingle(-s_FlickerCharacterSpacingX, 0.0f, s_FlickerOpaqueBackZ, 0.0f),
+            VectorSingle(1.0f, 1.0f, 1.0f, 0.0f),
+            world
+        );
+        this.m_opaqueOwner = opaqueModel.entity;
+        const SmokeTintedModelEntityResult transparentModel = CreateTintedModelEntity(
+            s_FlickerCausticModel,
+            s_FlickerTransparentMaterial,
+            NameTextAscii(s_FlickerSmokeSurfaceMaterialInterface),
+            VectorSingle(0.72f, 0.86f, 1.00f, 0.42f),
+            VectorSingle(s_FlickerCharacterSpacingX, 0.0f, s_FlickerTransparentFrontZ, 0.0f),
+            VectorSingle(1.0f, 1.0f, 1.0f, 0.0f),
+            world
+        );
+        this.m_transparentOwner = transparentModel.entity;
+        if(!opaqueModel.tintApplied || !transparentModel.tintApplied)
+            error("FlickerTestSmokeProject: failed to set character tint (opaque {}, transparent {})", opaqueModel.tintApplied, transparentModel.tintApplied);
+        if(!SetSmokeOpticalBoundaryMode(this.m_transparentOwner, OpticalBoundaryMode::ClosedNested, world)){
+            error("FlickerTestSmokeProject: closed refractor renderer is unavailable");
+            return false;
+        }
+
+        SyncSmokeModelRuntimes(world);
+        const EntityID meshEntity = FindSpawnedModelObject(this.m_transparentOwner, s_SmokeNameMesh, ModelObjectKind::SkinnedMesh, world);
+
+        const EntityID directionalLight = CreateSmokeDirectionalLight(
+            s_FlickerDirectionalLightPitch, s_FlickerDirectionalLightYaw, 0.0f,
+            VectorSingle(1.0f, 0.96f, 0.88f, 0.0f), s_FlickerDirectionalLightIntensity, world
+        );
+        const EntityID pointLight = CreateSmokePointLight(VectorSingle(0.8f, s_FlickerPointLightHeight, -0.6f, 0.0f), VectorSingle(0.60f, 0.76f, 1.00f, 0.0f), s_FlickerPointLightIntensity, s_FlickerPointLightRange, world);
+        if(disableCaustics){
+            Array<EntityID, 2u> lightEntities = Array<EntityID, 2u>();
+            lightEntities[0u] = directionalLight;
+            lightEntities[1u] = pointLight;
+            for(const EntityID lightEntity : lightEntities){
+                if(world.hasComponent<LightComponent>(lightEntity)){
+                    mut LightComponent light = world.entity(lightEntity).getComponent<LightComponent>();
+                    light.enableCaustics = false;
+                }
+            }
+        }
+        if(
+            !world.hasComponent<RendererComponent>(meshEntity)
+            || world.getComponent<RendererComponent>(meshEntity).opticalBoundaryMode != OpticalBoundaryMode::ClosedNested
+        ){
+            error("FlickerTestSmokeProject: closed refractor renderer is unavailable");
+            return false;
+        }
+        [essential] assert(
+            activeCamera.valid() && this.m_groundEntity.valid() && this.m_opaqueOwner.valid() && this.m_transparentOwner.valid(),
+            "FlickerTestSmokeProject failed to create all scene entities"
+        );
+        [essential] info("FlickerTestSmokeProject: spawned one opaque + one transparent character over an opaque ground plane, directional + point light");
+        return true;
+    }
+
+    public b8 onUpdate(mut SubsystemContext context, const f32 delta)override{
+        if(!context.hasRuntime())
+            return true;
+        mut RuntimeContext rt = context.runtime().value();
+        mut World world = context.world();
+        f32 safeDelta = 0.0f;
+        if(IsFinite(VectorSingle(delta))){
+            const VectorSingle deltaVec(delta);
+            const VectorSingle zeroVec(0.0f);
+            safeDelta = VectorSelect(zeroVec, deltaVec, VectorGreater(deltaVec, zeroVec)).x;
+        }
+        this.m_fpsProbe.deref().recordFrame(safeDelta);
+        this.m_yaw.update(safeDelta, this.m_frozenYaw, this.m_frozenYaw >= 0.0f, this.m_arrowYawInput, s_FlickerManualYawSpeed, s_FlickerSpinSpeed, s_FlickerMaxSpinDelta);
+        this.spinCharacters(world);
+        if(this.m_titleThrottle.shouldUpdate(safeDelta, this.m_yaw.manualControl(), false))
+            SetSmokeWindowTitleSuffix(rt, rt.windowTitle, FormatSmokeYawWindowTitleSuffix(this.m_yaw.yaw(), this.m_yaw.manualControl(), s_TwoPi));
+        context.setWorldTickDelta(safeDelta);
+        return true;
+    }
+
+    public void deinitialize(mut SubsystemContext context)override{
+        if(!context.hasRuntime())
+            return;
+        mut RuntimeContext rt = context.runtime().value();
+        rt.input.removeHandler(this.m_arrowYawInput);
+        this.m_fpsProbe.reset();
+        [essential] info("FlickerTestSmokeProject: shutdown");
+    }
+
+    private void spinCharacters(mut World world){
+        const VectorSingle rotation = QuaternionRotationRollPitchYawFromVector(VectorSingle(0.0f, this.m_yaw.yaw(), 0.0f, 0.0f));
+        SetSmokeEntityRotationIfPresent(this.m_opaqueOwner, rotation, world);
+        SetSmokeEntityRotationIfPresent(this.m_transparentOwner, rotation, world);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

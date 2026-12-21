@@ -12,7 +12,6 @@
 #include <impl/ecs_mesh/skinning/local_bounds.adhd>
 #include <impl/ecs_mesh/skinning/timing_names.adhd>
 #include <impl/ecs_mesh/skinning/runtime_cache.adhd>
-#include <impl/subsystems/skinning.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -75,8 +74,7 @@ class MeshSkinningSystem : IRenderPass, IRuntimeMeshProvider{
     private mut IRuntimeMeshRegistry m_runtimeMeshRegistry;
     private ShaderArchivePathResolver m_shaderPathResolver;
     public MeshSkinningRuntimeCache m_runtimeMeshCache;
-    private ActiveSceneSubsystems m_defaultSceneSubsystems;
-    private ActiveSceneSubsystemsRef m_activeSceneSubsystems;
+    private SceneContextRef m_sceneContext = SceneContextRef();
     public MeshSkinningRuntimeResourceMap m_runtimeResources;
     private Vector<MeshSkinningGraphDispatchPlan> m_frameDispatchPlans;
     private Vector<MeshSkinningGraphDispatchPlan> m_frameDeformationPlans;
@@ -126,11 +124,10 @@ class MeshSkinningSystem : IRenderPass, IRuntimeMeshProvider{
     public Expected<void, CpuTaskAdmissionError> update(mut World world, const f32 delta)override{
         return Expected<void, CpuTaskAdmissionError>();
     }
+    public i32 renderPassOrder()const override{ return s_RenderPassOrderPreRenderSkinning; }
     public b8 validateResources(const u32 width, const u32 height, const u32 sampleCount)override{
         if(width == 0u || height == 0u)
             return true;
-        if(!this.ensureActiveSceneSubsystems())
-            return false;
         if(!this.isSkinningFeatureEnabled())
             return true;
 
@@ -169,8 +166,8 @@ class MeshSkinningSystem : IRenderPass, IRuntimeMeshProvider{
     public b8 prepareFrameGraphWork()override;
     public Expected<Optional<GpuTaskId>> declareFrameGraphTasks(mut GpuTaskGraph graph)override;
 
-    public void setActiveSceneSubsystems(const ActiveSceneSubsystemsRef subsystems){
-        this.m_activeSceneSubsystems = subsystems;
+    public void setSceneContext(const SceneContextRef sceneContext){
+        this.m_sceneContext = sceneContext;
     }
     public b8 isSkinningFeatureEnabled()const;
 
@@ -183,7 +180,7 @@ class MeshSkinningSystem : IRenderPass, IRuntimeMeshProvider{
 
     private void installKernelPipelineAutoAcquire(){
         this.m_kernelPipelineCache.setAutoAcquire(lambda[mut this](const Name shaderAssetId, const StringView variantName, const b8 includeAccelStruct, const ShaderLoadOptions loadOptions) -> Expected<ComputePipelineHandle>{
-            if(!this.m_activeSceneSubsystems.has_value() || !this.m_activeSceneSubsystems.value().hasSubsystem<SkinningSubsystem>())
+            if(!this.m_sceneContext.has_value() || !this.m_sceneContext.value().hasSubsystemByName(s_SubsystemNameSkinning))
                 return MakeUnexpected(Failure());
             return this.m_kernelPipelineCache.acquire<ShaderArchivePathResolver>(
                 shaderAssetId,
@@ -196,7 +193,6 @@ class MeshSkinningSystem : IRenderPass, IRuntimeMeshProvider{
         });
     }
 
-    private b8 ensureActiveSceneSubsystems();
     private b8 ensureSkinningPipelines();
     private b8 isKernelPipelineReady(const Name shaderAssetId)const{
         return this.m_kernelPipelineCache.pushBindingLayout().valid()

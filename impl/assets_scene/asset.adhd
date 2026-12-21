@@ -4,6 +4,7 @@
 
 #include <impl/assets_scene/component_asset_binary_codec.adhd>
 #include <impl/assets_scene/scene_assets.adhd>
+#include <impl/assets_scene/subsystem_names.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -53,6 +54,12 @@ class EntityAsset{
 [asset("project")]
 class ProjectAsset{
     private SceneRef m_startScene;
+    private String m_windowTitle = String(s_DefaultProjectWindowTitle);
+    private u16 m_windowWidth = s_DefaultProjectWindowWidth;
+    private u16 m_windowHeight = s_DefaultProjectWindowHeight;
+    private b8 m_hdr10 = false;
+    private b8 m_swapChainReadback = false;
+    private b8 m_asyncCompute = true;
 
     public b8 validatePayload()const;
     public b8 loadBinary(const Span<u8> binary);
@@ -61,9 +68,34 @@ class ProjectAsset{
         this.m_startScene = startScene;
     }
 
-    public const SceneRef startScene()const{
-        return this.m_startScene;
+    public void setWindowTitle(const StringView title){
+        this.m_windowTitle = String(title);
     }
+
+    public void setWindowSize(const u16 width, const u16 height){
+        this.m_windowWidth = width;
+        this.m_windowHeight = height;
+    }
+
+    public void setHdr10(const b8 enabled){
+        this.m_hdr10 = enabled;
+    }
+
+    public void setSwapChainReadback(const b8 enabled){
+        this.m_swapChainReadback = enabled;
+    }
+
+    public void setAsyncCompute(const b8 enabled){
+        this.m_asyncCompute = enabled;
+    }
+
+    public const SceneRef startScene()const{ return this.m_startScene; }
+    public StringView windowTitle()const{ return StringView(this.m_windowTitle); }
+    public u16 windowWidth()const{ return this.m_windowWidth; }
+    public u16 windowHeight()const{ return this.m_windowHeight; }
+    public b8 hdr10()const{ return this.m_hdr10; }
+    public b8 swapChainReadback()const{ return this.m_swapChainReadback; }
+    public b8 asyncCompute()const{ return this.m_asyncCompute; }
 }
 
 [asset("scene")]
@@ -121,8 +153,9 @@ class InstantiatedSceneEntities{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class ActiveSceneSubsystems : MoveOnly{
+class ActiveSceneSubsystems : ISceneContext{
     private LoadedSceneContents m_contents;
+    private InstantiatedSceneEntities m_startupEntities;
     private b8 m_subsystemsInitialized = false;
 
     public b8 loadProjectStartScene(const AssetManager assetManager, const ProjectRef project);
@@ -131,13 +164,28 @@ class ActiveSceneSubsystems : MoveOnly{
     }
     public b8 loadScene(const SceneRef scene, const AssetManager assetManager);
     public void unloadScene();
-    public b8 initializeSubsystems(mut World world, const AssetManager assetManager);
-    public void deinitializeSubsystems(mut World world, const AssetManager assetManager);
+    public b8 initializeSubsystems(mut World world, mut AssetManager assetManager);
+    public b8 initializeSubsystems(mut World world, mut AssetManager assetManager, const Optional<mut RuntimeContext> runtime);
+    public void deinitializeSubsystems(mut World world, mut AssetManager assetManager);
+    public void deinitializeSubsystems(mut World world, mut AssetManager assetManager, const Optional<mut RuntimeContext> runtime);
+    public b8 updateSubsystems(mut SubsystemContext context, const f32 delta);
+    public b8 postUpdateSubsystems(mut SubsystemContext context, const f32 delta);
     public b8 instantiateEntities(mut World world)const;
     public b8 instantiateEntities(mut World world, mut InstantiatedSceneEntities outInstantiated)const;
     public Expected<InstantiatedSceneEntities> instantiateEntitiesWithResult(mut World world)const;
     public void destroyEntities(mut World world, const InstantiatedSceneEntities instantiated)const;
     public void destroyEntities(mut World world, mut InstantiatedSceneEntities instantiated)const;
+
+    public Name scenePath()const override;
+    public Name findSceneAssetPath(const Name nickname)const override;
+    public Span<UniquePtr<ISubsystem>> loadedSubsystems()const override;
+    public b8 instantiateStartupEntities(mut World world)override;
+    public void destroyStartupEntities(mut World world)override;
+    public Span<EntityID> startupEntities()const override;
+    public EntityID findStartupEntityByName(const Name name)const override;
+    public const InstantiatedSceneEntities startupSceneEntities()const{ return this.m_startupEntities; }
+
+    public b8 hasAuthoredEntities()const{ return !this.m_contents.entities.empty(); }
 
     public b8 valid()const{ return this.m_contents.scene.valid() && !this.m_contents.subsystems.empty(); }
     public b8 subsystemsInitialized()const{ return this.m_subsystemsInitialized; }
@@ -171,17 +219,13 @@ class ActiveSceneSubsystems : MoveOnly{
     }
 
     public AssetRef<T> findSceneAsset<T>(const Name nickname)const{
-        if(nickname == s_NameNone)
-            return AssetRef<T>();
-        const auto found = this.m_contents.assets.find(nickname);
-        if(found == this.m_contents.assets.end())
-            return AssetRef<T>();
-        return AssetRef<T>(found.value().name());
+        return AssetRef<T>(this.findSceneAssetPath(nickname));
     }
 
     public SceneAssetRef findSceneAsset(const Name nickname)const{ return this.findSceneAsset<IAsset>(nickname); }
 }
 
+type SceneContextRef = Optional<const ISceneContext>;
 type ActiveSceneSubsystemsRef = Optional<const ActiveSceneSubsystems>;
 
 

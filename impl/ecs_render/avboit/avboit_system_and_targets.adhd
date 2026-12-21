@@ -6,7 +6,6 @@
 #include <impl/ecs_render/avboit/depth_warp_cs.adhd>
 #include <impl/ecs_render/avboit/integrate_cs.adhd>
 #include <impl/ecs_render/avboit/types.adhd>
-#include <impl/subsystems/transparent.adhd>
 #include <impl/ecs_render/avboit/avboit_raster_configuration.adhd>
 #include <impl/ecs_render/avboit/avboit_stage_internal_types.adhd>
 #include <impl/ecs_render/avboit/avboit_target_factory.adhd>
@@ -114,19 +113,17 @@ b8 RendererAvboitSystem::createAvboitPipelines(){
         return false;
 
     mut Device device = this.m_graphics.getDevice();
-    ConfigureRendererComputeAutoAcquire<TransparentSubsystem>(this.m_kernelPipelineCache, device, this.m_shaderSystem);
+    ConfigureRendererComputeAutoAcquire(RendererComputeSubsystem::Transparent, this.m_kernelPipelineCache, device, this.m_shaderSystem);
 
     if(
-        !RegisterRendererComputePipeline<TransparentSubsystem>(
-            this.m_kernelPipelineCache,
+        !RegisterRendererComputePipeline(s_SubsystemNameTransparent, this.m_kernelPipelineCache,
             device,
             this.m_shaderSystem,
             GpuShaderId(AvboitDepthWarpPipeline, "compute"),
             s_ShaderArchiveDefaultVariant,
             false
         )
-        || !RegisterRendererComputePipeline<TransparentSubsystem>(
-            this.m_kernelPipelineCache,
+        || !RegisterRendererComputePipeline(s_SubsystemNameTransparent, this.m_kernelPipelineCache,
             device,
             this.m_shaderSystem,
             GpuShaderId(AvboitIntegratePipeline, "compute"),

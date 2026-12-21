@@ -1,0 +1,6 @@
+project asset;
+
+asset.start_scene = "project/scenes/csg_skinned_visible";
+asset.window_title = "NWB Skinned CSG Smoke";
+asset.window_size = [1280, 900];
+asset.hdr10 = 0;

@@ -3,7 +3,6 @@
 
 
 #include "snapshots.adhd"
-#include <loader/project_entry.adhd>
 #include <tests/smoke/presentation_types.adhd>
 #include <tests/smoke/framebuffer_capture.adhd>
 #include <tests/smoke/smoke_project_helpers.adhd>

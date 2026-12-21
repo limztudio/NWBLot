@@ -11,14 +11,22 @@
 [subsystem("test_child"), subsystem_depends("test_parent")]
 class TestChildSubsystem : ISubsystem{
     public b8 failInitialize = false;
+    public b8 failUpdate = false;
+    public b8 failPostUpdate = false;
+    public b8 skipTick = false;
+    public f32 customTickDelta = -1.0f;
 
     private i32 m_observedParentTag = 0;
     private u32 m_initCount = 0u;
     private u32 m_deinitCount = 0u;
+    private u32 m_updateCount = 0u;
+    private u32 m_postUpdateCount = 0u;
 
     public i32 observedParentTag()const{ return this.m_observedParentTag; }
     public u32 initCount()const{ return this.m_initCount; }
     public u32 deinitCount()const{ return this.m_deinitCount; }
+    public u32 updateCount()const{ return this.m_updateCount; }
+    public u32 postUpdateCount()const{ return this.m_postUpdateCount; }
 
     public b8 initialize(mut SubsystemContext context)override{
         ++this.m_initCount;
@@ -33,6 +41,22 @@ class TestChildSubsystem : ISubsystem{
     public void deinitialize(mut SubsystemContext context)override{
         ++this.m_deinitCount;
         RecordTestSubsystemEvent(context.world(), -2);
+    }
+
+    public b8 onUpdate(mut SubsystemContext context, const f32 delta)override{
+        ++this.m_updateCount;
+        RecordTestSubsystemEvent(context.world(), 10);
+        if(this.customTickDelta >= 0.0f)
+            context.setWorldTickDelta(this.customTickDelta);
+        if(this.skipTick)
+            context.setSkipWorldTick(true);
+        return !this.failUpdate;
+    }
+
+    public b8 onPostUpdate(mut SubsystemContext context, const f32 delta)override{
+        ++this.m_postUpdateCount;
+        RecordTestSubsystemEvent(context.world(), 20);
+        return !this.failPostUpdate;
     }
 }
 

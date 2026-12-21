@@ -1,5 +1,8 @@
 scene asset;
 
+csg_shadow csg_shadow_sub;
+csg_shadow_sub.csgCausticSmoke = 1;
+
 asset.subsystems = [
     "renderer",
     "mesh",
@@ -10,7 +13,8 @@ asset.subsystems = [
     "reflection",
     "transparent",
     "refractive",
-    "csg"
+    "csg",
+    csg_shadow_sub
 ];
 
 asset.assets = {

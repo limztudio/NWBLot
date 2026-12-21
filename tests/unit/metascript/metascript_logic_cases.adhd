@@ -168,6 +168,12 @@ void VerifyMetascriptSubsystem_NegativeDiagnostics(){
     expectSubFail("[subsystem(\"manual_gen\")]\r\nclass ManualGenMethodSub : ISubsystem {\r\n    public usize subsystemFieldCount()const override{ return 0u; }\r\n}\r\n", "subsystems/manual_gen_method.adhd");
     expectSubFail("[subsystem(\"bad_init\")]\r\nclass BadInitSub : ISubsystem {\r\n    public void initialize(mut SubsystemContext ctx)override{}\r\n}\r\n", "subsystems/bad_init.adhd");
     expectSubFail("[subsystem(\"bad_deinit\")]\r\nclass BadDeinitSub : ISubsystem {\r\n    public b8 deinitialize(mut SubsystemContext ctx)override{ return true; }\r\n}\r\n", "subsystems/bad_deinit.adhd");
+    expectSubFail("[subsystem(\"missing_update_ov\")]\r\nclass MissingUpdateOverrideSub : ISubsystem {\r\n    public b8 onUpdate(mut SubsystemContext ctx, const f32 delta){ return true; }\r\n}\r\n", "subsystems/missing_update_ov.adhd");
+    expectSubFail("[subsystem(\"missing_post_update_ov\")]\r\nclass MissingPostUpdateOverrideSub : ISubsystem {\r\n    public b8 onPostUpdate(mut SubsystemContext ctx, const f32 delta){ return true; }\r\n}\r\n", "subsystems/missing_post_update_ov.adhd");
+    expectSubFail("[subsystem(\"bad_update\")]\r\nclass BadUpdateSub : ISubsystem {\r\n    public void onUpdate(mut SubsystemContext ctx, const f32 delta)override{}\r\n}\r\n", "subsystems/bad_update.adhd");
+    expectSubFail("[subsystem(\"bad_post_update\")]\r\nclass BadPostUpdateSub : ISubsystem {\r\n    public void onPostUpdate(mut SubsystemContext ctx, const f32 delta)override{}\r\n}\r\n", "subsystems/bad_post_update.adhd");
+    expectSubFail("[subsystem(\"manual_has_update\")]\r\nclass ManualHasUpdateSub : ISubsystem {\r\n    public b8 hasUpdate()const override{ return true; }\r\n}\r\n", "subsystems/manual_has_update.adhd");
+    expectSubFail("[subsystem(\"manual_has_post_update\")]\r\nclass ManualHasPostUpdateSub : ISubsystem {\r\n    public b8 hasPostUpdate()const override{ return true; }\r\n}\r\n", "subsystems/manual_has_post_update.adhd");
     expectSubFail("[subsystem(\"bad_field\")]\r\nclass BadFieldSub : ISubsystem {\r\n    public Vector<f32> unsupported;\r\n}\r\n", "subsystems/bad_field.adhd");
     expectSubFail("[subsystem(\"no_ctor\")]\r\nclass NoDefaultCtorSub : ISubsystem {\r\n    public NoDefaultCtorSub(const i32 required){}\r\n}\r\n", "subsystems/no_ctor.adhd");
 
@@ -178,6 +184,17 @@ void VerifyMetascriptSubsystem_NegativeDiagnostics(){
     CompileResult pubScriptRes(ta.arena);
     EXPECT_TRUE(CompileOptionsResult(pubScriptOpts, ta.arena, pubScriptRes));
     EXPECT_TRUE(pubScriptRes.errors.empty());
+    EXPECT_NE(GeneratedHeaderView(pubScriptRes).find("hasUpdate()const noexcept override{ return false; }"), usize.max);
+    EXPECT_NE(GeneratedHeaderView(pubScriptRes).find("hasPostUpdate()const noexcept override{ return false; }"), usize.max);
+
+    CompilerOptions updateSubOpts;
+    updateSubOpts.source = "[subsystem(\"with_updates\")]\r\nclass WithUpdatesSub : ISubsystem {\r\n    public b8 onUpdate(mut SubsystemContext ctx, const f32 delta)override{ return true; }\r\n    public b8 onPostUpdate(mut SubsystemContext ctx, const f32 delta)override{ return true; }\r\n}\r\n";
+    updateSubOpts.virtualFilePath = "subsystems/with_updates.adhd";
+    updateSubOpts.emitCpp = true;
+    CompileResult updateSubRes(ta.arena);
+    ASSERT_TRUE(CompileOptionsResult(updateSubOpts, ta.arena, updateSubRes));
+    EXPECT_NE(GeneratedHeaderView(updateSubRes).find("hasUpdate()const noexcept override{ return true; }"), usize.max);
+    EXPECT_NE(GeneratedHeaderView(updateSubRes).find("hasPostUpdate()const noexcept override{ return true; }"), usize.max);
 }
 
 

@@ -257,6 +257,7 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
         this.m_gpuParticleProvider = Optional<mut ISoftBodyGpuParticleProvider>(provider);
     }
 
+    public i32 renderPassOrder()const override{ return s_RenderPassOrderPreRenderSoftBody; }
     public b8 validateResources(const u32 width, const u32 height, const u32 samples)override{
         if(width == 0u || height == 0u)
             return true;

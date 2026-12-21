@@ -4,7 +4,6 @@
 
 #include <impl/ecs_render/shadow/sw_binding_slots.adhd>
 #include <impl/ecs_render/shadow/shadow_resolve_binding_slots.adhd>
-#include <impl/subsystems/shadow.adhd>
 #include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
 #include <impl/ecs_render/kernel/descriptor_register_utils.adhd>
 #include <impl/ecs_render/shadow/shadow_pipeline_set.adhd>
@@ -72,8 +71,8 @@ b8 EnsureResolveChannel(
         return false;
 
     if(
-        RegisterRendererComputePipeline<ShadowSubsystem>(kernelPipelineCache, device, shaders, waveletShaderId, channelVariant, false)
-        && RegisterRendererComputePipeline<ShadowSubsystem>(kernelPipelineCache, device, shaders, upsampleShaderId, channelVariant, false)
+        RegisterRendererComputePipeline(s_SubsystemNameShadow, kernelPipelineCache, device, shaders, waveletShaderId, channelVariant, false)
+        && RegisterRendererComputePipeline(s_SubsystemNameShadow, kernelPipelineCache, device, shaders, upsampleShaderId, channelVariant, false)
     )
         return true;
     error("RendererSystem: failed to create specialized shadow resolve pipeline");
@@ -92,7 +91,7 @@ b8 EnsureCachedShadowPipeline(
         return true;
     if(outFailed)
         return false;
-    if(!RegisterRendererComputePipeline<ShadowSubsystem>(kernelPipelineCache, device, shaderSystem, shaderId, s_ShaderArchiveDefaultVariant, false)){
+    if(!RegisterRendererComputePipeline(s_SubsystemNameShadow, kernelPipelineCache, device, shaderSystem, shaderId, s_ShaderArchiveDefaultVariant, false)){
         outFailed = true;
         return false;
     }
@@ -126,7 +125,7 @@ b8 EnsureRayQueryShadowPipeline(
         return false;
     }
 
-    if(!RegisterRendererComputePipeline<ShadowSubsystem>(kernelPipelineCache, device, shaderSystem, shaderId, s_ShaderArchiveDefaultVariant, true)){
+    if(!RegisterRendererComputePipeline(s_SubsystemNameShadow, kernelPipelineCache, device, shaderSystem, shaderId, s_ShaderArchiveDefaultVariant, true)){
         error("{}", pipelineFailError);
         outFailed = true;
         return false;
@@ -141,7 +140,7 @@ b8 EnsureSwShadowPassPipeline(
     mut GpuKernelPipelineCache kernelPipelineCache,
     const Name shaderId
 ){
-    if(!RegisterRendererComputePipeline<ShadowSubsystem>(kernelPipelineCache, graphics.getDevice(), shaderSystem, shaderId, s_ShaderArchiveDefaultVariant, false)){
+    if(!RegisterRendererComputePipeline(s_SubsystemNameShadow, kernelPipelineCache, graphics.getDevice(), shaderSystem, shaderId, s_ShaderArchiveDefaultVariant, false)){
         error("RendererSystem: failed to create software shadow compute pipeline");
         return false;
     }
@@ -323,8 +322,7 @@ b8 ShadowPipelineSet::ensureSoftwareTransparentSamplingPipeline(){
     variants[1u] = GpuVariantName(SwShadowTransparentSoftPipeline, SwShadowTransparentSoftPipeline::NwbSwTransparentAdaptive::V1);
     const Name shaderId = GpuShaderId(SwShadowTransparentSoftPipeline, "compute");
     for(u32 index = 0u; index < variants.size(); ++index){
-        if(!RegisterRendererComputePipeline<ShadowSubsystem>(
-            this.m_kernelPipelineCache,
+        if(!RegisterRendererComputePipeline(s_SubsystemNameShadow, this.m_kernelPipelineCache,
             device,
             this.m_shaderSystem,
             shaderId,
@@ -345,8 +343,7 @@ b8 ShadowPipelineSet::ensureSoftCombinedUpsamplePipeline(){
     variants[0u] = GpuVariantName(ShadowResolveCombinedPipeline, ShadowResolveCombinedPipeline::NwbShadowUpsampleFactor4::V0);
     variants[1u] = GpuVariantName(ShadowResolveCombinedPipeline, ShadowResolveCombinedPipeline::NwbShadowUpsampleFactor4::V1);
     for(u32 index = 0u; index < variants.size(); ++index){
-        if(!RegisterRendererComputePipeline<ShadowSubsystem>(
-            this.m_kernelPipelineCache,
+        if(!RegisterRendererComputePipeline(s_SubsystemNameShadow, this.m_kernelPipelineCache,
             device,
             this.m_shaderSystem,
             shaderId,

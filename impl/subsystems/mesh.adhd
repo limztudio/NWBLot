@@ -2,8 +2,24 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_mesh/system.adhd>
+#include <impl/ecs_model/system.adhd>
+#include <impl/ecs_model_renderer/model_renderer.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 [subsystem("mesh")]
 class MeshSubsystem : ISubsystem{
+    public b8 initialize(mut SubsystemContext context)override{
+        mut World world = context.world();
+        if(!world.borrowSystem<MeshSystem>().has_value())
+            world.addSystem<MeshSystem>(world);
+        if(!world.borrowSystem<ModelSystem>().has_value())
+            world.addSystem<ModelSystem>(world, context.assetManager(), CreateModelObjectRendererHooks());
+        return true;
+    }
 }
 
 

@@ -2,8 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/subsystems/mesh.adhd>
-#include <impl/subsystems/csg.adhd>
 #include <impl/ecs_render/material/material_internal.adhd>
 #include <impl/ecs_render/material/renderer_render_state_private.adhd>
 #include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
@@ -92,7 +90,7 @@ Expected<mut MaterialPipelineResources> RendererMaterialSystem::createRendererPi
 
     Name sharedMeshShaderAssetName = s_NameNone;
     Name objectVertexShaderAssetName = s_NameNone;
-    if(this.m_shaderSystem.hasSubsystem<MeshSubsystem>()){
+    if(this.m_shaderSystem.hasSubsystem(s_SubsystemNameMesh)){
         sharedMeshShaderAssetName = GpuShaderId(SharedMeshPipeline, "mesh");
         if(pass == MaterialPipelinePass::CsgReceiverSurface)
             objectVertexShaderAssetName = GpuShaderId(MeshObjectPositionVertexPipeline, "vertex");
@@ -293,7 +291,7 @@ b8 MaterialPipelineBuilder::resolvePassPixelShader(mut Name outPixelShaderId, mu
         return outPixelShaderId != s_NameNone;
     }
     if(inputs.pass == MaterialPipelinePass::CsgReceiverSurface){
-        if(!inputs.shaderSystem.hasSubsystem<CsgSubsystem>())
+        if(!inputs.shaderSystem.hasSubsystem(s_SubsystemNameCsg))
             return false;
         outPixelShaderId = GpuShaderId(CsgReceiverSurfacePipeline, "fragment");
         outPixelVariant = s_ShaderArchiveDefaultVariant;

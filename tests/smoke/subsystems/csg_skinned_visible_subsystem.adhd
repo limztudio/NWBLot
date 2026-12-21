@@ -1,0 +1,223 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "../csg_skinned_visible_project.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[subsystem("csg_skinned_visible"), subsystem_depends("renderer", "mesh", "skinning", "csg")]
+class CsgSkinnedVisibleSubsystem : ISubsystem{
+    public b8 sphereCutter = false;
+    public b8 transparentReceiver = false;
+
+    private Float4 m_cutterLocalCenter = Float4(0.0f, s_CsgSkinnedCutterAnchorFallbackY, 0.0f, 0.0f);
+    private UniquePtr<FpsProbe> m_fpsProbe = UniquePtr<FpsProbe>();
+    private EntityID m_plainReceiver = s_InvalidEntityId;
+    private EntityID m_receiver = s_InvalidEntityId;
+    private EntityID m_receiverObject = s_InvalidEntityId;
+    private EntityID m_cutter = s_InvalidEntityId;
+    private f32 m_animationTime = s_CsgSkinnedInitialAnimationTime;
+    private u32 m_rendererBaselineRenderedFrameCount = 0u;
+    private b8 m_rendererBaselineCapturePaused = false;
+
+    public b8 initialize(mut SubsystemContext context)override{
+        if(!context.hasRuntime())
+            return true;
+        mut RuntimeContext rt = context.runtime().value();
+        mut World world = context.world();
+        if(!ApplySmokeRenderQualitySettings(SmokeRendererSystemRef(world)))
+            return false;
+
+        this.m_fpsProbe = MakeUnique<FpsProbe>(CsgSkinnedVisibleFpsLabel(this.transparentReceiver, this.sphereCutter));
+        if(!this.m_fpsProbe.valid())
+            return false;
+
+        const EntityID activeCamera = CreateSmokeCameraAt(VectorSingle(0.0f, s_CsgSkinnedCameraHeight, -s_CsgSkinnedCameraDistance, 0.0f), world);
+        const EntityID directionalLight = CreateDirectionalLightEntity(
+            world,
+            s_CsgSkinnedDefaultDirectionalLightPitch,
+            s_CsgSkinnedDefaultDirectionalLightYaw,
+            0.0f,
+            VectorSingle(s_CsgSkinnedWarmDirectionalLightColor),
+            s_CsgSkinnedDefaultDirectionalLightIntensity
+        );
+        if(this.transparentReceiver && world.hasComponent<LightComponent>(directionalLight)){
+            mut LightComponent light = world.entity(directionalLight).getComponent<LightComponent>();
+            light.enableCaustics = false;
+        }
+
+        this.createReceiver(world);
+        SyncSmokeModelRuntimes(world);
+        const b8 receiverReady = this.installCsgReceiverOnSpawnedModelObject(world);
+        const VectorSingle cutterLocalCenter = this.loadCutterAnchorLocalCenter(rt);
+        this.m_cutterLocalCenter = f32x4(cutterLocalCenter);
+        this.createCutter(cutterLocalCenter, world);
+        [essential] assert(
+            activeCamera.valid() && directionalLight.valid()
+                && this.m_plainReceiver.valid()
+                && this.m_receiver.valid()
+                && this.m_receiverObject.valid()
+                && this.m_cutter.valid(),
+            "CsgSkinnedVisibleSmokeProject failed to create all scene entities"
+        );
+        [essential] assert(receiverReady, "CsgSkinnedVisibleSmokeProject failed to bind CSG receiver to spawned model object");
+        [essential] info("{}", CsgSkinnedStartupSummary(this.transparentReceiver, this.sphereCutter));
+        return true;
+    }
+
+    public b8 onUpdate(mut SubsystemContext context, const f32 delta)override{
+        if(!context.hasRuntime())
+            return true;
+        mut RuntimeContext rt = context.runtime().value();
+        mut World world = context.world();
+        const u32 captureFreezeFrame = RendererBaselineCaptureFreezeFrame();
+        if(captureFreezeFrame != 0u && this.m_rendererBaselineRenderedFrameCount >= captureFreezeFrame){
+            SuspendSmokeCapture(rt.graphics, this.m_rendererBaselineCapturePaused, "CsgSkinnedVisibleSmokeProject", this.m_rendererBaselineRenderedFrameCount, "rendered frames");
+            context.setSkipWorldTick(true);
+            return true;
+        }
+
+        const f32 safeDelta = SafeRendererBaselineDelta(delta);
+        this.m_fpsProbe.deref().recordFrame(safeDelta);
+        const VectorSingle safeVec(safeDelta);
+        const VectorSingle maxVec(s_CsgSkinnedMaxAnimationDelta);
+        this.m_animationTime = VectorSelect(maxVec, safeVec, VectorLess(safeVec, maxVec)).x * s_CsgSkinnedCutterAnimationSpeed + this.m_animationTime;
+
+        const VectorSingle receiverRotation = BuildCsgSkinnedReceiverRotation(this.m_animationTime);
+        this.updateSceneTransforms(receiverRotation, LoadFloat(this.m_cutterLocalCenter), world);
+        context.setWorldTickDelta(safeDelta);
+        return true;
+    }
+
+    public b8 onPostUpdate(mut SubsystemContext context, const f32 delta)override{
+        if(!context.hasRuntime() || context.skipWorldTick())
+            return true;
+        ++this.m_rendererBaselineRenderedFrameCount;
+        return true;
+    }
+
+    public void deinitialize(mut SubsystemContext context)override{
+        if(!context.hasRuntime())
+            return;
+        mut RuntimeContext rt = context.runtime().value();
+        rt.graphics.setFrameSubmissionSuspended(false);
+        this.m_fpsProbe.reset();
+        [essential] info("CsgSkinnedVisibleSmokeProject: shutdown");
+    }
+
+    private EntityID createSkinnedReceiverInstance(const VectorSingle position, const VectorSingle colorTint, mut World world){
+        SmokeMaterialRef material = s_CsgSkinnedOpaqueReceiverMaterial;
+        if(this.transparentReceiver)
+            material = s_CsgSkinnedTransparentReceiverMaterial;
+        const SmokeTintedModelEntityResult modelResult = CreateTintedModelEntity(
+            s_CsgSkinnedModel,
+            material,
+            NameTextAscii(s_SmokeSurfaceMaterialInterface),
+            colorTint,
+            position,
+            VectorSingle(1.0f, 1.0f, 1.0f, 0.0f),
+            world
+        );
+        if(!modelResult.tintApplied)
+            error("CsgSkinnedVisibleSmokeProject: failed to set receiver material tint");
+        return modelResult.entity;
+    }
+
+    private b8 installCsgReceiverOnSpawnedModelObject(mut World world){
+        this.m_receiverObject = FindSpawnedModelObject(this.m_receiver, s_SmokeNameMesh, ModelObjectKind::SkinnedMesh, world);
+        if(!this.m_receiverObject.valid()){
+            error("CsgSkinnedVisibleSmokeProject: failed to find spawned receiver model object");
+            return false;
+        }
+        AddSkinnedCsgMeshReceiver(
+            this.m_receiverObject,
+            s_CsgSkinnedReceiverGroup,
+            !this.transparentReceiver,
+            this.transparentReceiver,
+            world
+        );
+        return true;
+    }
+
+    private void createReceiver(mut World world){
+        const f32 alpha = CsgSkinnedReceiverAlpha(this.transparentReceiver);
+        this.m_plainReceiver = this.createSkinnedReceiverInstance(VectorSingle(-s_CsgSkinnedReceiverOffsetX, 0.0f, 0.0f, 0.0f), VectorSingle(s_CsgSkinnedPlainReceiverTint.x, s_CsgSkinnedPlainReceiverTint.y, s_CsgSkinnedPlainReceiverTint.z, alpha), world);
+        this.m_receiver = this.createSkinnedReceiverInstance(VectorSingle(s_CsgSkinnedReceiverOffsetX, 0.0f, 0.0f, 0.0f), VectorSingle(s_CsgSkinnedCsgReceiverTint.x, s_CsgSkinnedCsgReceiverTint.y, s_CsgSkinnedCsgReceiverTint.z, alpha), world);
+    }
+
+    private VectorSingle loadCutterAnchorLocalCenter(mut RuntimeContext rt)const{
+        const VectorSingle fallback = VectorSingle(0.0f, s_CsgSkinnedCutterAnchorFallbackY, 0.0f, 0.0f);
+        mut AssetManager assets = rt.assetManager;
+        const auto loadedModel = assets.loadSync(Model::AssetTypeName(), s_CsgSkinnedModel.name());
+        if(!loadedModel.has_value()){
+            error("CsgSkinnedVisibleSmokeProject: failed to load model for cutter anchor");
+            return fallback;
+        }
+        assert(loadedModel.value().valid());
+        const Optional<const Model> model = BorrowTypedAsset<Model>(loadedModel.value().deref());
+        if(!model.has_value() || model.value().skeletonObjects().empty())
+            return fallback;
+        const auto loadedSkeleton = assets.loadSync(Skeleton::AssetTypeName(), model.value().skeletonObjects().front().skeleton.name());
+        if(!loadedSkeleton.has_value()){
+            error("CsgSkinnedVisibleSmokeProject: failed to load skeleton for cutter anchor");
+            return fallback;
+        }
+        assert(loadedSkeleton.value().valid());
+        const Optional<const Skeleton> skeleton = BorrowTypedAsset<Skeleton>(loadedSkeleton.value().deref());
+        if(!skeleton.has_value())
+            return fallback;
+        const u32 count = skeleton.value().jointCount();
+        const u32 anchor = skeleton.value().findJointIndex(s_CsgSkinnedCutterAnchorBoneName);
+        if(anchor == s_SkeletonInvalidJointIndex || anchor >= count){
+            error("CsgSkinnedVisibleSmokeProject: skeleton has no '{}' bone for cutter anchor", s_CsgSkinnedCutterAnchorBoneName.resolvedText());
+            return fallback;
+        }
+        const JointVector joints = skeleton.value().joints();
+        MatrixSingle boneToModel = MatrixSingle(joints[anchor].localBindPose);
+        for(u32 parent = joints[anchor].parentIndex; parent != s_SkeletonInvalidJointIndex && parent < count; parent = joints[parent].parentIndex)
+            boneToModel = MatrixSingle(joints[parent].localBindPose) * boneToModel;
+        return VectorSingle(boneToModel[0u].w, boneToModel[1u].w, boneToModel[2u].w, 0.0f);
+    }
+
+    private void createCutter(const VectorSingle cutterLocalCenter, mut World world){
+        const VectorSingle receiverRotation = BuildCsgSkinnedReceiverRotation(0.0f);
+        const VectorSingle worldCenter = BuildCsgSkinnedCutterWorldCenter(cutterLocalCenter, receiverRotation);
+        const VectorSingle worldRotation = BuildCsgSkinnedCutterWorldRotation(0.0f, receiverRotation);
+        if(this.sphereCutter){
+            this.m_cutter = CreateSmokeCsgSphereCutter(
+                s_CsgSkinnedReceiverGroup,
+                s_CsgSphereShapeName,
+                true,
+                VectorSingle(s_CsgSkinnedSphereCutterRadius, 0.0f, 0.0f, 0.0f),
+                worldCenter,
+                worldRotation,
+                world
+            );
+            return;
+        }
+        this.m_cutter = CreateSmokeCsgCapsuleCutter(
+            s_CsgSkinnedReceiverGroup,
+            s_CsgCapsuleShapeName,
+            true,
+            VectorSingle(s_CsgSkinnedCapsuleCutterRadius, s_CsgSkinnedCapsuleCutterHalfHeight, 0.0f, 0.0f),
+            worldCenter,
+            worldRotation,
+            world
+        );
+    }
+
+    private void updateSceneTransforms(const VectorSingle receiverRotation, const VectorSingle cutterLocalCenter, mut World world){
+        const f32x4 storedReceiverRotation = f32x4(receiverRotation);
+        const VectorSingle cutterCenter = BuildCsgSkinnedCutterWorldCenter(cutterLocalCenter, receiverRotation);
+        const VectorSingle cutterRotation = BuildCsgSkinnedCutterWorldRotation(this.m_animationTime, receiverRotation);
+        SetSmokeEntityRotationIfPresent(this.m_plainReceiver, VectorSingle(storedReceiverRotation), world);
+        SetSmokeEntityRotationIfPresent(this.m_receiver, VectorSingle(storedReceiverRotation), world);
+        SetSmokeCsgCutterTransform(this.m_cutter, cutterCenter, cutterRotation, world);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

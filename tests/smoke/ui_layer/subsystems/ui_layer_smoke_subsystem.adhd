@@ -1,0 +1,98 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "../smoke_world.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[subsystem("ui_layer_smoke"), subsystem_depends("ui")]
+class UiLayerSmokeSubsystem : ISubsystem{
+    private UniquePtr<FramebufferCapture> m_framebufferCapture = UniquePtr<FramebufferCapture>();
+    private UniquePtr<UiLayerResizeRenderPass> m_resizeRenderPass = UniquePtr<UiLayerResizeRenderPass>();
+    private b8 m_resizeRenderPassRegistered = false;
+    private b8 m_resizePresentationReported = false;
+    private u64 m_resizePresentationBaseline = 0u;
+
+    public b8 initialize(mut SubsystemContext context)override{
+        if(!context.hasRuntime())
+            return true;
+        mut RuntimeContext rt = context.runtime().value();
+        mut World world = context.world();
+        if(!cast<b8>(rt.shaderPathResolver)){
+            error("UiLayerSmokeProject: shader path resolver is unavailable");
+            return false;
+        }
+        if(ReadSmokeEnvironmentFlag("NWB_UI_LAYER_PERSISTENT_STATE_TEST")){
+            if(!CheckUiLayerSmokePersistentState(rt)){
+                error("UiLayerSmokeProject: persistent state self-filter failed");
+                return false;
+            }
+            [essential] info("UiLayerSmokeProject: persistent state self-filter passed");
+        }
+
+        const Optional<mut UiLayerSystem> layerOpt = world.borrowSystem<UiLayerSystem>();
+        if(!layerOpt.has_value()){
+            error("UiLayerSmokeProject: UiLayerSystem is unavailable");
+            return false;
+        }
+
+        const UiLayerSmokeModeFlags modes = ResolveUiLayerSmokeModes();
+        LogActiveUiLayerSmokeSkins(modes);
+        if(!ConfigureUiLayerSmokeSystem(layerOpt.value(), modes.alternateSkin))
+            return false;
+
+        SpawnManySmokeRootsIfEnabled(world);
+        if(!AttachUiLayerSmokeScene(modes, rt, world))
+            return false;
+
+        this.m_resizeRenderPass = MakeUnique<UiLayerResizeRenderPass>(rt.graphics);
+        if(!this.m_resizeRenderPass.valid())
+            return false;
+        if(!ConfigureUiLayerSmokeStartup(
+            rt,
+            world,
+            this.m_resizeRenderPass.deref(),
+            this.m_resizeRenderPassRegistered,
+            this.m_resizePresentationBaseline,
+            this.m_framebufferCapture
+        ))
+            return false;
+
+        [essential] info("UiLayerSmokeProject: standalone layer ready; default atlas; SDR; empty startup frames=2");
+        return true;
+    }
+
+    public b8 onUpdate(mut SubsystemContext context, const f32 delta)override{
+        if(!context.hasRuntime())
+            return true;
+        mut RuntimeContext rt = context.runtime().value();
+        if(this.m_resizeRenderPassRegistered && !this.m_resizePresentationReported){
+            const u64 presentations = rt.graphics.getSuccessfulPresentationCount();
+            if(presentations >= this.m_resizePresentationBaseline && presentations - this.m_resizePresentationBaseline >= s_ResizePreparationPresentations){
+                [essential] info("UiLayerSmokeProject: resize scene presented");
+                this.m_resizePresentationReported = true;
+            }
+        }
+        UpdateSmokeFramebufferCapture(this.m_framebufferCapture);
+        return true;
+    }
+
+    public void deinitialize(mut SubsystemContext context)override{
+        if(!context.hasRuntime())
+            return;
+        mut RuntimeContext rt = context.runtime().value();
+        if(this.m_resizeRenderPassRegistered && this.m_resizeRenderPass.valid()){
+            rt.graphics.removeRenderPass(this.m_resizeRenderPass.deref());
+            this.m_resizeRenderPassRegistered = false;
+        }
+        this.m_resizeRenderPass.reset();
+        StopAndResetSmokeFramebufferCapture(this.m_framebufferCapture);
+        [essential] info("UiLayerSmokeProject: shutdown");
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

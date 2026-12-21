@@ -1,0 +1,409 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_scene/camera.adhd>
+#include <impl/ecs_scene/view.adhd>
+#include <impl/assets_scene/asset.adhd>
+#include <impl/assets_ui_skin/asset.adhd>
+#include <impl/assets_ui_skin/types.adhd>
+#include <impl/ecs_mesh/skinning/system.adhd>
+#include <impl/ecs_mesh/soft_body/system.adhd>
+#include <impl/ecs_mesh/system.adhd>
+#include <impl/ecs_model/system.adhd>
+#include <impl/ecs_model_renderer/model_renderer.adhd>
+#include <impl/ecs_physics/components.adhd>
+#include <impl/ecs_physics/system.adhd>
+#include <impl/ecs_render/module.adhd>
+#include <impl/ecs_scene/module.adhd>
+#include <impl/ecs_ui/layer_system.adhd>
+#include <impl/ecs_ui/paint_context.adhd>
+#include <logics/fly_camera_motion.adhd>
+#include <logics/physics_controls.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const f32 s_QuarterTurnFraction = 0.25f;
+const f32 s_CameraStartDepth = 2.2f;
+const f32 s_DefaultDirectionalLightPitch = s_Pi * s_QuarterTurnFraction;
+const f32 s_DefaultDirectionalLightYaw = s_Pi * s_QuarterTurnFraction;
+const f32 s_DefaultDirectionalLightRoll = 0.0f;
+const f32 s_DefaultDirectionalLightIntensity = 1.0f;
+const f32x4 s_DefaultDirectionalLightColor(1.0f, 0.96f, 0.88f, 0.0f);
+const f32 s_CharacterCameraTargetY = 0.85f;
+const f32x4 s_PointLightPosition(1.5f, 1.6f, 1.5f, 0.0f);
+const f32x4 s_PointLightColor(0.6f, 0.74f, 1.0f, 0.0f);
+const f32 s_PointLightIntensity = 2.0f;
+const f32 s_PointLightRange = 16.0f;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+enum<u8> TestbedPhysicsSceneMode{
+    Default = 0u,
+    Stress = 1u,
+    Showcase = 2u,
+    kCount
+}
+
+enum<u8> TestbedPhysicsBackendChoice{
+    Auto = 0u,
+    CpuOnly = 1u,
+    GpuFull = 2u,
+    kCount
+}
+
+enum<u8> TestbedUiTab{
+    Sim = 0u,
+    Debug = 1u,
+    Spawn = 2u,
+    Params = 3u,
+    Inspect = 4u,
+    kCount
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+interface IProjectUiLayerPainter{
+    void paintUiLayer(mut UiPaintContext context);
+}
+
+interface IProjectPreStepHandler{
+    void onPhysicsPreStep(mut World world, mut PhysicsWorld physicsWorld, const f32 fixedDt);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class TestbedPhysicsHudStats{
+    public u32 bodyCount = 0u;
+    public u32 awakeBodyCount = 0u;
+    public u32 contactCount = 0u;
+    public u32 jointCount = 0u;
+    public u32 islandCount = 0u;
+    public u32 cpuSolvedBodyCount = 0u;
+    public u32 gpuSolvedBodyCount = 0u;
+    public u32 cpuSolvedIslandCount = 0u;
+    public u32 gpuSolvedIslandCount = 0u;
+    public u8 backendUsed = 0u;
+    public f64 stepMs = 0.0;
+    public f32 broadphaseMs = 0.0f;
+    public f32 narrowphaseMs = 0.0f;
+    public f32 solveMs = 0.0f;
+    public f32 ccdMs = 0.0f;
+}
+
+class TestbedPhysicsRuntimeParams{
+    public f32 gravityY = -9.81f;
+    public u32 subStepCount = 4u;
+    public f32 fixedHz = 60.0f;
+    public f32 contactHertz = s_MaxContactHertz;
+    public b8 enableSleep = true;
+    public b8 enableContinuous = true;
+    public b8 enableWarmStarting = true;
+    public b8 enableSplitImpulse = false;
+    public b8 enableXpbdContacts = false;
+    public b8 enableStaticStaticSensorEvents = false;
+    public b8 enableKinematicStaticContacts = false;
+    public f32 contactCompliance = 0.0f;
+}
+
+class TestbedPhysicsSnapshot{
+    public Vector<u8> bytes;
+    public usize entityCount = 0u;
+    public TestbedShowcaseRefs refs;
+    public TestbedPhysicsRuntimeParams params;
+    public TestbedPhysicsBackendChoice backend = TestbedPhysicsBackendChoice::Auto;
+    public TestbedControlMode control = TestbedControlMode::Camera;
+
+    public void clear(){
+        this.bytes.clear();
+        this.entityCount = 0u;
+    }
+
+    public void discardNewEntities(mut World world, mut Vector<EntityID> entities)const{
+        while(entities.size() > this.entityCount){
+            const EntityID entity = entities.back();
+            entities.pop_back();
+            if(entity.valid() && world.alive(entity))
+                world.destroyEntity(entity);
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void BindTestbedPhysicsPreStepCallback(mut World world, mut IProjectPreStepHandler handler){
+    const Optional<mut PhysicsSystem> physicsSystem = world.borrowSystem<PhysicsSystem>();
+    if(!physicsSystem.has_value())
+        return;
+    EcsPhysicsPreStepCallback cb = lambda[mut handler](mut World world, mut PhysicsWorld pw, const f32 fixedDt) -> void{
+        handler.onPhysicsPreStep(world, pw, fixedDt);
+    };
+    physicsSystem.value().setPreStepCallback(cb);
+}
+
+void ClearTestbedPhysicsPreStepCallback(mut World world){
+    const Optional<mut PhysicsSystem> physicsSystem = world.borrowSystem<PhysicsSystem>();
+    if(physicsSystem.has_value())
+        physicsSystem.value().clearPreStepCallback();
+}
+
+void AttachProjectUiPaintEntity(mut World world, mut IProjectUiLayerPainter painter){
+    Entity uiEntity = world.createEntity();
+    mut UiPaintComponent customUi = uiEntity.addComponent<UiPaintComponent>();
+    UiPaintCallback paintFn = lambda[mut painter](mut UiPaintContext context) -> void{
+        painter.paintUiLayer(context);
+    };
+    customUi.paint.setCallback(paintFn);
+}
+
+b8 CreateStartupCameraAndLights(mut World world){
+    Entity activeCameraEntity = world.createEntity();
+    mut ActiveCameraComponent activeCamera = activeCameraEntity.addComponent<ActiveCameraComponent>();
+    const VectorSingle cameraPosition = VectorSingle(0.0f, s_CharacterCameraTargetY, s_CameraStartDepth, 0.0f);
+    activeCamera.camera = CreateSceneCameraEntity(world, cameraPosition);
+    assert(activeCamera.camera.valid());
+    Entity cameraEntity = world.entity(activeCamera.camera);
+    mut TransformComponent cameraTransform = cameraEntity.getComponent<TransformComponent>();
+    cameraTransform.rotation = f32x4(QuaternionRotationRollPitchYawFromVector(VectorSingle(0.0f, s_Pi, 0.0f, 0.0f)));
+    AttachLogicComponent(world, activeCamera.camera, Name("camera_controller"));
+    const EntityID directionalLight = CreateDirectionalLightEntity(
+        world,
+        s_DefaultDirectionalLightPitch,
+        s_DefaultDirectionalLightYaw,
+        s_DefaultDirectionalLightRoll,
+        VectorSingle(s_DefaultDirectionalLightColor),
+        s_DefaultDirectionalLightIntensity
+    );
+    const EntityID pointLight = CreatePointLightEntity(
+        world,
+        VectorSingle(s_PointLightPosition),
+        VectorSingle(s_PointLightColor),
+        s_PointLightIntensity,
+        s_PointLightRange
+    );
+    return directionalLight.valid() && pointLight.valid();
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void ApplyPhysicsBackendSettings(const TestbedPhysicsBackendChoice choice, mut PhysicsWorldConfigComponent cfg){
+    if(choice == TestbedPhysicsBackendChoice::CpuOnly){
+        cfg.backendMode = PhysicsBackendMode::CpuOnly;
+        cfg.enableGpuCollision = false;
+        cfg.forceGpuCollision = false;
+        cfg.gpuResidentMode = false;
+        cfg.gpuDispatchThreshold = s_DefaultGpuBodyThreshold;
+    }
+    else if(choice == TestbedPhysicsBackendChoice::GpuFull){
+        cfg.backendMode = PhysicsBackendMode::GpuPreferred;
+        cfg.enableGpuCollision = true;
+        cfg.forceGpuCollision = true;
+        cfg.gpuResidentMode = true;
+        cfg.gpuDispatchThreshold = 1u;
+    }
+    else{
+        cfg.backendMode = PhysicsBackendMode::Auto;
+        cfg.enableGpuCollision = true;
+        cfg.forceGpuCollision = false;
+        cfg.gpuResidentMode = true;
+        cfg.gpuDispatchThreshold = s_DefaultGpuBodyThreshold;
+    }
+    cfg.dirty = true;
+}
+
+EntityID CreateDefaultPhysicsWorldConfigEntity(mut World world, const TestbedPhysicsBackendChoice backendChoice){
+    Entity cfgEntity = world.createEntity();
+    mut PhysicsWorldConfigComponent cfg = cfgEntity.addComponent<PhysicsWorldConfigComponent>();
+    cfg.gravity = f32x4(0.0f, -9.81f, 0.0f, 0.0f);
+    cfg.fixedDeltaTime = 1.0f / 60.0f;
+    cfg.subStepCount = 4u;
+    ApplyPhysicsBackendSettings(backendChoice, cfg);
+    return cfgEntity.id();
+}
+
+f64 ClampNonNegativeFiniteF64(const f64 val, const f64 maxVal){
+    if(IsFinite(VectorDouble(val)) && val > 0.0){
+        const VectorDouble valVec(val);
+        const VectorDouble maxVec(maxVal);
+        return VectorDoubleSelect(maxVec, valVec, VectorDoubleLess(valVec, maxVec)).x;
+    }
+    return 0.0;
+}
+
+b8 HasValidPhysicsConfig(const World world, const EntityID configEntity){
+    return configEntity.valid() && world.alive(configEntity) && world.hasComponent<PhysicsWorldConfigComponent>(configEntity);
+}
+
+void ApplyTestbedPhysicsRuntimeParams(
+    mut World world,
+    const EntityID configEntity,
+    const TestbedPhysicsRuntimeParams params
+){
+    if(!HasValidPhysicsConfig(world, configEntity))
+        return;
+    mut PhysicsWorldConfigComponent cfg = world.getComponent<PhysicsWorldConfigComponent>(configEntity);
+    const f32 safeGravY = Clamp(params.gravityY, -50.0f, 50.0f);
+    const f32 safeHz = Clamp(params.fixedHz, 15.0f, 240.0f);
+    const f32 safeHertz = Clamp(params.contactHertz, 5.0f, 150.0f);
+    const u32 safeSubSteps = Clamp(params.subStepCount, 1u, 12u);
+    cfg.gravity = f32x4(0.0f, safeGravY, 0.0f, 0.0f);
+    cfg.fixedDeltaTime = 1.0f / safeHz;
+    cfg.subStepCount = safeSubSteps;
+    cfg.contactHertz = safeHertz;
+    cfg.enableSleep = params.enableSleep;
+    cfg.enableContinuous = params.enableContinuous;
+    cfg.enableWarmStarting = params.enableWarmStarting;
+    cfg.enableSplitImpulse = params.enableSplitImpulse;
+    cfg.enableXpbdContacts = params.enableXpbdContacts;
+    cfg.enableStaticStaticSensorEvents = params.enableStaticStaticSensorEvents;
+    cfg.enableKinematicStaticContacts = params.enableKinematicStaticContacts;
+    cfg.contactCompliance = params.contactCompliance;
+    cfg.dirty = true;
+}
+
+void RequestPhysicsSingleStep(mut World world){
+    const Optional<mut PhysicsSystem> physicsSystem = world.borrowSystem<PhysicsSystem>();
+    if(physicsSystem.has_value())
+        physicsSystem.value().requestSingleStep();
+}
+
+void ClearPhysicsAccumulator(mut World world){
+    const Optional<mut PhysicsSystem> physicsSystem = world.borrowSystem<PhysicsSystem>();
+    if(physicsSystem.has_value())
+        physicsSystem.value().clearAccumulator();
+}
+
+b8 CaptureTestbedPhysicsSnapshot(mut World world, mut Vector<u8> outBytes){
+    const Optional<mut PhysicsSystem> physicsSystem = world.borrowSystem<PhysicsSystem>();
+    if(!physicsSystem.has_value())
+        return false;
+    return physicsSystem.value().captureWorldSnapshot(outBytes);
+}
+
+b8 RestoreTestbedPhysicsSnapshot(mut World world, const Span<u8> bytes){
+    if(bytes.empty())
+        return false;
+    const Optional<mut PhysicsSystem> physicsSystem = world.borrowSystem<PhysicsSystem>();
+    if(!physicsSystem.has_value())
+        return false;
+    if(!physicsSystem.value().restoreWorldSnapshot(bytes))
+        return false;
+    physicsSystem.value().clearAccumulator();
+    return true;
+}
+
+void SetPhysicsPaused(mut World world, const EntityID configEntity, const b8 paused){
+    if(!HasValidPhysicsConfig(world, configEntity))
+        return;
+    mut PhysicsWorldConfigComponent cfg = world.getComponent<PhysicsWorldConfigComponent>(configEntity);
+    cfg.paused = paused;
+    cfg.dirty = true;
+}
+
+void SetPhysicsInterpolateTransforms(mut World world, const EntityID configEntity, const b8 enabled){
+    if(!HasValidPhysicsConfig(world, configEntity))
+        return;
+    mut PhysicsWorldConfigComponent cfg = world.getComponent<PhysicsWorldConfigComponent>(configEntity);
+    cfg.interpolateTransforms = enabled;
+    cfg.dirty = true;
+}
+
+void ApplyPhysicsBackendChoice(mut World world, const EntityID configEntity, const TestbedPhysicsBackendChoice choice){
+    if(!HasValidPhysicsConfig(world, configEntity))
+        return;
+    ApplyPhysicsBackendSettings(choice, world.getComponent<PhysicsWorldConfigComponent>(configEntity));
+}
+
+TestbedPhysicsHudStats QueryPhysicsStats(mut World world){
+    TestbedPhysicsHudStats outStats = TestbedPhysicsHudStats();
+    const Optional<mut PhysicsSystem> physicsSystem = world.borrowSystem<PhysicsSystem>();
+    if(physicsSystem.has_value()){
+        const WorldStepStats stats = physicsSystem.value().lastStepStats();
+        outStats.bodyCount = stats.bodyCount;
+        outStats.awakeBodyCount = stats.awakeBodyCount;
+        outStats.contactCount = stats.contactCount;
+        outStats.jointCount = stats.jointCount;
+        outStats.islandCount = stats.islandCount;
+        outStats.cpuSolvedBodyCount = stats.cpuSolvedBodyCount;
+        outStats.gpuSolvedBodyCount = stats.gpuSolvedBodyCount;
+        outStats.cpuSolvedIslandCount = stats.cpuSolvedIslandCount;
+        outStats.gpuSolvedIslandCount = stats.gpuSolvedIslandCount;
+        outStats.backendUsed = cast<u8>(stats.backendUsed);
+        outStats.stepMs = physicsSystem.value().lastStepMs();
+        outStats.broadphaseMs = stats.broadphaseMs;
+        outStats.narrowphaseMs = stats.narrowphaseMs;
+        outStats.solveMs = stats.solveMs;
+        outStats.ccdMs = stats.ccdMs;
+    }
+    return outStats;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void SyncWorldLogicInstances(mut World world){
+    const Optional<mut LogicSystem> logicSystem = world.borrowSystem<LogicSystem>();
+    if(logicSystem.has_value())
+        logicSystem.value().syncInstances(world);
+}
+
+void SyncWorldModelRuntimes(mut World world){
+    const Optional<mut ModelSystem> modelSystem = world.borrowSystem<ModelSystem>();
+    if(modelSystem.has_value())
+        modelSystem.value().syncModelRuntimes();
+}
+
+void QueryUiCaptureState(mut World world, mut b8 outPointerCaptured, mut b8 outKeyboardCaptured){
+    const Optional<mut UiLayerSystem> uiLayerSystem = world.borrowSystem<UiLayerSystem>();
+    if(uiLayerSystem.has_value()){
+        const UiLayerSystem ui = uiLayerSystem.value();
+        outPointerCaptured = ui.wantsPointer();
+        outKeyboardCaptured = ui.wantsKeyboard();
+    }
+    else{
+        outPointerCaptured = false;
+        outKeyboardCaptured = false;
+    }
+}
+
+b8 WantsUiKeyboard(mut World world){
+    const Optional<mut UiLayerSystem> uiLayerSystem = world.borrowSystem<UiLayerSystem>();
+    return uiLayerSystem.has_value() && uiLayerSystem.value().wantsKeyboard();
+}
+
+b8 WantsUiPointer(mut World world){
+    const Optional<mut UiLayerSystem> uiLayerSystem = world.borrowSystem<UiLayerSystem>();
+    return uiLayerSystem.has_value() && uiLayerSystem.value().wantsPointer();
+}
+
+void QueryMainCameraBasis(
+    mut World world,
+    mut VectorSingle outForward,
+    mut VectorSingle outRight
+){
+    outForward = VectorSingle(0.0f, 0.0f, -1.0f, 0.0f);
+    outRight = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+    const SceneCameraView cameraView = ResolveSceneCameraView(world);
+    if(!cameraView.valid())
+        return;
+    const TransformComponent camXf = cameraView.components.value().transform;
+    const MatrixSingle basis = BuildSceneViewBasis(VectorSingle(camXf.position), SafeNormalizeQuat(VectorSingle(camXf.rotation)));
+    outRight = basis[0u];
+    outForward = basis[2u];
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

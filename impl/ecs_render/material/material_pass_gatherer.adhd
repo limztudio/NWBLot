@@ -3,7 +3,6 @@
 
 
 #include <impl/ecs_render/mesh/runtime_constants.adhd>
-#include <impl/subsystems/mesh.adhd>
 #include <impl/ecs_render/csg/cutter_gpu_data.adhd>
 #include <impl/ecs_render/csg/clip_bounds.adhd>
 #include <impl/ecs_render/shared/renderer_push_constants_private.adhd>
@@ -1206,7 +1205,7 @@ b8 RendererMaterialSystem::createComputeEmulationResources(){
     }
 
     if(!this.m_materialState.m_emulationVertexShader.valid()){
-        if(!this.m_shaderSystem.loadShader<VertexShader, MeshSubsystem>(AssetRef<VertexShader>(GpuShaderId(MeshEmulationVertexPipeline, "vertex")), s_ShaderArchiveDefaultVariant, s_MeshEmulationVsDebugName, this.m_materialState.m_emulationVertexShader))
+        if(!this.m_shaderSystem.loadShader<VertexShader>(s_SubsystemNameMesh, AssetRef<VertexShader>(GpuShaderId(MeshEmulationVertexPipeline, "vertex")), s_ShaderArchiveDefaultVariant, s_MeshEmulationVsDebugName, this.m_materialState.m_emulationVertexShader))
             return false;
     }
 

@@ -10,9 +10,10 @@ if(TARGET nwb_tex_conv)
     nwb_declare_executable(nwb_texture_smoke)
     nwb_target_adhd_sources(nwb_texture_smoke NAMESPACE "NWB::Tests::Smoke" SOURCES
             "${CMAKE_CURRENT_LIST_DIR}/texture_smoke_project.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/subsystems/texture_smoke_subsystem.adhd"
         )
-    nwb_target_adhd_definitions(nwb_texture_smoke NWB_SMOKE_ENABLE_SWAP_CHAIN_READBACK=1)
-    nwb_configure_runtime_smoke_target(nwb_texture_smoke "${_nwb_texture_smoke_runtime_root}" texture_smoke_project)
+    nwb_configure_runtime_smoke_target(nwb_texture_smoke "${_nwb_texture_smoke_runtime_root}" "project/project"
+        SUBSYSTEM_LIBS nwb_subsystem_renderer nwb_subsystem_mesh)
 
     add_custom_command(OUTPUT "${_nwb_texture_smoke_source_nwb}" "${_nwb_texture_smoke_source_tex}" COMMAND "${CMAKE_COMMAND}" -E make_directory "${_nwb_texture_smoke_generated_texture_directory}"
         COMMAND "${Python3_EXECUTABLE}" "${_nwb_texture_smoke_generator}" --output "${_nwb_texture_smoke_source_png}" COMMAND "$<COMMAND_CONFIG:$<TARGET_FILE:nwb_tex_conv>>" "${_nwb_texture_smoke_source_png}" --output "${_nwb_texture_smoke_source_nwb}" --force DEPENDS

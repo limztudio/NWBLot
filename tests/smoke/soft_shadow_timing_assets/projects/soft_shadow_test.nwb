@@ -1,0 +1,6 @@
+project asset;
+
+asset.start_scene = "project/scenes/soft_shadow_test";
+asset.window_title = "NWB Soft Shadow Test";
+asset.window_size = [1280, 900];
+asset.hdr10 = 0;

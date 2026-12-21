@@ -292,7 +292,7 @@ void VerifySceneCook_SubsystemExternalSourcesTrackParentsAndIncludes(){
     InitTestSceneCookPaths(testArena, paths);
 
     Vector<Path> includeDirs;
-    BuildSubsystemIncludeDirs(paths.repoRoot, Span<GlobalPath>(paths.subsystemRoots), includeDirs);
+    BuildSubsystemIncludeDirs(paths.repoRoot, Span<GlobalPath>(paths.subsystemRoots), Span<GlobalPath>(paths.logicRoots), includeDirs);
 
     TestExternalSourceCollector collector;
     HashSet<NameHash> visited;
@@ -341,7 +341,40 @@ NWB_ADHD_GTEST(SceneCook, LogicComponentRejectsInvalid, VerifySceneCook_LogicCom
 NWB_ADHD_GTEST(SceneCook, LogicMetadataTracksTransitiveIncludes, VerifySceneCook_LogicMetadataTracksTransitiveIncludes)
 NWB_ADHD_GTEST(SceneCook, SceneSubsystemOverridesOrderingAndDeps, VerifySceneCook_SceneSubsystemOverridesOrderingAndDeps)
 NWB_ADHD_GTEST(SceneCook, SceneSubsystemRejectsInvalid, VerifySceneCook_SceneSubsystemRejectsInvalid)
+void VerifySceneCook_ProjectMetadataV2Validation(){
+    CapturingLogger logger;
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
+    HeapStorage testArena;
+    const Path metaFile("tests/unit/scene/project.nwb");
+
+    const StringView validProject = "project asset;\r\nasset.start_scene = \"project/scenes/main\";\r\nasset.window_title = \"Sample App\";\r\nasset.window_size = [1600, 900];\r\nasset.hdr10 = 1;\r\nasset.swap_chain_readback = 1;\r\nasset.async_compute = 0;\r\n";
+    MetascriptDocument doc(testArena);
+    MetascriptValue val(testArena);
+    ASSERT_TRUE(ParseSceneCookValue(validProject, doc, val));
+    const Expected<ProjectCookEntry> parsed = ParseProjectCookMetadata(Name("project/project"), metaFile, val);
+    ASSERT_TRUE(parsed.has_value());
+    EXPECT_EQ(parsed.value().startScene.name(), Name("project/scenes/main"));
+    EXPECT_EQ(StringView(parsed.value().windowTitle), "Sample App");
+    EXPECT_EQ(parsed.value().windowWidth, 1600u);
+    EXPECT_EQ(parsed.value().windowHeight, 900u);
+    EXPECT_TRUE(parsed.value().hdr10);
+    EXPECT_TRUE(parsed.value().swapChainReadback);
+    EXPECT_FALSE(parsed.value().asyncCompute);
+
+    Array<StringView, 3u> badProjects;
+    badProjects[0u] = "project asset; asset.start_scene = \"project/scenes/main\"; asset.window_title = \"\";";
+    badProjects[1u] = "project asset; asset.start_scene = \"project/scenes/main\"; asset.window_size = [0, 720];";
+    badProjects[2u] = "project asset; asset.start_scene = \"project/scenes/main\"; asset.unknown_field = 1;";
+    for(usize i = 0u; i < badProjects.size(); ++i){
+        MetascriptDocument badDoc(testArena);
+        MetascriptValue badVal(testArena);
+        ASSERT_TRUE(ParseSceneCookValue(badProjects[i], badDoc, badVal));
+        EXPECT_FALSE(ParseProjectCookMetadata(Name("project/project"), metaFile, badVal).has_value());
+    }
+}
+
 NWB_ADHD_GTEST(SceneCook, SubsystemExternalSourcesTrackParentsAndIncludes, VerifySceneCook_SubsystemExternalSourcesTrackParentsAndIncludes)
+NWB_ADHD_GTEST(SceneCook, ProjectMetadataV2Validation, VerifySceneCook_ProjectMetadataV2Validation)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

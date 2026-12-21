@@ -25,6 +25,17 @@ const StringView s_ProjectDiagnosticPrefix = "Project meta";
 const StringView s_SceneDiagnosticPrefix = "Scene meta";
 
 const StringView s_SceneStartSceneField = "start_scene";
+const StringView s_ProjectWindowTitleField = "window_title";
+const StringView s_ProjectWindowSizeField = "window_size";
+const StringView s_ProjectHdr10Field = "hdr10";
+const StringView s_ProjectSwapChainReadbackField = "swap_chain_readback";
+const StringView s_ProjectAsyncComputeField = "async_compute";
+const StringView s_DefaultProjectWindowTitle = "NWB";
+const u16 s_DefaultProjectWindowWidth = 1280u;
+const u16 s_DefaultProjectWindowHeight = 720u;
+const u32 s_ProjectFlagHdr10 = 1u;
+const u32 s_ProjectFlagSwapChainReadback = 2u;
+const u32 s_ProjectFlagAsyncCompute = 4u;
 const StringView s_SceneSubsystemsField = "subsystems";
 const StringView s_CompositeInlineTypeField = "$type";
 const StringView s_SceneEntitiesField = "entities";
@@ -69,7 +80,7 @@ const f32 s_SceneMinQuaternionLengthSq = 0.000001f;
 const f32 s_TransformRotationUnitLengthSquaredTolerance = 0.001f;
 
 const u32 s_ProjectMagic = 0x50524A31u;
-const u32 s_ProjectVersion = 1u;
+const u32 s_ProjectVersion = 2u;
 
 const u32 s_ComponentMagic = 0x434D5031u;
 const u32 s_ComponentVersion = 1u;

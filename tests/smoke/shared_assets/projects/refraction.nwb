@@ -1,0 +1,7 @@
+project asset;
+
+asset.start_scene = "project/scenes/refraction";
+asset.window_title = "NWB Refraction Smoke";
+asset.window_size = [960, 720];
+asset.hdr10 = 0;
+asset.swap_chain_readback = 1;

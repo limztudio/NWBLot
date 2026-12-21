@@ -2,7 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <loader/project_entry.adhd>
 #include <impl/assets_scene/asset.adhd>
 #include <impl/ecs_model/types.adhd>
 #include <impl/ecs_scene/components.adhd>
@@ -272,8 +271,8 @@ b8 CheckResidentModelChildPatch(
 
 b8 RunGpuParityStageF3ZeroReadbackUnblockSubtest(
     mut GraphicsRuntime graphics,
-    mut ProjectRuntimeContext context,
-    const ActiveSceneSubsystemsRef activeSubsystems
+    mut RuntimeContext context,
+    const SceneContextRef sceneContext
 ){
     mut Device device = graphics.getDevice();
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
@@ -287,7 +286,7 @@ b8 RunGpuParityStageF3ZeroReadbackUnblockSubtest(
     {
         World world(context.objectArena, context.cpuTasks);
         mut PhysicsSystem system = world.addSystem<PhysicsSystem>(world, graphics, context.assetManager, context.shaderPathResolver);
-        const b8 ok = ConfigureSmokeGpuResidentEcsWorld(world, system, activeSubsystems, "ModelChild")
+        const b8 ok = ConfigureSmokeGpuResidentEcsWorld(world, system, sceneContext, "ModelChild")
             && CheckResidentModelChildPatch(world, system, graphics, device, heap, graphicsQueue, fixedDt);
         system.invalidateResources();
         world.taskScope().wait();
@@ -300,7 +299,7 @@ b8 RunGpuParityStageF3ZeroReadbackUnblockSubtest(
     {
         World world(context.objectArena, context.cpuTasks);
         mut PhysicsSystem system = world.addSystem<PhysicsSystem>(world, graphics, context.assetManager, context.shaderPathResolver);
-        const b8 ok = ConfigureSmokeGpuResidentEcsWorld(world, system, activeSubsystems, "ResidentEcsEdits")
+        const b8 ok = ConfigureSmokeGpuResidentEcsWorld(world, system, sceneContext, "ResidentEcsEdits")
             && CheckResidentEcsBodyEdits(world, system, fixedDt);
         system.invalidateResources();
         world.taskScope().wait();
@@ -313,7 +312,7 @@ b8 RunGpuParityStageF3ZeroReadbackUnblockSubtest(
     {
         World world(context.objectArena, context.cpuTasks);
         mut PhysicsSystem system = world.addSystem<PhysicsSystem>(world, graphics, context.assetManager, context.shaderPathResolver);
-        const b8 ok = ConfigureSmokeGpuResidentEcsWorld(world, system, activeSubsystems, "AutoResidentTransition")
+        const b8 ok = ConfigureSmokeGpuResidentEcsWorld(world, system, sceneContext, "AutoResidentTransition")
             && CheckPhysicsAutoResidentTransition(world, system, fixedDt);
         system.invalidateResources();
         world.taskScope().wait();
@@ -328,7 +327,7 @@ b8 RunGpuParityStageF3ZeroReadbackUnblockSubtest(
         World cpuWorld(context.objectArena, context.cpuTasks);
         mut PhysicsSystem gpuSys = gpuWorld.addSystem<PhysicsSystem>(gpuWorld, graphics, context.assetManager, context.shaderPathResolver);
         cpuWorld.addSystem<PhysicsSystem>(cpuWorld);
-        if(!ConfigureSmokeGpuResidentEcsWorld(gpuWorld, gpuSys, activeSubsystems, "StageF3_Interp"))
+        if(!ConfigureSmokeGpuResidentEcsWorld(gpuWorld, gpuSys, sceneContext, "StageF3_Interp"))
             return false;
         gpuWorld.view<PhysicsWorldConfigComponent>().each(
             lambda[const fixedDt](const EntityID ent, mut PhysicsWorldConfigComponent cfg) -> void{
@@ -414,7 +413,7 @@ b8 RunGpuParityStageF3ZeroReadbackUnblockSubtest(
         World cpuWorld(context.objectArena, context.cpuTasks);
         mut PhysicsSystem gpuSys = gpuWorld.addSystem<PhysicsSystem>(gpuWorld, graphics, context.assetManager, context.shaderPathResolver);
         cpuWorld.addSystem<PhysicsSystem>(cpuWorld);
-        if(!ConfigureSmokeGpuResidentEcsWorld(gpuWorld, gpuSys, activeSubsystems, "StageF3_Kinematic"))
+        if(!ConfigureSmokeGpuResidentEcsWorld(gpuWorld, gpuSys, sceneContext, "StageF3_Kinematic"))
             return false;
         gpuWorld.view<PhysicsWorldConfigComponent>().each(
             lambda[const fixedDt](const EntityID ent, mut PhysicsWorldConfigComponent cfg) -> void{
@@ -506,7 +505,7 @@ b8 RunGpuParityStageF3ZeroReadbackUnblockSubtest(
     {
         World gpuWorld(context.objectArena, context.cpuTasks);
         mut PhysicsSystem gpuSys = gpuWorld.addSystem<PhysicsSystem>(gpuWorld, graphics, context.assetManager, context.shaderPathResolver);
-        if(!ConfigureSmokeGpuResidentEcsWorld(gpuWorld, gpuSys, activeSubsystems, "StageF3_Hierarchy"))
+        if(!ConfigureSmokeGpuResidentEcsWorld(gpuWorld, gpuSys, sceneContext, "StageF3_Hierarchy"))
             return false;
         gpuWorld.view<PhysicsWorldConfigComponent>().each(
             lambda[const fixedDt](const EntityID ent, mut PhysicsWorldConfigComponent cfg) -> void{
@@ -597,7 +596,7 @@ b8 RunGpuParityStageF3ZeroReadbackUnblockSubtest(
     {
         World gpuWorld(context.objectArena, context.cpuTasks);
         mut PhysicsSystem gpuSys = gpuWorld.addSystem<PhysicsSystem>(gpuWorld, graphics, context.assetManager, context.shaderPathResolver);
-        if(!ConfigureSmokeGpuResidentEcsWorld(gpuWorld, gpuSys, activeSubsystems, "StageF3_SoftAndRigid"))
+        if(!ConfigureSmokeGpuResidentEcsWorld(gpuWorld, gpuSys, sceneContext, "StageF3_SoftAndRigid"))
             return false;
         gpuWorld.view<PhysicsWorldConfigComponent>().each(
             lambda[const fixedDt](const EntityID ent, mut PhysicsWorldConfigComponent cfg) -> void{
@@ -688,15 +687,15 @@ b8 RunGpuParityStageF3ZeroReadbackUnblockSubtest(
 
 b8 RunGpuParityWave5C4ZeroReadbackUnblockSubtest(
     mut GraphicsRuntime graphics,
-    mut ProjectRuntimeContext context,
-    const ActiveSceneSubsystemsRef activeSubsystems
+    mut RuntimeContext context,
+    const SceneContextRef sceneContext
 ){
     const f32 fixedDt = 1.0f / 60.0f;
 
     {
         World gpuWorld(context.objectArena, context.cpuTasks);
         mut PhysicsSystem gpuSys = gpuWorld.addSystem<PhysicsSystem>(gpuWorld, graphics, context.assetManager, context.shaderPathResolver);
-        if(!ConfigureSmokeGpuResidentEcsWorld(gpuWorld, gpuSys, activeSubsystems, "Wave5C4_PairwiseSoftAndMoveEvents"))
+        if(!ConfigureSmokeGpuResidentEcsWorld(gpuWorld, gpuSys, sceneContext, "Wave5C4_PairwiseSoftAndMoveEvents"))
             return false;
         gpuWorld.view<PhysicsWorldConfigComponent>().each(
             lambda[const fixedDt](const EntityID ent, mut PhysicsWorldConfigComponent cfg) -> void{

@@ -47,10 +47,10 @@ b8 BuildNonBoxTaperedHull(mut HullShape outHull){
 b8 ConfigureSmokeGpuResidentEcsWorld(
     mut World world,
     mut PhysicsSystem physSys,
-    const ActiveSceneSubsystemsRef activeSubsystems,
+    const SceneContextRef sceneContext,
     const StringView label
 ){
-    physSys.setActiveSceneSubsystems(activeSubsystems);
+    physSys.setSceneContext(sceneContext);
     if(!physSys.validateResources()){
         error("PhysicsStressSmoke: {} PhysicsSystem GPU pipelines failed validation", label);
         return false;

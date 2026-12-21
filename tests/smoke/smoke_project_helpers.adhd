@@ -2,7 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <loader/project_entry.adhd>
 #include <loader/runtime_constants.adhd>
 #include "framebuffer_capture.adhd"
 #include "smoke_environment.adhd"
@@ -110,33 +109,14 @@ class YawSpinController{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<NotNullUniquePtr<World>> CreateSmokeWorld(const StringView projectName, mut ProjectRuntimeContext context){
-    auto world = MakeUnique<World>(context.objectArena, context.cpuTasks);
-    if(!world.valid()){
-        [essential] error("{}: ECS world allocation failed", projectName);
-        return MakeUnexpected(Failure());
-    }
-    if(!cast<b8>(context.shaderPathResolver)){
-        [essential] error("{} initialization failed: shader path resolver callback is null", projectName);
-        return MakeUnexpected(Failure());
-    }
-    return TryTakeNotNullUnique<World>(world);
-}
+b8 SmokeContextHasQuitCallback(const RuntimeContext context){ return cast<b8>(context.requestQuit); }
 
-b8 SmokeContextHasQuitCallback(const ProjectRuntimeContext context){ return cast<b8>(context.requestQuit); }
-
-void RequestSmokeQuit(mut ProjectRuntimeContext context){
+void RequestSmokeQuit(mut RuntimeContext context){
     if(SmokeContextHasQuitCallback(context))
         context.requestQuit();
 }
 
-NotNullUniquePtr<World> TakeSmokeWorld(mut NotNullUniquePtr<World> world){
-    return TakeNotNullUnique<World>(world);
-}
-
-mut World SmokeWorldRef(mut NotNullUniquePtr<World> world){ return world.deref(); }
-
-void SetSmokeWindowTitleSuffix(mut ProjectRuntimeContext context, const PlatformStringView projectTitle, const StringView suffix){
+void SetSmokeWindowTitleSuffix(mut RuntimeContext context, const PlatformStringView projectTitle, const StringView suffix){
     const PlatformOwnedString title = AppendPlatformText(projectTitle, suffix);
     mut GraphicsRuntime graphics = context.graphics;
     graphics.setWindowTitle(PlatformStringView(title));

@@ -11,7 +11,6 @@
 #include <impl/ecs_render/kernel/descriptor_register_utils.adhd>
 #include <impl/ecs_render/kernel/task_graph_resource_descs.adhd>
 #include <impl/ecs_render/kernel/instance_transform_patch.adhd>
-#include <impl/subsystems/bvh.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -296,9 +295,8 @@ class SoftwareSceneRefitResources : NoCopy{
 
     private b8 ensurePipeline(mut RendererShaderSystem shaderSystem){
         mut Device device = this.m_graphics.getDevice();
-        ConfigureRendererComputeAutoAcquire<BvhSubsystem>(this.m_kernelPipelineCache, device, shaderSystem);
-        return RegisterRendererComputePipeline<BvhSubsystem>(
-            this.m_kernelPipelineCache,
+        ConfigureRendererComputeAutoAcquire(RendererComputeSubsystem::Bvh, this.m_kernelPipelineCache, device, shaderSystem);
+        return RegisterRendererComputePipeline(s_SubsystemNameBvh, this.m_kernelPipelineCache,
             device,
             shaderSystem,
             GpuShaderId(SceneRefitPipeline, "compute"),

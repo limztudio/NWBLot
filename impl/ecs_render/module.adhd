@@ -35,6 +35,7 @@ class RendererSystem : IRenderPass, IFrameGraphContributor{
         this.readAccess<CsgCutterComponent>();
     }
 
+    public i32 renderPassOrder()const override{ return s_RenderPassOrderScene; }
     public b8 validateResources(const u32 width, const u32 height, const u32 sampleCount)override;
     public void invalidateResources()override;
 
@@ -44,7 +45,7 @@ class RendererSystem : IRenderPass, IFrameGraphContributor{
     public void render(const FramebufferPtr framebuffer)override;
     public b8 appendFrameGraph(mut FrameGraphBuilder builder)override;
 
-    public void setActiveSceneSubsystems(const ActiveSceneSubsystemsRef subsystems);
+    public void setSceneContext(const SceneContextRef sceneContext);
     public void setInstanceTransformPatchContributor(const Optional<mut IGpuTaskGraphInstanceTransformPatchContributor> contributor);
     public void setDebugLineProvider(const Optional<mut IDebugLineProvider> provider);
     public b8 addRenderFeature(mut IRendererFeature feature);

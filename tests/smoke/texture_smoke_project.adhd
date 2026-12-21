@@ -2,7 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <loader/project_entry.adhd>
 #include <loader/runtime_constants.adhd>
 #include "scene_types.adhd"
 #include "presentation_types.adhd"
@@ -68,83 +67,6 @@ class SrgbClearEdgeReadbackTask{
         return !commands.commandRecordingFailed();
     }
 }
-
-[arena]
-class TextureSmokeProject : IProjectEntryCallbacks{
-    public TextureSmokeProject(mut NotNullUniquePtr<World> world, mut ProjectRuntimeContext context){
-        this.m_context = context;
-        this.m_world = TakeSmokeWorld(world);
-        this.m_captureConfigurationValid = ConfigureSmokeFramebufferCapture(
-            "TextureSmokeProject",
-            s_TextureFramebufferCaptureDefaultFrameCount,
-            this.m_context,
-            this.m_framebufferCapture
-        );
-    }
-
-    public ~TextureSmokeProject(){
-        DestroyCapturedSmokeRenderWorld(this.m_context, this.m_world, this.m_framebufferCapture);
-    }
-
-    public b8 onStartup()override{
-        if(!this.m_captureConfigurationValid)
-            return false;
-        if(!VerifyTextureSrgbClear(this.m_context.graphics))
-            return false;
-
-        const EntityID activeCamera = CreateSmokeCamera(s_TextureCameraHeight, s_TextureCameraDistance, s_TextureCameraPitch, SmokeWorldRef(this.m_world));
-        this.m_whiteGround = CreateTintedStaticMeshEntity(
-            s_TextureGroundPlaneMesh,
-            s_WhiteGroundMaterial,
-            NameTextAscii(s_WhiteGroundMaterialInterface),
-            VectorSingle(1.0f, 1.0f, 1.0f, 1.0f),
-            VectorSingle(0.0f, 0.0f, 0.0f, 0.0f),
-            VectorSingle(3.25f, 1.0f, 3.25f, 0.0f),
-            SmokeWorldRef(this.m_world)
-        );
-        this.m_texturedSphere = CreateTintedStaticMeshEntity(
-            s_TexturedSphereMesh,
-            s_TextureMaterial,
-            NameTextAscii(s_TextureMaterialInterface),
-            VectorSingle(1.0f, 1.0f, 1.0f, 1.0f),
-            VectorSingle(0.0f, 1.16f, 0.15f, 0.0f),
-            VectorSingle(1.1f, 1.1f, 1.1f, 0.0f),
-            SmokeWorldRef(this.m_world)
-        );
-
-        const EntityID directionalLight = CreateSmokeDirectionalLight(
-            s_TextureDirectionalLightPitch, s_TextureDirectionalLightYaw, 0.0f,
-            VectorSingle(1.0f, 1.0f, 1.0f, 1.0f), s_TextureDirectionalLightIntensity, SmokeWorldRef(this.m_world)
-        );
-        [essential] assert(
-            activeCamera.valid() && directionalLight.valid() && this.m_whiteGround.valid() && this.m_texturedSphere.valid(),
-            "TextureSmokeProject failed to create the white receiver and textured sphere"
-        );
-
-        [essential] info("TextureSmokeProject: white receiver + UV-mapped authored Texture2D sphere created");
-        return true;
-    }
-
-    public void onShutdown()override{
-        DestroyCapturedSmokeRenderWorld(this.m_context, this.m_world, this.m_framebufferCapture);
-        [essential] info("TextureSmokeProject: shutdown");
-    }
-
-    public b8 onUpdate(const f32 delta)override{
-        return TickSmokeWorldWithCapture(delta, SmokeWorldRef(this.m_world), this.m_framebufferCapture);
-    }
-
-    private mut ProjectRuntimeContext m_context;
-    private NotNullUniquePtr<World> m_world;
-    private UniquePtr<FramebufferCapture> m_framebufferCapture = UniquePtr<FramebufferCapture>();
-    private EntityID m_whiteGround = s_InvalidEntityId;
-    private EntityID m_texturedSphere = s_InvalidEntityId;
-    private b8 m_captureConfigurationValid;
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 
 Array<f32, 4u> TextureSrgbClearEdgeColor(const u32 index){
     Array<f32, 4u> rgba = Array<f32, 4u>();
@@ -331,21 +253,7 @@ b8 VerifyTextureSrgbClear(mut GraphicsRuntime graphics){
     return true;
 }
 
-ProjectFrameClientSize GetProjectFrameClientSize(){
-    return ProjectFrameClientSize(1280, 900);
-}
 
-PlatformStringView GetProjectWindowTitle(){
-    return PlatformTextLiteral("NWB Texture Smoke");
-}
-
-UniquePtr<IProjectEntryCallbacks> CreateProjectCallbacks(mut ProjectRuntimeContext context){
-    auto world = CreateSmokeRenderWorld(s_TextureSmokeProjectName, context);
-    if(!world.has_value())
-        return UniquePtr<IProjectEntryCallbacks>();
-    mut NotNullUniquePtr<World> owner = world.value();
-    return MakeUnique<TextureSmokeProject>(owner, context);
-}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

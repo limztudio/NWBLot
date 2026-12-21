@@ -3,8 +3,6 @@
 
 
 #include <impl/ecs_render/kernel/timing_names.adhd>
-#include <impl/subsystems/csg.adhd>
-#include <impl/subsystems/transparent.adhd>
 #include <impl/ecs_render/avboit/avboit_system.adhd>
 #include <impl/ecs_render/caustic/caustics_graph_coordinator.adhd>
 #include <impl/ecs_render/csg/csg_system.adhd>
@@ -87,8 +85,7 @@ class RendererFramePipeline : NoCopy{
     private Optional<mut IGpuTaskGraphInstanceTransformPatchContributor> m_instanceTransformPatchContributor;
     private Optional<mut IDebugLineProvider> m_debugLineProvider;
     private Vector<RendererFeatureEntry> m_renderFeatures;
-    private ActiveSceneSubsystems m_defaultSceneSubsystems;
-    private ActiveSceneSubsystemsRef m_activeSceneSubsystems;
+    private SceneContextRef m_sceneContext = SceneContextRef();
 
     private RendererMeshState m_meshState;
     private RendererMaterialState m_materialState;
@@ -217,7 +214,8 @@ class RendererFramePipeline : NoCopy{
 
     public b8 appendFrameGraph(mut FrameGraphBuilder builder);
 
-    public void setActiveSceneSubsystems(const ActiveSceneSubsystemsRef subsystems);
+    public void setSceneContext(const SceneContextRef sceneContext);
+    public void syncGraphicsContributors();
     public void setInstanceTransformPatchContributor(const Optional<mut IGpuTaskGraphInstanceTransformPatchContributor> contributor);
     public void setDebugLineProvider(const Optional<mut IDebugLineProvider> provider);
     public b8 addRenderFeature(mut IRendererFeature feature);
@@ -226,11 +224,11 @@ class RendererFramePipeline : NoCopy{
     public usize renderFeatureCount()const;
 
     public b8 isTransparentFeatureEnabled()const{
-        return this.m_activeSceneSubsystems.has_value() && this.m_activeSceneSubsystems.value().hasSubsystem<TransparentSubsystem>();
+        return this.m_sceneContext.has_value() && this.m_sceneContext.value().hasSubsystemByName(s_SubsystemNameTransparent);
     }
 
     public b8 isCsgFeatureEnabled()const{
-        return this.m_activeSceneSubsystems.has_value() && this.m_activeSceneSubsystems.value().hasSubsystem<CsgSubsystem>();
+        return this.m_sceneContext.has_value() && this.m_sceneContext.value().hasSubsystemByName(s_SubsystemNameCsg);
     }
 
     public void setRefractionEnabled(const b8 enabled){ this.m_refractionEnabled = enabled; }

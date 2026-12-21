@@ -5,6 +5,17 @@
 [cpp_name("::NWB::Core::FramebufferPtr")]
 extern class FramebufferPtr;
 
+[cpp_name("::NWB::Core::s_RenderPassOrderPreRenderSkinning")]
+extern const i32 s_RenderPassOrderPreRenderSkinning;
+[cpp_name("::NWB::Core::s_RenderPassOrderPreRenderSoftBody")]
+extern const i32 s_RenderPassOrderPreRenderSoftBody;
+[cpp_name("::NWB::Core::s_RenderPassOrderScene")]
+extern const i32 s_RenderPassOrderScene;
+[cpp_name("::NWB::Core::s_RenderPassOrderUiOverlay")]
+extern const i32 s_RenderPassOrderUiOverlay;
+[cpp_name("::NWB::Core::s_RenderPassOrderPostProcess")]
+extern const i32 s_RenderPassOrderPostProcess;
+
 [cpp_name("::NWB::Core::IRenderPass")]
 extern class IRenderPass{
     void animate(...);
@@ -15,6 +26,7 @@ extern class IRenderPass{
     void invalidateResources();
     b8 prepareResources(const FramebufferPtr framebuffer);
     void render(...);
+    i32 renderPassOrder()const;
     b8 shouldRenderUnfocused();
     b8 validateResources(const u32 width, const u32 height, const u32 samples);
 };

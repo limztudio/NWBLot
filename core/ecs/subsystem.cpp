@@ -121,7 +121,39 @@ private:
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+const ISubsystem* ISceneContext::findSubsystemRaw(const Name& typeName)const noexcept{
+    if(!typeName)
+        return nullptr;
+    const Span<const UniquePtr<ISubsystem>> subs = loadedSubsystems();
+    for(const UniquePtr<ISubsystem>& loaded : subs){
+        if(loaded && loaded->subsystemTypeName() == typeName)
+            return loaded.get();
+    }
+    return nullptr;
+}
+
+ISubsystem* ISceneContext::findSubsystemRawMut(const Name& typeName)noexcept{
+    if(!typeName)
+        return nullptr;
+    const Span<const UniquePtr<ISubsystem>> subs = loadedSubsystems();
+    for(const UniquePtr<ISubsystem>& loaded : subs){
+        if(loaded && loaded->subsystemTypeName() == typeName)
+            return loaded.get();
+    }
+    return nullptr;
+}
+
 const ISubsystem* SubsystemContext::findSubsystemRaw(const Name& typeName)const noexcept{
+    if(!typeName)
+        return nullptr;
+    for(const UniquePtr<ISubsystem>& loaded : m_activeSubsystems){
+        if(loaded && loaded->subsystemTypeName() == typeName)
+            return loaded.get();
+    }
+    return nullptr;
+}
+
+ISubsystem* SubsystemContext::findSubsystemRawMut(const Name& typeName)noexcept{
     if(!typeName)
         return nullptr;
     for(const UniquePtr<ISubsystem>& loaded : m_activeSubsystems){

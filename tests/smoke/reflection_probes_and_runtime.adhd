@@ -3,7 +3,6 @@
 
 
 #include <impl/ecs_render/reflection/frame_constants.adhd>
-#include <loader/project_entry.adhd>
 #include <loader/runtime_constants.adhd>
 #include "reflection_suite_scenes.adhd"
 #include <impl/ecs_render/kernel/timing_names.adhd>
@@ -81,7 +80,7 @@ class ReflectionTimingRenderPass{
 }
 
 class ReflectionCpuTimingProbe{
-    public ReflectionCpuTimingProbe(mut ProjectRuntimeContext context){
+    public ReflectionCpuTimingProbe(mut RuntimeContext context){
         this.m_context = context;
         this.m_publications = SmokeCpuGpuTimingProbe(ReflectionCpuTimingOwnerLabel());
     }
@@ -188,7 +187,7 @@ class ReflectionCpuTimingProbe{
 
     private SmokeCpuGpuTimingProbe m_publications;
     private PresentationFpsProbe m_presentation = PresentationFpsProbe(5.0);
-    private mut ProjectRuntimeContext m_context;
+    private mut RuntimeContext m_context;
     private Timer m_preparationBegin = Timer();
     private u64 m_intervalSourceFrame = 0u;
     private u32 m_positiveIntervals = 0u;
@@ -354,7 +353,7 @@ class ReflectionSmokeConfiguration{
 }
 
 class ReflectionSpatialOwnerProbe{
-    public ReflectionSpatialOwnerProbe(mut ProjectRuntimeContext context){
+    public ReflectionSpatialOwnerProbe(mut RuntimeContext context){
         this.m_context = context;
         this.m_radii[0u] = 1u;
         this.m_radii[1u] = 3u;
@@ -529,7 +528,7 @@ class ReflectionSpatialOwnerProbe{
     private TimingStats m_phaseWork = TimingStats();
     private TimingStats m_captureWork = TimingStats();
     private Array<u32, 4u> m_radii;
-    private mut ProjectRuntimeContext m_context;
+    private mut RuntimeContext m_context;
     private u64 m_phaseSource = ~cast<u64>(0u);
     private u64 m_finalSource = ~cast<u64>(0u);
     private u64 m_lastPublish = 0u;
@@ -706,472 +705,12 @@ class ReflectionStatisticsReporter{
     private b8 m_feedbackObservedBypass = false;
 }
 
-[arena]
-class ReflectionSmokeProjectImpl : IProjectEntryCallbacks, ISmokeCapturePredicate{
-    public ReflectionSmokeProjectImpl(mut NotNullUniquePtr<World> world, mut ProjectRuntimeContext context){
-        this.m_context = context;
-        this.m_world = TakeSmokeWorld(world);
-        this.m_timingRenderPass = ReflectionTimingRenderPass(context.graphics);
-        this.m_fpsProbe = FpsProbe(ReflectionSmokeProjectName());
-        this.m_gpuPassTimingProbe = GpuPassTimingProbe(ReflectionSmokeProjectName());
-        this.m_roughnessScene = ReflectionRoughnessScene(context);
-        this.m_spatialOwnerProbe = ReflectionSpatialOwnerProbe(context);
-        this.m_csgContextProbe = ReflectionCsgContextProbe(context);
-        this.m_cpuTimingProbe = ReflectionCpuTimingProbe(context);
-    }
-
-    public ~ReflectionSmokeProjectImpl(){
-        this.destroyWorld();
-    }
-
-    public b8 onStartup()override{
-        const Expected<String> caseText = ReadSmokeEnvironmentString(s_ReflectionSmokeCaseEnv);
-        StringView caseName = s_ReflectionOffscreenCase;
-        if(caseText.has_value())
-            caseName = StringView(caseText.value());
-
-        this.m_feedbackCase = caseName.starts_with("feedback_");
-        this.m_opticalCase = caseName.starts_with("optical_");
-        this.m_csgOpticalCase = caseName.starts_with("optical_csg_") && caseName != "optical_csg_reference";
-        this.m_extendedCase = this.m_feedbackCase
-            || this.m_opticalCase
-            || caseName.starts_with(s_ReflectionRoughCase)
-            || caseName.starts_with("temporal_");
-        this.m_opticalTir = caseName == "optical_tir";
-        this.m_furnace = caseName == "rough_furnace";
-        this.m_glassRoughnessCase = caseName == "rough_glass";
-
-        if(!this.m_configuration.configure(
-            SmokeRendererSystemRef(SmokeWorldRef(this.m_world)),
-            this.m_context.graphics,
-            this.m_extendedCase,
-            this.m_feedbackCase,
-            this.m_opticalCase,
-            this.m_furnace,
-            this.m_opticalTir
-        ))
-            return false;
-
-        b8 cpuDiagnostics = false;
-        if(!ReadReflectionSmokeFlag("NWB_REFLECTION_SMOKE_CPU_DIAGNOSTICS", cpuDiagnostics))
-            return false;
-        const Expected<String> cpuTimingPath = ReadSmokeEnvironmentString("NWB_REFLECTION_CPU_GPU_TIMING_FILE");
-        if(cpuTimingPath.has_value() != cpuDiagnostics){
-            error("ReflectionCpuTiming: diagnostic request and explicit output path must agree");
-            return false;
-        }
-        if(cpuDiagnostics){
-            const ReflectionSettings curSettings = this.m_configuration.settings();
-            const ReflectionDebugOptions curDebugOptions = this.m_configuration.debugOptions();
-            if(
-                curDebugOptions.diagnosticsEnabled
-                || curSettings.temporalEnabled
-                || curSettings.spatialFilterEnabled
-                || curSettings.screenFeedbackEnabled
-                || curSettings.traceMode != ReflectionTraceMode::Hardware
-                || ReadSmokeEnvironmentString(s_ReflectionCapturePathEnv).has_value()
-            ){
-                error("ReflectionCpuTiming: requires raw hardware reflection without capture or path diagnostics");
-                return false;
-            }
-            if(!this.m_cpuTimingProbe.initialize(caseName))
-                return false;
-            this.m_hasCpuTimingProbe = true;
-        }
-
-        const Expected<String> spatialOwnerSelection = ReadSmokeEnvironmentString("NWB_REFLECTION_SMOKE_SPATIAL_OWNER");
-        if(spatialOwnerSelection.has_value()){
-            if(caseName != s_ReflectionRoughCase || this.m_configuration.authoredRoughness() != 0.4f){
-                error("ReflectionSpatialOwner: requires the unchanged roughness0.4 scene");
-                return false;
-            }
-            const StringView selectionView = StringView(spatialOwnerSelection.value());
-            if(
-                !this.m_spatialOwnerProbe.configure(selectionView, this.m_configuration.debugOptionsData, this.m_configuration.settingsData)
-                || !SmokeRendererSystemRef(SmokeWorldRef(this.m_world)).setReflectionSettings(this.m_configuration.settingsData)
-            )
-                return false;
-            this.m_hasSpatialOwnerProbe = true;
-        }
-
-        const b8 screenCase = caseName == "onscreen"
-            || caseName == s_ReflectionOnscreenMovedCase
-            || caseName == s_ReflectionBoundaryCase
-            || caseName == s_ReflectionFloorCase;
-        if(
-            caseName != s_ReflectionOffscreenCase
-            && caseName != s_ReflectionMovedCase
-            && caseName != s_ReflectionOpaqueGlassCase
-            && !screenCase
-            && !this.m_extendedCase
-        ){
-            error("ReflectionSmokeProject: unknown case '{}'", caseName);
-            return false;
-        }
-
-        const ProjectFrameClientSize extent = GetProjectFrameClientSize();
-        const u32 extentWidth = extent.width;
-        const u32 extentHeight = extent.height;
-        const EntityID cameraId = CreateSmokeCamera(1.4f, 6.0f, 0.0f, SmokeWorldRef(this.m_world));
-        const f32 aspectRatio = cast<f32>(extentWidth) / cast<f32>(extentHeight);
-        const b8 projectionConfigured = SetSmokeCameraProjection(cameraId, s_ReflectionPi / 3.0f, aspectRatio, SmokeWorldRef(this.m_world));
-        EntityID lightId = s_InvalidEntityId;
-        if(this.m_opticalCase)
-            lightId = CreateSmokeDirectionalLight(0.6f, 0.4f, 0.0f, VectorSingle(1.0f, 1.0f, 1.0f, 1.0f), 1.0f, false, SmokeWorldRef(this.m_world));
-        else
-            lightId = CreateSmokeDirectionalLight(0.6f, 0.4f, 0.0f, VectorSingle(1.0f, 1.0f, 1.0f, 1.0f), 1.0f, SmokeWorldRef(this.m_world));
-        [essential] assert(cameraId.valid() && projectionConfigured && lightId.valid(), "ReflectionSmokeProject: camera/light creation failed");
-        this.m_csgRayCapacity = Min(this.m_configuration.settings().maxHardwareRaysPerFrame, 2u * extentWidth * extentHeight);
-
-        if(this.m_feedbackCase){
-            if(!this.m_feedbackScene.create(caseName, this.m_configuration.freshFinalState(), SmokeWorldRef(this.m_world)))
-                return false;
-            this.m_hasFeedbackScene = true;
-        }
-        else if(caseName == "optical_csg_context_transition"){
-            if(!this.m_csgContextProbe.create(this.m_csgRayCapacity, SmokeWorldRef(this.m_world)))
-                return false;
-            this.m_hasCsgContextProbe = true;
-        }
-        else if(this.m_opticalCase){
-            if(!CreateReflectionOpticalScene(caseName, SmokeWorldRef(this.m_world)))
-                return false;
-        }
-        else if(this.m_extendedCase && !this.m_glassRoughnessCase){
-            this.m_roughnessScene.configure(cameraId, lightId, this.m_configuration.authoredRoughness());
-            if(!this.m_roughnessScene.create(caseName, this.m_configuration.freshFinalState(), SmokeWorldRef(this.m_world)))
-                return false;
-            this.m_hasRoughnessScene = true;
-            if(
-                this.m_roughnessScene.mutationCase()
-                && !this.m_roughnessScene.deforming()
-                && this.m_configuration.settings().temporalEnabled
-                && (this.m_configuration.targetSamples() < 32u || this.m_configuration.postResetSamples() > this.m_configuration.targetSamples())
-            ){
-                error("ReflectionSmokeProject: mutation history cap must cover warm-up and post-reset samples");
-                return false;
-            }
-        }
-        else{
-            const b8 opaqueGlass = caseName == s_ReflectionOpaqueGlassCase || this.m_glassRoughnessCase;
-            const b8 floorCase = caseName == s_ReflectionFloorCase;
-            const b8 onscreenMoved = caseName == s_ReflectionOnscreenMovedCase;
-            const b8 boundary = caseName == s_ReflectionBoundaryCase;
-            const b8 moved = caseName == s_ReflectionMovedCase;
-            ReflectionReferenceScene referenceScene = ReflectionReferenceScene(
-                SmokeWorldRef(this.m_world),
-                this.m_glassRoughnessCase,
-                this.m_configuration.authoredRoughness()
-            );
-            if(opaqueGlass)
-                referenceScene.createOpaqueGlassScene();
-            else if(floorCase)
-                referenceScene.createFloorMirrorScene();
-            else if(screenCase)
-                referenceScene.createOnscreenMirrorScene(onscreenMoved, boundary);
-            else
-                referenceScene.createMirrorScene(moved);
-        }
-
-        if(!this.configureFramebufferCapture())
-            return false;
-
-        if(this.m_hasSpatialOwnerProbe && !SmokeFramebufferCaptureValid(this.m_framebufferCapture)){
-            error("ReflectionSpatialOwner: application framebuffer capture is required");
-            return false;
-        }
-
-        if(ReadSmokeEnvironmentFlag("NWB_REFLECTION_SMOKE_TIMING") || this.m_hasSpatialOwnerProbe || this.m_hasCpuTimingProbe){
-            PerfCaptureOptions captureOptions = PerfCaptureOptionsGpuTimingOnly();
-            captureOptions.cpuTiming = this.m_hasCpuTimingProbe;
-            this.m_context.setPerfCapture(captureOptions);
-            if(!this.m_timingRenderPass.start(extentWidth, extentHeight))
-                return false;
-            [essential] info("ReflectionSmokeProject: timing render unfocused 1");
-        }
-
-        [essential] info("ReflectionSmokeProject: case {} created", caseName);
-        return true;
-    }
-
-    public void onShutdown()override{
-        if(this.m_hasCpuTimingProbe)
-            this.m_cpuTimingProbe.finish();
-        this.destroyWorld();
-        [essential] info("ReflectionSmokeProject: shutdown");
-    }
-
-    public b8 onUpdate(const f32 delta)override{
-        const ReflectionStatistics latestBefore = this.m_statisticsReporter.latest();
-        if(this.m_hasCpuTimingProbe){
-            if(!this.m_cpuTimingProbe.update())
-                return false;
-        }
-        else if(this.m_hasCsgContextProbe){
-            if(!this.m_csgContextProbe.sampleSynchronizedFrame(
-                latestBefore,
-                SmokeWorldRef(this.m_world),
-                SmokeRendererSystemRef(SmokeWorldRef(this.m_world))
-            ))
-                return false;
-        }
-        else{
-            UpdateSmokeFramebufferCapture(this.m_framebufferCapture);
-            if(this.m_hasSpatialOwnerProbe && !this.m_spatialOwnerProbe.update(
-                latestBefore,
-                this.m_context.gpuTimingView(),
-                this.m_configuration.settingsData,
-                SmokeRendererSystemRef(SmokeWorldRef(this.m_world))
-            ))
-                return false;
-        }
-
-        this.reportCsgStagePackets();
-        this.updateRoughnessScene();
-        this.updateFeedbackScene();
-        if(!this.m_hasCpuTimingProbe){
-            this.m_fpsProbe.recordFrame(delta);
-            this.m_gpuPassTimingProbe.recordFrame(delta, this.m_context.gpuTimingView());
-        }
-
-        const f32 tickDelta = RendererBaselineDelta(delta);
-        if(!TickSmokeWorld(tickDelta, SmokeWorldRef(this.m_world)))
-            return false;
-        this.reportReflectionStatistics();
-        return true;
-    }
-
-    public b8 shouldCapture(const u64 graphicsFrame)const{
-        if(this.m_hasSpatialOwnerProbe)
-            return this.m_spatialOwnerProbe.shouldCapture(graphicsFrame);
-        if(this.m_hasFeedbackScene && this.m_feedbackScene.mutationCase())
-            return this.m_mutationApplied && graphicsFrame == this.m_mutationGraphicsFrame;
-        const ReflectionStatistics latest = this.m_statisticsReporter.latest();
-        if(this.m_configuration.feedbackCapture())
-            return latest.feedbackSequence >= this.m_configuration.targetSamples();
-        if(this.m_hasRoughnessScene && this.m_roughnessScene.mutationCase()){
-            if(!this.m_mutationApplied)
-                return false;
-            if(this.m_configuration.postResetSamples() == 1u)
-                return graphicsFrame == this.m_mutationGraphicsFrame;
-            return latest.historyStartGraphicsFrame == this.m_mutationGraphicsFrame
-                && latest.historySampleCount >= this.m_configuration.postResetSamples();
-        }
-        const b8 roughDeforming = this.m_hasRoughnessScene && this.m_roughnessScene.deforming();
-        if(this.m_configuration.settings().temporalEnabled && !roughDeforming)
-            return latest.historySampleCount >= this.m_configuration.targetSamples();
-        return latest.frameIndex >= Max(this.m_configuration.targetSamples(), 3u);
-    }
-
-    public b8 shouldCaptureFrame(const u64 graphicsFrame)const override{
-        return this.shouldCapture(graphicsFrame);
-    }
-
-    private void updateRoughnessScene(){
-        const ReflectionStatistics latest = this.m_statisticsReporter.latest();
-        if(this.m_mutationApplied || latest.sequence == 0u)
-            return;
-        if(!this.m_hasRoughnessScene || !this.m_roughnessScene.mutationCase())
-            return;
-
-        b8 warmed = latest.historySampleCount >= 32u;
-        if(this.m_roughnessScene.deforming() || !this.m_configuration.settings().temporalEnabled)
-            warmed = latest.frameIndex >= 32u;
-        if(!warmed)
-            return;
-
-        this.m_mutationGraphicsFrame = this.m_context.graphics.getFrameIndex();
-        if(this.m_configuration.freshFinalState()){
-            this.m_configuration.settingsData.samplingSeed = this.m_configuration.requestedSeed();
-            const b8 resetOk = SmokeRendererSystemRef(SmokeWorldRef(this.m_world)).setReflectionSettings(this.m_configuration.settingsData);
-            [essential] assert(resetOk, "ReflectionSmokeProject: fresh seed reset failed");
-        }
-        else{
-            const b8 mutOk = this.m_roughnessScene.applyMutation(SmokeWorldRef(this.m_world));
-            [essential] assert(mutOk, "ReflectionSmokeProject: scene mutation failed");
-        }
-        this.m_mutationApplied = true;
-        u32 freshVal = 0u;
-        if(this.m_configuration.freshFinalState())
-            freshVal = 1u;
-        [essential] info(
-            "ReflectionSmokeMutation: graphics_frame={} fresh_final={} seed={}"
-            , this.m_mutationGraphicsFrame
-            , freshVal
-            , this.m_configuration.requestedSeed()
-        );
-    }
-
-    private void updateFeedbackScene(){
-        if(this.m_mutationApplied)
-            return;
-        if(!this.m_hasFeedbackScene || !this.m_feedbackScene.mutationCase())
-            return;
-
-        const ReflectionStatistics latest = this.m_statisticsReporter.latest();
-        if(
-            latest.feedbackSequence < this.m_configuration.targetSamples()
-            || (!this.m_configuration.freshFinalState() && !this.m_statisticsReporter.feedbackObservedBypass())
-        )
-            return;
-
-        this.m_mutationGraphicsFrame = this.m_context.graphics.getFrameIndex();
-        if(this.m_configuration.freshFinalState()){
-            this.m_configuration.settingsData.samplingSeed = this.m_configuration.requestedSeed();
-            const b8 resetOk = SmokeRendererSystemRef(SmokeWorldRef(this.m_world)).setReflectionSettings(this.m_configuration.settingsData);
-            [essential] assert(resetOk, "ReflectionSmokeProject: fresh feedback reset failed");
-        }
-        else{
-            const b8 mutOk = this.m_feedbackScene.applyMutation(SmokeWorldRef(this.m_world));
-            [essential] assert(mutOk, "ReflectionSmokeProject: feedback mutation failed");
-        }
-        this.m_mutationApplied = true;
-        u32 freshVal = 0u;
-        if(this.m_configuration.freshFinalState())
-            freshVal = 1u;
-        [essential] info("ReflectionSmokeFeedbackMutation: graphics_frame={} fresh_final={}", this.m_mutationGraphicsFrame, freshVal);
-    }
-
-    private void reportCsgStagePackets(){
-        if(!this.m_csgOpticalCase || !this.m_configuration.debugOptions().diagnosticsEnabled || this.m_hasCsgContextProbe)
-            return;
-        const u64 frame = this.m_context.graphics.getFrameIndex();
-        if(frame < 3u || frame - 1u == this.m_stagePacketSourceFrame)
-            return;
-        this.m_stagePacketSourceFrame = frame - 1u;
-        ReportReflectionStagePackets(
-            this.m_csgRayCapacity,
-            this.m_stagePacketSourceFrame,
-            this.m_context,
-            SmokeRendererSystemRef(SmokeWorldRef(this.m_world))
-        );
-    }
-
-    private void reportReflectionStatistics(){
-        if(!this.m_statisticsReporter.poll(SmokeRendererSystemRef(SmokeWorldRef(this.m_world))))
-            return;
-        if(!this.m_extendedCase && !this.m_configuration.feedbackCapture())
-            return;
-
-        const ReflectionStatistics statistics = this.m_statisticsReporter.latest();
-        if(!SmokeFramebufferCaptureReady(this.m_framebufferCapture))
-            return;
-        const u64 capturedFrame = SmokeFramebufferCapturedFrameIndex(this.m_framebufferCapture);
-        if(statistics.graphicsFrameIndex < capturedFrame)
-            return;
-        if(this.m_hasSpatialOwnerProbe && !this.m_spatialOwnerProbe.canFinish(statistics, capturedFrame))
-            return;
-        FinishSmokeFramebufferCapture(this.m_framebufferCapture);
-    }
-
-    private b8 configureFramebufferCapture(){
-        if(this.m_hasCsgContextProbe)
-            return true;
-
-        FramebufferCaptureOptions options = FramebufferCaptureOptions();
-        if(this.m_extendedCase || this.m_configuration.feedbackCapture()){
-            if(!this.m_configuration.debugOptions().diagnosticsEnabled){
-                if(ReadSmokeEnvironmentString(s_ReflectionCapturePathEnv).has_value()){
-                    error("ReflectionSmokeProject: controlled completed-state capture requires diagnostics");
-                    return false;
-                }
-            }
-            options = MakeSmokeCaptureOptions(this, 0u, 0u, false);
-        }
-        SmokeCaptureFactory captureFactory = SmokeCaptureFactory(this.m_context);
-        Expected<UniquePtr<FramebufferCapture>> capture = captureFactory.configure(
-            ReflectionSmokeProjectName(),
-            s_ReflectionDefaultCaptureFrameCount,
-            options
-        );
-        if(!capture.has_value())
-            return false;
-        MoveSmokeFramebufferCapture(capture.value(), this.m_framebufferCapture);
-        return true;
-    }
-
-    private void destroyWorld(){
-        this.m_csgContextProbe.stop();
-        this.m_hasCsgContextProbe = false;
-        this.m_timingRenderPass.stop();
-        if(this.m_world.owner() && HasSmokeMeshSkinningSystem(SmokeWorldRef(this.m_world)))
-            DestroySmokeSkinnedRenderWorld(this.m_context, this.m_world);
-        else
-            DestroySmokeRenderWorld(this.m_context, this.m_world);
-        StopAndResetSmokeFramebufferCapture(this.m_framebufferCapture);
-        this.m_hasSpatialOwnerProbe = false;
-    }
-
-    private mut ProjectRuntimeContext m_context;
-    private NotNullUniquePtr<World> m_world;
-    private ReflectionTimingRenderPass m_timingRenderPass;
-    private UniquePtr<FramebufferCapture> m_framebufferCapture = UniquePtr<FramebufferCapture>();
-    private FpsProbe m_fpsProbe;
-    private GpuPassTimingProbe m_gpuPassTimingProbe;
-    private ReflectionStatisticsReporter m_statisticsReporter = ReflectionStatisticsReporter();
-    private ReflectionSmokeConfiguration m_configuration = ReflectionSmokeConfiguration();
-    private ReflectionRoughnessScene m_roughnessScene;
-    private ReflectionFeedbackScene m_feedbackScene = ReflectionFeedbackScene();
-    private ReflectionSpatialOwnerProbe m_spatialOwnerProbe;
-    private ReflectionCsgContextProbe m_csgContextProbe;
-    private ReflectionCpuTimingProbe m_cpuTimingProbe;
-    private u64 m_stagePacketSourceFrame = ~cast<u64>(0u);
-    private u64 m_mutationGraphicsFrame = ~cast<u64>(0u);
-    private u32 m_csgRayCapacity = 0u;
-    private b8 m_extendedCase = false;
-    private b8 m_feedbackCase = false;
-    private b8 m_opticalCase = false;
-    private b8 m_csgOpticalCase = false;
-    private b8 m_opticalTir = false;
-    private b8 m_furnace = false;
-    private b8 m_glassRoughnessCase = false;
-    private b8 m_mutationApplied = false;
-    private b8 m_hasRoughnessScene = false;
-    private b8 m_hasFeedbackScene = false;
-    private b8 m_hasSpatialOwnerProbe = false;
-    private b8 m_hasCsgContextProbe = false;
-    private b8 m_hasCpuTimingProbe = false;
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 StringView ReflectionSmokeProjectName(){
     return "ReflectionSmokeProject";
 }
 
 StringView ReflectionCpuTimingOwnerLabel(){
     return "reflection";
-}
-
-Expected<NotNullUniquePtr<World>> CreateReflectionSmokeWorld(mut ProjectRuntimeContext context){
-    auto created = CreateSmokeWorld(ReflectionSmokeProjectName(), context);
-    if(!created.has_value())
-        return MakeUnexpected(Failure());
-    mut NotNullUniquePtr<World> world = created.value();
-    const Expected<String> caseText = ReadSmokeEnvironmentString(s_ReflectionSmokeCaseEnv);
-    StringView caseName = "";
-    if(caseText.has_value())
-        caseName = StringView(caseText.value());
-    if(caseName == "temporal_deform" || caseName == "rough_deform")
-        AddSmokeSkinnedRenderSystems(SmokeWorldRef(world), context);
-    else
-        SetupSmokeRenderSystems(SmokeWorldRef(world), context);
-    return TakeSmokeWorld(world);
-}
-
-ProjectFrameClientSize QueryReflectionSmokeFrameClientSize(){
-    const Expected<String> extent = ReadSmokeEnvironmentString("NWB_REFLECTION_SMOKE_EXTENT");
-    ProjectFrameClientSize result = ProjectFrameClientSize();
-    result.width = 960u;
-    result.height = 720u;
-    if(!extent.has_value() || StringView(extent.value()) == "native")
-        return result;
-    [essential] assert(StringView(extent.value()) == "npot", "ReflectionSmokeProject: extent must be native or npot");
-    result.width = 953u;
-    result.height = 713u;
-    return result;
 }
 
 b8 ReadReflectionSmokeFlag(const StringView name, mut b8 value){
@@ -1203,21 +742,7 @@ b8 ReadReflectionSmokeU32(const StringView name, const u32 minimum, const u32 ma
     return true;
 }
 
-ProjectFrameClientSize GetProjectFrameClientSize(){
-    return QueryReflectionSmokeFrameClientSize();
-}
 
-PlatformStringView GetProjectWindowTitle(){
-    return PlatformTextLiteral("NWB Reflection Smoke");
-}
-
-UniquePtr<IProjectEntryCallbacks> CreateProjectCallbacks(mut ProjectRuntimeContext context){
-    auto world = CreateReflectionSmokeWorld(context);
-    if(!world.has_value())
-        return UniquePtr<IProjectEntryCallbacks>();
-    mut NotNullUniquePtr<World> owner = world.value();
-    return MakeUnique<ReflectionSmokeProjectImpl>(owner, context);
-}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

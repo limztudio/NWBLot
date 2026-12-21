@@ -90,7 +90,7 @@ class ComplexSceneBox{
 }
 
 class CsgGiScene : ISmokeCapturePredicate{
-    public CsgGiScene(mut ProjectRuntimeContext context){
+    public CsgGiScene(mut RuntimeContext context){
         this.m_context = context;
     }
 
@@ -226,7 +226,7 @@ class CsgGiScene : ISmokeCapturePredicate{
     }
 
     private UniquePtr<FramebufferCapture> m_capture = UniquePtr<FramebufferCapture>();
-    private mut ProjectRuntimeContext m_context;
+    private mut RuntimeContext m_context;
     private Timer m_liveWarmupStartTime = Timer();
     private u64 m_requiredPresentations = 360u;
     private u64 m_liveWarmupStartPresentations = 0u;

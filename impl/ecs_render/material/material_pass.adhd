@@ -11,7 +11,6 @@
 #include <impl/ecs_render/material/material_system.adhd>
 #include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
 #include <impl/ecs_render/kernel/renderer_constants_private.adhd>
-#include <impl/subsystems/mesh.adhd>
 #include <impl/ecs_render/shader/shader_system.adhd>
 #include <impl/ecs_render/mesh/object_decode_cs.adhd>
 #include <impl/ecs_render/mesh/object_vs.adhd>
@@ -702,7 +701,7 @@ void RendererMaterialSystem::invalidateResources(){
     this.releaseMaterialResourceReferences();
     this.m_kernelPipelineCache.reset();
     this.m_graphicsPipelineCache.reset();
-    ConfigureRendererComputeAutoAcquire<MeshSubsystem>(this.m_kernelPipelineCache, this.m_graphics.getDevice(), this.m_shaderSystem);
+    ConfigureRendererComputeAutoAcquire(RendererComputeSubsystem::Mesh, this.m_kernelPipelineCache, this.m_graphics.getDevice(), this.m_shaderSystem);
     this.m_materialState.invalidateResources();
 }
 
@@ -712,7 +711,7 @@ b8 RendererMaterialSystem::createObjectGeometryPipelineResources(mut MaterialPip
     mut Device device = this.m_graphics.getDevice();
     const Name decodeId = GpuShaderId(MeshObjectDecodePipeline, "compute");
     if(!this.m_kernelPipelineCache.findPipeline(decodeId, s_ShaderArchiveDefaultVariant).has_value()){
-        if(!RegisterRendererComputePipeline<MeshSubsystem>(this.m_kernelPipelineCache, device, this.m_shaderSystem, decodeId, s_ShaderArchiveDefaultVariant, false))
+        if(!RegisterRendererComputePipeline(s_SubsystemNameMesh, this.m_kernelPipelineCache, device, this.m_shaderSystem, decodeId, s_ShaderArchiveDefaultVariant, false))
             return false;
     }
     const Optional<ComputePipelineHandle> foundDecodePipeline = this.m_kernelPipelineCache.findPipeline(decodeId, s_ShaderArchiveDefaultVariant);
@@ -721,7 +720,7 @@ b8 RendererMaterialSystem::createObjectGeometryPipelineResources(mut MaterialPip
     Name objectVsId = GpuShaderId(MeshObjectVertexPipeline, "vertex");
     if(positionOnly)
         objectVsId = GpuShaderId(MeshObjectPositionVertexPipeline, "vertex");
-    if(!this.m_shaderSystem.loadShader<VertexShader, MeshSubsystem>(AssetRef<VertexShader>(objectVsId), s_ShaderArchiveDefaultVariant, s_ObjectGeometryVsDebugName, resources.objectGeometryVertexShader))
+    if(!this.m_shaderSystem.loadShader<VertexShader>(s_SubsystemNameMesh, AssetRef<VertexShader>(objectVsId), s_ShaderArchiveDefaultVariant, s_ObjectGeometryVsDebugName, resources.objectGeometryVertexShader))
         return false;
     resources.objectGeometryVertexShaderName = objectVsId;
     resources.objectGeometryDecodeShaderName = decodeId;

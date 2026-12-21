@@ -2,8 +2,40 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[subsystem("skinning")]
+#include <impl/ecs_mesh/skinning/system.adhd>
+#include <impl/ecs_mesh/system.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[subsystem("skinning"), subsystem_depends("mesh")]
 class SkinningSubsystem : ISubsystem{
+    public b8 initialize(mut SubsystemContext context)override{
+        if(!context.hasRuntime())
+            return true;
+        mut RuntimeContext rt = context.runtime().value();
+        mut World world = context.world();
+        const Optional<mut MeshSystem> meshOpt = world.borrowSystem<MeshSystem>();
+        if(!meshOpt.has_value())
+            return false;
+        if(!world.borrowSystem<MeshSkinningSystem>().has_value()){
+            mut MeshSkinningSystem skinning = world.addSystem<MeshSkinningSystem>(world, rt.graphics, context.assetManager(), meshOpt.value(), rt.shaderPathResolver);
+            const Optional<const ISceneContext> sceneOpt = context.scene();
+            skinning.setSceneContext(sceneOpt);
+            rt.graphics.addRenderPassToBack(skinning);
+        }
+        return true;
+    }
+
+    public void deinitialize(mut SubsystemContext context)override{
+        if(!context.hasRuntime())
+            return;
+        mut RuntimeContext rt = context.runtime().value();
+        const Optional<mut MeshSkinningSystem> skinningOpt = context.world().borrowSystem<MeshSkinningSystem>();
+        if(skinningOpt.has_value())
+            rt.graphics.removeRenderPass(skinningOpt.value());
+    }
 }
 
 

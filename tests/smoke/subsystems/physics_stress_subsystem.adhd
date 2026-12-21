@@ -1,0 +1,123 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "../physics_stress_smoke.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[subsystem("physics_stress"), subsystem_depends("renderer", "mesh", "physics")]
+class PhysicsStressSubsystem : ISubsystem{
+    private UniquePtr<PhysicsGpuDispatcher> m_gpuDispatcher = UniquePtr<PhysicsGpuDispatcher>();
+    private UniquePtr<PhysicsStressUnfocusedPass> m_unfocusedPass = UniquePtr<PhysicsStressUnfocusedPass>();
+    private b8 m_unfocusedPassRegistered = false;
+    private b8 m_completed = false;
+
+    public b8 initialize(mut SubsystemContext context)override{
+        if(!context.hasRuntime())
+            return true;
+        mut RuntimeContext rt = context.runtime().value();
+        if(!rt.graphics.getDevice().getDescriptorHeap().isInitialized()){
+            error("PhysicsStressSmoke: bindless descriptor heap is unavailable");
+            return false;
+        }
+        const Optional<const ISceneContext> sceneOpt = context.scene();
+        if(!sceneOpt.has_value()){
+            error("PhysicsStressSmoke: active scene context is unavailable");
+            return false;
+        }
+
+        this.m_gpuDispatcher = MakeUnique<PhysicsGpuDispatcher>();
+        if(!this.m_gpuDispatcher.valid())
+            return false;
+        this.m_gpuDispatcher.deref().attachRuntime(rt.graphics, rt.assetManager, rt.shaderPathResolver);
+        this.m_gpuDispatcher.deref().setSceneContext(SceneContextRef(sceneOpt.value()));
+        if(!this.m_gpuDispatcher.deref().validateResources() || !this.m_gpuDispatcher.deref().isReady()){
+            error("PhysicsStressSmoke: GPU physics compute pipelines failed validation");
+            return false;
+        }
+
+        [essential] info(
+            "PhysicsStressSmoke: device='{}' cpu_workers={}"
+            , rt.graphics.getRendererString()
+            , rt.cpuTasks.workerThreadCount()
+        );
+
+        this.m_unfocusedPass = MakeUnique<PhysicsStressUnfocusedPass>(rt.graphics);
+        if(!this.m_unfocusedPass.valid())
+            return false;
+        rt.graphics.addRenderPassToBack(this.m_unfocusedPass.deref());
+        this.m_unfocusedPassRegistered = true;
+        return true;
+    }
+
+    public b8 onUpdate(mut SubsystemContext context, const f32 delta)override{
+        if(!context.hasRuntime() || this.m_completed)
+            return true;
+        mut RuntimeContext rt = context.runtime().value();
+        const Optional<const ISceneContext> sceneOpt = context.scene();
+        if(!sceneOpt.has_value() || !this.m_gpuDispatcher.valid())
+            return false;
+
+        String modeText = String("smoke");
+        const Expected<String> modeEnv = ReadSmokeEnvironmentString("NWB_PHYSICS_STRESS_MODE");
+        if(modeEnv.has_value() && !modeEnv.value().empty())
+            modeText = modeEnv.value();
+
+        const StringView mode = StringView(modeText);
+        if(mode != "smoke" && mode != "benchmark"){
+            error("PhysicsStressSmoke: invalid NWB_PHYSICS_STRESS_MODE='{}'", mode);
+            return false;
+        }
+
+        u32 completedCases = 0u;
+        mut PhysicsGpuDispatcher gpuDispatcher = this.m_gpuDispatcher.deref();
+        if(mode == "smoke"){
+            if(!RunPhysicsGpuParitySmoke(rt.graphics, gpuDispatcher, rt, SceneContextRef(sceneOpt.value())))
+                return false;
+            if(!RunPhysicsStressTier(256u, 10u, 20u, false, gpuDispatcher, completedCases))
+                return false;
+        }
+        else{
+            Array<u32, 4u> tiers;
+            tiers[0u] = 256u;
+            tiers[1u] = 512u;
+            tiers[2u] = 1024u;
+            tiers[3u] = 2048u;
+            for(usize ti = 0u; ti < tiers.size(); ++ti){
+                if(!RunPhysicsStressTier(tiers[ti], 15u, 60u, true, gpuDispatcher, completedCases))
+                    return false;
+            }
+        }
+
+        this.m_completed = true;
+        [essential] info("PhysicsStressSmoke: completed mode={} cases={}", mode, completedCases);
+        RequestSmokeQuit(rt);
+        return true;
+    }
+
+    public void deinitialize(mut SubsystemContext context)override{
+        if(!context.hasRuntime())
+            return;
+        mut RuntimeContext rt = context.runtime().value();
+        if(this.m_unfocusedPassRegistered && this.m_unfocusedPass.valid()){
+            rt.graphics.removeRenderPass(this.m_unfocusedPass.deref());
+            this.m_unfocusedPassRegistered = false;
+        }
+        if(!rt.graphics.waitForIdle())
+            error("PhysicsStressSmoke: shutdown waitForIdle failed");
+        if(this.m_gpuDispatcher.valid())
+            this.m_gpuDispatcher.deref().invalidateResources();
+        this.m_unfocusedPass.reset();
+        this.m_gpuDispatcher.reset();
+        u32 completedVal = 0u;
+        if(this.m_completed)
+            completedVal = 1u;
+        [essential] info("PhysicsStressSmoke: shutdown completed={}", completedVal);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -10,7 +10,6 @@
 #include <impl/ecs_mesh/skinning/skinning_cs.adhd>
 #include <impl/ecs_mesh/skinning/skinning_internal.adhd>
 #include <impl/ecs_mesh/skinning/submission_state.adhd>
-#include <impl/subsystems/skinning.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -30,13 +29,13 @@ b8 CanRetainPreparedRuntimeResources(const b8 hasValidInstance, const u32 instan
 }
 
 b8 EnsureSkinningKernelPipeline(
-    const ActiveSceneSubsystemsRef active,
+    const SceneContextRef active,
     const Name shaderAssetId,
     const AssetManager assets,
     mut GpuKernelPipelineCache cache,
     mut ShaderArchivePathResolver resolver
 ){
-    if(!active.has_value() || !active.value().hasSubsystem<SkinningSubsystem>())
+    if(!active.has_value() || !active.value().hasSubsystemByName(s_SubsystemNameSkinning))
         return false;
     return cache.acquire<ShaderArchivePathResolver>(
         shaderAssetId,
@@ -53,8 +52,6 @@ b8 EnsureSkinningKernelPipeline(
 
 void MeshSkinningSystem::prepare(mut World world){
     this.m_runtimeSetupReady = false;
-    if(!this.ensureActiveSceneSubsystems())
-        return;
     if(!this.isSkinningFeatureEnabled()){
         this.m_runtimeSetupReady = true;
         return;
@@ -138,16 +135,7 @@ void MeshSkinningSystem::markLiveRuntimeMeshes(mut RuntimeMeshRequestSet request
 }
 
 b8 MeshSkinningSystem::isSkinningFeatureEnabled()const{
-    return this.m_activeSceneSubsystems.has_value() && this.m_activeSceneSubsystems.value().hasSubsystem<SkinningSubsystem>();
-}
-
-b8 MeshSkinningSystem::ensureActiveSceneSubsystems(){
-    if(this.m_activeSceneSubsystems.has_value())
-        return true;
-    if(!this.m_defaultSceneSubsystems.loadProjectStartScene(this.m_assetManager))
-        return false;
-    this.m_activeSceneSubsystems = ActiveSceneSubsystemsRef(this.m_defaultSceneSubsystems);
-    return true;
+    return this.m_sceneContext.has_value() && this.m_sceneContext.value().hasSubsystemByName(s_SubsystemNameSkinning);
 }
 
 b8 MeshSkinningSystem::ensureSkinningPipelines(){
@@ -158,7 +146,7 @@ b8 MeshSkinningSystem::ensureSkinningPipelines(){
         GpuShaderId(RuntimeMeshRepackNormalsPipeline, "compute")
     );
     for(const Name shaderId : shaderIds){
-        if(!EnsureSkinningKernelPipeline(this.m_activeSceneSubsystems, shaderId, this.m_assetManager, this.m_kernelPipelineCache, this.m_shaderPathResolver))
+        if(!EnsureSkinningKernelPipeline(this.m_sceneContext, shaderId, this.m_assetManager, this.m_kernelPipelineCache, this.m_shaderPathResolver))
             return false;
     }
     return true;

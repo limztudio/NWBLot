@@ -1,0 +1,241 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "../csg_visible_project.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[subsystem("csg_visible"), subsystem_depends("renderer", "mesh", "csg")]
+class CsgVisibleSubsystem : ISubsystem, ISmokeCapturePredicate{
+    private CsgVisibleScene m_scene = CsgVisibleScene();
+    private UniquePtr<FpsProbe> m_fpsProbe = UniquePtr<FpsProbe>();
+    private UniquePtr<GpuPassTimingProbe> m_gpuPassTimingProbe = UniquePtr<GpuPassTimingProbe>();
+    private Vector<String> m_capturePaths;
+    private UniquePtr<FramebufferCapture> m_capture = UniquePtr<FramebufferCapture>();
+    private Timer m_temporalWarmupStart = Timer();
+    private u64 m_nextCaptureFrame = ~cast<u64>(0u);
+    private u64 m_temporalFrameInterval = s_TemporalFrameInterval;
+    private f32 m_animationTime = 0.0f;
+    private u32 m_temporalSample = 0u;
+    private b8 m_temporalEnabled = false;
+    private b8 m_temporalAnimated = false;
+    private b8 m_temporalWarmupStarted = false;
+    private b8 m_temporalCaptureStarted = false;
+
+    public b8 shouldCaptureFrame(const u64 frame)const override{
+        return frame >= this.m_nextCaptureFrame;
+    }
+
+    public b8 initialize(mut SubsystemContext context)override{
+        if(!context.hasRuntime())
+            return true;
+        mut RuntimeContext rt = context.runtime().value();
+        mut World world = context.world();
+        if(!ApplySmokeRenderQualitySettings(SmokeRendererSystemRef(world)))
+            return false;
+
+        if(rt.graphics.queryFeatureSupport(Feature::Meshlets))
+            [essential] info("CsgVisibleSmokeProject: natural native mesh-shader route selected");
+        else
+            [essential] info("CsgVisibleSmokeProject: natural indexed route selected because Meshlets are unavailable");
+
+        if(ReadSmokeEnvironmentFlag(s_GiTemporalEnvironment)){
+            ReflectionSettings reflection;
+            reflection.traceMode = ReflectionTraceMode::Disabled;
+            [essential] assert(SmokeRendererSystemRef(world).setReflectionSettings(reflection), "Invalid temporal reflection settings");
+            SmokeRendererSystemRef(world).setFrameLaggedAsyncLightingEnabled(ReadSmokeEnvironmentFlag("NWB_CSG_GI_TEMPORAL_LAGGED"));
+        }
+
+        this.m_fpsProbe = MakeUnique<FpsProbe>(CsgVisibleFpsLabel());
+        this.m_gpuPassTimingProbe = MakeUnique<GpuPassTimingProbe>(CsgVisibleFpsLabel());
+        if(!this.m_fpsProbe.valid() || !this.m_gpuPassTimingProbe.valid())
+            return false;
+
+        if(!RunCsgRayRuntimeProbe(rt).has_value())
+            return false;
+
+        this.m_temporalEnabled = ReadSmokeEnvironmentFlag(s_GiTemporalEnvironment);
+        const b8 overlapping = this.m_temporalEnabled && ReadSmokeEnvironmentFlag("NWB_CSG_GI_TEMPORAL_OVERLAPPING");
+        CsgVisibleMaterialRef material = s_SolidMaterial;
+        if(this.m_temporalEnabled){
+            rt.setPerfCapture(PerfCaptureOptionsGpuTimingOnly());
+            const Expected<String> output = ReadSmokeEnvironmentString("NWB_SMOKE_FRAMEBUFFER_CAPTURE_PATH");
+            const Expected<String> viewText = ReadSmokeEnvironmentString("NWB_CSG_GI_TEMPORAL_VIEW");
+            if(!output.has_value() || !viewText.has_value())
+                return false;
+            const StringView view = StringView(viewText.value());
+            if(view == "indirect")
+                material = s_IndirectMaterial;
+            else if(view == "direct")
+                material = s_DirectMaterial;
+            else if(view == "normal")
+                material = s_NormalMaterial;
+            else if(view == "position")
+                material = s_PositionMaterial;
+            else if(view == "cap_state")
+                material = s_CapStateMaterial;
+            else if(view == "interval_state")
+                material = s_IntervalStateMaterial;
+            else if(view == "event_state")
+                material = s_EventStateMaterial;
+            else if(view == "event_data"){
+                material = s_EventDataMaterial;
+                [essential] info("CsgVisibleSmokeProject: event-data red stores missing-span flags divided by 33");
+            }
+            else if(view == "event_order"){
+                material = s_EventOrderMaterial;
+                [essential] info("CsgVisibleSmokeProject: event-order RGB stores span/flags and validated raw FRONT=1 BACK=0.5");
+            }
+            else if(view == "span_state"){
+                material = s_SpanStateMaterial;
+                [essential] info("CsgVisibleSmokeProject: span-state RGB stores span count, flags, raw event count divided by 33");
+            }
+            else if(view != "full"){
+                return false;
+            }
+
+            const FramebufferCaptureOptions captureOptions = MakeSmokeCaptureOptions(this, 1280u, 900u, false);
+            SmokeCaptureFactory captureFactory = SmokeCaptureFactory(rt);
+            Expected<SmokeCaptureSeries> captureSeries = captureFactory.prepareSeries(StringView(output.value()), s_TemporalSampleCount, captureOptions);
+            if(!captureSeries.has_value())
+                return false;
+            this.m_capturePaths = captureSeries.value().paths;
+            MoveSmokeFramebufferCapture(captureSeries.value().capture, this.m_capture);
+
+            this.m_temporalAnimated = ReadSmokeEnvironmentFlag("NWB_CSG_GI_TEMPORAL_ANIMATED");
+            if(overlapping && this.m_temporalAnimated){
+                error("CsgVisibleSmokeProject: overlapping receiver regression requires a static scene");
+                return false;
+            }
+            const Expected<String> intervalText = ReadSmokeEnvironmentString("NWB_CSG_GI_TEMPORAL_INTERVAL");
+            if(intervalText.has_value()){
+                const Expected<u64> interval = ParseU64(StringView(intervalText.value()));
+                if(!interval.has_value() || interval.value() == 0u || interval.value() > 64u){
+                    error("CsgVisibleSmokeProject: temporal interval must be between 1 and 64");
+                    return false;
+                }
+                this.m_temporalFrameInterval = interval.value();
+            }
+            u32 animatedVal = 0u;
+            if(this.m_temporalAnimated)
+                animatedVal = 1u;
+            [essential] info(
+                "CsgVisibleSmokeProject: temporal scene animated={} view={} minimum_frame=360 warmup_seconds=30 interval={} samples=32"
+                , animatedVal
+                , view
+                , this.m_temporalFrameInterval
+            );
+            if(this.m_temporalAnimated)
+                [essential] info("CsgVisibleSmokeProject: front-facing triangle pose from graphics frame");
+        }
+
+        const EntityID cameraEntity = CreateSmokeCameraAt(VectorSingle(0.0f, s_CsgVisibleCameraTargetY, -s_CameraStartDepth, 0.0f), world);
+        const EntityID directionalLight = CreateSmokeDirectionalLight(
+            s_DefaultDirectionalLightPitch, s_DefaultDirectionalLightYaw, 0.0f,
+            VectorSingle(1.0f, 0.96f, 0.88f, 0.0f), s_DefaultDirectionalLightIntensity, world
+        );
+        this.m_scene.create(material, overlapping, cameraEntity, directionalLight, world);
+        [essential] info("CsgVisibleSmokeProject: visible CSG interval receiver scene created");
+        return true;
+    }
+
+    public b8 onUpdate(mut SubsystemContext context, const f32 delta)override{
+        if(!context.hasRuntime())
+            return true;
+        mut RuntimeContext rt = context.runtime().value();
+        mut World world = context.world();
+        f32 safeDelta = 0.0f;
+        if(IsFinite(VectorSingle(delta))){
+            const VectorSingle deltaVec(delta);
+            const VectorSingle zeroVec(0.0f);
+            safeDelta = VectorSelect(zeroVec, deltaVec, VectorGreater(deltaVec, zeroVec)).x;
+        }
+        this.m_fpsProbe.deref().recordFrame(safeDelta);
+        if(this.m_temporalEnabled){
+            this.m_gpuPassTimingProbe.deref().recordFrame(safeDelta, rt.gpuTimingView());
+            const u32 posePhase = cast<u32>(rt.graphics.getFrameIndex() % 240u);
+            if(this.m_temporalAnimated)
+                this.m_animationTime = cast<f32>(Min(posePhase, 240u - posePhase)) * 0.3f / 120.0f;
+            else
+                this.m_animationTime = 0.0f;
+            this.updateTemporalCapture(rt);
+        }
+        else{
+            const VectorSingle safeVec(safeDelta);
+            const VectorSingle maxVec(s_MaxAnimationDelta);
+            this.m_animationTime = VectorSelect(maxVec, safeVec, VectorLess(safeVec, maxVec)).x * s_CubeRotationSpeed + this.m_animationTime;
+        }
+
+        this.m_scene.update(this.m_animationTime, world);
+        f32 tickDelta = safeDelta;
+        if(this.m_temporalEnabled)
+            tickDelta = 1.0f / 60.0f;
+        context.setWorldTickDelta(tickDelta);
+        return true;
+    }
+
+    public void deinitialize(mut SubsystemContext context)override{
+        if(!context.hasRuntime())
+            return;
+        StopAndResetSmokeFramebufferCapture(this.m_capture);
+        this.m_fpsProbe.reset();
+        this.m_gpuPassTimingProbe.reset();
+        [essential] info("CsgVisibleSmokeProject: shutdown");
+    }
+
+    private void updateTemporalCapture(mut RuntimeContext rt){
+        if(this.m_temporalSample == s_TemporalSampleCount)
+            return;
+        if(!this.m_temporalWarmupStarted){
+            const u64 frame = rt.graphics.getFrameIndex();
+            if(frame < s_TemporalMinimumFrame)
+                return;
+            this.m_temporalWarmupStart = TimerNow();
+            this.m_temporalWarmupStarted = true;
+            [essential] info("CsgVisibleSmokeProject: temporal warmup started graphics frame {}", frame);
+            return;
+        }
+        if(!this.m_temporalCaptureStarted){
+            const f64 elapsed = DurationInSeconds<f64>(TimerNow(), this.m_temporalWarmupStart);
+            if(elapsed < s_TemporalWarmupSeconds)
+                return;
+            this.m_nextCaptureFrame = rt.graphics.getFrameIndex();
+            [essential] info("CsgVisibleSmokeProject: temporal warmup complete elapsed_seconds={:.6f} first_frame={}", elapsed, this.m_nextCaptureFrame);
+            this.m_temporalCaptureStarted = true;
+            return;
+        }
+        const u64 invalidFrame = ~cast<u64>(0u);
+        if(this.m_temporalFrameInterval == 1u && SmokeFramebufferCapturedFrameIndex(this.m_capture) != invalidFrame){
+            if(!rt.graphics.waitForIdle()){
+                error("CsgVisibleSmokeProject: consecutive capture completion failed");
+                rt.requestQuit();
+                return;
+            }
+        }
+        UpdateSmokeFramebufferCapture(this.m_capture);
+        if(!SmokeFramebufferCaptureReady(this.m_capture))
+            return;
+        const u64 sourceFrame = SmokeFramebufferCapturedFrameIndex(this.m_capture);
+        if(sourceFrame != this.m_nextCaptureFrame){
+            error("CsgVisibleSmokeProject: temporal sample missed frame {} (captured {})", this.m_nextCaptureFrame, sourceFrame);
+            rt.requestQuit();
+            return;
+        }
+        [essential] info("CsgVisibleSmokeProject: temporal sample {} graphics frame {}", this.m_temporalSample, sourceFrame);
+        ++this.m_temporalSample;
+        if(this.m_temporalSample == s_TemporalSampleCount){
+            [essential] info("CsgVisibleSmokeProject: temporal series complete samples=32");
+            FinishSmokeFramebufferCapture(this.m_capture);
+            return;
+        }
+        this.m_nextCaptureFrame += this.m_temporalFrameInterval;
+        if(!RearmSmokeFramebufferCapture(this.m_capture, StringView(this.m_capturePaths[this.m_temporalSample])))
+            rt.requestQuit();
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -1,0 +1,761 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "testbed_runtime_helpers.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class RegisteredLogicListSource : IListDataSource, NoCopy{
+    private u64 m_instanceGeneration = AllocateServiceIdentity();
+    private u64 m_revision = 1u;
+    private usize m_cachedCount = 0u;
+
+    public void sync(){
+        const usize count = LogicRegistryRegisteredCount();
+        if(count != this.m_cachedCount){
+            this.m_cachedCount = count;
+            ++this.m_revision;
+        }
+    }
+
+    public u64 instanceGeneration()const override{ return this.m_instanceGeneration; }
+    public u64 revision()const override{ return this.m_revision; }
+    public u64 rowCount()const override{ return cast<u64>(this.m_cachedCount); }
+    public u64 key(const u64 index)const override{ return index + 1u; }
+
+    public Expected<u64> indexOf(const u64 key)const override{
+        if(key == 0u)
+            return MakeUnexpected(Failure());
+        const u64 idx = key - 1u;
+        if(idx >= cast<u64>(this.m_cachedCount))
+            return MakeUnexpected(Failure());
+        return idx;
+    }
+
+    public Expected<u64> findEnabled(const u64 start, const b8 reverse)const override{
+        const u64 count = cast<u64>(this.m_cachedCount);
+        if(count == 0u || start >= count)
+            return MakeUnexpected(Failure());
+        return start;
+    }
+
+    public StringView text(const u64 index)const override{
+        if(index >= cast<u64>(this.m_cachedCount))
+            return "";
+        return LogicRegistryRegisteredAt(cast<usize>(index)).typeNameText;
+    }
+
+    public b8 enabled(const u64 index)const override{
+        return index < cast<u64>(this.m_cachedCount);
+    }
+}
+
+class LogicEnumListSource : IListDataSource, NoCopy{
+    private u64 m_instanceGeneration = AllocateServiceIdentity();
+    private u64 m_revision = 1u;
+    private Vector<LogicEnumEntryDescriptor> m_entries;
+
+    public void sync(const Span<LogicEnumEntryDescriptor> entries){
+        b8 changed = (this.m_entries.size() != entries.size());
+        if(!changed){
+            for(usize i = 0u; i < entries.size(); ++i){
+                if(this.m_entries[i].value != entries[i].value || this.m_entries[i].name != entries[i].name){
+                    changed = true;
+                    break;
+                }
+            }
+        }
+        if(changed){
+            this.m_entries.clear();
+            this.m_entries.reserve(entries.size());
+            for(usize i = 0u; i < entries.size(); ++i)
+                this.m_entries.push_back(entries[i]);
+            ++this.m_revision;
+        }
+    }
+
+    public usize entryCount()const{
+        return this.m_entries.size();
+    }
+
+    public i64 entryValueAt(const usize index)const{
+        return this.m_entries[index].value;
+    }
+
+    public u64 keyForValue(const i64 value)const{
+        for(usize i = 0u; i < this.m_entries.size(); ++i){
+            if(this.m_entries[i].value == value)
+                return cast<u64>(i) + 1u;
+        }
+        return 0u;
+    }
+
+    public u64 instanceGeneration()const override{ return this.m_instanceGeneration; }
+    public u64 revision()const override{ return this.m_revision; }
+    public u64 rowCount()const override{ return cast<u64>(this.m_entries.size()); }
+    public u64 key(const u64 index)const override{ return index + 1u; }
+
+    public Expected<u64> indexOf(const u64 key)const override{
+        if(key == 0u)
+            return MakeUnexpected(Failure());
+        const u64 idx = key - 1u;
+        if(idx >= cast<u64>(this.m_entries.size()))
+            return MakeUnexpected(Failure());
+        return idx;
+    }
+
+    public Expected<u64> findEnabled(const u64 start, const b8 reverse)const override{
+        const u64 count = cast<u64>(this.m_entries.size());
+        if(count == 0u || start >= count)
+            return MakeUnexpected(Failure());
+        return start;
+    }
+
+    public StringView text(const u64 index)const override{
+        if(index >= cast<u64>(this.m_entries.size()))
+            return "";
+        return this.m_entries[cast<usize>(index)].name;
+    }
+
+    public b8 enabled(const u64 index)const override{
+        return index < cast<u64>(this.m_entries.size());
+    }
+}
+
+class LogicInstanceUiSlot : NoCopy{
+    public ComponentInstanceId instanceId = s_InvalidComponentInstanceId;
+    public b8 expanded = true;
+    public b8 touched = false;
+}
+
+class LogicFieldEditorSlot : NoCopy{
+    public ComponentInstanceId instanceId = s_InvalidComponentInstanceId;
+    public usize fieldIndex = 0u;
+    public b8 touched = false;
+    public EditModel textModel;
+    public EditBoxState textState;
+    public Array<IntegerEditModel, 4u> intModels;
+    public Array<EditBoxState, 4u> intStates;
+    public Array<FloatEditModel, 4u> floatModels;
+    public Array<EditBoxState, 4u> floatStates;
+    public LogicEnumListSource enumSource;
+    public ComboState enumState;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void AppendLogicKeyUint(mut CompactString dst, const u64 value){
+    AppendUnsignedU64Text(dst, value);
+}
+
+b8 FormatLogicKey(mut CompactString dst, const StringView prefix, const u64 a, const u64 b, const StringView suffix){
+    b8 ok = dst.assign(prefix);
+    ok = dst.append("_") && ok;
+    AppendLogicKeyUint(dst, a);
+    ok = dst.append("_") && ok;
+    AppendLogicKeyUint(dst, b);
+    if(!suffix.empty())
+        ok = dst.append(suffix) && ok;
+    return ok;
+}
+
+b8 FormatLogicFieldKey(mut CompactString dst, const StringView prefix, const u64 instKey, const usize fieldIdx, const StringView suffix){
+    b8 ok = dst.assign(prefix);
+    ok = dst.append("_") && ok;
+    AppendLogicKeyUint(dst, instKey);
+    ok = dst.append("_") && ok;
+    AppendLogicKeyUint(dst, cast<u64>(fieldIdx));
+    if(!suffix.empty())
+        ok = dst.append(suffix) && ok;
+    return ok;
+}
+
+u64 LogicInstanceKeyValue(const ComponentInstanceId id){
+    return (cast<u64>(id.generation) << 32u) | cast<u64>(id.slotIndex);
+}
+
+u32 LogicVectorLaneCount(const LogicFieldKind kind){
+    if(kind == LogicFieldKind::F32x2 || kind == LogicFieldKind::I32x2 || kind == LogicFieldKind::U32x2)
+        return 2u;
+    if(kind == LogicFieldKind::F32x3 || kind == LogicFieldKind::I32x3 || kind == LogicFieldKind::U32x3)
+        return 3u;
+    if(kind == LogicFieldKind::F32x4 || kind == LogicFieldKind::I32x4 || kind == LogicFieldKind::U32x4)
+        return 4u;
+    return 1u;
+}
+
+StringView LogicLaneSuffix(const u32 lane){
+    if(lane == 0u) return "_x";
+    if(lane == 1u) return "_y";
+    if(lane == 2u) return "_z";
+    return "_w";
+}
+
+b8 IsLogicSignedKind(const LogicFieldKind kind){
+    return kind == LogicFieldKind::I8
+        || kind == LogicFieldKind::I16
+        || kind == LogicFieldKind::I32
+        || kind == LogicFieldKind::I64;
+}
+
+b8 IsLogicUnsignedKind(const LogicFieldKind kind){
+    return kind == LogicFieldKind::U8
+        || kind == LogicFieldKind::U16
+        || kind == LogicFieldKind::U32
+        || kind == LogicFieldKind::U64;
+}
+
+b8 IsLogicFloatVecKind(const LogicFieldKind kind){
+    return kind == LogicFieldKind::F32x2
+        || kind == LogicFieldKind::F32x3
+        || kind == LogicFieldKind::F32x4;
+}
+
+b8 IsLogicIntVecKind(const LogicFieldKind kind){
+    return kind == LogicFieldKind::I32x2
+        || kind == LogicFieldKind::I32x3
+        || kind == LogicFieldKind::I32x4;
+}
+
+b8 IsLogicUintVecKind(const LogicFieldKind kind){
+    return kind == LogicFieldKind::U32x2
+        || kind == LogicFieldKind::U32x3
+        || kind == LogicFieldKind::U32x4;
+}
+
+b8 IsLogicTextKind(const LogicFieldKind kind){
+    return kind == LogicFieldKind::Name
+        || kind == LogicFieldKind::String
+        || kind == LogicFieldKind::CompactString
+        || kind == LogicFieldKind::AssetRef;
+}
+
+IntegerBounds MakeLogicIntegerBounds(const LogicFieldKind kind){
+    IntegerBounds bounds;
+    if(kind == LogicFieldKind::I8){
+        bounds.minimum = -128ll;
+        bounds.maximum = 127ll;
+    }
+    else if(kind == LogicFieldKind::I16){
+        bounds.minimum = -32768ll;
+        bounds.maximum = 32767ll;
+    }
+    else if(kind == LogicFieldKind::I32 || IsLogicIntVecKind(kind)){
+        bounds.minimum = -2147483648ll;
+        bounds.maximum = 2147483647ll;
+    }
+    else if(kind == LogicFieldKind::U8){
+        bounds.minimum = 0ll;
+        bounds.maximum = 255ll;
+    }
+    else if(kind == LogicFieldKind::U16){
+        bounds.minimum = 0ll;
+        bounds.maximum = 65535ll;
+    }
+    else if(kind == LogicFieldKind::U32 || IsLogicUintVecKind(kind)){
+        bounds.minimum = 0ll;
+        bounds.maximum = 4294967295ll;
+    }
+    else if(kind == LogicFieldKind::U64){
+        bounds.minimum = 0ll;
+        bounds.maximum = s_NumericEditMaxI64;
+    }
+    bounds.policy = NumericBoundsPolicy::Clamp;
+    return bounds;
+}
+
+f32 LogicReadFloatVecLane(const LogicFieldValue val, const u32 lane){
+    if(lane == 0u) return val.floatVec.x;
+    if(lane == 1u) return val.floatVec.y;
+    if(lane == 2u) return val.floatVec.z;
+    return val.floatVec.w;
+}
+
+void LogicWriteFloatVecLane(mut LogicFieldValue val, const u32 lane, const f32 value){
+    if(lane == 0u) val.floatVec.x = value;
+    else if(lane == 1u) val.floatVec.y = value;
+    else if(lane == 2u) val.floatVec.z = value;
+    else val.floatVec.w = value;
+}
+
+i32 LogicReadIntVecLane(const LogicFieldValue val, const u32 lane){
+    if(lane == 0u) return val.intVec.x;
+    if(lane == 1u) return val.intVec.y;
+    if(lane == 2u) return val.intVec.z;
+    return val.intVec.w;
+}
+
+void LogicWriteIntVecLane(mut LogicFieldValue val, const u32 lane, const i32 value){
+    if(lane == 0u) val.intVec.x = value;
+    else if(lane == 1u) val.intVec.y = value;
+    else if(lane == 2u) val.intVec.z = value;
+    else val.intVec.w = value;
+}
+
+u32 LogicReadUintVecLane(const LogicFieldValue val, const u32 lane){
+    if(lane == 0u) return val.uintVec.x;
+    if(lane == 1u) return val.uintVec.y;
+    if(lane == 2u) return val.uintVec.z;
+    return val.uintVec.w;
+}
+
+void LogicWriteUintVecLane(mut LogicFieldValue val, const u32 lane, const u32 value){
+    if(lane == 0u) val.uintVec.x = value;
+    else if(lane == 1u) val.uintVec.y = value;
+    else if(lane == 2u) val.uintVec.z = value;
+    else val.uintVec.w = value;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class LogicInspectorUiState : NoCopy{
+    private EntityID m_entity = s_InvalidEntityId;
+    private ScrollAreaState m_scrollState;
+    private RegisteredLogicListSource m_registrySource;
+    private ComboState m_addComboState;
+    private Vector<UniquePtr<LogicInstanceUiSlot>> m_instanceSlots;
+    private Vector<UniquePtr<LogicFieldEditorSlot>> m_fieldSlots;
+    private CompactString m_keyBuf;
+    private String m_labelBuf;
+
+    private b8 m_hasPendingAdd = false;
+    private Name m_pendingAddLogicType = s_NameNone;
+    private b8 m_hasPendingRemove = false;
+    private ComponentInstanceId m_pendingRemoveId = s_InvalidComponentInstanceId;
+
+    public void reset(){
+        this.m_entity = s_InvalidEntityId;
+        this.m_instanceSlots.clear();
+        this.m_fieldSlots.clear();
+        this.m_hasPendingAdd = false;
+        this.m_pendingAddLogicType = s_NameNone;
+        this.m_hasPendingRemove = false;
+        this.m_pendingRemoveId = s_InvalidComponentInstanceId;
+    }
+
+    public void applyPendingActions(mut World world, const EntityID selectedEntity){
+        if(this.m_hasPendingRemove){
+            const ComponentInstanceId removeId = this.m_pendingRemoveId;
+            this.m_hasPendingRemove = false;
+            this.m_pendingRemoveId = s_InvalidComponentInstanceId;
+            if(selectedEntity.valid() && world.alive(selectedEntity) && removeId.valid())
+                world.removeComponentById<LogicComponent>(selectedEntity, removeId);
+        }
+        if(this.m_hasPendingAdd){
+            const Name logicTypeName = this.m_pendingAddLogicType;
+            this.m_hasPendingAdd = false;
+            this.m_pendingAddLogicType = s_NameNone;
+            if(selectedEntity.valid() && world.alive(selectedEntity) && logicTypeName != s_NameNone){
+                AttachLogicComponent(world, selectedEntity, logicTypeName, true);
+                const Optional<mut LogicSystem> logicSystem = world.borrowSystem<LogicSystem>();
+                if(logicSystem.has_value())
+                    logicSystem.value().syncInstances(world);
+            }
+        }
+    }
+
+    private mut LogicInstanceUiSlot acquireInstanceSlot(const ComponentInstanceId id){
+        for(usize i = 0u; i < this.m_instanceSlots.size(); ++i){
+            if(this.m_instanceSlots[i].deref().instanceId == id){
+                mut LogicInstanceUiSlot slot = this.m_instanceSlots[i].deref();
+                slot.touched = true;
+                return slot;
+            }
+        }
+        UniquePtr<LogicInstanceUiSlot> created = MakeUnique<LogicInstanceUiSlot>();
+        created.deref().instanceId = id;
+        created.deref().expanded = true;
+        created.deref().touched = true;
+        this.m_instanceSlots.push_back(created);
+        return this.m_instanceSlots.back().deref();
+    }
+
+    private mut LogicFieldEditorSlot acquireFieldSlot(mut World world, const ComponentInstanceId id, const usize fieldIndex){
+        for(usize i = 0u; i < this.m_fieldSlots.size(); ++i){
+            mut LogicFieldEditorSlot slot = this.m_fieldSlots[i].deref();
+            if(slot.instanceId == id && slot.fieldIndex == fieldIndex){
+                slot.touched = true;
+                return slot;
+            }
+        }
+        UniquePtr<LogicFieldEditorSlot> created = MakeUnique<LogicFieldEditorSlot>(world.arena());
+        created.deref().instanceId = id;
+        created.deref().fieldIndex = fieldIndex;
+        created.deref().touched = true;
+        this.m_fieldSlots.push_back(created);
+        return this.m_fieldSlots.back().deref();
+    }
+
+    private void pruneUntouched(){
+        usize outIdx = 0u;
+        for(usize i = 0u; i < this.m_instanceSlots.size(); ++i){
+            if(this.m_instanceSlots[i].deref().touched){
+                if(outIdx != i)
+                    this.m_instanceSlots[outIdx].swap(this.m_instanceSlots[i]);
+                ++outIdx;
+            }
+        }
+        this.m_instanceSlots.resize(outIdx);
+
+        outIdx = 0u;
+        for(usize i = 0u; i < this.m_fieldSlots.size(); ++i){
+            if(this.m_fieldSlots[i].deref().touched){
+                if(outIdx != i)
+                    this.m_fieldSlots[outIdx].swap(this.m_fieldSlots[i]);
+                ++outIdx;
+            }
+        }
+        this.m_fieldSlots.resize(outIdx);
+    }
+
+    private b8 drawLogicField(
+        mut UiPaintContext context,
+        mut World world,
+        const ComponentInstanceId instanceId,
+        const usize fieldIndex,
+        mut ILogic logic,
+        const LogicFieldDescriptor desc,
+        const WidgetOptions rowBtnOpts
+    ){
+        const u64 instKey = LogicInstanceKeyValue(instanceId);
+        LogicFieldValue currentVal;
+        if(!logic.readLogicField(fieldIndex, currentVal))
+            return true;
+
+        b8 declared = true;
+        if(desc.kind == LogicFieldKind::Bool){
+            if(FormatLogicFieldKey(this.m_keyBuf, "lg_b", instKey, fieldIndex, "")){
+                b8 checked = currentVal.boolValue;
+                if(context.ui.checkbox(this.m_keyBuf.view(), desc.name, rowBtnOpts, checked)){
+                    if(!logic.writeLogicField(fieldIndex, LogicFieldValueFromBool(checked)))
+                        warning("LogicInspector: failed to write bool field '{}'", desc.name);
+                }
+            }
+            return declared;
+        }
+
+        if(FormatLogicFieldKey(this.m_keyBuf, "lg_lbl", instKey, fieldIndex, ""))
+            declared = context.ui.label(this.m_keyBuf.view(), desc.name) && declared;
+
+        mut LogicFieldEditorSlot slot = this.acquireFieldSlot(world, instanceId, fieldIndex);
+
+        if(IsLogicSignedKind(desc.kind)){
+            if(!slot.intStates[0u].focused && slot.intModels[0u].value() != currentVal.intValue)
+                slot.intModels[0u].setValue(currentVal.intValue);
+            IntegerSpinBoxOptions opts;
+            opts.edit.bounds = MakeLogicIntegerBounds(desc.kind);
+            opts.width = LayoutSize(LayoutSizePolicy::Stretch, 1.0f);
+            if(FormatLogicFieldKey(this.m_keyBuf, "lg_i", instKey, fieldIndex, "")){
+                const NumericEditBoxResult res = context.ui.integerSpinBox(this.m_keyBuf.view(), opts, slot.intModels[0u], slot.intStates[0u]);
+                if(res.numeric.valid && res.numeric.valueChanged){
+                    if(!logic.writeLogicField(fieldIndex, LogicFieldValueFromSigned(desc.kind, slot.intModels[0u].value())))
+                        warning("LogicInspector: failed to write signed field '{}'", desc.name);
+                }
+            }
+            return declared;
+        }
+
+        if(IsLogicUnsignedKind(desc.kind)){
+            const i64 displayVal = cast<i64>(Min(currentVal.uintValue, cast<u64>(s_NumericEditMaxI64)));
+            if(!slot.intStates[0u].focused && slot.intModels[0u].value() != displayVal)
+                slot.intModels[0u].setValue(displayVal);
+            IntegerSpinBoxOptions opts;
+            opts.edit.bounds = MakeLogicIntegerBounds(desc.kind);
+            opts.width = LayoutSize(LayoutSizePolicy::Stretch, 1.0f);
+            if(FormatLogicFieldKey(this.m_keyBuf, "lg_u", instKey, fieldIndex, "")){
+                const NumericEditBoxResult res = context.ui.integerSpinBox(this.m_keyBuf.view(), opts, slot.intModels[0u], slot.intStates[0u]);
+                if(res.numeric.valid && res.numeric.valueChanged){
+                    i64 v = slot.intModels[0u].value();
+                    if(v < 0ll)
+                        v = 0ll;
+                    if(!logic.writeLogicField(fieldIndex, LogicFieldValueFromUnsigned(desc.kind, cast<u64>(v))))
+                        warning("LogicInspector: failed to write unsigned field '{}'", desc.name);
+                }
+            }
+            return declared;
+        }
+
+        if(desc.kind == LogicFieldKind::F32 || desc.kind == LogicFieldKind::F64){
+            if(!slot.floatStates[0u].focused && slot.floatModels[0u].value() != currentVal.floatValue)
+                slot.floatModels[0u].setValue(currentVal.floatValue);
+            FloatSpinBoxOptions opts;
+            opts.width = LayoutSize(LayoutSizePolicy::Stretch, 1.0f);
+            opts.step = 0.05;
+            opts.fastStep = 0.5;
+            if(FormatLogicFieldKey(this.m_keyBuf, "lg_f", instKey, fieldIndex, "")){
+                const NumericEditBoxResult res = context.ui.floatSpinBox(this.m_keyBuf.view(), opts, slot.floatModels[0u], slot.floatStates[0u]);
+                if(res.numeric.valid && res.numeric.valueChanged){
+                    if(!logic.writeLogicField(fieldIndex, LogicFieldValueFromFloat(desc.kind, slot.floatModels[0u].value())))
+                        warning("LogicInspector: failed to write float field '{}'", desc.name);
+                }
+            }
+            return declared;
+        }
+
+        if(IsLogicFloatVecKind(desc.kind)){
+            const u32 lanes = LogicVectorLaneCount(desc.kind);
+            if(FormatLogicFieldKey(this.m_keyBuf, "lg_fvr", instKey, fieldIndex, ""))
+                declared = context.ui.beginRow(this.m_keyBuf.view()) && declared;
+            b8 changed = false;
+            LogicFieldValue nextVal = currentVal;
+            for(u32 lane = 0u; lane < lanes; ++lane){
+                const f64 laneVal = cast<f64>(LogicReadFloatVecLane(currentVal, lane));
+                if(!slot.floatStates[lane].focused && slot.floatModels[lane].value() != laneVal)
+                    slot.floatModels[lane].setValue(laneVal);
+                FloatSpinBoxOptions opts;
+                opts.width = LayoutSize(LayoutSizePolicy::Stretch, 1.0f);
+                opts.step = 0.05;
+                opts.fastStep = 0.5;
+                if(FormatLogicFieldKey(this.m_keyBuf, "lg_fv", instKey, fieldIndex, LogicLaneSuffix(lane))){
+                    const NumericEditBoxResult res = context.ui.floatSpinBox(this.m_keyBuf.view(), opts, slot.floatModels[lane], slot.floatStates[lane]);
+                    if(res.numeric.valid && res.numeric.valueChanged){
+                        LogicWriteFloatVecLane(nextVal, lane, cast<f32>(slot.floatModels[lane].value()));
+                        changed = true;
+                    }
+                }
+            }
+            declared = context.ui.endContainer() && declared;
+            if(changed){
+                if(!logic.writeLogicField(fieldIndex, nextVal))
+                    warning("LogicInspector: failed to write vector field '{}'", desc.name);
+            }
+            return declared;
+        }
+
+        if(IsLogicIntVecKind(desc.kind)){
+            const u32 lanes = LogicVectorLaneCount(desc.kind);
+            if(FormatLogicFieldKey(this.m_keyBuf, "lg_ivr", instKey, fieldIndex, ""))
+                declared = context.ui.beginRow(this.m_keyBuf.view()) && declared;
+            b8 changed = false;
+            LogicFieldValue nextVal = currentVal;
+            for(u32 lane = 0u; lane < lanes; ++lane){
+                const i64 laneVal = cast<i64>(LogicReadIntVecLane(currentVal, lane));
+                if(!slot.intStates[lane].focused && slot.intModels[lane].value() != laneVal)
+                    slot.intModels[lane].setValue(laneVal);
+                IntegerSpinBoxOptions opts;
+                opts.edit.bounds = MakeLogicIntegerBounds(desc.kind);
+                opts.width = LayoutSize(LayoutSizePolicy::Stretch, 1.0f);
+                if(FormatLogicFieldKey(this.m_keyBuf, "lg_iv", instKey, fieldIndex, LogicLaneSuffix(lane))){
+                    const NumericEditBoxResult res = context.ui.integerSpinBox(this.m_keyBuf.view(), opts, slot.intModels[lane], slot.intStates[lane]);
+                    if(res.numeric.valid && res.numeric.valueChanged){
+                        LogicWriteIntVecLane(nextVal, lane, cast<i32>(slot.intModels[lane].value()));
+                        changed = true;
+                    }
+                }
+            }
+            declared = context.ui.endContainer() && declared;
+            if(changed){
+                if(!logic.writeLogicField(fieldIndex, nextVal))
+                    warning("LogicInspector: failed to write vector field '{}'", desc.name);
+            }
+            return declared;
+        }
+
+        if(IsLogicUintVecKind(desc.kind)){
+            const u32 lanes = LogicVectorLaneCount(desc.kind);
+            if(FormatLogicFieldKey(this.m_keyBuf, "lg_uvr", instKey, fieldIndex, ""))
+                declared = context.ui.beginRow(this.m_keyBuf.view()) && declared;
+            b8 changed = false;
+            LogicFieldValue nextVal = currentVal;
+            for(u32 lane = 0u; lane < lanes; ++lane){
+                const i64 laneVal = cast<i64>(LogicReadUintVecLane(currentVal, lane));
+                if(!slot.intStates[lane].focused && slot.intModels[lane].value() != laneVal)
+                    slot.intModels[lane].setValue(laneVal);
+                IntegerSpinBoxOptions opts;
+                opts.edit.bounds = MakeLogicIntegerBounds(desc.kind);
+                opts.width = LayoutSize(LayoutSizePolicy::Stretch, 1.0f);
+                if(FormatLogicFieldKey(this.m_keyBuf, "lg_uv", instKey, fieldIndex, LogicLaneSuffix(lane))){
+                    const NumericEditBoxResult res = context.ui.integerSpinBox(this.m_keyBuf.view(), opts, slot.intModels[lane], slot.intStates[lane]);
+                    if(res.numeric.valid && res.numeric.valueChanged){
+                        i64 v = slot.intModels[lane].value();
+                        if(v < 0ll)
+                            v = 0ll;
+                        LogicWriteUintVecLane(nextVal, lane, cast<u32>(v));
+                        changed = true;
+                    }
+                }
+            }
+            declared = context.ui.endContainer() && declared;
+            if(changed){
+                if(!logic.writeLogicField(fieldIndex, nextVal))
+                    warning("LogicInspector: failed to write vector field '{}'", desc.name);
+            }
+            return declared;
+        }
+
+        if(desc.kind == LogicFieldKind::EnumValue){
+            slot.enumSource.sync(desc.enumEntries);
+            const u64 desiredKey = slot.enumSource.keyForValue(currentVal.intValue);
+            if(!slot.enumState.isOpen() && slot.enumState.selectedKey() != desiredKey)
+                slot.enumState.select(desiredKey);
+            ComboOptions opts;
+            opts.width = LayoutSize(LayoutSizePolicy::Stretch, 1.0f);
+            opts.popupHeight = 140.0f;
+            if(FormatLogicFieldKey(this.m_keyBuf, "lg_e", instKey, fieldIndex, "")){
+                const ComboResult res = context.ui.comboBox(this.m_keyBuf.view(), slot.enumSource, opts, slot.enumState);
+                if(res.valid && (res.selectionChanged || res.committed)){
+                    const u64 selKey = slot.enumState.selectedKey();
+                    if(selKey >= 1u && selKey <= cast<u64>(slot.enumSource.entryCount())){
+                        const i64 enumVal = slot.enumSource.entryValueAt(cast<usize>(selKey - 1u));
+                        if(!logic.writeLogicField(fieldIndex, LogicFieldValueFromEnum(enumVal)))
+                            warning("LogicInspector: failed to write enum field '{}'", desc.name);
+                    }
+                }
+            }
+            return declared;
+        }
+
+        if(IsLogicTextKind(desc.kind)){
+            StringView curText = currentVal.textValue.view();
+            if(desc.kind == LogicFieldKind::Name || desc.kind == LogicFieldKind::AssetRef)
+                curText = currentVal.nameValue.resolvedText();
+            if(!slot.textState.focused && slot.textModel.text() != curText)
+                slot.textModel.setText(curText);
+            EditBoxOptions opts;
+            opts.width = LayoutSize(LayoutSizePolicy::Stretch, 1.0f);
+            if(FormatLogicFieldKey(this.m_keyBuf, "lg_t", instKey, fieldIndex, "")){
+                const EditBoxResult res = context.ui.editBox(this.m_keyBuf.view(), opts, slot.textModel, slot.textState);
+                if(res.valid && (res.submitted || res.blurred)){
+                    LogicFieldValue nextVal;
+                    if(LogicFieldValueTryFromText(desc.kind, slot.textModel.text(), nextVal)){
+                        if(!logic.writeLogicField(fieldIndex, nextVal))
+                            warning("LogicInspector: failed to write text field '{}'", desc.name);
+                    }
+                }
+            }
+            return declared;
+        }
+
+        return declared;
+    }
+
+    public b8 drawSection(
+        mut UiPaintContext context,
+        mut World world,
+        const EntityID selectedEntity,
+        const WidgetOptions btnOpts,
+        const LabelOptions hudLabel
+    ){
+        if(this.m_entity != selectedEntity){
+            this.m_instanceSlots.clear();
+            this.m_fieldSlots.clear();
+            this.m_entity = selectedEntity;
+        }
+
+        for(usize i = 0u; i < this.m_instanceSlots.size(); ++i)
+            this.m_instanceSlots[i].deref().touched = false;
+        for(usize i = 0u; i < this.m_fieldSlots.size(); ++i)
+            this.m_fieldSlots[i].deref().touched = false;
+
+        SeparatorOptions sep;
+        sep.thickness = 1.0f;
+        b8 declared = context.ui.separator("lg_sec_sep", sep);
+
+        const usize logicCount = world.componentCount<LogicComponent>(selectedEntity);
+        this.m_labelBuf.clear();
+        this.m_labelBuf.append("Logic Components (");
+        AppendUnsignedU64Text(this.m_labelBuf, cast<u64>(logicCount));
+        this.m_labelBuf.append(")");
+        declared = context.ui.label("lg_sec_hdr", StringView(this.m_labelBuf), hudLabel) && declared;
+
+        ScrollAreaOptions scrollOpts;
+        scrollOpts.width = LayoutSize(LayoutSizePolicy::Stretch, 1.0f);
+        scrollOpts.height = LayoutSize(LayoutSizePolicy::Fixed, 220.0f);
+        scrollOpts.horizontalScrollbar = ScrollbarPolicy::Never;
+        declared = context.ui.beginScrollArea("lg_scroll", scrollOpts, this.m_scrollState) && declared;
+
+        Vector<ComponentInstanceId> instanceIds;
+        world.forEachComponent<LogicComponent>(
+            selectedEntity,
+            lambda[mut instanceIds](const ComponentInstanceId instanceId, const LogicComponent comp) -> void{
+                instanceIds.push_back(instanceId);
+            });
+
+        for(usize ii = 0u; ii < instanceIds.size(); ++ii){
+            const ComponentInstanceId instanceId = instanceIds[ii];
+            const Optional<mut LogicComponent> compOpt = world.borrowComponentById<LogicComponent>(selectedEntity, instanceId);
+            if(!compOpt.has_value())
+                continue;
+            mut LogicComponent comp = compOpt.value();
+            mut LogicInstanceUiSlot instSlot = this.acquireInstanceSlot(instanceId);
+            const u64 instKey = LogicInstanceKeyValue(instanceId);
+
+            StringView title = "(unassigned)";
+            const Optional<mut ILogic> logicOpt = comp.borrowLogic();
+            if(logicOpt.has_value())
+                title = logicOpt.value().logicClassName();
+            else if(comp.script != s_NameNone)
+                title = comp.script.resolvedText();
+
+            if(FormatLogicKey(this.m_keyBuf, "lg_hdr", instKey, cast<u64>(ii), ""))
+                declared = context.ui.collapsibleHeader(this.m_keyBuf.view(), title, instSlot.expanded) && declared;
+
+            if(!instSlot.expanded)
+                continue;
+
+            if(FormatLogicKey(this.m_keyBuf, "lg_ctrl", instKey, cast<u64>(ii), ""))
+                declared = context.ui.beginRow(this.m_keyBuf.view()) && declared;
+            if(FormatLogicKey(this.m_keyBuf, "lg_en", instKey, cast<u64>(ii), "")){
+                b8 enabled = comp.enabled;
+                if(context.ui.checkbox(this.m_keyBuf.view(), "Enabled", btnOpts, enabled))
+                    comp.enabled = enabled;
+            }
+            if(FormatLogicKey(this.m_keyBuf, "lg_rm", instKey, cast<u64>(ii), "")){
+                if(context.ui.button(this.m_keyBuf.view(), "Remove", btnOpts)){
+                    this.m_hasPendingRemove = true;
+                    this.m_pendingRemoveId = instanceId;
+                }
+            }
+            declared = context.ui.endContainer() && declared;
+
+            if(FormatLogicKey(this.m_keyBuf, "lg_path", instKey, cast<u64>(ii), ""))
+                declared = context.ui.label(this.m_keyBuf.view(), comp.script.resolvedText(), hudLabel) && declared;
+
+            if(logicOpt.has_value()){
+                mut ILogic logic = logicOpt.value();
+                const usize fieldCount = logic.logicFieldCount();
+                for(usize fi = 0u; fi < fieldCount; ++fi){
+                    const LogicFieldDescriptor desc = logic.logicFieldDescriptor(fi);
+                    declared = this.drawLogicField(context, world, instanceId, fi, logic, desc, btnOpts) && declared;
+                }
+            }
+            else if(comp.hasFailedLoad()){
+                if(FormatLogicKey(this.m_keyBuf, "lg_err", instKey, cast<u64>(ii), ""))
+                    declared = context.ui.label(this.m_keyBuf.view(), "Failed to instantiate script", hudLabel) && declared;
+            }
+        }
+
+        declared = context.ui.endScrollArea() && declared;
+        this.pruneUntouched();
+
+        this.m_registrySource.sync();
+        declared = context.ui.beginRow("lg_add_row") && declared;
+        ComboOptions addComboOpts;
+        addComboOpts.width = LayoutSize(LayoutSizePolicy::Stretch, 1.5f);
+        addComboOpts.popupHeight = 160.0f;
+        addComboOpts.placeholder = "Select logic...";
+        addComboOpts.enabled = (this.m_registrySource.rowCount() > 0u);
+        context.ui.comboBox("lg_add_combo", this.m_registrySource, addComboOpts, this.m_addComboState);
+        WidgetOptions addBtnOpts = btnOpts;
+        addBtnOpts.width = LayoutSize(LayoutSizePolicy::Stretch, 0.8f);
+        const u64 selectedKey = this.m_addComboState.selectedKey();
+        addBtnOpts.enabled = (selectedKey >= 1u && selectedKey <= this.m_registrySource.rowCount());
+        if(context.ui.button("lg_add_btn", "Add Logic", addBtnOpts)){
+            const usize idx = cast<usize>(selectedKey - 1u);
+            this.m_pendingAddLogicType = LogicRegistryRegisteredAt(idx).typeName;
+            this.m_hasPendingAdd = true;
+        }
+        declared = context.ui.endContainer() && declared;
+        return declared;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

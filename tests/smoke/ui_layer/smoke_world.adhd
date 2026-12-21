@@ -150,7 +150,7 @@ void LogActiveUiLayerSmokeSkins(const UiLayerSmokeModeFlags modes){
     LogSmokeSkinIfEnabled(modes.textureImageSmoke, "UiTextureImageSmoke", modes.alternateSkin);
 }
 
-b8 CheckUiLayerSmokePersistentState(mut ProjectRuntimeContext context){
+b8 CheckUiLayerSmokePersistentState(mut RuntimeContext context){
     BufferDesc desc();
     desc.setDebugName(s_UiSmokeNameTestsUiLayerPersistentStateBuffer);
     desc.setByteSize(16u);
@@ -351,7 +351,7 @@ Expected<Shared<UiSmokeInputSubscription<T>>> SubscribeUiSmokeInput<T : IUiSmoke
     return pool.make<UiSmokeInputSubscription<T>>(created.value(), input);
 }
 
-b8 AttachUiLayerSmokeScene(const UiLayerSmokeModeFlags modes, mut ProjectRuntimeContext context, mut World world){
+b8 AttachUiLayerSmokeScene(const UiLayerSmokeModeFlags modes, mut RuntimeContext context, mut World world){
     SharedPool pool();
     auto entity = world.createEntity();
     mut UiPaintComponent paint = entity.addComponent<UiPaintComponent>();
@@ -429,15 +429,9 @@ b8 AttachUiLayerSmokeScene(const UiLayerSmokeModeFlags modes, mut ProjectRuntime
     return InstallUiSmokePaint<UiDefaultSmokeScene>(paint.paint, pool.make<UiDefaultSmokeScene>(), "default UI paint failed");
 }
 
-b8 InitUiLayerSmokeSystem(mut ProjectRuntimeContext context, mut World world, const b8 alternateSkin){
-    AssetRef<UiSkin> skin();
+b8 ConfigureUiLayerSmokeSystem(mut UiLayerSystem layer, const b8 alternateSkin){
     if(alternateSkin)
-        skin = AssetRef<UiSkin>("alternate_skin");
-    mut UiLayerSystem layer = world.addSystem<UiLayerSystem>(
-        world, context.graphics, context.input, context.clipboard, context.textInput,
-        context.cursor, context.accessibility,
-        context.assetManager, context.shaderPathResolver, skin, UiLayerPresentation::Standalone
-    );
+        layer.setSkin(AssetRef<UiSkin>("alternate_skin"));
     if(!ConfigureSmokeLayerInputProfile(layer))
         return false;
     ConfigureSmokeLayerRecordingMode(layer);
@@ -465,53 +459,17 @@ b8 InitUiLayerSmokeSystem(mut ProjectRuntimeContext context, mut World world, co
     return true;
 }
 
-Expected<NotNullUniquePtr<World>> CreateUiLayerSmokeWorld(mut ProjectRuntimeContext context){
-    if(!cast<b8>(context.shaderPathResolver)){
-        error("UiLayerSmokeProject: shader path resolver is unavailable");
-        return MakeUnexpected(Failure());
-    }
-    UniquePtr<World> allocatedWorld = MakeUnique<World>(context.objectArena, context.cpuTasks);
-    auto finalized = TryTakeNotNullUnique<World>(allocatedWorld);
-    if(!finalized.has_value()){
-        error("UiLayerSmokeProject: ECS world allocation failed");
-        return MakeUnexpected(Failure());
-    }
-    NotNullUniquePtr<World> world = TakeSmokeWorld(finalized.value());
-
-    const UiLayerSmokeModeFlags modes = ResolveUiLayerSmokeModes();
-    LogActiveUiLayerSmokeSkins(modes);
-    if(!InitUiLayerSmokeSystem(context, SmokeWorldRef(world), modes.alternateSkin))
-        return MakeUnexpected(Failure());
-
-    SpawnManySmokeRootsIfEnabled(SmokeWorldRef(world));
-    if(!AttachUiLayerSmokeScene(modes, context, SmokeWorldRef(world)))
-        return MakeUnexpected(Failure());
-    return TakeSmokeWorld(world);
-}
-
-void ClearUiLayerSmokeWorld(mut ProjectRuntimeContext context, mut World world){
-    world.taskScope().wait();
-    Optional<mut UiLayerSystem> layer = world.borrowSystem<UiLayerSystem>();
-    if(!layer.has_value())
-        return;
-    context.graphics.removeRenderPass(layer.value());
-    const b8 deviceIdle = context.graphics.waitForIdle();
-    [essential] assert(deviceIdle || context.graphics.isDeviceLost(), "UI smoke teardown requires device idle or terminal loss");
-    world.clear();
-}
-
 b8 ConfigureUiLayerSmokeStartup(
-    mut ProjectRuntimeContext context,
-    mut NotNullUniquePtr<World> world,
+    mut RuntimeContext context,
+    mut World world,
     mut UiLayerResizeRenderPass resizeRenderPass,
     mut b8 outResizeRenderPassRegistered,
     mut u64 outResizePresentationBaseline,
     mut UniquePtr<FramebufferCapture> outFramebufferCapture
 ){
-    Optional<mut UiLayerSystem> layer = world.deref().borrowSystem<UiLayerSystem>();
+    Optional<mut UiLayerSystem> layer = world.borrowSystem<UiLayerSystem>();
     if(!layer.has_value())
         return false;
-    context.graphics.addRenderPassToBack(layer.value());
     if(ReadSmokeEnvironmentFlag("NWB_UI_LAYER_RESIZE_RENDER")){
         outResizePresentationBaseline = context.graphics.getSuccessfulPresentationCount();
         context.graphics.addRenderPassToBack(resizeRenderPass);
@@ -523,19 +481,6 @@ b8 ConfigureUiLayerSmokeStartup(
         captureOptions.requiredHeight = 600u;
     }
     return ConfigureSmokeFramebufferCapture("UiLayerSmokeProject", s_DefaultCaptureFrameCount, captureOptions, context, outFramebufferCapture);
-}
-
-b8 TickUiLayerSmokeWorld(const f32 delta, mut NotNullUniquePtr<World> world, mut UniquePtr<FramebufferCapture> framebufferCapture){
-    return TickSmokeWorldWithCapture(delta, SmokeWorldRef(world), framebufferCapture);
-}
-
-void StopUiLayerSmokeCaptureAndClearWorld(
-    mut ProjectRuntimeContext context,
-    mut NotNullUniquePtr<World> world,
-    mut UniquePtr<FramebufferCapture> framebufferCapture
-){
-    StopAndResetSmokeFramebufferCapture(framebufferCapture);
-    ClearUiLayerSmokeWorld(context, SmokeWorldRef(world));
 }
 
 

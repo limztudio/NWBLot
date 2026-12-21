@@ -15,7 +15,7 @@ class PhysicsGpuDispatcherState{
     private Optional<mut GraphicsRuntime> m_graphics;
     private Optional<mut AssetManager> m_assetManager;
     private ShaderArchivePathResolver m_shaderPathResolver;
-    private ActiveSceneSubsystemsRef m_activeSceneSubsystems;
+    private SceneContextRef m_sceneContext;
 
     private GlobalAllocator m_pipelineCacheArena;
     private UniquePtr<GpuKernelPipelineCache> m_pipelineCache;
@@ -496,7 +496,7 @@ class PhysicsGpuDispatcherState{
         this.m_graphics = Optional<mut GraphicsRuntime>();
         this.m_assetManager = Optional<mut AssetManager>();
         this.m_shaderPathResolver = ShaderArchivePathResolver();
-        this.m_activeSceneSubsystems = ActiveSceneSubsystemsRef();
+        this.m_sceneContext = SceneContextRef();
     }
 
     public PhysicsGpuDispatcherState(
@@ -507,7 +507,7 @@ class PhysicsGpuDispatcherState{
         this.m_graphics = Optional<mut GraphicsRuntime>(graphics);
         this.m_assetManager = Optional<mut AssetManager>(assetManager);
         this.m_shaderPathResolver = shaderPathResolver;
-        this.m_activeSceneSubsystems = ActiveSceneSubsystemsRef();
+        this.m_sceneContext = SceneContextRef();
         this.ensurePipelineCacheInitialized();
     }
 
@@ -521,8 +521,8 @@ class PhysicsGpuDispatcherState{
         const ShaderArchivePathResolver shaderPathResolver
     );
 
-    public void setActiveSceneSubsystems(const ActiveSceneSubsystemsRef subsystems){
-        this.m_activeSceneSubsystems = subsystems;
+    public void setSceneContext(const SceneContextRef sceneContext){
+        this.m_sceneContext = sceneContext;
         this.installPipelineAutoAcquire();
     }
 
@@ -3364,10 +3364,10 @@ class PhysicsGpuDispatcher : MoveOnly{
         this.m_state.deref().attachRuntime(graphics, assetManager, shaderPathResolver);
     }
 
-    public void setActiveSceneSubsystems(const ActiveSceneSubsystemsRef subsystems){
+    public void setSceneContext(const SceneContextRef sceneContext){
         if(!this.ensureState())
             return;
-        this.m_state.deref().setActiveSceneSubsystems(subsystems);
+        this.m_state.deref().setSceneContext(sceneContext);
     }
 
     public b8 isReady()const{

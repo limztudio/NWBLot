@@ -1,0 +1,336 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "../stress_test_runtime.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[subsystem("stress_test"), subsystem_depends("renderer", "mesh", "skinning")]
+class StressTestSubsystem : ISubsystem{
+    public b8 hardwareShadowBoundaryBenchmark = false;
+    public b8 asyncShadowM4Benchmark = false;
+    public b8 asyncComputeRequested = true;
+
+    private UniquePtr<AvboitTimingRenderPass> m_timingRenderPass = UniquePtr<AvboitTimingRenderPass>();
+    private PresentationFpsProbe m_fpsProbe = PresentationFpsProbe();
+    private UniquePtr<SmokeCpuGpuTimingProbe> m_cpuTimingProbe = UniquePtr<SmokeCpuGpuTimingProbe>();
+    private UniquePtr<GpuPassTimingProbe> m_gpuPassTimingProbe = UniquePtr<GpuPassTimingProbe>();
+    private ArrowYawInputHandler m_arrowYawInput = ArrowYawInputHandler();
+    private StressCrowdScene m_scene = StressCrowdScene();
+    private YawSpinController m_yaw = YawSpinController();
+    private SmokeWindowTitleThrottle m_titleThrottle = SmokeWindowTitleThrottle();
+    private PresentationPacingRing m_pacingRing = PresentationPacingRing();
+    private String m_frameGraphSnapshotPath;
+    private u64 m_reflectionStatisticsSequence = 0u;
+    private u64 m_reflectionStatisticsGeneration = 0u;
+    private u32 m_m4PixelCaptureFreezeFrame = 0u;
+    private u32 m_m4RenderedFrameCount = 0u;
+    private u32 m_charactersPerClass = s_StressDefaultCharactersPerClass;
+    private f32 m_frozenYaw = -1.0f;
+    private b8 m_timingEnabled = false;
+    private b8 m_cpuDiagnosticsEnabled = false;
+    private b8 m_reflectionDiagnosticsEnabled = false;
+    private b8 m_timingComplete = false;
+    private b8 m_m4PixelCapturePaused = false;
+    private b8 m_rendererBaselineCapturePaused = false;
+
+    public b8 initialize(mut SubsystemContext context)override{
+        if(!context.hasRuntime())
+            return true;
+        mut RuntimeContext rt = context.runtime().value();
+        mut World world = context.world();
+        mut RendererSystem renderer = SmokeRendererSystemRef(world);
+        const b8 continuousBenchmark = this.asyncShadowM4Benchmark || this.hardwareShadowBoundaryBenchmark;
+        const b8 defaultCsgEnabled = !continuousBenchmark;
+
+        SmokeRenderQualitySettings settings = SmokeRenderQualitySettings();
+        settings.shadow.transparentSampling = TransparentShadowSampling::TemporalOne;
+        settings.shadow.receiverResolution = ShadowReceiverResolution::Quarter;
+        settings.surfelGi.resolveResolution = SurfelGiResolveResolution::Quarter;
+        if(!continuousBenchmark){
+            settings.surfelGi.maxRaysPerUpdate = 16u;
+            settings.surfelGi.traceInterval = 3u;
+        }
+        settings.softwareShadow.blockerSearch = SoftwareShadowBlockerSearch::Center1;
+        settings.softwareShadow.coverage = SoftwareShadowCoverage::FittedVolume;
+        settings.softwareShadow.captureCadence = SoftwareShadowCaptureCadence::ReuseTwoFrames;
+        if(rt.graphics.queryFeatureSupport(Feature::RayQuery))
+            settings.caustic.photonGridDivisor = 2u;
+        else
+            settings.caustic.photonGridDivisor = 4u;
+        if(!ApplySmokeRenderQualitySettings(renderer, settings))
+            return false;
+
+        this.m_timingRenderPass = MakeUnique<AvboitTimingRenderPass>(rt.graphics);
+        this.m_timingEnabled = StressTimingEnabled();
+        this.m_fpsProbe = PresentationFpsProbe(StressFpsWarmupSeconds(this.m_timingEnabled), StressFpsMeasurementSeconds(this.m_timingEnabled));
+        this.m_cpuTimingProbe = MakeUnique<SmokeCpuGpuTimingProbe>(rt.objectArena, StressCpuTimingOwnerName());
+        this.m_gpuPassTimingProbe = MakeUnique<GpuPassTimingProbe>(StressTestProjectName());
+        if(!this.m_timingRenderPass.valid() || !this.m_cpuTimingProbe.valid() || !this.m_gpuPassTimingProbe.valid())
+            return false;
+
+        this.m_m4PixelCaptureFreezeFrame = ResolveStressM4PixelCaptureFreezeFrame(this.asyncShadowM4Benchmark);
+        this.m_frozenYaw = ReadSmokeFrozenYawFromEnvironment("NWB_STRESS_TEST_SPIN_ANGLE");
+        this.m_cpuDiagnosticsEnabled = ReadSmokeEnvironmentFlag("NWB_STRESS_CPU_DIAGNOSTICS");
+        this.m_reflectionDiagnosticsEnabled = ReadSmokeEnvironmentFlag("NWB_STRESS_REFLECTION_DIAGNOSTICS");
+
+        if(!ValidateStressM4QueueTopology(rt, this.asyncShadowM4Benchmark, this.asyncComputeRequested))
+            return false;
+
+        if(this.asyncShadowM4Benchmark){
+            const Expected<String> snapshotPath = ReadSmokeEnvironmentString("NWB_STRESS_FRAME_GRAPH_FILE");
+            if(snapshotPath.has_value())
+                this.m_frameGraphSnapshotPath = snapshotPath.value();
+            else
+                this.m_frameGraphSnapshotPath.clear();
+            if(!this.m_frameGraphSnapshotPath.empty() && (this.m_timingEnabled || this.m_m4PixelCaptureFreezeFrame == 0u)){
+                error("StressTestSmokeProject: frame graph snapshot requires pixel freeze and excludes presentation measurement");
+                return false;
+            }
+        }
+
+        const Expected<u32> charactersPerClass = ReadStressCharactersPerClass();
+        if(!charactersPerClass.has_value())
+            return false;
+        this.m_charactersPerClass = charactersPerClass.value();
+
+        ReflectionSettings reflectionSettings = ReflectionSettings();
+        if(!continuousBenchmark){
+            reflectionSettings.minHybridHardwareWeight = 0.20f;
+            reflectionSettings.maxOpticalQueries = 8u;
+        }
+        ReflectionDebugOptions reflectionDebugOptions = ReflectionDebugOptions();
+        reflectionDebugOptions.diagnosticsEnabled = this.m_reflectionDiagnosticsEnabled;
+        if(!ApplyReflectionQualitySmokeSettings(reflectionSettings, renderer)
+            || !renderer.setReflectionDebugOptions(reflectionDebugOptions))
+            return false;
+        if(this.m_reflectionDiagnosticsEnabled)
+            [essential] info("StressTestSmokeProject: reflection diagnostics enabled");
+
+        String cpuTimingPath = String();
+        const Expected<String> cpuTimingEnv = ReadSmokeEnvironmentString("NWB_STRESS_CPU_TIMING_FILE");
+        if(cpuTimingEnv.has_value())
+            cpuTimingPath = cpuTimingEnv.value();
+        if(!this.m_cpuTimingProbe.deref().initialize(this.m_cpuDiagnosticsEnabled, this.m_timingEnabled, StringView(cpuTimingPath)))
+            return false;
+
+        PerfCaptureOptions capture = PerfCaptureOptionsGpuTimingOnly();
+        capture.cpuTiming = this.m_cpuDiagnosticsEnabled;
+        rt.setPerfCapture(capture);
+        const b8 hasQuitCallback = SmokeContextHasQuitCallback(rt);
+        if(this.m_timingEnabled && (this.m_m4PixelCaptureFreezeFrame != 0u || RendererBaselineCaptureFreezeFrame() != 0u || !hasQuitCallback)){
+            error("StressTestSmokeProject: timing requires continuous submissions and a quit callback");
+            return false;
+        }
+        if((this.m_timingEnabled || continuousBenchmark) && !this.m_timingRenderPass.deref().start(true))
+            return false;
+        if(this.m_timingEnabled){
+            this.m_pacingRing.reset();
+            [essential] info("StressTestSmokeProject: presentation timing warmup_seconds=5 measure_seconds=30 clock=steady accepted_native_present=1");
+            u32 meshletsFlag = 0u;
+            if(rt.graphics.queryFeatureSupport(Feature::Meshlets))
+                meshletsFlag = 1u;
+            u32 rayQueryFlag = 0u;
+            if(rt.graphics.queryFeatureSupport(Feature::RayQuery))
+                rayQueryFlag = 1u;
+            u32 rayPipelineFlag = 0u;
+            if(rt.graphics.queryFeatureSupport(Feature::RayTracingPipeline))
+                rayPipelineFlag = 1u;
+            u32 accelStructFlag = 0u;
+            if(rt.graphics.queryFeatureSupport(Feature::RayTracingAccelStruct))
+                accelStructFlag = 1u;
+            [essential] info(
+                "StressTestSmokeProject: device capability meshlets={} rayquery={} raypipeline={} accelstruct={} wavelanes={} renderer={}"
+                , meshletsFlag
+                , rayQueryFlag
+                , rayPipelineFlag
+                , accelStructFlag
+                , rt.graphics.queryWaveLaneCount()
+                , rt.graphics.getRendererString()
+            );
+        }
+
+        rt.input.addHandlerToBack(this.m_arrowYawInput);
+        const u32 charsPerClass = this.m_charactersPerClass;
+        const b8 comparison = charsPerClass == s_StressComparisonCharactersPerClass;
+        const b8 opaqueOnly = StressHardwareShadowOpaqueBaseline(this.hardwareShadowBoundaryBenchmark);
+        return this.m_scene.initialize(rt, world, charsPerClass, comparison, opaqueOnly, defaultCsgEnabled, this.hardwareShadowBoundaryBenchmark);
+    }
+
+    public b8 onUpdate(mut SubsystemContext context, const f32 delta)override{
+        if(!context.hasRuntime())
+            return true;
+        mut RuntimeContext rt = context.runtime().value();
+        mut World world = context.world();
+        if(this.m_m4PixelCaptureFreezeFrame != 0u && this.m_m4RenderedFrameCount >= this.m_m4PixelCaptureFreezeFrame){
+            if(!this.m_m4PixelCapturePaused){
+                if(this.asyncShadowM4Benchmark && !this.m_frameGraphSnapshotPath.empty()){
+                    const u64 renderedFrames = cast<u64>(this.m_m4RenderedFrameCount);
+                    if(!CaptureStressFrameGraphSnapshot(StringView(this.m_frameGraphSnapshotPath), renderedFrames, rt))
+                        return false;
+                }
+                rt.graphics.setFrameSubmissionSuspended(true);
+                this.m_m4PixelCapturePaused = true;
+                [essential] info("StressTestSmokeProject: M4 pixel capture ready after {} rendered frames; render submission suspended", this.m_m4RenderedFrameCount);
+            }
+            context.setSkipWorldTick(true);
+            return true;
+        }
+
+        const u32 baselineCaptureFreezeFrame = RendererBaselineCaptureFreezeFrame();
+        if(baselineCaptureFreezeFrame != 0u && this.m_m4RenderedFrameCount >= baselineCaptureFreezeFrame){
+            if(!this.m_rendererBaselineCapturePaused){
+                rt.graphics.setFrameSubmissionSuspended(true);
+                this.m_rendererBaselineCapturePaused = true;
+                [essential] info("StressTestSmokeProject: renderer baseline capture ready after {} rendered frames; render submission suspended", this.m_m4RenderedFrameCount);
+            }
+            context.setSkipWorldTick(true);
+            return true;
+        }
+
+        const f32 safeDelta = SafeRendererBaselineDelta(delta);
+        if(!this.samplePresentationFps(rt))
+            return false;
+        this.m_gpuPassTimingProbe.deref().recordFrame(safeDelta, rt.gpuTimingView());
+        this.m_yaw.update(safeDelta, this.m_frozenYaw, this.m_frozenYaw >= 0.0f, this.m_arrowYawInput, s_StressManualYawSpeed, s_StressSpinSpeed, s_StressMaxSpinDelta);
+
+        const f32 currentYaw = this.m_yaw.yaw();
+        if(!this.m_scene.update(currentYaw, world))
+            return false;
+
+        if(this.m_titleThrottle.shouldUpdate(safeDelta, this.m_yaw.manualControl(), false))
+            SetSmokeWindowTitleSuffix(rt, rt.windowTitle, FormatSmokeYawWindowTitleSuffix(currentYaw, this.m_yaw.manualControl(), s_StressTwoPi));
+
+        context.setWorldTickDelta(safeDelta);
+        return true;
+    }
+
+    public b8 onPostUpdate(mut SubsystemContext context, const f32 delta)override{
+        if(!context.hasRuntime() || context.skipWorldTick())
+            return true;
+        this.reportReflectionStatistics(SmokeRendererSystemRef(context.world()));
+        ++this.m_m4RenderedFrameCount;
+        return true;
+    }
+
+    public void deinitialize(mut SubsystemContext context)override{
+        if(!context.hasRuntime())
+            return;
+        mut RuntimeContext rt = context.runtime().value();
+        rt.graphics.setFrameSubmissionSuspended(false);
+        rt.input.removeHandler(this.m_arrowYawInput);
+        if(this.m_timingRenderPass.valid())
+            this.m_timingRenderPass.deref().stop();
+        if(this.m_timingEnabled && !this.m_timingComplete)
+            error("StressTestSmokeProject: presentation measurement incomplete");
+        this.m_timingRenderPass.reset();
+        this.m_cpuTimingProbe.reset();
+        this.m_gpuPassTimingProbe.reset();
+        [essential] info("StressTestSmokeProject: shutdown");
+    }
+
+    private void reportReflectionStatistics(mut RendererSystem renderer){
+        if(!this.m_reflectionDiagnosticsEnabled)
+            return;
+        const Expected<ReflectionStatistics> statisticsResult = renderer.tryGetLatestReflectionStatistics();
+        if(!statisticsResult.has_value())
+            return;
+        const ReflectionStatistics statistics = statisticsResult.value();
+        if(statistics.sequence == this.m_reflectionStatisticsSequence && statistics.generation == this.m_reflectionStatisticsGeneration)
+            return;
+        this.m_reflectionStatisticsSequence = statistics.sequence;
+        this.m_reflectionStatisticsGeneration = statistics.generation;
+        u32 hardwareReadyFlag = 0u;
+        if(statistics.hardwareReady)
+            hardwareReadyFlag = 1u;
+        u32 opticalTransportFlag = 0u;
+        if(statistics.opticalTransportEnabled)
+            opticalTransportFlag = 1u;
+        [essential] info(
+            "StressReflectionSurfaces: sequence={} opaque_pixels={} glass_pixels={} fallback_pixels={} bypassed_pixels={} potential={}"
+            , statistics.sequence
+            , statistics.opaquePixels
+            , statistics.glassPixels
+            , statistics.fallbackPixels
+            , statistics.feedbackBypassedPixels
+            , statistics.potentialReceivers
+        );
+        [essential] info(
+            "StressReflectionStatistics: sequence={} generation={} frame={} graphics_frame={} hardware_ready={} transport_enabled={} candidates={} hardware_rays={} exterior_eligible_rays={} query_budget_units={} physical_queries={} bootstrap_events={} transparent_paths={} unsupported_paths={} screen_attempts={} screen_hits={} screen_returns={} screen_iterations={} screen_limit_misses={}"
+            , statistics.sequence
+            , statistics.generation
+            , statistics.frameIndex
+            , statistics.graphicsFrameIndex
+            , hardwareReadyFlag
+            , opticalTransportFlag
+            , statistics.candidates
+            , statistics.hardwareRays
+            , statistics.exteriorEligibleRays
+            , statistics.queryBudgetUnits
+            , statistics.physicalQueries
+            , statistics.bootstrapEvents
+            , statistics.transparentPaths
+            , statistics.unsupportedPaths
+            , statistics.screenAttempts
+            , statistics.screenHits
+            , statistics.screenReturns
+            , statistics.screenIterations
+            , statistics.screenLimitMisses
+        );
+    }
+
+    private b8 samplePresentationFps(mut RuntimeContext rt){
+        const u64 successfulPresentations = rt.graphics.getSuccessfulPresentationCount();
+        const Timer observationTime = TimerNow();
+        this.m_pacingRing.record(successfulPresentations, observationTime);
+        const PresentationFpsStatus status = this.m_fpsProbe.observe(successfulPresentations, observationTime);
+        if(status == PresentationFpsStatus::Invalid){
+            error("StressTestSmokeProject: presentation measurement invalid counter or clock");
+            return false;
+        }
+        const b8 measurementComplete = status == PresentationFpsStatus::Complete;
+        if(!this.m_cpuTimingProbe.deref().observe(rt.perfSession, this.m_fpsProbe, successfulPresentations, measurementComplete))
+            return false;
+        if(status == PresentationFpsStatus::Waiting)
+            return true;
+
+        const PresentationFpsSample interval = this.m_fpsProbe.interval();
+        [essential] info(
+            "StressTestSmokeProject: presentation fps avg={} presentations={} seconds={} first={} last={}"
+            , interval.averageFps()
+            , interval.presentations()
+            , interval.wallSeconds
+            , interval.firstPresentationCount
+            , interval.lastPresentationCount
+        );
+        if(status == PresentationFpsStatus::Complete){
+            const PresentationFpsSample total = this.m_fpsProbe.total();
+            const PresentationPacingSummary pacingSummary = this.m_pacingRing.summarize();
+            [essential] info(
+                "StressTestSmokeProject: presentation pacing samples={} p50ms={} p95ms={} maxms={} stalls50ms={}"
+                , pacingSummary.samples
+                , pacingSummary.p50Ms
+                , pacingSummary.p95Ms
+                , pacingSummary.maxMs
+                , pacingSummary.stallsOver50Ms
+            );
+            this.m_timingComplete = true;
+            [essential] info(
+                "StressTestSmokeProject: presentation measurement complete fps={} presentations={} seconds={} first={} last={}"
+                , total.averageFps()
+                , total.presentations()
+                , total.wallSeconds
+                , total.firstPresentationCount
+                , total.lastPresentationCount
+            );
+            RequestSmokeQuit(rt);
+        }
+        return true;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

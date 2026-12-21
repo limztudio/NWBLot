@@ -11,28 +11,7 @@ import struct
 
 from smoke_vec3 import cross, sub
 
-PROJECT_NWB = b"""project asset;\r
-\r
-asset.start_scene = "project/scenes/main";\r
-"""
-
-SCENE_NWB = b"""scene asset;\r
-\r
-asset.subsystems = [\r
-    "renderer",\r
-    "mesh",\r
-    "deferred",\r
-    "bvh",\r
-    "shadow",\r
-    "gi",\r
-    "reflection",\r
-    "skinning",\r
-    "transparent",\r
-    "refractive",\r
-    "csg"\r
-];\r
-\r
-asset.assets = {\r
+COMMON_SCENE_ASSETS = """asset.assets = {\r
     "body_model": "project/characters/body/model",\r
     "caustic_closed_body_model": "project/characters/caustic_closed_body/model",\r
     "skinned_caustic_prism_model": "project/characters/skinned_caustic_prism/model",\r
@@ -43,6 +22,87 @@ asset.assets = {\r
     "transparent_multi_shared": "project/smoke/transparent_multi/materials/shared"\r
 };\r
 """
+
+BASE_RENDER_SUBSYSTEMS = [
+    '"renderer"',
+    '"mesh"',
+    '"deferred"',
+    '"bvh"',
+    '"shadow"',
+    '"gi"',
+    '"reflection"',
+    '"skinning"',
+    '"transparent"',
+    '"refractive"',
+]
+
+
+def make_project_nwb(scene_name, window_title, swap_chain_readback=0, async_compute=1):
+    lines = [
+        "project asset;",
+        "",
+        f'asset.start_scene = "project/scenes/{scene_name}";',
+        f'asset.window_title = "{window_title}";',
+        "asset.window_size = [1280, 900];",
+        "asset.hdr10 = 0;",
+    ]
+    if swap_chain_readback:
+        lines.append("asset.swap_chain_readback = 1;")
+    if not async_compute:
+        lines.append("asset.async_compute = 0;")
+    return ("\r\n".join(lines) + "\r\n").encode("utf-8")
+
+
+def make_scene_nwb(subsystems, preamble="", assets=COMMON_SCENE_ASSETS):
+    subs = ",\r\n".join(f'    {item}' for item in subsystems)
+    parts = ["scene asset;", ""]
+    if preamble:
+        parts.append(preamble)
+        parts.append("")
+    parts.append("asset.subsystems = [\r\n" + subs + "\r\n];")
+    parts.append("")
+    text = "\r\n".join(parts) + assets
+    return text.encode("utf-8")
+
+
+def generated_project_and_scene_files():
+    specs = [
+        ("skinning_culling_benchmark", "NWB Skinning Culling Benchmark", 0, 1, BASE_RENDER_SUBSYSTEMS + ['"skinning_culling_benchmark"'], ""),
+        ("skinned_caustic", "NWB Skinned Caustic Smoke", 1, 1, BASE_RENDER_SUBSYSTEMS + ['"csg"', '"skinned_caustic"'], ""),
+        ("stress_test", "NWB Stress Test Smoke", 0, 1, BASE_RENDER_SUBSYSTEMS + ['"csg"', '"stress_test"'], ""),
+        (
+            "hardware_shadow_boundary_healthy",
+            "NWB Hardware Shadow Boundary Benchmark",
+            0,
+            1,
+            BASE_RENDER_SUBSYSTEMS + ["stress_sub"],
+            "stress_test stress_sub;\r\nstress_sub.hardwareShadowBoundaryBenchmark = 1;",
+        ),
+        (
+            "async_shadow_m4_sync",
+            "NWB Async Shadow M4 Benchmark",
+            0,
+            0,
+            BASE_RENDER_SUBSYSTEMS + ["stress_sub"],
+            "stress_test stress_sub;\r\nstress_sub.asyncShadowM4Benchmark = 1;\r\nstress_sub.asyncComputeRequested = 0;",
+        ),
+        (
+            "async_shadow_m4_async",
+            "NWB Async Shadow M4 Benchmark",
+            0,
+            1,
+            BASE_RENDER_SUBSYSTEMS + ["stress_sub"],
+            "stress_test stress_sub;\r\nstress_sub.asyncShadowM4Benchmark = 1;",
+        ),
+        ("flicker_test", "NWB Flicker Test", 0, 1, BASE_RENDER_SUBSYSTEMS + ['"flicker_test"'], ""),
+        ("soft_shadow_test", "NWB Soft Shadow Test", 0, 1, BASE_RENDER_SUBSYSTEMS + ['"soft_shadow_test"'], ""),
+        ("gi_test", "NWB GI Test", 1, 1, BASE_RENDER_SUBSYSTEMS + ['"csg"', '"gi_test"'], ""),
+    ]
+    files = {}
+    for name, title, readback, async_compute, subsystems, preamble in specs:
+        files[f"projects/{name}.nwb"] = make_project_nwb(name, title, swap_chain_readback=readback, async_compute=async_compute)
+        files[f"scenes/{name}.nwb"] = make_scene_nwb(subsystems, preamble=preamble)
+    return files
 
 
 def read_array(text, key):
@@ -161,14 +221,9 @@ def prepare_caustic_assets(source_root, output_root):
         "    [" + ", ".join(str(value) for value in row) + "]," + newline for row in selected
     ) + "]"
     variant = (text[:start] + replacement + text[end:]).encode("utf-8")
-    count = write_generated_root(
-        output,
-        {
-            "characters/caustic_closed_body.nwb": variant,
-            "project.nwb": PROJECT_NWB,
-            "scenes/main.nwb": SCENE_NWB,
-        },
-    )
+    contents = {"characters/caustic_closed_body.nwb": variant}
+    contents.update(generated_project_and_scene_files())
+    count = write_generated_root(output, contents)
     if body.read_bytes() != payload:
         raise ValueError("authored body changed while preparing the private catalog")
     return count, len(indices), len(selected), components

@@ -28,6 +28,12 @@ void SubsystemReflectionEmitter::emitDeclarations(MString& out, const ClassDecl&
     out.append(decl.name.data(), decl.name.size());
     out.append("\"; }\r\n");
     out.append("    [[nodiscard]] virtual ::Span<const ::Name> parentSubsystemTypeNames()const noexcept override;\r\n");
+    out.append("    [[nodiscard]] virtual ::b8 hasUpdate()const noexcept override{ return ");
+    out.append(ScriptReflectionEmitterUtils::ClassDeclaresMethod(decl, "onUpdate") ? "true" : "false");
+    out.append("; }\r\n");
+    out.append("    [[nodiscard]] virtual ::b8 hasPostUpdate()const noexcept override{ return ");
+    out.append(ScriptReflectionEmitterUtils::ClassDeclaresMethod(decl, "onPostUpdate") ? "true" : "false");
+    out.append("; }\r\n");
     out.append("    [[nodiscard]] virtual ::usize subsystemFieldCount()const noexcept override;\r\n");
     out.append("    [[nodiscard]] virtual ::NWB::Core::ECS::LogicFieldDescriptor subsystemFieldDescriptor(::usize index)const noexcept override;\r\n");
     out.append("    [[nodiscard]] virtual ::b8 readSubsystemField(::usize index, ::NWB::Core::ECS::LogicFieldValue& outValue)const override;\r\n");

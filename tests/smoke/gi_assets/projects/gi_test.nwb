@@ -1,0 +1,7 @@
+project asset;
+
+asset.start_scene = "project/scenes/gi_test";
+asset.window_title = "NWB GI Test";
+asset.window_size = [1280, 900];
+asset.hdr10 = 0;
+asset.swap_chain_readback = 1;

@@ -337,6 +337,13 @@ function(nwb_target_adhd_sources target_name)
             list(APPEND _nwb_adhd_dir_slangis_${_dir_id} "${gen_slangi}")
         endforeach()
 
+        file(RELATIVE_PATH _adhd_list_rel_dir "${PROJECT_SOURCE_DIR}" "${CMAKE_CURRENT_LIST_DIR}")
+        if(NOT _adhd_list_rel_dir STREQUAL "" AND NOT _adhd_list_rel_dir MATCHES "^\\.\\.")
+            set(_adhd_list_out_dir "${out_root}/${_adhd_list_rel_dir}")
+            file(MAKE_DIRECTORY "${_adhd_list_out_dir}")
+            target_include_directories(${target_name} PUBLIC "${_adhd_list_out_dir}")
+        endif()
+
         set(_nwb_adhd_batch_limit 48)
         set(_nwb_adhd_batch_serial 0)
         foreach(_dir_id IN LISTS _nwb_adhd_dir_ids)

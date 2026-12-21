@@ -10,7 +10,8 @@ asset.subsystems = [
     "reflection",
     "transparent",
     "refractive",
-    "csg"
+    "csg",
+    "csg_shadow"
 ];
 
 asset.assets = {

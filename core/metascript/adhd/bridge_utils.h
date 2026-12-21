@@ -101,6 +101,21 @@ public:
         initIncludeDirs(rootDirGeneric, includeDirectories, arena);
     }
 
+    AdhdBridgeIncludeResolver(
+        const MStringView rootDirGeneric,
+        const Span<const ::Path<MetaArena>> includeDirectories,
+        MetaArena& arena,
+        const MStringView rootSource = {}
+    )
+        : m_arena(arena)
+        , m_rootSource(rootSource)
+        , m_sourceTexts(arena)
+        , m_parentDirStack(arena)
+        , m_includeDirs(arena)
+    {
+        initIncludeDirs(rootDirGeneric, includeDirectories, arena);
+    }
+
 private:
     template<typename DirT>
     void initIncludeDirs(const MStringView rootDirGeneric, const Span<const DirT> dirs, MetaArena& arena){

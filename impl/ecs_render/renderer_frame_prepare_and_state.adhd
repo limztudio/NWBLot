@@ -4,7 +4,6 @@
 
 #include <impl/ecs_render/module.adhd>
 #include <impl/ecs_render/renderer_frame_pipeline.adhd>
-#include <impl/subsystems/renderer.adhd>
 #include <impl/ecs_render/deferred/deferred_frame_target_builder.adhd>
 #include <impl/ecs_render/execute/frame_diagnostics.adhd>
 #include <impl/ecs_render/gi/quality_settings.adhd>
@@ -60,8 +59,8 @@ b8 RendererSystem::appendFrameGraph(mut FrameGraphBuilder builder){
     return this.m_pipeline.appendFrameGraph(builder);
 }
 
-void RendererSystem::setActiveSceneSubsystems(const ActiveSceneSubsystemsRef subsystems){
-    this.m_pipeline.setActiveSceneSubsystems(subsystems);
+void RendererSystem::setSceneContext(const SceneContextRef sceneContext){
+    this.m_pipeline.setSceneContext(sceneContext);
 }
 
 void RendererSystem::setInstanceTransformPatchContributor(const Optional<mut IGpuTaskGraphInstanceTransformPatchContributor> contributor){
@@ -153,14 +152,9 @@ b8 RendererFramePipeline::validateResources(const u32 width, const u32 height, c
     if(width == 0 || height == 0)
         return true;
 
-    if(!this.m_activeSceneSubsystems.has_value()){
-        if(!this.m_defaultSceneSubsystems.loadProjectStartScene(this.m_assetManager))
-            return false;
-        this.m_activeSceneSubsystems = Optional<const ActiveSceneSubsystems>(this.m_defaultSceneSubsystems);
-        this.m_shaderSystem.setActiveSceneSubsystems(this.m_activeSceneSubsystems);
-    }
-    if(!this.m_activeSceneSubsystems.value().hasSubsystem<RendererSubsystem>()){
-        error("RendererSystem: active scene does not include required subsystem 'renderer_subsystem'");
+    this.syncGraphicsContributors();
+    if(!this.m_sceneContext.has_value() || !this.m_sceneContext.value().hasSubsystemByName(s_SubsystemNameRenderer)){
+        error("RendererSystem: active scene does not include required subsystem 'renderer'");
         return false;
     }
 
@@ -298,6 +292,8 @@ b8 RendererFramePipeline::prepareResources(const FramebufferPtr framebuffer){
 
     if(!IsValidFramebufferPtr(framebuffer))
         return false;
+
+    this.syncGraphicsContributors();
 
     const AcquiredPresentationFrame presentationFrame = this.m_graphics.acquiredPresentationFrame();
     const FramebufferDesc presentationFramebufferDesc = DerefFramebufferPtr(framebuffer).getDescription();
@@ -494,9 +490,25 @@ b8 RendererFramePipeline::prepareResources(const FramebufferPtr framebuffer){
     return true;
 }
 
-void RendererFramePipeline::setActiveSceneSubsystems(const ActiveSceneSubsystemsRef subsystems){
-    this.m_activeSceneSubsystems = subsystems;
-    this.m_shaderSystem.setActiveSceneSubsystems(subsystems);
+void RendererFramePipeline::setSceneContext(const SceneContextRef sceneContext){
+    this.m_sceneContext = sceneContext;
+    this.m_shaderSystem.setSceneContext(sceneContext);
+}
+
+void RendererFramePipeline::syncGraphicsContributors(){
+    const Optional<mut IGpuTaskGraphInstanceTransformPatchContributor> desiredPatch = this.m_graphics.borrowInstanceTransformPatchContributor();
+    const b8 patchChanged = desiredPatch.has_value() != this.m_instanceTransformPatchContributor.has_value()
+        || (desiredPatch.has_value() && this.m_instanceTransformPatchContributor.has_value() && !SameAddress(desiredPatch.value(), this.m_instanceTransformPatchContributor.value()));
+    if(patchChanged)
+        this.setInstanceTransformPatchContributor(desiredPatch);
+
+    if(CanEnableDebugRuntime()){
+        const Optional<mut IDebugLineProvider> desiredLines = this.m_graphics.borrowDebugLineProvider();
+        const b8 linesChanged = desiredLines.has_value() != this.m_debugLineProvider.has_value()
+            || (desiredLines.has_value() && this.m_debugLineProvider.has_value() && !SameAddress(desiredLines.value(), this.m_debugLineProvider.value()));
+        if(linesChanged)
+            this.setDebugLineProvider(desiredLines);
+    }
 }
 
 void RendererFramePipeline::setInstanceTransformPatchContributor(const Optional<mut IGpuTaskGraphInstanceTransformPatchContributor> contributor){

@@ -2,7 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <loader/project_entry.adhd>
 #include <impl/assets_material/asset.adhd>
 #include <impl/assets_mesh/asset.adhd>
 #include <impl/ecs_mesh/system.adhd>
@@ -608,71 +607,15 @@ EntityID CreateTintedStaticMeshEntity(
     return setup.entity;
 }
 
-SmokeRenderSystems CreateSmokeRenderSystems(mut World world, mut ProjectRuntimeContext context, const SmokeRenderQualitySettings baseSettings){
-    mut MeshSystem meshSystem = world.addSystem<MeshSystem>(world);
-    mut RendererSystem rendererSystem = world.addSystem<RendererSystem>(world, context.graphics, context.assetManager, context.shaderPathResolver);
-    [essential] assert(ApplyCausticQualitySmokeSettings(rendererSystem, baseSettings.caustic), "Invalid caustic quality smoke settings");
-    [essential] assert(ApplySurfelGiQualitySmokeSettings(rendererSystem, baseSettings.surfelGi), "Invalid surfel GI quality smoke settings");
-    [essential] assert(ApplySoftwareShadowSmokeSettings(rendererSystem, baseSettings.softwareShadow), "Invalid software shadow smoke settings");
-    [essential] assert(ApplyShadowQualitySmokeSettings(rendererSystem, baseSettings.shadow), "Invalid shadow quality smoke settings");
-    return SmokeRenderSystems(meshSystem, rendererSystem);
+b8 ApplySmokeRenderQualitySettings(mut RendererSystem renderer, const SmokeRenderQualitySettings baseSettings){
+    return ApplyCausticQualitySmokeSettings(renderer, baseSettings.caustic)
+        && ApplySurfelGiQualitySmokeSettings(renderer, baseSettings.surfelGi)
+        && ApplySoftwareShadowSmokeSettings(renderer, baseSettings.softwareShadow)
+        && ApplyShadowQualitySmokeSettings(renderer, baseSettings.shadow);
 }
 
-SmokeRenderSystems CreateSmokeRenderSystems(mut World world, mut ProjectRuntimeContext context){
-    return CreateSmokeRenderSystems(world, context, SmokeRenderQualitySettings());
-}
-
-void SetupSmokeRenderSystems(mut World world, mut ProjectRuntimeContext context, const SmokeRenderQualitySettings baseSettings){
-    const SmokeRenderSystems systems = CreateSmokeRenderSystems(world, context, baseSettings);
-    context.graphics.addRenderPassToBack(systems.renderer);
-    mut FrameGraphRegistry registry = context.frameGraphRegistry;
-    registry.registerContributor(systems.renderer);
-}
-
-void SetupSmokeRenderSystems(mut World world, mut ProjectRuntimeContext context){
-    SetupSmokeRenderSystems(world, context, SmokeRenderQualitySettings());
-}
-
-void FinishDestroyingSmokeWorld(mut ProjectRuntimeContext context, mut NotNullUniquePtr<World> world){
-    const b8 deviceIdle = context.graphics.waitForIdle();
-    [essential] assert(deviceIdle || context.graphics.isDeviceLost(), "Smoke-world destruction requires either a completed device join or terminal device loss");
-
-    SmokeWorldRef(world).clear();
-    world.owner().reset();
-}
-
-void RemoveSmokeRendererSystem(mut ProjectRuntimeContext context, mut World world){
-    mut auto rendererSystem = SmokeRendererSystemRef(world);
-    mut FrameGraphRegistry registry = context.frameGraphRegistry;
-    registry.unregisterContributor(rendererSystem);
-    context.graphics.removeRenderPass(rendererSystem);
-}
-
-void DestroySmokeRenderWorld(mut ProjectRuntimeContext context, mut NotNullUniquePtr<World> world){
-    if(!world.owner())
-        return;
-
-    RemoveSmokeRendererSystem(context, SmokeWorldRef(world));
-    FinishDestroyingSmokeWorld(context, world);
-}
-
-void DestroyCapturedSmokeRenderWorld(mut ProjectRuntimeContext context, mut NotNullUniquePtr<World> world, mut UniquePtr<FramebufferCapture> capture){
-    DestroySmokeRenderWorld(context, world);
-    StopAndResetSmokeFramebufferCapture(capture);
-}
-
-mut RendererSystem AddSmokeRenderSystems(mut World world, mut ProjectRuntimeContext context){
-    SetupSmokeRenderSystems(world, context);
-    return SmokeRendererSystemRef(world);
-}
-
-Expected<NotNullUniquePtr<World>> CreateSmokeRenderWorld(const StringView projectName, mut ProjectRuntimeContext context){
-    auto created = CreateSmokeWorld(projectName, context);
-    if(!created.has_value())
-        return MakeUnexpected(Failure());
-    mut NotNullUniquePtr<World> world = created.value();
-    SetupSmokeRenderSystems(SmokeWorldRef(world), context);
-    return TakeSmokeWorld(world);
+b8 ApplySmokeRenderQualitySettings(mut RendererSystem renderer){
+    return ApplySmokeRenderQualitySettings(renderer, SmokeRenderQualitySettings());
 }
 
 

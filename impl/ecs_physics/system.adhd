@@ -2258,8 +2258,8 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
 
     public b8 applyExplosion(const ExplosionDef def);
 
-    public void setActiveSceneSubsystems(const ActiveSceneSubsystemsRef subsystems){
-        this.m_gpuDispatcher.setActiveSceneSubsystems(subsystems);
+    public void setSceneContext(const SceneContextRef sceneContext){
+        this.m_gpuDispatcher.setSceneContext(sceneContext);
     }
 
     public b8 validateResources(){

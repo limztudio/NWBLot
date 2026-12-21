@@ -1,0 +1,276 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "../skinning_culling_benchmark_project.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[subsystem("skinning_culling_benchmark"), subsystem_depends("renderer", "mesh", "skinning")]
+class SkinningCullingBenchmarkSubsystem : ISubsystem{
+    private BenchmarkRuntimeMeshProvider m_runtimeMeshProvider = BenchmarkRuntimeMeshProvider();
+    private Vector<EntityID> m_entities;
+    private Vector<f32x3x4> m_bindJoints;
+    private UniquePtr<GpuPassTimingProbe> m_gpuPassTimingProbe = UniquePtr<GpuPassTimingProbe>();
+    private f64 m_totalTimeSeconds = 0.0;
+    private usize m_caseIndex = 0u;
+    private EntityID m_cameraEntity = s_InvalidEntityId;
+    private u32 m_caseRenderedFrames = 0u;
+    private u32 m_finishDrainFrames = 0u;
+    private u32 m_repeatIndex = 0u;
+    private b8 m_gpuTimingEnabled = false;
+    private b8 m_finished = false;
+    private b8 m_quitRequested = false;
+    private b8 m_staticPreview = false;
+    private b8 m_fastSmoke = false;
+
+    public b8 initialize(mut SubsystemContext context)override{
+        if(!context.hasRuntime())
+            return true;
+        mut RuntimeContext rt = context.runtime().value();
+        mut World world = context.world();
+        if(!ApplySmokeRenderQualitySettings(SmokeRendererSystemRef(world)))
+            return false;
+
+        this.m_gpuPassTimingProbe = MakeUnique<GpuPassTimingProbe>(s_SkinningBenchmarkProjectName);
+        if(!this.m_gpuPassTimingProbe.valid())
+            return false;
+        this.m_staticPreview = ReadSmokeEnvironmentFlag(s_StaticPreviewEnv);
+        this.m_fastSmoke = !this.m_staticPreview && ReadSmokeEnvironmentFlag(s_FastSmokeEnv);
+        this.m_gpuTimingEnabled = ReadSmokeEnvironmentFlag(s_GpuTimingEnv);
+
+        if(!this.m_staticPreview)
+            rt.setTelemetryCapture(TelemetryCaptureOptionsPerfOnly());
+        if(this.m_gpuTimingEnabled)
+            rt.setPerfCapture(PerfCaptureOptionsGpuTimingOnly());
+
+        Expected<SkeletonJointMatrixVector> bindJoints = LoadSmokeSkeletonBindJoints(
+            s_BenchmarkModel,
+            s_SkinningBenchmarkProjectName,
+            s_SmokeNameSkeleton,
+            true,
+            rt.assetManager
+        );
+        if(!bindJoints.has_value()){
+            error("SkinningCullingBenchmark: benchmark mesh has no skeleton joints");
+            this.requestQuit(rt);
+            return true;
+        }
+        this.m_bindJoints = bindJoints.value();
+        this.m_runtimeMeshProvider.install(SmokeMeshSystemRef(world), SmokeMeshSkinningSystemRef(world));
+
+        u32 characterCount = s_SkinningCharacterCount;
+        if(this.m_staticPreview)
+            characterCount = 1u;
+        else if(this.m_fastSmoke)
+            characterCount = s_FastSmokeCharacterCount;
+        if(!PopulateSkinningBenchmarkScene(
+            characterCount,
+            this.m_staticPreview,
+            s_BenchmarkModel,
+            s_SkinningBenchmarkMaterial,
+            s_SmokeNameSkeleton,
+            VectorSingle(0.0f, s_SkinningCameraHeight, -s_FrontCameraDistance, 0.0f),
+            world,
+            this.m_entities,
+            this.m_cameraEntity
+        )){
+            this.requestQuit(rt);
+            return true;
+        }
+
+        if(this.m_staticPreview){
+            this.m_runtimeMeshProvider.setMode(BenchmarkMode::NoCulling);
+            this.configureCamera(BenchmarkView::Front, world);
+            [essential] info("SkinningCullingBenchmark: static preview enabled; close the window manually when done");
+        }
+        else{
+            this.configureCase(world);
+        }
+        [essential] info("SkinningCullingBenchmark: spawned {} characters with {} joints each", characterCount, cast<u32>(this.m_bindJoints.size()));
+        return true;
+    }
+
+    public b8 onUpdate(mut SubsystemContext context, const f32 delta)override{
+        if(!context.hasRuntime())
+            return true;
+        mut RuntimeContext rt = context.runtime().value();
+        mut World world = context.world();
+        f32 safeDelta = 1.0f / 60.0f;
+        if(IsFinite(VectorSingle(delta)) && delta > 0.0f)
+            safeDelta = delta;
+        if(this.m_gpuTimingEnabled)
+            this.m_gpuPassTimingProbe.deref().recordFrame(safeDelta, rt.gpuTimingView());
+        if(this.m_finished){
+            if(this.m_finishDrainFrames > 0u){
+                --this.m_finishDrainFrames;
+                context.setSkipWorldTick(true);
+                return true;
+            }
+            this.requestQuit(rt);
+            context.setSkipWorldTick(true);
+            return true;
+        }
+
+        if(!this.m_staticPreview){
+            this.advanceCaseOrFinish(world);
+            if(this.m_finished){
+                context.setSkipWorldTick(true);
+                return true;
+            }
+        }
+
+        this.m_totalTimeSeconds = this.m_totalTimeSeconds + cast<f64>(safeDelta);
+        AnimateSkinningBenchmarkPoses(
+            world,
+            Span<EntityID>(this.m_entities),
+            Span<f32x3x4>(this.m_bindJoints),
+            cast<f32>(this.m_totalTimeSeconds),
+            this.m_staticPreview
+        );
+        context.setWorldTickDelta(safeDelta);
+        return true;
+    }
+
+    public b8 onPostUpdate(mut SubsystemContext context, const f32 delta)override{
+        if(!context.hasRuntime() || context.skipWorldTick())
+            return true;
+        ++this.m_caseRenderedFrames;
+        return true;
+    }
+
+    public void deinitialize(mut SubsystemContext context)override{
+        if(!context.hasRuntime())
+            return;
+        mut RuntimeContext rt = context.runtime().value();
+        this.m_runtimeMeshProvider.uninstall();
+        this.m_gpuPassTimingProbe.reset();
+        [essential] info("SkinningCullingBenchmark: shutdown");
+        if(!this.m_staticPreview){
+            if(!rt.flushTelemetryUpload(true))
+                warning("SkinningCullingBenchmark: failed to flush telemetry upload during shutdown");
+        }
+    }
+
+    private void requestQuit(mut RuntimeContext rt){
+        if(this.m_quitRequested)
+            return;
+        this.m_quitRequested = true;
+        RequestSmokeQuit(rt);
+    }
+
+    private void configureCamera(const BenchmarkView view, mut World world){
+        VectorSingle position = VectorSingle(0.0f, s_SkinningCameraHeight, -s_FrontCameraDistance, 0.0f);
+        VectorSingle rotation = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
+        switch(view){
+        case BenchmarkView::Back:
+            position = VectorSingle(0.0f, s_SkinningCameraHeight, s_BackCameraDistance, 0.0f);
+            rotation = QuaternionRotationRollPitchYawFromVector(VectorSingle(0.0f, s_Pi, 0.0f, 0.0f));
+            break;
+        case BenchmarkView::Close:
+            position = VectorSingle(0.0f, s_SkinningCameraHeight, -s_CloseCameraDistance, 0.0f);
+            break;
+        case BenchmarkView::Far:
+            position = VectorSingle(0.0f, s_SkinningCameraHeight, -s_FarCameraDistance, 0.0f);
+            break;
+        case BenchmarkView::Front:
+            position = VectorSingle(0.0f, s_SkinningCameraHeight, -s_FrontCameraDistance, 0.0f);
+            break;
+        }
+        const b8 updated = SetSmokeEntityTransform(this.m_cameraEntity, position, rotation, world);
+        [essential] assert(updated);
+    }
+
+    private u32 repeatCount()const{
+        if(this.m_fastSmoke)
+            return 1u;
+        return s_BenchmarkRepeatCount;
+    }
+
+    private usize caseCount()const{
+        if(this.m_fastSmoke)
+            return 1u;
+        return s_BenchmarkCaseCount;
+    }
+
+    private u32 warmupFrameCount()const{
+        if(this.m_fastSmoke)
+            return s_FastSmokeWarmupFrameCount;
+        return s_SkinningWarmupFrameCount;
+    }
+
+    private u32 sampleFrameCount()const{
+        if(this.m_fastSmoke)
+            return s_FastSmokeSampleFrameCount;
+        return s_SkinningSampleFrameCount;
+    }
+
+    private u32 finishDrainFrameCount()const{
+        if(this.m_fastSmoke)
+            return s_FastSmokeFinishDrainFrameCount;
+        return s_SkinningFinishDrainFrameCount;
+    }
+
+    private void configureCase(mut World world){
+        const BenchmarkCase benchmarkCase = GetSkinningBenchmarkCase(this.m_caseIndex);
+        this.m_runtimeMeshProvider.setMode(benchmarkCase.mode);
+        this.configureCamera(benchmarkCase.view, world);
+        [essential] info(
+            "SkinningCullingBenchmark: begin repeat={}/{} mode={} view={}"
+            , this.m_repeatIndex + 1u
+            , this.repeatCount()
+            , BenchmarkModeName(benchmarkCase.mode)
+            , BenchmarkViewName(benchmarkCase.view)
+        );
+    }
+
+    private void finishCase(){
+        const BenchmarkCase benchmarkCase = GetSkinningBenchmarkCase(this.m_caseIndex);
+        [essential] info(
+            "SkinningCullingBenchmark: end repeat={}/{} mode={} view={} sample_frames={}"
+            , this.m_repeatIndex + 1u
+            , this.repeatCount()
+            , BenchmarkModeName(benchmarkCase.mode)
+            , BenchmarkViewName(benchmarkCase.view)
+            , this.sampleFrameCount()
+        );
+    }
+
+    private void finishBenchmark(){
+        [essential] info(
+            "SkinningCullingBenchmark: completed repeats={} cases={} warmup_frames={} sample_frames={}"
+            , this.repeatCount()
+            , cast<u32>(this.caseCount())
+            , this.warmupFrameCount()
+            , this.sampleFrameCount()
+        );
+    }
+
+    private void advanceCaseOrFinish(mut World world){
+        if(this.m_caseRenderedFrames < this.warmupFrameCount() + this.sampleFrameCount())
+            return;
+
+        this.finishCase();
+        ++this.m_caseIndex;
+        this.m_caseRenderedFrames = 0u;
+
+        if(this.m_caseIndex >= this.caseCount()){
+            ++this.m_repeatIndex;
+            if(this.m_repeatIndex >= this.repeatCount()){
+                this.finishBenchmark();
+                this.m_finished = true;
+                this.m_finishDrainFrames = this.finishDrainFrameCount();
+                return;
+            }
+
+            this.m_caseIndex = 0u;
+        }
+
+        this.configureCase(world);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

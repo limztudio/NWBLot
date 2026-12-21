@@ -21,7 +21,7 @@ class RendererShaderSystem : NoCopy{
     private mut GraphicsRuntime m_graphics;
     private mut AssetManager m_assetManager;
     private mut ShaderArchivePathResolver m_shaderPathResolver;
-    private ActiveSceneSubsystemsRef m_activeSceneSubsystems;
+    private SceneContextRef m_sceneContext = SceneContextRef();
 
     public RendererShaderSystem(mut GraphicsRuntime graphics, mut AssetManager assetManager, mut ShaderArchivePathResolver shaderPathResolver){
         this.m_graphics = graphics;
@@ -29,21 +29,22 @@ class RendererShaderSystem : NoCopy{
         this.m_shaderPathResolver = shaderPathResolver;
     }
 
-    public void setActiveSceneSubsystems(const ActiveSceneSubsystemsRef subsystems){
-        this.m_activeSceneSubsystems = subsystems;
+    public void setSceneContext(const SceneContextRef sceneContext){
+        this.m_sceneContext = sceneContext;
     }
 
-    public b8 hasSubsystem<SubsystemT>()const{
-        return this.m_activeSceneSubsystems.has_value() && this.m_activeSceneSubsystems.value().hasSubsystem<SubsystemT>();
+    public b8 hasSubsystem(const Name subsystemTypeName)const{
+        return this.m_sceneContext.has_value() && this.m_sceneContext.value().hasSubsystemByName(subsystemTypeName);
     }
 
-    public b8 loadShader<TShader : IShader, SubsystemT>(
+    public b8 loadShader<TShader : IShader>(
+        const Name requiredSubsystem,
         const AssetRef<TShader> shaderRef,
         const StringView variantName,
         const Name debugName,
         mut ShaderHandle outShader
     ){
-        if(!this.hasSubsystem<SubsystemT>() || !shaderRef.valid())
+        if(!this.hasSubsystem(requiredSubsystem) || !shaderRef.valid())
             return false;
         return this.loadShader<TShader>(shaderRef.name(), variantName, debugName, outShader);
     }

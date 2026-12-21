@@ -17,7 +17,7 @@
 #include <impl/ecs_ui/toolkit/gpu/renderer_constants.adhd>
 #include <impl/assets_scene/asset.adhd>
 #include <impl/ecs_ui/layer_types.adhd>
-#include <impl/subsystems/ui.adhd>
+#include <impl/assets_font_atlas/asset.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -41,8 +41,9 @@ class UiLayerSystem : IRenderPass, IInputEventHandler{
     private mut ICursorService m_cursor;
     private mut IAccessibilityService m_accessibility;
     private mut AssetManager m_assetManager;
-    private ActiveSceneSubsystems m_defaultSceneSubsystems;
-    private ActiveSceneSubsystemsRef m_activeSceneSubsystems;
+    private SceneContextRef m_sceneContext = SceneContextRef();
+    private Vector<AssetRef<FontAtlas>> m_basicFonts;
+    private AssetRef<UiSkin> m_basicSkin = AssetRef<UiSkin>("engine/ui/skins/default/atlas");
     private UiSkinSelectionState m_skinSelection;
     private UniquePtr<UiSkin> m_skinAsset;
     private PaintBuilder m_paint;
@@ -117,11 +118,38 @@ class UiLayerSystem : IRenderPass, IInputEventHandler{
         this.m_graphics.clearTaskGraphOutputLayerContributor(this.m_renderer);
     }
 
-    public void setActiveSceneSubsystems(const ActiveSceneSubsystemsRef subsystems){
-        this.m_activeSceneSubsystems = subsystems;
-        this.m_renderer.setActiveSceneSubsystems(subsystems);
+    public void setSceneContext(const SceneContextRef sceneContext){
+        this.m_sceneContext = sceneContext;
+        this.m_renderer.setSceneContext(sceneContext);
+    }
+    public SceneContextRef sceneContext()const{ return this.m_sceneContext; }
+    public void configureDefaults(const Span<AssetRef<FontAtlas>> basicFonts, const AssetRef<UiSkin> basicSkin){
+        this.m_basicFonts.clear();
+        this.m_basicFonts.reserve(basicFonts.size());
+        for(usize i = 0u; i < basicFonts.size(); ++i)
+            this.m_basicFonts.push_back(basicFonts[i]);
+        this.m_basicSkin = basicSkin;
+        this.m_fontsReady = false;
+    }
+    public void setSkin(const AssetRef<UiSkin> skin){
+        if(this.m_skinSelection.requested == skin)
+            return;
+        this.m_skinSelection.requested = skin;
+        this.m_skinSelection.selected = AssetRef<UiSkin>();
+        this.m_skinAsset.reset();
+        ++this.m_skinSelection.generation;
+        if(this.m_resourcesReady){
+            mut UiLayerSystem layer = this;
+            auto tryBind = lambda[mut layer](const AssetRef<UiSkin> ref) -> b8{ return layer.tryBindSkin(ref); };
+            const UiSkinSelectionResult selection = EnsureUiSkinSelection(this.m_skinSelection, this.basicSkin(), tryBind);
+            if(selection == UiSkinSelectionResult::Failed)
+                this.m_resourcesReady = false;
+            else if(selection == UiSkinSelectionResult::DefaultFallback)
+                warning("UiLayerSystem: custom UI skin '{}' is unavailable; using engine default", this.m_skinSelection.requested.name().resolvedText());
+        }
     }
     public void setGpuCommandRecordingMode(const GpuCommandRecordingMode mode){ this.m_renderer.setCommandRecordingMode(mode); }
+    public i32 renderPassOrder()const override{ return s_RenderPassOrderUiOverlay; }
 
     public CpuTaskOptions taskOptions()const override;
     public void prepare(mut World world)override;
@@ -638,14 +666,8 @@ b8 UiLayerSystem::validateResources(const u32 width, const u32 height, const u32
     if(width == 0u || height == 0u)
         return true;
 
-    if(!this.m_activeSceneSubsystems.has_value()){
-        if(!this.m_defaultSceneSubsystems.loadProjectStartScene(this.m_assetManager))
-            return false;
-        this.m_activeSceneSubsystems = Optional<const ActiveSceneSubsystems>(this.m_defaultSceneSubsystems);
-        this.m_renderer.setActiveSceneSubsystems(this.m_activeSceneSubsystems);
-    }
-    if(!this.m_activeSceneSubsystems.value().hasSubsystem<UiSubsystem>()){
-        error("UiLayerSystem: active scene does not include required subsystem 'ui_subsystem'");
+    if(!this.m_sceneContext.has_value() || !this.m_sceneContext.value().hasSubsystemByName(s_SubsystemNameUi)){
+        error("UiLayerSystem: active scene does not include required subsystem 'ui'");
         return false;
     }
 
@@ -702,12 +724,9 @@ void UiLayerSystem::render(const FramebufferPtr framebuffer){
 b8 UiLayerSystem::loadFonts(){
     if(this.m_fontsReady)
         return true;
-    if(!this.m_activeSceneSubsystems.has_value())
+    if(!this.m_sceneContext.has_value() || !this.m_sceneContext.value().hasSubsystemByName(s_SubsystemNameUi))
         return false;
-    const auto uiSubsystem = this.m_activeSceneSubsystems.value().findSubsystem<UiSubsystem>();
-    if(!uiSubsystem.has_value())
-        return false;
-    const usize fontCount = uiSubsystem.value().basicFonts.size();
+    const usize fontCount = this.m_basicFonts.size();
     if(!ValidateUiSubsystemFontCount(fontCount, s_TextMaxFontSources))
         return false;
     Array<UniquePtr<Font>, s_TextMaxFontSources> assets;
@@ -715,7 +734,7 @@ b8 UiLayerSystem::loadFonts(){
     Vector<FontSource> sources;
     sources.reserve(fontCount);
     for(usize index = 0u; index < fontCount; ++index){
-        const AssetRef<FontAtlas> atlasRef = uiSubsystem.value().basicFonts[index];
+        const AssetRef<FontAtlas> atlasRef = this.m_basicFonts[index];
         auto loadedAtlas = LoadTypedAssetSync<FontAtlas>(this.m_assetManager, atlasRef.name(), s_UiLayerSystemOwnerName);
         if(!loadedAtlas.has_value())
             return false;
@@ -733,12 +752,7 @@ b8 UiLayerSystem::loadFonts(){
 }
 
 AssetRef<UiSkin> UiLayerSystem::basicSkin()const{
-    if(!this.m_activeSceneSubsystems.has_value())
-        return AssetRef<UiSkin>();
-    const auto uiSubsystem = this.m_activeSceneSubsystems.value().findSubsystem<UiSubsystem>();
-    if(uiSubsystem.has_value())
-        return uiSubsystem.value().basicSkin;
-    return AssetRef<UiSkin>();
+    return this.m_basicSkin;
 }
 
 AssetRef<UiSkin> UiLayerSystem::resolveSkin(const AssetRef<UiSkin> ref)const{
@@ -747,7 +761,9 @@ AssetRef<UiSkin> UiLayerSystem::resolveSkin(const AssetRef<UiSkin> ref)const{
         return AssetRef<UiSkin>();
     if(!ref.valid() || ref == fallbackSkin)
         return fallbackSkin;
-    return this.m_activeSceneSubsystems.value().findSceneAsset<UiSkin>(ref.name());
+    if(!this.m_sceneContext.has_value())
+        return AssetRef<UiSkin>();
+    return AssetRef<UiSkin>(this.m_sceneContext.value().findSceneAssetPath(ref.name()));
 }
 
 Expected<void, CpuTaskAdmissionError> UiLayerSystem::update(mut World world, const f32 delta){

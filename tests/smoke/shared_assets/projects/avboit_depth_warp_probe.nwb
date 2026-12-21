@@ -1,0 +1,6 @@
+project asset;
+
+asset.start_scene = "project/scenes/avboit_depth_warp_probe";
+asset.window_title = "NWB AVBOIT Depth Warp Probe";
+asset.window_size = [320, 240];
+asset.hdr10 = 0;

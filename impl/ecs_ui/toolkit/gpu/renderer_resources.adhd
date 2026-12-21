@@ -59,7 +59,7 @@ b8 GpuRendererState::createResources(){
     if(!resourcesResult.has_value())
         return false;
     GpuVersion<GpuSharedResources> resources = resourcesResult.value();
-    if(!this.m_activeSceneSubsystems.has_value() || !this.m_activeSceneSubsystems.value().hasSubsystem<UiSubsystem>())
+    if(!this.m_sceneContext.has_value() || !this.m_sceneContext.value().hasSubsystemByName(s_SubsystemNameUi))
         return false;
     SamplerDesc sampler;
     sampler.setAllFilters(true).setAllAddressModes(SamplerAddressMode::Clamp);

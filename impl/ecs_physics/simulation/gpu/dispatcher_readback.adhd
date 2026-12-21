@@ -2,7 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/subsystems/physics.adhd>
 #include <impl/assets_scene/asset.adhd>
 #include <impl/assets_shader/gpu_graph_resource_collector.adhd>
 #include <impl/assets_shader/gpu_kernel_dispatcher.adhd>

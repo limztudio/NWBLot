@@ -5,8 +5,6 @@
 #pragma once
 
 
-#include <loader/project_entry.h>
-
 #include <core/task/cpu/scheduler.h>
 
 #include <global/exception.h>
@@ -28,9 +26,19 @@ namespace LoaderDetail{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+interface IShutdownCallback{
+public:
+    virtual ~IShutdownCallback()noexcept = default;
+
+
+public:
+    virtual void onShutdown() = 0;
+};
+
+
 class CallbackShutdownGuard final : NoCopy{
 public:
-    explicit CallbackShutdownGuard(IProjectEntryCallbacks& callbacks, Core::CpuTaskScope& tasks)noexcept
+    explicit CallbackShutdownGuard(IShutdownCallback& callbacks, Core::CpuTaskScope& tasks)noexcept
         : m_callbacks(callbacks)
         , m_tasks(tasks)
     {}
@@ -60,7 +68,7 @@ public:
 
 
 private:
-    IProjectEntryCallbacks& m_callbacks;
+    IShutdownCallback& m_callbacks;
     Core::CpuTaskScope& m_tasks;
     b8 m_active = false;
 };
@@ -79,4 +87,3 @@ NWB_END
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-

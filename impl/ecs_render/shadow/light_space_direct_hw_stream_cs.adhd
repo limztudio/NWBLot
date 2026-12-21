@@ -111,6 +111,13 @@ u32 NwbLightSpaceHwDirectStreamTraceRay(
 
     u32 p0Inst0 = 0xffffffffu;
     u32 p0Inst1 = 0xffffffffu;
+    f32 maxP0Exit = minimum;
+    f32 c0Eps = 0.0f;
+    f32 c1Eps = 0.0f;
+    if(hasCut){
+        c0Eps = 2.0f * s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(c0), s_CsgRayDistanceMagnitudeMin);
+        c1Eps = 2.0f * s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(c1), s_CsgRayDistanceMagnitudeMin);
+    }
 #if !NWB_LIGHT_SPACE_ALL_OPAQUE_CLOSED
     b8 p0AllClosed0 = false;
     b8 p0AllClosed1 = false;
@@ -123,6 +130,11 @@ u32 NwbLightSpaceHwDirectStreamTraceRay(
             const VectorSingle rMin = VectorSingle(g_NwbHwFastReceiverMin[ai]) - VectorSingle(s_ShaderCsgBoundsEpsilon);
             const VectorSingle rMax = VectorSingle(g_NwbHwFastReceiverMax[ai]) + VectorSingle(s_ShaderCsgBoundsEpsilon);
             if(All(p0.xyz >= rMin.xyz) && All(p0.xyz <= rMax.xyz)){
+                f32 rEntry = 0.0f;
+                f32 rExit = 0.0f;
+                if(!NwbBvhRayConservativeAabbInterval(o3, d3, minimum, maximum, rMin, rMax, rEntry, rExit) || rExit < c0 - 2.0f * c0Eps)
+                    continue;
+                maxP0Exit = Max(maxP0Exit, rExit);
                 const u32 inst = g_NwbHwFastReceiverInst[ai];
                 if(p0Inst0 == 0xffffffffu || p0Inst0 == inst){
                     p0Inst0 = inst;
@@ -168,10 +180,10 @@ u32 NwbLightSpaceHwDirectStreamTraceRay(
         ray.TMin = Max(minimum, c1 - afterEps);
     }
     else if(slabOnly && hasCut && hasNearCapBand){
-        const f32 c0Eps = 2.0f * s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(c0), s_CsgRayDistanceMagnitudeMin);
-        const f32 c1Eps = 2.0f * s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(c1), s_CsgRayDistanceMagnitudeMin);
+        if(p0Inst0 == 0xffffffffu)
+            return 0u;
         ray.TMin = Max(minimum, c0 - 2.0f * c0Eps);
-        ray.TMax = Min(maximum, c1 + 2.0f * c1Eps);
+        ray.TMax = Min(Min(maximum, c1 + 2.0f * c1Eps), maxP0Exit + 2.0f * c1Eps);
     }
     RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> q;
     q.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtCsgOpaqueInstanceMask, ray);
@@ -192,6 +204,8 @@ u32 NwbLightSpaceHwDirectStreamTraceRay(
             continue;
         const f32 t = q.CandidateTriangleRayT();
         const u32 inst = q.CandidateInstanceID();
+        if(slabOnly && inst != p0Inst0 && inst != p0Inst1)
+            continue;
 #if !NWB_LIGHT_SPACE_ALL_OPAQUE_CLOSED
         const u32 prim = q.CandidatePrimitiveIndex();
 #endif

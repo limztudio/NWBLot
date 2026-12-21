@@ -54,10 +54,10 @@ VectorHalf NwbRefractionResolveFastTwoStep(
     f16 entryCosine = 0.0h;
     VectorHalf entryTint = VectorHalf(0.0h);
     u32 primaryInstance = 0u;
+    u32x4u primaryRange = u32x4u(0u);
     VectorSingle dir0 = VectorSingle(0.0f);
     VectorSingle exitOrigin = VectorSingle(0.0f);
     f32 exitMax = s_RefractionMaxDistance;
-    u32 exitMask = s_ShaderRayTracingAllInstanceMask;
 
     {
         const NwbMeshViewBuffer entryView = viewBuffer.loadUniform();
@@ -230,19 +230,17 @@ VectorHalf NwbRefractionResolveFastTwoStep(
 
         exitOrigin = entryPos + dir0 * entryBias;
         if(primaryInstance < csgHeader.instanceCount){
-            const u32x4u pRange = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgHeader, primaryInstance);
-            if((pRange.z & s_ShaderCsgRayReceiverActive) != 0u){
+            primaryRange = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgHeader, primaryInstance);
+            if((primaryRange.z & s_ShaderCsgRayReceiverActive) != 0u){
                 const NwbCsgRayInstance pInst = NwbCsgRayLoadInstanceFromHeader(csgContextSlot, csgHeader, primaryInstance);
                 const VectorSingle seg = NwbCsgRayReceiverSegment(pInst, NwbCsgRayReceiverRoot(pInst), exitOrigin, dir0);
                 if(seg.y > entryBias && seg.y <= s_FloatMax)
                     exitMax = Min(exitMax, seg.y + Max(entryBias, s_ShaderCsgBoundsEpsilon) * 4.0f);
             }
         }
-        if(!NwbCsgRayHitsOpaqueReceivers(csgHeader, exitOrigin, dir0, entryBias, exitMax + entryBias))
-            exitMask &= ~s_ShaderRtCsgOpaqueInstanceMask;
     }
 
-    const NwbRayTraceGeometryHit exitGeom = NwbRayTraceClosestGeometryHitWithMaskNoMatrix(tlas, exitMask, exitOrigin, dir0, entryBias, exitMax);
+    const NwbRayTraceGeometryHit exitGeom = NwbRayTraceClosestGeometryHitWithMaskNoMatrix(tlas, s_ShaderRayTracingAllInstanceMask, exitOrigin, dir0, entryBias, exitMax);
     b8 exitCertified = false;
     {
         const NwbCsgRayContextHeader csgH = g_NwbCsgRayLdsHeader;
@@ -276,7 +274,7 @@ VectorHalf NwbRefractionResolveFastTwoStep(
                 exitCertified = true;
             }
             else if(exitGeom.instance == primaryInstance && primaryInstance < csgH.instanceCount){
-                const u32x4u pRange = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgH, primaryInstance);
+                const u32x4u pRange = primaryRange;
                 const b8 canCheckOwnCutters = (pRange.z & s_ShaderCsgRayReceiverIsolated) != 0u || ((pRange.z & s_ShaderCsgRayReceiverClassIsolated) != 0u && !opqCutsPossible);
                 if(
                     canCheckOwnCutters

@@ -518,7 +518,7 @@ b8 NwbGiHwTraceOccludedFast(
     u32 cursor = 0u;
     u32 instanceIndex = 0u;
     [loop] while(NwbCsgRayNextReceiver(slots.csgContext.slot, csgHeader, origin, direction, tMin, tMax, cursor, instanceIndex)){
-        const u32 st = NwbCsgRayTryOpaqueOccludedStreamingHw(tlas, slots.csgContext.slot, slots.instanceMaterial.slot, instanceIndex, origin, direction, tMin, tMax);
+        const u32 st = NwbCsgRayTryOpaqueOccludedStreamingHwFromHeader(tlas, slots.csgContext.slot, csgHeader, slots.instanceMaterial.slot, instanceIndex, origin, direction, tMin, tMax);
         if(st == 1u)
             return true;
         if(st == 2u){

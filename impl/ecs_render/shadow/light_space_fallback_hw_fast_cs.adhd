@@ -275,16 +275,13 @@ b8 NwbLightSpaceHwEntrySafeBeforeCut(
         return true;
     if(g_NwbHwFastHasActiveBounds == 0u)
         return false;
-    const b8 allClosed = (g_NwbHwFastCsgHeader.headerFlags & s_ShaderCsgRayHeaderAllOpaqueClosed) != 0u;
     [loop] for(u32 ai = 0u; ai < g_NwbHwFastOpaqueActiveCount; ++ai){
         const VectorSingle instMin = VectorSingle(g_NwbHwFastReceiverMin[ai]);
         const VectorSingle instMax = VectorSingle(g_NwbHwFastReceiverMax[ai]);
         if(!NwbCsgRayPointOutsideAabb(point, instMin, instMax, 0.0f)){
-            if(!allClosed)
-                return false;
             f32 rEntry = 0.0f;
             f32 rExit = 0.0f;
-            if(NwbBvhRayConservativeAabbInterval(origin, direction, minimum, maximum, instMin, instMax, rEntry, rExit) && rExit >= cutStartLimit)
+            if(!NwbBvhRayConservativeAabbInterval(origin, direction, minimum, maximum, instMin, instMax, rEntry, rExit) || rExit >= cutStartLimit)
                 return false;
         }
     }

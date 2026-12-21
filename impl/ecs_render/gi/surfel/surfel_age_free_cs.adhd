@@ -16,19 +16,27 @@ class SurfelAgeFreePipeline{
         const GpuConstant<NwbSurfelConstants> constantsBuffer,
         mut GpuRWRawBuffer pool,
         mut GpuBuffer<u32> counter,
-        mut GpuBuffer<u32> freeList
+        mut GpuBuffer<u32> freeList,
+        mut GpuRWRawBuffer snapshotPool
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32 surfelIndex = dispatchThreadID.x;
         const NwbSurfelConstants constants = constantsBuffer.loadUniform();
-        const u32 poolCapacity = constants.poolCapacity;
-        if(surfelIndex >= poolCapacity)
+        const u32 activeLimit = Min(counter[s_ShaderSurfelCounterBumpTop], constants.poolCapacity);
+        if(surfelIndex >= activeLimit)
             return;
 
         const u32 baseOffset = surfelIndex * s_ShaderSurfelRecordSize;
         const u32 sampleState = pool.loadUniform<u32>(baseOffset + s_ShaderSurfelSampleStateByteOffset);
-        if(!NwbSurfelIsAlive(sampleState))
+        if(!NwbSurfelIsAlive(sampleState)){
+            snapshotPool.storeUniform<u32>(baseOffset + s_ShaderSurfelSampleStateByteOffset, 0u);
             return;
+        }
+
+        snapshotPool.storeUniform<u32x4u>(baseOffset + 0u, pool.loadUniform<u32x4u>(baseOffset + 0u));
+        snapshotPool.storeUniform<u32x4u>(baseOffset + 16u, pool.loadUniform<u32x4u>(baseOffset + 16u));
+        snapshotPool.storeUniform<u32x4u>(baseOffset + 32u, pool.loadUniform<u32x4u>(baseOffset + 32u));
+        snapshotPool.storeUniform<u32x4u>(baseOffset + 48u, pool.loadUniform<u32x4u>(baseOffset + 48u));
 
         const u32 frameIndex = constants.frameIndex;
         const u32 maxAge = constants.maxAge;

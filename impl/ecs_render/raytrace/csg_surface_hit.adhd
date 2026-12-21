@@ -326,6 +326,8 @@ void NwbRayTraceCsgClosestGeometryHitWithFastHint(
     u32 instanceIndex = 0u;
     b8 testPriority = priorityInstance != s_ShaderCsgRayInvalidIndex;
     b8 pendingOrdinaryQuery = deferOrdinaryQuery;
+    f32 ordMin = minimum;
+    b8 exitAfterOrdinary = false;
     [loop] while(true){
         const b8 wasPriority = testPriority;
         if(testPriority){
@@ -335,7 +337,7 @@ void NwbRayTraceCsgClosestGeometryHitWithFastHint(
         else{
             if(pendingOrdinaryQuery){
                 pendingOrdinaryQuery = false;
-                const NwbRayTraceGeometryHit ordHit = NwbRayTraceClosestOrdinaryGeometryHit(tlas, origin, direction, minimum, closest.distance);
+                const NwbRayTraceGeometryHit ordHit = NwbRayTraceClosestOrdinaryGeometryHit(tlas, origin, direction, ordMin, closest.distance);
                 const u32 totalBudget = closest.queryBudgetUnits + ordHit.queryBudgetUnits;
                 const u32 totalPhys = closest.physicalQueries + ordHit.physicalQueries;
                 if(ordHit.hit && (!closest.hit || ordHit.distance < closest.distance)){
@@ -344,6 +346,8 @@ void NwbRayTraceCsgClosestGeometryHitWithFastHint(
                 }
                 closest.queryBudgetUnits = totalBudget;
                 closest.physicalQueries = totalPhys;
+                if(exitAfterOrdinary)
+                    return;
             }
             if(!NwbCsgRayNextReceiver(contextSlot, csgHeader, origin, direction, minimum, closest.distance, cursor, instanceIndex))
                 break;
@@ -398,16 +402,9 @@ void NwbRayTraceCsgClosestGeometryHitWithFastHint(
                 const VectorSingle p0 = VectorSingle(origin.xyz, 0.0f) + VectorSingle(direction.xyz, 0.0f) * minimum;
                 if(!NwbCsgRayPointOutsideObjectAabb(prioInst, prioRoot, p0, 0.0f)){
                     if(!priorityWon && pendingOrdinaryQuery){
-                        pendingOrdinaryQuery = false;
-                        const NwbRayTraceGeometryHit ordHit = NwbRayTraceClosestOrdinaryGeometryHit(tlas, origin, direction, Max(minimum, fastDistance - s_ShaderCsgBoundsEpsilon), closest.distance);
-                        const u32 totalBudget = closest.queryBudgetUnits + ordHit.queryBudgetUnits;
-                        const u32 totalPhys = closest.physicalQueries + ordHit.physicalQueries;
-                        if(ordHit.hit && ordHit.distance < closest.distance){
-                            closest = ordHit;
-                            inOutKeptFastClosest = false;
-                        }
-                        closest.queryBudgetUnits = totalBudget;
-                        closest.physicalQueries = totalPhys;
+                        ordMin = Max(minimum, fastDistance - s_ShaderCsgBoundsEpsilon);
+                        exitAfterOrdinary = true;
+                        continue;
                     }
                     return;
                 }

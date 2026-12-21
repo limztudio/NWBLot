@@ -281,6 +281,7 @@ b8 RendererCsgSystem::createCsgIntervalPeelResources(mut DeferredFrameTargets ta
         !RegisterRendererComputePipeline<CsgSubsystem>(this.m_kernelPipelineCache, device, this.m_shaderSystem, GpuShaderId(CsgIntervalCombinePipeline, "compute"), GpuVariantName(CsgIntervalCombinePipeline, CsgIntervalCombinePipeline::NwbCsgExactBoxOnly::V0), false)
         || !RegisterRendererComputePipeline<CsgSubsystem>(this.m_kernelPipelineCache, device, this.m_shaderSystem, GpuShaderId(CsgIntervalCombineFastPipeline, "compute"), GpuVariantName(CsgIntervalCombineFastPipeline, CsgIntervalCombineFastPipeline::NwbCsgExactBoxOnly::V1), false)
         || !RegisterRendererComputePipeline<CsgSubsystem>(this.m_kernelPipelineCache, device, this.m_shaderSystem, GpuShaderId(CsgIntervalCombineOverflowPipeline, "compute"), GpuVariantName(CsgIntervalCombineOverflowPipeline, CsgIntervalCombineOverflowPipeline::NwbCsgExactBoxOnly::V1), false)
+        || !RegisterRendererComputePipeline<CsgSubsystem>(this.m_kernelPipelineCache, device, this.m_shaderSystem, GpuShaderId(CsgIntervalRectClearPipeline, "compute"), s_ShaderArchiveDefaultVariant, false)
     ){
         error("RendererSystem: failed to create CSG interval compute pipeline");
         return false;

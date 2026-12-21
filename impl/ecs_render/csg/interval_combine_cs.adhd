@@ -819,5 +819,26 @@ class CsgIntervalCombineOverflowPipeline{
     }
 }
 
+class CsgIntervalRectClearPipeline{
+    [numthreads(8u, 8u, 1u)]
+    public void compute(
+        mut GpuRWTexture2DArray<u32> receiverEventCount,
+        mut GpuRWTexture2DArray<u32x2u> removedIntervalCount,
+        const u32 rectMinX,
+        const u32 rectMinY,
+        const u32 rectMaxX,
+        const u32 rectMaxY
+    ){
+        const u32x3u id = GpuIndex3();
+        const u32 x = rectMinX + id.x;
+        const u32 y = rectMinY + id.y;
+        if(x >= rectMaxX || y >= rectMaxY)
+            return;
+        const u32x3u coord = u32x3u(x, y, 0u);
+        receiverEventCount.storeUniform(coord, 0u);
+        removedIntervalCount.storeUniform(coord, u32x2u(0u, 0u));
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -51,6 +51,7 @@ const u32 s_CsgStreamFlagBestTriDeltaPos = 256u;
 const u32 s_CsgStreamFlagBestTriIntervalShift = 9u;
 const u32 s_CsgStreamFlagBestTriIntervalMask = 3u;
 const u32 s_CsgStreamFlagBestTriMetaMask = s_CsgStreamFlagHasBestTri | s_CsgStreamFlagBestTriDeltaPos | (s_CsgStreamFlagBestTriIntervalMask << s_CsgStreamFlagBestTriIntervalShift);
+const u32 s_CsgStreamFlagBestOpenFrontFace = 2048u;
 
 class NwbCsgRayStreamingState{
     public i32 totalWinding = 0;
@@ -799,6 +800,7 @@ b8 NwbCsgRayStreamingConsumeOpen(
     const f32 distance,
     const u32 primitive,
     const f32x2u barycentrics,
+    const b8 frontFace,
     const f32 minimum,
     const f32 maximum,
     const NwbCsgRayTwoCuts cuts,
@@ -817,7 +819,9 @@ b8 NwbCsgRayStreamingConsumeOpen(
     if(strictNormals && (state.stateFlags & s_CsgStreamFlagHasBestOpen) != 0u && NwbCsgRaySameDistance(distance, state.bestOpenT))
         return false;
     if((state.stateFlags & s_CsgStreamFlagHasBestOpen) == 0u || distance < state.bestOpenT){
-        state.stateFlags |= s_CsgStreamFlagHasBestOpen;
+        state.stateFlags = (state.stateFlags & ~s_CsgStreamFlagBestOpenFrontFace) | s_CsgStreamFlagHasBestOpen;
+        if(frontFace)
+            state.stateFlags |= s_CsgStreamFlagBestOpenFrontFace;
         state.bestOpenT = distance;
         state.bestOpenPrim = primitive;
         state.bestOpenBary = barycentrics;
@@ -897,6 +901,7 @@ u32 NwbCsgRayStreamingFinalizeBoundary(
         outBoundary.cutter = s_ShaderCsgRayInvalidIndex;
         outBoundary.distance = state.bestTriT;
         outBoundary.barycentrics = state.bestTriBary;
+        outBoundary.frontFace = bestTriDelta > 0;
     }
 
     if((state.stateFlags & s_CsgStreamFlagHasBestOpen) != 0u){
@@ -908,6 +913,7 @@ u32 NwbCsgRayStreamingFinalizeBoundary(
             outBoundary.cutter = s_ShaderCsgRayInvalidIndex;
             outBoundary.distance = state.bestOpenT;
             outBoundary.barycentrics = state.bestOpenBary;
+            outBoundary.frontFace = (state.stateFlags & s_CsgStreamFlagBestOpenFrontFace) != 0u;
         }
     }
 

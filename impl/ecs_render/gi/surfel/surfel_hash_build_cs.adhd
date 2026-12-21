@@ -16,13 +16,14 @@ class SurfelHashBuildPipeline{
     public void compute(
         const GpuConstant<NwbSurfelConstants> constantsBuffer,
         mut GpuRWRawBuffer pool,
-        mut GpuBuffer<u32> cellHead
+        mut GpuBuffer<u32> cellHead,
+        const GpuBuffer<u32> counter
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32 surfelIndex = dispatchThreadID.x;
         const NwbSurfelConstants constants = constantsBuffer.loadUniform();
-        const u32 poolCapacity = constants.poolCapacity;
-        if(surfelIndex >= poolCapacity)
+        const u32 activeLimit = Min(counter[s_ShaderSurfelCounterBumpTop], constants.poolCapacity);
+        if(surfelIndex >= activeLimit)
             return;
 
         const u32 baseOffset = surfelIndex * s_ShaderSurfelRecordSize;

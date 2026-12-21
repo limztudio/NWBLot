@@ -61,6 +61,7 @@ class LightSpaceCsgState{
     public u64 captureGeometryIdentity = 0u;
     public u32 cutterByteOffset = 0u;
     public u32 instanceByteOffset = 0u;
+    public u32 headerFlags = 0u;
     public b8 captureGeometryTrusted = false;
     public b8 gathering = false;
     public b8 hardware = false;
@@ -105,6 +106,7 @@ void BeginLightSpaceCsgGather(mut LightSpaceCsgState state, mut World world, con
     state.captureGeometryIdentity = s_Fnv64OffsetBasis;
     state.cutterByteOffset = 0u;
     state.instanceByteOffset = 0u;
+    state.headerFlags = 0u;
     state.captureGeometryTrusted = true;
     state.snapshot.receiverRanges.clear();
     state.snapshot.cutters.clear();
@@ -247,7 +249,8 @@ b8 FinishLightSpaceCsgGather(const CsgShapeRegistry registry, mut LightSpaceCsgS
         VectorSingle(state.snapshot.transparentReceiverMax),
         state.bytes,
         state.cutterByteOffset,
-        state.instanceByteOffset
+        state.instanceByteOffset,
+        state.headerFlags
     ))
         return false;
     LightSpaceCaptureIdentityBuilder().updateCsgInstances(

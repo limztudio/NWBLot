@@ -97,6 +97,7 @@ class NwbCsgRayBoundary{
     public u32 cutter = 0u;
     public f32 distance = 0.0f;
     public f32x2u barycentrics = f32x2u(0.0f);
+    public b8 frontFace = false;
 #if NWB_CSG_RAY_STRICT_NORMALS
     public b8 normalAmbiguous = false;
 #endif

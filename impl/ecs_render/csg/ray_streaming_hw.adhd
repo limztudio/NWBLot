@@ -314,7 +314,9 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
                     return 1u;
                 }
                 if((state.stateFlags & s_CsgStreamFlagHasBestTri) == 0u || t < state.bestTriT){
-                    state.stateFlags |= s_CsgStreamFlagHasBestTri;
+                    state.stateFlags = (state.stateFlags & ~s_CsgStreamFlagBestTriDeltaPos) | s_CsgStreamFlagHasBestTri;
+                    if(query.CandidateTriangleFrontFace())
+                        state.stateFlags |= s_CsgStreamFlagBestTriDeltaPos;
                     state.bestTriT = t;
                     state.bestTriPrim = query.CandidatePrimitiveIndex();
                     state.bestTriBary = query.CandidateTriangleBarycentrics();
@@ -324,7 +326,7 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
         }
         const u32 prim = query.CandidatePrimitiveIndex();
         if(!allClosed && !NwbCsgRayPrimitiveClosed(contextSlot, range.w, prim)){
-            if(!NwbCsgRayStreamingConsumeOpen(t, prim, query.CandidateTriangleBarycentrics(), finalizeMin, maximum, cuts, strictNormals, state)){
+            if(!NwbCsgRayStreamingConsumeOpen(t, prim, query.CandidateTriangleBarycentrics(), query.CandidateTriangleFrontFace(), finalizeMin, maximum, cuts, strictNormals, state)){
                 query.Abort();
                 return 1u;
             }
@@ -347,6 +349,7 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
                 outBoundary.cutter = s_ShaderCsgRayInvalidIndex;
                 outBoundary.distance = query.CommittedRayT();
                 outBoundary.barycentrics = query.CommittedTriangleBarycentrics();
+                outBoundary.frontFace = query.CommittedTriangleFrontFace();
             }
         }
         else if((state.stateFlags & s_CsgStreamFlagHasBestTri) != 0u){
@@ -355,6 +358,7 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
             outBoundary.cutter = s_ShaderCsgRayInvalidIndex;
             outBoundary.distance = state.bestTriT;
             outBoundary.barycentrics = state.bestTriBary;
+            outBoundary.frontFace = (state.stateFlags & s_CsgStreamFlagBestTriDeltaPos) != 0u;
         }
         return 0u;
     }

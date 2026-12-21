@@ -82,6 +82,7 @@ class RtSurfelGiState{
     public GpuTypedDescriptor<GpuBuffer<u32>> m_surfelTraceFinalizeArgsHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
     public GpuTypedDescriptor<GpuBuffer<u32>> m_surfelFreeListHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
     public GpuTypedDescriptor<GpuBuffer<NwbSurfel>> m_surfelPoolSnapshotHeapHandle = GpuTypedDescriptor<GpuBuffer<NwbSurfel>>();
+    public GpuTypedDescriptor<GpuBuffer<NwbSurfel>> m_surfelPoolSnapshotRwHeapHandle = GpuTypedDescriptor<GpuBuffer<NwbSurfel>>();
     public GpuTypedDescriptor<GpuBuffer<u32>> m_surfelCellHeadSnapshotHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
     public GpuTypedDescriptor<GpuBuffer<u32>> m_surfelCellHeadRoHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
     public GpuTypedDescriptor<GpuBuffer<u32>> m_surfelCellHeadSnapshotRwHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();

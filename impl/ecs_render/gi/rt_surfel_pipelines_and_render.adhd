@@ -401,6 +401,7 @@ b8 RendererRayTracingSystem::renderSurfelGiPhases(
         || !IsDescriptorClass(this.m_rayTracingState.surfelGi.m_surfelTraceFinalizeArgsHeapHandle, GpuDescriptorClass::StorageBuffer)
         || !IsDescriptorClass(this.m_rayTracingState.surfelGi.m_surfelFreeListHeapHandle, GpuDescriptorClass::StorageBuffer)
         || !IsDescriptorClass(this.m_rayTracingState.surfelGi.m_surfelPoolSnapshotHeapHandle, GpuDescriptorClass::StorageBuffer)
+        || !IsDescriptorClass(this.m_rayTracingState.surfelGi.m_surfelPoolSnapshotRwHeapHandle, GpuDescriptorClass::StorageBuffer)
         || !IsDescriptorClass(this.m_rayTracingState.surfelGi.m_surfelCellHeadSnapshotHeapHandle, GpuDescriptorClass::StorageBuffer)
         || !IsDescriptorClass(this.m_rayTracingState.surfelGi.m_surfelCellHeadRoHeapHandle, GpuDescriptorClass::StorageBuffer)
         || !IsDescriptorClass(this.m_rayTracingState.surfelGi.m_surfelCellHeadSnapshotRwHeapHandle, GpuDescriptorClass::StorageBuffer)
@@ -425,6 +426,7 @@ b8 RendererRayTracingSystem::renderSurfelGiPhases(
     const GpuBuffer<u32> counterHandle = this.m_rayTracingState.surfelGi.m_surfelCounterHeapHandle.handle;
     const GpuBuffer<u32> freeListHandle = this.m_rayTracingState.surfelGi.m_surfelFreeListHeapHandle.handle;
     const GpuBuffer<NwbSurfel> snapshotPoolHandle = this.m_rayTracingState.surfelGi.m_surfelPoolSnapshotHeapHandle.handle;
+    const GpuBuffer<NwbSurfel> snapshotPoolRwHandle = this.m_rayTracingState.surfelGi.m_surfelPoolSnapshotRwHeapHandle.handle;
     const GpuBuffer<u32> snapshotCellHeadHandle = this.m_rayTracingState.surfelGi.m_surfelCellHeadSnapshotHeapHandle.handle;
     const GpuBuffer<u32> traceIndirectArgsHandle = this.m_rayTracingState.surfelGi.m_surfelTraceIndirectArgsHeapHandle.handle;
     const GpuBuffer<u32> traceDeferredArgsHandle = this.m_rayTracingState.surfelGi.m_surfelTraceDeferredArgsHeapHandle.handle;
@@ -455,7 +457,8 @@ b8 RendererRayTracingSystem::renderSurfelGiPhases(
             constantsBuffer,
             GpuRWRawBuffer(poolHandle.slot),
             counterHandle,
-            freeListHandle
+            freeListHandle,
+            GpuRWRawBuffer(snapshotPoolRwHandle.slot)
         );
     }
 
@@ -470,7 +473,8 @@ b8 RendererRayTracingSystem::renderSurfelGiPhases(
             1u,
             constantsBuffer,
             GpuRWRawBuffer(poolHandle.slot),
-            cellHeadHandle
+            cellHeadHandle,
+            counterHandle
         );
     }
 

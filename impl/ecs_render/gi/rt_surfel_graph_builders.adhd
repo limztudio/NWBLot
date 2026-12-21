@@ -232,11 +232,12 @@ b8 SurfelGiGraphCoordinator::declareDeferredSurfelGiTask(
     surfelGiScheduling.allowMergeAcrossConsumerFrontier = true;
     ConfigureComputeEffectRoutingHint(true, allowAsyncCompute, surfelGiScheduling);
     if(surfelGiResourcePlan.graphOwnsSurfelGiResolve){
-        const Array<GpuTaskResourceUse, 4u> ageFreeResourceUses(
+        const Array<GpuTaskResourceUse, 5u> ageFreeResourceUses(
             ReadUse(surfelGiResourcePlan.surfelConstants, ResourceStates::ConstantBuffer),
             WriteUse(surfelGiResourcePlan.surfelPool, ResourceStates::UnorderedAccess),
             WriteUse(surfelGiResourcePlan.surfelCounter, ResourceStates::UnorderedAccess),
-            WriteUse(surfelGiResourcePlan.surfelFreeList, ResourceStates::UnorderedAccess)
+            WriteUse(surfelGiResourcePlan.surfelFreeList, ResourceStates::UnorderedAccess),
+            WriteUse(surfelGiResourcePlan.surfelPoolSnapshot, ResourceStates::UnorderedAccess)
         );
 
         GpuTaskSchedulingHint ageFreeScheduling = surfelGiScheduling;
@@ -279,10 +280,11 @@ b8 SurfelGiGraphCoordinator::declareDeferredSurfelGiTask(
         }
         this.m_deferredSurfelGiCellHeadClearTask = deferredSurfelGiCellHeadClearTaskResult.value();
 
-        const Array<GpuTaskResourceUse, 3u> hashBuildResourceUses(
+        const Array<GpuTaskResourceUse, 4u> hashBuildResourceUses(
             ReadUse(surfelGiResourcePlan.surfelConstants, ResourceStates::ConstantBuffer),
             ReadWriteUse(surfelGiResourcePlan.surfelPool, ResourceStates::UnorderedAccess),
-            ReadWriteUse(surfelGiResourcePlan.surfelCellHead, ResourceStates::UnorderedAccess)
+            ReadWriteUse(surfelGiResourcePlan.surfelCellHead, ResourceStates::UnorderedAccess),
+            ReadWriteUse(surfelGiResourcePlan.surfelCounter, ResourceStates::UnorderedAccess)
         );
         GpuTaskDesc hashBuildDesc;
         hashBuildDesc
@@ -599,30 +601,7 @@ Expected<SurfelGiLifecycleResult> SurfelGiLifecycleBuilder::declare(const Surfel
         dependency = result.initializationLifecycleTask;
     }
 
-    const Array<GpuCopyBufferTaskRegion, 1u> snapshotRegions(
-        SurfelBufferCopy(inputs.surfelPool, inputs.surfelPoolSnapshot, inputs.poolSnapshotByteSize)
-    );
-    GpuTaskSchedulingHint snapshotScheduling = inputs.scheduling;
-    if(result.initializationLifecycleTask.valid()){
-        snapshotScheduling.mergeWithPrevious = true;
-        snapshotScheduling.allowMergeAcrossConsumerFrontier = true;
-    }
-    GpuTaskDesc snapshotDesc;
-    snapshotDesc
-        .setIdentity(Name(s_SurfelGraphSnapshotCopy))
-        .setMarkerLabel(s_SurfelSnapshotCopyMarkerLabel)
-        .setScheduling(snapshotScheduling)
-        .setDependency(dependency)
-    ;
-    const auto snapshotCopyTaskResult = this.m_graph.addCopyBufferRegions(snapshotDesc, Span<GpuCopyBufferTaskRegion>(snapshotRegions));
-    if(!snapshotCopyTaskResult.has_value()){
-        warning("RendererSystem: could not declare deferred surfel-GI snapshot-copy task");
-        return MakeUnexpected(Failure());
-    }
-    result.snapshotCopyTask = snapshotCopyTaskResult.value();
-    if(!result.preparationTask.valid())
-        result.preparationTask = result.snapshotCopyTask;
-    result.dependency = result.snapshotCopyTask;
+    result.dependency = dependency;
     return result;
 }
 

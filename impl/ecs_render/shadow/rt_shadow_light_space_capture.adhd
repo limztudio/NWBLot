@@ -434,9 +434,13 @@ b8 LightSpaceShadowRecorder::resolve(
             GpuTimingMeasure measure(timing, s_TimingScopeLightSpaceShadowFallbackOpaque, commandList.getDevice(), commandList);
             {
                 GpuTimingMeasure fastMeasure(timing, s_TimingScopeLightSpaceShadowFallbackOpaqueFast, commandList.getDevice(), commandList);
-                if(!GpuDispatchGroups(
+                LightSpaceDirectHwCsgPipeline::NwbLightSpaceSharedCutter sharedCutterAxis = LightSpaceDirectHwCsgPipeline::NwbLightSpaceSharedCutter::V0;
+                if(snapshot.csgSingleSharedOpaqueCutter)
+                    sharedCutterAxis = LightSpaceDirectHwCsgPipeline::NwbLightSpaceSharedCutter::V1;
+                if(!GpuDispatchGroupsVariant(
                     ctx,
                     LightSpaceDirectHwCsgPipeline,
+                    sharedCutterAxis,
                     resolveGroups.x,
                     resolveGroups.y,
                     1u,
@@ -460,9 +464,13 @@ b8 LightSpaceShadowRecorder::resolve(
             commandList.commitBarriers();
             {
                 GpuTimingMeasure streamMeasure(timing, s_TimingScopeLightSpaceShadowFallbackOpaqueStream, commandList.getDevice(), commandList);
-                if(!GpuDispatchIndirect(
+                LightSpaceDirectHwStreamPipeline::NwbLightSpaceAllOpaqueClosed allOpaqueClosedAxis = LightSpaceDirectHwStreamPipeline::NwbLightSpaceAllOpaqueClosed::V0;
+                if(snapshot.csgAllOpaqueClosed)
+                    allOpaqueClosedAxis = LightSpaceDirectHwStreamPipeline::NwbLightSpaceAllOpaqueClosed::V1;
+                if(!GpuDispatchIndirectVariant(
                     ctx,
                     LightSpaceDirectHwStreamPipeline,
+                    allOpaqueClosedAxis,
                     snapshot.fallbackArgs[slotIndex],
                     0u,
                     fallbackArgsDescriptor,

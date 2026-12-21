@@ -305,7 +305,7 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
         hasOpaqueCsgFrameWork
     );
 
-    OpaqueCsgIntervalClearBuilder opaqueCsgIntervalClearBuilder(context.graph);
+    OpaqueCsgIntervalClearBuilder opaqueCsgIntervalClearBuilder(context.graph, context.csg);
     OpaqueCsgIntervalClearInputs clearInputs;
     clearInputs.workRegion = csgFrameData.workRegion;
     clearInputs.width = deferredTargets.width;
@@ -316,6 +316,8 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
     clearInputs.csgPeelSubresources = csgPeelSubresources;
     clearInputs.csgReceiverEventCountSubresources = csgReceiverEventCountSubresources;
     clearInputs.csgRemovedIntervalCountSubresources = resources.csgRemovedIntervalCountSubresources;
+    clearInputs.csgReceiverEventCountDescriptor = deferredTargets.bindless.slots.csgReceiverEventCount;
+    clearInputs.csgRemovedIntervalCountDescriptor = deferredTargets.bindless.slots.csgRemovedIntervalCount;
     clearInputs.dependencyTask = csgFrameUploadTask;
     clearInputs.hasOpaqueCsgFrameWork = hasOpaqueCsgFrameWork;
     auto opaqueCsgIntervalClearResult = opaqueCsgIntervalClearBuilder.declare(clearInputs, csgIntervalClearTimingState);

@@ -320,7 +320,7 @@ b8 NwbCsgSwBoundaryLeafCsgPtr(
     const u32 crossingMeta = triangle.crossing.primitiveAndFlags;
     const u32 cPrim = NwbCsgCrossingPrimitive(crossingMeta);
     if(!triClosed){
-        if(!NwbCsgRayStreamingConsumeOpen(triangle.crossing.distance, cPrim, triangle.crossing.barycentrics, minimum, maximum, cuts, strictNormals, state))
+        if(!NwbCsgRayStreamingConsumeOpen(triangle.crossing.distance, cPrim, triangle.crossing.barycentrics, NwbCsgCrossingWindingDelta(crossingMeta) > 0, minimum, maximum, cuts, strictNormals, state))
             return false;
         return true;
     }

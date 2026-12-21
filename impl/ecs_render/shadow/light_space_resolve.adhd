@@ -57,6 +57,7 @@ static_assert(s_ShaderLightSpaceGroupSize * s_ShaderLightSpaceGroupSize == s_Sha
 #if NWB_LIGHT_SPACE_CSG_ENABLED
 [groupshared] NwbCsgRayContextHeader g_NwbLightSpaceCsgHeader;
 [groupshared] u32 g_NwbLightSpaceOpaqueActiveCount;
+[groupshared] Array<u32x4u, s_ShaderMaxSceneLights> g_NwbLightSpaceViewSets;
 #endif
 
 
@@ -494,11 +495,16 @@ b8 NwbLightSpaceBlockerDistance(
         if(!IsFinite(distance))
             return false;
         if(distance == 0.0f){
+#if NWB_LIGHT_SPACE_OCCLUDER == 1
+            outHasCenterVisibility = true;
+            outCenterVisibility = VectorHalf(1.0h);
+#else
             VectorHalf centerVis = VectorHalf(1.0h);
             if(!NwbLightSpaceSample(contextSlots, counts, events, depthTex, csgContext, csgHeader, csgOpaqueDepth, csgFlags, instanceCount, centerView, pixel, comparisonDepth, depth, originProjDepth, depthError, highError, centerVis))
                 return false;
             outHasCenterVisibility = true;
             outCenterVisibility = centerVis;
+#endif
         }
         return true;
     }
@@ -663,6 +669,8 @@ void NwbLightSpaceResolveDispatch(
     if(compactFallback && groupIndex < s_LightSpaceFallbackMaskWordCount)
         g_NwbLightSpaceFallbackMasks[groupIndex] = 0u;
 #if NWB_LIGHT_SPACE_CSG_ENABLED
+    const DeferredBindlessResourceSlots initDeferred = NwbLightSpaceDeferredResources(deferredResources);
+    const u32 initLightCount = Min(NwbLightSpaceSceneLightCount(initDeferred), s_ShaderMaxSceneLights);
     if(groupIndex == 0u){
         NwbCsgRayContextHeader initHeader = NwbCsgRayContextHeader();
         u32 initOpqCount = 0u;
@@ -672,6 +680,16 @@ void NwbLightSpaceResolveDispatch(
         }
         g_NwbLightSpaceCsgHeader = initHeader;
         g_NwbLightSpaceOpaqueActiveCount = initOpqCount;
+    }
+    if(groupIndex < initLightCount){
+        const NwbSceneLight initLight = NwbLightSpaceSceneLights(initDeferred).loadUniform(groupIndex);
+        const NwbLightSpaceViewSet initViewSet = NwbLightSpaceFindViewSet(views, params.viewCount, groupIndex, initLight);
+        g_NwbLightSpaceViewSets[groupIndex] = u32x4u(
+            (initViewSet.first & 0xffffu) | ((initViewSet.count & 0xffffu) << 16u),
+            AsUInt(initViewSet.origin.x),
+            AsUInt(initViewSet.origin.y),
+            AsUInt(initViewSet.origin.z)
+        );
     }
     GroupMemoryBarrierWithGroupSync();
 #endif
@@ -801,7 +819,16 @@ void NwbLightSpaceResolveDispatch(
                     else
 #endif
                     {
+#if NWB_LIGHT_SPACE_CSG_ENABLED
+                const u32x4u packedViewSet = g_NwbLightSpaceViewSets[index];
+                NwbLightSpaceViewSet viewSet;
+                viewSet.first = packedViewSet.x & 0xffffu;
+                viewSet.count = packedViewSet.x >> 16u;
+                viewSet.lightIndex = index;
+                viewSet.origin = f32x3u(AsFloat(packedViewSet.y), AsFloat(packedViewSet.z), AsFloat(packedViewSet.w));
+#else
                 const NwbLightSpaceViewSet viewSet = NwbLightSpaceFindViewSet(views, params.viewCount, index, light);
+#endif
                 LightSpaceViewGpu centerView;
                 f32 blockerDistance = 0.0f;
                 b8 mapReady = NwbLightSpaceSelectView(views, viewSet, origin, centerView);
@@ -920,24 +947,25 @@ void NwbLightSpaceResolveDispatch(
         if(anyRequiresFallback)
             InterlockedOr(g_NwbLightSpaceFallbackMasks[maskIndex], bit);
         GroupMemoryBarrierWithGroupSync();
-        if(groupIndex == 0u){
-            const u32 localCount = CountSetBits(g_NwbLightSpaceFallbackMasks[0u]) + CountSetBits(g_NwbLightSpaceFallbackMasks[1u]);
-            g_NwbLightSpaceFallbackBase = 0u;
-            if(localCount != 0u){
+        const u32 mask0 = g_NwbLightSpaceFallbackMasks[0u];
+        const u32 mask1 = g_NwbLightSpaceFallbackMasks[1u];
+        if((mask0 | mask1) != 0u){
+            if(groupIndex == 0u){
+                const u32 localCount = CountSetBits(mask0) + CountSetBits(mask1);
                 const u32 baseIndex = fallbackArgs.atomicAdd(s_ShaderLightSpaceFallbackCountOffset / s_ShaderLightSpacePixelWordBytes, localCount);
                 g_NwbLightSpaceFallbackBase = baseIndex;
                 const u32 neededGroups = (baseIndex + localCount + s_ShaderLightSpaceFallbackGroupSize - 1u) / s_ShaderLightSpaceFallbackGroupSize;
                 fallbackArgs.atomicMax(0u, neededGroups);
             }
-        }
-        GroupMemoryBarrierWithGroupSync();
-        if(anyRequiresFallback){
-            u32 prefix = CountSetBits(g_NwbLightSpaceFallbackMasks[maskIndex] & (bit - 1u));
-            if(maskIndex != 0u)
-                prefix += CountSetBits(g_NwbLightSpaceFallbackMasks[0u]);
-            const u32 listIndex = g_NwbLightSpaceFallbackBase + prefix;
-            const u32 packedPixel = (pixel.x & s_HalfBitsMask) | ((pixel.y & s_HalfBitsMask) << s_HalfBitCount);
-            fallbackList[listIndex] = packedPixel;
+            GroupMemoryBarrierWithGroupSync();
+            if(anyRequiresFallback){
+                u32 prefix = CountSetBits(g_NwbLightSpaceFallbackMasks[maskIndex] & (bit - 1u));
+                if(maskIndex != 0u)
+                    prefix += CountSetBits(mask0);
+                const u32 listIndex = g_NwbLightSpaceFallbackBase + prefix;
+                const u32 packedPixel = (pixel.x & s_HalfBitsMask) | ((pixel.y & s_HalfBitsMask) << s_HalfBitCount);
+                fallbackList[listIndex] = packedPixel;
+            }
         }
     }
 }

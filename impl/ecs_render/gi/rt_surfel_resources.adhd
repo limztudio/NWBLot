@@ -603,6 +603,7 @@ void RendererRayTracingSystem::releaseSurfelGiHeapHandles(){
     RetireDescriptor(heap, this.m_rayTracingState.surfelGi.m_surfelTraceFinalizeArgsHeapHandle);
     RetireDescriptor(heap, this.m_rayTracingState.surfelGi.m_surfelFreeListHeapHandle);
     RetireDescriptor(heap, this.m_rayTracingState.surfelGi.m_surfelPoolSnapshotHeapHandle);
+    RetireDescriptor(heap, this.m_rayTracingState.surfelGi.m_surfelPoolSnapshotRwHeapHandle);
     RetireDescriptor(heap, this.m_rayTracingState.surfelGi.m_surfelCellHeadSnapshotHeapHandle);
     RetireDescriptor(heap, this.m_rayTracingState.surfelGi.m_surfelCellHeadRoHeapHandle);
     RetireDescriptor(heap, this.m_rayTracingState.surfelGi.m_surfelCellHeadSnapshotRwHeapHandle);
@@ -699,7 +700,7 @@ b8 RendererRayTracingSystem::ensureSurfelResources(){
         || !EnsureSurfelBuffer(MakeSurfelStructuredDesc(ComputeSurfelBufferByteSize(size_of<u32>(), poolCapacity), size_of<u32>(), true, false,
             ResourceQueueSharing::GraphicsAndAsyncCompute, Name(s_SurfelResourceFreeList)), "RendererSystem: failed to create surfel free-list buffer", true, false,
             this.m_graphics, this.m_rayTracingState.surfelGi, this.m_rayTracingState.surfelGi.m_surfelFreeListBuffer)
-        || !EnsureSurfelBuffer(MakeSurfelStructuredDesc(ComputeSurfelBufferByteSize(s_ShaderSurfelRecordSize, poolCapacity), s_ShaderSurfelRecordSize, false, false,
+        || !EnsureSurfelBuffer(MakeSurfelStructuredDesc(ComputeSurfelBufferByteSize(s_ShaderSurfelRecordSize, poolCapacity), s_ShaderSurfelRecordSize, true, false,
             ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name(s_SurfelResourcePoolSnapshot)), "RendererSystem: failed to create surfel pool snapshot buffer", false, false,
             this.m_graphics, this.m_rayTracingState.surfelGi, this.m_rayTracingState.surfelGi.m_surfelPoolSnapshotBuffer)
         || !EnsureSurfelBuffer(MakeSurfelStructuredDesc(ComputeSurfelBufferByteSize(size_of<u32>(), cellCount), size_of<u32>(), true, false,
@@ -731,6 +732,7 @@ b8 RendererRayTracingSystem::ensureSurfelResources(){
         || !EnsureHeapBuffer(GpuDescriptorClass::StorageBuffer, true, heap, this.m_rayTracingState.surfelGi.m_surfelTraceFinalizeArgsBuffer.deref(), this.m_rayTracingState.surfelGi.m_surfelTraceFinalizeArgsHeapHandle)
         || !EnsureHeapBuffer(GpuDescriptorClass::StorageBuffer, true, heap, this.m_rayTracingState.surfelGi.m_surfelFreeListBuffer.deref(), this.m_rayTracingState.surfelGi.m_surfelFreeListHeapHandle)
         || !EnsureHeapBuffer(GpuDescriptorClass::StorageBuffer, false, heap, this.m_rayTracingState.surfelGi.m_surfelPoolSnapshotBuffer.deref(), this.m_rayTracingState.surfelGi.m_surfelPoolSnapshotHeapHandle)
+        || !EnsureHeapBuffer(GpuDescriptorClass::StorageBuffer, true, heap, this.m_rayTracingState.surfelGi.m_surfelPoolSnapshotBuffer.deref(), this.m_rayTracingState.surfelGi.m_surfelPoolSnapshotRwHeapHandle)
         || !EnsureHeapBuffer(GpuDescriptorClass::StorageBuffer, false, heap, this.m_rayTracingState.surfelGi.m_surfelCellHeadSnapshotBuffer.deref(), this.m_rayTracingState.surfelGi.m_surfelCellHeadSnapshotHeapHandle)
         || !EnsureHeapBuffer(GpuDescriptorClass::StorageBuffer, false, heap, this.m_rayTracingState.surfelGi.m_surfelCellHeadBuffer.deref(), this.m_rayTracingState.surfelGi.m_surfelCellHeadRoHeapHandle)
         || !EnsureHeapBuffer(GpuDescriptorClass::StorageBuffer, true, heap, this.m_rayTracingState.surfelGi.m_surfelCellHeadSnapshotBuffer.deref(), this.m_rayTracingState.surfelGi.m_surfelCellHeadSnapshotRwHeapHandle)

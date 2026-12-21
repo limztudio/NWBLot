@@ -32,6 +32,7 @@ b8 NwbOpticalAssignStreamingBoundaryHit(
     const VectorSingle d3 = VectorSingle(direction.xyz, 0.0f);
     VectorSingle geomNormal = VectorSingle(0.0f);
     u32 primitive = boundary.primitive;
+    b8 frontFace = boundary.frontFace;
 #if !NWB_RT_NO_GEOMETRY_MATRIX
     const NwbCsgRayInstance csgInstance = NwbCsgRayLoadInstance(csgContextSlot, instanceIndex);
     const MatrixSingle w2o = NwbCsgRayWorldToObject(csgInstance);
@@ -41,14 +42,7 @@ b8 NwbOpticalAssignStreamingBoundaryHit(
         if(!NwbCsgRayStreamingCapNormal(csgContextSlot, boundary, hitPos, true, geomNormal))
             return false;
         primitive = s_ShaderCsgRayInvalidIndex;
-    }
-    else{
-#if NWB_RT_NO_GEOMETRY_MATRIX
-        const NwbCsgRayInstance csgInstance = NwbCsgRayLoadInstance(csgContextSlot, instanceIndex);
-        const MatrixSingle w2o = NwbCsgRayWorldToObject(csgInstance);
-#endif
-        const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialSlot).loadUniform(instanceIndex);
-        geomNormal = NwbRayTraceTriangleGeometricNormal(material, boundary.primitive, w2o);
+        frontFace = Dot(geomNormal.xyz, d3.xyz) < 0.0f;
     }
     outGeometry = NwbRayTraceGeometryHit();
     outGeometry.hit = true;
@@ -67,7 +61,7 @@ b8 NwbOpticalAssignStreamingBoundaryHit(
         csgInstance.worldToObjectRow2.x, csgInstance.worldToObjectRow2.y, csgInstance.worldToObjectRow2.z, csgInstance.worldToObjectRow2.w
     );
 #endif
-    outGeometry.frontFace = Dot(geomNormal.xyz, d3.xyz) < 0.0f;
+    outGeometry.frontFace = frontFace;
     return true;
 }
 #endif
@@ -296,6 +290,18 @@ b8 NwbOpticalQueryClosestSurfaceHit(
                                 const u32x4u hitRange = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgHeader, fastClosest.instance);
                                 if((hitRange.z & s_ShaderCsgRayReceiverUnsupported) == 0u && hitRange.x <= csgHeader.cutterCount && hitRange.y <= csgHeader.cutterCount - hitRange.x){
                                     const f32 cutEps = pad + s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(fastClosest.distance), s_CsgRayDistanceMagnitudeMin);
+#if NWB_CSG_STREAM_SINGLE_CUTTER
+                                    b8 clearCut = false;
+                                    if(hitRange.y == 0u){
+                                        clearCut = true;
+                                    }
+                                    else if(hitRange.y == 1u){
+                                        const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, csgHeader, hitRange.x);
+                                        VectorSingle cInt = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+                                        if(NwbCsgTryFastCutterObbInterval(origin, direction, cutter, cInt) == s_CsgIntervalResultOk && !(cInt.y > cInt.x && fastClosest.distance >= cInt.x - cutEps && fastClosest.distance <= cInt.y + cutEps))
+                                            clearCut = true;
+                                    }
+#else
                                     b8 clearCut = true;
                                     [loop] for(u32 ci = 0u; ci < hitRange.y; ++ci){
                                         const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, csgHeader, hitRange.x + ci);
@@ -305,6 +311,7 @@ b8 NwbOpticalQueryClosestSurfaceHit(
                                             break;
                                         }
                                     }
+#endif
                                     if(clearCut)
                                         certified = true;
                                 }

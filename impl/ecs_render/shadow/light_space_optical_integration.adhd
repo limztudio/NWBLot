@@ -71,13 +71,13 @@ b8 NwbLightSpaceOpticalIntegrateInstance(
         }
         if(closed && facing == s_ShadowFacingBoth)
             continue;
+        const VectorSingle absorptionBAndInterface = NwbUnpackHalf2x16(event.absorptionBInterface);
         if(crossings == 0u){
             const VectorSingle absorptionRg = NwbUnpackHalf2x16(event.absorptionRG);
-            const VectorSingle absorptionB = NwbUnpackHalf2x16(event.absorptionBInterface);
             absorption = VectorHalf(
                 cast<f16>(absorptionRg.x),
                 cast<f16>(absorptionRg.y),
-                cast<f16>(absorptionB.x),
+                cast<f16>(absorptionBAndInterface.x),
                 0.0h
             );
             first = distance;
@@ -85,7 +85,7 @@ b8 NwbLightSpaceOpticalIntegrateInstance(
                 inside = true;
         }
         last = distance;
-        transmission = transmission * cast<f16>(NwbUnpackHalf2x16(event.absorptionBInterface).y);
+        transmission = transmission * cast<f16>(absorptionBAndInterface.y);
         if(inside)
             chord += Max(distance - start, 0.0f);
         else

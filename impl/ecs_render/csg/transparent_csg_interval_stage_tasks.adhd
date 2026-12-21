@@ -491,11 +491,14 @@ Expected<TransparentCsgIntervalProducerResult> TransparentCsgIntervalBuilder::de
         clearDesc.csgPeelSubresources = inputs.resources.csgPeelSubresources;
         clearDesc.csgReceiverEventCountSubresources = inputs.resources.csgReceiverEventCountSubresources;
         clearDesc.csgRemovedIntervalCountSubresources = inputs.resources.csgRemovedIntervalCountSubresources;
+        clearDesc.csgReceiverEventCountDescriptor = inputs.targets.bindless.slots.csgReceiverEventCount;
+        clearDesc.csgRemovedIntervalCountDescriptor = inputs.targets.bindless.transparentCsgRemovedIntervalCount;
         clearDesc.clearRect = ToCoreRect(avboitPrePayload.transparentCsgSnapshot.frameData.workRegion.resolveRect(inputs.targets.width, inputs.targets.height));
         clearDesc.dependencyTask = result.uploadTask;
         const Expected<OpaqueCsgIntervalClearResult> clearResult = DeclareCsgIntervalRectClearTasks(
             clearDesc,
             this.m_graph,
+            this.m_csgSystem,
             intervalClearTimingState
         );
         if(!clearResult.has_value())

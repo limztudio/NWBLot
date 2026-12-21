@@ -5,6 +5,9 @@
 #ifndef NWB_LIGHT_SPACE_OCCLUDER
 #define NWB_LIGHT_SPACE_OCCLUDER 0
 #endif
+#ifndef NWB_LIGHT_SPACE_SHARED_CUTTER
+#define NWB_LIGHT_SPACE_SHARED_CUTTER 0
+#endif
 #if NWB_LIGHT_SPACE_OCCLUDER != 0 && NWB_LIGHT_SPACE_OCCLUDER != 1
 #error "hardware fast light-space fallback requires the opaque or transparent compile-time class"
 #endif
@@ -336,6 +339,22 @@ b8 NwbLightSpaceHwDirectTraceRay<const b8 directHwOpaque>(
     mut VectorHalf outVisibility
 ){
     const b8 hitsOpaque = !skipCsg && NwbCsgRayHitsOpaqueReceivers(g_NwbHwFastCsgHeader, origin, direction, minimum, maximum);
+#if NWB_LIGHT_SPACE_SHARED_CUTTER
+    b8 preSharedCutterOk = false;
+    VectorSingle preCInterval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+    f32 preEps0 = 0.0f;
+    f32 preEps1 = 0.0f;
+    b8 cutsPossible = hitsOpaque;
+    if(hitsOpaque && g_NwbHwFastHasSharedCutter != 0u){
+        if(NwbCsgTryExactBoxInterval(origin, direction, g_NwbHwFastSharedCutter, preCInterval) == s_CsgIntervalResultOk){
+            preSharedCutterOk = true;
+            preEps0 = 2.0f * s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(preCInterval.x), s_CsgRayDistanceMagnitudeMin);
+            preEps1 = 2.0f * s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(preCInterval.y), s_CsgRayDistanceMagnitudeMin);
+            if(preCInterval.y <= preCInterval.x || preCInterval.y + preEps1 < minimum || preCInterval.x - preEps0 > maximum)
+                cutsPossible = false;
+        }
+    }
+#else
     f32 cutEntryT = minimum;
     b8 cutsPossible = hitsOpaque && NwbCsgRayOpaqueCutterEntryT(g_NwbHwFastCsgHeader, origin, direction, minimum, maximum, cutEntryT);
     b8 preSharedCutterOk = false;
@@ -351,6 +370,7 @@ b8 NwbLightSpaceHwDirectTraceRay<const b8 directHwOpaque>(
                 cutsPossible = false;
         }
     }
+#endif
     u32 traceMask = 0u;
     if(directHwOpaque)
         traceMask = s_ShaderRtShadowOpaqueInstanceMask;
@@ -439,6 +459,7 @@ b8 NwbLightSpaceHwDirectTraceRay<const b8 directHwOpaque>(
                     }
             }
         }
+#if !NWB_LIGHT_SPACE_SHARED_CUTTER
         if(!checkedSharedCutter){
             const VectorSingle hitPos = VectorSingle(origin.xyz, 0.0f) + VectorSingle(direction.xyz, 0.0f) * hitT;
             if(
@@ -450,6 +471,7 @@ b8 NwbLightSpaceHwDirectTraceRay<const b8 directHwOpaque>(
                 return true;
             }
         }
+#endif
         if(directHwOpaque && wallMax > hitT){
             RayDesc wallRay = csgRay;
             wallRay.TMin = hitT;
@@ -929,6 +951,7 @@ class LightSpaceFallbackHwFastPipeline{
     }
 }
 
+[shader_define("NWB_LIGHT_SPACE_SHARED_CUTTER", "0", "1")]
 class LightSpaceDirectHwCsgPipeline{
     [numthreads(s_ShaderLightSpaceGroupSize, s_ShaderLightSpaceGroupSize)]
     public void compute(
@@ -967,6 +990,7 @@ class LightSpaceDirectHwCsgPipeline{
 #undef NWB_CSG_EXACT_BOX_ONLY
 #undef NWB_CSG_RAY_HARDWARE
 #undef NWB_LIGHT_SPACE_CSG_ENABLED
+#undef NWB_LIGHT_SPACE_SHARED_CUTTER
 #undef NWB_LIGHT_SPACE_OCCLUDER
 
 

@@ -91,6 +91,8 @@ class LightSpaceShadowSnapshot{
     public Span<BufferHandle> csgDynamicBounds;
     public b8 ready = false;
     public b8 csgAllExactBoxes = false;
+    public b8 csgSingleSharedOpaqueCutter = false;
+    public b8 csgAllOpaqueClosed = false;
     public b8 directHwOpaqueCsg = false;
     public b8 directSwOpaqueCsg = false;
     public b8 csgContextSharedWithTraceContext = false;

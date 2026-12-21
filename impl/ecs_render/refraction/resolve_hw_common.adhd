@@ -168,21 +168,17 @@ b8 NwbRefractionAssignStreamingBoundaryHit(
     const NwbCsgRayBoundary boundary,
     mut NwbRayTraceGeometryHit outGeometry
 ){
-    const NwbCsgRayInstance csgInstance = NwbCsgRayLoadInstanceFromHeader(csgContextSlot, csgHeader, instanceIndex);
-    const MatrixSingle w2o = NwbCsgRayWorldToObject(csgInstance);
     const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
     const VectorSingle d3 = VectorSingle(direction.xyz, 0.0f);
     VectorSingle geomNormal = VectorSingle(0.0f);
     u32 primitive = boundary.primitive;
+    b8 frontFace = boundary.frontFace;
     if(boundary.cutter != s_ShaderCsgRayInvalidIndex){
         const VectorSingle hitPos = o3 + d3 * boundary.distance;
         if(!NwbCsgRayStreamingCapNormalFromHeader(csgContextSlot, csgHeader, boundary, hitPos, true, geomNormal))
             return false;
         primitive = s_ShaderCsgRayInvalidIndex;
-    }
-    else{
-        const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialSlot).loadUniform(instanceIndex);
-        geomNormal = NwbRayTraceTriangleGeometricNormal(material, boundary.primitive, w2o);
+        frontFace = Dot(geomNormal.xyz, d3.xyz) < 0.0f;
     }
     outGeometry = NwbRayTraceGeometryHit();
     outGeometry.hit = true;
@@ -194,7 +190,7 @@ b8 NwbRefractionAssignStreamingBoundaryHit(
 #endif
     outGeometry.distance = boundary.distance;
     outGeometry.barycentrics = boundary.barycentrics;
-    outGeometry.frontFace = Dot(geomNormal.xyz, d3.xyz) < 0.0f;
+    outGeometry.frontFace = frontFace;
     return true;
 }
 #endif

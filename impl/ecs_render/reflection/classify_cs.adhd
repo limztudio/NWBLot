@@ -3,6 +3,7 @@
 
 
 #include "common.adhd"
+#define NWB_REFLECTION_USE_LDS_MIP_LUT 1
 #include "screen_trace.adhd"
 
 
@@ -372,6 +373,8 @@ class ReflectionClassifyPipeline{
 
         if(groupIndex == 0u)
             g_NwbReflectionTileHasWork = 0u;
+        if(groupIndex < s_ShaderReflectionScreenMipLutSize)
+            g_NwbReflectionMipLut[groupIndex] = frameParameters.loadUniform().depthMipDimAndInv[groupIndex];
         GroupMemoryBarrierWithGroupSync();
         if(pixelHasSurface)
             InterlockedOr(g_NwbReflectionTileHasWork, 1u);
@@ -695,6 +698,9 @@ class ReflectionClassifyDensePipeline{
     ){
         const u32x3u groupId = GpuGroupId3();
         const u32 groupIndex = GpuGroupIndex();
+        if(groupIndex < s_ShaderReflectionScreenMipLutSize)
+            g_NwbReflectionMipLut[groupIndex] = frameParameters.loadUniform().depthMipDimAndInv[groupIndex];
+        GroupMemoryBarrierWithGroupSync();
 #if NWB_REFLECTION_DIAGNOSTICS
         [groupshared] u32 g_NwbReflectionDenseObservations;
         [groupshared] u32 g_NwbReflectionDenseScreenWork;
@@ -780,6 +786,7 @@ class ReflectionClassifyDensePipeline{
     }
 }
 
+#undef NWB_REFLECTION_USE_LDS_MIP_LUT
 #undef NWB_REFLECTION_COMPACT_REFRACTION
 #undef NWB_REFLECTION_DIAGNOSTICS
 #undef NWB_REFLECTION_CLASSIFY_SURFACE

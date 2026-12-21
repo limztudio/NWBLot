@@ -28,7 +28,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const usize s_LightSpaceComputePipelineTableCount = 22u;
+const usize s_LightSpaceComputePipelineTableCount = 24u;
 const usize s_LightSpaceCsgStorageBufferCount = 4u;
 const usize s_LightSpaceFallbackSlotCount = 4u;
 
@@ -70,7 +70,9 @@ b8 IsLightSpaceCsgFallbackPipelineIndex(const u32 index, const b8 hardwareCsg){
         return false;
     return (index >= s_LightSpaceFirstCsgFallbackPipelineIndex && index <= s_LightSpaceLastCsgFallbackPipelineIndex)
         || (index >= s_LightSpaceFirstCsgFastFallbackPipelineIndex && index <= s_LightSpaceLastCsgFastFallbackPipelineIndex)
-        || (index >= s_LightSpaceFirstCsgDirectHwPipelineIndex && index <= s_LightSpaceLastCsgDirectHwPipelineIndex);
+        || (index >= s_LightSpaceFirstCsgDirectHwPipelineIndex && index <= s_LightSpaceLastCsgDirectHwPipelineIndex)
+        || index == s_LightSpaceCsgDirectHwSharedPipelineIndex
+        || index == s_LightSpaceCsgDirectHwStreamClosedPipelineIndex;
 }
 
 b8 AreLightSpaceFallbackSlotsValid(const LightSpaceShadowSnapshot snapshot){
@@ -291,6 +293,10 @@ AssetRef<ComputeShader> SelectLightSpaceComputeShader(const u32 stage, const b8 
             return AssetRef<ComputeShader>(GpuShaderId(LightSpaceDirectHwStreamPipeline, "compute"));
         case 21u:
             return AssetRef<ComputeShader>(GpuShaderId(LightSpaceDirectSwCsgPipeline, "compute"));
+        case 22u:
+            return AssetRef<ComputeShader>(GpuShaderId(LightSpaceDirectHwCsgPipeline, "compute"));
+        case 23u:
+            return AssetRef<ComputeShader>(GpuShaderId(LightSpaceDirectHwStreamPipeline, "compute"));
         default:
             return AssetRef<ComputeShader>();
     }
@@ -332,6 +338,14 @@ StringView SelectLightSpaceComputeVariant(const u32 stage, const b8 hardwareCsg)
             return GpuVariantName(LightSpaceShadeCsgCutPipeline, LightSpaceShadeCsgCutPipeline::NwbCsgExactBoxOnly::V0);
         case 18u:
             return GpuVariantName(LightSpaceShadeCsgCutPipeline, LightSpaceShadeCsgCutPipeline::NwbCsgExactBoxOnly::V1);
+        case 19u:
+            return GpuVariantName(LightSpaceDirectHwCsgPipeline, LightSpaceDirectHwCsgPipeline::NwbLightSpaceSharedCutter::V0);
+        case 20u:
+            return GpuVariantName(LightSpaceDirectHwStreamPipeline, LightSpaceDirectHwStreamPipeline::NwbLightSpaceAllOpaqueClosed::V0);
+        case 22u:
+            return GpuVariantName(LightSpaceDirectHwCsgPipeline, LightSpaceDirectHwCsgPipeline::NwbLightSpaceSharedCutter::V1);
+        case 23u:
+            return GpuVariantName(LightSpaceDirectHwStreamPipeline, LightSpaceDirectHwStreamPipeline::NwbLightSpaceAllOpaqueClosed::V1);
         default:
             return s_ShaderArchiveDefaultVariant;
     }
@@ -618,6 +632,8 @@ void RendererRayTracingSystem::prepareLightSpaceShadows(const Span<NwbSceneLight
         }
     }
     snapshot.csgAllExactBoxes = allExactBoxes;
+    snapshot.csgSingleSharedOpaqueCutter = state.m_csg.snapshot.hasCsg && (state.m_csg.headerFlags & s_ShaderCsgRayHeaderSingleSharedOpaqueCutter) != 0u;
+    snapshot.csgAllOpaqueClosed = state.m_csg.snapshot.hasCsg && (state.m_csg.headerFlags & s_ShaderCsgRayHeaderAllOpaqueClosed) != 0u;
     snapshot.directHwOpaqueCsg = state.m_csg.snapshot.hasCsg
         && this.m_shadowVisibilityHardwareSupported
         && state.m_settings.captureCadence == SoftwareShadowCaptureCadence::EveryFrame

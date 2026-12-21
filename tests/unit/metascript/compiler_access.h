@@ -6,6 +6,7 @@
 
 
 #include <core/metascript/adhd/compiler.h>
+#include <core/metascript/adhd/class_metadata.h>
 #include <core/metascript/adhd/logic_metadata.h>
 #include <core/metascript/adhd/subsystem_metadata.h>
 #include <core/metascript/adhd/material_metadata.h>
@@ -711,6 +712,75 @@ inline void RunExtractSubsystemMetadata(
             }
             out.summary.push_back(']');
         }
+    }
+}
+
+struct ClassMetadataTestResult{
+    MetaApi::MString summary;
+    MetaApi::MString firstError;
+    usize classCount = 0u;
+    usize errorCount = 0u;
+    b8 ok = false;
+
+
+public:
+    explicit ClassMetadataTestResult(MetaApi::MetaArena& arena)noexcept
+        : summary(arena)
+        , firstError(arena)
+    {}
+};
+
+inline void RunExtractClassMetadata(
+    const MetaApi::MStringView source,
+    MetaApi::MetaArena& arena,
+    ClassMetadataTestResult& out
+){
+    out.summary.clear();
+    out.firstError.clear();
+    out.classCount = 0u;
+    out.errorCount = 0u;
+    out.ok = false;
+
+    MetaApi::MVector<CompilerApi::ExtractedClassMetadata> classes(arena);
+    MetaApi::MVector<MetaApi::ParseError> errors(arena);
+    const b8 extracted = CompilerApi::ClassMetadataExtractor::ExtractFromSource(source, arena, classes, errors);
+    out.errorCount = errors.size();
+    if(!errors.empty())
+        out.firstError.assign(errors[0].message.data(), errors[0].message.size());
+    if(!extracted)
+        return;
+
+    out.ok = true;
+    out.classCount = classes.size();
+    for(usize ci = 0u; ci < classes.size(); ++ci){
+        if(ci > 0u)
+            out.summary.push_back('|');
+        const CompilerApi::ExtractedClassMetadata& cls = classes[ci];
+        out.summary.append(cls.name.data(), cls.name.size());
+        out.summary.push_back(':');
+        for(usize ii = 0u; ii < cls.implementedInterfaces.size(); ++ii){
+            if(ii > 0u)
+                out.summary.push_back(',');
+            out.summary.append(cls.implementedInterfaces[ii].data(), cls.implementedInterfaces[ii].size());
+        }
+        out.summary.push_back('[');
+        for(usize ai = 0u; ai < cls.customAttributes.size(); ++ai){
+            if(ai > 0u)
+                out.summary.push_back(';');
+            const CompilerApi::ExtractedCustomAttribute& attr = cls.customAttributes[ai];
+            out.summary.append(attr.name.data(), attr.name.size());
+            out.summary.push_back('(');
+            for(usize gi = 0u; gi < attr.arguments.size(); ++gi){
+                if(gi > 0u)
+                    out.summary.push_back(',');
+                const CompilerApi::ExtractedCustomAttributeArg& arg = attr.arguments[gi];
+                out.summary.append(arg.name.data(), arg.name.size());
+                out.summary.push_back('=');
+                out.summary.append(arg.value.data(), arg.value.size());
+            }
+            out.summary.push_back(')');
+        }
+        out.summary.push_back(']');
     }
 }
 

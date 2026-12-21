@@ -800,6 +800,8 @@ namespace __hidden_adhd_decl_parser_class{
 
 
 ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const ParsedAttribute> attributes, const b8 isExtern, const b8 isImported){
+    if(!validateAttributeDuplicates(attributes))
+        return nullptr;
     if(!m_cursor.check(TokenType::Identifier)){
         m_cursor.errorExpected("expected class name");
         return nullptr;
@@ -1048,6 +1050,8 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
             }
             matchedAttr = true;
         }
+        if(!matchedAttr && !isExtern && !tryMatchCustomAttribute(attr, AttributeTargetMask::Class, decl->customAttributes, matchedAttr))
+            return nullptr;
         if(!matchedAttr){
             m_cursor.error(attr.line, attr.column, "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'logic(\"...\")', 'subsystem(\"...\")', 'subsystem_depends(\"...\")', 'gpu_pipeline', pipeline state attributes, 'material_*', 'asset(\"...\")', 'system(\"...\")', or 'component(\"...\")'");
             return nullptr;
@@ -1307,7 +1311,9 @@ b8 DeclParser::parseClassMethodOrOperatorTail(
 
 b8 DeclParser::parseClassMember(ClassDecl& classDecl){
     MVector<ParsedAttribute> attributes(m_cursor.arena());
-    if(!AttributeParser::ParseOptionalList(m_cursor, attributes))
+    if(!AttributeParser::ParseOptionalList(m_cursor, attributes, true))
+        return false;
+    if(!validateAttributeDuplicates(attributes))
         return false;
 
     const SourceSpan span{m_cursor.current().line, m_cursor.current().column, m_cursor.current().fileIndex};
@@ -1570,6 +1576,8 @@ b8 DeclParser::parseClassMember(ClassDecl& classDecl){
                 return false;
             }
         }
+        if(!matchedAttr && !classDecl.isExtern && !tryMatchCustomAttribute(attr, AttributeTargetMask::Field, field->customAttributes, matchedAttr))
+            return false;
         if(!matchedAttr){
             m_cursor.error(attr.line, attr.column, "unsupported attribute on field; expected 'transient', 'reflect', 'semantic(\"...\")', 'vertex_format(\"...\")', 'vertex_stream(N)', 'vertex_instanced', 'globallycoherent', or interpolation qualifier");
             return false;

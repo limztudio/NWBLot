@@ -96,15 +96,6 @@ static void LogMetascriptParseErrors(const Path& nwbFilePath, const Core::Metasc
         return false;
     }
     const Name assetType = *assetTypeResult ? **assetTypeResult : s_NameNone;
-    AssetDocumentMetadataParseContext metadataParseContext{ cookArena, discoveredNwbFile, assetType, doc, outMetadata, scratchArena };
-    const AssetMetadataParseResult::Enum metadataParseResult = CookMetadataDetail::TryDocumentMetadataParsers(registrySnapshot, metadataParseContext);
-    if(metadataParseResult == AssetMetadataParseResult::Parsed){
-        inOutStandalone = false;
-        return true;
-    }
-    if(metadataParseResult == AssetMetadataParseResult::Error)
-        return false;
-
     if(outMetadata.entryRegistry.hasParser(assetType, logicRoots)){
         if(CookMetadataDetail::IsNonStandaloneAssetType(registrySnapshot, assetType))
             inOutStandalone = false;

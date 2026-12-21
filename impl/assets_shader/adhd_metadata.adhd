@@ -181,6 +181,102 @@ b8 ExtractAdhdInterfaceImplClass(const Path path, const StringView target, mut S
     return true;
 }
 
+[cpp_header("<core/metascript/adhd/class_metadata.h>"), cpp_name("::NWB::Core::Metascript::Adhd::ExtractedCustomAttributeArg")]
+extern class CompilerCustomAttributeArg{
+    GlobalString name;
+    GlobalString value;
+    u8 kind;
+};
+
+[cpp_header("<core/metascript/adhd/class_metadata.h>"), cpp_name("::NWB::Core::Metascript::Adhd::ExtractedCustomAttribute")]
+extern class CompilerCustomAttribute{
+    GlobalString name;
+    AdhdCompilerList<CompilerCustomAttributeArg> arguments;
+};
+
+[cpp_header("<core/metascript/adhd/class_metadata.h>"), cpp_name("::NWB::Core::Metascript::Adhd::ExtractedClassMetadata")]
+extern class CompilerClassMetadata{
+    GlobalString name;
+    AdhdCompilerList<GlobalString> implementedInterfaces;
+    AdhdCompilerList<CompilerCustomAttribute> customAttributes;
+};
+
+[cpp_header("<core/metascript/adhd/class_metadata.h>"), cpp_name("::NWB::Core::Metascript::Adhd::ClassMetadataOptions")]
+extern class AdhdClassMetadataOptions{
+};
+
+[cpp_header("<core/metascript/adhd/class_metadata.h>"), cpp_name("::NWB::Core::Metascript::Adhd::ClassMetadataExtractor::ExtractFromSource")]
+extern b8 ReadAdhdClassMetadata(
+    const StringView text, mut GlobalAllocator storage, mut AdhdCompilerList<CompilerClassMetadata> classes,
+    mut AdhdCompilerList<MetascriptParseError> errors, const AdhdClassMetadataOptions options
+);
+
+class AdhdExtractedCustomAttributeArg{
+    public String name;
+    public String value;
+    public u8 kind = 0u;
+}
+
+class AdhdExtractedCustomAttribute{
+    public String name;
+    public Vector<AdhdExtractedCustomAttributeArg> arguments;
+}
+
+class AdhdExtractedClassMetadata{
+    public String name;
+    public Vector<String> implementedInterfaces;
+    public Vector<AdhdExtractedCustomAttribute> customAttributes;
+}
+
+b8 ExtractAdhdClassMetadata(const Path path, const Path repoRoot, mut Vector<AdhdExtractedClassMetadata> outClasses, mut String outMessage){
+    outClasses.clear();
+    AdhdSource source;
+    if(!source.load(path, true, "ADHD class metadata source", outMessage))
+        return false;
+    const StringView sourcePath(source.generic);
+    const String repo = AdhdRepositoryPath(repoRoot);
+    const String parent = PathToGenericString(source.effective.parentPath());
+    Vector<StringView> directories;
+    if(!repo.empty())
+        directories.push_back(StringView(repo));
+    AdhdSourceResolver resolver(parent, Span<StringView>(directories), source.storage, sourcePath);
+    AdhdClassMetadataOptions options;
+    BindAdhdResolver(options, resolver);
+    AdhdCompilerList<CompilerClassMetadata> extracted(source.storage);
+    AdhdCompilerList<MetascriptParseError> errors(source.storage);
+    if(!ReadAdhdClassMetadata(StringView(source.text), source.storage, extracted, errors, options)){
+        FormatAdhdErrors(sourcePath, errors, "ADHD class metadata scan failed", outMessage);
+        return false;
+    }
+    outClasses.reserve(extracted.size());
+    for(usize i = 0u; i < extracted.size(); ++i){
+        const borrow CompilerClassMetadata srcCls = extracted[i];
+        outClasses.emplace_back();
+        mut AdhdExtractedClassMetadata dstCls = outClasses.back();
+        dstCls.name.assign(StringView(srcCls.name));
+        dstCls.implementedInterfaces.reserve(srcCls.implementedInterfaces.size());
+        for(usize ii = 0u; ii < srcCls.implementedInterfaces.size(); ++ii)
+            dstCls.implementedInterfaces.emplace_back(StringView(srcCls.implementedInterfaces[ii]));
+        dstCls.customAttributes.reserve(srcCls.customAttributes.size());
+        for(usize ai = 0u; ai < srcCls.customAttributes.size(); ++ai){
+            const borrow CompilerCustomAttribute srcAttr = srcCls.customAttributes[ai];
+            dstCls.customAttributes.emplace_back();
+            mut AdhdExtractedCustomAttribute dstAttr = dstCls.customAttributes.back();
+            dstAttr.name.assign(StringView(srcAttr.name));
+            dstAttr.arguments.reserve(srcAttr.arguments.size());
+            for(usize gi = 0u; gi < srcAttr.arguments.size(); ++gi){
+                const borrow CompilerCustomAttributeArg srcArg = srcAttr.arguments[gi];
+                dstAttr.arguments.emplace_back();
+                mut AdhdExtractedCustomAttributeArg dstArg = dstAttr.arguments.back();
+                dstArg.name.assign(StringView(srcArg.name));
+                dstArg.value.assign(StringView(srcArg.value));
+                dstArg.kind = srcArg.kind;
+            }
+        }
+    }
+    return true;
+}
+
 b8 FormatAdhdProgrammaticPipelineEntryPoint(const StringView target, const Span<StringView> arguments, const StringView stage, mut String entry){
     entry.clear();
     if(target.empty() || arguments.empty() || stage.empty())

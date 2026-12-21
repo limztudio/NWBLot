@@ -12,15 +12,7 @@ const Name s_CsgBoxShapeName = "engine/csg/box";
 const Name s_CsgSphereShapeName = "engine/csg/sphere";
 const Name s_CsgCapsuleShapeName = "engine/csg/capsule";
 
-const StringView s_CsgShapeField = "shape";
-const StringView s_CsgEvalField = "eval";
 const StringView s_CsgIncludeExtension = ".adhd";
-const StringView s_CsgShapeMetaDiagnosticPrefix = "CSG shape meta";
-
-b8 IsAllowedCsgShapeAssetField(const StringView fieldName){
-    return fieldName == s_CsgShapeField
-        || fieldName == s_CsgEvalField;
-}
 
 Expected<CsgShapeTypeId> TryResolveCsgShapeTypeIdFromName(const Name shapeName){
     if(shapeName == s_NameNone)

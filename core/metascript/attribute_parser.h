@@ -53,7 +53,7 @@ public:
 
 class AttributeParser final{
 public:
-    [[nodiscard]] static b8 ParseOptionalList(ParserCursor& cursor, MVector<ParsedAttribute>& outAttributes);
+    [[nodiscard]] static b8 ParseOptionalList(ParserCursor& cursor, MVector<ParsedAttribute>& outAttributes, b8 allowDuplicateNames = false);
     [[nodiscard]] static b8 HasNamedArguments(const ParsedAttribute& attr)noexcept{
         for(const ParsedAttributeArg& arg : attr.arguments){
             if(!arg.name.empty())
@@ -64,8 +64,9 @@ public:
 
 
 public:
-    explicit AttributeParser(ParserCursor& cursor)noexcept
+    explicit AttributeParser(ParserCursor& cursor, const b8 allowDuplicateNames = false)noexcept
         : m_cursor(cursor)
+        , m_allowDuplicateNames(allowDuplicateNames)
     {}
 
 
@@ -79,6 +80,7 @@ private:
 
 private:
     ParserCursor& m_cursor;
+    b8 m_allowDuplicateNames = false;
 };
 
 

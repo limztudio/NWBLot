@@ -1,4 +1,0 @@
-csg_shape asset;
-
-asset.shape = "engine/csg/plane";
-asset.eval = "engine/csg/plane/eval.adhd";

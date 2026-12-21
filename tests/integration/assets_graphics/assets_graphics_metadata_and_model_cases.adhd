@@ -544,24 +544,11 @@ void VerifyMetadataExtensionOwnership_ExtensionsRetireBeforeTheEntryRegistryThey
 }
 
 void VerifyMetadataExtensionOwnership_GraphicsParserFailureReleasesItsActualExtensionPayload(){
-    TestArena fixtureArena = TestArena(s_AssetCaseTestsMetadataExtensionGraphicsFixture);
     TestArena ownerArena = TestArena(s_AssetCaseTestsMetadataExtensionGraphicsOwner);
-    GraphicsScratchArena scratch = GraphicsScratchArena(s_AssetCaseTestsMetadataExtensionGraphicsScratch);
-    CapturingLogger logger = CapturingLogger();
-    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
-
-    MetaDocument document(fixtureArena.arena);
-    ASSERT_TRUE(document.parse("csg_shape asset;"));
-    const GraphicsTestPath root(fixtureArena.arena, "tests/metadata_extension/assets");
-    const GraphicsTestPath path = JoinGraphicsPath(root, "invalid_shape.nwb");
-    const DiscoveredNwbFile file(fixtureArena.arena, root, path, "tests/metadata_extension/assets/invalid_shape.nwb", s_ProjectVirtualRoot);
     for(usize iteration = 0u; iteration < 4u; ++iteration){
-        EXPECT_TRUE(RunGraphicsParserFailureIteration(file, document, ownerArena, scratch));
+        EXPECT_TRUE(RunGraphicsExtensionLifetimeIteration(ownerArena));
         EXPECT_EQ(ownerArena.arena.memoryStats().usedBytes, 0u);
     }
-    EXPECT_TRUE(SawCapturedError(logger, "asset is not a map"));
-    ASSERT_TRUE(HasMetaVariable(document, "asset"));
-    EXPECT_TRUE(GetMetaVariable(document, "asset").isNull());
 }
 
 void VerifyMetadataRegistryStorage_TypedGrowthPreservesInputOrderAndDoesNotReserveUnusedBuckets(){

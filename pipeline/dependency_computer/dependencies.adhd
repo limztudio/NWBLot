@@ -254,6 +254,22 @@ class DependencyProviderCatalog : NoCopy{
         if(path == s_NameNone)
             return MakeUnexpected(Failure());
         const StringView text = ResolveDependencyVirtualPathText(path, hint);
+        if(type != s_NameNone && this.access.isSourceAssetType(type)){
+            const StringView ext = this.access.findSourceAssetExtension(type);
+            Expected<Path> resolved = ResolveCookVirtualSourceAssetByName(this.catalog.paths, path, ext);
+            if(!resolved.has_value() && path.resolvedText().empty() && !hint.empty()){
+                const Expected<Name> hinted = ParseName(hint);
+                if(hinted.has_value() && hinted.value() == path)
+                    resolved = ResolveCookVirtualSourceAssetByName(this.catalog.paths, hinted.value(), ext);
+            }
+            if(!resolved.has_value()){
+                LogMissingDependencyProvider(path, type, text);
+                return MakeUnexpected(Failure());
+            }
+            if(!this.access.validateSourceAsset(this.catalog.paths, type, StringView(PathToString(resolved.value())), path))
+                return MakeUnexpected(Failure());
+            return s_ExternalSourceProviderIndex;
+        }
         const Optional<Name> parent = ExtractParentVirtualPath(text);
         usize matched = s_InvalidProviderIndex;
         if(!this.resolveCandidates(path, true, path, type, matched))
@@ -560,6 +576,8 @@ b8 DependencyTraversal::traverse(const DependencyInputSelection selected, const 
         Vector<usize> nextFrontier;
         nextFrontier.reserve(waveProviders.size());
         for(const usize providerIndex : waveProviders){
+            if(providerIndex == s_ExternalSourceProviderIndex)
+                continue;
             if(included[providerIndex] == 0u){
                 included[providerIndex] = 1u;
                 discoveredPaths.push_back(PathToString(providers.catalog.files[providerIndex].filePath.lexicallyNormal()));

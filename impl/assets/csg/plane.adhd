@@ -53,6 +53,7 @@ u32 NwbCsgPlaneInterval(const VectorSingle origin, const VectorSingle direction,
     return s_CsgIntervalResultOk;
 }
 
+[csg_shape("engine/csg/plane")]
 class NwbCsgPlaneEvaluator : INwbCsgShapeEvaluator{
     public b8 tryEvaluate(const VectorSingle shapePosition, const NwbCsgCutter cutter, mut NwbCsgSample outSample)const override{
         outSample = NwbEvalCsgPlaneShape(shapePosition, cutter);
@@ -70,4 +71,3 @@ class NwbCsgPlaneEvaluator : INwbCsgShapeEvaluator{
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-

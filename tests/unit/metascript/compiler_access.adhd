@@ -277,6 +277,18 @@ extern void RunExtractSubsystemMetadata(const StringView source, const StringVie
 [cpp_name("::NWB::Tests::Metascript::RunExtractMaterialMetadata")]
 extern void RunExtractMaterialMetadata(const StringView source, const StringView virtualPath, mut HeapStorage arena, mut CompilerMaterialMetadataTestResult result);
 
+[cpp_name("::NWB::Tests::Metascript::ClassMetadataTestResult")]
+extern class CompilerClassMetadataTestResult{
+    GlobalString summary;
+    GlobalString firstError;
+    usize classCount;
+    usize errorCount;
+    b8 ok;
+};
+
+[cpp_name("::NWB::Tests::Metascript::RunExtractClassMetadata")]
+extern void RunExtractClassMetadata(const StringView source, mut HeapStorage arena, mut CompilerClassMetadataTestResult result);
+
 [cpp_name("::NWB::Tests::Metascript::MacroMap")]
 extern class CompilerMacroMap{
     void store(mut GlobalString key, mut MetascriptPreprocessorMacro macro);

@@ -9,19 +9,22 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ExtractCsgShapeDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
-    const borrow CookDependencyItemContext contextRef = context;
-    return context.visitDocument(lambda[const contextRef](const MetascriptDocument doc) -> b8{
-        return ParseCsgShapeCookMetadata(contextRef.nwbFilePath, doc).has_value();
-    });
+b8 ValidateCsgShapeSourceAsset(const CookResolvedPaths resolvedPaths, const StringView sourceFilePath, const Name virtualPath){
+    const Expected<CsgShapeCookEntry> parsed = ParseCsgShapeFromAdhd(Path(sourceFilePath), resolvedPaths.repoRoot);
+    if(!parsed.has_value())
+        return false;
+    if(parsed.value().shapeName != virtualPath){
+        error("CSG shape '{}': '[csg_shape(\"{}\")]' does not match asset virtual path '{}'", sourceFilePath, parsed.value().shapeName.resolvedText(), virtualPath.resolvedText());
+        return false;
+    }
+    return true;
 }
 
 b8 RegisterCsgShapeCookDependency(mut CookDependencyRegistry registry){
-    return registry.registerType(CsgShape::AssetTypeName(), ExtractCsgShapeDependencies);
+    return registry.registerSourceAssetType(CsgShape::AssetTypeName(), s_CsgIncludeExtension, ValidateCsgShapeSourceAsset);
 }
 
 registration CookDependency(RegisterCsgShapeCookDependency);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-

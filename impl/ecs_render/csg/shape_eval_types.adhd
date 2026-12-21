@@ -18,6 +18,9 @@ class NwbCsgSample{
     public f32x3u normal = f32x3u(0.0f, 1.0f, 0.0f);
 }
 
+[target(class)]
+attribute csg_shape(StringView name);
+
 interface INwbCsgShapeEvaluator{
     b8 tryEvaluate(const VectorSingle shapePosition, const NwbCsgCutter cutter, mut NwbCsgSample outSample)const;
     u32 evaluateInterval(const VectorSingle origin, const VectorSingle direction, const NwbCsgCutter cutter, mut VectorSingle interval)const;

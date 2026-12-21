@@ -28,7 +28,6 @@ namespace AssetsArenaScope{
 inline constexpr Name s_AutoCodecFactoryQueueArena("core/assets/auto_codec_factory_queue");
 inline constexpr Name s_RegisterCodecsScratch("core/assets/register_auto_collected_codecs_scratch");
 
-inline constexpr Name s_MetadataParserQueueArena("core/assets/asset_metadata_parser_queue");
 inline constexpr Name s_BunchExpanderQueueArena("core/assets/asset_bunch_expander_queue");
 inline constexpr Name s_CompositeRootTypeQueueArena("core/assets/composite_root_type_queue");
 inline constexpr Name s_CompositeInlineListFieldQueueArena("core/assets/composite_inline_list_field_queue");

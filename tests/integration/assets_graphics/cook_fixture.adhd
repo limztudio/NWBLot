@@ -15,6 +15,7 @@
 #include <impl/assets_csg/asset.adhd>
 #include <impl/assets_csg/cook.adhd>
 #include <impl/assets_graphics/components.adhd>
+#include <impl/assets_graphics/cook_graphics_volume_pipeline.adhd>
 #include <impl/assets_graphics/cook_shader_plan_and_validation.adhd>
 #include <impl/assets_graphics/cook_types.adhd>
 #include <impl/assets_graphics/csg_shader_variants.adhd>
@@ -808,7 +809,7 @@ Expected<ShaderInterfaceDispatchTable> BuildTestCsgShapeDispatchTable(const Grap
         }
         resolvedEntries.push_back(item);
     }
-    return BuildCsgShapeDispatchTable(Span<CsgShapeCookEntry>(resolvedEntries));
+    return BuildCsgShapeDispatchTable(Span<CsgShapeCookEntry>(resolvedEntries), Path(StringView(PathToString(repoRoot))));
 }
 
 Expected<GraphicsBytes> SerializeTestShaderIndex(const ShaderArchiveRecordVector records, mut TestArena testArena, mut GraphicsScratchArena scratch){
@@ -1341,13 +1342,12 @@ b8 EnsureTestEmptyDirectory(const GraphicsTestPath dir){
     return GraphicsEnsureEmptyDirectory(dir).has_value();
 }
 
-b8 RunGraphicsParserFailureIteration(const DiscoveredNwbFile file, const MetaDocument document, mut TestArena ownerArena, mut GraphicsScratchArena scratch){
+b8 RunGraphicsExtensionLifetimeIteration(mut TestArena ownerArena){
     ParsedAssetMetadata metadata(ownerArena.arena);
-    AssetDocumentMetadataParseContext context(ownerArena.arena, file, DescribeAssetType<CsgShape>().name, document, metadata, scratch.arena);
-    const b8 errored = TryAutoCollectedDocumentMetadataParsers(context) == AssetMetadataParseResult::Error;
+    mut GraphicsVolumeMetadata ext = RequireExtension<GraphicsVolumeMetadata>(metadata, s_GraphicsVolumeMetadataExtensionName);
     EXPECT_EQ(ExtensionMap(metadata).size(), 1u);
     EXPECT_GT(ownerArena.memoryStats().usedBytes, 0u);
-    return errored;
+    return ext.csgShapeEntries.empty();
 }
 
 CompactString RegistrySamplerStem(const usize identity){

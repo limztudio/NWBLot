@@ -8,13 +8,6 @@ extern enum AssetBunchExpandFailure : u8{
     Error
 };
 
-[cpp_name("::NWB::Core::Assets::AssetMetadataParseResult::Enum")]
-extern enum AssetMetadataParseResult : u8{
-    Unsupported,
-    Parsed,
-    Error
-};
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -25,14 +18,6 @@ extern class AssetBunchExpandContext{
     StringView virtualRoot;
     Path nwbFilePath;
     MetascriptDocument doc;
-};
-
-[cpp_name("::NWB::Core::Assets::AssetDocumentMetadataParseContext")]
-extern class AssetDocumentMetadataParseContext{
-    DiscoveredNwbFile discoveredNwbFile;
-    Name assetType;
-    MetascriptDocument doc;
-    ParsedAssetMetadata parsedMetadata;
 };
 
 [cpp_name("::NWB::Core::Assets::AssetPairedSidecarRule")]
@@ -76,9 +61,6 @@ extern b8 ReadOptionalI32Field(const Path a0, const auto a1, const StringView a2
 
 [cpp_name("::NWB::Core::Assets::ParseMetadataBoolField")]
 extern Expected<b8> ParseMetadataBoolField(const Path a0, const StringView a1, const auto a2, const StringView a3, const StringView a4 = {});
-
-[cpp_name("::NWB::Core::Assets::TryAutoCollectedDocumentMetadataParsers")]
-extern AssetMetadataParseResult TryAutoCollectedDocumentMetadataParsers(mut auto a0);
 
 [cpp_name("::NWB::Core::Assets::TryAutoCollectedAssetBunchExpanders")]
 extern Expected<ExpandedAssetMetadataVector, AssetBunchExpandFailure> TryAutoCollectedAssetBunchExpanders(const auto a0);
@@ -124,9 +106,6 @@ extern registration ComponentCookEntry(entryType, assetType, codecType, diagnost
 
 [cpp_name("NWB_REGISTER_ASSET_PAIRED_SIDECAR")]
 extern registration AssetPairedSidecar(extensionExpr);
-
-[cpp_name("NWB_REGISTER_ASSET_DOCUMENT_METADATA_PARSER")]
-extern registration AssetDocumentMetadataParser(docFn);
 
 [cpp_name("NWB_REGISTER_COOK_EXTERNAL_SOURCE_COLLECTOR")]
 extern registration CookExternalSourceCollector(collectFn);

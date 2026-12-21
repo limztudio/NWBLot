@@ -84,6 +84,16 @@ template<typename ArenaT>
     return ::Path<ArenaT>(arena, *path);
 }
 
+[[nodiscard]] Expected<Path> ResolveCookVirtualSourceAssetByNameImpl(const ResolvedCookPaths& paths, Name virtualPath, AStringView extension);
+
+template<typename ArenaT>
+[[nodiscard]] inline Expected<::Path<ArenaT>> ResolveCookVirtualSourceAssetByName(ArenaT& arena, const ResolvedCookPaths& paths, const Name virtualPath, const AStringView extension){
+    const auto path = ResolveCookVirtualSourceAssetByNameImpl(paths, virtualPath, extension);
+    if(!path)
+        return MakeUnexpected(Failure{});
+    return ::Path<ArenaT>(arena, *path);
+}
+
 [[nodiscard]] Expected<CookVector<ResolvedAssetRoot>, AssetRootResolutionError> ResolveAssetRoots(const Path& repoRoot, Span<const CookString> sources, b8 inferFromInputs, AssetRootDuplicatePolicy::Enum duplicatePolicy, ScratchArena& scratchArena);
 [[nodiscard]] Expected<CookVector<Path>, AssetRootResolutionError> ResolveScriptRoots(const Path& repoRoot, Span<const CookString> specs, ScratchArena& scratchArena);
 
@@ -131,8 +141,24 @@ template<typename ArenaT>
 }
 
 template<typename ArenaT>
+[[nodiscard]] inline Expected<::Path<ArenaT>> ResolveSubsystemNicknameByNameFromRoots(ArenaT& arena, const Span<const Path> subsystemRoots, const Name nickname){
+    if(subsystemRoots.empty())
+        return MakeUnexpected(Failure{});
+    ScratchArena scratch(Name("ResolveSubsystemNicknameByNameFromRoots"));
+    const auto path = ResolveScriptNicknamePathByName(subsystemRoots, ScriptNicknameKind::Subsystem, nickname, subsystemRoots[0].arena(), scratch);
+    if(!path)
+        return MakeUnexpected(Failure{});
+    return ::Path<ArenaT>(arena, *path);
+}
+
+template<typename ArenaT>
 [[nodiscard]] inline Expected<::Path<ArenaT>> ResolveCookSubsystemNickname(ArenaT& arena, const ResolvedCookPaths& paths, const AStringView nickname){
     return ResolveSubsystemNicknameFromRoots(arena, paths.subsystemRoots, nickname);
+}
+
+template<typename ArenaT>
+[[nodiscard]] inline Expected<::Path<ArenaT>> ResolveCookSubsystemNicknameByName(ArenaT& arena, const ResolvedCookPaths& paths, const Name nickname){
+    return ResolveSubsystemNicknameByNameFromRoots(arena, paths.subsystemRoots, nickname);
 }
 
 [[nodiscard]] inline b8 HasLogicNicknameInRoots(const Span<const Path> logicRoots, const AStringView nickname){

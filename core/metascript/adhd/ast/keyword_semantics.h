@@ -218,6 +218,7 @@ public:
     inline static constexpr MStringView s_Using = "using";
     inline static constexpr MStringView s_RegisterAsset = "register_asset";
     inline static constexpr MStringView s_Registration = "registration";
+    inline static constexpr MStringView s_Attribute = "attribute";
 
     inline static constexpr MStringView s_ExternAttrCppName = "cpp_name";
     inline static constexpr MStringView s_ExternAttrCppHeader = "cpp_header";

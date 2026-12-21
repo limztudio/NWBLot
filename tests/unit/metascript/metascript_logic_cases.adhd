@@ -197,6 +197,56 @@ void VerifyMetascriptSubsystem_NegativeDiagnostics(){
     EXPECT_NE(GeneratedHeaderView(updateSubRes).find("hasPostUpdate()const noexcept override{ return true; }"), usize.max);
 }
 
+void VerifyMetascriptCustomAttribute_DeclarationsExtractionAndDiagnostics(){
+    AdhdTestArena ta;
+
+    const StringView validSource = "[target(class)]\r\nattribute shape_tag(StringView name, i32 priority = 7, f32 scale = 1.5f, b8 enabled = true);\r\n[target(class)]\r\nattribute shape_tag(StringView name, i32 priority = 7, f32 scale = 1.5f, b8 enabled = true);\r\n[target(class, field), repeatable]\r\nattribute meta_note(StringView text);\r\n[target(interface, enum, method, function)]\r\nattribute marker_tag;\r\n[marker_tag]\r\ninterface ICustomAttrTarget {\r\n    [marker_tag]\r\n    void ping()const;\r\n}\r\n[marker_tag]\r\nenum<u8> CustomAttrEnum { Zero = 0, kCount }\r\n[marker_tag]\r\nvoid CustomAttrFreeFn(){}\r\n[shape_tag(\"demo/box\", enabled = false, priority = -3), meta_note(\"first\"), meta_note(\"second\")]\r\nclass CustomAttrImpl : ICustomAttrTarget {\r\n    [meta_note(\"field_note\")]\r\n    public i32 value = 1;\r\n    [marker_tag]\r\n    public void ping()const override {}\r\n}\r\n";
+
+    CompilerOptions opts;
+    opts.source = validSource;
+    opts.virtualFilePath = "tests/custom_attr.adhd";
+    opts.emitCpp = true;
+    CompileResult res(ta.arena);
+    ASSERT_TRUE(CompileOptionsResult(opts, ta.arena, res));
+    EXPECT_TRUE(res.errors.empty());
+    EXPECT_EQ(GeneratedHeaderView(res).find("shape_tag"), usize.max);
+    EXPECT_EQ(GeneratedHeaderView(res).find("meta_note"), usize.max);
+
+    const StringView slangSource = "[target(class)]\r\nattribute shape_tag(StringView name);\r\ninterface IShapeEval { f32 eval(const f32 x)const; }\r\n[shape_tag(\"project/custom\")]\r\nclass CustomGpuShape : IShapeEval {\r\n    public f32 eval(const f32 x)const override { return x; }\r\n}\r\n[gpu_kernel(1, 1, 1)]\r\nvoid Probe(){\r\n    CustomGpuShape s;\r\n    const f32 v = s.eval(1.0f);\r\n    if(v > 0.0f)\r\n        return;\r\n}\r\n";
+    CompilerOptions slangOpts;
+    slangOpts.source = slangSource;
+    slangOpts.virtualFilePath = "tests/custom_attr_gpu.adhd";
+    slangOpts.emitSlang = true;
+    CompileResult slangRes(ta.arena);
+    ASSERT_TRUE(CompileOptionsResult(slangOpts, ta.arena, slangRes));
+    EXPECT_TRUE(slangRes.errors.empty());
+
+    CompilerClassMetadataTestResult meta(ta.arena);
+    RunExtractClassMetadata(validSource, ta.arena, meta);
+    ASSERT_TRUE(meta.ok);
+    EXPECT_EQ(meta.classCount, 1u);
+    EXPECT_EQ(
+        MStringAsView(meta.summary),
+        "CustomAttrImpl:ICustomAttrTarget[shape_tag(name=demo/box,priority=-3,scale=1.5f,enabled=false);meta_note(text=first);meta_note(text=second)]"
+    );
+
+    const auto expectAttrFail = lambda[mut ta](const StringView code, const StringView vpath) -> void{
+        CompilerClassMetadataTestResult badMeta(ta.arena);
+        RunExtractClassMetadata(code, ta.arena, badMeta);
+        EXPECT_FALSE(badMeta.ok);
+        EXPECT_GT(badMeta.errorCount, 0u);
+    };
+    expectAttrFail("[undeclared_attr]\r\nclass A {}\r\n", "tests/bad_undeclared.adhd");
+    expectAttrFail("attribute reflect;\r\n", "tests/bad_shadow.adhd");
+    expectAttrFail("[target(field)]\r\nattribute field_only;\r\n[field_only]\r\nclass B {}\r\n", "tests/bad_target.adhd");
+    expectAttrFail("[target(class)]\r\nattribute once_attr;\r\n[once_attr, once_attr]\r\nclass C {}\r\n", "tests/bad_dup.adhd");
+    expectAttrFail("[target(class)]\r\nattribute dup_decl(StringView a);\r\n[target(class)]\r\nattribute dup_decl(i32 a);\r\n", "tests/bad_redecl.adhd");
+    expectAttrFail("[target(class)]\r\nattribute typed(i32 count);\r\n[typed(\"oops\")]\r\nclass D {}\r\n", "tests/bad_type.adhd");
+    expectAttrFail("[target(class)]\r\nattribute req(StringView name);\r\n[req]\r\nclass E {}\r\n", "tests/bad_missing_arg.adhd");
+    expectAttrFail("[target(class)]\r\nattribute named(StringView name);\r\n[named(bogus = \"x\")]\r\nclass F {}\r\n", "tests/bad_named_arg.adhd");
+    expectAttrFail("extern attribute ext_attr;\r\n", "tests/bad_extern.adhd");
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -206,6 +256,7 @@ NWB_ADHD_GTEST(MetascriptLogic, ValidLogicCodegenAndMetadata, VerifyMetascriptLo
 NWB_ADHD_GTEST(MetascriptLogic, NegativeDiagnostics, VerifyMetascriptLogic_NegativeDiagnostics)
 NWB_ADHD_GTEST(MetascriptSubsystem, ValidCodegenAndMetadata, VerifyMetascriptSubsystem_ValidCodegenAndMetadata)
 NWB_ADHD_GTEST(MetascriptSubsystem, NegativeDiagnostics, VerifyMetascriptSubsystem_NegativeDiagnostics)
+NWB_ADHD_GTEST(MetascriptCustomAttribute, DeclarationsExtractionAndDiagnostics, VerifyMetascriptCustomAttribute_DeclarationsExtractionAndDiagnostics)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

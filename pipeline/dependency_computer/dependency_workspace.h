@@ -79,6 +79,18 @@ public:
             document ? document->get() : nullptr, arena, scratch}, collector);
     }
 
+    [[nodiscard]] b8 isSourceAssetType(const Name assetType)const noexcept{
+        return registry.isSourceAssetType(assetType);
+    }
+
+    [[nodiscard]] AStringView findSourceAssetExtension(const Name assetType)const noexcept{
+        return registry.findSourceAssetExtension(assetType);
+    }
+
+    [[nodiscard]] b8 validateSourceAsset(const Core::Assets::ResolvedCookPaths& resolvedPaths, const Name assetType, const AStringView sourceFilePath, const Name virtualPath)const{
+        return registry.validateSourceAsset(resolvedPaths, assetType, sourceFilePath, virtualPath);
+    }
+
     [[nodiscard]] b8 matchesAssetType(const Core::Assets::ResolvedCookPaths& resolvedPaths, const Name actualType, const Name expectedType)const{
         return registry.matchesAssetType(actualType, expectedType, resolvedPaths.logicRoots);
     }

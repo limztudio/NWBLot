@@ -25,15 +25,381 @@ NWB_ADHD_BEGIN
 b8 DeclParser::parseTranslationUnit(TranslationUnit& outUnit, const IIncludeResolver* includeResolver){
     ScopedAstNodePool astPoolScope(outUnit.astNodePool);
     m_includeResolver = includeResolver;
+    TranslationUnit* const prevUnit = m_activeUnit;
+    m_activeUnit = &outUnit;
 
+    b8 ok = true;
     while(!m_cursor.check(TokenType::EndOfFile)){
-        if(!parseTopLevelDeclaration(outUnit))
+        if(!parseTopLevelDeclaration(outUnit)){
+            ok = false;
+            break;
+        }
+    }
+
+    if(ok && !m_cursor.failed() && includeResolver)
+        inferExternBindings(outUnit);
+    m_activeUnit = prevUnit;
+    return ok && !m_cursor.failed();
+}
+
+const AttributeDecl* DeclParser::findAttributeDecl(const MStringView name)const noexcept{
+    if(!m_activeUnit)
+        return nullptr;
+    for(const AttributeDecl* decl : m_activeUnit->attributeDecls){
+        if(decl && decl->name == name)
+            return decl;
+    }
+    return nullptr;
+}
+
+b8 DeclParser::validateAttributeDuplicates(const Span<const ParsedAttribute> attributes){
+    for(usize i = 0u; i < attributes.size(); ++i){
+        const ParsedAttribute& attr = attributes[i];
+        if(attr.name == "shader_define" || attr.name == "blend" || attr.name == "ray_hit_group" || attr.name == "use_stage")
+            continue;
+        const AttributeDecl* customDecl = findAttributeDecl(attr.name);
+        if(customDecl && customDecl->isRepeatable)
+            continue;
+        for(usize j = 0u; j < i; ++j){
+            if(attributes[j].name == attr.name){
+                m_cursor.error(attr.line, attr.column, "duplicate attribute in '[...]' list");
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+namespace __hidden_adhd_decl_parser_custom_attr{
+
+inline constexpr Array<MStringView, 98> s_BuiltinAttributeNames = {{
+    "cpp_name", "cpp_header", "slang_name", "slang_header",
+    "serialize", "extensible", "reflect", "arena",
+    "asset", "system", "component", "logic", "subsystem", "subsystem_depends",
+    "friend", "align", "gpu_pipeline", "cpu_threshold", "no_param_spill",
+    "material_constant", "material_mutable", "material_interface", "material_context", "material_instance", "material_loader",
+    "slang_struct", "topology", "raster", "depth_stencil", "blend",
+    "rt_formats", "depth_format", "sample_count", "ray_tracing", "ray_hit_group", "use_stage",
+    "transient", "readonly", "vertex_format", "vertex_stream", "vertex_instanced",
+    "semantic", "globallycoherent", "nointerpolation", "noperspective", "centroid", "sample", "perprimitive",
+    "gpu_kernel", "numthreads", "wavesize", "shader", "shader_opt", "shader_define", "shader_name", "shader_variant",
+    "outputtopology", "partitioning", "outputcontrolpoints", "patchconstantfunc", "maxtessfactor", "maxvertexcount",
+    "instance", "earlydepthstencil", "return_semantic", "ray_stage", "shader_record", "payload", "patchconstant",
+    "spec_const", "vk_location", "vk_constant_id", "vk_binding", "push_constant", "groupshared", "row_major",
+    "owner_result", "forward", "copy", "borrow",
+    "unroll", "force_unroll", "loop", "branch", "flatten",
+    "core", "priority", "essential",
+    "target", "repeatable",
+    "inline", "noinline", "require", "shader_ray_query", "shader_mesh_compute_shadow", "domain",
+    "attribute", "registration",
+}};
+
+[[nodiscard]] b8 IsBuiltinAttributeName(const MStringView name)noexcept{
+    for(const MStringView entry : s_BuiltinAttributeNames){
+        if(entry == name)
+            return true;
+    }
+    return false;
+}
+
+[[nodiscard]] b8 TryParseAttributeTargetBit(const MStringView text, u8& outBit)noexcept{
+    if(text == "class"){ outBit = AttributeTargetMask::Class; return true; }
+    if(text == "interface"){ outBit = AttributeTargetMask::Interface; return true; }
+    if(text == "enum"){ outBit = AttributeTargetMask::Enum; return true; }
+    if(text == "field"){ outBit = AttributeTargetMask::Field; return true; }
+    if(text == "method"){ outBit = AttributeTargetMask::Method; return true; }
+    if(text == "function"){ outBit = AttributeTargetMask::Function; return true; }
+    return false;
+}
+
+[[nodiscard]] b8 TryParseAttributeParamKind(const MStringView text, AttributeParamKind::Enum& outKind)noexcept{
+    if(text == "StringView" || text == "String"){ outKind = AttributeParamKind::String; return true; }
+    if(text == "i8" || text == "i16" || text == "i32" || text == "i64"
+        || text == "u8" || text == "u16" || text == "u32" || text == "u64"
+        || text == "usize" || text == "isize"){
+        outKind = AttributeParamKind::Integer;
+        return true;
+    }
+    if(text == "f32" || text == "f64"){ outKind = AttributeParamKind::Float; return true; }
+    if(text == "b8"){ outKind = AttributeParamKind::Bool; return true; }
+    return false;
+}
+
+[[nodiscard]] b8 MatchesAttributeParamKind(const AttributeParamKind::Enum kind, const TokenType::Enum tokKind, const MStringView text)noexcept{
+    switch(kind){
+    case AttributeParamKind::String:
+        return tokKind == TokenType::StringLiteral;
+    case AttributeParamKind::Integer:
+        return tokKind == TokenType::IntegerLiteral;
+    case AttributeParamKind::Float:
+        return tokKind == TokenType::IntegerLiteral || tokKind == TokenType::FloatLiteral || tokKind == TokenType::DoubleLiteral;
+    case AttributeParamKind::Bool:
+        return tokKind == TokenType::Identifier && KeywordSemantics::TryParseBoolLiteral(text);
+    }
+    return false;
+}
+
+[[nodiscard]] b8 AreAttributeDeclsEqual(const AttributeDecl& lhs, const AttributeDecl& rhs)noexcept{
+    if(lhs.targetMask != rhs.targetMask || lhs.isRepeatable != rhs.isRepeatable || lhs.params.size() != rhs.params.size())
+        return false;
+    for(usize i = 0u; i < lhs.params.size(); ++i){
+        const AttributeParamDecl& a = lhs.params[i];
+        const AttributeParamDecl& b = rhs.params[i];
+        if(a.name != b.name || a.kind != b.kind || a.hasDefault != b.hasDefault || a.defaultValue != b.defaultValue || a.defaultKind != b.defaultKind)
+            return false;
+    }
+    return true;
+}
+
+};
+
+b8 DeclParser::parseAttributeDecl(TranslationUnit& unit, const Span<const ParsedAttribute> attributes, const b8 isExtern, const ImportedTokenOrigin& origin){
+    const SourceSpan span{m_cursor.current().line, m_cursor.current().column, m_cursor.current().fileIndex};
+    if(!validateAttributeDuplicates(attributes))
+        return false;
+    if(isExtern){
+        m_cursor.error(span.line, span.column, "'attribute' declarations cannot be marked 'extern'");
+        return false;
+    }
+
+    u8 targetMask = AttributeTargetMask::All;
+    b8 seenTarget = false;
+    b8 isRepeatable = false;
+    for(const ParsedAttribute& attr : attributes){
+        if(attr.name == "target"){
+            if(seenTarget || attr.arguments.empty() || AttributeParser::HasNamedArguments(attr)){
+                m_cursor.error(attr.line, attr.column, "'[target(...)]' requires one or more target identifiers ('class', 'interface', 'enum', 'field', 'method', 'function')");
+                return false;
+            }
+            u8 parsedMask = AttributeTargetMask::None;
+            for(const ParsedAttributeArg& arg : attr.arguments){
+                u8 bit = AttributeTargetMask::None;
+                if(arg.isExpression || arg.kind != TokenType::Identifier || !__hidden_adhd_decl_parser_custom_attr::TryParseAttributeTargetBit(arg.text, bit)){
+                    m_cursor.error(arg.line, arg.column, "invalid '[target(...)]' target; expected 'class', 'interface', 'enum', 'field', 'method', or 'function'");
+                    return false;
+                }
+                if((parsedMask & bit) != 0u){
+                    m_cursor.error(arg.line, arg.column, "duplicate target in '[target(...)]'");
+                    return false;
+                }
+                parsedMask |= bit;
+            }
+            targetMask = parsedMask;
+            seenTarget = true;
+        }
+        else if(attr.name == "repeatable"){
+            if(!attr.arguments.empty()){
+                m_cursor.error(attr.line, attr.column, "'[repeatable]' does not accept arguments");
+                return false;
+            }
+            isRepeatable = true;
+        }
+        else{
+            m_cursor.error(attr.line, attr.column, "unsupported attribute on 'attribute' declaration; expected 'target(...)' or 'repeatable'");
+            return false;
+        }
+    }
+
+    if(!m_cursor.check(TokenType::Identifier) || !IsAsciiIdentifier(m_cursor.current().text)){
+        m_cursor.errorExpected("expected attribute name after 'attribute'");
+        return false;
+    }
+    const MStringView name = m_cursor.current().text;
+    const SourceSpan nameSpan{m_cursor.current().line, m_cursor.current().column, m_cursor.current().fileIndex};
+    m_cursor.advance();
+
+    if(__hidden_adhd_decl_parser_custom_attr::IsBuiltinAttributeName(name)){
+        m_cursor.error(nameSpan.line, nameSpan.column, "custom 'attribute' declaration cannot shadow a built-in compiler attribute");
+        return false;
+    }
+
+    AttributeDecl* decl = AllocateAstNode<AttributeDecl>(m_cursor.arena());
+    decl->name = name;
+    decl->targetMask = targetMask;
+    decl->isRepeatable = isRepeatable;
+    decl->span = span;
+    decl->isImported = origin.isImported;
+
+    if(m_cursor.match(TokenType::LeftParen)){
+        if(m_cursor.check(TokenType::RightParen)){
+            m_cursor.errorExpected("empty attribute parameter list '()' is not allowed; omit '()' for marker attributes");
+            return false;
+        }
+        b8 seenDefault = false;
+        do{
+            (void)m_cursor.matchIdentifier(KeywordSemantics::s_Const);
+            if(!m_cursor.check(TokenType::Identifier)){
+                m_cursor.errorExpected("expected parameter type in 'attribute' declaration");
+                return false;
+            }
+            const MStringView typeName = m_cursor.current().text;
+            AttributeParamKind::Enum paramKind = AttributeParamKind::String;
+            if(!__hidden_adhd_decl_parser_custom_attr::TryParseAttributeParamKind(typeName, paramKind)){
+                m_cursor.error("unsupported parameter type in 'attribute' declaration; expected StringView, String, integer, f32, f64, or b8");
+                return false;
+            }
+            m_cursor.advance();
+
+            if(!m_cursor.check(TokenType::Identifier) || !IsAsciiIdentifier(m_cursor.current().text)){
+                m_cursor.errorExpected("expected parameter name in 'attribute' declaration");
+                return false;
+            }
+            const MStringView paramName = m_cursor.current().text;
+            const SourceSpan paramSpan{m_cursor.current().line, m_cursor.current().column, m_cursor.current().fileIndex};
+            m_cursor.advance();
+            for(const AttributeParamDecl& existingParam : decl->params){
+                if(existingParam.name == paramName){
+                    m_cursor.error(paramSpan.line, paramSpan.column, "duplicate parameter name in 'attribute' declaration");
+                    return false;
+                }
+            }
+
+            AttributeParamDecl param;
+            param.name = paramName;
+            param.kind = paramKind;
+            if(m_cursor.match(TokenType::Equal)){
+                const b8 hasMinus = m_cursor.match(TokenType::Minus);
+                const Token& valTok = m_cursor.current();
+                if(hasMinus && paramKind != AttributeParamKind::Integer && paramKind != AttributeParamKind::Float){
+                    m_cursor.error(valTok.line, valTok.column, "unary '-' is only valid for numeric default values in 'attribute' declaration");
+                    return false;
+                }
+                if(!__hidden_adhd_decl_parser_custom_attr::MatchesAttributeParamKind(paramKind, valTok.type, valTok.text)){
+                    m_cursor.error(valTok.line, valTok.column, "default value type mismatch in 'attribute' declaration");
+                    return false;
+                }
+                if(hasMinus){
+                    MChar* const buf = static_cast<MChar*>(m_cursor.arena().allocate(alignof(MChar), valTok.text.size() + 1u));
+                    buf[0] = '-';
+                    for(usize ci = 0u; ci < valTok.text.size(); ++ci)
+                        buf[1u + ci] = valTok.text[ci];
+                    param.defaultValue = MStringView(buf, valTok.text.size() + 1u);
+                }
+                else{
+                    param.defaultValue = valTok.text;
+                }
+                param.defaultKind = valTok.type;
+                param.hasDefault = true;
+                seenDefault = true;
+                m_cursor.advance();
+            }
+            else if(seenDefault){
+                m_cursor.error(paramSpan.line, paramSpan.column, "non-default parameter cannot follow a defaulted parameter in 'attribute' declaration");
+                return false;
+            }
+            decl->params.push_back(param);
+        }while(m_cursor.match(TokenType::Comma));
+        if(!m_cursor.expect(TokenType::RightParen, "expected ')' after 'attribute' parameters"))
             return false;
     }
 
-    if(!m_cursor.failed() && includeResolver)
-        inferExternBindings(outUnit);
-    return !m_cursor.failed();
+    if(!m_cursor.expect(TokenType::Semicolon, "expected ';' after 'attribute' declaration"))
+        return false;
+
+    for(const AttributeDecl* existing : unit.attributeDecls){
+        if(existing && existing->name == decl->name){
+            if(__hidden_adhd_decl_parser_custom_attr::AreAttributeDeclsEqual(*existing, *decl))
+                return true;
+            m_cursor.error(span.line, span.column, "conflicting redeclaration of custom 'attribute'");
+            return false;
+        }
+    }
+    unit.attributeDecls.push_back(decl);
+    return true;
+}
+
+b8 DeclParser::tryMatchCustomAttribute(const ParsedAttribute& attr, const u8 targetBit, MVector<CustomAttribute>& outCustomAttrs, b8& outMatched){
+    outMatched = false;
+    const AttributeDecl* decl = findAttributeDecl(attr.name);
+    if(!decl)
+        return true;
+
+    if((decl->targetMask & targetBit) == 0u){
+        m_cursor.error(attr.line, attr.column, "custom attribute is not permitted on this declaration target");
+        return false;
+    }
+    if(!decl->isRepeatable){
+        for(const CustomAttribute& existing : outCustomAttrs){
+            if(existing.name == decl->name){
+                m_cursor.error(attr.line, attr.column, "duplicate non-repeatable custom attribute");
+                return false;
+            }
+        }
+    }
+
+    MVector<u8> assigned(m_cursor.arena());
+    assigned.resize(decl->params.size(), 0u);
+    CustomAttribute resolved(m_cursor.arena());
+    resolved.name = decl->name;
+    resolved.span = SourceSpan{ attr.line, attr.column, attr.fileIndex };
+    resolved.arguments.resize(decl->params.size());
+    for(usize pi = 0u; pi < decl->params.size(); ++pi){
+        resolved.arguments[pi].paramName = decl->params[pi].name;
+        resolved.arguments[pi].kind = decl->params[pi].kind;
+        resolved.arguments[pi].span = resolved.span;
+    }
+
+    b8 seenNamed = false;
+    usize nextPositional = 0u;
+    for(const ParsedAttributeArg& arg : attr.arguments){
+        if(arg.isExpression){
+            m_cursor.error(arg.line, arg.column, "custom attribute arguments must be literal values");
+            return false;
+        }
+        usize paramIndex = decl->params.size();
+        if(!arg.name.empty()){
+            seenNamed = true;
+            for(usize pi = 0u; pi < decl->params.size(); ++pi){
+                if(decl->params[pi].name == arg.name){
+                    paramIndex = pi;
+                    break;
+                }
+            }
+            if(paramIndex >= decl->params.size()){
+                m_cursor.error(arg.line, arg.column, "unknown named argument for custom attribute");
+                return false;
+            }
+        }
+        else{
+            if(seenNamed){
+                m_cursor.error(arg.line, arg.column, "positional argument cannot follow a named argument in custom attribute");
+                return false;
+            }
+            if(nextPositional >= decl->params.size()){
+                m_cursor.error(arg.line, arg.column, "too many arguments for custom attribute");
+                return false;
+            }
+            paramIndex = nextPositional++;
+        }
+
+        if(assigned[paramIndex] != 0u){
+            m_cursor.error(arg.line, arg.column, "duplicate argument for custom attribute parameter");
+            return false;
+        }
+        const AttributeParamDecl& param = decl->params[paramIndex];
+        if(!__hidden_adhd_decl_parser_custom_attr::MatchesAttributeParamKind(param.kind, arg.kind, arg.text)){
+            m_cursor.error(arg.line, arg.column, "argument type mismatch for custom attribute parameter");
+            return false;
+        }
+        assigned[paramIndex] = 1u;
+        resolved.arguments[paramIndex].value = arg.text;
+        resolved.arguments[paramIndex].span = SourceSpan{ arg.line, arg.column, arg.fileIndex };
+    }
+
+    for(usize pi = 0u; pi < decl->params.size(); ++pi){
+        if(assigned[pi] != 0u)
+            continue;
+        const AttributeParamDecl& param = decl->params[pi];
+        if(!param.hasDefault){
+            m_cursor.error(attr.line, attr.column, "missing required argument for custom attribute");
+            return false;
+        }
+        resolved.arguments[pi].value = param.defaultValue;
+    }
+
+    outCustomAttrs.push_back(Move(resolved));
+    outMatched = true;
+    return true;
 }
 
 b8 DeclParser::inferSiblingHeader(const MStringView sourceFile, const SourceSpan span, TranslationUnit& unit, MStringView& header){
@@ -201,6 +567,8 @@ b8 DeclParser::parseShaderGlobalDecl(
         m_cursor.error(span.line, span.column, "shader global '[groupshared]' variables cannot be marked 'extern'");
         return false;
     }
+    if(!validateAttributeDuplicates(attributes))
+        return false;
 
     b8 hasGroupShared = false;
 
@@ -276,6 +644,8 @@ b8 DeclParser::parseShaderGlobalDecl(
 
 b8 DeclParser::parseRegistration(TranslationUnit& unit, const MVector<ParsedAttribute>& attributes, const b8 isExtern, const ImportedTokenOrigin& origin){
     const SourceSpan span{m_cursor.current().line, m_cursor.current().column, m_cursor.current().fileIndex};
+    if(!validateAttributeDuplicates(attributes))
+        return false;
     if(!m_cursor.check(TokenType::Identifier) || !IsAsciiIdentifier(m_cursor.current().text)){
         m_cursor.error("expected a registration name");
         return false;
@@ -485,7 +855,7 @@ b8 DeclParser::parseTopLevelDeclaration(TranslationUnit& outUnit){
     const MStringView importedSourceFile = importOrigin.sourceFile;
 
     MVector<ParsedAttribute> attributes(m_cursor.arena());
-    if(!AttributeParser::ParseOptionalList(m_cursor, attributes))
+    if(!AttributeParser::ParseOptionalList(m_cursor, attributes, true))
         return false;
 
     const SourceSpan span{m_cursor.current().line, m_cursor.current().column, m_cursor.current().fileIndex};
@@ -493,6 +863,9 @@ b8 DeclParser::parseTopLevelDeclaration(TranslationUnit& outUnit){
 
     if(m_cursor.matchIdentifier(KeywordSemantics::s_Registration))
         return parseRegistration(outUnit, attributes, isExtern, importOrigin);
+
+    if(m_cursor.matchIdentifier(KeywordSemantics::s_Attribute))
+        return parseAttributeDecl(outUnit, attributes, isExtern, importOrigin);
 
     if(m_cursor.matchIdentifier(KeywordSemantics::s_RegisterAsset)){
         if(isExtern || !attributes.empty()){
@@ -835,6 +1208,8 @@ b8 DeclParser::parseTopLevelDeclaration(TranslationUnit& outUnit){
 }
 
 TypeAliasDecl* DeclParser::parseTypeAlias(const SourceSpan span, const Span<const ParsedAttribute> attributes, const b8 isExtern){
+    if(!validateAttributeDuplicates(attributes))
+        return nullptr;
     ExternBindingAttrs extAttrs;
     for(const ParsedAttribute& attr : attributes){
         b8 matchedExtern = false;
@@ -882,10 +1257,15 @@ TypeAliasDecl* DeclParser::parseTypeAlias(const SourceSpan span, const Span<cons
 }
 
 EnumDecl* DeclParser::parseEnumDecl(const SourceSpan span, const Span<const ParsedAttribute> attributes, const b8 isFlag, const b8 isExtern){
+    if(!validateAttributeDuplicates(attributes))
+        return nullptr;
+    EnumDecl* decl = AllocateAstNode<EnumDecl>(m_cursor.arena());
     ExternBindingAttrs extAttrs;
     for(const ParsedAttribute& attr : attributes){
         b8 matchedAttr = false;
         if(!tryParseExternAttribute(attr, isExtern, extAttrs, matchedAttr))
+            return nullptr;
+        if(!matchedAttr && !isExtern && !tryMatchCustomAttribute(attr, AttributeTargetMask::Enum, decl->customAttributes, matchedAttr))
             return nullptr;
         if(!matchedAttr){
             if(attr.name == "reflect")
@@ -955,7 +1335,6 @@ EnumDecl* DeclParser::parseEnumDecl(const SourceSpan span, const Span<const Pars
         m_cursor.advance();
     }
 
-    EnumDecl* decl = AllocateAstNode<EnumDecl>(m_cursor.arena());
     decl->name = enumName;
     decl->sizeTypeName = sizeTypeName;
     decl->underlyingSize = underlyingSize;
@@ -1011,6 +1390,8 @@ EnumDecl* DeclParser::parseEnumDecl(const SourceSpan span, const Span<const Pars
 }
 
 InterfaceDecl* DeclParser::parseInterfaceDecl(const SourceSpan span, const Span<const ParsedAttribute> attributes, const b8 isExtern){
+    if(!validateAttributeDuplicates(attributes))
+        return nullptr;
     InterfaceDecl* decl = AllocateAstNode<InterfaceDecl>(m_cursor.arena());
     decl->span = span;
     decl->isImported = isExtern;
@@ -1034,6 +1415,8 @@ InterfaceDecl* DeclParser::parseInterfaceDecl(const SourceSpan span, const Span<
                 break;
             }
         }
+        if(!matchedAttr && !isExtern && !tryMatchCustomAttribute(attr, AttributeTargetMask::Interface, decl->customAttributes, matchedAttr))
+            return nullptr;
         if(!matchedAttr){
             if(attr.name == "reflect")
                 m_cursor.error(attr.line, attr.column, "'reflect' attribute is prohibited on 'interface' in adhd; interface reflection is decided automatically by the adhd compiler");
@@ -1064,7 +1447,7 @@ InterfaceDecl* DeclParser::parseInterfaceDecl(const SourceSpan span, const Span<
 
     while(!m_cursor.check(TokenType::RightBrace) && !m_cursor.check(TokenType::EndOfFile)){
         MVector<ParsedAttribute> methodAttrs(m_cursor.arena());
-        if(!AttributeParser::ParseOptionalList(m_cursor, methodAttrs))
+        if(!AttributeParser::ParseOptionalList(m_cursor, methodAttrs, true))
             return nullptr;
 
         if(m_cursor.check(TokenType::Identifier) && KeywordSemantics::ParseAccessSpecifierKeyword(m_cursor.current().text) != AccessSpecifier::None){
@@ -1095,7 +1478,7 @@ InterfaceDecl* DeclParser::parseInterfaceDecl(const SourceSpan span, const Span<
         method->isImported = isExtern;
         method->isExtern = isExtern;
         method->allowsCppUnwind = isExtern;
-        if(!applyCallableAttributes(*method, methodAttrs, false))
+        if(!applyCallableAttributes(*method, methodAttrs, false, false, true))
             return nullptr;
         method->isSlangExtern = method->isSlangExtern || decl->isSlangExtern;
         method->isCppExternMember = decl->isCppExtern();

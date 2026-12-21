@@ -190,7 +190,9 @@ MethodDecl* DeclParser::parseFreeOrOutOfLineCallable(const SourceSpan span, cons
     return decl;
 }
 
-b8 DeclParser::applyCallableAttributes(MethodDecl& decl, const Span<const ParsedAttribute> attributes, const b8 allowShaderAttributes, const b8 allowPipelineStageAttributes){
+b8 DeclParser::applyCallableAttributes(MethodDecl& decl, const Span<const ParsedAttribute> attributes, const b8 allowShaderAttributes, const b8 allowPipelineStageAttributes, const b8 isInterfaceMethod){
+    if(!validateAttributeDuplicates(attributes))
+        return false;
     ExternBindingAttrs extAttrs;
     ShaderCookAttrs shaderCookAttrs(m_cursor.arena());
     ShaderStageBehaviorAttrs stageBehaviorAttrs;
@@ -385,6 +387,11 @@ b8 DeclParser::applyCallableAttributes(MethodDecl& decl, const Span<const Parsed
         if(!matchedAttr && attr.arguments.empty() && attr.name == "reflect"){
             decl.isReflect = true;
             matchedAttr = true;
+        }
+        if(!matchedAttr && !decl.isExtern){
+            const u8 targetBit = (isInterfaceMethod || decl.declaringClass != nullptr || !decl.ownerClassName.empty()) ? AttributeTargetMask::Method : AttributeTargetMask::Function;
+            if(!tryMatchCustomAttribute(attr, targetBit, decl.customAttributes, matchedAttr))
+                return false;
         }
         if(!matchedAttr){
             const MStringView prohibitedErr = KeywordSemantics::FindProhibitedCallableAttributeError(attr.name);

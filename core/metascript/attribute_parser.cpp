@@ -14,8 +14,8 @@ NWB_METASCRIPT_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 AttributeParser::ParseOptionalList(ParserCursor& cursor, MVector<ParsedAttribute>& outAttributes){
-    return AttributeParser(cursor).parseSingleBracketList(outAttributes);
+b8 AttributeParser::ParseOptionalList(ParserCursor& cursor, MVector<ParsedAttribute>& outAttributes, const b8 allowDuplicateNames){
+    return AttributeParser(cursor, allowDuplicateNames).parseSingleBracketList(outAttributes);
 }
 
 b8 AttributeParser::parseSingleBracketList(MVector<ParsedAttribute>& outAttributes){
@@ -64,7 +64,7 @@ b8 AttributeParser::parseAttributeItem(MVector<ParsedAttribute>& outAttributes){
     attr.fileIndex = m_cursor.current().fileIndex;
     m_cursor.advance();
 
-    if(attr.name != "shader_define" && attr.name != "blend" && attr.name != "ray_hit_group" && attr.name != "use_stage"){
+    if(!m_allowDuplicateNames && attr.name != "shader_define" && attr.name != "blend" && attr.name != "ray_hit_group" && attr.name != "use_stage"){
         for(const ParsedAttribute& existing : outAttributes){
             if(existing.name == attr.name){
                 m_cursor.error(attr.line, attr.column, "duplicate attribute in '[...]' list");

@@ -99,6 +99,7 @@ b8 NwbCsgBoxNormalUnique(const VectorSingle worldPosition, const NwbCsgCutter cu
     return faceCount == 1u;
 }
 
+[csg_shape("engine/csg/box")]
 class NwbCsgBoxEvaluator : INwbCsgShapeEvaluator{
     public b8 tryEvaluate(const VectorSingle shapePosition, const NwbCsgCutter cutter, mut NwbCsgSample outSample)const override{
         outSample = NwbEvalCsgBoxShape(shapePosition, cutter);
@@ -116,4 +117,3 @@ class NwbCsgBoxEvaluator : INwbCsgShapeEvaluator{
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-

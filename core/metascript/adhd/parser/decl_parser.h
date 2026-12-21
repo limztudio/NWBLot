@@ -81,6 +81,10 @@ private:
     void inferExternBindings(TranslationUnit& unit);
     [[nodiscard]] b8 computeCurrentTokenOffset(usize& outOffset)const noexcept;
     [[nodiscard]] ImportedTokenOrigin currentTokenImportOrigin()const noexcept;
+    [[nodiscard]] const AttributeDecl* findAttributeDecl(MStringView name)const noexcept;
+    [[nodiscard]] b8 validateAttributeDuplicates(Span<const ParsedAttribute> attributes);
+    [[nodiscard]] b8 parseAttributeDecl(TranslationUnit& unit, Span<const ParsedAttribute> attributes, b8 isExtern, const ImportedTokenOrigin& origin);
+    [[nodiscard]] b8 tryMatchCustomAttribute(const ParsedAttribute& attr, u8 targetBit, MVector<CustomAttribute>& outCustomAttrs, b8& outMatched);
     [[nodiscard]] b8 tryParseExternAttribute(const ParsedAttribute& attr, b8 isExtern, ExternBindingAttrs& outAttrs, b8& outMatched);
     [[nodiscard]] b8 parseShaderGlobalDecl(TranslationUnit& outUnit, SourceSpan span, Span<const ParsedAttribute> attributes, b8 isExtern, b8 isImported, MStringView importedNamespace, MStringView importedTopInclude, MStringView importedSourceFile);
     [[nodiscard]] b8 parseRegistration(TranslationUnit& unit, const MVector<ParsedAttribute>& attributes, b8 isExtern, const ImportedTokenOrigin& origin);
@@ -127,7 +131,7 @@ private:
     [[nodiscard]] b8 looksTopLevelConstCallable(b8 isExtern);
     [[nodiscard]] b8 parseCallableOwnerOrTemplateHeader(b8 failOnInvalidTemplateParams, MVector<MStringView>& outOwnerTemplateParams, MVector<TemplateParamDecl>& outOwnerTemplateParamDecls, MVector<TemplateParamDecl>& outTemplateParams);
     [[nodiscard]] MethodDecl* parseFreeOrOutOfLineCallable(SourceSpan span, Span<const ParsedAttribute> attributes, b8 isExtern = false, b8 isImported = false);
-    [[nodiscard]] b8 applyCallableAttributes(MethodDecl& decl, Span<const ParsedAttribute> attributes, b8 allowShaderAttributes = false, b8 allowPipelineStageAttributes = false);
+    [[nodiscard]] b8 applyCallableAttributes(MethodDecl& decl, Span<const ParsedAttribute> attributes, b8 allowShaderAttributes = false, b8 allowPipelineStageAttributes = false, b8 isInterfaceMethod = false);
     [[nodiscard]] b8 parseOperatorName(MStringView& outOpName);
 
 
@@ -141,6 +145,7 @@ private:
     const IIncludeResolver* m_includeResolver = nullptr;
     HashMap<MStringView, SiblingHeader, MetaArena, MStringViewHash> m_siblingHeaders;
     Span<const MStringView> m_reservedShaderDefines;
+    TranslationUnit* m_activeUnit = nullptr;
 };
 
 

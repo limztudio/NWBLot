@@ -10,6 +10,7 @@
 #include <impl/ecs_render/material/render_pass_specs.adhd>
 #include <impl/assets_csg/asset.adhd>
 #include <impl/assets_csg/cook.adhd>
+#include <impl/assets_scene/cook.adhd>
 #include <impl/assets_shader/cook.adhd>
 #include <impl/assets_shader/shader_composition.adhd>
 #include <impl/assets_shader/types.adhd>
@@ -18,8 +19,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const StringView s_CsgShapeOwnerKindLabel = "CSG shape";
-const StringView s_CsgShapeEvalFieldLabel = "eval";
 const StringView s_MaterialOwnerKindLabel = "material";
 
 
@@ -185,16 +184,6 @@ b8 AppendUniqueShaderEntry(const Path file, mut ShaderCookEntry entry, mut Graph
     }
     AppendOwned<ShaderCookEntry>(metadata.shaderEntries, entry);
     return true;
-}
-
-AssetMetadataParseResult ParseGraphicsDocumentMetadata(mut AssetDocumentMetadataParseContext context){
-    if(context.assetType == CsgShape::AssetTypeName()){
-        mut GraphicsVolumeMetadata metadata = GetCookMetadata<GraphicsVolumeMetadata>(s_GraphicsVolumeMetadataExtensionName, context.parsedMetadata);
-        if(!AppendParsedValue<CsgShapeCookEntry>(metadata.csgShapeEntries, ParseCsgShapeCookMetadata(context.discoveredNwbFile.filePath, context.doc)))
-            return AssetMetadataParseResult::Error;
-        return AssetMetadataParseResult::Parsed;
-    }
-    return AssetMetadataParseResult::Unsupported;
 }
 
 void AppendUniqueNormalizedGpuDep(const Path rawDep, mut HashSet<String> seenPruned, mut Vector<Path> prunedDeps){
@@ -725,11 +714,7 @@ b8 PrepareGraphicsMaterials(mut CookVolumePrepareContext context, mut GraphicsVo
     }
     if(!ValidateMaterialCookInterfaces(metadata.materialInterfaceEntries, materials))
         return false;
-    for(mut CsgShapeCookEntry shape : metadata.csgShapeEntries){
-        if(!ResolveGraphicsIncludeSource(context.resolvedPaths, s_CsgShapeOwnerKindLabel, shape.shapeName.resolvedText(), s_CsgShapeEvalFieldLabel, shape.evalInclude))
-            return false;
-    }
-    const Expected<ShaderInterfaceDispatchTable> csgDispatch = BuildCsgShapeDispatchTable(Span<CsgShapeCookEntry>(metadata.csgShapeEntries));
+    const Expected<ShaderInterfaceDispatchTable> csgDispatch = BuildCsgShapeDispatchTable(Span<CsgShapeCookEntry>(metadata.csgShapeEntries), context.resolvedPaths.repoRoot);
     if(!csgDispatch.has_value())
         return false;
     for(mut MaterialCookEntry material : materials){
@@ -906,6 +891,68 @@ String ResolveShaderVirtualSourcePath(const Path shaderPath, const Span<Resolved
     return String();
 }
 
+b8 CollectCsgShapesFromScenes(mut CookVolumePrepareContext context, mut GraphicsVolumeMetadata metadata){
+    const CookResolvedPaths resolvedPaths = context.resolvedPaths;
+    const Name csgShapeAssetType = CsgShape::AssetTypeName();
+    HashSet<Name> seenShapeNames;
+    Vector<Name> shapeNamesToLoad;
+    for(usize i = 0u; i < metadata.csgShapeEntries.size(); ++i){
+        const Name existingName = metadata.csgShapeEntries[i].shapeName;
+        if(existingName != s_NameNone)
+            seenShapeNames.insert(existingName);
+    }
+
+    if(!VisitCookEntries<SceneCookEntry>(context.parsedMetadata, SceneAsset::AssetTypeName(), lambda[const resolvedPaths, const csgShapeAssetType, mut seenShapeNames, mut shapeNamesToLoad](mut Span<SceneCookEntry> entries) -> b8{
+        for(usize ei = 0u; ei < entries.size(); ++ei){
+            if(!ResolveAndValidateSceneEntry(resolvedPaths, entries[ei]))
+                return false;
+            const borrow Vector<SceneSubsystemAssetDependency> deps = entries[ei].subsystemAssetDependencies;
+            for(usize di = 0u; di < deps.size(); ++di){
+                if(deps[di].expectedType == csgShapeAssetType && deps[di].assetName != s_NameNone && seenShapeNames.insert(deps[di].assetName).second)
+                    shapeNamesToLoad.push_back(deps[di].assetName);
+            }
+        }
+        return true;
+    }))
+        return false;
+
+    Array<Name, 1u> cachedTypes;
+    cachedTypes[0u] = SceneAsset::AssetTypeName();
+    if(!VisitCachedBuiltAssetEntriesOfTypes(context, Span<Name>(cachedTypes), lambda[const resolvedPaths, const csgShapeAssetType, mut seenShapeNames, mut shapeNamesToLoad](const Name assetType, const Name virtualPath, const Span<u8> payloadBytes) -> b8{
+        SceneAsset scene(virtualPath);
+        if(!scene.loadBinary(payloadBytes))
+            return false;
+        Vector<SceneSubsystemAssetDependency> deps;
+        if(!CollectSubsystemAssetDependenciesForCachedScene(resolvedPaths, Span<SceneSubsystemConfig>(scene.subsystems()), deps))
+            return false;
+        for(usize di = 0u; di < deps.size(); ++di){
+            if(deps[di].expectedType == csgShapeAssetType && deps[di].assetName != s_NameNone && seenShapeNames.insert(deps[di].assetName).second)
+                shapeNamesToLoad.push_back(deps[di].assetName);
+        }
+        return true;
+    }))
+        return false;
+
+    for(usize si = 0u; si < shapeNamesToLoad.size(); ++si){
+        const Name shapeName = shapeNamesToLoad[si];
+        const Expected<Path> resolvedPath = ResolveCookVirtualSourceAssetByName(resolvedPaths, shapeName, s_CsgIncludeExtension);
+        if(!resolvedPath.has_value()){
+            error("GraphicsCook: failed to resolve CSG shape source '{}' (expected '{}')", shapeName.resolvedText(), s_CsgIncludeExtension);
+            return false;
+        }
+        const Expected<CsgShapeCookEntry> parsed = ParseCsgShapeFromAdhd(resolvedPath.value(), resolvedPaths.repoRoot);
+        if(!parsed.has_value())
+            return false;
+        if(parsed.value().shapeName != shapeName){
+            error("GraphicsCook: CSG shape '{}' declares '[csg_shape(\"{}\")]', expected '{}'", resolvedPath.value(), parsed.value().shapeName.resolvedText(), shapeName.resolvedText());
+            return false;
+        }
+        CsgShapeCookEntry shapeEntry = parsed.value();
+        AppendOwned<CsgShapeCookEntry>(metadata.csgShapeEntries, shapeEntry);
+    }
+    return true;
+}
+
 b8 PrepareGraphicsVolumeAssets(mut CookVolumePrepareContext context){
     const b8 hasSelectedGraphics = HasCookMetadata<GraphicsVolumeMetadata>(s_GraphicsVolumeMetadataExtensionName, context.parsedMetadata)
         || !context.resolvedPaths.shaderSources.empty();
@@ -963,6 +1010,8 @@ b8 PrepareGraphicsVolumeAssets(mut CookVolumePrepareContext context){
             }
         }
     }
+    if(!CollectCsgShapesFromScenes(context, metadata))
+        return false;
     if(!AssignCsgShapeCookIds(metadata.csgShapeEntries))
         return false;
     return VisitCookEntries<MaterialCookEntry>(context.parsedMetadata, Material::AssetTypeName(), lambda[mut context, mut metadata](mut Span<MaterialCookEntry> entries) -> b8{
@@ -970,7 +1019,6 @@ b8 PrepareGraphicsVolumeAssets(mut CookVolumePrepareContext context){
     });
 }
 
-registration AssetDocumentMetadataParser(ParseGraphicsDocumentMetadata);
 registration AssetVolumePrepare(PrepareGraphicsVolumeAssets);
 
 

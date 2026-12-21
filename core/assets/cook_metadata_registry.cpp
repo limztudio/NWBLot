@@ -59,20 +59,6 @@ private:
 }
 
 
-[[nodiscard]] static AssetMetadataParseResult::Enum TryMetadataParsersSpan(
-    const Span<const NotNull<AssetDocumentMetadataParseFunction>> parsers,
-    AssetDocumentMetadataParseContext& context
-){
-    for(const NotNull<AssetDocumentMetadataParseFunction> function : parsers){
-        const AssetMetadataParseResult::Enum result = (*function)(context);
-        if(result == AssetMetadataParseResult::Unsupported)
-            continue;
-        return result;
-    }
-
-    return AssetMetadataParseResult::Unsupported;
-}
-
 [[nodiscard]] static Expected<ExpandedAssetMetadataVector, AssetBunchExpandFailure::Enum> TryBunchExpandersSpan(
     const Span<const NotNull<AssetBunchExpandFunction>> functions,
     const AssetBunchExpandContext& context
@@ -127,19 +113,11 @@ void CopyPairedSidecarRules(Vector<AssetPairedSidecarRule, ScratchArena>& outRul
 }
 
 void CaptureMetadataRegistrySnapshot(CookMetadataRegistrySnapshot& outSnapshot){
-    QueryAssetAutoRegistrationQueue<NotNull<AssetDocumentMetadataParseFunction>, AssetsArenaScope::s_MetadataParserQueueArena>().copyTo(outSnapshot.metadataParsers);
     QueryAssetAutoRegistrationQueue<NotNull<AssetBunchExpandFunction>, AssetsArenaScope::s_BunchExpanderQueueArena>().copyTo(outSnapshot.bunchExpanders);
     QueryAssetAutoRegistrationQueue<Name, AssetsArenaScope::s_NonStandaloneTypeQueueArena>().copyTo(outSnapshot.nonStandaloneTypes);
     QueryAssetAutoRegistrationQueue<AStringView, AssetsArenaScope::s_NonStandaloneTokenQueueArena>().copyTo(outSnapshot.nonStandaloneTokens);
     QueryAssetAutoRegistrationQueue<AssetPairedSidecarRule, AssetsArenaScope::s_PairedSidecarRuleQueueArena>().copyTo(outSnapshot.pairedSidecarRules);
     QueryAssetAutoRegistrationQueue<NotNull<CookExternalSourceCollectorFunction>, AssetsArenaScope::s_ExternalSourceCollectorQueueArena>().copyTo(outSnapshot.externalSourceCollectors);
-}
-
-AssetMetadataParseResult::Enum TryDocumentMetadataParsers(const CookMetadataRegistrySnapshot& snapshot, AssetDocumentMetadataParseContext& context){
-    return __hidden_cook_metadata_registry::TryMetadataParsersSpan(
-        Span<const NotNull<AssetDocumentMetadataParseFunction>>(snapshot.metadataParsers.data(), snapshot.metadataParsers.size()),
-        context
-    );
 }
 
 Expected<ExpandedAssetMetadataVector, AssetBunchExpandFailure::Enum> TryAssetBunchExpanders(const CookMetadataRegistrySnapshot& snapshot, const AssetBunchExpandContext& context){
@@ -172,14 +150,6 @@ b8 IsLikelyNonStandaloneFirstToken(const CookMetadataRegistrySnapshot& snapshot,
 
 
 };
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-AssetMetadataParserAutoRegistrar::AssetMetadataParserAutoRegistrar(const AssetDocumentMetadataParseFunction documentFunction){
-    ::RegisterAutoFactory(QueryAssetAutoRegistrationQueue<NotNull<AssetDocumentMetadataParseFunction>, AssetsArenaScope::s_MetadataParserQueueArena>(), documentFunction);
-}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -326,15 +296,6 @@ void RegisterCookExternalSourceCollector(const CookExternalSourceCollectorFuncti
         [](const NotNull<CookExternalSourceCollectorFunction> lhs, const NotNull<CookExternalSourceCollectorFunction> rhs)noexcept{
             return lhs.get() == rhs.get();
         });
-}
-
-AssetMetadataParseResult::Enum TryAutoCollectedDocumentMetadataParsers(AssetDocumentMetadataParseContext& context){
-    Vector<NotNull<AssetDocumentMetadataParseFunction>, Core::Alloc::ScratchArena> parsers{context.scratchArena};
-    QueryAssetAutoRegistrationQueue<NotNull<AssetDocumentMetadataParseFunction>, AssetsArenaScope::s_MetadataParserQueueArena>().copyTo(parsers);
-    return __hidden_cook_metadata_registry::TryMetadataParsersSpan(
-        Span<const NotNull<AssetDocumentMetadataParseFunction>>(parsers.data(), parsers.size()),
-        context
-    );
 }
 
 Expected<ExpandedAssetMetadataVector, AssetBunchExpandFailure::Enum> TryAutoCollectedAssetBunchExpanders(const AssetBunchExpandContext& context){

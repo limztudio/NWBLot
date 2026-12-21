@@ -65,6 +65,26 @@ b8 CookDependencyRegistry::registerDynamicType(const CookEntryDynamicTypeMatcher
     return true;
 }
 
+b8 CookDependencyRegistry::registerSourceAssetType(const Name& assetType, const AStringView extension, const CookSourceAssetValidateFunction validate){
+    if(!assetType){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("AssetCook: tried to register an unnamed source asset type"));
+        return false;
+    }
+    if(extension.empty() || extension[0] != '.'){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("AssetCook: source asset type '{}' has invalid extension '{}'"), ConvertString(assetType.resolvedText()), ConvertString(extension));
+        return false;
+    }
+    if(!validate){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("AssetCook: source asset type '{}' has no validate function"), ConvertString(assetType.resolvedText()));
+        return false;
+    }
+    if(!m_sourceAssetTypes.try_emplace(assetType, m_arena, extension, MakeNotNull(validate)).second){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("AssetCook: duplicate source asset type registration '{}'"), ConvertString(assetType.resolvedText()));
+        return false;
+    }
+    return true;
+}
+
 b8 CookDependencyRegistry::registerDefaultEntryAsset(const Name& virtualPath, const Name& assetType, const AStringView virtualPathText){
     if(!virtualPath || !assetType || virtualPathText.empty()){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("AssetCook: invalid default cook entry asset registration"));
@@ -89,6 +109,22 @@ b8 CookDependencyRegistry::registerDefaultEntryAsset(const Name& virtualPath, co
 CookDependencyExtractFunction CookDependencyRegistry::find(const Name& assetType)const noexcept{
     const auto found = m_lookup.find(assetType);
     return found == m_lookup.end() ? nullptr : found.value().get();
+}
+
+b8 CookDependencyRegistry::isSourceAssetType(const Name& assetType)const noexcept{
+    return assetType && m_sourceAssetTypes.find(assetType) != m_sourceAssetTypes.end();
+}
+
+AStringView CookDependencyRegistry::findSourceAssetExtension(const Name& assetType)const noexcept{
+    const auto found = m_sourceAssetTypes.find(assetType);
+    return found == m_sourceAssetTypes.end() ? AStringView{} : AStringView(found.value().extension);
+}
+
+b8 CookDependencyRegistry::validateSourceAsset(const ResolvedCookPaths& resolvedPaths, const Name& assetType, const AStringView sourceFilePath, const Name virtualPath)const{
+    const auto found = m_sourceAssetTypes.find(assetType);
+    if(found == m_sourceAssetTypes.end())
+        return false;
+    return found.value().validate.get()(resolvedPaths, sourceFilePath, virtualPath);
 }
 
 b8 CookDependencyRegistry::matchesAssetType(const Name& actualType, const Name& expectedType)const noexcept{

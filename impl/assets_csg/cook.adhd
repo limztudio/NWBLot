@@ -9,10 +9,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+const StringView s_CsgShapeAttrName = "csg_shape";
+const StringView s_CsgShapeEvaluatorInterfaceName = "INwbCsgShapeEvaluator";
+
 class CsgShapeCookEntry{
     public Name shapeName = s_NameNone;
     public u32 shapeTypeId = 0u;
     public String evalInclude;
+    public String evaluatorClassName;
 }
 
 type CsgShapeCookEntryVector = Vector<CsgShapeCookEntry>;
@@ -21,119 +25,74 @@ type CsgShapeCookEntryVector = Vector<CsgShapeCookEntry>;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 HasNonEmptyCsgMetadataText(const StringView text){
-    return !TrimView(text).empty();
-}
-
-b8 HasCsgBackslashPathSeparator(const StringView includePath){
-    for(usize i = 0u; i < includePath.size(); ++i){
-        if(includePath[i] == '\\')
-            return true;
-    }
-    return false;
-}
-
-b8 ValidateCsgNonEmptyMetadataField(const Path nwbFilePath, const StringView fieldName, const StringView text){
-    if(HasNonEmptyCsgMetadataText(text))
-        return true;
-
-    error("{} '{}': field '{}' must not be empty", s_CsgShapeMetaDiagnosticPrefix, nwbFilePath, fieldName);
-    return false;
-}
-
-b8 ValidateCsgIncludePath(const Path nwbFilePath, const StringView fieldName, const StringView includePath, const b8 isAbsoluteOrEmpty, const b8 isCleanRelative){
-    if(includePath.empty()){
-        error("{} '{}': field '{}' must not be empty", s_CsgShapeMetaDiagnosticPrefix, nwbFilePath, fieldName);
-        return false;
-    }
-    if(HasCsgBackslashPathSeparator(includePath)){
-        error("{} '{}': field '{}' must use '/' path separators", s_CsgShapeMetaDiagnosticPrefix, nwbFilePath, fieldName);
-        return false;
-    }
-    if(isAbsoluteOrEmpty){
-        error("{} '{}': field '{}' must be a relative include path", s_CsgShapeMetaDiagnosticPrefix, nwbFilePath, fieldName);
-        return false;
-    }
-    if(!isCleanRelative){
-        error("{} '{}': field '{}' has invalid include path '{}'", s_CsgShapeMetaDiagnosticPrefix, nwbFilePath, fieldName, includePath);
-        return false;
-    }
-    return true;
-}
-
-b8 ValidateCsgIncludeExtension(const Path nwbFilePath, const StringView fieldName, const b8 hasIncludeExtension){
-    if(hasIncludeExtension)
-        return true;
-
-    error("{} '{}': field '{}' must reference a .adhd file", s_CsgShapeMetaDiagnosticPrefix, nwbFilePath, fieldName);
-    return false;
-}
-
-b8 ValidateCsgReservedVirtualRoot(const Path nwbFilePath, const StringView fieldName, const b8 hasReservedVirtualRoot){
-    if(hasReservedVirtualRoot)
-        return true;
-
-    error("{} '{}': field '{}' must be a project/- or engine/-rooted virtual path (e.g. 'engine/csg/box/eval.adhd')", s_CsgShapeMetaDiagnosticPrefix, nwbFilePath, fieldName);
-    return false;
-}
-
-Expected<StringView> ParseCsgStringField(const Path nwbFilePath, const MetascriptValue asset, const StringView fieldName){
-    const Expected<MetadataStringField> textResult = ReadMetadataStringField(nwbFilePath, asset, s_CsgShapeMetaDiagnosticPrefix, fieldName, true);
-    if(!textResult.has_value())
+Expected<CsgShapeCookEntry> ParseCsgShapeFromAdhd(const Path adhdFilePath, const Path repoRoot){
+    Vector<AdhdExtractedClassMetadata> classes;
+    String errMsg;
+    if(!ExtractAdhdClassMetadata(adhdFilePath, repoRoot, classes, errMsg)){
+        error("CSG shape '{}': {}", adhdFilePath, errMsg);
         return MakeUnexpected(Failure());
-    if(!ValidateCsgNonEmptyMetadataField(nwbFilePath, fieldName, textResult.value().text))
-        return MakeUnexpected(Failure());
-    return textResult.value().text;
-}
+    }
 
-b8 ValidateCsgIncludePathValue(const Path nwbFilePath, const StringView fieldName, const StringView includePath){
-    const Path includePathValue = Path(includePath);
-    return ValidateCsgIncludePath(
-        nwbFilePath,
-        fieldName,
-        includePath,
-        includePathValue.isAbsolute() || includePathValue.empty(),
-        IsRelativeSlashPathWithoutDotSegments(includePath)
-    );
-}
-
-b8 HasCsgIncludeExtension(const StringView includePath){
-    const Path includePathValue = Path(includePath);
-    Array<StringView, 1u> includeExtensions;
-    includeExtensions[0u] = s_CsgIncludeExtension;
-    return PathHasListedExtension(includePathValue, includeExtensions);
-}
-
-b8 ValidateCsgReservedVirtualRootPath(const Path nwbFilePath, const StringView fieldName, const StringView includePath){
-    return ValidateCsgReservedVirtualRoot(nwbFilePath, fieldName, HasReservedAssetVirtualRoot(includePath));
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-b8 ReadCsgShapeMetadata(const Path file, const MetascriptValue asset, mut CsgShapeCookEntry entry){
-    if(!ValidateMetadataAssetFields(file, asset, s_CsgShapeMetaDiagnosticPrefix, IsAllowedCsgShapeAssetField))
-        return false;
-    const auto shape = ReadMetadataNameField(file, asset, s_CsgShapeMetaDiagnosticPrefix, s_CsgShapeField, true);
-    if(!shape.has_value())
-        return false;
-    entry.shapeName = shape.value();
-    const auto eval = ParseCsgStringField(file, asset, s_CsgEvalField);
-    if(!eval.has_value())
-        return false;
-    entry.evalInclude = eval.value();
-    return ValidateCsgIncludePathValue(file, s_CsgEvalField, entry.evalInclude)
-        && ValidateCsgIncludeExtension(file, s_CsgEvalField, HasCsgIncludeExtension(entry.evalInclude))
-        && ValidateCsgReservedVirtualRootPath(file, s_CsgEvalField, entry.evalInclude);
-}
-
-Expected<CsgShapeCookEntry> ParseCsgShapeCookMetadata(const Path file, const MetascriptDocument doc){
+    b8 found = false;
     CsgShapeCookEntry entry;
-    if(!VisitMetadataAssetMap(file, doc, s_CsgShapeMetaDiagnosticPrefix, lambda[const file, mut entry](const MetascriptValue value) -> b8{
-        return ReadCsgShapeMetadata(file, value, entry);
-    }))
+    for(usize ci = 0u; ci < classes.size(); ++ci){
+        const borrow AdhdExtractedClassMetadata cls = classes[ci];
+        b8 implementsEvaluator = false;
+        for(usize ii = 0u; ii < cls.implementedInterfaces.size(); ++ii){
+            if(StringView(cls.implementedInterfaces[ii]) == s_CsgShapeEvaluatorInterfaceName){
+                implementsEvaluator = true;
+                break;
+            }
+        }
+        b8 hasShapeAttr = false;
+        usize shapeAttrIndex = 0u;
+        for(usize ai = 0u; ai < cls.customAttributes.size(); ++ai){
+            if(StringView(cls.customAttributes[ai].name) == s_CsgShapeAttrName){
+                hasShapeAttr = true;
+                shapeAttrIndex = ai;
+                break;
+            }
+        }
+        if(!implementsEvaluator && !hasShapeAttr)
+            continue;
+        if(hasShapeAttr && !implementsEvaluator){
+            error("CSG shape '{}': '[csg_shape]' class '{}' must implement '{}'", adhdFilePath, cls.name, s_CsgShapeEvaluatorInterfaceName);
+            return MakeUnexpected(Failure());
+        }
+        if(implementsEvaluator && !hasShapeAttr){
+            error("CSG shape '{}': class '{}' implementing '{}' must declare '[csg_shape(\"...\")]'", adhdFilePath, cls.name, s_CsgShapeEvaluatorInterfaceName);
+            return MakeUnexpected(Failure());
+        }
+        const borrow AdhdExtractedCustomAttribute attr = cls.customAttributes[shapeAttrIndex];
+        if(attr.arguments.size() != 1u || attr.arguments[0u].kind != 0u){
+            error("CSG shape '{}': '[csg_shape(\"...\")]' on class '{}' must take a single string literal name", adhdFilePath, cls.name);
+            return MakeUnexpected(Failure());
+        }
+        const StringView rawShapeName = StringView(attr.arguments[0u].value);
+        if(TrimView(rawShapeName).empty()){
+            error("CSG shape '{}': '[csg_shape(\"...\")]' name on class '{}' must not be empty or whitespace", adhdFilePath, cls.name);
+            return MakeUnexpected(Failure());
+        }
+        const Expected<Name> parsedName = ParseName(rawShapeName);
+        if(!parsedName.has_value() || parsedName.value() == s_NameNone){
+            error("CSG shape '{}': invalid '[csg_shape(\"{}\")]' name on class '{}'", adhdFilePath, rawShapeName, cls.name);
+            return MakeUnexpected(Failure());
+        }
+        if(found){
+            error("CSG shape '{}': must declare exactly one '[csg_shape]' evaluator class", adhdFilePath);
+            return MakeUnexpected(Failure());
+        }
+        found = true;
+        entry.shapeName = parsedName.value();
+        entry.evalInclude = PathToGenericString(adhdFilePath);
+        entry.evaluatorClassName.assign(StringView(cls.name));
+    }
+
+    if(!found){
+        error("CSG shape '{}': defines no '[csg_shape]' class implementing '{}'", adhdFilePath, s_CsgShapeEvaluatorInterfaceName);
         return MakeUnexpected(Failure());
+    }
+
     return entry;
 }
 
@@ -152,23 +111,29 @@ b8 AssignCsgShapeCookIds(mut CsgShapeCookEntryVector entries){
     return true;
 }
 
-Expected<ShaderInterfaceDispatchTable> BuildCsgShapeDispatchTable(const Span<CsgShapeCookEntry> entries){
+Expected<ShaderInterfaceDispatchTable> BuildCsgShapeDispatchTable(const Span<CsgShapeCookEntry> entries, const Path repoRoot){
     ShaderInterfaceDispatchTable table;
-    table.interfaceName.assign("INwbCsgShapeEvaluator");
+    table.interfaceName.assign(s_CsgShapeEvaluatorInterfaceName);
     table.entries.reserve(entries.size());
 
-    String className;
-    String errMsg;
     for(const CsgShapeCookEntry entry : entries){
         if(entry.evalInclude.empty()){
             error("CSG shape dispatch: shape '{}' is missing an eval source path", entry.shapeName.resolvedText());
             return MakeUnexpected(Failure());
         }
-        className.clear();
-        errMsg.clear();
-        if(!ExtractAdhdInterfaceImplClass(Path(StringView(entry.evalInclude)), "INwbCsgShapeEvaluator", className, errMsg)){
-            error("CSG shape dispatch: shape '{}' failed to inspect '{}': {}", entry.shapeName.resolvedText(), entry.evalInclude, errMsg);
-            return MakeUnexpected(Failure());
+        String className;
+        if(!entry.evaluatorClassName.empty()){
+            className.assign(StringView(entry.evaluatorClassName));
+        }
+        else{
+            const Expected<CsgShapeCookEntry> parsed = ParseCsgShapeFromAdhd(Path(StringView(entry.evalInclude)), repoRoot);
+            if(!parsed.has_value())
+                return MakeUnexpected(Failure());
+            if(parsed.value().shapeName != entry.shapeName){
+                error("CSG shape dispatch: '{}' declares shape '{}', expected '{}'", entry.evalInclude, parsed.value().shapeName.resolvedText(), entry.shapeName.resolvedText());
+                return MakeUnexpected(Failure());
+            }
+            className.assign(StringView(parsed.value().evaluatorClassName));
         }
         AppendArenaElement<ShaderInterfaceDispatchEntry>(table.entries);
         mut ShaderInterfaceDispatchEntry dst = table.entries[table.entries.size() - 1u];
@@ -181,4 +146,3 @@ Expected<ShaderInterfaceDispatchTable> BuildCsgShapeDispatchTable(const Span<Csg
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-

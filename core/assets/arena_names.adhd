@@ -16,8 +16,6 @@ extern const Name s_CookDependencyQueueArena;
 extern const Name s_GatherMergeQueueArena;
 [cpp_name("::NWB::Core::Assets::AssetsArenaScope::s_ShaderHotReloadQueueArena")]
 extern const Name s_ShaderHotReloadQueueArena;
-[cpp_name("::NWB::Core::Assets::AssetsArenaScope::s_MetadataParserQueueArena")]
-extern const Name s_MetadataParserQueueArena;
 [cpp_name("::NWB::Core::Assets::AssetsArenaScope::s_MetadataRegistrationTextArena")]
 extern const Name s_MetadataRegistrationTextArena;
 [cpp_name("::NWB::Core::Assets::AssetsArenaScope::s_NonStandaloneTokenQueueArena")]

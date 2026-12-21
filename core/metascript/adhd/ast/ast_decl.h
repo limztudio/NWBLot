@@ -49,10 +49,73 @@ struct EnumEntry{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+namespace AttributeTargetMask{
+    inline constexpr u8 None      = 0u;
+    inline constexpr u8 Class     = 1u << 0u;
+    inline constexpr u8 Interface = 1u << 1u;
+    inline constexpr u8 Enum      = 1u << 2u;
+    inline constexpr u8 Field     = 1u << 3u;
+    inline constexpr u8 Method    = 1u << 4u;
+    inline constexpr u8 Function  = 1u << 5u;
+    inline constexpr u8 All       = Class | Interface | Enum | Field | Method | Function;
+};
+
+namespace AttributeParamKind{
+    enum Enum : u8{
+        String = 0u,
+        Integer = 1u,
+        Float = 2u,
+        Bool = 3u,
+    };
+};
+
+struct AttributeParamDecl{
+    MStringView name;
+    AttributeParamKind::Enum kind = AttributeParamKind::String;
+    b8 hasDefault = false;
+    MStringView defaultValue;
+    TokenType::Enum defaultKind = TokenType::Identifier;
+};
+
+struct AttributeDecl{
+    MStringView name;
+    u8 targetMask = AttributeTargetMask::All;
+    b8 isRepeatable = false;
+    MVector<AttributeParamDecl> params;
+    SourceSpan span;
+    b8 isImported = false;
+
+
+public:
+    explicit AttributeDecl(MetaArena& arena)noexcept
+        : params(arena)
+    {}
+};
+
+struct CustomAttributeArg{
+    MStringView paramName;
+    MStringView value;
+    AttributeParamKind::Enum kind = AttributeParamKind::String;
+    SourceSpan span;
+};
+
+struct CustomAttribute{
+    MStringView name;
+    MVector<CustomAttributeArg> arguments;
+    SourceSpan span;
+
+
+public:
+    explicit CustomAttribute(MetaArena& arena)noexcept
+        : arguments(arena)
+    {}
+};
+
 struct EnumDecl{
     MStringView name;
     MStringView sizeTypeName;
     MVector<EnumEntry> entries;
+    MVector<CustomAttribute> customAttributes;
     SourceSpan span;
     usize underlyingSize = 1u;
     usize underlyingAlign = 1u;
@@ -75,6 +138,7 @@ struct EnumDecl{
 public:
     explicit EnumDecl(MetaArena& arena)noexcept
         : entries(arena)
+        , customAttributes(arena)
     {}
 
     [[nodiscard]] constexpr b8 isCppExtern()const noexcept{
@@ -129,6 +193,7 @@ struct FieldDecl{
     Expr* defaultExpr = nullptr;
     const MethodDecl* resolvedConstructor = nullptr;
     MVector<Expr*> ctorArgs;
+    MVector<CustomAttribute> customAttributes;
     SourceSpan span;
     MStringView shaderSemantic;
     MStringView vertexFormat;
@@ -153,6 +218,7 @@ struct FieldDecl{
 public:
     explicit FieldDecl(MetaArena& arena)noexcept
         : ctorArgs(arena)
+        , customAttributes(arena)
     {}
 };
 
@@ -381,6 +447,7 @@ struct MethodDecl{
     b8 isSlangExtern = false;
     b8 isCppExternMember = false;
     b8 isResolvedExtern = false;
+    MVector<CustomAttribute> customAttributes;
     b8 isVariadic = false;
     b8 returnsBorrowedView = false;
     u32 byteViewArgMask = 0u;
@@ -400,6 +467,7 @@ public:
         , noexceptConstDeps(arena)
         , noexceptFreeFnDeps(arena)
         , shaderDefines(arena)
+        , customAttributes(arena)
     {}
 
     [[nodiscard]] constexpr b8 isCppExtern()const noexcept{
@@ -422,6 +490,7 @@ struct InterfaceDecl{
     MVector<TemplateParamDecl> templateParams;
     MVector<TypeRef*> baseInterfaces;
     MVector<MethodDecl*> methods;
+    MVector<CustomAttribute> customAttributes;
     MStringView assetTypeName;
     SourceSpan span;
     MStringView cppNamespace;
@@ -443,6 +512,7 @@ public:
         : templateParams(arena)
         , baseInterfaces(arena)
         , methods(arena)
+        , customAttributes(arena)
     {}
 
     [[nodiscard]] constexpr b8 isCppExtern()const noexcept{
@@ -674,6 +744,7 @@ struct ClassDecl{
     };
     MVector<ExternBaseCtorInfo> externBaseConstructors;
     MVector<ExternBaseCtorParam> externImplicitConversions;
+    MVector<CustomAttribute> customAttributes;
 
 
 public:
@@ -690,6 +761,7 @@ public:
         , borrowedStages(arena)
         , externBaseConstructors(arena)
         , externImplicitConversions(arena)
+        , customAttributes(arena)
     {}
 
     [[nodiscard]] constexpr b8 usesStaticClassArena()const noexcept{
@@ -880,6 +952,7 @@ struct TranslationUnit{
     MVector<AssetRegistration> assetRegistrations;
     MVector<RegistrationBinding> registrationBindings;
     MVector<RegistrationCall> registrationCalls;
+    MVector<AttributeDecl*> attributeDecls;
     MVector<MStringView> registrationHeaders;
     MVector<MStringView> requiredGlobalHeaders;
     MVector<MString> includedAdhdFiles;
@@ -937,6 +1010,7 @@ public:
         , assetRegistrations(arena)
         , registrationBindings(arena)
         , registrationCalls(arena)
+        , attributeDecls(arena)
         , registrationHeaders(arena)
         , requiredGlobalHeaders(arena)
         , includedAdhdFiles(arena)

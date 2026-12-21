@@ -16,6 +16,9 @@ extern class CookResolvedPaths{
 [cpp_name("::NWB::Core::Assets::ResolveCookVirtualAssetPath")]
 extern Expected<Path> ResolveCookVirtualAssetPath(const CookResolvedPaths paths, const StringView name);
 
+[cpp_name("::NWB::Core::Assets::ResolveCookVirtualSourceAssetByName")]
+extern Expected<Path> ResolveCookVirtualSourceAssetByName(const CookResolvedPaths paths, const Name virtualPath, const StringView extension);
+
 [cpp_name("::NWB::Core::Assets::ResolveCookLogicNickname")]
 extern Expected<Path> ResolveCookLogicNickname(const CookResolvedPaths paths, const StringView nickname);
 
@@ -28,8 +31,14 @@ extern Expected<Path> ResolveLogicNicknameFromRoots(const Span<GlobalPath> logic
 [cpp_name("::NWB::Core::Assets::ResolveCookSubsystemNickname")]
 extern Expected<Path> ResolveCookSubsystemNickname(const CookResolvedPaths paths, const StringView nickname);
 
+[cpp_name("::NWB::Core::Assets::ResolveCookSubsystemNicknameByName")]
+extern Expected<Path> ResolveCookSubsystemNicknameByName(const CookResolvedPaths paths, const Name nickname);
+
 [cpp_name("::NWB::Core::Assets::ResolveSubsystemNicknameFromRoots")]
 extern Expected<Path> ResolveSubsystemNicknameFromRoots(const Span<GlobalPath> subsystemRoots, const StringView nickname);
+
+[cpp_name("::NWB::Core::Assets::ResolveSubsystemNicknameByNameFromRoots")]
+extern Expected<Path> ResolveSubsystemNicknameByNameFromRoots(const Span<GlobalPath> subsystemRoots, const Name nickname);
 
 [cpp_name("::NWB::Core::Assets::HasLogicNicknameInRoots")]
 extern b8 HasLogicNicknameInRoots(const Span<GlobalPath> logicRoots, const StringView nickname);

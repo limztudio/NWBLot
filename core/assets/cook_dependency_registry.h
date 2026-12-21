@@ -76,6 +76,7 @@ public:
 
 
 using CookDependencyExtractFunction = b8 (*)(const CookDependencyItemContext& context, ICookDependencyCollector& collector);
+using CookSourceAssetValidateFunction = b8 (*)(const ResolvedCookPaths& resolvedPaths, AStringView sourceFilePath, Name virtualPath);
 
 struct DefaultCookEntryAssetDescriptor{
     Name virtualPath = s_NameNone;
@@ -92,22 +93,37 @@ private:
         NotNull<CookDependencyExtractFunction> extractDependencies;
     };
 
+    struct SourceAssetTypeEntry{
+        CookString extension;
+        NotNull<CookSourceAssetValidateFunction> validate;
+
+        SourceAssetTypeEntry(CookArena& arena, const AStringView inExtension, const NotNull<CookSourceAssetValidateFunction> inValidate)
+            : extension(inExtension, arena)
+            , validate(inValidate)
+        {}
+    };
+
     using ExtractorLookup = CookDependencyMap<Name, NotNull<CookDependencyExtractFunction>>;
     using CategoryLookup = CookDependencyMap<Name, Name>;
     using DynamicExtractorVector = CookVector<DynamicExtractorEntry>;
+    using SourceAssetTypeLookup = CookDependencyMap<Name, SourceAssetTypeEntry>;
 
 
 public:
     explicit CookDependencyRegistry(CookArena& arena)noexcept
-        : m_lookup(0, Hasher<Name>(), EqualTo<Name>(), arena)
+        : m_arena(arena)
+        , m_lookup(0, Hasher<Name>(), EqualTo<Name>(), arena)
         , m_categories(0, Hasher<Name>(), EqualTo<Name>(), arena)
         , m_dynamicExtractors(arena)
+        , m_sourceAssetTypes(0, Hasher<Name>(), EqualTo<Name>(), arena)
         , m_defaultEntryText(arena)
     {}
     CookDependencyRegistry(CookDependencyRegistry&& other)
-        : m_lookup(Move(other.m_lookup))
+        : m_arena(other.m_arena)
+        , m_lookup(Move(other.m_lookup))
         , m_categories(Move(other.m_categories))
         , m_dynamicExtractors(Move(other.m_dynamicExtractors))
+        , m_sourceAssetTypes(Move(other.m_sourceAssetTypes))
         , m_defaultEntryText(Move(other.m_defaultEntryText))
         , m_defaultEntryAsset(other.m_defaultEntryAsset)
     {
@@ -119,9 +135,13 @@ public:
 public:
     b8 registerType(const Name& assetType, CookDependencyExtractFunction extractDependencies, const Name& categoryAssetType = s_NameNone);
     b8 registerDynamicType(CookEntryDynamicTypeMatcher matchesType, CookDependencyExtractFunction extractDependencies, const Name& categoryAssetType = s_NameNone);
+    b8 registerSourceAssetType(const Name& assetType, AStringView extension, CookSourceAssetValidateFunction validate);
     b8 registerDefaultEntryAsset(const Name& virtualPath, const Name& assetType, AStringView virtualPathText);
 
     [[nodiscard]] CookDependencyExtractFunction find(const Name& assetType)const noexcept;
+    [[nodiscard]] b8 isSourceAssetType(const Name& assetType)const noexcept;
+    [[nodiscard]] AStringView findSourceAssetExtension(const Name& assetType)const noexcept;
+    [[nodiscard]] b8 validateSourceAsset(const ResolvedCookPaths& resolvedPaths, const Name& assetType, AStringView sourceFilePath, Name virtualPath)const;
     [[nodiscard]] b8 matchesAssetType(const Name& actualType, const Name& expectedType)const noexcept;
     [[nodiscard]] b8 matchesAssetType(const Name& actualType, const Name& expectedType, Span<const Path> logicRoots)const;
     [[nodiscard]] const DefaultCookEntryAssetDescriptor& defaultEntryAsset()const noexcept{ return m_defaultEntryAsset; }
@@ -129,9 +149,11 @@ public:
 
 
 private:
+    CookArena& m_arena;
     ExtractorLookup m_lookup;
     CategoryLookup m_categories;
     DynamicExtractorVector m_dynamicExtractors;
+    SourceAssetTypeLookup m_sourceAssetTypes;
     CookString m_defaultEntryText;
     DefaultCookEntryAssetDescriptor m_defaultEntryAsset;
 };

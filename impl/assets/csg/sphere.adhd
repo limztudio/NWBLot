@@ -36,6 +36,7 @@ u32 NwbCsgSphereInterval(const VectorSingle origin, const VectorSingle direction
     return s_CsgIntervalResultOk;
 }
 
+[csg_shape("engine/csg/sphere")]
 class NwbCsgSphereEvaluator : INwbCsgShapeEvaluator{
     public b8 tryEvaluate(const VectorSingle shapePosition, const NwbCsgCutter cutter, mut NwbCsgSample outSample)const override{
         outSample = NwbEvalCsgSphereShape(shapePosition, cutter);
@@ -53,4 +54,3 @@ class NwbCsgSphereEvaluator : INwbCsgShapeEvaluator{
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-

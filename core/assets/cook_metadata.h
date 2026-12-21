@@ -268,34 +268,6 @@ template<typename T, typename... Args>
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-namespace AssetMetadataParseResult{
-    enum Enum : u8{
-        Unsupported,
-        Parsed,
-        Error
-    };
-};
-
-struct AssetDocumentMetadataParseContext{
-    CookArena& cookArena;
-    const DiscoveredNwbFile& discoveredNwbFile;
-    Name assetType = s_NameNone;
-    const Core::Metascript::Document& doc;
-    ParsedAssetMetadata& parsedMetadata;
-    ScratchArena& scratchArena;
-};
-
-using AssetDocumentMetadataParseFunction = AssetMetadataParseResult::Enum (*)(AssetDocumentMetadataParseContext& context);
-
-class AssetMetadataParserAutoRegistrar final{
-public:
-    explicit AssetMetadataParserAutoRegistrar(AssetDocumentMetadataParseFunction documentFunction);
-};
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 namespace AssetBunchExpandFailure{
     enum Enum : u8{
         Unsupported,
@@ -430,7 +402,6 @@ void RegisterNonStandaloneAssetType(const Name& assetType, AStringView tokenText
 void RegisterAssetPairedSidecarRule(const AssetPairedSidecarRule& rule);
 void RegisterCookExternalSourceCollector(CookExternalSourceCollectorFunction function);
 [[nodiscard]] b8 AddPlannedFileCount(u64 additionalFileCount, u64& inOutPlannedFileCount);
-[[nodiscard]] AssetMetadataParseResult::Enum TryAutoCollectedDocumentMetadataParsers(AssetDocumentMetadataParseContext& context);
 [[nodiscard]] Expected<ExpandedAssetMetadataVector, AssetBunchExpandFailure::Enum> TryAutoCollectedAssetBunchExpanders(const AssetBunchExpandContext& context);
 [[nodiscard]] b8 ParseAssetMetadata(CookArena& cookArena, Core::CpuTaskScheduler& cpuScheduler, ScratchArena& scratchArena, ParsedAssetMetadata& outMetadata, Span<const DiscoveredNwbFile> nwbFiles, const Path& repoRoot, Span<const Path> logicRoots, Span<const Path> subsystemRoots, const Path& assetCacheDirectory, b8 allowEmptyMetadata = false);
 
@@ -576,9 +547,6 @@ template<typename Entry, typename Asset, typename Codec, const AStringView& Diag
     static ::NWB::Core::Assets::AssetPairedSidecarRuleAutoRegistrar NWB_ASSETS_UNIQUE_NAME(s_NwbAssetPairedSidecarRegistrar_)( \
         { .sidecarExtension = (extensionExpr) } \
     );
-
-#define NWB_REGISTER_ASSET_DOCUMENT_METADATA_PARSER(docFn) \
-    static ::NWB::Core::Assets::AssetMetadataParserAutoRegistrar NWB_ASSETS_UNIQUE_NAME(s_NwbAssetMetadataParserRegistrar_)(&docFn);
 
 #define NWB_REGISTER_COOK_EXTERNAL_SOURCE_COLLECTOR(collectFn) \
     static ::NWB::Core::Assets::CookExternalSourceCollectorAutoRegistrar NWB_ASSETS_UNIQUE_NAME(s_NwbCookExternalSourceRegistrar_)( \

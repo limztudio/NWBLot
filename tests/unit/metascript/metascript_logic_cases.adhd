@@ -188,6 +188,16 @@ void VerifyMetascriptSubsystem_NegativeDiagnostics(){
     expectSubFail("[subsystem]\r\nclass BadDeinitSub {\r\n    public b8 deinitialize(mut SubsystemContext ctx){ return true; }\r\n}\r\n", "subsystems/bad_deinit.adhd", true);
     expectSubFail("[subsystem]\r\nclass BadFieldSub {\r\n    public Vector<f32> unsupported;\r\n}\r\n", "subsystems/bad_field.adhd", true);
     expectSubFail("[subsystem]\r\nclass NoDefaultCtorSub {\r\n    public NoDefaultCtorSub(const i32 required){}\r\n}\r\n", "subsystems/no_ctor.adhd", true);
+    expectSubFail("[subsystem]\r\nclass ReservedScriptFieldSub {\r\n    public String script = \"x\";\r\n}\r\n", "subsystems/reserved_script.adhd", true);
+
+    CompilerOptions privScriptOpts;
+    privScriptOpts.source = "[subsystem]\r\nclass PrivateScriptFieldSub {\r\n    private String m_script = \"ok\";\r\n    private String script = \"ok\";\r\n}\r\n";
+    privScriptOpts.virtualFilePath = "subsystems/private_script.adhd";
+    privScriptOpts.subsystemVirtualPath = "subsystems/private_script.adhd";
+    privScriptOpts.emitCpp = true;
+    CompileResult privScriptRes(ta.arena);
+    EXPECT_TRUE(CompileOptionsResult(privScriptOpts, ta.arena, privScriptRes));
+    EXPECT_TRUE(privScriptRes.errors.empty());
 }
 
 

@@ -1,5 +1,9 @@
 scene asset;
 
+subsystem testbed;
+testbed.script = "project/subsystems/testbed_subsystem.adhd";
+testbed.bannerTag = "NWB Testbed";
+
 asset.subsystems = [
     "engine/subsystems/renderer.adhd",
     "engine/subsystems/mesh.adhd",
@@ -11,7 +15,7 @@ asset.subsystems = [
     "engine/subsystems/skinning.adhd",
     "engine/subsystems/ui.adhd",
     "engine/subsystems/physics.adhd",
-    { "script": "project/subsystems/testbed_subsystem.adhd", "variables": { "bannerTag": "NWB Testbed" } }
+    testbed
 ];
 
 asset.entities = [

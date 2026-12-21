@@ -31,6 +31,7 @@ inline constexpr Name s_RegisterCodecsScratch("core/assets/register_auto_collect
 inline constexpr Name s_MetadataParserQueueArena("core/assets/asset_metadata_parser_queue");
 inline constexpr Name s_BunchExpanderQueueArena("core/assets/asset_bunch_expander_queue");
 inline constexpr Name s_CompositeRootTypeQueueArena("core/assets/composite_root_type_queue");
+inline constexpr Name s_CompositeInlineDeclarationQueueArena("core/assets/composite_inline_declaration_queue");
 inline constexpr Name s_NonStandaloneTypeQueueArena("core/assets/non_standalone_type_queue");
 inline constexpr Name s_NonStandaloneTokenQueueArena("core/assets/non_standalone_token_queue");
 inline constexpr Name s_PairedSidecarRuleQueueArena("core/assets/paired_sidecar_rule_queue");

@@ -131,6 +131,9 @@ extern registration AssetDocumentMetadataParser(docFn);
 [cpp_name("NWB_REGISTER_COOK_EXTERNAL_SOURCE_COLLECTOR")]
 extern registration CookExternalSourceCollector(collectFn);
 
+[cpp_name("NWB_REGISTER_COMPOSITE_INLINE_DECLARATION")]
+extern registration CompositeInlineDeclaration(rootAssetType, declarationType, targetListField);
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

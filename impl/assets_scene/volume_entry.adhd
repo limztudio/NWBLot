@@ -59,6 +59,7 @@ Vector<Name> CollectSortedSceneAssetDependencyNames(const AssetMap assets){
 
 register_asset EntityAsset using CompositeRootRegistration<EntityAsset>;
 register_asset SceneAsset using CompositeRootRegistration<SceneAsset>;
+registration CompositeInlineDeclaration("scene", "subsystem", "subsystems");
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -311,8 +312,19 @@ b8 CollectSubsystemExternalSourceFiles(const CookExternalSourceCollectContext co
             if(items[i].isString()){
                 scriptText = items[i].asString();
             }
-            else if(items[i].isMap()){
-                const Optional<const MetascriptValue> scriptOpt = items[i].borrowField(s_LogicScriptField);
+            else if(items[i].isReference()){
+                const StringView refName = items[i].asReference();
+                const Optional<StringView> declTypeOpt = doc.declarationType(refName);
+                if(!declTypeOpt.has_value() || declTypeOpt.value() != s_SceneSubsystemDeclarationType){
+                    output.disableCache();
+                    return false;
+                }
+                const Optional<const MetascriptValue> subValOpt = doc.borrowVariable(refName);
+                if(!subValOpt.has_value() || !subValOpt.value().isMap()){
+                    output.disableCache();
+                    return false;
+                }
+                const Optional<const MetascriptValue> scriptOpt = subValOpt.value().borrowField(s_LogicScriptField);
                 if(!scriptOpt.has_value() || !scriptOpt.value().isString()){
                     output.disableCache();
                     return false;

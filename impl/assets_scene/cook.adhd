@@ -76,7 +76,7 @@ class ProjectCookEntry{
 class RawSceneSubsystemEntry{
     public LogicText scriptPathText;
     public Name script = s_NameNone;
-    public b8 hasVariablesMap = false;
+    public b8 hasFieldOverrides = false;
     public Vector<RawLogicVariableEntry> rawVariables;
 }
 
@@ -932,10 +932,6 @@ void BuildSubsystemIncludeDirs(const Path repoRoot, const Span<ResolvedAssetRoot
     BuildLogicIncludeDirs(repoRoot, subsystemRoots, outDirs);
 }
 
-b8 IsAllowedSceneSubsystemMapField(const StringView fieldName){
-    return fieldName == s_LogicScriptField || fieldName == s_LogicVariablesField;
-}
-
 b8 ReadSceneSubsystemEntries(const Path file, const MetascriptValue value, mut Vector<RawSceneSubsystemEntry> outEntries){
     if(!value.isList()){
         error("{} '{}': field '{}' must be a list", s_SceneDiagnosticPrefix, PathToString(file), s_SceneSubsystemsField);
@@ -965,8 +961,6 @@ b8 ReadSceneSubsystemEntries(const Path file, const MetascriptValue value, mut V
             entry.script = parsedScript.value();
         }
         else if(item.isMap()){
-            if(!ValidateMetadataAssetFields(file, item, s_SceneDiagnosticPrefix, IsAllowedSceneSubsystemMapField))
-                return false;
             const Expected<MetadataStringField> scriptField = ReadMetadataStringField(file, item, s_SceneDiagnosticPrefix, s_LogicScriptField, true);
             if(!scriptField.has_value())
                 return false;
@@ -985,44 +979,39 @@ b8 ReadSceneSubsystemEntries(const Path file, const MetascriptValue value, mut V
                 return false;
             }
             entry.script = parsedScript.value();
-            const Optional<const MetascriptValue> varsOpt = item.borrowField(s_LogicVariablesField);
-            if(varsOpt.has_value()){
-                if(!varsOpt.value().isMap()){
-                    error("{} '{}': subsystem '{}' field '{}' must be a map", s_SceneDiagnosticPrefix, PathToString(file), scriptText, s_LogicVariablesField);
-                    return false;
-                }
-                entry.hasVariablesMap = true;
-                b8 varsOk = true;
-                const borrow auto fileRef = file;
-                varsOpt.value().forEachMapEntry(lambda[const fileRef, mut entry, mut varsOk](const StringView key, const MetascriptValue val) -> b8{
-                    for(usize i = 0u; i < entry.rawVariables.size(); ++i){
-                        if(entry.rawVariables[i].fieldName.view() == key){
-                            error("{} '{}': duplicate subsystem variable '{}'", s_SceneDiagnosticPrefix, PathToString(fileRef), key);
-                            varsOk = false;
-                            return false;
-                        }
-                    }
-                    RawLogicVariableEntry rawVar;
-                    if(!ReadRawLogicVariable(fileRef, key, val, rawVar, true)){
+            b8 varsOk = true;
+            const borrow auto fileRef = file;
+            item.forEachMapEntry(lambda[const fileRef, mut entry, mut varsOk](const StringView key, const MetascriptValue val) -> b8{
+                if(key == s_LogicScriptField)
+                    return true;
+                for(usize i = 0u; i < entry.rawVariables.size(); ++i){
+                    if(entry.rawVariables[i].fieldName.view() == key){
+                        error("{} '{}': duplicate subsystem variable '{}'", s_SceneDiagnosticPrefix, PathToString(fileRef), key);
                         varsOk = false;
                         return false;
                     }
-                    entry.rawVariables.push_back(rawVar);
-                    return true;
-                });
-                if(!varsOk)
+                }
+                RawLogicVariableEntry rawVar;
+                if(!ReadRawLogicVariable(fileRef, key, val, rawVar, true)){
+                    varsOk = false;
                     return false;
-            }
+                }
+                entry.rawVariables.push_back(rawVar);
+                return true;
+            });
+            if(!varsOk)
+                return false;
+            entry.hasFieldOverrides = !entry.rawVariables.empty();
         }
         else{
-            error("{} '{}': subsystem entry {} must be a string path or a map with 'script' and optional 'variables'", s_SceneDiagnosticPrefix, PathToString(file), idx);
+            error("{} '{}': subsystem entry {} must be a string path or a declared 'subsystem' reference", s_SceneDiagnosticPrefix, PathToString(file), idx);
             return false;
         }
 
         b8 duplicatePlain = false;
         for(usize prev = 0u; prev < outEntries.size(); ++prev){
             if(outEntries[prev].script == entry.script){
-                if(outEntries[prev].hasVariablesMap || entry.hasVariablesMap){
+                if(outEntries[prev].hasFieldOverrides || entry.hasFieldOverrides){
                     error("{} '{}': duplicate subsystem entry '{}' cannot be combined with variable overrides", s_SceneDiagnosticPrefix, PathToString(file), entry.scriptPathText.view());
                     return false;
                 }

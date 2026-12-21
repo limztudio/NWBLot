@@ -36,7 +36,7 @@ if(NWB_BUILD_PIPELINE)
     nwb_declare_gtest_executable(nwb_ecs_scene_cook_tests)
     nwb_target_adhd_sources(nwb_ecs_scene_cook_tests NAMESPACE "NWB::Tests::SceneCookCases" SOURCES "${CMAKE_CURRENT_LIST_DIR}/cook_suite.adhd")
     target_compile_definitions(nwb_ecs_scene_cook_tests PRIVATE NWB_COOK=1 NWB_REPO_ROOT="${CMAKE_SOURCE_DIR}" NWB_TEST_SCENE_DIR="${CMAKE_CURRENT_LIST_DIR}")
-    nwb_target_link_libraries_whole_archive(nwb_ecs_scene_cook_tests nwb_assets_scene_volume_entry)
+    nwb_target_link_libraries_whole_archive(nwb_ecs_scene_cook_tests nwb_assets_scene_volume_entry nwb_assets_bunch_cook)
     target_link_libraries(nwb_ecs_scene_cook_tests PRIVATE
         nwb_assets_scene_cook
         nwb_assets_cook

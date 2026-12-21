@@ -232,6 +232,10 @@ b8 SubsystemMetadataExtractor::ExtractFromSource(
     for(const FieldDecl* field : subsystemClass->orderedFields){
         if(!field || field->isStatic || !IsFieldReflected(*field) || !field->type)
             continue;
+        if(field->name == "script"){
+            PushScriptMetadataError(arena, outErrors, field->span, "'[subsystem]' class cannot declare a reflected field named 'script' (reserved for scene subsystem script path)");
+            return false;
+        }
         ClassifiedLogicFieldType info;
         if(!ClassifyLogicReflectedFieldType(*field->type, result.symbols, info, true)){
             PushScriptMetadataError(arena, outErrors, field->span, "unsupported reflected field type on '[subsystem]' class");

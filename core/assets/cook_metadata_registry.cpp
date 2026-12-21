@@ -193,6 +193,10 @@ CompositeRootAssetTypeAutoRegistrar::CompositeRootAssetTypeAutoRegistrar(const N
     RegisterCompositeRootAssetType(assetType);
 }
 
+CompositeInlineDeclarationAutoRegistrar::CompositeInlineDeclarationAutoRegistrar(const CompositeInlineDeclarationRule& rule){
+    RegisterCompositeInlineDeclarationRule(rule);
+}
+
 NonStandaloneAssetTypeAutoRegistrar::NonStandaloneAssetTypeAutoRegistrar(const Name& assetType, const AStringView tokenText){
     RegisterNonStandaloneAssetType(assetType, tokenText);
 }
@@ -227,6 +231,65 @@ b8 IsCompositeRootAssetType(const Name& assetType){
         assetType,
         [](const Name& lhs, const Name& rhs)noexcept{ return lhs == rhs; }
     );
+}
+
+void RegisterCompositeInlineDeclarationRule(const CompositeInlineDeclarationRule& rule){
+    if(!rule.rootAssetType || !rule.declarationType || rule.targetListField.empty())
+        return;
+
+    const CompositeInlineDeclarationRule stored{
+        rule.rootAssetType,
+        rule.declarationType,
+        __hidden_cook_metadata_registry::StableRegistrationText(rule.targetListField)
+    };
+    QueryAssetAutoRegistrationQueue<CompositeInlineDeclarationRule, AssetsArenaScope::s_CompositeInlineDeclarationQueueArena>().appendUnique(
+        stored,
+        [](const CompositeInlineDeclarationRule& lhs, const CompositeInlineDeclarationRule& rhs)noexcept{
+            return lhs.rootAssetType == rhs.rootAssetType
+                && lhs.declarationType == rhs.declarationType
+                && lhs.targetListField == rhs.targetListField;
+        }
+    );
+}
+
+b8 IsCompositeInlineDeclarationType(const Name& rootAssetType, const Name& declarationType){
+    if(!rootAssetType || !declarationType)
+        return false;
+
+    const CompositeInlineDeclarationRule key{ rootAssetType, declarationType, {} };
+    return QueryAssetAutoRegistrationQueue<CompositeInlineDeclarationRule, AssetsArenaScope::s_CompositeInlineDeclarationQueueArena>().contains(
+        key,
+        [](const CompositeInlineDeclarationRule& current, const CompositeInlineDeclarationRule& target)noexcept{
+            return current.rootAssetType == target.rootAssetType
+                && current.declarationType == target.declarationType;
+        }
+    );
+}
+
+b8 HasCompositeInlineDeclarationRules(const Name& rootAssetType){
+    if(!rootAssetType)
+        return false;
+
+    const CompositeInlineDeclarationRule key{ rootAssetType, s_NameNone, {} };
+    return QueryAssetAutoRegistrationQueue<CompositeInlineDeclarationRule, AssetsArenaScope::s_CompositeInlineDeclarationQueueArena>().contains(
+        key,
+        [](const CompositeInlineDeclarationRule& current, const CompositeInlineDeclarationRule& target)noexcept{
+            return current.rootAssetType == target.rootAssetType;
+        }
+    );
+}
+
+void CopyCompositeInlineDeclarationRules(const Name& rootAssetType, Vector<CompositeInlineDeclarationRule, ScratchArena>& outRules){
+    outRules.clear();
+    if(!rootAssetType)
+        return;
+
+    Vector<CompositeInlineDeclarationRule, ScratchArena> allRules(outRules.get_allocator().arena());
+    QueryAssetAutoRegistrationQueue<CompositeInlineDeclarationRule, AssetsArenaScope::s_CompositeInlineDeclarationQueueArena>().copyTo(allRules);
+    for(const CompositeInlineDeclarationRule& rule : allRules){
+        if(rule.rootAssetType == rootAssetType)
+            outRules.push_back(rule);
+    }
 }
 
 void RegisterNonStandaloneAssetType(const Name& assetType, const AStringView tokenText){

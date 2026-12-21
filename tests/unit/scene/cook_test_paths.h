@@ -5,7 +5,9 @@
 #pragma once
 
 
+#include <core/assets/bunch/cook.h>
 #include <core/assets/cook_metadata.h>
+#include <core/assets/cook_paths.h>
 #include <global/string_view.h>
 
 
@@ -21,6 +23,38 @@ namespace NWB::Tests::SceneCookPaths{
 
 [[nodiscard]] inline AStringView TestSceneDir()noexcept{
     return AStringView(NWB_TEST_SCENE_DIR);
+}
+
+[[nodiscard]] inline b8 ParseExpandedSceneValue(
+    const AStringView scriptText,
+    Core::Metascript::Document& outDoc,
+    Core::Metascript::Value& outValue
+){
+    if(!outDoc.parse(scriptText))
+        return false;
+    Core::Alloc::ScratchArena scratch{ Name("tests/scene/cook_expand") };
+    Core::Alloc::GlobalArena pathArena{ scratch.allocationLog() };
+    const Path assetRoot{ pathArena, AStringView("tests/unit/scene") };
+    const Path filePath{ pathArena, AStringView("tests/unit/scene/subsystems_test.nwb") };
+    const Core::Assets::AssetBunchExpandContext context{ assetRoot, AStringView("test"), filePath, outDoc, scratch };
+    const auto expanded = Core::Assets::AssetsBunchCook::ExpandAssetBunchForAssetCook(context);
+    if(!expanded){
+        if(expanded.error() != Core::Assets::AssetBunchExpandFailure::Unsupported)
+            return false;
+        const Core::Metascript::Value* const assetVar = outDoc.findVariable(Core::Assets::s_MetadataAssetVariable);
+        if(!assetVar)
+            return false;
+        outValue = *assetVar;
+        return true;
+    }
+    const Name sceneType("scene");
+    for(const Core::Assets::ExpandedAssetMetadata& item : *expanded){
+        if(item.assetType == sceneType){
+            outValue = item.value;
+            return true;
+        }
+    }
+    return false;
 }
 
 struct TestExternalSourceCollector{
@@ -40,6 +74,42 @@ struct TestExternalSourceCollector{
                 return true;
         }
         return false;
+    }
+};
+
+struct TestSceneExternalSourceContext{
+    Core::Alloc::ScratchArena scratch{ Name("tests/scene/cook_ext_ctx_scratch") };
+    Core::Assets::CookArena arena{ scratch.allocationLog() };
+    Core::Metascript::Document doc{ arena };
+    AString<Core::Assets::CookArena> metaText{ arena };
+    Path assetRoot{ arena, AStringView("tests/unit/scene") };
+    Path filePath{ arena, AStringView("tests/unit/scene/subsystems_ext.nwb") };
+    Core::Assets::DiscoveredNwbFile discovered{ arena, assetRoot, filePath, AStringView("tests/unit/scene/subsystems_ext.nwb"), AStringView("test") };
+    b8 parseAttempted = false;
+    b8 parseOk = false;
+    Core::Assets::CookExternalSourceCollectContext context;
+
+    TestSceneExternalSourceContext(const AStringView scriptText, const Core::Assets::ResolvedCookPaths& paths)
+        : metaText(scriptText, arena)
+        , context{
+            discovered,
+            paths.repoRoot,
+            Span<const Core::Assets::ResolvedAssetRoot>(paths.logicRoots.data(), paths.logicRoots.size()),
+            Span<const Core::Assets::ResolvedAssetRoot>(paths.subsystemRoots.data(), paths.subsystemRoots.size()),
+            AStringView(metaText.data(), metaText.size()),
+            scratch,
+            &EnsureParsedDocument,
+            this
+        }
+    {}
+
+    [[nodiscard]] static const Core::Metascript::Document* EnsureParsedDocument(void* const user){
+        auto* const self = static_cast<TestSceneExternalSourceContext*>(user);
+        if(!self->parseAttempted){
+            self->parseAttempted = true;
+            self->parseOk = self->doc.parse(AStringView(self->metaText.data(), self->metaText.size()));
+        }
+        return self->parseOk ? &self->doc : nullptr;
     }
 };
 

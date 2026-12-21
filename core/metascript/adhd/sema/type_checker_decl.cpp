@@ -1877,6 +1877,10 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
                     }
                 }
                 if(classDecl.isSubsystem && !field->isStatic && IsFieldReflected(*field)){
+                    if(field->name == "script"){
+                        reportError(errors, field->span, "'[subsystem]' class cannot declare a reflected field named 'script' (reserved for scene subsystem script path)");
+                        ok = false;
+                    }
                     ClassifiedLogicFieldType classified;
                     if(!ClassifyLogicReflectedFieldType(*field->type, m_symbols, classified, true)){
                         reportError(errors, field->span, "reflected field type on '[subsystem]' class is not supported; mark internal fields 'private' or '[transient]'");

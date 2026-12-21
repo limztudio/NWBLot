@@ -309,6 +309,17 @@ public:
     explicit CompositeRootAssetTypeAutoRegistrar(const Name& assetType);
 };
 
+struct CompositeInlineDeclarationRule{
+    Name rootAssetType = s_NameNone;
+    Name declarationType = s_NameNone;
+    AStringView targetListField{};
+};
+
+class CompositeInlineDeclarationAutoRegistrar final{
+public:
+    explicit CompositeInlineDeclarationAutoRegistrar(const CompositeInlineDeclarationRule& rule);
+};
+
 template<typename Asset>
 class CompositeRootRegistration final{
 public:
@@ -396,6 +407,10 @@ public:
 
 void RegisterCompositeRootAssetType(const Name& assetType);
 [[nodiscard]] b8 IsCompositeRootAssetType(const Name& assetType);
+void RegisterCompositeInlineDeclarationRule(const CompositeInlineDeclarationRule& rule);
+[[nodiscard]] b8 IsCompositeInlineDeclarationType(const Name& rootAssetType, const Name& declarationType);
+[[nodiscard]] b8 HasCompositeInlineDeclarationRules(const Name& rootAssetType);
+void CopyCompositeInlineDeclarationRules(const Name& rootAssetType, Vector<CompositeInlineDeclarationRule, ScratchArena>& outRules);
 void RegisterNonStandaloneAssetType(const Name& assetType, AStringView tokenText = {});
 [[nodiscard]] b8 IsLikelyNonStandaloneFirstToken(AStringView firstToken);
 void RegisterAssetPairedSidecarRule(const AssetPairedSidecarRule& rule);
@@ -557,6 +572,11 @@ template<typename Entry, typename Asset, typename Codec, const AStringView& Diag
             ::NWB::Core::Assets::CookExternalSourceOutput output{ outPaths, outCanUseCache }; \
             return collectFn(context, output); \
         } \
+    );
+
+#define NWB_REGISTER_COMPOSITE_INLINE_DECLARATION(rootAssetTypeExpr, declarationTypeExpr, targetListFieldExpr) \
+    static ::NWB::Core::Assets::CompositeInlineDeclarationAutoRegistrar NWB_ASSETS_UNIQUE_NAME(s_NwbCompositeInlineDeclRegistrar_)( \
+        ::NWB::Core::Assets::CompositeInlineDeclarationRule{ ::Name(rootAssetTypeExpr), ::Name(declarationTypeExpr), (targetListFieldExpr) } \
     );
 
 

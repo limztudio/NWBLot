@@ -6,7 +6,7 @@
 
 
 #include <engine_namespace.h>
-#include <core/os/win32/desktop/list_window.h>
+#include <logger/server/windows/list_window.h>
 
 #include <global/basic_string.h>
 #include <global/termination.h>
@@ -19,15 +19,15 @@
 NWB_BEGIN
 namespace Tests::WindowsDesktop{
 
-[[nodiscard]] inline Core::DesktopListEvent DrawRowEvent(DRAWITEMSTRUCT& row)noexcept{
-    return Core::DesktopListEvent(Core::ListAction::Draw, nullptr, nullptr, &row, row.itemID);
+[[nodiscard]] inline Log::DesktopListEvent DrawRowEvent(DRAWITEMSTRUCT& row)noexcept{
+    return Log::DesktopListEvent(Log::ListAction::Draw, nullptr, nullptr, &row, row.itemID);
 }
 
-[[nodiscard]] inline Core::DesktopListEvent MeasureRowEvent(HWND parent, HWND list, MEASUREITEMSTRUCT& row)noexcept{
-    return Core::DesktopListEvent(Core::ListAction::Measure, parent, list, &row, row.itemID);
+[[nodiscard]] inline Log::DesktopListEvent MeasureRowEvent(HWND parent, HWND list, MEASUREITEMSTRUCT& row)noexcept{
+    return Log::DesktopListEvent(Log::ListAction::Measure, parent, list, &row, row.itemID);
 }
 
-[[nodiscard]] inline HGLOBAL ClipboardHandle(const Core::ClipboardBuffer& buffer)noexcept{
+[[nodiscard]] inline HGLOBAL ClipboardHandle(const Log::ClipboardBuffer& buffer)noexcept{
     return static_cast<HGLOBAL>(buffer.native());
 }
 

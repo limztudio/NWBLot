@@ -4,8 +4,6 @@
 
 [cpp_name("::NWB::Core::FrameArenaScope::s_GraphicsObjectArena")]
 extern const Name s_GraphicsObjectArena;
-[cpp_name("::NWB::Core::FrameArenaScope::s_LinuxEnvironmentArena")]
-extern const Name s_LinuxEnvironmentArena;
 [cpp_name("::NWB::Core::FrameArenaScope::s_ProjectObjectArena")]
 extern const Name s_ProjectObjectArena;
 

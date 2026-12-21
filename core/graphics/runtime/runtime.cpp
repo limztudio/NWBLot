@@ -144,7 +144,7 @@ GraphicsRuntime::~GraphicsRuntime()noexcept(false){
     detachOnFailure.release();
 }
 
-b8 GraphicsRuntime::init(const Common::FrameData& data){
+b8 GraphicsRuntime::init(const WindowSurfaceData& data){
     if(!registerCpuTimingScopes())
         return false;
 
@@ -158,7 +158,7 @@ b8 GraphicsRuntime::init(const Common::FrameData& data){
     m_swapChainState.backBufferFormat = m_deviceCreationParams.swapChainFormat;
     m_swapChainState.outputMode = SwapChainOutputMode::SDR;
 
-    m_backend->setPlatformFrameParam(data.frameParam());
+    m_backend->setPlatformSurfaceParam(data.surfaceParam());
 
     if(!initializeBackendInstanceAndDevice())
         return false;

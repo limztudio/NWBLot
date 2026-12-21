@@ -7,7 +7,7 @@
 
 #include "api.h"
 
-#include <core/common/frame_data.h>
+#include <core/os/window/surface.h>
 #include <global/gpu_span.h>
 #include <global/inplace_function.h>
 
@@ -28,7 +28,7 @@ namespace GraphicsContract{
 
 
 template<typename T>
-concept BackendApi = requires(T& backend, const T& constBackend, const Common::FrameParam& frameParam, const QueueSubmissionToken& submissionToken, const QueueSubmissionPreSubmitHook& presentationClaim, SwapChainTransitionTicket& transitionTicket){
+concept BackendApi = requires(T& backend, const T& constBackend, const WindowSurfaceParam& surfaceParam, const QueueSubmissionToken& submissionToken, const QueueSubmissionPreSubmitHook& presentationClaim, SwapChainTransitionTicket& transitionTicket){
     { constBackend.getDevice() }->SameAs<GraphicsBackend::Device*>;
     { constBackend.getRendererString() }->SameAs<TStringView>;
 
@@ -37,7 +37,7 @@ concept BackendApi = requires(T& backend, const T& constBackend, const Common::F
     { backend.getBackBuffer(u32{}) }->SameAs<Texture*>;
     { backend.getBackBufferCount() }->SameAs<u32>;
 
-    backend.setPlatformFrameParam(frameParam);
+    backend.setPlatformSurfaceParam(surfaceParam);
     { backend.createInstance() }->SameAs<b8>;
     { backend.createDevice() }->SameAs<b8>;
     { backend.createSwapChain() }->SameAs<b8>;

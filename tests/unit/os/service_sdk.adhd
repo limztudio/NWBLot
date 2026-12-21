@@ -8,28 +8,28 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/os/clipboard.h>"), cpp_name("::NWB::Core::GlobalUniquePtr<::NWB::Core::IClipboardService>")]
+[cpp_header("<core/os/clipboard/clipboard.h>"), cpp_name("::NWB::Core::GlobalUniquePtr<::NWB::Core::IClipboardService>")]
 extern class OsClipboardServiceOwner{
     b8 valid()const;
     mut IClipboardService deref()const;
     void reset();
 };
 
-[cpp_header("<core/os/text_input.h>"), cpp_name("::NWB::Core::GlobalUniquePtr<::NWB::Core::ITextInputService>")]
+[cpp_header("<core/input/text/text_input.h>"), cpp_name("::NWB::Core::GlobalUniquePtr<::NWB::Core::ITextInputService>")]
 extern class OsTextServiceOwner{
     b8 valid()const;
     mut ITextInputService deref()const;
     void reset();
 };
 
-[cpp_header("<core/os/cursor.h>"), cpp_name("::NWB::Core::GlobalUniquePtr<::NWB::Core::ICursorService>")]
+[cpp_header("<core/os/cursor/cursor.h>"), cpp_name("::NWB::Core::GlobalUniquePtr<::NWB::Core::ICursorService>")]
 extern class OsCursorServiceOwner{
     b8 valid()const;
     mut ICursorService deref()const;
     void reset();
 };
 
-[cpp_header("<core/os/accessibility.h>"), cpp_name("::NWB::Core::GlobalUniquePtr<::NWB::Core::IAccessibilityService>")]
+[cpp_header("<core/os/accessibility/accessibility.h>"), cpp_name("::NWB::Core::GlobalUniquePtr<::NWB::Core::IAccessibilityService>")]
 extern class OsAccessibilityServiceOwner{
     b8 valid()const;
     mut IAccessibilityService deref()const;
@@ -41,23 +41,23 @@ extern class OsWindowHandle;
 [cpp_name("::NWB::Tests::OsSdk::s_NullWindow")]
 extern const OsWindowHandle s_OsNullWindow;
 
-[cpp_header("<core/os/text_input.h>"), cpp_name("::NWB::Core::CreateTextInputService")]
+[cpp_header("<core/input/text/text_input.h>"), cpp_name("::NWB::Core::CreateTextInputService")]
 extern Expected<OsTextServiceOwner> OpenOsTextService(mut HeapStorage storage, const OsWindowHandle window);
-[cpp_header("<core/os/clipboard.h>"), cpp_name("::NWB::Core::CreateClipboardService")]
+[cpp_header("<core/os/clipboard/clipboard.h>"), cpp_name("::NWB::Core::CreateClipboardService")]
 extern Expected<OsClipboardServiceOwner> OpenOsClipboardService(mut HeapStorage storage, const OsWindowHandle window);
 
-[cpp_header("<core/os/cursor.h>"), cpp_name("::NWB::Core::CreateCursorService")]
+[cpp_header("<core/os/cursor/cursor.h>"), cpp_name("::NWB::Core::CreateCursorService")]
 extern Expected<OsCursorServiceOwner> OpenOsCursorService(mut HeapStorage storage, const OsWindowHandle window);
 
-[cpp_header("<core/os/accessibility.h>"), cpp_name("::NWB::Core::CreateAccessibilityService")]
+[cpp_header("<core/os/accessibility/accessibility.h>"), cpp_name("::NWB::Core::CreateAccessibilityService")]
 extern Expected<OsAccessibilityServiceOwner> OpenOsAccessibilityService(mut HeapStorage storage, const OsWindowHandle window);
 
 
-[cpp_header("<core/os/text_input_text.h>"), cpp_name("::Array<char, ::s_Utf8MaxSequenceBytes>")]
+[cpp_header("<core/input/text/text_input_text.h>"), cpp_name("::Array<char, ::s_Utf8MaxSequenceBytes>")]
 extern class EncodedOsCodePoint;
 [cpp_name("::NWB::Tests::OsSdk::EncodedBytesView")]
 extern StringView EncodedBytesView(const EncodedOsCodePoint bytes, const usize length);
-[cpp_header("<core/os/text_input_text.h>"), cpp_name("::NWB::Core::EncodeTextInputCodePoint")]
+[cpp_header("<core/input/text/text_input_text.h>"), cpp_name("::NWB::Core::EncodeTextInputCodePoint")]
 extern Expected<usize, TextInputAdmission> EncodeOsTextInputCodePoint(const u32 codePoint, mut EncodedOsCodePoint bytes);
 
 

@@ -8,12 +8,12 @@
 #include <core/global.h>
 #include <core/task/cpu/scheduler.h>
 #include <core/task/gpu/scheduler.h>
-#include <core/common/frame_data.h>
 #include <core/input/module.h>
-#include <core/os/accessibility.h>
-#include <core/os/clipboard.h>
-#include <core/os/cursor.h>
-#include <core/os/text_input.h>
+#include <core/input/text/text_input.h>
+#include <core/os/accessibility/accessibility.h>
+#include <core/os/clipboard/clipboard.h>
+#include <core/os/cursor/cursor.h>
+#include <core/os/window/window.h>
 #include <core/graphics/runtime/runtime.h>
 #include <core/perf/session.h>
 #include <core/telemetry/codec.h>
@@ -33,26 +33,6 @@ NWB_CORE_BEGIN
 class Frame{
 private:
     using FrameString = TString<Alloc::GlobalArena>;
-#if defined(FOUNDATION_PLATFORM_WINDOWS)
-    using NativeFrameData = Common::WinFrame;
-#elif defined(FOUNDATION_PLATFORM_LINUX)
-    using NativeFrameData = Common::LinuxFrame;
-#else
-    using NativeFrameData = Common::FrameData;
-#endif
-
-
-    class PlatformCleanup final : NoCopy{
-    public:
-        explicit PlatformCleanup(Frame& frame)noexcept
-            : m_frame(frame)
-        {}
-        ~PlatformCleanup()noexcept{ m_frame.cleanupPlatform(); }
-
-
-    private:
-        Frame& m_frame;
-    };
 
 
 public:
@@ -71,8 +51,15 @@ public:
     b8 mainLoop();
     void requestQuit()noexcept{ m_quitRequested = true; }
 
+    [[nodiscard]] inline WindowSurfaceData& surface()noexcept{ return m_window.surface(); }
+
+    [[nodiscard]] inline const WindowSurfaceData& surface()const noexcept{ return m_window.surface(); }
+
     template<typename T>
-    inline T& data()noexcept{ return static_cast<T&>(m_data); }
+    [[nodiscard]] inline T& surface()noexcept{ return m_window.surface<T>(); }
+
+    template<typename T>
+    [[nodiscard]] inline const T& surface()const noexcept{ return m_window.surface<T>(); }
 
     b8 startup();
     void cleanup();
@@ -130,25 +117,19 @@ public:
 
 
 private:
-    [[nodiscard]] Expected<GlobalUniquePtr<IClipboardService>> createPlatformClipboardService();
-    [[nodiscard]] Expected<GlobalUniquePtr<ITextInputService>> createPlatformTextInputService();
-    [[nodiscard]] Expected<GlobalUniquePtr<ICursorService>> createPlatformCursorService();
-    [[nodiscard]] Expected<GlobalUniquePtr<IAccessibilityService>> createPlatformAccessibilityService();
-    void setupPlatform(void* inst)noexcept;
-    void cleanupPlatform()noexcept;
+    WindowHost makeWindowHost()noexcept;
     b8 updateFrame(f32 delta);
 
 
 private:
     CpuTaskScheduler m_cpuTasks;
     GpuTaskScheduler m_gpuTasks;
-    NativeFrameData m_data;
     Alloc::GlobalArena m_graphicsObjectArena;
     FrameString m_appliedWindowTitle;
     GraphicsAllocator m_graphicsAllocator;
     InputDispatcher m_input;
     Alloc::GlobalArena m_projectObjectArena;
-    PlatformCleanup m_platformCleanup;
+    NativeWindow m_window;
     GlobalUniquePtr<IClipboardService> m_clipboard;
     GlobalUniquePtr<ITextInputService> m_textInput;
     GlobalUniquePtr<ICursorService> m_cursor;
@@ -174,4 +155,3 @@ NWB_CORE_END
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-

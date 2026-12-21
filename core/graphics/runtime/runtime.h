@@ -5,7 +5,7 @@
 #pragma once
 
 
-#include <core/common/frame_data.h>
+#include <core/os/window/surface.h>
 #include <core/graphics/api.h>
 #include <core/task/cpu/scheduler.h>
 #include <core/graphics/gpu_timing.h>
@@ -70,7 +70,7 @@ public:
 
 
 public:
-    b8 init(const Common::FrameData& data);
+    b8 init(const WindowSurfaceData& data);
     b8 initHeadless();
     b8 setAdapterIndex(i32 index)noexcept;
     b8 setDebugRuntimeEnabled(b8 enabled)noexcept;

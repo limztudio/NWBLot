@@ -9,10 +9,10 @@
 
 #include "service_sdk.h"
 
-#include <core/os/win32/accessibility.h>
-#include <core/os/win32/cursor.h>
-#include <core/os/win32/text_input.h>
-#include <core/os/win32/text_input_context.h>
+#include <core/os/accessibility/win32/accessibility.h>
+#include <core/os/cursor/win32/cursor.h>
+#include <core/input/text/win32/text_input.h>
+#include <core/input/text/win32/text_input_context.h>
 
 #include <windows.h>
 #include <imm.h>

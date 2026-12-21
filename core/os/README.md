@@ -1,4 +1,6 @@
-# Native UI services
+# Native OS services
+
+`core/os/` is organized by domain: `window/` (native surface descriptors and Win32/X11/Wayland window lifecycle and event loops), `clipboard/`, `cursor/`, and `accessibility/`. Text-input/IME services (`ITextInputService` and Win32 IMM32, X11 XIM, Wayland text-input-v3 backends), gamepad polling, and platform key/pointer translators live under `core/input/` (`text/`, `gamepad/`, and `platform/`).
 
 `Frame` owns `IClipboardService`; UI/ECS clients borrow it after startup and keep only request tokens. Clipboard requests copy their input, start native operations in FIFO order, complete through `poll`, and can be cancelled without borrowing client buffers. Polling uses the requested token, so already completed requests can be collected independently. Invalid or oversized write text completes with a status without starting a native operation. All native work and completion polling belong to the Frame event thread. Up to 32 requests are outstanding; valid text is limited to 16 MiB. Text contains no embedded NUL and must be valid UTF-8; an empty string is supported. Clipboard and text-input validation share `IsValidUtf8TextWithoutNul` from `global/utf8_text.h`, which rejects NUL, overlong forms, surrogates, and out-of-range scalars before either queue copies its bytes.
 
@@ -41,7 +43,7 @@ Capabilities report whether the backend offers a native tree, announcements, and
 
 Win32 uses system cursors for the client area and handles `WM_SETCURSOR`. X11 creates cursor-font shapes and a blank cursor for hiding, reporting hide support when the blank cursor was created. Wayland reports shape selection unsupported and hide supported: hiding takes effect when a pointer and enter serial are available, including on a later pointer-enter event. The unsupported fallback reports no native cursor capabilities.
 
-## Text-input sessions
+## Text-input sessions (`core/input/text/`)
 
 `Frame` owns `ITextInputService` beside the clipboard service. Clients borrow the service on the native event thread and retain only `TextInputSessionToken { service, generation }`. A service admits one active session. `begin` copies a UTF-8 surrounding snapshot, byte-indexed selection, and native-client-pixel caret rectangle. `updateSurrounding` copies replacement snapshots, preserves `InputMethod` versus `Other` change provenance for native feedback, and increments a service revision; `surroundingRevision(token)` lets an adapter fence a delayed native deletion against the exact model snapshot it published. `updateCaret` moves native composition/candidate placement. Capabilities report direct commits, preedit, surrounding support, and native deletion separately.
 

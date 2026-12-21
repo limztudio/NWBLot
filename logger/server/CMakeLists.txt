@@ -3,7 +3,12 @@ nwb_target_adhd_sources(nwb_logserver_core NAMESPACE "NWB::Log" NO_SHADERS SOURC
 if(WIN32)
     nwb_target_adhd_sources(nwb_logserver_core NAMESPACE "NWB::Log" NO_SHADERS SOURCES "${CMAKE_CURRENT_LIST_DIR}/windows/*.adhd")
     nwb_target_adhd_definitions(nwb_logserver_core NWB_LOGSERVER_WINDOWS=1)
-    target_link_libraries(nwb_logserver_core PUBLIC nwb_win32_symbols nwb_win32_desktop_list)
+    target_sources(nwb_logserver_core PRIVATE
+        "${CMAKE_CURRENT_LIST_DIR}/windows/list_window.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/windows/list_window.h"
+    )
+    target_link_libraries(nwb_logserver_core PUBLIC nwb_win32_symbols)
+    target_link_libraries(nwb_logserver_core PRIVATE user32 gdi32)
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     nwb_target_adhd_definitions(nwb_logserver_core NWB_LOGSERVER_LINUX=1)
 endif()

@@ -7,9 +7,9 @@
 
 #include <engine_namespace.h>
 
-#include <core/os/linux/pipe_io.h>
-#include <core/os/linux/x11/clipboard.h>
-#include <core/os/linux/x11/x11_checked.h>
+#include <core/os/clipboard/linux/pipe_io.h>
+#include <core/os/clipboard/linux/x11/clipboard.h>
+#include <core/os/clipboard/linux/x11/x11_checked.h>
 
 #include <X11/Xatom.h>
 #include <fcntl.h>

@@ -9,14 +9,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/os/win32/desktop/list_window.h>"), cpp_name("::NWB::Core::ClipboardBuffer")]
+[cpp_header("<logger/server/windows/list_window.h>"), cpp_name("::NWB::Log::ClipboardBuffer")]
 extern class ClipboardBuffer{
     Expected<MutableByteView, ErrorCode> allocate(const usize bytes);
     Expected<void, ErrorCode> unlock();
     void release();
 };
 
-[cpp_header("<core/os/win32/desktop/list_window.h>"), cpp_name("::NWB::Core::ListAction::Enum")]
+[cpp_header("<logger/server/windows/list_window.h>"), cpp_name("::NWB::Log::ListAction::Enum")]
 extern enum ListAction : u8{
     Refresh,
     Reflow,
@@ -25,7 +25,7 @@ extern enum ListAction : u8{
     Draw
 };
 
-[cpp_header("<core/os/win32/desktop/list_window.h>"), cpp_name("::NWB::Core::DesktopListEvent")]
+[cpp_header("<logger/server/windows/list_window.h>"), cpp_name("::NWB::Log::DesktopListEvent")]
 extern class DesktopListEvent{
     ListAction action;
     u32 index;
@@ -37,7 +37,7 @@ extern class DesktopListEvent{
     b8 draw(const PlatformStringView text, const u32 color)const;
 };
 
-[cpp_header("<core/os/win32/desktop/list_window.h>"), cpp_name("::NWB::Core::DesktopListWindow")]
+[cpp_header("<logger/server/windows/list_window.h>"), cpp_name("::NWB::Log::DesktopListWindow")]
 extern class DesktopListWindow{
     b8 create(const PlatformStringView name, const PlatformStringView title, const PlatformStringView face, const i32 height, const Func<64u, b8(mut DesktopListEvent)> handler);
     void show();

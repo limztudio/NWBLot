@@ -13,7 +13,7 @@
 extern class Win32Window;
 [cpp_name("::NWB::Tests::OsSdk::ImeContext")]
 extern class Win32ImeContext;
-[cpp_header("<core/os/win32/text_input_context.h>"), cpp_name("::NWB::Core::Win32TextInputContextGuard")]
+[cpp_header("<core/input/text/win32/text_input_context.h>"), cpp_name("::NWB::Core::Win32TextInputContextGuard")]
 extern class Win32ImeGuard{
     Expected<void> release();
 };

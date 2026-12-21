@@ -44,17 +44,13 @@ Frame::Frame(void* inst, u16 width, u16 height, const CpuTaskSchedulerConfig& cp
     , m_appliedWindowTitle(m_graphicsObjectArena)
     , m_graphicsAllocator(m_graphicsObjectArena)
     , m_projectObjectArena(FrameArenaScope::s_ProjectObjectArena)
-    , m_platformCleanup(*this)
+    , m_window(m_projectObjectArena, inst, width, height, makeWindowHost())
     , m_perfSession(m_projectObjectArena)
     , m_telemetrySession(m_projectObjectArena)
     , m_frameGraphRegistry(m_projectObjectArena)
     , m_telemetryUploadBytes(m_projectObjectArena)
     , m_graphics(m_graphicsAllocator, m_cpuTasks, m_gpuTasks, m_perfSession.gpuTimingSink(), &m_perfSession.cpuTimingSink())
 {
-    auto& frameData = data<Common::FrameData>();
-    frameData.width() = width;
-    frameData.height() = height;
-    setupPlatform(inst);
     m_graphics.setPointerScaleChangedCallback([](void* const userData, const f32 scaleX, const f32 scaleY)noexcept{
         MakeNotNull(static_cast<Frame*>(userData))->input().setMousePositionScale(scaleX, scaleY);
     }, this);
@@ -63,6 +59,7 @@ Frame::Frame(void* inst, u16 width, u16 height, const CpuTaskSchedulerConfig& cp
 Frame::~Frame()noexcept(false){
     if(UncaughtExceptionCount() > 0){
         m_cpuTasks.drain();
+        m_window.detachServices();
         m_accessibility.reset();
         m_cursor.reset();
         m_textInput.reset();
@@ -72,6 +69,7 @@ Frame::~Frame()noexcept(false){
 
     ScopeExit drainOnFailure([this]()noexcept{
         m_cpuTasks.drain();
+        m_window.detachServices();
         m_accessibility.reset();
         m_cursor.reset();
         m_textInput.reset();
@@ -81,11 +79,56 @@ Frame::~Frame()noexcept(false){
     m_cpuTasks.wait();
     cleanup();
     m_cpuTasks.drain();
+    m_window.detachServices();
     m_accessibility.reset();
     m_cursor.reset();
     m_textInput.reset();
     m_clipboard.reset();
     drainOnFailure.release();
+}
+
+WindowHost Frame::makeWindowHost()noexcept{
+    return WindowHost{
+        .userData = this,
+        .input = &m_input,
+        .clipboard = nullptr,
+        .textInput = nullptr,
+        .cursor = nullptr,
+        .accessibility = nullptr,
+        .windowTitle = [](void* const userData)noexcept -> TStringView {
+            return MakeNotNull(static_cast<const Frame*>(userData))->windowTitleOrDefault();
+        },
+        .quitRequested = [](void* const userData)noexcept -> b8 {
+            return MakeNotNull(static_cast<const Frame*>(userData))->quitRequested();
+        },
+        .shouldRenderUnfocused = [](void* const userData)noexcept -> b8 {
+            return MakeNotNull(static_cast<const Frame*>(userData))->graphics().shouldRenderUnfocused();
+        },
+        .syncWindowState = [](void* const userData, const u32 width, const u32 height, const b8 visible, const b8 focused) -> Optional<TStringView> {
+            return MakeNotNull(static_cast<Frame*>(userData))->syncGraphicsWindowState(width, height, visible, focused);
+        },
+        .onTick = [](void* const userData, const f32 delta) -> b8 {
+            return MakeNotNull(static_cast<Frame*>(userData))->update(delta);
+        },
+    };
+}
+
+b8 Frame::init(){
+    if(!m_window.init())
+        return false;
+    if(!startup())
+        return false;
+    return true;
+}
+
+b8 Frame::showFrame(){
+    return m_window.show();
+}
+
+b8 Frame::mainLoop(){
+    if(quitRequested())
+        return true;
+    return m_window.runLoop();
 }
 
 b8 Frame::startup(){
@@ -95,35 +138,36 @@ b8 Frame::startup(){
         return false;
     }
     m_projectUpdateTimingScope = *updateTimingScope;
-    auto clipboardResult = createPlatformClipboardService();
+    auto clipboardResult = m_window.createClipboardService();
     if(!clipboardResult){
         m_clipboard.reset();
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Frame: native clipboard initialization failed"));
         return false;
     }
     m_clipboard = Move(*clipboardResult);
-    auto textInputResult = createPlatformTextInputService();
+    auto textInputResult = m_window.createTextInputService();
     if(!textInputResult){
         m_textInput.reset();
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Frame: native text-input initialization failed"));
         return false;
     }
     m_textInput = Move(*textInputResult);
-    auto cursorResult = createPlatformCursorService();
+    auto cursorResult = m_window.createCursorService();
     if(!cursorResult){
         m_cursor.reset();
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Frame: native cursor initialization failed"));
         return false;
     }
     m_cursor = Move(*cursorResult);
-    auto accessibilityResult = createPlatformAccessibilityService();
+    auto accessibilityResult = m_window.createAccessibilityService();
     if(!accessibilityResult){
         m_accessibility.reset();
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Frame: native accessibility initialization failed"));
         return false;
     }
     m_accessibility = Move(*accessibilityResult);
-    if(!m_graphics.init(data<Common::FrameData>())){
+    m_window.attachServices(m_clipboard.get(), m_textInput.get(), m_cursor.get(), m_accessibility.get());
+    if(!m_graphics.init(m_window.surface())){
         NWB_LOGGER_CRITICAL_WARNING(FOUNDATION_TEXT("Frame: graphics initialization failed"));
         return false;
     }
@@ -293,4 +337,3 @@ NWB_CORE_END
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-

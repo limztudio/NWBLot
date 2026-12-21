@@ -74,7 +74,7 @@ accessibility tree emission (`accessibility/`),
 font shaping, wrapping, tab stops, and opt-in bidi (`text/`), owned Unicode edit state, styled preedit clauses, and commands (`edit/`), and the skinned controls declared by `Builder`, including windows, panels, popups/modal dialogs, scroll areas, collapsible headers, tab bars, splitters, labels, hyperlinks, rich text, separators, buttons, checkboxes, selectables, keyed lists, tree views, data tables, combos/searchable combos, edit boxes, numeric editors, spin boxes, text areas, menu bars, toolbars, status bars, context menus, tooltips, toast stacks, radio groups, sliders, progress bars, color pickers, drag sources/drop targets, plots, custom canvases, dock spaces, and images.
 `nwb_ui_gpu` owns GPU uploads, resource retention,
 and offscreen/multi-pass `RGBA16_FLOAT` effect rendering in `impl/ecs_ui/toolkit/gpu/`. `impl/ecs_ui/` connects the CPU UI to ECS and borrowed OS services,
-`core/os/` owns clipboard/native selection, text-input/IME, cursor, and accessibility services, `impl/assets_ui_skin/` owns skin validation/cooking,
+`core/os/` owns windowing, clipboard/native selection, cursor, and accessibility services, `core/input/text/` owns text-input/IME services, `impl/assets_ui_skin/` owns skin validation/cooking,
 and `impl/ecs_render/` owns final composition with the scene. The GPU module consumes frozen snapshots
 without invoking callbacks or accessing live ECS data.
 

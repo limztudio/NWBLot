@@ -9,7 +9,7 @@
 #include "device_extension_policy.h"
 #include "ring_queue.h"
 
-#include <core/common/frame_data.h>
+#include <core/os/window/surface.h>
 #include <core/task/cpu/scheduler.h>
 
 #include "swap_chain_presentation.h"
@@ -153,7 +153,7 @@ public:
 
     u32 getBackBufferCount()const noexcept{ return static_cast<u32>(m_swapChainImages.size()); }
 
-    void setPlatformFrameParam(const Common::FrameParam& frameParam)noexcept{ m_platformFrameParam = frameParam; }
+    void setPlatformSurfaceParam(const WindowSurfaceParam& surfaceParam)noexcept{ m_platformSurfaceParam = surfaceParam; }
 
     b8 createInstance();
     b8 createDevice();
@@ -221,7 +221,7 @@ private:
     GraphicsAllocator& m_allocator;
     CpuTaskScheduler& m_cpuScheduler;
     Alloc::GlobalArena& m_arena;
-    Common::FrameParam m_platformFrameParam = {};
+    WindowSurfaceParam m_platformSurfaceParam = {};
     VulkanExtensionSet m_enabledExtensions;
     VulkanExtensionSet m_optionalExtensions;
     DeviceExtensionMap m_rayTracingExtensions;

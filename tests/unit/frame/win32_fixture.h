@@ -32,8 +32,8 @@ struct WindowClassResult{
 
 [[nodiscard]] inline HINSTANCE CurrentInstance()noexcept{ return GetModuleHandle(nullptr); }
 [[nodiscard]] inline b8 HasInstance(const HINSTANCE instance)noexcept{ return instance != nullptr; }
-[[nodiscard]] inline HWND FrameWindow(Core::Frame& frame)noexcept{ return frame.data<Core::Common::WinFrame>().hwnd(); }
-inline void DeactivateFrame(Core::Frame& frame)noexcept{ frame.data<Core::Common::WinFrame>().setActive(false); }
+[[nodiscard]] inline HWND FrameWindow(Core::Frame& frame)noexcept{ return frame.surface<Core::Win32WindowSurface>().hwnd(); }
+inline void DeactivateFrame(Core::Frame& frame)noexcept{ frame.surface<Core::Win32WindowSurface>().setActive(false); }
 [[nodiscard]] inline b8 HasWindow(const HWND window)noexcept{ return window != nullptr; }
 
 [[nodiscard]] inline b8 PerMonitorDpiEnabled()noexcept{

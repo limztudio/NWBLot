@@ -72,13 +72,13 @@ b8 BackendContext::createWindowSurface(){
     VkResult res = VK_SUCCESS;
 
 #ifdef FOUNDATION_PLATFORM_WINDOWS
-    Common::WinFrame frame;
-    frame.frameParam() = m_platformFrameParam;
+    Win32WindowSurface surface;
+    surface.surfaceParam() = m_platformSurfaceParam;
 
     VkWin32SurfaceCreateInfoKHR createInfo = {};
     createInfo.sType = VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR;
-    createInfo.hinstance = frame.instance();
-    createInfo.hwnd = frame.hwnd();
+    createInfo.hinstance = surface.instance();
+    createInfo.hwnd = surface.hwnd();
 
     res = m_instanceDispatch.vkCreateWin32SurfaceKHR(m_vulkanInstance, &createInfo, nullptr, &m_windowSurface);
     if(res != VK_SUCCESS){
@@ -87,16 +87,16 @@ b8 BackendContext::createWindowSurface(){
     }
     return true;
 #elif defined(FOUNDATION_PLATFORM_LINUX)
-    Common::LinuxFrame frame;
-    frame.frameParam() = m_platformFrameParam;
+    LinuxWindowSurface surface;
+    surface.surfaceParam() = m_platformSurfaceParam;
 
-    switch(frame.backend()){
-    case Common::LinuxFrameBackend::X11:
+    switch(surface.backend()){
+    case LinuxWindowBackend::X11:
     {
         VkXlibSurfaceCreateInfoKHR createInfo = {};
         createInfo.sType = VK_STRUCTURE_TYPE_XLIB_SURFACE_CREATE_INFO_KHR;
-        createInfo.dpy = static_cast<decltype(createInfo.dpy)>(frame.nativeDisplay());
-        createInfo.window = static_cast<decltype(createInfo.window)>(frame.nativeWindowHandle());
+        createInfo.dpy = static_cast<decltype(createInfo.dpy)>(surface.nativeDisplay());
+        createInfo.window = static_cast<decltype(createInfo.window)>(surface.nativeWindowHandle());
 
         res = m_instanceDispatch.vkCreateXlibSurfaceKHR(m_vulkanInstance, &createInfo, nullptr, &m_windowSurface);
         if(res != VK_SUCCESS){
@@ -106,12 +106,12 @@ b8 BackendContext::createWindowSurface(){
         return true;
     }
 #if defined(NWB_WITH_WAYLAND)
-    case Common::LinuxFrameBackend::Wayland:
+    case LinuxWindowBackend::Wayland:
     {
         VkWaylandSurfaceCreateInfoKHR createInfo = {};
         createInfo.sType = VK_STRUCTURE_TYPE_WAYLAND_SURFACE_CREATE_INFO_KHR;
-        createInfo.display = static_cast<decltype(createInfo.display)>(frame.nativeDisplay());
-        createInfo.surface = reinterpret_cast<decltype(createInfo.surface)>(static_cast<usize>(frame.nativeWindowHandle()));
+        createInfo.display = static_cast<decltype(createInfo.display)>(surface.nativeDisplay());
+        createInfo.surface = reinterpret_cast<decltype(createInfo.surface)>(static_cast<usize>(surface.nativeWindowHandle()));
 
         res = m_instanceDispatch.vkCreateWaylandSurfaceKHR(m_vulkanInstance, &createInfo, nullptr, &m_windowSurface);
         if(res != VK_SUCCESS){
@@ -121,7 +121,7 @@ b8 BackendContext::createWindowSurface(){
         return true;
     }
 #endif
-    case Common::LinuxFrameBackend::None:
+    case LinuxWindowBackend::None:
     default:
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Unsupported Linux window backend for surface creation."));
         return false;

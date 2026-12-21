@@ -78,19 +78,19 @@ b8 BackendContext::createVulkanInstance(Alloc::ScratchArena& scratchArena){
         if(m_deviceParams.enableHDR10Output)
             m_optionalExtensions.instance.emplace(VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME, m_arena);
 
-        Common::LinuxFrame frame;
-        frame.frameParam() = m_platformFrameParam;
+        LinuxWindowSurface surface;
+        surface.surfaceParam() = m_platformSurfaceParam;
 
-        switch(frame.backend()){
-        case Common::LinuxFrameBackend::X11:
+        switch(surface.backend()){
+        case LinuxWindowBackend::X11:
             m_enabledExtensions.instance.emplace(VK_KHR_XLIB_SURFACE_EXTENSION_NAME, m_arena);
             break;
 #if defined(NWB_WITH_WAYLAND)
-        case Common::LinuxFrameBackend::Wayland:
+        case LinuxWindowBackend::Wayland:
             m_enabledExtensions.instance.emplace(VK_KHR_WAYLAND_SURFACE_EXTENSION_NAME, m_arena);
             break;
 #endif
-        case Common::LinuxFrameBackend::None:
+        case LinuxWindowBackend::None:
         default:
             NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Cannot create a Linux surface without a valid native window backend."));
             return false;

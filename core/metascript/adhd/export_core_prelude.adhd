@@ -34,7 +34,6 @@
 #include <core/assets/volume/arena_names.adhd>
 
 #include <core/common/arena_names.adhd>
-#include <core/common/frame_data.adhd>
 #include <core/common/logger_registration.adhd>
 #include <core/common/module.adhd>
 #include <core/common/name_symbol_document.adhd>
@@ -112,6 +111,9 @@
 #include <core/input/arena_names.adhd>
 #include <core/input/input_event.adhd>
 #include <core/input/module.adhd>
+#include <core/input/text/text_input.adhd>
+#include <core/input/text/text_input_service.adhd>
+#include <core/input/text/text_input_text.adhd>
 
 #include <core/mesh/tangent_frame_rebuild.adhd>
 
@@ -135,16 +137,14 @@
 #include <core/metascript/statement_parser.adhd>
 #include <core/metascript/value.adhd>
 
-#include <core/os/accessibility.adhd>
-#include <core/os/accessibility_service.adhd>
-#include <core/os/clipboard.adhd>
-#include <core/os/clipboard_service.adhd>
-#include <core/os/clipboard_text.adhd>
-#include <core/os/cursor.adhd>
-#include <core/os/cursor_service.adhd>
-#include <core/os/text_input.adhd>
-#include <core/os/text_input_service.adhd>
-#include <core/os/text_input_text.adhd>
+#include <core/os/accessibility/accessibility.adhd>
+#include <core/os/accessibility/accessibility_service.adhd>
+#include <core/os/clipboard/clipboard.adhd>
+#include <core/os/clipboard/clipboard_service.adhd>
+#include <core/os/clipboard/clipboard_text.adhd>
+#include <core/os/cursor/cursor.adhd>
+#include <core/os/cursor/cursor_service.adhd>
+#include <core/os/window/surface.adhd>
 
 #include <core/perf/cpu_task_profile.adhd>
 #include <core/perf/memory.adhd>

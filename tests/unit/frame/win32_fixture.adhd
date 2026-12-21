@@ -93,7 +93,7 @@ extern const i32 s_ScreenHeightMetric;
 [cpp_header("<windows.h>"), cpp_name("ERROR_CLASS_DOES_NOT_EXIST")]
 extern const u32 s_ClassDoesNotExist;
 
-[cpp_header("<core/frame/frame_detail.h>"), cpp_name("::NWB::Core::FrameDetail::LogicalDimensionForPixels")]
+[cpp_header("<core/os/window/window_dimensions.h>"), cpp_name("::NWB::Core::WindowDetail::LogicalDimensionForPixels")]
 extern i32 LogicalDimensionForPixels(const u16 pixels, const i32 scale);
 
 

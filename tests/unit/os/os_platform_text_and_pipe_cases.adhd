@@ -11,7 +11,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/os/linux/x11/text_input_dispatch.h>"), cpp_name("::NWB::Core::X11TextInputDispatchFence")]
+[cpp_header("<core/input/text/linux/x11/text_input_dispatch.h>"), cpp_name("::NWB::Core::X11TextInputDispatchFence")]
 extern class X11TextInputDispatchFence{
     void enter();
     b8 leave();
@@ -19,7 +19,7 @@ extern class X11TextInputDispatchFence{
     void released();
 };
 
-[cpp_header("<core/os/linux/x11/text_input_key_history.h>"), cpp_name("::NWB::Core::X11FilteredKeyHistory")]
+[cpp_header("<core/input/text/linux/x11/text_input_key_history.h>"), cpp_name("::NWB::Core::X11FilteredKeyHistory")]
 extern class X11FilteredKeyHistory{
     void synchronizeSession(const TextInputSessionToken token);
     void recordFiltered(const u32 keycode, const b8 released, const u32 timestamp, const u32 serial, const u64 receivedAt);
@@ -28,7 +28,7 @@ extern class X11FilteredKeyHistory{
     void reset();
 };
 
-[cpp_header("<core/os/linux/x11/text_input_preedit.h>"), cpp_name("::NWB::Core::X11PreeditBuffer")]
+[cpp_header("<core/input/text/linux/x11/text_input_preedit.h>"), cpp_name("::NWB::Core::X11PreeditBuffer")]
 extern class X11PreeditBuffer{
     StringView text()const;
     usize caretByte()const;
@@ -36,7 +36,7 @@ extern class X11PreeditBuffer{
     b8 moveCaret(const usize character);
 };
 
-[cpp_header("<core/os/linux/wayland/text_input_state.h>"), cpp_name("::NWB::Core::WaylandTextInputSurrounding")]
+[cpp_header("<core/input/text/linux/wayland/text_input_state.h>"), cpp_name("::NWB::Core::WaylandTextInputSurrounding")]
 extern class WaylandTextInputSurrounding{
     StringView text;
     usize offsetByte;
@@ -45,21 +45,21 @@ extern class WaylandTextInputSurrounding{
     b8 available;
 };
 
-[cpp_header("<core/os/linux/wayland/text_input_state.h>"), cpp_name("::NWB::Core::WaylandTextInputProvenance")]
+[cpp_header("<core/input/text/linux/wayland/text_input_state.h>"), cpp_name("::NWB::Core::WaylandTextInputProvenance")]
 extern class WaylandTextInputProvenance{
     TextInputSessionToken token;
     u64 revision;
     b8 revisionKnown;
 };
 
-[cpp_header("<core/os/linux/wayland/text_input_state.h>"), cpp_name("::NWB::Core::WaylandTextInputSurroundingState")]
+[cpp_header("<core/input/text/linux/wayland/text_input_state.h>"), cpp_name("::NWB::Core::WaylandTextInputSurroundingState")]
 extern class WaylandTextInputSurroundingState{
     void reset();
     u64 revision()const;
     WaylandTextInputSurrounding update(const StringView text, const usize anchor, const usize caret, const u64 revision);
 };
 
-[cpp_header("<core/os/linux/wayland/text_input_state.h>"), cpp_name("::NWB::Core::WaylandTextInputDeferredState")]
+[cpp_header("<core/input/text/linux/wayland/text_input_state.h>"), cpp_name("::NWB::Core::WaylandTextInputDeferredState")]
 extern class WaylandTextInputDeferredState{
     void clear();
     void caretChanged();
@@ -67,20 +67,20 @@ extern class WaylandTextInputDeferredState{
     b8 pending()const;
 };
 
-[cpp_header("<core/os/linux/wayland/text_input_state.h>"), cpp_name("::NWB::Core::WaylandTextInputSerialTracker")]
+[cpp_header("<core/input/text/linux/wayland/text_input_state.h>"), cpp_name("::NWB::Core::WaylandTextInputSerialTracker")]
 extern class WaylandTextInputSerialTracker{
     void reset();
     void record(const u32 serial, const TextInputSessionToken token, const u64 revision);
     WaylandTextInputProvenance resolve(const u32 serial, const TextInputSessionToken current)const;
 };
 
-[cpp_header("<core/os/linux/wayland/text_input_state.h>"), cpp_name("::NWB::Core::SliceWaylandTextInputSurrounding")]
+[cpp_header("<core/input/text/linux/wayland/text_input_state.h>"), cpp_name("::NWB::Core::SliceWaylandTextInputSurrounding")]
 extern WaylandTextInputSurrounding SliceWaylandTextInputSurrounding(const StringView text, const usize anchor, const usize caret);
-[cpp_header("<core/os/linux/wayland/text_input_state.h>"), cpp_name("::NWB::Core::CanApplyWaylandTextInputDeletion")]
+[cpp_header("<core/input/text/linux/wayland/text_input_state.h>"), cpp_name("::NWB::Core::CanApplyWaylandTextInputDeletion")]
 extern b8 CanApplyWaylandTextInputDeletion(const WaylandTextInputProvenance stamp, const u64 revision, const WaylandTextInputSurroundingState wire, const usize anchor, const usize caret, const usize before, const usize after);
-[cpp_header("<core/os/linux/wayland/text_input_state.h>"), cpp_name("::NWB::Core::WaylandTextInputRectForPixels")]
+[cpp_header("<core/input/text/linux/wayland/text_input_state.h>"), cpp_name("::NWB::Core::WaylandTextInputRectForPixels")]
 extern TextInputRect WaylandTextInputRectForPixels(const TextInputRect pixels, const i32 scale);
-[cpp_header("<core/os/linux/x11/text_input_preedit.h>"), cpp_name("::NWB::Core::X11PreeditBuffer::s_MaxBytes")]
+[cpp_header("<core/input/text/linux/x11/text_input_preedit.h>"), cpp_name("::NWB::Core::X11PreeditBuffer::s_MaxBytes")]
 extern const usize s_MaxOsX11PreeditBytes;
 
 class PreeditTestContext{

@@ -168,11 +168,7 @@ b8 CollectLogicExternalSourceFiles(const CookExternalSourceCollectContext contex
     }
 
     Vector<Path> includeDirs;
-    includeDirs.reserve(context.logicRoots.size() + 1u);
-    if(!context.repoRoot.empty())
-        AppendOwnedPath(includeDirs, context.repoRoot);
-    for(usize i = 0u; i < context.logicRoots.size(); ++i)
-        AppendOwnedPath(includeDirs, context.logicRoots[i].path);
+    BuildLogicIncludeDirs(context.repoRoot, context.logicRoots, includeDirs);
 
     const borrow MetascriptDocument doc = parsedDoc.value();
     const borrow auto logicRoots = context.logicRoots;

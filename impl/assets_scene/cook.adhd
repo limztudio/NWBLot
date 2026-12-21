@@ -579,6 +579,19 @@ b8 ConvertRawLogicVariable(
     return false;
 }
 
+void BuildLogicIncludeDirs(const Path repoRoot, const Span<ResolvedAssetRoot> logicRoots, mut Vector<Path> outDirs){
+    outDirs.clear();
+    outDirs.reserve(logicRoots.size() * 2u + 1u);
+    if(!repoRoot.empty())
+        AppendOwnedPath(outDirs, repoRoot);
+    for(usize i = 0u; i < logicRoots.size(); ++i){
+        AppendOwnedPath(outDirs, logicRoots[i].path);
+        const Path parentDir = logicRoots[i].path.parentPath();
+        if(!parentDir.empty() && parentDir != logicRoots[i].path)
+            AppendOwnedPath(outDirs, parentDir);
+    }
+}
+
 b8 ResolveAndValidateLogicComponentEntry(const CookResolvedPaths resolvedPaths, mut LogicComponentCookEntry entry){
     entry.resolvedOverrides.clear();
     entry.assetDependencies.clear();
@@ -591,11 +604,7 @@ b8 ResolveAndValidateLogicComponentEntry(const CookResolvedPaths resolvedPaths, 
     }
 
     Vector<Path> includeDirs;
-    includeDirs.reserve(resolvedPaths.logicRoots.size() + 1u);
-    if(!resolvedPaths.repoRoot.empty())
-        AppendOwnedPath(includeDirs, resolvedPaths.repoRoot);
-    for(const ResolvedAssetRoot root : resolvedPaths.logicRoots)
-        AppendOwnedPath(includeDirs, root.path);
+    BuildLogicIncludeDirs(resolvedPaths.repoRoot, Span<ResolvedAssetRoot>(resolvedPaths.logicRoots), includeDirs);
 
     BridgedLogicMetadata meta;
     if(!meta.extractFromFile(scriptDiskPath.value(), Span<Path>(includeDirs))){

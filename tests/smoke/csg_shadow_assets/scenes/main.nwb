@@ -1,16 +1,16 @@
 scene asset;
 
 asset.subsystems = [
-    "engine/subsystems/renderer.adhd",
-    "engine/subsystems/mesh.adhd",
-    "engine/subsystems/deferred.adhd",
-    "engine/subsystems/bvh.adhd",
-    "engine/subsystems/shadow.adhd",
-    "engine/subsystems/gi.adhd",
-    "engine/subsystems/reflection.adhd",
-    "engine/subsystems/transparent.adhd",
-    "engine/subsystems/refractive.adhd",
-    "engine/subsystems/csg.adhd"
+    "renderer",
+    "mesh",
+    "deferred",
+    "bvh",
+    "shadow",
+    "gi",
+    "reflection",
+    "transparent",
+    "refractive",
+    "csg"
 ];
 
 asset.assets = {

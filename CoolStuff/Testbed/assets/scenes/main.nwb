@@ -1,21 +1,20 @@
 scene asset;
 
-subsystem testbed;
-testbed.script = "project/subsystems/testbed_subsystem.adhd";
-testbed.bannerTag = "NWB Testbed";
+testbed testbed_sub;
+testbed_sub.bannerTag = "NWB Testbed";
 
 asset.subsystems = [
-    "engine/subsystems/renderer.adhd",
-    "engine/subsystems/mesh.adhd",
-    "engine/subsystems/deferred.adhd",
-    "engine/subsystems/bvh.adhd",
-    "engine/subsystems/shadow.adhd",
-    "engine/subsystems/gi.adhd",
-    "engine/subsystems/reflection.adhd",
-    "engine/subsystems/skinning.adhd",
-    "engine/subsystems/ui.adhd",
-    "engine/subsystems/physics.adhd",
-    testbed
+    "renderer",
+    "mesh",
+    "deferred",
+    "bvh",
+    "shadow",
+    "gi",
+    "reflection",
+    "skinning",
+    "ui",
+    "physics",
+    testbed_sub
 ];
 
 asset.entities = [

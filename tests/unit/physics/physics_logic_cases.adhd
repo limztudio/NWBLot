@@ -24,7 +24,7 @@ void VerifyPhysicsLogic_FixedUpdateRunsInsidePhysicsStep(){
     cfg.subStepCount = 1u;
 
     Entity logicEnt = tw.world.createEntity();
-    const ComponentInstanceId id = AttachLogicComponent(tw.world, logicEnt.id(), Name("test/logics/test_physics_fixed_logic.adhd"), true);
+    const ComponentInstanceId id = AttachLogicComponent(tw.world, logicEnt.id(), Name("test_physics_fixed"), true);
     ASSERT_TRUE(id.valid());
     const Optional<mut LogicComponent> compOpt = tw.world.borrowComponentById<LogicComponent>(logicEnt.id(), id);
     ASSERT_TRUE(compOpt.has_value());

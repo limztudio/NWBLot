@@ -28,7 +28,7 @@ public:
 
 
 public:
-    void emitDeclarations(MString& out, const ClassDecl& decl, MStringView subsystemVirtualPath)const;
+    void emitDeclarations(MString& out, const ClassDecl& decl)const;
     void emitDefinitions(MString& out, const ClassDecl& decl, MetaArena& arena)const;
 
 

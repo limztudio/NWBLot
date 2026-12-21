@@ -63,7 +63,7 @@ def generated_contents(mesh_text, surface_text):
     assets_lines = ("," + LIT_N).join(f'    "asset_{idx:03d}": "{item}"' for idx, item in enumerate(sorted(scene_assets)))
     scene_text = (
         "scene asset;\n\n"
-        'asset.subsystems = [\n    "engine/subsystems/renderer.adhd",\n    "engine/subsystems/mesh.adhd",\n    "engine/subsystems/deferred.adhd",\n    "engine/subsystems/bvh.adhd",\n    "engine/subsystems/shadow.adhd",\n    "engine/subsystems/gi.adhd",\n    "engine/subsystems/reflection.adhd",\n    "engine/subsystems/skinning.adhd",\n    "engine/subsystems/transparent.adhd",\n    "engine/subsystems/refractive.adhd"\n];\n\n'
+        'asset.subsystems = [\n    "renderer",\n    "mesh",\n    "deferred",\n    "bvh",\n    "shadow",\n    "gi",\n    "reflection",\n    "skinning",\n    "transparent",\n    "refractive"\n];\n\n'
         f"asset.assets = {{\n{assets_lines}\n}};\n"
     )
     result["scenes/main.nwb"] = crlf(scene_text)

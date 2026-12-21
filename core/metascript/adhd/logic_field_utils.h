@@ -19,6 +19,38 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+[[nodiscard]] inline b8 IsValidScriptNickname(const MStringView nickname)noexcept{
+    if(nickname.empty() || nickname.size() > 127u)
+        return false;
+    const auto isAsciiAlpha = [](const MChar ch)noexcept -> b8{
+        return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z');
+    };
+    const auto isAsciiDigit = [](const MChar ch)noexcept -> b8{
+        return ch >= '0' && ch <= '9';
+    };
+    if(!isAsciiAlpha(nickname[0]) && nickname[0] != '_')
+        return false;
+    for(usize i = 1u; i < nickname.size(); ++i){
+        if(!isAsciiAlpha(nickname[i]) && !isAsciiDigit(nickname[i]) && nickname[i] != '_')
+            return false;
+    }
+    static constexpr Array<MStringView, 7u> s_Reserved = {{
+        "asset_bunch",
+        "metadata",
+        "scene",
+        "entity",
+        "project",
+        "logic_component",
+        "subsystem",
+    }};
+    for(const MStringView reserved : s_Reserved){
+        if(nickname == reserved)
+            return false;
+    }
+    return true;
+}
+
+
 struct ClassifiedLogicFieldType{
     LogicMetadataFieldKind::Enum kind = LogicMetadataFieldKind::None;
     MStringView auxTypeName{};

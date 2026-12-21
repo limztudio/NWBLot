@@ -8,8 +8,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[logic]
-class KinematicOscillatorLogic{
+[logic("kinematic_oscillator")]
+class KinematicOscillatorLogic : ILogic{
     public f32 amplitude = 1.15f;
     public f32 angularSpeed = 1.4f;
     public f32x4 axis = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
@@ -20,11 +20,11 @@ class KinematicOscillatorLogic{
     private f32x4 m_basePos(0.0f, 0.0f, 0.0f, 0.0f);
     private b8 m_initialized = false;
 
-    public void onStart(mut LogicContext context){
+    public void onStart(mut LogicContext context)override{
         this.captureBasePosition(context);
     }
 
-    public void onFixedUpdate(mut LogicContext context, const f32 fixedDelta){
+    public void onFixedUpdate(mut LogicContext context, const f32 fixedDelta)override{
         if(!IsFinite(VectorSingle(fixedDelta)) || fixedDelta <= 1.0e-5f)
             return;
         mut World world = context.world();

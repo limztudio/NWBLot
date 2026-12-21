@@ -16,17 +16,41 @@ extern class CookResolvedPaths{
 [cpp_name("::NWB::Core::Assets::ResolveCookVirtualAssetPath")]
 extern Expected<Path> ResolveCookVirtualAssetPath(const CookResolvedPaths paths, const StringView name);
 
-[cpp_name("::NWB::Core::Assets::ResolveCookLogicPath")]
-extern Expected<Path> ResolveCookLogicPath(const CookResolvedPaths paths, const StringView virtualPath);
+[cpp_name("::NWB::Core::Assets::ResolveCookLogicNickname")]
+extern Expected<Path> ResolveCookLogicNickname(const CookResolvedPaths paths, const StringView nickname);
 
-[cpp_name("::NWB::Core::Assets::ResolveVirtualLogicPathFromRoots")]
-extern Expected<Path> ResolveVirtualLogicPathFromRoots(const Span<ResolvedAssetRoot> logicRoots, const StringView virtualPath);
+[cpp_name("::NWB::Core::Assets::ResolveCookLogicNicknameByName")]
+extern Expected<Path> ResolveCookLogicNicknameByName(const CookResolvedPaths paths, const Name nickname);
 
-[cpp_name("::NWB::Core::Assets::ResolveCookSubsystemPath")]
-extern Expected<Path> ResolveCookSubsystemPath(const CookResolvedPaths paths, const StringView virtualPath);
+[cpp_name("::NWB::Core::Assets::ResolveLogicNicknameFromRoots")]
+extern Expected<Path> ResolveLogicNicknameFromRoots(const Span<ResolvedAssetRoot> logicRoots, const StringView nickname);
 
-[cpp_name("::NWB::Core::Assets::ResolveVirtualSubsystemPathFromRoots")]
-extern Expected<Path> ResolveVirtualSubsystemPathFromRoots(const Span<ResolvedAssetRoot> subsystemRoots, const StringView virtualPath);
+[cpp_name("::NWB::Core::Assets::ResolveLogicNicknameByNameFromRoots")]
+extern Expected<Path> ResolveLogicNicknameByNameFromRoots(const Span<ResolvedAssetRoot> logicRoots, const Name nickname);
+
+[cpp_name("::NWB::Core::Assets::ResolveCookSubsystemNickname")]
+extern Expected<Path> ResolveCookSubsystemNickname(const CookResolvedPaths paths, const StringView nickname);
+
+[cpp_name("::NWB::Core::Assets::ResolveSubsystemNicknameFromRoots")]
+extern Expected<Path> ResolveSubsystemNicknameFromRoots(const Span<ResolvedAssetRoot> subsystemRoots, const StringView nickname);
+
+[cpp_name("::NWB::Core::Assets::HasLogicNicknameInRoots")]
+extern b8 HasLogicNicknameInRoots(const Span<ResolvedAssetRoot> logicRoots, const StringView nickname);
+
+[cpp_name("::NWB::Core::Assets::HasLogicNicknameByNameInRoots")]
+extern b8 HasLogicNicknameByNameInRoots(const Span<ResolvedAssetRoot> logicRoots, const Name nickname);
+
+[cpp_name("::NWB::Core::Assets::HasSubsystemNicknameInRoots")]
+extern b8 HasSubsystemNicknameInRoots(const Span<ResolvedAssetRoot> subsystemRoots, const StringView nickname);
+
+[cpp_name("::NWB::Core::Assets::ContainsAnyLogicNicknameInText")]
+extern b8 ContainsAnyLogicNicknameInText(const Span<ResolvedAssetRoot> logicRoots, const StringView rawText);
+
+[cpp_name("::NWB::Core::Assets::IsValidScriptNicknameText")]
+extern b8 IsValidScriptNicknameText(const StringView nickname);
+
+[cpp_name("::NWB::Core::Assets::IsReservedScriptNickname")]
+extern b8 IsReservedScriptNickname(const Name nickname);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

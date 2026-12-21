@@ -8,8 +8,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[subsystem]
-class CsgSubsystem{
+[subsystem("csg")]
+class CsgSubsystem : ISubsystem{
     public Vector<AssetRef<CsgShape>> basicShapes;
 
     public CsgSubsystem(){

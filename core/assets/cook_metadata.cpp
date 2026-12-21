@@ -55,6 +55,7 @@ static void LogMetascriptParseErrors(const Path& nwbFilePath, const Core::Metasc
     const Name assetType,
     const Name virtualPath,
     const Core::Metascript::Value& asset,
+    const Span<const ResolvedAssetRoot> logicRoots,
     const CookMetadataDetail::CookMetadataRegistrySnapshot& registrySnapshot,
     CookArena& cookArena,
     Core::CpuTaskScheduler& cpuScheduler,
@@ -66,7 +67,7 @@ static void LogMetascriptParseErrors(const Path& nwbFilePath, const Core::Metasc
     if(CookMetadataDetail::IsNonStandaloneAssetType(registrySnapshot, assetType))
         inOutStandalone = false;
 
-    CookEntryParseContext parseContext{ cookArena, cpuScheduler, scratchArena, seenPropertyAssetPathHashes, nwbFileIndex, nwbSubIndex };
+    CookEntryParseContext parseContext{ cookArena, cpuScheduler, scratchArena, seenPropertyAssetPathHashes, logicRoots, assetType, nwbFileIndex, nwbSubIndex };
     return outMetadata.entryRegistry.parseValue(assetType, virtualPath, discoveredNwbFile.filePath, asset, parseContext);
 }
 
@@ -74,6 +75,7 @@ static void LogMetascriptParseErrors(const Path& nwbFilePath, const Core::Metasc
     const DiscoveredNwbFile& discoveredNwbFile,
     const usize nwbFileIndex,
     const Core::Metascript::Document& doc,
+    const Span<const ResolvedAssetRoot> logicRoots,
     const CookMetadataDetail::CookMetadataRegistrySnapshot& registrySnapshot,
     CookArena& cookArena,
     Core::CpuTaskScheduler& cpuScheduler,
@@ -103,11 +105,11 @@ static void LogMetascriptParseErrors(const Path& nwbFilePath, const Core::Metasc
     if(metadataParseResult == AssetMetadataParseResult::Error)
         return false;
 
-    if(outMetadata.entryRegistry.has(assetType)){
+    if(outMetadata.entryRegistry.hasParser(assetType, logicRoots)){
         if(CookMetadataDetail::IsNonStandaloneAssetType(registrySnapshot, assetType))
             inOutStandalone = false;
 
-        CookEntryParseContext parseContext{ cookArena, cpuScheduler, scratchArena, seenPropertyAssetPathHashes, nwbFileIndex, 0u };
+        CookEntryParseContext parseContext{ cookArena, cpuScheduler, scratchArena, seenPropertyAssetPathHashes, logicRoots, assetType, nwbFileIndex, 0u };
         return outMetadata.entryRegistry.parseDocument(assetType, discoveredNwbFile.assetRoot, discoveredNwbFile.virtualRoot.view(), discoveredNwbFile.filePath, doc, parseContext);
     }
 
@@ -363,6 +365,7 @@ b8 ParseAssetMetadata(
                     expandedAsset.assetType,
                     expandedAsset.virtualPath,
                     expandedAsset.value,
+                    logicRoots,
                     registrySnapshot,
                     cookArena,
                     cpuScheduler,
@@ -385,7 +388,7 @@ b8 ParseAssetMetadata(
             return false;
         }
 
-        if(!__hidden_cook_metadata::ParseSingleAssetDocument(discoveredNwbFile, fileIndex, doc, registrySnapshot, cookArena, cpuScheduler, fileScratchArena, seenPropertyAssetPathHashes, outMetadata, fileIsStandalone))
+        if(!__hidden_cook_metadata::ParseSingleAssetDocument(discoveredNwbFile, fileIndex, doc, logicRoots, registrySnapshot, cookArena, cpuScheduler, fileScratchArena, seenPropertyAssetPathHashes, outMetadata, fileIsStandalone))
             return false;
         if(useAssetCache)
             outMetadata.fileCacheRecords[fileIndex].standalone = fileIsStandalone;

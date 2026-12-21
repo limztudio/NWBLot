@@ -871,8 +871,8 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
             { .attrName = "component", .field = &ClassDecl::componentTypeName, .impliesArena = true, .impliesReflect = true,  .argErrorMessage = "'[component(\"...\")]' requires a single string literal argument" },
         }};
         if(!matchedAttr && !isExtern && attr.name == "logic"){
-            if(!attr.arguments.empty() || decl->isLogic){
-                m_cursor.error(attr.line, attr.column, "'[logic]' takes no arguments and may appear once on an authored class");
+            if(decl->isLogic || attr.arguments.size() != 1u || AttributeParser::HasNamedArguments(attr) || !__hidden_adhd_decl_parser_class::ParseStringAttrArg(attr.arguments[0], decl->logicTypeName)){
+                m_cursor.error(attr.line, attr.column, "'[logic(\"nickname\")]' requires a single non-empty string literal nickname and may appear once on an authored class");
                 return nullptr;
             }
             decl->isLogic = true;
@@ -881,8 +881,8 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
             matchedAttr = true;
         }
         if(!matchedAttr && !isExtern && attr.name == "subsystem"){
-            if(!attr.arguments.empty() || decl->isSubsystem){
-                m_cursor.error(attr.line, attr.column, "'[subsystem]' takes no arguments and may appear once on an authored class");
+            if(decl->isSubsystem || attr.arguments.size() != 1u || AttributeParser::HasNamedArguments(attr) || !__hidden_adhd_decl_parser_class::ParseStringAttrArg(attr.arguments[0], decl->subsystemTypeName)){
+                m_cursor.error(attr.line, attr.column, "'[subsystem(\"nickname\")]' requires a single non-empty string literal nickname and may appear once on an authored class");
                 return nullptr;
             }
             decl->isSubsystem = true;
@@ -892,20 +892,20 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
         }
         if(!matchedAttr && !isExtern && attr.name == "subsystem_depends"){
             if(attr.arguments.empty() || AttributeParser::HasNamedArguments(attr)){
-                m_cursor.error(attr.line, attr.column, "'[subsystem_depends(\"...\")]' requires one or more parent subsystem virtual path string literals");
+                m_cursor.error(attr.line, attr.column, "'[subsystem_depends(\"...\")]' requires one or more parent subsystem nickname string literals");
                 return nullptr;
             }
             for(const ParsedAttributeArg& arg : attr.arguments){
-                MStringView parentPath;
-                if(!__hidden_adhd_decl_parser_class::ParseStringAttrArg(arg, parentPath)){
+                MStringView parentName;
+                if(!__hidden_adhd_decl_parser_class::ParseStringAttrArg(arg, parentName)){
                     m_cursor.error(attr.line, attr.column, "'[subsystem_depends(\"...\")]' arguments must be non-empty string literals");
                     return nullptr;
                 }
-                if(ContainsStringView(decl->subsystemParentPaths, parentPath)){
-                    m_cursor.error(attr.line, attr.column, "duplicate parent subsystem path in '[subsystem_depends(...)]'");
+                if(ContainsStringView(decl->subsystemParentPaths, parentName)){
+                    m_cursor.error(attr.line, attr.column, "duplicate parent subsystem nickname in '[subsystem_depends(...)]'");
                     return nullptr;
                 }
-                decl->subsystemParentPaths.push_back(parentPath);
+                decl->subsystemParentPaths.push_back(parentName);
             }
             matchedAttr = true;
         }
@@ -1049,7 +1049,7 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
             matchedAttr = true;
         }
         if(!matchedAttr){
-            m_cursor.error(attr.line, attr.column, "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'logic', 'subsystem', 'subsystem_depends(\"...\")', 'gpu_pipeline', pipeline state attributes, 'material_*', 'asset(\"...\")', 'system(\"...\")', or 'component(\"...\")'");
+            m_cursor.error(attr.line, attr.column, "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'logic(\"...\")', 'subsystem(\"...\")', 'subsystem_depends(\"...\")', 'gpu_pipeline', pipeline state attributes, 'material_*', 'asset(\"...\")', 'system(\"...\")', or 'component(\"...\")'");
             return nullptr;
         }
     }

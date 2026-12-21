@@ -30,12 +30,12 @@ VectorSingle NormalizeSpinQuat(const VectorSingle rawQuat){
 }
 
 
-[logic]
-class SpinMotionLogic{
+[logic("spin_motion")]
+class SpinMotionLogic : ILogic{
     public f32x4 axis = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
     public f32 angularSpeed = 1.0f;
 
-    public void onUpdate(mut LogicContext context, const f32 delta){
+    public void onUpdate(mut LogicContext context, const f32 delta)override{
         if(!IsFinite(VectorSingle(delta)) || delta <= 0.0f || !IsFinite(VectorSingle(this.angularSpeed)))
             return;
         Entity entity = context.entity();

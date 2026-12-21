@@ -1391,18 +1391,6 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
                     m->isOverride = true;
             }
         }
-        if(classDecl.isLogic){
-            for(MethodDecl* m : classDecl.methods){
-                if(!m->isConstructor && !m->isDestructor && m->templateParams.empty() && ContractSemantics::IsAutoOverrideMethod(ClassRoleKind::Logic, m->name))
-                    m->isOverride = true;
-            }
-        }
-        if(classDecl.isSubsystem){
-            for(MethodDecl* m : classDecl.methods){
-                if(!m->isConstructor && !m->isDestructor && m->templateParams.empty() && ContractSemantics::IsAutoOverrideMethod(ClassRoleKind::Subsystem, m->name))
-                    m->isOverride = true;
-            }
-        }
         for(MethodDecl* m : classDecl.methods){
             if(!m)
                 continue;
@@ -1568,26 +1556,28 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
             reportError(errors, classDecl.span, "'[subsystem]' class cannot be a template");
             ok = false;
         }
-        for(const MStringView parentPath : classDecl.subsystemParentPaths){
-            b8 validParent = !parentPath.empty() && parentPath.ends_with(".adhd") && parentPath.front() != '/' && parentPath.back() != '/';
-            if(validParent && (parentPath.find('\\') != MStringView::npos || parentPath.find("//") != MStringView::npos || parentPath.find("..") != MStringView::npos || parentPath.find('\0') != MStringView::npos))
-                validParent = false;
-            if(validParent){
-                usize pos = 0u;
-                while(pos < parentPath.size()){
-                    const usize slash = parentPath.find('/', pos);
-                    const MStringView seg = (slash == MStringView::npos) ? parentPath.substr(pos) : parentPath.substr(pos, slash - pos);
-                    if(seg.empty() || seg == "." || seg == ".."){
-                        validParent = false;
-                        break;
-                    }
-                    if(slash == MStringView::npos)
-                        break;
-                    pos = slash + 1u;
-                }
+        b8 inheritsISubsystem = false;
+        for(const TypeRef* ifaceType : classDecl.implementedInterfaces){
+            if(ifaceType && m_symbols.resolveBaseTypeName(ifaceType->name) == "ISubsystem"){
+                inheritsISubsystem = true;
+                break;
             }
-            if(!validParent){
-                reportError(errors, classDecl.span, "'[subsystem_depends(\"...\")]' path must be a normalized virtual path ending with '.adhd'");
+        }
+        if(!inheritsISubsystem){
+            reportError(errors, classDecl.span, "'[subsystem]' class must inherit from 'ISubsystem' (e.g. 'class MySubsystem : ISubsystem')");
+            ok = false;
+        }
+        if(!IsValidScriptNickname(classDecl.subsystemTypeName)){
+            reportError(errors, classDecl.span, "'[subsystem(\"...\")]' nickname must be an identifier (1..127 ASCII chars, [A-Za-z_][A-Za-z0-9_]*) and must not be a reserved .nwb keyword");
+            ok = false;
+        }
+        for(const MStringView parentName : classDecl.subsystemParentPaths){
+            if(!IsValidScriptNickname(parentName)){
+                reportError(errors, classDecl.span, "'[subsystem_depends(\"...\")]' nickname must be an identifier (1..127 ASCII chars, [A-Za-z_][A-Za-z0-9_]*) and must not be a reserved .nwb keyword");
+                ok = false;
+            }
+            else if(parentName == classDecl.subsystemTypeName){
+                reportError(errors, classDecl.span, "'[subsystem_depends(\"...\")]' cannot depend on itself");
                 ok = false;
             }
         }
@@ -1601,6 +1591,21 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
                 if(m->params.empty() && m->access != AccessSpecifier::Private)
                     hasAccessibleDefaultCtor = true;
             }
+            else if(!m->isDestructor && (
+                m->name == "subsystemTypeName"
+                || m->name == "subsystemClassName"
+                || m->name == "parentSubsystemPaths"
+                || m->name == "subsystemFieldCount"
+                || m->name == "subsystemFieldDescriptor"
+                || m->name == "readSubsystemField"
+                || m->name == "writeSubsystemField"
+                || m->name == "readSubsystemAssetRefListCount"
+                || m->name == "readSubsystemAssetRefListItem"
+                || m->name == "writeSubsystemAssetRefList"
+            )){
+                reportError(errors, m->span, "'[subsystem]' reflection/identity method is generated automatically by the compiler and cannot be declared manually");
+                ok = false;
+            }
             else if(!m->isDestructor && (m->name == "initialize" || m->name == "deinitialize")){
                 const b8 isInit = (m->name == "initialize");
                 const b8 validReturn = m->returnType && (isInit ? m_symbols.resolveBaseTypeName(m->returnType->name) == "b8" : m_symbols.resolveBaseTypeName(m->returnType->name) == "void");
@@ -1608,13 +1613,13 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
                     && m->params[0].type
                     && (m->params[0].mode == ParamPassingMode::Mut || m_symbols.resolveRefMode(m->params[0].type) == ParamPassingMode::Mut)
                     && m_symbols.resolveBaseTypeName(m->params[0].type->name) == "SubsystemContext";
-                if(m->isStatic || m->isConst || m->access != AccessSpecifier::Public || !m->templateParams.empty() || !validReturn || !validParam){
+                if(!m->isOverride || m->isStatic || m->isConst || m->access != AccessSpecifier::Public || !m->templateParams.empty() || !validReturn || !validParam){
                     reportError(
                         errors,
                         m->span,
                         isInit
-                            ? "'[subsystem]' method 'initialize' must be 'public b8 initialize(mut SubsystemContext context)'"
-                            : "'[subsystem]' method 'deinitialize' must be 'public void deinitialize(mut SubsystemContext context)'"
+                            ? "'[subsystem]' method 'initialize' must be 'public b8 initialize(mut SubsystemContext context)override'"
+                            : "'[subsystem]' method 'deinitialize' must be 'public void deinitialize(mut SubsystemContext context)override'"
                     );
                     ok = false;
                 }
@@ -1642,13 +1647,72 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
             reportError(errors, classDecl.span, "'[logic]' class cannot be a template");
             ok = false;
         }
+        if(!IsValidScriptNickname(classDecl.logicTypeName)){
+            reportError(errors, classDecl.span, "'[logic(\"...\")]' nickname must be an identifier (1..127 ASCII chars, [A-Za-z_][A-Za-z0-9_]*) and must not be a reserved .nwb keyword");
+            ok = false;
+        }
+        b8 inheritsILogic = false;
+        for(const TypeRef* ifaceType : classDecl.implementedInterfaces){
+            if(ifaceType && m_symbols.resolveBaseTypeName(ifaceType->name) == "ILogic"){
+                inheritsILogic = true;
+                break;
+            }
+        }
+        if(!inheritsILogic){
+            reportError(errors, classDecl.span, "'[logic]' class must inherit from 'ILogic' (e.g. 'class MyLogic : ILogic')");
+            ok = false;
+        }
         b8 hasAnyCtor = false;
         b8 hasAccessibleDefaultCtor = false;
         for(const MethodDecl* m : classDecl.methods){
-            if(m && m->isConstructor){
+            if(!m)
+                continue;
+            if(m->isConstructor){
                 hasAnyCtor = true;
                 if(m->params.empty() && m->access != AccessSpecifier::Private)
                     hasAccessibleDefaultCtor = true;
+            }
+            else if(!m->isDestructor && (
+                m->name == "logicTypeName"
+                || m->name == "logicClassName"
+                || m->name == "hasUpdate"
+                || m->name == "hasFixedUpdate"
+                || m->name == "logicFieldCount"
+                || m->name == "logicFieldDescriptor"
+                || m->name == "readLogicField"
+                || m->name == "writeLogicField"
+            )){
+                reportError(errors, m->span, "'[logic]' reflection/identity method is generated automatically by the compiler and cannot be declared manually");
+                ok = false;
+            }
+            else if(!m->isDestructor && (m->name == "onStart" || m->name == "onUpdate" || m->name == "onFixedUpdate" || m->name == "onDestroy")){
+                const b8 needsDelta = (m->name == "onUpdate" || m->name == "onFixedUpdate");
+                const b8 validReturn = m->returnType && m_symbols.resolveBaseTypeName(m->returnType->name) == "void";
+                const b8 validCtx = !m->params.empty()
+                    && m->params[0].type
+                    && (m->params[0].mode == ParamPassingMode::Mut || m_symbols.resolveRefMode(m->params[0].type) == ParamPassingMode::Mut)
+                    && m_symbols.resolveBaseTypeName(m->params[0].type->name) == "LogicContext";
+                b8 validParams = validCtx && m->params.size() == (needsDelta ? 2u : 1u);
+                if(validParams && needsDelta){
+                    validParams = m->params[1].type
+                        && m_symbols.resolveBaseTypeName(m->params[1].type->name) == "f32"
+                        && m->params[1].mode != ParamPassingMode::Mut
+                        && m_symbols.resolveRefMode(m->params[1].type) == ParamPassingMode::None;
+                }
+                if(!m->isOverride || m->isStatic || m->isConst || m->access != AccessSpecifier::Public || !m->templateParams.empty() || !validReturn || !validParams){
+                    reportError(
+                        errors,
+                        m->span,
+                        m->name == "onStart"
+                            ? "'[logic]' method 'onStart' must be 'public void onStart(mut LogicContext context)override'"
+                            : (m->name == "onUpdate"
+                                ? "'[logic]' method 'onUpdate' must be 'public void onUpdate(mut LogicContext context, const f32 delta)override'"
+                                : (m->name == "onFixedUpdate"
+                                    ? "'[logic]' method 'onFixedUpdate' must be 'public void onFixedUpdate(mut LogicContext context, const f32 fixedDelta)override'"
+                                    : "'[logic]' method 'onDestroy' must be 'public void onDestroy(mut LogicContext context)override'"))
+                    );
+                    ok = false;
+                }
             }
         }
         if(hasAnyCtor && !hasAccessibleDefaultCtor){
@@ -1714,24 +1778,6 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
         ){
             m->isOverride = true;
         }
-        if(
-            classDecl.isLogic
-            && !m->isConstructor
-            && !m->isDestructor
-            && m->templateParams.empty()
-            && ContractSemantics::IsAutoOverrideMethod(ClassRoleKind::Logic, m->name)
-        ){
-            m->isOverride = true;
-        }
-        if(
-            classDecl.isSubsystem
-            && !m->isConstructor
-            && !m->isDestructor
-            && m->templateParams.empty()
-            && ContractSemantics::IsAutoOverrideMethod(ClassRoleKind::Subsystem, m->name)
-        ){
-            m->isOverride = true;
-        }
         if(m->isOverride){
             if(!m->templateParams.empty()){
                 reportError(errors, m->span, "templated methods cannot be marked 'override'");
@@ -1781,28 +1827,12 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
                     }
                 }
             }
-            if(!matchesInterface && classDecl.isLogic){
-                const ClassRoleContractInfo* logicContract = ContractSemantics::FindClassRoleContract(ClassRoleKind::Logic);
-                if(logicContract){
-                    if(const ClassDecl* sdk = m_symbols.findPolymorphicSdkInterface(logicContract->implicitInterfaceAdhdName)){
-                        __hidden_adhd_type_checker_decl::MatchPolymorphicSdkOverride(*sdk, m_symbols, *m, matchesInterface);
-                    }
-                }
-            }
-            if(!matchesInterface && classDecl.isSubsystem){
-                const ClassRoleContractInfo* subsystemContract = ContractSemantics::FindClassRoleContract(ClassRoleKind::Subsystem);
-                if(subsystemContract){
-                    if(const ClassDecl* sdk = m_symbols.findPolymorphicSdkInterface(subsystemContract->implicitInterfaceAdhdName)){
-                        __hidden_adhd_type_checker_decl::MatchPolymorphicSdkOverride(*sdk, m_symbols, *m, matchesInterface);
-                    }
-                }
-            }
             if(!matchesInterface){
                 for(const TypeRef* ifaceType : classDecl.implementedInterfaces){
                     if(!ifaceType)
                         continue;
                     const MStringView ifaceName = m_symbols.resolveBaseTypeName(ifaceType->name);
-                    if((!classDecl.concreteBase || classDecl.concreteBase->name != ifaceName) && !m_symbols.findInterface(ifaceName) && !IsNonCopyableBaseInterfaceName(ifaceName)){
+                    if((!classDecl.concreteBase || classDecl.concreteBase->name != ifaceName) && ifaceName != "ISubsystem" && ifaceName != "ILogic" && !m_symbols.findInterface(ifaceName) && !IsNonCopyableBaseInterfaceName(ifaceName)){
                         matchesInterface = true;
                         break;
                     }
@@ -1870,6 +1900,10 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
                     }
                 }
                 if(classDecl.isLogic && !field->isStatic && IsFieldReflected(*field)){
+                    if(field->name == "enabled"){
+                        reportError(errors, field->span, "'[logic]' class cannot declare a reflected field named 'enabled' (reserved for logic component enabled state)");
+                        ok = false;
+                    }
                     ClassifiedLogicFieldType classified;
                     if(!ClassifyLogicReflectedFieldType(*field->type, m_symbols, classified)){
                         reportError(errors, field->span, "reflected field type on '[logic]' class is not supported; mark internal fields 'private' or '[transient]'");
@@ -1877,10 +1911,6 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
                     }
                 }
                 if(classDecl.isSubsystem && !field->isStatic && IsFieldReflected(*field)){
-                    if(field->name == "script"){
-                        reportError(errors, field->span, "'[subsystem]' class cannot declare a reflected field named 'script' (reserved for scene subsystem script path)");
-                        ok = false;
-                    }
                     ClassifiedLogicFieldType classified;
                     if(!ClassifyLogicReflectedFieldType(*field->type, m_symbols, classified, true)){
                         reportError(errors, field->span, "reflected field type on '[subsystem]' class is not supported; mark internal fields 'private' or '[transient]'");

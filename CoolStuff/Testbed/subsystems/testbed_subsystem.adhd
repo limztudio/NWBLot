@@ -8,8 +8,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[subsystem, subsystem_depends("engine/subsystems/renderer.adhd")]
-class TestbedSubsystem{
+[subsystem("testbed"), subsystem_depends("renderer")]
+class TestbedSubsystem : ISubsystem{
     public String bannerTag = "Testbed";
     private b8 m_initialized = false;
 
@@ -17,14 +17,14 @@ class TestbedSubsystem{
         return this.m_initialized;
     }
 
-    public b8 initialize(mut SubsystemContext context){
+    public b8 initialize(mut SubsystemContext context)override{
         if(!context.hasSubsystem<RendererSubsystem>())
             return false;
         this.m_initialized = true;
         return true;
     }
 
-    public void deinitialize(mut SubsystemContext context){
+    public void deinitialize(mut SubsystemContext context)override{
         this.m_initialized = false;
     }
 }

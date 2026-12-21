@@ -48,6 +48,7 @@ public:
         return extractFromFileNative(filePath.native(), Span<const BasicStringView<tchar>>(dirViews.data(), dirViews.size()));
     }
 
+    [[nodiscard]] AStringView logicTypeName()const noexcept{ return m_logicTypeName.view(); }
     [[nodiscard]] AStringView className()const noexcept{ return m_className.view(); }
     [[nodiscard]] AStringView errorMessage()const noexcept{ return AStringView(m_errorMessage); }
     [[nodiscard]] usize fieldCount()const noexcept{ return m_fields.size(); }
@@ -61,6 +62,7 @@ private:
     [[nodiscard]] b8 extractFromFileNative(BasicStringView<tchar> filePathNative, Span<const BasicStringView<tchar>> includeDirNatives);
 
     Core::Alloc::GlobalArena m_arena;
+    Core::ECS::LogicText m_logicTypeName{};
     Core::ECS::LogicText m_className{};
     AString<Core::Alloc::GlobalArena> m_errorMessage;
     Vector<BridgedLogicField, Core::Alloc::GlobalArena> m_fields;

@@ -117,22 +117,6 @@ namespace __hidden_adhd_exception_spec_analyzer{
             }
         }
     }
-    if(cls.isLogic){
-        if(const ClassRoleContractInfo* logicContract = ContractSemantics::FindClassRoleContract(ClassRoleKind::Logic)){
-            if(const ClassDecl* sdk = symbols.findPolymorphicSdkInterface(logicContract->implicitInterfaceAdhdName)){
-                if(HasPolymorphicSdkMatchingNothrow(*sdk, method, symbols))
-                    return true;
-            }
-        }
-    }
-    if(cls.isSubsystem){
-        if(const ClassRoleContractInfo* subsystemContract = ContractSemantics::FindClassRoleContract(ClassRoleKind::Subsystem)){
-            if(const ClassDecl* sdk = symbols.findPolymorphicSdkInterface(subsystemContract->implicitInterfaceAdhdName)){
-                if(HasPolymorphicSdkMatchingNothrow(*sdk, method, symbols))
-                    return true;
-            }
-        }
-    }
 
     if(cls.concreteBase){
         const usize arity = method.params.size();

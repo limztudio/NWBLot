@@ -53,7 +53,6 @@ class RawLogicVariableEntry{
 class LogicComponentCookEntry{
     public Name virtualPath = s_NameNone;
     public Path nwbFilePath;
-    public LogicText scriptPathText;
     public Name script = s_NameNone;
     public b8 enabled = true;
     public Vector<RawLogicVariableEntry> rawVariables;
@@ -74,7 +73,7 @@ class ProjectCookEntry{
 }
 
 class RawSceneSubsystemEntry{
-    public LogicText scriptPathText;
+    public LogicText subsystemTypeNameText;
     public Name script = s_NameNone;
     public b8 hasFieldOverrides = false;
     public Vector<RawLogicVariableEntry> rawVariables;
@@ -290,10 +289,6 @@ Expected<ActiveCameraComponentCookEntry> ParseActiveCameraComponentCookMetadata(
     return entry;
 }
 
-b8 IsAllowedLogicComponentField(const StringView fieldName){
-    return fieldName == s_LogicScriptField || fieldName == s_LogicEnabledField || fieldName == s_LogicVariablesField;
-}
-
 b8 ReadRawLogicVariable(const Path file, const StringView key, const MetascriptValue val, mut RawLogicVariableEntry outVar, const b8 allowStringList){
     if(key.empty() || !outVar.fieldName.assign(key)){
         error("{} '{}': variable name '{}' is empty or exceeds LogicText capacity", s_LogicDiagnosticPrefix, PathToString(file), key);
@@ -382,64 +377,51 @@ b8 ReadRawLogicVariable(const Path file, const StringView key, const MetascriptV
     return false;
 }
 
-Expected<LogicComponentCookEntry> ParseLogicComponentCookMetadata(const Name path, const Path file, const MetascriptValue value){
+Expected<LogicComponentCookEntry> ParseLogicComponentCookMetadata(const Name logicTypeName, const Name path, const Path file, const MetascriptValue value){
     LogicComponentCookEntry entry;
-    if(!CheckMetadataAssetMap(file, value, s_LogicDiagnosticPrefix) || !AssignCookEntryVirtualPath(path, file, s_LogicDiagnosticPrefix, entry))
-        return MakeUnexpected(Failure());
-    if(!ValidateMetadataAssetFields(file, value, s_LogicDiagnosticPrefix, IsAllowedLogicComponentField))
+    if(!ValidateOptionalSceneMetadataMap(file, value, s_LogicDiagnosticPrefix) || !AssignCookEntryVirtualPath(path, file, s_LogicDiagnosticPrefix, entry))
         return MakeUnexpected(Failure());
     entry.nwbFilePath = file;
 
-    const Expected<MetadataStringField> scriptField = ReadMetadataStringField(file, value, s_LogicDiagnosticPrefix, s_LogicScriptField, true);
-    if(!scriptField.has_value())
-        return MakeUnexpected(Failure());
-    const StringView scriptText = TrimView(scriptField.value().text);
-    if(scriptText.empty() || scriptText != scriptField.value().text || !scriptText.ends_with(".adhd")){
-        error("{} '{}': field '{}' must be a virtual path ending in '.adhd'", s_LogicDiagnosticPrefix, PathToString(file), s_LogicScriptField);
+    if(logicTypeName == s_NameNone || IsReservedScriptNickname(logicTypeName)){
+        error("{} '{}': invalid logic nickname '{}'", s_LogicDiagnosticPrefix, PathToString(file), logicTypeName.resolvedText());
         return MakeUnexpected(Failure());
     }
-    if(!entry.scriptPathText.assign(scriptText)){
-        error("{} '{}': field '{}' exceeds LogicText capacity", s_LogicDiagnosticPrefix, PathToString(file), s_LogicScriptField);
-        return MakeUnexpected(Failure());
-    }
-    const Expected<Name> parsedScript = ParseName(scriptText);
-    if(!parsedScript.has_value() || parsedScript.value() == s_NameNone){
-        error("{} '{}': field '{}' is invalid", s_LogicDiagnosticPrefix, PathToString(file), s_LogicScriptField);
-        return MakeUnexpected(Failure());
-    }
-    entry.script = parsedScript.value();
+    entry.script = logicTypeName;
+
+    if(!value.isMap())
+        return entry;
 
     if(!ReadOptionalMetadataBoolField(file, value, s_LogicDiagnosticPrefix, s_LogicEnabledField, entry.enabled))
         return MakeUnexpected(Failure());
 
-    const Optional<const MetascriptValue> varsOpt = value.borrowField(s_LogicVariablesField);
-    if(varsOpt.has_value()){
-        const MetascriptValue varsVal = varsOpt.value();
-        if(!varsVal.isMap()){
-            error("{} '{}': field '{}' must be a map", s_LogicDiagnosticPrefix, PathToString(file), s_LogicVariablesField);
-            return MakeUnexpected(Failure());
+    b8 varsOk = true;
+    const borrow auto fileRef = file;
+    value.forEachMapEntry(lambda[const fileRef, mut entry, mut varsOk](const StringView key, const MetascriptValue val) -> b8{
+        if(key == s_LogicEnabledField)
+            return true;
+        if(!key.empty() && key[0u] == '$'){
+            error("{} '{}': reserved field '{}' is not allowed", s_LogicDiagnosticPrefix, PathToString(fileRef), key);
+            varsOk = false;
+            return false;
         }
-        b8 varsOk = true;
-        const borrow auto fileRef = file;
-        varsVal.forEachMapEntry(lambda[const fileRef, mut entry, mut varsOk](const StringView key, const MetascriptValue val) -> b8{
-            for(usize i = 0u; i < entry.rawVariables.size(); ++i){
-                if(entry.rawVariables[i].fieldName.view() == key){
-                    error("{} '{}': duplicate variable '{}'", s_LogicDiagnosticPrefix, PathToString(fileRef), key);
-                    varsOk = false;
-                    return false;
-                }
-            }
-            RawLogicVariableEntry rawVar;
-            if(!ReadRawLogicVariable(fileRef, key, val, rawVar, false)){
+        for(usize i = 0u; i < entry.rawVariables.size(); ++i){
+            if(entry.rawVariables[i].fieldName.view() == key){
+                error("{} '{}': duplicate variable '{}'", s_LogicDiagnosticPrefix, PathToString(fileRef), key);
                 varsOk = false;
                 return false;
             }
-            entry.rawVariables.push_back(rawVar);
-            return true;
-        });
-        if(!varsOk)
-            return MakeUnexpected(Failure());
-    }
+        }
+        RawLogicVariableEntry rawVar;
+        if(!ReadRawLogicVariable(fileRef, key, val, rawVar, false)){
+            varsOk = false;
+            return false;
+        }
+        entry.rawVariables.push_back(rawVar);
+        return true;
+    });
+    if(!varsOk)
+        return MakeUnexpected(Failure());
     return entry;
 }
 
@@ -782,9 +764,9 @@ b8 ResolveAndValidateLogicComponentEntry(const CookResolvedPaths resolvedPaths, 
     entry.assetDependencies.clear();
     entry.resolved = false;
 
-    const Expected<Path> scriptDiskPath = ResolveCookLogicPath(resolvedPaths, entry.scriptPathText.view());
+    const Expected<Path> scriptDiskPath = ResolveCookLogicNicknameByName(resolvedPaths, entry.script);
     if(!scriptDiskPath.has_value()){
-        error("{} '{}': logic script '{}' does not resolve against any logic root", s_LogicDiagnosticPrefix, PathToString(entry.nwbFilePath), entry.scriptPathText.view());
+        error("{} '{}': logic nickname '{}' does not resolve against any logic root", s_LogicDiagnosticPrefix, PathToString(entry.nwbFilePath), entry.script.resolvedText());
         return false;
     }
 
@@ -793,7 +775,12 @@ b8 ResolveAndValidateLogicComponentEntry(const CookResolvedPaths resolvedPaths, 
 
     BridgedLogicMetadata meta;
     if(!meta.extractFromFile(scriptDiskPath.value(), Span<Path>(includeDirs))){
-        error("{} '{}': logic script '{}' failed metadata extraction: {}", s_LogicDiagnosticPrefix, PathToString(entry.nwbFilePath), entry.scriptPathText.view(), meta.errorMessage());
+        error("{} '{}': logic '{}' failed metadata extraction: {}", s_LogicDiagnosticPrefix, PathToString(entry.nwbFilePath), entry.script.resolvedText(), meta.errorMessage());
+        return false;
+    }
+    const Expected<Name> metaTypeName = ParseName(meta.logicTypeName());
+    if(!metaTypeName.has_value() || metaTypeName.value() != entry.script){
+        error("{} '{}': logic nickname mismatch (expected '{}', got '{}')", s_LogicDiagnosticPrefix, PathToString(entry.nwbFilePath), entry.script.resolvedText(), meta.logicTypeName());
         return false;
     }
 
@@ -944,16 +931,16 @@ b8 ReadSceneSubsystemEntries(const Path file, const MetascriptValue value, mut V
         const MetascriptValue item = items[idx];
         RawSceneSubsystemEntry entry;
         if(item.isString()){
-            const StringView scriptText = TrimView(item.asString());
-            if(scriptText.empty() || scriptText != item.asString() || !scriptText.ends_with(".adhd")){
-                error("{} '{}': subsystem entry {} must be a virtual path ending in '.adhd'", s_SceneDiagnosticPrefix, PathToString(file), idx);
+            const StringView nicknameText = TrimView(item.asString());
+            if(nicknameText.empty() || nicknameText != item.asString() || !IsValidScriptNicknameText(nicknameText)){
+                error("{} '{}': subsystem entry {} must be a valid subsystem nickname", s_SceneDiagnosticPrefix, PathToString(file), idx);
                 return false;
             }
-            if(!entry.scriptPathText.assign(scriptText)){
+            if(!entry.subsystemTypeNameText.assign(nicknameText)){
                 error("{} '{}': subsystem entry {} exceeds LogicText capacity", s_SceneDiagnosticPrefix, PathToString(file), idx);
                 return false;
             }
-            const Expected<Name> parsedScript = ParseName(scriptText);
+            const Expected<Name> parsedScript = ParseName(nicknameText);
             if(!parsedScript.has_value() || parsedScript.value() == s_NameNone){
                 error("{} '{}': subsystem entry {} is invalid", s_SceneDiagnosticPrefix, PathToString(file), idx);
                 return false;
@@ -961,29 +948,34 @@ b8 ReadSceneSubsystemEntries(const Path file, const MetascriptValue value, mut V
             entry.script = parsedScript.value();
         }
         else if(item.isMap()){
-            const Expected<MetadataStringField> scriptField = ReadMetadataStringField(file, item, s_SceneDiagnosticPrefix, s_LogicScriptField, true);
-            if(!scriptField.has_value())
+            const Expected<MetadataStringField> typeField = ReadMetadataStringField(file, item, s_SceneDiagnosticPrefix, s_CompositeInlineTypeField, true);
+            if(!typeField.has_value())
                 return false;
-            const StringView scriptText = TrimView(scriptField.value().text);
-            if(scriptText.empty() || scriptText != scriptField.value().text || !scriptText.ends_with(".adhd")){
-                error("{} '{}': subsystem '{}' field '{}' must be a virtual path ending in '.adhd'", s_SceneDiagnosticPrefix, PathToString(file), s_SceneSubsystemsField, s_LogicScriptField);
-                return false;
-            }
-            if(!entry.scriptPathText.assign(scriptText)){
-                error("{} '{}': subsystem script '{}' exceeds LogicText capacity", s_SceneDiagnosticPrefix, PathToString(file), scriptText);
+            const StringView nicknameText = TrimView(typeField.value().text);
+            if(nicknameText.empty() || nicknameText != typeField.value().text || !IsValidScriptNicknameText(nicknameText)){
+                error("{} '{}': subsystem '{}' field '{}' must be a valid subsystem nickname", s_SceneDiagnosticPrefix, PathToString(file), s_SceneSubsystemsField, s_CompositeInlineTypeField);
                 return false;
             }
-            const Expected<Name> parsedScript = ParseName(scriptText);
+            if(!entry.subsystemTypeNameText.assign(nicknameText)){
+                error("{} '{}': subsystem nickname '{}' exceeds LogicText capacity", s_SceneDiagnosticPrefix, PathToString(file), nicknameText);
+                return false;
+            }
+            const Expected<Name> parsedScript = ParseName(nicknameText);
             if(!parsedScript.has_value() || parsedScript.value() == s_NameNone){
-                error("{} '{}': subsystem script '{}' is invalid", s_SceneDiagnosticPrefix, PathToString(file), scriptText);
+                error("{} '{}': subsystem nickname '{}' is invalid", s_SceneDiagnosticPrefix, PathToString(file), nicknameText);
                 return false;
             }
             entry.script = parsedScript.value();
             b8 varsOk = true;
             const borrow auto fileRef = file;
             item.forEachMapEntry(lambda[const fileRef, mut entry, mut varsOk](const StringView key, const MetascriptValue val) -> b8{
-                if(key == s_LogicScriptField)
+                if(key == s_CompositeInlineTypeField)
                     return true;
+                if(!key.empty() && key[0u] == '$'){
+                    error("{} '{}': reserved subsystem field '{}' is not allowed", s_SceneDiagnosticPrefix, PathToString(fileRef), key);
+                    varsOk = false;
+                    return false;
+                }
                 for(usize i = 0u; i < entry.rawVariables.size(); ++i){
                     if(entry.rawVariables[i].fieldName.view() == key){
                         error("{} '{}': duplicate subsystem variable '{}'", s_SceneDiagnosticPrefix, PathToString(fileRef), key);
@@ -1004,7 +996,7 @@ b8 ReadSceneSubsystemEntries(const Path file, const MetascriptValue value, mut V
             entry.hasFieldOverrides = !entry.rawVariables.empty();
         }
         else{
-            error("{} '{}': subsystem entry {} must be a string path or a declared 'subsystem' reference", s_SceneDiagnosticPrefix, PathToString(file), idx);
+            error("{} '{}': subsystem entry {} must be a string nickname or a declared inline subsystem reference", s_SceneDiagnosticPrefix, PathToString(file), idx);
             return false;
         }
 
@@ -1012,7 +1004,7 @@ b8 ReadSceneSubsystemEntries(const Path file, const MetascriptValue value, mut V
         for(usize prev = 0u; prev < outEntries.size(); ++prev){
             if(outEntries[prev].script == entry.script){
                 if(outEntries[prev].hasFieldOverrides || entry.hasFieldOverrides){
-                    error("{} '{}': duplicate subsystem entry '{}' cannot be combined with variable overrides", s_SceneDiagnosticPrefix, PathToString(file), entry.scriptPathText.view());
+                    error("{} '{}': duplicate subsystem entry '{}' cannot be combined with variable overrides", s_SceneDiagnosticPrefix, PathToString(file), entry.subsystemTypeNameText.view());
                     return false;
                 }
                 duplicatePlain = true;
@@ -1053,15 +1045,19 @@ b8 ResolveAndVisitSceneSubsystemCook(
     }
     visitState.insert_or_assign(scriptHash, cast<u8>(1u));
 
-    const Expected<Path> scriptDiskPath = ResolveCookSubsystemPath(resolvedPaths, scriptPathText);
+    const Expected<Path> scriptDiskPath = ResolveCookSubsystemNickname(resolvedPaths, scriptPathText);
     if(!scriptDiskPath.has_value()){
-        error("{} '{}': subsystem script '{}' does not resolve against any subsystem root", s_SceneDiagnosticPrefix, PathToString(nwbFile), scriptPathText);
+        error("{} '{}': subsystem nickname '{}' does not resolve against any subsystem root", s_SceneDiagnosticPrefix, PathToString(nwbFile), scriptPathText);
         return false;
     }
 
     BridgedSubsystemMetadata meta;
     if(!meta.extractFromFile(scriptDiskPath.value(), includeDirs)){
-        error("{} '{}': subsystem script '{}' failed metadata extraction: {}", s_SceneDiagnosticPrefix, PathToString(nwbFile), scriptPathText, meta.errorMessage());
+        error("{} '{}': subsystem '{}' failed metadata extraction: {}", s_SceneDiagnosticPrefix, PathToString(nwbFile), scriptPathText, meta.errorMessage());
+        return false;
+    }
+    if(meta.subsystemTypeName() != scriptPathText){
+        error("{} '{}': subsystem nickname mismatch (expected '{}', got '{}')", s_SceneDiagnosticPrefix, PathToString(nwbFile), scriptPathText, meta.subsystemTypeName());
         return false;
     }
 
@@ -1190,7 +1186,7 @@ b8 ResolveAndValidateSceneEntry(const CookResolvedPaths resolvedPaths, mut Scene
     for(usize i = 0u; i < entry.rawSubsystems.size(); ++i){
         if(!ResolveAndVisitSceneSubsystemCook(
             entry.nwbFilePath,
-            entry.rawSubsystems[i].scriptPathText.view(),
+            entry.rawSubsystems[i].subsystemTypeNameText.view(),
             resolvedPaths,
             Span<Path>(includeDirs),
             true,

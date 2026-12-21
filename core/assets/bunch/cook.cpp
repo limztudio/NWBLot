@@ -45,29 +45,37 @@ namespace Metascript = Core::Metascript;
     return *name && Core::Assets::IsCompositeRootAssetType(**name);
 }
 
-[[nodiscard]] static const Core::Assets::CompositeInlineDeclarationRule* FindCompositeInlineRuleByDeclType(
-    const Span<const Core::Assets::CompositeInlineDeclarationRule> rules,
-    const Name declarationType
-)noexcept{
-    for(const Core::Assets::CompositeInlineDeclarationRule& rule : rules){
-        if(rule.declarationType == declarationType)
-            return &rule;
+struct CompositeInlineTypeInjection{
+    AStringView targetListField{};
+    usize itemIndex = 0u;
+    AStringView declarationType{};
+};
+
+[[nodiscard]] static b8 HasDollarPrefixedMapKey(const Metascript::Value& value)noexcept{
+    if(!value.isMap())
+        return false;
+    for(const auto& [key, entry] : value.asMap()){
+        (void)entry;
+        if(!key.empty() && key[0] == '$')
+            return true;
     }
-    return nullptr;
+    return false;
 }
 
 [[nodiscard]] static b8 ValidateCompositeInlineTargetFields(
     const Path& nwbFilePath,
     const Metascript::Document& doc,
     const DeclarationLookup& declarations,
+    const Metascript::Document::Declaration* const rootDeclaration,
     const Metascript::Value& rootValue,
-    const Span<const Core::Assets::CompositeInlineDeclarationRule> inlineRules,
-    ScratchNameHashSet* const outReferencedInlineVariableHashes
+    const Span<const Core::Assets::CompositeInlineListFieldRule> inlineRules,
+    ScratchNameHashSet* const outInlineVariableHashes,
+    Vector<CompositeInlineTypeInjection, Alloc::ScratchArena>* const outInjections
 ){
     if(inlineRules.empty() || !rootValue.isMap())
         return true;
 
-    for(const Core::Assets::CompositeInlineDeclarationRule& rule : inlineRules){
+    for(const Core::Assets::CompositeInlineListFieldRule& rule : inlineRules){
         const Metascript::Value* const fieldValue = rootValue.findField(rule.targetListField);
         if(!fieldValue || !fieldValue->isList())
             continue;
@@ -90,49 +98,98 @@ namespace Metascript = Core::Metascript;
                     );
                     return false;
                 }
-                const auto targetType = ToName(targetDecl->type);
-                if(!targetType || !*targetType || **targetType != rule.declarationType){
+                if(rootDeclaration && targetDecl == rootDeclaration){
                     NWB_LOGGER_ERROR(
-                        FOUNDATION_TEXT("Composite asset '{}': field '{}' entry {} must be a string path or a declared '{}' reference"),
+                        FOUNDATION_TEXT("Composite asset '{}': field '{}' entry {} cannot reference root declaration '{}'"),
                         PathToString<tchar>(nwbFilePath),
                         ConvertString(rule.targetListField),
                         idx,
-                        ConvertString(rule.declarationType.resolvedText())
-                    );
-                    return false;
-                }
-                const Metascript::Value* const targetValue = doc.findVariable(targetDecl->variable);
-                if(!targetValue || !targetValue->isMap()){
-                    NWB_LOGGER_ERROR(
-                        FOUNDATION_TEXT("Composite asset '{}': '{}' declaration '{}' must assign fields"),
-                        PathToString<tchar>(nwbFilePath),
-                        ConvertString(rule.declarationType.resolvedText()),
                         ConvertString(targetDecl->variable)
                     );
                     return false;
                 }
-                if(outReferencedInlineVariableHashes){
+                const auto targetType = ToName(targetDecl->type);
+                if(!targetType || !*targetType || **targetType == s_MetadataDeclarationTypeName || **targetType == s_AssetBunchTypeName){
+                    NWB_LOGGER_ERROR(
+                        FOUNDATION_TEXT("Composite asset '{}': field '{}' entry {} cannot reference declaration '{}' of type '{}'"),
+                        PathToString<tchar>(nwbFilePath),
+                        ConvertString(rule.targetListField),
+                        idx,
+                        ConvertString(targetDecl->variable),
+                        ConvertString(targetDecl->type)
+                    );
+                    return false;
+                }
+                const Metascript::Value* const targetValue = doc.findVariable(targetDecl->variable);
+                if(targetValue && !targetValue->isNull() && !targetValue->isMap()){
+                    NWB_LOGGER_ERROR(
+                        FOUNDATION_TEXT("Composite asset '{}': '{}' declaration '{}' must be a map or empty"),
+                        PathToString<tchar>(nwbFilePath),
+                        ConvertString(targetDecl->type),
+                        ConvertString(targetDecl->variable)
+                    );
+                    return false;
+                }
+                if(targetValue && HasDollarPrefixedMapKey(*targetValue)){
+                    NWB_LOGGER_ERROR(
+                        FOUNDATION_TEXT("Composite asset '{}': '{}' declaration '{}' cannot contain reserved '$'-prefixed field names"),
+                        PathToString<tchar>(nwbFilePath),
+                        ConvertString(targetDecl->type),
+                        ConvertString(targetDecl->variable)
+                    );
+                    return false;
+                }
+                if(outInlineVariableHashes){
                     const auto variableHash = ComputeNameHash(AStringView(targetDecl->variable));
                     if(!variableHash){
                         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Composite asset '{}': declaration variable contains an embedded null"), PathToString<tchar>(nwbFilePath));
                         return false;
                     }
-                    outReferencedInlineVariableHashes->insert(*variableHash);
+                    outInlineVariableHashes->insert(*variableHash);
+                }
+                if(outInjections){
+                    outInjections->push_back(CompositeInlineTypeInjection{
+                        rule.targetListField,
+                        idx,
+                        AStringView(targetDecl->type.data(), targetDecl->type.size())
+                    });
                 }
                 continue;
             }
             NWB_LOGGER_ERROR(
-                FOUNDATION_TEXT("Composite asset '{}': field '{}' entry {} must be a string path or a declared '{}' reference"),
+                FOUNDATION_TEXT("Composite asset '{}': field '{}' entry {} must be a string nickname or a declared inline reference"),
                 PathToString<tchar>(nwbFilePath),
                 ConvertString(rule.targetListField),
-                idx,
-                ConvertString(rule.declarationType.resolvedText())
+                idx
             );
             return false;
         }
     }
 
     return true;
+}
+
+static void InjectCompositeInlineTypes(
+    Metascript::Value& targetMap,
+    const Span<const CompositeInlineTypeInjection> injections
+){
+    if(injections.empty() || !targetMap.isMap())
+        return;
+
+    for(const CompositeInlineTypeInjection& inj : injections){
+        const Metascript::Value* const constFieldValue = targetMap.findField(inj.targetListField);
+        if(!constFieldValue || !constFieldValue->isList())
+            continue;
+        Metascript::Value& fieldValue = targetMap.field(inj.targetListField);
+        auto& items = fieldValue.asList();
+        if(inj.itemIndex >= items.size())
+            continue;
+        Metascript::Value& entry = items[inj.itemIndex];
+        if(entry.isNull())
+            entry.makeMap();
+        if(entry.isMap())
+            entry.field(Core::Assets::s_CompositeInlineTypeKey).setString(inj.declarationType);
+    }
 }
 
 [[nodiscard]] static b8 ValidateSingleAssetCompositeInlineFields(
@@ -153,11 +210,11 @@ namespace Metascript = Core::Metascript;
         return false;
     }
 
-    if(!Core::Assets::HasCompositeInlineDeclarationRules(**rootType))
+    if(!Core::Assets::HasCompositeInlineListFieldRules(**rootType))
         return true;
 
-    Vector<Core::Assets::CompositeInlineDeclarationRule, Alloc::ScratchArena> inlineRules(scratchArena);
-    Core::Assets::CopyCompositeInlineDeclarationRules(**rootType, inlineRules);
+    Vector<Core::Assets::CompositeInlineListFieldRule, Alloc::ScratchArena> inlineRules(scratchArena);
+    Core::Assets::CopyCompositeInlineListFieldRules(**rootType, inlineRules);
     const Metascript::Value* const rootValue = doc.findVariable(assetDeclaration->variable);
     if(!rootValue)
         return true;
@@ -170,8 +227,10 @@ namespace Metascript = Core::Metascript;
         nwbFilePath,
         doc,
         *declarations,
+        assetDeclaration,
         *rootValue,
-        Span<const Core::Assets::CompositeInlineDeclarationRule>(inlineRules.data(), inlineRules.size()),
+        Span<const Core::Assets::CompositeInlineListFieldRule>(inlineRules.data(), inlineRules.size()),
+        nullptr,
         nullptr
     );
 }
@@ -331,17 +390,20 @@ Expected<ExpandedAssetMetadataVector> ExpandAssetBunch(const Path& assetRoot, co
                 NWB_LOGGER_ERROR(FOUNDATION_TEXT("Asset bunch '{}': declaration type contains an embedded null"), PathToString<tchar>(nwbFilePath));
                 return MakeUnexpected(Failure{});
             }
-            if(*itemType && Core::Assets::HasCompositeInlineDeclarationRules(**itemType)){
-                Vector<Core::Assets::CompositeInlineDeclarationRule, Alloc::ScratchArena> inlineRules(scratchArena);
-                Core::Assets::CopyCompositeInlineDeclarationRules(**itemType, inlineRules);
+            Vector<CompositeInlineTypeInjection, Alloc::ScratchArena> itemInjections(scratchArena);
+            if(*itemType && Core::Assets::HasCompositeInlineListFieldRules(**itemType)){
+                Vector<Core::Assets::CompositeInlineListFieldRule, Alloc::ScratchArena> inlineRules(scratchArena);
+                Core::Assets::CopyCompositeInlineListFieldRules(**itemType, inlineRules);
                 if(const Metascript::Value* const itemValue = doc.findVariable(itemDeclaration->variable)){
                     if(!ValidateCompositeInlineTargetFields(
                         nwbFilePath,
                         doc,
                         *declarations,
+                        itemDeclaration.get(),
                         *itemValue,
-                        Span<const Core::Assets::CompositeInlineDeclarationRule>(inlineRules.data(), inlineRules.size()),
-                        nullptr
+                        Span<const Core::Assets::CompositeInlineListFieldRule>(inlineRules.data(), inlineRules.size()),
+                        nullptr,
+                        &itemInjections
                     ))
                         return MakeUnexpected(Failure{});
                 }
@@ -349,6 +411,7 @@ Expected<ExpandedAssetMetadataVector> ExpandAssetBunch(const Path& assetRoot, co
             auto expandedItem = resolutionContext.expandItemDeclaration(*itemDeclaration, s_AssetBunchDiagnosticPrefix);
             if(!expandedItem)
                 return MakeUnexpected(Failure{});
+            InjectCompositeInlineTypes(expandedItem->value, Span<const CompositeInlineTypeInjection>(itemInjections.data(), itemInjections.size()));
             assets.push_back(Move(*expandedItem));
         }
     }
@@ -406,17 +469,19 @@ Expected<ExpandedAssetMetadataVector> ExpandCompositeAsset(
             return MakeUnexpected(Failure{});
         }
         const Name effectiveRootAssetType = *rootAssetType ? **rootAssetType : s_NameNone;
-        Vector<Core::Assets::CompositeInlineDeclarationRule, Alloc::ScratchArena> inlineRules(scratchArena);
-        Core::Assets::CopyCompositeInlineDeclarationRules(effectiveRootAssetType, inlineRules);
-        const Span<const Core::Assets::CompositeInlineDeclarationRule> inlineRulesSpan(inlineRules.data(), inlineRules.size());
+        Vector<Core::Assets::CompositeInlineListFieldRule, Alloc::ScratchArena> inlineRules(scratchArena);
+        Core::Assets::CopyCompositeInlineListFieldRules(effectiveRootAssetType, inlineRules);
+        const Span<const Core::Assets::CompositeInlineListFieldRule> inlineRulesSpan(inlineRules.data(), inlineRules.size());
 
         const usize declarationCapacity = AddSize(doc.declarations().size(), doc.declarations().size());
         ScratchNameHashSet assetVariableHashes(declarationCapacity, Hasher<NameHash>(), EqualTo<NameHash>(), scratchArena);
         ScratchNameHashSet inlineVariableHashes(declarationCapacity, Hasher<NameHash>(), EqualTo<NameHash>(), scratchArena);
+        Vector<CompositeInlineTypeInjection, Alloc::ScratchArena> inlineInjections(scratchArena);
+        if(!ValidateCompositeInlineTargetFields(nwbFilePath, doc, *declarations, rootDeclaration, *rootValue, inlineRulesSpan, &inlineVariableHashes, &inlineInjections))
+            return MakeUnexpected(Failure{});
+
         Vector<NotNull<const Metascript::Document::Declaration*>, Alloc::ScratchArena> auxiliaryDeclarations(scratchArena);
-        Vector<NotNull<const Metascript::Document::Declaration*>, Alloc::ScratchArena> inlineDeclarations(scratchArena);
         auxiliaryDeclarations.reserve(doc.declarations().size());
-        inlineDeclarations.reserve(doc.declarations().size());
 
         for(const Metascript::Document::Declaration& declaration : doc.declarations()){
             if(&declaration == rootDeclaration)
@@ -434,7 +499,9 @@ Expected<ExpandedAssetMetadataVector> ExpandCompositeAsset(
                 NWB_LOGGER_ERROR(FOUNDATION_TEXT("Composite asset '{}': declaration variable contains an embedded null"), PathToString<tchar>(nwbFilePath));
                 return MakeUnexpected(Failure{});
             }
-            if(assetVariableHashes.find(*variableHash) != assetVariableHashes.end() || inlineVariableHashes.find(*variableHash) != inlineVariableHashes.end()){
+            if(inlineVariableHashes.find(*variableHash) != inlineVariableHashes.end())
+                continue;
+            if(assetVariableHashes.find(*variableHash) != assetVariableHashes.end()){
                 NWB_LOGGER_ERROR(
                     FOUNDATION_TEXT("Composite asset '{}': duplicate declaration variable '{}'")
                     , PathToString<tchar>(nwbFilePath)
@@ -442,19 +509,11 @@ Expected<ExpandedAssetMetadataVector> ExpandCompositeAsset(
                 );
                 return MakeUnexpected(Failure{});
             }
-            if(FindCompositeInlineRuleByDeclType(inlineRulesSpan, **typeName) != nullptr){
-                inlineVariableHashes.insert(*variableHash);
-                inlineDeclarations.push_back(MakeNotNull(&declaration));
-                continue;
-            }
             assetVariableHashes.insert(*variableHash);
             auxiliaryDeclarations.push_back(MakeNotNull(&declaration));
         }
 
         ScratchNameHashSet referencedAssetVariableHashes(declarationCapacity, Hasher<NameHash>(), EqualTo<NameHash>(), scratchArena);
-        ScratchNameHashSet referencedInlineVariableHashes(declarationCapacity, Hasher<NameHash>(), EqualTo<NameHash>(), scratchArena);
-        if(!ValidateCompositeInlineTargetFields(nwbFilePath, doc, *declarations, *rootValue, inlineRulesSpan, &referencedInlineVariableHashes))
-            return MakeUnexpected(Failure{});
 
         ReferenceResolutionContext resolutionContext(
             nwbFilePath,
@@ -469,18 +528,7 @@ Expected<ExpandedAssetMetadataVector> ExpandCompositeAsset(
         if(!resolvedRootValue)
             return MakeUnexpected(Failure{});
 
-        for(const auto inlineDeclaration : inlineDeclarations){
-            const AStringView variableName = inlineDeclaration->variable;
-            const auto variableHash = ComputeNameHash(variableName);
-            if(!variableHash || referencedInlineVariableHashes.find(*variableHash) == referencedInlineVariableHashes.end()){
-                NWB_LOGGER_ERROR(
-                    FOUNDATION_TEXT("Composite asset '{}': declaration '{}' is not referenced by 'asset'")
-                    , PathToString<tchar>(nwbFilePath)
-                    , ConvertString(variableName)
-                );
-                return MakeUnexpected(Failure{});
-            }
-        }
+        InjectCompositeInlineTypes(*resolvedRootValue, Span<const CompositeInlineTypeInjection>(inlineInjections.data(), inlineInjections.size()));
 
         assets.reserve(AddSize(auxiliaryDeclarations.size(), 1u));
         for(const auto itemDeclaration : auxiliaryDeclarations){

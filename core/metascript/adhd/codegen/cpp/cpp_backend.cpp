@@ -25,35 +25,14 @@ b8 CppBackend::Emit(
     const SymbolTable& symbols,
     const MStringView namespacePath,
     const MStringView headerFilename,
-    const Span<const NamespacePreambleConfig> namespacePreambles,
-    const MStringView logicVirtualPath,
-    const MStringView subsystemVirtualPath
+    const Span<const NamespacePreambleConfig> namespacePreambles
 ){
-    for(const ClassDecl* cls : unit.classes){
-        if(cls && !cls->isImported && !cls->isExtern && cls->isLogic && logicVirtualPath.empty()){
-            errors.push_back(ParseError{
-                cls->span.line,
-                cls->span.column,
-                MString("'[logic]' class requires a logic virtual path (configure --logic-root / LOGIC_ROOTS)", arena),
-            });
-            return false;
-        }
-        if(cls && !cls->isImported && !cls->isExtern && cls->isSubsystem && subsystemVirtualPath.empty()){
-            errors.push_back(ParseError{
-                cls->span.line,
-                cls->span.column,
-                MString("'[subsystem]' class requires '--subsystem-root' matching the input file path", arena),
-            });
-            return false;
-        }
-    }
-
     CppPortabilityChecker portabilityChecker(arena, symbols);
     if(!portabilityChecker.checkTranslationUnit(unit, errors))
         return false;
 
-    HeaderEmitter headerEmitter(arena, symbols, namespacePreambles, logicVirtualPath, subsystemVirtualPath);
-    SourceEmitter sourceEmitter(arena, symbols, logicVirtualPath, subsystemVirtualPath);
+    HeaderEmitter headerEmitter(arena, symbols, namespacePreambles);
+    SourceEmitter sourceEmitter(arena, symbols);
 
     outHeader = headerEmitter.emitHeader(unit, namespacePath);
     outSource = sourceEmitter.emitSource(unit, headerFilename, namespacePath);

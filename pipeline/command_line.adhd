@@ -86,8 +86,8 @@ Optional<i32> ParsePipelineOptions(const ConsoleArguments arguments, const Pipel
         outputOption.required();
         app.addText("--repo-root", "Repository root; defaults to the working directory", options.repoRoot);
         app.addTexts("--asset-root", "Asset root directories used to resolve virtual paths", options.assetRoots);
-        app.addTexts("--logic-root", "Logic virtual path root mappings (<prefix>=<directory>)", options.logicRoots);
-        app.addTexts("--subsystem-root", "Subsystem virtual path root mappings (<prefix>=<directory>)", options.subsystemRoots);
+        app.addTexts("--logic-root", "Logic script root directories", options.logicRoots);
+        app.addTexts("--subsystem-root", "Subsystem script root directories", options.subsystemRoots);
     }
     if(tool == PipelineTool::AssetBuilder){
         app.addText("--asset-type", "Asset build domain; graphics is currently supported", assetType);

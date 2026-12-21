@@ -475,7 +475,7 @@ b8 ActiveSceneSubsystems::initializeSubsystems(mut World world, const AssetManag
     for(usize i = 0u; i < this.m_contents.subsystems.size(); ++i){
         mut ISubsystem sub = this.m_contents.subsystems[i].deref();
         if(!sub.initialize(context)){
-            error("{}: subsystem '{}' initialize failed for scene '{}'", s_ActiveSceneSubsystemsDiagnosticOwner, sub.subsystemScriptPath().resolvedText(), this.m_contents.scene.name().resolvedText());
+            error("{}: subsystem '{}' initialize failed for scene '{}'", s_ActiveSceneSubsystemsDiagnosticOwner, sub.subsystemTypeName().resolvedText(), this.m_contents.scene.name().resolvedText());
             for(isize rollback = cast<isize>(i) - 1; rollback >= 0; --rollback)
                 this.m_contents.subsystems[cast<usize>(rollback)].deref().deinitialize(context);
             return false;

@@ -26,11 +26,9 @@ NWB_ADHD_BEGIN
 
 class SourceEmitter final{
 public:
-    SourceEmitter(MetaArena& arena, const SymbolTable& symbols, const MStringView logicVirtualPath = {}, const MStringView subsystemVirtualPath = {})noexcept
+    SourceEmitter(MetaArena& arena, const SymbolTable& symbols)noexcept
         : m_arena(arena)
         , m_symbols(symbols)
-        , m_logicVirtualPath(logicVirtualPath)
-        , m_subsystemVirtualPath(subsystemVirtualPath)
         , m_typeEmitter(symbols)
         , m_activeLocalVarDecls(arena)
         , m_activeScopeGpuForTasks(arena)
@@ -219,8 +217,6 @@ private:
 private:
     MetaArena& m_arena;
     const SymbolTable& m_symbols;
-    MStringView m_logicVirtualPath;
-    MStringView m_subsystemVirtualPath;
     CppTypeEmitter m_typeEmitter;
     [[nodiscard]] Span<const Stmt* const> activeLocalVarDecls()const noexcept{
         return Span<const Stmt* const>(m_activeLocalVarDecls.data(), m_activeLocalVarDecls.size());

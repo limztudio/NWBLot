@@ -8,8 +8,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[logic]
-class CharacterControllerLogic{
+[logic("character_controller")]
+class CharacterControllerLogic : ILogic{
     public f32 moveSpeed = 4.5f;
     public f32 jumpSpeed = 5.6f;
     public f32 groundedSnapVelocity = -0.25f;
@@ -39,7 +39,7 @@ class CharacterControllerLogic{
         this.m_controlActive = false;
     }
 
-    public void onFixedUpdate(mut LogicContext context, const f32 fixedDelta){
+    public void onFixedUpdate(mut LogicContext context, const f32 fixedDelta)override{
         if(!this.m_controlActive)
             return;
         mut World world = context.world();

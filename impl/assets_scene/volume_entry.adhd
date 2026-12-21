@@ -59,7 +59,7 @@ Vector<Name> CollectSortedSceneAssetDependencyNames(const AssetMap assets){
 
 register_asset EntityAsset using CompositeRootRegistration<EntityAsset>;
 register_asset SceneAsset using CompositeRootRegistration<SceneAsset>;
-registration CompositeInlineDeclaration("scene", "subsystem", "subsystems");
+registration CompositeInlineListField("scene", "subsystems");
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -158,8 +158,12 @@ b8 ExtractLogicComponentDependencies(const CookDependencyItemContext context, mu
     return true;
 }
 
+b8 IsRegisteredLogicNickname(const Name assetType, const Span<ResolvedAssetRoot> logicRoots){
+    return HasLogicNicknameByNameInRoots(logicRoots, assetType);
+}
+
 b8 CollectLogicExternalSourceFiles(const CookExternalSourceCollectContext context, mut CookExternalSourceOutput output){
-    if(context.metaText.find("logic_component") == usize.max)
+    if(!ContainsAnyLogicNicknameInText(context.logicRoots, context.metaText))
         return true;
 
     const Optional<const MetascriptDocument> parsedDoc = context.parseDocument();
@@ -173,18 +177,10 @@ b8 CollectLogicExternalSourceFiles(const CookExternalSourceCollectContext contex
 
     const borrow MetascriptDocument doc = parsedDoc.value();
     const borrow auto logicRoots = context.logicRoots;
-    doc.forEachDeclaration(lambda[const doc, const logicRoots, const includeDirs, mut output](const StringView declType, const StringView declVar) -> b8{
-        if(declType != "logic_component")
+    doc.forEachDeclaration(lambda[const logicRoots, const includeDirs, mut output](const StringView declType, const StringView declVar) -> b8{
+        if(!HasLogicNicknameInRoots(logicRoots, declType))
             return true;
-        const Optional<const MetascriptValue> varVal = doc.borrowVariable(declVar);
-        if(!varVal.has_value() || !varVal.value().isMap())
-            return true;
-        const Optional<const MetascriptValue> scriptVal = varVal.value().borrowField(s_LogicScriptField);
-        if(!scriptVal.has_value() || !scriptVal.value().isString()){
-            output.disableCache();
-            return false;
-        }
-        const Expected<Path> resolvedOpt = ResolveVirtualLogicPathFromRoots(logicRoots, scriptVal.value().asString());
+        const Expected<Path> resolvedOpt = ResolveLogicNicknameFromRoots(logicRoots, declType);
         if(!resolvedOpt.has_value()){
             output.disableCache();
             return false;
@@ -248,7 +244,7 @@ b8 CollectSubsystemExternalSourcesRecursive(
     if(!visited.insert(parsedScript.value().hash()).second)
         return true;
 
-    const Expected<Path> resolvedOpt = ResolveVirtualSubsystemPathFromRoots(subsystemRoots, scriptPathText);
+    const Expected<Path> resolvedOpt = ResolveSubsystemNicknameFromRoots(subsystemRoots, scriptPathText);
     if(!resolvedOpt.has_value()){
         output.disableCache();
         return false;
@@ -315,21 +311,11 @@ b8 CollectSubsystemExternalSourceFiles(const CookExternalSourceCollectContext co
             else if(items[i].isReference()){
                 const StringView refName = items[i].asReference();
                 const Optional<StringView> declTypeOpt = doc.declarationType(refName);
-                if(!declTypeOpt.has_value() || declTypeOpt.value() != s_SceneSubsystemDeclarationType){
+                if(!declTypeOpt.has_value() || declTypeOpt.value() == "metadata" || declTypeOpt.value() == "asset_bunch"){
                     output.disableCache();
                     return false;
                 }
-                const Optional<const MetascriptValue> subValOpt = doc.borrowVariable(refName);
-                if(!subValOpt.has_value() || !subValOpt.value().isMap()){
-                    output.disableCache();
-                    return false;
-                }
-                const Optional<const MetascriptValue> scriptOpt = subValOpt.value().borrowField(s_LogicScriptField);
-                if(!scriptOpt.has_value() || !scriptOpt.value().isString()){
-                    output.disableCache();
-                    return false;
-                }
-                scriptText = scriptOpt.value().asString();
+                scriptText = declTypeOpt.value();
             }
             else{
                 output.disableCache();
@@ -397,7 +383,7 @@ b8 RegisterSceneCookDependencies(mut CookDependencyRegistry registry){
         && registry.registerType(CameraComponentAsset::AssetTypeName(), ExtractCameraComponentDependencies, IComponent::AssetTypeName())
         && registry.registerType(LightComponentAsset::AssetTypeName(), ExtractLightComponentDependencies, IComponent::AssetTypeName())
         && registry.registerType(ActiveCameraComponentAsset::AssetTypeName(), ExtractActiveCameraComponentDependencies, IComponent::AssetTypeName())
-        && registry.registerType(LogicComponentAsset::AssetTypeName(), ExtractLogicComponentDependencies, IComponent::AssetTypeName())
+        && registry.registerDynamicType(IsRegisteredLogicNickname, ExtractLogicComponentDependencies, IComponent::AssetTypeName())
         && registry.registerType(EntityAsset::AssetTypeName(), ExtractEntityDependencies)
         && registry.registerType(ProjectAsset::AssetTypeName(), ExtractProjectDependencies)
         && registry.registerType(SceneAsset::AssetTypeName(), ExtractSceneDependencies);
@@ -409,7 +395,7 @@ registration CookEntry(SceneParentComponentCookEntry, SceneParentComponentAsset,
 registration CookEntry(CameraComponentCookEntry, CameraComponentAsset, CameraComponentCodec, s_CameraDiagnosticPrefix, true, "component", true, ParseCameraComponentCookMetadata, CookCameraVolumeEntry);
 registration CookEntry(LightComponentCookEntry, LightComponentAsset, LightComponentCodec, s_LightDiagnosticPrefix, true, "component", true, ParseLightComponentCookMetadata, CookLightVolumeEntry);
 registration CookEntry(ActiveCameraComponentCookEntry, ActiveCameraComponentAsset, ActiveCameraComponentCodec, s_ActiveCameraDiagnosticPrefix, true, "component", true, ParseActiveCameraComponentCookMetadata, CookActiveCameraComponentVolumeEntry);
-registration CookEntry(LogicComponentCookEntry, LogicComponentAsset, LogicComponentCodec, s_LogicDiagnosticPrefix, true, "component", true, ParseLogicComponentCookMetadata, CookLogicVolumeEntry);
+registration DynamicCookEntry(LogicComponentCookEntry, LogicComponentAsset, LogicComponentCodec, s_LogicDiagnosticPrefix, "component", true, IsRegisteredLogicNickname, ParseLogicComponentCookMetadata, CookLogicVolumeEntry);
 registration CookExternalSourceCollector(CollectLogicExternalSourceFiles);
 registration CookExternalSourceCollector(CollectSubsystemExternalSourceFiles);
 registration AssetVolumePrepare(PrepareLogicComponentAssets);

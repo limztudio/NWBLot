@@ -27,6 +27,7 @@ b8 LogicMetadataExtractor::ExtractFromFile(
     MVector<MString>& outIncludedPaths,
     MVector<ParseError>& outErrors
 ){
+    outMetadata.logicTypeName.clear();
     outMetadata.className.clear();
     outMetadata.fields.clear();
     outIncludedPaths.clear();
@@ -75,6 +76,7 @@ b8 LogicMetadataExtractor::ExtractFromSource(
     ExtractedLogicClassMetadata& outMetadata,
     MVector<ParseError>& outErrors
 ){
+    outMetadata.logicTypeName.clear();
     outMetadata.className.clear();
     outMetadata.fields.clear();
     outErrors.clear();
@@ -113,10 +115,15 @@ b8 LogicMetadataExtractor::ExtractFromSource(
         return false;
     }
 
+    outMetadata.logicTypeName.assign(logicClass->logicTypeName.data(), logicClass->logicTypeName.size());
     outMetadata.className.assign(logicClass->name.data(), logicClass->name.size());
     for(const FieldDecl* field : logicClass->orderedFields){
         if(!field || field->isStatic || !IsFieldReflected(*field) || !field->type)
             continue;
+        if(field->name == "enabled"){
+            PushScriptMetadataError(arena, outErrors, field->span, "'[logic]' class cannot declare a reflected field named 'enabled' (reserved for logic component enabled state)");
+            return false;
+        }
         ClassifiedLogicFieldType info;
         if(!ClassifyLogicReflectedFieldType(*field->type, result.symbols, info)){
             PushScriptMetadataError(arena, outErrors, field->span, "unsupported reflected field type on '[logic]' class");

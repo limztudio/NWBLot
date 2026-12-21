@@ -109,10 +109,8 @@ void HeaderEmitter::emitClassDecl(MString& out, const ClassDecl& decl)const{
     const b8 isLogicClass = decl.isLogic;
     const b8 isSubsystemClass = decl.isSubsystem;
     const ClassRoleContractInfo* sysContract = ContractSemantics::FindClassRoleContract(ClassRoleKind::System);
-    const ClassRoleContractInfo* logicContract = ContractSemantics::FindClassRoleContract(ClassRoleKind::Logic);
-    const ClassRoleContractInfo* subsystemContract = ContractSemantics::FindClassRoleContract(ClassRoleKind::Subsystem);
     const TypeRef* const assetInterfaceBase = AssetTypeAnalyzer(m_symbols).findImplementedAssetInterface(decl);
-    if(isAssetClass || isSystemClass || isLogicClass || isSubsystemClass || !decl.implementedInterfaces.empty()){
+    if(isAssetClass || isSystemClass || !decl.implementedInterfaces.empty()){
         out.append(" : ");
         b8 firstBase = true;
         if(isAssetClass){
@@ -127,28 +125,10 @@ void HeaderEmitter::emitClassDecl(MString& out, const ClassDecl& decl)const{
             out.append(sysContract->cppBaseTypeOrTemplate.data(), sysContract->cppBaseTypeOrTemplate.size());
             firstBase = false;
         }
-        if(isLogicClass && logicContract){
-            if(!firstBase)
-                out.append(", ");
-            out.append("public ");
-            out.append(logicContract->cppBaseTypeOrTemplate.data(), logicContract->cppBaseTypeOrTemplate.size());
-            firstBase = false;
-        }
-        if(isSubsystemClass && subsystemContract){
-            if(!firstBase)
-                out.append(", ");
-            out.append("public ");
-            out.append(subsystemContract->cppBaseTypeOrTemplate.data(), subsystemContract->cppBaseTypeOrTemplate.size());
-            firstBase = false;
-        }
         for(usize i = 0u; i < decl.implementedInterfaces.size(); ++i){
             if(decl.implementedInterfaces[i] == assetInterfaceBase)
                 continue;
             if(isSystemClass && sysContract && decl.implementedInterfaces[i] && m_symbols.resolveBaseTypeName(decl.implementedInterfaces[i]->name) == sysContract->implicitInterfaceAdhdName)
-                continue;
-            if(isLogicClass && logicContract && decl.implementedInterfaces[i] && m_symbols.resolveBaseTypeName(decl.implementedInterfaces[i]->name) == logicContract->implicitInterfaceAdhdName)
-                continue;
-            if(isSubsystemClass && subsystemContract && decl.implementedInterfaces[i] && m_symbols.resolveBaseTypeName(decl.implementedInterfaces[i]->name) == subsystemContract->implicitInterfaceAdhdName)
                 continue;
             if(!firstBase)
                 out.append(", ");
@@ -212,11 +192,11 @@ void HeaderEmitter::emitClassDecl(MString& out, const ClassDecl& decl)const{
     }
     if(isLogicClass){
         out.append("public:\r\n");
-        LogicReflectionEmitter(m_symbols, m_typeEmitter).emitDeclarations(out, decl, m_logicVirtualPath);
+        LogicReflectionEmitter(m_symbols, m_typeEmitter).emitDeclarations(out, decl);
     }
     if(isSubsystemClass){
         out.append("public:\r\n");
-        SubsystemReflectionEmitter(m_symbols, m_typeEmitter).emitDeclarations(out, decl, m_subsystemVirtualPath);
+        SubsystemReflectionEmitter(m_symbols, m_typeEmitter).emitDeclarations(out, decl);
     }
 
     const ClassDecl* prevOwnerClass = m_sourceEmitter.activeOwnerClass();

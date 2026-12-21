@@ -20,8 +20,8 @@ VectorSingle NormalizeBobAxis(const VectorSingle rawAxis){
 }
 
 
-[logic]
-class BobMotionLogic{
+[logic("bob_motion")]
+class BobMotionLogic : ILogic{
     public f32 amplitude = 0.2f;
     public f32 frequency = 1.5f;
     public f32 phaseOffset = 0.0f;
@@ -31,7 +31,7 @@ class BobMotionLogic{
     private f32x4 m_basePos(0.0f, 0.0f, 0.0f, 0.0f);
     private b8 m_initialized = false;
 
-    public void onStart(mut LogicContext context){
+    public void onStart(mut LogicContext context)override{
         Entity entity = context.entity();
         if(!entity.hasComponent<TransformComponent>())
             return;
@@ -40,7 +40,7 @@ class BobMotionLogic{
         this.m_initialized = true;
     }
 
-    public void onUpdate(mut LogicContext context, const f32 delta){
+    public void onUpdate(mut LogicContext context, const f32 delta)override{
         if(!IsFinite(VectorSingle(delta)) || delta < 0.0f)
             return;
         Entity entity = context.entity();

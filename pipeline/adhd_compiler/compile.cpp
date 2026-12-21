@@ -82,26 +82,12 @@ public:
     {}
 };
 
-struct ParsedLogicRoot{
-    Core::Metascript::MString prefix;
-    Core::Metascript::MString canonicalDir;
-
-
-public:
-    explicit ParsedLogicRoot(Core::Metascript::MetaArena& arena)noexcept
-        : prefix(arena)
-        , canonicalDir(arena)
-    {}
-};
-
 struct ParsedCliCompilerConfig{
     Core::Metascript::MVector<ParsedDispatchTableStorage> tableStorage;
     Core::Metascript::MVector<Core::Metascript::Adhd::Compiler::InterfaceDispatchTable> tables;
     Core::Metascript::MVector<ParsedProgrammaticInstStorage> instStorage;
     Core::Metascript::MVector<Core::Metascript::Adhd::Compiler::ProgrammaticGpuInstantiation> instantiations;
     Core::Metascript::MVector<Core::Metascript::Adhd::NamespacePreambleConfig> preambles;
-    Core::Metascript::MVector<ParsedLogicRoot> logicRoots;
-    Core::Metascript::MVector<ParsedLogicRoot> subsystemRoots;
 
 
 public:
@@ -111,77 +97,8 @@ public:
         , instStorage(arena)
         , instantiations(arena)
         , preambles(arena)
-        , logicRoots(arena)
-        , subsystemRoots(arena)
     {}
 };
-
-[[nodiscard]] static b8 ParseVirtualRootSpecs(
-    const Span<const Core::Metascript::MString> rawRoots,
-    const Core::Metascript::MStringView flagName,
-    Core::Metascript::MetaArena& arena,
-    Core::Metascript::MVector<ParsedLogicRoot>& outRoots
-){
-    using namespace Core::Metascript;
-    outRoots.reserve(rawRoots.size());
-    for(const MString& rawSpec : rawRoots){
-        const MStringView spec = TrimView(MStringView(rawSpec.data(), rawSpec.size()));
-        const usize eqPos = spec.find('=');
-        if(eqPos == MStringView::npos || eqPos == 0u || eqPos + 1u >= spec.size()){
-            NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: invalid {} spec '{}' (expected <prefix>=<directory>)"), ConvertString(flagName), ConvertString(spec));
-            return false;
-        }
-        MStringView prefix = TrimView(spec.substr(0u, eqPos));
-        MStringView dirText = TrimView(spec.substr(eqPos + 1u));
-        while(!prefix.empty() && prefix.back() == '/')
-            prefix.remove_suffix(1u);
-        if(prefix.empty() || dirText.empty()){
-            NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: empty prefix or directory in {} spec '{}'"), ConvertString(flagName), ConvertString(spec));
-            return false;
-        }
-        const Path<MetaArena> dirPath(arena, dirText);
-        const auto resolved = ResolveComparisonPath(dirPath);
-        MString canonical = resolved ? PathToGenericString<MChar>(arena, *resolved) : PathToGenericString<MChar>(arena, dirPath);
-        while(canonical.size() > 1u && canonical.back() == '/')
-            canonical.pop_back();
-        ParsedLogicRoot& entry = outRoots.emplace_back(arena);
-        entry.prefix.assign(prefix.data(), prefix.size());
-        entry.canonicalDir = Move(canonical);
-    }
-    return true;
-}
-
-[[nodiscard]] static Core::Metascript::MString DeriveVirtualPathFromRoots(
-    const Core::Metascript::MStringView canonicalInputPath,
-    const Span<const ParsedLogicRoot> roots,
-    Core::Metascript::MetaArena& arena
-){
-    using namespace Core::Metascript;
-    usize bestDirLen = 0u;
-    const ParsedLogicRoot* bestRoot = nullptr;
-    for(const ParsedLogicRoot& root : roots){
-        const MStringView dirView(root.canonicalDir.data(), root.canonicalDir.size());
-        if(dirView.empty() || canonicalInputPath.size() <= dirView.size())
-            continue;
-        if(!canonicalInputPath.starts_with(dirView))
-            continue;
-        if(canonicalInputPath[dirView.size()] != '/')
-            continue;
-        if(dirView.size() > bestDirLen){
-            bestDirLen = dirView.size();
-            bestRoot = &root;
-        }
-    }
-    if(!bestRoot)
-        return MString(arena);
-    const MStringView relPath = canonicalInputPath.substr(bestDirLen + 1u);
-    MString out(arena);
-    out.reserve(bestRoot->prefix.size() + 1u + relPath.size());
-    out.append(bestRoot->prefix.data(), bestRoot->prefix.size());
-    out.push_back('/');
-    out.append(relPath.data(), relPath.size());
-    return out;
-}
 
 [[nodiscard]] static b8 ParseCliCompilerConfig(
     const Span<const Core::Metascript::MString> dispatchSpecs,
@@ -1401,8 +1318,6 @@ inline constexpr Name s_CompileWorkerArena("pipeline/adhd_compiler/worker");
     const Span<const Core::Metascript::Adhd::Compiler::InterfaceDispatchTable> interfaceDispatchTables,
     const Span<const Core::Metascript::Adhd::Compiler::ProgrammaticGpuInstantiation> programmaticGpuInstantiations,
     const Span<const Core::Metascript::Adhd::NamespacePreambleConfig> namespacePreambles,
-    const Span<const ParsedLogicRoot> logicRoots,
-    const Span<const ParsedLogicRoot> subsystemRoots,
     const Path<Core::Metascript::MetaArena>& resolvedInputPath,
     const Core::Metascript::MStringView inputView,
     const Span<const ResolvedIncludeDirectory> resolvedIncludeDirs,
@@ -1432,8 +1347,6 @@ inline constexpr Name s_CompileWorkerArena("pipeline/adhd_compiler/worker");
 
     const MString virtualPath = DeriveVirtualCompilePath(inputPath, resolvedInputPath, inputView, resolvedIncludeDirs, fileArena);
     const MString shaderVirtualPath = DeriveShaderVirtualPath(inputPath, resolvedInputPath, inputView, resolvedIncludeDirs, fileArena);
-    const MString logicVirtualPath = DeriveVirtualPathFromRoots(MStringView(inputPathText.data(), inputPathText.size()), logicRoots, fileArena);
-    const MString subsystemVirtualPath = DeriveVirtualPathFromRoots(MStringView(inputPathText.data(), inputPathText.size()), subsystemRoots, fileArena);
 
     MVector<MString> cppIncludeDirs(fileArena);
     cppIncludeDirs.reserve(options.cppIncludeDirectories.size() + 1u);
@@ -1573,8 +1486,6 @@ inline constexpr Name s_CompileWorkerArena("pipeline/adhd_compiler/worker");
     compileOpts.source = sourceContent;
     compileOpts.virtualFilePath = virtualPath;
     compileOpts.shaderVirtualFilePath = shaderVirtualPath;
-    compileOpts.logicVirtualPath = MStringView(logicVirtualPath.data(), logicVirtualPath.size());
-    compileOpts.subsystemVirtualPath = MStringView(subsystemVirtualPath.data(), subsystemVirtualPath.size());
     compileOpts.customNamespace = options.customNamespace;
     compileOpts.cppHeaders = options.cppHeaders;
     compileOpts.cppIncludeDirectories = cppIncludeDirs;
@@ -1948,15 +1859,9 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
     __hidden_compile::ParsedCliCompilerConfig parsedCliConfig(arena);
     if(!__hidden_compile::ParseCliCompilerConfig(options.interfaceDispatchSpecs, options.gpuInstantiateSpecs, options.namespacePreambles, arena, parsedCliConfig))
         return false;
-    if(!__hidden_compile::ParseVirtualRootSpecs(options.logicRoots, "--logic-root", arena, parsedCliConfig.logicRoots))
-        return false;
-    if(!__hidden_compile::ParseVirtualRootSpecs(options.subsystemRoots, "--subsystem-root", arena, parsedCliConfig.subsystemRoots))
-        return false;
     const Span<const Adhd::Compiler::InterfaceDispatchTable> cliDispatchTables(parsedCliConfig.tables.data(), parsedCliConfig.tables.size());
     const Span<const Adhd::Compiler::ProgrammaticGpuInstantiation> cliProgrammaticInsts(parsedCliConfig.instantiations.data(), parsedCliConfig.instantiations.size());
     const Span<const Adhd::NamespacePreambleConfig> cliNamespacePreambles(parsedCliConfig.preambles.data(), parsedCliConfig.preambles.size());
-    const Span<const __hidden_compile::ParsedLogicRoot> cliLogicRoots(parsedCliConfig.logicRoots.data(), parsedCliConfig.logicRoots.size());
-    const Span<const __hidden_compile::ParsedLogicRoot> cliSubsystemRoots(parsedCliConfig.subsystemRoots.data(), parsedCliConfig.subsystemRoots.size());
 
     const Path<MetaArena> outDir = hasNormalCompile ? Path<MetaArena>(arena, options.outputDirectory) : Path<MetaArena>(arena);
     MVector<Path<MetaArena>> inputPaths(arena);
@@ -2438,8 +2343,6 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
                 cliDispatchTables,
                 cliProgrammaticInsts,
                 cliNamespacePreambles,
-                cliLogicRoots,
-                cliSubsystemRoots,
                 inputPaths[inputIndex],
                 inputView,
                 resolvedIncludeDirs,
@@ -2503,8 +2406,6 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
                     cliDispatchTables,
                     cliProgrammaticInsts,
                     cliNamespacePreambles,
-                    cliLogicRoots,
-                    cliSubsystemRoots,
                     workerResolvedInput,
                     inputView,
                     resolvedIncludeDirs,

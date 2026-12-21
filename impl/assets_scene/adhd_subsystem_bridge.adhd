@@ -24,6 +24,7 @@ extern class BridgedSubsystemField{
 extern class BridgedSubsystemMetadata : NoCopy{
     void clear();
     b8 extractFromFile(const Path filePath, const Span<Path> includeDirectories);
+    StringView subsystemTypeName()const;
     StringView className()const;
     StringView errorMessage()const;
     usize parentPathCount()const;

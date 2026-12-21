@@ -25,8 +25,8 @@ namespace __hidden_ecs_logic{
 
 
 struct LogicRegistrationRecord{
-    Name scriptPath = s_NameNone;
-    AStringView scriptPathText{};
+    Name typeName = s_NameNone;
+    AStringView typeNameText{};
     AStringView className{};
     LogicFactoryFunction factory = nullptr;
 };
@@ -38,20 +38,20 @@ public:
         , m_records(m_arena)
     {}
 
-    [[nodiscard]] b8 registerRecord(const Name& scriptPath, const AStringView scriptPathText, const AStringView className, const LogicFactoryFunction factory){
-        if(!scriptPath || scriptPathText.empty() || className.empty() || !factory){
-            NWB_LOGGER_ERROR(FOUNDATION_TEXT("LogicRegistry: invalid registration for script '{}'"), ConvertString(scriptPathText));
+    [[nodiscard]] b8 registerRecord(const Name& typeName, const AStringView typeNameText, const AStringView className, const LogicFactoryFunction factory){
+        if(!typeName || typeNameText.empty() || className.empty() || !factory){
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("LogicRegistry: invalid registration for logic '{}'"), ConvertString(typeNameText));
             return false;
         }
 
         ScopedLock lock(m_mutex);
         for(const LogicRegistrationRecord& existing : m_records){
-            if(existing.scriptPath == scriptPath){
+            if(existing.typeName == typeName){
                 if(existing.factory == factory && existing.className == className)
                     return true;
                 NWB_LOGGER_ERROR(
-                    FOUNDATION_TEXT("LogicRegistry: conflicting registration for script '{}' (existing '{}', incoming '{}')"),
-                    ConvertString(scriptPathText),
+                    FOUNDATION_TEXT("LogicRegistry: conflicting registration for logic '{}' (existing '{}', incoming '{}')"),
+                    ConvertString(typeNameText),
                     ConvertString(existing.className),
                     ConvertString(className)
                 );
@@ -59,26 +59,26 @@ public:
             }
         }
 
-        m_records.push_back(LogicRegistrationRecord{ scriptPath, scriptPathText, className, factory });
+        m_records.push_back(LogicRegistrationRecord{ typeName, typeNameText, className, factory });
         Sort(m_records.begin(), m_records.end(), [](const LogicRegistrationRecord& lhs, const LogicRegistrationRecord& rhs)noexcept{
-            return lhs.scriptPathText < rhs.scriptPathText;
+            return lhs.typeNameText < rhs.typeNameText;
         });
         return true;
     }
 
-    [[nodiscard]] LogicFactoryFunction findFactory(const Name& scriptPath)const noexcept{
-        if(!scriptPath)
+    [[nodiscard]] LogicFactoryFunction findFactory(const Name& typeName)const noexcept{
+        if(!typeName)
             return nullptr;
         NothrowScopedLock lock(m_mutex);
         for(const LogicRegistrationRecord& record : m_records){
-            if(record.scriptPath == scriptPath)
+            if(record.typeName == typeName)
                 return record.factory;
         }
         return nullptr;
     }
 
-    [[nodiscard]] b8 contains(const Name& scriptPath)const noexcept{
-        return findFactory(scriptPath) != nullptr;
+    [[nodiscard]] b8 contains(const Name& typeName)const noexcept{
+        return findFactory(typeName) != nullptr;
     }
 
     [[nodiscard]] usize count()const noexcept{
@@ -91,7 +91,7 @@ public:
         if(index >= m_records.size())
             return {};
         const LogicRegistrationRecord& record = m_records[index];
-        return LogicRegistrationInfo{ record.scriptPath, record.scriptPathText, record.className };
+        return LogicRegistrationInfo{ record.typeName, record.typeNameText, record.className };
     }
 
 
@@ -202,23 +202,23 @@ b8 ILogic::writeLogicFieldByName(const AStringView fieldName, const LogicFieldVa
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-LogicAutoRegistrar::LogicAutoRegistrar(const Name& scriptPath, const AStringView scriptPathText, const AStringView className, const LogicFactoryFunction factory)noexcept{
-    (void)LogicRegistry::Register(scriptPath, scriptPathText, className, factory);
+LogicAutoRegistrar::LogicAutoRegistrar(const Name& typeName, const AStringView typeNameText, const AStringView className, const LogicFactoryFunction factory)noexcept{
+    (void)LogicRegistry::Register(typeName, typeNameText, className, factory);
 }
 
-b8 LogicRegistry::Register(const Name& scriptPath, const AStringView scriptPathText, const AStringView className, const LogicFactoryFunction factory){
-    return __hidden_ecs_logic::GetLogicRegistryStore().registerRecord(scriptPath, scriptPathText, className, factory);
+b8 LogicRegistry::Register(const Name& typeName, const AStringView typeNameText, const AStringView className, const LogicFactoryFunction factory){
+    return __hidden_ecs_logic::GetLogicRegistryStore().registerRecord(typeName, typeNameText, className, factory);
 }
 
-UniquePtr<ILogic> LogicRegistry::Create(const Name& scriptPath, ::ArenaBase& arena){
-    const LogicFactoryFunction factory = __hidden_ecs_logic::GetLogicRegistryStore().findFactory(scriptPath);
+UniquePtr<ILogic> LogicRegistry::Create(const Name& typeName, ::ArenaBase& arena){
+    const LogicFactoryFunction factory = __hidden_ecs_logic::GetLogicRegistryStore().findFactory(typeName);
     if(!factory)
         return {};
     return factory(arena);
 }
 
-b8 LogicRegistry::Contains(const Name& scriptPath)noexcept{
-    return __hidden_ecs_logic::GetLogicRegistryStore().contains(scriptPath);
+b8 LogicRegistry::Contains(const Name& typeName)noexcept{
+    return __hidden_ecs_logic::GetLogicRegistryStore().contains(typeName);
 }
 
 usize LogicRegistry::RegisteredCount()noexcept{

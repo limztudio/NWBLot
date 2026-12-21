@@ -8,8 +8,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[logic]
-class VehicleControllerLogic{
+[logic("vehicle_controller")]
+class VehicleControllerLogic : ILogic{
     public f32 reverseThrottleScale = 0.7f;
     public f32 steerScale = 1.0f;
     public f32 handbrakeStrength = 1.0f;
@@ -31,7 +31,7 @@ class VehicleControllerLogic{
         this.m_controlActive = false;
     }
 
-    public void onFixedUpdate(mut LogicContext context, const f32 fixedDelta){
+    public void onFixedUpdate(mut LogicContext context, const f32 fixedDelta)override{
         if(!this.m_controlActive)
             return;
         mut World world = context.world();

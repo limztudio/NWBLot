@@ -35,6 +35,7 @@ if(NWB_BUILD_PIPELINE)
         "${CMAKE_CURRENT_LIST_DIR}/cook_metadata_registry.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/cook_input_selection.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/cook_paths.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/script_nickname_index.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/*.h"
         "${CMAKE_CURRENT_LIST_DIR}/*.hh"
         "${CMAKE_CURRENT_LIST_DIR}/*.hxx"

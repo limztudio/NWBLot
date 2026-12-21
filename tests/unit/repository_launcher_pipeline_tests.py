@@ -256,47 +256,45 @@ class PipelineLauncherTests(LauncherTestCase):
 
     def test_logic_root_forwarded_to_dependency_and_builder_and_validated(self):
         self.prepare_pipeline_build()
-        logic_dir = self.root / "logics"
-        spec = f"project/logics={logic_dir}"
-        self.assertEqual(0, self.pipeline.main([*self.arguments, "--logic-root", "project/logics=logics"]))
+        logic_dir = str(self.root / "logics")
+        self.assertEqual(0, self.pipeline.main([*self.arguments, "--logic-root", "logics"]))
         self.assertEqual(3, self.stage.call_count)
         dep_args = self.stage.call_args_list[0].args[1]
         builder_args = self.stage.call_args_list[1].args[1]
         gatherer_args = self.stage.call_args_list[2].args[1]
-        self.assertEqual(spec, dep_args[dep_args.index("--logic-root") + 1])
-        self.assertEqual(spec, builder_args[builder_args.index("--logic-root") + 1])
+        self.assertEqual(logic_dir, dep_args[dep_args.index("--logic-root") + 1])
+        self.assertEqual(logic_dir, builder_args[builder_args.index("--logic-root") + 1])
         self.assertNotIn("--logic-root", gatherer_args)
 
         self.stage.reset_mock()
         with mock.patch("sys.stderr"):
             with self.assertRaises(SystemExit):
-                self.pipeline.main(["--list-filesystems", "--logic-root", "project/logics=logics"])
+                self.pipeline.main(["--list-filesystems", "--logic-root", "logics"])
         self.stage.assert_not_called()
 
         with mock.patch(LIT_BUILTINS_PRINT):
-            self.assertEqual(self.pipeline.EXIT_FAILURE, self.pipeline.main([*self.arguments, "--logic-root", "missing_equals"]))
+            self.assertEqual(self.pipeline.EXIT_FAILURE, self.pipeline.main([*self.arguments, "--logic-root", "project/logics=logics"]))
 
     def test_subsystem_root_forwarded_to_dependency_and_builder_and_validated(self):
         self.prepare_pipeline_build()
-        subsystem_dir = self.root / "subsystems"
-        spec = f"project/subsystems={subsystem_dir}"
-        self.assertEqual(0, self.pipeline.main([*self.arguments, "--subsystem-root", "project/subsystems=subsystems"]))
+        subsystem_dir = str(self.root / "subsystems")
+        self.assertEqual(0, self.pipeline.main([*self.arguments, "--subsystem-root", "subsystems"]))
         self.assertEqual(3, self.stage.call_count)
         dep_args = self.stage.call_args_list[0].args[1]
         builder_args = self.stage.call_args_list[1].args[1]
         gatherer_args = self.stage.call_args_list[2].args[1]
-        self.assertEqual(spec, dep_args[dep_args.index("--subsystem-root") + 1])
-        self.assertEqual(spec, builder_args[builder_args.index("--subsystem-root") + 1])
+        self.assertEqual(subsystem_dir, dep_args[dep_args.index("--subsystem-root") + 1])
+        self.assertEqual(subsystem_dir, builder_args[builder_args.index("--subsystem-root") + 1])
         self.assertNotIn("--subsystem-root", gatherer_args)
 
         self.stage.reset_mock()
         with mock.patch("sys.stderr"):
             with self.assertRaises(SystemExit):
-                self.pipeline.main(["--list-filesystems", "--subsystem-root", "project/subsystems=subsystems"])
+                self.pipeline.main(["--list-filesystems", "--subsystem-root", "subsystems"])
         self.stage.assert_not_called()
 
         with mock.patch(LIT_BUILTINS_PRINT):
-            self.assertEqual(self.pipeline.EXIT_FAILURE, self.pipeline.main([*self.arguments, "--subsystem-root", "missing_equals"]))
+            self.assertEqual(self.pipeline.EXIT_FAILURE, self.pipeline.main([*self.arguments, "--subsystem-root", "project/subsystems=subsystems"]))
 
 
 if __name__ == LIT_MAIN:

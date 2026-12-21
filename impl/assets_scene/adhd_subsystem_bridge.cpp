@@ -28,6 +28,7 @@ BridgedSubsystemMetadata::BridgedSubsystemMetadata()noexcept
 {}
 
 void BridgedSubsystemMetadata::clear()noexcept{
+    m_subsystemTypeName.clear();
     m_className.clear();
     m_errorMessage.clear();
     m_parentPaths.clear();
@@ -66,6 +67,10 @@ b8 BridgedSubsystemMetadata::extractFromFileNative(const BasicStringView<tchar> 
         return false;
     }
 
+    if(!m_subsystemTypeName.assign(AStringView(extracted.subsystemTypeName.data(), extracted.subsystemTypeName.size()))){
+        m_errorMessage.assign("subsystem type name exceeds LogicText capacity");
+        return false;
+    }
     if(!m_className.assign(AStringView(extracted.className.data(), extracted.className.size()))){
         m_errorMessage.assign("subsystem class name exceeds LogicText capacity");
         return false;

@@ -174,7 +174,7 @@ class DependencyProviderCatalog : NoCopy{
     }
 
     private b8 matchesType(const Name actual, const Name expected)const{
-        return expected == s_NameNone || actual == expected || this.access.registry.matchesAssetType(actual, expected);
+        return expected == s_NameNone || actual == expected || this.access.matchesAssetType(this.catalog.paths, actual, expected);
     }
 
     private Expected<b8> matchesFile(const DiscoveredNwbFile file, const MetascriptDocument document, const Name path, const Name type)const{

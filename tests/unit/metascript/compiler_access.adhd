@@ -157,8 +157,6 @@ extern class CompilerOptions{
     StringView source;
     StringView virtualFilePath;
     StringView customNamespace;
-    StringView logicVirtualPath;
-    StringView subsystemVirtualPath;
     b8 emitCpp;
     b8 emitSlang;
 };

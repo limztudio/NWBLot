@@ -29,6 +29,7 @@ LIT_ORDER = "order"
 
 REPO_ROOT = "--repo-root"
 ASSET_ROOT = "--asset-root"
+LOGIC_ROOT = "--logic-root"
 SUBSYSTEM_ROOT = "--subsystem-root"
 INPUT = "--input"
 INPUT_LIST = "--input-list"
@@ -64,12 +65,14 @@ def _copy_texture(repo: pathlib.Path, path: pathlib.Path) -> pathlib.Path:
     return sidecar
 
 
-def _dependency_command(args: argparse.Namespace, fixture: pathlib.Path, roots: list[pathlib.Path], inputs: list[str], manifest: pathlib.Path, subsystem_roots: list[str] | None = None) -> list[str]:
+def _dependency_command(args: argparse.Namespace, fixture: pathlib.Path, roots: list[pathlib.Path], inputs: list[str], manifest: pathlib.Path, subsystem_roots: list[str] | None = None, logic_roots: list[str] | None = None) -> list[str]:
     command = [str(args.dependency_computer), OUTPUT, str(manifest), REPO_ROOT, str(fixture)]
     if inputs:
         command.extend([INPUT, *inputs])
     for root in roots:
         command.extend([ASSET_ROOT, str(root)])
+    for logic_root in logic_roots or ():
+        command.extend([LOGIC_ROOT, logic_root])
     for subsystem_root in subsystem_roots or ():
         command.extend([SUBSYSTEM_ROOT, subsystem_root])
     return command
@@ -146,13 +149,16 @@ def _run_scene_subsystem_feature_tests(args: argparse.Namespace, root: pathlib.P
     fixture = root / "scene_root"
     project_root = fixture / LIT_PROJECT / LIT_ASSETS
     engine_root = fixture / LIT_IMPL / LIT_ASSETS
+    project_logics_root = fixture / LIT_PROJECT / "logics"
     project_subsystems_root = fixture / LIT_PROJECT / "subsystems"
     engine_subsystems_root = fixture / LIT_IMPL / "subsystems"
     roots = [engine_root, project_root]
-    subsystem_roots = [f"engine/subsystems={engine_subsystems_root}", f"project/subsystems={project_subsystems_root}"]
+    logic_roots = [str(project_logics_root)]
+    subsystem_roots = [str(engine_subsystems_root), str(project_subsystems_root)]
 
     project_manifest = project_root / "project.nwb"
     scene_manifest = project_root / "scenes" / "main.nwb"
+    hero_logic_script = project_logics_root / "hero_spin.adhd"
     subsystem_script = engine_subsystems_root / "ui_custom.adhd"
     active_fx_script = project_subsystems_root / "active_fx.adhd"
     inactive_fx_script = project_subsystems_root / "inactive_fx.adhd"
@@ -173,16 +179,20 @@ def _run_scene_subsystem_feature_tests(args: argparse.Namespace, root: pathlib.P
     helpers.write_sampler(unreferenced_sampler, LIT_NEAREST)
 
     _write_metadata(
+        hero_logic_script,
+        '[logic("hero_spin")]\nclass HeroSpin : ILogic {\n    public f32 speed = 1.0f;\n    public void onUpdate(mut LogicContext context, const f32 delta)override {}\n}\n',
+    )
+    _write_metadata(
         subsystem_script,
-        '[asset("sampler")]\nclass Sampler {}\n[subsystem]\nclass UiCustomSubsystem {\n    public Vector<AssetRef<Sampler>> basicSamplers;\n    public UiCustomSubsystem(){\n        this.basicSamplers.push_back(AssetRef<Sampler>("engine/samplers/base"));\n    }\n}\n',
+        '[asset("sampler")]\nclass Sampler {}\n[subsystem("ui_custom")]\nclass UiCustomSubsystem : ISubsystem {\n    public Vector<AssetRef<Sampler>> basicSamplers;\n    public UiCustomSubsystem(){\n        this.basicSamplers.push_back(AssetRef<Sampler>("engine/samplers/base"));\n    }\n}\n',
     )
     _write_metadata(
         active_fx_script,
-        '[asset("sampler")]\nclass Sampler {}\n[subsystem, subsystem_depends("engine/subsystems/ui_custom.adhd")]\nclass ActiveFxSubsystem {\n    public String label = "default";\n    public Vector<AssetRef<Sampler>> basicSamplers;\n    public ActiveFxSubsystem(){\n        this.basicSamplers.push_back(AssetRef<Sampler>("engine/samplers/active_fx"));\n    }\n}\n',
+        '[asset("sampler")]\nclass Sampler {}\n[subsystem("active_fx"), subsystem_depends("ui_custom")]\nclass ActiveFxSubsystem : ISubsystem {\n    public String label = "default";\n    public Vector<AssetRef<Sampler>> basicSamplers;\n    public ActiveFxSubsystem(){\n        this.basicSamplers.push_back(AssetRef<Sampler>("engine/samplers/active_fx"));\n    }\n}\n',
     )
     _write_metadata(
         inactive_fx_script,
-        '[asset("sampler")]\nclass Sampler {}\n[subsystem]\nclass InactiveFxSubsystem {\n    public Vector<AssetRef<Sampler>> basicSamplers;\n    public InactiveFxSubsystem(){\n        this.basicSamplers.push_back(AssetRef<Sampler>("engine/samplers/inactive_fx"));\n    }\n}\n',
+        '[asset("sampler")]\nclass Sampler {}\n[subsystem("inactive_fx")]\nclass InactiveFxSubsystem : ISubsystem {\n    public Vector<AssetRef<Sampler>> basicSamplers;\n    public InactiveFxSubsystem(){\n        this.basicSamplers.push_back(AssetRef<Sampler>("engine/samplers/inactive_fx"));\n    }\n}\n',
     )
     _write_metadata(
         hero_entity_manifest,
@@ -195,10 +205,13 @@ def _run_scene_subsystem_feature_tests(args: argparse.Namespace, root: pathlib.P
             'light_component light;\n'
             'light.type = "point";\n'
             'light.range = 12.0;\n'
+            'hero_spin spin;\n'
+            'spin.speed = 2.5;\n'
             'asset.components = [\n'
             '    transform,\n'
             '    camera,\n'
             '    light,\n'
+            '    spin,\n'
             '];\n'
         ),
     )
@@ -208,7 +221,7 @@ def _run_scene_subsystem_feature_tests(args: argparse.Namespace, root: pathlib.P
     )
     _write_metadata(
         scene_manifest,
-        'scene asset;\nsubsystem active_fx;\nactive_fx.script = "project/subsystems/active_fx.adhd";\nactive_fx.label = "override";\nasset.subsystems = ["engine/subsystems/ui_custom.adhd", active_fx, "engine/subsystems/ui_custom.adhd"];\nasset.entities = ["project/entities/hero"];\nasset.assets = {\n    "ui_atlas": "project/ui/atlas"\n};\n',
+        'scene asset;\nactive_fx fx;\nfx.label = "override";\nasset.subsystems = ["ui_custom", fx, "ui_custom"];\nasset.entities = ["project/entities/hero"];\nasset.assets = {\n    "ui_atlas": "project/ui/atlas"\n};\n',
     )
     _write_metadata(
         project_manifest,
@@ -216,7 +229,7 @@ def _run_scene_subsystem_feature_tests(args: argparse.Namespace, root: pathlib.P
     )
 
     manifest = fixture / "scene_dependencies.txt"
-    helpers.run_command(_dependency_command(args, fixture, roots, [], manifest, subsystem_roots), fixture)
+    helpers.run_command(_dependency_command(args, fixture, roots, [], manifest, subsystem_roots, logic_roots), fixture)
     expected_files = sorted([project_manifest, scene_manifest, hero_entity_manifest, skin, base_sampler, active_feature_sampler, texture], key=lambda path: str(path.resolve()))
     _expect_manifest(manifest, [], expected_files)
 
@@ -242,11 +255,13 @@ def _run_scene_subsystem_feature_tests(args: argparse.Namespace, root: pathlib.P
     ]
     for asset_root in roots:
         launcher_command.extend([ASSET_ROOT, str(asset_root)])
+    for logic_root in logic_roots:
+        launcher_command.extend([LOGIC_ROOT, logic_root])
     for subsystem_root in subsystem_roots:
         launcher_command.extend([SUBSYSTEM_ROOT, subsystem_root])
     helpers.run_command(launcher_command, fixture)
     volume_payloads = helpers.read_volume(packed)
-    expected_volume_entry_count = len(expected_files) + 3
+    expected_volume_entry_count = len(expected_files) + 4
     if len(volume_payloads) != expected_volume_entry_count:
         raise AssertionError(f"scene-driven cook expected {expected_volume_entry_count} volume entries, got {len(volume_payloads)}")
     magic_counts: dict[int, int] = {}
@@ -257,7 +272,7 @@ def _run_scene_subsystem_feature_tests(args: argparse.Namespace, root: pathlib.P
         PROJECT_MAGIC: 1,
         SCENE_MAGIC: 1,
         ENTITY_MAGIC: 1,
-        COMPONENT_MAGIC: 3,
+        COMPONENT_MAGIC: 4,
         SKIN_MAGIC: 1,
         TEXTURE_MAGIC: 1,
         SAMPLER_MAGIC: 2,
@@ -322,15 +337,15 @@ def run_skin_dependency_tests(args: argparse.Namespace, root: pathlib.Path, help
     fanout_subsystem_root = fixture / LIT_PROJECT / "subsystems"
     fanout_child_a = fanout_subsystem_root / "fanout_child_a.adhd"
     fanout_child_b = fanout_subsystem_root / "fanout_child_b.adhd"
-    _write_metadata(fanout_child_a, '[asset("sampler")]\nclass Sampler {}\n[subsystem]\nclass FanoutChildA {\n    public Vector<AssetRef<Sampler>> basicSamplers;\n    public FanoutChildA(){\n        this.basicSamplers.push_back(AssetRef<Sampler>("engine/fanout/zulu"));\n        this.basicSamplers.push_back(AssetRef<Sampler>("engine/fanout/alpha"));\n    }\n}\n')
-    _write_metadata(fanout_child_b, '[asset("sampler")]\nclass Sampler {}\n[subsystem]\nclass FanoutChildB {\n    public Vector<AssetRef<Sampler>> basicSamplers;\n    public FanoutChildB(){\n        this.basicSamplers.push_back(AssetRef<Sampler>("engine/fanout/alpha"));\n        this.basicSamplers.push_back(AssetRef<Sampler>("engine/fanout/zulu"));\n    }\n}\n')
+    _write_metadata(fanout_child_a, '[asset("sampler")]\nclass Sampler {}\n[subsystem("fanout_child_a")]\nclass FanoutChildA : ISubsystem {\n    public Vector<AssetRef<Sampler>> basicSamplers;\n    public FanoutChildA(){\n        this.basicSamplers.push_back(AssetRef<Sampler>("engine/fanout/zulu"));\n        this.basicSamplers.push_back(AssetRef<Sampler>("engine/fanout/alpha"));\n    }\n}\n')
+    _write_metadata(fanout_child_b, '[asset("sampler")]\nclass Sampler {}\n[subsystem("fanout_child_b")]\nclass FanoutChildB : ISubsystem {\n    public Vector<AssetRef<Sampler>> basicSamplers;\n    public FanoutChildB(){\n        this.basicSamplers.push_back(AssetRef<Sampler>("engine/fanout/alpha"));\n        this.basicSamplers.push_back(AssetRef<Sampler>("engine/fanout/zulu"));\n    }\n}\n')
     fanout_subsystem = fanout_subsystem_root / "fanout.adhd"
     fanout_pushes = "\n".join(f'        this.basicSamplers.push_back(AssetRef<Sampler>("engine/fanout/{name}"));' for name in fanout_names)
-    _write_metadata(fanout_subsystem, f'[asset("sampler")]\nclass Sampler {{}}\n[subsystem, subsystem_depends("project/subsystems/fanout_child_b.adhd", "project/subsystems/fanout_child_a.adhd")]\nclass FanoutSubsystem {{\n    public Vector<AssetRef<Sampler>> basicSamplers;\n    public FanoutSubsystem(){{\n{fanout_pushes}\n    }}\n}}\n')
+    _write_metadata(fanout_subsystem, f'[asset("sampler")]\nclass Sampler {{}}\n[subsystem("fanout"), subsystem_depends("fanout_child_b", "fanout_child_a")]\nclass FanoutSubsystem : ISubsystem {{\n    public Vector<AssetRef<Sampler>> basicSamplers;\n    public FanoutSubsystem(){{\n{fanout_pushes}\n    }}\n}}\n')
     fanout_scene = project_root / "scenes" / "fanout.nwb"
-    _write_metadata(fanout_scene, 'scene asset;\nasset.subsystems = ["project/subsystems/fanout.adhd"];\n')
+    _write_metadata(fanout_scene, 'scene asset;\nasset.subsystems = ["fanout"];\n')
     fanout_seed = [str(fanout_scene)]
-    helpers.run_command(_dependency_command(args, fixture, roots, fanout_seed, scratch_manifest, [f"project/subsystems={fanout_subsystem_root}"]), fixture)
+    helpers.run_command(_dependency_command(args, fixture, roots, fanout_seed, scratch_manifest, [str(fanout_subsystem_root)]), fixture)
     _expect_manifest(scratch_manifest, fanout_seed, sorted(fanout_samplers, key=lambda path: str(path.resolve())))
 
     missing_skin = project_root / "missing" / LIT_ATLAS_NWB

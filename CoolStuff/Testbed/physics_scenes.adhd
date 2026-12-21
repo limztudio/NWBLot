@@ -397,7 +397,7 @@ void CreateShowcasePhysicsScene(
         kMdl.model = AssetRef<Model>(s_TestbedBoxModelName);
         mut RendererComponent kRnd = kinEnt.addComponent<RendererComponent>();
         kRnd.material = AssetRef<Material>(s_TestbedWhiteMatName);
-        const ComponentInstanceId oscId = AttachLogicComponent(world, kinEnt.id(), Name("project/logics/kinematic_oscillator.adhd"));
+        const ComponentInstanceId oscId = AttachLogicComponent(world, kinEnt.id(), Name("kinematic_oscillator"));
         const Optional<mut LogicComponent> oscComp = world.borrowComponentById<LogicComponent>(kinEnt.id(), oscId);
         if(oscComp.has_value()){
             oscComp.value().setPendingOverride("amplitude", LogicFieldValueFromFloat(LogicFieldKind::F32, 1.15));

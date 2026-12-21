@@ -371,7 +371,7 @@ void VerifySceneSubsystemAssets_V2BinaryRoundtripAndMalformedRejection(){
     SceneAsset src(Name("test/scenes/v2_roundtrip"));
     Vector<SceneSubsystemConfig> configs;
     SceneSubsystemConfig cfg;
-    cfg.script = Name("test/subsystems/test_parent_subsystem.adhd");
+    cfg.script = Name("test_parent");
     cfg.overrides.push_back(MakeTestSubsystemOverride("initOrderTag", LogicFieldValueFromSigned(LogicFieldKind::I32, 42)));
     LogicFieldValue labelVal;
     ASSERT_TRUE(LogicFieldValueTryFromText(LogicFieldKind::String, "Mixed_Case", labelVal));
@@ -529,9 +529,9 @@ void VerifySceneSubsystemAssets_LifecycleOrderingOverridesRollbackAndErrors(){
     ASSERT_TRUE(RegisterTestCodec<DeclaredAssetCodec<ProjectAsset>>(registry));
     ASSERT_TRUE(RegisterTestCodec<DeclaredAssetCodec<SceneAsset>>(registry));
 
-    const Name parentScript = Name("test/subsystems/test_parent_subsystem.adhd");
-    const Name childScript = Name("test/subsystems/test_child_subsystem.adhd");
-    const Name cycleAScript = Name("test/subsystems/test_cycle_a_subsystem.adhd");
+    const Name parentScript = Name("test_parent");
+    const Name childScript = Name("test_child");
+    const Name cycleAScript = Name("test_cycle_a");
     HashMap<Name, SceneAssetRef> sceneAssets;
     sceneAssets.try_emplace(s_SceneCaseCesiumManModel, SceneAssetRef(Name("project/characters/cesium_man/model")));
     Vector<EntityRef> emptyEntities;
@@ -643,7 +643,7 @@ void VerifySceneSubsystemAssets_LifecycleOrderingOverridesRollbackAndErrors(){
         EXPECT_TRUE(SawCapturedError(logger, "duplicate subsystem entry"));
 
         Vector<SceneSubsystemConfig> brokenSubs;
-        brokenSubs.push_back(MakeTestSceneSubsystemConfig(Name("project/subsystems/missing_subsystem.adhd")));
+        brokenSubs.push_back(MakeTestSceneSubsystemConfig(Name("missing_subsystem")));
         source.setBinary(s_SceneCaseProjectScenesBroken, BuildTestSceneBinary(brokenSubs, sceneAssets, emptyEntities));
         EXPECT_FALSE(active.loadScene(SceneRef(s_SceneCaseProjectScenesBroken), assets));
         EXPECT_EQ(active.scene().name(), s_SceneCaseProjectScenesMain);

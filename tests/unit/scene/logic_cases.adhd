@@ -22,7 +22,7 @@ void VerifySceneLogicAsset_BinaryRoundtripAndMalformedRejection(){
     LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
 
     LogicComponentAsset src(Name("test/comp/logic_roundtrip"));
-    src.script = Name("test/logics/test_counter_logic.adhd");
+    src.script = Name("test_counter");
     src.enabled = true;
 
     LogicFieldValue textVal;
@@ -97,7 +97,7 @@ void VerifySceneLogicAsset_BinaryRoundtripAndMalformedRejection(){
     }
     {
         LogicComponentAsset unsorted(Name("test/comp/unsorted"));
-        unsorted.script = Name("test/logics/test_counter_logic.adhd");
+        unsorted.script = Name("test_counter");
         unsorted.overrides.push_back(MakeTestOverride("b", LogicFieldValueFromBool(true)));
         unsorted.overrides.push_back(MakeTestOverride("a", LogicFieldValueFromBool(false)));
         EXPECT_TRUE(unsorted.validatePayload());
@@ -113,7 +113,7 @@ void VerifySceneLogicAsset_BinaryRoundtripAndMalformedRejection(){
         LogicComponentHeaderBinary hdr;
         hdr.version = s_LogicComponentBinaryVersion;
         hdr.flags = s_LogicComponentFlagEnabled;
-        hdr.scriptHash = Name("test/logics/test_counter_logic.adhd").hash();
+        hdr.scriptHash = Name("test_counter").hash();
         hdr.overrideCount = 2u;
         hdr.reserved = 0u;
         AppendPOD(unsortedBin, hdr);
@@ -134,14 +134,14 @@ void VerifySceneLogicAsset_BinaryRoundtripAndMalformedRejection(){
     }
     {
         LogicComponentAsset dup(Name("test/comp/dup"));
-        dup.script = Name("test/logics/test_counter_logic.adhd");
+        dup.script = Name("test_counter");
         dup.overrides.push_back(MakeTestOverride("a", LogicFieldValueFromBool(true)));
         dup.overrides.push_back(MakeTestOverride("a", LogicFieldValueFromBool(false)));
         EXPECT_FALSE(dup.validatePayload());
     }
     {
         LogicComponentAsset badFloat(Name("test/comp/nan"));
-        badFloat.script = Name("test/logics/test_counter_logic.adhd");
+        badFloat.script = Name("test_counter");
         const f32 nanVal = bit_cast<f32>(0x7fc00000u);
         badFloat.overrides.push_back(MakeTestOverride("rate", LogicFieldValueFromFloat(LogicFieldKind::F32, cast<f64>(nanVal))));
         EXPECT_FALSE(badFloat.validatePayload());
@@ -177,7 +177,7 @@ void VerifySceneLogicAsset_LoadSceneAllowsMultipleLogicAndRejectsDuplicateSingle
 
     {
         LogicComponentAsset la(compLogicA);
-        la.script = Name("test/logics/test_counter_logic.adhd");
+        la.script = Name("test_counter");
         la.overrides.push_back(MakeTestOverride("step", LogicFieldValueFromSigned(LogicFieldKind::I32, 3)));
         Vector<u8> bytes;
         ASSERT_TRUE(la.appendValidatedComponentPayload(bytes));
@@ -192,7 +192,7 @@ void VerifySceneLogicAsset_LoadSceneAllowsMultipleLogicAndRejectsDuplicateSingle
     }
     {
         LogicComponentAsset lb(compLogicB);
-        lb.script = Name("test/logics/test_counter_logic.adhd");
+        lb.script = Name("test_counter");
         lb.overrides.push_back(MakeTestOverride("step", LogicFieldValueFromSigned(LogicFieldKind::I32, 7)));
         Vector<u8> bytes;
         ASSERT_TRUE(lb.appendValidatedComponentPayload(bytes));
@@ -207,7 +207,7 @@ void VerifySceneLogicAsset_LoadSceneAllowsMultipleLogicAndRejectsDuplicateSingle
     }
     {
         LogicComponentAsset lc(compLogicC);
-        lc.script = Name("test/logics/test_fixed_logic.adhd");
+        lc.script = Name("test_fixed");
         lc.overrides.push_back(MakeTestOverride("gain", LogicFieldValueFromFloat(LogicFieldKind::F32, 2.0)));
         Vector<u8> bytes;
         ASSERT_TRUE(lc.appendValidatedComponentPayload(bytes));
@@ -290,8 +290,8 @@ void VerifySceneLogicSystem_FullLifecycle(){
     mut LogicSystem logicSystem = tw.world.addSystem<LogicSystem>();
     Entity entity = tw.world.createEntity();
 
-    const ComponentInstanceId id1 = AttachLogicComponent(tw.world, entity.id(), Name("test/logics/test_counter_logic.adhd"), true);
-    const ComponentInstanceId id2 = AttachLogicComponent(tw.world, entity.id(), Name("test/logics/test_fixed_logic.adhd"), false);
+    const ComponentInstanceId id1 = AttachLogicComponent(tw.world, entity.id(), Name("test_counter"), true);
+    const ComponentInstanceId id2 = AttachLogicComponent(tw.world, entity.id(), Name("test_fixed"), false);
     ASSERT_TRUE(id1.valid());
     ASSERT_TRUE(id2.valid());
 
@@ -333,7 +333,7 @@ void VerifySceneLogicSystem_FullLifecycle(){
     ASSERT_TRUE(tw.world.tick(0.016f).has_value());
     EXPECT_EQ(counter.updateCount(), 2u);
 
-    comp1.script = Name("test/logics/test_fixed_logic.adhd");
+    comp1.script = Name("test_fixed");
     comp1.enabled = true;
     logicSystem.syncInstances(tw.world);
     EXPECT_TRUE(comp1.borrowLogicAs<TestFixedLogic>().has_value());
@@ -344,7 +344,7 @@ void VerifySceneLogicSystem_FullLifecycle(){
     EXPECT_FALSE(logicSystem.hasActiveFixedUpdate(tw.world));
 
     Entity entity2 = tw.world.createEntity();
-    AttachLogicComponent(tw.world, entity2.id(), Name("test/logics/test_counter_logic.adhd"), true);
+    AttachLogicComponent(tw.world, entity2.id(), Name("test_counter"), true);
     logicSystem.syncInstances(tw.world);
     tw.world.clear();
     EXPECT_EQ(tw.world.entityCount(), 0u);

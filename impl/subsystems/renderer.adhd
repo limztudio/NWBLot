@@ -8,8 +8,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[subsystem]
-class RendererSubsystem{
+[subsystem("renderer")]
+class RendererSubsystem : ISubsystem{
     public Vector<AssetRef<Sampler>> basicSamplers;
 
     public RendererSubsystem(){

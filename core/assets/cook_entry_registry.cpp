@@ -77,19 +77,57 @@ b8 CookEntryRegistry::has(const Name& assetType)const noexcept{
     return find(assetType) != nullptr;
 }
 
+b8 CookEntryRegistry::isDynamicOnly(const Name& assetType)const noexcept{
+    for(const DynamicBucketEntry& entry : m_dynamicEntries){
+        if(entry.storageAssetType == assetType)
+            return true;
+    }
+    return false;
+}
+
+b8 CookEntryRegistry::matchesDynamicType(const Name& assetType, const Span<const ResolvedAssetRoot> logicRoots)const{
+    if(!assetType)
+        return false;
+    for(const DynamicBucketEntry& entry : m_dynamicEntries){
+        if(entry.matchesType && entry.matchesType(assetType, logicRoots))
+            return true;
+    }
+    return false;
+}
+
+ICookEntryBucket* CookEntryRegistry::findParser(const Name& assetType, const Span<const ResolvedAssetRoot> logicRoots)const{
+    if(!assetType)
+        return nullptr;
+    if(ICookEntryBucket* const bucket = find(assetType); bucket && !isDynamicOnly(assetType))
+        return bucket;
+    for(const DynamicBucketEntry& entry : m_dynamicEntries){
+        if(entry.matchesType && entry.matchesType(assetType, logicRoots))
+            return entry.bucket.get();
+    }
+    return nullptr;
+}
+
+b8 CookEntryRegistry::hasParser(const Name& assetType, const Span<const ResolvedAssetRoot> logicRoots)const{
+    return findParser(assetType, logicRoots) != nullptr;
+}
+
 b8 CookEntryRegistry::parseDocument(const Name& assetType, const Path& assetRoot, const AStringView virtualRoot, const Path& nwbFilePath, const Core::Metascript::Document& doc, CookEntryParseContext& context){
-    ICookEntryBucket* bucket = find(assetType);
-    if(bucket)
+    ICookEntryBucket* bucket = findParser(assetType, context.logicRoots);
+    if(bucket){
+        context.declaredAssetType = assetType;
         return bucket->parseDocument(assetRoot, virtualRoot, nwbFilePath, doc, context);
+    }
 
     NWB_LOGGER_ERROR(FOUNDATION_TEXT("AssetCook: unsupported asset type '{}' in meta '{}'"), ConvertString(assetType.resolvedText()), PathToString<tchar>(nwbFilePath));
     return false;
 }
 
 b8 CookEntryRegistry::parseValue(const Name& assetType, const Name virtualPath, const Path& nwbFilePath, const Core::Metascript::Value& asset, CookEntryParseContext& context){
-    ICookEntryBucket* bucket = find(assetType);
-    if(bucket)
+    ICookEntryBucket* bucket = findParser(assetType, context.logicRoots);
+    if(bucket){
+        context.declaredAssetType = assetType;
         return bucket->parseValue(virtualPath, nwbFilePath, asset, context);
+    }
 
     NWB_LOGGER_ERROR(FOUNDATION_TEXT("AssetCook: unsupported asset type '{}' in asset_bunch from meta '{}'"), ConvertString(assetType.resolvedText()), PathToString<tchar>(nwbFilePath));
     return false;

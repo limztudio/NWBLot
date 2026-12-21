@@ -12,6 +12,7 @@
 
 
 #include "module.h"
+#include "cook_entry_registry.h"
 
 #include <core/alloc/scratch.h>
 #include <core/metascript/parser.h>
@@ -85,19 +86,28 @@ struct DefaultCookEntryAssetDescriptor{
 
 class CookDependencyRegistry : NoCopy{
 private:
+    struct DynamicExtractorEntry{
+        CookEntryDynamicTypeMatcher matchesType = nullptr;
+        Name categoryAssetType = s_NameNone;
+        NotNull<CookDependencyExtractFunction> extractDependencies;
+    };
+
     using ExtractorLookup = CookDependencyMap<Name, NotNull<CookDependencyExtractFunction>>;
     using CategoryLookup = CookDependencyMap<Name, Name>;
+    using DynamicExtractorVector = CookVector<DynamicExtractorEntry>;
 
 
 public:
     explicit CookDependencyRegistry(CookArena& arena)noexcept
         : m_lookup(0, Hasher<Name>(), EqualTo<Name>(), arena)
         , m_categories(0, Hasher<Name>(), EqualTo<Name>(), arena)
+        , m_dynamicExtractors(arena)
         , m_defaultEntryText(arena)
     {}
     CookDependencyRegistry(CookDependencyRegistry&& other)
         : m_lookup(Move(other.m_lookup))
         , m_categories(Move(other.m_categories))
+        , m_dynamicExtractors(Move(other.m_dynamicExtractors))
         , m_defaultEntryText(Move(other.m_defaultEntryText))
         , m_defaultEntryAsset(other.m_defaultEntryAsset)
     {
@@ -108,10 +118,12 @@ public:
 
 public:
     b8 registerType(const Name& assetType, CookDependencyExtractFunction extractDependencies, const Name& categoryAssetType = s_NameNone);
+    b8 registerDynamicType(CookEntryDynamicTypeMatcher matchesType, CookDependencyExtractFunction extractDependencies, const Name& categoryAssetType = s_NameNone);
     b8 registerDefaultEntryAsset(const Name& virtualPath, const Name& assetType, AStringView virtualPathText);
 
     [[nodiscard]] CookDependencyExtractFunction find(const Name& assetType)const noexcept;
     [[nodiscard]] b8 matchesAssetType(const Name& actualType, const Name& expectedType)const noexcept;
+    [[nodiscard]] b8 matchesAssetType(const Name& actualType, const Name& expectedType, Span<const ResolvedAssetRoot> logicRoots)const;
     [[nodiscard]] const DefaultCookEntryAssetDescriptor& defaultEntryAsset()const noexcept{ return m_defaultEntryAsset; }
     [[nodiscard]] b8 extractDependencies(const CookDependencyItemContext& context, ICookDependencyCollector& collector)const;
 
@@ -119,6 +131,7 @@ public:
 private:
     ExtractorLookup m_lookup;
     CategoryLookup m_categories;
+    DynamicExtractorVector m_dynamicExtractors;
     CookString m_defaultEntryText;
     DefaultCookEntryAssetDescriptor m_defaultEntryAsset;
 };

@@ -1,6 +1,5 @@
 nwb_declare_gtest_executable(nwb_physics_tests)
 nwb_target_adhd_sources(nwb_physics_tests NAMESPACE "NWB::Tests::PhysicsCases"
-    LOGIC_ROOTS "test/logics=${CMAKE_CURRENT_LIST_DIR}/logics"
     SOURCES
         "${CMAKE_CURRENT_LIST_DIR}/suite.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/physics_*_cases.adhd"

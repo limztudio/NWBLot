@@ -42,6 +42,10 @@ class ICookedAssetWriter;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+struct ResolvedAssetRoot;
+
+using CookEntryDynamicTypeMatcher = b8 (*)(Name assetType, Span<const ResolvedAssetRoot> logicRoots);
+
 struct CookEntrySourceLocation{
     usize nwbFileIndex = Limit<usize>::s_Max;
     u32 nwbSubIndex = 0u;
@@ -52,6 +56,8 @@ struct CookEntryParseContext{
     Core::CpuTaskScheduler& cpuScheduler;
     ScratchArena& scratchArena;
     CookEntryPathHashSet& seenVirtualPathHashes;
+    Span<const ResolvedAssetRoot> logicRoots{};
+    Name declaredAssetType = s_NameNone;
     usize nwbFileIndex = Limit<usize>::s_Max;
     u32 nwbSubIndex = 0u;
 };
@@ -283,9 +289,16 @@ private:
 
 class CookEntryRegistry : NoCopy{
 private:
+    struct DynamicBucketEntry{
+        Name storageAssetType = s_NameNone;
+        NotNull<ICookEntryBucket*> bucket;
+        CookEntryDynamicTypeMatcher matchesType = nullptr;
+    };
+
     using BucketPtr = UniquePtr<ICookEntryBucket>;
     using BucketVector = CookVector<BucketPtr>;
     using BucketLookup = CookMap<Name, NotNull<ICookEntryBucket*>>;
+    using DynamicBucketVector = CookVector<DynamicBucketEntry>;
 
 
 public:
@@ -293,6 +306,7 @@ public:
         : m_arena(arena)
         , m_buckets(arena)
         , m_lookup(0, Hasher<Name>(), EqualTo<Name>(), arena)
+        , m_dynamicEntries(arena)
     {}
 
 
@@ -332,8 +346,39 @@ public:
         return registerBucket(assetType, Move(bucket));
     }
 
+    template<typename EntryT, typename AssetT, typename CodecT>
+    b8 registerDynamicType(
+        const Name& storageAssetType,
+        const TStringView assetKindText,
+        const CookEntryDynamicTypeMatcher matchesType,
+        typename CookEntryBucket<EntryT, AssetT, CodecT>::DocumentParseFunction parseDocument,
+        typename CookEntryBucket<EntryT, AssetT, CodecT>::ValueParseFunction parseValue,
+        typename CookEntryBucket<EntryT, AssetT, CodecT>::BuildAssetFunction buildAsset,
+        const b8 logBuildFailure = true
+    ){
+        if(!storageAssetType || !matchesType){
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("AssetCook: tried to register an invalid dynamic cook entry type"));
+            return false;
+        }
+        if(!buildAsset){
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("AssetCook: dynamic cook entry type '{}' has no build function"), ConvertString(storageAssetType.resolvedText()));
+            return false;
+        }
+
+        auto bucket = MakeUnique<CookEntryBucket<EntryT, AssetT, CodecT>>(m_arena, storageAssetType, assetKindText, parseDocument, parseValue, MakeNotNull(buildAsset), logBuildFailure);
+        const NotNull<ICookEntryBucket*> rawBucket(bucket.get());
+        if(!registerBucket(storageAssetType, Move(bucket)))
+            return false;
+        m_dynamicEntries.push_back(DynamicBucketEntry{ storageAssetType, rawBucket, matchesType });
+        return true;
+    }
+
     [[nodiscard]] ICookEntryBucket* find(const Name& assetType)const noexcept;
     [[nodiscard]] b8 has(const Name& assetType)const noexcept;
+    [[nodiscard]] b8 isDynamicOnly(const Name& assetType)const noexcept;
+    [[nodiscard]] b8 matchesDynamicType(const Name& assetType, Span<const ResolvedAssetRoot> logicRoots)const;
+    [[nodiscard]] ICookEntryBucket* findParser(const Name& assetType, Span<const ResolvedAssetRoot> logicRoots)const;
+    [[nodiscard]] b8 hasParser(const Name& assetType, Span<const ResolvedAssetRoot> logicRoots)const;
 
     template<typename EntryT>
     [[nodiscard]] CookVector<EntryT>& entries(const Name& assetType)const noexcept{
@@ -368,6 +413,7 @@ private:
     CookArena& m_arena;
     BucketVector m_buckets;
     BucketLookup m_lookup;
+    DynamicBucketVector m_dynamicEntries;
 };
 
 

@@ -59,7 +59,7 @@ public:
     [[nodiscard]] const Core::Assets::AssetManager& assetManager()const noexcept{ return m_assetManager; }
     [[nodiscard]] Name scenePath()const noexcept{ return m_scenePath; }
 
-    [[nodiscard]] const ISubsystem* findSubsystemRaw(const Name& scriptPath)const noexcept;
+    [[nodiscard]] const ISubsystem* findSubsystemRaw(const Name& typeName)const noexcept;
 
     template<typename T>
     [[nodiscard]] Optional<NotNull<const T*>> findSubsystem()const noexcept;
@@ -87,7 +87,7 @@ public:
 
 
 public:
-    [[nodiscard]] virtual const Name& subsystemScriptPath()const noexcept = 0;
+    [[nodiscard]] virtual const Name& subsystemTypeName()const noexcept = 0;
     [[nodiscard]] virtual AStringView subsystemClassName()const noexcept = 0;
     [[nodiscard]] virtual Span<const Name> parentSubsystemPaths()const noexcept{ return {}; }
 
@@ -111,21 +111,21 @@ public:
 
 template<typename T>
 [[nodiscard]] inline Optional<NotNull<T*>> TryCastSubsystem(ISubsystem& subsystem)noexcept{
-    if(subsystem.subsystemScriptPath() != T::SubsystemScriptPath())
+    if(subsystem.subsystemTypeName() != T::SubsystemTypeName())
         return {};
     return MakeNotNull(static_cast<T*>(&subsystem));
 }
 
 template<typename T>
 [[nodiscard]] inline Optional<NotNull<const T*>> TryCastSubsystem(const ISubsystem& subsystem)noexcept{
-    if(subsystem.subsystemScriptPath() != T::SubsystemScriptPath())
+    if(subsystem.subsystemTypeName() != T::SubsystemTypeName())
         return {};
     return MakeNotNull(static_cast<const T*>(&subsystem));
 }
 
 template<typename T>
 [[nodiscard]] inline Optional<NotNull<const T*>> SubsystemContext::findSubsystem()const noexcept{
-    const ISubsystem* const raw = findSubsystemRaw(T::SubsystemScriptPath());
+    const ISubsystem* const raw = findSubsystemRaw(T::SubsystemTypeName());
     if(!raw)
         return {};
     return TryCastSubsystem<T>(*raw);
@@ -138,22 +138,22 @@ template<typename T>
 using SubsystemFactoryFunction = UniquePtr<ISubsystem> (*)(::ArenaBase&);
 
 struct SubsystemRegistrationInfo{
-    Name scriptPath = s_NameNone;
-    AStringView scriptPathText{};
+    Name typeName = s_NameNone;
+    AStringView typeNameText{};
     AStringView className{};
 };
 
 class SubsystemAutoRegistrar final : NoCopy{
 public:
-    SubsystemAutoRegistrar(const Name& scriptPath, AStringView scriptPathText, AStringView className, SubsystemFactoryFunction factory)noexcept;
+    SubsystemAutoRegistrar(const Name& typeName, AStringView typeNameText, AStringView className, SubsystemFactoryFunction factory)noexcept;
 };
 
 class SubsystemRegistry final{
 public:
-    [[nodiscard]] static b8 Register(const Name& scriptPath, AStringView scriptPathText, AStringView className, SubsystemFactoryFunction factory);
-    [[nodiscard]] static UniquePtr<ISubsystem> Create(const Name& scriptPath, ::ArenaBase& arena);
-    [[nodiscard]] static UniquePtr<ISubsystem> Create(const Name& scriptPath);
-    [[nodiscard]] static b8 Contains(const Name& scriptPath)noexcept;
+    [[nodiscard]] static b8 Register(const Name& typeName, AStringView typeNameText, AStringView className, SubsystemFactoryFunction factory);
+    [[nodiscard]] static UniquePtr<ISubsystem> Create(const Name& typeName, ::ArenaBase& arena);
+    [[nodiscard]] static UniquePtr<ISubsystem> Create(const Name& typeName);
+    [[nodiscard]] static b8 Contains(const Name& typeName)noexcept;
     [[nodiscard]] static usize RegisteredCount()noexcept;
     [[nodiscard]] static SubsystemRegistrationInfo RegisteredAt(usize index)noexcept;
 };

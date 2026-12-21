@@ -305,7 +305,7 @@ void VerifyAdhdCompiler_RejectsFlagBitWidthOverflowInvalidSwitchCtorAndAttribute
     ExpectCompileFails(arena, "[asset(\"bad_asset\")]\r\nclass BadTemplateAsset<T> { public T v; }\r\n", "impl/bad_template_asset.adhd");
     ExpectCompileFails(arena, "[serialize, system(\"bad_sys\")]\r\nclass BadSerializeSystem { public u32 v = 0u; }\r\n", "impl/bad_serialize_system.adhd");
     ExpectCompileFailsWithMessage(arena, "[arena, system(\"bad_sys\")]\r\nclass BadRedundantArenaSystem { public u32 v = 0u; }\r\n", "impl/bad_redundant_arena_system.adhd", "'arena' attribute is prohibited on 'logic', 'subsystem', 'asset', 'system', and 'component' classes; arena ownership is decided automatically by the adhd compiler");
-    ExpectCompileFailsWithMessage(arena, "[arena, subsystem]\r\nclass BadRedundantArenaSubsystem { public u32 v = 0u; }\r\n", "impl/bad_redundant_arena_subsystem.adhd", "'arena' attribute is prohibited on 'logic', 'subsystem', 'asset', 'system', and 'component' classes; arena ownership is decided automatically by the adhd compiler");
+    ExpectCompileFailsWithMessage(arena, "[arena, subsystem(\"bad_sub\")]\r\nclass BadRedundantArenaSubsystem { public u32 v = 0u; }\r\n", "impl/bad_redundant_arena_subsystem.adhd", "'arena' attribute is prohibited on 'logic', 'subsystem', 'asset', 'system', and 'component' classes; arena ownership is decided automatically by the adhd compiler");
     ExpectCompileFailsWithMessage(arena, "[arena, component(\"bad_comp\")]\r\nclass BadRedundantArenaComponent { public u32 v = 0u; }\r\n", "impl/bad_redundant_arena_component.adhd", "'arena' attribute is prohibited on 'logic', 'subsystem', 'asset', 'system', and 'component' classes; arena ownership is decided automatically by the adhd compiler");
     ExpectCompileFails(arena, "[system(\"bad_sys\")]\r\nclass BadTemplateSystem<T> { public T v; }\r\n", "impl/bad_template_system.adhd");
     ExpectCompileFails(arena, "[component(\"comp\"), system(\"bad_sys\")]\r\nclass BadComponentSystem { public u32 v = 0u; }\r\n", "impl/bad_component_system.adhd");
@@ -890,9 +890,8 @@ void VerifyAdhdCompiler_EnforcesArenaAttributeConflictsAndPropagatesMotherArenaA
 
     ExpectCompileFails(arena, "[arena, serialize]\r\nclass BadArenaSer {\r\n    public u32 x = 0u;\r\n}\r\n", "impl/sim/bad_arena_ser.adhd");
     CompilerOptions autoRoleOpts;
-    autoRoleOpts.source = "[asset(\"tex\")]\r\nclass TexAsset {\r\n    public u32 w = 0u;\r\n}\r\n[subsystem]\r\nclass AutoArenaSub {\r\n    public AssetRef<TexAsset> tex;\r\n}\r\n[component(\"auto_comp\")]\r\nclass AutoArenaComp {\r\n    public String tag = \"ok\";\r\n}\r\n";
+    autoRoleOpts.source = "[asset(\"tex\")]\r\nclass TexAsset {\r\n    public u32 w = 0u;\r\n}\r\n[subsystem(\"auto_arena\")]\r\nclass AutoArenaSub : ISubsystem {\r\n    public AssetRef<TexAsset> tex;\r\n}\r\n[component(\"auto_comp\")]\r\nclass AutoArenaComp {\r\n    public String tag = \"ok\";\r\n}\r\n";
     autoRoleOpts.virtualFilePath = "impl/sim/auto_arena_roles.adhd";
-    autoRoleOpts.subsystemVirtualPath = "impl/subsystems/auto_arena_sub.adhd";
     CompileResult autoRoleRes = CompileResult(arena.arena);
     ASSERT_TRUE(CompileOptionsResult(autoRoleOpts, arena.arena, autoRoleRes));
     EXPECT_NE(GeneratedHeaderView(autoRoleRes).find("s_ClassArena"), usize.max);

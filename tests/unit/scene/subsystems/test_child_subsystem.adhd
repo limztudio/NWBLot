@@ -8,8 +8,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[subsystem, subsystem_depends("test/subsystems/test_parent_subsystem.adhd")]
-class TestChildSubsystem{
+[subsystem("test_child"), subsystem_depends("test_parent")]
+class TestChildSubsystem : ISubsystem{
     public b8 failInitialize = false;
 
     private i32 m_observedParentTag = 0;
@@ -20,7 +20,7 @@ class TestChildSubsystem{
     public u32 initCount()const{ return this.m_initCount; }
     public u32 deinitCount()const{ return this.m_deinitCount; }
 
-    public b8 initialize(mut SubsystemContext context){
+    public b8 initialize(mut SubsystemContext context)override{
         ++this.m_initCount;
         const Optional<const TestParentSubsystem> parent = context.findSubsystem<TestParentSubsystem>();
         if(!parent.has_value())
@@ -30,7 +30,7 @@ class TestChildSubsystem{
         return !this.failInitialize;
     }
 
-    public void deinitialize(mut SubsystemContext context){
+    public void deinitialize(mut SubsystemContext context)override{
         ++this.m_deinitCount;
         RecordTestSubsystemEvent(context.world(), -2);
     }

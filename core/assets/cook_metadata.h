@@ -142,7 +142,11 @@ template<typename EntryT, ParseMetadataValueFn<EntryT> ParseValFn>
 template<typename EntryT, typename Reader>
 [[nodiscard]] inline Expected<EntryT> ReadCookDependencyWith(const CookDependencyItemContext& context, const AStringView prefix, Reader&& reader){
     const auto read = [&](const Name path, const Core::Metascript::Value& value){
-        if constexpr(requires{ reader(context.arena, path, context.nwbFilePath, value); })
+        if constexpr(requires{ reader(context.arena, context.assetType, path, context.nwbFilePath, value); })
+            return reader(context.arena, context.assetType, path, context.nwbFilePath, value);
+        else if constexpr(requires{ reader(context.assetType, path, context.nwbFilePath, value); })
+            return reader(context.assetType, path, context.nwbFilePath, value);
+        else if constexpr(requires{ reader(context.arena, path, context.nwbFilePath, value); })
             return reader(context.arena, path, context.nwbFilePath, value);
         else
             return reader(path, context.nwbFilePath, value);
@@ -159,6 +163,16 @@ template<typename EntryT>
 
 template<typename EntryT>
 [[nodiscard]] inline Expected<EntryT> ReadCookDependencyEntry(const CookDependencyItemContext& context, const AStringView prefix, Expected<EntryT>(*reader)(::ArenaBase&, Name, const Path&, const Core::Metascript::Value&)){
+    return ReadCookDependencyWith<EntryT>(context, prefix, reader);
+}
+
+template<typename EntryT>
+[[nodiscard]] inline Expected<EntryT> ReadCookDependencyEntry(const CookDependencyItemContext& context, const AStringView prefix, Expected<EntryT>(*reader)(Name, Name, const Path&, const Core::Metascript::Value&)){
+    return ReadCookDependencyWith<EntryT>(context, prefix, reader);
+}
+
+template<typename EntryT>
+[[nodiscard]] inline Expected<EntryT> ReadCookDependencyEntry(const CookDependencyItemContext& context, const AStringView prefix, Expected<EntryT>(*reader)(::ArenaBase&, Name, Name, const Path&, const Core::Metascript::Value&)){
     return ReadCookDependencyWith<EntryT>(context, prefix, reader);
 }
 
@@ -309,15 +323,16 @@ public:
     explicit CompositeRootAssetTypeAutoRegistrar(const Name& assetType);
 };
 
-struct CompositeInlineDeclarationRule{
+inline constexpr AStringView s_CompositeInlineTypeKey = "$type";
+
+struct CompositeInlineListFieldRule{
     Name rootAssetType = s_NameNone;
-    Name declarationType = s_NameNone;
     AStringView targetListField{};
 };
 
-class CompositeInlineDeclarationAutoRegistrar final{
+class CompositeInlineListFieldAutoRegistrar final{
 public:
-    explicit CompositeInlineDeclarationAutoRegistrar(const CompositeInlineDeclarationRule& rule);
+    explicit CompositeInlineListFieldAutoRegistrar(const CompositeInlineListFieldRule& rule);
 };
 
 template<typename Asset>
@@ -407,10 +422,9 @@ public:
 
 void RegisterCompositeRootAssetType(const Name& assetType);
 [[nodiscard]] b8 IsCompositeRootAssetType(const Name& assetType);
-void RegisterCompositeInlineDeclarationRule(const CompositeInlineDeclarationRule& rule);
-[[nodiscard]] b8 IsCompositeInlineDeclarationType(const Name& rootAssetType, const Name& declarationType);
-[[nodiscard]] b8 HasCompositeInlineDeclarationRules(const Name& rootAssetType);
-void CopyCompositeInlineDeclarationRules(const Name& rootAssetType, Vector<CompositeInlineDeclarationRule, ScratchArena>& outRules);
+void RegisterCompositeInlineListFieldRule(const CompositeInlineListFieldRule& rule);
+[[nodiscard]] b8 HasCompositeInlineListFieldRules(const Name& rootAssetType);
+void CopyCompositeInlineListFieldRules(const Name& rootAssetType, Vector<CompositeInlineListFieldRule, ScratchArena>& outRules);
 void RegisterNonStandaloneAssetType(const Name& assetType, AStringView tokenText = {});
 [[nodiscard]] b8 IsLikelyNonStandaloneFirstToken(AStringView firstToken);
 void RegisterAssetPairedSidecarRule(const AssetPairedSidecarRule& rule);
@@ -469,7 +483,11 @@ template<typename Read>
     const Path& path,
     const Core::Metascript::Value& value
 ){
-    if constexpr(requires(Read read){ read(context.cookArena, virtualPath, path, value, context.cpuScheduler); })
+    if constexpr(requires(Read read){ read(context.cookArena, context.declaredAssetType, virtualPath, path, value); })
+        return Read{}(context.cookArena, context.declaredAssetType, virtualPath, path, value);
+    else if constexpr(requires(Read read){ read(context.declaredAssetType, virtualPath, path, value); })
+        return Read{}(context.declaredAssetType, virtualPath, path, value);
+    else if constexpr(requires(Read read){ read(context.cookArena, virtualPath, path, value, context.cpuScheduler); })
         return Read{}(context.cookArena, virtualPath, path, value, context.cpuScheduler);
     else if constexpr(requires(Read read){ read(virtualPath, path, value, context.cpuScheduler); })
         return Read{}(virtualPath, path, value, context.cpuScheduler);
@@ -574,9 +592,50 @@ template<typename Entry, typename Asset, typename Codec, const AStringView& Diag
         } \
     );
 
-#define NWB_REGISTER_COMPOSITE_INLINE_DECLARATION(rootAssetTypeExpr, declarationTypeExpr, targetListFieldExpr) \
-    static ::NWB::Core::Assets::CompositeInlineDeclarationAutoRegistrar NWB_ASSETS_UNIQUE_NAME(s_NwbCompositeInlineDeclRegistrar_)( \
-        ::NWB::Core::Assets::CompositeInlineDeclarationRule{ ::Name(rootAssetTypeExpr), ::Name(declarationTypeExpr), (targetListFieldExpr) } \
+template<typename Entry, typename Asset, typename Codec, const AStringView& DiagnosticPrefix, typename Match, typename Read, typename Build>
+[[nodiscard]] inline b8 RegisterDynamicCookEntry(
+    CookEntryRegistry& registry,
+    const TStringView label,
+    const b8 logsFailure,
+    Match,
+    Read,
+    Build
+){
+    using Bucket = CookEntryBucket<Entry, Asset, Codec>;
+    typename Bucket::DocumentParseFunction readDocument = [](const Path& root, const AStringView virtualRoot, const Path& path, const Core::Metascript::Document& document, CookEntryParseContext& context){
+        return ParseCookMetadataDocument<Entry>(root, virtualRoot, path, document, DiagnosticPrefix, [&](const Name virtualPath, const Core::Metascript::Value& value){
+            return CookEntryRegistrationDetail::InvokeValueReader<Read>(context, virtualPath, path, value);
+        }, context.scratchArena);
+    };
+    typename Bucket::ValueParseFunction readValue = [](const Name virtualPath, const Path& path, const Core::Metascript::Value& value, CookEntryParseContext& context){
+        return CookEntryRegistrationDetail::InvokeValueReader<Read>(context, virtualPath, path, value);
+    };
+    const typename Bucket::BuildAssetFunction build = [](Entry& entry, AssetArena& arena, ScratchArena&){
+        return CookEntryRegistrationDetail::InvokeAssetBuilder<Build>(arena, entry);
+    };
+    const CookEntryDynamicTypeMatcher matcher = [](const Name assetType, const Span<const ResolvedAssetRoot> logicRoots){
+        return Match{}(assetType, logicRoots);
+    };
+    return registry.registerDynamicType<Entry, Asset, Codec>(Asset::AssetTypeName(), label, matcher, readDocument, readValue, build, logsFailure);
+}
+
+#define NWB_REGISTER_DYNAMIC_COOK_ENTRY(entryType, assetType, codecType, diagnosticPrefix, labelLiteral, logsFailure, matchFn, parseFn, buildFn) \
+    static ::NWB::Core::Assets::CookEntryAutoRegistrar NWB_ASSETS_UNIQUE_NAME(s_NwbDynamicCookEntryRegistrar_)( \
+        [](::NWB::Core::Assets::CookEntryRegistry& registry){ \
+            return ::NWB::Core::Assets::RegisterDynamicCookEntry<entryType, assetType, codecType, diagnosticPrefix>( \
+                registry, \
+                FOUNDATION_TEXT(labelLiteral), \
+                logsFailure, \
+                NWB_COOK_DISPATCH(matchFn), \
+                NWB_COOK_DISPATCH(parseFn), \
+                NWB_COOK_DISPATCH(buildFn) \
+            ); \
+        } \
+    );
+
+#define NWB_REGISTER_COMPOSITE_INLINE_LIST_FIELD(rootAssetTypeExpr, targetListFieldExpr) \
+    static ::NWB::Core::Assets::CompositeInlineListFieldAutoRegistrar NWB_ASSETS_UNIQUE_NAME(s_NwbCompositeInlineListFieldRegistrar_)( \
+        ::NWB::Core::Assets::CompositeInlineListFieldRule{ ::Name(rootAssetTypeExpr), (targetListFieldExpr) } \
     );
 
 

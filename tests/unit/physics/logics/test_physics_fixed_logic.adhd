@@ -2,8 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[logic]
-class TestPhysicsFixedLogic{
+[logic("test_physics_fixed")]
+class TestPhysicsFixedLogic : ILogic{
     public f32 impulseScale = 1.0f;
 
     private u32 m_fixedStepCount = 0u;
@@ -12,7 +12,7 @@ class TestPhysicsFixedLogic{
     public u32 fixedStepCount()const{ return this.m_fixedStepCount; }
     public f32 lastFixedDt()const{ return this.m_lastFixedDt; }
 
-    public void onFixedUpdate(mut LogicContext context, const f32 fixedDelta){
+    public void onFixedUpdate(mut LogicContext context, const f32 fixedDelta)override{
         ++this.m_fixedStepCount;
         this.m_lastFixedDt = fixedDelta * this.impulseScale;
     }

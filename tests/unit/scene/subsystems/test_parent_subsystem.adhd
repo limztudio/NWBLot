@@ -8,8 +8,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[subsystem]
-class TestParentSubsystem{
+[subsystem("test_parent")]
+class TestParentSubsystem : ISubsystem{
     public i32 initOrderTag = 10;
     public String label = "parent_default";
     public AssetRef<IAsset> defaultRef = AssetRef<IAsset>("test/assets/default_parent");
@@ -26,13 +26,13 @@ class TestParentSubsystem{
     public u32 initCount()const{ return this.m_initCount; }
     public u32 deinitCount()const{ return this.m_deinitCount; }
 
-    public b8 initialize(mut SubsystemContext context){
+    public b8 initialize(mut SubsystemContext context)override{
         ++this.m_initCount;
         RecordTestSubsystemEvent(context.world(), 1);
         return true;
     }
 
-    public void deinitialize(mut SubsystemContext context){
+    public void deinitialize(mut SubsystemContext context)override{
         ++this.m_deinitCount;
         RecordTestSubsystemEvent(context.world(), -1);
     }

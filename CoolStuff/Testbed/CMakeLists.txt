@@ -7,7 +7,7 @@ file(GLOB _nwb_testbed_adhd_sources CONFIGURE_DEPENDS LIST_DIRECTORIES false "${
 list(REMOVE_ITEM _nwb_testbed_adhd_sources
     "${CMAKE_CURRENT_LIST_DIR}/project_entry.adhd"
 )
-nwb_target_adhd_sources(testbed NAMESPACE "NWB::Testbed" LOGIC_ROOTS "project/logics=${CMAKE_CURRENT_LIST_DIR}/logics" SUBSYSTEM_ROOTS "project/subsystems=${CMAKE_CURRENT_LIST_DIR}/subsystems" SOURCES ${_nwb_testbed_adhd_sources})
+nwb_target_adhd_sources(testbed NAMESPACE "NWB::Testbed" SOURCES ${_nwb_testbed_adhd_sources})
 unset(_nwb_testbed_adhd_sources)
 nwb_target_adhd_sources(testbed NAMESPACE "NWB" SOURCES
     "${CMAKE_CURRENT_LIST_DIR}/project_entry.adhd"
@@ -37,8 +37,8 @@ if(TARGET nwb_asset_builder)
     set(_nwb_testbed_asset_stamp "${NWB_OUTPUT_ROOT}/$<CONFIG>/res/.nwb_testbed_assets.stamp")
     add_custom_command(OUTPUT "${_nwb_testbed_asset_stamp}" COMMAND "${CMAKE_COMMAND}" -E make_directory "${NWB_OUTPUT_ROOT}/$<CONFIG>/res" COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/pipeline/launch.py" --skip-build
             --tool-directory "$<COMMAND_CONFIG:$<TARGET_FILE_DIR:nwb_asset_builder>>" --repo-root "${PROJECT_SOURCE_DIR}" --asset-root "impl/assets" --asset-root "CoolStuff/Testbed/assets"
-            --logic-root "engine/logics=impl/logics" --logic-root "project/logics=CoolStuff/Testbed/logics"
-            --subsystem-root "engine/subsystems=impl/subsystems" --subsystem-root "project/subsystems=CoolStuff/Testbed/subsystems"
+            --logic-root "impl/logics" --logic-root "CoolStuff/Testbed/logics"
+            --subsystem-root "impl/subsystems" --subsystem-root "CoolStuff/Testbed/subsystems"
             --shader-list "${CMAKE_BINARY_DIR}/adhd_shaders.list" --filesystem volume --output "${NWB_OUTPUT_ROOT}/$<CONFIG>/res"
             --configuration "$<OUTPUT_CONFIG:$<IF:$<CONFIG:tooldbg>,dbg,$<CONFIG>>>" --depfile "${_nwb_testbed_asset_stamp}.d" --depfile-target "${_nwb_testbed_asset_stamp}" COMMAND "${CMAKE_COMMAND}" -E touch "${_nwb_testbed_asset_stamp}"
             DEPFILE "${_nwb_testbed_asset_stamp}.d"

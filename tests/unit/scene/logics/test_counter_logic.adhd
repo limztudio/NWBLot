@@ -8,8 +8,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[logic]
-class TestCounterLogic{
+[logic("test_counter")]
+class TestCounterLogic : ILogic{
     public b8 flag = false;
     public i32 step = 1;
     public u32 countLimit = 100u;
@@ -30,16 +30,16 @@ class TestCounterLogic{
     public u32 destroyCount()const{ return this.m_destroyCount; }
     public i32 accum()const{ return this.m_accum; }
 
-    public void onStart(mut LogicContext context){
+    public void onStart(mut LogicContext context)override{
         ++this.m_startCount;
     }
 
-    public void onUpdate(mut LogicContext context, const f32 delta){
+    public void onUpdate(mut LogicContext context, const f32 delta)override{
         ++this.m_updateCount;
         this.m_accum += this.step;
     }
 
-    public void onDestroy(mut LogicContext context){
+    public void onDestroy(mut LogicContext context)override{
         ++this.m_destroyCount;
     }
 }

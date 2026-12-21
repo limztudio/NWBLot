@@ -22,17 +22,13 @@ public:
     HeaderEmitter(
         MetaArena& arena,
         const SymbolTable& symbols,
-        const Span<const NamespacePreambleConfig> namespacePreambles = {},
-        const MStringView logicVirtualPath = {},
-        const MStringView subsystemVirtualPath = {}
+        const Span<const NamespacePreambleConfig> namespacePreambles = {}
     )noexcept
         : m_arena(arena)
         , m_symbols(symbols)
         , m_namespacePreambles(namespacePreambles)
-        , m_logicVirtualPath(logicVirtualPath)
-        , m_subsystemVirtualPath(subsystemVirtualPath)
         , m_typeEmitter(symbols)
-        , m_sourceEmitter(arena, symbols, logicVirtualPath, subsystemVirtualPath)
+        , m_sourceEmitter(arena, symbols)
     {}
 
 
@@ -86,8 +82,6 @@ private:
     MetaArena& m_arena;
     const SymbolTable& m_symbols;
     Span<const NamespacePreambleConfig> m_namespacePreambles;
-    MStringView m_logicVirtualPath;
-    MStringView m_subsystemVirtualPath;
     CppTypeEmitter m_typeEmitter;
     SourceEmitter m_sourceEmitter;
 };

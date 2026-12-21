@@ -16,14 +16,14 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void LogicReflectionEmitter::emitDeclarations(MString& out, const ClassDecl& decl, const MStringView logicVirtualPath)const{
-    out.append("    static constexpr ::AStringView s_LogicScriptPathText = \"");
-    out.append(logicVirtualPath.data(), logicVirtualPath.size());
+void LogicReflectionEmitter::emitDeclarations(MString& out, const ClassDecl& decl)const{
+    out.append("    static constexpr ::AStringView s_LogicTypeText = \"");
+    out.append(decl.logicTypeName.data(), decl.logicTypeName.size());
     out.append("\";\r\n");
-    out.append("    inline static constexpr ::Name s_LogicScriptPath = ::Name(s_LogicScriptPathText);\r\n");
-    out.append("    [[nodiscard]] static constexpr const ::Name& LogicScriptPath()noexcept{ return s_LogicScriptPath; }\r\n\r\n");
+    out.append("    inline static constexpr ::Name s_LogicTypeName = ::Name(s_LogicTypeText);\r\n");
+    out.append("    [[nodiscard]] static constexpr const ::Name& LogicTypeName()noexcept{ return s_LogicTypeName; }\r\n\r\n");
 
-    out.append("    [[nodiscard]] virtual const ::Name& logicScriptPath()const noexcept override{ return s_LogicScriptPath; }\r\n");
+    out.append("    [[nodiscard]] virtual const ::Name& logicTypeName()const noexcept override{ return s_LogicTypeName; }\r\n");
     out.append("    [[nodiscard]] virtual ::AStringView logicClassName()const noexcept override{ return \"");
     out.append(decl.name.data(), decl.name.size());
     out.append("\"; }\r\n");
@@ -128,8 +128,8 @@ void LogicReflectionEmitter::emitDefinitions(MString& out, const ClassDecl& decl
     out.append("static ::NWB::Core::ECS::LogicAutoRegistrar s_NwbLogicReg_");
     out.append(decl.name);
     out.append("(\r\n    ");
-    out.append(decl.name).append("::LogicScriptPath(),\r\n    ");
-    out.append(decl.name).append("::s_LogicScriptPathText,\r\n    \"");
+    out.append(decl.name).append("::LogicTypeName(),\r\n    ");
+    out.append(decl.name).append("::s_LogicTypeText,\r\n    \"");
     out.append(decl.name);
     out.append("\",\r\n    [](::ArenaBase& __adhd_logic_arena) -> ::UniquePtr<::NWB::Core::ECS::ILogic>{\r\n        return ::MakeUnique<");
     out.append(decl.name);

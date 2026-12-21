@@ -74,6 +74,7 @@ BridgedLogicMetadata::BridgedLogicMetadata()noexcept
 {}
 
 void BridgedLogicMetadata::clear()noexcept{
+    m_logicTypeName.clear();
     m_className.clear();
     m_errorMessage.clear();
     m_fields.clear();
@@ -112,6 +113,10 @@ b8 BridgedLogicMetadata::extractFromFileNative(const BasicStringView<tchar> file
         return false;
     }
 
+    if(!m_logicTypeName.assign(AStringView(extracted.logicTypeName.data(), extracted.logicTypeName.size()))){
+        m_errorMessage.assign("logic type name exceeds LogicText capacity");
+        return false;
+    }
     if(!m_className.assign(AStringView(extracted.className.data(), extracted.className.size()))){
         m_errorMessage.assign("logic class name exceeds LogicText capacity");
         return false;

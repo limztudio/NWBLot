@@ -9,8 +9,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[subsystem]
-class UiSubsystem{
+[subsystem("ui")]
+class UiSubsystem : ISubsystem{
     public Vector<AssetRef<FontAtlas>> basicFonts;
     public AssetRef<UiSkin> basicSkin = AssetRef<UiSkin>("engine/ui/skins/default/atlas");
 

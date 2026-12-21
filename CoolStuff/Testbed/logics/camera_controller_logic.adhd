@@ -10,8 +10,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[logic]
-class CameraControllerLogic{
+[logic("camera_controller")]
+class CameraControllerLogic : ILogic{
     public TestbedCameraMode cameraMode = TestbedCameraMode::Fly;
     public f32 moveSpeedScale = 1.0f;
     public f32 chaseDistance = 5.5f;
@@ -76,7 +76,7 @@ class CameraControllerLogic{
         camXf.rotation = f32x4(outRot);
     }
 
-    public void onUpdate(mut LogicContext context, const f32 delta){
+    public void onUpdate(mut LogicContext context, const f32 delta)override{
         Entity entity = context.entity();
         if(!entity.hasComponent<TransformComponent>())
             return;

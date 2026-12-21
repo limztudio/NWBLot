@@ -1056,7 +1056,6 @@ def check_asset_cook_roles(compiler: pathlib.Path, root: pathlib.Path) -> None:
         str(compiler),
         "--input", str(source),
         "--output", str(output),
-        "--subsystem-root", f"test/subsystems={root}",
     ]
 
     def check(text: str, expected: str, success: bool) -> None:
@@ -1068,14 +1067,11 @@ def check_asset_cook_roles(compiler: pathlib.Path, root: pathlib.Path) -> None:
 
     asset = '[asset("sample")] class Sample{ public b8 loadBinary(const Span<u8> bytes); }\n'
     entry = 'class Entry{ public Name path = s_NameNone; }\n'
-    subsystem = '[subsystem] class Group{ public AssetRef<Sample> owner; }\n'
-    source.write_text(asset + subsystem, encoding="utf-8")
-    no_sub_cfg = run_adhd_compiler(compiler, ['--input', str(source), '--output', str(output)], cwd=root)
-    if no_sub_cfg.returncode == 0 or "subsystem" not in (no_sub_cfg.stdout + no_sub_cfg.stderr).lower():
-        raise AssertionError(f"expected subsystem without --subsystem-root to fail: {no_sub_cfg.stdout}\n{no_sub_cfg.stderr}")
+    subsystem = '[subsystem("group")] class Group : ISubsystem{ public AssetRef<Sample> owner; }\n'
     check(asset + subsystem, "SubsystemAutoRegistrar", True)
-    check(asset + subsystem, "test/subsystems/cook_roles.adhd", True)
-    check(asset + '[subsystem("group")] class LegacyGroup{}\n', "takes no arguments", False)
+    check(asset + subsystem, '"group"', True)
+    check(asset + '[subsystem("no_base")] class NoBase{}\n', "must inherit from 'ISubsystem'", False)
+    check(asset + '[subsystem] class BareGroup : ISubsystem{}\n', "single non-empty string literal nickname", False)
     check(asset + subsystem + "register_asset Group using TypedAssetRegistration<IAsset, Group, Entry>; ", "register_asset requires an asset", False)
     check(asset + "register_asset Sample;", "expected 'using'", False)
     check(asset + "register_asset Entry using AssetCodecRegistration<Entry>;", "register_asset requires an asset", False)

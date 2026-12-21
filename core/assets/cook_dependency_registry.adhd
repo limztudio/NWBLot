@@ -23,6 +23,7 @@ extern class CookDependencyItemContext{
 [cpp_name("::NWB::Core::Assets::CookDependencyRegistry")]
 extern class CookDependencyRegistry{
     b8 registerType(...);
+    b8 registerDynamicType(...);
     b8 registerDefaultEntryAsset(...);
     b8 matchesAssetType(...)const;
     mut DefaultCookEntryAssetDescriptor defaultEntryAsset(...)const;

@@ -15,7 +15,7 @@ extern class SubsystemContext{
 
 [cpp_name("::NWB::Core::ECS::ISubsystem")]
 extern class ISubsystem{
-    Name subsystemScriptPath()const;
+    Name subsystemTypeName()const;
     StringView subsystemClassName()const;
     Span<Name> parentSubsystemPaths()const;
     b8 initialize(mut SubsystemContext context);
@@ -35,8 +35,8 @@ extern class ISubsystem{
 
 [cpp_name("::NWB::Core::ECS::SubsystemRegistrationInfo")]
 extern class SubsystemRegistrationInfo{
-    Name scriptPath;
-    StringView scriptPathText;
+    Name typeName;
+    StringView typeNameText;
     StringView className;
 };
 
@@ -45,13 +45,13 @@ extern class SubsystemRegistrationInfo{
 
 
 [cpp_name("::NWB::Core::ECS::SubsystemRegistry::Create")]
-extern UniquePtr<ISubsystem> SubsystemRegistryCreate(const Name scriptPath, mut auto arena);
+extern UniquePtr<ISubsystem> SubsystemRegistryCreate(const Name typeName, mut auto arena);
 
 [cpp_name("::NWB::Core::ECS::SubsystemRegistry::Create")]
-extern UniquePtr<ISubsystem> SubsystemRegistryCreateDefault(const Name scriptPath);
+extern UniquePtr<ISubsystem> SubsystemRegistryCreateDefault(const Name typeName);
 
 [cpp_name("::NWB::Core::ECS::SubsystemRegistry::Contains")]
-extern b8 SubsystemRegistryContains(const Name scriptPath);
+extern b8 SubsystemRegistryContains(const Name typeName);
 
 [cpp_name("::NWB::Core::ECS::SubsystemRegistry::RegisteredCount")]
 extern usize SubsystemRegistryRegisteredCount();

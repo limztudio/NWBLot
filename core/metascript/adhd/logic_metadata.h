@@ -79,13 +79,15 @@ public:
 };
 
 struct ExtractedLogicClassMetadata{
+    MString logicTypeName;
     MString className;
     MVector<LogicFieldMetadata> fields;
 
 
 public:
     explicit ExtractedLogicClassMetadata(MetaArena& arena)noexcept
-        : className(arena)
+        : logicTypeName(arena)
+        , className(arena)
         , fields(arena)
     {}
 };

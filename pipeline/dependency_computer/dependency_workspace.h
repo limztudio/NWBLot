@@ -79,6 +79,10 @@ public:
             document ? document->get() : nullptr, arena, scratch}, collector);
     }
 
+    [[nodiscard]] b8 matchesAssetType(const Core::Assets::ResolvedCookPaths& resolvedPaths, const Name actualType, const Name expectedType)const{
+        return registry.matchesAssetType(actualType, expectedType, resolvedPaths.logicRoots);
+    }
+
 private:
     AssetCookWorkspace& m_workspace;
 public:

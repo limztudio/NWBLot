@@ -57,8 +57,8 @@ def make_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     LauncherCli.add_build_options(parser)
     parser.add_argument(OPTION_ASSET_ROOT, type=Path, action=ACTION_EXTEND, nargs="+", help="Asset root directories. Required when cooking")
-    parser.add_argument(OPTION_LOGIC_ROOT, action=ACTION_EXTEND, nargs="+", help="Logic virtual path root mappings (<prefix>=<directory>)")
-    parser.add_argument(OPTION_SUBSYSTEM_ROOT, action=ACTION_EXTEND, nargs="+", help="Subsystem virtual path root mappings (<prefix>=<directory>)")
+    parser.add_argument(OPTION_LOGIC_ROOT, action=ACTION_EXTEND, nargs="+", help="Logic script root directories")
+    parser.add_argument(OPTION_SUBSYSTEM_ROOT, action=ACTION_EXTEND, nargs="+", help="Subsystem script root directories")
     parser.add_argument("--input", type=Path, action=ACTION_EXTEND, nargs="+", help="Explicit .nwb files or directories; defaults to the project.nwb root manifest")
     parser.add_argument(OPTION_SHADER_LIST, type=Path, action=ACTION_EXTEND, nargs="+", help="Optional newline-separated code-owned ADHD shader source list(s) (defaults to <build_dir>/adhd_shaders.list when present)")
     parser.add_argument(OPTION_OUTPUT_SHORT, OPTION_OUTPUT, type=Path, help="Output directory. Required when cooking")
@@ -140,17 +140,10 @@ def resolve_virtual_roots(repo_root: Path, raw_specs: list[str] | None, option_n
         return []
     resolved: list[str] = []
     for raw_spec in raw_specs:
-        spec = raw_spec.strip()
-        if "=" not in spec:
-            raise ValueError(f"Invalid {option_name} spec (expected <prefix>=<directory>): {raw_spec}")
-        prefix_raw, dir_raw = spec.split("=", 1)
-        prefix = prefix_raw.strip().rstrip("/")
-        dir_text = dir_raw.strip()
-        if not prefix or not dir_text or prefix.startswith("/") or "\\" in prefix:
-            raise ValueError(f"Invalid {option_name} spec (expected <prefix>=<directory>): {raw_spec}")
-        if any(seg in ("", ".", "..") for seg in prefix.split("/")):
-            raise ValueError(f"Invalid {option_name} prefix in spec: {raw_spec}")
-        resolved.append(f"{prefix}={resolve_path(repo_root, Path(dir_text))}")
+        dir_text = raw_spec.strip()
+        if not dir_text or "=" in dir_text:
+            raise ValueError(f"Invalid {option_name} directory (expected plain directory path without '='): {raw_spec}")
+        resolved.append(str(resolve_path(repo_root, Path(dir_text))))
     return resolved
 
 

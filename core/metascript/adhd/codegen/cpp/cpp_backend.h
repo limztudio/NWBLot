@@ -32,9 +32,7 @@ namespace CppBackend{
     const SymbolTable& symbols,
     MStringView namespacePath,
     MStringView headerFilename,
-    Span<const NamespacePreambleConfig> namespacePreambles = {},
-    MStringView logicVirtualPath = {},
-    MStringView subsystemVirtualPath = {}
+    Span<const NamespacePreambleConfig> namespacePreambles = {}
 );
 
 

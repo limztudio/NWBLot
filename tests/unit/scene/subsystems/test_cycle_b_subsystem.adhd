@@ -2,8 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[subsystem, subsystem_depends("test/subsystems/test_cycle_a_subsystem.adhd")]
-class TestCycleBSubsystem{
+[subsystem("test_cycle_b"), subsystem_depends("test_cycle_a")]
+class TestCycleBSubsystem : ISubsystem{
 }
 
 

@@ -117,7 +117,7 @@ The launcher reuses the repository's `--config`, `--arch`, `--domain`,
 `--configure-preset`, `--build-dir`, `--jobs`, and other build options. The repository
 root defaults to the repository containing the script. Asset arguments
 `--repo-root`, `--asset-root`, `--logic-root`, `--subsystem-root`, `--output`,
-`--configuration`, and `--asset-type graphics` remain available. `--logic-root <prefix>=<directory>` maps logic script virtual paths (for example, `engine/logics=impl/logics` and `project/logics=CoolStuff/Testbed/logics`) to compiled `.adhd` directories outside `assets/`. `--subsystem-root <prefix>=<directory>` maps subsystem script virtual paths (for example, `engine/subsystems=impl/subsystems` and `project/subsystems=CoolStuff/Testbed/subsystems`) to compiled `.adhd` directories outside `assets/`. `--configuration`
+`--configuration`, and `--asset-type graphics` remain available. `--logic-root <directory>` specifies a directory containing compiled `[logic("nickname")]` `.adhd` files (for example, `impl/logics` and `CoolStuff/Testbed/logics`) outside `assets/`. `--subsystem-root <directory>` specifies a directory containing compiled `[subsystem("nickname")]` `.adhd` files (for example, `impl/subsystems` and `CoolStuff/Testbed/subsystems`) outside `assets/`. `--configuration`
 overrides the asset configuration label; otherwise it follows `--config`. Omitting `--asset-type` selects `graphics`;
 explicitly empty or unsupported values are rejected by the builder, including internal build requests.
 

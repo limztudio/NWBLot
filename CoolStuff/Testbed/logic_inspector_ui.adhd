@@ -45,7 +45,7 @@ class RegisteredLogicListSource : IListDataSource, NoCopy{
     public StringView text(const u64 index)const override{
         if(index >= cast<u64>(this.m_cachedCount))
             return "";
-        return LogicRegistryRegisteredAt(cast<usize>(index)).scriptPathText;
+        return LogicRegistryRegisteredAt(cast<usize>(index)).typeNameText;
     }
 
     public b8 enabled(const u64 index)const override{
@@ -749,7 +749,7 @@ class LogicInspectorUiState : NoCopy{
         addBtnOpts.enabled = (selectedKey >= 1u && selectedKey <= this.m_registrySource.rowCount());
         if(context.ui.button("lg_add_btn", "Add Logic", addBtnOpts)){
             const usize idx = cast<usize>(selectedKey - 1u);
-            this.m_pendingAddScript = LogicRegistryRegisteredAt(idx).scriptPath;
+            this.m_pendingAddScript = LogicRegistryRegisteredAt(idx).typeName;
             this.m_hasPendingAdd = true;
         }
         declared = context.ui.endContainer() && declared;

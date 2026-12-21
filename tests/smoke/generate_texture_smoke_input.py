@@ -20,13 +20,13 @@ asset.start_scene = "project/scenes/main";
 SCENE_NWB = b"""scene asset;
 
 asset.subsystems = [
-    "engine/subsystems/renderer.adhd",
-    "engine/subsystems/mesh.adhd",
-    "engine/subsystems/deferred.adhd",
-    "engine/subsystems/bvh.adhd",
-    "engine/subsystems/shadow.adhd",
-    "engine/subsystems/gi.adhd",
-    "engine/subsystems/reflection.adhd"
+    "renderer",
+    "mesh",
+    "deferred",
+    "bvh",
+    "shadow",
+    "gi",
+    "reflection"
 ];
 
 asset.assets = {

@@ -17,6 +17,7 @@ extern class CookDependencyAccess{
     b8 expandBunch(const DiscoveredNwbFile file, const MetascriptDocument document)const;
     b8 expandComposite(const DiscoveredNwbFile file, const MetascriptDocument document)const;
     b8 extract(const CookResolvedPaths resolvedPaths, const DiscoveredNwbFile file, const Name type, const Name path, const MetascriptValue asset, const Optional<const MetascriptDocument> document, const auto visit)const;
+    b8 matchesAssetType(const CookResolvedPaths resolvedPaths, const Name actualType, const Name expectedType)const;
 };
 
 [cpp_header("<core/assets/bunch/cook.h>"), cpp_name("::NWB::Core::Assets::AssetsBunchCook::HasAssetBunchDeclaration")]

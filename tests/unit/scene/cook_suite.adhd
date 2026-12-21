@@ -48,21 +48,18 @@ b8 ParseSceneCookValue(const StringView scriptText, mut MetascriptDocument outDo
 void InitTestSceneCookPaths(mut HeapStorage testArena, mut CookResolvedPaths paths){
     paths.repoRoot = Path(SceneCookTestRepoRoot());
     ResolvedAssetRoot root(testArena);
-    ASSERT_TRUE(root.virtualRoot.assign("test/logics"));
     Path logicsDir(SceneCookTestDir());
     logicsDir /= "logics";
     root.path = logicsDir;
     paths.logicRoots.push_back(root);
 
     ResolvedAssetRoot testSubRoot(testArena);
-    ASSERT_TRUE(testSubRoot.virtualRoot.assign("test/subsystems"));
     Path testSubDir(SceneCookTestDir());
     testSubDir /= "subsystems";
     testSubRoot.path = testSubDir;
     paths.subsystemRoots.push_back(testSubRoot);
 
     ResolvedAssetRoot engineSubRoot(testArena);
-    ASSERT_TRUE(engineSubRoot.virtualRoot.assign("engine/subsystems"));
     Path engineSubDir(SceneCookTestRepoRoot());
     engineSubDir /= "impl";
     engineSubDir /= "subsystems";
@@ -78,12 +75,12 @@ void VerifySceneCook_LogicComponentValidAndAssetDeps(){
     CookResolvedPaths paths(testArena);
     InitTestSceneCookPaths(testArena, paths);
 
-    const StringView validScript = "logic_component asset;\r\nasset.script = \"test/logics/test_counter_logic.adhd\";\r\nasset.enabled = 1;\r\nasset.variables = {\r\n    \"flag\": 1,\r\n    \"step\": -7,\r\n    \"countLimit\": 42,\r\n    \"rate\": 2.5,\r\n    \"offset\": [1.0, 2.0, 3.0, 4.0],\r\n    \"tag\": \"enemy_spawner\",\r\n    \"label\": \"counter\",\r\n    \"refAsset\": \"test/mock/mat_ref\",\r\n    \"mode\": \"Beta\"\r\n};\r\n";
+    const StringView validScript = "test_counter asset;\r\nasset.enabled = 1;\r\nasset.flag = 1;\r\nasset.step = -7;\r\nasset.countLimit = 42;\r\nasset.rate = 2.5;\r\nasset.offset = [1.0, 2.0, 3.0, 4.0];\r\nasset.tag = \"enemy_spawner\";\r\nasset.label = \"counter\";\r\nasset.refAsset = \"test/mock/mat_ref\";\r\nasset.mode = \"Beta\";\r\n";
 
     MetascriptDocument doc(testArena);
     MetascriptValue val(testArena);
     ASSERT_TRUE(ParseSceneCookValue(validScript, doc, val));
-    const Expected<LogicComponentCookEntry> parsed = ParseLogicComponentCookMetadata(Name("test/comp/valid_logic"), metaFile, val);
+    const Expected<LogicComponentCookEntry> parsed = ParseLogicComponentCookMetadata(Name("test_counter"), Name("test/comp/valid_logic"), metaFile, val);
     ASSERT_TRUE(parsed.has_value());
     LogicComponentCookEntry entry = parsed.value();
     ASSERT_TRUE(ResolveAndValidateLogicComponentEntry(paths, entry));
@@ -99,6 +96,17 @@ void VerifySceneCook_LogicComponentValidAndAssetDeps(){
     EXPECT_TRUE(sawExactCountLimit);
     ASSERT_EQ(entry.assetDependencies.size(), 1u);
     EXPECT_EQ(entry.assetDependencies[0u], Name("test/mock/mat_ref"));
+
+    const StringView emptyLogicScript = "test_counter asset;\r\n";
+    MetascriptDocument emptyDoc(testArena);
+    MetascriptValue emptyVal(testArena);
+    ASSERT_TRUE(ParseSceneCookValue(emptyLogicScript, emptyDoc, emptyVal));
+    const Expected<LogicComponentCookEntry> emptyParsed = ParseLogicComponentCookMetadata(Name("test_counter"), Name("test/comp/empty_logic"), metaFile, emptyVal);
+    ASSERT_TRUE(emptyParsed.has_value());
+    LogicComponentCookEntry emptyEntry = emptyParsed.value();
+    EXPECT_TRUE(emptyEntry.enabled);
+    ASSERT_TRUE(ResolveAndValidateLogicComponentEntry(paths, emptyEntry));
+    EXPECT_EQ(emptyEntry.resolvedOverrides.size(), 0u);
 }
 
 void VerifySceneCook_LogicComponentRejectsInvalid(){
@@ -109,19 +117,23 @@ void VerifySceneCook_LogicComponentRejectsInvalid(){
     CookResolvedPaths paths(testArena);
     InitTestSceneCookPaths(testArena, paths);
 
-    Array<StringView, 6u> badScripts;
-    badScripts[0u] = "logic_component asset; asset.script = \"test/logics/does_not_exist.adhd\";";
-    badScripts[1u] = "logic_component asset; asset.script = \"test/logics/test_counter_logic.adhd\"; asset.variables = { \"noSuchField\": 1 };";
-    badScripts[2u] = "logic_component asset; asset.script = \"test/logics/test_counter_logic.adhd\"; asset.variables = { \"flag\": 2 };";
-    badScripts[3u] = "logic_component asset; asset.script = \"test/logics/test_counter_logic.adhd\"; asset.variables = { \"countLimit\": -1 };";
-    badScripts[4u] = "logic_component asset; asset.script = \"test/logics/test_counter_logic.adhd\"; asset.variables = { \"mode\": \"Gamma\" };";
-    badScripts[5u] = "logic_component asset; asset.script = \"test/logics/../logics/test_counter_logic.adhd\";";
+    Array<StringView, 7u> badScripts;
+    badScripts[0u] = "test_counter asset; asset.noSuchField = 1;";
+    badScripts[1u] = "test_counter asset; asset.flag = 2;";
+    badScripts[2u] = "test_counter asset; asset.countLimit = -1;";
+    badScripts[3u] = "test_counter asset; asset.mode = \"Gamma\";";
+    badScripts[4u] = "test_counter asset; asset.variables = { \"step\": 1 };";
+    badScripts[5u] = "test_counter asset; asset.script = \"test/logics/test_counter_logic.adhd\";";
+    badScripts[6u] = "logic_component asset; asset.script = \"test/logics/test_counter_logic.adhd\";";
 
     for(usize i = 0u; i < badScripts.size(); ++i){
         MetascriptDocument doc(testArena);
         MetascriptValue val(testArena);
         ASSERT_TRUE(ParseSceneCookValue(badScripts[i], doc, val));
-        const Expected<LogicComponentCookEntry> parsed = ParseLogicComponentCookMetadata(Name("test/comp/bad_logic"), metaFile, val);
+        Name declType = Name("test_counter");
+        if(i == 6u)
+            declType = Name("logic_component");
+        const Expected<LogicComponentCookEntry> parsed = ParseLogicComponentCookMetadata(declType, Name("test/comp/bad_logic"), metaFile, val);
         if(parsed.has_value()){
             LogicComponentCookEntry entry = parsed.value();
             EXPECT_FALSE(ResolveAndValidateLogicComponentEntry(paths, entry));
@@ -130,6 +142,15 @@ void VerifySceneCook_LogicComponentRejectsInvalid(){
             EXPECT_FALSE(parsed.has_value());
         }
     }
+
+    EXPECT_FALSE(HasLogicNicknameInRoots(Span<ResolvedAssetRoot>(paths.logicRoots), "does_not_exist"));
+    EXPECT_FALSE(HasLogicNicknameByNameInRoots(Span<ResolvedAssetRoot>(paths.logicRoots), Name("does_not_exist")));
+    EXPECT_FALSE(HasLogicNicknameByNameInRoots(Span<ResolvedAssetRoot>(paths.logicRoots), Name("logic_component")));
+    EXPECT_FALSE(IsValidScriptNicknameText("test/logics/test_counter_logic.adhd"));
+    EXPECT_FALSE(IsValidScriptNicknameText("logic_component"));
+    EXPECT_FALSE(IsValidScriptNicknameText("subsystem"));
+    EXPECT_TRUE(HasLogicNicknameInRoots(Span<ResolvedAssetRoot>(paths.logicRoots), "test_counter"));
+    EXPECT_TRUE(HasLogicNicknameByNameInRoots(Span<ResolvedAssetRoot>(paths.logicRoots), Name("test_counter")));
 }
 
 
@@ -137,7 +158,7 @@ void VerifySceneCook_LogicMetadataTracksTransitiveIncludes(){
     HeapStorage testArena;
     CookResolvedPaths paths(testArena);
     InitTestSceneCookPaths(testArena, paths);
-    const Expected<Path> resolvedOpt = ResolveCookLogicPath(paths, "test/logics/test_counter_logic.adhd");
+    const Expected<Path> resolvedOpt = ResolveCookLogicNickname(paths, "test_counter");
     ASSERT_TRUE(resolvedOpt.has_value());
     const Path resolved = resolvedOpt.value();
 
@@ -177,7 +198,7 @@ void VerifySceneCook_SceneSubsystemOverridesOrderingAndDeps(){
         return false;
     };
 
-    const StringView childBeforeParentScript = "scene asset;\r\nsubsystem parent;\r\nparent.script = \"test/subsystems/test_parent_subsystem.adhd\";\r\nparent.initOrderTag = 91;\r\nparent.defaultRef = \"test/assets/override_parent\";\r\nparent.assetList = [\"test/assets/override_item\"];\r\nasset.subsystems = [\r\n    \"test/subsystems/test_child_subsystem.adhd\",\r\n    parent\r\n];\r\n";
+    const StringView childBeforeParentScript = "scene asset;\r\ntest_parent parent;\r\nparent.initOrderTag = 91;\r\nparent.defaultRef = \"test/assets/override_parent\";\r\nparent.assetList = [\"test/assets/override_item\"];\r\nasset.subsystems = [\r\n    \"test_child\",\r\n    parent\r\n];\r\n";
 
     MetascriptDocument doc(testArena);
     MetascriptValue val(testArena);
@@ -188,8 +209,8 @@ void VerifySceneCook_SceneSubsystemOverridesOrderingAndDeps(){
     ASSERT_TRUE(ResolveAndValidateSceneEntry(paths, entry));
     EXPECT_TRUE(entry.resolved);
     ASSERT_EQ(entry.subsystems.size(), 2u);
-    EXPECT_EQ(entry.subsystems[0u].script, Name("test/subsystems/test_child_subsystem.adhd"));
-    EXPECT_EQ(entry.subsystems[1u].script, Name("test/subsystems/test_parent_subsystem.adhd"));
+    EXPECT_EQ(entry.subsystems[0u].script, Name("test_child"));
+    EXPECT_EQ(entry.subsystems[1u].script, Name("test_parent"));
     ASSERT_EQ(entry.subsystems[1u].overrides.size(), 3u);
     EXPECT_EQ(entry.subsystems[1u].overrides[0u].fieldName.view(), "assetList");
     EXPECT_EQ(entry.subsystems[1u].overrides[1u].fieldName.view(), "defaultRef");
@@ -201,7 +222,7 @@ void VerifySceneCook_SceneSubsystemOverridesOrderingAndDeps(){
     EXPECT_FALSE(hasDep(Span<SceneSubsystemAssetDependency>(entry.subsystemAssetDependencies), Name("test/assets/default_parent")));
     EXPECT_FALSE(hasDep(Span<SceneSubsystemAssetDependency>(entry.subsystemAssetDependencies), Name("test/assets/list_a")));
 
-    const StringView implicitParentScript = "scene asset;\r\nasset.subsystems = [\"test/subsystems/test_child_subsystem.adhd\"];\r\n";
+    const StringView implicitParentScript = "scene asset;\r\nasset.subsystems = [\"test_child\"];\r\n";
     MetascriptDocument doc2(testArena);
     MetascriptValue val2(testArena);
     ASSERT_TRUE(ParseExpandedSceneValue(implicitParentScript, doc2, val2));
@@ -212,6 +233,17 @@ void VerifySceneCook_SceneSubsystemOverridesOrderingAndDeps(){
     EXPECT_TRUE(hasDep(Span<SceneSubsystemAssetDependency>(entry2.subsystemAssetDependencies), Name("test/assets/default_parent")));
     EXPECT_TRUE(hasDep(Span<SceneSubsystemAssetDependency>(entry2.subsystemAssetDependencies), Name("test/assets/list_a")));
     EXPECT_TRUE(hasDep(Span<SceneSubsystemAssetDependency>(entry2.subsystemAssetDependencies), Name("test/assets/list_b")));
+
+    const StringView emptyDeclScript = "scene asset;\r\ntest_parent p;\r\nasset.subsystems = [p];\r\n";
+    MetascriptDocument doc3(testArena);
+    MetascriptValue val3(testArena);
+    ASSERT_TRUE(ParseExpandedSceneValue(emptyDeclScript, doc3, val3));
+    const Expected<SceneCookEntry> parsed3 = ParseSceneCookMetadata(Name("test/scenes/empty_decl"), metaFile, val3);
+    ASSERT_TRUE(parsed3.has_value());
+    SceneCookEntry entry3 = parsed3.value();
+    ASSERT_TRUE(ResolveAndValidateSceneEntry(paths, entry3));
+    ASSERT_EQ(entry3.subsystems.size(), 1u);
+    EXPECT_EQ(entry3.subsystems[0u].script, Name("test_parent"));
 }
 
 void VerifySceneCook_SceneSubsystemRejectsInvalid(){
@@ -223,26 +255,26 @@ void VerifySceneCook_SceneSubsystemRejectsInvalid(){
     InitTestSceneCookPaths(testArena, paths);
 
     Array<StringView, 15u> badScripts;
-    badScripts[0u] = "scene asset; asset.subsystems = [\"test/subsystems/test_parent_subsystem\"];";
-    badScripts[1u] = "scene asset; asset.subsystems = [\"test/subsystems/missing.adhd\"];";
-    badScripts[2u] = "scene asset; subsystem p; p.script = \"test/subsystems/test_parent_subsystem.adhd\"; p.noSuchField = 1; asset.subsystems = [p];";
-    badScripts[3u] = "scene asset; subsystem p; p.script = \"test/subsystems/test_parent_subsystem.adhd\"; p.initOrderTag = \"oops\"; asset.subsystems = [p];";
-    badScripts[4u] = "scene asset; subsystem p; p.script = \"test/subsystems/test_parent_subsystem.adhd\"; p.initOrderTag = 2; asset.subsystems = [\"test/subsystems/test_parent_subsystem.adhd\", p];";
-    badScripts[5u] = "scene asset; subsystem p; p.script = \"test/subsystems/test_parent_subsystem.adhd\"; p.assetList = [\"test/assets/dup\", \"test/assets/dup\"]; asset.subsystems = [p];";
-    badScripts[6u] = "scene asset; asset.subsystems = [\"test/subsystems/test_cycle_a_subsystem.adhd\"];";
-    badScripts[7u] = "scene asset; asset.subsystems = [{ \"script\": \"test/subsystems/test_parent_subsystem.adhd\", \"variables\": { \"initOrderTag\": 91 } }];";
+    badScripts[0u] = "scene asset; asset.subsystems = [\"test/subsystems/test_parent_subsystem.adhd\"];";
+    badScripts[1u] = "scene asset; asset.subsystems = [\"missing_sub\"];";
+    badScripts[2u] = "scene asset; test_parent p; p.noSuchField = 1; asset.subsystems = [p];";
+    badScripts[3u] = "scene asset; test_parent p; p.initOrderTag = \"oops\"; asset.subsystems = [p];";
+    badScripts[4u] = "scene asset; test_parent p; p.initOrderTag = 2; asset.subsystems = [\"test_parent\", p];";
+    badScripts[5u] = "scene asset; test_parent p; p.assetList = [\"test/assets/dup\", \"test/assets/dup\"]; asset.subsystems = [p];";
+    badScripts[6u] = "scene asset; asset.subsystems = [\"test_cycle_a\"];";
+    badScripts[7u] = "scene asset; asset.subsystems = [{ \"$type\": \"test_parent\", \"initOrderTag\": 91 }];";
     badScripts[8u] = "scene asset; asset.subsystems = [{ \"script\": \"test/subsystems/test_parent_subsystem.adhd\", \"initOrderTag\": 91 }];";
-    badScripts[9u] = "scene asset; subsystem p; p.script = \"test/subsystems/test_parent_subsystem.adhd\"; p.initOrderTag = 91; asset.subsystems = [p, { \"script\": \"test/subsystems/test_child_subsystem.adhd\", \"initOrderTag\": 1 }];";
-    badScripts[10u] = "scene asset; subsystem p; p.script = \"test/subsystems/test_parent_subsystem.adhd\"; p.variables = { \"initOrderTag\": 91 }; asset.subsystems = [p];";
-    badScripts[11u] = "scene asset; metadata fake; fake.script = \"test/subsystems/test_parent_subsystem.adhd\"; asset.subsystems = [fake];";
-    badScripts[12u] = "scene asset; subsystem unused; unused.script = \"test/subsystems/test_parent_subsystem.adhd\"; asset.subsystems = [\"test/subsystems/test_child_subsystem.adhd\"];";
-    badScripts[13u] = "scene asset; subsystem empty; asset.subsystems = [empty];";
-    badScripts[14u] = "scene asset; subsystem noscript; noscript.initOrderTag = 1; asset.subsystems = [noscript];";
+    badScripts[9u] = "scene asset; test_parent p; p.initOrderTag = 91; asset.subsystems = [p, { \"$type\": \"test_child\" }];";
+    badScripts[10u] = "scene asset; test_parent p; p.variables = { \"initOrderTag\": 91 }; asset.subsystems = [p];";
+    badScripts[11u] = "scene asset; metadata fake; fake.initOrderTag = 1; asset.subsystems = [fake];";
+    badScripts[12u] = "scene asset; test_parent unused; unused.initOrderTag = 1; asset.subsystems = [\"test_child\"];";
+    badScripts[13u] = "scene asset; subsystem p; p.script = \"test/subsystems/test_parent_subsystem.adhd\"; asset.subsystems = [p];";
+    badScripts[14u] = "scene asset; test_parent p; p.script = \"test/subsystems/test_parent_subsystem.adhd\"; asset.subsystems = [p];";
 
     for(usize i = 0u; i < badScripts.size(); ++i){
         MetascriptDocument doc(testArena);
         MetascriptValue val(testArena);
-        const b8 expectExpandReject = (i >= 7u && i <= 9u) || (i >= 11u && i <= 13u);
+        const b8 expectExpandReject = (i >= 7u && i <= 9u) || i == 11u || i == 12u;
         const b8 expandedOk = ParseExpandedSceneValue(badScripts[i], doc, val);
         if(expectExpandReject){
             EXPECT_FALSE(expandedOk);
@@ -271,7 +303,7 @@ void VerifySceneCook_SubsystemExternalSourcesTrackParentsAndIncludes(){
     TestExternalSourceCollector collector;
     HashSet<NameHash> visited;
     ASSERT_TRUE(CollectSubsystemExternalSourcesRecursive(
-        "test/subsystems/test_child_subsystem.adhd",
+        "test_child",
         Span<ResolvedAssetRoot>(paths.subsystemRoots),
         Span<Path>(includeDirs),
         visited,
@@ -282,7 +314,7 @@ void VerifySceneCook_SubsystemExternalSourcesTrackParentsAndIncludes(){
     EXPECT_TRUE(collector.containsSuffix("test_parent_subsystem.adhd"));
     EXPECT_TRUE(collector.containsSuffix("test_subsystem_helpers.adhd"));
 
-    const StringView validDeclScene = "scene asset;\r\nsubsystem child;\r\nchild.script = \"test/subsystems/test_child_subsystem.adhd\";\r\nasset.subsystems = [child];\r\n";
+    const StringView validDeclScene = "scene asset;\r\ntest_child child;\r\nasset.subsystems = [child];\r\n";
     TestSceneExternalSourceContext validCtx(validDeclScene, paths);
     TestExternalSourceCollector validCollector;
     ASSERT_TRUE(CollectSubsystemExternalSourceFiles(validCtx.context, validCollector.output));
@@ -291,11 +323,19 @@ void VerifySceneCook_SubsystemExternalSourcesTrackParentsAndIncludes(){
     EXPECT_TRUE(validCollector.containsSuffix("test_parent_subsystem.adhd"));
     EXPECT_TRUE(validCollector.containsSuffix("test_subsystem_helpers.adhd"));
 
-    const StringView rawMapScene = "scene asset;\r\nasset.subsystems = [{ \"script\": \"test/subsystems/test_child_subsystem.adhd\" }];\r\n";
+    const StringView rawMapScene = "scene asset;\r\nasset.subsystems = [{ \"$type\": \"test_child\" }];\r\n";
     TestSceneExternalSourceContext rawMapCtx(rawMapScene, paths);
     TestExternalSourceCollector rawMapCollector;
     ASSERT_TRUE(CollectSubsystemExternalSourceFiles(rawMapCtx.context, rawMapCollector.output));
     EXPECT_FALSE(rawMapCollector.canUseCache);
+
+    const StringView logicDeclEntity = "entity asset;\r\ntest_counter c;\r\nc.step = 3;\r\nasset.components = [c];\r\n";
+    TestSceneExternalSourceContext logicCtx(logicDeclEntity, paths);
+    TestExternalSourceCollector logicCollector;
+    ASSERT_TRUE(CollectLogicExternalSourceFiles(logicCtx.context, logicCollector.output));
+    EXPECT_TRUE(logicCollector.canUseCache);
+    EXPECT_TRUE(logicCollector.containsSuffix("test_counter_logic.adhd"));
+    EXPECT_TRUE(logicCollector.containsSuffix("test_types_helper.adhd"));
 }
 
 

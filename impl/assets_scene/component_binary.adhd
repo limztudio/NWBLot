@@ -26,7 +26,7 @@ const StringView s_SceneDiagnosticPrefix = "Scene meta";
 
 const StringView s_SceneStartSceneField = "start_scene";
 const StringView s_SceneSubsystemsField = "subsystems";
-const StringView s_SceneSubsystemDeclarationType = "subsystem";
+const StringView s_CompositeInlineTypeField = "$type";
 const StringView s_SceneEntitiesField = "entities";
 const StringView s_SceneAssetsField = "assets";
 const StringView s_EntityComponentsField = "components";
@@ -60,9 +60,7 @@ const StringView s_LightTypePoint = "point";
 const StringView s_LightTypeSpot = "spot";
 const StringView s_LightTypeHint = "must be 'directional', 'point', or 'spot'";
 
-const StringView s_LogicScriptField = "script";
 const StringView s_LogicEnabledField = "enabled";
-const StringView s_LogicVariablesField = "variables";
 const u32 s_LogicComponentBinaryVersion = 1u;
 const u32 s_LogicComponentFlagEnabled = 1u;
 

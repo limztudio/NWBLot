@@ -288,7 +288,7 @@ b8 CreateStartupCameraAndLights(mut NotNullUniquePtr<World> worldHandle){
     Entity cameraEntity = world.entity(activeCamera.camera);
     mut TransformComponent cameraTransform = cameraEntity.getComponent<TransformComponent>();
     cameraTransform.rotation = f32x4(QuaternionRotationRollPitchYawFromVector(VectorSingle(0.0f, s_Pi, 0.0f, 0.0f)));
-    AttachLogicComponent(world, activeCamera.camera, Name("project/logics/camera_controller_logic.adhd"));
+    AttachLogicComponent(world, activeCamera.camera, Name("camera_controller"));
     const EntityID directionalLight = CreateDirectionalLightEntity(
         world,
         s_DefaultDirectionalLightPitch,

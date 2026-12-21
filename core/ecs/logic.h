@@ -255,7 +255,7 @@ public:
 
 
 public:
-    [[nodiscard]] virtual const Name& logicScriptPath()const noexcept = 0;
+    [[nodiscard]] virtual const Name& logicTypeName()const noexcept = 0;
     [[nodiscard]] virtual AStringView logicClassName()const noexcept = 0;
 
     virtual void onStart([[maybe_unused]] LogicContext& context){}
@@ -279,14 +279,14 @@ public:
 
 template<typename T>
 [[nodiscard]] inline Optional<NotNull<T*>> TryCastLogic(ILogic& logic)noexcept{
-    if(logic.logicScriptPath() != T::LogicScriptPath())
+    if(logic.logicTypeName() != T::LogicTypeName())
         return {};
     return MakeNotNull(static_cast<T*>(&logic));
 }
 
 template<typename T>
 [[nodiscard]] inline Optional<NotNull<const T*>> TryCastLogic(const ILogic& logic)noexcept{
-    if(logic.logicScriptPath() != T::LogicScriptPath())
+    if(logic.logicTypeName() != T::LogicTypeName())
         return {};
     return MakeNotNull(static_cast<const T*>(&logic));
 }
@@ -298,21 +298,21 @@ template<typename T>
 using LogicFactoryFunction = UniquePtr<ILogic> (*)(::ArenaBase&);
 
 struct LogicRegistrationInfo{
-    Name scriptPath = s_NameNone;
-    AStringView scriptPathText{};
+    Name typeName = s_NameNone;
+    AStringView typeNameText{};
     AStringView className{};
 };
 
 class LogicAutoRegistrar final : NoCopy{
 public:
-    LogicAutoRegistrar(const Name& scriptPath, AStringView scriptPathText, AStringView className, LogicFactoryFunction factory)noexcept;
+    LogicAutoRegistrar(const Name& typeName, AStringView typeNameText, AStringView className, LogicFactoryFunction factory)noexcept;
 };
 
 class LogicRegistry final{
 public:
-    [[nodiscard]] static b8 Register(const Name& scriptPath, AStringView scriptPathText, AStringView className, LogicFactoryFunction factory);
-    [[nodiscard]] static UniquePtr<ILogic> Create(const Name& scriptPath, ::ArenaBase& arena);
-    [[nodiscard]] static b8 Contains(const Name& scriptPath)noexcept;
+    [[nodiscard]] static b8 Register(const Name& typeName, AStringView typeNameText, AStringView className, LogicFactoryFunction factory);
+    [[nodiscard]] static UniquePtr<ILogic> Create(const Name& typeName, ::ArenaBase& arena);
+    [[nodiscard]] static b8 Contains(const Name& typeName)noexcept;
     [[nodiscard]] static usize RegisteredCount()noexcept;
     [[nodiscard]] static LogicRegistrationInfo RegisteredAt(usize index)noexcept;
 };

@@ -87,7 +87,7 @@ extern class LogicContext{
 
 [cpp_name("::NWB::Core::ECS::ILogic")]
 extern class ILogic{
-    Name logicScriptPath()const;
+    Name logicTypeName()const;
     StringView logicClassName()const;
     void onStart(mut LogicContext context);
     void onUpdate(mut LogicContext context, const f32 delta);
@@ -106,8 +106,8 @@ extern class ILogic{
 
 [cpp_name("::NWB::Core::ECS::LogicRegistrationInfo")]
 extern class LogicRegistrationInfo{
-    Name scriptPath;
-    StringView scriptPathText;
+    Name typeName;
+    StringView typeNameText;
     StringView className;
 };
 
@@ -149,10 +149,10 @@ extern LogicFieldValue LogicFieldValueFromEnum(const i64 value);
 extern b8 LogicFieldValueTryFromText(const LogicFieldKind kind, const StringView text, mut LogicFieldValue outValue);
 
 [cpp_name("::NWB::Core::ECS::LogicRegistry::Create")]
-extern UniquePtr<ILogic> LogicRegistryCreate(const Name scriptPath, mut auto arena);
+extern UniquePtr<ILogic> LogicRegistryCreate(const Name typeName, mut auto arena);
 
 [cpp_name("::NWB::Core::ECS::LogicRegistry::Contains")]
-extern b8 LogicRegistryContains(const Name scriptPath);
+extern b8 LogicRegistryContains(const Name typeName);
 
 [cpp_name("::NWB::Core::ECS::LogicRegistry::RegisteredCount")]
 extern usize LogicRegistryRegisteredCount();

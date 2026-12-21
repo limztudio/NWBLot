@@ -19,17 +19,17 @@ asset.start_scene = "project/scenes/main";\r
 SCENE_NWB = b"""scene asset;\r
 \r
 asset.subsystems = [\r
-    "engine/subsystems/renderer.adhd",\r
-    "engine/subsystems/mesh.adhd",\r
-    "engine/subsystems/deferred.adhd",\r
-    "engine/subsystems/bvh.adhd",\r
-    "engine/subsystems/shadow.adhd",\r
-    "engine/subsystems/gi.adhd",\r
-    "engine/subsystems/reflection.adhd",\r
-    "engine/subsystems/skinning.adhd",\r
-    "engine/subsystems/transparent.adhd",\r
-    "engine/subsystems/refractive.adhd",\r
-    "engine/subsystems/csg.adhd"\r
+    "renderer",\r
+    "mesh",\r
+    "deferred",\r
+    "bvh",\r
+    "shadow",\r
+    "gi",\r
+    "reflection",\r
+    "skinning",\r
+    "transparent",\r
+    "refractive",\r
+    "csg"\r
 ];\r
 \r
 asset.assets = {\r

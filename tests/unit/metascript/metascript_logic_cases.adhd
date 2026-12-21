@@ -29,13 +29,12 @@ void VerifyMetascriptLogic_MultiComponentAttribute(){
 }
 
 void VerifyMetascriptLogic_ValidLogicCodegenAndMetadata(){
-    const StringView logicSource = "enum<u8> SampleMode {\r\n    Idle = 1,\r\n    Spin = 4,\r\n    kCount\r\n}\r\n[logic]\r\nclass SampleSpinnerLogic {\r\n    public f32 speed = 2.5f;\r\n    public b8 active = true;\r\n    public SampleMode mode = SampleMode::Idle;\r\n    private i32 m_internalCounter = 0;\r\n    public void onStart(mut LogicContext context) {}\r\n    public void onUpdate(mut LogicContext context, const f32 delta) {\r\n        ++this.m_internalCounter;\r\n    }\r\n}\r\n";
+    const StringView logicSource = "enum<u8> SampleMode {\r\n    Idle = 1,\r\n    Spin = 4,\r\n    kCount\r\n}\r\n[logic(\"sample_spinner\")]\r\nclass SampleSpinnerLogic : ILogic {\r\n    public f32 speed = 2.5f;\r\n    public b8 active = true;\r\n    public SampleMode mode = SampleMode::Idle;\r\n    private i32 m_internalCounter = 0;\r\n    public void onStart(mut LogicContext context)override {}\r\n    public void onUpdate(mut LogicContext context, const f32 delta)override {\r\n        ++this.m_internalCounter;\r\n    }\r\n}\r\n";
 
     AdhdTestArena ta;
     CompilerOptions options;
     options.source = logicSource;
     options.virtualFilePath = "logics/sample_spinner.adhd";
-    options.logicVirtualPath = "project/logics/sample_spinner.adhd";
     options.emitCpp = true;
     CompileResult result(ta.arena);
     ASSERT_TRUE(CompileOptionsResult(options, ta.arena, result));
@@ -43,10 +42,10 @@ void VerifyMetascriptLogic_ValidLogicCodegenAndMetadata(){
     const StringView header = GeneratedHeaderView(result);
     const StringView source = GeneratedSourceView(result);
     EXPECT_NE(header.find("<core/ecs/logic.h>"), usize.max);
-    EXPECT_NE(header.find("::NWB::Core::ECS::ILogic"), usize.max);
-    EXPECT_NE(header.find("s_LogicScriptPath"), usize.max);
-    EXPECT_NE(header.find("LogicScriptPath"), usize.max);
-    EXPECT_NE(header.find("project/logics/sample_spinner.adhd"), usize.max);
+    EXPECT_NE(header.find("class SampleSpinnerLogic final : public ::NWB::Core::ECS::ILogic"), usize.max);
+    EXPECT_NE(header.find("s_LogicTypeName"), usize.max);
+    EXPECT_NE(header.find("LogicTypeName"), usize.max);
+    EXPECT_NE(header.find("\"sample_spinner\""), usize.max);
     EXPECT_NE(source.find("LogicAutoRegistrar"), usize.max);
     EXPECT_NE(source.find("readLogicField"), usize.max);
     EXPECT_NE(source.find("writeLogicField"), usize.max);
@@ -69,66 +68,42 @@ void VerifyMetascriptLogic_ValidLogicCodegenAndMetadata(){
 void VerifyMetascriptLogic_NegativeDiagnostics(){
     AdhdTestArena ta;
 
-    {
+    const auto expectLogicFail = lambda[mut ta](const StringView code, const StringView vpath) -> void{
         CompilerOptions opts;
-        opts.source = "[logic]\r\nclass FirstLogic {}\r\n[logic]\r\nclass SecondLogic {}\r\n";
-        opts.virtualFilePath = "tests/dup_logic.adhd";
+        opts.source = code;
+        opts.virtualFilePath = vpath;
         opts.emitCpp = true;
         CompileResult res(ta.arena);
         EXPECT_FALSE(CompileOptionsResult(opts, ta.arena, res));
         EXPECT_FALSE(res.errors.empty());
-    }
+    };
 
-    {
-        CompilerOptions opts;
-        opts.source = "[logic, arena]\r\nclass RedundantArenaLogic {}\r\n";
-        opts.virtualFilePath = "tests/redundant_arena.adhd";
-        opts.emitCpp = true;
-        CompileResult res(ta.arena);
-        EXPECT_FALSE(CompileOptionsResult(opts, ta.arena, res));
-        EXPECT_FALSE(res.errors.empty());
-    }
-
-    {
-        CompilerOptions opts;
-        opts.source = "[logic, reflect]\r\nclass RedundantReflectLogic {}\r\n";
-        opts.virtualFilePath = "tests/redundant_reflect.adhd";
-        opts.emitCpp = true;
-        CompileResult res(ta.arena);
-        EXPECT_FALSE(CompileOptionsResult(opts, ta.arena, res));
-        EXPECT_FALSE(res.errors.empty());
-    }
-
-    {
-        CompilerOptions opts;
-        opts.source = "[logic]\r\nclass BadFieldLogic {\r\n    public Vector<f32> unsupported;\r\n}\r\n";
-        opts.virtualFilePath = "tests/bad_field_logic.adhd";
-        opts.emitCpp = true;
-        CompileResult res(ta.arena);
-        EXPECT_FALSE(CompileOptionsResult(opts, ta.arena, res));
-        EXPECT_FALSE(res.errors.empty());
-    }
-
-    {
-        CompilerOptions opts;
-        opts.source = "[logic]\r\nclass NoDefaultCtorLogic {\r\n    public NoDefaultCtorLogic(const i32 requiredArg) {}\r\n}\r\n";
-        opts.virtualFilePath = "tests/no_default_ctor.adhd";
-        opts.emitCpp = true;
-        CompileResult res(ta.arena);
-        EXPECT_FALSE(CompileOptionsResult(opts, ta.arena, res));
-        EXPECT_FALSE(res.errors.empty());
-    }
+    expectLogicFail("[logic]\r\nclass BareLogic : ILogic {}\r\n", "tests/bare_logic.adhd");
+    expectLogicFail("[logic(\"bad-name\")]\r\nclass BadNameLogic : ILogic {}\r\n", "tests/bad_name_logic.adhd");
+    expectLogicFail("[logic(\"logic_component\")]\r\nclass ReservedNickLogic : ILogic {}\r\n", "tests/reserved_nick_logic.adhd");
+    expectLogicFail("[logic(\"missing_base\")]\r\nclass MissingBaseLogic {}\r\n", "tests/missing_base_logic.adhd");
+    expectLogicFail("[logic(\"first_logic\")]\r\nclass FirstLogic : ILogic {}\r\n[logic(\"second_logic\")]\r\nclass SecondLogic : ILogic {}\r\n", "tests/dup_logic.adhd");
+    expectLogicFail("[logic(\"arena_logic\"), arena]\r\nclass RedundantArenaLogic : ILogic {}\r\n", "tests/redundant_arena.adhd");
+    expectLogicFail("[logic(\"reflect_logic\"), reflect]\r\nclass RedundantReflectLogic : ILogic {}\r\n", "tests/redundant_reflect.adhd");
+    expectLogicFail("[logic(\"bad_field\")]\r\nclass BadFieldLogic : ILogic {\r\n    public Vector<f32> unsupported;\r\n}\r\n", "tests/bad_field_logic.adhd");
+    expectLogicFail("[logic(\"no_ctor\")]\r\nclass NoDefaultCtorLogic : ILogic {\r\n    public NoDefaultCtorLogic(const i32 requiredArg) {}\r\n}\r\n", "tests/no_default_ctor.adhd");
+    expectLogicFail("[logic(\"no_override_start\")]\r\nclass NoOverrideStartLogic : ILogic {\r\n    public void onStart(mut LogicContext context) {}\r\n}\r\n", "tests/no_override_start.adhd");
+    expectLogicFail("[logic(\"no_override_update\")]\r\nclass NoOverrideUpdateLogic : ILogic {\r\n    public void onUpdate(mut LogicContext context, const f32 delta) {}\r\n}\r\n", "tests/no_override_update.adhd");
+    expectLogicFail("[logic(\"no_override_fixed\")]\r\nclass NoOverrideFixedLogic : ILogic {\r\n    public void onFixedUpdate(mut LogicContext context, const f32 delta) {}\r\n}\r\n", "tests/no_override_fixed.adhd");
+    expectLogicFail("[logic(\"no_override_destroy\")]\r\nclass NoOverrideDestroyLogic : ILogic {\r\n    public void onDestroy(mut LogicContext context) {}\r\n}\r\n", "tests/no_override_destroy.adhd");
+    expectLogicFail("[logic(\"bogus_override\")]\r\nclass BogusOverrideLogic : ILogic {\r\n    public void bogus()override {}\r\n}\r\n", "tests/bogus_override_logic.adhd");
+    expectLogicFail("[logic(\"manual_gen\")]\r\nclass ManualGenLogic : ILogic {\r\n    public usize logicFieldCount()const override { return 0u; }\r\n}\r\n", "tests/manual_gen_logic.adhd");
+    expectLogicFail("[logic(\"reserved_enabled\")]\r\nclass ReservedEnabledLogic : ILogic {\r\n    public b8 enabled = true;\r\n}\r\n", "tests/reserved_enabled_logic.adhd");
 }
 
 
 void VerifyMetascriptSubsystem_ValidCodegenAndMetadata(){
-    const StringView subSource = "[asset(\"sampler\")]\r\nclass Sampler {\r\n    public u32 id = 0u;\r\n}\r\nenum<u8> QualityMode {\r\n    Low = 1,\r\n    High = 3,\r\n    kCount\r\n}\r\n[subsystem, subsystem_depends(\"engine/subsystems/base.adhd\")]\r\nclass SampleRenderSubsystem {\r\n    public i32 maxDrawCalls = 64;\r\n    public QualityMode quality = QualityMode::Low;\r\n    public AssetRef<Sampler> defaultSampler = AssetRef<Sampler>(\"engine/samplers/linear_clamp\");\r\n    public Vector<AssetRef<Sampler>> extraSamplers;\r\n    private b8 m_initialized = false;\r\n    public SampleRenderSubsystem(){\r\n        this.extraSamplers.push_back(AssetRef<Sampler>(\"engine/samplers/nearest_clamp\"));\r\n        this.extraSamplers.push_back(AssetRef<Sampler>(\"engine/samplers/linear_wrap\"));\r\n    }\r\n    public b8 initialize(mut SubsystemContext context){\r\n        this.m_initialized = true;\r\n        return true;\r\n    }\r\n    public void deinitialize(mut SubsystemContext context){\r\n        this.m_initialized = false;\r\n    }\r\n}\r\n";
+    const StringView subSource = "[asset(\"sampler\")]\r\nclass Sampler {\r\n    public u32 id = 0u;\r\n}\r\nenum<u8> QualityMode {\r\n    Low = 1,\r\n    High = 3,\r\n    kCount\r\n}\r\n[subsystem(\"sample_render\"), subsystem_depends(\"base\")]\r\nclass SampleRenderSubsystem : ISubsystem {\r\n    public i32 maxDrawCalls = 64;\r\n    public QualityMode quality = QualityMode::Low;\r\n    public AssetRef<Sampler> defaultSampler = AssetRef<Sampler>(\"engine/samplers/linear_clamp\");\r\n    public Vector<AssetRef<Sampler>> extraSamplers;\r\n    private b8 m_initialized = false;\r\n    public SampleRenderSubsystem(){\r\n        this.extraSamplers.push_back(AssetRef<Sampler>(\"engine/samplers/nearest_clamp\"));\r\n        this.extraSamplers.push_back(AssetRef<Sampler>(\"engine/samplers/linear_wrap\"));\r\n    }\r\n    public b8 initialize(mut SubsystemContext context)override{\r\n        this.m_initialized = true;\r\n        return true;\r\n    }\r\n    public void deinitialize(mut SubsystemContext context)override{\r\n        this.m_initialized = false;\r\n    }\r\n}\r\n";
 
     AdhdTestArena ta;
     CompilerOptions options;
     options.source = subSource;
     options.virtualFilePath = "subsystems/sample_render.adhd";
-    options.subsystemVirtualPath = "engine/subsystems/sample_render.adhd";
     options.emitCpp = true;
     CompileResult result(ta.arena);
     ASSERT_TRUE(CompileOptionsResult(options, ta.arena, result));
@@ -136,11 +111,14 @@ void VerifyMetascriptSubsystem_ValidCodegenAndMetadata(){
     const StringView header = GeneratedHeaderView(result);
     const StringView source = GeneratedSourceView(result);
     EXPECT_NE(header.find("<core/ecs/subsystem.h>"), usize.max);
-    EXPECT_NE(header.find("::NWB::Core::ECS::ISubsystem"), usize.max);
-    EXPECT_NE(header.find("SubsystemScriptPath"), usize.max);
-    EXPECT_NE(header.find("engine/subsystems/sample_render.adhd"), usize.max);
+    EXPECT_NE(header.find("class SampleRenderSubsystem final : public ::NWB::Core::ECS::ISubsystem"), usize.max);
+    EXPECT_NE(header.find("initialize"), usize.max);
+    EXPECT_NE(header.find("deinitialize"), usize.max);
+    EXPECT_NE(header.find("override"), usize.max);
+    EXPECT_NE(header.find("SubsystemTypeName"), usize.max);
+    EXPECT_NE(header.find("\"sample_render\""), usize.max);
     EXPECT_NE(source.find("parentSubsystemPaths"), usize.max);
-    EXPECT_NE(source.find("engine/subsystems/base.adhd"), usize.max);
+    EXPECT_NE(source.find("\"base\""), usize.max);
     EXPECT_NE(source.find("writeSubsystemAssetRefList"), usize.max);
     EXPECT_NE(source.find("SubsystemAutoRegistrar"), usize.max);
 
@@ -149,7 +127,7 @@ void VerifyMetascriptSubsystem_ValidCodegenAndMetadata(){
     ASSERT_TRUE(meta.ok);
     EXPECT_EQ(MStringAsView(meta.className), "SampleRenderSubsystem");
     EXPECT_EQ(meta.parentCount, 1u);
-    EXPECT_EQ(MStringAsView(meta.parentPathsSummary), "engine/subsystems/base.adhd");
+    EXPECT_EQ(MStringAsView(meta.parentPathsSummary), "base");
     EXPECT_EQ(meta.fieldCount, 4u);
     const StringView summary = MStringAsView(meta.summary);
     EXPECT_NE(summary.find("maxDrawCalls:"), usize.max);
@@ -163,41 +141,43 @@ void VerifyMetascriptSubsystem_ValidCodegenAndMetadata(){
 void VerifyMetascriptSubsystem_NegativeDiagnostics(){
     AdhdTestArena ta;
 
-    const auto expectSubFail = lambda[mut ta](const StringView code, const StringView vpath, const b8 withSubPath) -> void{
+    const auto expectSubFail = lambda[mut ta](const StringView code, const StringView vpath) -> void{
         CompilerOptions opts;
         opts.source = code;
         opts.virtualFilePath = vpath;
-        if(withSubPath)
-            opts.subsystemVirtualPath = vpath;
         opts.emitCpp = true;
         CompileResult res(ta.arena);
         EXPECT_FALSE(CompileOptionsResult(opts, ta.arena, res));
         EXPECT_FALSE(res.errors.empty());
     };
 
-    expectSubFail("[subsystem(\"legacy\")]\r\nclass LegacySub {}\r\n", "subsystems/legacy.adhd", true);
-    expectSubFail("[subsystem]\r\nclass MissingPathSub {}\r\n", "subsystems/missing_path.adhd", false);
-    expectSubFail("[subsystem]\r\nclass FirstSub {}\r\n[subsystem]\r\nclass SecondSub {}\r\n", "subsystems/dup.adhd", true);
-    expectSubFail("[subsystem, arena]\r\nclass ArenaSub {}\r\n", "subsystems/arena.adhd", true);
-    expectSubFail("[subsystem, reflect]\r\nclass ReflectSub {}\r\n", "subsystems/reflect.adhd", true);
-    expectSubFail("[subsystem, serialize]\r\nclass SerializeSub {}\r\n", "subsystems/serialize.adhd", true);
-    expectSubFail("[subsystem_depends(\"engine/subsystems/base.adhd\")]\r\nclass PlainCls {}\r\n", "subsystems/non_sub_dep.adhd", true);
-    expectSubFail("[subsystem, subsystem_depends(\"engine/subsystems/base\")]\r\nclass NoExtDepSub {}\r\n", "subsystems/no_ext.adhd", true);
-    expectSubFail("[subsystem, subsystem_depends(\"engine/../bad.adhd\")]\r\nclass DotDotDepSub {}\r\n", "subsystems/dotdot.adhd", true);
-    expectSubFail("[subsystem]\r\nclass BadInitSub {\r\n    public void initialize(mut SubsystemContext ctx){}\r\n}\r\n", "subsystems/bad_init.adhd", true);
-    expectSubFail("[subsystem]\r\nclass BadDeinitSub {\r\n    public b8 deinitialize(mut SubsystemContext ctx){ return true; }\r\n}\r\n", "subsystems/bad_deinit.adhd", true);
-    expectSubFail("[subsystem]\r\nclass BadFieldSub {\r\n    public Vector<f32> unsupported;\r\n}\r\n", "subsystems/bad_field.adhd", true);
-    expectSubFail("[subsystem]\r\nclass NoDefaultCtorSub {\r\n    public NoDefaultCtorSub(const i32 required){}\r\n}\r\n", "subsystems/no_ctor.adhd", true);
-    expectSubFail("[subsystem]\r\nclass ReservedScriptFieldSub {\r\n    public String script = \"x\";\r\n}\r\n", "subsystems/reserved_script.adhd", true);
+    expectSubFail("[subsystem]\r\nclass BareSub : ISubsystem {}\r\n", "subsystems/bare.adhd");
+    expectSubFail("[subsystem(\"legacy\")]\r\nclass LegacySub {}\r\n", "subsystems/legacy.adhd");
+    expectSubFail("[subsystem(\"bad-nick\")]\r\nclass BadNickSub : ISubsystem {}\r\n", "subsystems/bad_nick.adhd");
+    expectSubFail("[subsystem(\"subsystem\")]\r\nclass ReservedNickSub : ISubsystem {}\r\n", "subsystems/reserved_nick.adhd");
+    expectSubFail("[subsystem(\"dup_a\")]\r\nclass FirstSub : ISubsystem {}\r\n[subsystem(\"dup_b\")]\r\nclass SecondSub : ISubsystem {}\r\n", "subsystems/dup.adhd");
+    expectSubFail("[subsystem(\"arena_sub\"), arena]\r\nclass ArenaSub : ISubsystem {}\r\n", "subsystems/arena.adhd");
+    expectSubFail("[subsystem(\"reflect_sub\"), reflect]\r\nclass ReflectSub : ISubsystem {}\r\n", "subsystems/reflect.adhd");
+    expectSubFail("[subsystem(\"serialize_sub\"), serialize]\r\nclass SerializeSub : ISubsystem {}\r\n", "subsystems/serialize.adhd");
+    expectSubFail("[subsystem_depends(\"base\")]\r\nclass PlainCls {}\r\n", "subsystems/non_sub_dep.adhd");
+    expectSubFail("[subsystem(\"path_dep\"), subsystem_depends(\"engine/subsystems/base.adhd\")]\r\nclass PathDepSub : ISubsystem {}\r\n", "subsystems/path_dep.adhd");
+    expectSubFail("[subsystem(\"self_dep\"), subsystem_depends(\"self_dep\")]\r\nclass SelfDepSub : ISubsystem {}\r\n", "subsystems/self_dep.adhd");
+    expectSubFail("[subsystem(\"missing_init\")]\r\nclass MissingInitOverrideSub : ISubsystem {\r\n    public b8 initialize(mut SubsystemContext ctx){ return true; }\r\n}\r\n", "subsystems/missing_init_override.adhd");
+    expectSubFail("[subsystem(\"missing_deinit\")]\r\nclass MissingDeinitOverrideSub : ISubsystem {\r\n    public void deinitialize(mut SubsystemContext ctx){}\r\n}\r\n", "subsystems/missing_deinit_override.adhd");
+    expectSubFail("[subsystem(\"bogus_ov\")]\r\nclass BogusOverrideSub : ISubsystem {\r\n    public void bogus()override{}\r\n}\r\n", "subsystems/bogus_override.adhd");
+    expectSubFail("[subsystem(\"manual_gen\")]\r\nclass ManualGenMethodSub : ISubsystem {\r\n    public usize subsystemFieldCount()const override{ return 0u; }\r\n}\r\n", "subsystems/manual_gen_method.adhd");
+    expectSubFail("[subsystem(\"bad_init\")]\r\nclass BadInitSub : ISubsystem {\r\n    public void initialize(mut SubsystemContext ctx)override{}\r\n}\r\n", "subsystems/bad_init.adhd");
+    expectSubFail("[subsystem(\"bad_deinit\")]\r\nclass BadDeinitSub : ISubsystem {\r\n    public b8 deinitialize(mut SubsystemContext ctx)override{ return true; }\r\n}\r\n", "subsystems/bad_deinit.adhd");
+    expectSubFail("[subsystem(\"bad_field\")]\r\nclass BadFieldSub : ISubsystem {\r\n    public Vector<f32> unsupported;\r\n}\r\n", "subsystems/bad_field.adhd");
+    expectSubFail("[subsystem(\"no_ctor\")]\r\nclass NoDefaultCtorSub : ISubsystem {\r\n    public NoDefaultCtorSub(const i32 required){}\r\n}\r\n", "subsystems/no_ctor.adhd");
 
-    CompilerOptions privScriptOpts;
-    privScriptOpts.source = "[subsystem]\r\nclass PrivateScriptFieldSub {\r\n    private String m_script = \"ok\";\r\n    private String script = \"ok\";\r\n}\r\n";
-    privScriptOpts.virtualFilePath = "subsystems/private_script.adhd";
-    privScriptOpts.subsystemVirtualPath = "subsystems/private_script.adhd";
-    privScriptOpts.emitCpp = true;
-    CompileResult privScriptRes(ta.arena);
-    EXPECT_TRUE(CompileOptionsResult(privScriptOpts, ta.arena, privScriptRes));
-    EXPECT_TRUE(privScriptRes.errors.empty());
+    CompilerOptions pubScriptOpts;
+    pubScriptOpts.source = "[subsystem(\"pub_script\")]\r\nclass PublicScriptFieldSub : ISubsystem {\r\n    public String script = \"ok\";\r\n}\r\n";
+    pubScriptOpts.virtualFilePath = "subsystems/public_script.adhd";
+    pubScriptOpts.emitCpp = true;
+    CompileResult pubScriptRes(ta.arena);
+    EXPECT_TRUE(CompileOptionsResult(pubScriptOpts, ta.arena, pubScriptRes));
+    EXPECT_TRUE(pubScriptRes.errors.empty());
 }
 
 

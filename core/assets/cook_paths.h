@@ -12,6 +12,7 @@
 
 
 #include "cook_metadata.h"
+#include "script_nickname_index.h"
 
 #include <global/expected.h>
 #include <global/filesystem/operations_file_io.h>
@@ -86,39 +87,77 @@ template<typename ArenaT>
 [[nodiscard]] Expected<CookVector<ResolvedAssetRoot>, AssetRootResolutionError> ResolveAssetRoots(const Path& repoRoot, Span<const CookString> sources, b8 inferFromInputs, AssetRootDuplicatePolicy::Enum duplicatePolicy, ScratchArena& scratchArena);
 [[nodiscard]] Expected<CookVector<ResolvedAssetRoot>, AssetRootResolutionError> ResolveLogicRootSpecs(const Path& repoRoot, Span<const CookString> specs, ScratchArena& scratchArena);
 [[nodiscard]] Expected<CookVector<ResolvedAssetRoot>, AssetRootResolutionError> ResolveSubsystemRootSpecs(const Path& repoRoot, Span<const CookString> specs, ScratchArena& scratchArena);
-[[nodiscard]] Expected<Path> ResolveVirtualLogicPath(Span<const ResolvedAssetRoot> logicRoots, AStringView virtualPath, AssetArena& arena, Alloc::ScratchArena& scratchArena);
-[[nodiscard]] Expected<Path> ResolveVirtualSubsystemPath(Span<const ResolvedAssetRoot> subsystemRoots, AStringView virtualPath, AssetArena& arena, Alloc::ScratchArena& scratchArena);
 
 template<typename ArenaT>
-[[nodiscard]] inline Expected<::Path<ArenaT>> ResolveVirtualLogicPathFromRoots(ArenaT& arena, const Span<const ResolvedAssetRoot> logicRoots, const AStringView virtualPath){
+[[nodiscard]] inline Expected<::Path<ArenaT>> ResolveLogicNicknameFromRoots(ArenaT& arena, const Span<const ResolvedAssetRoot> logicRoots, const AStringView nickname){
     if(logicRoots.empty())
         return MakeUnexpected(Failure{});
-    ScratchArena scratch(Name("ResolveVirtualLogicPathFromRoots"));
-    const auto path = ResolveVirtualLogicPath(logicRoots, virtualPath, logicRoots[0].path.arena(), scratch);
+    ScratchArena scratch(Name("ResolveLogicNicknameFromRoots"));
+    const auto path = ResolveScriptNicknamePath(logicRoots, ScriptNicknameKind::Logic, nickname, logicRoots[0].path.arena(), scratch);
     if(!path)
         return MakeUnexpected(Failure{});
     return ::Path<ArenaT>(arena, *path);
 }
 
 template<typename ArenaT>
-[[nodiscard]] inline Expected<::Path<ArenaT>> ResolveCookLogicPath(ArenaT& arena, const ResolvedCookPaths& paths, const AStringView virtualPath){
-    return ResolveVirtualLogicPathFromRoots(arena, paths.logicRoots, virtualPath);
+[[nodiscard]] inline Expected<::Path<ArenaT>> ResolveLogicNicknameByNameFromRoots(ArenaT& arena, const Span<const ResolvedAssetRoot> logicRoots, const Name nickname){
+    if(logicRoots.empty())
+        return MakeUnexpected(Failure{});
+    ScratchArena scratch(Name("ResolveLogicNicknameByNameFromRoots"));
+    const auto path = ResolveScriptNicknamePathByName(logicRoots, ScriptNicknameKind::Logic, nickname, logicRoots[0].path.arena(), scratch);
+    if(!path)
+        return MakeUnexpected(Failure{});
+    return ::Path<ArenaT>(arena, *path);
 }
 
 template<typename ArenaT>
-[[nodiscard]] inline Expected<::Path<ArenaT>> ResolveVirtualSubsystemPathFromRoots(ArenaT& arena, const Span<const ResolvedAssetRoot> subsystemRoots, const AStringView virtualPath){
+[[nodiscard]] inline Expected<::Path<ArenaT>> ResolveCookLogicNickname(ArenaT& arena, const ResolvedCookPaths& paths, const AStringView nickname){
+    return ResolveLogicNicknameFromRoots(arena, paths.logicRoots, nickname);
+}
+
+template<typename ArenaT>
+[[nodiscard]] inline Expected<::Path<ArenaT>> ResolveCookLogicNicknameByName(ArenaT& arena, const ResolvedCookPaths& paths, const Name nickname){
+    return ResolveLogicNicknameByNameFromRoots(arena, paths.logicRoots, nickname);
+}
+
+template<typename ArenaT>
+[[nodiscard]] inline Expected<::Path<ArenaT>> ResolveSubsystemNicknameFromRoots(ArenaT& arena, const Span<const ResolvedAssetRoot> subsystemRoots, const AStringView nickname){
     if(subsystemRoots.empty())
         return MakeUnexpected(Failure{});
-    ScratchArena scratch(Name("ResolveVirtualSubsystemPathFromRoots"));
-    const auto path = ResolveVirtualSubsystemPath(subsystemRoots, virtualPath, subsystemRoots[0].path.arena(), scratch);
+    ScratchArena scratch(Name("ResolveSubsystemNicknameFromRoots"));
+    const auto path = ResolveScriptNicknamePath(subsystemRoots, ScriptNicknameKind::Subsystem, nickname, subsystemRoots[0].path.arena(), scratch);
     if(!path)
         return MakeUnexpected(Failure{});
     return ::Path<ArenaT>(arena, *path);
 }
 
 template<typename ArenaT>
-[[nodiscard]] inline Expected<::Path<ArenaT>> ResolveCookSubsystemPath(ArenaT& arena, const ResolvedCookPaths& paths, const AStringView virtualPath){
-    return ResolveVirtualSubsystemPathFromRoots(arena, paths.subsystemRoots, virtualPath);
+[[nodiscard]] inline Expected<::Path<ArenaT>> ResolveCookSubsystemNickname(ArenaT& arena, const ResolvedCookPaths& paths, const AStringView nickname){
+    return ResolveSubsystemNicknameFromRoots(arena, paths.subsystemRoots, nickname);
+}
+
+[[nodiscard]] inline b8 HasLogicNicknameInRoots(const Span<const ResolvedAssetRoot> logicRoots, const AStringView nickname){
+    return HasScriptNickname(logicRoots, ScriptNicknameKind::Logic, nickname);
+}
+
+[[nodiscard]] inline b8 HasLogicNicknameByNameInRoots(const Span<const ResolvedAssetRoot> logicRoots, const Name nickname){
+    return HasScriptNicknameByName(logicRoots, ScriptNicknameKind::Logic, nickname);
+}
+
+[[nodiscard]] inline b8 HasSubsystemNicknameInRoots(const Span<const ResolvedAssetRoot> subsystemRoots, const AStringView nickname){
+    return HasScriptNickname(subsystemRoots, ScriptNicknameKind::Subsystem, nickname);
+}
+
+[[nodiscard]] inline b8 ContainsAnyLogicNicknameInText(const Span<const ResolvedAssetRoot> logicRoots, const AStringView rawText){
+    return ContainsAnyLogicNicknameToken(logicRoots, rawText);
+}
+
+[[nodiscard]] inline b8 IsValidScriptNicknameText(const AStringView nickname)noexcept{
+    return IsValidScriptNickname(nickname);
+}
+
+[[nodiscard]] inline b8 IsReservedScriptNickname(const Name nickname)noexcept{
+    return IsReservedScriptNicknameName(nickname);
 }
 
 

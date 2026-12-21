@@ -141,9 +141,9 @@ public:
             .implicitInterfaceAdhdName = "ISubsystem",
             .cppBaseTypeOrTemplate = "::NWB::Core::ECS::ISubsystem",
             .defineMacroName = "",
-            .typeNameStaticMethod = "SubsystemScriptPath",
-            .typeNameStaticField = "s_SubsystemScriptPath",
-            .typeTextStaticField = "s_SubsystemScriptPathText",
+            .typeNameStaticMethod = "SubsystemTypeName",
+            .typeNameStaticField = "s_SubsystemTypeName",
+            .typeTextStaticField = "s_SubsystemTypeText",
             .requiredPreambleHeader = "<core/ecs/subsystem.h>",
         },
         {
@@ -151,24 +151,18 @@ public:
             .implicitInterfaceAdhdName = "ILogic",
             .cppBaseTypeOrTemplate = "::NWB::Core::ECS::ILogic",
             .defineMacroName = "",
-            .typeNameStaticMethod = "LogicScriptPath",
-            .typeNameStaticField = "s_LogicScriptPath",
-            .typeTextStaticField = "s_LogicScriptPathText",
+            .typeNameStaticMethod = "LogicTypeName",
+            .typeNameStaticField = "s_LogicTypeName",
+            .typeTextStaticField = "s_LogicTypeText",
             .requiredPreambleHeader = "<core/ecs/logic.h>",
         },
     }};
 
-    inline static constexpr Array<AutoOverrideMethodInfo, 10> s_AutoOverrideMethods = {{
+    inline static constexpr Array<AutoOverrideMethodInfo, 4> s_AutoOverrideMethods = {{
         { .role = ClassRoleKind::System,    .methodName = "prepare" },
         { .role = ClassRoleKind::System,    .methodName = "update" },
         { .role = ClassRoleKind::System,    .methodName = "taskOptions" },
         { .role = ClassRoleKind::System,    .methodName = "requiresExclusiveWorldAccess" },
-        { .role = ClassRoleKind::Subsystem, .methodName = "initialize" },
-        { .role = ClassRoleKind::Subsystem, .methodName = "deinitialize" },
-        { .role = ClassRoleKind::Logic,     .methodName = "onStart" },
-        { .role = ClassRoleKind::Logic,     .methodName = "onUpdate" },
-        { .role = ClassRoleKind::Logic,     .methodName = "onFixedUpdate" },
-        { .role = ClassRoleKind::Logic,     .methodName = "onDestroy" },
     }};
 
 private:

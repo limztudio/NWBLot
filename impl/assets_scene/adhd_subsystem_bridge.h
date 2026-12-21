@@ -50,6 +50,7 @@ public:
         return extractFromFileNative(filePath.native(), Span<const BasicStringView<tchar>>(dirViews.data(), dirViews.size()));
     }
 
+    [[nodiscard]] AStringView subsystemTypeName()const noexcept{ return m_subsystemTypeName.view(); }
     [[nodiscard]] AStringView className()const noexcept{ return m_className.view(); }
     [[nodiscard]] AStringView errorMessage()const noexcept{ return AStringView(m_errorMessage); }
     [[nodiscard]] usize parentPathCount()const noexcept{ return m_parentPaths.size(); }
@@ -66,6 +67,7 @@ private:
     [[nodiscard]] b8 extractFromFileNative(BasicStringView<tchar> filePathNative, Span<const BasicStringView<tchar>> includeDirNatives);
 
     Core::Alloc::GlobalArena m_arena;
+    Core::ECS::LogicText m_subsystemTypeName{};
     Core::ECS::LogicText m_className{};
     AString<Core::Alloc::GlobalArena> m_errorMessage;
     Vector<Core::ECS::LogicText, Core::Alloc::GlobalArena> m_parentPaths;

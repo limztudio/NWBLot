@@ -16,14 +16,14 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void SubsystemReflectionEmitter::emitDeclarations(MString& out, const ClassDecl& decl, const MStringView subsystemVirtualPath)const{
-    out.append("    static constexpr ::AStringView s_SubsystemScriptPathText = \"");
-    out.append(subsystemVirtualPath.data(), subsystemVirtualPath.size());
+void SubsystemReflectionEmitter::emitDeclarations(MString& out, const ClassDecl& decl)const{
+    out.append("    static constexpr ::AStringView s_SubsystemTypeText = \"");
+    out.append(decl.subsystemTypeName.data(), decl.subsystemTypeName.size());
     out.append("\";\r\n");
-    out.append("    inline static constexpr ::Name s_SubsystemScriptPath = ::Name(s_SubsystemScriptPathText);\r\n");
-    out.append("    [[nodiscard]] static constexpr const ::Name& SubsystemScriptPath()noexcept{ return s_SubsystemScriptPath; }\r\n\r\n");
+    out.append("    inline static constexpr ::Name s_SubsystemTypeName = ::Name(s_SubsystemTypeText);\r\n");
+    out.append("    [[nodiscard]] static constexpr const ::Name& SubsystemTypeName()noexcept{ return s_SubsystemTypeName; }\r\n\r\n");
 
-    out.append("    [[nodiscard]] virtual const ::Name& subsystemScriptPath()const noexcept override{ return s_SubsystemScriptPath; }\r\n");
+    out.append("    [[nodiscard]] virtual const ::Name& subsystemTypeName()const noexcept override{ return s_SubsystemTypeName; }\r\n");
     out.append("    [[nodiscard]] virtual ::AStringView subsystemClassName()const noexcept override{ return \"");
     out.append(decl.name.data(), decl.name.size());
     out.append("\"; }\r\n");
@@ -213,8 +213,8 @@ void SubsystemReflectionEmitter::emitDefinitions(MString& out, const ClassDecl& 
     out.append("static ::NWB::Core::ECS::SubsystemAutoRegistrar s_NwbSubsystemReg_");
     out.append(decl.name);
     out.append("(\r\n    ");
-    out.append(decl.name).append("::SubsystemScriptPath(),\r\n    ");
-    out.append(decl.name).append("::s_SubsystemScriptPathText,\r\n    \"");
+    out.append(decl.name).append("::SubsystemTypeName(),\r\n    ");
+    out.append(decl.name).append("::s_SubsystemTypeText,\r\n    \"");
     out.append(decl.name);
     out.append("\",\r\n    [](::ArenaBase& __adhd_subsystem_arena) -> ::UniquePtr<::NWB::Core::ECS::ISubsystem>{\r\n        return ::MakeUnique<");
     out.append(decl.name);

@@ -581,6 +581,8 @@ struct ClassDecl{
     MStringView assetTypeName;
     MStringView systemTypeName;
     MStringView componentTypeName;
+    MStringView subsystemTypeName;
+    MStringView logicTypeName;
     MVector<MStringView> subsystemParentPaths;
     b8 componentAllowsMultiple = false;
     b8 isSubsystem = false;

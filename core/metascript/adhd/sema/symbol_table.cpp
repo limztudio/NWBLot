@@ -1291,10 +1291,6 @@ const BuiltinReceiverMethodInfo* SymbolTable::findInheritedBuiltinReceiverMethod
             roleContract = ContractSemantics::FindClassRoleContract(ClassRoleKind::Asset);
         else if(!cls->systemTypeName.empty())
             roleContract = ContractSemantics::FindClassRoleContract(ClassRoleKind::System);
-        else if(cls->isSubsystem)
-            roleContract = ContractSemantics::FindClassRoleContract(ClassRoleKind::Subsystem);
-        else if(cls->isLogic)
-            roleContract = ContractSemantics::FindClassRoleContract(ClassRoleKind::Logic);
         if(roleContract && !roleContract->implicitInterfaceAdhdName.empty()){
             if(const BuiltinReceiverMethodInfo* info = FindBuiltinReceiverMethod(roleContract->implicitInterfaceAdhdName, methodName))
                 return info;

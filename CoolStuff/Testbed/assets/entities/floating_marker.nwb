@@ -10,23 +10,15 @@ model.asset = "project/meshes/physics_box/model";
 renderer_component renderer;
 renderer.material = "project/materials/mat_white_opaque";
 
-logic_component idle_spin;
-idle_spin.script = "project/logics/spin_motion.adhd";
-idle_spin.enabled = 1;
-idle_spin.variables = {
-    "axis": [0.0, 1.0, 0.0, 0.0],
-    "angularSpeed": 1.25
-};
+spin_motion idle_spin;
+idle_spin.axis = [0.0, 1.0, 0.0, 0.0];
+idle_spin.angularSpeed = 1.25;
 
-logic_component idle_bob;
-idle_bob.script = "project/logics/bob_motion.adhd";
-idle_bob.enabled = 1;
-idle_bob.variables = {
-    "amplitude": 0.18,
-    "frequency": 2.2,
-    "phaseOffset": 0.5,
-    "axis": [0.0, 1.0, 0.0, 0.0]
-};
+bob_motion idle_bob;
+idle_bob.amplitude = 0.18;
+idle_bob.frequency = 2.2;
+idle_bob.phaseOffset = 0.5;
+idle_bob.axis = [0.0, 1.0, 0.0, 0.0];
 
 asset.components = [
     transform,

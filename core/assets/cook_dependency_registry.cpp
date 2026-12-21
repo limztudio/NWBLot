@@ -10,6 +10,7 @@
 
 #include "cook_dependency_registry.h"
 #include "arena_names.h"
+#include "cook_paths.h"
 
 #include <core/common/log.h>
 
@@ -55,6 +56,15 @@ b8 CookDependencyRegistry::registerType(const Name& assetType, const CookDepende
     return true;
 }
 
+b8 CookDependencyRegistry::registerDynamicType(const CookEntryDynamicTypeMatcher matchesType, const CookDependencyExtractFunction extractDependencies, const Name& categoryAssetType){
+    if(!matchesType || !extractDependencies){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("AssetCook: invalid dynamic cook dependency type registration"));
+        return false;
+    }
+    m_dynamicExtractors.push_back(DynamicExtractorEntry{ matchesType, categoryAssetType, MakeNotNull(extractDependencies) });
+    return true;
+}
+
 b8 CookDependencyRegistry::registerDefaultEntryAsset(const Name& virtualPath, const Name& assetType, const AStringView virtualPathText){
     if(!virtualPath || !assetType || virtualPathText.empty()){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("AssetCook: invalid default cook entry asset registration"));
@@ -91,11 +101,26 @@ b8 CookDependencyRegistry::matchesAssetType(const Name& actualType, const Name& 
     return found != m_categories.end() && found.value() == expectedType;
 }
 
-b8 CookDependencyRegistry::extractDependencies(const CookDependencyItemContext& context, ICookDependencyCollector& collector)const{
-    const CookDependencyExtractFunction extractor = find(context.assetType);
-    if(!extractor)
+b8 CookDependencyRegistry::matchesAssetType(const Name& actualType, const Name& expectedType, const Span<const ResolvedAssetRoot> logicRoots)const{
+    if(matchesAssetType(actualType, expectedType))
         return true;
-    return extractor(context, collector);
+    if(!actualType)
+        return false;
+    for(const DynamicExtractorEntry& entry : m_dynamicExtractors){
+        if(entry.categoryAssetType == expectedType && entry.matchesType && entry.matchesType(actualType, logicRoots))
+            return true;
+    }
+    return false;
+}
+
+b8 CookDependencyRegistry::extractDependencies(const CookDependencyItemContext& context, ICookDependencyCollector& collector)const{
+    if(const CookDependencyExtractFunction extractor = find(context.assetType))
+        return extractor(context, collector);
+    for(const DynamicExtractorEntry& entry : m_dynamicExtractors){
+        if(entry.matchesType && entry.matchesType(context.assetType, context.resolvedPaths.logicRoots))
+            return entry.extractDependencies.get()(context, collector);
+    }
+    return true;
 }
 
 

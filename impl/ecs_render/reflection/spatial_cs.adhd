@@ -82,7 +82,7 @@ class ReflectionSpatialPipeline{
             if(tileIndex >= classifyArgs.loadUniform(11u))
                 return;
             const u32 packedTile = classifyPixels.loadUniform(width * height * 2u + tileIndex);
-            groupId = u32x2u(packedTile & 0xffffu, packedTile >> 16u);
+            groupId = NwbUnpackU16x2(packedTile);
             pixel = u32x2u(groupId.x * s_ShaderReflectionSpatialGroupSize + localId.x, groupId.y * s_ShaderReflectionSpatialGroupSize + localId.y);
         }
 #else

@@ -87,7 +87,7 @@ class RefractionResolveHwDeferredCsgPipeline{
             if(itemIndex < deferredCapacity){
                 const NwbRefractionStreamState streamState = NwbRefractionLoadStreamState(deferredPixels, itemIndex);
                 packed = streamState.packedPixel;
-                const u32x2u pixel = u32x2u(packed & 0xffffu, packed >> 16u);
+                const u32x2u pixel = NwbUnpackU16x2(packed);
                 if(pixel.x < width && pixel.y < height){
                     NwbRefractionEntry entry;
                     if(NwbRefractionLoadStreamOrCachedEntry(view, materialContext, refractionDepth, refractionNormalIor, refractionInstance, refractionTintCoverage, width, height, pixel, streamState, entry)){

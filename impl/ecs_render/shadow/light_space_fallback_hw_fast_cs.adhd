@@ -941,7 +941,7 @@ class LightSpaceFallbackHwFastPipeline{
         b8 active = false;
         if(itemIndex < fallbackCount){
             const u32 packedPixel = fallbackList.loadUniform(itemIndex);
-            pixel = u32x2u(packedPixel & s_HalfBitsMask, packedPixel >> s_HalfBitCount);
+            pixel = NwbUnpackU16x2(packedPixel);
             active = pixel.x < halfExtent.x && pixel.y < halfExtent.y;
         }
 

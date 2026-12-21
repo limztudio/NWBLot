@@ -233,7 +233,7 @@ void NwbLightSpaceHwFastAppendDeferred(
             else
                 prefix = CountSetBits(maskLo) + CountSetBits(maskHi & belowMask);
             const u32 listIndex = g_NwbHwFastDeferBase + prefix;
-            const u32 packedPixel = (pixel.x & s_HalfBitsMask) | ((pixel.y & s_HalfBitsMask) << s_HalfBitCount);
+            const u32 packedPixel = NwbPackU16x2(pixel);
             deferredFallbackList[listIndex] = packedPixel;
         }
     }

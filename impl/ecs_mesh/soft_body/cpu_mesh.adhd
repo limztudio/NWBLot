@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_graphics/common/math.adhd>
 #include <impl/assets_mesh/cook_meshlet_bounds.adhd>
 #include <impl/assets_mesh/cook_meshlet_builder.adhd>
 #include <impl/assets_mesh/cook_solid_topology.adhd>
@@ -61,10 +62,10 @@ void CopySoftBodyPaddedRawBytesInto(const Span<u8> src, mut Vector<u8> dst){
 
 f16x4u UnpackSoftBodyHalf4U(const u32x2u packed){
     return f16x4u(
-        cast<u16>(packed.x & 0xffffu),
-        cast<u16>(packed.x >> 16u),
-        cast<u16>(packed.y & 0xffffu),
-        cast<u16>(packed.y >> 16u)
+        cast<u16>(NwbUnpackU16Lo(packed.x)),
+        cast<u16>(NwbUnpackU16Hi(packed.x)),
+        cast<u16>(NwbUnpackU16Lo(packed.y)),
+        cast<u16>(NwbUnpackU16Hi(packed.y))
     );
 }
 

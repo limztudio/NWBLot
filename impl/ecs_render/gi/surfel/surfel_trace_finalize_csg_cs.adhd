@@ -109,9 +109,9 @@ class SurfelTraceFinalizeCsgPipeline{
         const f16 historyWeight = cast<f16>(cast<f32>(n) / cast<f32>(n + 1u));
         const f32 historyWeightF = cast<f32>(historyWeight);
         NwbSurfel currentSurfel = pool[surfelIndex];
-        currentSurfel.shR = NwbSurfelPackSh(Lerp(frameShR, NwbSurfelUnpackShSingle(currentSurfel.shR), historyWeightF));
-        currentSurfel.shG = NwbSurfelPackSh(Lerp(frameShG, NwbSurfelUnpackShSingle(currentSurfel.shG), historyWeightF));
-        currentSurfel.shB = NwbSurfelPackSh(Lerp(frameShB, NwbSurfelUnpackShSingle(currentSurfel.shB), historyWeightF));
+        currentSurfel.shR = NwbPackHalf4(Lerp(frameShR, NwbUnpackHalf4(currentSurfel.shR), historyWeightF));
+        currentSurfel.shG = NwbPackHalf4(Lerp(frameShG, NwbUnpackHalf4(currentSurfel.shG), historyWeightF));
+        currentSurfel.shB = NwbPackHalf4(Lerp(frameShB, NwbUnpackHalf4(currentSurfel.shB), historyWeightF));
         currentSurfel.sampleState = NwbSurfelLiveSampleState(Min(partial.sampleCount + 1u, s_ShaderSurfelSampleCountMax));
         pool[surfelIndex] = currentSurfel;
 

@@ -685,7 +685,7 @@ void NwbLightSpaceResolveDispatch(
         const NwbSceneLight initLight = NwbLightSpaceSceneLights(initDeferred).loadUniform(groupIndex);
         const NwbLightSpaceViewSet initViewSet = NwbLightSpaceFindViewSet(views, params.viewCount, groupIndex, initLight);
         g_NwbLightSpaceViewSets[groupIndex] = u32x4u(
-            (initViewSet.first & 0xffffu) | ((initViewSet.count & 0xffffu) << 16u),
+            NwbPackU16x2(initViewSet.first, initViewSet.count),
             AsUInt(initViewSet.origin.x),
             AsUInt(initViewSet.origin.y),
             AsUInt(initViewSet.origin.z)
@@ -822,8 +822,8 @@ void NwbLightSpaceResolveDispatch(
 #if NWB_LIGHT_SPACE_CSG_ENABLED
                 const u32x4u packedViewSet = g_NwbLightSpaceViewSets[index];
                 NwbLightSpaceViewSet viewSet;
-                viewSet.first = packedViewSet.x & 0xffffu;
-                viewSet.count = packedViewSet.x >> 16u;
+                viewSet.first = NwbUnpackU16Lo(packedViewSet.x);
+                viewSet.count = NwbUnpackU16Hi(packedViewSet.x);
                 viewSet.lightIndex = index;
                 viewSet.origin = f32x3u(AsFloat(packedViewSet.y), AsFloat(packedViewSet.z), AsFloat(packedViewSet.w));
 #else
@@ -963,7 +963,7 @@ void NwbLightSpaceResolveDispatch(
                 if(maskIndex != 0u)
                     prefix += CountSetBits(mask0);
                 const u32 listIndex = g_NwbLightSpaceFallbackBase + prefix;
-                const u32 packedPixel = (pixel.x & s_HalfBitsMask) | ((pixel.y & s_HalfBitsMask) << s_HalfBitCount);
+                const u32 packedPixel = NwbPackU16x2(pixel);
                 fallbackList[listIndex] = packedPixel;
             }
         }

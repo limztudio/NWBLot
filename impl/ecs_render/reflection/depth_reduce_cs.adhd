@@ -3,6 +3,7 @@
 
 
 #include "frame_constants.adhd"
+#include "impl/assets_graphics/common/math.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -17,33 +18,24 @@ const u32 s_ReflectionDepthPyramidTileTexels = s_ShaderReflectionDepthPyramidGro
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32 NwbReflectionPackRoundedHalfBounds(const f32 value){
-    const f32 clamped = Clamp(value, 0.0f, 1.0f);
-    const u32 bits = F32ToF16(clamped) & 0xffffu;
-    const f32 rounded = F16ToF32(bits);
-    const u32 downBits = bits - (cast<u32>(rounded > clamped) & cast<u32>(bits > 0u));
-    const u32 upBits = bits + (cast<u32>(rounded < clamped) & cast<u32>(bits < 0x3c00u));
-    return (upBits << 16u) | downBits;
-}
-
 u32 NwbReflectionLoadValidDepth(const GpuTexture2D<f32x4> sourceTexture, const u32x2u groupOrigin, const i32x2u maxSrc, const i32 hx, const i32 hy){
     const i32 sx = Clamp(cast<i32>(groupOrigin.x) + hx, 0, maxSrc.x);
     const i32 sy = Clamp(cast<i32>(groupOrigin.y) + hy, 0, maxSrc.y);
     const f32 depth = sourceTexture.loadUniform(i32x3u(sx, sy, 0)).x;
     if(IsFinite(depth) && depth >= 0.0f)
-        return NwbReflectionPackRoundedHalfBounds(Max(1.0f - Min(depth, 1.0f), 0.0f));
+        return NwbPackHalfBounds01(Max(1.0f - Min(depth, 1.0f), 0.0f));
     return 0u;
 }
 
 void NwbReflectionReduceRow3Wide(const u32 p0, const u32 p1, const u32 p2, const u32 p3, out u32 outMinL, out u32 outMinR, out u32 outMaxL, out u32 outMaxR){
-    const u32 d0 = p0 & 0xffffu;
-    const u32 d1 = p1 & 0xffffu;
-    const u32 d2 = p2 & 0xffffu;
-    const u32 d3 = p3 & 0xffffu;
-    const u32 u0 = p0 >> 16u;
-    const u32 u1 = p1 >> 16u;
-    const u32 u2 = p2 >> 16u;
-    const u32 u3 = p3 >> 16u;
+    const u32 d0 = NwbUnpackU16Lo(p0);
+    const u32 d1 = NwbUnpackU16Lo(p1);
+    const u32 d2 = NwbUnpackU16Lo(p2);
+    const u32 d3 = NwbUnpackU16Lo(p3);
+    const u32 u0 = NwbUnpackU16Hi(p0);
+    const u32 u1 = NwbUnpackU16Hi(p1);
+    const u32 u2 = NwbUnpackU16Hi(p2);
+    const u32 u3 = NwbUnpackU16Hi(p3);
     const u32 midMin = Min(d1, d2);
     const u32 midMax = Max(u1, u2);
     outMinL = Min(d0, midMin);
@@ -182,7 +174,7 @@ class ReflectionDepthReduceMip0To2Pipeline{
         if(mipWriteCount < 3u)
             return;
 
-        g_DepthMinMax1[lane] = (max1 << 16u) | min1;
+        g_DepthMinMax1[lane] = NwbPackU16x2(min1, max1);
         GroupMemoryBarrierWithGroupSync();
 
         if(lx < 8u && ly < 8u){
@@ -209,8 +201,8 @@ class ReflectionDepthReduceMip0To2Pipeline{
                 const u32 q10 = g_DepthMinMax1[r0 + sx1];
                 const u32 q01 = g_DepthMinMax1[r1 + sx0];
                 const u32 q11 = g_DepthMinMax1[r1 + sx1];
-                const u32 min2 = Min(Min(q00 & 0xffffu, q10 & 0xffffu), Min(q01 & 0xffffu, q11 & 0xffffu));
-                const u32 max2 = Max(Max(q00 >> 16u, q10 >> 16u), Max(q01 >> 16u, q11 >> 16u));
+                const u32 min2 = Min(Min(NwbUnpackU16Lo(q00), NwbUnpackU16Lo(q10)), Min(NwbUnpackU16Lo(q01), NwbUnpackU16Lo(q11)));
+                const u32 max2 = Max(Max(NwbUnpackU16Hi(q00), NwbUnpackU16Hi(q10)), Max(NwbUnpackU16Hi(q01), NwbUnpackU16Hi(q11)));
                 dstMip2.storeUniform(u32x2u(dst2X, dst2Y), f32x4(F16ToF32(min2), F16ToF32(max2), 0.0f, 0.0f));
             }
         }

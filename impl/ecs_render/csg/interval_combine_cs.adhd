@@ -12,11 +12,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const u32 s_CsgIntervalSourceBitCount = 16u;
-const u32 s_CsgIntervalSourceMask = 0xffffu;
 const u32 s_ShaderCsgIntervalCombineOverflowGroupSize = 64u;
 
-static_assert(s_ShaderCsgReceiverSpanLayerCount * s_ShaderCsgPeelLayerCount <= s_CsgIntervalSourceMask, "CSG interval source pairs require each span/peel index to fit 16 bits");
+static_assert(s_ShaderCsgReceiverSpanLayerCount * s_ShaderCsgPeelLayerCount <= s_HalfBitsMask, "CSG interval source pairs require each span/peel index to fit 16 bits");
 
 class NwbCsgRemovedIntervalCandidate{
     public f32 sortDepth = 0.0f;
@@ -115,7 +113,7 @@ void NwbCsgIntervalCombineAppendUnionFromPeel<const u32 capacity>(
         entry.sortDepth = Max(spanEnterLinearDepth, firstEntry.frontLinearDepth);
     const u32 firstSource = 1u + spanIndex * s_ShaderCsgPeelLayerCount + firstInterval;
     const u32 lastSource = 1u + spanIndex * s_ShaderCsgPeelLayerCount + lastInterval;
-    entry.sourcePair = firstSource | (lastSource << s_CsgIntervalSourceBitCount);
+    entry.sourcePair = NwbPackU16x2(firstSource, lastSource);
     NwbCsgIntervalCombineInsertEntry<capacity>(entry, removedIntervalLayerCount, entries, inOutRemovedIntervalCount, inOutFlags);
 }
 
@@ -257,8 +255,8 @@ void NwbCsgIntervalCombineSingleSpanDirect(
             removedIntervalDataTex[texel] = u32x4(0u);
             continue;
         }
-        const u32 firstSource = sourcePair & s_CsgIntervalSourceMask;
-        const u32 lastSource = sourcePair >> s_CsgIntervalSourceBitCount;
+        const u32 firstSource = NwbUnpackU16Lo(sourcePair);
+        const u32 lastSource = NwbUnpackU16Hi(sourcePair);
         const u32 firstInterval = (firstSource - 1u) % s_ShaderCsgPeelLayerCount;
         const u32 lastInterval = (lastSource - 1u) % s_ShaderCsgPeelLayerCount;
         NwbCsgIntervalCombineStoreEntry(
@@ -464,8 +462,8 @@ void NwbCsgFusedCombineGeneral(
             removedIntervalDataTex[texel] = u32x4(0u);
             continue;
         }
-        const u32 firstSource = sourcePair & s_CsgIntervalSourceMask;
-        const u32 lastSource = sourcePair >> s_CsgIntervalSourceBitCount;
+        const u32 firstSource = NwbUnpackU16Lo(sourcePair);
+        const u32 lastSource = NwbUnpackU16Hi(sourcePair);
         const u32 spanIndex = (firstSource - 1u) / s_ShaderCsgPeelLayerCount;
         const u32 firstInterval = (firstSource - 1u) % s_ShaderCsgPeelLayerCount;
         const u32 lastInterval = (lastSource - 1u) % s_ShaderCsgPeelLayerCount;
@@ -786,7 +784,7 @@ class CsgIntervalCombineFastPipeline{
             if(needOverflow){
                 const u32 dstIndex = overflowBase + overflowOffset;
                 if(dstIndex < overflowCapacity)
-                    overflowPixels[dstIndex] = pixel.x | (pixel.y << 16u);
+                    overflowPixels[dstIndex] = NwbPackU16x2(pixel);
             }
         }
     }
@@ -806,7 +804,7 @@ class CsgIntervalCombineOverflowPipeline{
         if(idx >= count)
             return;
         const u32 packed = overflowPixels[idx];
-        const u32x2u pixel = u32x2u(packed & 0xffffu, packed >> 16u);
+        const u32x2u pixel = NwbUnpackU16x2(packed);
         const u32 frameWidth = NwbCsgIntervalPeelFrameWidth(push);
         const u32 frameHeight = NwbCsgIntervalPeelFrameHeight(push);
         const u32 csgContextHeapSlot = NwbCsgIntervalDispatchContextHeapSlot(push);

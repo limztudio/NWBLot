@@ -730,7 +730,7 @@ void NwbSwFastAppendDeferred(
             else
                 prefix = cast<u32>(CountSetBits(maskLo) + CountSetBits(maskHi & belowMask));
             const u32 listIndex = g_NwbSwFastDeferBase + prefix;
-            const u32 packedPixel = (pixel.x & s_HalfBitsMask) | ((pixel.y & s_HalfBitsMask) << s_HalfBitCount);
+            const u32 packedPixel = NwbPackU16x2(pixel);
             deferredFallbackList.storeUniform(listIndex, packedPixel);
         }
     }
@@ -983,7 +983,7 @@ class LightSpaceFallbackSwFastPipeline{
         b8 active = false;
         if(itemIndex < fallbackCount){
             const u32 packedPixel = fallbackList.loadUniform(itemIndex);
-            pixel = u32x2u(packedPixel & s_HalfBitsMask, packedPixel >> s_HalfBitCount);
+            pixel = NwbUnpackU16x2(packedPixel);
             active = pixel.x < halfExtent.x && pixel.y < halfExtent.y;
         }
 

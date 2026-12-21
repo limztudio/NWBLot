@@ -66,7 +66,7 @@ class LightSpaceFallbackSwStreamPipeline{
         b8 active = false;
         if(itemIndex < fallbackCount){
             const u32 packedPixel = fallbackList.loadUniform(itemIndex);
-            pixel = u32x2u(packedPixel & s_HalfBitsMask, packedPixel >> s_HalfBitCount);
+            pixel = NwbUnpackU16x2(packedPixel);
             active = pixel.x < halfExtent.x && pixel.y < halfExtent.y;
         }
 
@@ -208,7 +208,7 @@ class LightSpaceFallbackSwStreamPipeline{
                 else
                     deferredOffset = CountSetBits(maskLo) + CountSetBits(maskHi & belowMask);
                 const u32 listIndex = g_NwbSwStreamDeferBase + deferredOffset;
-                const u32 packedPixel = (pixel.x & s_HalfBitsMask) | ((pixel.y & s_HalfBitsMask) << s_HalfBitCount);
+                const u32 packedPixel = NwbPackU16x2(pixel);
                 deferredFallbackList.storeUniform(listIndex, packedPixel);
             }
         }

@@ -45,7 +45,7 @@ class RefractionResolveHwShadePipeline{
             return;
 
         const NwbRefractionShadeRecord rec = NwbRefractionLoadShadeRecord(deferredPixels, deferredCapacity, idx);
-        const u32x2u pixel = u32x2u(rec.packedPixel & 0xffffu, rec.packedPixel >> 16u);
+        const u32x2u pixel = NwbUnpackU16x2(rec.packedPixel);
         if(pixel.x >= width || pixel.y >= height)
             return;
 
@@ -149,7 +149,7 @@ class RefractionResolveHwScreenFallbackPipeline{
             return;
 
         const NwbRefractionFallbackRecord rec = NwbRefractionLoadFallbackRecord(deferredPixels, deferredCapacity, idx);
-        const u32x2u pixel = u32x2u(rec.packedPixel & 0xffffu, rec.packedPixel >> 16u);
+        const u32x2u pixel = NwbUnpackU16x2(rec.packedPixel);
         if(pixel.x >= width || pixel.y >= height)
             return;
 

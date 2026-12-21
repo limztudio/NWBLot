@@ -31,7 +31,7 @@ class SurfelSpawnPipeline{
             ++walk;
             const NwbSurfel surfel = pool.loadUniform<NwbSurfel>(id * s_ShaderSurfelRecordSize);
             const VectorSingle position = VectorSingle(surfel.position, 0.0f);
-            const VectorSingle normal = NwbSurfelUnpackNormal(surfel.packedNormal);
+            const VectorSingle normal = NwbUnpackOctNormalSnorm16(surfel.packedNormal);
             const VectorSingle delta = VectorSingle(worldPosition.xyz, 0.0f) - position;
             const f32 planeDistance = Max(Abs(Dot(delta.xyz, normal.xyz)), Abs(Dot(delta.xyz, worldNormal.xyz)));
             if(NwbSurfelIsAlive(surfel.sampleState) && NwbSurfelSpawnCoversCandidate(NwbSurfelSameCell(surfel.cell, cell), Dot(worldNormal.xyz, normal.xyz), Dot(delta.xyz, delta.xyz), planeDistance, radius, normalBias))
@@ -99,7 +99,7 @@ class SurfelSpawnPipeline{
                 ++snapWalk;
                 const NwbSurfel snap = snapshotPool[snapId];
                 const VectorSingle snapPos = VectorSingle(snap.position, 0.0f);
-                const VectorSingle snapNorm = NwbSurfelUnpackNormal(snap.packedNormal);
+                const VectorSingle snapNorm = NwbUnpackOctNormalSnorm16(snap.packedNormal);
                 const VectorSingle delta = VectorSingle(worldPosition.xyz, 0.0f) - snapPos;
                 const f32 planeDistance = Max(Abs(Dot(delta.xyz, snapNorm.xyz)), Abs(Dot(delta.xyz, worldNormal.xyz)));
                 if(
@@ -197,14 +197,14 @@ class SurfelSpawnPipeline{
                 ){
                     const VectorSingle delta = worldPosition - VectorSingle(neighbour.position, 0.0f);
                     const f32 dist = Length(delta.xyz);
-                    const VectorSingle neighbourNormal = NwbSurfelUnpackNormal(neighbour.packedNormal);
+                    const VectorSingle neighbourNormal = NwbUnpackOctNormalSnorm16(neighbour.packedNormal);
                     const f16 normalWeight = cast<f16>(Saturate(Dot(worldNormal.xyz, neighbourNormal.xyz)));
                     const f16 distanceWeight = cast<f16>(Saturate(1.0f - dist / safeRadius));
                     const f16 weight = normalWeight * distanceWeight;
                     if(weight > 0.0h){
-                        seedShR = seedShR + NwbSurfelUnpackShHalf(neighbour.shR) * weight;
-                        seedShG = seedShG + NwbSurfelUnpackShHalf(neighbour.shG) * weight;
-                        seedShB = seedShB + NwbSurfelUnpackShHalf(neighbour.shB) * weight;
+                        seedShR = seedShR + NwbUnpackHalf4Half(neighbour.shR) * weight;
+                        seedShG = seedShG + NwbUnpackHalf4Half(neighbour.shG) * weight;
+                        seedShB = seedShB + NwbUnpackHalf4Half(neighbour.shB) * weight;
                         seedWeight = seedWeight + weight;
                     }
                 }
@@ -226,11 +226,11 @@ class SurfelSpawnPipeline{
         NwbSurfel surfel;
         surfel.position = worldPosition.xyz;
         surfel.nextInCell = oldHead;
-        surfel.packedNormal = NwbSurfelPackNormal(worldNormal);
+        surfel.packedNormal = NwbPackOctNormalSnorm16(worldNormal);
         surfel.sampleState = NwbSurfelLiveSampleState(seedSampleCount);
-        surfel.shR = NwbSurfelPackShHalf(normShR);
-        surfel.shG = NwbSurfelPackShHalf(normShG);
-        surfel.shB = NwbSurfelPackShHalf(normShB);
+        surfel.shR = NwbPackHalf4Half(normShR);
+        surfel.shG = NwbPackHalf4Half(normShG);
+        surfel.shB = NwbPackHalf4Half(normShB);
         surfel.cell = myCell;
         surfel.lastSeenFrame = frameIndex;
         [unroll] for(u32 guideLane = 0u; guideLane < s_ShaderSurfelGuideFloat4sPerSurfel; ++guideLane)

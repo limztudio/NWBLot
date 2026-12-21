@@ -23,6 +23,11 @@ const u32 s_FloatQuietNanBits = 0x7fc00000u;
 const u32 s_FloatMagnitudeBitsMask = 0x7fffffffu;
 const u32 s_HalfBitsMask = 0xffffu;
 const u32 s_HalfBitCount = 16u;
+const u32 s_HalfOneBits = 0x3c00u;
+const u32 s_HalfMaxFiniteBits = 0x7bffu;
+const f32 s_Snorm16Max = 32767.0f;
+const f32 s_Snorm16InvMax = 1.0f / 32767.0f;
+const i32 s_Snorm16IntMax = 32767;
 const f32 s_AbsorptionSurvivalMin = 1.0e-4f;
 const u32 s_ClzBitCount = 32u;
 const u32 s_ClzHighestBit = 31u;
@@ -37,12 +42,70 @@ f32 NwbLuminance(const VectorSingle color){
     return Dot(color.xyz, VectorSingle(s_LuminanceRec709Red, s_LuminanceRec709Green, s_LuminanceRec709Blue, 0.0f).xyz);
 }
 
+u32 NwbPackU16x2(const u32 lo, const u32 hi){
+    return (lo & s_HalfBitsMask) | ((hi & s_HalfBitsMask) << s_HalfBitCount);
+}
+
+u32 NwbPackU16x2(const u32x2u value){
+    return NwbPackU16x2(value.x, value.y);
+}
+
+u32 NwbUnpackU16Lo(const u32 packed){
+    return packed & s_HalfBitsMask;
+}
+
+u32 NwbUnpackU16Hi(const u32 packed){
+    return packed >> s_HalfBitCount;
+}
+
+u32x2u NwbUnpackU16x2(const u32 packed){
+    return u32x2u(NwbUnpackU16Lo(packed), NwbUnpackU16Hi(packed));
+}
+
+u32 NwbPackSnorm16x2(const f32 x, const f32 y){
+    const i32 ix = Clamp(cast<i32>(Round(Clamp(x, -1.0f, 1.0f) * s_Snorm16Max)), -s_Snorm16IntMax, s_Snorm16IntMax);
+    const i32 iy = Clamp(cast<i32>(Round(Clamp(y, -1.0f, 1.0f) * s_Snorm16Max)), -s_Snorm16IntMax, s_Snorm16IntMax);
+    return NwbPackU16x2(cast<u32>(ix), cast<u32>(iy));
+}
+
+VectorSingle NwbUnpackSnorm16x2(const u32 packed){
+    const i32 ix = cast<i32>(packed << s_HalfBitCount) >> cast<i32>(s_HalfBitCount);
+    const i32 iy = cast<i32>(packed) >> cast<i32>(s_HalfBitCount);
+    return VectorSingle(
+        Clamp(cast<f32>(ix) * s_Snorm16InvMax, -1.0f, 1.0f),
+        Clamp(cast<f32>(iy) * s_Snorm16InvMax, -1.0f, 1.0f),
+        0.0f,
+        0.0f
+    );
+}
+
+u32 NwbPackHalfBits(const f32 value){
+    return F32ToF16(value) & s_HalfBitsMask;
+}
+
+u32 NwbPackHalfHiBits(const f32 value){
+    return NwbPackHalfBits(value) << s_HalfBitCount;
+}
+
+f32 NwbUnpackHalfLo(const u32 packed){
+    return F16ToF32(NwbUnpackU16Lo(packed));
+}
+
+f32 NwbUnpackHalfHi(const u32 packed){
+    return F16ToF32(NwbUnpackU16Hi(packed));
+}
+
 u32 NwbPackHalf2x16(const f32 x, const f32 y){
-    return (F32ToF16(x) & s_HalfBitsMask) | ((F32ToF16(y) & s_HalfBitsMask) << s_HalfBitCount);
+    return NwbPackU16x2(F32ToF16(x), F32ToF16(y));
 }
 
 VectorSingle NwbUnpackHalf2x16(const u32 value){
-    return VectorSingle(F16ToF32(value & s_HalfBitsMask), F16ToF32((value >> s_HalfBitCount) & s_HalfBitsMask), 0.0f, 0.0f);
+    return VectorSingle(NwbUnpackHalfLo(value), NwbUnpackHalfHi(value), 0.0f, 0.0f);
+}
+
+VectorSingle NwbUnpackHalf3(const u32 xyPacked, const u32 zPacked){
+    const VectorSingle xy = NwbUnpackHalf2x16(xyPacked);
+    return VectorSingle(xy.x, xy.y, NwbUnpackHalfLo(zPacked), 0.0f);
 }
 
 u32x2u NwbPackHalf4(const VectorSingle value){
@@ -56,6 +119,31 @@ VectorSingle NwbUnpackHalf4(const u32x2u packed){
     const VectorSingle lo = NwbUnpackHalf2x16(packed.x);
     const VectorSingle hi = NwbUnpackHalf2x16(packed.y);
     return VectorSingle(lo.x, lo.y, hi.x, hi.y);
+}
+
+u32x2u NwbPackHalf4Half(const VectorHalf value){
+    return NwbPackHalf4(VectorSingle(cast<f32>(value.x), cast<f32>(value.y), cast<f32>(value.z), cast<f32>(value.w)));
+}
+
+VectorHalf NwbUnpackHalf4Half(const u32x2u packed){
+    const VectorSingle v = NwbUnpackHalf4(packed);
+    return VectorHalf(cast<f16>(v.x), cast<f16>(v.y), cast<f16>(v.z), cast<f16>(v.w));
+}
+
+u32 NwbPackHalfBitsRoundUpNonNegative(const f32 value){
+    const f32 clamped = Max(value, 0.0f);
+    const u32 bits = NwbPackHalfBits(clamped);
+    const f32 rounded = F16ToF32(bits);
+    return bits + (cast<u32>(rounded < clamped) & cast<u32>(bits < s_HalfMaxFiniteBits));
+}
+
+u32 NwbPackHalfBounds01(const f32 value){
+    const f32 clamped = Clamp(value, 0.0f, 1.0f);
+    const u32 bits = NwbPackHalfBits(clamped);
+    const f32 rounded = F16ToF32(bits);
+    const u32 downBits = bits - (cast<u32>(rounded > clamped) & cast<u32>(bits > 0u));
+    const u32 upBits = bits + (cast<u32>(rounded < clamped) & cast<u32>(bits < s_HalfOneBits));
+    return (upBits << s_HalfBitCount) | downBits;
 }
 
 u32 NwbClz32(const u32 value){
@@ -269,6 +357,37 @@ VectorSingle NwbOctDecodeNormal(const VectorSingle encoded){
     const VectorSingle t = Max(VectorSingle(-nz), zero);
     const VectorSingle unfolded = xy + Select(xy < zero, t, -t);
     return Normalize(VectorSingle(unfolded.x, unfolded.y, nz, 0.0f).xyz);
+}
+
+u32 NwbPackOctNormalSnorm16(const VectorSingle normal){
+    const f32 invL1 = 1.0f / Max(Abs(normal.x) + Abs(normal.y) + Abs(normal.z), 1e-6f);
+    f32 ox = normal.x * invL1;
+    f32 oy = normal.y * invL1;
+    if(normal.z < 0.0f){
+        const f32 oldX = ox;
+        const f32 oldY = oy;
+        ox = (1.0f - Abs(oldY)) * Select(oldX >= 0.0f, 1.0f, -1.0f);
+        oy = (1.0f - Abs(oldX)) * Select(oldY >= 0.0f, 1.0f, -1.0f);
+    }
+    return NwbPackSnorm16x2(ox, oy);
+}
+
+VectorSingle NwbUnpackOctNormalSnorm16(const u32 packed){
+    const VectorSingle oct = NwbUnpackSnorm16x2(packed);
+    f32 nx = oct.x;
+    f32 ny = oct.y;
+    const f32 nz = 1.0f - Abs(nx) - Abs(ny);
+    if(nz < 0.0f){
+        const f32 oldX = nx;
+        const f32 oldY = ny;
+        nx = (1.0f - Abs(oldY)) * Select(oldX >= 0.0f, 1.0f, -1.0f);
+        ny = (1.0f - Abs(oldX)) * Select(oldY >= 0.0f, 1.0f, -1.0f);
+    }
+    const f32 lenSq = nx * nx + ny * ny + nz * nz;
+    if(lenSq <= 1e-12f)
+        return VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
+    const f32 invLen = Rsqrt(lenSq);
+    return VectorSingle(nx * invLen, ny * invLen, nz * invLen, 0.0f);
 }
 
 VectorSingle NwbQuaternionMultiply(const VectorSingle lhs, const VectorSingle rhs){

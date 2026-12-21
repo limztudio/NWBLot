@@ -21,9 +21,7 @@ class NwbRayTraceVertexAttrib{
 }
 
 VectorSingle NwbRayTraceDecodeVertexNormal(const u32x2u packed){
-    const VectorSingle xy = NwbUnpackHalf2x16(packed.x);
-    const f32 z = F16ToF32(packed.y & s_HalfBitsMask);
-    return VectorSingle(xy.x, xy.y, z, 0.0f);
+    return NwbUnpackHalf3(packed.x, packed.y);
 }
 
 NwbRayTraceVertexAttrib NwbRayTraceDecodeVertexAttrib(const NwbRayTracePackedVertexAttrib packed){

@@ -52,10 +52,10 @@ class MeshObjectDecodePipeline{
             const NwbMeshSourceVertex source = NwbMeshLoadSourceVertex(meshlet, decodeInfo, vertexIndex, objectPosition, VectorSingle(0.0f), VectorSingle(0.0f));
             NwbMeshObjectVertex output;
             output.position = f32x4(objectPosition.x, objectPosition.y, objectPosition.z, 1.0f);
-            output.normal = NwbMeshPackGeneratedHalf4(VectorHalf(cast<f16>(source.normal.x), cast<f16>(source.normal.y), cast<f16>(source.normal.z), 0.0h));
-            output.tangent = NwbMeshPackGeneratedHalf4(VectorHalf(cast<f16>(source.tangent.x), cast<f16>(source.tangent.y), cast<f16>(source.tangent.z), cast<f16>(source.tangent.w)));
+            output.normal = NwbPackHalf4Half(VectorHalf(cast<f16>(source.normal.x), cast<f16>(source.normal.y), cast<f16>(source.normal.z), 0.0h));
+            output.tangent = NwbPackHalf4Half(VectorHalf(cast<f16>(source.tangent.x), cast<f16>(source.tangent.y), cast<f16>(source.tangent.z), cast<f16>(source.tangent.w)));
             output.uv0 = source.uv0;
-            output.color = NwbMeshPackGeneratedHalf4(VectorHalf(source.color));
+            output.color = NwbPackHalf4Half(VectorHalf(source.color));
             const u32 outputIndex = s_ShaderMeshObjectFirstVertexIndex + meshlet.localVertexOffset + vertexIndex;
             objectVertices[outputIndex] = output;
         }

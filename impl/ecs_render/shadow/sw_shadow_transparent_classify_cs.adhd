@@ -5,7 +5,6 @@
 #include "sw_binding_slots.adhd"
 #include "sw_shadow_heap_resources.adhd"
 #include "sw_shadow_gbuffer.adhd"
-#include "sw_shadow_edge_record.adhd"
 #include "sw_shadow_coarse_samples.adhd"
 
 
@@ -49,7 +48,7 @@ class SwShadowTransparentClassifyPipeline{
                 const u32 appendIndex = edgeCounter.atomicAdd(s_ShaderSwShadowEdgeCounterAppend, 1u);
                 if(appendIndex < edgeCapacity){
                     const u32 base = appendIndex * s_ShaderSwShadowEdgeRecordWords;
-                    edgeList[base] = NwbSwShadowPackPixel(pixel);
+                    edgeList[base] = NwbPackU16x2(pixel);
                     edgeList[base + 1u] = i;
                     enqueued = true;
                 }

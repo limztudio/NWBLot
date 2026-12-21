@@ -5,7 +5,6 @@
 #include "sw_binding_slots.adhd"
 #include "sw_shadow_heap_resources.adhd"
 #include "sw_shadow_gbuffer.adhd"
-#include "sw_shadow_edge_record.adhd"
 #include "sw_shadow_ray.adhd"
 
 
@@ -25,7 +24,7 @@ void NwbSwShadowIndirectTrace(
         return;
 
     const u32 base = linearId * s_ShaderSwShadowEdgeRecordWords;
-    const u32x2u pixel = NwbSwShadowUnpackPixel(edgeList[base]);
+    const u32x2u pixel = NwbUnpackU16x2(edgeList[base]);
     const u32 lightIndex = edgeList[base + 1u];
     const NwbSceneLight light = NwbSwShadowSceneLights(deferredResources)[lightIndex];
     const u32 slot = cast<u32>(light.params.z);

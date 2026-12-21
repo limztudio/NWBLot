@@ -345,9 +345,9 @@ void NwbSurfelWriteSurfelResult(
     const f16 historyWeight = cast<f16>(cast<f32>(n) / cast<f32>(n + 1u));
     const f32 historyWeightF = cast<f32>(historyWeight);
     NwbSurfel currentSurfel = pool.loadUniform(surfelIndex);
-    currentSurfel.shR = NwbSurfelPackSh(Lerp(frameShR, NwbSurfelUnpackShSingle(currentSurfel.shR), historyWeightF));
-    currentSurfel.shG = NwbSurfelPackSh(Lerp(frameShG, NwbSurfelUnpackShSingle(currentSurfel.shG), historyWeightF));
-    currentSurfel.shB = NwbSurfelPackSh(Lerp(frameShB, NwbSurfelUnpackShSingle(currentSurfel.shB), historyWeightF));
+    currentSurfel.shR = NwbPackHalf4(Lerp(frameShR, NwbUnpackHalf4(currentSurfel.shR), historyWeightF));
+    currentSurfel.shG = NwbPackHalf4(Lerp(frameShG, NwbUnpackHalf4(currentSurfel.shG), historyWeightF));
+    currentSurfel.shB = NwbPackHalf4(Lerp(frameShB, NwbUnpackHalf4(currentSurfel.shB), historyWeightF));
     currentSurfel.sampleState = NwbSurfelLiveSampleState(Min(sampleCount + 1u, s_ShaderSurfelSampleCountMax));
     pool.storeUniform(surfelIndex, currentSurfel);
     if(updateGuide){
@@ -572,7 +572,7 @@ void NwbSurfelTraceDispatch<T : INwbGiTraceBackend>(
                     updateFlag = 1u;
                 g_NwbSurfelSlotUpdateGuide[lane] = updateFlag;
                 g_NwbSurfelSlotRawGroup[lane] = rawGroup;
-                const VectorSingle n = NwbSurfelUnpackNormal(loadedSurfel.packedNormal);
+                const VectorSingle n = NwbUnpackOctNormalSnorm16(loadedSurfel.packedNormal);
                 VectorSingle tangent = VectorSingle(0.0f);
                 VectorSingle bitangent = VectorSingle(0.0f);
                 NwbSurfelBuildOrthonormalBasis(n, tangent, bitangent);
@@ -861,7 +861,7 @@ b8 NwbSurfelTraceIndexedRay<T : INwbGiTraceBackend>(
         return false;
     const NwbSurfel surfel = pool.loadUniform(surfelIndex);
     const VectorSingle pos = VectorSingle(surfel.position, 0.0f);
-    const VectorSingle n = NwbSurfelUnpackNormal(surfel.packedNormal);
+    const VectorSingle n = NwbUnpackOctNormalSnorm16(surfel.packedNormal);
     VectorSingle tangent = VectorSingle(0.0f);
     VectorSingle bitangent = VectorSingle(0.0f);
     NwbSurfelBuildOrthonormalBasis(n, tangent, bitangent);

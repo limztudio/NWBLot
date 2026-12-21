@@ -83,7 +83,7 @@ void NwbRefractionPackStreamStateWords(const NwbRefractionStreamState st, out Nw
     u32 packedFlags = (st.mode & 3u)
         | ((st.queryIndex & 0xfu) << 6u)
         | ((st.internalBounce & 0xfu) << 10u)
-        | ((F32ToF16(cast<f32>(st.contAtten.z)) & s_HalfBitsMask) << s_HalfBitCount);
+        | NwbPackHalfHiBits(cast<f32>(st.contAtten.z));
     if(st.assocValid)
         packedFlags |= 4u;
     if(st.volumeExited)
@@ -153,7 +153,7 @@ NwbRefractionStreamState NwbRefractionLoadStreamState(const GpuBuffer<u32> buffe
     st.fastPrimitive = buffer[baseWord + 12u];
     st.fastBary = f32x2u(AsFloat(buffer[baseWord + 13u]), AsFloat(buffer[baseWord + 14u]));
     const VectorSingle attenXY = NwbUnpackHalf2x16(buffer[baseWord + 15u]);
-    const f32 attenZ = F16ToF32((packedFlags >> s_HalfBitCount) & s_HalfBitsMask);
+    const f32 attenZ = NwbUnpackHalfHi(packedFlags);
     st.contAtten = f16x4(cast<f16>(attenXY.x), cast<f16>(attenXY.y), cast<f16>(attenZ), 0.0h);
     return st;
 }
@@ -170,7 +170,7 @@ void NwbRefractionPackShadeRecordWords(const NwbRefractionShadeRecord rec, out N
         w9 = AsUInt(rec.capNormal.y);
         w10 = AsUInt(rec.capNormal.z);
     }
-    u32 tailWord = F32ToF16(cast<f32>(rec.contAtten.z)) & s_HalfBitsMask;
+    u32 tailWord = NwbPackHalfBits(cast<f32>(rec.contAtten.z));
     if(rec.isCap)
         tailWord |= 0x00010000u;
     outWords.w0 = u32x4u(rec.packedPixel, AsUInt(rec.position.x), AsUInt(rec.position.y), AsUInt(rec.position.z));
@@ -216,7 +216,7 @@ NwbRefractionShadeRecord NwbRefractionLoadShadeRecord(const GpuBuffer<u32> buffe
     const u32 w10 = buffer[baseWord + 10u];
     const VectorSingle attenXY = NwbUnpackHalf2x16(buffer[baseWord + 11u]);
     const u32 tailWord = buffer[baseWord + 12u];
-    const f32 attenZ = F16ToF32(tailWord & s_HalfBitsMask);
+    const f32 attenZ = NwbUnpackHalfLo(tailWord);
     rec.isCap = (tailWord & 0x00010000u) != 0u;
     if(rec.isCap){
         rec.primitive = s_ShaderCsgRayInvalidIndex;
@@ -232,7 +232,7 @@ NwbRefractionShadeRecord NwbRefractionLoadShadeRecord(const GpuBuffer<u32> buffe
 }
 
 void NwbRefractionPackFallbackRecordWords(const NwbRefractionFallbackRecord rec, out NwbRefractionOutputWords outWords){
-    u32 packedFlags = (F32ToF16(cast<f32>(rec.contAtten.z)) & s_HalfBitsMask) << s_HalfBitCount;
+    u32 packedFlags = NwbPackHalfHiBits(cast<f32>(rec.contAtten.z));
     if(rec.volumeExited)
         packedFlags |= 1u;
     outWords.w0 = u32x4u(rec.packedPixel, packedFlags, AsUInt(rec.continuationOrigin.x), AsUInt(rec.continuationOrigin.y));
@@ -274,7 +274,7 @@ NwbRefractionFallbackRecord NwbRefractionLoadFallbackRecord(const GpuBuffer<u32>
     rec.continuationOrigin = f32x3u(AsFloat(buffer[baseWord + 2u]), AsFloat(buffer[baseWord + 3u]), AsFloat(buffer[baseWord + 4u]));
     rec.continuationDirection = f32x3u(AsFloat(buffer[baseWord + 5u]), AsFloat(buffer[baseWord + 6u]), AsFloat(buffer[baseWord + 7u]));
     const VectorSingle attenXY = NwbUnpackHalf2x16(buffer[baseWord + 8u]);
-    const f32 attenZ = F16ToF32((packedFlags >> s_HalfBitCount) & s_HalfBitsMask);
+    const f32 attenZ = NwbUnpackHalfHi(packedFlags);
     rec.contAtten = f16x4(cast<f16>(attenXY.x), cast<f16>(attenXY.y), cast<f16>(attenZ), 0.0h);
     return rec;
 }
@@ -283,7 +283,7 @@ void NwbRefractionPackTirRecordWords(const NwbRefractionTirRecord rec, out NwbRe
     outWords.w0 = u32x4u(rec.packedPixel, rec.primaryInstance, rec.primaryEntityId, AsUInt(rec.entryBias));
     outWords.w1 = u32x4u(AsUInt(rec.segmentOrigin.x), AsUInt(rec.segmentOrigin.y), AsUInt(rec.segmentOrigin.z), AsUInt(rec.pathLength));
     outWords.w2 = u32x4u(AsUInt(rec.direction.x), AsUInt(rec.direction.y), AsUInt(rec.direction.z), NwbPackHalf2x16(cast<f32>(rec.entryIor), cast<f32>(rec.entryCosine)));
-    outWords.w3 = u32x4u(NwbPackHalf2x16(cast<f32>(rec.entryTint.x), cast<f32>(rec.entryTint.y)), F32ToF16(cast<f32>(rec.entryTint.z)) & s_HalfBitsMask, 0u, 0u);
+    outWords.w3 = u32x4u(NwbPackHalf2x16(cast<f32>(rec.entryTint.x), cast<f32>(rec.entryTint.y)), NwbPackHalfBits(cast<f32>(rec.entryTint.z)), 0u, 0u);
 }
 
 void NwbRefractionStorePackedTirRecord(mut GpuBuffer<u32> buffer, const u32 capacity, const u32 index, const u32 packedPixel, const NwbRefractionOutputWords words){
@@ -318,7 +318,7 @@ NwbRefractionTirRecord NwbRefractionLoadTirRecord(const GpuBuffer<u32> buffer, c
     rec.entryIor = cast<f16>(iorCos.x);
     rec.entryCosine = cast<f16>(iorCos.y);
     const VectorSingle tintXY = NwbUnpackHalf2x16(buffer[baseWord + 12u]);
-    const f32 tintZ = F16ToF32(buffer[baseWord + 13u] & s_HalfBitsMask);
+    const f32 tintZ = NwbUnpackHalfLo(buffer[baseWord + 13u]);
     rec.entryTint = f16x4(cast<f16>(tintXY.x), cast<f16>(tintXY.y), cast<f16>(tintZ), 0.0h);
     return rec;
 }

@@ -36,18 +36,9 @@ class NwbMeshSourceVertex{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32x2u NwbMeshPackGeneratedHalf4(const VectorHalf value){
-    return NwbPackHalf4(VectorSingle(cast<f32>(value.x), cast<f32>(value.y), cast<f32>(value.z), cast<f32>(value.w)));
-}
-
-VectorHalf NwbMeshUnpackGeneratedHalf4(const u32x2u value){
-    const VectorSingle v = NwbUnpackHalf4(value);
-    return VectorHalf(cast<f16>(v.x), cast<f16>(v.y), cast<f16>(v.z), cast<f16>(v.w));
-}
-
 void NwbMeshSetGeneratedVertexNormal(mut NwbMeshGeneratedVertex generatedVertex, const VectorHalf normal){
 #if NWB_MESH_SHADER_EMULATION_COMPUTE
-    generatedVertex.normal = NwbMeshPackGeneratedHalf4(normal);
+    generatedVertex.normal = NwbPackHalf4Half(normal);
 #else
     generatedVertex.normal = f16x4(normal);
 #endif
@@ -55,7 +46,7 @@ void NwbMeshSetGeneratedVertexNormal(mut NwbMeshGeneratedVertex generatedVertex,
 
 void NwbMeshSetGeneratedVertexTangent(mut NwbMeshGeneratedVertex generatedVertex, const VectorHalf tangent){
 #if NWB_MESH_SHADER_EMULATION_COMPUTE
-    generatedVertex.tangent = NwbMeshPackGeneratedHalf4(tangent);
+    generatedVertex.tangent = NwbPackHalf4Half(tangent);
 #else
     generatedVertex.tangent = f16x4(tangent);
 #endif
@@ -63,7 +54,7 @@ void NwbMeshSetGeneratedVertexTangent(mut NwbMeshGeneratedVertex generatedVertex
 
 void NwbMeshSetGeneratedVertexColor(mut NwbMeshGeneratedVertex generatedVertex, const VectorHalf color){
 #if NWB_MESH_SHADER_EMULATION_COMPUTE
-    generatedVertex.color = NwbMeshPackGeneratedHalf4(color);
+    generatedVertex.color = NwbPackHalf4Half(color);
 #else
     generatedVertex.color = f16x4(color);
 #endif
@@ -71,7 +62,7 @@ void NwbMeshSetGeneratedVertexColor(mut NwbMeshGeneratedVertex generatedVertex, 
 
 VectorHalf NwbMeshGeneratedVertexNormal(const NwbMeshGeneratedVertex generatedVertex){
 #if NWB_MESH_SHADER_EMULATION_COMPUTE
-    return NwbMeshUnpackGeneratedHalf4(generatedVertex.normal);
+    return NwbUnpackHalf4Half(generatedVertex.normal);
 #else
     return VectorHalf(generatedVertex.normal);
 #endif
@@ -79,7 +70,7 @@ VectorHalf NwbMeshGeneratedVertexNormal(const NwbMeshGeneratedVertex generatedVe
 
 VectorHalf NwbMeshGeneratedVertexTangent(const NwbMeshGeneratedVertex generatedVertex){
 #if NWB_MESH_SHADER_EMULATION_COMPUTE
-    return NwbMeshUnpackGeneratedHalf4(generatedVertex.tangent);
+    return NwbUnpackHalf4Half(generatedVertex.tangent);
 #else
     return VectorHalf(generatedVertex.tangent);
 #endif
@@ -87,7 +78,7 @@ VectorHalf NwbMeshGeneratedVertexTangent(const NwbMeshGeneratedVertex generatedV
 
 VectorHalf NwbMeshGeneratedVertexColor(const NwbMeshGeneratedVertex generatedVertex){
 #if NWB_MESH_SHADER_EMULATION_COMPUTE
-    return NwbMeshUnpackGeneratedHalf4(generatedVertex.color);
+    return NwbUnpackHalf4Half(generatedVertex.color);
 #else
     return VectorHalf(generatedVertex.color);
 #endif

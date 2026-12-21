@@ -617,11 +617,11 @@ class ReflectionCompactPixelsPipeline{
                     const u32 tileY = groupId.y;
                     u32 tileWrite = tileBase;
                     if(cOp0 != 0u){
-                        classifyPixels.storeUniform(tileListBase + tileWrite, (baseTileX & 0xffffu) | ((tileY & 0xffffu) << 16u));
+                        classifyPixels.storeUniform(tileListBase + tileWrite, NwbPackU16x2(baseTileX, tileY));
                         ++tileWrite;
                     }
                     if(cOp1 != 0u)
-                        classifyPixels.storeUniform(tileListBase + tileWrite, ((baseTileX + 1u) & 0xffffu) | ((tileY & 0xffffu) << 16u));
+                        classifyPixels.storeUniform(tileListBase + tileWrite, NwbPackU16x2(baseTileX + 1u, tileY));
                 }
                 const u32 glTotal = CountSetBits(gl0) + CountSetBits(gl1) + CountSetBits(gl2) + CountSetBits(gl3);
                 if(glTotal != 0u){
@@ -642,7 +642,7 @@ class ReflectionCompactPixelsPipeline{
             }
             GroupMemoryBarrierWithGroupSync();
 
-            const u32 packedPixel = (pixel.x & 0xffffu) | ((pixel.y & 0xffffu) << 16u);
+            const u32 packedPixel = NwbPackU16x2(pixel);
             const u32 belowMask = laneBit - 1u;
             if(hasOpaque){
                 u32 prefix = 0u;
@@ -739,7 +739,7 @@ class ReflectionClassifyDensePipeline{
         u32x2u pixel = u32x2u(0u);
         if(itemIndex < totalCount){
             const u32 packedPixel = classifyPixels.loadUniform(listBase + itemIndex);
-            pixel = u32x2u(packedPixel & 0xffffu, packedPixel >> 16u);
+            pixel = NwbUnpackU16x2(packedPixel);
             const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
             VectorSingle firstSample = VectorSingle(0.0f);
             {

@@ -110,7 +110,7 @@ void NwbReflectionStoreResumeState(mut GpuBuffer<u32> buffer, const u32 baseWord
     buffer.storeUniform(baseWord + 12u, NwbPackHalf2x16(cast<f32>(st.throughput.z), cast<f32>(st.mediumAbsorption.x)));
     buffer.storeUniform(baseWord + 13u, NwbPackHalf2x16(cast<f32>(st.mediumAbsorption.y), cast<f32>(st.mediumAbsorption.z)));
     buffer.storeUniform(baseWord + 14u, NwbPackHalf2x16(cast<f32>(st.surfaceWeight.x), cast<f32>(st.surfaceWeight.y)));
-    buffer.storeUniform(baseWord + 15u, (F32ToF16(cast<f32>(st.surfaceWeight.z)) & s_HalfBitsMask) | ((st.mediumWinding & 0xffffu) << 16u));
+    buffer.storeUniform(baseWord + 15u, NwbPackU16x2(NwbPackHalfBits(cast<f32>(st.surfaceWeight.z)), st.mediumWinding));
     u32 flags = (st.step & 31u) | ((st.queryBudgetUnits & 31u) << 5u) | ((st.tirCount & 31u) << 10u);
     if(st.transparentPath)
         flags |= 0x8000u;
@@ -145,8 +145,8 @@ NwbReflectionOpticalResumeState NwbReflectionLoadResumeState(const GpuBuffer<u32
     const u32 flags = buffer.loadUniform(baseWord + 16u);
     st.throughput = f16x4(cast<f16>(thrXY.x), cast<f16>(thrXY.y), cast<f16>(thrZAbsX.x), 0.0h);
     st.mediumAbsorption = f16x4(cast<f16>(thrZAbsX.y), cast<f16>(absYZ.x), cast<f16>(absYZ.y), 0.0h);
-    st.surfaceWeight = f16x4(cast<f16>(swXY.x), cast<f16>(swXY.y), cast<f16>(F16ToF32(w15 & s_HalfBitsMask)), 0.0h);
-    st.mediumWinding = w15 >> 16u;
+    st.surfaceWeight = f16x4(cast<f16>(swXY.x), cast<f16>(swXY.y), cast<f16>(NwbUnpackHalfLo(w15)), 0.0h);
+    st.mediumWinding = NwbUnpackU16Hi(w15);
     st.step = flags & 31u;
     st.queryBudgetUnits = (flags >> 5u) & 31u;
     st.tirCount = (flags >> 10u) & 31u;
@@ -190,7 +190,7 @@ void NwbReflectionStoreShadeRecord(mut GpuBuffer<u32> buffer, const u32 index, c
         buffer.storeUniform(baseWord + 10u, AsUInt(rec.barycentrics.y));
     }
     buffer.storeUniform(baseWord + 11u, NwbPackHalf2x16(cast<f32>(rec.weight.x), cast<f32>(rec.weight.y)));
-    u32 tailWord = F32ToF16(cast<f32>(rec.weight.z)) & s_HalfBitsMask;
+    u32 tailWord = NwbPackHalfBits(cast<f32>(rec.weight.z));
     if(rec.isCap)
         tailWord |= 0x00010000u;
     buffer.storeUniform(baseWord + 12u, tailWord);
@@ -213,7 +213,7 @@ NwbReflectionShadeRecord NwbReflectionLoadShadeRecord(const GpuBuffer<u32> buffe
     const u32 w10 = buffer.loadUniform(baseWord + 10u);
     const VectorSingle weightXY = NwbUnpackHalf2x16(buffer.loadUniform(baseWord + 11u));
     const u32 tailWord = buffer.loadUniform(baseWord + 12u);
-    const f32 weightZ = F16ToF32(tailWord & s_HalfBitsMask);
+    const f32 weightZ = NwbUnpackHalfLo(tailWord);
     rec.isCap = (tailWord & 0x00010000u) != 0u;
     if(rec.isCap){
         rec.primitive = s_ShaderCsgRayInvalidIndex;

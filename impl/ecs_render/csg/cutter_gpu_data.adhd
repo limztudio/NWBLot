@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_graphics/common/math.adhd>
 #include <impl/ecs_render/csg/types.adhd>
 #include <impl/ecs_csg/shape_types.adhd>
 
@@ -74,13 +75,6 @@ b8 CsgFrameHasReceiverPassWork(const CsgFrameState csgFrameState, const CsgRecei
     }
 }
 
-u32 PackCsgConservativeHalfUp(const f32 value){
-    u32 bits = F32ToF16(value) & 0xffffu;
-    if(F16ToF32(bits) < value && bits < 0x7bffu)
-        ++bits;
-    return bits;
-}
-
 NwbCsgCutter BuildCsgCutterGpuData(
     const CsgShapeTypeId shapeType,
     const MatrixSingle worldToShape,
@@ -127,8 +121,8 @@ NwbCsgCutter BuildCsgCutterGpuData(
         && halfExtents.y <= 65000.0f
         && halfExtents.z <= 65000.0f
     ){
-        outCutter.localHalfExtentsXY = PackCsgConservativeHalfUp(halfExtents.x) | (PackCsgConservativeHalfUp(halfExtents.y) << 16u);
-        outCutter.localHalfExtentsZFlags = PackCsgConservativeHalfUp(halfExtents.z) | (obbFlags << 16u);
+        outCutter.localHalfExtentsXY = NwbPackU16x2(NwbPackHalfBitsRoundUpNonNegative(halfExtents.x), NwbPackHalfBitsRoundUpNonNegative(halfExtents.y));
+        outCutter.localHalfExtentsZFlags = NwbPackU16x2(NwbPackHalfBitsRoundUpNonNegative(halfExtents.z), obbFlags);
     }
     return outCutter;
 }

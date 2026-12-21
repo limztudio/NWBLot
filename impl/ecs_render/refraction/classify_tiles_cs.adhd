@@ -106,7 +106,7 @@ class RefractionClassifyPixelsPipeline{
                     localOffset = CountSetBits(maskLo) + CountSetBits(maskHi & belowMask);
                 const u32 dstIndex = g_NwbRefrPixelBase + localOffset;
                 if(dstIndex < pixelCapacity)
-                    pixelList[dstIndex] = (pixel.y << 16u) | (pixel.x & 0xffffu);
+                    pixelList[dstIndex] = NwbPackU16x2(pixel);
             }
         }
     }

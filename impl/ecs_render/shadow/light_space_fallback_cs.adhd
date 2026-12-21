@@ -65,7 +65,7 @@ class LightSpaceFallbackPipeline{
             return;
 
         const u32 packedPixel = fallbackList[itemIndex];
-        const u32x2u pixel = u32x2u(packedPixel & s_HalfBitsMask, packedPixel >> s_HalfBitCount);
+        const u32x2u pixel = NwbUnpackU16x2(packedPixel);
         const u32x2u fullExtent = u32x2u(params.width, params.height);
         const u32 receiverFactor = params.receiverFactor;
         const u32x2u halfExtent = u32x2u(

@@ -94,6 +94,7 @@ void BackendContext::clearAcquireSyncSlots()noexcept{
     }
     m_acquireSyncSlots.clear();
     m_acquireSyncSlotIndex = 0u;
+    m_activeAcquireSyncSlotIndex = Limit<u32>::s_Max;
 }
 
 b8 BackendContext::recreateAcquireSyncSlots(const usize count){
@@ -131,6 +132,15 @@ b8 BackendContext::prepareAcquireSyncSlot(AcquireSyncSlot& slot){
     if(slot.state == AcquireSyncSlotState::Idle){
         return slot.semaphore != VK_NULL_HANDLE && slot.fence != VK_NULL_HANDLE && !slot.consumerToken.valid();
     }
+    if(slot.state == AcquireSyncSlotState::DeferredWait){
+        if(!m_rhiDevice)
+            return false;
+        const auto flushed = m_rhiDevice->flushDeferredAcquireSemaphore(slot.semaphore);
+        if(!flushed || !flushed->valid())
+            return false;
+        slot.consumerToken = *flushed;
+        slot.state = AcquireSyncSlotState::ConsumerAccepted;
+    }
     if(slot.state != AcquireSyncSlotState::ConsumerAccepted || !m_rhiDevice || !m_rhiDevice->waitForSubmissionTokenInternal(slot.consumerToken, Device::DeviceLossDiagnosticPolicy::Defer))
         return false;
 
@@ -156,6 +166,15 @@ b8 BackendContext::waitAcquireSyncSlotsForLifecycle(){
     for(AcquireSyncSlot& slot : m_acquireSyncSlots){
         if(slot.state == AcquireSyncSlotState::Idle)
             continue;
+        if(slot.state == AcquireSyncSlotState::DeferredWait){
+            if(!m_rhiDevice)
+                return false;
+            const auto flushed = m_rhiDevice->flushDeferredAcquireSemaphore(slot.semaphore);
+            if(!flushed || !flushed->valid())
+                return false;
+            slot.consumerToken = *flushed;
+            slot.state = AcquireSyncSlotState::ConsumerAccepted;
+        }
         const VkResult result = m_deviceDispatch.vkWaitForFences(m_vulkanDevice, 1u, &slot.fence, VK_TRUE, UINT64_MAX);
         if(result == VK_SUCCESS)
             continue;

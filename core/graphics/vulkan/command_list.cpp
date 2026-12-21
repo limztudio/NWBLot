@@ -54,6 +54,7 @@ CommandList::CommandList(Device& device, const CommandListParameters& params)
     , m_textureOwnershipReleaseDestinations(0u, TextureSubresourceStateKeyHasher(), TextureSubresourceStateKeyEqualTo(), device.m_context.objectArena)
     , m_bufferOwnershipReleaseDestinations(0u, Hasher<NotNull<Buffer*>>(), EqualTo<NotNull<Buffer*>>(), device.m_context.objectArena)
 {
+    m_taskComputeOnlyBarriers = (m_creationDesc.queueType == CommandQueue::Compute);
     m_cachedQueue = m_device.getQueue(m_creationDesc.physicalQueue);
     if(const GpuPhysicalQueueInfo* const queueInfo = m_device.getPhysicalQueueInfo(m_creationDesc.physicalQueue)){
         m_cachedPhysicalQueueInfo = *queueInfo;
@@ -160,6 +161,7 @@ void CommandList::open(const CommandListResourceStateHandoff* initialStates){
     }
 
     m_isRecording = true;
+    m_taskComputeOnlyBarriers = (m_creationDesc.queueType == CommandQueue::Compute);
     m_recordingFastCapabilityMask = (m_cachedQueueContractValid && m_cachedPhysicalQueueInfo.queueClass == m_creationDesc.queueType)
         ? static_cast<u8>(static_cast<u8>(m_cachedPhysicalQueueInfo.capabilities) & GpuQueueCapability::s_KnownCapabilityBits)
         : 0u;
@@ -345,7 +347,7 @@ void CommandList::closeInternal(CommandListResourceStateHandoff* finalStates){
     if(m_hasPendingBufferCopies)
         flushPendingBufferCopies();
     collectHostReadbackBuffers();
-    m_stateTracker.appendKeepInitialStateBarriers(*m_currentCmdBuf, m_pendingImageBarriers, m_pendingBufferBarriers);
+    m_stateTracker.appendKeepInitialStateBarriers(*m_currentCmdBuf, m_pendingImageBarriers, m_pendingBufferBarriers, m_device.hasRayTracingPipeline());
     if(!m_pendingImageBarriers.empty() || !m_pendingBufferBarriers.empty()){
         commitBarriers();
         if(m_commandRecordingFailed){
@@ -372,6 +374,7 @@ void CommandList::closeInternal(CommandListResourceStateHandoff* finalStates){
     const VkResult res = m_context.deviceDispatch.vkEndCommandBuffer(m_currentCmdBuf->m_cmdBuf);
     m_isRecording = false;
     m_recordingFastCapabilityMask = 0u;
+    m_taskComputeOnlyBarriers = (m_creationDesc.queueType == CommandQueue::Compute);
     if(res != VK_SUCCESS){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to end command buffer recording: {}"), ResultToString(res));
         FOUNDATION_ASSERT_MSG(false, FOUNDATION_TEXT("Vulkan: Failed to end command buffer recording"));
@@ -419,6 +422,17 @@ void CommandList::abortRecordingAttemptWithoutCallbacks()noexcept{
     m_taskDeclaredCapabilities = GpuQueueCapability::None;
     m_taskCapabilityTracking = false;
 #endif
+}
+
+void CommandList::setTaskBarrierCapabilities(const GpuQueueCapability::Mask capabilities)noexcept{
+    const u8 bits = static_cast<u8>(capabilities);
+    const b8 hasGraphics = (bits & static_cast<u8>(GpuQueueCapability::Graphics)) != 0u;
+    const b8 hasCompute = (bits & static_cast<u8>(GpuQueueCapability::Compute)) != 0u;
+    m_taskComputeOnlyBarriers = (m_creationDesc.queueType == CommandQueue::Compute) || (!hasGraphics && hasCompute);
+}
+
+void CommandList::resetTaskBarrierCapabilities()noexcept{
+    m_taskComputeOnlyBarriers = (m_creationDesc.queueType == CommandQueue::Compute);
 }
 
 void CommandList::clearDirtyPipelineStates(const u8 keepMask)noexcept{
@@ -497,6 +511,7 @@ void CommandList::clearStateInternal(){
     m_lastValidatedWriteBufferPermanentState = ResourceStates::Unknown;
     m_lastRetainedUploadLease = nullptr;
     m_barrierBatchDepth = 0u;
+    m_taskComputeOnlyBarriers = (m_creationDesc.queueType == CommandQueue::Compute);
 #if defined(NWB_DEBUG)
     m_taskCapabilitiesUsed = GpuQueueCapability::None;
     m_taskDeclaredCapabilities = GpuQueueCapability::None;

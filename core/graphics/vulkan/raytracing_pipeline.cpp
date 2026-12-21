@@ -336,6 +336,7 @@ Expected<RayTracingPipelineHandle> Device::createRayTracingPipeline(const RayTra
         return MakeUnexpected(Failure{});
     }
 
+    m_hasRayTracingPipeline.store(true, MemoryOrder::release);
     return pso;
 }
 

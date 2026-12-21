@@ -364,8 +364,9 @@ Expected<DeferredGraphSuffixResult> DeferredGraphSuffixBuilder::declare(
         frameTimingEndDependency = result.overlayTask;
     GpuTaskSchedulingHint frameTimingEndScheduling;
     frameTimingEndScheduling.cost = GpuTaskCostHint::Tiny;
-    frameTimingEndScheduling.forceSubmissionBoundary = true;
-    frameTimingEndScheduling.allowPacketMerge = false;
+    frameTimingEndScheduling.forceSubmissionBoundary = false;
+    frameTimingEndScheduling.allowPacketMerge = true;
+    frameTimingEndScheduling.mergeWithPrevious = true;
     GpuTaskDesc frameTimingEndDesc;
     frameTimingEndDesc.setIdentity(Name(s_RenderNameRenderFrameTimingEnd)).setMarkerLabel("Frame Timing End").setScheduling(frameTimingEndScheduling).setDependency(frameTimingEndDependency);
     const auto frameTimingEndTaskResult = AddFrameTimingEndTask(frameTimingEndDesc, this.m_graph, frameTimingTransaction);

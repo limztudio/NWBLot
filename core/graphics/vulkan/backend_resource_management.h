@@ -182,12 +182,14 @@ private:
     struct TextureSubresourceState{
         ResourceStates::Mask state = ResourceStates::Unknown;
         b8 dirtyWrite = false;
+        b8 computeOnlyAccess = false;
     };
 
     struct BufferRangeState{
         BufferRange range;
         ResourceStates::Mask state = ResourceStates::Unknown;
         b8 dirtyWrite = false;
+        b8 computeOnlyAccess = false;
     };
 
 
@@ -397,7 +399,7 @@ public:
 
     void beginTrackingTexture(Texture& texture, TextureSubresourceSet subresources, ResourceStates::Mask state);
     void beginTrackingBuffer(Buffer* buffer, ResourceStates::Mask state, BufferRange range = s_EntireBuffer);
-    void appendKeepInitialStateBarriers(TrackedCommandBuffer& commandBuffer, Vector<VkImageMemoryBarrier2, Alloc::GlobalArena>& imageBarriers, Vector<VkBufferMemoryBarrier2, Alloc::GlobalArena>& bufferBarriers);
+    void appendKeepInitialStateBarriers(TrackedCommandBuffer& commandBuffer, Vector<VkImageMemoryBarrier2, Alloc::GlobalArena>& imageBarriers, Vector<VkBufferMemoryBarrier2, Alloc::GlobalArena>& bufferBarriers, b8 rayTracingStageAvailable);
 
 
 private:
@@ -405,7 +407,7 @@ private:
     [[nodiscard]] ResourceStates::Mask getResolvedTransientTextureState(Texture& texture, ArraySlice arraySlice, MipLevel mipLevel)const noexcept;
 
     void beginTrackingTransientTexture(Texture& texture, TextureSubresourceSet subresources, ResourceStates::Mask state);
-    void beginTrackingResolvedTransientTexture(Texture& texture, const TextureSubresourceSet& resolvedSubresources, ResourceStates::Mask state, b8 dirtyWrite = false);
+    void beginTrackingResolvedTransientTexture(Texture& texture, const TextureSubresourceSet& resolvedSubresources, ResourceStates::Mask state, b8 dirtyWrite = false, b8 computeOnlyAccess = false);
     [[nodiscard]] b8 tryTransitionSingleSubresourceTransientTexture(
         MipLevel mipLevel,
         ArraySlice arraySlice,
@@ -414,11 +416,14 @@ private:
         b8 uavBarrierEnabled,
         b8 forceMemoryDependency,
         Texture& texture,
-        ResourceStates::Mask& outOldState
+        ResourceStates::Mask& outOldState,
+        b8& outOldComputeOnly,
+        b8 dstComputeOnly = false
     );
     void seedResolvedTransientTexture(Texture& texture, const TextureSubresourceSet& resolvedSubresources, ResourceStates::Mask state);
     [[nodiscard]] TextureSubresourceState getResolvedTransientTextureSubresourceState(Texture& texture, ArraySlice arraySlice, MipLevel mipLevel)const noexcept;
     void markTextureSubresourcesDirtyWrite(Texture& texture, const TextureSubresourceSet& resolvedSubresources, b8 dirtyWrite);
+    void clearTextureSubresourceComputeOnlyAccess(Texture& texture, const TextureSubresourceSet& resolvedSubresources)noexcept;
     struct RecentBufferCacheEntry{
         Buffer* key = nullptr;
         BufferRangeStates* ranges = nullptr;
@@ -428,6 +433,7 @@ private:
         TextureSubresourceStateKey key{};
         ResourceStates::Mask state = ResourceStates::Unknown;
         b8 valid = false;
+        b8 computeOnlyAccess = false;
     };
 
     void invalidateBufferCache()noexcept{
@@ -448,23 +454,25 @@ private:
         m_recentTextureCache.fill(RecentTextureCacheEntry{});
         m_recentTextureCursor = 0u;
     }
-    [[nodiscard]] b8 findRecentTextureState(const TextureSubresourceStateKey& key, ResourceStates::Mask& outState)const noexcept{
+    [[nodiscard]] b8 findRecentTextureState(const TextureSubresourceStateKey& key, ResourceStates::Mask& outState, b8& outComputeOnly)const noexcept{
         for(const RecentTextureCacheEntry& entry : m_recentTextureCache){
             if(entry.valid && TextureSubresourceStateKeyEqualTo{}(entry.key, key)){
                 outState = entry.state;
+                outComputeOnly = entry.computeOnlyAccess;
                 return true;
             }
         }
         return false;
     }
-    void updateRecentTextureCache(const TextureSubresourceStateKey& key, const ResourceStates::Mask state)const noexcept{
+    void updateRecentTextureCache(const TextureSubresourceStateKey& key, const ResourceStates::Mask state, const b8 computeOnlyAccess = false)const noexcept{
         for(RecentTextureCacheEntry& entry : m_recentTextureCache){
             if(entry.valid && TextureSubresourceStateKeyEqualTo{}(entry.key, key)){
                 entry.state = state;
+                entry.computeOnlyAccess = computeOnlyAccess;
                 return;
             }
         }
-        m_recentTextureCache[m_recentTextureCursor] = RecentTextureCacheEntry{ key, state, true };
+        m_recentTextureCache[m_recentTextureCursor] = RecentTextureCacheEntry{ key, state, true, computeOnlyAccess };
         m_recentTextureCursor = static_cast<u8>((m_recentTextureCursor + 1u) & 3u);
     }
     [[nodiscard]] const BufferRangeStates* findBufferRangesCached(Buffer& buffer)const noexcept;
@@ -472,9 +480,10 @@ private:
     [[nodiscard]] ResourceStates::Mask getBufferStateFromRanges(Buffer& buffer, const BufferRangeStates* ranges, const BufferRange& resolvedRange)const noexcept;
     [[nodiscard]] b8 hasExplicitBufferStateFromRanges(const BufferRangeStates* ranges, const BufferRange& resolvedRange, b8 requireKnown = false)const noexcept;
     [[nodiscard]] static const BufferRangeState* FindFirstPotentiallyOverlappingRange(const BufferRangeStates& ranges, u64 byteOffset)noexcept;
-    void beginTrackingTransientBuffer(Buffer& buffer, ResourceStates::Mask state, BufferRange range = s_EntireBuffer, b8 seedOnly = false, b8 dirtyWrite = false);
-    void beginTrackingTransientBufferWithRanges(Buffer& buffer, BufferRangeStates* existingRanges, ResourceStates::Mask state, const BufferRange& resolvedRange, b8 seedOnly, b8 dirtyWrite = false);
+    void beginTrackingTransientBuffer(Buffer& buffer, ResourceStates::Mask state, BufferRange range = s_EntireBuffer, b8 seedOnly = false, b8 dirtyWrite = false, b8 computeOnlyAccess = false);
+    void beginTrackingTransientBufferWithRanges(Buffer& buffer, BufferRangeStates* existingRanges, ResourceStates::Mask state, const BufferRange& resolvedRange, b8 seedOnly, b8 dirtyWrite = false, b8 computeOnlyAccess = false);
     void markBufferRangeDirtyWrite(Buffer& buffer, const BufferRange& resolvedRange, b8 dirtyWrite);
+    void clearBufferRangeComputeOnlyAccess(BufferRangeStates* existingRanges, const BufferRange& resolvedRange)noexcept;
 
 
 private:

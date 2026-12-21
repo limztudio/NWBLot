@@ -106,7 +106,7 @@ b8 Device::sealLifecycleDrainForDestruction()noexcept{
     return true;
 }
 
-Expected<QueueSubmissionToken> Device::consumeAcquiredImageSemaphore(const VkSemaphore semaphore){
+Expected<QueueSubmissionToken> Device::deferAcquiredImageSemaphore(const VkSemaphore semaphore){
     SubmissionOperationLease submissionOperation(*this);
     if(!submissionOperation.valid() || semaphore == VK_NULL_HANDLE)
         return MakeUnexpected(Failure{});
@@ -116,12 +116,32 @@ Expected<QueueSubmissionToken> Device::consumeAcquiredImageSemaphore(const VkSem
     if(!queue)
         return MakeUnexpected(Failure{});
 
-    const Queue::SubmissionWait acquireWait{ semaphore, 0u };
-    const auto submission = queue->submit(nullptr, 0u, nullptr, &acquireWait, 1u, nullptr, 0u, true);
-    if(!submission || !submission->accepted)
+    return queue->stageAcquiredImageSemaphore(semaphore);
+}
+
+Optional<QueueSubmissionToken> Device::tryResolveDeferredAcquireSemaphore(const VkSemaphore semaphore)noexcept{
+    if(semaphore == VK_NULL_HANDLE)
+        return {};
+
+    const GpuPhysicalQueueId executionQueue = getPrimaryPhysicalQueue(CommandQueue::Graphics);
+    Queue* const queue = getQueue(executionQueue);
+    if(!queue)
+        return {};
+
+    return queue->tryResolveDeferredAcquireSemaphore(semaphore);
+}
+
+Expected<QueueSubmissionToken> Device::flushDeferredAcquireSemaphore(const VkSemaphore semaphore){
+    SubmissionOperationLease submissionOperation(*this);
+    if(!submissionOperation.valid() || semaphore == VK_NULL_HANDLE)
         return MakeUnexpected(Failure{});
 
-    return QueueSubmissionToken{ .value = submission->submittedID, .physicalQueueIndex = executionQueue.index, .deviceGeneration = executionQueue.deviceGeneration, .queue = queue->m_queueID, };
+    const GpuPhysicalQueueId executionQueue = getPrimaryPhysicalQueue(CommandQueue::Graphics);
+    Queue* const queue = getQueue(executionQueue);
+    if(!queue)
+        return MakeUnexpected(Failure{});
+
+    return queue->flushDeferredAcquireSemaphore(semaphore);
 }
 
 Expected<VkResult> Device::presentNativeQueue(const u32 nativeQueueIndex, const VkPresentInfoKHR& presentInfo){

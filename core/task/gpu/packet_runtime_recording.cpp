@@ -337,6 +337,7 @@ b8 GpuNativePacketRecorder::recordPacket(
         const GpuCompiledBarrier* const prologueBarriers = compiledTaskView.prologueBarriers;
         barrierCount += compiledTask->prologueBarrierCount;
         if(recorded && (compiledTask->prologueBarrierCount != 0u || hasRetainedInitialStateResource)){
+            commandList->setTaskBarrierCapabilities(taskView.commands.allowedCapabilities());
             const Timer graphPrologueRecordingBegin = collectDetailedTimings ? TimerNow() : Timer{};
             CommandList::BarrierBatchScope prologueBarrierBatch(*commandList);
             if(compiledTask->prologueBarrierCount != 0u){
@@ -409,6 +410,7 @@ b8 GpuNativePacketRecorder::recordPacket(
         }
 #endif
         if(recorded){
+            commandList->setTaskBarrierCapabilities(taskView.commands.allowedCapabilities());
             const Timer taskRecordBegin = collectDetailedTimings ? TimerNow() : Timer{};
             const auto taskRecorded = graph.recordTask(task, context, recordingLease, *commandList);
             recorded = static_cast<b8>(taskRecorded);
@@ -486,6 +488,7 @@ b8 GpuNativePacketRecorder::recordPacket(
                 commandList->abandonMarkerLease(taskMarker);
         }
         if(recorded){
+            commandList->resetTaskBarrierCapabilities();
             const Span<const GpuCompiledBarrier> epilogueSpan(compiledTaskView.epilogueBarriers, compiledTask->epilogueBarrierCount);
             const Timer graphEpilogueRecordingBegin = collectDetailedTimings ? TimerNow() : Timer{};
             {
@@ -502,6 +505,7 @@ b8 GpuNativePacketRecorder::recordPacket(
                 graphBarrierRecordingSeconds = VectorDoubleGetX(VectorDoubleAdd(VectorDoubleReplicate(graphBarrierRecordingSeconds), VectorDoubleReplicate(DurationInSeconds<f64>(TimerNow(), graphEpilogueRecordingBegin))));
         }
     }
+    commandList->resetTaskBarrierCapabilities();
     packetRecordingLeaseIntact = commandList->matchesRecordingLease(packetRecordingLeaseSerial);
     if(recorded && (!packetRecordingLeaseIntact || commandList->commandRecordingFailed()))
         recorded = false;

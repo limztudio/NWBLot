@@ -28,7 +28,7 @@ inline constexpr TStringView s_SubresourceRangeOutsideTextureReason = FOUNDATION
 inline constexpr TStringView s_ByteRangeOutsideBufferReason = FOUNDATION_TEXT("byte range is empty or outside the buffer");
 inline constexpr TStringView s_DestinationQueueUnavailableReason = FOUNDATION_TEXT("destination queue is unavailable");
 
-[[nodiscard]] VkImageMemoryBarrier2 BuildTextureStateBarrier(VkImage image, VkImageAspectFlags aspectMask, const TextureSubresourceSet& subresources, ResourceStates::Mask oldState, ResourceStates::Mask stateBits, b8 rayTracingStageAvailable)noexcept;
+[[nodiscard]] VkImageMemoryBarrier2 BuildTextureStateBarrier(VkImage image, VkImageAspectFlags aspectMask, const TextureSubresourceSet& subresources, ResourceStates::Mask oldState, ResourceStates::Mask stateBits, b8 rayTracingStageAvailable, b8 srcComputeOnly = false, b8 dstComputeOnly = false)noexcept;
 
 [[nodiscard]] ResourceStates::Mask NormalizeOwnershipState(ResourceStates::Mask state)noexcept;
 
@@ -45,7 +45,7 @@ inline constexpr TStringView s_DestinationQueueUnavailableReason = FOUNDATION_TE
 
 [[nodiscard]] b8 IsBufferStateRangeValid(BufferRange range, const BufferDesc& description)noexcept;
 
-[[nodiscard]] VkBufferMemoryBarrier2 BuildBufferStateBarrier(VkBuffer buffer, BufferRange range, ResourceStates::Mask oldState, ResourceStates::Mask stateBits, b8 rayTracingStageAvailable, b8 computeOnlyQueue = false)noexcept;
+[[nodiscard]] VkBufferMemoryBarrier2 BuildBufferStateBarrier(VkBuffer buffer, BufferRange range, ResourceStates::Mask oldState, ResourceStates::Mask stateBits, b8 rayTracingStageAvailable, b8 srcComputeOnly = false, b8 dstComputeOnly = false)noexcept;
 
 [[nodiscard]] VkBufferMemoryBarrier2 BuildBufferOwnershipBarrier(VkBuffer buffer, ResourceStates::Mask state, u32 sourceQueueFamily, u32 destinationQueueFamily, b8 rayTracingStageAvailable, b8 isRelease, BufferRange range = s_EntireBuffer)noexcept;
 
@@ -61,7 +61,9 @@ void AppendTextureStateBarrier(
     MipLevel mipLevel,
     ResourceStates::Mask oldState,
     ResourceStates::Mask stateBits,
-    b8 rayTracingStageAvailable
+    b8 rayTracingStageAvailable,
+    b8 srcComputeOnly = false,
+    b8 dstComputeOnly = false
 );
 
 void AppendTextureStateBarriersBefore(
@@ -74,7 +76,9 @@ void AppendTextureStateBarriersBefore(
     MipLevel currentMipLevel,
     ResourceStates::Mask oldState,
     ResourceStates::Mask stateBits,
-    b8 rayTracingStageAvailable
+    b8 rayTracingStageAvailable,
+    b8 srcComputeOnly = false,
+    b8 dstComputeOnly = false
 );
 
 

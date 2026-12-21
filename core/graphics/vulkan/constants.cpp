@@ -273,6 +273,8 @@ VkPipelineStageFlags2 GetVkPipelineStageFlags(ResourceStates::Mask states, b8 ra
         flags |= VK_PIPELINE_STAGE_2_MICROMAP_BUILD_BIT_EXT;
     if(states & (ResourceStates::ConvertCoopVecMatrixInput | ResourceStates::ConvertCoopVecMatrixOutput))
         flags |= VK_PIPELINE_STAGE_2_CONVERT_COOPERATIVE_VECTOR_MATRIX_BIT_NV;
+    if(states & ResourceStates::Present)
+        flags |= VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
 
     if(flags == 0)
         flags = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;

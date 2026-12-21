@@ -38,7 +38,7 @@ void CommandList::setResourceStatesForFramebufferValidated(Framebuffer& framebuf
     u32 inlineBarrierCount = 0u;
     const usize firstPendingIndex = m_pendingImageBarriers.size();
     b8 overflowed = false;
-    const b8 rayTracingStageAvailable = m_context.extensions.khrRayTracingPipeline;
+    const b8 rayTracingStageAvailable = m_device.hasRayTracingPipeline();
 
     const auto flushInlineToPending = [&](){
         if(!overflowed){
@@ -70,12 +70,14 @@ void CommandList::setResourceStatesForFramebufferValidated(Framebuffer& framebuf
         if(permanentState == ResourceStates::Unknown && resolved.numMipLevels == 1u && resolved.numArraySlices == 1u){
             retainResource(&texture);
             ResourceStates::Mask subresourceOldState = ResourceStates::Unknown;
-            if(m_stateTracker.tryTransitionSingleSubresourceTransientTexture(resolved.baseMipLevel, resolved.baseArraySlice, stateBits, true, false, false, texture, subresourceOldState))
-                appendBarrier(VulkanStateTrackingDetail::BuildTextureStateBarrier(texture.m_image, texture.m_aspectMask, resolved, subresourceOldState, stateBits, rayTracingStageAvailable));
+            b8 subresourceOldComputeOnly = false;
+            if(m_stateTracker.tryTransitionSingleSubresourceTransientTexture(resolved.baseMipLevel, resolved.baseArraySlice, stateBits, true, false, false, texture, subresourceOldState, subresourceOldComputeOnly, false))
+                appendBarrier(VulkanStateTrackingDetail::BuildTextureStateBarrier(texture.m_image, texture.m_aspectMask, resolved, subresourceOldState, stateBits, rayTracingStageAvailable, subresourceOldComputeOnly, false));
             return true;
         }
 
         ResourceStates::Mask oldState = ResourceStates::Unknown;
+        b8 oldComputeOnly = false;
         b8 firstSubresource = true;
         b8 needsBarrier = false;
         b8 usePerSubresourceBarriers = false;
@@ -85,39 +87,45 @@ void CommandList::setResourceStatesForFramebufferValidated(Framebuffer& framebuf
 
         for(ArraySlice arraySlice = resolved.baseArraySlice; arraySlice < arrayEnd; ++arraySlice){
             for(MipLevel mipLevel = resolved.baseMipLevel; mipLevel < mipEnd; ++mipLevel){
-                const ResourceStates::Mask subresourceOldState = permanentState == ResourceStates::Unknown ? m_stateTracker.getResolvedTransientTextureState(texture, arraySlice, mipLevel) : permanentState;
+                StateTracker::TextureSubresourceState sub{ permanentState, false, false };
+                if(permanentState == ResourceStates::Unknown)
+                    sub = m_stateTracker.getResolvedTransientTextureSubresourceState(texture, arraySlice, mipLevel);
 
                 if(firstSubresource){
-                    oldState = subresourceOldState;
+                    oldState = sub.state;
+                    oldComputeOnly = sub.computeOnlyAccess;
                     firstSubresource = false;
                 }
-                else if(subresourceOldState != oldState && !usePerSubresourceBarriers){
+                else if((sub.state != oldState || sub.computeOnlyAccess != oldComputeOnly) && !usePerSubresourceBarriers){
                     usePerSubresourceBarriers = true;
                     flushInlineToPending();
                     ::ContainerDetail::ReserveAdditionalCapacity(m_pendingImageBarriers, subresourceCount);
                     if(oldState != stateBits){
-                        VulkanStateTrackingDetail::AppendTextureStateBarriersBefore(m_pendingImageBarriers, texture.m_image, texture.m_aspectMask, resolved, mipEnd, arraySlice, mipLevel, oldState, stateBits, rayTracingStageAvailable);
+                        VulkanStateTrackingDetail::AppendTextureStateBarriersBefore(m_pendingImageBarriers, texture.m_image, texture.m_aspectMask, resolved, mipEnd, arraySlice, mipLevel, oldState, stateBits, rayTracingStageAvailable, oldComputeOnly, false);
                     }
                 }
 
-                const b8 subresourceNeedsBarrier = subresourceOldState != stateBits;
+                const b8 subresourceNeedsBarrier = sub.state != stateBits;
                 if(subresourceNeedsBarrier){
                     needsBarrier = true;
                     if(usePerSubresourceBarriers){
-                        VulkanStateTrackingDetail::AppendTextureStateBarrier(m_pendingImageBarriers, texture.m_image, texture.m_aspectMask, arraySlice, mipLevel, subresourceOldState, stateBits, rayTracingStageAvailable);
+                        VulkanStateTrackingDetail::AppendTextureStateBarrier(m_pendingImageBarriers, texture.m_image, texture.m_aspectMask, arraySlice, mipLevel, sub.state, stateBits, rayTracingStageAvailable, sub.computeOnlyAccess, false);
                     }
                 }
             }
         }
 
         retainResource(&texture);
-        if(!needsBarrier)
+        if(!needsBarrier){
+            if(permanentState == ResourceStates::Unknown)
+                m_stateTracker.clearTextureSubresourceComputeOnlyAccess(texture, resolved);
             return true;
+        }
 
         if(!usePerSubresourceBarriers)
-            appendBarrier(VulkanStateTrackingDetail::BuildTextureStateBarrier(texture.m_image, texture.m_aspectMask, resolved, oldState, stateBits, rayTracingStageAvailable));
+            appendBarrier(VulkanStateTrackingDetail::BuildTextureStateBarrier(texture.m_image, texture.m_aspectMask, resolved, oldState, stateBits, rayTracingStageAvailable, oldComputeOnly, false));
         if(permanentState == ResourceStates::Unknown)
-            m_stateTracker.beginTrackingResolvedTransientTexture(texture, resolved, stateBits);
+            m_stateTracker.beginTrackingResolvedTransientTexture(texture, resolved, stateBits, false, false);
         return true;
     };
 
@@ -330,7 +338,7 @@ b8 CommandList::importResourceStateHandoff(Alloc::ScratchArena& scratchArena, co
         if(!validateExclusiveOwnershipAcquire(FOUNDATION_TEXT("texture"), sharing, texture.m_creationDesc.queueSharing, texture.m_imageInfo.sharingMode, ownerQueue, releaseDestinationQueue, sourceQueueFamily, destinationQueueFamily, needsAcquireBarrier))
             return false;
         if(needsAcquireBarrier)
-            acquireImageBarriers.push_back(VulkanStateTrackingDetail::BuildTextureOwnershipBarrier(texture.m_image, texture.m_aspectMask, subresources, state, sourceQueueFamily, destinationQueueFamily, m_context.extensions.khrRayTracingPipeline, false));
+            acquireImageBarriers.push_back(VulkanStateTrackingDetail::BuildTextureOwnershipBarrier(texture.m_image, texture.m_aspectMask, subresources, state, sourceQueueFamily, destinationQueueFamily, m_device.hasRayTracingPipeline(), false));
         return true;
     };
     const auto appendBufferAcquire = [&](Buffer& buffer, const BufferRange range, const ResourceStates::Mask state, const ResourceQueueSharing::Mask sharing, const GpuPhysicalQueueId ownerQueue, const GpuPhysicalQueueId releaseDestinationQueue) -> b8 {
@@ -340,7 +348,7 @@ b8 CommandList::importResourceStateHandoff(Alloc::ScratchArena& scratchArena, co
         if(!validateExclusiveOwnershipAcquire(FOUNDATION_TEXT("buffer"), sharing, buffer.m_creationDesc.queueSharing, buffer.m_bufferInfo.sharingMode, ownerQueue, releaseDestinationQueue, sourceQueueFamily, destinationQueueFamily, needsAcquireBarrier))
             return false;
         if(needsAcquireBarrier)
-            acquireBufferBarriers.push_back(VulkanStateTrackingDetail::BuildBufferOwnershipBarrier(buffer.m_buffer, state, sourceQueueFamily, destinationQueueFamily, m_context.extensions.khrRayTracingPipeline, false, range));
+            acquireBufferBarriers.push_back(VulkanStateTrackingDetail::BuildBufferOwnershipBarrier(buffer.m_buffer, state, sourceQueueFamily, destinationQueueFamily, m_device.hasRayTracingPipeline(), false, range));
         return true;
     };
 
@@ -682,7 +690,7 @@ void CommandList::appendPendingOwnershipReleaseBarriers(){
             state,
             sourceQueueFamily,
             destinationQueueFamily,
-            m_context.extensions.khrRayTracingPipeline,
+            m_device.hasRayTracingPipeline(),
             true
         ));
         retainResource(&texture);
@@ -699,7 +707,7 @@ void CommandList::appendPendingOwnershipReleaseBarriers(){
                 const BufferRange overlap = state.range.intersect(release.range);
                 if(!overlap.hasExtent())
                     continue;
-                m_pendingBufferBarriers.push_back(VulkanStateTrackingDetail::BuildBufferOwnershipBarrier(buffer.m_buffer, state.state, sourceQueueFamily, destinationQueueFamily, m_context.extensions.khrRayTracingPipeline, true, overlap));
+                m_pendingBufferBarriers.push_back(VulkanStateTrackingDetail::BuildBufferOwnershipBarrier(buffer.m_buffer, state.state, sourceQueueFamily, destinationQueueFamily, m_device.hasRayTracingPipeline(), true, overlap));
             }
         }
         retainResource(&buffer);

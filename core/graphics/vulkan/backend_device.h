@@ -349,8 +349,11 @@ private:
     [[nodiscard]] b8 submissionsBlocked()const noexcept{
         return requiresRecreation() || (m_submissionOperationState.load(MemoryOrder::acquire) & s_SubmissionDrainBit) != 0u;
     }
+    [[nodiscard]] b8 hasRayTracingPipeline()const noexcept{ return m_hasRayTracingPipeline.load(MemoryOrder::acquire); }
     [[nodiscard]] Expected<void*> mapBufferInternal(Buffer& buffer, CpuAccessMode::Enum requestedAccess, u64 invalidateOffsetBytes, u64 invalidateSizeBytes);
-    [[nodiscard]] Expected<QueueSubmissionToken> consumeAcquiredImageSemaphore(VkSemaphore semaphore);
+    [[nodiscard]] Expected<QueueSubmissionToken> deferAcquiredImageSemaphore(VkSemaphore semaphore);
+    [[nodiscard]] Optional<QueueSubmissionToken> tryResolveDeferredAcquireSemaphore(VkSemaphore semaphore)noexcept;
+    [[nodiscard]] Expected<QueueSubmissionToken> flushDeferredAcquireSemaphore(VkSemaphore semaphore);
     [[nodiscard]] Expected<VkResult> presentNativeQueue(u32 nativeQueueIndex, const VkPresentInfoKHR& presentInfo);
     void releaseOwnedResources()noexcept;
     void probeCompressedTextureFormats();
@@ -414,6 +417,7 @@ private:
     u16 m_deviceGeneration = 0u;
     Atomic<b8> m_deviceLost = false;
     Atomic<b8> m_deviceQuarantined = false;
+    Atomic<b8> m_hasRayTracingPipeline = false;
     Atomic<b8> m_lifecycleDestructionPrepared = false;
     DeviceCrashDiagnostics m_gpuCrashDiagnostics;
     b8 m_queueRegistryReady = false;

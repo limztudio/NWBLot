@@ -7,6 +7,7 @@
 #include <impl/ecs_render/kernel/descriptor_register_utils.adhd>
 #include <impl/ecs_render/material/instance_typed_ranges.adhd>
 #include <impl/ecs_render/caustic/caustic_emission_target_builder.adhd>
+#include <impl/ecs_render/mesh/mesh_acceleration_state_policy.adhd>
 #include <impl/ecs_render/mesh/mesh_system.adhd>
 #include <impl/ecs_render/optics/optical_scene_resources.adhd>
 #include <impl/ecs_render/raytrace/prepared_builds.adhd>
@@ -211,6 +212,8 @@ b8 RendererRayTracingSystem::prepareSceneTlasResources(){
     this.m_rayTracingState.shadow.m_shadowMeshCount = 0u;
     this.m_rayTracingState.sceneBvh.m_sceneHasTransparentOccluder = false;
     b8 staticScene = true;
+    b8 tlasGeometryStable = true;
+    u64 runtimeGeometryRevisionHash = s_Fnv64OffsetBasis;
     b8 contentComplete = true;
     b8 allInstanceBoundsValid = true;
     b8 allTransparentRefractive = true;
@@ -241,8 +244,19 @@ b8 RendererRayTracingSystem::prepareSceneTlasResources(){
             opticalScene.markIncomplete();
             continue;
         }
-        if(meshResult.value().resolvedMesh.runtime || meshResult.value().meshResources.runtimeMesh)
+        if(meshResult.value().resolvedMesh.runtime || meshResult.value().meshResources.runtimeMesh){
             staticScene = false;
+            if(MeshAccelerationStatePolicy().requiresBlasUpdate(
+                meshResult.value().meshResources.blasBuildPending,
+                meshResult.value().meshResources.blasBuildAccepted,
+                true,
+                meshResult.value().meshResources.runtimeGeometryContentRevision,
+                meshResult.value().meshResources.blasGeometryContentRevision
+            ))
+                tlasGeometryStable = false;
+            runtimeGeometryRevisionHash = UpdateFnv64U64(runtimeGeometryRevisionHash, meshResult.value().meshResources.runtimeGeometryContentRevision);
+            runtimeGeometryRevisionHash = UpdateFnv64U64(runtimeGeometryRevisionHash, cast<u64>(meshResult.value().meshResources.runtimeMeshVersion));
+        }
 
         mut Buffer meshIndexBuffer = meshResult.value().meshResources.triangleIndexBuffer.deref();
         const usize meshKey = meshResult.value().meshResources.triangleIndexBuffer.identity();
@@ -417,8 +431,8 @@ b8 RendererRayTracingSystem::prepareSceneTlasResources(){
     }
 
     u64 tlasStaticSceneHash = 0u;
-    if(staticScene)
-        tlasStaticSceneHash = ComputeTlasStaticSceneIdentity(Span<RayTracingInstanceDesc>(instances));
+    if(tlasGeometryStable)
+        tlasStaticSceneHash = UpdateFnv64U64(ComputeTlasStaticSceneIdentity(Span<RayTracingInstanceDesc>(instances)), runtimeGeometryRevisionHash);
     u64 patchMembershipSig = 0u;
     const b8 hasActivePatches = ResolveActiveInstanceTransformPatchMembership(this.m_instanceTransformPatchContributor, patchMembershipSig);
     const b8 useTlasInstanceBuffer = hasActivePatches;
@@ -426,7 +440,7 @@ b8 RendererRayTracingSystem::prepareSceneTlasResources(){
         !useTlasInstanceBuffer
         && !this.m_rayTracingState.sceneBvh.m_tlasWasGpuPatched
         && CanReuseStaticSceneTlas(
-            staticScene, this.m_rayTracingState.sceneBvh.m_tlasStaticSceneHashValid, this.m_rayTracingState.sceneBvh.m_tlasStaticSceneHash, tlasStaticSceneHash,
+            tlasGeometryStable, this.m_rayTracingState.sceneBvh.m_tlasStaticSceneHashValid, this.m_rayTracingState.sceneBvh.m_tlasStaticSceneHash, tlasStaticSceneHash,
             this.m_rayTracingState.sceneBvh.m_tlas.valid(), this.m_rayTracingState.sceneBvh.m_tlasMaxInstances, instances.size(),
             IsDescriptorClass(this.m_rayTracingState.sceneBvh.m_tlasHeapHandle, GpuDescriptorClass::AccelStruct)
         )
@@ -505,7 +519,7 @@ b8 RendererRayTracingSystem::prepareSceneTlasResources(){
 
     ShadowMaterialContextPreparer materialContextPreparer(this);
     u64 materialTypedHash = 0u;
-    const auto materialContextHash = materialContextPreparer.prepareWithTypedHash(PreparedShadowMaterialContextRoute::Hardware, staticScene, instances.size(), Span<NwbRtInstanceMaterial>(instanceMaterials),
+    const auto materialContextHash = materialContextPreparer.prepareWithTypedHash(PreparedShadowMaterialContextRoute::Hardware, !hasActivePatches, instances.size(), Span<NwbRtInstanceMaterial>(instanceMaterials),
         Span<NwbMeshInstanceData>(shadowInstanceData), shadowMaterialTypedBytes, materialTypedHash);
     if(!materialContextHash.has_value()){
         this.m_sceneGatherScratch.clearHandles();
@@ -526,9 +540,9 @@ b8 RendererRayTracingSystem::prepareSceneTlasResources(){
         ;
         b8 tlasCaptured = false;
         if(useTlasInstanceBuffer)
-            tlasCaptured = this.m_preparedSceneTlas.captureFromInstanceBuffer(this.m_rayTracingState, staticScene, tlasStaticSceneHash, topologyHash, patchMembershipSig, performUpdate, Span<RayTracingInstanceDesc>(instances), Span<RayTracingAccelStructHandle>(instanceBlases), Span<u32>(tlasEntityIds));
+            tlasCaptured = this.m_preparedSceneTlas.captureFromInstanceBuffer(this.m_rayTracingState, tlasGeometryStable, tlasStaticSceneHash, topologyHash, patchMembershipSig, performUpdate, Span<RayTracingInstanceDesc>(instances), Span<RayTracingAccelStructHandle>(instanceBlases), Span<u32>(tlasEntityIds));
         else
-            tlasCaptured = this.m_preparedSceneTlas.capture(this.m_rayTracingState, staticScene, tlasStaticSceneHash, topologyHash, performUpdate, Span<RayTracingInstanceDesc>(instances), Span<RayTracingAccelStructHandle>(instanceBlases));
+            tlasCaptured = this.m_preparedSceneTlas.capture(this.m_rayTracingState, tlasGeometryStable, tlasStaticSceneHash, topologyHash, performUpdate, Span<RayTracingInstanceDesc>(instances), Span<RayTracingAccelStructHandle>(instanceBlases));
         if(!tlasCaptured){
             this.m_sceneGatherScratch.clearHandles();
             error("RendererSystem: could not freeze scene TLAS build after preflight");
@@ -553,6 +567,7 @@ b8 RendererRayTracingSystem::prepareSceneSwBvhResources(){
 
     this.m_preparedSceneContentStamp = RayTracingSceneContentStamp();
     this.m_lightSpaceShadow.m_captureSceneTrusted = false;
+    this.m_preparedSceneSwBvhRefit.reset();
 
     const Optional<mut MeshSystem> meshSystem = this.m_world.borrowSystem<MeshSystem>();
     if(!meshSystem.has_value())
@@ -616,6 +631,8 @@ b8 RendererRayTracingSystem::prepareSceneSwBvhResources(){
     this.m_rayTracingState.shadow.m_swShadowMeshAttributeHandles.clear();
     this.m_rayTracingState.shadow.m_swShadowMeshCount = 0u;
     b8 staticScene = true;
+    b8 swBvhGeometryStable = true;
+    u64 swRuntimeGeometryRevisionHash = s_Fnv64OffsetBasis;
     b8 contentComplete = true;
     SceneWorldBoundsAccumulator sceneBounds;
     Vector<u32> runtimeCsgCandidates;
@@ -652,8 +669,21 @@ b8 RendererRayTracingSystem::prepareSceneSwBvhResources(){
             opticalScene.markIncomplete();
             continue;
         }
-        if(meshResult.value().resolvedMesh.runtime || meshResult.value().meshResources.runtimeMesh)
+        if(meshResult.value().resolvedMesh.runtime || meshResult.value().meshResources.runtimeMesh){
             staticScene = false;
+            if(MeshAccelerationStatePolicy().requiresSoftwareBvhUpdate(
+                meshResult.value().meshResources.swBvhBuildPending,
+                meshResult.value().meshResources.swBvhTopologyBuilt,
+                meshResult.value().meshResources.swBvhBuildAccepted,
+                true,
+                meshResult.value().meshResources.runtimeGeometryContentRevision,
+                meshResult.value().meshResources.swBvhGeometryContentRevision
+            ))
+                swBvhGeometryStable = false;
+            swRuntimeGeometryRevisionHash = UpdateFnv64U64(swRuntimeGeometryRevisionHash, meshResult.value().meshResources.runtimeGeometryContentRevision);
+            swRuntimeGeometryRevisionHash = UpdateFnv64U64(swRuntimeGeometryRevisionHash, cast<u64>(meshResult.value().meshResources.runtimeMeshVersion));
+            swRuntimeGeometryRevisionHash = UpdateFnv64U64(swRuntimeGeometryRevisionHash, cast<u64>(meshResult.value().meshResources.swBvhNodeBuffer.identity()));
+        }
 
         mut Buffer meshNodeBuffer = meshResult.value().meshResources.swBvhNodeBuffer.deref();
         const usize meshKey = meshResult.value().meshResources.swBvhNodeBuffer.identity();
@@ -843,8 +873,8 @@ b8 RendererRayTracingSystem::prepareSceneSwBvhResources(){
     }
 
     u64 sceneStaticHash = 0u;
-    if(staticScene)
-        sceneStaticHash = RayTracingSceneIdentityBuilder().staticSceneHash(Span<NwbSwBvhInstance>(instances), Span<SceneBvhPrimitiveCalculation>(instanceBvhPrimitives));
+    if(swBvhGeometryStable)
+        sceneStaticHash = UpdateFnv64U64(RayTracingSceneIdentityBuilder().staticSceneHash(Span<NwbSwBvhInstance>(instances), Span<SceneBvhPrimitiveCalculation>(instanceBvhPrimitives)), swRuntimeGeometryRevisionHash);
     const usize requiredNodeCount = ComputeBinaryBvhNodeCount(cast<usize>(instanceCount));
     if(!RayTracingBuildPolicy().validateSceneSwBvhNodeCount(requiredNodeCount)){
         this.m_sceneGatherScratch.clearHandles();
@@ -855,7 +885,7 @@ b8 RendererRayTracingSystem::prepareSceneSwBvhResources(){
     const b8 canReuseSceneBvh =
         (hasActivePatches || !this.m_rayTracingState.sceneBvh.m_sceneSwBvhWasGpuPatched)
         && CanReuseStaticSceneSwBvh(
-            staticScene, this.m_rayTracingState.sceneBvh.m_sceneSwBvhStaticSceneHashValid, this.m_rayTracingState.sceneBvh.m_sceneSwBvhStaticSceneHash,
+            swBvhGeometryStable, this.m_rayTracingState.sceneBvh.m_sceneSwBvhStaticSceneHashValid, this.m_rayTracingState.sceneBvh.m_sceneSwBvhStaticSceneHash,
             sceneStaticHash, this.m_rayTracingState.sceneBvh.m_sceneBvhInstanceCount, instanceCount, HasPreparedSceneBvhBuffers(this.m_rayTracingState, instanceCount)
         )
     ;
@@ -878,7 +908,7 @@ b8 RendererRayTracingSystem::prepareSceneSwBvhResources(){
             return false;
         }
 
-        if(!this.capturePreparedSceneBvh(staticScene, sceneStaticHash, Span<NwbBvhNode>(nodes), Span<NwbSwBvhInstance>(instances))){
+        if(!this.capturePreparedSceneBvh(swBvhGeometryStable, sceneStaticHash, Span<NwbBvhNode>(nodes), Span<NwbSwBvhInstance>(instances))){
             this.m_sceneGatherScratch.clearHandles();
             return false;
         }
@@ -888,7 +918,7 @@ b8 RendererRayTracingSystem::prepareSceneSwBvhResources(){
     for(usize index = 0u; index < swEntityIds.size(); ++index)
         this.m_preparedSceneBvhInstanceEntityIds.push_back(swEntityIds[index]);
 
-    if(!staticScene || hasActivePatches){
+    if((!canReuseSceneBvh && !staticScene) || !swBvhGeometryStable || hasActivePatches){
         auto preparedRefit = this.m_sceneSwBvhRefit.prepare(
             Span<NwbSceneRefitInstance>(sceneRefitInputs),
             Span<BufferHandle>(sceneRefitRoots),
@@ -896,7 +926,7 @@ b8 RendererRayTracingSystem::prepareSceneSwBvhResources(){
             this.m_preparedSceneBvh.nodeBuffer(),
             this.m_preparedSceneBvh.nodeDescriptor(),
             cast<u32>(requiredNodeCount),
-            staticScene,
+            swBvhGeometryStable,
             !canReuseSceneBvh,
             hasActivePatches,
             patchMembershipSig,
@@ -912,7 +942,7 @@ b8 RendererRayTracingSystem::prepareSceneSwBvhResources(){
 
     ShadowMaterialContextPreparer materialContextPreparer(this);
     u64 materialTypedHash = 0u;
-    const auto materialContextHash = materialContextPreparer.prepareWithTypedHash(PreparedShadowMaterialContextRoute::Software, staticScene, instances.size(), Span<NwbRtInstanceMaterial>(instanceMaterials),
+    const auto materialContextHash = materialContextPreparer.prepareWithTypedHash(PreparedShadowMaterialContextRoute::Software, !hasActivePatches, instances.size(), Span<NwbRtInstanceMaterial>(instanceMaterials),
         Span<NwbMeshInstanceData>(shadowInstanceData), shadowMaterialTypedBytes, materialTypedHash);
     if(!materialContextHash.has_value()){
         this.m_sceneGatherScratch.clearHandles();

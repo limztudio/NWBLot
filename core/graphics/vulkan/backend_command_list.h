@@ -498,6 +498,9 @@ public:
     void endMarker();
     void abandonMarker()noexcept;
 
+    void setTaskBarrierCapabilities(GpuQueueCapability::Mask capabilities)noexcept;
+    void resetTaskBarrierCapabilities()noexcept;
+
 #if defined(NWB_DEBUG)
     void beginTaskCapabilityTracking(GpuQueueCapability::Mask declaredCapabilities)noexcept;
     [[nodiscard]] GpuQueueCapability::Mask endTaskCapabilityTracking()noexcept;
@@ -884,6 +887,7 @@ private:
     b8 m_hasCachedPhysicalQueueInfo = false;
     b8 m_cachedQueueContractValid = false;
     b8 m_universalGraphicsCompute = false;
+    b8 m_taskComputeOnlyBarriers = false;
     b8 m_hasBoundGraphicsState = false;
     b8 m_graphicsBuffersValidatedInPass = false;
     b8 m_hasBoundComputeState = false;

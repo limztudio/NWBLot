@@ -87,9 +87,10 @@ BeginFrameResult BackendContext::beginFrame(){
     }
 
     slot.state = AcquireSyncSlotState::AcquirePending;
+    const u32 acquiredSlotIndex = m_acquireSyncSlotIndex;
     m_acquireSyncSlotIndex = (m_acquireSyncSlotIndex + 1u) % static_cast<u32>(m_acquireSyncSlots.size());
     m_frameAcquired = true;
-    const auto consumerToken = m_rhiDevice->consumeAcquiredImageSemaphore(slot.semaphore);
+    const auto consumerToken = m_rhiDevice->deferAcquiredImageSemaphore(slot.semaphore);
     if(!consumerToken || !consumerToken->valid()){
         slot.consumerToken = {};
         slot.state = AcquireSyncSlotState::Unconsumed;
@@ -102,8 +103,16 @@ BeginFrameResult BackendContext::beginFrame(){
         NWB_LOGGER_CRITICAL_WARNING(FOUNDATION_TEXT("Vulkan: Failed to bridge an acquired WSI semaphore into a queue completion token."));
         return result;
     }
-    slot.consumerToken = *consumerToken;
-    slot.state = AcquireSyncSlotState::ConsumerAccepted;
+    const auto resolvedToken = m_rhiDevice->tryResolveDeferredAcquireSemaphore(slot.semaphore);
+    if(resolvedToken.has_value()){
+        slot.consumerToken = *resolvedToken;
+        slot.state = AcquireSyncSlotState::ConsumerAccepted;
+    }
+    else{
+        slot.consumerToken = {};
+        slot.state = AcquireSyncSlotState::DeferredWait;
+    }
+    m_activeAcquireSyncSlotIndex = acquiredSlotIndex;
 
     if(acquiredIndex >= m_swapChainImages.size() || !m_swapChainImages[acquiredIndex].rhiHandle){
         NWB_LOGGER_CRITICAL_WARNING(FOUNDATION_TEXT("Vulkan: Acquired swap-chain image index does not identify a live back buffer."));
@@ -114,7 +123,7 @@ BeginFrameResult BackendContext::beginFrame(){
 
     const SwapChainImage& swapChainImage = m_swapChainImages[acquiredIndex];
     result.backBuffer.texture = swapChainImage.rhiHandle;
-    result.backBuffer.availabilityCompletion = slot.consumerToken;
+    result.backBuffer.availabilityCompletion = *consumerToken;
     result.backBuffer.nativeInitialState = swapChainImage.presentationState.nativeInitialState();
     result.backBuffer.index = acquiredIndex;
     result.status = BeginFrameStatus::Acquired;
@@ -169,6 +178,20 @@ b8 BackendContext::abandonAcquiredFrame(){
     }
 
     presentationLock.unlock();
+    if(m_activeAcquireSyncSlotIndex < m_acquireSyncSlots.size()){
+        AcquireSyncSlot& activeSlot = m_acquireSyncSlots[m_activeAcquireSyncSlotIndex];
+        if(activeSlot.state == AcquireSyncSlotState::DeferredWait){
+            const auto flushed = m_rhiDevice->flushDeferredAcquireSemaphore(activeSlot.semaphore);
+            if(flushed && flushed->valid()){
+                activeSlot.consumerToken = *flushed;
+                activeSlot.state = AcquireSyncSlotState::ConsumerAccepted;
+            }
+            else{
+                m_rhiDevice->quarantineDevice();
+            }
+        }
+        m_activeAcquireSyncSlotIndex = Limit<u32>::s_Max;
+    }
     if(!cancelFramePresentationSignalDeferred(nullptr, lifecycleLock)){
         DeviceHandle device = m_rhiDevice;
         if(lifecycleLock.owns_lock()){
@@ -340,6 +363,27 @@ Expected<b8, PresentationFailure> BackendContext::present(){
         return MakeUnexpected(PresentationFailure{ presentationAccepted });
     }
 
+    if(m_activeAcquireSyncSlotIndex < m_acquireSyncSlots.size()){
+        AcquireSyncSlot& activeSlot = m_acquireSyncSlots[m_activeAcquireSyncSlotIndex];
+        if(activeSlot.state == AcquireSyncSlotState::DeferredWait){
+            const auto resolved = m_rhiDevice->tryResolveDeferredAcquireSemaphore(activeSlot.semaphore);
+            if(resolved.has_value()){
+                activeSlot.consumerToken = *resolved;
+                activeSlot.state = AcquireSyncSlotState::ConsumerAccepted;
+            }
+            else{
+                const auto flushed = m_rhiDevice->flushDeferredAcquireSemaphore(activeSlot.semaphore);
+                if(flushed && flushed->valid()){
+                    activeSlot.consumerToken = *flushed;
+                    activeSlot.state = AcquireSyncSlotState::ConsumerAccepted;
+                }
+                else{
+                    m_rhiDevice->quarantineDevice();
+                }
+            }
+        }
+        m_activeAcquireSyncSlotIndex = Limit<u32>::s_Max;
+    }
     resetFramePresentationSignal();
     m_frameAcquired = false;
     m_frameAbandonmentComplete = false;

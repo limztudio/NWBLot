@@ -169,6 +169,9 @@ public:
         u64 maxSameQueueWaitValue = 0u
     );
     [[nodiscard]] BatchSubmissionResult submitBatch(Span<SubmissionReceipt> outReceipts, Span<const BatchSubmitEntry> entries, b8 callerPreValidated = false);
+    [[nodiscard]] Expected<QueueSubmissionToken> stageAcquiredImageSemaphore(VkSemaphore semaphore);
+    [[nodiscard]] Optional<QueueSubmissionToken> tryResolveDeferredAcquireSemaphore(VkSemaphore semaphore)noexcept;
+    [[nodiscard]] Expected<QueueSubmissionToken> flushDeferredAcquireSemaphore(VkSemaphore semaphore);
     [[nodiscard]] VkResult updateLastFinishedID(u64 minimumCompletedValue = 0u);
     void waitForIdle();
     [[nodiscard]] u64 lastObservedFinishedID()const noexcept{ return m_lastObservedFinishedID.load(MemoryOrder::acquire); }
@@ -200,6 +203,9 @@ private:
 
 private:
     VkSemaphore m_trackingSemaphore = VK_NULL_HANDLE;
+    VkSemaphore m_pendingAcquireWaitSemaphore = VK_NULL_HANDLE;
+    VkSemaphore m_lastConsumedAcquireSemaphore = VK_NULL_HANDLE;
+    u64 m_lastConsumedAcquireSubmissionID = 0u;
     const VulkanContext& m_context;
     Device& m_device;
     NativeQueueState& m_nativeQueue;

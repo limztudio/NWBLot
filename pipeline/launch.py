@@ -135,7 +135,7 @@ def resolve_inputs(roots: list[Path], inputs: list[Path] | None, repo_root: Path
     return resolved
 
 
-def resolve_virtual_roots(repo_root: Path, raw_specs: list[str] | None, option_name: str) -> list[str]:
+def resolve_script_roots(repo_root: Path, raw_specs: list[str] | None, option_name: str) -> list[str]:
     if raw_specs is None:
         return []
     resolved: list[str] = []
@@ -148,11 +148,11 @@ def resolve_virtual_roots(repo_root: Path, raw_specs: list[str] | None, option_n
 
 
 def resolve_logic_roots(repo_root: Path, raw_specs: list[str] | None) -> list[str]:
-    return resolve_virtual_roots(repo_root, raw_specs, OPTION_LOGIC_ROOT)
+    return resolve_script_roots(repo_root, raw_specs, OPTION_LOGIC_ROOT)
 
 
 def resolve_subsystem_roots(repo_root: Path, raw_specs: list[str] | None) -> list[str]:
-    return resolve_virtual_roots(repo_root, raw_specs, OPTION_SUBSYSTEM_ROOT)
+    return resolve_script_roots(repo_root, raw_specs, OPTION_SUBSYSTEM_ROOT)
 
 
 def write_inputs(path: Path, values: list[Path]) -> None:

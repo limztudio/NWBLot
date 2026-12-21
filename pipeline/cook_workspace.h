@@ -58,29 +58,21 @@ template<typename Root, typename A, typename Inputs, typename OnError>
     return result;
 }
 
-template<typename Root, typename A, typename Inputs, typename OnError>
-[[nodiscard]] inline Expected<Vector<Root, ::ArenaBase>> ResolveCookLogicRootEntries(::ArenaBase& output, const ::Path<A>& repo, const Inputs& specs, OnError&& onError){
+template<typename A, typename Inputs, typename OnError>
+[[nodiscard]] inline Expected<Vector<::Path<::ArenaBase>, ::ArenaBase>> ResolveCookScriptRoots(::ArenaBase& output, const ::Path<A>& repo, const Inputs& specs, OnError&& onError){
     Core::Assets::AssetArena arena(output.allocationLog());
     Core::Assets::ScratchArena scratch(output.allocationLog());
     const auto text = CopyCookInputStrings(arena, specs);
-    const auto resolved = Core::Assets::ResolveLogicRootSpecs(Path(arena, repo), text, scratch);
+    const auto resolved = Core::Assets::ResolveScriptRoots(Path(arena, repo), text, scratch);
     if(!resolved){
         onError(AStringView(text[resolved.error().sourceIndex]));
         return MakeUnexpected(Failure{});
     }
-    Vector<Root, ::ArenaBase> result(output);
+    Vector<::Path<::ArenaBase>, ::ArenaBase> result(output);
     result.reserve(resolved->size());
-    for(const auto& root : *resolved){
-        auto& stored = result.emplace_back(output);
-        stored.path = ::Path<::ArenaBase>(output, root.path);
-        stored.virtualRoot = root.virtualRoot;
-    }
+    for(const auto& root : *resolved)
+        result.emplace_back(output, root);
     return result;
-}
-
-template<typename Root, typename A, typename Inputs, typename OnError>
-[[nodiscard]] inline Expected<Vector<Root, ::ArenaBase>> ResolveCookSubsystemRootEntries(::ArenaBase& output, const ::Path<A>& repo, const Inputs& specs, OnError&& onError){
-    return ResolveCookLogicRootEntries<Root>(output, repo, specs, Forward<OnError>(onError));
 }
 
 class CookFileCatalog final : NoCopy{
@@ -99,12 +91,12 @@ public:
         paths.assetRoots.emplace_back(Path(m_workspace.arena, path), name);
     }
     template<typename Arena>
-    void appendLogicRoot(const ::Path<Arena>& path, const AStringView prefix){
-        paths.logicRoots.emplace_back(Path(m_workspace.arena, path), prefix);
+    void appendLogicRoot(const ::Path<Arena>& path){
+        paths.logicRoots.emplace_back(m_workspace.arena, path);
     }
     template<typename Arena>
-    void appendSubsystemRoot(const ::Path<Arena>& path, const AStringView prefix){
-        paths.subsystemRoots.emplace_back(Path(m_workspace.arena, path), prefix);
+    void appendSubsystemRoot(const ::Path<Arena>& path){
+        paths.subsystemRoots.emplace_back(m_workspace.arena, path);
     }
 
     [[nodiscard]] b8 discover(const AStringView extension){

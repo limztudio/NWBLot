@@ -583,7 +583,7 @@ struct ClassDecl{
     MStringView componentTypeName;
     MStringView subsystemTypeName;
     MStringView logicTypeName;
-    MVector<MStringView> subsystemParentPaths;
+    MVector<MStringView> subsystemParentTypeNames;
     b8 componentAllowsMultiple = false;
     b8 isSubsystem = false;
     b8 isLogic = false;
@@ -684,7 +684,7 @@ public:
         , fields(arena)
         , orderedFields(arena)
         , methods(arena)
-        , subsystemParentPaths(arena)
+        , subsystemParentTypeNames(arena)
         , shaderDefines(arena)
         , pipelineState(arena)
         , borrowedStages(arena)

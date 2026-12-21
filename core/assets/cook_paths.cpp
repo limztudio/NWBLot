@@ -157,9 +157,9 @@ Expected<CookVector<ResolvedAssetRoot>, AssetRootResolutionError> ResolveAssetRo
     return roots;
 }
 
-Expected<CookVector<ResolvedAssetRoot>, AssetRootResolutionError> ResolveLogicRootSpecs(const Path& repoRoot, const Span<const CookString> specs, [[maybe_unused]] ScratchArena& scratchArena){
+Expected<CookVector<Path>, AssetRootResolutionError> ResolveScriptRoots(const Path& repoRoot, const Span<const CookString> specs, [[maybe_unused]] ScratchArena& scratchArena){
     CookArena& arena = repoRoot.arena();
-    CookVector<ResolvedAssetRoot> roots(arena);
+    CookVector<Path> roots(arena);
     roots.reserve(specs.size());
     for(usize sourceIndex = 0u; sourceIndex < specs.size(); ++sourceIndex){
         const AStringView dirText = TrimView(AStringView(specs[sourceIndex]));
@@ -170,13 +170,9 @@ Expected<CookVector<ResolvedAssetRoot>, AssetRootResolutionError> ResolveLogicRo
         if(!resolved){
             return MakeUnexpected(AssetRootResolutionError{ .inputPath = Path(arena, dirText), .sourceIndex = sourceIndex, .reason = AssetRootResolutionFailure::ResolvePath, .error = resolved.error(), });
         }
-        roots.emplace_back(Move(*resolved), AStringView{});
+        roots.push_back(Move(*resolved));
     }
     return roots;
-}
-
-Expected<CookVector<ResolvedAssetRoot>, AssetRootResolutionError> ResolveSubsystemRootSpecs(const Path& repoRoot, const Span<const CookString> specs, ScratchArena& scratchArena){
-    return ResolveLogicRootSpecs(repoRoot, specs, scratchArena);
 }
 
 

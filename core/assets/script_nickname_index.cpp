@@ -483,11 +483,11 @@ struct DiscoveredScriptEntry final{
     {}
 };
 
-static void CollectScriptFiles(const Span<const ResolvedAssetRoot> roots, ScratchArena& scratchArena, Vector<DiscoveredScriptEntry, ScratchArena>& outFiles){
-    for(const ResolvedAssetRoot& root : roots){
-        if(root.path.empty())
+static void CollectScriptFiles(const Span<const Path> roots, ScratchArena& scratchArena, Vector<DiscoveredScriptEntry, ScratchArena>& outFiles){
+    for(const Path& rootPath : roots){
+        if(rootPath.empty())
             continue;
-        const ::Path<ScratchArena> scratchRoot(scratchArena, root.path);
+        const ::Path<ScratchArena> scratchRoot(scratchArena, rootPath);
         const auto isDir = IsDirectory(scratchRoot);
         if(!isDir || !*isDir)
             continue;
@@ -574,7 +574,7 @@ b8 IsReservedScriptNicknameName(const Name nickname)noexcept{
 }
 
 Expected<Path> ResolveScriptNicknamePathByName(
-    const Span<const ResolvedAssetRoot> roots,
+    const Span<const Path> roots,
     const ScriptNicknameKind kind,
     const Name nickname,
     AssetArena& arena,
@@ -634,7 +634,7 @@ Expected<Path> ResolveScriptNicknamePathByName(
 }
 
 Expected<Path> ResolveScriptNicknamePath(
-    const Span<const ResolvedAssetRoot> roots,
+    const Span<const Path> roots,
     const ScriptNicknameKind kind,
     const AStringView nickname,
     AssetArena& arena,
@@ -649,7 +649,7 @@ Expected<Path> ResolveScriptNicknamePath(
 }
 
 b8 HasScriptNicknameByName(
-    const Span<const ResolvedAssetRoot> roots,
+    const Span<const Path> roots,
     const ScriptNicknameKind kind,
     const Name nickname
 ){
@@ -681,7 +681,7 @@ b8 HasScriptNicknameByName(
 }
 
 b8 HasScriptNickname(
-    const Span<const ResolvedAssetRoot> roots,
+    const Span<const Path> roots,
     const ScriptNicknameKind kind,
     const AStringView nickname
 ){
@@ -694,7 +694,7 @@ b8 HasScriptNickname(
 }
 
 b8 ContainsAnyLogicNicknameToken(
-    const Span<const ResolvedAssetRoot> logicRoots,
+    const Span<const Path> logicRoots,
     const AStringView rawText
 ){
     if(logicRoots.empty() || rawText.empty())

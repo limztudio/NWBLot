@@ -164,7 +164,7 @@ void VerifySceneLogicAsset_LoadSceneAllowsMultipleLogicAndRejectsDuplicateSingle
     mut MapAssetBinarySource source = sourceSlot.constructIn(arena);
 
     Vector<SceneSubsystemConfig> sceneSubsystems;
-    sceneSubsystems.push_back(MakeTestSceneSubsystemConfig(s_SceneAssetNameEngineSubsystemsRenderer));
+    sceneSubsystems.push_back(MakeTestSceneSubsystemConfig(s_SceneSubsystemNameRenderer));
 
     const Name compLogicA = Name("test/comp/logic_a");
     const Name compLogicB = Name("test/comp/logic_b");

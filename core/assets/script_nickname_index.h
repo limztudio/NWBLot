@@ -40,7 +40,7 @@ enum class ScriptNicknameKind : u8{
 [[nodiscard]] b8 IsReservedScriptNicknameName(Name nickname)noexcept;
 
 [[nodiscard]] Expected<Path> ResolveScriptNicknamePath(
-    Span<const ResolvedAssetRoot> roots,
+    Span<const Path> roots,
     ScriptNicknameKind kind,
     AStringView nickname,
     AssetArena& arena,
@@ -48,7 +48,7 @@ enum class ScriptNicknameKind : u8{
 );
 
 [[nodiscard]] Expected<Path> ResolveScriptNicknamePathByName(
-    Span<const ResolvedAssetRoot> roots,
+    Span<const Path> roots,
     ScriptNicknameKind kind,
     Name nickname,
     AssetArena& arena,
@@ -56,19 +56,19 @@ enum class ScriptNicknameKind : u8{
 );
 
 [[nodiscard]] b8 HasScriptNickname(
-    Span<const ResolvedAssetRoot> roots,
+    Span<const Path> roots,
     ScriptNicknameKind kind,
     AStringView nickname
 );
 
 [[nodiscard]] b8 HasScriptNicknameByName(
-    Span<const ResolvedAssetRoot> roots,
+    Span<const Path> roots,
     ScriptNicknameKind kind,
     Name nickname
 );
 
 [[nodiscard]] b8 ContainsAnyLogicNicknameToken(
-    Span<const ResolvedAssetRoot> logicRoots,
+    Span<const Path> logicRoots,
     AStringView rawText
 );
 

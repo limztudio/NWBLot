@@ -17,7 +17,7 @@ extern class SubsystemContext{
 extern class ISubsystem{
     Name subsystemTypeName()const;
     StringView subsystemClassName()const;
-    Span<Name> parentSubsystemPaths()const;
+    Span<Name> parentSubsystemTypeNames()const;
     b8 initialize(mut SubsystemContext context);
     void deinitialize(mut SubsystemContext context);
     usize subsystemFieldCount()const;

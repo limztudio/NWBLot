@@ -351,8 +351,8 @@ struct AssetPairedSidecarRule{
 struct CookExternalSourceCollectContext{
     const DiscoveredNwbFile& discoveredNwbFile;
     const Path& repoRoot;
-    Span<const ResolvedAssetRoot> logicRoots;
-    Span<const ResolvedAssetRoot> subsystemRoots;
+    Span<const Path> logicRoots;
+    Span<const Path> subsystemRoots;
     AStringView metaText;
     ScratchArena& scratchArena;
     const Core::Metascript::Document* (*ensureParsedDocument)(void* user) = nullptr;
@@ -432,7 +432,7 @@ void RegisterCookExternalSourceCollector(CookExternalSourceCollectorFunction fun
 [[nodiscard]] b8 AddPlannedFileCount(u64 additionalFileCount, u64& inOutPlannedFileCount);
 [[nodiscard]] AssetMetadataParseResult::Enum TryAutoCollectedDocumentMetadataParsers(AssetDocumentMetadataParseContext& context);
 [[nodiscard]] Expected<ExpandedAssetMetadataVector, AssetBunchExpandFailure::Enum> TryAutoCollectedAssetBunchExpanders(const AssetBunchExpandContext& context);
-[[nodiscard]] b8 ParseAssetMetadata(CookArena& cookArena, Core::CpuTaskScheduler& cpuScheduler, ScratchArena& scratchArena, ParsedAssetMetadata& outMetadata, Span<const DiscoveredNwbFile> nwbFiles, const Path& repoRoot, Span<const ResolvedAssetRoot> logicRoots, Span<const ResolvedAssetRoot> subsystemRoots, const Path& assetCacheDirectory, b8 allowEmptyMetadata = false);
+[[nodiscard]] b8 ParseAssetMetadata(CookArena& cookArena, Core::CpuTaskScheduler& cpuScheduler, ScratchArena& scratchArena, ParsedAssetMetadata& outMetadata, Span<const DiscoveredNwbFile> nwbFiles, const Path& repoRoot, Span<const Path> logicRoots, Span<const Path> subsystemRoots, const Path& assetCacheDirectory, b8 allowEmptyMetadata = false);
 
 #define NWB_COOK_DISPATCH(fn) \
     [](auto&&... __nwbCookArgs) -> decltype(fn(::Forward<decltype(__nwbCookArgs)>(__nwbCookArgs)...)){ \
@@ -613,7 +613,7 @@ template<typename Entry, typename Asset, typename Codec, const AStringView& Diag
     const typename Bucket::BuildAssetFunction build = [](Entry& entry, AssetArena& arena, ScratchArena&){
         return CookEntryRegistrationDetail::InvokeAssetBuilder<Build>(arena, entry);
     };
-    const CookEntryDynamicTypeMatcher matcher = [](const Name assetType, const Span<const ResolvedAssetRoot> logicRoots){
+    const CookEntryDynamicTypeMatcher matcher = [](const Name assetType, const Span<const Path> logicRoots){
         return Match{}(assetType, logicRoots);
     };
     return registry.registerDynamicType<Entry, Asset, Codec>(Asset::AssetTypeName(), label, matcher, readDocument, readValue, build, logsFailure);

@@ -85,17 +85,7 @@ b8 CookEntryRegistry::isDynamicOnly(const Name& assetType)const noexcept{
     return false;
 }
 
-b8 CookEntryRegistry::matchesDynamicType(const Name& assetType, const Span<const ResolvedAssetRoot> logicRoots)const{
-    if(!assetType)
-        return false;
-    for(const DynamicBucketEntry& entry : m_dynamicEntries){
-        if(entry.matchesType && entry.matchesType(assetType, logicRoots))
-            return true;
-    }
-    return false;
-}
-
-ICookEntryBucket* CookEntryRegistry::findParser(const Name& assetType, const Span<const ResolvedAssetRoot> logicRoots)const{
+ICookEntryBucket* CookEntryRegistry::findParser(const Name& assetType, const Span<const Path> logicRoots)const{
     if(!assetType)
         return nullptr;
     if(ICookEntryBucket* const bucket = find(assetType); bucket && !isDynamicOnly(assetType))
@@ -107,7 +97,7 @@ ICookEntryBucket* CookEntryRegistry::findParser(const Name& assetType, const Spa
     return nullptr;
 }
 
-b8 CookEntryRegistry::hasParser(const Name& assetType, const Span<const ResolvedAssetRoot> logicRoots)const{
+b8 CookEntryRegistry::hasParser(const Name& assetType, const Span<const Path> logicRoots)const{
     return findParser(assetType, logicRoots) != nullptr;
 }
 

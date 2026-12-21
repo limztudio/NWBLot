@@ -120,11 +120,11 @@ class DependencyProviderCatalog : NoCopy{
         for(const PipelineAssetRoot root : roots.value())
             discovered.appendRoot(root.path, root.virtualRoot.view());
         discovered.paths.logicRoots.reserve(logicRoots.value().size());
-        for(const PipelineAssetRoot root : logicRoots.value())
-            discovered.appendLogicRoot(root.path, root.virtualRoot.view());
+        for(const Path root : logicRoots.value())
+            discovered.appendLogicRoot(root);
         discovered.paths.subsystemRoots.reserve(subsystemRoots.value().size());
-        for(const PipelineAssetRoot root : subsystemRoots.value())
-            discovered.appendSubsystemRoot(root.path, root.virtualRoot.view());
+        for(const Path root : subsystemRoots.value())
+            discovered.appendSubsystemRoot(root);
         if(!discovered.discover(s_NwbExtension))
             return false;
 

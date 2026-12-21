@@ -35,6 +35,8 @@ extern class GlobalPath{
     PlatformStringView filenameView()const;
     b8 empty()const;
     b8 isAbsolute()const;
+    b8 operator==(const GlobalPath other)const;
+    b8 operator!=(const GlobalPath other)const;
 };
 
 [cpp_header("<core/alloc/adhd_arena.h>"), cpp_name("::AdhdGetOrCreateTextRecord")]

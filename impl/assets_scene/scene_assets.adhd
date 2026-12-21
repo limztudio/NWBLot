@@ -166,7 +166,7 @@ b8 ValidateSceneSubsystemConfigs(const Span<SceneSubsystemConfig> subsystems, co
     for(usize i = 0u; i < subsystems.size(); ++i){
         const SceneSubsystemConfig cfg = subsystems[i];
         if(cfg.script == s_NameNone){
-            error("{} failed: subsystem entry {} has an empty script path", contextPrefix, i);
+            error("{} failed: subsystem entry {} has an empty subsystem nickname", contextPrefix, i);
             return false;
         }
         for(usize j = 0u; j < i; ++j){

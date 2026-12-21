@@ -136,7 +136,7 @@ b8 SubsystemMetadataExtractor::ExtractFromFile(
 ){
     outMetadata.subsystemTypeName.clear();
     outMetadata.className.clear();
-    outMetadata.parentSubsystemPaths.clear();
+    outMetadata.parentSubsystemTypeNames.clear();
     outMetadata.fields.clear();
     outIncludedPaths.clear();
     outErrors.clear();
@@ -186,7 +186,7 @@ b8 SubsystemMetadataExtractor::ExtractFromSource(
 ){
     outMetadata.subsystemTypeName.clear();
     outMetadata.className.clear();
-    outMetadata.parentSubsystemPaths.clear();
+    outMetadata.parentSubsystemTypeNames.clear();
     outMetadata.fields.clear();
     outErrors.clear();
 
@@ -226,10 +226,10 @@ b8 SubsystemMetadataExtractor::ExtractFromSource(
 
     outMetadata.subsystemTypeName.assign(subsystemClass->subsystemTypeName.data(), subsystemClass->subsystemTypeName.size());
     outMetadata.className.assign(subsystemClass->name.data(), subsystemClass->name.size());
-    outMetadata.parentSubsystemPaths.reserve(subsystemClass->subsystemParentPaths.size());
-    for(const MStringView parentPath : subsystemClass->subsystemParentPaths){
-        MString& outParent = outMetadata.parentSubsystemPaths.emplace_back(arena);
-        outParent.assign(parentPath.data(), parentPath.size());
+    outMetadata.parentSubsystemTypeNames.reserve(subsystemClass->subsystemParentTypeNames.size());
+    for(const MStringView parentTypeName : subsystemClass->subsystemParentTypeNames){
+        MString& outParent = outMetadata.parentSubsystemTypeNames.emplace_back(arena);
+        outParent.assign(parentTypeName.data(), parentTypeName.size());
     }
 
     for(const FieldDecl* field : subsystemClass->orderedFields){

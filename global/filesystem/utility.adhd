@@ -13,7 +13,7 @@ extern b8 IsSingleLinePathText(const StringView a0);
 
 extern b8 PathHasListedExtension(const auto path, const auto extensions);
 
-extern void AppendOwnedPath(mut auto paths, const Path path);
+extern void AppendOwnedPath(mut auto paths, const auto path);
 
 extern String NativePathComparisonKey(const Path path);
 

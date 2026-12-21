@@ -39,7 +39,7 @@ public:
 struct ExtractedSubsystemClassMetadata{
     MString subsystemTypeName;
     MString className;
-    MVector<MString> parentSubsystemPaths;
+    MVector<MString> parentSubsystemTypeNames;
     MVector<SubsystemFieldMetadata> fields;
 
 
@@ -47,7 +47,7 @@ public:
     explicit ExtractedSubsystemClassMetadata(MetaArena& arena)noexcept
         : subsystemTypeName(arena)
         , className(arena)
-        , parentSubsystemPaths(arena)
+        , parentSubsystemTypeNames(arena)
         , fields(arena)
     {}
 };

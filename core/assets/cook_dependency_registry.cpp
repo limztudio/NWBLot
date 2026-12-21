@@ -101,7 +101,7 @@ b8 CookDependencyRegistry::matchesAssetType(const Name& actualType, const Name& 
     return found != m_categories.end() && found.value() == expectedType;
 }
 
-b8 CookDependencyRegistry::matchesAssetType(const Name& actualType, const Name& expectedType, const Span<const ResolvedAssetRoot> logicRoots)const{
+b8 CookDependencyRegistry::matchesAssetType(const Name& actualType, const Name& expectedType, const Span<const Path> logicRoots)const{
     if(matchesAssetType(actualType, expectedType))
         return true;
     if(!actualType)

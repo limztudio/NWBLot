@@ -89,7 +89,7 @@ public:
 public:
     [[nodiscard]] virtual const Name& subsystemTypeName()const noexcept = 0;
     [[nodiscard]] virtual AStringView subsystemClassName()const noexcept = 0;
-    [[nodiscard]] virtual Span<const Name> parentSubsystemPaths()const noexcept{ return {}; }
+    [[nodiscard]] virtual Span<const Name> parentSubsystemTypeNames()const noexcept{ return {}; }
 
     [[nodiscard]] virtual b8 initialize([[maybe_unused]] SubsystemContext& context){ return true; }
     virtual void deinitialize([[maybe_unused]] SubsystemContext& context){}

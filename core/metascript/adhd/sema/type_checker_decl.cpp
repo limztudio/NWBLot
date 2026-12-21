@@ -1571,7 +1571,7 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
             reportError(errors, classDecl.span, "'[subsystem(\"...\")]' nickname must be an identifier (1..127 ASCII chars, [A-Za-z_][A-Za-z0-9_]*) and must not be a reserved .nwb keyword");
             ok = false;
         }
-        for(const MStringView parentName : classDecl.subsystemParentPaths){
+        for(const MStringView parentName : classDecl.subsystemParentTypeNames){
             if(!IsValidScriptNickname(parentName)){
                 reportError(errors, classDecl.span, "'[subsystem_depends(\"...\")]' nickname must be an identifier (1..127 ASCII chars, [A-Za-z_][A-Za-z0-9_]*) and must not be a reserved .nwb keyword");
                 ok = false;
@@ -1594,7 +1594,7 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
             else if(!m->isDestructor && (
                 m->name == "subsystemTypeName"
                 || m->name == "subsystemClassName"
-                || m->name == "parentSubsystemPaths"
+                || m->name == "parentSubsystemTypeNames"
                 || m->name == "subsystemFieldCount"
                 || m->name == "subsystemFieldDescriptor"
                 || m->name == "readSubsystemField"

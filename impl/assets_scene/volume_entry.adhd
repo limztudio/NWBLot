@@ -158,7 +158,7 @@ b8 ExtractLogicComponentDependencies(const CookDependencyItemContext context, mu
     return true;
 }
 
-b8 IsRegisteredLogicNickname(const Name assetType, const Span<ResolvedAssetRoot> logicRoots){
+b8 IsRegisteredLogicNickname(const Name assetType, const Span<GlobalPath> logicRoots){
     return HasLogicNicknameByNameInRoots(logicRoots, assetType);
 }
 
@@ -230,13 +230,13 @@ b8 PrepareSceneAssets(mut CookVolumePrepareContext context){
 }
 
 b8 CollectSubsystemExternalSourcesRecursive(
-    const StringView scriptPathText,
-    const Span<ResolvedAssetRoot> subsystemRoots,
+    const StringView subsystemTypeNameText,
+    const Span<GlobalPath> subsystemRoots,
     const Span<Path> includeDirs,
     mut HashSet<NameHash> visited,
     mut CookExternalSourceOutput output
 ){
-    const Expected<Name> parsedScript = ParseName(scriptPathText);
+    const Expected<Name> parsedScript = ParseName(subsystemTypeNameText);
     if(!parsedScript.has_value() || parsedScript.value() == s_NameNone){
         output.disableCache();
         return false;
@@ -244,7 +244,7 @@ b8 CollectSubsystemExternalSourcesRecursive(
     if(!visited.insert(parsedScript.value().hash()).second)
         return true;
 
-    const Expected<Path> resolvedOpt = ResolveSubsystemNicknameFromRoots(subsystemRoots, scriptPathText);
+    const Expected<Path> resolvedOpt = ResolveSubsystemNicknameFromRoots(subsystemRoots, subsystemTypeNameText);
     if(!resolvedOpt.has_value()){
         output.disableCache();
         return false;
@@ -261,10 +261,10 @@ b8 CollectSubsystemExternalSourcesRecursive(
         output.addPath(meta.includedPathAt(ii));
 
     Vector<LogicText> parents;
-    parents.reserve(meta.parentPathCount());
-    for(usize pi = 0u; pi < meta.parentPathCount(); ++pi){
+    parents.reserve(meta.parentTypeNameCount());
+    for(usize pi = 0u; pi < meta.parentTypeNameCount(); ++pi){
         LogicText p;
-        if(!p.assign(meta.parentPathAt(pi))){
+        if(!p.assign(meta.parentTypeNameAt(pi))){
             output.disableCache();
             return false;
         }
@@ -304,9 +304,9 @@ b8 CollectSubsystemExternalSourceFiles(const CookExternalSourceCollectContext co
             return true;
         const Span<MetascriptValue> items = subsOpt.value().listView();
         for(usize i = 0u; i < items.size(); ++i){
-            StringView scriptText = "";
+            StringView subsystemTypeNameText = "";
             if(items[i].isString()){
-                scriptText = items[i].asString();
+                subsystemTypeNameText = items[i].asString();
             }
             else if(items[i].isReference()){
                 const StringView refName = items[i].asReference();
@@ -315,13 +315,13 @@ b8 CollectSubsystemExternalSourceFiles(const CookExternalSourceCollectContext co
                     output.disableCache();
                     return false;
                 }
-                scriptText = declTypeOpt.value();
+                subsystemTypeNameText = declTypeOpt.value();
             }
             else{
                 output.disableCache();
                 return false;
             }
-            if(!CollectSubsystemExternalSourcesRecursive(scriptText, subsystemRoots, Span<Path>(includeDirs), visited, output))
+            if(!CollectSubsystemExternalSourcesRecursive(subsystemTypeNameText, subsystemRoots, Span<Path>(includeDirs), visited, output))
                 return false;
         }
         return true;

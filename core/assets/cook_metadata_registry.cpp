@@ -241,7 +241,7 @@ void RegisterCompositeInlineListFieldRule(const CompositeInlineListFieldRule& ru
         rule.rootAssetType,
         __hidden_cook_metadata_registry::StableRegistrationText(rule.targetListField)
     };
-    QueryAssetAutoRegistrationQueue<CompositeInlineListFieldRule, AssetsArenaScope::s_CompositeInlineDeclarationQueueArena>().appendUnique(
+    QueryAssetAutoRegistrationQueue<CompositeInlineListFieldRule, AssetsArenaScope::s_CompositeInlineListFieldQueueArena>().appendUnique(
         stored,
         [](const CompositeInlineListFieldRule& lhs, const CompositeInlineListFieldRule& rhs)noexcept{
             return lhs.rootAssetType == rhs.rootAssetType
@@ -255,7 +255,7 @@ b8 HasCompositeInlineListFieldRules(const Name& rootAssetType){
         return false;
 
     const CompositeInlineListFieldRule key{ rootAssetType, {} };
-    return QueryAssetAutoRegistrationQueue<CompositeInlineListFieldRule, AssetsArenaScope::s_CompositeInlineDeclarationQueueArena>().contains(
+    return QueryAssetAutoRegistrationQueue<CompositeInlineListFieldRule, AssetsArenaScope::s_CompositeInlineListFieldQueueArena>().contains(
         key,
         [](const CompositeInlineListFieldRule& current, const CompositeInlineListFieldRule& target)noexcept{
             return current.rootAssetType == target.rootAssetType;
@@ -269,7 +269,7 @@ void CopyCompositeInlineListFieldRules(const Name& rootAssetType, Vector<Composi
         return;
 
     Vector<CompositeInlineListFieldRule, ScratchArena> allRules(outRules.get_allocator().arena());
-    QueryAssetAutoRegistrationQueue<CompositeInlineListFieldRule, AssetsArenaScope::s_CompositeInlineDeclarationQueueArena>().copyTo(allRules);
+    QueryAssetAutoRegistrationQueue<CompositeInlineListFieldRule, AssetsArenaScope::s_CompositeInlineListFieldQueueArena>().copyTo(allRules);
     for(const CompositeInlineListFieldRule& rule : allRules){
         if(rule.rootAssetType == rootAssetType)
             outRules.push_back(rule);

@@ -20,7 +20,7 @@ namespace NWB::Impl{
 BridgedSubsystemMetadata::BridgedSubsystemMetadata()noexcept
     : m_arena(Name("impl/assets_scene/subsystem_metadata_bridge"))
     , m_errorMessage(m_arena)
-    , m_parentPaths(m_arena)
+    , m_parentTypeNames(m_arena)
     , m_fields(m_arena)
     , m_enumEntries(m_arena)
     , m_defaultAssetRefListItems(m_arena)
@@ -31,7 +31,7 @@ void BridgedSubsystemMetadata::clear()noexcept{
     m_subsystemTypeName.clear();
     m_className.clear();
     m_errorMessage.clear();
-    m_parentPaths.clear();
+    m_parentTypeNames.clear();
     m_fields.clear();
     m_enumEntries.clear();
     m_defaultAssetRefListItems.clear();
@@ -76,14 +76,14 @@ b8 BridgedSubsystemMetadata::extractFromFileNative(const BasicStringView<tchar> 
         return false;
     }
 
-    m_parentPaths.reserve(extracted.parentSubsystemPaths.size());
-    for(const Core::Metascript::MString& parent : extracted.parentSubsystemPaths){
+    m_parentTypeNames.reserve(extracted.parentSubsystemTypeNames.size());
+    for(const Core::Metascript::MString& parent : extracted.parentSubsystemTypeNames){
         Core::ECS::LogicText text{};
         if(!text.assign(AStringView(parent.data(), parent.size()))){
-            m_errorMessage.assign("parent subsystem path exceeds LogicText capacity");
+            m_errorMessage.assign("parent subsystem nickname exceeds LogicText capacity");
             return false;
         }
-        m_parentPaths.push_back(text);
+        m_parentTypeNames.push_back(text);
     }
 
     m_fields.reserve(extracted.fields.size());

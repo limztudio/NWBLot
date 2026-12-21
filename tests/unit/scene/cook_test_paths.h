@@ -94,8 +94,8 @@ struct TestSceneExternalSourceContext{
         , context{
             discovered,
             paths.repoRoot,
-            Span<const Core::Assets::ResolvedAssetRoot>(paths.logicRoots.data(), paths.logicRoots.size()),
-            Span<const Core::Assets::ResolvedAssetRoot>(paths.subsystemRoots.data(), paths.subsystemRoots.size()),
+            Span<const Path>(paths.logicRoots.data(), paths.logicRoots.size()),
+            Span<const Path>(paths.subsystemRoots.data(), paths.subsystemRoots.size()),
             AStringView(metaText.data(), metaText.size()),
             scratch,
             &EnsureParsedDocument,

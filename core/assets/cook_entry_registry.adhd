@@ -6,7 +6,7 @@
 extern class CookEntryParseContext{
     CpuTaskScheduler cpuScheduler;
     CookEntryPathHashSet seenVirtualPathHashes;
-    Span<ResolvedAssetRoot> logicRoots;
+    Span<GlobalPath> logicRoots;
     Name declaredAssetType;
     usize nwbFileIndex;
     u32 nwbSubIndex;

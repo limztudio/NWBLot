@@ -612,7 +612,7 @@ inline void RunExtractLogicMetadata(
 
 struct SubsystemMetadataTestResult{
     MetaApi::MString className;
-    MetaApi::MString parentPathsSummary;
+    MetaApi::MString parentTypeNamesSummary;
     MetaApi::MString summary;
     MetaApi::MString firstError;
     usize fieldCount = 0u;
@@ -624,7 +624,7 @@ struct SubsystemMetadataTestResult{
 public:
     explicit SubsystemMetadataTestResult(MetaApi::MetaArena& arena)noexcept
         : className(arena)
-        , parentPathsSummary(arena)
+        , parentTypeNamesSummary(arena)
         , summary(arena)
         , firstError(arena)
     {}
@@ -637,7 +637,7 @@ inline void RunExtractSubsystemMetadata(
     SubsystemMetadataTestResult& out
 ){
     out.className.clear();
-    out.parentPathsSummary.clear();
+    out.parentTypeNamesSummary.clear();
     out.summary.clear();
     out.firstError.clear();
     out.fieldCount = 0u;
@@ -663,11 +663,11 @@ inline void RunExtractSubsystemMetadata(
 
     out.ok = true;
     out.className.assign(meta.className.data(), meta.className.size());
-    out.parentCount = meta.parentSubsystemPaths.size();
-    for(usize pi = 0u; pi < meta.parentSubsystemPaths.size(); ++pi){
+    out.parentCount = meta.parentSubsystemTypeNames.size();
+    for(usize pi = 0u; pi < meta.parentSubsystemTypeNames.size(); ++pi){
         if(pi > 0u)
-            out.parentPathsSummary.push_back(';');
-        out.parentPathsSummary.append(meta.parentSubsystemPaths[pi].data(), meta.parentSubsystemPaths[pi].size());
+            out.parentTypeNamesSummary.push_back(';');
+        out.parentTypeNamesSummary.append(meta.parentSubsystemTypeNames[pi].data(), meta.parentSubsystemTypeNames[pi].size());
     }
     out.fieldCount = meta.fields.size();
     for(usize fi = 0u; fi < meta.fields.size(); ++fi){

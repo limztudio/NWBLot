@@ -55,7 +55,7 @@ static void LogMetascriptParseErrors(const Path& nwbFilePath, const Core::Metasc
     const Name assetType,
     const Name virtualPath,
     const Core::Metascript::Value& asset,
-    const Span<const ResolvedAssetRoot> logicRoots,
+    const Span<const Path> logicRoots,
     const CookMetadataDetail::CookMetadataRegistrySnapshot& registrySnapshot,
     CookArena& cookArena,
     Core::CpuTaskScheduler& cpuScheduler,
@@ -75,7 +75,7 @@ static void LogMetascriptParseErrors(const Path& nwbFilePath, const Core::Metasc
     const DiscoveredNwbFile& discoveredNwbFile,
     const usize nwbFileIndex,
     const Core::Metascript::Document& doc,
-    const Span<const ResolvedAssetRoot> logicRoots,
+    const Span<const Path> logicRoots,
     const CookMetadataDetail::CookMetadataRegistrySnapshot& registrySnapshot,
     CookArena& cookArena,
     Core::CpuTaskScheduler& cpuScheduler,
@@ -144,8 +144,8 @@ b8 ParseAssetMetadata(
     ParsedAssetMetadata& outMetadata,
     const Span<const DiscoveredNwbFile> nwbFiles,
     const Path& repoRoot,
-    const Span<const ResolvedAssetRoot> logicRoots,
-    const Span<const ResolvedAssetRoot> subsystemRoots,
+    const Span<const Path> logicRoots,
+    const Span<const Path> subsystemRoots,
     const Path& assetCacheDirectory,
     const b8 allowEmptyMetadata
 ){

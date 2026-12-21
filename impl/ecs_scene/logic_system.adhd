@@ -125,20 +125,20 @@ class LogicSystem{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-ComponentInstanceId AttachLogicComponent(mut World world, const EntityID entityId, const Name scriptPath, const b8 enabled){
+ComponentInstanceId AttachLogicComponent(mut World world, const EntityID entityId, const Name logicTypeName, const b8 enabled){
     if(!entityId.valid() || !world.alive(entityId))
         return s_InvalidComponentInstanceId;
     const ComponentInstanceId id = world.addComponentWithId<LogicComponent>(entityId);
     const Optional<mut LogicComponent> comp = world.borrowComponentById<LogicComponent>(entityId, id);
     if(comp.has_value()){
-        comp.value().script = scriptPath;
+        comp.value().script = logicTypeName;
         comp.value().enabled = enabled;
     }
     return id;
 }
 
-ComponentInstanceId AttachLogicComponent(mut World world, const EntityID entityId, const Name scriptPath){
-    return AttachLogicComponent(world, entityId, scriptPath, true);
+ComponentInstanceId AttachLogicComponent(mut World world, const EntityID entityId, const Name logicTypeName){
+    return AttachLogicComponent(world, entityId, logicTypeName, true);
 }
 
 Optional<mut T> FindEntityLogic<T>(mut World world, const EntityID entityId){

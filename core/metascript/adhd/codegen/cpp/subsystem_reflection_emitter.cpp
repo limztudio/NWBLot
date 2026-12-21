@@ -27,7 +27,7 @@ void SubsystemReflectionEmitter::emitDeclarations(MString& out, const ClassDecl&
     out.append("    [[nodiscard]] virtual ::AStringView subsystemClassName()const noexcept override{ return \"");
     out.append(decl.name.data(), decl.name.size());
     out.append("\"; }\r\n");
-    out.append("    [[nodiscard]] virtual ::Span<const ::Name> parentSubsystemPaths()const noexcept override;\r\n");
+    out.append("    [[nodiscard]] virtual ::Span<const ::Name> parentSubsystemTypeNames()const noexcept override;\r\n");
     out.append("    [[nodiscard]] virtual ::usize subsystemFieldCount()const noexcept override;\r\n");
     out.append("    [[nodiscard]] virtual ::NWB::Core::ECS::LogicFieldDescriptor subsystemFieldDescriptor(::usize index)const noexcept override;\r\n");
     out.append("    [[nodiscard]] virtual ::b8 readSubsystemField(::usize index, ::NWB::Core::ECS::LogicFieldValue& outValue)const override;\r\n");
@@ -54,15 +54,15 @@ void SubsystemReflectionEmitter::emitDefinitions(MString& out, const ClassDecl& 
         reflectedFields.push_back(SubsystemFieldItem{ field, info });
     }
 
-    if(!decl.subsystemParentPaths.empty()){
+    if(!decl.subsystemParentTypeNames.empty()){
         out.append("static constexpr ::Name s_NwbSubsystemParents_").append(decl.name).append("[] = {\r\n");
-        for(const MStringView parentPath : decl.subsystemParentPaths)
-            out.append("    ::Name(\"").append(parentPath.data(), parentPath.size()).append("\"),\r\n");
+        for(const MStringView parentTypeName : decl.subsystemParentTypeNames)
+            out.append("    ::Name(\"").append(parentTypeName.data(), parentTypeName.size()).append("\"),\r\n");
         out.append("};\r\n\r\n");
     }
 
-    out.append("::Span<const ::Name> ").append(decl.name).append("::parentSubsystemPaths()const noexcept{\r\n");
-    if(decl.subsystemParentPaths.empty())
+    out.append("::Span<const ::Name> ").append(decl.name).append("::parentSubsystemTypeNames()const noexcept{\r\n");
+    if(decl.subsystemParentTypeNames.empty())
         out.append("    return {};\r\n");
     else
         out.append("    return ::Span<const ::Name>(s_NwbSubsystemParents_").append(decl.name).append(");\r\n");

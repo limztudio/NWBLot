@@ -47,24 +47,18 @@ b8 ParseSceneCookValue(const StringView scriptText, mut MetascriptDocument outDo
 
 void InitTestSceneCookPaths(mut HeapStorage testArena, mut CookResolvedPaths paths){
     paths.repoRoot = Path(SceneCookTestRepoRoot());
-    ResolvedAssetRoot root(testArena);
     Path logicsDir(SceneCookTestDir());
     logicsDir /= "logics";
-    root.path = logicsDir;
-    paths.logicRoots.push_back(root);
+    AppendOwnedPath(paths.logicRoots, logicsDir);
 
-    ResolvedAssetRoot testSubRoot(testArena);
     Path testSubDir(SceneCookTestDir());
     testSubDir /= "subsystems";
-    testSubRoot.path = testSubDir;
-    paths.subsystemRoots.push_back(testSubRoot);
+    AppendOwnedPath(paths.subsystemRoots, testSubDir);
 
-    ResolvedAssetRoot engineSubRoot(testArena);
     Path engineSubDir(SceneCookTestRepoRoot());
     engineSubDir /= "impl";
     engineSubDir /= "subsystems";
-    engineSubRoot.path = engineSubDir;
-    paths.subsystemRoots.push_back(engineSubRoot);
+    AppendOwnedPath(paths.subsystemRoots, engineSubDir);
 }
 
 void VerifySceneCook_LogicComponentValidAndAssetDeps(){
@@ -143,14 +137,14 @@ void VerifySceneCook_LogicComponentRejectsInvalid(){
         }
     }
 
-    EXPECT_FALSE(HasLogicNicknameInRoots(Span<ResolvedAssetRoot>(paths.logicRoots), "does_not_exist"));
-    EXPECT_FALSE(HasLogicNicknameByNameInRoots(Span<ResolvedAssetRoot>(paths.logicRoots), Name("does_not_exist")));
-    EXPECT_FALSE(HasLogicNicknameByNameInRoots(Span<ResolvedAssetRoot>(paths.logicRoots), Name("logic_component")));
+    EXPECT_FALSE(HasLogicNicknameInRoots(Span<GlobalPath>(paths.logicRoots), "does_not_exist"));
+    EXPECT_FALSE(HasLogicNicknameByNameInRoots(Span<GlobalPath>(paths.logicRoots), Name("does_not_exist")));
+    EXPECT_FALSE(HasLogicNicknameByNameInRoots(Span<GlobalPath>(paths.logicRoots), Name("logic_component")));
     EXPECT_FALSE(IsValidScriptNicknameText("test/logics/test_counter_logic.adhd"));
     EXPECT_FALSE(IsValidScriptNicknameText("logic_component"));
     EXPECT_FALSE(IsValidScriptNicknameText("subsystem"));
-    EXPECT_TRUE(HasLogicNicknameInRoots(Span<ResolvedAssetRoot>(paths.logicRoots), "test_counter"));
-    EXPECT_TRUE(HasLogicNicknameByNameInRoots(Span<ResolvedAssetRoot>(paths.logicRoots), Name("test_counter")));
+    EXPECT_TRUE(HasLogicNicknameInRoots(Span<GlobalPath>(paths.logicRoots), "test_counter"));
+    EXPECT_TRUE(HasLogicNicknameByNameInRoots(Span<GlobalPath>(paths.logicRoots), Name("test_counter")));
 }
 
 
@@ -165,8 +159,8 @@ void VerifySceneCook_LogicMetadataTracksTransitiveIncludes(){
     Vector<Path> includeDirs;
     includeDirs.reserve(paths.logicRoots.size() + 1u);
     AppendOwnedPath(includeDirs, paths.repoRoot);
-    for(const ResolvedAssetRoot root : paths.logicRoots)
-        AppendOwnedPath(includeDirs, root.path);
+    for(const GlobalPath root : paths.logicRoots)
+        AppendOwnedPath(includeDirs, root);
 
     BridgedLogicMetadata meta;
     ASSERT_TRUE(meta.extractFromFile(resolved, Span<Path>(includeDirs)));
@@ -298,13 +292,13 @@ void VerifySceneCook_SubsystemExternalSourcesTrackParentsAndIncludes(){
     InitTestSceneCookPaths(testArena, paths);
 
     Vector<Path> includeDirs;
-    BuildSubsystemIncludeDirs(paths.repoRoot, Span<ResolvedAssetRoot>(paths.subsystemRoots), includeDirs);
+    BuildSubsystemIncludeDirs(paths.repoRoot, Span<GlobalPath>(paths.subsystemRoots), includeDirs);
 
     TestExternalSourceCollector collector;
     HashSet<NameHash> visited;
     ASSERT_TRUE(CollectSubsystemExternalSourcesRecursive(
         "test_child",
-        Span<ResolvedAssetRoot>(paths.subsystemRoots),
+        Span<GlobalPath>(paths.subsystemRoots),
         Span<Path>(includeDirs),
         visited,
         collector.output

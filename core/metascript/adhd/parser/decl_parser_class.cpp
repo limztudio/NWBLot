@@ -901,11 +901,11 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
                     m_cursor.error(attr.line, attr.column, "'[subsystem_depends(\"...\")]' arguments must be non-empty string literals");
                     return nullptr;
                 }
-                if(ContainsStringView(decl->subsystemParentPaths, parentName)){
+                if(ContainsStringView(decl->subsystemParentTypeNames, parentName)){
                     m_cursor.error(attr.line, attr.column, "duplicate parent subsystem nickname in '[subsystem_depends(...)]'");
                     return nullptr;
                 }
-                decl->subsystemParentPaths.push_back(parentName);
+                decl->subsystemParentTypeNames.push_back(parentName);
             }
             matchedAttr = true;
         }
@@ -1055,7 +1055,7 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
     }
     ApplyExternBindingAttrs(*decl, extAttrs);
     if(!isExtern){
-        if(!decl->subsystemParentPaths.empty() && !decl->isSubsystem){
+        if(!decl->subsystemParentTypeNames.empty() && !decl->isSubsystem){
             m_cursor.error(span.line, span.column, "'[subsystem_depends(\"...\")]' may only be used on a '[subsystem]' class");
             return nullptr;
         }

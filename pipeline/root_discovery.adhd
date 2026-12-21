@@ -57,10 +57,10 @@ Expected<Vector<PipelineAssetRoot>> ResolvePipelineAssetRoots(const Path repo, c
     return ResolvePipelineRootSources(repo, roots, false, policy, tool, emptyError);
 }
 
-Expected<Vector<PipelineAssetRoot>> ResolvePipelineLogicRoots(const Path repo, const Vector<String> specs, const StringView tool){
+Expected<Vector<Path>> ResolvePipelineLogicRoots(const Path repo, const Vector<String> specs, const StringView tool){
     if(specs.empty())
-        return Vector<PipelineAssetRoot>();
-    const auto roots = ResolveCookLogicRootEntries<PipelineAssetRoot>(repo, specs, lambda[const tool](const StringView input) -> void{
+        return Vector<Path>();
+    const auto roots = ResolveCookScriptRoots(repo, specs, lambda[const tool](const StringView input) -> void{
         error("{}: failed to resolve logic root from '{}'", tool, input);
     });
     if(!roots.has_value())
@@ -68,10 +68,10 @@ Expected<Vector<PipelineAssetRoot>> ResolvePipelineLogicRoots(const Path repo, c
     return roots.value();
 }
 
-Expected<Vector<PipelineAssetRoot>> ResolvePipelineSubsystemRoots(const Path repo, const Vector<String> specs, const StringView tool){
+Expected<Vector<Path>> ResolvePipelineSubsystemRoots(const Path repo, const Vector<String> specs, const StringView tool){
     if(specs.empty())
-        return Vector<PipelineAssetRoot>();
-    const auto roots = ResolveCookSubsystemRootEntries<PipelineAssetRoot>(repo, specs, lambda[const tool](const StringView input) -> void{
+        return Vector<Path>();
+    const auto roots = ResolveCookScriptRoots(repo, specs, lambda[const tool](const StringView input) -> void{
         error("{}: failed to resolve subsystem root from '{}'", tool, input);
     });
     if(!roots.has_value())

@@ -117,7 +117,7 @@ void VerifyMetascriptSubsystem_ValidCodegenAndMetadata(){
     EXPECT_NE(header.find("override"), usize.max);
     EXPECT_NE(header.find("SubsystemTypeName"), usize.max);
     EXPECT_NE(header.find("\"sample_render\""), usize.max);
-    EXPECT_NE(source.find("parentSubsystemPaths"), usize.max);
+    EXPECT_NE(source.find("parentSubsystemTypeNames"), usize.max);
     EXPECT_NE(source.find("\"base\""), usize.max);
     EXPECT_NE(source.find("writeSubsystemAssetRefList"), usize.max);
     EXPECT_NE(source.find("SubsystemAutoRegistrar"), usize.max);
@@ -127,7 +127,7 @@ void VerifyMetascriptSubsystem_ValidCodegenAndMetadata(){
     ASSERT_TRUE(meta.ok);
     EXPECT_EQ(MStringAsView(meta.className), "SampleRenderSubsystem");
     EXPECT_EQ(meta.parentCount, 1u);
-    EXPECT_EQ(MStringAsView(meta.parentPathsSummary), "base");
+    EXPECT_EQ(MStringAsView(meta.parentTypeNamesSummary), "base");
     EXPECT_EQ(meta.fieldCount, 4u);
     const StringView summary = MStringAsView(meta.summary);
     EXPECT_NE(summary.find("maxDrawCalls:"), usize.max);

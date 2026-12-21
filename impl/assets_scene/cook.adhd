@@ -746,15 +746,15 @@ b8 ConvertRawSubsystemVariable(
     return true;
 }
 
-void BuildLogicIncludeDirs(const Path repoRoot, const Span<ResolvedAssetRoot> logicRoots, mut Vector<Path> outDirs){
+void BuildLogicIncludeDirs(const Path repoRoot, const Span<GlobalPath> logicRoots, mut Vector<Path> outDirs){
     outDirs.clear();
     outDirs.reserve(logicRoots.size() * 2u + 1u);
     if(!repoRoot.empty())
         AppendOwnedPath(outDirs, repoRoot);
     for(usize i = 0u; i < logicRoots.size(); ++i){
-        AppendOwnedPath(outDirs, logicRoots[i].path);
-        const Path parentDir = logicRoots[i].path.parentPath();
-        if(!parentDir.empty() && parentDir != logicRoots[i].path)
+        AppendOwnedPath(outDirs, logicRoots[i]);
+        const GlobalPath parentDir = logicRoots[i].parentPath();
+        if(!parentDir.empty() && parentDir != logicRoots[i])
             AppendOwnedPath(outDirs, parentDir);
     }
 }
@@ -771,7 +771,7 @@ b8 ResolveAndValidateLogicComponentEntry(const CookResolvedPaths resolvedPaths, 
     }
 
     Vector<Path> includeDirs;
-    BuildLogicIncludeDirs(resolvedPaths.repoRoot, Span<ResolvedAssetRoot>(resolvedPaths.logicRoots), includeDirs);
+    BuildLogicIncludeDirs(resolvedPaths.repoRoot, Span<GlobalPath>(resolvedPaths.logicRoots), includeDirs);
 
     BridgedLogicMetadata meta;
     if(!meta.extractFromFile(scriptDiskPath.value(), Span<Path>(includeDirs))){
@@ -915,7 +915,7 @@ Expected<ProjectCookEntry> ParseProjectCookMetadata(const Name path, const Path 
     return entry;
 }
 
-void BuildSubsystemIncludeDirs(const Path repoRoot, const Span<ResolvedAssetRoot> subsystemRoots, mut Vector<Path> outDirs){
+void BuildSubsystemIncludeDirs(const Path repoRoot, const Span<GlobalPath> subsystemRoots, mut Vector<Path> outDirs){
     BuildLogicIncludeDirs(repoRoot, subsystemRoots, outDirs);
 }
 
@@ -1019,7 +1019,7 @@ b8 ReadSceneSubsystemEntries(const Path file, const MetascriptValue value, mut V
 
 b8 ResolveAndVisitSceneSubsystemCook(
     const Path nwbFile,
-    const StringView scriptPathText,
+    const StringView subsystemTypeNameText,
     const CookResolvedPaths resolvedPaths,
     const Span<Path> includeDirs,
     const b8 hasRawEntry,
@@ -1029,35 +1029,35 @@ b8 ResolveAndVisitSceneSubsystemCook(
     mut Vector<SceneSubsystemAssetDependency> outDeps,
     mut Vector<SceneSubsystemConfig> outConfigs
 ){
-    const Expected<Name> parsedScript = ParseName(scriptPathText);
+    const Expected<Name> parsedScript = ParseName(subsystemTypeNameText);
     if(!parsedScript.has_value() || parsedScript.value() == s_NameNone){
-        error("{} '{}': invalid subsystem script path '{}'", s_SceneDiagnosticPrefix, PathToString(nwbFile), scriptPathText);
+        error("{} '{}': invalid subsystem nickname '{}'", s_SceneDiagnosticPrefix, PathToString(nwbFile), subsystemTypeNameText);
         return false;
     }
     const NameHash scriptHash = parsedScript.value().hash();
     const auto foundState = visitState.find(scriptHash);
     if(foundState != visitState.end()){
         if(foundState.value() == 1u){
-            error("{} '{}': cyclic subsystem dependency detected involving '{}'", s_SceneDiagnosticPrefix, PathToString(nwbFile), scriptPathText);
+            error("{} '{}': cyclic subsystem dependency detected involving '{}'", s_SceneDiagnosticPrefix, PathToString(nwbFile), subsystemTypeNameText);
             return false;
         }
         return true;
     }
     visitState.insert_or_assign(scriptHash, cast<u8>(1u));
 
-    const Expected<Path> scriptDiskPath = ResolveCookSubsystemNickname(resolvedPaths, scriptPathText);
+    const Expected<Path> scriptDiskPath = ResolveCookSubsystemNickname(resolvedPaths, subsystemTypeNameText);
     if(!scriptDiskPath.has_value()){
-        error("{} '{}': subsystem nickname '{}' does not resolve against any subsystem root", s_SceneDiagnosticPrefix, PathToString(nwbFile), scriptPathText);
+        error("{} '{}': subsystem nickname '{}' does not resolve against any subsystem root", s_SceneDiagnosticPrefix, PathToString(nwbFile), subsystemTypeNameText);
         return false;
     }
 
     BridgedSubsystemMetadata meta;
     if(!meta.extractFromFile(scriptDiskPath.value(), includeDirs)){
-        error("{} '{}': subsystem '{}' failed metadata extraction: {}", s_SceneDiagnosticPrefix, PathToString(nwbFile), scriptPathText, meta.errorMessage());
+        error("{} '{}': subsystem '{}' failed metadata extraction: {}", s_SceneDiagnosticPrefix, PathToString(nwbFile), subsystemTypeNameText, meta.errorMessage());
         return false;
     }
-    if(meta.subsystemTypeName() != scriptPathText){
-        error("{} '{}': subsystem nickname mismatch (expected '{}', got '{}')", s_SceneDiagnosticPrefix, PathToString(nwbFile), scriptPathText, meta.subsystemTypeName());
+    if(meta.subsystemTypeName() != subsystemTypeNameText){
+        error("{} '{}': subsystem nickname mismatch (expected '{}', got '{}')", s_SceneDiagnosticPrefix, PathToString(nwbFile), subsystemTypeNameText, meta.subsystemTypeName());
         return false;
     }
 
@@ -1121,11 +1121,11 @@ b8 ResolveAndVisitSceneSubsystemCook(
     }
 
     Vector<LogicText> parents;
-    parents.reserve(meta.parentPathCount());
-    for(usize pi = 0u; pi < meta.parentPathCount(); ++pi){
+    parents.reserve(meta.parentTypeNameCount());
+    for(usize pi = 0u; pi < meta.parentTypeNameCount(); ++pi){
         LogicText p;
-        if(!p.assign(meta.parentPathAt(pi))){
-            error("{} '{}': parent subsystem path '{}' exceeds LogicText capacity", s_SceneDiagnosticPrefix, PathToString(nwbFile), meta.parentPathAt(pi));
+        if(!p.assign(meta.parentTypeNameAt(pi))){
+            error("{} '{}': parent subsystem nickname '{}' exceeds LogicText capacity", s_SceneDiagnosticPrefix, PathToString(nwbFile), meta.parentTypeNameAt(pi));
             return false;
         }
         parents.push_back(p);
@@ -1135,7 +1135,7 @@ b8 ResolveAndVisitSceneSubsystemCook(
         const StringView parentText = parents[pi].view();
         const Expected<Name> parsedParent = ParseName(parentText);
         if(!parsedParent.has_value() || parsedParent.value() == s_NameNone){
-            error("{} '{}': invalid parent subsystem path '{}'", s_SceneDiagnosticPrefix, PathToString(nwbFile), parentText);
+            error("{} '{}': invalid parent subsystem nickname '{}'", s_SceneDiagnosticPrefix, PathToString(nwbFile), parentText);
             return false;
         }
         b8 parentHasRaw = false;
@@ -1172,7 +1172,7 @@ b8 ResolveAndValidateSceneEntry(const CookResolvedPaths resolvedPaths, mut Scene
     entry.resolved = false;
 
     Vector<Path> includeDirs;
-    BuildSubsystemIncludeDirs(resolvedPaths.repoRoot, Span<ResolvedAssetRoot>(resolvedPaths.subsystemRoots), includeDirs);
+    BuildSubsystemIncludeDirs(resolvedPaths.repoRoot, Span<GlobalPath>(resolvedPaths.subsystemRoots), includeDirs);
 
     HashMap<NameHash, u8> visitState;
     visitState.reserve(entry.rawSubsystems.size());

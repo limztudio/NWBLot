@@ -262,7 +262,7 @@ extern void RunExtractLogicMetadata(const StringView source, const StringView vi
 [cpp_name("::NWB::Tests::Metascript::SubsystemMetadataTestResult")]
 extern class CompilerSubsystemMetadataTestResult{
     GlobalString className;
-    GlobalString parentPathsSummary;
+    GlobalString parentTypeNamesSummary;
     GlobalString summary;
     GlobalString firstError;
     usize fieldCount;

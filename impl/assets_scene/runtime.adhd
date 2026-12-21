@@ -394,50 +394,50 @@ b8 ApplySceneSubsystemOverrides(
 }
 
 b8 VisitSceneSubsystemGraph(
-    const Name scriptPath,
+    const Name subsystemTypeName,
     const Name sceneName,
-    const HashMap<Name, usize> configIndexByScript,
+    const HashMap<Name, usize> configIndexByTypeName,
     const Span<SceneSubsystemConfig> configs,
     mut HashMap<NameHash, u8> visitState,
     mut LoadedSubsystemVector outSubsystems
 ){
-    const auto foundState = visitState.find(scriptPath.hash());
+    const auto foundState = visitState.find(subsystemTypeName.hash());
     if(foundState != visitState.end()){
         if(foundState.value() == 1u){
-            error("{}: cyclic subsystem dependency detected involving '{}' in scene '{}'", s_ActiveSceneSubsystemsDiagnosticOwner, scriptPath.resolvedText(), sceneName.resolvedText());
+            error("{}: cyclic subsystem dependency detected involving '{}' in scene '{}'", s_ActiveSceneSubsystemsDiagnosticOwner, subsystemTypeName.resolvedText(), sceneName.resolvedText());
             return false;
         }
         return true;
     }
 
-    visitState.insert_or_assign(scriptPath.hash(), cast<u8>(1u));
+    visitState.insert_or_assign(subsystemTypeName.hash(), cast<u8>(1u));
 
-    UniquePtr<ISubsystem> instance = SubsystemRegistryCreateDefault(scriptPath);
+    UniquePtr<ISubsystem> instance = SubsystemRegistryCreateDefault(subsystemTypeName);
     if(!instance.valid()){
-        error("{}: subsystem script '{}' is not registered for scene '{}'", s_ActiveSceneSubsystemsDiagnosticOwner, scriptPath.resolvedText(), sceneName.resolvedText());
+        error("{}: subsystem '{}' is not registered for scene '{}'", s_ActiveSceneSubsystemsDiagnosticOwner, subsystemTypeName.resolvedText(), sceneName.resolvedText());
         return false;
     }
 
-    const auto cfgIt = configIndexByScript.find(scriptPath);
-    if(cfgIt != configIndexByScript.end()){
+    const auto cfgIt = configIndexByTypeName.find(subsystemTypeName);
+    if(cfgIt != configIndexByTypeName.end()){
         if(!ApplySceneSubsystemOverrides(configs[cfgIt.value()], instance.deref()))
             return false;
     }
 
     {
-        const Span<Name> parents = instance.deref().parentSubsystemPaths();
+        const Span<Name> parents = instance.deref().parentSubsystemTypeNames();
         for(usize pi = 0u; pi < parents.size(); ++pi){
-            const Name parentPath = parents[pi];
-            if(parentPath == s_NameNone){
-                error("{}: subsystem '{}' declares an empty parent dependency in scene '{}'", s_ActiveSceneSubsystemsDiagnosticOwner, scriptPath.resolvedText(), sceneName.resolvedText());
+            const Name parentTypeName = parents[pi];
+            if(parentTypeName == s_NameNone){
+                error("{}: subsystem '{}' declares an empty parent dependency in scene '{}'", s_ActiveSceneSubsystemsDiagnosticOwner, subsystemTypeName.resolvedText(), sceneName.resolvedText());
                 return false;
             }
-            if(!VisitSceneSubsystemGraph(parentPath, sceneName, configIndexByScript, configs, visitState, outSubsystems))
+            if(!VisitSceneSubsystemGraph(parentTypeName, sceneName, configIndexByTypeName, configs, visitState, outSubsystems))
                 return false;
         }
     }
 
-    visitState.insert_or_assign(scriptPath.hash(), cast<u8>(2u));
+    visitState.insert_or_assign(subsystemTypeName.hash(), cast<u8>(2u));
     outSubsystems.push_back(instance);
     return true;
 }
@@ -507,11 +507,11 @@ b8 ActiveSceneSubsystems::loadScene(const SceneRef scene, const AssetManager ass
     next.scene = scene;
     next.assets = sceneAsset.assets();
 
-    HashMap<Name, usize> configIndexByScript;
-    configIndexByScript.reserve(sceneAsset.subsystems().size());
+    HashMap<Name, usize> configIndexByTypeName;
+    configIndexByTypeName.reserve(sceneAsset.subsystems().size());
     for(usize i = 0u; i < sceneAsset.subsystems().size(); ++i){
         const SceneSubsystemConfig cfg = sceneAsset.subsystems()[i];
-        if(!configIndexByScript.try_emplace(cfg.script, i).second){
+        if(!configIndexByTypeName.try_emplace(cfg.script, i).second){
             LogSceneDuplicateSubsystemType(cfg.script, scene.name());
             return false;
         }
@@ -524,7 +524,7 @@ b8 ActiveSceneSubsystems::loadScene(const SceneRef scene, const AssetManager ass
         if(!VisitSceneSubsystemGraph(
             sceneAsset.subsystems()[i].script,
             scene.name(),
-            configIndexByScript,
+            configIndexByTypeName,
             Span<SceneSubsystemConfig>(sceneAsset.subsystems()),
             visitState,
             next.subsystems

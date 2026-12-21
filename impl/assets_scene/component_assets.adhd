@@ -204,7 +204,7 @@ b8 IsValidLogicFieldValue(const LogicFieldValue value){
 
 b8 ValidateLogicComponentAssetPayload(const Name script, const Span<LogicFieldOverride> overrides, const Name virtualPath){
     if(virtualPath == s_NameNone || script == s_NameNone){
-        error("LogicComponentAsset::validatePayload failed: '{}' requires a valid script path", virtualPath.resolvedText());
+        error("LogicComponentAsset::validatePayload failed: '{}' requires a valid logic type name", virtualPath.resolvedText());
         return false;
     }
     for(usize i = 0u; i < overrides.size(); ++i){

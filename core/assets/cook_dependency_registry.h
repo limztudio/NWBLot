@@ -123,7 +123,7 @@ public:
 
     [[nodiscard]] CookDependencyExtractFunction find(const Name& assetType)const noexcept;
     [[nodiscard]] b8 matchesAssetType(const Name& actualType, const Name& expectedType)const noexcept;
-    [[nodiscard]] b8 matchesAssetType(const Name& actualType, const Name& expectedType, Span<const ResolvedAssetRoot> logicRoots)const;
+    [[nodiscard]] b8 matchesAssetType(const Name& actualType, const Name& expectedType, Span<const Path> logicRoots)const;
     [[nodiscard]] const DefaultCookEntryAssetDescriptor& defaultEntryAsset()const noexcept{ return m_defaultEntryAsset; }
     [[nodiscard]] b8 extractDependencies(const CookDependencyItemContext& context, ICookDependencyCollector& collector)const;
 

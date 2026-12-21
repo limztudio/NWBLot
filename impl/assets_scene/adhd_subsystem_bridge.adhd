@@ -27,8 +27,8 @@ extern class BridgedSubsystemMetadata : NoCopy{
     StringView subsystemTypeName()const;
     StringView className()const;
     StringView errorMessage()const;
-    usize parentPathCount()const;
-    StringView parentPathAt(const usize index)const;
+    usize parentTypeNameCount()const;
+    StringView parentTypeNameAt(const usize index)const;
     usize fieldCount()const;
     const BridgedSubsystemField fieldAt(const usize index)const;
     const BridgedSubsystemEnumEntry enumEntryAt(const usize index)const;

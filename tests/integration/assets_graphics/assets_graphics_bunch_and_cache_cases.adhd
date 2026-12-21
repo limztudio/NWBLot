@@ -548,7 +548,7 @@ void VerifyAssetsGraphics_AssetCacheWritesLowercaseAbsolutePathSha1AndSharesAcro
         DiscoveredNwbFileVector files(testArena.arena);
         files.push_back(MakeDiscoveredNwbFile(assetRoot, mixedCaseNwbPath, s_ProjectVirtualRoot, testArena, scratch));
         const GraphicsTestPath noCache(testArena.arena);
-        const Span<ResolvedAssetRoot> emptyRoots = Span<ResolvedAssetRoot>();
+        const Span<GlobalPath> emptyRoots = Span<GlobalPath>();
         ParsedAssetMetadata uncached(testArena.arena);
         ASSERT_TRUE(RegisterAutoCollectedCookEntryTypes(uncached.entryRegistry, scratch.arena));
         ASSERT_TRUE(ParseGraphicsAssetMetadata(testArena.arena, scheduler, scratch.arena, uncached, files, root, emptyRoots, emptyRoots, noCache));

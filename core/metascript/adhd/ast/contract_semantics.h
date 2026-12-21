@@ -138,8 +138,8 @@ public:
         },
         {
             .role = ClassRoleKind::Subsystem,
-            .implicitInterfaceAdhdName = "ISubsystem",
-            .cppBaseTypeOrTemplate = "::NWB::Core::ECS::ISubsystem",
+            .implicitInterfaceAdhdName = "",
+            .cppBaseTypeOrTemplate = "",
             .defineMacroName = "",
             .typeNameStaticMethod = "SubsystemTypeName",
             .typeNameStaticField = "s_SubsystemTypeName",
@@ -148,8 +148,8 @@ public:
         },
         {
             .role = ClassRoleKind::Logic,
-            .implicitInterfaceAdhdName = "ILogic",
-            .cppBaseTypeOrTemplate = "::NWB::Core::ECS::ILogic",
+            .implicitInterfaceAdhdName = "",
+            .cppBaseTypeOrTemplate = "",
             .defineMacroName = "",
             .typeNameStaticMethod = "LogicTypeName",
             .typeNameStaticField = "s_LogicTypeName",

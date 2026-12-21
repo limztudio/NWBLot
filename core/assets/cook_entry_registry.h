@@ -12,7 +12,6 @@
 
 
 #include "module.h"
-#include "paths.h"
 
 #include <core/task/cpu/scheduler.h>
 #include <core/alloc/scratch.h>
@@ -43,7 +42,7 @@ class ICookedAssetWriter;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-using CookEntryDynamicTypeMatcher = b8 (*)(Name assetType, Span<const ResolvedAssetRoot> logicRoots);
+using CookEntryDynamicTypeMatcher = b8 (*)(Name assetType, Span<const Path> logicRoots);
 
 struct CookEntrySourceLocation{
     usize nwbFileIndex = Limit<usize>::s_Max;
@@ -55,7 +54,7 @@ struct CookEntryParseContext{
     Core::CpuTaskScheduler& cpuScheduler;
     ScratchArena& scratchArena;
     CookEntryPathHashSet& seenVirtualPathHashes;
-    Span<const ResolvedAssetRoot> logicRoots{};
+    Span<const Path> logicRoots{};
     Name declaredAssetType = s_NameNone;
     usize nwbFileIndex = Limit<usize>::s_Max;
     u32 nwbSubIndex = 0u;
@@ -374,10 +373,8 @@ public:
 
     [[nodiscard]] ICookEntryBucket* find(const Name& assetType)const noexcept;
     [[nodiscard]] b8 has(const Name& assetType)const noexcept;
-    [[nodiscard]] b8 isDynamicOnly(const Name& assetType)const noexcept;
-    [[nodiscard]] b8 matchesDynamicType(const Name& assetType, Span<const ResolvedAssetRoot> logicRoots)const;
-    [[nodiscard]] ICookEntryBucket* findParser(const Name& assetType, Span<const ResolvedAssetRoot> logicRoots)const;
-    [[nodiscard]] b8 hasParser(const Name& assetType, Span<const ResolvedAssetRoot> logicRoots)const;
+    [[nodiscard]] ICookEntryBucket* findParser(const Name& assetType, Span<const Path> logicRoots)const;
+    [[nodiscard]] b8 hasParser(const Name& assetType, Span<const Path> logicRoots)const;
 
     template<typename EntryT>
     [[nodiscard]] CookVector<EntryT>& entries(const Name& assetType)const noexcept{
@@ -405,6 +402,7 @@ public:
 
 
 private:
+    [[nodiscard]] b8 isDynamicOnly(const Name& assetType)const noexcept;
     b8 registerBucket(const Name& assetType, BucketPtr owner);
 
 

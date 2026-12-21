@@ -326,7 +326,7 @@ class LogicInspectorUiState : NoCopy{
     private String m_labelBuf;
 
     private b8 m_hasPendingAdd = false;
-    private Name m_pendingAddScript = s_NameNone;
+    private Name m_pendingAddLogicType = s_NameNone;
     private b8 m_hasPendingRemove = false;
     private ComponentInstanceId m_pendingRemoveId = s_InvalidComponentInstanceId;
 
@@ -335,7 +335,7 @@ class LogicInspectorUiState : NoCopy{
         this.m_instanceSlots.clear();
         this.m_fieldSlots.clear();
         this.m_hasPendingAdd = false;
-        this.m_pendingAddScript = s_NameNone;
+        this.m_pendingAddLogicType = s_NameNone;
         this.m_hasPendingRemove = false;
         this.m_pendingRemoveId = s_InvalidComponentInstanceId;
     }
@@ -349,11 +349,11 @@ class LogicInspectorUiState : NoCopy{
                 world.removeComponentById<LogicComponent>(selectedEntity, removeId);
         }
         if(this.m_hasPendingAdd){
-            const Name scriptPath = this.m_pendingAddScript;
+            const Name logicTypeName = this.m_pendingAddLogicType;
             this.m_hasPendingAdd = false;
-            this.m_pendingAddScript = s_NameNone;
-            if(selectedEntity.valid() && world.alive(selectedEntity) && scriptPath != s_NameNone){
-                AttachLogicComponent(world, selectedEntity, scriptPath, true);
+            this.m_pendingAddLogicType = s_NameNone;
+            if(selectedEntity.valid() && world.alive(selectedEntity) && logicTypeName != s_NameNone){
+                AttachLogicComponent(world, selectedEntity, logicTypeName, true);
                 const Optional<mut LogicSystem> logicSystem = world.borrowSystem<LogicSystem>();
                 if(logicSystem.has_value())
                     logicSystem.value().syncInstances(world);
@@ -749,7 +749,7 @@ class LogicInspectorUiState : NoCopy{
         addBtnOpts.enabled = (selectedKey >= 1u && selectedKey <= this.m_registrySource.rowCount());
         if(context.ui.button("lg_add_btn", "Add Logic", addBtnOpts)){
             const usize idx = cast<usize>(selectedKey - 1u);
-            this.m_pendingAddScript = LogicRegistryRegisteredAt(idx).typeName;
+            this.m_pendingAddLogicType = LogicRegistryRegisteredAt(idx).typeName;
             this.m_hasPendingAdd = true;
         }
         declared = context.ui.endContainer() && declared;

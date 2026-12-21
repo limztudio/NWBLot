@@ -766,6 +766,19 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
             if(!clearOpaqueArgsResult.has_value())
                 return MakeUnexpected(Failure());
             dependency = clearOpaqueArgsResult.value();
+            const auto glassArgsBlob = graph.copyUploadElements<u32>(Span<u32>(emptyOpaqueArgs));
+            if(!glassArgsBlob.has_value())
+                return MakeUnexpected(Failure());
+            GpuTaskDesc clearGlassArgsDesc = TaskDesc(Name("render.reflection.glass.clear_args"), s_ReflectionClearCountersTaskLabel, dependency);
+            clearGlassArgsDesc.setScheduling(ReflectionGraphicsComputeScheduling(GpuTaskCostHint::Tiny, true)).setTiming(ReflectionPacketTiming());
+            GpuUploadBufferTaskDesc uploadGlassArgs;
+            uploadGlassArgs.source = glassArgsBlob.value();
+            uploadGlassArgs.destination = glassArgsRes;
+            uploadGlassArgs.finalState = ResourceStates::Common;
+            const auto clearGlassArgsResult = graph.addUploadBufferTask(clearGlassArgsDesc, uploadGlassArgs);
+            if(!clearGlassArgsResult.has_value())
+                return MakeUnexpected(Failure());
+            dependency = clearGlassArgsResult.value();
         }
     }
 
@@ -1042,6 +1055,8 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
         uses.push_back(ReadWriteUse(result.glassRadiance, ResourceStates::UnorderedAccess));
         uses.push_back(WriteUse(glassQueueRes, ResourceStates::UnorderedAccess));
         uses.push_back(ReadWriteUse(glassCountersRes, ResourceStates::UnorderedAccess));
+        if(buildArguments)
+            uses.push_back(ReadWriteUse(glassArgsRes, ResourceStates::UnorderedAccess));
         GpuTaskDesc glassClassifyDesc = TaskDesc(s_ReflectionClassifyTaskName, s_ReflectionClassifyTaskLabel);
         glassClassifyDesc
             .setDependencies(opaqueClassifyDeps)
@@ -1094,7 +1109,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
                 feedbackCurrent,
                 false,
                 false,
-                false,
+                true,
                 false,
                 true,
                 true,

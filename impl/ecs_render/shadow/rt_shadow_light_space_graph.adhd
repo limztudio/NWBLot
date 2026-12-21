@@ -467,24 +467,6 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(const LightSpaceShad
             return MakeUnexpected(Failure());
         viewFitDependency = csgDepthClearResult.value();
     }
-    const Array<u32, s_ShaderLightSpaceFallbackArgsWords> emptyShadeArgs(0u, 1u, 1u, 0u);
-    const auto emptyShadeArgsBlobResult = graph.copyUploadElements<u32>(Span<u32>(emptyShadeArgs));
-    if(!emptyShadeArgsBlobResult.has_value())
-        return MakeUnexpected(Failure());
-    GpuTaskDesc activeShadeArgsClearDesc;
-    activeShadeArgsClearDesc.setIdentity(Name(s_LightSpaceGraphActiveShadeArgsClear))
-        .setMarkerLabel("Light-Space Active Shade Args Clear")
-        .setScheduling(clearScheduling)
-        .setDependency(viewFitDependency);
-    GpuUploadBufferTaskDesc activeShadeArgsClearUploadDesc;
-    activeShadeArgsClearUploadDesc.source = emptyShadeArgsBlobResult.value();
-    activeShadeArgsClearUploadDesc.destination = result.activeShadeArgs;
-    activeShadeArgsClearUploadDesc.finalState = ResourceStates::Common;
-    const auto activeShadeArgsClearResult = graph.addUploadBufferTask(activeShadeArgsClearDesc, activeShadeArgsClearUploadDesc);
-    if(!activeShadeArgsClearResult.has_value())
-        return MakeUnexpected(Failure());
-    viewFitDependency = activeShadeArgsClearResult.value();
-
     GpuGraphResourceId cutShadeTexelsRes;
     GpuGraphResourceId cutShadeArgsRes;
     if(csg){
@@ -494,22 +476,6 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(const LightSpaceShad
             return MakeUnexpected(Failure());
         cutShadeTexelsRes = cutTexelsResult.value();
         cutShadeArgsRes = cutArgsResult.value();
-        const auto emptyCutShadeArgsBlobResult = graph.copyUploadElements<u32>(Span<u32>(emptyShadeArgs));
-        if(!emptyCutShadeArgsBlobResult.has_value())
-            return MakeUnexpected(Failure());
-        GpuTaskDesc cutShadeArgsClearDesc;
-        cutShadeArgsClearDesc.setIdentity(Name(s_LightSpaceGraphCutShadeArgsClear))
-            .setMarkerLabel("Light-Space Cut Shade Args Clear")
-            .setScheduling(clearScheduling)
-            .setDependency(viewFitDependency);
-        GpuUploadBufferTaskDesc cutShadeArgsClearUploadDesc;
-        cutShadeArgsClearUploadDesc.source = emptyCutShadeArgsBlobResult.value();
-        cutShadeArgsClearUploadDesc.destination = cutShadeArgsRes;
-        cutShadeArgsClearUploadDesc.finalState = ResourceStates::Common;
-        const auto cutShadeArgsClearResult = graph.addUploadBufferTask(cutShadeArgsClearDesc, cutShadeArgsClearUploadDesc);
-        if(!cutShadeArgsClearResult.has_value())
-            return MakeUnexpected(Failure());
-        viewFitDependency = cutShadeArgsClearResult.value();
 
         if(!snapshot.csgContextSharedWithTraceContext){
             const auto finalizeResult = DeclareLightSpaceCsgBoundsFinalizeTask(inputs, snapshot, result.csgContext, viewFitDependency, scheduling, graph);
@@ -526,6 +492,9 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(const LightSpaceShad
     if(csg)
         uses.push_back(ReadUse(result.csgContext, ResourceStates::ShaderResource));
     uses.push_back(ReadWriteUse(result.views, ResourceStates::UnorderedAccess));
+    uses.push_back(WriteUse(result.activeShadeArgs, ResourceStates::UnorderedAccess));
+    if(csg)
+        uses.push_back(WriteUse(cutShadeArgsRes, ResourceStates::UnorderedAccess));
     GpuTaskDesc viewDesc;
     viewDesc
         .setIdentity(Name(s_LightSpaceGraphViewFit))
@@ -536,8 +505,11 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(const LightSpaceShad
         .setResourceSetUses(inputs.sceneReadSets)
     ;
     GpuBuffer<u32> viewCsgContext = GpuBuffer<u32>();
-    if(csg)
+    GpuBuffer<u32> viewCutShadeArgs = GpuBuffer<u32>();
+    if(csg){
         viewCsgContext = snapshot.csgContextDescriptor;
+        viewCutShadeArgs = snapshot.cutShadeArgsDescriptor;
+    }
     NwbLightSpaceViewParams viewParams;
     viewParams.viewCount = snapshot.plan.viewCount;
     viewParams.instanceCount = snapshot.instanceCount;
@@ -567,7 +539,9 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(const LightSpaceShad
         snapshot.materialContextDescriptor,
         snapshot.sceneRootDescriptor,
         viewCsgContext,
-        viewParams
+        viewParams,
+        snapshot.activeShadeArgsDescriptor,
+        viewCutShadeArgs
     );
     if(!viewFitResult.has_value()){
         result.viewFit = GpuTaskId();
@@ -575,8 +549,12 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(const LightSpaceShad
     }
     result.viewFit = viewFitResult.value();
 
-    uses.pop_back();
-    uses.reserve(uses.size() + 4u + snapshot.casters.size() * s_LightSpaceMeshletCasterBufferPairCount);
+    uses.clear();
+    uses.reserve(inputs.sceneReads.size() + 5u + snapshot.casters.size() * s_LightSpaceMeshletCasterBufferPairCount);
+    for(const GpuTaskResourceUse use : inputs.sceneReads)
+        uses.push_back(use);
+    if(csg)
+        uses.push_back(ReadUse(result.csgContext, ResourceStates::ShaderResource));
     uses.push_back(ReadUse(result.views, ResourceStates::ShaderResource));
     uses.push_back(ReadUse(cullCastersRes, ResourceStates::ShaderResource));
     uses.push_back(WriteUse(result.drawArguments, ResourceStates::UnorderedAccess));

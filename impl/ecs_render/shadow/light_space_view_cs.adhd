@@ -217,10 +217,24 @@ class LightSpaceViewPipeline{
         const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
         const GpuBuffer<NwbBvhNode> sceneRoot,
         const GpuBuffer<u32> csgContext,
-        const NwbLightSpaceViewParams params
+        const NwbLightSpaceViewParams params,
+        mut GpuBuffer<u32> activeShadeArgs,
+        mut GpuBuffer<u32> cutShadeArgs
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32 localIndex = GpuGroupIndex();
+        if(dispatchThreadID.x == 0u){
+            activeShadeArgs.storeUniform(0u, 0u);
+            activeShadeArgs.storeUniform(1u, 1u);
+            activeShadeArgs.storeUniform(2u, 1u);
+            activeShadeArgs.storeUniform(3u, 0u);
+            if(cutShadeArgs.valid()){
+                cutShadeArgs.storeUniform(0u, 0u);
+                cutShadeArgs.storeUniform(1u, 1u);
+                cutShadeArgs.storeUniform(2u, 1u);
+                cutShadeArgs.storeUniform(3u, 0u);
+            }
+        }
         const NwbRayTraceMaterialContextSlots contextSlots = materialContextSlots.loadUniform();
         const DeferredBindlessResourceSlots deferred = deferredResources.loadUniform();
         const u32 lightLimit = Min(NwbLightSpaceSceneLightCount(deferred), s_ShaderMaxSceneLights);

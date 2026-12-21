@@ -25,6 +25,8 @@ b8 NwbLightSpaceOpticalIntegrateInstance(
     const u32x4u csgRange,
     const b8 closed,
     mut u32 index,
+    mut b8 hasCur,
+    mut NwbLightSpaceEvent curEvent,
     mut VectorHalf opticalDepth,
     mut f16 interfaceProduct
 ){
@@ -38,29 +40,40 @@ b8 NwbLightSpaceOpticalIntegrateInstance(
     u32 crossings = 0u;
     b8 inside = false;
     while(index < end){
-        const NwbLightSpaceEvent event = NwbLightSpaceLoadEventPrimary(events, view, pixel, index);
-        const u32 evInst = event.instanceAndFacing & s_ShaderLightSpaceEventInstanceMask;
-        if(!IsFinite(event.depth) || evInst >= instanceCount)
+        if(!hasCur)
+            curEvent = NwbLightSpaceLoadEventPrimary(events, view, pixel, index);
+        const u32 evInst = curEvent.instanceAndFacing & s_ShaderLightSpaceEventInstanceMask;
+        if(!IsFinite(curEvent.depth) || evInst >= instanceCount)
             return false;
-        if(evInst != instance)
+        if(evInst != instance){
+            hasCur = true;
             break;
+        }
+        hasCur = false;
+        const f32 evDepth = curEvent.depth;
+        const u32 evInstAndFacing = curEvent.instanceAndFacing;
+        const u32 evAbsRG = curEvent.absorptionRG;
+        const u32 evAbsBI = curEvent.absorptionBInterface;
         ++index;
-        if(event.depth >= receiverDepth - s_ShadowRayMinDistance)
+        if(evDepth >= receiverDepth - s_ShadowRayMinDistance)
             continue;
-        if(csg && ((event.instanceAndFacing & s_ShaderLightSpaceEventClosed) != 0u) != closed)
+        if(csg && ((evInstAndFacing & s_ShaderLightSpaceEventClosed) != 0u) != closed)
             continue;
 
-        const f32 distance = receiverDepth - event.depth;
+        const f32 distance = receiverDepth - evDepth;
         u32 facing = s_ShadowFacingExiting;
-        if((event.instanceAndFacing & s_ShaderLightSpaceEventEntering) != 0u)
+        if((evInstAndFacing & s_ShaderLightSpaceEventEntering) != 0u)
             facing = s_ShadowFacingEntering;
         while(index < end){
             const NwbLightSpaceEvent next = NwbLightSpaceLoadEventPrimary(events, view, pixel, index);
             const u32 nextInst = next.instanceAndFacing & s_ShaderLightSpaceEventInstanceMask;
             if(!IsFinite(next.depth) || nextInst >= instanceCount)
                 return false;
-            if(nextInst != instance || !NwbShadowCrossingMatchesEndpoint(distance, receiverDepth - next.depth))
+            if(nextInst != instance || !NwbShadowCrossingMatchesEndpoint(distance, receiverDepth - next.depth)){
+                curEvent = next;
+                hasCur = true;
                 break;
+            }
             if(!csg || ((next.instanceAndFacing & s_ShaderLightSpaceEventClosed) != 0u) == closed){
                 if((next.instanceAndFacing & s_ShaderLightSpaceEventEntering) != 0u)
                     facing |= s_ShadowFacingEntering;
@@ -71,9 +84,9 @@ b8 NwbLightSpaceOpticalIntegrateInstance(
         }
         if(closed && facing == s_ShadowFacingBoth)
             continue;
-        const VectorSingle absorptionBAndInterface = NwbUnpackHalf2x16(event.absorptionBInterface);
+        const VectorSingle absorptionBAndInterface = NwbUnpackHalf2x16(evAbsBI);
         if(crossings == 0u){
-            const VectorSingle absorptionRg = NwbUnpackHalf2x16(event.absorptionRG);
+            const VectorSingle absorptionRg = NwbUnpackHalf2x16(evAbsRG);
             absorption = VectorHalf(
                 cast<f16>(absorptionRg.x),
                 cast<f16>(absorptionRg.y),
@@ -134,10 +147,15 @@ b8 NwbLightSpaceOpticalSample(
     VectorHalf opticalDepth = VectorHalf(0.0h);
     f16 interfaceProduct = 1.0h;
     u32 index = 0u;
+    b8 hasCur = false;
+    NwbLightSpaceEvent curEvent = NwbLightSpaceEvent();
     while(index < count){
-        f32 firstDepth = 0.0f;
-        u32 firstInstAndFacing = 0u;
-        NwbLightSpaceLoadEventHeader(events, view, pixel, index, firstDepth, firstInstAndFacing);
+        if(!hasCur){
+            curEvent = NwbLightSpaceLoadEventPrimary(events, view, pixel, index);
+            hasCur = true;
+        }
+        const f32 firstDepth = curEvent.depth;
+        const u32 firstInstAndFacing = curEvent.instanceAndFacing;
         const u32 instance = firstInstAndFacing & s_ShaderLightSpaceEventInstanceMask;
         if(!IsFinite(firstDepth) || instance >= instanceCount)
             return false;
@@ -146,18 +164,20 @@ b8 NwbLightSpaceOpticalSample(
             csgRange = NwbCsgRayReceiverRangeFromHeader(csgContext.slot, csgHeader, instance);
         if((csgRange.z & s_ShaderCsgRayReceiverActive) != 0u){
             const u32 begin = index;
-            if(!NwbLightSpaceOpticalIntegrateInstance(events, view, pixel, count, instanceCount, instance, receiverDepth, csgRange, true, index, opticalDepth, interfaceProduct))
+            if(!NwbLightSpaceOpticalIntegrateInstance(events, view, pixel, count, instanceCount, instance, receiverDepth, csgRange, true, index, hasCur, curEvent, opticalDepth, interfaceProduct))
                 return false;
             if((csgRange.z & s_ShaderCsgRayReceiverAllClosed) == 0u){
                 u32 openIndex = begin;
-                if(!NwbLightSpaceOpticalIntegrateInstance(events, view, pixel, index, instanceCount, instance, receiverDepth, csgRange, false, openIndex, opticalDepth, interfaceProduct))
+                b8 openHasCur = false;
+                NwbLightSpaceEvent openCurEvent = NwbLightSpaceEvent();
+                if(!NwbLightSpaceOpticalIntegrateInstance(events, view, pixel, index, instanceCount, instance, receiverDepth, csgRange, false, openIndex, openHasCur, openCurEvent, opticalDepth, interfaceProduct))
                     return false;
             }
         }
         else{
             const u32 mode = NwbShadowOpticalBoundaryMode(contextSlots.opticalScene.slot, contextSlots.opticalInstanceCount, instance);
             const b8 closed = NwbShadowIsClosedOpticalBoundary(mode);
-            if(!NwbLightSpaceOpticalIntegrateInstance(events, view, pixel, count, instanceCount, instance, receiverDepth, csgRange, closed, index, opticalDepth, interfaceProduct))
+            if(!NwbLightSpaceOpticalIntegrateInstance(events, view, pixel, count, instanceCount, instance, receiverDepth, csgRange, closed, index, hasCur, curEvent, opticalDepth, interfaceProduct))
                 return false;
         }
     }

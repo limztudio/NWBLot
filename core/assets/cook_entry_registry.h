@@ -12,6 +12,7 @@
 
 
 #include "module.h"
+#include "paths.h"
 
 #include <core/task/cpu/scheduler.h>
 #include <core/alloc/scratch.h>
@@ -41,8 +42,6 @@ class ICookedAssetWriter;
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-struct ResolvedAssetRoot;
 
 using CookEntryDynamicTypeMatcher = b8 (*)(Name assetType, Span<const ResolvedAssetRoot> logicRoots);
 

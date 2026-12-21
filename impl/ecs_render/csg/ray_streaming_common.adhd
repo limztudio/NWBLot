@@ -471,27 +471,24 @@ void NwbCsgRayStreamingCheckSeen4(
     const VectorSingle absSeen = Abs(seen);
     const VectorSingle d = VectorSingle(distance);
     const VectorSingle tol = VectorSingle(s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon) * Max(Max(d, absSeen), VectorSingle(s_CsgRayDistanceMagnitudeMin));
-    const VectorSingle diff = Select(absSeen > VectorSingle(0.0f), Abs(d - absSeen), tol + VectorSingle(1.0f));
-    const VectorSingle close = Select(diff <= tol, VectorSingle(1.0f), VectorSingle(0.0f));
-    VectorSingle signedTarget = d;
+    const VectorSingle diff = Abs(d - absSeen);
+    VectorSingle signedSeen = seen;
     if(windingDelta < 0)
-        signedTarget = -d;
-    const VectorSingle sameSign = Select(seen * signedTarget > VectorSingle(0.0f), VectorSingle(1.0f), VectorSingle(0.0f));
-    const VectorSingle oppSign = Select(seen * signedTarget < VectorSingle(0.0f), VectorSingle(1.0f), VectorSingle(0.0f));
-    const VectorSingle sameMatch = close * sameSign;
-    outSameSignTie = Any(sameMatch > VectorSingle(0.0f));
+        signedSeen = -seen;
+    const VectorSingle posClose = Select(diff <= tol, signedSeen, VectorSingle(0.0f));
+    outSameSignTie = Any(posClose > VectorSingle(0.0f));
 #if NWB_CSG_STREAM_SHARED_EDGE_DEDUP
     outSameSignPrim = s_ShaderCsgRayInvalidIndex;
-    if(sameMatch.x > 0.0f)
+    if(posClose.x > 0.0f)
         outSameSignPrim = seenPrim.x;
-    else if(sameMatch.y > 0.0f)
+    else if(posClose.y > 0.0f)
         outSameSignPrim = seenPrim.y;
-    else if(sameMatch.z > 0.0f)
+    else if(posClose.z > 0.0f)
         outSameSignPrim = seenPrim.z;
-    else if(sameMatch.w > 0.0f)
+    else if(posClose.w > 0.0f)
         outSameSignPrim = seenPrim.w;
 #endif
-    outOppositeSignTie = Any((close * oppSign) > VectorSingle(0.0f));
+    outOppositeSignTie = Any(posClose < VectorSingle(0.0f));
 }
 
 #if NWB_CSG_STREAM_SHARED_EDGE_DEDUP

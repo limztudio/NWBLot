@@ -763,7 +763,7 @@ class ReflectionClassifyDensePipeline{
             NwbReflectionStore(frameParameters, pixel, glass, VectorHalf(result.xyz, 0.0h), result.w);
         }
 
-        NwbReflectionPushHardwareCandidates(hardware, candidate, frameParameters, width, height, pixel, glass, groupIndex, !glass && NWB_REFLECTION_DIAGNOSTICS == 0);
+        NwbReflectionPushHardwareCandidates(hardware, candidate, frameParameters, width, height, pixel, glass, groupIndex, NWB_REFLECTION_DIAGNOSTICS == 0);
 
 #if NWB_REFLECTION_DIAGNOSTICS
         if(diagnostics){

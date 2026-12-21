@@ -654,8 +654,15 @@ void NwbCsgRayResolveStreamingWithBehindHw(
         b8 canKeepFast = false;
         f32 keepFastT = 0.0f;
         f32 keepFastTol = 0.0f;
-        if(phase == 1u){
-            canKeepFast = fastHitMatchesStream && !nonCsgCheck;
+        if(phase == 0u){
+            if(nonCsgCheck && fastHit){
+                canKeepFast = true;
+                keepFastT = fastT;
+                keepFastTol = fastHitTol;
+            }
+        }
+        else if(phase == 1u){
+            canKeepFast = fastHitMatchesStream || (nonCsgCheck && fastHit);
             keepFastT = fastT;
             keepFastTol = fastHitTol;
         }
@@ -670,6 +677,10 @@ void NwbCsgRayResolveStreamingWithBehindHw(
         u32 candRangeFlags = 0u;
         const u32 st = NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(tlas, csgContextSlot, csgHeader, materialSlot, testInst, origin, direction, testMin, testMax, strictNormals, canKeepFast, keepFastT, keepFastTol, remainingQueries, cand, candSegEnd, candCapClear, candRangeFlags);
         if(st == 2u){
+            if(phase == 0u){
+                phase = 1u;
+                continue;
+            }
             if(phase == 1u){
                 if(pendingInst != s_ShaderCsgRayInvalidIndex && pendingBoundary.distance < fastT){
                     outCertified = true;
@@ -681,7 +692,7 @@ void NwbCsgRayResolveStreamingWithBehindHw(
                 else{
                     outCertified = true;
                     outKeepFastHit = true;
-                    outHitClearOfCutters = (candRangeFlags & s_ShaderCsgRayReceiverClassIsolated) != 0u && keepFastTol <= s_CsgReceiverMaskPadScale * s_ShaderCsgBoundsEpsilon;
+                    outHitClearOfCutters = !nonCsgCheck && (candRangeFlags & s_ShaderCsgRayReceiverClassIsolated) != 0u && keepFastTol <= s_CsgReceiverMaskPadScale * s_ShaderCsgBoundsEpsilon;
                 }
                 break;
             }

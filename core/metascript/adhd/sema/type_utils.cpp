@@ -3743,10 +3743,6 @@ b8 IsSmartPointerDerefType(const MStringView name)noexcept{
     return false;
 }
 
-b8 IsSubsystemVectorContainerType(const MStringView name)noexcept{
-    return ContainsStringView(__hidden_adhd_type_utils::s_SubsystemVectorContainerTypeNames, name);
-}
-
 b8 IsLiteralConstObjectType(const MStringView name)noexcept{
     return ContainsStringView(__hidden_adhd_type_utils::s_LiteralConstObjectTypeNames, name);
 }

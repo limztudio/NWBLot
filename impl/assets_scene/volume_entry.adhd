@@ -211,7 +211,124 @@ Expected<ProjectAsset> CookProjectVolumeEntry(const ProjectCookEntry entry){
 }
 
 Expected<SceneAsset> CookSceneVolumeEntry(const SceneCookEntry entry){
+    if(!entry.resolved){
+        error("SceneAsset cook failed: entry '{}' was not resolved during prepare", entry.virtualPath.resolvedText());
+        return MakeUnexpected(Failure());
+    }
     return BuildSceneAssetFromContents(entry.virtualPath, entry.subsystems, entry.assets, entry.entities);
+}
+
+b8 PrepareSceneAssets(mut CookVolumePrepareContext context){
+    const borrow CookResolvedPaths resolvedPaths = context.resolvedPaths;
+    return VisitCookEntries<SceneCookEntry>(
+        context.parsedMetadata,
+        SceneAsset::AssetTypeName(),
+        lambda[const resolvedPaths](mut Span<SceneCookEntry> entries) -> b8{
+            for(usize i = 0u; i < entries.size(); ++i){
+                if(!ResolveAndValidateSceneEntry(resolvedPaths, entries[i]))
+                    return false;
+            }
+            return true;
+        });
+}
+
+b8 CollectSubsystemExternalSourcesRecursive(
+    const StringView scriptPathText,
+    const Span<ResolvedAssetRoot> subsystemRoots,
+    const Span<Path> includeDirs,
+    mut HashSet<NameHash> visited,
+    mut CookExternalSourceOutput output
+){
+    const Expected<Name> parsedScript = ParseName(scriptPathText);
+    if(!parsedScript.has_value() || parsedScript.value() == s_NameNone){
+        output.disableCache();
+        return false;
+    }
+    if(!visited.insert(parsedScript.value().hash()).second)
+        return true;
+
+    const Expected<Path> resolvedOpt = ResolveVirtualSubsystemPathFromRoots(subsystemRoots, scriptPathText);
+    if(!resolvedOpt.has_value()){
+        output.disableCache();
+        return false;
+    }
+    const Path resolved = resolvedOpt.value();
+    output.addPath(resolved);
+
+    BridgedSubsystemMetadata meta;
+    if(!meta.extractFromFile(resolved, includeDirs)){
+        output.disableCache();
+        return false;
+    }
+    for(usize ii = 0u; ii < meta.includedPathCount(); ++ii)
+        output.addPath(meta.includedPathAt(ii));
+
+    Vector<LogicText> parents;
+    parents.reserve(meta.parentPathCount());
+    for(usize pi = 0u; pi < meta.parentPathCount(); ++pi){
+        LogicText p;
+        if(!p.assign(meta.parentPathAt(pi))){
+            output.disableCache();
+            return false;
+        }
+        parents.push_back(p);
+    }
+    for(usize pi = 0u; pi < parents.size(); ++pi){
+        if(!CollectSubsystemExternalSourcesRecursive(parents[pi].view(), subsystemRoots, includeDirs, visited, output))
+            return false;
+    }
+    return true;
+}
+
+b8 CollectSubsystemExternalSourceFiles(const CookExternalSourceCollectContext context, mut CookExternalSourceOutput output){
+    if(context.metaText.find("scene") == usize.max)
+        return true;
+
+    const Optional<const MetascriptDocument> parsedDoc = context.parseDocument();
+    if(!parsedDoc.has_value()){
+        output.disableCache();
+        return true;
+    }
+
+    Vector<Path> includeDirs;
+    BuildSubsystemIncludeDirs(context.repoRoot, context.subsystemRoots, includeDirs);
+
+    const borrow MetascriptDocument doc = parsedDoc.value();
+    const borrow auto subsystemRoots = context.subsystemRoots;
+    HashSet<NameHash> visited;
+    doc.forEachDeclaration(lambda[const doc, const subsystemRoots, const includeDirs, mut visited, mut output](const StringView declType, const StringView declVar) -> b8{
+        if(declType != "scene")
+            return true;
+        const Optional<const MetascriptValue> varVal = doc.borrowVariable(declVar);
+        if(!varVal.has_value() || !varVal.value().isMap())
+            return true;
+        const Optional<const MetascriptValue> subsOpt = varVal.value().borrowField(s_SceneSubsystemsField);
+        if(!subsOpt.has_value() || !subsOpt.value().isList())
+            return true;
+        const Span<MetascriptValue> items = subsOpt.value().listView();
+        for(usize i = 0u; i < items.size(); ++i){
+            StringView scriptText = "";
+            if(items[i].isString()){
+                scriptText = items[i].asString();
+            }
+            else if(items[i].isMap()){
+                const Optional<const MetascriptValue> scriptOpt = items[i].borrowField(s_LogicScriptField);
+                if(!scriptOpt.has_value() || !scriptOpt.value().isString()){
+                    output.disableCache();
+                    return false;
+                }
+                scriptText = scriptOpt.value().asString();
+            }
+            else{
+                output.disableCache();
+                return false;
+            }
+            if(!CollectSubsystemExternalSourcesRecursive(scriptText, subsystemRoots, Span<Path>(includeDirs), visited, output))
+                return false;
+        }
+        return true;
+    });
+    return true;
 }
 
 b8 ExtractEntityDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
@@ -231,18 +348,28 @@ b8 ExtractProjectDependencies(const CookDependencyItemContext context, mut ICook
 }
 
 b8 ExtractSceneDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
-    const auto entry = ReadCookDependencyEntry<SceneCookEntry>(context, s_SceneDiagnosticPrefix, ParseSceneCookMetadata);
-    if(!entry.has_value())
+    const auto parsed = ReadCookDependencyEntry<SceneCookEntry>(context, s_SceneDiagnosticPrefix, ParseSceneCookMetadata);
+    if(!parsed.has_value())
         return false;
-    for(const SubsystemRef subsystem : entry.value().subsystems){
-        if(!collector.addAssetDependency(subsystem.name(), ISubsystem::AssetTypeName()))
-            return false;
+    SceneCookEntry entry = parsed.value();
+    if(!ResolveAndValidateSceneEntry(context.resolvedPaths, entry))
+        return false;
+    for(usize i = 0u; i < entry.subsystemAssetDependencies.size(); ++i){
+        const SceneSubsystemAssetDependency dep = entry.subsystemAssetDependencies[i];
+        if(dep.expectedType != s_NameNone){
+            if(!collector.addAssetDependency(dep.assetName, dep.expectedType))
+                return false;
+        }
+        else{
+            if(!collector.addAssetDependency(dep.assetName))
+                return false;
+        }
     }
-    for(const EntityRef entity : entry.value().entities){
+    for(const EntityRef entity : entry.entities){
         if(!collector.addAssetDependency(entity.name(), EntityAsset::AssetTypeName()))
             return false;
     }
-    const Vector<Name> names = CollectSortedSceneAssetDependencyNames(entry.value().assets);
+    const Vector<Name> names = CollectSortedSceneAssetDependencyNames(entry.assets);
     for(const Name name : names){
         if(!collector.addAssetDependency(name))
             return false;
@@ -272,7 +399,9 @@ registration CookEntry(LightComponentCookEntry, LightComponentAsset, LightCompon
 registration CookEntry(ActiveCameraComponentCookEntry, ActiveCameraComponentAsset, ActiveCameraComponentCodec, s_ActiveCameraDiagnosticPrefix, true, "component", true, ParseActiveCameraComponentCookMetadata, CookActiveCameraComponentVolumeEntry);
 registration CookEntry(LogicComponentCookEntry, LogicComponentAsset, LogicComponentCodec, s_LogicDiagnosticPrefix, true, "component", true, ParseLogicComponentCookMetadata, CookLogicVolumeEntry);
 registration CookExternalSourceCollector(CollectLogicExternalSourceFiles);
+registration CookExternalSourceCollector(CollectSubsystemExternalSourceFiles);
 registration AssetVolumePrepare(PrepareLogicComponentAssets);
+registration AssetVolumePrepare(PrepareSceneAssets);
 registration CookEntry(EntityCookEntry, EntityAsset, EntityAssetCodec, s_EntityDiagnosticPrefix, true, "entity", true, ParseEntityCookMetadata, CookEntityVolumeEntry);
 registration CookEntry(ProjectCookEntry, ProjectAsset, ProjectAssetCodec, s_ProjectDiagnosticPrefix, true, "project", true, ParseProjectCookMetadata, CookProjectVolumeEntry);
 registration CookEntry(SceneCookEntry, SceneAsset, SceneAssetCodec, s_SceneDiagnosticPrefix, true, "scene", true, ParseSceneCookMetadata, CookSceneVolumeEntry);

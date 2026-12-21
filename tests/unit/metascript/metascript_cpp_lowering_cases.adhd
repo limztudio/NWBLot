@@ -88,13 +88,13 @@ void VerifyAdhdCompiler_ProhibitsOrderedAttributeAndAutoPreservesDependentFieldO
         arena,
         "[ordered]\r\nclass BadOrdered {\r\n    public u32 x = 0u;\r\n}\r\n",
         "impl/test_bad_ordered.adhd",
-        "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'logic', 'gpu_pipeline', pipeline state attributes, 'material_*', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'"
+        "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'logic', 'subsystem', 'subsystem_depends(\"...\")', 'gpu_pipeline', pipeline state attributes, 'material_*', 'asset(\"...\")', 'system(\"...\")', or 'component(\"...\")'"
     );
     ExpectCompileFailsWithMessage(
         arena,
         "[layout(8)]\r\nclass BadLayout {\r\n    public u32 x = 0u;\r\n}\r\n",
         "impl/test_bad_layout.adhd",
-        "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'logic', 'gpu_pipeline', pipeline state attributes, 'material_*', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'"
+        "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'logic', 'subsystem', 'subsystem_depends(\"...\")', 'gpu_pipeline', pipeline state attributes, 'material_*', 'asset(\"...\")', 'system(\"...\")', or 'component(\"...\")'"
     );
 
     const StringView alignedRecordSource = "[align(16)]\r\nclass AlignedRecord {\r\n    public u8 tag = 0u;\r\n    public u32 value = 0u;\r\n}\r\n";
@@ -173,7 +173,7 @@ void VerifyAdhdCompiler_ProhibitsMoveOnlyAttributeAndSupportsMoveOnlyBaseClass()
         arena,
         "[move_only]\r\nclass BadAttr : MoveOnly {\r\n    public u32 x = 0u;\r\n}\r\n",
         "impl/test_bad_move_only_attr.adhd",
-        "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'logic', 'gpu_pipeline', pipeline state attributes, 'material_*', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'"
+        "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'logic', 'subsystem', 'subsystem_depends(\"...\")', 'gpu_pipeline', pipeline state attributes, 'material_*', 'asset(\"...\")', 'system(\"...\")', or 'component(\"...\")'"
     );
     ExpectCompileFailsWithMessage(
         arena,

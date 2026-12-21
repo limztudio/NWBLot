@@ -155,7 +155,6 @@ void VerifySceneLogicAsset_LoadSceneAllowsMultipleLogicAndRejectsDuplicateSingle
     HeapStorage arena(Name("tests/scene/logic_multi_load"));
     HeapStorage globalArena(Name("tests/scene/logic_multi_load_global"));
     AssetRegistry registry(arena);
-    ASSERT_TRUE(RegisterTestCodec<SubsystemAssetCodec>(registry));
     ASSERT_TRUE(RegisterTestCodec<DeclaredAssetCodec<ProjectAsset>>(registry));
     ASSERT_TRUE(RegisterTestCodec<DeclaredAssetCodec<SceneAsset>>(registry));
     ASSERT_TRUE(RegisterTestCodec<DeclaredAssetCodec<EntityAsset>>(registry));
@@ -164,12 +163,8 @@ void VerifySceneLogicAsset_LoadSceneAllowsMultipleLogicAndRejectsDuplicateSingle
     TestValueSlot<MapAssetBinarySource> sourceSlot;
     mut MapAssetBinarySource source = sourceSlot.constructIn(arena);
 
-    TestValueSlot<RendererSubsystem> rendererSubsystemSlot;
-    mut RendererSubsystem rendererSubsystem = rendererSubsystemSlot.constructIn(arena, s_SceneAssetNameEngineSubsystemsRenderer);
-    PopulateRequiredSubsystemFields(rendererSubsystem);
-    source.setBinary(s_SceneAssetNameEngineSubsystemsRenderer, MakeSubsystemBinary(rendererSubsystem));
-    Vector<SubsystemRef> sceneSubsystems;
-    sceneSubsystems.push_back(SubsystemRef(s_SceneAssetNameEngineSubsystemsRenderer));
+    Vector<SceneSubsystemConfig> sceneSubsystems;
+    sceneSubsystems.push_back(MakeTestSceneSubsystemConfig(s_SceneAssetNameEngineSubsystemsRenderer));
 
     const Name compLogicA = Name("test/comp/logic_a");
     const Name compLogicB = Name("test/comp/logic_b");

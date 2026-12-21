@@ -47,7 +47,6 @@ public:
     [[nodiscard]] const MethodDecl* findAssetLoadBinaryMethod(const ClassDecl& cls, b8 requireLocalDefinition = false)const noexcept;
     [[nodiscard]] b8 isAssetDependencyType(const TypeRef* type, u32 depth = 0u)const noexcept;
     [[nodiscard]] b8 classifyReflectedAssetDependencyField(const FieldDecl& field, ReflectedAssetDependencyField& outField)const noexcept;
-    [[nodiscard]] b8 tryResolveSubsystemFieldAssetType(const FieldDecl& field, MStringView& outAssetTypeName, b8& outIsVector)const noexcept;
 
 
 private:

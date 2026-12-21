@@ -104,6 +104,7 @@ inline void PrepareCacheRecord(
     Core::Assets::CookMetadataDetail::CaptureMetadataRegistrySnapshot(registrySnapshot);
     const Path emptyRepoRoot(assetCacheDirectory.arena());
     const Span<const Core::Assets::ResolvedAssetRoot> emptyLogicRoots;
+    const Span<const Core::Assets::ResolvedAssetRoot> emptySubsystemRoots;
     Core::Assets::CookMetadataDetail::PrepareNwbFileAssetCacheRecord(
         scratchArena,
         inOutSourcePathText,
@@ -115,6 +116,7 @@ inline void PrepareCacheRecord(
         discoveredNwbFile,
         emptyRepoRoot,
         emptyLogicRoots,
+        emptySubsystemRoots,
         metaText,
         producerDigest,
         registrySnapshot

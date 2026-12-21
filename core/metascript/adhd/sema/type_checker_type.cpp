@@ -120,11 +120,11 @@ b8 TypeChecker::classImplementsInterface(const ClassDecl& cls, const TypeRef* im
         return true;
     const ClassRoleContractInfo* assetContract = ContractSemantics::FindClassRoleContract(ClassRoleKind::Asset);
     const ClassRoleContractInfo* subsystemContract = ContractSemantics::FindClassRoleContract(ClassRoleKind::Subsystem);
-    if(!cls.subsystemTypeName.empty() && subsystemContract && reqBaseName == subsystemContract->implicitInterfaceAdhdName)
+    if(cls.isSubsystem && subsystemContract && reqBaseName == subsystemContract->implicitInterfaceAdhdName)
         return true;
     const ClassRoleContractInfo* sysContract = ContractSemantics::FindClassRoleContract(ClassRoleKind::System);
     const ClassRoleContractInfo* logicContract = ContractSemantics::FindClassRoleContract(ClassRoleKind::Logic);
-    if((!cls.assetTypeName.empty() || !cls.subsystemTypeName.empty()) && assetContract && reqBaseName == assetContract->implicitInterfaceAdhdName)
+    if(!cls.assetTypeName.empty() && assetContract && reqBaseName == assetContract->implicitInterfaceAdhdName)
         return true;
     if(!cls.systemTypeName.empty() && sysContract && reqBaseName == sysContract->implicitInterfaceAdhdName)
         return true;

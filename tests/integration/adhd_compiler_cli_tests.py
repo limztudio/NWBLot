@@ -1056,33 +1056,30 @@ def check_asset_cook_roles(compiler: pathlib.Path, root: pathlib.Path) -> None:
         str(compiler),
         "--input", str(source),
         "--output", str(output),
-        "--subsystem-header", "<impl/assets_subsystem/asset.adhd.h>",
-        "--subsystem-family", "::NWB::Impl::ISubsystem",
-        "--subsystem-descriptor", "::NWB::Impl::SubsystemFieldValueDescriptor",
-        "--subsystem-load-fn", "::NWB::Impl::LoadSubsystemBinary",
-        "--subsystem-validate-fn", "::NWB::Impl::ValidateSubsystemPayload",
+        "--subsystem-root", f"test/subsystems={root}",
     ]
 
     def check(text: str, expected: str, success: bool) -> None:
         source.write_text(text, encoding="utf-8")
         result = run_subprocess_captured(command, cwd=root)
-        actual = (output / "cook_roles.adhd.cpp").read_text(encoding="utf-8") if result.returncode == 0 else result.stdout + result.stderr
+        actual = ((output / "cook_roles.adhd.h").read_text(encoding="utf-8") + "\n" + (output / "cook_roles.adhd.cpp").read_text(encoding="utf-8")) if result.returncode == 0 else result.stdout + result.stderr
         if (result.returncode == 0) != success or expected not in actual:
             raise AssertionError(f"unexpected asset role result: {actual}")
 
     asset = '[asset("sample")] class Sample{ public b8 loadBinary(const Span<u8> bytes); }\n'
     entry = 'class Entry{ public Name path = s_NameNone; }\n'
-    subsystem = '[subsystem("group")] class Group{ public AssetRef<Sample> owner; }\n'
+    subsystem = '[subsystem] class Group{ public AssetRef<Sample> owner; }\n'
     source.write_text(asset + subsystem, encoding="utf-8")
     no_sub_cfg = run_adhd_compiler(compiler, ['--input', str(source), '--output', str(output)], cwd=root)
-    if no_sub_cfg.returncode == 0 or "subsystem codegen configuration" not in (no_sub_cfg.stdout + no_sub_cfg.stderr):
-        raise AssertionError(f"expected subsystem without CLI config to fail: {no_sub_cfg.stdout}\n{no_sub_cfg.stderr}")
-    registration = "register_asset Group using TypedAssetRegistration<IAsset, Group, Entry>; "
-    check(asset + subsystem + registration, "Group, Entry> s_GroupAssetRegistrar", True)
-    check(asset + subsystem + "register_asset Group using u32;", "requires a codec registrar", False)
+    if no_sub_cfg.returncode == 0 or "subsystem" not in (no_sub_cfg.stdout + no_sub_cfg.stderr).lower():
+        raise AssertionError(f"expected subsystem without --subsystem-root to fail: {no_sub_cfg.stdout}\n{no_sub_cfg.stderr}")
+    check(asset + subsystem, "SubsystemAutoRegistrar", True)
+    check(asset + subsystem, "test/subsystems/cook_roles.adhd", True)
+    check(asset + '[subsystem("group")] class LegacyGroup{}\n', "takes no arguments", False)
+    check(asset + subsystem + "register_asset Group using TypedAssetRegistration<IAsset, Group, Entry>; ", "register_asset requires an asset", False)
     check(asset + "register_asset Sample;", "expected 'using'", False)
-    check(asset + "register_asset Entry using AssetCodecRegistration<Entry>;", "requires an asset or a subsystem", False)
-    check(asset + subsystem + registration * 2, "duplicate asset registration", False)
+    check(asset + "register_asset Entry using AssetCodecRegistration<Entry>;", "register_asset requires an asset", False)
+    check(asset + "register_asset Sample using NonStandaloneAssetRegistration<Sample>; " * 2, "duplicate asset registration", False)
     check(asset + "register_asset Sample using NonStandaloneAssetRegistration<Sample>;", "NonStandaloneAssetRegistration<Sample>", True)
 
     retired_attrs = [

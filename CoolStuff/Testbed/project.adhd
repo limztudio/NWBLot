@@ -44,6 +44,8 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
         if(!this.m_sceneSubsystems.loadProjectStartScene(this.m_context.assetManager))
             return false;
         BindActiveSceneSubsystemsToWorld(this.m_world, this.m_sceneSubsystems);
+        if(!this.m_sceneSubsystems.initializeSubsystems(this.m_world.deref(), this.m_context.assetManager))
+            return false;
         if(!CreateStartupCameraAndLights(this.m_world))
             return false;
         if(!this.createDefaultScene())
@@ -680,6 +682,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
             return;
         this.m_worldDestroyed = true;
         ClearTestbedPhysicsPreStepCallback(this.m_world);
+        this.m_sceneSubsystems.deinitializeSubsystems(this.m_world.deref(), this.m_context.assetManager);
         DestroyInitialProjectWorld(this.m_context, this.m_world);
     }
 

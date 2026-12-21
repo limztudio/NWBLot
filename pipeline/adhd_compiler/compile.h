@@ -34,14 +34,10 @@ struct AdhdCompileOptions{
     Span<const Core::Metascript::MString> reservedShaderDefines;
     Span<const Core::Metascript::MString> namespacePreambles;
     Span<const Core::Metascript::MString> logicRoots;
+    Span<const Core::Metascript::MString> subsystemRoots;
     Span<const Core::Metascript::MString> interfaceDispatchSpecs;
     Span<const Core::Metascript::MString> gpuInstantiateSpecs;
     Core::Metascript::MStringView meshEmulationDefine;
-    Core::Metascript::MStringView subsystemHeader;
-    Core::Metascript::MStringView subsystemFamily;
-    Core::Metascript::MStringView subsystemDescriptor;
-    Core::Metascript::MStringView subsystemLoadFn;
-    Core::Metascript::MStringView subsystemValidateFn;
     Core::Metascript::MStringView outputDirectory;
     Core::Metascript::MStringView customNamespace;
     Core::Metascript::MStringView namespaceMapPath;

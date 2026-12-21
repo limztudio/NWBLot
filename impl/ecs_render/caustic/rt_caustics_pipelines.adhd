@@ -5,7 +5,7 @@
 #include <impl/ecs_render/caustic/resolve_binding_slots.adhd>
 #include <impl/ecs_render/raytrace/raytracing_system.adhd>
 #include <impl/ecs_render/raytrace/ray_trace_material_resources.adhd>
-#include <impl/assets_graphics/refractive_subsystem.adhd>
+#include <impl/subsystems/refractive.adhd>
 #include <impl/ecs_render/caustic/caustic_activity_resources.adhd>
 #include <impl/ecs_render/caustic/caustic_emission_target_buffer.adhd>
 #include <impl/ecs_render/caustic/rt_caustics_internal.adhd>

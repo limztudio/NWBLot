@@ -190,10 +190,6 @@ inline constexpr Array<PointerLikeGenericTypeEntry, 11> s_PointerLikeGenericType
         { .adhdName = "FamilyMemberAssetCodec", .allowsInterfaceArg = true },
 }};
 
-inline constexpr Array<MStringView, 1> s_SubsystemVectorContainerTypeNames = {{
-        "Vector",
-}};
-
 inline constexpr Array<MStringView, 1> s_LiteralConstObjectTypeNames = {{
         "Name",
 }};

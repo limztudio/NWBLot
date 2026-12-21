@@ -103,29 +103,6 @@ b8 AssetTypeAnalyzer::classifyReflectedAssetDependencyField(const FieldDecl& fie
     return false;
 }
 
-b8 AssetTypeAnalyzer::tryResolveSubsystemFieldAssetType(const FieldDecl& field, MStringView& outAssetTypeName, b8& outIsVector)const noexcept{
-    outAssetTypeName = {};
-    outIsVector = false;
-    if(!field.type)
-        return false;
-
-    const TypeRef* resolved = m_symbols.unwrapTypeAlias(field.type);
-    if(!resolved || resolved->refMode != ParamPassingMode::None)
-        return false;
-
-    const TypeRef* assetRefType = resolved;
-    if(IsSubsystemVectorContainerType(resolved->name) && resolved->templateArgs.size() == 1u && resolved->templateArgs[0].type){
-        outIsVector = true;
-        assetRefType = m_symbols.unwrapTypeAlias(resolved->templateArgs[0].type);
-    }
-    if(assetRefType && IsAssetHandleType(assetRefType->name) && assetRefType->templateArgs.size() == 1u && assetRefType->templateArgs[0].type){
-        if(const TypeRef* targetType = m_symbols.unwrapTypeAlias(assetRefType->templateArgs[0].type))
-            outAssetTypeName = targetType->name;
-    }
-    return !outAssetTypeName.empty();
-}
-
-
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 

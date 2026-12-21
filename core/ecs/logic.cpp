@@ -163,6 +163,8 @@ b8 LogicFieldValue::operator==(const LogicFieldValue& other)const noexcept{
     case LogicFieldKind::String:
     case LogicFieldKind::CompactString:
         return textValue.view() == other.textValue.view();
+    case LogicFieldKind::AssetRefList:
+        return true;
     case LogicFieldKind::kCount:
         break;
     }

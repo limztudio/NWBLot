@@ -40,6 +40,7 @@ OPTION_OUTPUT_SHORT = "-o"
 OPTION_OUTPUT = "--output"
 OPTION_ASSET_ROOT = "--asset-root"
 OPTION_LOGIC_ROOT = "--logic-root"
+OPTION_SUBSYSTEM_ROOT = "--subsystem-root"
 OPTION_CONFIGURATION = "--configuration"
 OPTION_ASSET_TYPE = "--asset-type"
 OPTION_FILESYSTEM = "--filesystem"
@@ -57,6 +58,7 @@ def make_parser() -> argparse.ArgumentParser:
     LauncherCli.add_build_options(parser)
     parser.add_argument(OPTION_ASSET_ROOT, type=Path, action=ACTION_EXTEND, nargs="+", help="Asset root directories. Required when cooking")
     parser.add_argument(OPTION_LOGIC_ROOT, action=ACTION_EXTEND, nargs="+", help="Logic virtual path root mappings (<prefix>=<directory>)")
+    parser.add_argument(OPTION_SUBSYSTEM_ROOT, action=ACTION_EXTEND, nargs="+", help="Subsystem virtual path root mappings (<prefix>=<directory>)")
     parser.add_argument("--input", type=Path, action=ACTION_EXTEND, nargs="+", help="Explicit .nwb files or directories; defaults to the project.nwb root manifest")
     parser.add_argument(OPTION_SHADER_LIST, type=Path, action=ACTION_EXTEND, nargs="+", help="Optional newline-separated code-owned ADHD shader source list(s) (defaults to <build_dir>/adhd_shaders.list when present)")
     parser.add_argument(OPTION_OUTPUT_SHORT, OPTION_OUTPUT, type=Path, help="Output directory. Required when cooking")
@@ -82,7 +84,7 @@ def parse_arguments(argv: Sequence[str]) -> argparse.Namespace:
     options = parser.parse_args(argv)
     if not options.list_filesystems and (options.asset_root is None or options.output is None):
         parser.error("provide --asset-root and --output to cook assets, or use --list-filesystems")
-    if options.list_filesystems and any(value is not None for value in (options.input, options.output, options.asset_root, options.logic_root, options.build_directory, options.depfile, options.depfile_target, options.shader_list)):
+    if options.list_filesystems and any(value is not None for value in (options.input, options.output, options.asset_root, options.logic_root, options.subsystem_root, options.build_directory, options.depfile, options.depfile_target, options.shader_list)):
         parser.error("--list-filesystems cannot be combined with asset inputs or outputs")
     return options
 
@@ -133,23 +135,31 @@ def resolve_inputs(roots: list[Path], inputs: list[Path] | None, repo_root: Path
     return resolved
 
 
-def resolve_logic_roots(repo_root: Path, raw_specs: list[str] | None) -> list[str]:
+def resolve_virtual_roots(repo_root: Path, raw_specs: list[str] | None, option_name: str) -> list[str]:
     if raw_specs is None:
         return []
     resolved: list[str] = []
     for raw_spec in raw_specs:
         spec = raw_spec.strip()
         if "=" not in spec:
-            raise ValueError(f"Invalid --logic-root spec (expected <prefix>=<directory>): {raw_spec}")
+            raise ValueError(f"Invalid {option_name} spec (expected <prefix>=<directory>): {raw_spec}")
         prefix_raw, dir_raw = spec.split("=", 1)
         prefix = prefix_raw.strip().rstrip("/")
         dir_text = dir_raw.strip()
         if not prefix or not dir_text or prefix.startswith("/") or "\\" in prefix:
-            raise ValueError(f"Invalid --logic-root spec (expected <prefix>=<directory>): {raw_spec}")
+            raise ValueError(f"Invalid {option_name} spec (expected <prefix>=<directory>): {raw_spec}")
         if any(seg in ("", ".", "..") for seg in prefix.split("/")):
-            raise ValueError(f"Invalid --logic-root prefix in spec: {raw_spec}")
+            raise ValueError(f"Invalid {option_name} prefix in spec: {raw_spec}")
         resolved.append(f"{prefix}={resolve_path(repo_root, Path(dir_text))}")
     return resolved
+
+
+def resolve_logic_roots(repo_root: Path, raw_specs: list[str] | None) -> list[str]:
+    return resolve_virtual_roots(repo_root, raw_specs, OPTION_LOGIC_ROOT)
+
+
+def resolve_subsystem_roots(repo_root: Path, raw_specs: list[str] | None) -> list[str]:
+    return resolve_virtual_roots(repo_root, raw_specs, OPTION_SUBSYSTEM_ROOT)
 
 
 def write_inputs(path: Path, values: list[Path]) -> None:
@@ -167,7 +177,7 @@ def run_stage(executable: Path, arguments: list[str], repo_root: Path) -> None:
     subprocess.run([str(executable), *arguments], cwd=repo_root, check=True)
 
 
-def pipeline_commands(options: argparse.Namespace, repo_root: Path, roots: list[Path], logic_roots: list[str], shader_lists: list[Path], output: Path, built: Path, configuration: str, tools: tuple[Path, Path, Path], workspace: Path,) -> list[tuple[Path, list[str]]]:
+def pipeline_commands(options: argparse.Namespace, repo_root: Path, roots: list[Path], logic_roots: list[str], subsystem_roots: list[str], shader_lists: list[Path], output: Path, built: Path, configuration: str, tools: tuple[Path, Path, Path], workspace: Path,) -> list[tuple[Path, list[str]]]:
     dependency, builder, gatherer = tools
     dependency_list = workspace / "dependencies.list"
     dependency_arguments = [OPTION_REPO_ROOT, str(repo_root), OPTION_OUTPUT, str(dependency_list)]
@@ -178,11 +188,15 @@ def pipeline_commands(options: argparse.Namespace, repo_root: Path, roots: list[
         dependency_arguments.extend([OPTION_ASSET_ROOT, str(root)])
     for logic_root in logic_roots:
         dependency_arguments.extend([OPTION_LOGIC_ROOT, logic_root])
+    for subsystem_root in subsystem_roots:
+        dependency_arguments.extend([OPTION_SUBSYSTEM_ROOT, subsystem_root])
     builder_arguments = [OPTION_INPUT_LIST, str(dependency_list), OPTION_REPO_ROOT, str(repo_root), OPTION_OUTPUT, str(built), OPTION_ASSET_TYPE, options.asset_type,]
     for root in roots:
         builder_arguments.extend([OPTION_ASSET_ROOT, str(root)])
     for logic_root in logic_roots:
         builder_arguments.extend([OPTION_LOGIC_ROOT, logic_root])
+    for subsystem_root in subsystem_roots:
+        builder_arguments.extend([OPTION_SUBSYSTEM_ROOT, subsystem_root])
     for shader_list in shader_lists:
         builder_arguments.extend([OPTION_SHADER_LIST, str(shader_list)])
     gatherer_arguments = [OPTION_INPUT_LIST, str(built / "assets.list"), OPTION_OUTPUT, str(output)]
@@ -224,6 +238,7 @@ def cook(options: argparse.Namespace) -> None:
     repo_root = settings.root
     roots = [resolve_path(repo_root, root) for root in options.asset_root or []]
     logic_roots = resolve_logic_roots(repo_root, options.logic_root)
+    subsystem_roots = resolve_subsystem_roots(repo_root, options.subsystem_root)
     inputs = resolve_inputs(roots, options.input, repo_root)
     env = BuildController.build_environment(options)
     specs = pipeline_tools(options, settings)
@@ -263,7 +278,7 @@ def cook(options: argparse.Namespace) -> None:
     if options.dry_run:
         workspace = cache / "pipeline-dry-run"
         built = explicit_built or (workspace / "built")
-        for executable, arguments in pipeline_commands(options, repo_root, roots, logic_roots, shader_lists, output, built, configuration, tools, workspace):
+        for executable, arguments in pipeline_commands(options, repo_root, roots, logic_roots, subsystem_roots, shader_lists, output, built, configuration, tools, workspace):
             CmakeSettings.run_checked([executable, *arguments], repo_root, env, dry_run=True)
         return
 
@@ -273,7 +288,7 @@ def cook(options: argparse.Namespace) -> None:
         built = explicit_built or (workspace / "built")
         if options.input is not None:
             write_inputs(workspace / INPUT_LIST_NAME, inputs)
-        for executable, arguments in pipeline_commands(options, repo_root, roots, logic_roots, shader_lists, output, built, configuration, tools, workspace):
+        for executable, arguments in pipeline_commands(options, repo_root, roots, logic_roots, subsystem_roots, shader_lists, output, built, configuration, tools, workspace):
             if executable == tools[2]:
                 manifest_candidate = built / SHADER_COMPOSITION_MANIFEST_NAME
                 if manifest_candidate.is_file():

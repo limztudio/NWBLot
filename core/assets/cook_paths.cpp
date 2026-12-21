@@ -214,6 +214,10 @@ Expected<CookVector<ResolvedAssetRoot>, AssetRootResolutionError> ResolveLogicRo
     return roots;
 }
 
+Expected<CookVector<ResolvedAssetRoot>, AssetRootResolutionError> ResolveSubsystemRootSpecs(const Path& repoRoot, const Span<const CookString> specs, ScratchArena& scratchArena){
+    return ResolveLogicRootSpecs(repoRoot, specs, scratchArena);
+}
+
 Expected<Path> ResolveVirtualLogicPath(const Span<const ResolvedAssetRoot> logicRoots, const AStringView virtualPath, AssetArena& arena, Alloc::ScratchArena& scratchArena){
     if(logicRoots.empty() || !__hidden_cook_paths::IsValidVirtualSlashPath(virtualPath))
         return MakeUnexpected(Failure{});
@@ -260,6 +264,10 @@ Expected<Path> ResolveVirtualLogicPath(const Span<const ResolvedAssetRoot> logic
             return candidate;
     }
     return MakeUnexpected(Failure{});
+}
+
+Expected<Path> ResolveVirtualSubsystemPath(const Span<const ResolvedAssetRoot> subsystemRoots, const AStringView virtualPath, AssetArena& arena, Alloc::ScratchArena& scratchArena){
+    return ResolveVirtualLogicPath(subsystemRoots, virtualPath, arena, scratchArena);
 }
 
 

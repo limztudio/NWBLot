@@ -1,7 +1,7 @@
 scene asset;
 
 asset.subsystems = [
-    "engine/subsystems/ui"
+    "engine/subsystems/ui.adhd"
 ];
 
 asset.assets = {

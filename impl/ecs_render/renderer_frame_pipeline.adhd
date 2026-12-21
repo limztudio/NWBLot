@@ -3,8 +3,8 @@
 
 
 #include <impl/ecs_render/kernel/timing_names.adhd>
-#include <impl/assets_graphics/csg_subsystem.adhd>
-#include <impl/assets_graphics/transparent_subsystem.adhd>
+#include <impl/subsystems/csg.adhd>
+#include <impl/subsystems/transparent.adhd>
 #include <impl/ecs_render/avboit/avboit_system.adhd>
 #include <impl/ecs_render/caustic/caustics_graph_coordinator.adhd>
 #include <impl/ecs_render/csg/csg_system.adhd>

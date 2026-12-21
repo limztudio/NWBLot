@@ -4,7 +4,7 @@
 
 #include <impl/ecs_render/reflection/push_constants.adhd>
 #include <impl/ecs_render/reflection/feedback_resources.adhd>
-#include <impl/assets_graphics/reflection_subsystem.adhd>
+#include <impl/subsystems/reflection.adhd>
 #include <impl/ecs_render/reflection/postprocess_resources.adhd>
 #include <impl/ecs_render/reflection/reflection_pipelines.adhd>
 #include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>

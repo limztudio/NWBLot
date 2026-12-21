@@ -1,0 +1,40 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_name("::NWB::Impl::BridgedSubsystemEnumEntry")]
+extern class BridgedSubsystemEnumEntry{
+    LogicText name;
+    i64 value;
+};
+
+[cpp_name("::NWB::Impl::BridgedSubsystemField")]
+extern class BridgedSubsystemField{
+    LogicText name;
+    LogicFieldKind kind;
+    LogicText auxTypeName;
+    usize enumBegin;
+    usize enumCount;
+    LogicText defaultAssetRef;
+    usize defaultListBegin;
+    usize defaultListCount;
+};
+
+[cpp_name("::NWB::Impl::BridgedSubsystemMetadata")]
+extern class BridgedSubsystemMetadata : NoCopy{
+    void clear();
+    b8 extractFromFile(const Path filePath, const Span<Path> includeDirectories);
+    StringView className()const;
+    StringView errorMessage()const;
+    usize parentPathCount()const;
+    StringView parentPathAt(const usize index)const;
+    usize fieldCount()const;
+    const BridgedSubsystemField fieldAt(const usize index)const;
+    const BridgedSubsystemEnumEntry enumEntryAt(const usize index)const;
+    StringView defaultAssetRefListItemAt(const usize index)const;
+    usize includedPathCount()const;
+    StringView includedPathAt(const usize index)const;
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

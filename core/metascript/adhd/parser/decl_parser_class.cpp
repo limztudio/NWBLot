@@ -865,10 +865,9 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
             b8 impliesReflect;
             MStringView argErrorMessage;
         };
-        static constexpr Array<ClassStringAttrDesc, 4> s_ClassStringAttrs = {{
+        static constexpr Array<ClassStringAttrDesc, 3> s_ClassStringAttrs = {{
             { .attrName = "asset",     .field = &ClassDecl::assetTypeName,     .impliesArena = true, .impliesReflect = true,  .argErrorMessage = "'[asset(\"...\")]' requires a single string literal argument"     },
             { .attrName = "system",    .field = &ClassDecl::systemTypeName,    .impliesArena = true, .impliesReflect = false, .argErrorMessage = "'[system(\"...\")]' requires a single string literal argument"    },
-            { .attrName = "subsystem", .field = &ClassDecl::subsystemTypeName, .impliesArena = true, .impliesReflect = false, .argErrorMessage = "'[subsystem(\"...\")]' requires a single string literal argument" },
             { .attrName = "component", .field = &ClassDecl::componentTypeName, .impliesArena = true, .impliesReflect = true,  .argErrorMessage = "'[component(\"...\")]' requires a single string literal argument" },
         }};
         if(!matchedAttr && !isExtern && attr.name == "logic"){
@@ -879,6 +878,35 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
             decl->isLogic = true;
             decl->isArenaOwner = true;
             decl->isReflect = true;
+            matchedAttr = true;
+        }
+        if(!matchedAttr && !isExtern && attr.name == "subsystem"){
+            if(!attr.arguments.empty() || decl->isSubsystem){
+                m_cursor.error(attr.line, attr.column, "'[subsystem]' takes no arguments and may appear once on an authored class");
+                return nullptr;
+            }
+            decl->isSubsystem = true;
+            decl->isArenaOwner = true;
+            decl->isReflect = true;
+            matchedAttr = true;
+        }
+        if(!matchedAttr && !isExtern && attr.name == "subsystem_depends"){
+            if(attr.arguments.empty() || AttributeParser::HasNamedArguments(attr)){
+                m_cursor.error(attr.line, attr.column, "'[subsystem_depends(\"...\")]' requires one or more parent subsystem virtual path string literals");
+                return nullptr;
+            }
+            for(const ParsedAttributeArg& arg : attr.arguments){
+                MStringView parentPath;
+                if(!__hidden_adhd_decl_parser_class::ParseStringAttrArg(arg, parentPath)){
+                    m_cursor.error(attr.line, attr.column, "'[subsystem_depends(\"...\")]' arguments must be non-empty string literals");
+                    return nullptr;
+                }
+                if(ContainsStringView(decl->subsystemParentPaths, parentPath)){
+                    m_cursor.error(attr.line, attr.column, "duplicate parent subsystem path in '[subsystem_depends(...)]'");
+                    return nullptr;
+                }
+                decl->subsystemParentPaths.push_back(parentPath);
+            }
             matchedAttr = true;
         }
         if(!matchedAttr){
@@ -1021,18 +1049,22 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
             matchedAttr = true;
         }
         if(!matchedAttr){
-            m_cursor.error(attr.line, attr.column, "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'logic', 'gpu_pipeline', pipeline state attributes, 'material_*', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'");
+            m_cursor.error(attr.line, attr.column, "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'logic', 'subsystem', 'subsystem_depends(\"...\")', 'gpu_pipeline', pipeline state attributes, 'material_*', 'asset(\"...\")', 'system(\"...\")', or 'component(\"...\")'");
             return nullptr;
         }
     }
     ApplyExternBindingAttrs(*decl, extAttrs);
     if(!isExtern){
-        if(seenExplicitArena && (decl->isLogic || !decl->assetTypeName.empty() || !decl->systemTypeName.empty() || !decl->subsystemTypeName.empty() || !decl->componentTypeName.empty())){
-            m_cursor.error(explicitArenaSpan.line, explicitArenaSpan.column, "'arena' attribute is prohibited on 'logic', 'asset', 'system', 'subsystem', and 'component' classes; arena ownership is decided automatically by the adhd compiler");
+        if(!decl->subsystemParentPaths.empty() && !decl->isSubsystem){
+            m_cursor.error(span.line, span.column, "'[subsystem_depends(\"...\")]' may only be used on a '[subsystem]' class");
             return nullptr;
         }
-        if(seenExplicitReflect && (decl->isSerialize || decl->isLogic || !decl->assetTypeName.empty() || !decl->componentTypeName.empty())){
-            m_cursor.error(explicitReflectSpan.line, explicitReflectSpan.column, "'reflect' attribute is prohibited on 'serialize', 'logic', 'asset', and 'component' classes; reflection is decided automatically by the adhd compiler");
+        if(seenExplicitArena && (decl->isLogic || decl->isSubsystem || !decl->assetTypeName.empty() || !decl->systemTypeName.empty() || !decl->componentTypeName.empty())){
+            m_cursor.error(explicitArenaSpan.line, explicitArenaSpan.column, "'arena' attribute is prohibited on 'logic', 'subsystem', 'asset', 'system', and 'component' classes; arena ownership is decided automatically by the adhd compiler");
+            return nullptr;
+        }
+        if(seenExplicitReflect && (decl->isSerialize || decl->isLogic || decl->isSubsystem || !decl->assetTypeName.empty() || !decl->componentTypeName.empty())){
+            m_cursor.error(explicitReflectSpan.line, explicitReflectSpan.column, "'reflect' attribute is prohibited on 'serialize', 'logic', 'subsystem', 'asset', and 'component' classes; reflection is decided automatically by the adhd compiler");
             return nullptr;
         }
     }
@@ -1101,7 +1133,7 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
         decl->shaderDefines = Move(classCookAttrs.defines);
     }
 
-    if(decl->isGpuPipeline && (decl->isLogic || decl->isSerialize || decl->isReflect || decl->isArenaOwner || decl->isExtensible || decl->isMaterialBlock() || decl->isMaterialContext || decl->isMaterialInstance || decl->recordAlignment || !decl->assetTypeName.empty() || !decl->systemTypeName.empty() || !decl->subsystemTypeName.empty() || !decl->componentTypeName.empty() || !decl->implementedInterfaces.empty())){
+    if(decl->isGpuPipeline && (decl->isLogic || decl->isSubsystem || decl->isSerialize || decl->isReflect || decl->isArenaOwner || decl->isExtensible || decl->isMaterialBlock() || decl->isMaterialContext || decl->isMaterialInstance || decl->recordAlignment || !decl->assetTypeName.empty() || !decl->systemTypeName.empty() || !decl->componentTypeName.empty() || !decl->implementedInterfaces.empty())){
         m_cursor.error(span.line, span.column, "'[gpu_pipeline]' cannot be combined with other class roles, alignment, or base interfaces");
         return nullptr;
     }
@@ -1109,7 +1141,7 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
         m_cursor.error(span.line, span.column, "'[material_constant]' and '[material_mutable]' are mutually exclusive");
         return nullptr;
     }
-    if(decl->isMaterialBlock() && (decl->isLogic || decl->isSerialize || decl->isReflect || decl->isArenaOwner || decl->isExtensible || decl->isGpuPipeline || decl->isMaterialContext || decl->isMaterialInstance || decl->recordAlignment || !decl->assetTypeName.empty() || !decl->systemTypeName.empty() || !decl->subsystemTypeName.empty() || !decl->componentTypeName.empty() || !decl->templateParams.empty() || !decl->implementedInterfaces.empty())){
+    if(decl->isMaterialBlock() && (decl->isLogic || decl->isSubsystem || decl->isSerialize || decl->isReflect || decl->isArenaOwner || decl->isExtensible || decl->isGpuPipeline || decl->isMaterialContext || decl->isMaterialInstance || decl->recordAlignment || !decl->assetTypeName.empty() || !decl->systemTypeName.empty() || !decl->componentTypeName.empty() || !decl->templateParams.empty() || !decl->implementedInterfaces.empty())){
         m_cursor.error(span.line, span.column, "material attributes cannot be combined with other class roles, templates, alignment, or base interfaces");
         return nullptr;
     }
@@ -1117,17 +1149,22 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
         m_cursor.error(span.line, span.column, "'[material_context]' and '[material_instance]' are mutually exclusive");
         return nullptr;
     }
-    if((decl->isMaterialContext || decl->isMaterialInstance) && (decl->isLogic || decl->isSerialize || decl->isReflect || decl->isArenaOwner || decl->isExtensible || decl->isGpuPipeline || !decl->assetTypeName.empty() || !decl->systemTypeName.empty() || !decl->subsystemTypeName.empty() || !decl->componentTypeName.empty() || !decl->templateParams.empty() || !decl->implementedInterfaces.empty())){
+    if((decl->isMaterialContext || decl->isMaterialInstance) && (decl->isLogic || decl->isSubsystem || decl->isSerialize || decl->isReflect || decl->isArenaOwner || decl->isExtensible || decl->isGpuPipeline || !decl->assetTypeName.empty() || !decl->systemTypeName.empty() || !decl->componentTypeName.empty() || !decl->templateParams.empty() || !decl->implementedInterfaces.empty())){
         m_cursor.error(span.line, span.column, "'[material_context]' and '[material_instance]' cannot be combined with other class roles, templates, or base interfaces");
         return nullptr;
     }
 
-    if(decl->isLogic && (decl->isSerialize || decl->isExtensible || decl->isGpuPipeline || decl->isMaterialBlock() || decl->isMaterialContext || decl->isMaterialInstance || decl->recordAlignment || !decl->assetTypeName.empty() || !decl->systemTypeName.empty() || !decl->subsystemTypeName.empty() || !decl->componentTypeName.empty() || !decl->templateParams.empty())){
+    if(decl->isLogic && (decl->isSubsystem || decl->isSerialize || decl->isExtensible || decl->isGpuPipeline || decl->isMaterialBlock() || decl->isMaterialContext || decl->isMaterialInstance || decl->recordAlignment || !decl->assetTypeName.empty() || !decl->systemTypeName.empty() || !decl->componentTypeName.empty() || !decl->templateParams.empty())){
         m_cursor.error(span.line, span.column, "'[logic]' cannot be combined with other class roles, '[serialize]', '[extensible]', alignment, or templates");
         return nullptr;
     }
 
-    if(decl->recordAlignment && (decl->isLogic || decl->isArenaOwner || !decl->implementedInterfaces.empty() || !decl->subsystemTypeName.empty() || !decl->assetTypeName.empty() || !decl->componentTypeName.empty() || !decl->systemTypeName.empty())){
+    if(decl->isSubsystem && (decl->isLogic || decl->isSerialize || decl->isExtensible || decl->isGpuPipeline || decl->isMaterialBlock() || decl->isMaterialContext || decl->isMaterialInstance || decl->recordAlignment || !decl->assetTypeName.empty() || !decl->systemTypeName.empty() || !decl->componentTypeName.empty() || !decl->templateParams.empty())){
+        m_cursor.error(span.line, span.column, "'[subsystem]' cannot be combined with other class roles, '[serialize]', '[extensible]', alignment, or templates");
+        return nullptr;
+    }
+
+    if(decl->recordAlignment && (decl->isLogic || decl->isSubsystem || decl->isArenaOwner || !decl->implementedInterfaces.empty() || !decl->assetTypeName.empty() || !decl->componentTypeName.empty() || !decl->systemTypeName.empty())){
         m_cursor.error(span.line, span.column, "align is only supported on plain value records");
         return nullptr;
     }

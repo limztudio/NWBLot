@@ -53,6 +53,209 @@ b8 ReadSceneAssetRefList<TAsset>(
     return true;
 }
 
+b8 AppendSceneSubsystemOverride(const SceneSubsystemFieldOverride entry, mut Vector<u8> outBinary){
+    const StringView nameView = entry.fieldName.view();
+    if(nameView.empty() || nameView.size() > 254u)
+        return false;
+    if(!IsValidSubsystemOverrideValue(entry))
+        return false;
+
+    LogicFieldOverrideHeaderBinary ovHeader;
+    ovHeader.fieldNameLen = cast<u16>(nameView.size());
+    ovHeader.kind = cast<u8>(entry.value.kind);
+    ovHeader.reserved0 = 0u;
+    ovHeader.reserved1 = 0u;
+    AppendPOD(outBinary, ovHeader);
+    for(usize b = 0u; b < nameView.size(); ++b)
+        outBinary.push_back(cast<u8>(nameView[b]));
+
+    const LogicFieldKind k = entry.value.kind;
+    if(k == LogicFieldKind::Bool){
+        if(entry.value.boolValue)
+            outBinary.push_back(1u);
+        else
+            outBinary.push_back(0u);
+    }
+    else if(k == LogicFieldKind::I8 || k == LogicFieldKind::I16 || k == LogicFieldKind::I32 || k == LogicFieldKind::I64 || k == LogicFieldKind::EnumValue){
+        AppendPOD(outBinary, entry.value.intValue);
+    }
+    else if(k == LogicFieldKind::U8 || k == LogicFieldKind::U16 || k == LogicFieldKind::U32 || k == LogicFieldKind::U64){
+        AppendPOD(outBinary, entry.value.uintValue);
+    }
+    else if(k == LogicFieldKind::F32 || k == LogicFieldKind::F64){
+        AppendPOD(outBinary, entry.value.floatValue);
+    }
+    else if(k == LogicFieldKind::F32x2 || k == LogicFieldKind::F32x3 || k == LogicFieldKind::F32x4){
+        AppendPOD(outBinary, entry.value.floatVec);
+    }
+    else if(k == LogicFieldKind::I32x2 || k == LogicFieldKind::I32x3 || k == LogicFieldKind::I32x4){
+        AppendPOD(outBinary, entry.value.intVec);
+    }
+    else if(k == LogicFieldKind::U32x2 || k == LogicFieldKind::U32x3 || k == LogicFieldKind::U32x4){
+        AppendPOD(outBinary, entry.value.uintVec);
+    }
+    else if(k == LogicFieldKind::Name || k == LogicFieldKind::AssetRef){
+        AppendPOD(outBinary, entry.value.nameValue.hash());
+    }
+    else if(k == LogicFieldKind::String || k == LogicFieldKind::CompactString){
+        const StringView textView = entry.value.textValue.view();
+        if(textView.size() > 254u)
+            return false;
+        LogicTextHeaderBinary textHeader;
+        textHeader.textLen = cast<u16>(textView.size());
+        textHeader.reserved = 0u;
+        AppendPOD(outBinary, textHeader);
+        for(usize b = 0u; b < textView.size(); ++b)
+            outBinary.push_back(cast<u8>(textView[b]));
+    }
+    else if(k == LogicFieldKind::AssetRefList){
+        if(entry.assetRefList.size() > cast<usize>(u32.max))
+            return false;
+        AssetRefListHeaderBinary listHeader;
+        listHeader.refCount = cast<u32>(entry.assetRefList.size());
+        listHeader.reserved = 0u;
+        AppendPOD(outBinary, listHeader);
+        for(usize ri = 0u; ri < entry.assetRefList.size(); ++ri)
+            AppendPOD(outBinary, entry.assetRefList[ri].hash());
+    }
+    else{
+        return false;
+    }
+    return true;
+}
+
+b8 ReadSceneSubsystemOverride(const Span<u8> binary, mut usize cursor, mut SceneSubsystemFieldOverride outEntry){
+    const Expected<LogicFieldOverrideHeaderBinary> ovHeaderOpt = ReadPOD<LogicFieldOverrideHeaderBinary>(binary, cursor);
+    if(!ovHeaderOpt.has_value()){
+        error("SceneAsset::loadBinary failed: truncated subsystem override header");
+        return false;
+    }
+    const LogicFieldOverrideHeaderBinary ovHeader = ovHeaderOpt.value();
+    if(ovHeader.fieldNameLen == 0u || ovHeader.fieldNameLen > 254u || ovHeader.reserved0 != 0u || ovHeader.reserved1 != 0u){
+        error("SceneAsset::loadBinary failed: invalid subsystem override header");
+        return false;
+    }
+    if(ovHeader.kind == cast<u8>(LogicFieldKind::None) || ovHeader.kind >= cast<u8>(LogicFieldKind::kCount)){
+        error("SceneAsset::loadBinary failed: invalid subsystem override field kind");
+        return false;
+    }
+    if(!CanReadBytes(binary, cursor, cast<usize>(ovHeader.fieldNameLen))){
+        error("SceneAsset::loadBinary failed: truncated subsystem override field name");
+        return false;
+    }
+    String nameBuf;
+    nameBuf.reserve(cast<usize>(ovHeader.fieldNameLen));
+    for(u16 b = 0u; b < ovHeader.fieldNameLen; ++b)
+        nameBuf.push_back(cast<i8>(binary[cursor + cast<usize>(b)]));
+    cursor += cast<usize>(ovHeader.fieldNameLen);
+
+    if(!outEntry.fieldName.assign(StringView(nameBuf)))
+        return false;
+
+    const LogicFieldKind k = cast<LogicFieldKind>(ovHeader.kind);
+    outEntry.value.kind = k;
+    outEntry.assetRefList.clear();
+    if(k == LogicFieldKind::Bool){
+        if(!CanReadBytes(binary, cursor, 1u))
+            return false;
+        const u8 rawBool = binary[cursor];
+        ++cursor;
+        if(rawBool > 1u)
+            return false;
+        outEntry.value.boolValue = rawBool != 0u;
+    }
+    else if(k == LogicFieldKind::I8 || k == LogicFieldKind::I16 || k == LogicFieldKind::I32 || k == LogicFieldKind::I64 || k == LogicFieldKind::EnumValue){
+        const Expected<i64> v = ReadPOD<i64>(binary, cursor);
+        if(!v.has_value())
+            return false;
+        outEntry.value.intValue = v.value();
+    }
+    else if(k == LogicFieldKind::U8 || k == LogicFieldKind::U16 || k == LogicFieldKind::U32 || k == LogicFieldKind::U64){
+        const Expected<u64> v = ReadPOD<u64>(binary, cursor);
+        if(!v.has_value())
+            return false;
+        outEntry.value.uintValue = v.value();
+    }
+    else if(k == LogicFieldKind::F32 || k == LogicFieldKind::F64){
+        const Expected<f64> v = ReadPOD<f64>(binary, cursor);
+        if(!v.has_value())
+            return false;
+        outEntry.value.floatValue = v.value();
+    }
+    else if(k == LogicFieldKind::F32x2 || k == LogicFieldKind::F32x3 || k == LogicFieldKind::F32x4){
+        const Expected<f32x4u> v = ReadPOD<f32x4u>(binary, cursor);
+        if(!v.has_value())
+            return false;
+        outEntry.value.floatVec = v.value();
+    }
+    else if(k == LogicFieldKind::I32x2 || k == LogicFieldKind::I32x3 || k == LogicFieldKind::I32x4){
+        const Expected<i32x4u> v = ReadPOD<i32x4u>(binary, cursor);
+        if(!v.has_value())
+            return false;
+        outEntry.value.intVec = v.value();
+    }
+    else if(k == LogicFieldKind::U32x2 || k == LogicFieldKind::U32x3 || k == LogicFieldKind::U32x4){
+        const Expected<u32x4u> v = ReadPOD<u32x4u>(binary, cursor);
+        if(!v.has_value())
+            return false;
+        outEntry.value.uintVec = v.value();
+    }
+    else if(k == LogicFieldKind::Name || k == LogicFieldKind::AssetRef){
+        const Expected<NameHash> h = ReadPOD<NameHash>(binary, cursor);
+        if(!h.has_value())
+            return false;
+        outEntry.value.nameValue = Name(h.value());
+    }
+    else if(k == LogicFieldKind::String || k == LogicFieldKind::CompactString){
+        const Expected<LogicTextHeaderBinary> textHeaderOpt = ReadPOD<LogicTextHeaderBinary>(binary, cursor);
+        if(!textHeaderOpt.has_value())
+            return false;
+        const LogicTextHeaderBinary textHeader = textHeaderOpt.value();
+        if(textHeader.textLen > 254u || textHeader.reserved != 0u)
+            return false;
+        if(!CanReadBytes(binary, cursor, cast<usize>(textHeader.textLen)))
+            return false;
+        String textBuf;
+        textBuf.reserve(cast<usize>(textHeader.textLen));
+        for(u16 b = 0u; b < textHeader.textLen; ++b)
+            textBuf.push_back(cast<i8>(binary[cursor + cast<usize>(b)]));
+        cursor += cast<usize>(textHeader.textLen);
+        if(!outEntry.value.textValue.assign(StringView(textBuf)))
+            return false;
+    }
+    else if(k == LogicFieldKind::AssetRefList){
+        const Expected<AssetRefListHeaderBinary> listHeaderOpt = ReadPOD<AssetRefListHeaderBinary>(binary, cursor);
+        if(!listHeaderOpt.has_value())
+            return false;
+        const AssetRefListHeaderBinary listHeader = listHeaderOpt.value();
+        if(listHeader.reserved != 0u)
+            return false;
+        usize listEnd = cursor;
+        const Expected<usize> refCount = ValidateScenePayloadSlice(
+            binary,
+            cast<u64>(listHeader.refCount),
+            s_NameHashBinaryBytes,
+            "SceneAsset::loadBinary",
+            "subsystem asset ref list",
+            listEnd
+        );
+        if(!refCount.has_value())
+            return false;
+        outEntry.assetRefList.reserve(refCount.value());
+        for(usize ri = 0u; ri < refCount.value(); ++ri){
+            const Expected<NameHash> refHash = ReadPOD<NameHash>(binary, cursor);
+            if(!refHash.has_value())
+                return false;
+            outEntry.assetRefList.push_back(Name(refHash.value()));
+        }
+    }
+    else{
+        return false;
+    }
+
+    return IsValidSubsystemOverrideValue(outEntry);
+}
+
 class SceneAssetBinaryCodec{
     private ProjectHeaderBinary makeProjectHeader(const NameHash startSceneHash)const{
         ProjectHeaderBinary header;
@@ -111,17 +314,22 @@ class SceneAssetBinaryCodec{
         return true;
     }
 
-    public b8 serializeScene<TSubsystem, TEntity, TAsset>(
-        const Span<AssetRef<TSubsystem>> subsystems,
+    public b8 serializeScene<TEntity, TAsset>(
+        const Span<SceneSubsystemConfig> subsystems,
         const Span<AssetRef<TEntity>> entities,
         const HashMap<Name, AssetRef<TAsset>> assets,
         mut Vector<u8> outBinary
     )const{
+        static_assert(size_of<NameHash>() == s_NameHashBinaryBytes);
+        static_assert(size_of<SceneSubsystemEntryHeaderBinary>() == s_SceneSubsystemEntryHeaderBinaryBytes);
+        static_assert(size_of<AssetRefListHeaderBinary>() == s_AssetRefListHeaderBinaryBytes);
+        static_assert(size_of<SceneAssetEntryBinary>() == s_SceneAssetEntryBinaryBytes && offset_of<SceneAssetEntryBinary>(nicknameHash) == 0u && offset_of<SceneAssetEntryBinary>(assetHash) == 64u);
+
         Vector<SceneAssetEntryBinary> scratchAssetEntries;
         this.collectSortedAssetEntries(assets, scratchAssetEntries);
         usize reserveBytes = s_SceneHeaderBinaryBytes;
         const b8 canReserve =
-            AddBinaryRepeatedReserveBytes(reserveBytes, subsystems.size(), s_NameHashBinaryBytes)
+            AddBinaryRepeatedReserveBytes(reserveBytes, subsystems.size(), s_SceneSubsystemEntryHeaderBinaryBytes)
             && AddBinaryRepeatedReserveBytes(reserveBytes, entities.size(), s_NameHashBinaryBytes)
             && AddBinaryRepeatedReserveBytes(reserveBytes, scratchAssetEntries.size(), s_SceneAssetEntryBinaryBytes)
             && CanStoreValueCount(outBinary, reserveBytes)
@@ -130,13 +338,46 @@ class SceneAssetBinaryCodec{
             error("SceneAssetCodec::serialize failed: scene payload byte size overflows");
             return false;
         }
-        static_assert(size_of<NameHash>() == s_NameHashBinaryBytes);
-        static_assert(size_of<SceneAssetEntryBinary>() == s_SceneAssetEntryBinaryBytes && offset_of<SceneAssetEntryBinary>(nicknameHash) == 0u && offset_of<SceneAssetEntryBinary>(assetHash) == 64u);
         outBinary.clear();
         outBinary.reserve(reserveBytes);
         AppendPOD(outBinary, this.makeSceneHeader(cast<u64>(subsystems.size()), cast<u64>(entities.size()), cast<u64>(scratchAssetEntries.size())));
-        for(const AssetRef<TSubsystem> subsystem : subsystems)
-            AppendPOD(outBinary, subsystem.name().hash());
+
+        for(usize si = 0u; si < subsystems.size(); ++si){
+            const SceneSubsystemConfig cfg = subsystems[si];
+            if(cfg.overrides.size() > cast<usize>(u32.max))
+                return false;
+
+            Vector<SceneSubsystemFieldOverride> sorted;
+            sorted.reserve(cfg.overrides.size());
+            for(usize oi = 0u; oi < cfg.overrides.size(); ++oi)
+                sorted.push_back(cfg.overrides[oi]);
+            for(usize i = 1u; i < sorted.size(); ++i){
+                const SceneSubsystemFieldOverride key = sorted[i];
+                usize j = i;
+                while(j > 0u && sorted[j - 1u].fieldName.view() > key.fieldName.view()){
+                    sorted[j] = sorted[j - 1u];
+                    --j;
+                }
+                sorted[j] = key;
+            }
+            for(usize i = 1u; i < sorted.size(); ++i){
+                if(sorted[i - 1u].fieldName.view() == sorted[i].fieldName.view()){
+                    error("SceneAssetCodec::serialize failed: duplicate subsystem override field '{}'", sorted[i].fieldName.view());
+                    return false;
+                }
+            }
+
+            SceneSubsystemEntryHeaderBinary entryHeader;
+            entryHeader.scriptHash = cfg.script.hash();
+            entryHeader.overrideCount = cast<u32>(sorted.size());
+            entryHeader.reserved = 0u;
+            AppendPOD(outBinary, entryHeader);
+            for(usize oi = 0u; oi < sorted.size(); ++oi){
+                if(!AppendSceneSubsystemOverride(sorted[oi], outBinary))
+                    return false;
+            }
+        }
+
         for(const AssetRef<TEntity> entity : entities)
             AppendPOD(outBinary, entity.name().hash());
         return AppendBinaryVectorPayload(outBinary, scratchAssetEntries).has_value();
@@ -205,13 +446,15 @@ class SceneAssetBinaryCodec{
         return true;
     }
 
-    public b8 deserializeScene<TSubsystem, TEntity, TAsset>(
+    public b8 deserializeScene<TEntity, TAsset>(
         const Span<u8> binary,
-        mut Vector<AssetRef<TSubsystem>> outSubsystems,
+        mut Vector<SceneSubsystemConfig> outSubsystems,
         mut Vector<AssetRef<TEntity>> outEntities,
         mut HashMap<Name, AssetRef<TAsset>> outAssets
     )const{
         static_assert(size_of<NameHash>() == s_NameHashBinaryBytes);
+        static_assert(size_of<SceneSubsystemEntryHeaderBinary>() == s_SceneSubsystemEntryHeaderBinaryBytes);
+        static_assert(size_of<AssetRefListHeaderBinary>() == s_AssetRefListHeaderBinaryBytes);
         static_assert(size_of<SceneAssetEntryBinary>() == s_SceneAssetEntryBinaryBytes && offset_of<SceneAssetEntryBinary>(nicknameHash) == 0u && offset_of<SceneAssetEntryBinary>(assetHash) == 64u);
         usize cursor = 0u;
         const Expected<SceneHeaderBinary> headerResult = ReadMagicVersionHeaderPayload<SceneHeaderBinary>(
@@ -226,14 +469,14 @@ class SceneAssetBinaryCodec{
             return false;
         const SceneHeaderBinary header = headerResult.value();
 
-        usize payloadEnd = cursor;
+        usize checkCursor = cursor;
         const Expected<usize> subsystemCount = ValidateScenePayloadSlice(
             binary,
             header.subsystemCount,
-            s_NameHashBinaryBytes,
+            s_SceneSubsystemEntryHeaderBinaryBytes,
             "SceneAsset::loadBinary",
             "subsystems",
-            payloadEnd
+            checkCursor
         );
         if(!subsystemCount.has_value())
             return false;
@@ -241,6 +484,39 @@ class SceneAssetBinaryCodec{
             error("SceneAsset::loadBinary failed: malformed 'subsystems' payload");
             return false;
         }
+
+        outSubsystems.clear();
+        outSubsystems.reserve(subsystemCount.value());
+        for(usize si = 0u; si < subsystemCount.value(); ++si){
+            const Expected<SceneSubsystemEntryHeaderBinary> entryHeaderOpt = ReadPOD<SceneSubsystemEntryHeaderBinary>(binary, cursor);
+            if(!entryHeaderOpt.has_value()){
+                error("SceneAsset::loadBinary failed: malformed 'subsystems' payload");
+                return false;
+            }
+            const SceneSubsystemEntryHeaderBinary entryHeader = entryHeaderOpt.value();
+            if(entryHeader.reserved != 0u){
+                error("SceneAsset::loadBinary failed: invalid subsystem entry header");
+                return false;
+            }
+            SceneSubsystemConfig cfg;
+            cfg.script = Name(entryHeader.scriptHash);
+            cfg.overrides.reserve(cast<usize>(entryHeader.overrideCount));
+            LogicText prevFieldName;
+            for(u32 oi = 0u; oi < entryHeader.overrideCount; ++oi){
+                SceneSubsystemFieldOverride ov;
+                if(!ReadSceneSubsystemOverride(binary, cursor, ov))
+                    return false;
+                if(oi > 0u && ov.fieldName.view() <= prevFieldName.view()){
+                    error("SceneAsset::loadBinary failed: subsystem overrides must be strictly sorted and unique");
+                    return false;
+                }
+                prevFieldName = ov.fieldName;
+                cfg.overrides.push_back(ov);
+            }
+            outSubsystems.push_back(cfg);
+        }
+
+        usize payloadEnd = cursor;
         const Expected<usize> entityCount = ValidateScenePayloadSlice(
             binary,
             header.entityCount,
@@ -268,8 +544,6 @@ class SceneAssetBinaryCodec{
         if(!ReadCompletePayload(binary, payloadEnd, "SceneAsset::loadBinary"))
             return false;
 
-        if(!ReadSceneAssetRefList(binary, subsystemCount.value(), "SceneAsset::loadBinary", "subsystems", cursor, outSubsystems))
-            return false;
         if(!ReadSceneAssetRefList(binary, entityCount.value(), "SceneAsset::loadBinary", "entities", cursor, outEntities))
             return false;
 
@@ -298,4 +572,3 @@ class SceneAssetBinaryCodec{
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-

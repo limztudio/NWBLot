@@ -104,6 +104,7 @@ struct CompileOptions{
     MStringView virtualFilePath;
     MStringView shaderVirtualFilePath;
     MStringView logicVirtualPath;
+    MStringView subsystemVirtualPath;
     IIncludeResolver* includeResolver = nullptr;
     MStringView customNamespace;
     Span<const MString> macroDefinitions;
@@ -117,7 +118,6 @@ struct CompileOptions{
     Span<const MString> slangDefines;
     Span<const MStringView> reservedShaderDefines;
     Span<const NamespacePreambleConfig> namespacePreambles;
-    SubsystemCodegenConfig subsystemConfig;
     Span<const InterfaceDispatchTable> interfaceDispatchTables;
     Span<const ProgrammaticGpuInstantiation> programmaticGpuInstantiations;
     MStringView emittedCppSiblingHeader;

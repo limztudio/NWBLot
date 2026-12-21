@@ -378,7 +378,7 @@ void LayoutOptimizer::resolveTypeSizeAndAlign(const TypeRef& type, const u32 dep
 }
 
 void LayoutOptimizer::markFieldArenaUsage(const TypeRef& fieldType, const ClassDecl& classDecl, FieldDecl& field, b8& inOutNeedsClassArena)const noexcept{
-    if(classDecl.isSerialize || !classDecl.subsystemTypeName.empty())
+    if(classDecl.isSerialize)
         return;
     if(m_symbols.resolveRefMode(&fieldType) == ParamPassingMode::None){
         const TypeRef* unwrapped = m_symbols.unwrapTypeAlias(&fieldType);
@@ -421,7 +421,7 @@ b8 LayoutOptimizer::validateAndInitClassLayout(const b8 hasPolymorphicBase, cons
         return false;
     }
 
-    if(classDecl.isLogic || !classDecl.systemTypeName.empty() || (classDecl.concreteBase && classDecl.concreteBase->canBorrowMotherArena() && classDecl.concreteBase->needsClassArena))
+    if(classDecl.isLogic || classDecl.isSubsystem || !classDecl.systemTypeName.empty() || (classDecl.concreteBase && classDecl.concreteBase->canBorrowMotherArena() && classDecl.concreteBase->needsClassArena))
         classDecl.needsClassArena = true;
 
     classDecl.orderedFields.clear();
@@ -465,7 +465,7 @@ void LayoutOptimizer::recomputeClassLayout(ClassDecl& classDecl, const b8 hasPol
         return;
     }
 
-    if(classDecl.isLogic || !classDecl.systemTypeName.empty() || (classDecl.concreteBase && classDecl.concreteBase->canBorrowMotherArena() && classDecl.concreteBase->needsClassArena))
+    if(classDecl.isLogic || classDecl.isSubsystem || !classDecl.systemTypeName.empty() || (classDecl.concreteBase && classDecl.concreteBase->canBorrowMotherArena() && classDecl.concreteBase->needsClassArena))
         classDecl.needsClassArena = true;
 
     if(keepFieldOrder){

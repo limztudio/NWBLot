@@ -13,7 +13,6 @@
 #include <impl/assets_shader/cook.adhd>
 #include <impl/assets_shader/shader_composition.adhd>
 #include <impl/assets_shader/types.adhd>
-#include <impl/assets_subsystem/cook.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

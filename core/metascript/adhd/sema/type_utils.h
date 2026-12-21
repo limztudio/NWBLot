@@ -650,7 +650,6 @@ template<typename UnwrapTypeFn, typename ResolveBaseNameFn, typename IsKnownPort
 [[nodiscard]] b8 IsStringBorrowViewType(MStringView name)noexcept;
 [[nodiscard]] b8 AllowsInterfaceTypeArg(MStringView name)noexcept;
 [[nodiscard]] b8 IsSmartPointerDerefType(MStringView name)noexcept;
-[[nodiscard]] b8 IsSubsystemVectorContainerType(MStringView name)noexcept;
 [[nodiscard]] b8 IsLiteralConstObjectType(MStringView name)noexcept;
 [[nodiscard]] const BuiltinFormatArgWrapInfo* FindFormatArgWrapInfo(u8 wrapKindId)noexcept;
 [[nodiscard]] MStringView FindFloatSimdRegisterTypeName(b8 isDouble)noexcept;

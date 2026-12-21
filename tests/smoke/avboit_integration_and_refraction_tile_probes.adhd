@@ -8,8 +8,8 @@
 #include <impl/ecs_render/avboit/types.adhd>
 #include <impl/ecs_render/avboit/avboit_pass_and_geometry_reuse.adhd>
 #include <impl/ecs_render/refraction/rt_refraction.adhd>
-#include <impl/assets_graphics/refractive_subsystem.adhd>
-#include <impl/assets_graphics/transparent_subsystem.adhd>
+#include <impl/subsystems/refractive.adhd>
+#include <impl/subsystems/transparent.adhd>
 #include <impl/assets_scene/asset.adhd>
 #include <impl/ecs_render/refraction/classify_tiles_cs.adhd>
 #include <impl/ecs_render/refraction/finalize_tiles_cs.adhd>

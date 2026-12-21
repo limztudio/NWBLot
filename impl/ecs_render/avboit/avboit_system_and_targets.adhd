@@ -6,7 +6,7 @@
 #include <impl/ecs_render/avboit/depth_warp_cs.adhd>
 #include <impl/ecs_render/avboit/integrate_cs.adhd>
 #include <impl/ecs_render/avboit/types.adhd>
-#include <impl/assets_graphics/transparent_subsystem.adhd>
+#include <impl/subsystems/transparent.adhd>
 #include <impl/ecs_render/avboit/avboit_raster_configuration.adhd>
 #include <impl/ecs_render/avboit/avboit_stage_internal_types.adhd>
 #include <impl/ecs_render/avboit/avboit_target_factory.adhd>

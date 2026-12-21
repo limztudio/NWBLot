@@ -24,8 +24,7 @@ public:
         const TranslationUnit& unit,
         const SymbolTable& symbols,
         MStringView namespacePath,
-        Span<const NamespacePreambleConfig> namespacePreambles = {},
-        const SubsystemCodegenConfig& subsystemConfig = {}
+        Span<const NamespacePreambleConfig> namespacePreambles = {}
     );
 };
 

@@ -407,9 +407,9 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
             const MStringView baseName = m_symbols.resolveBaseTypeName(effective.name);
             ClassDecl* target = m_symbols.findClass(baseName);
             if(target && !target->isImported && !target->isExtern && !target->isSerialize && !target->isGpuPipeline
-                && !target->isMaterialStruct() && !target->isMaterialPatch() && !target->isLogic
+                && !target->isMaterialStruct() && !target->isMaterialPatch() && !target->isLogic && !target->isSubsystem
                 && target->assetTypeName.empty() && target->componentTypeName.empty()
-                && target->systemTypeName.empty() && target->subsystemTypeName.empty()
+                && target->systemTypeName.empty()
                 && target->templateParams.empty() && !target->isReflect){
                 target->isReflect = true;
                 changed = true;
@@ -567,22 +567,34 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
         }
         const usize maxArenaPasses = unit.classes.size() + 1u;
         const ClassDecl* seenLocalLogicClass = nullptr;
+        const ClassDecl* seenLocalSubsystemClass = nullptr;
         for(const ClassDecl* cls : unit.classes){
-            if(!cls || cls->isImported || cls->isExtern || !cls->isLogic)
+            if(!cls || cls->isImported || cls->isExtern)
                 continue;
-            if(seenLocalLogicClass){
-                reportError(errors, cls->span, "at most one '[logic]' class is allowed per .adhd file");
-                ok = false;
+            if(cls->isLogic){
+                if(seenLocalLogicClass){
+                    reportError(errors, cls->span, "at most one '[logic]' class is allowed per .adhd file");
+                    ok = false;
+                }
+                else{
+                    seenLocalLogicClass = cls;
+                }
             }
-            else{
-                seenLocalLogicClass = cls;
+            if(cls->isSubsystem){
+                if(seenLocalSubsystemClass){
+                    reportError(errors, cls->span, "at most one '[subsystem]' class is allowed per .adhd file");
+                    ok = false;
+                }
+                else{
+                    seenLocalSubsystemClass = cls;
+                }
             }
         }
         for(usize pass = 0u; pass < maxArenaPasses; ++pass){
             b8 changed = false;
             for(usize clsIdx = 0u; clsIdx < unit.classes.size(); ++clsIdx){
                 ClassDecl* cls = unit.classes[clsIdx];
-                if(!cls || cls->isExtern || cls->isSerialize || !cls->subsystemTypeName.empty())
+                if(!cls || cls->isExtern || cls->isSerialize)
                     continue;
                 const b8 fromBase = cls->concreteBase && cls->concreteBase->canBorrowMotherArena() && cls->concreteBase->needsClassArena;
                 b8 fromField = false;
@@ -610,9 +622,9 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
         }
         for(usize clsIdx = 0u; clsIdx < unit.classes.size(); ++clsIdx){
             ClassDecl* cls = unit.classes[clsIdx];
-            if(!cls || cls->isExtern || cls->isSerialize || !cls->subsystemTypeName.empty())
+            if(!cls || cls->isExtern || cls->isSerialize)
                 continue;
-            if(!cls->usesStaticClassArena() && classHasFieldOrBaseArena[clsIdx] == 0u && cls->systemTypeName.empty() && !cls->isLogic)
+            if(!cls->usesStaticClassArena() && classHasFieldOrBaseArena[clsIdx] == 0u && cls->systemTypeName.empty() && !cls->isLogic && !cls->isSubsystem)
                 continue;
             for(MethodDecl* m : cls->methods){
                 if(!m || m->isExtern || m->access != AccessSpecifier::Private || m->isConstructor || m->isDestructor
@@ -910,9 +922,9 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
     for(const AssetRegistration& registration : unit.assetRegistrations){
         const ClassDecl* cls = m_symbols.findClass(registration.className);
         const InterfaceDecl* iface = m_symbols.findInterface(registration.className);
-        const b8 concrete = cls && !cls->isExtern && cls->templateParams.empty() && (!cls->subsystemTypeName.empty() || !cls->assetTypeName.empty());
+        const b8 concrete = cls && !cls->isExtern && cls->templateParams.empty() && !cls->assetTypeName.empty();
         if(!concrete && !(iface && !iface->isExtern && !iface->assetTypeName.empty())){
-            reportError(errors, registration.span, "register_asset requires an asset or a subsystem");
+            reportError(errors, registration.span, "register_asset requires an asset");
             ok = false;
         }
         if(!checkTypeRef(*registration.registrar, errors, nullptr, nullptr)){

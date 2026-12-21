@@ -121,12 +121,84 @@ void VerifyMetascriptLogic_NegativeDiagnostics(){
 }
 
 
+void VerifyMetascriptSubsystem_ValidCodegenAndMetadata(){
+    const StringView subSource = "[asset(\"sampler\")]\r\nclass Sampler {\r\n    public u32 id = 0u;\r\n}\r\nenum<u8> QualityMode {\r\n    Low = 1,\r\n    High = 3,\r\n    kCount\r\n}\r\n[subsystem, subsystem_depends(\"engine/subsystems/base.adhd\")]\r\nclass SampleRenderSubsystem {\r\n    public i32 maxDrawCalls = 64;\r\n    public QualityMode quality = QualityMode::Low;\r\n    public AssetRef<Sampler> defaultSampler = AssetRef<Sampler>(\"engine/samplers/linear_clamp\");\r\n    public Vector<AssetRef<Sampler>> extraSamplers;\r\n    private b8 m_initialized = false;\r\n    public SampleRenderSubsystem(){\r\n        this.extraSamplers.push_back(AssetRef<Sampler>(\"engine/samplers/nearest_clamp\"));\r\n        this.extraSamplers.push_back(AssetRef<Sampler>(\"engine/samplers/linear_wrap\"));\r\n    }\r\n    public b8 initialize(mut SubsystemContext context){\r\n        this.m_initialized = true;\r\n        return true;\r\n    }\r\n    public void deinitialize(mut SubsystemContext context){\r\n        this.m_initialized = false;\r\n    }\r\n}\r\n";
+
+    AdhdTestArena ta;
+    CompilerOptions options;
+    options.source = subSource;
+    options.virtualFilePath = "subsystems/sample_render.adhd";
+    options.subsystemVirtualPath = "engine/subsystems/sample_render.adhd";
+    options.emitCpp = true;
+    CompileResult result(ta.arena);
+    ASSERT_TRUE(CompileOptionsResult(options, ta.arena, result));
+
+    const StringView header = GeneratedHeaderView(result);
+    const StringView source = GeneratedSourceView(result);
+    EXPECT_NE(header.find("<core/ecs/subsystem.h>"), usize.max);
+    EXPECT_NE(header.find("::NWB::Core::ECS::ISubsystem"), usize.max);
+    EXPECT_NE(header.find("SubsystemScriptPath"), usize.max);
+    EXPECT_NE(header.find("engine/subsystems/sample_render.adhd"), usize.max);
+    EXPECT_NE(source.find("parentSubsystemPaths"), usize.max);
+    EXPECT_NE(source.find("engine/subsystems/base.adhd"), usize.max);
+    EXPECT_NE(source.find("writeSubsystemAssetRefList"), usize.max);
+    EXPECT_NE(source.find("SubsystemAutoRegistrar"), usize.max);
+
+    CompilerSubsystemMetadataTestResult meta(ta.arena);
+    RunExtractSubsystemMetadata(subSource, "subsystems/sample_render.adhd", ta.arena, meta);
+    ASSERT_TRUE(meta.ok);
+    EXPECT_EQ(MStringAsView(meta.className), "SampleRenderSubsystem");
+    EXPECT_EQ(meta.parentCount, 1u);
+    EXPECT_EQ(MStringAsView(meta.parentPathsSummary), "engine/subsystems/base.adhd");
+    EXPECT_EQ(meta.fieldCount, 4u);
+    const StringView summary = MStringAsView(meta.summary);
+    EXPECT_NE(summary.find("maxDrawCalls:"), usize.max);
+    EXPECT_NE(summary.find("quality:"), usize.max);
+    EXPECT_NE(summary.find("Low=1,High=3"), usize.max);
+    EXPECT_NE(summary.find("defaultSampler:24:sampler=engine/samplers/linear_clamp"), usize.max);
+    EXPECT_NE(summary.find("extraSamplers:26:sampler={engine/samplers/nearest_clamp,engine/samplers/linear_wrap}"), usize.max);
+    EXPECT_EQ(summary.find("m_initialized"), usize.max);
+}
+
+void VerifyMetascriptSubsystem_NegativeDiagnostics(){
+    AdhdTestArena ta;
+
+    const auto expectSubFail = lambda[mut ta](const StringView code, const StringView vpath, const b8 withSubPath) -> void{
+        CompilerOptions opts;
+        opts.source = code;
+        opts.virtualFilePath = vpath;
+        if(withSubPath)
+            opts.subsystemVirtualPath = vpath;
+        opts.emitCpp = true;
+        CompileResult res(ta.arena);
+        EXPECT_FALSE(CompileOptionsResult(opts, ta.arena, res));
+        EXPECT_FALSE(res.errors.empty());
+    };
+
+    expectSubFail("[subsystem(\"legacy\")]\r\nclass LegacySub {}\r\n", "subsystems/legacy.adhd", true);
+    expectSubFail("[subsystem]\r\nclass MissingPathSub {}\r\n", "subsystems/missing_path.adhd", false);
+    expectSubFail("[subsystem]\r\nclass FirstSub {}\r\n[subsystem]\r\nclass SecondSub {}\r\n", "subsystems/dup.adhd", true);
+    expectSubFail("[subsystem, arena]\r\nclass ArenaSub {}\r\n", "subsystems/arena.adhd", true);
+    expectSubFail("[subsystem, reflect]\r\nclass ReflectSub {}\r\n", "subsystems/reflect.adhd", true);
+    expectSubFail("[subsystem, serialize]\r\nclass SerializeSub {}\r\n", "subsystems/serialize.adhd", true);
+    expectSubFail("[subsystem_depends(\"engine/subsystems/base.adhd\")]\r\nclass PlainCls {}\r\n", "subsystems/non_sub_dep.adhd", true);
+    expectSubFail("[subsystem, subsystem_depends(\"engine/subsystems/base\")]\r\nclass NoExtDepSub {}\r\n", "subsystems/no_ext.adhd", true);
+    expectSubFail("[subsystem, subsystem_depends(\"engine/../bad.adhd\")]\r\nclass DotDotDepSub {}\r\n", "subsystems/dotdot.adhd", true);
+    expectSubFail("[subsystem]\r\nclass BadInitSub {\r\n    public void initialize(mut SubsystemContext ctx){}\r\n}\r\n", "subsystems/bad_init.adhd", true);
+    expectSubFail("[subsystem]\r\nclass BadDeinitSub {\r\n    public b8 deinitialize(mut SubsystemContext ctx){ return true; }\r\n}\r\n", "subsystems/bad_deinit.adhd", true);
+    expectSubFail("[subsystem]\r\nclass BadFieldSub {\r\n    public Vector<f32> unsupported;\r\n}\r\n", "subsystems/bad_field.adhd", true);
+    expectSubFail("[subsystem]\r\nclass NoDefaultCtorSub {\r\n    public NoDefaultCtorSub(const i32 required){}\r\n}\r\n", "subsystems/no_ctor.adhd", true);
+}
+
+
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 NWB_ADHD_GTEST(MetascriptLogic, MultiComponentAttribute, VerifyMetascriptLogic_MultiComponentAttribute)
 NWB_ADHD_GTEST(MetascriptLogic, ValidLogicCodegenAndMetadata, VerifyMetascriptLogic_ValidLogicCodegenAndMetadata)
 NWB_ADHD_GTEST(MetascriptLogic, NegativeDiagnostics, VerifyMetascriptLogic_NegativeDiagnostics)
+NWB_ADHD_GTEST(MetascriptSubsystem, ValidCodegenAndMetadata, VerifyMetascriptSubsystem_ValidCodegenAndMetadata)
+NWB_ADHD_GTEST(MetascriptSubsystem, NegativeDiagnostics, VerifyMetascriptSubsystem_NegativeDiagnostics)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

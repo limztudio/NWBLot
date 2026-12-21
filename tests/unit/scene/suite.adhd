@@ -9,16 +9,21 @@
 #include <impl/ecs_scene/camera_types.adhd>
 #include <tests/unit/scene/name_cases.adhd>
 #include <impl/assets_graphics/components.adhd>
-#include <impl/assets_graphics/renderer_subsystem.adhd>
-#include <impl/assets_graphics/transparent_subsystem.adhd>
+#include <impl/subsystems/renderer.adhd>
+#include <impl/subsystems/skinning.adhd>
+#include <impl/subsystems/transparent.adhd>
+#include <impl/subsystems/ui.adhd>
 #include <impl/assets_mesh/skin_asset.adhd>
 #include <impl/assets_scene/asset.adhd>
 #include <impl/assets_scene/component_assets.adhd>
 #include <impl/assets_scene/component_binary.adhd>
-#include <impl/assets_subsystem/asset.adhd>
+#include <impl/assets_scene/scene_asset_binary_codec.adhd>
 #include <impl/assets_ui_skin/types.adhd>
 #include <impl/ecs_scene/module.adhd>
 #include <tests/common/value_storage.adhd>
+#include <tests/unit/scene/subsystems/test_child_subsystem.adhd>
+#include <tests/unit/scene/subsystems/test_cycle_a_subsystem.adhd>
+#include <tests/unit/scene/subsystems/test_cycle_b_subsystem.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -75,51 +80,17 @@ Vector<u8> MakeComponentBinary<Payload>(const Name componentType, const Payload 
     return binary;
 }
 
-void AppendSceneParent(mut ISubsystem subsystem, const Name path){
-    subsystem.editParentRefs().push_back(SubsystemRef(path));
+SceneSubsystemConfig MakeTestSceneSubsystemConfig(const Name script){
+    SceneSubsystemConfig cfg;
+    cfg.script = script;
+    return cfg;
 }
 
-const Vector<SubsystemRef> SceneParents(const ISubsystem subsystem){
-    return subsystem.parentRefs();
-}
-
-void PopulateRequiredSubsystemFields(mut ISubsystem subsystem){
-    for(usize i = 0u; i < subsystem.fieldCount(); ++i){
-        if(subsystem.fieldDescriptor(i).isArray){
-            if(subsystem.fieldValueCount(i) == 0u)
-                subsystem.appendFieldValue(i, s_SceneAssetNameEngineTestDefaultAsset);
-        }
-        else if(subsystem.fieldValue(i, 0u) == s_NameNone)
-            subsystem.appendFieldValue(i, s_SceneAssetNameEngineTestDefaultAsset);
-    }
-}
-
-Vector<u8> MakeSubsystemBinary(const ISubsystem subsystem){
-    const usize subsystemCount = subsystem.parentRefs().size();
-    const usize fieldCount = subsystem.fieldCount();
-    u64 totalAssetCount = 0u;
-    for(usize i = 0u; i < fieldCount; ++i)
-        totalAssetCount += cast<u64>(subsystem.fieldValueCount(i));
-
-    SubsystemHeaderBinary header;
-    header.subsystemTypeHash = subsystem.assetType().hash();
-    header.subsystemCount = cast<u64>(subsystemCount);
-    header.fieldCount = cast<u64>(fieldCount);
-    header.assetCount = totalAssetCount;
-    Vector<u8> binary;
-    binary.reserve(size_of<SubsystemHeaderBinary>() + subsystemCount * size_of<NameHash>() + fieldCount * size_of<u64>() + cast<usize>(totalAssetCount) * size_of<NameHash>());
-    AppendPOD(binary, header);
-    for(const SubsystemRef ref : subsystem.parentRefs())
-        AppendPOD(binary, ref.name().hash());
-    for(usize i = 0u; i < fieldCount; ++i){
-        const u64 valueCount = cast<u64>(subsystem.fieldValueCount(i));
-        AppendPOD(binary, valueCount);
-    }
-    for(usize i = 0u; i < fieldCount; ++i){
-        for(usize elementIndex = 0u; elementIndex < subsystem.fieldValueCount(i); ++elementIndex)
-            AppendPOD(binary, subsystem.fieldValue(i, elementIndex).hash());
-    }
-    return binary;
+SceneSubsystemFieldOverride MakeTestSubsystemOverride(const StringView name, const LogicFieldValue value){
+    SceneSubsystemFieldOverride entry;
+    EXPECT_TRUE(entry.fieldName.assign(name));
+    entry.value = value;
+    return entry;
 }
 
 Vector<u8> BuildTestProjectBinary(const Name startScene){
@@ -130,24 +101,10 @@ Vector<u8> BuildTestProjectBinary(const Name startScene){
     return binary;
 }
 
-Vector<u8> BuildTestSceneBinary(const Span<SubsystemRef> subsystems, const HashMap<Name, SceneAssetRef> assets, const Span<EntityRef> entities){
-    SceneHeaderBinary header;
-    header.subsystemCount = cast<u64>(subsystems.size());
-    header.entityCount = cast<u64>(entities.size());
-    header.assetCount = cast<u64>(assets.size());
+Vector<u8> BuildTestSceneBinary(const Span<SceneSubsystemConfig> subsystems, const HashMap<Name, SceneAssetRef> assets, const Span<EntityRef> entities){
     Vector<u8> binary;
-    binary.reserve(size_of<SceneHeaderBinary>() + (subsystems.size() + entities.size()) * size_of<NameHash>() + assets.size() * size_of<SceneAssetEntryBinary>());
-    AppendPOD(binary, header);
-    for(const SubsystemRef ref : subsystems)
-        AppendPOD(binary, ref.name().hash());
-    for(const EntityRef ref : entities)
-        AppendPOD(binary, ref.name().hash());
-    for(const auto asset : assets){
-        SceneAssetEntryBinary entry;
-        entry.nicknameHash = asset.first.hash();
-        entry.assetHash = asset.second.name().hash();
-        AppendPOD(binary, entry);
-    }
+    const b8 ok = SceneAssetBinaryCodec().serializeScene(subsystems, entities, assets, binary);
+    EXPECT_TRUE(ok);
     return binary;
 }
 
@@ -255,12 +212,6 @@ void VerifySceneSubsystemAssets_RejectsMissingSharedOpticalGroupAndDuplicateEnti
     mut MapAssetBinarySource source = sourceSlot.constructIn(arena);
     AssetManager assets(arena, registry, source);
 
-    TestValueSlot<RendererSubsystem> rendererSubsystemSlot;
-    mut RendererSubsystem rendererSubsystem = rendererSubsystemSlot.constructIn(arena, s_SceneAssetNameEngineSubsystemsRenderer);
-    PopulateRequiredSubsystemFields(rendererSubsystem);
-    source.setBinary(s_SceneAssetNameEngineSubsystemsRenderer, MakeSubsystemBinary(rendererSubsystem));
-
-    ASSERT_TRUE(RegisterTestCodec<SubsystemAssetCodec>(registry));
     ASSERT_TRUE(RegisterTestCodec<ComponentAssetCodec>(registry));
     ASSERT_TRUE(RegisterTestCodec<DeclaredAssetCodec<EntityAsset>>(registry));
     ASSERT_TRUE(RegisterTestCodec<DeclaredAssetCodec<ProjectAsset>>(registry));
@@ -324,8 +275,8 @@ void VerifySceneSubsystemAssets_RejectsMissingSharedOpticalGroupAndDuplicateEnti
     duplicateComponents.push_back(ComponentRef(Name("project/entities/hero/transform_duplicate")));
     source.setBinary(s_SceneCaseProjectEntitiesDuplicateCompEntity, BuildTestEntityBinary(duplicateComponents));
 
-    Vector<SubsystemRef> sceneSubsystems = Vector<SubsystemRef>();
-    sceneSubsystems.push_back(SubsystemRef(s_SceneAssetNameEngineSubsystemsRenderer));
+    Vector<SceneSubsystemConfig> sceneSubsystems;
+    sceneSubsystems.push_back(MakeTestSceneSubsystemConfig(s_SceneAssetNameEngineSubsystemsRenderer));
     HashMap<Name, SceneAssetRef> sceneAssets = HashMap<Name, SceneAssetRef>();
     Vector<EntityRef> duplicateSceneEntities = Vector<EntityRef>();
     duplicateSceneEntities.push_back(EntityRef(Name("project/entities/duplicate_comp_entity")));
@@ -412,31 +363,104 @@ void VerifyFlyCameraInput_InvalidKeyIndicesAndClearPreserveInputBounds(){
     EXPECT_FALSE(input.keyPressed(Key::Menu));
 }
 
-void VerifySceneSubsystemAssets_RejectsMismatchedSubsystemTypeTrailingBytesAndCorruptedMagic(){
+void VerifySceneSubsystemAssets_V2BinaryRoundtripAndMalformedRejection(){
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
 
     HeapStorage arena(s_SceneCaseTestsSceneSubsystemRoundTrip);
-    TestValueSlot<SkinningSubsystem> skinningSubsystemSlot;
-    mut SkinningSubsystem skinningSubsystem = skinningSubsystemSlot.constructIn(arena, s_SceneAssetNameEngineSubsystemsSkinning);
-    PopulateRequiredSubsystemFields(skinningSubsystem);
+    SceneAsset src(Name("test/scenes/v2_roundtrip"));
+    Vector<SceneSubsystemConfig> configs;
+    SceneSubsystemConfig cfg;
+    cfg.script = Name("test/subsystems/test_parent_subsystem.adhd");
+    cfg.overrides.push_back(MakeTestSubsystemOverride("initOrderTag", LogicFieldValueFromSigned(LogicFieldKind::I32, 42)));
+    LogicFieldValue labelVal;
+    ASSERT_TRUE(LogicFieldValueTryFromText(LogicFieldKind::String, "Mixed_Case", labelVal));
+    cfg.overrides.push_back(MakeTestSubsystemOverride("label", labelVal));
+    cfg.overrides.push_back(MakeTestSubsystemOverride("defaultRef", LogicFieldValueFromAssetRef(Name("test/assets/custom_parent"))));
+    SceneSubsystemFieldOverride listOv;
+    ASSERT_TRUE(listOv.fieldName.assign("assetList"));
+    listOv.value.kind = LogicFieldKind::AssetRefList;
+    listOv.assetRefList.push_back(Name("test/assets/override_1"));
+    listOv.assetRefList.push_back(Name("test/assets/override_2"));
+    cfg.overrides.push_back(listOv);
+    configs.push_back(cfg);
 
-    const Vector<u8> skinningBinary = MakeSubsystemBinary(skinningSubsystem);
-    SubsystemAssetCodec codec = SubsystemAssetCodec();
+    HashMap<Name, SceneAssetRef> assets;
+    Vector<EntityRef> entities;
+    src.setContents(configs, assets, entities);
+    ASSERT_TRUE(src.validatePayload());
 
-    TypedSubsystemAssetCodec<RendererSubsystem> rendererCodec = TypedSubsystemAssetCodec<RendererSubsystem>();
-    EXPECT_FALSE(rendererCodec.deserialize(s_SceneAssetNameEngineSubsystemsSkinning, skinningBinary, arena).has_value());
-    EXPECT_TRUE(SawCapturedError(logger, "subsystem binary type does not match"));
+    Vector<u8> binary;
+    ASSERT_TRUE(SceneAssetBinaryCodec().serializeScene(Span<SceneSubsystemConfig>(configs), Span<EntityRef>(entities), assets, binary));
 
-    Vector<u8> trailing = skinningBinary;
-    trailing.push_back(0u);
-    EXPECT_FALSE(codec.deserialize(s_SceneAssetNameEngineSubsystemsSkinning, trailing, arena).has_value());
-    EXPECT_TRUE(SawCapturedError(logger, "trailing bytes detected"));
+    SceneAsset dst(Name("test/scenes/v2_roundtrip_dst"));
+    ASSERT_TRUE(dst.loadBinary(Span<u8>(binary)));
+    ASSERT_EQ(dst.subsystems().size(), 1u);
+    EXPECT_EQ(dst.subsystems()[0u].script, cfg.script);
+    ASSERT_EQ(dst.subsystems()[0u].overrides.size(), 4u);
+    EXPECT_EQ(dst.subsystems()[0u].overrides[0u].fieldName.view(), "assetList");
+    ASSERT_EQ(dst.subsystems()[0u].overrides[0u].assetRefList.size(), 2u);
+    EXPECT_EQ(dst.subsystems()[0u].overrides[0u].assetRefList[1u], Name("test/assets/override_2"));
+    EXPECT_EQ(dst.subsystems()[0u].overrides[1u].fieldName.view(), "defaultRef");
+    EXPECT_EQ(dst.subsystems()[0u].overrides[1u].value.nameValue, Name("test/assets/custom_parent"));
+    EXPECT_EQ(dst.subsystems()[0u].overrides[2u].fieldName.view(), "initOrderTag");
+    EXPECT_EQ(dst.subsystems()[0u].overrides[2u].value.intValue, 42);
+    EXPECT_EQ(dst.subsystems()[0u].overrides[3u].fieldName.view(), "label");
+    EXPECT_EQ(dst.subsystems()[0u].overrides[3u].value.textValue.view(), "Mixed_Case");
 
-    Vector<u8> badMagic = skinningBinary;
-    badMagic[0u] ^= 0xFFu;
-    EXPECT_FALSE(codec.deserialize(s_SceneAssetNameEngineSubsystemsSkinning, badMagic, arena).has_value());
-    EXPECT_TRUE(SawCapturedError(logger, "invalid subsystem asset format"));
+    {
+        Vector<u8> oldVer = binary;
+        oldVer[4u] = 1u;
+        oldVer[5u] = 0u;
+        oldVer[6u] = 0u;
+        oldVer[7u] = 0u;
+        SceneAsset bad(Name("test/scenes/old_ver"));
+        EXPECT_FALSE(bad.loadBinary(Span<u8>(oldVer)));
+    }
+    {
+        Vector<u8> trailing = binary;
+        trailing.push_back(0u);
+        SceneAsset bad(Name("test/scenes/trailing"));
+        EXPECT_FALSE(bad.loadBinary(Span<u8>(trailing)));
+    }
+    {
+        Vector<u8> badMagic = binary;
+        badMagic[0u] ^= 0xFFu;
+        SceneAsset bad(Name("test/scenes/bad_magic"));
+        EXPECT_FALSE(bad.loadBinary(Span<u8>(badMagic)));
+    }
+    {
+        Vector<u8> unsortedBin;
+        SceneHeaderBinary hdr;
+        hdr.subsystemCount = 1u;
+        AppendPOD(unsortedBin, hdr);
+        SceneSubsystemEntryHeaderBinary subHdr;
+        subHdr.scriptHash = cfg.script.hash();
+        subHdr.overrideCount = 2u;
+        AppendPOD(unsortedBin, subHdr);
+        LogicFieldOverrideHeaderBinary ovB;
+        ovB.fieldNameLen = 1u;
+        ovB.kind = cast<u8>(LogicFieldKind::Bool);
+        AppendPOD(unsortedBin, ovB);
+        unsortedBin.push_back(cast<u8>(98u));
+        unsortedBin.push_back(1u);
+        LogicFieldOverrideHeaderBinary ovA;
+        ovA.fieldNameLen = 1u;
+        ovA.kind = cast<u8>(LogicFieldKind::Bool);
+        AppendPOD(unsortedBin, ovA);
+        unsortedBin.push_back(cast<u8>(97u));
+        unsortedBin.push_back(0u);
+        SceneAsset badOrder(Name("test/scenes/unsorted_ov"));
+        EXPECT_FALSE(badOrder.loadBinary(Span<u8>(unsortedBin)));
+    }
+    {
+        Vector<SceneSubsystemConfig> dupConfigs;
+        dupConfigs.push_back(MakeTestSceneSubsystemConfig(cfg.script));
+        dupConfigs.push_back(MakeTestSceneSubsystemConfig(cfg.script));
+        SceneAsset dupScene(Name("test/scenes/dup_script"));
+        dupScene.setContents(dupConfigs, assets, entities);
+        EXPECT_FALSE(dupScene.validatePayload());
+    }
 }
 
 void VerifySceneSubsystemAssets_RejectsEmptyProjectStartSceneAndEmptySceneSubsystems(){
@@ -456,36 +480,40 @@ void VerifySceneSubsystemAssets_RejectsEmptyProjectStartSceneAndEmptySceneSubsys
     EXPECT_EQ(retained.startScene().name(), s_SceneCaseProjectScenesMain);
 
     DeclaredAssetCodec<SceneAsset> sceneCodec = DeclaredAssetCodec<SceneAsset>();
-    Vector<SubsystemRef> emptySubsystems = Vector<SubsystemRef>();
+    Vector<SceneSubsystemConfig> emptySubsystems;
     HashMap<Name, SceneAssetRef> sceneAssets = HashMap<Name, SceneAssetRef>();
     Vector<EntityRef> emptyEntities = Vector<EntityRef>();
     const Vector<u8> emptySceneBinary = BuildTestSceneBinary(emptySubsystems, sceneAssets, emptyEntities);
     EXPECT_FALSE(sceneCodec.deserialize(s_SceneFixtureNameProjectScenesEmpty, emptySceneBinary, arena).has_value());
     EXPECT_TRUE(SawCapturedError(logger, "scene must declare at least one subsystem"));
 
-    Vector<SubsystemRef> retainedSubsystems;
-    retainedSubsystems.push_back(SubsystemRef(s_SceneAssetNameEngineSubsystemsRenderer));
+    Vector<SceneSubsystemConfig> retainedSubsystems;
+    retainedSubsystems.push_back(MakeTestSceneSubsystemConfig(s_SceneAssetNameEngineSubsystemsRenderer));
     SceneAsset retainedScene(s_SceneFixtureNameProjectScenesEmpty);
     retainedScene.setContents(retainedSubsystems, sceneAssets, emptyEntities);
     SceneHeaderBinary duplicateHeader;
     duplicateHeader.subsystemCount = 1u;
     duplicateHeader.assetCount = 2u;
+    SceneSubsystemEntryHeaderBinary subEntryHeader;
+    subEntryHeader.scriptHash = s_SceneAssetNameEngineSubsystemsRenderer.hash();
+    subEntryHeader.overrideCount = 0u;
+    subEntryHeader.reserved = 0u;
     SceneAssetEntryBinary duplicateEntry;
     duplicateEntry.nicknameHash = s_SceneCaseCesiumManModel.hash();
     duplicateEntry.assetHash = s_SceneCaseProjectMaterialsMatSkinnedUv.hash();
     Vector<u8> duplicateBinary;
     AppendPOD(duplicateBinary, duplicateHeader);
-    AppendPOD(duplicateBinary, s_SceneAssetNameEngineSubsystemsRenderer.hash());
+    AppendPOD(duplicateBinary, subEntryHeader);
     AppendPOD(duplicateBinary, duplicateEntry);
     AppendPOD(duplicateBinary, duplicateEntry);
     EXPECT_FALSE(retainedScene.loadBinary(duplicateBinary));
     ASSERT_EQ(retainedScene.subsystems().size(), 1u);
-    EXPECT_EQ(retainedScene.subsystems()[0u].name(), s_SceneAssetNameEngineSubsystemsRenderer);
+    EXPECT_EQ(retainedScene.subsystems()[0u].script, s_SceneAssetNameEngineSubsystemsRenderer);
     EXPECT_TRUE(retainedScene.assets().empty());
     EXPECT_TRUE(SawCapturedError(logger, "duplicate asset nickname"));
 }
 
-void VerifySceneSubsystemAssets_DeduplicatesSubsystemRefsAndPreservesPreviousSceneOnLoadFailure(){
+void VerifySceneSubsystemAssets_LifecycleOrderingOverridesRollbackAndErrors(){
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
 
@@ -498,74 +526,131 @@ void VerifySceneSubsystemAssets_DeduplicatesSubsystemRefsAndPreservesPreviousSce
     TestValueSlot<ActiveSceneSubsystems> activeSlot;
     mut ActiveSceneSubsystems active = activeSlot.constructIn(globalArena);
 
-    TestValueSlot<RendererSubsystem> rendererSubsystemSlot;
-    mut RendererSubsystem rendererSubsystem = rendererSubsystemSlot.constructIn(arena, s_SceneAssetNameEngineSubsystemsRenderer);
-    PopulateRequiredSubsystemFields(rendererSubsystem);
-
-    TestValueSlot<SkinningSubsystem> skinningSubsystemSlot;
-    mut SkinningSubsystem skinningSubsystem = skinningSubsystemSlot.constructIn(arena, s_SceneAssetNameEngineSubsystemsSkinning);
-    PopulateRequiredSubsystemFields(skinningSubsystem);
-
-    TestValueSlot<TransparentSubsystem> transparentSubsystemSlot;
-    mut TransparentSubsystem transparentSubsystem = transparentSubsystemSlot.constructIn(arena, s_SceneAssetNameEngineSubsystemsTransparent);
-    AppendSceneParent(transparentSubsystem, s_SceneAssetNameEngineSubsystemsRenderer);
-    AppendSceneParent(transparentSubsystem, s_SceneAssetNameEngineSubsystemsSkinning);
-    PopulateRequiredSubsystemFields(transparentSubsystem);
-
-    TestValueSlot<UiSubsystem> uiSubsystemSlot;
-    mut UiSubsystem uiSubsystem = uiSubsystemSlot.constructIn(arena, s_SceneAssetNameEngineSubsystemsUi);
-    AppendSceneParent(uiSubsystem, s_SceneAssetNameEngineSubsystemsRenderer);
-    AppendSceneParent(uiSubsystem, s_SceneAssetNameEngineSubsystemsRenderer);
-    PopulateRequiredSubsystemFields(uiSubsystem);
-
-    source.setBinary(s_SceneAssetNameEngineSubsystemsRenderer, MakeSubsystemBinary(rendererSubsystem));
-    source.setBinary(s_SceneAssetNameEngineSubsystemsSkinning, MakeSubsystemBinary(skinningSubsystem));
-    source.setBinary(s_SceneAssetNameEngineSubsystemsTransparent, MakeSubsystemBinary(transparentSubsystem));
-    source.setBinary(s_SceneAssetNameEngineSubsystemsUi, MakeSubsystemBinary(uiSubsystem));
-    source.setBinary(s_DefaultProjectVirtualPath, BuildTestProjectBinary(s_SceneCaseProjectScenesMain));
-
-    ASSERT_TRUE(RegisterTestCodec<SubsystemAssetCodec>(registry));
     ASSERT_TRUE(RegisterTestCodec<DeclaredAssetCodec<ProjectAsset>>(registry));
     ASSERT_TRUE(RegisterTestCodec<DeclaredAssetCodec<SceneAsset>>(registry));
 
-    Vector<SubsystemRef> sceneSubsystems = Vector<SubsystemRef>();
-    sceneSubsystems.push_back(SubsystemRef(s_SceneAssetNameEngineSubsystemsRenderer));
-    sceneSubsystems.push_back(SubsystemRef(s_SceneAssetNameEngineSubsystemsRenderer));
-    sceneSubsystems.push_back(SubsystemRef(s_SceneAssetNameEngineSubsystemsUi));
-    sceneSubsystems.push_back(SubsystemRef(s_SceneAssetNameEngineSubsystemsTransparent));
-    HashMap<Name, SceneAssetRef> sceneAssets = HashMap<Name, SceneAssetRef>();
+    const Name parentScript = Name("test/subsystems/test_parent_subsystem.adhd");
+    const Name childScript = Name("test/subsystems/test_child_subsystem.adhd");
+    const Name cycleAScript = Name("test/subsystems/test_cycle_a_subsystem.adhd");
+    HashMap<Name, SceneAssetRef> sceneAssets;
     sceneAssets.try_emplace(s_SceneCaseCesiumManModel, SceneAssetRef(Name("project/characters/cesium_man/model")));
-    Vector<EntityRef> emptyEntities = Vector<EntityRef>();
-    source.setBinary(s_SceneCaseProjectScenesMain, BuildTestSceneBinary(sceneSubsystems, sceneAssets, emptyEntities));
+    Vector<EntityRef> emptyEntities;
 
-    ASSERT_TRUE(active.loadProjectStartScene(assets));
-    EXPECT_EQ(active.subsystemCount(), 4u);
-    EXPECT_FALSE(active.findSceneAsset(s_SceneFixtureNameNonexistentNickname).valid());
+    {
+        Vector<SceneSubsystemConfig> implicitParent;
+        implicitParent.push_back(MakeTestSceneSubsystemConfig(childScript));
+        source.setBinary(s_SceneCaseProjectScenesMain, BuildTestSceneBinary(implicitParent, sceneAssets, emptyEntities));
+        source.setBinary(s_DefaultProjectVirtualPath, BuildTestProjectBinary(s_SceneCaseProjectScenesMain));
+        ASSERT_TRUE(active.loadProjectStartScene(assets));
+        EXPECT_EQ(active.subsystemCount(), 2u);
+        EXPECT_TRUE(active.hasSubsystem<TestParentSubsystem>());
+        EXPECT_TRUE(active.hasSubsystem<TestChildSubsystem>());
+    }
 
-    ASSERT_TRUE(active.hasSubsystem<UiSubsystem>());
-    ASSERT_EQ(SceneParents(active.findSubsystem<UiSubsystem>().value()).size(), 1u);
-    EXPECT_EQ(SceneParents(active.findSubsystem<UiSubsystem>().value())[0u].name(), s_SceneAssetNameEngineSubsystemsRenderer);
+    {
+        Vector<SceneSubsystemConfig> orderedSubs;
+        SceneSubsystemConfig childCfg = MakeTestSceneSubsystemConfig(childScript);
+        SceneSubsystemConfig parentCfg = MakeTestSceneSubsystemConfig(parentScript);
+        parentCfg.overrides.push_back(MakeTestSubsystemOverride("initOrderTag", LogicFieldValueFromSigned(LogicFieldKind::I32, 77)));
+        LogicFieldValue labelVal;
+        ASSERT_TRUE(LogicFieldValueTryFromText(LogicFieldKind::String, "override_parent", labelVal));
+        parentCfg.overrides.push_back(MakeTestSubsystemOverride("label", labelVal));
+        parentCfg.overrides.push_back(MakeTestSubsystemOverride("defaultRef", LogicFieldValueFromAssetRef(Name("test/assets/custom_ref"))));
+        SceneSubsystemFieldOverride listOv;
+        ASSERT_TRUE(listOv.fieldName.assign("assetList"));
+        listOv.value.kind = LogicFieldKind::AssetRefList;
+        listOv.assetRefList.push_back(Name("test/assets/only_one"));
+        parentCfg.overrides.push_back(listOv);
+        orderedSubs.push_back(childCfg);
+        orderedSubs.push_back(parentCfg);
+        source.setBinary(Name("project/scenes/ordered"), BuildTestSceneBinary(orderedSubs, sceneAssets, emptyEntities));
 
-    TestValueSlot<RendererSubsystem> duplicateRendererSubsystemSlot;
-    mut RendererSubsystem duplicateRendererSubsystem = duplicateRendererSubsystemSlot.constructIn(arena, s_SceneCaseProjectSubsystemsRendererOverride);
-    PopulateRequiredSubsystemFields(duplicateRendererSubsystem);
-    source.setBinary(s_SceneCaseProjectSubsystemsRendererOverride, MakeSubsystemBinary(duplicateRendererSubsystem));
-    Vector<SubsystemRef> duplicateTypeSceneSubsystems = Vector<SubsystemRef>();
-    duplicateTypeSceneSubsystems.push_back(SubsystemRef(s_SceneAssetNameEngineSubsystemsRenderer));
-    duplicateTypeSceneSubsystems.push_back(SubsystemRef(Name("project/subsystems/renderer_override")));
-    source.setBinary(s_SceneCaseProjectScenesDuplicateType, BuildTestSceneBinary(duplicateTypeSceneSubsystems, sceneAssets, emptyEntities));
-    EXPECT_FALSE(active.loadScene(SceneRef(Name("project/scenes/duplicate_type")), assets));
+        ASSERT_TRUE(active.loadScene(SceneRef(Name("project/scenes/ordered")), assets));
+        ASSERT_EQ(active.subsystemCount(), 2u);
+        EcsTestWorld tw;
+        ASSERT_TRUE(active.initializeSubsystems(tw.world, assets));
+        EXPECT_TRUE(active.subsystemsInitialized());
+        EXPECT_FALSE(active.loadScene(SceneRef(s_SceneCaseProjectScenesMain), assets));
 
-    Vector<SubsystemRef> brokenSceneSubsystems = Vector<SubsystemRef>();
-    brokenSceneSubsystems.push_back(SubsystemRef(Name("project/subsystems/missing_subsystem")));
-    source.setBinary(s_SceneCaseProjectScenesBroken, BuildTestSceneBinary(brokenSceneSubsystems, sceneAssets, emptyEntities));
+        const TestParentSubsystem parent = active.findSubsystem<TestParentSubsystem>().value();
+        const TestChildSubsystem child = active.findSubsystem<TestChildSubsystem>().value();
+        EXPECT_EQ(parent.initOrderTag, 77);
+        EXPECT_EQ(StringView(parent.label), "override_parent");
+        EXPECT_EQ(parent.defaultRef.name(), Name("test/assets/custom_ref"));
+        ASSERT_EQ(parent.assetList.size(), 1u);
+        EXPECT_EQ(parent.assetList[0u].name(), Name("test/assets/only_one"));
+        EXPECT_EQ(child.observedParentTag(), 77);
+        EXPECT_EQ(parent.initCount(), 1u);
+        EXPECT_EQ(child.initCount(), 1u);
 
-    EXPECT_TRUE(SawCapturedError(logger, "duplicate subsystem type"));
-    EXPECT_FALSE(active.loadScene(SceneRef(s_SceneCaseProjectScenesBroken), assets));
-    EXPECT_EQ(active.scene().name(), s_SceneCaseProjectScenesMain);
-    EXPECT_EQ(active.subsystemCount(), 4u);
-    const auto foundSceneAsset = active.findSceneAsset(s_SceneFixtureNameCesiumManModel);
-    EXPECT_EQ(foundSceneAsset.name(), Name("project/characters/cesium_man/model"));
+        active.deinitializeSubsystems(tw.world, assets);
+        EXPECT_FALSE(active.subsystemsInitialized());
+        EXPECT_EQ(parent.deinitCount(), 1u);
+        EXPECT_EQ(child.deinitCount(), 1u);
+
+        b8 sawEvents = false;
+        tw.world.view<TestSubsystemLogComponent>().each(lambda[mut sawEvents](const EntityID entityId, const TestSubsystemLogComponent log) -> void{
+            sawEvents = true;
+            ASSERT_EQ(log.events.size(), 4u);
+            EXPECT_EQ(log.events[0u], 1);
+            EXPECT_EQ(log.events[1u], 2);
+            EXPECT_EQ(log.events[2u], -2);
+            EXPECT_EQ(log.events[3u], -1);
+        });
+        EXPECT_TRUE(sawEvents);
+    }
+
+    {
+        Vector<SceneSubsystemConfig> rollbackSubs;
+        SceneSubsystemConfig childFail = MakeTestSceneSubsystemConfig(childScript);
+        childFail.overrides.push_back(MakeTestSubsystemOverride("failInitialize", LogicFieldValueFromBool(true)));
+        rollbackSubs.push_back(MakeTestSceneSubsystemConfig(parentScript));
+        rollbackSubs.push_back(childFail);
+        source.setBinary(Name("project/scenes/rollback"), BuildTestSceneBinary(rollbackSubs, sceneAssets, emptyEntities));
+        ASSERT_TRUE(active.loadScene(SceneRef(Name("project/scenes/rollback")), assets));
+        EcsTestWorld tw;
+        EXPECT_FALSE(active.initializeSubsystems(tw.world, assets));
+        EXPECT_FALSE(active.subsystemsInitialized());
+        EXPECT_EQ(active.findSubsystem<TestParentSubsystem>().value().initCount(), 1u);
+        EXPECT_EQ(active.findSubsystem<TestParentSubsystem>().value().deinitCount(), 1u);
+        EXPECT_EQ(active.findSubsystem<TestChildSubsystem>().value().initCount(), 1u);
+        EXPECT_EQ(active.findSubsystem<TestChildSubsystem>().value().deinitCount(), 0u);
+    }
+
+    {
+        Vector<SceneSubsystemConfig> engineSubs;
+        engineSubs.push_back(MakeTestSceneSubsystemConfig(s_SceneAssetNameEngineSubsystemsRenderer));
+        engineSubs.push_back(MakeTestSceneSubsystemConfig(s_SceneAssetNameEngineSubsystemsSkinning));
+        engineSubs.push_back(MakeTestSceneSubsystemConfig(s_SceneAssetNameEngineSubsystemsUi));
+        engineSubs.push_back(MakeTestSceneSubsystemConfig(s_SceneAssetNameEngineSubsystemsTransparent));
+        source.setBinary(s_SceneCaseProjectScenesMain, BuildTestSceneBinary(engineSubs, sceneAssets, emptyEntities));
+        ASSERT_TRUE(active.loadProjectStartScene(assets));
+        EXPECT_EQ(active.subsystemCount(), 4u);
+        EXPECT_FALSE(active.findSceneAsset(s_SceneFixtureNameNonexistentNickname).valid());
+        ASSERT_TRUE(active.hasSubsystem<UiSubsystem>());
+
+        Vector<SceneSubsystemConfig> cycleSubs;
+        cycleSubs.push_back(MakeTestSceneSubsystemConfig(cycleAScript));
+        source.setBinary(Name("project/scenes/cycle"), BuildTestSceneBinary(cycleSubs, sceneAssets, emptyEntities));
+        EXPECT_FALSE(active.loadScene(SceneRef(Name("project/scenes/cycle")), assets));
+        EXPECT_TRUE(SawCapturedError(logger, "cyclic subsystem dependency"));
+
+        Vector<SceneSubsystemConfig> dupSubs;
+        dupSubs.push_back(MakeTestSceneSubsystemConfig(s_SceneAssetNameEngineSubsystemsRenderer));
+        dupSubs.push_back(MakeTestSceneSubsystemConfig(s_SceneAssetNameEngineSubsystemsRenderer));
+        source.setBinary(s_SceneCaseProjectScenesDuplicateType, BuildTestSceneBinary(dupSubs, sceneAssets, emptyEntities));
+        EXPECT_FALSE(active.loadScene(SceneRef(s_SceneCaseProjectScenesDuplicateType), assets));
+        EXPECT_TRUE(SawCapturedError(logger, "duplicate subsystem entry"));
+
+        Vector<SceneSubsystemConfig> brokenSubs;
+        brokenSubs.push_back(MakeTestSceneSubsystemConfig(Name("project/subsystems/missing_subsystem.adhd")));
+        source.setBinary(s_SceneCaseProjectScenesBroken, BuildTestSceneBinary(brokenSubs, sceneAssets, emptyEntities));
+        EXPECT_FALSE(active.loadScene(SceneRef(s_SceneCaseProjectScenesBroken), assets));
+        EXPECT_EQ(active.scene().name(), s_SceneCaseProjectScenesMain);
+        EXPECT_EQ(active.subsystemCount(), 4u);
+        const auto foundSceneAsset = active.findSceneAsset(s_SceneFixtureNameCesiumManModel);
+        EXPECT_EQ(foundSceneAsset.name(), Name("project/characters/cesium_man/model"));
+    }
 }
 
 void VerifySceneCameraProjection_NearlyPiFovRetainsScalarCosineAdmission(){
@@ -584,7 +669,6 @@ void VerifySceneSubsystemAssets_ActiveCameraAssetAndInstantiatedNamedEntitiesEdg
     mut MapAssetBinarySource source = sourceSlot.constructIn(arena);
     AssetManager assets(arena, registry, source);
 
-    ASSERT_TRUE(RegisterTestCodec<SubsystemAssetCodec>(registry));
     ASSERT_TRUE(RegisterTestCodec<ComponentAssetCodec>(registry));
     ASSERT_TRUE(RegisterTestCodec<DeclaredAssetCodec<EntityAsset>>(registry));
     ASSERT_TRUE(RegisterTestCodec<DeclaredAssetCodec<SceneAsset>>(registry));
@@ -624,13 +708,8 @@ void VerifySceneSubsystemAssets_ActiveCameraAssetAndInstantiatedNamedEntitiesEdg
     EXPECT_EQ(decodedEntity.name(), Name("hero_cam"));
     source.setBinary(Name("project/entities/hero_cam"), namedEntityBin);
 
-    TestValueSlot<RendererSubsystem> rendererSubsystemSlot;
-    mut RendererSubsystem rendererSubsystem = rendererSubsystemSlot.constructIn(arena, s_SceneAssetNameEngineSubsystemsRenderer);
-    PopulateRequiredSubsystemFields(rendererSubsystem);
-    source.setBinary(s_SceneAssetNameEngineSubsystemsRenderer, MakeSubsystemBinary(rendererSubsystem));
-
-    Vector<SubsystemRef> sceneSubsystems;
-    sceneSubsystems.push_back(SubsystemRef(s_SceneAssetNameEngineSubsystemsRenderer));
+    Vector<SceneSubsystemConfig> sceneSubsystems;
+    sceneSubsystems.push_back(MakeTestSceneSubsystemConfig(s_SceneAssetNameEngineSubsystemsRenderer));
     HashMap<Name, SceneAssetRef> sceneAssets;
     Vector<EntityRef> sceneEntities;
     sceneEntities.push_back(EntityRef(Name("project/entities/hero_cam")));
@@ -666,15 +745,9 @@ void VerifySceneSubsystemAssets_UnloadDestroyRollbackAndDuplicateEntityName(){
     mut MapAssetBinarySource source = sourceSlot.constructIn(arena);
     AssetManager assets(arena, registry, source);
 
-    ASSERT_TRUE(RegisterTestCodec<SubsystemAssetCodec>(registry));
     ASSERT_TRUE(RegisterTestCodec<ComponentAssetCodec>(registry));
     ASSERT_TRUE(RegisterTestCodec<DeclaredAssetCodec<EntityAsset>>(registry));
     ASSERT_TRUE(RegisterTestCodec<DeclaredAssetCodec<SceneAsset>>(registry));
-
-    TestValueSlot<RendererSubsystem> rendererSubsystemSlot;
-    mut RendererSubsystem rendererSubsystem = rendererSubsystemSlot.constructIn(arena, s_SceneAssetNameEngineSubsystemsRenderer);
-    PopulateRequiredSubsystemFields(rendererSubsystem);
-    source.setBinary(s_SceneAssetNameEngineSubsystemsRenderer, MakeSubsystemBinary(rendererSubsystem));
 
     TransformComponentPayloadBinary xfPayload;
     source.setBinary(Name("project/entities/dupe/transform"), MakeComponentBinary(TransformComponentAsset::AssetTypeName(), xfPayload));
@@ -690,8 +763,8 @@ void VerifySceneSubsystemAssets_UnloadDestroyRollbackAndDuplicateEntityName(){
     source.setBinary(Name("project/entities/dup_a"), entityBin);
     source.setBinary(Name("project/entities/dup_b"), entityBin);
 
-    Vector<SubsystemRef> sceneSubsystems;
-    sceneSubsystems.push_back(SubsystemRef(s_SceneAssetNameEngineSubsystemsRenderer));
+    Vector<SceneSubsystemConfig> sceneSubsystems;
+    sceneSubsystems.push_back(MakeTestSceneSubsystemConfig(s_SceneAssetNameEngineSubsystemsRenderer));
     HashMap<Name, SceneAssetRef> sceneAssets;
 
     Vector<EntityRef> okEntities;
@@ -1069,11 +1142,11 @@ NWB_ADHD_GTEST(FlyCameraInput, CompletedDragSurvivesCaptureLossButActiveDragDoes
 
 NWB_ADHD_GTEST(FlyCameraInput, InvalidKeyIndicesAndClearPreserveInputBounds, VerifyFlyCameraInput_InvalidKeyIndicesAndClearPreserveInputBounds)
 
-NWB_ADHD_GTEST(SceneSubsystemAssets, RejectsMismatchedSubsystemTypeTrailingBytesAndCorruptedMagic, VerifySceneSubsystemAssets_RejectsMismatchedSubsystemTypeTrailingBytesAndCorruptedMagic)
+NWB_ADHD_GTEST(SceneSubsystemAssets, V2BinaryRoundtripAndMalformedRejection, VerifySceneSubsystemAssets_V2BinaryRoundtripAndMalformedRejection)
 
 NWB_ADHD_GTEST(SceneSubsystemAssets, RejectsEmptyProjectStartSceneAndEmptySceneSubsystems, VerifySceneSubsystemAssets_RejectsEmptyProjectStartSceneAndEmptySceneSubsystems)
 
-NWB_ADHD_GTEST(SceneSubsystemAssets, DeduplicatesSubsystemRefsAndPreservesPreviousSceneOnLoadFailure, VerifySceneSubsystemAssets_DeduplicatesSubsystemRefsAndPreservesPreviousSceneOnLoadFailure)
+NWB_ADHD_GTEST(SceneSubsystemAssets, LifecycleOrderingOverridesRollbackAndErrors, VerifySceneSubsystemAssets_LifecycleOrderingOverridesRollbackAndErrors)
 
 NWB_ADHD_GTEST(SceneCameraProjection, NearlyPiFovRetainsScalarCosineAdmission, VerifySceneCameraProjection_NearlyPiFovRetainsScalarCosineAdmission)
 

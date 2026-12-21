@@ -1,0 +1,26 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_sampler/asset.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[subsystem]
+class RendererSubsystem{
+    public Vector<AssetRef<Sampler>> basicSamplers;
+
+    public RendererSubsystem(){
+        this.basicSamplers.push_back(AssetRef<Sampler>("engine/samplers/linear_clamp"));
+        this.basicSamplers.push_back(AssetRef<Sampler>("engine/samplers/linear_mirror"));
+        this.basicSamplers.push_back(AssetRef<Sampler>("engine/samplers/linear_wrap"));
+        this.basicSamplers.push_back(AssetRef<Sampler>("engine/samplers/nearest_clamp"));
+        this.basicSamplers.push_back(AssetRef<Sampler>("engine/samplers/nearest_mirror"));
+        this.basicSamplers.push_back(AssetRef<Sampler>("engine/samplers/nearest_wrap"));
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

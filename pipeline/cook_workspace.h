@@ -78,6 +78,11 @@ template<typename Root, typename A, typename Inputs, typename OnError>
     return result;
 }
 
+template<typename Root, typename A, typename Inputs, typename OnError>
+[[nodiscard]] inline Expected<Vector<Root, ::ArenaBase>> ResolveCookSubsystemRootEntries(::ArenaBase& output, const ::Path<A>& repo, const Inputs& specs, OnError&& onError){
+    return ResolveCookLogicRootEntries<Root>(output, repo, specs, Forward<OnError>(onError));
+}
+
 class CookFileCatalog final : NoCopy{
 public:
     explicit CookFileCatalog(AssetCookWorkspace& workspace)
@@ -96,6 +101,10 @@ public:
     template<typename Arena>
     void appendLogicRoot(const ::Path<Arena>& path, const AStringView prefix){
         paths.logicRoots.emplace_back(Path(m_workspace.arena, path), prefix);
+    }
+    template<typename Arena>
+    void appendSubsystemRoot(const ::Path<Arena>& path, const AStringView prefix){
+        paths.subsystemRoots.emplace_back(Path(m_workspace.arena, path), prefix);
     }
 
     [[nodiscard]] b8 discover(const AStringView extension){

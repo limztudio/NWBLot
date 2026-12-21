@@ -580,9 +580,10 @@ struct ClassDecl{
     MVector<MethodDecl*> methods;
     MStringView assetTypeName;
     MStringView systemTypeName;
-    MStringView subsystemTypeName;
     MStringView componentTypeName;
+    MVector<MStringView> subsystemParentPaths;
     b8 componentAllowsMultiple = false;
+    b8 isSubsystem = false;
     b8 isLogic = false;
     SourceSpan span;
     usize totalSize = 1u;
@@ -681,6 +682,7 @@ public:
         , fields(arena)
         , orderedFields(arena)
         , methods(arena)
+        , subsystemParentPaths(arena)
         , shaderDefines(arena)
         , pipelineState(arena)
         , borrowedStages(arena)
@@ -689,11 +691,11 @@ public:
     {}
 
     [[nodiscard]] constexpr b8 usesStaticClassArena()const noexcept{
-        return isArenaOwner && !isLogic && assetTypeName.empty() && systemTypeName.empty() && subsystemTypeName.empty();
+        return isArenaOwner && !isLogic && !isSubsystem && assetTypeName.empty() && systemTypeName.empty();
     }
 
     [[nodiscard]] constexpr b8 canBorrowMotherArena()const noexcept{
-        return !isSerialize && !usesStaticClassArena() && subsystemTypeName.empty();
+        return !isSerialize && !usesStaticClassArena();
     }
 
     [[nodiscard]] constexpr b8 isCppExtern()const noexcept{

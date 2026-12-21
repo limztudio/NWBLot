@@ -3,6 +3,7 @@
 
 
 #include <impl/assets_scene/adhd_logic_bridge.adhd>
+#include <impl/assets_scene/adhd_subsystem_bridge.adhd>
 #include <impl/assets_scene/asset.adhd>
 #include <impl/assets_scene/component_asset_binary_codec.adhd>
 #include <impl/assets_scene/cook_component_metadata.adhd>
@@ -32,6 +33,7 @@ enum<u8> RawLogicVariableKind{
     Float = 1u,
     String = 2u,
     NumericList = 3u,
+    StringList = 4u,
     kCount
 }
 
@@ -45,6 +47,7 @@ class RawLogicVariableEntry{
     public Array<f64, 4u> listFloats;
     public Array<i64, 4u> listInts;
     public Array<u8, 4u> listIsFloat;
+    public Vector<LogicText> listStrings;
 }
 
 class LogicComponentCookEntry{
@@ -70,11 +73,27 @@ class ProjectCookEntry{
     public SceneRef startScene;
 }
 
+class RawSceneSubsystemEntry{
+    public LogicText scriptPathText;
+    public Name script = s_NameNone;
+    public b8 hasVariablesMap = false;
+    public Vector<RawLogicVariableEntry> rawVariables;
+}
+
+class SceneSubsystemAssetDependency{
+    public Name assetName = s_NameNone;
+    public Name expectedType = s_NameNone;
+}
+
 class SceneCookEntry{
     public Name virtualPath = s_NameNone;
-    public SubsystemRefVector subsystems;
+    public Path nwbFilePath;
+    public Vector<RawSceneSubsystemEntry> rawSubsystems;
+    public SceneSubsystemConfigVector subsystems;
+    public Vector<SceneSubsystemAssetDependency> subsystemAssetDependencies;
     public EntityRefVector entities;
     public AssetMap assets;
+    public b8 resolved = false;
 }
 
 
@@ -142,7 +161,7 @@ b8 SerializeSceneAsset(const SceneAsset scene, mut Vector<u8> outBinary){
     if(!scene.validatePayload())
         return false;
     return SceneAssetBinaryCodec().serializeScene(
-        Span<SubsystemRef>(scene.subsystems()),
+        Span<SceneSubsystemConfig>(scene.subsystems()),
         Span<EntityRef>(scene.entities()),
         scene.assets(),
         outBinary
@@ -168,7 +187,7 @@ Expected<ProjectAsset> BuildProjectAssetFromStartScene(const Name virtualPath, c
 
 Expected<SceneAsset> BuildSceneAssetFromContents(
     const Name virtualPath,
-    const Vector<SubsystemRef> subsystems,
+    const SceneSubsystemConfigVector subsystems,
     const AssetMap assets,
     const Vector<EntityRef> entities
 ){
@@ -275,7 +294,7 @@ b8 IsAllowedLogicComponentField(const StringView fieldName){
     return fieldName == s_LogicScriptField || fieldName == s_LogicEnabledField || fieldName == s_LogicVariablesField;
 }
 
-b8 ReadRawLogicVariable(const Path file, const StringView key, const MetascriptValue val, mut RawLogicVariableEntry outVar){
+b8 ReadRawLogicVariable(const Path file, const StringView key, const MetascriptValue val, mut RawLogicVariableEntry outVar, const b8 allowStringList){
     if(key.empty() || !outVar.fieldName.assign(key)){
         error("{} '{}': variable name '{}' is empty or exceeds LogicText capacity", s_LogicDiagnosticPrefix, PathToString(file), key);
         return false;
@@ -304,6 +323,31 @@ b8 ReadRawLogicVariable(const Path file, const StringView key, const MetascriptV
     }
     if(val.isList()){
         const Span<MetascriptValue> items = val.listView();
+        if(allowStringList){
+            if(items.empty()){
+                outVar.rawKind = RawLogicVariableKind::StringList;
+                outVar.listStrings.clear();
+                return true;
+            }
+            if(items[0u].isString()){
+                outVar.rawKind = RawLogicVariableKind::StringList;
+                outVar.listStrings.clear();
+                outVar.listStrings.reserve(items.size());
+                for(usize i = 0u; i < items.size(); ++i){
+                    if(!items[i].isString()){
+                        error("{} '{}': variable '{}' string list elements must all be strings", s_SceneDiagnosticPrefix, PathToString(file), key);
+                        return false;
+                    }
+                    LogicText text;
+                    if(!text.assign(items[i].asString())){
+                        error("{} '{}': variable '{}' string list item exceeds LogicText capacity", s_SceneDiagnosticPrefix, PathToString(file), key);
+                        return false;
+                    }
+                    outVar.listStrings.push_back(text);
+                }
+                return true;
+            }
+        }
         if(items.empty() || items.size() > 4u){
             error("{} '{}': variable '{}' list must have 1..4 numeric elements", s_LogicDiagnosticPrefix, PathToString(file), key);
             return false;
@@ -386,7 +430,7 @@ Expected<LogicComponentCookEntry> ParseLogicComponentCookMetadata(const Name pat
                 }
             }
             RawLogicVariableEntry rawVar;
-            if(!ReadRawLogicVariable(fileRef, key, val, rawVar)){
+            if(!ReadRawLogicVariable(fileRef, key, val, rawVar, false)){
                 varsOk = false;
                 return false;
             }
@@ -399,19 +443,18 @@ Expected<LogicComponentCookEntry> ParseLogicComponentCookMetadata(const Name pat
     return entry;
 }
 
-b8 ConvertRawLogicVariable(
+b8 ConvertRawScalarFieldVariable(
     const Path nwbFile,
+    const StringView diagnosticPrefix,
     const RawLogicVariableEntry rawVar,
-    const borrow BridgedLogicMetadata meta,
-    const usize fieldIndex,
+    const LogicFieldKind k,
+    const StringView fieldAuxType,
     mut LogicFieldValue outValue,
-    mut Vector<Name> outDeps
+    mut Vector<SceneSubsystemAssetDependency> outDeps
 ){
-    const borrow BridgedLogicField field = meta.fieldAt(fieldIndex);
-    const LogicFieldKind k = field.kind;
     if(k == LogicFieldKind::Bool){
         if(rawVar.rawKind != RawLogicVariableKind::Integer || (rawVar.intValue != 0 && rawVar.intValue != 1)){
-            error("{} '{}': variable '{}' expects integer boolean (0 or 1)", s_LogicDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view());
+            error("{} '{}': variable '{}' expects integer boolean (0 or 1)", diagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view());
             return false;
         }
         outValue = LogicFieldValueFromBool(rawVar.intValue != 0);
@@ -419,7 +462,7 @@ b8 ConvertRawLogicVariable(
     }
     if(k == LogicFieldKind::I8 || k == LogicFieldKind::I16 || k == LogicFieldKind::I32 || k == LogicFieldKind::I64){
         if(rawVar.rawKind != RawLogicVariableKind::Integer){
-            error("{} '{}': variable '{}' expects an integer", s_LogicDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view());
+            error("{} '{}': variable '{}' expects an integer", diagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view());
             return false;
         }
         if(k == LogicFieldKind::I8 && (rawVar.intValue < -128 || rawVar.intValue > 127)) return false;
@@ -430,7 +473,7 @@ b8 ConvertRawLogicVariable(
     }
     if(k == LogicFieldKind::U8 || k == LogicFieldKind::U16 || k == LogicFieldKind::U32 || k == LogicFieldKind::U64){
         if(rawVar.rawKind != RawLogicVariableKind::Integer || rawVar.intValue < 0){
-            error("{} '{}': variable '{}' expects a non-negative integer", s_LogicDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view());
+            error("{} '{}': variable '{}' expects a non-negative integer", diagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view());
             return false;
         }
         const u64 uv = cast<u64>(rawVar.intValue);
@@ -447,7 +490,7 @@ b8 ConvertRawLogicVariable(
         else if(rawVar.rawKind == RawLogicVariableKind::Integer)
             fv = cast<f64>(rawVar.intValue);
         else{
-            error("{} '{}': variable '{}' expects a number", s_LogicDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view());
+            error("{} '{}': variable '{}' expects a number", diagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view());
             return false;
         }
         outValue = LogicFieldValueFromFloat(k, fv);
@@ -455,7 +498,7 @@ b8 ConvertRawLogicVariable(
     }
     if(k == LogicFieldKind::F32x2 || k == LogicFieldKind::F32x3 || k == LogicFieldKind::F32x4){
         if(rawVar.rawKind != RawLogicVariableKind::NumericList){
-            error("{} '{}': variable '{}' expects a numeric list", s_LogicDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view());
+            error("{} '{}': variable '{}' expects a numeric list", diagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view());
             return false;
         }
         b8 okCount = false;
@@ -463,7 +506,7 @@ b8 ConvertRawLogicVariable(
         else if(k == LogicFieldKind::F32x3) okCount = (rawVar.listCount == 3u);
         else if(k == LogicFieldKind::F32x4) okCount = (rawVar.listCount == 3u || rawVar.listCount == 4u);
         if(!okCount){
-            error("{} '{}': variable '{}' vector component count mismatch", s_LogicDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view());
+            error("{} '{}': variable '{}' vector component count mismatch", diagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view());
             return false;
         }
         f32 x = cast<f32>(rawVar.listFloats[0u]);
@@ -482,13 +525,13 @@ b8 ConvertRawLogicVariable(
         if(k == LogicFieldKind::I32x3) req = 3u;
         else if(k == LogicFieldKind::I32x4) req = 4u;
         if(rawVar.rawKind != RawLogicVariableKind::NumericList || rawVar.listCount != req){
-            error("{} '{}': variable '{}' expects a {}-element integer list", s_LogicDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view(), req);
+            error("{} '{}': variable '{}' expects a {}-element integer list", diagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view(), req);
             return false;
         }
         Array<i32, 4u> iv;
         for(u32 i = 0u; i < req; ++i){
             if(rawVar.listIsFloat[i] != 0u || rawVar.listInts[i] < -2147483648ll || rawVar.listInts[i] > 2147483647ll){
-                error("{} '{}': variable '{}' element {} must be a 32-bit integer", s_LogicDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view(), i);
+                error("{} '{}': variable '{}' element {} must be a 32-bit integer", diagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view(), i);
                 return false;
             }
             iv[i] = cast<i32>(rawVar.listInts[i]);
@@ -501,13 +544,13 @@ b8 ConvertRawLogicVariable(
         if(k == LogicFieldKind::U32x3) req = 3u;
         else if(k == LogicFieldKind::U32x4) req = 4u;
         if(rawVar.rawKind != RawLogicVariableKind::NumericList || rawVar.listCount != req){
-            error("{} '{}': variable '{}' expects a {}-element unsigned integer list", s_LogicDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view(), req);
+            error("{} '{}': variable '{}' expects a {}-element unsigned integer list", diagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view(), req);
             return false;
         }
         Array<u32, 4u> uv;
         for(u32 i = 0u; i < req; ++i){
             if(rawVar.listIsFloat[i] != 0u || rawVar.listInts[i] < 0 || cast<u64>(rawVar.listInts[i]) > 4294967295u){
-                error("{} '{}': variable '{}' element {} must be a 32-bit unsigned integer", s_LogicDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view(), i);
+                error("{} '{}': variable '{}' element {} must be a 32-bit unsigned integer", diagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view(), i);
                 return false;
             }
             uv[i] = cast<u32>(rawVar.listInts[i]);
@@ -517,7 +560,7 @@ b8 ConvertRawLogicVariable(
     }
     if(k == LogicFieldKind::Name || k == LogicFieldKind::AssetRef){
         if(rawVar.rawKind != RawLogicVariableKind::String){
-            error("{} '{}': variable '{}' expects a string", s_LogicDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view());
+            error("{} '{}': variable '{}' expects a string", diagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view());
             return false;
         }
         if(rawVar.textValue.view().empty()){
@@ -529,13 +572,21 @@ b8 ConvertRawLogicVariable(
         }
         const Expected<Name> parsedName = ParseName(rawVar.textValue.view());
         if(!parsedName.has_value()){
-            error("{} '{}': variable '{}' contains invalid name text", s_LogicDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view());
+            error("{} '{}': variable '{}' contains invalid name text", diagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view());
             return false;
         }
         if(k == LogicFieldKind::AssetRef){
             outValue = LogicFieldValueFromAssetRef(parsedName.value());
-            if(parsedName.value() != s_NameNone)
-                outDeps.push_back(parsedName.value());
+            if(parsedName.value() != s_NameNone){
+                SceneSubsystemAssetDependency dep;
+                dep.assetName = parsedName.value();
+                if(!fieldAuxType.empty()){
+                    const Expected<Name> expected = ParseName(fieldAuxType);
+                    if(expected.has_value())
+                        dep.expectedType = expected.value();
+                }
+                outDeps.push_back(dep);
+            }
         }
         else{
             outValue = LogicFieldValueFromName(parsedName.value());
@@ -544,29 +595,40 @@ b8 ConvertRawLogicVariable(
     }
     if(k == LogicFieldKind::String || k == LogicFieldKind::CompactString){
         if(rawVar.rawKind != RawLogicVariableKind::String){
-            error("{} '{}': variable '{}' expects a string", s_LogicDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view());
+            error("{} '{}': variable '{}' expects a string", diagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view());
             return false;
         }
         return LogicFieldValueTryFromText(k, rawVar.textValue.view(), outValue);
     }
-    if(k == LogicFieldKind::EnumValue){
+    return false;
+}
+
+b8 ConvertRawLogicVariable(
+    const Path nwbFile,
+    const RawLogicVariableEntry rawVar,
+    const borrow BridgedLogicMetadata meta,
+    const usize fieldIndex,
+    mut LogicFieldValue outValue,
+    mut Vector<Name> outDeps
+){
+    const borrow BridgedLogicField field = meta.fieldAt(fieldIndex);
+    if(field.kind == LogicFieldKind::EnumValue){
         if(rawVar.rawKind == RawLogicVariableKind::String){
-            const StringView target = rawVar.textValue.view();
             for(usize ei = 0u; ei < field.enumCount; ++ei){
                 const borrow BridgedLogicEnumEntry enumEntry = meta.enumEntryAt(field.enumBegin + ei);
-                if(enumEntry.name.view() == target){
+                if(enumEntry.name.view() == rawVar.textValue.view()){
                     outValue = LogicFieldValueFromEnum(enumEntry.value);
                     return true;
                 }
             }
-            error("{} '{}': variable '{}' invalid enum entry '{}'", s_LogicDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view(), target);
+            error("{} '{}': variable '{}' invalid enum entry '{}'", s_LogicDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view(), rawVar.textValue.view());
             return false;
         }
         if(rawVar.rawKind == RawLogicVariableKind::Integer){
             for(usize ei = 0u; ei < field.enumCount; ++ei){
                 const borrow BridgedLogicEnumEntry enumEntry = meta.enumEntryAt(field.enumBegin + ei);
                 if(enumEntry.value == rawVar.intValue){
-                    outValue = LogicFieldValueFromEnum(enumEntry.value);
+                    outValue = LogicFieldValueFromEnum(rawVar.intValue);
                     return true;
                 }
             }
@@ -576,7 +638,130 @@ b8 ConvertRawLogicVariable(
         error("{} '{}': variable '{}' expects an enum entry name or integer", s_LogicDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view());
         return false;
     }
-    return false;
+
+    Vector<SceneSubsystemAssetDependency> typedDeps;
+    if(!ConvertRawScalarFieldVariable(
+        nwbFile,
+        s_LogicDiagnosticPrefix,
+        rawVar,
+        field.kind,
+        field.auxTypeName.view(),
+        outValue,
+        typedDeps
+    ))
+        return false;
+    for(usize i = 0u; i < typedDeps.size(); ++i)
+        outDeps.push_back(typedDeps[i].assetName);
+    return true;
+}
+
+void AppendSubsystemAssetDepIfUnique(
+    const Name assetName,
+    const StringView auxTypeName,
+    mut Vector<SceneSubsystemAssetDependency> outDeps
+){
+    if(assetName == s_NameNone)
+        return;
+    Name expectedType = s_NameNone;
+    if(!auxTypeName.empty()){
+        const Expected<Name> parsedType = ParseName(auxTypeName);
+        if(parsedType.has_value())
+            expectedType = parsedType.value();
+    }
+    for(usize i = 0u; i < outDeps.size(); ++i){
+        if(outDeps[i].assetName == assetName && outDeps[i].expectedType == expectedType)
+            return;
+    }
+    SceneSubsystemAssetDependency dep;
+    dep.assetName = assetName;
+    dep.expectedType = expectedType;
+    outDeps.push_back(dep);
+}
+
+b8 ConvertRawSubsystemVariable(
+    const Path nwbFile,
+    const RawLogicVariableEntry rawVar,
+    const borrow BridgedSubsystemMetadata meta,
+    const usize fieldIndex,
+    mut SceneSubsystemFieldOverride outOverride,
+    mut Vector<SceneSubsystemAssetDependency> outDeps
+){
+    const borrow BridgedSubsystemField field = meta.fieldAt(fieldIndex);
+    outOverride.fieldName = rawVar.fieldName;
+    outOverride.assetRefList.clear();
+
+    if(field.kind == LogicFieldKind::AssetRefList){
+        if(rawVar.rawKind != RawLogicVariableKind::StringList){
+            error("{} '{}': variable '{}' expects a list of asset reference strings", s_SceneDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view());
+            return false;
+        }
+        outOverride.value = LogicFieldValue();
+        outOverride.value.kind = LogicFieldKind::AssetRefList;
+        outOverride.assetRefList.reserve(rawVar.listStrings.size());
+        for(usize i = 0u; i < rawVar.listStrings.size(); ++i){
+            const StringView refText = rawVar.listStrings[i].view();
+            if(refText.empty()){
+                error("{} '{}': variable '{}' asset ref list entry {} must not be empty", s_SceneDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view(), i);
+                return false;
+            }
+            const Expected<Name> parsedRef = ParseName(refText);
+            if(!parsedRef.has_value() || parsedRef.value() == s_NameNone){
+                error("{} '{}': variable '{}' asset ref list entry '{}' is invalid", s_SceneDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view(), refText);
+                return false;
+            }
+            for(usize j = 0u; j < outOverride.assetRefList.size(); ++j){
+                if(outOverride.assetRefList[j] == parsedRef.value()){
+                    error("{} '{}': variable '{}' asset ref list contains duplicate entry '{}'", s_SceneDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view(), refText);
+                    return false;
+                }
+            }
+            outOverride.assetRefList.push_back(parsedRef.value());
+            AppendSubsystemAssetDepIfUnique(parsedRef.value(), field.auxTypeName.view(), outDeps);
+        }
+        return true;
+    }
+
+    if(field.kind == LogicFieldKind::EnumValue){
+        if(rawVar.rawKind == RawLogicVariableKind::String){
+            for(usize ei = 0u; ei < field.enumCount; ++ei){
+                const borrow BridgedSubsystemEnumEntry enumEntry = meta.enumEntryAt(field.enumBegin + ei);
+                if(enumEntry.name.view() == rawVar.textValue.view()){
+                    outOverride.value = LogicFieldValueFromEnum(enumEntry.value);
+                    return true;
+                }
+            }
+            error("{} '{}': variable '{}' invalid enum entry '{}'", s_SceneDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view(), rawVar.textValue.view());
+            return false;
+        }
+        if(rawVar.rawKind == RawLogicVariableKind::Integer){
+            for(usize ei = 0u; ei < field.enumCount; ++ei){
+                const borrow BridgedSubsystemEnumEntry enumEntry = meta.enumEntryAt(field.enumBegin + ei);
+                if(enumEntry.value == rawVar.intValue){
+                    outOverride.value = LogicFieldValueFromEnum(rawVar.intValue);
+                    return true;
+                }
+            }
+            error("{} '{}': variable '{}' invalid enum value {}", s_SceneDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view(), rawVar.intValue);
+            return false;
+        }
+        error("{} '{}': variable '{}' expects an enum entry name or integer", s_SceneDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view());
+        return false;
+    }
+
+    Vector<SceneSubsystemAssetDependency> convertedDeps;
+    if(!ConvertRawScalarFieldVariable(
+        nwbFile,
+        s_SceneDiagnosticPrefix,
+        rawVar,
+        field.kind,
+        field.auxTypeName.view(),
+        outOverride.value,
+        convertedDeps
+    ))
+        return false;
+    for(usize i = 0u; i < convertedDeps.size(); ++i)
+        AppendSubsystemAssetDepIfUnique(convertedDeps[i].assetName, field.auxTypeName.view(), outDeps);
+    return true;
 }
 
 void BuildLogicIncludeDirs(const Path repoRoot, const Span<ResolvedAssetRoot> logicRoots, mut Vector<Path> outDirs){
@@ -743,20 +928,317 @@ Expected<ProjectCookEntry> ParseProjectCookMetadata(const Name path, const Path 
     return entry;
 }
 
+void BuildSubsystemIncludeDirs(const Path repoRoot, const Span<ResolvedAssetRoot> subsystemRoots, mut Vector<Path> outDirs){
+    BuildLogicIncludeDirs(repoRoot, subsystemRoots, outDirs);
+}
+
+b8 IsAllowedSceneSubsystemMapField(const StringView fieldName){
+    return fieldName == s_LogicScriptField || fieldName == s_LogicVariablesField;
+}
+
+b8 ReadSceneSubsystemEntries(const Path file, const MetascriptValue value, mut Vector<RawSceneSubsystemEntry> outEntries){
+    if(!value.isList()){
+        error("{} '{}': field '{}' must be a list", s_SceneDiagnosticPrefix, PathToString(file), s_SceneSubsystemsField);
+        return false;
+    }
+    outEntries.clear();
+    const Span<MetascriptValue> items = value.listView();
+    outEntries.reserve(items.size());
+    for(usize idx = 0u; idx < items.size(); ++idx){
+        const MetascriptValue item = items[idx];
+        RawSceneSubsystemEntry entry;
+        if(item.isString()){
+            const StringView scriptText = TrimView(item.asString());
+            if(scriptText.empty() || scriptText != item.asString() || !scriptText.ends_with(".adhd")){
+                error("{} '{}': subsystem entry {} must be a virtual path ending in '.adhd'", s_SceneDiagnosticPrefix, PathToString(file), idx);
+                return false;
+            }
+            if(!entry.scriptPathText.assign(scriptText)){
+                error("{} '{}': subsystem entry {} exceeds LogicText capacity", s_SceneDiagnosticPrefix, PathToString(file), idx);
+                return false;
+            }
+            const Expected<Name> parsedScript = ParseName(scriptText);
+            if(!parsedScript.has_value() || parsedScript.value() == s_NameNone){
+                error("{} '{}': subsystem entry {} is invalid", s_SceneDiagnosticPrefix, PathToString(file), idx);
+                return false;
+            }
+            entry.script = parsedScript.value();
+        }
+        else if(item.isMap()){
+            if(!ValidateMetadataAssetFields(file, item, s_SceneDiagnosticPrefix, IsAllowedSceneSubsystemMapField))
+                return false;
+            const Expected<MetadataStringField> scriptField = ReadMetadataStringField(file, item, s_SceneDiagnosticPrefix, s_LogicScriptField, true);
+            if(!scriptField.has_value())
+                return false;
+            const StringView scriptText = TrimView(scriptField.value().text);
+            if(scriptText.empty() || scriptText != scriptField.value().text || !scriptText.ends_with(".adhd")){
+                error("{} '{}': subsystem '{}' field '{}' must be a virtual path ending in '.adhd'", s_SceneDiagnosticPrefix, PathToString(file), s_SceneSubsystemsField, s_LogicScriptField);
+                return false;
+            }
+            if(!entry.scriptPathText.assign(scriptText)){
+                error("{} '{}': subsystem script '{}' exceeds LogicText capacity", s_SceneDiagnosticPrefix, PathToString(file), scriptText);
+                return false;
+            }
+            const Expected<Name> parsedScript = ParseName(scriptText);
+            if(!parsedScript.has_value() || parsedScript.value() == s_NameNone){
+                error("{} '{}': subsystem script '{}' is invalid", s_SceneDiagnosticPrefix, PathToString(file), scriptText);
+                return false;
+            }
+            entry.script = parsedScript.value();
+            const Optional<const MetascriptValue> varsOpt = item.borrowField(s_LogicVariablesField);
+            if(varsOpt.has_value()){
+                if(!varsOpt.value().isMap()){
+                    error("{} '{}': subsystem '{}' field '{}' must be a map", s_SceneDiagnosticPrefix, PathToString(file), scriptText, s_LogicVariablesField);
+                    return false;
+                }
+                entry.hasVariablesMap = true;
+                b8 varsOk = true;
+                const borrow auto fileRef = file;
+                varsOpt.value().forEachMapEntry(lambda[const fileRef, mut entry, mut varsOk](const StringView key, const MetascriptValue val) -> b8{
+                    for(usize i = 0u; i < entry.rawVariables.size(); ++i){
+                        if(entry.rawVariables[i].fieldName.view() == key){
+                            error("{} '{}': duplicate subsystem variable '{}'", s_SceneDiagnosticPrefix, PathToString(fileRef), key);
+                            varsOk = false;
+                            return false;
+                        }
+                    }
+                    RawLogicVariableEntry rawVar;
+                    if(!ReadRawLogicVariable(fileRef, key, val, rawVar, true)){
+                        varsOk = false;
+                        return false;
+                    }
+                    entry.rawVariables.push_back(rawVar);
+                    return true;
+                });
+                if(!varsOk)
+                    return false;
+            }
+        }
+        else{
+            error("{} '{}': subsystem entry {} must be a string path or a map with 'script' and optional 'variables'", s_SceneDiagnosticPrefix, PathToString(file), idx);
+            return false;
+        }
+
+        b8 duplicatePlain = false;
+        for(usize prev = 0u; prev < outEntries.size(); ++prev){
+            if(outEntries[prev].script == entry.script){
+                if(outEntries[prev].hasVariablesMap || entry.hasVariablesMap){
+                    error("{} '{}': duplicate subsystem entry '{}' cannot be combined with variable overrides", s_SceneDiagnosticPrefix, PathToString(file), entry.scriptPathText.view());
+                    return false;
+                }
+                duplicatePlain = true;
+                break;
+            }
+        }
+        if(!duplicatePlain)
+            outEntries.push_back(entry);
+    }
+    return true;
+}
+
+b8 ResolveAndVisitSceneSubsystemCook(
+    const Path nwbFile,
+    const StringView scriptPathText,
+    const CookResolvedPaths resolvedPaths,
+    const Span<Path> includeDirs,
+    const b8 hasRawEntry,
+    const Span<RawSceneSubsystemEntry> rawSubsystems,
+    const usize rawEntryIndex,
+    mut HashMap<NameHash, u8> visitState,
+    mut Vector<SceneSubsystemAssetDependency> outDeps,
+    mut Vector<SceneSubsystemConfig> outConfigs
+){
+    const Expected<Name> parsedScript = ParseName(scriptPathText);
+    if(!parsedScript.has_value() || parsedScript.value() == s_NameNone){
+        error("{} '{}': invalid subsystem script path '{}'", s_SceneDiagnosticPrefix, PathToString(nwbFile), scriptPathText);
+        return false;
+    }
+    const NameHash scriptHash = parsedScript.value().hash();
+    const auto foundState = visitState.find(scriptHash);
+    if(foundState != visitState.end()){
+        if(foundState.value() == 1u){
+            error("{} '{}': cyclic subsystem dependency detected involving '{}'", s_SceneDiagnosticPrefix, PathToString(nwbFile), scriptPathText);
+            return false;
+        }
+        return true;
+    }
+    visitState.insert_or_assign(scriptHash, cast<u8>(1u));
+
+    const Expected<Path> scriptDiskPath = ResolveCookSubsystemPath(resolvedPaths, scriptPathText);
+    if(!scriptDiskPath.has_value()){
+        error("{} '{}': subsystem script '{}' does not resolve against any subsystem root", s_SceneDiagnosticPrefix, PathToString(nwbFile), scriptPathText);
+        return false;
+    }
+
+    BridgedSubsystemMetadata meta;
+    if(!meta.extractFromFile(scriptDiskPath.value(), includeDirs)){
+        error("{} '{}': subsystem script '{}' failed metadata extraction: {}", s_SceneDiagnosticPrefix, PathToString(nwbFile), scriptPathText, meta.errorMessage());
+        return false;
+    }
+
+    HashSet<u64> overriddenFieldIndices;
+    if(hasRawEntry){
+        const borrow RawSceneSubsystemEntry rawEntry = rawSubsystems[rawEntryIndex];
+        mut Vector<SceneSubsystemFieldOverride> targetOverrides = outConfigs[rawEntryIndex].overrides;
+        targetOverrides.clear();
+        for(usize vi = 0u; vi < rawEntry.rawVariables.size(); ++vi){
+            const RawLogicVariableEntry rawVar = rawEntry.rawVariables[vi];
+            b8 matched = false;
+            for(usize fi = 0u; fi < meta.fieldCount(); ++fi){
+                if(meta.fieldAt(fi).name.view() == rawVar.fieldName.view()){
+                    SceneSubsystemFieldOverride ov;
+                    if(!ConvertRawSubsystemVariable(nwbFile, rawVar, meta, fi, ov, outDeps))
+                        return false;
+                    overriddenFieldIndices.insert(cast<u64>(fi));
+                    targetOverrides.push_back(ov);
+                    matched = true;
+                    break;
+                }
+            }
+            if(!matched){
+                error("{} '{}': variable '{}' is not a reflected public field on subsystem '{}'", s_SceneDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view(), meta.className());
+                return false;
+            }
+        }
+        for(usize i = 1u; i < targetOverrides.size(); ++i){
+            const SceneSubsystemFieldOverride key = targetOverrides[i];
+            usize j = i;
+            while(j > 0u && targetOverrides[j - 1u].fieldName.view() > key.fieldName.view()){
+                targetOverrides[j] = targetOverrides[j - 1u];
+                --j;
+            }
+            targetOverrides[j] = key;
+        }
+    }
+
+    for(usize fi = 0u; fi < meta.fieldCount(); ++fi){
+        if(overriddenFieldIndices.find(cast<u64>(fi)) != overriddenFieldIndices.end())
+            continue;
+        const borrow BridgedSubsystemField field = meta.fieldAt(fi);
+        if(field.kind == LogicFieldKind::AssetRef){
+            const StringView defText = field.defaultAssetRef.view();
+            if(!defText.empty()){
+                const Expected<Name> parsedDef = ParseName(defText);
+                if(parsedDef.has_value())
+                    AppendSubsystemAssetDepIfUnique(parsedDef.value(), field.auxTypeName.view(), outDeps);
+            }
+        }
+        else if(field.kind == LogicFieldKind::AssetRefList){
+            for(usize li = 0u; li < field.defaultListCount; ++li){
+                const StringView defItem = meta.defaultAssetRefListItemAt(field.defaultListBegin + li);
+                if(!defItem.empty()){
+                    const Expected<Name> parsedItem = ParseName(defItem);
+                    if(parsedItem.has_value())
+                        AppendSubsystemAssetDepIfUnique(parsedItem.value(), field.auxTypeName.view(), outDeps);
+                }
+            }
+        }
+    }
+
+    Vector<LogicText> parents;
+    parents.reserve(meta.parentPathCount());
+    for(usize pi = 0u; pi < meta.parentPathCount(); ++pi){
+        LogicText p;
+        if(!p.assign(meta.parentPathAt(pi))){
+            error("{} '{}': parent subsystem path '{}' exceeds LogicText capacity", s_SceneDiagnosticPrefix, PathToString(nwbFile), meta.parentPathAt(pi));
+            return false;
+        }
+        parents.push_back(p);
+    }
+
+    for(usize pi = 0u; pi < parents.size(); ++pi){
+        const StringView parentText = parents[pi].view();
+        const Expected<Name> parsedParent = ParseName(parentText);
+        if(!parsedParent.has_value() || parsedParent.value() == s_NameNone){
+            error("{} '{}': invalid parent subsystem path '{}'", s_SceneDiagnosticPrefix, PathToString(nwbFile), parentText);
+            return false;
+        }
+        b8 parentHasRaw = false;
+        usize parentRawIdx = 0u;
+        for(usize ri = 0u; ri < rawSubsystems.size(); ++ri){
+            if(rawSubsystems[ri].script == parsedParent.value()){
+                parentHasRaw = true;
+                parentRawIdx = ri;
+                break;
+            }
+        }
+        if(!ResolveAndVisitSceneSubsystemCook(
+            nwbFile,
+            parentText,
+            resolvedPaths,
+            includeDirs,
+            parentHasRaw,
+            rawSubsystems,
+            parentRawIdx,
+            visitState,
+            outDeps,
+            outConfigs
+        ))
+            return false;
+    }
+
+    visitState.insert_or_assign(scriptHash, cast<u8>(2u));
+    return true;
+}
+
+b8 ResolveAndValidateSceneEntry(const CookResolvedPaths resolvedPaths, mut SceneCookEntry entry){
+    entry.subsystems.clear();
+    entry.subsystemAssetDependencies.clear();
+    entry.resolved = false;
+
+    Vector<Path> includeDirs;
+    BuildSubsystemIncludeDirs(resolvedPaths.repoRoot, Span<ResolvedAssetRoot>(resolvedPaths.subsystemRoots), includeDirs);
+
+    HashMap<NameHash, u8> visitState;
+    visitState.reserve(entry.rawSubsystems.size());
+    entry.subsystems.reserve(entry.rawSubsystems.size());
+    for(usize i = 0u; i < entry.rawSubsystems.size(); ++i){
+        SceneSubsystemConfig cfg;
+        cfg.script = entry.rawSubsystems[i].script;
+        entry.subsystems.push_back(cfg);
+    }
+
+    for(usize i = 0u; i < entry.rawSubsystems.size(); ++i){
+        if(!ResolveAndVisitSceneSubsystemCook(
+            entry.nwbFilePath,
+            entry.rawSubsystems[i].scriptPathText.view(),
+            resolvedPaths,
+            Span<Path>(includeDirs),
+            true,
+            Span<RawSceneSubsystemEntry>(entry.rawSubsystems),
+            i,
+            visitState,
+            entry.subsystemAssetDependencies,
+            entry.subsystems
+        ))
+            return false;
+    }
+
+    if(
+        !ValidateSceneSubsystemConfigs(Span<SceneSubsystemConfig>(entry.subsystems), "SceneAsset::validatePayload")
+        || !ValidateUniqueAssetRefs(Span<EntityRef>(entry.entities), "SceneAsset::validatePayload", "entity")
+        || !ValidateSceneAssetMap(entry.assets)
+    )
+        return false;
+
+    entry.resolved = true;
+    return true;
+}
+
 Expected<SceneCookEntry> ParseSceneCookMetadata(const Name path, const Path file, const MetascriptValue value){
     SceneCookEntry entry;
     if(!CheckMetadataAssetMap(file, value, s_SceneDiagnosticPrefix) || !AssignCookEntryVirtualPath(path, file, s_SceneDiagnosticPrefix, entry))
         return MakeUnexpected(Failure());
     if(!ValidateMetadataAssetFields(file, value, s_SceneDiagnosticPrefix, IsAllowedSceneAssetField))
         return MakeUnexpected(Failure());
+    entry.nwbFilePath = file;
     const Optional<const MetascriptValue> subsystems = value.borrowField(s_SceneSubsystemsField);
     if(!ValidateRequiredSceneMetadataField(subsystems.has_value(), s_SceneDiagnosticPrefix, PathToString(file), s_SceneSubsystemsField))
         return MakeUnexpected(Failure());
-    const auto refs = ReadSceneRefList<ISubsystem>(file, s_SceneDiagnosticPrefix, s_SceneSubsystemsField, subsystems.value());
-    if(!refs.has_value())
+    if(!ReadSceneSubsystemEntries(file, subsystems.value(), entry.rawSubsystems))
         return MakeUnexpected(Failure());
-    entry.subsystems = refs.value();
-    DeduplicateSubsystemRefs(entry.subsystems);
+    if(!ValidateSceneAssetSubsystemCount(entry.rawSubsystems.size()))
+        return MakeUnexpected(Failure());
     const Optional<const MetascriptValue> entities = value.borrowField(s_SceneEntitiesField);
     if(entities.has_value()){
         const auto entityRefs = ReadSceneRefList<EntityAsset>(file, s_SceneDiagnosticPrefix, s_SceneEntitiesField, entities.value());
@@ -772,9 +1254,7 @@ Expected<SceneCookEntry> ParseSceneCookMetadata(const Name path, const Path file
         entry.assets = map.value();
     }
     if(
-        !ValidateSceneAssetSubsystemCount(entry.subsystems.size())
-        || !ValidateUniqueAssetRefs(Span<SubsystemRef>(entry.subsystems), "SceneAsset::validatePayload", "subsystem")
-        || !ValidateUniqueAssetRefs(Span<EntityRef>(entry.entities), "SceneAsset::validatePayload", "entity")
+        !ValidateUniqueAssetRefs(Span<EntityRef>(entry.entities), "SceneAsset::validatePayload", "entity")
         || !ValidateSceneAssetMap(entry.assets)
     )
         return MakeUnexpected(Failure());

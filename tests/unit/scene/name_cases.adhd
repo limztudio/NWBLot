@@ -23,10 +23,10 @@ const Name s_SceneCaseProjectSubsystemsRendererOverride = "project/subsystems/re
 const Name s_SceneCaseProjectScenesDuplicateType = "project/scenes/duplicate_type";
 const Name s_SceneCaseProjectScenesBroken = "project/scenes/broken";
 
-const Name s_SceneAssetNameEngineSubsystemsRenderer = "engine/subsystems/renderer";
-const Name s_SceneAssetNameEngineSubsystemsSkinning = "engine/subsystems/skinning";
-const Name s_SceneAssetNameEngineSubsystemsTransparent = "engine/subsystems/transparent";
-const Name s_SceneAssetNameEngineSubsystemsUi = "engine/subsystems/ui";
+const Name s_SceneAssetNameEngineSubsystemsRenderer = "engine/subsystems/renderer.adhd";
+const Name s_SceneAssetNameEngineSubsystemsSkinning = "engine/subsystems/skinning.adhd";
+const Name s_SceneAssetNameEngineSubsystemsTransparent = "engine/subsystems/transparent.adhd";
+const Name s_SceneAssetNameEngineSubsystemsUi = "engine/subsystems/ui.adhd";
 const Name s_SceneAssetNameEngineTestDefaultAsset = "engine/test/default_asset";
 const Name s_SceneCaseTestsSceneComponentBinaryEdges = "tests/scene/component_binary_edges";
 const Name s_SceneCaseProjectEntitiesInvalidLight = "project/entities/invalid_light";

@@ -184,7 +184,7 @@ b8 ValidateLightComponentAssetPayload(const LightComponent component, const Name
 }
 
 b8 IsValidLogicFieldValue(const LogicFieldValue value){
-    if(value.kind == LogicFieldKind::None || value.kind == LogicFieldKind::kCount)
+    if(value.kind == LogicFieldKind::None || value.kind == LogicFieldKind::AssetRefList || value.kind == LogicFieldKind::kCount)
         return false;
     if(value.kind == LogicFieldKind::F32){
         if(!IsFinite(VectorDouble(value.floatValue, 0.0, 0.0, 0.0).x))

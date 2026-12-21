@@ -10,6 +10,7 @@
 #include <impl/ecs_mesh/skinning/skinning_cs.adhd>
 #include <impl/ecs_mesh/skinning/skinning_internal.adhd>
 #include <impl/ecs_mesh/skinning/submission_state.adhd>
+#include <impl/subsystems/skinning.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

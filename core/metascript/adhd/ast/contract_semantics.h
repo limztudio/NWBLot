@@ -68,29 +68,10 @@ struct AssetCodecContractInfo{
     MStringView registrarHeader;
 };
 
-struct SubsystemContractInfo{
-    MStringView assetArenaCppType;
-    MStringView typedAssetBase;
-    MStringView assetVectorTemplate;
-    MStringView assetRefTemplate;
-};
-
 struct NamespacePreambleConfig{
     MStringView namespaceMatch;
     MStringView headerText;
     b8 isPrefixMatch = false;
-};
-
-struct SubsystemCodegenConfig{
-    MStringView requiredPreambleHeader;
-    MStringView familyType;
-    MStringView descriptorType;
-    MStringView loadFunction;
-    MStringView validateFunction;
-
-    [[nodiscard]] constexpr b8 valid()const noexcept{
-        return !requiredPreambleHeader.empty() && !familyType.empty() && !descriptorType.empty() && !loadFunction.empty() && !validateFunction.empty();
-    }
 };
 
 struct PreambleHeaderInfo{
@@ -158,12 +139,12 @@ public:
         {
             .role = ClassRoleKind::Subsystem,
             .implicitInterfaceAdhdName = "ISubsystem",
-            .cppBaseTypeOrTemplate = "::NWB::Core::Assets::TypedAsset",
-            .defineMacroName = "NWB_DEFINE_ASSET_TYPE",
-            .typeNameStaticMethod = "AssetTypeName",
-            .typeNameStaticField = "s_AssetTypeName",
-            .typeTextStaticField = "s_AssetTypeText",
-            .requiredPreambleHeader = "",
+            .cppBaseTypeOrTemplate = "::NWB::Core::ECS::ISubsystem",
+            .defineMacroName = "",
+            .typeNameStaticMethod = "SubsystemScriptPath",
+            .typeNameStaticField = "s_SubsystemScriptPath",
+            .typeTextStaticField = "s_SubsystemScriptPathText",
+            .requiredPreambleHeader = "<core/ecs/subsystem.h>",
         },
         {
             .role = ClassRoleKind::Logic,
@@ -177,15 +158,17 @@ public:
         },
     }};
 
-    inline static constexpr Array<AutoOverrideMethodInfo, 8> s_AutoOverrideMethods = {{
-        { .role = ClassRoleKind::System, .methodName = "prepare" },
-        { .role = ClassRoleKind::System, .methodName = "update" },
-        { .role = ClassRoleKind::System, .methodName = "taskOptions" },
-        { .role = ClassRoleKind::System, .methodName = "requiresExclusiveWorldAccess" },
-        { .role = ClassRoleKind::Logic,  .methodName = "onStart" },
-        { .role = ClassRoleKind::Logic,  .methodName = "onUpdate" },
-        { .role = ClassRoleKind::Logic,  .methodName = "onFixedUpdate" },
-        { .role = ClassRoleKind::Logic,  .methodName = "onDestroy" },
+    inline static constexpr Array<AutoOverrideMethodInfo, 10> s_AutoOverrideMethods = {{
+        { .role = ClassRoleKind::System,    .methodName = "prepare" },
+        { .role = ClassRoleKind::System,    .methodName = "update" },
+        { .role = ClassRoleKind::System,    .methodName = "taskOptions" },
+        { .role = ClassRoleKind::System,    .methodName = "requiresExclusiveWorldAccess" },
+        { .role = ClassRoleKind::Subsystem, .methodName = "initialize" },
+        { .role = ClassRoleKind::Subsystem, .methodName = "deinitialize" },
+        { .role = ClassRoleKind::Logic,     .methodName = "onStart" },
+        { .role = ClassRoleKind::Logic,     .methodName = "onUpdate" },
+        { .role = ClassRoleKind::Logic,     .methodName = "onFixedUpdate" },
+        { .role = ClassRoleKind::Logic,     .methodName = "onDestroy" },
     }};
 
 private:
@@ -223,12 +206,6 @@ public:
         .shortCodecSuffix = "Codec",
         .fullCodecSuffix = "AssetCodec",
         .registrarHeader = "<core/assets/auto_registration.h>",
-    };
-    inline static constexpr SubsystemContractInfo s_Subsystem{
-        .assetArenaCppType = "::NWB::Core::Assets::AssetArena",
-        .typedAssetBase = "::NWB::Core::Assets::TypedAsset",
-        .assetVectorTemplate = "::NWB::Core::Assets::AssetVector",
-        .assetRefTemplate = "::NWB::Core::Assets::AssetRef",
     };
 
 

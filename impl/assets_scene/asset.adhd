@@ -4,7 +4,6 @@
 
 #include <impl/assets_scene/component_asset_binary_codec.adhd>
 #include <impl/assets_scene/scene_assets.adhd>
-#include <impl/assets_subsystem/asset.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -13,10 +12,9 @@
 type ComponentRef = AssetRef<IComponent>;
 type ComponentRefVector = Vector<ComponentRef>;
 type SceneRef = AssetRef<SceneAsset>;
-type SubsystemRef = AssetRef<ISubsystem>;
 type EntityRef = AssetRef<EntityAsset>;
 type SceneAssetRef = AssetRef<IAsset>;
-type SubsystemRefVector = Vector<SubsystemRef>;
+type SceneSubsystemConfigVector = Vector<SceneSubsystemConfig>;
 type EntityRefVector = Vector<EntityRef>;
 type AssetMap = HashMap<Name, SceneAssetRef>;
 type ProjectRef = AssetRef<ProjectAsset>;
@@ -70,7 +68,7 @@ class ProjectAsset{
 
 [asset("scene")]
 class SceneAsset{
-    private SubsystemRefVector m_subsystems;
+    private SceneSubsystemConfigVector m_subsystems;
     private EntityRefVector m_entities;
     private AssetMap m_assets;
 
@@ -78,17 +76,16 @@ class SceneAsset{
     public b8 loadBinary(const Span<u8> binary);
 
     public void setContents(
-        const SubsystemRefVector subsystems,
+        const SceneSubsystemConfigVector subsystems,
         const AssetMap assets,
         const EntityRefVector entities
     ){
         this.m_subsystems = subsystems;
-        DeduplicateSubsystemRefs(this.m_subsystems);
         this.m_entities = entities;
         this.m_assets = assets;
     }
 
-    public const SubsystemRefVector subsystems()const{ return this.m_subsystems; }
+    public const SceneSubsystemConfigVector subsystems()const{ return this.m_subsystems; }
     public const EntityRefVector entities()const{ return this.m_entities; }
     public const AssetMap assets()const{ return this.m_assets; }
 }
@@ -126,6 +123,7 @@ class InstantiatedSceneEntities{
 
 class ActiveSceneSubsystems : MoveOnly{
     private LoadedSceneContents m_contents;
+    private b8 m_subsystemsInitialized = false;
 
     public b8 loadProjectStartScene(const AssetManager assetManager, const ProjectRef project);
     public b8 loadProjectStartScene(const AssetManager assetManager){
@@ -133,6 +131,8 @@ class ActiveSceneSubsystems : MoveOnly{
     }
     public b8 loadScene(const SceneRef scene, const AssetManager assetManager);
     public void unloadScene();
+    public b8 initializeSubsystems(mut World world, const AssetManager assetManager);
+    public void deinitializeSubsystems(mut World world, const AssetManager assetManager);
     public b8 instantiateEntities(mut World world)const;
     public b8 instantiateEntities(mut World world, mut InstantiatedSceneEntities outInstantiated)const;
     public Expected<InstantiatedSceneEntities> instantiateEntitiesWithResult(mut World world)const;
@@ -140,18 +140,30 @@ class ActiveSceneSubsystems : MoveOnly{
     public void destroyEntities(mut World world, mut InstantiatedSceneEntities instantiated)const;
 
     public b8 valid()const{ return this.m_contents.scene.valid() && !this.m_contents.subsystems.empty(); }
+    public b8 subsystemsInitialized()const{ return this.m_subsystemsInitialized; }
     public const SceneRef scene()const{ return this.m_contents.scene; }
     public usize subsystemCount()const{ return this.m_contents.subsystems.size(); }
 
     public Optional<const SubsystemT> findSubsystem<SubsystemT>()const{
         for(const UniquePtr<ISubsystem> loaded : this.m_contents.subsystems){
             if(loaded.valid()){
-                const auto typed = BorrowTypedAsset<SubsystemT>(loaded.deref());
+                const auto typed = TryCastSubsystem<SubsystemT>(loaded.deref());
                 if(typed.has_value())
                     return typed;
             }
         }
         return Optional<const SubsystemT>();
+    }
+
+    public Optional<mut SubsystemT> findSubsystemMut<SubsystemT>(){
+        for(mut UniquePtr<ISubsystem> loaded : this.m_contents.subsystems){
+            if(loaded.valid()){
+                const auto typed = TryCastSubsystem<SubsystemT>(loaded.deref());
+                if(typed.has_value())
+                    return typed;
+            }
+        }
+        return Optional<mut SubsystemT>();
     }
 
     public b8 hasSubsystem<SubsystemT>()const{
@@ -174,4 +186,3 @@ type ActiveSceneSubsystemsRef = Optional<const ActiveSceneSubsystems>;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-

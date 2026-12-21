@@ -7,6 +7,7 @@
 
 #include <core/metascript/adhd/compiler.h>
 #include <core/metascript/adhd/logic_metadata.h>
+#include <core/metascript/adhd/subsystem_metadata.h>
 #include <core/metascript/adhd/material_metadata.h>
 #include <core/metascript/adhd/shader_metadata.h>
 #include <core/metascript/adhd/clang/cpp_header_importer.h>
@@ -202,13 +203,6 @@ public:
     }
 };
 inline void SetExternOutput(CompilerApi::Compiler::CompileOptions& options, MetaApi::MString& output)noexcept{ options.outEmittedCppExterns = &output; }
-inline void SetImplSubsystemConfig(CompilerApi::Compiler::CompileOptions& options)noexcept{
-    options.subsystemConfig.requiredPreambleHeader = "<impl/assets_subsystem/asset.adhd.h>";
-    options.subsystemConfig.familyType = "::NWB::Impl::ISubsystem";
-    options.subsystemConfig.descriptorType = "::NWB::Impl::SubsystemFieldValueDescriptor";
-    options.subsystemConfig.loadFunction = "::NWB::Impl::LoadSubsystemBinary";
-    options.subsystemConfig.validateFunction = "::NWB::Impl::ValidateSubsystemPayload";
-}
 inline void SetImplNamespacePreambles(CompilerApi::Compiler::CompileOptions& options)noexcept{
     static constexpr Array<CompilerApi::NamespacePreambleConfig, 2u> s_ImplPreambles = {{
         { .namespaceMatch = "NWB::Impl::Scene", .headerText = "<impl/ecs_scene/global.adhd.h>", .isPrefixMatch = false },
@@ -595,6 +589,110 @@ inline void RunExtractLogicMetadata(
         if(!field.auxTypeName.empty()){
             out.summary.push_back(':');
             out.summary.append(field.auxTypeName.data(), field.auxTypeName.size());
+        }
+        if(!field.enumEntries.empty()){
+            out.summary.push_back('[');
+            for(usize ei = 0u; ei < field.enumEntries.size(); ++ei){
+                if(ei > 0u)
+                    out.summary.push_back(',');
+                out.summary.append(field.enumEntries[ei].name.data(), field.enumEntries[ei].name.size());
+                out.summary.push_back('=');
+                if(field.enumEntries[ei].value < 0){
+                    out.summary.push_back('-');
+                    ::AppendUnsignedDecimal(out.summary, static_cast<u64>(-field.enumEntries[ei].value));
+                }
+                else{
+                    ::AppendUnsignedDecimal(out.summary, static_cast<u64>(field.enumEntries[ei].value));
+                }
+            }
+            out.summary.push_back(']');
+        }
+    }
+}
+
+struct SubsystemMetadataTestResult{
+    MetaApi::MString className;
+    MetaApi::MString parentPathsSummary;
+    MetaApi::MString summary;
+    MetaApi::MString firstError;
+    usize fieldCount = 0u;
+    usize parentCount = 0u;
+    usize errorCount = 0u;
+    b8 ok = false;
+
+
+public:
+    explicit SubsystemMetadataTestResult(MetaApi::MetaArena& arena)noexcept
+        : className(arena)
+        , parentPathsSummary(arena)
+        , summary(arena)
+        , firstError(arena)
+    {}
+};
+
+inline void RunExtractSubsystemMetadata(
+    const MetaApi::MStringView source,
+    const MetaApi::MStringView virtualPath,
+    MetaApi::MetaArena& arena,
+    SubsystemMetadataTestResult& out
+){
+    out.className.clear();
+    out.parentPathsSummary.clear();
+    out.summary.clear();
+    out.firstError.clear();
+    out.fieldCount = 0u;
+    out.parentCount = 0u;
+    out.errorCount = 0u;
+    out.ok = false;
+
+    CompilerApi::ExtractedSubsystemClassMetadata meta(arena);
+    MetaApi::MVector<MetaApi::ParseError> errors(arena);
+    const b8 extracted = CompilerApi::SubsystemMetadataExtractor::ExtractFromSource(
+        source,
+        virtualPath,
+        nullptr,
+        arena,
+        meta,
+        errors
+    );
+    out.errorCount = errors.size();
+    if(!errors.empty())
+        out.firstError.assign(errors[0].message.data(), errors[0].message.size());
+    if(!extracted)
+        return;
+
+    out.ok = true;
+    out.className.assign(meta.className.data(), meta.className.size());
+    out.parentCount = meta.parentSubsystemPaths.size();
+    for(usize pi = 0u; pi < meta.parentSubsystemPaths.size(); ++pi){
+        if(pi > 0u)
+            out.parentPathsSummary.push_back(';');
+        out.parentPathsSummary.append(meta.parentSubsystemPaths[pi].data(), meta.parentSubsystemPaths[pi].size());
+    }
+    out.fieldCount = meta.fields.size();
+    for(usize fi = 0u; fi < meta.fields.size(); ++fi){
+        if(fi > 0u)
+            out.summary.push_back(';');
+        const CompilerApi::SubsystemFieldMetadata& field = meta.fields[fi];
+        out.summary.append(field.name.data(), field.name.size());
+        out.summary.push_back(':');
+        ::AppendUnsignedDecimal(out.summary, static_cast<u64>(field.kind));
+        if(!field.auxTypeName.empty()){
+            out.summary.push_back(':');
+            out.summary.append(field.auxTypeName.data(), field.auxTypeName.size());
+        }
+        if(!field.defaultAssetRef.empty()){
+            out.summary.push_back('=');
+            out.summary.append(field.defaultAssetRef.data(), field.defaultAssetRef.size());
+        }
+        if(!field.defaultAssetRefList.empty()){
+            out.summary.append("={");
+            for(usize li = 0u; li < field.defaultAssetRefList.size(); ++li){
+                if(li > 0u)
+                    out.summary.push_back(',');
+                out.summary.append(field.defaultAssetRefList[li].data(), field.defaultAssetRefList[li].size());
+            }
+            out.summary.push_back('}');
         }
         if(!field.enumEntries.empty()){
             out.summary.push_back('[');

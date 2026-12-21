@@ -23,6 +23,7 @@
 #include <impl/ecs_ui/toolkit/widgets/combo.adhd>
 #include <impl/ecs_ui/toolkit/widgets/search_combo.adhd>
 #include <impl/ecs_ui/toolkit/widgets/edit_box.adhd>
+#include <impl/subsystems/ui.adhd>
 #include <impl/ecs_ui/toolkit/widgets/edit_box_state.adhd>
 #include <impl/ecs_ui/toolkit/widgets/popup.adhd>
 #include <impl/ecs_ui/toolkit/widgets/context_menu.adhd>

@@ -11,7 +11,7 @@
 #include <impl/ecs_render/kernel/descriptor_register_utils.adhd>
 #include <impl/ecs_render/kernel/task_graph_resource_descs.adhd>
 #include <impl/ecs_render/kernel/instance_transform_patch.adhd>
-#include <impl/assets_graphics/bvh_subsystem.adhd>
+#include <impl/subsystems/bvh.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

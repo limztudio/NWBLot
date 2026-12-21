@@ -10,14 +10,9 @@
 #include <impl/assets_physics/cook_articulation_asset.adhd>
 #include <impl/assets_physics/cook_vehicle_asset.adhd>
 #include <impl/assets_physics/cook_subsystem_components.adhd>
-#include <impl/assets_physics/physics_subsystem.adhd>
-#include <impl/assets_subsystem/cook.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-register_asset PhysicsSubsystem using SubsystemCookRegistration<PhysicsSubsystem>;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

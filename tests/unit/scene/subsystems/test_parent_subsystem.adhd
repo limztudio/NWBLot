@@ -1,0 +1,42 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "test_subsystem_helpers.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[subsystem]
+class TestParentSubsystem{
+    public i32 initOrderTag = 10;
+    public String label = "parent_default";
+    public AssetRef<IAsset> defaultRef = AssetRef<IAsset>("test/assets/default_parent");
+    public Vector<AssetRef<IAsset>> assetList;
+
+    private u32 m_initCount = 0u;
+    private u32 m_deinitCount = 0u;
+
+    public TestParentSubsystem(){
+        this.assetList.push_back(AssetRef<IAsset>("test/assets/list_a"));
+        this.assetList.push_back(AssetRef<IAsset>("test/assets/list_b"));
+    }
+
+    public u32 initCount()const{ return this.m_initCount; }
+    public u32 deinitCount()const{ return this.m_deinitCount; }
+
+    public b8 initialize(mut SubsystemContext context){
+        ++this.m_initCount;
+        RecordTestSubsystemEvent(context.world(), 1);
+        return true;
+    }
+
+    public void deinitialize(mut SubsystemContext context){
+        ++this.m_deinitCount;
+        RecordTestSubsystemEvent(context.world(), -1);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -1260,8 +1260,8 @@ b8 Compiler::Compile(const CompileOptions& options, MetaArena& arena, CompileRes
             namespacePath,
             MStringView(headerFilename.data(), headerFilename.size()),
             options.namespacePreambles,
-            options.subsystemConfig,
-            options.logicVirtualPath
+            options.logicVirtualPath,
+            options.subsystemVirtualPath
         )){
             return false;
         }

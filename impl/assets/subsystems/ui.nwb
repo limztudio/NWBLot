@@ -1,7 +1,0 @@
-ui_subsystem asset;
-
-asset.basic_fonts = [
-    "engine/ui/fonts/default/latin/atlas",
-    "engine/ui/fonts/default/korean/atlas",
-];
-asset.basic_skin = "engine/ui/skins/default/atlas";

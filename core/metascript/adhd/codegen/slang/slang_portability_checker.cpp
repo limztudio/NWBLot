@@ -434,7 +434,7 @@ b8 SlangPortabilityChecker::checkTranslationUnit(const TranslationUnit& unit, MV
             classDecl->isLogic
             || !classDecl->assetTypeName.empty()
             || !classDecl->systemTypeName.empty()
-            || !classDecl->subsystemTypeName.empty()
+            || classDecl->isSubsystem
             || !classDecl->componentTypeName.empty()
         ){
             ReportAdhdDiagnostic(m_arena, errors, classDecl->span, "'[logic]', '[asset]', '[system]', '[subsystem]', and '[component]' classes are not portable to Slang output");

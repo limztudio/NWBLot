@@ -11,7 +11,7 @@
 #include <impl/assets_graphics/common/math.adhd>
 #include <impl/ecs_render/optics/optical_scene.adhd>
 #include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
-#include <impl/assets_graphics/transparent_subsystem.adhd>
+#include <impl/subsystems/transparent.adhd>
 #include <impl/ecs_mesh/skinning/local_bounds.adhd>
 
 

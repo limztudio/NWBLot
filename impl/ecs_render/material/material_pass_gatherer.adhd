@@ -3,7 +3,7 @@
 
 
 #include <impl/ecs_render/mesh/runtime_constants.adhd>
-#include <impl/assets_graphics/mesh_subsystem.adhd>
+#include <impl/subsystems/mesh.adhd>
 #include <impl/ecs_render/csg/cutter_gpu_data.adhd>
 #include <impl/ecs_render/shared/renderer_push_constants_private.adhd>
 #include <impl/ecs_render/material/instance_typed_ranges.adhd>

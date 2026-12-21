@@ -1397,6 +1397,12 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
                     m->isOverride = true;
             }
         }
+        if(classDecl.isSubsystem){
+            for(MethodDecl* m : classDecl.methods){
+                if(!m->isConstructor && !m->isDestructor && m->templateParams.empty() && ContractSemantics::IsAutoOverrideMethod(ClassRoleKind::Subsystem, m->name))
+                    m->isOverride = true;
+            }
+        }
         for(MethodDecl* m : classDecl.methods){
             if(!m)
                 continue;
@@ -1456,8 +1462,8 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
     const TypeLayoutAnalyzer layoutAnalyzer(m_symbols);
     const b8 hasMoveOnlyBase = layoutAnalyzer.classInheritsMoveOnly(classDecl);
     if((classDecl.isExtensible || classDecl.concreteBase) && (classDecl.isExtern || !classDecl.templateParams.empty() || classDecl.isSerialize
-        || classDecl.isReflect || classDecl.recordAlignment || hasMoveOnlyBase || classDecl.isLogic || !classDecl.assetTypeName.empty()
-        || !classDecl.subsystemTypeName.empty() || !classDecl.componentTypeName.empty() || !classDecl.systemTypeName.empty())){
+        || classDecl.isReflect || classDecl.recordAlignment || hasMoveOnlyBase || classDecl.isLogic || classDecl.isSubsystem || !classDecl.assetTypeName.empty()
+        || !classDecl.componentTypeName.empty() || !classDecl.systemTypeName.empty())){
         reportError(errors, classDecl.span, "authored concrete bases require ordinary non-template classes");
         return false;
     }
@@ -1479,7 +1485,7 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
         reportError(errors, classDecl.span, "a derived class must use the caller's storage for its concrete base");
         return false;
     }
-    if(!classDecl.isExtern && !classDecl.isLogic && classDecl.assetTypeName.empty() && classDecl.subsystemTypeName.empty() && classDecl.systemTypeName.empty()){
+    if(!classDecl.isExtern && !classDecl.isLogic && !classDecl.isSubsystem && classDecl.assetTypeName.empty() && classDecl.systemTypeName.empty()){
         b8 hasUserCtor = false;
         for(MethodDecl* m : classDecl.methods){
             if(m && m->isConstructor){
@@ -1513,8 +1519,8 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
         ok = false;
     }
     if(!classDecl.isExtern && hasMoveOnlyBase){
-        if(classDecl.isArenaOwner || classDecl.isSerialize || classDecl.recordAlignment || classDecl.isLogic || !classDecl.assetTypeName.empty()
-            || !classDecl.systemTypeName.empty() || !classDecl.subsystemTypeName.empty() || !classDecl.componentTypeName.empty()){
+        if(classDecl.isArenaOwner || classDecl.isSerialize || classDecl.recordAlignment || classDecl.isLogic || classDecl.isSubsystem || !classDecl.assetTypeName.empty()
+            || !classDecl.systemTypeName.empty() || !classDecl.componentTypeName.empty()){
             reportError(errors, classDecl.span, "'MoveOnly' requires an ordinary value class");
             ok = false;
         }
@@ -1543,7 +1549,7 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
             reportError(errors, classDecl.span, "'[system(\"...\")]' class cannot be marked '[serialize]' (systems implement 'ISystem')");
             ok = false;
         }
-        if(!classDecl.assetTypeName.empty() || !classDecl.subsystemTypeName.empty() || !classDecl.componentTypeName.empty()){
+        if(!classDecl.assetTypeName.empty() || classDecl.isSubsystem || !classDecl.componentTypeName.empty()){
             reportError(errors, classDecl.span, "'[system(\"...\")]' cannot be combined with asset, subsystem, or component attributes");
             ok = false;
         }
@@ -1553,31 +1559,76 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
         }
     }
 
-    if(!classDecl.subsystemTypeName.empty()){
-        if(classDecl.isSerialize || !classDecl.assetTypeName.empty() || !classDecl.componentTypeName.empty() || !classDecl.templateParams.empty() || !classDecl.implementedInterfaces.empty() || !classDecl.methods.empty()){
-            reportError(errors, classDecl.span, "'[subsystem(\"...\")]' class may only declare 'public' AssetRef<T> or Vector<AssetRef<T>> fields");
+    if(classDecl.isSubsystem){
+        if(classDecl.isSerialize){
+            reportError(errors, classDecl.span, "'[subsystem]' class cannot be marked '[serialize]'");
             ok = false;
         }
-        for(const FieldDecl* field : classDecl.fields){
-            if(!field)
-                continue;
-            if(field->access != AccessSpecifier::Public || field->defaultExpr || field->hasCtorInit || !field->type){
-                reportError(errors, field->span, "'[subsystem(\"...\")]' field must be 'public' without an inline initializer");
-                ok = false;
-                continue;
+        if(!classDecl.templateParams.empty()){
+            reportError(errors, classDecl.span, "'[subsystem]' class cannot be a template");
+            ok = false;
+        }
+        for(const MStringView parentPath : classDecl.subsystemParentPaths){
+            b8 validParent = !parentPath.empty() && parentPath.ends_with(".adhd") && parentPath.front() != '/' && parentPath.back() != '/';
+            if(validParent && (parentPath.find('\\') != MStringView::npos || parentPath.find("//") != MStringView::npos || parentPath.find("..") != MStringView::npos || parentPath.find('\0') != MStringView::npos))
+                validParent = false;
+            if(validParent){
+                usize pos = 0u;
+                while(pos < parentPath.size()){
+                    const usize slash = parentPath.find('/', pos);
+                    const MStringView seg = (slash == MStringView::npos) ? parentPath.substr(pos) : parentPath.substr(pos, slash - pos);
+                    if(seg.empty() || seg == "." || seg == ".."){
+                        validParent = false;
+                        break;
+                    }
+                    if(slash == MStringView::npos)
+                        break;
+                    pos = slash + 1u;
+                }
             }
-            MStringView assetName;
-            b8 isVectorField = false;
-            if(!AssetTypeAnalyzer(m_symbols).tryResolveSubsystemFieldAssetType(*field, assetName, isVectorField)){
-                reportError(errors, field->span, "'[subsystem(\"...\")]' field must have type 'AssetRef<TAsset>' or 'Vector<AssetRef<TAsset>>'");
+            if(!validParent){
+                reportError(errors, classDecl.span, "'[subsystem_depends(\"...\")]' path must be a normalized virtual path ending with '.adhd'");
                 ok = false;
             }
+        }
+        b8 hasAnyCtor = false;
+        b8 hasAccessibleDefaultCtor = false;
+        for(const MethodDecl* m : classDecl.methods){
+            if(!m)
+                continue;
+            if(m->isConstructor){
+                hasAnyCtor = true;
+                if(m->params.empty() && m->access != AccessSpecifier::Private)
+                    hasAccessibleDefaultCtor = true;
+            }
+            else if(!m->isDestructor && (m->name == "initialize" || m->name == "deinitialize")){
+                const b8 isInit = (m->name == "initialize");
+                const b8 validReturn = m->returnType && (isInit ? m_symbols.resolveBaseTypeName(m->returnType->name) == "b8" : m_symbols.resolveBaseTypeName(m->returnType->name) == "void");
+                const b8 validParam = m->params.size() == 1u
+                    && m->params[0].type
+                    && (m->params[0].mode == ParamPassingMode::Mut || m_symbols.resolveRefMode(m->params[0].type) == ParamPassingMode::Mut)
+                    && m_symbols.resolveBaseTypeName(m->params[0].type->name) == "SubsystemContext";
+                if(m->isStatic || m->isConst || m->access != AccessSpecifier::Public || !m->templateParams.empty() || !validReturn || !validParam){
+                    reportError(
+                        errors,
+                        m->span,
+                        isInit
+                            ? "'[subsystem]' method 'initialize' must be 'public b8 initialize(mut SubsystemContext context)'"
+                            : "'[subsystem]' method 'deinitialize' must be 'public void deinitialize(mut SubsystemContext context)'"
+                    );
+                    ok = false;
+                }
+            }
+        }
+        if(hasAnyCtor && !hasAccessibleDefaultCtor){
+            reportError(errors, classDecl.span, "'[subsystem]' class must be default-constructible (define an accessible 0-argument constructor or omit custom constructors)");
+            ok = false;
         }
     }
 
     if(!classDecl.componentTypeName.empty()){
-        if(classDecl.isSerialize || classDecl.isLogic || !classDecl.assetTypeName.empty() || !classDecl.subsystemTypeName.empty() || !classDecl.systemTypeName.empty()){
-            reportError(errors, classDecl.span, "'[component(\"...\")]' cannot be combined with '[serialize]', '[logic]', '[asset(\"...\")]', '[subsystem(\"...\")]', or '[system(\"...\")]'");
+        if(classDecl.isSerialize || classDecl.isLogic || classDecl.isSubsystem || !classDecl.assetTypeName.empty() || !classDecl.systemTypeName.empty()){
+            reportError(errors, classDecl.span, "'[component(\"...\")]' cannot be combined with '[serialize]', '[logic]', '[subsystem]', '[asset(\"...\")]', or '[system(\"...\")]'");
             ok = false;
         }
     }
@@ -1672,6 +1723,15 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
         ){
             m->isOverride = true;
         }
+        if(
+            classDecl.isSubsystem
+            && !m->isConstructor
+            && !m->isDestructor
+            && m->templateParams.empty()
+            && ContractSemantics::IsAutoOverrideMethod(ClassRoleKind::Subsystem, m->name)
+        ){
+            m->isOverride = true;
+        }
         if(m->isOverride){
             if(!m->templateParams.empty()){
                 reportError(errors, m->span, "templated methods cannot be marked 'override'");
@@ -1725,6 +1785,14 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
                 const ClassRoleContractInfo* logicContract = ContractSemantics::FindClassRoleContract(ClassRoleKind::Logic);
                 if(logicContract){
                     if(const ClassDecl* sdk = m_symbols.findPolymorphicSdkInterface(logicContract->implicitInterfaceAdhdName)){
+                        __hidden_adhd_type_checker_decl::MatchPolymorphicSdkOverride(*sdk, m_symbols, *m, matchesInterface);
+                    }
+                }
+            }
+            if(!matchesInterface && classDecl.isSubsystem){
+                const ClassRoleContractInfo* subsystemContract = ContractSemantics::FindClassRoleContract(ClassRoleKind::Subsystem);
+                if(subsystemContract){
+                    if(const ClassDecl* sdk = m_symbols.findPolymorphicSdkInterface(subsystemContract->implicitInterfaceAdhdName)){
                         __hidden_adhd_type_checker_decl::MatchPolymorphicSdkOverride(*sdk, m_symbols, *m, matchesInterface);
                     }
                 }
@@ -1805,6 +1873,13 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
                     ClassifiedLogicFieldType classified;
                     if(!ClassifyLogicReflectedFieldType(*field->type, m_symbols, classified)){
                         reportError(errors, field->span, "reflected field type on '[logic]' class is not supported; mark internal fields 'private' or '[transient]'");
+                        ok = false;
+                    }
+                }
+                if(classDecl.isSubsystem && !field->isStatic && IsFieldReflected(*field)){
+                    ClassifiedLogicFieldType classified;
+                    if(!ClassifyLogicReflectedFieldType(*field->type, m_symbols, classified, true)){
+                        reportError(errors, field->span, "reflected field type on '[subsystem]' class is not supported; mark internal fields 'private' or '[transient]'");
                         ok = false;
                     }
                 }

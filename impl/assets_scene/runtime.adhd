@@ -13,14 +13,6 @@
 
 const StringView s_ActiveSceneSubsystemsDiagnosticOwner = "ActiveSceneSubsystems";
 
-void LogSceneSubsystemLoadFailed(const Name subsystemName){
-    error("{}: failed to load subsystem asset '{}'", s_ActiveSceneSubsystemsDiagnosticOwner, subsystemName.resolvedText());
-}
-
-void LogSceneAssetNotSubsystem(const Name subsystemName){
-    error("{}: asset '{}' is not a subsystem", s_ActiveSceneSubsystemsDiagnosticOwner, subsystemName.resolvedText());
-}
-
 void LogSceneDuplicateSubsystemType(const Name subsystemType, const Name sceneName){
     error(
         "{}: duplicate subsystem type '{}' in scene '{}'"
@@ -118,9 +110,7 @@ b8 ProjectAsset::loadBinary(const Span<u8> binary){
 b8 SceneAsset::validatePayload()const{
     if(!this.checkVirtualPath("SceneAsset::validatePayload"))
         return false;
-    if(!ValidateSceneAssetSubsystemCount(this.m_subsystems.size()))
-        return false;
-    if(!ValidateUniqueAssetRefs(Span<SubsystemRef>(this.m_subsystems), "SceneAsset::validatePayload", "subsystem"))
+    if(!ValidateSceneSubsystemConfigs(Span<SceneSubsystemConfig>(this.m_subsystems), "SceneAsset::validatePayload"))
         return false;
     if(!ValidateUniqueAssetRefs(Span<EntityRef>(this.m_entities), "SceneAsset::validatePayload", "entity"))
         return false;
@@ -133,11 +123,9 @@ b8 SceneAsset::loadBinary(const Span<u8> binary){
     SceneAsset candidate(this.virtualPath());
     if(!SceneAssetBinaryCodec().deserializeScene(binary, candidate.m_subsystems, candidate.m_entities, candidate.m_assets))
         return false;
-    DeduplicateSubsystemRefs(candidate.m_subsystems);
     if(
         !candidate.checkVirtualPath("SceneAsset::validatePayload")
-        || !ValidateSceneAssetSubsystemCount(candidate.m_subsystems.size())
-        || !ValidateUniqueAssetRefs(Span<SubsystemRef>(candidate.m_subsystems), "SceneAsset::validatePayload", "subsystem")
+        || !ValidateSceneSubsystemConfigs(Span<SceneSubsystemConfig>(candidate.m_subsystems), "SceneAsset::validatePayload")
         || !ValidateUniqueAssetRefs(Span<EntityRef>(candidate.m_entities), "SceneAsset::validatePayload", "entity")
     )
         return false;
@@ -382,9 +370,76 @@ register_asset LogicComponentAsset using TypedComponentAutoRegistrar<LogicCompon
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void EnqueueSceneSubsystem(const SubsystemRef subsystem, mut HashSet<NameHash> seen, mut Vector<SubsystemRef> pending){
-    if(subsystem.valid() && seen.insert(subsystem.name().hash()).second)
-        pending.push_back(subsystem);
+b8 ApplySceneSubsystemOverrides(
+    const SceneSubsystemConfig config,
+    mut ISubsystem subsystem
+){
+    for(usize i = 0u; i < config.overrides.size(); ++i){
+        const SceneSubsystemFieldOverride ov = config.overrides[i];
+        const StringView fieldName = ov.fieldName.view();
+        if(ov.value.kind == LogicFieldKind::AssetRefList){
+            if(!subsystem.writeSubsystemAssetRefListByName(fieldName, Span<Name>(ov.assetRefList))){
+                error("{}: failed to apply asset ref list override '{}' on subsystem '{}'", s_ActiveSceneSubsystemsDiagnosticOwner, fieldName, config.script.resolvedText());
+                return false;
+            }
+        }
+        else{
+            if(!subsystem.writeSubsystemFieldByName(fieldName, ov.value)){
+                error("{}: failed to apply field override '{}' on subsystem '{}'", s_ActiveSceneSubsystemsDiagnosticOwner, fieldName, config.script.resolvedText());
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+b8 VisitSceneSubsystemGraph(
+    const Name scriptPath,
+    const Name sceneName,
+    const HashMap<Name, usize> configIndexByScript,
+    const Span<SceneSubsystemConfig> configs,
+    mut HashMap<NameHash, u8> visitState,
+    mut LoadedSubsystemVector outSubsystems
+){
+    const auto foundState = visitState.find(scriptPath.hash());
+    if(foundState != visitState.end()){
+        if(foundState.value() == 1u){
+            error("{}: cyclic subsystem dependency detected involving '{}' in scene '{}'", s_ActiveSceneSubsystemsDiagnosticOwner, scriptPath.resolvedText(), sceneName.resolvedText());
+            return false;
+        }
+        return true;
+    }
+
+    visitState.insert_or_assign(scriptPath.hash(), cast<u8>(1u));
+
+    UniquePtr<ISubsystem> instance = SubsystemRegistryCreateDefault(scriptPath);
+    if(!instance.valid()){
+        error("{}: subsystem script '{}' is not registered for scene '{}'", s_ActiveSceneSubsystemsDiagnosticOwner, scriptPath.resolvedText(), sceneName.resolvedText());
+        return false;
+    }
+
+    const auto cfgIt = configIndexByScript.find(scriptPath);
+    if(cfgIt != configIndexByScript.end()){
+        if(!ApplySceneSubsystemOverrides(configs[cfgIt.value()], instance.deref()))
+            return false;
+    }
+
+    {
+        const Span<Name> parents = instance.deref().parentSubsystemPaths();
+        for(usize pi = 0u; pi < parents.size(); ++pi){
+            const Name parentPath = parents[pi];
+            if(parentPath == s_NameNone){
+                error("{}: subsystem '{}' declares an empty parent dependency in scene '{}'", s_ActiveSceneSubsystemsDiagnosticOwner, scriptPath.resolvedText(), sceneName.resolvedText());
+                return false;
+            }
+            if(!VisitSceneSubsystemGraph(parentPath, sceneName, configIndexByScript, configs, visitState, outSubsystems))
+                return false;
+        }
+    }
+
+    visitState.insert_or_assign(scriptPath.hash(), cast<u8>(2u));
+    outSubsystems.push_back(instance);
+    return true;
 }
 
 b8 ActiveSceneSubsystems::loadProjectStartScene(const AssetManager assetManager, const ProjectRef project){
@@ -395,6 +450,10 @@ b8 ActiveSceneSubsystems::loadProjectStartScene(const AssetManager assetManager,
 }
 
 void ActiveSceneSubsystems::unloadScene(){
+    if(this.m_subsystemsInitialized){
+        error("{}: unloadScene called while subsystems are still initialized; call deinitializeSubsystems first", s_ActiveSceneSubsystemsDiagnosticOwner);
+        this.m_subsystemsInitialized = false;
+    }
     this.m_contents.scene = SceneRef();
     this.m_contents.assets.clear();
     this.m_contents.subsystems.clear();
@@ -402,7 +461,44 @@ void ActiveSceneSubsystems::unloadScene(){
     this.m_contents.namedEntityCount = 0u;
 }
 
+b8 ActiveSceneSubsystems::initializeSubsystems(mut World world, const AssetManager assetManager){
+    if(!this.valid()){
+        error("{}: cannot initialize subsystems before loading a valid scene", s_ActiveSceneSubsystemsDiagnosticOwner);
+        return false;
+    }
+    if(this.m_subsystemsInitialized){
+        error("{}: subsystems are already initialized for scene '{}'", s_ActiveSceneSubsystemsDiagnosticOwner, this.m_contents.scene.name().resolvedText());
+        return false;
+    }
+
+    SubsystemContext context(world, assetManager, this.m_contents.scene.name(), Span<UniquePtr<ISubsystem>>(this.m_contents.subsystems));
+    for(usize i = 0u; i < this.m_contents.subsystems.size(); ++i){
+        mut ISubsystem sub = this.m_contents.subsystems[i].deref();
+        if(!sub.initialize(context)){
+            error("{}: subsystem '{}' initialize failed for scene '{}'", s_ActiveSceneSubsystemsDiagnosticOwner, sub.subsystemScriptPath().resolvedText(), this.m_contents.scene.name().resolvedText());
+            for(isize rollback = cast<isize>(i) - 1; rollback >= 0; --rollback)
+                this.m_contents.subsystems[cast<usize>(rollback)].deref().deinitialize(context);
+            return false;
+        }
+    }
+    this.m_subsystemsInitialized = true;
+    return true;
+}
+
+void ActiveSceneSubsystems::deinitializeSubsystems(mut World world, const AssetManager assetManager){
+    if(!this.m_subsystemsInitialized)
+        return;
+    this.m_subsystemsInitialized = false;
+    SubsystemContext context(world, assetManager, this.m_contents.scene.name(), Span<UniquePtr<ISubsystem>>(this.m_contents.subsystems));
+    for(isize i = cast<isize>(this.m_contents.subsystems.size()) - 1; i >= 0; --i)
+        this.m_contents.subsystems[cast<usize>(i)].deref().deinitialize(context);
+}
+
 b8 ActiveSceneSubsystems::loadScene(const SceneRef scene, const AssetManager assetManager){
+    if(this.m_subsystemsInitialized){
+        error("{}: cannot load scene '{}' while current subsystems are initialized; call deinitializeSubsystems first", s_ActiveSceneSubsystemsDiagnosticOwner, scene.name().resolvedText());
+        return false;
+    }
     const auto loadedScene = LoadTypedAssetSync<SceneAsset>(assetManager, scene.name(), s_ActiveSceneSubsystemsDiagnosticOwner);
     if(!loadedScene.has_value())
         return false;
@@ -411,35 +507,29 @@ b8 ActiveSceneSubsystems::loadScene(const SceneRef scene, const AssetManager ass
     next.scene = scene;
     next.assets = sceneAsset.assets();
 
-    HashSet<NameHash> seen;
-    seen.reserve(sceneAsset.subsystems().size());
-    Vector<SubsystemRef> pending;
-    pending.reserve(sceneAsset.subsystems().size());
-    for(const SubsystemRef subsystem : sceneAsset.subsystems())
-        EnqueueSceneSubsystem(subsystem, seen, pending);
+    HashMap<Name, usize> configIndexByScript;
+    configIndexByScript.reserve(sceneAsset.subsystems().size());
+    for(usize i = 0u; i < sceneAsset.subsystems().size(); ++i){
+        const SceneSubsystemConfig cfg = sceneAsset.subsystems()[i];
+        if(!configIndexByScript.try_emplace(cfg.script, i).second){
+            LogSceneDuplicateSubsystemType(cfg.script, scene.name());
+            return false;
+        }
+    }
 
-    next.subsystems.reserve(pending.size());
-    for(usize i = 0u; i < pending.size(); ++i){
-        const Name path = pending[i].name();
-        auto loaded = assetManager.loadSync(ISubsystem::AssetTypeName(), path);
-        if(!loaded.has_value()){
-            LogSceneSubsystemLoadFailed(path);
+    HashMap<NameHash, u8> visitState;
+    visitState.reserve(sceneAsset.subsystems().size());
+    next.subsystems.reserve(sceneAsset.subsystems().size());
+    for(usize i = 0u; i < sceneAsset.subsystems().size(); ++i){
+        if(!VisitSceneSubsystemGraph(
+            sceneAsset.subsystems()[i].script,
+            scene.name(),
+            configIndexByScript,
+            Span<SceneSubsystemConfig>(sceneAsset.subsystems()),
+            visitState,
+            next.subsystems
+        ))
             return false;
-        }
-        auto subsystem = TakeFamilyAsset<ISubsystem>(loaded.value());
-        if(!subsystem.valid()){
-            LogSceneAssetNotSubsystem(path);
-            return false;
-        }
-        for(const UniquePtr<ISubsystem> existing : next.subsystems){
-            if(existing.deref().assetType() == subsystem.deref().assetType()){
-                LogSceneDuplicateSubsystemType(subsystem.deref().assetType(), scene.name());
-                return false;
-            }
-        }
-        for(const SubsystemRef parent : subsystem.deref().parentRefs())
-            EnqueueSceneSubsystem(parent, seen, pending);
-        next.subsystems.push_back(subsystem);
     }
 
     HashSet<NameHash> seenEntityNames;

@@ -1,0 +1,33 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/subsystems/renderer.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[subsystem, subsystem_depends("engine/subsystems/renderer.adhd")]
+class TestbedSubsystem{
+    public String bannerTag = "Testbed";
+    private b8 m_initialized = false;
+
+    public b8 initialized()const{
+        return this.m_initialized;
+    }
+
+    public b8 initialize(mut SubsystemContext context){
+        if(!context.hasSubsystem<RendererSubsystem>())
+            return false;
+        this.m_initialized = true;
+        return true;
+    }
+
+    public void deinitialize(mut SubsystemContext context){
+        this.m_initialized = false;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

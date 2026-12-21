@@ -29,6 +29,7 @@ LIT_ORDER = "order"
 
 REPO_ROOT = "--repo-root"
 ASSET_ROOT = "--asset-root"
+SUBSYSTEM_ROOT = "--subsystem-root"
 INPUT = "--input"
 INPUT_LIST = "--input-list"
 OUTPUT = "--output"
@@ -36,7 +37,6 @@ CONFIGURATION = "--configuration"
 TEXTURE_IDENTITY = "engine/ui/texture"
 PROJECT_MAGIC = 0x50524A31
 SCENE_MAGIC = 0x53434E31
-SUBSYSTEM_MAGIC = 0x53554231
 ENTITY_MAGIC = 0x454E5431
 COMPONENT_MAGIC = 0x434D5031
 SAMPLER_MAGIC = 0x53414D31
@@ -64,12 +64,14 @@ def _copy_texture(repo: pathlib.Path, path: pathlib.Path) -> pathlib.Path:
     return sidecar
 
 
-def _dependency_command(args: argparse.Namespace, fixture: pathlib.Path, roots: list[pathlib.Path], inputs: list[str], manifest: pathlib.Path,) -> list[str]:
+def _dependency_command(args: argparse.Namespace, fixture: pathlib.Path, roots: list[pathlib.Path], inputs: list[str], manifest: pathlib.Path, subsystem_roots: list[str] | None = None) -> list[str]:
     command = [str(args.dependency_computer), OUTPUT, str(manifest), REPO_ROOT, str(fixture)]
     if inputs:
         command.extend([INPUT, *inputs])
     for root in roots:
         command.extend([ASSET_ROOT, str(root)])
+    for subsystem_root in subsystem_roots or ():
+        command.extend([SUBSYSTEM_ROOT, subsystem_root])
     return command
 
 
@@ -144,13 +146,16 @@ def _run_scene_subsystem_feature_tests(args: argparse.Namespace, root: pathlib.P
     fixture = root / "scene_root"
     project_root = fixture / LIT_PROJECT / LIT_ASSETS
     engine_root = fixture / LIT_IMPL / LIT_ASSETS
+    project_subsystems_root = fixture / LIT_PROJECT / "subsystems"
+    engine_subsystems_root = fixture / LIT_IMPL / "subsystems"
     roots = [engine_root, project_root]
+    subsystem_roots = [f"engine/subsystems={engine_subsystems_root}", f"project/subsystems={project_subsystems_root}"]
 
     project_manifest = project_root / "project.nwb"
     scene_manifest = project_root / "scenes" / "main.nwb"
-    subsystem_manifest = engine_root / "subsystems" / "ui_custom.nwb"
-    active_fx_subsystem_manifest = project_root / "subsystems" / "active_fx.nwb"
-    inactive_fx_subsystem_manifest = project_root / "subsystems" / "inactive_fx.nwb"
+    subsystem_script = engine_subsystems_root / "ui_custom.adhd"
+    active_fx_script = project_subsystems_root / "active_fx.adhd"
+    inactive_fx_script = project_subsystems_root / "inactive_fx.adhd"
     hero_entity_manifest = project_root / "entities" / "hero.nwb"
     unused_entity_manifest = project_root / "entities" / "unused.nwb"
     skin = project_root / LIT_UI / LIT_ATLAS_NWB
@@ -168,16 +173,16 @@ def _run_scene_subsystem_feature_tests(args: argparse.Namespace, root: pathlib.P
     helpers.write_sampler(unreferenced_sampler, LIT_NEAREST)
 
     _write_metadata(
-        subsystem_manifest,
-        'renderer_subsystem asset;\nasset.basic_samplers = [\n    "engine/samplers/base",\n];\n',
+        subsystem_script,
+        '[asset("sampler")]\nclass Sampler {}\n[subsystem]\nclass UiCustomSubsystem {\n    public Vector<AssetRef<Sampler>> basicSamplers;\n    public UiCustomSubsystem(){\n        this.basicSamplers.push_back(AssetRef<Sampler>("engine/samplers/base"));\n    }\n}\n',
     )
     _write_metadata(
-        active_fx_subsystem_manifest,
-        'renderer_subsystem asset;\nasset.subsystems = [\n    "engine/subsystems/ui_custom",\n    "engine/subsystems/ui_custom",\n];\nasset.basic_samplers = [\n    "engine/samplers/active_fx",\n];\n',
+        active_fx_script,
+        '[asset("sampler")]\nclass Sampler {}\n[subsystem, subsystem_depends("engine/subsystems/ui_custom.adhd")]\nclass ActiveFxSubsystem {\n    public Vector<AssetRef<Sampler>> basicSamplers;\n    public ActiveFxSubsystem(){\n        this.basicSamplers.push_back(AssetRef<Sampler>("engine/samplers/active_fx"));\n    }\n}\n',
     )
     _write_metadata(
-        inactive_fx_subsystem_manifest,
-        'renderer_subsystem asset;\nasset.basic_samplers = [\n    "engine/samplers/inactive_fx",\n];\n',
+        inactive_fx_script,
+        '[asset("sampler")]\nclass Sampler {}\n[subsystem]\nclass InactiveFxSubsystem {\n    public Vector<AssetRef<Sampler>> basicSamplers;\n    public InactiveFxSubsystem(){\n        this.basicSamplers.push_back(AssetRef<Sampler>("engine/samplers/inactive_fx"));\n    }\n}\n',
     )
     _write_metadata(
         hero_entity_manifest,
@@ -203,7 +208,7 @@ def _run_scene_subsystem_feature_tests(args: argparse.Namespace, root: pathlib.P
     )
     _write_metadata(
         scene_manifest,
-        'scene asset;\nasset.subsystems = ["engine/subsystems/ui_custom", "project/subsystems/active_fx", "engine/subsystems/ui_custom"];\nasset.entities = ["project/entities/hero"];\nasset.assets = {\n    "ui_atlas": "project/ui/atlas"\n};\n',
+        'scene asset;\nasset.subsystems = ["engine/subsystems/ui_custom.adhd", "project/subsystems/active_fx.adhd", "engine/subsystems/ui_custom.adhd"];\nasset.entities = ["project/entities/hero"];\nasset.assets = {\n    "ui_atlas": "project/ui/atlas"\n};\n',
     )
     _write_metadata(
         project_manifest,
@@ -211,8 +216,8 @@ def _run_scene_subsystem_feature_tests(args: argparse.Namespace, root: pathlib.P
     )
 
     manifest = fixture / "scene_dependencies.txt"
-    helpers.run_command(_dependency_command(args, fixture, roots, [], manifest), fixture)
-    expected_files = sorted([project_manifest, scene_manifest, subsystem_manifest, active_fx_subsystem_manifest, hero_entity_manifest, skin, base_sampler, active_feature_sampler, texture], key=lambda path: str(path.resolve()))
+    helpers.run_command(_dependency_command(args, fixture, roots, [], manifest, subsystem_roots), fixture)
+    expected_files = sorted([project_manifest, scene_manifest, hero_entity_manifest, skin, base_sampler, active_feature_sampler, texture], key=lambda path: str(path.resolve()))
     _expect_manifest(manifest, [], expected_files)
 
     packed = fixture / "scene_volume"
@@ -237,6 +242,8 @@ def _run_scene_subsystem_feature_tests(args: argparse.Namespace, root: pathlib.P
     ]
     for asset_root in roots:
         launcher_command.extend([ASSET_ROOT, str(asset_root)])
+    for subsystem_root in subsystem_roots:
+        launcher_command.extend([SUBSYSTEM_ROOT, subsystem_root])
     helpers.run_command(launcher_command, fixture)
     volume_payloads = helpers.read_volume(packed)
     expected_volume_entry_count = len(expected_files) + 3
@@ -249,7 +256,6 @@ def _run_scene_subsystem_feature_tests(args: argparse.Namespace, root: pathlib.P
     expected_magic_counts = {
         PROJECT_MAGIC: 1,
         SCENE_MAGIC: 1,
-        SUBSYSTEM_MAGIC: 2,
         ENTITY_MAGIC: 1,
         COMPONENT_MAGIC: 3,
         SKIN_MAGIC: 1,
@@ -313,17 +319,19 @@ def run_skin_dependency_tests(args: argparse.Namespace, root: pathlib.Path, help
         sampler_path = engine_root / "fanout" / f"{name}.nwb"
         helpers.write_sampler(sampler_path, LIT_LINEAR)
         fanout_samplers.append(sampler_path)
-    fanout_child_a = project_root / "subsystems" / "fanout_child_a.nwb"
-    fanout_child_b = project_root / "subsystems" / "fanout_child_b.nwb"
-    _write_metadata(fanout_child_a, 'renderer_subsystem asset;\nasset.basic_samplers = ["engine/fanout/zulu", "engine/fanout/alpha"];\n')
-    _write_metadata(fanout_child_b, 'renderer_subsystem asset;\nasset.basic_samplers = ["engine/fanout/alpha", "engine/fanout/zulu"];\n')
-    fanout_subsystem = project_root / "subsystems" / "fanout.nwb"
-    fanout_refs = [f"engine/fanout/{name}" for name in fanout_names]
-    fanout_children = ["project/subsystems/fanout_child_b", "project/subsystems/fanout_child_a"]
-    _write_metadata(fanout_subsystem, f"renderer_subsystem asset;\nasset.subsystems = {json.dumps(fanout_children)};\nasset.basic_samplers = {json.dumps(fanout_refs)};\n")
-    fanout_seed = [str(fanout_subsystem)]
-    helpers.run_command(_dependency_command(args, fixture, roots, fanout_seed, scratch_manifest), fixture)
-    _expect_manifest(scratch_manifest, fanout_seed, sorted([fanout_child_a, fanout_child_b, *fanout_samplers], key=lambda path: str(path.resolve())))
+    fanout_subsystem_root = fixture / LIT_PROJECT / "subsystems"
+    fanout_child_a = fanout_subsystem_root / "fanout_child_a.adhd"
+    fanout_child_b = fanout_subsystem_root / "fanout_child_b.adhd"
+    _write_metadata(fanout_child_a, '[asset("sampler")]\nclass Sampler {}\n[subsystem]\nclass FanoutChildA {\n    public Vector<AssetRef<Sampler>> basicSamplers;\n    public FanoutChildA(){\n        this.basicSamplers.push_back(AssetRef<Sampler>("engine/fanout/zulu"));\n        this.basicSamplers.push_back(AssetRef<Sampler>("engine/fanout/alpha"));\n    }\n}\n')
+    _write_metadata(fanout_child_b, '[asset("sampler")]\nclass Sampler {}\n[subsystem]\nclass FanoutChildB {\n    public Vector<AssetRef<Sampler>> basicSamplers;\n    public FanoutChildB(){\n        this.basicSamplers.push_back(AssetRef<Sampler>("engine/fanout/alpha"));\n        this.basicSamplers.push_back(AssetRef<Sampler>("engine/fanout/zulu"));\n    }\n}\n')
+    fanout_subsystem = fanout_subsystem_root / "fanout.adhd"
+    fanout_pushes = "\n".join(f'        this.basicSamplers.push_back(AssetRef<Sampler>("engine/fanout/{name}"));' for name in fanout_names)
+    _write_metadata(fanout_subsystem, f'[asset("sampler")]\nclass Sampler {{}}\n[subsystem, subsystem_depends("project/subsystems/fanout_child_b.adhd", "project/subsystems/fanout_child_a.adhd")]\nclass FanoutSubsystem {{\n    public Vector<AssetRef<Sampler>> basicSamplers;\n    public FanoutSubsystem(){{\n{fanout_pushes}\n    }}\n}}\n')
+    fanout_scene = project_root / "scenes" / "fanout.nwb"
+    _write_metadata(fanout_scene, 'scene asset;\nasset.subsystems = ["project/subsystems/fanout.adhd"];\n')
+    fanout_seed = [str(fanout_scene)]
+    helpers.run_command(_dependency_command(args, fixture, roots, fanout_seed, scratch_manifest, [f"project/subsystems={fanout_subsystem_root}"]), fixture)
+    _expect_manifest(scratch_manifest, fanout_seed, sorted(fanout_samplers, key=lambda path: str(path.resolve())))
 
     missing_skin = project_root / "missing" / LIT_ATLAS_NWB
     _write_skin(missing_skin, "engine/ui/missing")

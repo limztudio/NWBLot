@@ -25,6 +25,7 @@ struct ClassifiedLogicFieldType{
     const EnumDecl* enumDecl = nullptr;
     b8 isUnalignedVec = false;
     b8 isFloat4Aligned = false;
+    b8 hasDeclaredAssetType = false;
 };
 
 [[nodiscard]] inline MStringView LogicFieldKindEnumLiteral(const LogicMetadataFieldKind::Enum kind)noexcept{
@@ -54,6 +55,7 @@ struct ClassifiedLogicFieldType{
     case LogicMetadataFieldKind::CompactString: return "::NWB::Core::ECS::LogicFieldKind::CompactString";
     case LogicMetadataFieldKind::AssetRef:      return "::NWB::Core::ECS::LogicFieldKind::AssetRef";
     case LogicMetadataFieldKind::EnumValue:     return "::NWB::Core::ECS::LogicFieldKind::EnumValue";
+    case LogicMetadataFieldKind::AssetRefList:  return "::NWB::Core::ECS::LogicFieldKind::AssetRefList";
     case LogicMetadataFieldKind::None:
     case LogicMetadataFieldKind::kCount:
         break;
@@ -61,10 +63,35 @@ struct ClassifiedLogicFieldType{
     return "::NWB::Core::ECS::LogicFieldKind::None";
 }
 
+[[nodiscard]] inline b8 ResolveAssetRefTargetTypeName(
+    const TypeRef& assetRefType,
+    const SymbolTable& symbols,
+    MStringView& outAssetTypeName,
+    b8& outHasDeclaredAssetType
+)noexcept{
+    if(assetRefType.templateArgs.size() != 1u || !assetRefType.templateArgs[0].type)
+        return false;
+    const MStringView targetName = symbols.resolveBaseTypeName(assetRefType.templateArgs[0].type->name);
+    MStringView assetTypeText = targetName;
+    b8 hasDeclaredAssetType = false;
+    if(const ClassDecl* const targetCls = symbols.findClass(targetName); targetCls && !targetCls->assetTypeName.empty()){
+        assetTypeText = targetCls->assetTypeName;
+        hasDeclaredAssetType = true;
+    }
+    else if(const InterfaceDecl* const targetIface = symbols.findInterface(targetName); targetIface && !targetIface->assetTypeName.empty()){
+        assetTypeText = targetIface->assetTypeName;
+        hasDeclaredAssetType = true;
+    }
+    outAssetTypeName = assetTypeText;
+    outHasDeclaredAssetType = hasDeclaredAssetType;
+    return true;
+}
+
 [[nodiscard]] inline b8 ClassifyLogicReflectedFieldType(
     const TypeRef& fieldType,
     const SymbolTable& symbols,
-    ClassifiedLogicFieldType& outInfo
+    ClassifiedLogicFieldType& outInfo,
+    const b8 allowAssetRefList = false
 )noexcept{
     outInfo = {};
     if(symbols.resolveRefMode(&fieldType) != ParamPassingMode::None || fieldType.isFuncType || fieldType.isAuto)
@@ -76,17 +103,32 @@ struct ClassifiedLogicFieldType{
 
     const MStringView baseName = symbols.resolveBaseTypeName(unwrapped->name);
     if(baseName == "AssetRef"){
-        if(unwrapped->templateArgs.size() != 1u || !unwrapped->templateArgs[0].type)
+        MStringView assetTypeText;
+        b8 hasDeclaredAssetType = false;
+        if(!ResolveAssetRefTargetTypeName(*unwrapped, symbols, assetTypeText, hasDeclaredAssetType))
             return false;
-        const MStringView targetName = symbols.resolveBaseTypeName(unwrapped->templateArgs[0].type->name);
-        MStringView assetTypeText = targetName;
-        if(const ClassDecl* const targetCls = symbols.findClass(targetName); targetCls && !targetCls->assetTypeName.empty())
-            assetTypeText = targetCls->assetTypeName;
-        else if(const InterfaceDecl* const targetIface = symbols.findInterface(targetName); targetIface && !targetIface->assetTypeName.empty())
-            assetTypeText = targetIface->assetTypeName;
         outInfo.kind = LogicMetadataFieldKind::AssetRef;
         outInfo.auxTypeName = assetTypeText;
+        outInfo.hasDeclaredAssetType = hasDeclaredAssetType;
         return true;
+    }
+
+    if(allowAssetRefList && baseName == "Vector" && unwrapped->templateArgs.size() == 1u && unwrapped->templateArgs[0].type){
+        const TypeRef* const elemType = symbols.unwrapTypeAlias(unwrapped->templateArgs[0].type);
+        if(elemType && elemType->refMode == ParamPassingMode::None && !elemType->isFuncType && !elemType->isAuto){
+            const MStringView elemBase = symbols.resolveBaseTypeName(elemType->name);
+            if(elemBase == "AssetRef"){
+                MStringView assetTypeText;
+                b8 hasDeclaredAssetType = false;
+                if(!ResolveAssetRefTargetTypeName(*elemType, symbols, assetTypeText, hasDeclaredAssetType))
+                    return false;
+                outInfo.kind = LogicMetadataFieldKind::AssetRefList;
+                outInfo.auxTypeName = assetTypeText;
+                outInfo.hasDeclaredAssetType = hasDeclaredAssetType;
+                return true;
+            }
+        }
+        return false;
     }
 
     if(!unwrapped->templateArgs.empty())

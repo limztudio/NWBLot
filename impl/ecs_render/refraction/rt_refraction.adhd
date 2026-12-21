@@ -12,7 +12,7 @@
 #include <impl/ecs_render/refraction/resolve_hw_deferred_csg_cs.adhd>
 #include <impl/ecs_render/refraction/resolve_screen_cs.adhd>
 #include <impl/ecs_render/refraction/push_constants.adhd>
-#include <impl/assets_graphics/refractive_subsystem.adhd>
+#include <impl/subsystems/refractive.adhd>
 #include <impl/ecs_render/raytrace/ray_trace_material_resources.adhd>
 #include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
 #include <impl/ecs_render/raytrace/rt_private.adhd>

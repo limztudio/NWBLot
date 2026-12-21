@@ -15,6 +15,7 @@ i32 RunPipelineOptions(mut PipelineOptions options){
     dependencies.inputs = options.inputs;
     dependencies.assetRoots = options.assetRoots;
     dependencies.logicRoots = options.logicRoots;
+    dependencies.subsystemRoots = options.subsystemRoots;
     dependencies.repoRoot = options.repoRoot;
     dependencies.outputPath = options.outputPath;
     if(WriteAssetDependencies(dependencies))

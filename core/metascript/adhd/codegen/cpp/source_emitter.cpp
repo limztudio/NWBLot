@@ -4,6 +4,7 @@
 
 #include "source_emitter.h"
 #include "logic_reflection_emitter.h"
+#include "subsystem_reflection_emitter.h"
 
 #include "constructor_argument_emitter.h"
 #include "parallel_statement_emitter.h"
@@ -608,6 +609,8 @@ MString SourceEmitter::emitSource(const TranslationUnit& unit, const MStringView
             reflectionEmitter.emitClassReflectionDefinitions(out, *classDecl);
         if(!classDecl->isImported && classDecl->isLogic)
             LogicReflectionEmitter(m_symbols, m_typeEmitter).emitDefinitions(out, *classDecl, m_arena);
+        if(!classDecl->isImported && classDecl->isSubsystem)
+            SubsystemReflectionEmitter(m_symbols, m_typeEmitter).emitDefinitions(out, *classDecl, m_arena);
         if(needsAutoCodecRegistrar(*classDecl)){
             const MStringView codecSuffix = ContractSemantics::ResolveAssetCodecSuffix(classDecl->name);
             out.append("static ");

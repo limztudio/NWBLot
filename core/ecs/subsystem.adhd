@@ -1,0 +1,69 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_name("::NWB::Core::ECS::SubsystemContext")]
+extern class SubsystemContext{
+    SubsystemContext(mut World world, const AssetManager assetManager, const Name scenePath, const Span<UniquePtr<ISubsystem>> activeSubsystems);
+    mut World world();
+    const World world()const;
+    const AssetManager assetManager()const;
+    Name scenePath()const;
+    Optional<const T> findSubsystem<T>()const;
+    b8 hasSubsystem<T>()const;
+};
+
+[cpp_name("::NWB::Core::ECS::ISubsystem")]
+extern class ISubsystem{
+    Name subsystemScriptPath()const;
+    StringView subsystemClassName()const;
+    Span<Name> parentSubsystemPaths()const;
+    b8 initialize(mut SubsystemContext context);
+    void deinitialize(mut SubsystemContext context);
+    usize subsystemFieldCount()const;
+    LogicFieldDescriptor subsystemFieldDescriptor(const usize index)const;
+    b8 readSubsystemField(const usize index, mut LogicFieldValue outValue)const;
+    b8 writeSubsystemField(const usize index, const LogicFieldValue value);
+    usize readSubsystemAssetRefListCount(const usize index)const;
+    Name readSubsystemAssetRefListItem(const usize index, const usize elementIndex)const;
+    b8 writeSubsystemAssetRefList(const usize index, const Span<Name> values);
+    b8 findSubsystemFieldIndex(const StringView fieldName, mut usize outIndex)const;
+    b8 readSubsystemFieldByName(const StringView fieldName, mut LogicFieldValue outValue)const;
+    b8 writeSubsystemFieldByName(const StringView fieldName, const LogicFieldValue value);
+    b8 writeSubsystemAssetRefListByName(const StringView fieldName, const Span<Name> values);
+};
+
+[cpp_name("::NWB::Core::ECS::SubsystemRegistrationInfo")]
+extern class SubsystemRegistrationInfo{
+    Name scriptPath;
+    StringView scriptPathText;
+    StringView className;
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_name("::NWB::Core::ECS::SubsystemRegistry::Create")]
+extern UniquePtr<ISubsystem> SubsystemRegistryCreate(const Name scriptPath, mut auto arena);
+
+[cpp_name("::NWB::Core::ECS::SubsystemRegistry::Create")]
+extern UniquePtr<ISubsystem> SubsystemRegistryCreateDefault(const Name scriptPath);
+
+[cpp_name("::NWB::Core::ECS::SubsystemRegistry::Contains")]
+extern b8 SubsystemRegistryContains(const Name scriptPath);
+
+[cpp_name("::NWB::Core::ECS::SubsystemRegistry::RegisteredCount")]
+extern usize SubsystemRegistryRegisteredCount();
+
+[cpp_name("::NWB::Core::ECS::SubsystemRegistry::RegisteredAt")]
+extern SubsystemRegistrationInfo SubsystemRegistryRegisteredAt(const usize index);
+
+[cpp_name("::NWB::Core::ECS::TryCastSubsystem")]
+extern Optional<mut T> TryCastSubsystem<T>(mut ISubsystem subsystem);
+
+[cpp_name("::NWB::Core::ECS::TryCastSubsystem")]
+extern Optional<const T> TryCastSubsystem<T>(const ISubsystem subsystem);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

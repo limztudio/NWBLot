@@ -4,7 +4,7 @@
 
 #include <impl/ecs_render/module.adhd>
 #include <impl/ecs_render/renderer_frame_pipeline.adhd>
-#include <impl/assets_graphics/renderer_subsystem.adhd>
+#include <impl/subsystems/renderer.adhd>
 #include <impl/ecs_render/deferred/deferred_frame_target_builder.adhd>
 #include <impl/ecs_render/execute/frame_diagnostics.adhd>
 #include <impl/ecs_render/gi/quality_settings.adhd>

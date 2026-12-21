@@ -4,7 +4,7 @@ The repository's `nwb_pipeline` CMake target builds `adhd_compiler`, `dependency
 `asset_builder`, `asset_gatherer` and, when available, `slangc` (`nwb_vendor_slangc`).
 CMake uses `adhd_compiler` to compile `.adhd` sources. The Python launcher runs the three
 asset stages in order. Use `--filesystem <name>` to choose the output format for the final stage.
-The launcher requires Python 3.8 or newer (for `argparse` `action="extend"` on `--asset-root`, `--logic-root`, `--input`, and `--shader-list`).
+The launcher requires Python 3.8 or newer (for `argparse` `action="extend"` on `--asset-root`, `--logic-root`, `--subsystem-root`, `--input`, and `--shader-list`).
 `NWB_BUILD_PIPELINE` controls the asset tools and cook libraries. Runtime targets still build
 `adhd_compiler` when the pipeline is disabled. The build uses a private bootstrap executable to
 compile the [standalone logger](../docs/logger.md#compiler-startup) that the public compiler uses.
@@ -32,7 +32,7 @@ tools from the matching configuration while cooking assets for the selected `--c
 `dependency_computer` computes transitive `.nwb` asset dependencies. When no explicit
 `--input` or `--input-list` is provided, it automatically discovers `project.nwb` in
 non-engine `--asset-root` directories and expands the dependency graph from the project's
-`start_scene` through scene-declared `subsystems` (and their parent `subsystems`), `entities`, and
+`start_scene` through scene-declared `.adhd` `subsystems` (and their transitive `[subsystem_depends("...")]` parents), `entities`, and
 reachable assets via `CookDependencyRegistry`. When explicit `--input` or `--input-list` values are provided, it preserves those
 seed inputs and expands their transitive dependencies across `--asset-root` providers.
 That resolution accepts `--repo-root` (default: the working directory) and repeated
@@ -116,8 +116,8 @@ python -m launcher pipeline --help
 The launcher reuses the repository's `--config`, `--arch`, `--domain`,
 `--configure-preset`, `--build-dir`, `--jobs`, and other build options. The repository
 root defaults to the repository containing the script. Asset arguments
-`--repo-root`, `--asset-root`, `--logic-root`, `--output`,
-`--configuration`, and `--asset-type graphics` remain available. `--logic-root <prefix>=<directory>` maps logic script virtual paths (for example, `engine/logics=impl/logics` and `project/logics=CoolStuff/Testbed/logics`) to compiled `.adhd` directories outside `assets/`. `--configuration`
+`--repo-root`, `--asset-root`, `--logic-root`, `--subsystem-root`, `--output`,
+`--configuration`, and `--asset-type graphics` remain available. `--logic-root <prefix>=<directory>` maps logic script virtual paths (for example, `engine/logics=impl/logics` and `project/logics=CoolStuff/Testbed/logics`) to compiled `.adhd` directories outside `assets/`. `--subsystem-root <prefix>=<directory>` maps subsystem script virtual paths (for example, `engine/subsystems=impl/subsystems` and `project/subsystems=CoolStuff/Testbed/subsystems`) to compiled `.adhd` directories outside `assets/`. `--configuration`
 overrides the asset configuration label; otherwise it follows `--config`. Omitting `--asset-type` selects `graphics`;
 explicitly empty or unsupported values are rejected by the builder, including internal build requests.
 

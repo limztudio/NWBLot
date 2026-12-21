@@ -2,34 +2,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/assets_graphics/bvh_subsystem.adhd>
-#include <impl/assets_graphics/csg_subsystem.adhd>
 #include <impl/assets_graphics/cook_components.adhd>
-#include <impl/assets_graphics/deferred_subsystem.adhd>
-#include <impl/assets_graphics/gi_subsystem.adhd>
-#include <impl/assets_graphics/mesh_subsystem.adhd>
-#include <impl/assets_graphics/reflection_subsystem.adhd>
-#include <impl/assets_graphics/refractive_subsystem.adhd>
-#include <impl/assets_graphics/renderer_subsystem.adhd>
-#include <impl/assets_graphics/shadow_subsystem.adhd>
-#include <impl/assets_graphics/transparent_subsystem.adhd>
-#include <impl/assets_subsystem/cook.adhd>
 #include <impl/assets_scene/component_asset_binary_codec.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-register_asset RendererSubsystem using SubsystemCookRegistration<RendererSubsystem>;
-register_asset MeshSubsystem using SubsystemCookRegistration<MeshSubsystem>;
-register_asset DeferredSubsystem using SubsystemCookRegistration<DeferredSubsystem>;
-register_asset BvhSubsystem using SubsystemCookRegistration<BvhSubsystem>;
-register_asset GiSubsystem using SubsystemCookRegistration<GiSubsystem>;
-register_asset ReflectionSubsystem using SubsystemCookRegistration<ReflectionSubsystem>;
-register_asset ShadowSubsystem using SubsystemCookRegistration<ShadowSubsystem>;
-register_asset TransparentSubsystem using SubsystemCookRegistration<TransparentSubsystem>;
-register_asset RefractiveSubsystem using SubsystemCookRegistration<RefractiveSubsystem>;
-register_asset CsgSubsystem using SubsystemCookRegistration<CsgSubsystem>;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

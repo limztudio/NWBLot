@@ -20,6 +20,7 @@ class AssetBuildOptions{
     public Path repoRoot;
     public Vector<AssetBuildRoot> assetRoots;
     public Vector<AssetBuildRoot> logicRoots;
+    public Vector<AssetBuildRoot> subsystemRoots;
     public Vector<String> shaderSources;
     public Path outputDirectory;
     public CompactString configuration;
@@ -77,6 +78,15 @@ b8 ResolveCookPaths(const AssetBuildOptions options, mut CookFileCatalog catalog
             return false;
         }
         catalog.appendLogicRoot(absolute.value(), root.virtualRoot.view());
+    }
+    catalog.paths.subsystemRoots.reserve(options.subsystemRoots.size());
+    for(const AssetBuildRoot root : options.subsystemRoots){
+        const auto absolute = ResolveAbsolutePath(repo.value(), root.path);
+        if(!absolute.has_value()){
+            error("AssetBuilder: failed to resolve subsystem root '{}': {}", PathToString(root.path), ErrorCodeMessage(absolute.error()));
+            return false;
+        }
+        catalog.appendSubsystemRoot(absolute.value(), root.virtualRoot.view());
     }
     const auto output = ResolveAbsolutePath(repo.value(), options.outputDirectory);
     if(!output.has_value()){

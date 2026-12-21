@@ -4,7 +4,7 @@
 
 #include <impl/ecs_render/shadow/sw_binding_slots.adhd>
 #include <impl/ecs_render/shadow/shadow_resolve_binding_slots.adhd>
-#include <impl/assets_graphics/shadow_subsystem.adhd>
+#include <impl/subsystems/shadow.adhd>
 #include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
 #include <impl/ecs_render/kernel/descriptor_register_utils.adhd>
 #include <impl/ecs_render/shadow/shadow_pipeline_set.adhd>

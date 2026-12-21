@@ -2,8 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/assets_graphics/mesh_subsystem.adhd>
-#include <impl/assets_graphics/csg_subsystem.adhd>
+#include <impl/subsystems/mesh.adhd>
+#include <impl/subsystems/csg.adhd>
 #include <impl/ecs_render/material/material_internal.adhd>
 #include <impl/ecs_render/material/renderer_render_state_private.adhd>
 #include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>

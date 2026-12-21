@@ -4,8 +4,8 @@
 
 #include "header_emitter.h"
 #include "constructor_argument_emitter.h"
-#include "asset_class_header_emitter.h"
 #include "logic_reflection_emitter.h"
+#include "subsystem_reflection_emitter.h"
 #include "reflection_emitter.h"
 #include "simd_constructor_emitter.h"
 
@@ -90,11 +90,6 @@ void EmitClassRoleDefineMacro(MString& out, const ClassRoleKind::Enum role, cons
 
 
 void HeaderEmitter::emitClassDecl(MString& out, const ClassDecl& decl)const{
-    if(!decl.subsystemTypeName.empty()){
-        AssetClassHeaderEmitter(m_symbols, m_typeEmitter).emitSubsystem(out, decl, m_subsystemConfig);
-        return;
-    }
-
     ReflectionEmitter reflectionEmitter(m_symbols, m_typeEmitter);
     const b8 packClass = decl.isSerialize && !decl.recordAlignment && TypeLayoutAnalyzer(m_symbols).shouldPackSerializeClass(decl.orderedFields);
 
@@ -112,10 +107,12 @@ void HeaderEmitter::emitClassDecl(MString& out, const ClassDecl& decl)const{
     const b8 isSystemClass = !decl.systemTypeName.empty();
     const b8 isComponentClass = !decl.componentTypeName.empty();
     const b8 isLogicClass = decl.isLogic;
+    const b8 isSubsystemClass = decl.isSubsystem;
     const ClassRoleContractInfo* sysContract = ContractSemantics::FindClassRoleContract(ClassRoleKind::System);
     const ClassRoleContractInfo* logicContract = ContractSemantics::FindClassRoleContract(ClassRoleKind::Logic);
+    const ClassRoleContractInfo* subsystemContract = ContractSemantics::FindClassRoleContract(ClassRoleKind::Subsystem);
     const TypeRef* const assetInterfaceBase = AssetTypeAnalyzer(m_symbols).findImplementedAssetInterface(decl);
-    if(isAssetClass || isSystemClass || isLogicClass || !decl.implementedInterfaces.empty()){
+    if(isAssetClass || isSystemClass || isLogicClass || isSubsystemClass || !decl.implementedInterfaces.empty()){
         out.append(" : ");
         b8 firstBase = true;
         if(isAssetClass){
@@ -137,12 +134,21 @@ void HeaderEmitter::emitClassDecl(MString& out, const ClassDecl& decl)const{
             out.append(logicContract->cppBaseTypeOrTemplate.data(), logicContract->cppBaseTypeOrTemplate.size());
             firstBase = false;
         }
+        if(isSubsystemClass && subsystemContract){
+            if(!firstBase)
+                out.append(", ");
+            out.append("public ");
+            out.append(subsystemContract->cppBaseTypeOrTemplate.data(), subsystemContract->cppBaseTypeOrTemplate.size());
+            firstBase = false;
+        }
         for(usize i = 0u; i < decl.implementedInterfaces.size(); ++i){
             if(decl.implementedInterfaces[i] == assetInterfaceBase)
                 continue;
             if(isSystemClass && sysContract && decl.implementedInterfaces[i] && m_symbols.resolveBaseTypeName(decl.implementedInterfaces[i]->name) == sysContract->implicitInterfaceAdhdName)
                 continue;
             if(isLogicClass && logicContract && decl.implementedInterfaces[i] && m_symbols.resolveBaseTypeName(decl.implementedInterfaces[i]->name) == logicContract->implicitInterfaceAdhdName)
+                continue;
+            if(isSubsystemClass && subsystemContract && decl.implementedInterfaces[i] && m_symbols.resolveBaseTypeName(decl.implementedInterfaces[i]->name) == subsystemContract->implicitInterfaceAdhdName)
                 continue;
             if(!firstBase)
                 out.append(", ");
@@ -207,6 +213,10 @@ void HeaderEmitter::emitClassDecl(MString& out, const ClassDecl& decl)const{
     if(isLogicClass){
         out.append("public:\r\n");
         LogicReflectionEmitter(m_symbols, m_typeEmitter).emitDeclarations(out, decl, m_logicVirtualPath);
+    }
+    if(isSubsystemClass){
+        out.append("public:\r\n");
+        SubsystemReflectionEmitter(m_symbols, m_typeEmitter).emitDeclarations(out, decl, m_subsystemVirtualPath);
     }
 
     const ClassDecl* prevOwnerClass = m_sourceEmitter.activeOwnerClass();
@@ -654,7 +664,7 @@ void HeaderEmitter::emitClassMethodsCpp(MString& out, const ClassDecl& decl, con
     }
     else if(hasNoCopyBase || hasMoveOnlyBase){
         out.append("public:\r\n");
-        if(!hasUserConstructor && decl.systemTypeName.empty() && !decl.isLogic){
+        if(!hasUserConstructor && decl.systemTypeName.empty() && !decl.isLogic && !decl.isSubsystem){
             out.append("    ");
             out.append(decl.name.data(), decl.name.size());
             out.append("() = default;\r\n");

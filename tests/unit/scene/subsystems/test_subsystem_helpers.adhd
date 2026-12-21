@@ -1,0 +1,24 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[component("test_subsystem_log")]
+class TestSubsystemLogComponent{
+    public Vector<i32> events;
+}
+
+
+void RecordTestSubsystemEvent(mut World world, const i32 code){
+    b8 recorded = false;
+    world.view<TestSubsystemLogComponent>().each(lambda[const code, mut recorded](const EntityID entityId, mut TestSubsystemLogComponent log) -> void{
+        log.events.push_back(code);
+        recorded = true;
+    });
+    if(!recorded){
+        Entity ent = world.createEntity();
+        ent.addComponent<TestSubsystemLogComponent>().events.push_back(code);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

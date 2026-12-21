@@ -12,6 +12,7 @@
 #include <impl/ecs_mesh/skinning/local_bounds.adhd>
 #include <impl/ecs_mesh/skinning/timing_names.adhd>
 #include <impl/ecs_mesh/skinning/runtime_cache.adhd>
+#include <impl/subsystems/skinning.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

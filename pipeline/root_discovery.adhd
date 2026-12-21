@@ -68,6 +68,17 @@ Expected<Vector<PipelineAssetRoot>> ResolvePipelineLogicRoots(const Path repo, c
     return roots.value();
 }
 
+Expected<Vector<PipelineAssetRoot>> ResolvePipelineSubsystemRoots(const Path repo, const Vector<String> specs, const StringView tool){
+    if(specs.empty())
+        return Vector<PipelineAssetRoot>();
+    const auto roots = ResolveCookSubsystemRootEntries<PipelineAssetRoot>(repo, specs, lambda[const tool](const StringView input) -> void{
+        error("{}: failed to resolve subsystem root from '{}'", tool, input);
+    });
+    if(!roots.has_value())
+        return MakeUnexpected(Failure());
+    return roots.value();
+}
+
 void LogCookInputSelectionFailure(const CookInputSelectionError failure, const StringView tool){
     switch(failure.reason){
         case CookInputSelectionFailure::ResolveInput:

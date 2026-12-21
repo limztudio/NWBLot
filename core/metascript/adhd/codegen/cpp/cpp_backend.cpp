@@ -26,23 +26,23 @@ b8 CppBackend::Emit(
     const MStringView namespacePath,
     const MStringView headerFilename,
     const Span<const NamespacePreambleConfig> namespacePreambles,
-    const SubsystemCodegenConfig& subsystemConfig,
-    const MStringView logicVirtualPath
+    const MStringView logicVirtualPath,
+    const MStringView subsystemVirtualPath
 ){
     for(const ClassDecl* cls : unit.classes){
-        if(cls && !cls->isImported && !cls->isExtern && !cls->subsystemTypeName.empty() && !subsystemConfig.valid()){
-            errors.push_back(ParseError{
-                cls->span.line,
-                cls->span.column,
-                MString("'[subsystem(...)]' requires valid subsystem codegen configuration (header, family, descriptor, load, validate)", arena),
-            });
-            return false;
-        }
         if(cls && !cls->isImported && !cls->isExtern && cls->isLogic && logicVirtualPath.empty()){
             errors.push_back(ParseError{
                 cls->span.line,
                 cls->span.column,
                 MString("'[logic]' class requires a logic virtual path (configure --logic-root / LOGIC_ROOTS)", arena),
+            });
+            return false;
+        }
+        if(cls && !cls->isImported && !cls->isExtern && cls->isSubsystem && subsystemVirtualPath.empty()){
+            errors.push_back(ParseError{
+                cls->span.line,
+                cls->span.column,
+                MString("'[subsystem]' class requires '--subsystem-root' matching the input file path", arena),
             });
             return false;
         }
@@ -52,8 +52,8 @@ b8 CppBackend::Emit(
     if(!portabilityChecker.checkTranslationUnit(unit, errors))
         return false;
 
-    HeaderEmitter headerEmitter(arena, symbols, namespacePreambles, subsystemConfig, logicVirtualPath);
-    SourceEmitter sourceEmitter(arena, symbols, logicVirtualPath);
+    HeaderEmitter headerEmitter(arena, symbols, namespacePreambles, logicVirtualPath, subsystemVirtualPath);
+    SourceEmitter sourceEmitter(arena, symbols, logicVirtualPath, subsystemVirtualPath);
 
     outHeader = headerEmitter.emitHeader(unit, namespacePath);
     outSource = sourceEmitter.emitSource(unit, headerFilename, namespacePath);

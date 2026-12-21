@@ -1,6 +1,7 @@
 nwb_declare_gtest_executable(nwb_ecs_scene_tests)
 nwb_target_adhd_sources(nwb_ecs_scene_tests NAMESPACE "NWB::Tests::SceneAssetCases"
     LOGIC_ROOTS "test/logics=${CMAKE_CURRENT_LIST_DIR}/logics"
+    SUBSYSTEM_ROOTS "test/subsystems=${CMAKE_CURRENT_LIST_DIR}/subsystems"
     SOURCES
         "${CMAKE_CURRENT_LIST_DIR}/name_cases.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/suite.adhd"
@@ -8,13 +9,18 @@ nwb_target_adhd_sources(nwb_ecs_scene_tests NAMESPACE "NWB::Tests::SceneAssetCas
         "${CMAKE_CURRENT_LIST_DIR}/logics/test_types_helper.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/logics/test_counter_logic.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/logics/test_fixed_logic.adhd"
+        "${CMAKE_CURRENT_LIST_DIR}/subsystems/test_subsystem_helpers.adhd"
+        "${CMAKE_CURRENT_LIST_DIR}/subsystems/test_parent_subsystem.adhd"
+        "${CMAKE_CURRENT_LIST_DIR}/subsystems/test_child_subsystem.adhd"
+        "${CMAKE_CURRENT_LIST_DIR}/subsystems/test_cycle_a_subsystem.adhd"
+        "${CMAKE_CURRENT_LIST_DIR}/subsystems/test_cycle_b_subsystem.adhd"
 )
 nwb_target_adhd_sources(nwb_ecs_scene_tests NAMESPACE "NWB::Testbed" SOURCES "${PROJECT_SOURCE_DIR}/CoolStuff/Testbed/fly_camera_motion.adhd")
 nwb_target_link_libraries_whole_archive(nwb_ecs_scene_tests
     nwb_assets_graphics
     nwb_assets_mesh
     nwb_assets_ui_skin
-    nwb_assets_subsystem
+    nwb_subsystems
     nwb_assets_scene
 )
 target_link_libraries(nwb_ecs_scene_tests PRIVATE

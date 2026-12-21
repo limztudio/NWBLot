@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/assets_graphics/mesh_subsystem.adhd>
+#include <impl/subsystems/mesh.adhd>
 #include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
 #include <impl/ecs_scene/components.adhd>
 #include <impl/ecs_render/csg/csg_system.adhd>

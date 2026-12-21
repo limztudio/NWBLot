@@ -7,6 +7,7 @@
 #include <impl/assets_ui_skin/types.adhd>
 #include <impl/ecs_ui/toolkit/gpu/renderer_tasks.adhd>
 #include <impl/ecs_ui/toolkit/gpu/image_resources.adhd>
+#include <impl/subsystems/ui.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -1,0 +1,40 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "test_parent_subsystem.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[subsystem, subsystem_depends("test/subsystems/test_parent_subsystem.adhd")]
+class TestChildSubsystem{
+    public b8 failInitialize = false;
+
+    private i32 m_observedParentTag = 0;
+    private u32 m_initCount = 0u;
+    private u32 m_deinitCount = 0u;
+
+    public i32 observedParentTag()const{ return this.m_observedParentTag; }
+    public u32 initCount()const{ return this.m_initCount; }
+    public u32 deinitCount()const{ return this.m_deinitCount; }
+
+    public b8 initialize(mut SubsystemContext context){
+        ++this.m_initCount;
+        const Optional<const TestParentSubsystem> parent = context.findSubsystem<TestParentSubsystem>();
+        if(!parent.has_value())
+            return false;
+        this.m_observedParentTag = parent.value().initOrderTag;
+        RecordTestSubsystemEvent(context.world(), 2);
+        return !this.failInitialize;
+    }
+
+    public void deinitialize(mut SubsystemContext context){
+        ++this.m_deinitCount;
+        RecordTestSubsystemEvent(context.world(), -2);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

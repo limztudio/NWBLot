@@ -52,6 +52,7 @@ static_assert(static_cast<u8>(MetaKind::String) == static_cast<u8>(EcsKind::Stri
 static_assert(static_cast<u8>(MetaKind::CompactString) == static_cast<u8>(EcsKind::CompactString));
 static_assert(static_cast<u8>(MetaKind::AssetRef) == static_cast<u8>(EcsKind::AssetRef));
 static_assert(static_cast<u8>(MetaKind::EnumValue) == static_cast<u8>(EcsKind::EnumValue));
+static_assert(static_cast<u8>(MetaKind::AssetRefList) == static_cast<u8>(EcsKind::AssetRefList));
 static_assert(static_cast<u8>(MetaKind::kCount) == static_cast<u8>(EcsKind::kCount));
 
 

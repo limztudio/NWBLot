@@ -497,16 +497,18 @@ MStringView TypeChecker::inferExprTypeNameFallbackSuffix(const ClassDecl* ownerC
             if(const ClassDecl* scopedCls = m_symbols.findClass(m_symbols.resolveBaseTypeName(expr.scopeChain[0]))){
                 const MStringView member = expr.scopeChain[1];
                 if(
-                    ((!scopedCls->assetTypeName.empty() || !scopedCls->subsystemTypeName.empty()) && ContractSemantics::IsClassRoleTypeNameStaticField(ClassRoleKind::Asset, member))
+                    (!scopedCls->assetTypeName.empty() && ContractSemantics::IsClassRoleTypeNameStaticField(ClassRoleKind::Asset, member))
                     || (!scopedCls->systemTypeName.empty() && ContractSemantics::IsClassRoleTypeNameStaticField(ClassRoleKind::System, member))
                     || (!scopedCls->componentTypeName.empty() && ContractSemantics::IsClassRoleTypeNameStaticField(ClassRoleKind::Component, member))
+                    || (scopedCls->isSubsystem && ContractSemantics::IsClassRoleTypeNameStaticField(ClassRoleKind::Subsystem, member))
                     || (scopedCls->isLogic && ContractSemantics::IsClassRoleTypeNameStaticField(ClassRoleKind::Logic, member))
                 )
                     return BuiltinTypeSemantics::NameTypeName();
                 if(
-                    ((!scopedCls->assetTypeName.empty() || !scopedCls->subsystemTypeName.empty()) && ContractSemantics::IsClassRoleTypeTextStaticField(ClassRoleKind::Asset, member))
+                    (!scopedCls->assetTypeName.empty() && ContractSemantics::IsClassRoleTypeTextStaticField(ClassRoleKind::Asset, member))
                     || (!scopedCls->systemTypeName.empty() && ContractSemantics::IsClassRoleTypeTextStaticField(ClassRoleKind::System, member))
                     || (!scopedCls->componentTypeName.empty() && ContractSemantics::IsClassRoleTypeTextStaticField(ClassRoleKind::Component, member))
+                    || (scopedCls->isSubsystem && ContractSemantics::IsClassRoleTypeTextStaticField(ClassRoleKind::Subsystem, member))
                     || (scopedCls->isLogic && ContractSemantics::IsClassRoleTypeTextStaticField(ClassRoleKind::Logic, member))
                 )
                     return BuiltinTypeSemantics::StringViewTypeName();

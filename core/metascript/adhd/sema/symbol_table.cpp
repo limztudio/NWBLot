@@ -1281,16 +1281,18 @@ b8 SymbolTable::hasPolymorphicInterface(const ClassDecl& classDecl)const noexcep
 }
 
 b8 SymbolTable::hasPolymorphicBase(const ClassDecl& classDecl)const noexcept{
-    return hasPolymorphicInterface(classDecl) || classDecl.isLogic || !classDecl.assetTypeName.empty() || !classDecl.systemTypeName.empty();
+    return hasPolymorphicInterface(classDecl) || classDecl.isLogic || classDecl.isSubsystem || !classDecl.assetTypeName.empty() || !classDecl.systemTypeName.empty();
 }
 
 const BuiltinReceiverMethodInfo* SymbolTable::findInheritedBuiltinReceiverMethod(const ClassDecl* const cls, const InterfaceDecl* const iface, const MStringView methodName)const noexcept{
     if(cls){
         const ClassRoleContractInfo* roleContract = nullptr;
-        if(!cls->assetTypeName.empty() || !cls->subsystemTypeName.empty())
+        if(!cls->assetTypeName.empty())
             roleContract = ContractSemantics::FindClassRoleContract(ClassRoleKind::Asset);
         else if(!cls->systemTypeName.empty())
             roleContract = ContractSemantics::FindClassRoleContract(ClassRoleKind::System);
+        else if(cls->isSubsystem)
+            roleContract = ContractSemantics::FindClassRoleContract(ClassRoleKind::Subsystem);
         else if(cls->isLogic)
             roleContract = ContractSemantics::FindClassRoleContract(ClassRoleKind::Logic);
         if(roleContract && !roleContract->implicitInterfaceAdhdName.empty()){
@@ -1333,7 +1335,7 @@ MStringView SymbolTable::resolveRoleScopeMemberType(const MStringView scopeName,
             if(const MStringView t = resolveForRole(ClassRoleKind::Asset); !t.empty())
                 return t;
         }
-        if(!scopedCls->subsystemTypeName.empty()){
+        if(scopedCls->isSubsystem){
             if(const MStringView t = resolveForRole(ClassRoleKind::Subsystem); !t.empty())
                 return t;
         }

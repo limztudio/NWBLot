@@ -14,6 +14,14 @@ extern StringView SceneCookTestRepoRoot();
 [cpp_header("<tests/unit/scene/cook_test_paths.h>"), cpp_name("::NWB::Tests::SceneCookPaths::TestSceneDir")]
 extern StringView SceneCookTestDir();
 
+[cpp_header("<tests/unit/scene/cook_test_paths.h>"), cpp_name("::NWB::Tests::SceneCookPaths::TestExternalSourceCollector")]
+extern class TestExternalSourceCollector{
+    b8 canUseCache;
+    CookExternalSourceOutput output;
+    usize count()const;
+    b8 containsSuffix(const StringView suffix)const;
+};
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -36,6 +44,21 @@ void InitTestSceneCookPaths(mut HeapStorage testArena, mut CookResolvedPaths pat
     logicsDir /= "logics";
     root.path = logicsDir;
     paths.logicRoots.push_back(root);
+
+    ResolvedAssetRoot testSubRoot(testArena);
+    ASSERT_TRUE(testSubRoot.virtualRoot.assign("test/subsystems"));
+    Path testSubDir(SceneCookTestDir());
+    testSubDir /= "subsystems";
+    testSubRoot.path = testSubDir;
+    paths.subsystemRoots.push_back(testSubRoot);
+
+    ResolvedAssetRoot engineSubRoot(testArena);
+    ASSERT_TRUE(engineSubRoot.virtualRoot.assign("engine/subsystems"));
+    Path engineSubDir(SceneCookTestRepoRoot());
+    engineSubDir /= "impl";
+    engineSubDir /= "subsystems";
+    engineSubRoot.path = engineSubDir;
+    paths.subsystemRoots.push_back(engineSubRoot);
 }
 
 void VerifySceneCook_LogicComponentValidAndAssetDeps(){
@@ -129,12 +152,124 @@ void VerifySceneCook_LogicMetadataTracksTransitiveIncludes(){
 }
 
 
+void VerifySceneCook_SceneSubsystemOverridesOrderingAndDeps(){
+    CapturingLogger logger;
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
+    HeapStorage testArena;
+    const Path metaFile("tests/unit/scene/subsystems_valid.nwb");
+    CookResolvedPaths paths(testArena);
+    InitTestSceneCookPaths(testArena, paths);
+
+    const auto hasDep = lambda[](const Span<SceneSubsystemAssetDependency> deps, const Name target) -> b8{
+        for(usize i = 0u; i < deps.size(); ++i){
+            if(deps[i].assetName == target)
+                return true;
+        }
+        return false;
+    };
+
+    const StringView childBeforeParentScript = "scene asset;\r\nasset.subsystems = [\r\n    \"test/subsystems/test_child_subsystem.adhd\",\r\n    {\r\n        \"script\": \"test/subsystems/test_parent_subsystem.adhd\",\r\n        \"variables\": {\r\n            \"initOrderTag\": 91,\r\n            \"defaultRef\": \"test/assets/override_parent\",\r\n            \"assetList\": [\"test/assets/override_item\"]\r\n        }\r\n    }\r\n];\r\n";
+
+    MetascriptDocument doc(testArena);
+    MetascriptValue val(testArena);
+    ASSERT_TRUE(ParseSceneCookValue(childBeforeParentScript, doc, val));
+    const Expected<SceneCookEntry> parsed = ParseSceneCookMetadata(Name("test/scenes/subsystems_valid"), metaFile, val);
+    ASSERT_TRUE(parsed.has_value());
+    SceneCookEntry entry = parsed.value();
+    ASSERT_TRUE(ResolveAndValidateSceneEntry(paths, entry));
+    EXPECT_TRUE(entry.resolved);
+    ASSERT_EQ(entry.subsystems.size(), 2u);
+    EXPECT_EQ(entry.subsystems[0u].script, Name("test/subsystems/test_child_subsystem.adhd"));
+    EXPECT_EQ(entry.subsystems[1u].script, Name("test/subsystems/test_parent_subsystem.adhd"));
+    ASSERT_EQ(entry.subsystems[1u].overrides.size(), 3u);
+    EXPECT_EQ(entry.subsystems[1u].overrides[0u].fieldName.view(), "assetList");
+    EXPECT_EQ(entry.subsystems[1u].overrides[1u].fieldName.view(), "defaultRef");
+    EXPECT_EQ(entry.subsystems[1u].overrides[2u].fieldName.view(), "initOrderTag");
+    EXPECT_EQ(entry.subsystems[1u].overrides[2u].value.intValue, 91);
+
+    EXPECT_TRUE(hasDep(Span<SceneSubsystemAssetDependency>(entry.subsystemAssetDependencies), Name("test/assets/override_parent")));
+    EXPECT_TRUE(hasDep(Span<SceneSubsystemAssetDependency>(entry.subsystemAssetDependencies), Name("test/assets/override_item")));
+    EXPECT_FALSE(hasDep(Span<SceneSubsystemAssetDependency>(entry.subsystemAssetDependencies), Name("test/assets/default_parent")));
+    EXPECT_FALSE(hasDep(Span<SceneSubsystemAssetDependency>(entry.subsystemAssetDependencies), Name("test/assets/list_a")));
+
+    const StringView implicitParentScript = "scene asset;\r\nasset.subsystems = [\"test/subsystems/test_child_subsystem.adhd\"];\r\n";
+    MetascriptDocument doc2(testArena);
+    MetascriptValue val2(testArena);
+    ASSERT_TRUE(ParseSceneCookValue(implicitParentScript, doc2, val2));
+    const Expected<SceneCookEntry> parsed2 = ParseSceneCookMetadata(Name("test/scenes/implicit_parent"), metaFile, val2);
+    ASSERT_TRUE(parsed2.has_value());
+    SceneCookEntry entry2 = parsed2.value();
+    ASSERT_TRUE(ResolveAndValidateSceneEntry(paths, entry2));
+    EXPECT_TRUE(hasDep(Span<SceneSubsystemAssetDependency>(entry2.subsystemAssetDependencies), Name("test/assets/default_parent")));
+    EXPECT_TRUE(hasDep(Span<SceneSubsystemAssetDependency>(entry2.subsystemAssetDependencies), Name("test/assets/list_a")));
+    EXPECT_TRUE(hasDep(Span<SceneSubsystemAssetDependency>(entry2.subsystemAssetDependencies), Name("test/assets/list_b")));
+}
+
+void VerifySceneCook_SceneSubsystemRejectsInvalid(){
+    CapturingLogger logger;
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
+    HeapStorage testArena;
+    const Path metaFile("tests/unit/scene/subsystems_bad.nwb");
+    CookResolvedPaths paths(testArena);
+    InitTestSceneCookPaths(testArena, paths);
+
+    Array<StringView, 7u> badScripts;
+    badScripts[0u] = "scene asset; asset.subsystems = [\"test/subsystems/test_parent_subsystem\"];";
+    badScripts[1u] = "scene asset; asset.subsystems = [\"test/subsystems/missing.adhd\"];";
+    badScripts[2u] = "scene asset; asset.subsystems = [{ \"script\": \"test/subsystems/test_parent_subsystem.adhd\", \"variables\": { \"noSuchField\": 1 } }];";
+    badScripts[3u] = "scene asset; asset.subsystems = [{ \"script\": \"test/subsystems/test_parent_subsystem.adhd\", \"variables\": { \"initOrderTag\": \"oops\" } }];";
+    badScripts[4u] = "scene asset; asset.subsystems = [\"test/subsystems/test_parent_subsystem.adhd\", { \"script\": \"test/subsystems/test_parent_subsystem.adhd\", \"variables\": { \"initOrderTag\": 2 } }];";
+    badScripts[5u] = "scene asset; asset.subsystems = [{ \"script\": \"test/subsystems/test_parent_subsystem.adhd\", \"variables\": { \"assetList\": [\"test/assets/dup\", \"test/assets/dup\"] } }];";
+    badScripts[6u] = "scene asset; asset.subsystems = [\"test/subsystems/test_cycle_a_subsystem.adhd\"];";
+
+    for(usize i = 0u; i < badScripts.size(); ++i){
+        MetascriptDocument doc(testArena);
+        MetascriptValue val(testArena);
+        ASSERT_TRUE(ParseSceneCookValue(badScripts[i], doc, val));
+        const Expected<SceneCookEntry> parsed = ParseSceneCookMetadata(Name("test/scenes/bad_sub"), metaFile, val);
+        if(parsed.has_value()){
+            SceneCookEntry entry = parsed.value();
+            EXPECT_FALSE(ResolveAndValidateSceneEntry(paths, entry));
+        }
+        else{
+            EXPECT_FALSE(parsed.has_value());
+        }
+    }
+}
+
+void VerifySceneCook_SubsystemExternalSourcesTrackParentsAndIncludes(){
+    HeapStorage testArena;
+    CookResolvedPaths paths(testArena);
+    InitTestSceneCookPaths(testArena, paths);
+
+    Vector<Path> includeDirs;
+    BuildSubsystemIncludeDirs(paths.repoRoot, Span<ResolvedAssetRoot>(paths.subsystemRoots), includeDirs);
+
+    TestExternalSourceCollector collector;
+    HashSet<NameHash> visited;
+    ASSERT_TRUE(CollectSubsystemExternalSourcesRecursive(
+        "test/subsystems/test_child_subsystem.adhd",
+        Span<ResolvedAssetRoot>(paths.subsystemRoots),
+        Span<Path>(includeDirs),
+        visited,
+        collector.output
+    ));
+    EXPECT_TRUE(collector.canUseCache);
+    EXPECT_TRUE(collector.containsSuffix("test_child_subsystem.adhd"));
+    EXPECT_TRUE(collector.containsSuffix("test_parent_subsystem.adhd"));
+    EXPECT_TRUE(collector.containsSuffix("test_subsystem_helpers.adhd"));
+}
+
+
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 NWB_ADHD_GTEST(SceneCook, LogicComponentValidAndAssetDeps, VerifySceneCook_LogicComponentValidAndAssetDeps)
 NWB_ADHD_GTEST(SceneCook, LogicComponentRejectsInvalid, VerifySceneCook_LogicComponentRejectsInvalid)
 NWB_ADHD_GTEST(SceneCook, LogicMetadataTracksTransitiveIncludes, VerifySceneCook_LogicMetadataTracksTransitiveIncludes)
+NWB_ADHD_GTEST(SceneCook, SceneSubsystemOverridesOrderingAndDeps, VerifySceneCook_SceneSubsystemOverridesOrderingAndDeps)
+NWB_ADHD_GTEST(SceneCook, SceneSubsystemRejectsInvalid, VerifySceneCook_SceneSubsystemRejectsInvalid)
+NWB_ADHD_GTEST(SceneCook, SubsystemExternalSourcesTrackParentsAndIncludes, VerifySceneCook_SubsystemExternalSourcesTrackParentsAndIncludes)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

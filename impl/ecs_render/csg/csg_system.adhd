@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/assets_graphics/csg_subsystem.adhd>
+#include <impl/subsystems/csg.adhd>
 #include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
 #include <impl/ecs_csg/shape_registry.adhd>
 #include <impl/ecs_render/material/material_surface_lookup.adhd>

@@ -50,6 +50,7 @@ extern class CookExternalSourceCollectContext{
     DiscoveredNwbFile discoveredNwbFile;
     Path repoRoot;
     Span<ResolvedAssetRoot> logicRoots;
+    Span<ResolvedAssetRoot> subsystemRoots;
     StringView metaText;
     Optional<const MetascriptDocument> parseDocument()const;
 };

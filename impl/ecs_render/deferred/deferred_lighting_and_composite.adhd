@@ -8,7 +8,7 @@
 #include <impl/ecs_render/deferred/composite_pipeline.adhd>
 #include <impl/ecs_render/deferred/debug_line_pipeline.adhd>
 #include <impl/ecs_render/deferred/lighting_cs.adhd>
-#include <impl/assets_graphics/deferred_subsystem.adhd>
+#include <impl/subsystems/deferred.adhd>
 #include <impl/ecs_render/caustic/caustic_light_selector.adhd>
 #include <impl/ecs_render/shared/renderer_scene_private.adhd>
 #include <impl/assets_shader/asset.adhd>

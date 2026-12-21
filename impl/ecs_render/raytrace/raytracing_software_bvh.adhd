@@ -8,7 +8,7 @@
 #include <impl/ecs_render/bvh/bvh_fit_cs.adhd>
 #include <impl/ecs_render/bvh/bvh_morton_cs.adhd>
 #include <impl/ecs_render/bvh/bvh_topology_cs.adhd>
-#include <impl/assets_graphics/bvh_subsystem.adhd>
+#include <impl/subsystems/bvh.adhd>
 #include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
 #include <impl/ecs_render/kernel/timing_names.adhd>
 #include <impl/ecs_render/raytrace/ray_trace_material_resources.adhd>

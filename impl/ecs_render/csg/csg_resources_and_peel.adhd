@@ -2,8 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/assets_graphics/csg_subsystem.adhd>
-#include <impl/assets_graphics/deferred_subsystem.adhd>
+#include <impl/subsystems/csg.adhd>
+#include <impl/subsystems/deferred.adhd>
 #include <impl/ecs_render/csg/clip_bounds.adhd>
 #include <impl/ecs_render/csg/csg_system.adhd>
 #include <impl/ecs_render/csg/graph_types.adhd>

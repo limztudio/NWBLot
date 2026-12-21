@@ -92,7 +92,7 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
     endif()
 
     function(nwb_add_fixture_smoke_assets TARGET_NAME FIXTURE_NAME RUNTIME_ROOT DESCRIPTION)
-        cmake_parse_arguments(PARSE_ARGV 4 _nwb_fixture "" "COMMENT;INPUTS_VAR" "ASSET_ROOTS;LOGIC_ROOTS;SMOKE_ROOTS;EXTRA_ASSET_ROOTS;PRE_COMMANDS;EXTRA_DEPENDS")
+        cmake_parse_arguments(PARSE_ARGV 4 _nwb_fixture "" "COMMENT;INPUTS_VAR" "ASSET_ROOTS;LOGIC_ROOTS;SUBSYSTEM_ROOTS;SMOKE_ROOTS;EXTRA_ASSET_ROOTS;PRE_COMMANDS;EXTRA_DEPENDS")
         if(DEFINED _nwb_fixture_ASSET_ROOTS)
             set(_nwb_fixture_asset_roots ${_nwb_fixture_ASSET_ROOTS})
         else()
@@ -125,6 +125,25 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
                 endif()
             endif()
         endforeach()
+        if(DEFINED _nwb_fixture_SUBSYSTEM_ROOTS)
+            set(_nwb_fixture_subsystem_roots ${_nwb_fixture_SUBSYSTEM_ROOTS})
+        else()
+            set(_nwb_fixture_subsystem_roots "engine/subsystems=impl/subsystems")
+        endif()
+        set(_nwb_fixture_subsystem_root_args)
+        set(_nwb_fixture_subsystem_inputs)
+        foreach(_nwb_fixture_subsystem_root IN LISTS _nwb_fixture_subsystem_roots)
+            list(APPEND _nwb_fixture_subsystem_root_args --subsystem-root "${_nwb_fixture_subsystem_root}")
+            string(FIND "${_nwb_fixture_subsystem_root}" "=" _nwb_fixture_subsystem_eq)
+            if(NOT _nwb_fixture_subsystem_eq EQUAL -1)
+                math(EXPR _nwb_fixture_subsystem_dir_start "${_nwb_fixture_subsystem_eq} + 1")
+                string(SUBSTRING "${_nwb_fixture_subsystem_root}" ${_nwb_fixture_subsystem_dir_start} -1 _nwb_fixture_subsystem_dir)
+                if(NOT "${_nwb_fixture_subsystem_dir}" STREQUAL "")
+                    file(GLOB_RECURSE _nwb_fixture_subsystem_dir_files CONFIGURE_DEPENDS LIST_DIRECTORIES false "${PROJECT_SOURCE_DIR}/${_nwb_fixture_subsystem_dir}/*.adhd")
+                    list(APPEND _nwb_fixture_subsystem_inputs ${_nwb_fixture_subsystem_dir_files})
+                endif()
+            endif()
+        endforeach()
         if(_nwb_fixture_INPUTS_VAR)
             set(${_nwb_fixture_INPUTS_VAR} "${_nwb_fixture_asset_inputs}" PARENT_SCOPE)
         endif()
@@ -135,13 +154,13 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
         set(_nwb_fixture_asset_stamp "${RUNTIME_ROOT}/res/.nwb_${FIXTURE_NAME}_assets_$<CONFIG>.stamp")
         add_custom_command(OUTPUT "${_nwb_fixture_asset_stamp}" COMMAND "${CMAKE_COMMAND}" -E make_directory "${RUNTIME_ROOT}/res"
             ${_nwb_fixture_PRE_COMMANDS}
-            COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/pipeline/launch.py" --skip-build --tool-directory "$<COMMAND_CONFIG:$<TARGET_FILE_DIR:nwb_asset_builder>>" --repo-root "${PROJECT_SOURCE_DIR}" ${_nwb_fixture_asset_root_args} ${_nwb_fixture_logic_root_args}
+            COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/pipeline/launch.py" --skip-build --tool-directory "$<COMMAND_CONFIG:$<TARGET_FILE_DIR:nwb_asset_builder>>" --repo-root "${PROJECT_SOURCE_DIR}" ${_nwb_fixture_asset_root_args} ${_nwb_fixture_logic_root_args} ${_nwb_fixture_subsystem_root_args}
                 --shader-list "${CMAKE_BINARY_DIR}/adhd_shaders.list" --shader-list "${CMAKE_BINARY_DIR}/adhd_smoke_shaders.list" --filesystem volume --output "${RUNTIME_ROOT}/res" --configuration "$<OUTPUT_CONFIG:$<CONFIG>>"
                 --depfile "${_nwb_fixture_asset_stamp}.d" --depfile-target "${_nwb_fixture_asset_stamp}"
             COMMAND "${CMAKE_COMMAND}" -E touch "${_nwb_fixture_asset_stamp}"
             DEPFILE "${_nwb_fixture_asset_stamp}.d"
             DEPENDS nwb_dependency_computer nwb_asset_builder nwb_asset_gatherer "${PROJECT_SOURCE_DIR}/pipeline/launch.py"
-                "${CMAKE_BINARY_DIR}/adhd_shaders.list" "${CMAKE_BINARY_DIR}/adhd_smoke_shaders.list" ${_nwb_fixture_asset_inputs} ${_nwb_fixture_logic_inputs} ${_nwb_fixture_EXTRA_DEPENDS} WORKING_DIRECTORY "${NWB_OUTPUT_ROOT}" COMMENT "${_nwb_fixture_comment}" VERBATIM USES_TERMINAL)
+                "${CMAKE_BINARY_DIR}/adhd_shaders.list" "${CMAKE_BINARY_DIR}/adhd_smoke_shaders.list" ${_nwb_fixture_asset_inputs} ${_nwb_fixture_logic_inputs} ${_nwb_fixture_subsystem_inputs} ${_nwb_fixture_EXTRA_DEPENDS} WORKING_DIRECTORY "${NWB_OUTPUT_ROOT}" COMMENT "${_nwb_fixture_comment}" VERBATIM USES_TERMINAL)
         add_custom_target("${TARGET_NAME}" DEPENDS "${_nwb_fixture_asset_stamp}")
         set_property(GLOBAL APPEND PROPERTY _NWB_ADHD_SMOKE_SHADER_LIST_CONSUMERS "${TARGET_NAME}")
     endfunction()
@@ -161,7 +180,7 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
 
     if(TARGET testbed)
         set(_nwb_testbed_smoke_runtime_root "${CMAKE_BINARY_DIR}/Testing/testbed_runtime/$<CONFIG>")
-        nwb_add_fixture_smoke_assets(nwb_testbed_smoke_assets testbed_smoke "${_nwb_testbed_smoke_runtime_root}" "Testbed" ASSET_ROOTS "impl/assets" "CoolStuff/Testbed/assets" LOGIC_ROOTS "engine/logics=impl/logics" "project/logics=CoolStuff/Testbed/logics")
+        nwb_add_fixture_smoke_assets(nwb_testbed_smoke_assets testbed_smoke "${_nwb_testbed_smoke_runtime_root}" "Testbed" ASSET_ROOTS "impl/assets" "CoolStuff/Testbed/assets" LOGIC_ROOTS "engine/logics=impl/logics" "project/logics=CoolStuff/Testbed/logics" SUBSYSTEM_ROOTS "engine/subsystems=impl/subsystems" "project/subsystems=CoolStuff/Testbed/subsystems")
         nwb_add_window_capture_smoke(nwb_testbed_window_capture_smoke testbed_window_capture.bmp "$<TARGET_FILE:testbed>" "${_nwb_testbed_smoke_runtime_root}" "NWB Testbed"
             "--timeout" "120" "--graceful-exit-timeout" "30" "$<IF:$<CONFIG:fin>,--no-gpu-validation,--gpu-validation>" "--expect-log-message" "ProjectTestbed: startup scene created" "--expect-log-message" "ProjectTestbed: shutdown")
         unset(_nwb_testbed_smoke_runtime_root)
@@ -211,7 +230,7 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
             "${CMAKE_CURRENT_LIST_DIR}/graphics_abi.adhd"
         )
         set_target_properties("${TARGET_NAME}" PROPERTIES WIN32_EXECUTABLE ON VS_DEBUGGER_WORKING_DIRECTORY "${RUNTIME_ROOT}")
-        nwb_target_link_libraries_whole_archive("${TARGET_NAME}" nwb_assets_mesh nwb_assets_skeleton nwb_assets_model nwb_assets_material nwb_assets_shader nwb_assets_texture nwb_assets_sampler nwb_assets_subsystem nwb_assets_scene nwb_assets_graphics)
+        nwb_target_link_libraries_whole_archive("${TARGET_NAME}" nwb_assets_mesh nwb_assets_skeleton nwb_assets_model nwb_assets_material nwb_assets_shader nwb_assets_texture nwb_assets_sampler nwb_subsystems nwb_assets_scene nwb_assets_graphics)
         target_link_libraries("${TARGET_NAME}" PRIVATE nwb_common nwb_alloc nwb_input nwb_loader nwb_ecs_scene nwb_ecs_mesh nwb_ecs_render nwb_ecs_model_renderer nwb_assets_graphics nwb_presentation_smoke_types nwb_smoke_runtime_helpers ${ARGN})
         if(TARGET nwb_logserver)
             add_dependencies("${TARGET_NAME}" nwb_logserver)
@@ -555,6 +574,10 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
                 "${CMAKE_CURRENT_LIST_DIR}/physics_mesh_parity.adhd"
                 "${CMAKE_CURRENT_LIST_DIR}/physics_resident_parity.adhd"
                 "${CMAKE_CURRENT_LIST_DIR}/physics_stress_smoke.adhd"
+            )
+            nwb_target_adhd_sources(nwb_physics_stress_smoke NAMESPACE "NWB::Testbed"
+                SUBSYSTEM_ROOTS "project/subsystems=${PROJECT_SOURCE_DIR}/CoolStuff/Testbed/subsystems"
+                SOURCES "${PROJECT_SOURCE_DIR}/CoolStuff/Testbed/subsystems/testbed_subsystem.adhd"
             )
             nwb_configure_runtime_smoke_target(nwb_physics_stress_smoke "${_nwb_physics_stress_runtime_root}" physics_stress_smoke nwb_physics nwb_physics_gpu nwb_ecs_physics nwb_ecs_mesh nwb_ecs_mesh_soft_body nwb_test_common_physics)
             nwb_target_link_libraries_whole_archive(nwb_physics_stress_smoke nwb_assets_physics nwb_assets_ui_skin nwb_assets_font nwb_assets_font_atlas)

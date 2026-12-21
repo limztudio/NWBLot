@@ -825,7 +825,7 @@ MString HeaderEmitter::emitHeader(const TranslationUnit& unit, const MStringView
     out.reserve(s_AdhdEmitReserveBytes);
 
 
-    HeaderPreambleEmitter::Emit(out, unit, m_symbols, namespacePath, m_namespacePreambles, m_subsystemConfig);
+    HeaderPreambleEmitter::Emit(out, unit, m_symbols, namespacePath, m_namespacePreambles);
 
     for(const EnumDecl* enumDecl : unit.enums){
         if(enumDecl && !enumDecl->isImported && !enumDecl->isExtern)

@@ -124,7 +124,7 @@ b8 TypeLayoutAnalyzer::isNonRootMotherArenaType(const TypeRef& type, const u32 d
         return !m_symbols.hasTypeSymbol(unwrapped->name) && IsArenaFirstCtorType(unwrapped->name) && !SymbolTable::IsArenaBackedContainer(unwrapped->name);
     if(!cls->canBorrowMotherArena())
         return false;
-    if(cls->needsClassArena || cls->isLogic || !cls->systemTypeName.empty() || cls->arenaCtorMode == ArenaCtorMode::First)
+    if(cls->needsClassArena || cls->isLogic || cls->isSubsystem || !cls->systemTypeName.empty() || cls->arenaCtorMode == ArenaCtorMode::First)
         return true;
     if(!cls->templateParams.empty() && !unwrapped->templateArgs.empty()){
         for(const FieldDecl* f : cls->fields){
@@ -374,9 +374,9 @@ b8 TypeLayoutAnalyzer::requiresDeclarationFieldOrder(const ClassDecl& decl, cons
         || decl.isExtensible
         || decl.concreteBase != nullptr
         || decl.isLogic
+        || decl.isSubsystem
         || !decl.assetTypeName.empty()
         || !decl.systemTypeName.empty()
-        || !decl.subsystemTypeName.empty()
         || m_symbols.hasPolymorphicInterface(decl))
         return true;
 
@@ -474,7 +474,7 @@ b8 TypeLayoutAnalyzer::areClassFieldsAndInitsOrderIndependent(const ClassDecl& c
         || cls.concreteBase
         || !cls.assetTypeName.empty()
         || !cls.systemTypeName.empty()
-        || !cls.subsystemTypeName.empty()
+        || cls.isSubsystem
         || m_symbols.hasPolymorphicInterface(cls))
         return false;
     for(const TypeRef* iface : cls.implementedInterfaces){
@@ -610,7 +610,7 @@ b8 TypeLayoutAnalyzer::supportsTypeOperation(const TypeRef& type, const b8 requi
 
 b8 TypeLayoutAnalyzer::supportsClassOperation(const ClassDecl& decl, const Span<const FieldDecl* const> fields, const TypeRef* const instance, const b8 requireCopy, const b8 assign, const ValueTypeVisit* const active)const noexcept{
     const b8 isMoveOnly = classInheritsMoveOnly(decl);
-    if(decl.isExtensible || decl.concreteBase || (requireCopy && isMoveOnly) || decl.isLogic || !decl.subsystemTypeName.empty() || !decl.systemTypeName.empty() || decl.isAbstract)
+    if(decl.isExtensible || decl.concreteBase || (requireCopy && isMoveOnly) || decl.isLogic || decl.isSubsystem || !decl.systemTypeName.empty() || decl.isAbstract)
         return false;
     for(const TypeRef* iface : decl.implementedInterfaces){
         if(iface && interfaceInheritsNoCopy(*iface))

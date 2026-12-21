@@ -13,6 +13,8 @@ const usize s_ProjectHeaderBinaryBytes = 72u;
 const usize s_SceneHeaderBinaryBytes = 32u;
 const usize s_NameHashBinaryBytes = 64u;
 const usize s_SceneAssetEntryBinaryBytes = 128u;
+const usize s_SceneSubsystemEntryHeaderBinaryBytes = 72u;
+const usize s_AssetRefListHeaderBinaryBytes = 8u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -40,6 +42,30 @@ class SceneHeaderBinary{
     public u64 subsystemCount = 0u;
     public u64 entityCount = 0u;
     public u64 assetCount = 0u;
+}
+
+[serialize]
+class SceneSubsystemEntryHeaderBinary{
+    public NameHash scriptHash;
+    public u32 overrideCount = 0u;
+    public u32 reserved = 0u;
+}
+
+[serialize]
+class AssetRefListHeaderBinary{
+    public u32 refCount = 0u;
+    public u32 reserved = 0u;
+}
+
+class SceneSubsystemFieldOverride{
+    public LogicText fieldName;
+    public LogicFieldValue value;
+    public Vector<Name> assetRefList;
+}
+
+class SceneSubsystemConfig{
+    public Name script = s_NameNone;
+    public Vector<SceneSubsystemFieldOverride> overrides;
 }
 
 
@@ -119,6 +145,58 @@ b8 ValidateSceneAssetSubsystemCount(const usize subsystemCount){
     return false;
 }
 
+b8 IsValidSubsystemOverrideValue(const SceneSubsystemFieldOverride ov){
+    if(ov.value.kind == LogicFieldKind::AssetRefList){
+        for(usize i = 0u; i < ov.assetRefList.size(); ++i){
+            if(ov.assetRefList[i] == s_NameNone)
+                return false;
+            for(usize j = 0u; j < i; ++j){
+                if(ov.assetRefList[j] == ov.assetRefList[i])
+                    return false;
+            }
+        }
+        return true;
+    }
+    return IsValidLogicFieldValue(ov.value);
+}
+
+b8 ValidateSceneSubsystemConfigs(const Span<SceneSubsystemConfig> subsystems, const StringView contextPrefix){
+    if(!ValidateSceneAssetSubsystemCount(subsystems.size()))
+        return false;
+    for(usize i = 0u; i < subsystems.size(); ++i){
+        const SceneSubsystemConfig cfg = subsystems[i];
+        if(cfg.script == s_NameNone){
+            error("{} failed: subsystem entry {} has an empty script path", contextPrefix, i);
+            return false;
+        }
+        for(usize j = 0u; j < i; ++j){
+            if(subsystems[j].script.hash() == cfg.script.hash()){
+                error("{} failed: duplicate subsystem entry at index {}", contextPrefix, i);
+                return false;
+            }
+        }
+        for(usize oi = 0u; oi < cfg.overrides.size(); ++oi){
+            const SceneSubsystemFieldOverride ov = cfg.overrides[oi];
+            const StringView fieldView = ov.fieldName.view();
+            if(fieldView.empty()){
+                error("{} failed: subsystem '{}' contains an empty override field name", contextPrefix, cfg.script.resolvedText());
+                return false;
+            }
+            if(!IsValidSubsystemOverrideValue(ov)){
+                error("{} failed: subsystem '{}' field '{}' has invalid value", contextPrefix, cfg.script.resolvedText(), fieldView);
+                return false;
+            }
+            for(usize oj = oi + 1u; oj < cfg.overrides.size(); ++oj){
+                if(fieldView == cfg.overrides[oj].fieldName.view()){
+                    error("{} failed: subsystem '{}' contains duplicate override field '{}'", contextPrefix, cfg.script.resolvedText(), fieldView);
+                    return false;
+                }
+            }
+        }
+    }
+    return true;
+}
+
 b8 IsValidSceneAssetNicknameText(const StringView nicknameView){
     const StringView trimmed = TrimView(nicknameView);
     return !trimmed.empty() && nicknameView == trimmed;
@@ -172,4 +250,3 @@ b8 ValidateSceneAssetMap<TAsset>(const HashMap<Name, AssetRef<TAsset>> assets){
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-

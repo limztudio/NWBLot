@@ -23,8 +23,7 @@ void HeaderPreambleEmitter::Emit(
     const TranslationUnit& unit,
     const SymbolTable& symbols,
     const MStringView namespacePath,
-    const Span<const NamespacePreambleConfig> namespacePreambles,
-    const SubsystemCodegenConfig& subsystemConfig
+    const Span<const NamespacePreambleConfig> namespacePreambles
 ){
     const auto resolveConfiguredNamespacePreamble = [&](const MStringView ns)noexcept -> MStringView{
         if(ns.empty())
@@ -208,7 +207,7 @@ void HeaderPreambleEmitter::Emit(
             hasAssetDecl = true;
         if(!classDecl->systemTypeName.empty())
             hasSystemDecl = true;
-        if(!classDecl->subsystemTypeName.empty())
+        if(classDecl->isSubsystem)
             hasSubsystemDecl = true;
         if(!classDecl->componentTypeName.empty())
             hasComponentDecl = true;
@@ -224,7 +223,7 @@ void HeaderPreambleEmitter::Emit(
     if(hasSystemDecl)
         emitRoleHeader(ClassRoleKind::System);
     if(hasSubsystemDecl)
-        appendInclude(subsystemConfig.requiredPreambleHeader);
+        emitRoleHeader(ClassRoleKind::Subsystem);
     if(hasComponentDecl)
         emitRoleHeader(ClassRoleKind::Component);
     if(hasLogicDecl)

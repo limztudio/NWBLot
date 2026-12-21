@@ -30,6 +30,7 @@ extern enum LogicFieldKind : u8{
     CompactString,
     AssetRef,
     EnumValue,
+    AssetRefList,
     kCount
 };
 

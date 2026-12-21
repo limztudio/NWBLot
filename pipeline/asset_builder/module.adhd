@@ -30,6 +30,10 @@ i32 RunPipelineOptions(mut PipelineOptions options){
     if(!logicRoots.has_value())
         return s_PipelineExitFailure;
     build.logicRoots = logicRoots.value();
+    const auto subsystemRoots = ResolvePipelineSubsystemRoots(build.repoRoot, options.subsystemRoots, "AssetBuilder");
+    if(!subsystemRoots.has_value())
+        return s_PipelineExitFailure;
+    build.subsystemRoots = subsystemRoots.value();
     build.inputs = options.inputs;
     build.shaderSources = options.shaderSources;
     const b8 built = BuildAssets(build);

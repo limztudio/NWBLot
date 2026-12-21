@@ -37,6 +37,9 @@ extern Expected<Vector<T>> ResolveCookRootEntries<T>(const Path repo, const Vect
 [cpp_name("::NWB::Pipeline::ResolveCookLogicRootEntries")]
 extern Expected<Vector<T>> ResolveCookLogicRootEntries<T>(const Path repo, const Vector<String> specs, const Func<64u, void(const StringView)> onError);
 
+[cpp_name("::NWB::Pipeline::ResolveCookSubsystemRootEntries")]
+extern Expected<Vector<T>> ResolveCookSubsystemRootEntries<T>(const Path repo, const Vector<String> specs, const Func<64u, void(const StringView)> onError);
+
 [cpp_name("::NWB::Pipeline::CookFileCatalog")]
 extern class CookFileCatalog{
     CookResolvedPaths paths;
@@ -46,6 +49,7 @@ extern class CookFileCatalog{
     void setCacheDirectory(const Path directory);
     void appendRoot(const Path path, const StringView name);
     void appendLogicRoot(const Path path, const StringView prefix);
+    void appendSubsystemRoot(const Path path, const StringView prefix);
     b8 discover(const StringView extension);
     b8 select(const Vector<String> inputs, const Func<64u, void(const CookInputSelectionError)> onError, mut Vector<u8> selected, mut Vector<usize> order)const;
     b8 selectMask(const Vector<String> inputs, const Func<64u, void(const CookInputSelectionError)> onError, mut Vector<u8> selected)const;

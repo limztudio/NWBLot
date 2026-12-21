@@ -52,7 +52,8 @@ namespace LogicFieldKind{
         CompactString = 23u,
         AssetRef = 24u,
         EnumValue = 25u,
-        kCount = 26u
+        AssetRefList = 26u,
+        kCount = 27u
     };
 };
 

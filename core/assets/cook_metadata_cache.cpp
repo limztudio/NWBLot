@@ -86,6 +86,7 @@ template<typename PathArenaT>
     const DiscoveredNwbFile& discoveredNwbFile,
     const Path& repoRoot,
     const Span<const ResolvedAssetRoot> logicRoots,
+    const Span<const ResolvedAssetRoot> subsystemRoots,
     const AStringView metaText,
     const Span<const NotNull<CookExternalSourceCollectorFunction>> externalSourceCollectors,
     const CookMetadataDetail::EnsureCookParsedDocumentFunction ensureParsedDocument,
@@ -110,6 +111,7 @@ template<typename PathArenaT>
         discoveredNwbFile,
         repoRoot,
         logicRoots,
+        subsystemRoots,
         metaText,
         scratchArena,
         effectiveEnsureDoc,
@@ -204,6 +206,7 @@ template<typename PathArenaT>
     const DiscoveredNwbFile& discoveredNwbFile,
     const Path& repoRoot,
     const Span<const ResolvedAssetRoot> logicRoots,
+    const Span<const ResolvedAssetRoot> subsystemRoots,
     const AStringView sourcePathText,
     const AStringView metaText,
     const Sha256Digest& producerDigest,
@@ -243,7 +246,7 @@ template<typename PathArenaT>
     AppendPOD(shaInput, metaSha256);
     if(!AppendPairedSidecarChecksums(discoveredNwbFile.filePath, pairedSidecarRules, scratchArena, shaInput))
         outCanUseCache = false;
-    if(!AppendExternalSourceChecksums(discoveredNwbFile, repoRoot, logicRoots, metaText, externalSourceCollectors, ensureParsedDocument, externalDigestCache, ensureParsedDocumentUser, scratchArena, shaInput))
+    if(!AppendExternalSourceChecksums(discoveredNwbFile, repoRoot, logicRoots, subsystemRoots, metaText, externalSourceCollectors, ensureParsedDocument, externalDigestCache, ensureParsedDocumentUser, scratchArena, shaInput))
         outCanUseCache = false;
 
     return ComputeSha256(BinaryByteView{ shaInput.data(), shaInput.size() });
@@ -292,6 +295,7 @@ b8 ComputeNwbFileAssetCacheData(
     const DiscoveredNwbFile& discoveredNwbFile,
     const Path& repoRoot,
     const Span<const ResolvedAssetRoot> logicRoots,
+    const Span<const ResolvedAssetRoot> subsystemRoots,
     const AStringView metaText,
     const Sha256Digest& producerDigest,
     const CookMetadataRegistrySnapshot& registrySnapshot,
@@ -309,6 +313,7 @@ b8 ComputeNwbFileAssetCacheData(
         discoveredNwbFile,
         repoRoot,
         logicRoots,
+        subsystemRoots,
         AStringView(outSourcePathText),
         metaText,
         producerDigest,
@@ -350,6 +355,7 @@ void PrepareNwbFileAssetCacheRecord(
     const DiscoveredNwbFile& discoveredNwbFile,
     const Path& repoRoot,
     const Span<const ResolvedAssetRoot> logicRoots,
+    const Span<const ResolvedAssetRoot> subsystemRoots,
     const AStringView metaText,
     const Sha256Digest& producerDigest,
     const CookMetadataRegistrySnapshot& registrySnapshot,
@@ -366,6 +372,7 @@ void PrepareNwbFileAssetCacheRecord(
         discoveredNwbFile,
         repoRoot,
         logicRoots,
+        subsystemRoots,
         metaText,
         producerDigest,
         registrySnapshot,

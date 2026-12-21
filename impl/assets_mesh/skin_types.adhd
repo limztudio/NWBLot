@@ -37,10 +37,6 @@ static_assert(size_of<SkinHeaderBinary>() == 152u && align_of<SkinHeaderBinary>(
 static_assert(size_of<SkinInfluence4>() == 24u && align_of<SkinInfluence4>() >= align_of<f32x4u>());
 static_assert(size_of<SkeletonJointMatrix>() == 48u);
 
-[subsystem("skinning_subsystem")]
-class SkinningSubsystem{
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

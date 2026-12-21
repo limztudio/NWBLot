@@ -79,7 +79,7 @@ const u32 s_EntityMagic = 0x454E5431u;
 const u32 s_EntityVersion = 2u;
 
 const u32 s_SceneMagic = 0x53434E31u;
-const u32 s_SceneVersion = 1u;
+const u32 s_SceneVersion = 2u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -5,13 +5,10 @@
 #include <impl/assets_mesh/cook.adhd>
 #include <impl/assets_mesh/cook_metadata_value.adhd>
 #include <impl/assets_mesh/skin_asset.adhd>
-#include <impl/assets_subsystem/cook.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-register_asset SkinningSubsystem using SubsystemCookRegistration<SkinningSubsystem>;
 
 Expected<Skin> CookSkinVolumeEntry(const SkinCookEntry entry){
     return BuildSkinAsset(entry);

@@ -70,14 +70,10 @@ int RunAdhdCompilerTool(const int argc, char** argv){
     InteropVector<AInteropString> rawReservedShaderDefines;
     InteropVector<AInteropString> rawNamespacePreambles;
     InteropVector<AInteropString> rawLogicRoots;
+    InteropVector<AInteropString> rawSubsystemRoots;
     InteropVector<AInteropString> rawInterfaceDispatchSpecs;
     InteropVector<AInteropString> rawGpuInstantiateSpecs;
     AInteropString rawMeshEmulationDefine;
-    AInteropString rawSubsystemHeader;
-    AInteropString rawSubsystemFamily;
-    AInteropString rawSubsystemDescriptor;
-    AInteropString rawSubsystemLoadFn;
-    AInteropString rawSubsystemValidateFn;
     AInteropString rawInputList;
     AInteropString rawOutputPath;
     AInteropString rawDepfilePath;
@@ -113,14 +109,10 @@ int RunAdhdCompilerTool(const int argc, char** argv){
     app.add_option("--mesh-emulation-define", rawMeshEmulationDefine, "Preprocessor macro name used for mesh-shader compute shadow extraction");
     app.add_option("--namespace-preamble", rawNamespacePreambles, "Namespace preamble include mapping (ns=<header> or ns*=<header>)");
     app.add_option("--logic-root", rawLogicRoots, "Logic virtual path root mapping (<prefix>=<directory>)");
+    app.add_option("--subsystem-root", rawSubsystemRoots, "Subsystem virtual path root mapping (<prefix>=<directory>)");
     app.add_option("--interface-dispatch", rawInterfaceDispatchSpecs, "Interface dispatch binding (<Iface>=<id>:<Class>[@<modulePath>])");
     app.add_option("--gpu-instantiate", rawGpuInstantiateSpecs, "Programmatic gpu_instantiate (<Target><Args>[@<mod>...][=<CustomShaderName>])");
     app.add_flag("--emit-only-programmatic-gpu", emitOnlyProgrammaticGpu, "Emit only programmatic GPU entrypoints in Slang output");
-    app.add_option("--subsystem-header", rawSubsystemHeader, "Preamble header for [subsystem] classes");
-    app.add_option("--subsystem-family", rawSubsystemFamily, "C++ family base type for [subsystem] classes");
-    app.add_option("--subsystem-descriptor", rawSubsystemDescriptor, "C++ field descriptor type for [subsystem] classes");
-    app.add_option("--subsystem-load-fn", rawSubsystemLoadFn, "C++ binary load helper for [subsystem] classes");
-    app.add_option("--subsystem-validate-fn", rawSubsystemValidateFn, "C++ payload validate helper for [subsystem] classes");
 
     return ::InvokeTerminalEntry<CLI::ParseError>([&](){
         CommandLineParseApp(app, argc, argv);
@@ -143,14 +135,10 @@ int RunAdhdCompilerTool(const int argc, char** argv){
         Core::Assets::AssetVector<Core::Assets::AssetString> reservedShaderDefines(arena);
         Core::Assets::AssetVector<Core::Assets::AssetString> namespacePreambles(arena);
         Core::Assets::AssetVector<Core::Assets::AssetString> logicRoots(arena);
+        Core::Assets::AssetVector<Core::Assets::AssetString> subsystemRoots(arena);
         Core::Assets::AssetVector<Core::Assets::AssetString> interfaceDispatchSpecs(arena);
         Core::Assets::AssetVector<Core::Assets::AssetString> gpuInstantiateSpecs(arena);
         Core::Assets::AssetString meshEmulationDefine(arena);
-        Core::Assets::AssetString subsystemHeader(arena);
-        Core::Assets::AssetString subsystemFamily(arena);
-        Core::Assets::AssetString subsystemDescriptor(arena);
-        Core::Assets::AssetString subsystemLoadFn(arena);
-        Core::Assets::AssetString subsystemValidateFn(arena);
         Core::Assets::AssetString outputPath(arena);
         Core::Assets::AssetString depfilePath(arena);
         Core::Assets::AssetString customNamespace(arena);
@@ -173,14 +161,10 @@ int RunAdhdCompilerTool(const int argc, char** argv){
             || !AssignInputs(rawReservedShaderDefines, reservedShaderDefines)
             || !AssignInputs(rawNamespacePreambles, namespacePreambles)
             || !AssignInputs(rawLogicRoots, logicRoots)
+            || !AssignInputs(rawSubsystemRoots, subsystemRoots)
             || !AssignInputs(rawInterfaceDispatchSpecs, interfaceDispatchSpecs)
             || !AssignInputs(rawGpuInstantiateSpecs, gpuInstantiateSpecs)
             || !AssignText(rawMeshEmulationDefine, meshEmulationDefine)
-            || !AssignText(rawSubsystemHeader, subsystemHeader)
-            || !AssignText(rawSubsystemFamily, subsystemFamily)
-            || !AssignText(rawSubsystemDescriptor, subsystemDescriptor)
-            || !AssignText(rawSubsystemLoadFn, subsystemLoadFn)
-            || !AssignText(rawSubsystemValidateFn, subsystemValidateFn)
             || !AssignText(rawOutputPath, outputPath)
             || !AssignText(rawDepfilePath, depfilePath)
             || !AssignText(rawCustomNamespace, customNamespace)
@@ -219,14 +203,10 @@ int RunAdhdCompilerTool(const int argc, char** argv){
         compileOptions.reservedShaderDefines = reservedShaderDefines;
         compileOptions.namespacePreambles = namespacePreambles;
         compileOptions.logicRoots = logicRoots;
+        compileOptions.subsystemRoots = subsystemRoots;
         compileOptions.interfaceDispatchSpecs = interfaceDispatchSpecs;
         compileOptions.gpuInstantiateSpecs = gpuInstantiateSpecs;
         compileOptions.meshEmulationDefine = meshEmulationDefine;
-        compileOptions.subsystemHeader = subsystemHeader;
-        compileOptions.subsystemFamily = subsystemFamily;
-        compileOptions.subsystemDescriptor = subsystemDescriptor;
-        compileOptions.subsystemLoadFn = subsystemLoadFn;
-        compileOptions.subsystemValidateFn = subsystemValidateFn;
         compileOptions.outputDirectory = outputPath;
         compileOptions.customNamespace = customNamespace;
         compileOptions.namespaceMapPath = namespaceMapPath;

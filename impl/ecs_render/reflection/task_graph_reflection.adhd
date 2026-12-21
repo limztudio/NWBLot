@@ -23,6 +23,12 @@ class ReflectionGraphInputs{
     public GpuTaskId refractionCaptureTask;
     public b8 allowAsyncCompute = false;
     public b8 fullGlassClearRequired = false;
+    public b8 preClassifyRefractionPixels = false;
+    public BufferHandle refractionTileList;
+    public BufferHandle refractionTileArguments;
+    public GpuBuffer<u32> refractionTileListDescriptor;
+    public GpuBuffer<u32> refractionTileArgumentsDescriptor;
+    public u32 refractionPixelCapacity = 0u;
     public const b8 hardwarePreparationReady;
     public mut b8 hardwareDispatchLogged;
     public mut b8 fallbackDispatchLogged;

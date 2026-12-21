@@ -101,6 +101,9 @@ class ReflectionHistoryOutcome{
 class ReflectionGraphResult{
     public GpuTaskId completion;
     public GpuTaskId opaqueCompletion;
+    public GpuTaskId refractionPixelsPreClassifiedTask;
+    public GpuGraphResourceId refractionTileList;
+    public GpuGraphResourceId refractionTileArguments;
     public GpuGraphResourceId opaqueRadiance;
     public GpuGraphResourceId glassRadiance;
     public GpuGraphResourceId classifyArgs;

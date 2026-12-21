@@ -125,9 +125,9 @@ void NwbCausticResolveUpsampleRun(
     const VectorSingle centerWorld = NwbCausticResolveWorldHalfToSingle(VectorHalf(g_NwbCausticUpsampleFullWorld[localFullIdx]));
     const VectorSingle dxWorld = NwbCausticResolveWorldHalfToSingle(VectorHalf(g_NwbCausticUpsampleFullWorld[localFullIdx + 1u])) - centerWorld;
     const VectorSingle dyWorld = NwbCausticResolveWorldHalfToSingle(VectorHalf(g_NwbCausticUpsampleFullWorld[localFullIdx + s_CausticUpsampleFullTileSide])) - centerWorld;
-    const f32 spacing = Max(Max(Length(dxWorld.xyz), Length(dyWorld.xyz)), s_CausticResolveMinPixelSpacing);
-    const f32 sigmaWorld = spacing * s_CausticResolveUpsampleSigmaScale;
-    const f32 invTwoSigmaWorldSq = 1.0f / (2.0f * sigmaWorld * sigmaWorld);
+    const f32 spacingSq = Max(Max(Dot(dxWorld.xyz, dxWorld.xyz), Dot(dyWorld.xyz, dyWorld.xyz)), s_CausticResolveMinPixelSpacing * s_CausticResolveMinPixelSpacing);
+    const f32 sigmaWorldSq = spacingSq * (s_CausticResolveUpsampleSigmaScale * s_CausticResolveUpsampleSigmaScale);
+    const f32 invTwoSigmaWorldSq = 1.0f / (2.0f * sigmaWorldSq);
 
     VectorHalf sum = VectorHalf(0.0h);
     f16 weightSum = 0.0h;

@@ -196,7 +196,8 @@ b8 RecordCsgRefractionResolve(
     mut RefractionRenderer renderer,
     mut GpuKernelCommandContext ctx,
     const DeferredFrameTargets targets,
-    const RayTracingRefractionGraphResources resources
+    const RayTracingRefractionGraphResources resources,
+    const b8 preClassifiedForHardware
 ){
     mut CommandList commands = ctx.commandList();
     mut GraphicsRuntime graphics = ctx.graphics();
@@ -212,12 +213,21 @@ b8 RecordCsgRefractionResolve(
     const Array<u32, 4u> emptyTir(0u, 1u, 1u, 0u);
     const Array<u32, 8u> emptyStreamDispatch(0u, 1u, 1u, 0u, 0u, 0u, 0u, 0u);
     ctx.endRenderPass();
-    commands.setBufferState(tileList.deref(), ResourceStates::ShaderResource);
-    commands.setBufferState(tileArgs.deref(), ResourceStates::ShaderResource | ResourceStates::IndirectArgument);
     if(!resources.usesHardwareTrace){
+        if(preClassifiedForHardware){
+            commands.setBufferState(tileList.deref(), ResourceStates::UnorderedAccess);
+            commands.setBufferState(tileArgs.deref(), ResourceStates::UnorderedAccess);
+            commands.commitBarriers();
+            if(!renderer.recordRefractionTileClassification(ctx, targets, resources))
+                return false;
+        }
+        commands.setBufferState(tileList.deref(), ResourceStates::ShaderResource);
+        commands.setBufferState(tileArgs.deref(), ResourceStates::ShaderResource | ResourceStates::IndirectArgument);
         commands.commitBarriers();
         return renderer.recordRefractionResolve(ctx, targets, resources);
     }
+    commands.setBufferState(tileList.deref(), ResourceStates::ShaderResource);
+    commands.setBufferState(tileArgs.deref(), ResourceStates::ShaderResource | ResourceStates::IndirectArgument);
     if(
         !commands.tryWriteBuffer(streamArgs.deref(), emptyStream, 0u)
         || !commands.tryWriteBuffer(deferredArgs.deref(), emptyDeferred, 0u)
@@ -338,45 +348,15 @@ Expected<GpuTaskId> FrameGraphRefractionResolve::declare(const FrameGraphRefract
         sceneReads = sceneReadsResult.value();
     }
 
-    const auto tileListResult = this.m_graph.importBuffer(deferredTargets.avboit.refractionTileList, BufferResourceDesc(s_RenderNameRenderRefractionTileList, s_RefractionTileListLabel));
-    const auto tileArgumentsResult = this.m_graph.importBuffer(deferredTargets.avboit.refractionTileArguments, BufferResourceDesc(s_RenderNameRenderRefractionTileArguments, s_RefractionTileArgumentsLabel));
-    if(!tileListResult.has_value() || !tileArgumentsResult.has_value())
-        return MakeUnexpected(Failure());
-    const GpuGraphResourceId tileList = tileListResult.value();
-    const GpuGraphResourceId tileArguments = tileArgumentsResult.value();
+    const b8 preClassifiedRefraction = inputs.refractionPixelsPreClassifiedTask.valid()
+        && inputs.refractionTileList.valid()
+        && inputs.refractionTileArguments.valid();
+    GpuGraphResourceId tileList;
+    GpuGraphResourceId tileArguments;
+    GpuTaskId tileReady;
     const b8 batchCsgRefraction = refractionResources.usesCsgPixelList();
     if(batchCsgRefraction && !deferredTargets.avboit.csgRefractionBuffersValid())
         return MakeUnexpected(Failure());
-    GpuTaskId tileClearDep = inputs.avboitFinalTask;
-    if(inputs.refractionCaptureTask.valid())
-        tileClearDep = inputs.refractionCaptureTask;
-    GpuTaskTimingMetadata tileClearTiming;
-    tileClearTiming.policy = GpuTaskTimingPolicy::Task;
-    GpuTaskSchedulingHint tileClearScheduling;
-    tileClearScheduling.cost = GpuTaskCostHint::Tiny;
-    tileClearScheduling.allowPacketMerge = true;
-    tileClearScheduling.mergeWithPrevious = true;
-    tileClearScheduling.allowMergeAcrossConsumerFrontier = true;
-    tileClearScheduling.overlapPreferred = false;
-    tileClearScheduling.avoidQueueCrossing = true;
-    GpuTaskDesc tileClearDesc;
-    tileClearDesc.setIdentity(s_RenderNameRenderAvboitRefractionTileArgumentsClear).setMarkerLabel(s_RefractionTileArgumentsClearLabel).setScheduling(tileClearScheduling).setTiming(tileClearTiming).setDependency(tileClearDep);
-    const auto initialTileArgsBlob = this.m_graph.copyUploadElements<u32>(Span<u32>(s_RefractionEmptyTileArguments));
-    if(!initialTileArgsBlob.has_value())
-        return MakeUnexpected(Failure());
-    GpuUploadBufferTaskDesc uploadTileArgs;
-    uploadTileArgs.source = initialTileArgsBlob.value();
-    uploadTileArgs.destination = tileArguments;
-    uploadTileArgs.finalState = ResourceStates::Common;
-    const auto tileClearTask = this.m_graph.addUploadBufferTask(tileClearDesc, uploadTileArgs);
-    if(!tileClearTask.has_value())
-        return MakeUnexpected(Failure());
-    const Array<GpuTaskResourceUse, 4u> tileUses(
-        ReadUse(refractionDepth),
-        ReadUse(currentBindlessSlots, ResourceStates::ConstantBuffer),
-        WriteUse(tileList, ResourceStates::UnorderedAccess),
-        ReadWriteUse(tileArguments, ResourceStates::UnorderedAccess)
-    );
     GpuTaskSchedulingHint refractionTileScheduling;
     refractionTileScheduling.cost = GpuTaskCostHint::Small;
     refractionTileScheduling.mergeWithPrevious = true;
@@ -391,23 +371,67 @@ Expected<GpuTaskId> FrameGraphRefractionResolve::declare(const FrameGraphRefract
     refractionResolveHeadScheduling.allowMergeAcrossConsumerFrontier = true;
     refractionResolveHeadScheduling.overlapPreferred = false;
     refractionResolveHeadScheduling.avoidQueueCrossing = true;
-    GpuTaskDesc tileDesc;
-    tileDesc.setIdentity(s_RenderNameRenderAvboitRefractionClassifyTiles).setMarkerLabel(s_RefractionClassifyTilesLabel).setScheduling(refractionTileScheduling).setDependency(tileClearTask.value()).setResourceUses(tileUses);
-    mut RefractionRenderer refractionRenderer = this.m_raytracingSystem.refraction();
+    if(preClassifiedRefraction){
+        tileList = inputs.refractionTileList;
+        tileArguments = inputs.refractionTileArguments;
+        tileReady = inputs.refractionPixelsPreClassifiedTask;
+    }
+    else{
+        const auto tileListResult = this.m_graph.importBuffer(deferredTargets.avboit.refractionTileList, BufferResourceDesc(s_RenderNameRenderRefractionTileList, s_RefractionTileListLabel));
+        const auto tileArgumentsResult = this.m_graph.importBuffer(deferredTargets.avboit.refractionTileArguments, BufferResourceDesc(s_RenderNameRenderRefractionTileArguments, s_RefractionTileArgumentsLabel));
+        if(!tileListResult.has_value() || !tileArgumentsResult.has_value())
+            return MakeUnexpected(Failure());
+        tileList = tileListResult.value();
+        tileArguments = tileArgumentsResult.value();
+        GpuTaskId tileClearDep = inputs.avboitFinalTask;
+        if(inputs.refractionCaptureTask.valid())
+            tileClearDep = inputs.refractionCaptureTask;
+        GpuTaskTimingMetadata tileClearTiming;
+        tileClearTiming.policy = GpuTaskTimingPolicy::Task;
+        GpuTaskSchedulingHint tileClearScheduling;
+        tileClearScheduling.cost = GpuTaskCostHint::Tiny;
+        tileClearScheduling.allowPacketMerge = true;
+        tileClearScheduling.mergeWithPrevious = true;
+        tileClearScheduling.allowMergeAcrossConsumerFrontier = true;
+        tileClearScheduling.overlapPreferred = false;
+        tileClearScheduling.avoidQueueCrossing = true;
+        GpuTaskDesc tileClearDesc;
+        tileClearDesc.setIdentity(s_RenderNameRenderAvboitRefractionTileArgumentsClear).setMarkerLabel(s_RefractionTileArgumentsClearLabel).setScheduling(tileClearScheduling).setTiming(tileClearTiming).setDependency(tileClearDep);
+        const auto initialTileArgsBlob = this.m_graph.copyUploadElements<u32>(Span<u32>(s_RefractionEmptyTileArguments));
+        if(!initialTileArgsBlob.has_value())
+            return MakeUnexpected(Failure());
+        GpuUploadBufferTaskDesc uploadTileArgs;
+        uploadTileArgs.source = initialTileArgsBlob.value();
+        uploadTileArgs.destination = tileArguments;
+        uploadTileArgs.finalState = ResourceStates::Common;
+        const auto tileClearTask = this.m_graph.addUploadBufferTask(tileClearDesc, uploadTileArgs);
+        if(!tileClearTask.has_value())
+            return MakeUnexpected(Failure());
+        const Array<GpuTaskResourceUse, 4u> tileUses(
+            ReadUse(refractionDepth),
+            ReadUse(currentBindlessSlots, ResourceStates::ConstantBuffer),
+            WriteUse(tileList, ResourceStates::UnorderedAccess),
+            ReadWriteUse(tileArguments, ResourceStates::UnorderedAccess)
+        );
+        GpuTaskDesc tileDesc;
+        tileDesc.setIdentity(s_RenderNameRenderAvboitRefractionClassifyTiles).setMarkerLabel(s_RefractionClassifyTilesLabel).setScheduling(refractionTileScheduling).setDependency(tileClearTask.value()).setResourceUses(tileUses);
+        mut RefractionRenderer refractionRenderer = this.m_raytracingSystem.refraction();
+        const borrow DeferredFrameTargets targetsRef = deferredTargets;
+        const borrow b8 tileHardwareReadyRef = inputs.hardwarePreparationReady;
+        GpuGraphComputePass tilePass(tileDesc, this.m_graph, this.m_graphics, this.m_raytracingSystem.kernelPipelineCache());
+        tilePass.setTimingScope(s_TimingScopeRefractionClassifyTiles);
+        const auto tileTask = tilePass.submitBatch(
+            lambda[mut refractionRenderer, const targetsRef, const refractionResources, const tileHardwareReadyRef](mut GpuKernelCommandContext cmdCtx, const GpuTaskRecordContext context) -> b8{
+                const auto resolvedResources = ResolveRefractionGraphTaskResources(refractionResources, true, tileHardwareReadyRef);
+                if(resolvedResources.usesCsgPixelList())
+                    return refractionRenderer.recordRefractionPixelClassification(cmdCtx, targetsRef, resolvedResources);
+                return refractionRenderer.recordRefractionTileClassification(cmdCtx, targetsRef, resolvedResources);
+            });
+        if(!tileTask.has_value())
+            return MakeUnexpected(Failure());
+        tileReady = tileTask.value();
+    }
     const borrow DeferredFrameTargets targetsRef = deferredTargets;
-    const borrow b8 tileHardwareReadyRef = inputs.hardwarePreparationReady;
-    GpuGraphComputePass tilePass(tileDesc, this.m_graph, this.m_graphics, this.m_raytracingSystem.kernelPipelineCache());
-    tilePass.setTimingScope(s_TimingScopeRefractionClassifyTiles);
-    const auto tileTask = tilePass.submitBatch(
-        lambda[mut refractionRenderer, const targetsRef, const refractionResources, const tileHardwareReadyRef](mut GpuKernelCommandContext cmdCtx, const GpuTaskRecordContext context) -> b8{
-            const auto resolvedResources = ResolveRefractionGraphTaskResources(refractionResources, true, tileHardwareReadyRef);
-            if(resolvedResources.usesCsgPixelList())
-                return refractionRenderer.recordRefractionPixelClassification(cmdCtx, targetsRef, resolvedResources);
-            return refractionRenderer.recordRefractionTileClassification(cmdCtx, targetsRef, resolvedResources);
-        });
-    if(!tileTask.has_value())
-        return MakeUnexpected(Failure());
-    GpuTaskId tileReady = tileTask.value();
     GpuGraphResourceId refractionCounters;
     GpuTaskId refractionDiagnosticClear;
     if(refractionResources.statistics.control.valid()){
@@ -533,10 +557,10 @@ Expected<GpuTaskId> FrameGraphRefractionResolve::declare(const FrameGraphRefract
                 LogAcceptedRefractionResolveIfNeeded(false, screenLoggedRef);
         });
     auto refractionResolveTask = resolvePass.submitBatch(
-        lambda[mut rtSystemRef, const targetsRef, const refractionResources, const hardwareReadyRef, const batchCsgRefraction](mut GpuKernelCommandContext cmdCtx, const GpuTaskRecordContext context) -> b8{
+        lambda[mut rtSystemRef, const targetsRef, const refractionResources, const hardwareReadyRef, const batchCsgRefraction, const preClassifiedRefraction](mut GpuKernelCommandContext cmdCtx, const GpuTaskRecordContext context) -> b8{
             const auto resolvedResources = ResolveRefractionGraphTaskResources(refractionResources, true, hardwareReadyRef);
             if(batchCsgRefraction)
-                return RecordCsgRefractionResolve(rtSystemRef.refraction(), cmdCtx, targetsRef, resolvedResources);
+                return RecordCsgRefractionResolve(rtSystemRef.refraction(), cmdCtx, targetsRef, resolvedResources, preClassifiedRefraction);
             return rtSystemRef.refraction().recordRefractionResolve(cmdCtx, targetsRef, resolvedResources);
         });
     if(!refractionResolveTask.has_value())

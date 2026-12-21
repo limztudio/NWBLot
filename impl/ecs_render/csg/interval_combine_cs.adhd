@@ -654,12 +654,12 @@ class CsgIntervalCombineFastPipeline{
                 u32 flags = NwbCsgIntervalCombineReceiverSpanFlagsToRemovedFlags(spanFlags);
                 if(eventCount == 0u){
                     if(flags != 0u)
-                        removedIntervalCountTex[u32x3u(pixel.x, pixel.y, 0u)] = u32x2u(0u, flags);
+                        removedIntervalCountTex.storeUniform(u32x3u(pixel.x, pixel.y, 0u), u32x2u(0u, flags));
                 }
 #if NWB_CSG_EXACT_BOX_ONLY
                 else if(eventCount == s_CsgReceiverSpanBuildPairEventCount){
-                    const u32x2u data0 = resources.csgReceiverEventData.load(u32x3u(pixel.x, pixel.y, 0u));
-                    const u32x2u data1 = resources.csgReceiverEventData.load(u32x3u(pixel.x, pixel.y, 1u));
+                    const u32x2u data0 = resources.csgReceiverEventData.loadUniform(u32x3u(pixel.x, pixel.y, 0u));
+                    const u32x2u data1 = resources.csgReceiverEventData.loadUniform(u32x3u(pixel.x, pixel.y, 1u));
                     const u32 r0 = data0.x >> 1u;
                     const u32 f0 = data0.x & 1u;
                     const u32 r1 = data1.x >> 1u;
@@ -669,7 +669,7 @@ class CsgIntervalCombineFastPipeline{
                     }
                     else if(f0 == f1){
                         flags |= s_ShaderCsgRemovedIntervalReceiverSpanAmbiguousFlag;
-                        removedIntervalCountTex[u32x3u(pixel.x, pixel.y, 0u)] = u32x2u(0u, flags);
+                        removedIntervalCountTex.storeUniform(u32x3u(pixel.x, pixel.y, 0u), u32x2u(0u, flags));
                     }
                     else{
                         const f32 d0 = AsFloat(data0.y);
@@ -682,11 +682,11 @@ class CsgIntervalCombineFastPipeline{
                         }
                         if(exitDepth <= enterDepth){
                             flags |= s_ShaderCsgRemovedIntervalReceiverSpanAmbiguousFlag;
-                            removedIntervalCountTex[u32x3u(pixel.x, pixel.y, 0u)] = u32x2u(0u, flags);
+                            removedIntervalCountTex.storeUniform(u32x3u(pixel.x, pixel.y, 0u), u32x2u(0u, flags));
                         }
                         else if(r0 >= NwbCsgIntervalPeelReceiverCount(push)){
                             if(flags != 0u)
-                                removedIntervalCountTex[u32x3u(pixel.x, pixel.y, 0u)] = u32x2u(0u, flags);
+                                removedIntervalCountTex.storeUniform(u32x3u(pixel.x, pixel.y, 0u), u32x2u(0u, flags));
                         }
                         else{
                             const NwbCsgReceiverRange receiverRange = NwbCsgReceiverRanges(csgContextHeapSlot).loadUniform(r0);
@@ -698,7 +698,7 @@ class CsgIntervalCombineFastPipeline{
                                 || pixel.y >= receiverRange.screenWorkRect.w
                             ){
                                 if(flags != 0u)
-                                    removedIntervalCountTex[u32x3u(pixel.x, pixel.y, 0u)] = u32x2u(0u, flags);
+                                    removedIntervalCountTex.storeUniform(u32x3u(pixel.x, pixel.y, 0u), u32x2u(0u, flags));
                             }
                             else if(receiverRange.rangeInfo.y > 1u){
                                 needOverflow = true;
@@ -715,7 +715,7 @@ class CsgIntervalCombineFastPipeline{
                                 f32 endT = 0.0f;
                                 if(!NwbCsgFindReceiverRayRange(receiverRange, rayBegin, rayEnd, beginT, endT) || endT <= beginT){
                                     if(flags != 0u)
-                                        removedIntervalCountTex[u32x3u(pixel.x, pixel.y, 0u)] = u32x2u(0u, flags);
+                                        removedIntervalCountTex.storeUniform(u32x3u(pixel.x, pixel.y, 0u), u32x2u(0u, flags));
                                 }
                                 else{
                                     b8 wroteCount = false;
@@ -734,7 +734,7 @@ class CsgIntervalCombineFastPipeline{
                                                     const u32 removedIntervalLayerCount = Min(csgSlots.removedIntervalDepth.getDimensions().z, s_ShaderCsgRemovedIntervalLayerCount);
                                                     const u32x3u texel = u32x3u(pixel.x, pixel.y, 0u);
                                                     if(removedIntervalLayerCount == 0u){
-                                                        removedIntervalCountTex[texel] = u32x2u(1u, flags | s_ShaderCsgRemovedIntervalOverflowFlag);
+                                                        removedIntervalCountTex.storeUniform(texel, u32x2u(1u, flags | s_ShaderCsgRemovedIntervalOverflowFlag));
                                                     }
                                                     else{
                                                         const f16x4 capNormal = entry.backCapNormal;
@@ -744,10 +744,10 @@ class CsgIntervalCombineFastPipeline{
                                                         GpuRWTexture2DArray<f32x4> removedDepthTex = csgSlots.removedIntervalDepth;
                                                         GpuRWTexture2DArray<f32x4> removedCapNormalTex = csgSlots.removedIntervalCapNormal;
                                                         GpuRWTexture2DArray<u32x4> removedDataTex = csgSlots.removedIntervalData;
-                                                        removedDepthTex[texel] = f32x4(entry.frontDepth, entry.backDepth, removedEnter, removedExit);
-                                                        removedCapNormalTex[texel] = f32x4(cast<f32>(capNormal.x), cast<f32>(capNormal.y), cast<f32>(capNormal.z), cast<f32>(capNormal.w));
-                                                        removedDataTex[texel] = u32x4(r0, entryFlags, 0u, 0u);
-                                                        removedIntervalCountTex[texel] = u32x2u(1u, flags);
+                                                        removedDepthTex.storeUniform(texel, f32x4(entry.frontDepth, entry.backDepth, removedEnter, removedExit));
+                                                        removedCapNormalTex.storeUniform(texel, f32x4(cast<f32>(capNormal.x), cast<f32>(capNormal.y), cast<f32>(capNormal.z), cast<f32>(capNormal.w)));
+                                                        removedDataTex.storeUniform(texel, u32x4(r0, entryFlags, 0u, 0u));
+                                                        removedIntervalCountTex.storeUniform(texel, u32x2u(1u, flags));
                                                     }
                                                     wroteCount = true;
                                                 }
@@ -755,7 +755,7 @@ class CsgIntervalCombineFastPipeline{
                                         }
                                     }
                                     if(!wroteCount && flags != 0u)
-                                        removedIntervalCountTex[u32x3u(pixel.x, pixel.y, 0u)] = u32x2u(0u, flags);
+                                        removedIntervalCountTex.storeUniform(u32x3u(pixel.x, pixel.y, 0u), u32x2u(0u, flags));
                                 }
                             }
                         }

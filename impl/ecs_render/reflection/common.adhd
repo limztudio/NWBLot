@@ -7,6 +7,7 @@
 #include "impl/ecs_render/deferred/bindless_resources.adhd"
 #include "impl/ecs_render/mesh/view_buffer.adhd"
 #include "impl/assets_graphics/common/shader_math.adhd"
+#include "impl/ecs_render/raytrace/optical_dispatch.adhd"
 #include "sampling.adhd"
 
 #ifndef NWB_RT_CSG_ENABLED
@@ -46,6 +47,19 @@ GpuRWRawBuffer NwbReflectionCounters(const GpuConstant<ReflectionFrameParameters
 
 u32 NwbReflectionCountBits(const u32 value){
     return CountSetBits(value);
+}
+
+void NwbReflectionPublishStageArgs(const u32 argsSlot, const u32 endCount, const u32 rayBudget, const u32 sparseGroups){
+    const u32 rayCount = Min(endCount, rayBudget);
+    if(rayCount == 0u)
+        return;
+    const u32 groupCount = NwbOpticalDispatchGroups(rayCount, s_ShaderReflectionTraceGroupSize, sparseGroups);
+    const u32 groupCountX = Min(groupCount, s_ShaderReflectionMaxGroupCountX);
+    const u32 groupCountY = (groupCount + groupCountX - 1u) / groupCountX;
+    GpuBuffer<u32> argsBuffer(argsSlot);
+    argsBuffer.atomicMax(0u, groupCountX);
+    if(groupCountY > 1u)
+        argsBuffer.atomicMax(1u, groupCountY);
 }
 
 

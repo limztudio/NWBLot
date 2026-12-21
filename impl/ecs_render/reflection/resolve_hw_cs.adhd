@@ -465,6 +465,7 @@ class ReflectionResolveHwPipeline{
                         deferToCsgOptical = true;
                     }
                     else{
+                        RayQuery<RAY_FLAG_FORCE_OPAQUE> query;
                         b8 originInAir = originOutsideBounds;
                         if(!originInAir){
                             const f32 tolerance = s_OpticsPositionToleranceScale * Max(NwbOpticsPositionUncertainty(escapeBoundsMin), NwbOpticsPositionUncertainty(escapeBoundsMax));
@@ -572,7 +573,25 @@ class ReflectionResolveHwPipeline{
                                         escapeDist = Max(toMax.z, 0.0f) + escapePad;
                                     }
                                 }
-                                originInAir = NwbReflectionTraceEscapeAirProbe(tlas, traceOrigin, escapeDir, escapeDist, escapeBoundsMin, escapeBoundsMax, escapeTraced);
+                                const VectorSingle escapeEnd = traceOrigin + escapeDir * escapeDist;
+                                const u32 escapeOk = cast<u32>(escapeDist > 0.0f)
+                                    & cast<u32>(escapeDist <= s_FloatMax)
+                                    & cast<u32>(All(Abs(escapeEnd).xyz <= maxValRefl.xyz))
+                                    & (cast<u32>(Any(escapeEnd.xyz < escapeBoundsMin.xyz)) | cast<u32>(Any(escapeEnd.xyz > escapeBoundsMax.xyz)));
+                                if(escapeOk != 0u){
+                                    RayDesc escapeRay;
+                                    escapeRay.Origin = traceOrigin.xyz;
+                                    escapeRay.Direction = escapeDir.xyz;
+                                    escapeRay.TMin = 0.0f;
+                                    escapeRay.TMax = escapeDist;
+                                    query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRtOpticalTransparentInstanceMask, escapeRay);
+                                    while(query.Proceed()){}
+                                    ++escapeTraced;
+                                    originInAir = query.CommittedStatus() == COMMITTED_NOTHING;
+                                }
+                                else{
+                                    originInAir = false;
+                                }
                             }
                             requiredQueries = 1u + escapeTraced;
                         }
@@ -586,7 +605,6 @@ class ReflectionResolveHwPipeline{
                             ray.Direction = direction.xyz;
                             ray.TMin = minDistance;
                             ray.TMax = maxDistance;
-                            RayQuery<RAY_FLAG_FORCE_OPAQUE> query;
                             query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRayTracingAllInstanceMask, ray);
                             while(query.Proceed()){}
                             if(query.CommittedStatus() != COMMITTED_TRIANGLE_HIT){
@@ -618,7 +636,6 @@ class ReflectionResolveHwPipeline{
                                 const u32 hitPrim = query.CommittedPrimitiveIndex();
                                 const f32x2u hitBary = query.CommittedTriangleBarycentrics();
                                 const b8 hitFrontFace = query.CommittedTriangleFrontFace();
-                                const f32x3x4u hitW2O = query.CommittedWorldToObject3x4();
                                 b8 hitIsCsg = false;
                                 b8 hitIsTrans = false;
                                 if(hitInstance < opticalInstanceCount){
@@ -669,14 +686,10 @@ class ReflectionResolveHwPipeline{
                                     }
                                     else{
                                         const VectorSingle hitPosition = traceOrigin + direction * hitT;
-                                        const NwbRtInstanceMaterial hitMaterial = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(hitInstance);
-                                        const VectorSingle hitGeomNormal = NwbRayTraceTriangleGeometricNormal(hitMaterial, hitPrim, MatrixSingle(hitW2O));
                                         const f32 segmentDistance = Length((hitPosition - traceOrigin).xyz);
                                         const u32 shadeHitOk = cast<u32>(hitT > 0.0f)
                                             & cast<u32>(hitT <= s_FloatMax)
                                             & cast<u32>(All(Abs(hitPosition).xyz <= maxValRefl.xyz))
-                                            & cast<u32>(All(Abs(hitGeomNormal).xyz <= maxValRefl.xyz))
-                                            & cast<u32>(Dot(hitGeomNormal.xyz, hitGeomNormal.xyz) != 0.0f)
                                             & cast<u32>(segmentDistance > 0.0f)
                                             & cast<u32>(segmentDistance <= maxDistance);
                                         if(shadeHitOk == 0u){
@@ -733,14 +746,23 @@ class ReflectionResolveHwPipeline{
     u32 csgOpticalBase = 0u;
     u32 shadeBase = 0u;
     if(WaveIsFirstLane()){
-        if(certCount != 0u)
+        const u32 rayBudget = Min(params.maxHardwareRays, params.queueCapacity);
+        if(certCount != 0u){
             certBase = counters.atomicAdd(s_ShaderReflectionCounterOpticalCandidates >> 2u, certCount);
-        if(streamCount != 0u)
+            NwbReflectionPublishStageArgs(params.argsStage1.slot, certBase + certCount, rayBudget, s_ReflectionSparseGroups);
+        }
+        if(streamCount != 0u){
             streamBase = counters.atomicAdd(s_ShaderReflectionCounterStreamOpticalCandidates >> 2u, streamCount);
-        if(csgOpticalCount != 0u)
+            NwbReflectionPublishStageArgs(params.argsStage2.slot, streamBase + streamCount, rayBudget, s_ReflectionSparseGroups);
+        }
+        if(csgOpticalCount != 0u){
             csgOpticalBase = counters.atomicAdd(s_ShaderReflectionCounterCsgOpticalCandidates >> 2u, csgOpticalCount);
-        if(shadeCount != 0u)
+            NwbReflectionPublishStageArgs(params.argsStage3.slot, csgOpticalBase + csgOpticalCount, rayBudget, s_ReflectionDeferredSparseGroups);
+        }
+        if(shadeCount != 0u){
             shadeBase = counters.atomicAdd(s_ShaderReflectionCounterShadeCandidates >> 2u, shadeCount);
+            NwbReflectionPublishStageArgs(params.argsStage4.slot, shadeBase + shadeCount, rayBudget, 1u);
+        }
     }
     certBase = WaveReadLaneFirst(certBase);
     streamBase = WaveReadLaneFirst(streamBase);
@@ -1111,8 +1133,11 @@ class ReflectionResolveHwPipeline{
     u32 deferPrefix = 0u;
     NwbReflectionWaveCompactMask(deferToOptical, deferCount, deferPrefix);
     u32 deferBase = 0u;
-    if(deferCount != 0u && WaveIsFirstLane())
+    if(deferCount != 0u && WaveIsFirstLane()){
+        const u32 rayBudget = Min(params.maxHardwareRays, params.queueCapacity);
         deferBase = counters.atomicAdd(s_ShaderReflectionCounterOpticalCandidates >> 2u, deferCount);
+        NwbReflectionPublishStageArgs(params.argsStage1.slot, deferBase + deferCount, rayBudget, s_ReflectionSparseGroups);
+    }
     deferBase = WaveReadLaneFirst(deferBase);
 
     if(deferToOptical){
@@ -1385,10 +1410,15 @@ class ReflectionResolveHwPipeline{
     u32 deferBase = 0u;
     u32 shadeBase = 0u;
     if(WaveIsFirstLane()){
-        if(deferCount != 0u)
+        const u32 rayBudget = Min(params.maxHardwareRays, params.queueCapacity);
+        if(deferCount != 0u){
             deferBase = counters.atomicAdd(s_ShaderReflectionCounterStreamOpticalCandidates >> 2u, deferCount);
-        if(shadeCount != 0u)
+            NwbReflectionPublishStageArgs(params.argsStage2.slot, deferBase + deferCount, rayBudget, s_ReflectionSparseGroups);
+        }
+        if(shadeCount != 0u){
             shadeBase = counters.atomicAdd(s_ShaderReflectionCounterShadeCandidates >> 2u, shadeCount);
+            NwbReflectionPublishStageArgs(params.argsStage4.slot, shadeBase + shadeCount, rayBudget, 1u);
+        }
     }
     deferBase = WaveReadLaneFirst(deferBase);
     shadeBase = WaveReadLaneFirst(shadeBase);
@@ -1437,12 +1467,17 @@ class ReflectionResolveHwPipeline{
     GroupMemoryBarrierWithGroupSync();
 
     if(groupThreadId.x == 0u){
+        const u32 rayBudget = Min(params.maxHardwareRays, params.queueCapacity);
         const u32 totalDeferred = NwbReflectionCountBits(g_NwbOpticalDeferMaskLow) + NwbReflectionCountBits(g_NwbOpticalDeferMaskHigh);
-        if(totalDeferred != 0u)
+        if(totalDeferred != 0u){
             g_NwbOpticalDeferBaseIndex = counters.atomicAdd(s_ShaderReflectionCounterCsgOpticalCandidates >> 2u, totalDeferred);
+            NwbReflectionPublishStageArgs(params.argsStage3.slot, g_NwbOpticalDeferBaseIndex + totalDeferred, rayBudget, s_ReflectionDeferredSparseGroups);
+        }
         const u32 totalShaded = NwbReflectionCountBits(g_NwbOpticalShadeMaskLow) + NwbReflectionCountBits(g_NwbOpticalShadeMaskHigh);
-        if(totalShaded != 0u)
+        if(totalShaded != 0u){
             g_NwbOpticalShadeBaseIndex = counters.atomicAdd(s_ShaderReflectionCounterShadeCandidates >> 2u, totalShaded);
+            NwbReflectionPublishStageArgs(params.argsStage4.slot, g_NwbOpticalShadeBaseIndex + totalShaded, rayBudget, 1u);
+        }
     }
     GroupMemoryBarrierWithGroupSync();
 
@@ -1564,8 +1599,11 @@ class ReflectionResolveHwPipeline{
     NwbReflectionWaveCompactMask(emitShade, shadeCount, shadePrefix);
     u32 shadeBase = 0u;
     if(WaveIsFirstLane()){
-        if(shadeCount != 0u)
+        if(shadeCount != 0u){
+            const u32 rayBudget = Min(params.maxHardwareRays, params.queueCapacity);
             shadeBase = counters.atomicAdd(s_ShaderReflectionCounterShadeCandidates >> 2u, shadeCount);
+            NwbReflectionPublishStageArgs(params.argsStage4.slot, shadeBase + shadeCount, rayBudget, 1u);
+        }
     }
     shadeBase = WaveReadLaneFirst(shadeBase);
 

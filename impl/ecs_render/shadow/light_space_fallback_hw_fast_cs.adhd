@@ -242,18 +242,22 @@ b8 NwbLightSpaceHwOpaqueHitUncutCertified(
     return true;
 }
 
-b8 NwbLightSpaceHwPointOutsideOpaqueReceivers(const VectorSingle point){
-    if(NwbCsgRayPointOutsideOpaqueReceivers(g_NwbHwFastCsgHeader, point, 0.0f))
+b8 NwbLightSpaceHwPointOutsideOpaqueReceivers(const VectorSingle point, const f32 pad){
+    if(NwbCsgRayPointOutsideOpaqueReceivers(g_NwbHwFastCsgHeader, point, pad))
         return true;
     if(g_NwbHwFastHasActiveBounds == 0u)
         return false;
     [loop] for(u32 ai = 0u; ai < g_NwbHwFastOpaqueActiveCount; ++ai){
         const VectorSingle instMin = VectorSingle(g_NwbHwFastReceiverMin[ai]);
         const VectorSingle instMax = VectorSingle(g_NwbHwFastReceiverMax[ai]);
-        if(!NwbCsgRayPointOutsideAabb(point, instMin, instMax, 0.0f))
+        if(!NwbCsgRayPointOutsideAabb(point, instMin, instMax, pad))
             return false;
     }
     return true;
+}
+
+b8 NwbLightSpaceHwPointOutsideOpaqueReceivers(const VectorSingle point){
+    return NwbLightSpaceHwPointOutsideOpaqueReceivers(point, 0.0f);
 }
 
 u32 NwbLightSpaceHwTrySingleSharedCutterAfterHit(
@@ -316,7 +320,7 @@ u32 NwbLightSpaceHwTrySingleSharedCutterAfterHit(
 #endif
 
 #if NWB_LIGHT_SPACE_OCCLUDER == 0
-b8 NwbLightSpaceHwDirectTraceRay(
+b8 NwbLightSpaceHwDirectTraceRay<const b8 directHwOpaque>(
     const NwbRayTraceMaterialContextSlots contextSlots,
     const u32 instanceCount,
     const u32 csgFlags,
@@ -328,9 +332,9 @@ b8 NwbLightSpaceHwDirectTraceRay(
     const RayDesc csgRay,
     const u32 contextSlot,
     const b8 skipCsg,
+    const b8 pixelOutsideOpaqueReceivers,
     mut VectorHalf outVisibility
 ){
-    const b8 directHwOpaque = (csgFlags & s_ShaderCsgShadowFlagDirectHwOpaque) != 0u;
     const b8 hitsOpaque = !skipCsg && NwbCsgRayHitsOpaqueReceivers(g_NwbHwFastCsgHeader, origin, direction, minimum, maximum);
     f32 cutEntryT = minimum;
     b8 cutsPossible = hitsOpaque && NwbCsgRayOpaqueCutterEntryT(g_NwbHwFastCsgHeader, origin, direction, minimum, maximum, cutEntryT);
@@ -379,7 +383,6 @@ b8 NwbLightSpaceHwDirectTraceRay(
         b8 resolvedLit = false;
         f32 wallMax = maximum;
         b8 checkedSharedCutter = false;
-        RayQuery<RAY_FLAG_FORCE_OPAQUE> q2;
         if(preSharedCutterOk){
             checkedSharedCutter = true;
             const f32 c0 = preCInterval.x;
@@ -396,8 +399,13 @@ b8 NwbLightSpaceHwDirectTraceRay(
                         entrySafe = true;
                     }
                     else if(minimum < c0 - eps0){
-                        const VectorSingle p0 = VectorSingle(origin.xyz, 0.0f) + VectorSingle(direction.xyz, 0.0f) * minimum;
-                        entrySafe = NwbLightSpaceHwPointOutsideOpaqueReceivers(p0);
+                        if(pixelOutsideOpaqueReceivers && minimum <= s_ShadowRayMinDistance){
+                            entrySafe = true;
+                        }
+                        else{
+                            const VectorSingle p0 = VectorSingle(origin.xyz, 0.0f) + VectorSingle(direction.xyz, 0.0f) * minimum;
+                            entrySafe = NwbLightSpaceHwPointOutsideOpaqueReceivers(p0);
+                        }
                     }
                     if(maximum < c1 - eps1){
                         if(entrySafe){
@@ -411,10 +419,10 @@ b8 NwbLightSpaceHwDirectTraceRay(
                             RayDesc rayAfter = csgRay;
                             rayAfter.TMin = afterMin;
                             rayAfter.TMax = maximum;
-                            q2.TraceRayInline(tlas.getUniform(), 0u, traceMask, rayAfter);
-                            while(q2.Proceed()){}
-                            if(q2.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
-                                if(!NwbLightSpaceHwIsOpaqueCsgInstance(contextSlot, q2.CommittedInstanceID(), instanceCount) || q2.CommittedRayT() > c1 + eps1){
+                            csgQuery.TraceRayInline(tlas.getUniform(), 0u, traceMask, rayAfter);
+                            while(csgQuery.Proceed()){}
+                            if(csgQuery.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
+                                if(!NwbLightSpaceHwIsOpaqueCsgInstance(contextSlot, csgQuery.CommittedInstanceID(), instanceCount) || csgQuery.CommittedRayT() > c1 + eps1){
                                     outVisibility = VectorHalf(0.0h);
                                     return true;
                                 }
@@ -446,9 +454,9 @@ b8 NwbLightSpaceHwDirectTraceRay(
             RayDesc wallRay = csgRay;
             wallRay.TMin = hitT;
             wallRay.TMax = wallMax;
-            q2.TraceRayInline(tlas.getUniform(), RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRtShadowOpaqueInstanceMask, wallRay);
-            while(q2.Proceed()){}
-            if(q2.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
+            csgQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRtShadowOpaqueInstanceMask, wallRay);
+            while(csgQuery.Proceed()){}
+            if(csgQuery.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
                 outVisibility = VectorHalf(0.0h);
                 return true;
             }
@@ -585,7 +593,7 @@ void NwbLightSpaceHwDirectLightPreCull(
     }
 }
 
-b8 NwbLightSpaceHwFastTracePixel<const b8 directMode>(
+b8 NwbLightSpaceHwFastTracePixel<const b8 directMode, const b8 directHwOpaque>(
     const GpuConstant<DeferredBindlessResourceSlots> deferredResources,
     const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
     const GpuConstant<NwbMeshViewBuffer> receiverView,
@@ -608,10 +616,8 @@ b8 NwbLightSpaceHwFastTracePixel<const b8 directMode>(
     const GpuBuffer<NwbSceneLight> lights = NwbLightSpaceSceneLights(deferred);
 
 #if NWB_LIGHT_SPACE_OCCLUDER == 0
-    const b8 directHwOpaque = directMode && (params.csgFlags & s_ShaderCsgShadowFlagDirectHwOpaque) != 0u;
     const b8 compose = NwbCsgShadowHardwareCompose(params.csgFlags) && !directHwOpaque;
 #else
-    const b8 directHwOpaque = false;
     const b8 compose = NwbCsgShadowHardwareCompose(params.csgFlags) && (params.csgFlags & s_ShaderCsgShadowFlagNoOrdinaryTransparent) == 0u;
 #endif
 
@@ -633,6 +639,11 @@ b8 NwbLightSpaceHwFastTracePixel<const b8 directMode>(
         && (params.csgFlags & s_ShaderCsgShadowFlagCurrentPose) != 0u
         && NwbCsgShadowHardwareCompose(params.csgFlags);
     const u32 allSampleMask = (1u << sampleCount) - 1u;
+#if NWB_LIGHT_SPACE_OCCLUDER == 0
+    b8 pixelOutsideOpaqueReceivers = false;
+    if(directMode && receiverValid && fastCapable)
+        pixelOutsideOpaqueReceivers = NwbLightSpaceHwPointOutsideOpaqueReceivers(position, 2.0f * s_ShadowRayMinDistance);
+#endif
 
     b8 anyDeferred = false;
     [loop] for(u32 index = 0u; index < lightCount; ++index){
@@ -763,7 +774,7 @@ b8 NwbLightSpaceHwFastTracePixel<const b8 directMode>(
                 b8 traceOk = true;
 #if NWB_LIGHT_SPACE_OCCLUDER == 0
                 if(directMode)
-                    traceOk = NwbLightSpaceHwDirectTraceRay(contextSlots, params.instanceCount, params.csgFlags, tlas, origin, direction, minimum, maximum, csgRay, csgContext.slot, skipCsg, visibility);
+                    traceOk = NwbLightSpaceHwDirectTraceRay<directHwOpaque>(contextSlots, params.instanceCount, params.csgFlags, tlas, origin, direction, minimum, maximum, csgRay, csgContext.slot, skipCsg, pixelOutsideOpaqueReceivers, visibility);
                 else
                     traceOk = NwbLightSpaceHwStreamTraceRay(contextSlots, params.instanceCount, params.csgFlags, tlas, origin, direction, minimum, maximum, csgRay, csgContext.slot, visibility);
 #else
@@ -853,7 +864,7 @@ b8 NwbLightSpaceHwDirectTracePixel(
     mut GpuBuffer<u32> csgContext
 ){
 #if NWB_LIGHT_SPACE_OCCLUDER == 0
-    return NwbLightSpaceHwFastTracePixel<true>(deferredResources, materialContextSlots, receiverView, receiverCsgSampleState, params, tlas, pixel, fullExtent, outputStorage, csgContext);
+    return NwbLightSpaceHwFastTracePixel<true, true>(deferredResources, materialContextSlots, receiverView, receiverCsgSampleState, params, tlas, pixel, fullExtent, outputStorage, csgContext);
 #else
     return false;
 #endif
@@ -871,7 +882,7 @@ b8 NwbLightSpaceHwStreamTracePixel(
     mut GpuRWTexture2DArray<f32x4> outputStorage,
     mut GpuBuffer<u32> csgContext
 ){
-    return NwbLightSpaceHwFastTracePixel<false>(deferredResources, materialContextSlots, receiverView, receiverCsgSampleState, params, tlas, pixel, fullExtent, outputStorage, csgContext);
+    return NwbLightSpaceHwFastTracePixel<false, false>(deferredResources, materialContextSlots, receiverView, receiverCsgSampleState, params, tlas, pixel, fullExtent, outputStorage, csgContext);
 }
 
 [shader_define("NWB_LIGHT_SPACE_OCCLUDER", "0", "1")]

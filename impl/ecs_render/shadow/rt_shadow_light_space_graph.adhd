@@ -265,10 +265,21 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(const LightSpaceShad
     const b8 directOpaqueCsg = snapshot.directHwOpaqueCsg || snapshot.directSwOpaqueCsg;
     const b8 csg = (snapshot.csgFlags & s_ShaderCsgShadowFlagEnabled) != 0u;
     if(csg){
-        const auto csgContextResult = ImportExternalBuffer(graph, snapshot.csgContext, Name(s_LightSpaceGraphCsgContext), "CSG Shadow Context", ResourceStates::Common, ResourceStates::Common);
-        if(!csgContextResult.has_value())
-            return MakeUnexpected(Failure());
-        result.csgContext = csgContextResult.value();
+        GpuGraphResourceId existingCsgContext;
+        if(snapshot.csgContextSharedWithTraceContext){
+            const GpuTaskGraphDeclarationReadView declarations(graph);
+            if(declarations.valid())
+                existingCsgContext = declarations.findImportedBuffer(snapshot.csgContext);
+        }
+        if(existingCsgContext.valid()){
+            result.csgContext = existingCsgContext;
+        }
+        else{
+            const auto csgContextResult = ImportExternalBuffer(graph, snapshot.csgContext, Name(s_LightSpaceGraphCsgContext), "CSG Shadow Context", ResourceStates::Common, ResourceStates::Common);
+            if(!csgContextResult.has_value())
+                return MakeUnexpected(Failure());
+            result.csgContext = csgContextResult.value();
+        }
     }
     const auto countsResult = ImportExternalBuffer(graph, snapshot.counts, Name(s_LightSpaceGraphCounts), "Light-Space Crossing Counts", ResourceStates::Common, ResourceStates::Common);
     const auto eventsResult = ImportExternalBuffer(graph, snapshot.events, Name(s_LightSpaceGraphEvents), "Light-Space Crossings", ResourceStates::Common, ResourceStates::Common);
@@ -318,7 +329,7 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(const LightSpaceShad
     scheduling.allowMergeAcrossConsumerFrontier = true;
     GpuTaskId csgUpload;
     GpuTaskId viewUploadDependency = inputs.dependency;
-    if(csg){
+    if(csg && !snapshot.csgContextSharedWithTraceContext){
         const auto csgUploadResult = DeclareLightSpaceCsgUploadTasks(snapshot, inputs.dependency, result.csgContext, scheduling, graph);
         if(!csgUploadResult.has_value())
             return MakeUnexpected(csgUploadResult.error());
@@ -453,10 +464,12 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(const LightSpaceShad
             return MakeUnexpected(Failure());
         viewFitDependency = cutShadeArgsClearResult.value();
 
-        const auto finalizeResult = DeclareLightSpaceCsgBoundsFinalizeTask(inputs, snapshot, result.csgContext, viewFitDependency, scheduling, graph);
-        if(!finalizeResult.has_value())
-            return MakeUnexpected(finalizeResult.error());
-        viewFitDependency = finalizeResult.value();
+        if(!snapshot.csgContextSharedWithTraceContext){
+            const auto finalizeResult = DeclareLightSpaceCsgBoundsFinalizeTask(inputs, snapshot, result.csgContext, viewFitDependency, scheduling, graph);
+            if(!finalizeResult.has_value())
+                return MakeUnexpected(finalizeResult.error());
+            viewFitDependency = finalizeResult.value();
+        }
     }
 
     Vector<GpuTaskResourceUse> uses;

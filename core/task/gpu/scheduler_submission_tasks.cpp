@@ -129,8 +129,10 @@ b8 GpuTaskScheduler::submitPacketRangeWithinSubmissionOperation(
             const GpuCompiledPacketView nextView = planAccess.packet(nextPacket);
             if(!nextView.valid() || nextView.plan->queue != batchQueue)
                 break;
-            if(bindings.collectPacket(nextPacket, resolvedTimingTickets) != nullptr)
+            if(bindings.collectPacket(nextPacket, resolvedTimingTickets) != nullptr){
+                ++batchEnd;
                 break;
+            }
             ++batchEnd;
         }
 

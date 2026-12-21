@@ -665,6 +665,19 @@ void RendererRayTracingSystem::prepareLightSpaceShadows(const Span<NwbSceneLight
     target.snapshot.casters = Span<LightSpaceShadowCaster>(target.casters);
     target.snapshot.csgContextBytes = state.m_csg.bytes;
     target.snapshot.csgDynamicBounds = state.m_csg.dynamicBounds;
+    const b8 shareTraceContext = state.m_csg.snapshot.hasCsg
+        && !snapshot.captureTicket.reuse
+        && state.m_settings.captureCadence == SoftwareShadowCaptureCadence::EveryFrame
+        && this.m_rayTracingState.sceneBvh.m_csgTraceContext.valid()
+        && this.csgTraceContextUavHeapHandle().valid();
+    if(shareTraceContext){
+        target.snapshot.csgContext = this.m_rayTracingState.sceneBvh.m_csgTraceContext.buffer;
+        target.snapshot.csgContextDescriptor = GpuBuffer<u32>(this.csgTraceContextUavHeapHandle().slot());
+        target.snapshot.csgContextSharedWithTraceContext = true;
+    }
+    else{
+        target.snapshot.csgContextSharedWithTraceContext = false;
+    }
     state.m_frozenSnapshot = frozen;
 }
 

@@ -25,6 +25,12 @@ class FrameGraphReflectionResolveInputs{
     public b8 reflectionSceneAvailable = false;
     public b8 useLaggedLightingHistory = false;
     public b8 allowAsyncCompute = false;
+    public b8 preClassifyRefractionPixels = false;
+    public BufferHandle refractionTileList;
+    public BufferHandle refractionTileArguments;
+    public GpuBuffer<u32> refractionTileListDescriptor;
+    public GpuBuffer<u32> refractionTileArgumentsDescriptor;
+    public u32 refractionPixelCapacity = 0u;
     public GpuGraphResourceId specularRoughness;
     public GpuGraphResourceId normal;
     public GpuGraphResourceId depth;

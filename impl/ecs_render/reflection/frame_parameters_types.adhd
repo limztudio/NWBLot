@@ -57,6 +57,10 @@ class ReflectionFrameParameters{
     public f32 minHybridHardwareWeight = 0.0f;
     public GpuBuffer<u32> opticalInitialHits;
     public GpuBuffer<u32> shadeRecords;
+    public GpuBuffer<u32> argsStage1;
+    public GpuBuffer<u32> argsStage2;
+    public GpuBuffer<u32> argsStage3;
+    public GpuBuffer<u32> argsStage4;
     public u32 padding0 = 0u;
     public u32 padding1 = 0u;
     public u32 padding2 = 0u;

@@ -89,13 +89,13 @@ b8 NwbSurfelGatherField<const b8 boundedByPoolCapacity>(
                     const u32 nextInCell = pool[id].nextInCell;
                     const u32 sampleState = pool[id].sampleState;
                     const u32 sampleCount = NwbSurfelSampleCount(sampleState);
-                    if(NwbSurfelIsAlive(sampleState) && sampleCount != 0u){
+                    if(NwbSurfelIsAlive(sampleState) && sampleCount != 0u && NwbSurfelSameCell(pool[id].cell, cell)){
                         const VectorSingle delta = biasedPosition - VectorSingle(pool[id].position, 0.0f);
                         const f32 distSq = Dot(delta.xyz, delta.xyz);
                         if(distSq < radiusSq){
                             const VectorSingle surfelNormal = NwbSurfelUnpackNormal(pool[id].packedNormal);
                             const f16 normalWeight = cast<f16>(Saturate(Dot(normal3.xyz, surfelNormal.xyz)));
-                            if(normalWeight > 0.0h && NwbSurfelSameCell(pool[id].cell, cell)){
+                            if(normalWeight > 0.0h){
                                 const f16 distanceWeight = cast<f16>(Saturate(1.0f - Sqrt(distSq) * invRadius));
                                 const f16 confidence = Saturate(cast<f16>(sampleCount) * invFullConf);
                                 const f16 weight = normalWeight * distanceWeight * confidence;

@@ -2,6 +2,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#ifndef NWB_OPTICAL_DISPATCH_ADHD
+#define NWB_OPTICAL_DISPATCH_ADHD
+
 const u32 s_ReflectionSparseGroups = 1u;
 const u32 s_ReflectionDeferredSparseGroups = 16u;
 const u32 s_RefractionSparseGroups = 1u;
@@ -28,6 +31,8 @@ u32 NwbOpticalDispatchRay(const u32 rays, const u32 groupSize, const u32 sparseG
         return rays;
     return first + lane;
 }
+
+#endif
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

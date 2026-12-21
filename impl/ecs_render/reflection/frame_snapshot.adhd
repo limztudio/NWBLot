@@ -24,12 +24,14 @@ class ReflectionFrameSnapshot{
     public BufferHandle shadeRecords;
     public BufferHandle counters;
     public BufferHandle indirectArgs;
+    public Array<BufferHandle, s_ReflectionContinuationStageCount> stageIndirectArgs;
     public BufferHandle frameParameters;
     public BufferHandle glassQueue;
     public BufferHandle glassOpticalInitialHits;
     public BufferHandle glassShadeRecords;
     public BufferHandle glassCounters;
     public BufferHandle glassIndirectArgs;
+    public Array<BufferHandle, s_ReflectionContinuationStageCount> glassStageIndirectArgs;
     public BufferHandle glassFrameParameters;
     public BufferHandle classifyPixels;
     public BufferHandle classifyArgs;
@@ -50,28 +52,20 @@ class ReflectionFrameSnapshot{
     public GpuBuffer<u32> classifyArgsDescriptor;
     public b8 classifyPipelineReady = false;
     public b8 buildArgsPipelineReady = false;
-    public b8 buildOpticalArgsPipelineReady = false;
-    public b8 buildStreamOpticalArgsPipelineReady = false;
-    public b8 buildCsgOpticalArgsPipelineReady = false;
-    public b8 buildShadeArgsPipelineReady = false;
-    public b8 buildArgsCsgVariant = false;
 
     public b8 hasHardwareWork()const{
         return this.parameters.hardwareEnabled != 0u && this.parameters.maxHardwareRays > 0u;
     }
 
     public b8 usesSplitOpticalHardware()const{
-        return this.fastHardwareVariant.has_value() && this.hardwarePipelineReady && this.buildOpticalArgsPipelineReady;
+        return this.fastHardwareVariant.has_value() && this.hardwarePipelineReady;
     }
 
     public b8 usesSplitCsgOpticalHardware()const{
         return this.usesSplitOpticalHardware()
             && this.opticalFastHardwareVariant.has_value()
             && this.opticalStreamHardwareVariant.has_value()
-            && this.shadePipelineReady
-            && this.buildStreamOpticalArgsPipelineReady
-            && this.buildCsgOpticalArgsPipelineReady
-            && this.buildShadeArgsPipelineReady;
+            && this.shadePipelineReady;
     }
 
     public ReflectionFrameSnapshot withGlassScratch()const{
@@ -82,12 +76,17 @@ class ReflectionFrameSnapshot{
         glass.shadeRecords = this.glassShadeRecords;
         glass.counters = this.glassCounters;
         glass.indirectArgs = this.glassIndirectArgs;
+        glass.stageIndirectArgs = this.glassStageIndirectArgs;
         glass.frameParameters = this.glassFrameParameters;
         glass.frameParametersDescriptor = this.glassFrameParametersDescriptor;
         return glass;
     }
 
     public b8 valid()const{
+        for(usize stage = 0u; stage < s_ReflectionContinuationStageCount; ++stage){
+            if(!this.stageIndirectArgs[stage].valid() || !this.glassStageIndirectArgs[stage].valid())
+                return false;
+        }
         return this.parameters.width > 0u
             && this.parameters.height > 0u
             && this.opaqueRadiance.valid()

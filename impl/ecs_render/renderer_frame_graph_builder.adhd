@@ -652,6 +652,22 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     reflectionInputs.reflectionSceneAvailable = this.m_preparedReflectionSceneAvailable;
     reflectionInputs.useLaggedLightingHistory = useLaggedLightingHistory;
     reflectionInputs.allowAsyncCompute = features.frameLaggedAsyncLightingEnabled;
+    const b8 preClassifyRefractionPixels = refractionActive
+        && refractionResources.valid()
+        && refractionResources.usesCsgPixelList()
+        && deferredTargets.avboit.refractionTileList.valid()
+        && deferredTargets.avboit.refractionTileArguments.valid()
+        && deferredTargets.avboit.refractionTileListDescriptor.valid()
+        && deferredTargets.avboit.refractionTileArgumentsDescriptor.valid()
+        && deferredTargets.avboit.csgRefractionBuffersValid();
+    if(preClassifyRefractionPixels){
+        reflectionInputs.preClassifyRefractionPixels = true;
+        reflectionInputs.refractionTileList = deferredTargets.avboit.refractionTileList;
+        reflectionInputs.refractionTileArguments = deferredTargets.avboit.refractionTileArguments;
+        reflectionInputs.refractionTileListDescriptor = deferredTargets.avboit.refractionTileListDescriptor;
+        reflectionInputs.refractionTileArgumentsDescriptor = deferredTargets.avboit.refractionTileArgumentsDescriptor;
+        reflectionInputs.refractionPixelCapacity = cast<u32>(deferredTargets.avboit.refractionTileList.deref().getCreationDescription().byteSize / 4u);
+    }
     reflectionInputs.specularRoughness = graphResources.specularRoughness;
     reflectionInputs.normal = graphResources.normal;
     reflectionInputs.depth = graphResources.depth;
@@ -703,6 +719,9 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     refractionInputs.traceMaterialSampledTextureSet = traceGeometry.traceMaterialSampledTextureSet;
     refractionInputs.traceContextUploadTask = traceContextPriorReadersDrained;
     refractionInputs.opaqueReflectionCompletionTask = reflectionResolveResult.value().reflectionGraph.opaqueCompletion;
+    refractionInputs.refractionPixelsPreClassifiedTask = reflectionResolveResult.value().reflectionGraph.refractionPixelsPreClassifiedTask;
+    refractionInputs.refractionTileList = reflectionResolveResult.value().reflectionGraph.refractionTileList;
+    refractionInputs.refractionTileArguments = reflectionResolveResult.value().reflectionGraph.refractionTileArguments;
     refractionInputs.lightingTask = postOpaqueLightingTask;
     refractionInputs.refractionCaptureTask = avboitStageOutput.refractionCaptureTask;
     refractionInputs.avboitFinalTask = avboitStageOutput.finalTask;

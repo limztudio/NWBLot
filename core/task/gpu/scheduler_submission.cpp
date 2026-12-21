@@ -837,6 +837,7 @@ b8 GpuTaskScheduler::submitPacketBatchWithinSubmissionOperation(
     BatchSubmittingPacketsUnwindScope batchSubmittingUnwind(graph, transaction, compiledGraph, planAccess, entries.data());
     BatchPreparedTimingTicketsUnwindScope batchTimingUnwind(entries.data(), allTimingTickets, activeBatchCount);
     GpuSubmissionPacketId trailingSinglePacket;
+    const QueueSubmissionPreSubmitHook* trailingHook = nullptr;
     const auto prepareEntry = [&](const usize entryIndex) -> b8{
         BatchEntryState& entry = entries[entryIndex];
         const GpuSubmissionPacketId packetID = planAccess.packetIdAt(batchStart + entryIndex);
@@ -878,8 +879,12 @@ b8 GpuTaskScheduler::submitPacketBatchWithinSubmissionOperation(
         }
         entry.recordedPacket = recordedPacket;
 
-        if(bindings.collectPacket(packetID, collectedTimingTickets) != nullptr)
-            return false;
+        const QueueSubmissionPreSubmitHook* const packetHook = bindings.collectPacket(packetID, collectedTimingTickets);
+        if(packetHook != nullptr){
+            if(entryIndex + 1u != initialBatchCount)
+                return false;
+            trailingHook = packetHook;
+        }
         entry.timingTicketOffset = allTimingTickets.size();
         if(ownedTimingTicket)
             allTimingTickets.push_back(MakeNotNull(ownedTimingTicket));
@@ -1067,6 +1072,8 @@ b8 GpuTaskScheduler::submitPacketBatchWithinSubmissionOperation(
         if(entry.waitHostSignalCount != 0u)
             deviceEntries[entryIndex].submitDesc.setWaitHostSignals(Span<const GpuHostSignalToken>(allWaitHostSignals.data() + entry.waitHostSignalOffset, entry.waitHostSignalCount));
     }
+    if(trailingHook != nullptr && activeBatchCount == initialBatchCount)
+        deviceEntries[activeBatchCount - 1u].submitDesc.setPreSubmitHook(*trailingHook);
     Vector<QueueSubmissionReceipt, Alloc::ScratchArena> receipts(scratchArena);
     receipts.resize(activeBatchCount);
 

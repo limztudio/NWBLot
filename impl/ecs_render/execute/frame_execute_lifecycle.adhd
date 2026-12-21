@@ -39,6 +39,7 @@ class ShadowVisibilityStateLifecycleContext{
     }
 
     public b8 accepted(const QueueSubmissionToken token){
+        this.renderer.m_raytracingSystem.confirmRayTraceContextReadSubmission(token);
         this.renderer.m_raytracingSystem.finalizeSoftShadowTemporalHistory(this.targets);
         if(this.lightSpacePrepared.has_value())
             this.renderer.m_raytracingSystem.acceptLightSpaceShadowCapture(this.lightSpaceCaptureTicket, this.lightSpacePrepared.value());

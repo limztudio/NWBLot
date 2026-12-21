@@ -52,6 +52,9 @@ class FrameGraphRefractionResolveInputs{
     public GpuGraphResourceSetId traceMaterialSampledTextureSet;
     public GpuTaskId traceContextUploadTask;
     public GpuTaskId opaqueReflectionCompletionTask;
+    public GpuTaskId refractionPixelsPreClassifiedTask;
+    public GpuGraphResourceId refractionTileList;
+    public GpuGraphResourceId refractionTileArguments;
     public GpuTaskId lightingTask;
     public GpuTaskId refractionCaptureTask;
     public GpuTaskId avboitFinalTask;

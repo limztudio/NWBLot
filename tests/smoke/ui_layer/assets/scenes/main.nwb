@@ -3,7 +3,10 @@ scene asset;
 ui ui_sub;
 ui_sub.standalone = 1;
 
+ui_layer_smoke smoke_sub;
+smoke_sub.alternateSkin = "project/ui/skins/alternate/atlas";
+
 asset.subsystems = [
     ui_sub,
-    "ui_layer_smoke"
+    smoke_sub
 ];

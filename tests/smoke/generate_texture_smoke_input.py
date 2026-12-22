@@ -23,6 +23,12 @@ asset.swap_chain_readback = 1;
 
 SCENE_NWB = b"""scene asset;
 
+texture_smoke texture_sub;
+texture_sub.groundPlaneMesh = "project/meshes/shadow_plane";
+texture_sub.texturedSphereMesh = "project/meshes/caustic_sphere";
+texture_sub.whiteGroundMaterial = "project/smoke/texture/materials/white_ground";
+texture_sub.patternMaterial = "project/smoke/texture/materials/pattern";
+
 asset.subsystems = [
     "renderer",
     "mesh",
@@ -33,7 +39,7 @@ asset.subsystems = [
     "reflection",
     "transparent",
     "refractive",
-    "texture_smoke"
+    texture_sub
 ];
 """
 

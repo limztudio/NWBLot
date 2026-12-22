@@ -10,10 +10,10 @@
 
 [subsystem("texture_smoke"), subsystem_depends("renderer", "mesh")]
 class TextureSmokeSubsystem : ISubsystem{
-    public AssetRef<Mesh> groundPlaneMesh = AssetRef<Mesh>("project/meshes/shadow_plane");
-    public AssetRef<Mesh> texturedSphereMesh = AssetRef<Mesh>("project/meshes/caustic_sphere");
-    public AssetRef<Material> whiteGroundMaterial = AssetRef<Material>("project/smoke/texture/materials/white_ground");
-    public AssetRef<Material> patternMaterial = AssetRef<Material>("project/smoke/texture/materials/pattern");
+    public AssetRef<Mesh> groundPlaneMesh;
+    public AssetRef<Mesh> texturedSphereMesh;
+    public AssetRef<Material> whiteGroundMaterial;
+    public AssetRef<Material> patternMaterial;
 
     private UniquePtr<FramebufferCapture> m_framebufferCapture = UniquePtr<FramebufferCapture>();
     private EntityID m_whiteGround = s_InvalidEntityId;

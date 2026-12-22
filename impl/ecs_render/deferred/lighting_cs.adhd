@@ -32,7 +32,6 @@ const f32 s_DeferredLightingLog2E = 1.4426950408889634f;
 
 #if NWB_DEFERRED_SURFEL_FACTOR >= 2
 [groupshared] Array<f16x4, s_DeferredLightingCoarseTileTexels> g_NwbLightingSurfelIrradiance;
-[groupshared] Array<f16x4, s_DeferredLightingCoarseTileTexels> g_NwbLightingSurfelWorld;
 [groupshared] Array<f16x4, s_DeferredLightingCoarseTileTexels> g_NwbLightingSurfelNormal;
 #endif
 #if NWB_DEFERRED_SURFEL_FACTOR >= 2 || NWB_DEFERRED_CAUSTIC_MODE == 1
@@ -162,15 +161,11 @@ class DeferredLightingPipeline{
             const i32x3u tapFullCoord = i32x3u(tapFullX, tapFullY, 0);
             const VectorSingle tapRawNormal = NwbGBufferQuantizeSampleXYZ(VectorSingle(resources.gbufferNormal.loadUniform(tapFullCoord)));
             f16x4 packedNormal = f16x4(0.0h, 0.0h, 0.0h, 0.0h);
-            f16x4 packedWorld = f16x4(0.0h, 0.0h, 0.0h, 0.0h);
             if(Dot(tapRawNormal.xyz, tapRawNormal.xyz) >= s_ShaderSurfelGbufferNormalLengthSquaredMin){
                 const VectorSingle decoded = NwbGBufferDecodeNormal(tapRawNormal);
                 packedNormal = f16x4(cast<f16>(decoded.x), cast<f16>(decoded.y), cast<f16>(decoded.z), 1.0h);
-                const VectorSingle tapWorldLoad = VectorSingle(resources.gbufferWorldPosition.loadUniform(tapFullCoord));
-                packedWorld = f16x4(cast<f16>(tapWorldLoad.x), cast<f16>(tapWorldLoad.y), cast<f16>(tapWorldLoad.z), 0.0h);
             }
             g_NwbLightingSurfelNormal[lane] = packedNormal;
-            g_NwbLightingSurfelWorld[lane] = packedWorld;
         }
 #endif
 
@@ -211,7 +206,7 @@ class DeferredLightingPipeline{
                     cast<f16>(selfWorldLoad.x), cast<f16>(selfWorldLoad.y), cast<f16>(selfWorldLoad.z), 0.0h
                 );
             }
-            if(lane < s_ShaderDeferredLightingGroupSize * 2u){
+            if(lane <= s_ShaderDeferredLightingGroupSize * 2u){
                 u32 bx = s_ShaderDeferredLightingGroupSize;
                 u32 by = lane;
                 if(lane >= s_ShaderDeferredLightingGroupSize){
@@ -265,11 +260,14 @@ class DeferredLightingPipeline{
                     const i32 baseTexelY = cast<i32>(Floor(srcY));
                     const f32 lerpFracX = srcX - cast<f32>(baseTexelX);
                     const f32 lerpFracY = srcY - cast<f32>(baseTexelY);
+                    const u32 worldLdsX0 = Min(Min(cast<u32>(baseTexelX), halfWidth - 1u) << factorShift, fullWidth - 1u) - groupFullBaseX;
+                    const u32 worldLdsX1 = Min(Min(cast<u32>(baseTexelX + 1), halfWidth - 1u) << factorShift, fullWidth - 1u) - groupFullBaseX;
 
                     VectorSingle irradianceSum = VectorSingle(0.0f);
                     f32 compatibleWeightSum = 0.0f;
                     f32 coveredWeightSum = 0.0f;
                     [force_unroll] for(i32 j = 0; j < s_ShaderSurfelUpsampleTapSide; ++j){
+                        const u32 worldLdsRow = (Min(Min(cast<u32>(baseTexelY + j), halfHeight - 1u) << factorShift, fullHeight - 1u) - groupFullBaseY) * s_DeferredLightingFullWorldSide;
                         [force_unroll] for(i32 i = 0; i < s_ShaderSurfelUpsampleTapSide; ++i){
                             const i32 relX = (baseTexelX + i) - cast<i32>(minHalfBaseX);
                             const i32 relY = (baseTexelY + j) - cast<i32>(minHalfBaseY);
@@ -281,7 +279,10 @@ class DeferredLightingPipeline{
                             if(!NwbSurfelUpsampleNormalCompatible(Dot(tapNormal.xyz, normal.xyz)))
                                 continue;
                             const f16x4 cachedIrr = g_NwbLightingSurfelIrradiance[cacheIndex];
-                            const f16x4 cachedWorld = g_NwbLightingSurfelWorld[cacheIndex];
+                            u32 worldLdsX = worldLdsX1;
+                            if(i == 0)
+                                worldLdsX = worldLdsX0;
+                            const f16x4 cachedWorld = g_NwbLightingFullWorld[worldLdsRow + worldLdsX];
                             const VectorSingle tapWorld = VectorSingle(cast<f32>(cachedWorld.x), cast<f32>(cachedWorld.y), cast<f32>(cachedWorld.z), 0.0f);
                             const VectorSingle d = tapWorld - centerWorld;
                             f32 weightX = lerpFracX;
@@ -320,13 +321,13 @@ class DeferredLightingPipeline{
         if(!surface.isBackground){
 #if NWB_DEFERRED_CAUSTIC_MODE == 1
             if(causticGroupActive){
-                const u32 causticFullLdsBase = groupThreadID.y * s_DeferredLightingFullWorldSide + groupThreadID.x;
-                const f16x4 causticCenterWorldSample = g_NwbLightingFullWorld[causticFullLdsBase];
-                const f16x4 causticRightWorldSample = g_NwbLightingFullWorld[causticFullLdsBase + 1u];
-                const f16x4 causticDownWorldSample = g_NwbLightingFullWorld[causticFullLdsBase + s_DeferredLightingFullWorldSide];
-                const VectorSingle causticCenterWorld = VectorSingle(cast<f32>(causticCenterWorldSample.x), cast<f32>(causticCenterWorldSample.y), cast<f32>(causticCenterWorldSample.z), 0.0f);
-                const VectorSingle causticDxWorld = VectorSingle(cast<f32>(causticRightWorldSample.x), cast<f32>(causticRightWorldSample.y), cast<f32>(causticRightWorldSample.z), 0.0f) - causticCenterWorld;
-                const VectorSingle causticDyWorld = VectorSingle(cast<f32>(causticDownWorldSample.x), cast<f32>(causticDownWorldSample.y), cast<f32>(causticDownWorldSample.z), 0.0f) - causticCenterWorld;
+                const u32 fullLdsBase = groupThreadID.y * s_DeferredLightingFullWorldSide + groupThreadID.x;
+                const f16x4 centerWorldSample = g_NwbLightingFullWorld[fullLdsBase];
+                const f16x4 rightWorldSample = g_NwbLightingFullWorld[fullLdsBase + 1u];
+                const f16x4 downWorldSample = g_NwbLightingFullWorld[fullLdsBase + s_DeferredLightingFullWorldSide];
+                const VectorSingle causticCenterWorld = VectorSingle(cast<f32>(centerWorldSample.x), cast<f32>(centerWorldSample.y), cast<f32>(centerWorldSample.z), 0.0f);
+                const VectorSingle causticDxWorld = VectorSingle(cast<f32>(rightWorldSample.x), cast<f32>(rightWorldSample.y), cast<f32>(rightWorldSample.z), 0.0f) - causticCenterWorld;
+                const VectorSingle causticDyWorld = VectorSingle(cast<f32>(downWorldSample.x), cast<f32>(downWorldSample.y), cast<f32>(downWorldSample.z), 0.0f) - causticCenterWorld;
                 const f32 causticSpacingSq = Max(Max(Dot(causticDxWorld.xyz, causticDxWorld.xyz), Dot(causticDyWorld.xyz, causticDyWorld.xyz)), s_DeferredLightingCausticMinPixelSpacing * s_DeferredLightingCausticMinPixelSpacing);
                 const f32 causticInvTwoSigmaWorldSq = (0.5f * s_DeferredLightingLog2E) / (causticSpacingSq * s_DeferredLightingCausticUpsampleSigmaScale * s_DeferredLightingCausticUpsampleSigmaScale);
 

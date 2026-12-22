@@ -68,6 +68,7 @@ void PopulateReflectionPreparedFrameParameters(
     const GpuTexture2D<f32x4> opaqueRadiance,
     const GpuTexture2D<f32x4> glassRadiance,
     const GpuRWRawBuffer queue,
+    const GpuBuffer<u32> deferredQueue,
     const GpuBuffer<u32> opticalInitialHits,
     const GpuBuffer<u32> shadeRecords,
     const GpuRWRawBuffer counter,
@@ -85,6 +86,7 @@ void PopulateReflectionPreparedFrameParameters(
     outParameters.opaqueRadiance = opaqueRadiance;
     outParameters.glassRadiance = glassRadiance;
     outParameters.queue = queue;
+    outParameters.deferredQueue = deferredQueue;
     outParameters.opticalInitialHits = opticalInitialHits;
     outParameters.shadeRecords = shadeRecords;
     outParameters.counter = counter;

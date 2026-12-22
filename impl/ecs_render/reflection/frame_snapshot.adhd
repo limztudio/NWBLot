@@ -20,6 +20,7 @@ class ReflectionFrameSnapshot{
     public TextureHandle opaqueRadiance;
     public TextureHandle glassRadiance;
     public BufferHandle queue;
+    public BufferHandle deferredQueue;
     public BufferHandle opticalInitialHits;
     public BufferHandle shadeRecords;
     public BufferHandle counters;
@@ -27,6 +28,7 @@ class ReflectionFrameSnapshot{
     public Array<BufferHandle, s_ReflectionContinuationStageCount> stageIndirectArgs;
     public BufferHandle frameParameters;
     public BufferHandle glassQueue;
+    public BufferHandle glassDeferredQueue;
     public BufferHandle glassOpticalInitialHits;
     public BufferHandle glassShadeRecords;
     public BufferHandle glassCounters;
@@ -58,7 +60,7 @@ class ReflectionFrameSnapshot{
     }
 
     public b8 usesSplitOpticalHardware()const{
-        return this.fastHardwareVariant.has_value() && this.hardwarePipelineReady;
+        return this.fastHardwareVariant.has_value() && this.hardwarePipelineReady && this.shadePipelineReady;
     }
 
     public b8 usesSplitCsgOpticalHardware()const{
@@ -72,6 +74,7 @@ class ReflectionFrameSnapshot{
         ReflectionFrameSnapshot glass = this;
         glass.parameters = this.glassParameters;
         glass.queue = this.glassQueue;
+        glass.deferredQueue = this.glassDeferredQueue;
         glass.opticalInitialHits = this.glassOpticalInitialHits;
         glass.shadeRecords = this.glassShadeRecords;
         glass.counters = this.glassCounters;
@@ -92,12 +95,14 @@ class ReflectionFrameSnapshot{
             && this.opaqueRadiance.valid()
             && this.glassRadiance.valid()
             && this.queue.valid()
+            && this.deferredQueue.valid()
             && this.opticalInitialHits.valid()
             && this.shadeRecords.valid()
             && this.counters.valid()
             && this.indirectArgs.valid()
             && this.frameParameters.valid()
             && this.glassQueue.valid()
+            && this.glassDeferredQueue.valid()
             && this.glassOpticalInitialHits.valid()
             && this.glassShadeRecords.valid()
             && this.glassCounters.valid()
@@ -107,6 +112,8 @@ class ReflectionFrameSnapshot{
             && this.classifyArgs.valid()
             && this.classifyPixelsDescriptor.valid()
             && this.classifyArgsDescriptor.valid()
+            && this.parameters.deferredQueue.valid()
+            && this.glassParameters.deferredQueue.valid()
             && this.classifyPipelineReady
             && this.buildArgsPipelineReady
             && this.depthPyramid.valid();

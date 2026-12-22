@@ -16,6 +16,9 @@
 interface INwbOpticalRadianceProvider{
     VectorHalf surfaceRadiance(const NwbRayTraceSurfaceHit hit, const VectorSingle observerDirection)const;
     VectorHalf environmentRadiance(const VectorSingle direction)const;
+#if NWB_OPTICAL_DEFERRED_SHADE && !NWB_OPTICAL_NO_UNSPECIFIED
+    void spillDeferredShade(mut NwbOpticalTraceResult result)const;
+#endif
 }
 
 
@@ -37,6 +40,10 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
     , const u32 initialHitMode
     , const NwbOpticalResumeInput resume
     , const b8 originOutsideUncutTransparent
+#elif NWB_RT_CSG_ENABLED && NWB_OPTICAL_DEFERRED_SHADE && NWB_OPTICAL_NO_UNSPECIFIED
+    , const NwbOpticalInitialHit initialHit
+    , const u32 initialHitMode
+    , const NwbOpticalResumeInput resume
 #endif
 ){
     NwbOpticalTraceResult result;
@@ -63,7 +70,7 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
 #endif
 #if !NWB_OPTICAL_CSG_CERT_ONLY
     if(!exterior && !originInAir
-#if NWB_OPTICAL_CSG_FAST
+#if NWB_OPTICAL_CSG_FAST || (NWB_RT_CSG_ENABLED && NWB_OPTICAL_DEFERRED_SHADE && NWB_OPTICAL_NO_UNSPECIFIED)
         && !resume.valid
 #endif
     ){
@@ -91,7 +98,7 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
     u32 prevCapExitInst = s_ShaderCsgRayInvalidIndex;
     u32 prevCapExitCutter = s_ShaderCsgRayInvalidIndex;
 #endif
-#if NWB_OPTICAL_CSG_FAST && !NWB_OPTICAL_CSG_CERT_ONLY
+#if (NWB_OPTICAL_CSG_FAST && !NWB_OPTICAL_CSG_CERT_ONLY) || (NWB_RT_CSG_ENABLED && NWB_OPTICAL_DEFERRED_SHADE && NWB_OPTICAL_NO_UNSPECIFIED)
     if(resume.valid){
         origin = VectorSingle(resume.origin, 0.0f);
         physicalOrigin = VectorSingle(resume.physicalOrigin, 0.0f);
@@ -101,8 +108,14 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
         result.tirCount = resume.tirCount;
         result.transparentPath = resume.transparentPath;
         throughput = VectorHalf(resume.throughput);
-        continuationUncertainty = resume.continuationUncertainty;
-        minDistance = 0.0f;
+        if(resume.step == 0u){
+            minDistance = resume.continuationUncertainty;
+            continuationUncertainty = 0.0f;
+        }
+        else{
+            minDistance = 0.0f;
+            continuationUncertainty = resume.continuationUncertainty;
+        }
         startStep = resume.step;
         if(resume.hasMedium){
             NwbOpticalInstance medOpt;
@@ -127,6 +140,9 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
         }
         if(!NwbOpticalConsumeQuery(config, result))
             return result;
+#if NWB_OPTICAL_CSG_FAST && !NWB_OPTICAL_CSG_CERT_ONLY
+        const u32 preStepQueryBudgetUnits = result.queryBudgetUnits - 1u;
+#endif
 
         NwbRayTraceSurfaceHit hit;
         NwbRayTraceGeometryHit closestGeometry;
@@ -161,6 +177,10 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
             initialHit,
             initialHitMode,
             step == startStep && !resume.valid && originOutsideUncutTransparent,
+#elif NWB_RT_CSG_ENABLED && NWB_OPTICAL_DEFERRED_SHADE && NWB_OPTICAL_NO_UNSPECIFIED
+            step == startStep && resume.valid,
+            initialHit,
+            initialHitMode,
 #endif
             hit,
             closestGeometry,
@@ -186,6 +206,21 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
                 result.resumeDirection = direction.xyz;
                 result.resumeContinuationUncertainty = continuationUncertainty;
                 result.resumeThroughput = f16x4(throughput.x, throughput.y, throughput.z, 0.0h);
+#elif NWB_OPTICAL_CSG_FAST
+            if(result.csgDeferred && media.count <= 1u && (step > 0u || (!exterior && !originInAir))){
+                result.resumeValid = true;
+                result.resumeStep = step;
+                result.resumeQueryBudgetUnits = preStepQueryBudgetUnits;
+                result.resumeOrigin = origin.xyz;
+                result.resumePhysicalOrigin = physicalOrigin.xyz;
+                result.resumeDirection = direction.xyz;
+                if(step == 0u)
+                    result.resumeContinuationUncertainty = minDistance;
+                else
+                    result.resumeContinuationUncertainty = continuationUncertainty;
+                result.resumeThroughput = f16x4(throughput.x, throughput.y, throughput.z, 0.0h);
+#endif
+#if NWB_OPTICAL_CSG_FAST
                 if(media.count == 1u){
                     result.resumeHasMedium = true;
                     result.resumeMediumInstance = media.entries[0u].instance;
@@ -256,12 +291,20 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
             return result;
         if(exterior || (optical.flags & s_ShaderRtOpticalInstanceFlagTransparent) == 0u){
 #if NWB_OPTICAL_DEFERRED_SHADE
+#if !NWB_OPTICAL_NO_UNSPECIFIED
+            if(result.shadeDeferred)
+                provider.spillDeferredShade(result);
+#endif
             result.shadeDeferred = true;
             result.shadePosition = hitPos3.xyz;
             result.shadeDirection = direction.xyz;
             result.shadeInstance = hit.instance;
             result.shadeFrontFace = closestGeometry.frontFace;
+#if NWB_RT_CSG_CAP_FIELDS
             result.shadeIsCap = hit.cutter != s_ShaderCsgRayInvalidIndex;
+#else
+            result.shadeIsCap = false;
+#endif
             result.shadePrimitive = hit.primitive;
             result.shadeBarycentrics = closestGeometry.barycentrics;
             result.shadeCapNormal = hitGeomNormal3.xyz;
@@ -270,7 +313,16 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
             return result;
 #else
             const NwbRtInstanceMaterial hitMaterial = config.instanceMaterials.loadUniform(hit.instance);
+#if NWB_RT_NO_GEOMETRY_MATRIX
+            MatrixSingle hitW2O = MatrixSingle(0.0f);
+#if NWB_RT_CSG_CAP_FIELDS
+            if(closestGeometry.cutter == s_ShaderCsgRayInvalidIndex)
+#endif
+                hitW2O = MatrixSingle(NwbOpticalReconstructWorldToObject(config.csgContext.slot, config.instanceMaterials.slot, config.instances.slot, hit.instance));
+            hit.surface = NwbRayTraceEvaluateGeometrySurfaceNoMatrix(hitMaterial, config.instances.slot, config.materialTyped.slot, config.view.slot, hitPos3, direction, closestGeometry, hitW2O);
+#else
             hit.surface = NwbRayTraceEvaluateGeometrySurface(hitMaterial, config.instances.slot, config.materialTyped.slot, config.view.slot, hitPos3, direction, closestGeometry);
+#endif
             const VectorHalf updatedRadiance = VectorHalf(result.radiance) + throughput * provider.surfaceRadiance(hit, VectorSingle((-direction).xyz, 0.0f));
             result.radiance = f16x4(updatedRadiance.x, updatedRadiance.y, updatedRadiance.z, 0.0h);
             result.termination = s_ShaderOpticalTerminationOpaque;
@@ -293,7 +345,16 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
             return result;
 #else
             const NwbRtInstanceMaterial hitMaterial = config.instanceMaterials.loadUniform(hit.instance);
+#if NWB_RT_NO_GEOMETRY_MATRIX
+            MatrixSingle unspecHitW2O = MatrixSingle(0.0f);
+#if NWB_RT_CSG_CAP_FIELDS
+            if(closestGeometry.cutter == s_ShaderCsgRayInvalidIndex)
+#endif
+                unspecHitW2O = MatrixSingle(NwbOpticalReconstructWorldToObject(config.csgContext.slot, config.instanceMaterials.slot, config.instances.slot, hit.instance));
+            hit.surface = NwbRayTraceEvaluateGeometrySurfaceNoMatrix(hitMaterial, config.instances.slot, config.materialTyped.slot, config.view.slot, hitPos3, direction, closestGeometry, unspecHitW2O);
+#else
             hit.surface = NwbRayTraceEvaluateGeometrySurface(hitMaterial, config.instances.slot, config.materialTyped.slot, config.view.slot, hitPos3, direction, closestGeometry);
+#endif
             if(!NwbOpticalSetMediumProperties(hit.surface, boundaryMedium, result))
                 return result;
             if(boundaryMedium.ior != 1.0f){
@@ -337,8 +398,28 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
             }
             const f16 alpha = Saturate(coverage);
             if(alpha > 0.0h){
+#if NWB_OPTICAL_DEFERRED_SHADE
+                if(result.shadeDeferred)
+                    provider.spillDeferredShade(result);
+                const VectorHalf unspecThroughput = throughput * alpha;
+                result.shadeDeferred = true;
+                result.shadePosition = hitPos3.xyz;
+                result.shadeDirection = direction.xyz;
+                result.shadeInstance = hit.instance;
+                result.shadeFrontFace = closestGeometry.frontFace;
+#if NWB_RT_CSG_CAP_FIELDS
+                result.shadeIsCap = hit.cutter != s_ShaderCsgRayInvalidIndex;
+#else
+                result.shadeIsCap = false;
+#endif
+                result.shadePrimitive = hit.primitive;
+                result.shadeBarycentrics = closestGeometry.barycentrics;
+                result.shadeCapNormal = hitGeomNormal3.xyz;
+                result.shadeThroughput = f16x4(unspecThroughput.x, unspecThroughput.y, unspecThroughput.z, 0.0h);
+#else
                 const VectorHalf updatedRadiance = VectorHalf(result.radiance) + throughput * alpha * provider.surfaceRadiance(hit, VectorSingle((-direction).xyz, 0.0f));
                 result.radiance = f16x4(updatedRadiance.x, updatedRadiance.y, updatedRadiance.z, 0.0h);
+#endif
             }
             throughput = throughput * (1.0h - alpha);
             if(alpha == 1.0h){

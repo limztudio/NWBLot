@@ -105,6 +105,10 @@ b8 NwbOpticalQueryClosestSurfaceHit(
     const NwbOpticalInitialHit initialHit,
     const u32 initialHitMode,
     const b8 originOutsideUncutTransparent,
+#elif NWB_RT_CSG_ENABLED && NWB_OPTICAL_DEFERRED_SHADE && NWB_OPTICAL_NO_UNSPECIFIED
+    const b8 useInitialHit,
+    const NwbOpticalInitialHit initialHit,
+    const u32 initialHitMode,
 #endif
     mut NwbRayTraceSurfaceHit hit,
     out NwbRayTraceGeometryHit outGeometry,
@@ -170,7 +174,7 @@ b8 NwbOpticalQueryClosestSurfaceHit(
         else
 #endif
         {
-#if NWB_OPTICAL_CSG_FAST && !NWB_OPTICAL_CSG_CERT_ONLY
+#if (NWB_OPTICAL_CSG_FAST && !NWB_OPTICAL_CSG_CERT_ONLY) || (NWB_RT_CSG_ENABLED && NWB_OPTICAL_DEFERRED_SHADE && NWB_OPTICAL_NO_UNSPECIFIED)
         const b8 skipFastTrace = useInitialHit && (initialHitMode >= 4u || (!insideMedium && initialHitMode != 0u));
         if(skipFastTrace){
             if(initialHitMode == 1u || initialHitMode == 3u || initialHitMode == 4u){
@@ -183,10 +187,12 @@ b8 NwbOpticalQueryClosestSurfaceHit(
 #if !NWB_RT_NO_GEOMETRY_MATRIX
                 needsWorldToObject = true;
 #endif
+#if NWB_OPTICAL_CSG_FAST
                 if(initialHitMode == 3u){
                     certified = true;
                     outHitClearOfCutters = true;
                 }
+#endif
             }
 #if NWB_RT_CSG_ENABLED
             fastClosest.physicalQueries = 1u;
@@ -333,12 +339,12 @@ b8 NwbOpticalQueryClosestSurfaceHit(
                 certified = NwbCsgRayMissCertified(csgContextSlot, csgHeader, origin, direction, minimum, maximum);
             }
         }
-#if NWB_OPTICAL_CSG_FAST && !NWB_OPTICAL_CSG_CERT_ONLY
+#if (NWB_OPTICAL_CSG_FAST && !NWB_OPTICAL_CSG_CERT_ONLY) || (NWB_RT_CSG_ENABLED && NWB_OPTICAL_DEFERRED_SHADE && NWB_OPTICAL_NO_UNSPECIFIED)
         }
 #endif
 #if NWB_OPTICAL_CSG_FAST || (NWB_RT_CSG_ENABLED && NWB_CSG_EXACT_BOX_ONLY)
         if(!certified && insideMedium && activeMediumInstance != s_ShaderCsgRayInvalidIndex
-#if NWB_OPTICAL_CSG_FAST && !NWB_OPTICAL_CSG_CERT_ONLY
+#if (NWB_OPTICAL_CSG_FAST && !NWB_OPTICAL_CSG_CERT_ONLY) || (NWB_RT_CSG_ENABLED && NWB_OPTICAL_DEFERRED_SHADE && NWB_OPTICAL_NO_UNSPECIFIED)
             && !(useInitialHit && initialHitMode >= 4u)
 #endif
         ){
@@ -708,9 +714,7 @@ b8 NwbOpticalQueryClosestSurfaceHit(
     }
     else{
 #if NWB_OPTICAL_CSG_FAST
-#if NWB_OPTICAL_CSG_CERT_ONLY
         outGeometry = fastClosest;
-#endif
         result.csgDeferred = true;
         return false;
 #else

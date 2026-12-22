@@ -237,8 +237,6 @@ b8 NwbOpticalBootstrap(
         }
     }
 
-    // Ordinary glass can collect crossings and prove an empty segment in the
-    // same query. CSG needs the early miss before walking cut receivers.
 #if NWB_RT_CSG_ENABLED || NWB_OPTICAL_CSG_FAST
     if(!NwbOpticalConsumeQuery(config, result))
         return false;
@@ -379,20 +377,29 @@ b8 NwbOpticalBootstrap(
                 result.csgDeferred = true;
                 return false;
 #else
-                const NwbRayTraceSurfaceHit hit = NwbRayTraceReconstructSurfaceHit(
-                    config.instanceMaterials.slot,
+                const NwbRtInstanceMaterial unspecMaterial = config.instanceMaterials.loadUniform(instance);
+                NwbRayTraceGeometryHit unspecGeom;
+                unspecGeom.hit = true;
+                unspecGeom.instance = instance;
+                unspecGeom.primitive = query.CandidatePrimitiveIndex();
+                unspecGeom.distance = query.CandidateTriangleRayT();
+                unspecGeom.barycentrics = query.CandidateTriangleBarycentrics();
+#if NWB_RT_CSG_CAP_FIELDS
+                unspecGeom.cutter = s_ShaderCsgRayInvalidIndex;
+#endif
+                const VectorSingle unspecPos = rayOrigin + bootstrapDirection * unspecGeom.distance;
+                const MatrixSingle unspecW2O = MatrixSingle(NwbMeshInstanceWorldToObject(NwbHeapMeshInstances(config.instances.slot).loadUniform(unspecMaterial.meshInstanceIndex)));
+                const NwbMeshSurface unspecSurface = NwbRayTraceEvaluateGeometrySurfaceNoMatrix(
+                    unspecMaterial,
                     config.instances.slot,
                     config.materialTyped.slot,
                     config.view.slot,
-                    rayOrigin,
+                    unspecPos,
                     bootstrapDirection,
-                    query.CandidateTriangleRayT(),
-                    instance,
-                    query.CandidatePrimitiveIndex(),
-                    query.CandidateTriangleBarycentrics(),
-                    query.CandidateWorldToObject3x4()
+                    unspecGeom,
+                    unspecW2O
                 );
-                if(!IsFinite(cast<f32>(hit.surface.refractionIor)) || hit.surface.refractionIor != 1.0h){
+                if(!IsFinite(cast<f32>(unspecSurface.refractionIor)) || unspecSurface.refractionIor != 1.0h){
                     query.Abort();
                     result.termination = s_ShaderOpticalTerminationUnsupported;
                     return false;

@@ -64,7 +64,7 @@ class RendererReflectionSystem : NoCopy{
     )const;
 
     private void releaseTargets();
-    private b8 prepareQueue(const u32 capacity);
+    private b8 prepareQueue(const u32 capacity, const u32 glassCapacity, const b8 hardwareWork, const b8 csgHardwareWork);
 }
 
 

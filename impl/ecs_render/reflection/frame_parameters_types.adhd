@@ -61,9 +61,9 @@ class ReflectionFrameParameters{
     public GpuBuffer<u32> argsStage2;
     public GpuBuffer<u32> argsStage3;
     public GpuBuffer<u32> argsStage4;
+    public GpuBuffer<u32> deferredQueue;
     public u32 padding0 = 0u;
     public u32 padding1 = 0u;
-    public u32 padding2 = 0u;
     public Array<f32x4, s_ShaderReflectionScreenMipLutSize> depthMipDimAndInv;
 }
 

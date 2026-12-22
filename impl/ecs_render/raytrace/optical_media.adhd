@@ -25,6 +25,10 @@
 #define NWB_OPTICAL_DEFERRED_SHADE 0
 #endif
 
+#ifndef NWB_OPTICAL_NO_UNSPECIFIED
+#define NWB_OPTICAL_NO_UNSPECIFIED 0
+#endif
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -66,8 +70,6 @@ class NwbOpticalTraceResult{
 #endif
 #if NWB_OPTICAL_CSG_FAST
     public b8 csgDeferred = false;
-#endif
-#if NWB_OPTICAL_CSG_CERT_ONLY
     public b8 resumeValid = false;
     public u32 resumeStep = 0u;
     public u32 resumeQueryBudgetUnits = 0u;
@@ -90,6 +92,9 @@ class NwbOpticalTraceResult{
 #endif
 #if NWB_OPTICAL_DEFERRED_SHADE
     public b8 shadeDeferred = false;
+#if !NWB_OPTICAL_NO_UNSPECIFIED
+    public u32 shadeNextRecord = 0xffffffffu;
+#endif
     public f32x3u shadePosition = f32x3u(0.0f);
     public f32x3u shadeDirection = f32x3u(0.0f);
     public u32 shadeInstance = 0u;
@@ -107,7 +112,7 @@ class NwbOpticalTraceResult{
     public b8 surfaceHit = false;
 }
 
-#if NWB_OPTICAL_CSG_CERT_ONLY || NWB_OPTICAL_CSG_FAST
+#if NWB_OPTICAL_CSG_CERT_ONLY || NWB_OPTICAL_CSG_FAST || (NWB_RT_CSG_ENABLED && NWB_OPTICAL_DEFERRED_SHADE && NWB_OPTICAL_NO_UNSPECIFIED)
 class NwbOpticalInitialHit{
     public u32 instance = 0u;
     public u32 primitive = 0u;
@@ -117,7 +122,7 @@ class NwbOpticalInitialHit{
 }
 #endif
 
-#if NWB_OPTICAL_CSG_FAST && !NWB_OPTICAL_CSG_CERT_ONLY
+#if (NWB_OPTICAL_CSG_FAST && !NWB_OPTICAL_CSG_CERT_ONLY) || (NWB_RT_CSG_ENABLED && NWB_OPTICAL_DEFERRED_SHADE && NWB_OPTICAL_NO_UNSPECIFIED)
 class NwbOpticalResumeInput{
     public b8 valid = false;
     public u32 step = 0u;

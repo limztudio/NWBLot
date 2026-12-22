@@ -57,6 +57,11 @@ const u32 s_ShaderReflectionInitialHitWords = 5u;
 const u32 s_ShaderReflectionResumeStateWords = 24u;
 const u32 s_ShaderReflectionShadeRecordWords = 14u;
 const u32 s_ShaderReflectionShadeFadeFlag = 0x80000000u;
+const u32 s_ShaderReflectionShadeCapFlag = 0x00010000u;
+const u32 s_ShaderReflectionShadeLiteralFlag = 0x00020000u;
+const u32 s_ShaderReflectionShadeHasNextFlag = 0x00040000u;
+const u32 s_ShaderReflectionShadeRecordInvalidIndex = 0xffffffffu;
+const u32 s_ShaderReflectionAuxShadeMaxCapacity = 262144u;
 const u32 s_ShaderReflectionCsgPushConstantBytes = 8u;
 const u32 s_ShaderReflectionModeDisabled = 0u;
 const u32 s_ShaderReflectionModeScreen = 1u;
@@ -108,7 +113,8 @@ const u32 s_ShaderReflectionCounterCsgOpticalGroups = 116u;
 const u32 s_ShaderReflectionCounterSize = 120u;
 const u32 s_ShaderReflectionCounterStreamOpticalCandidates = 120u;
 const u32 s_ShaderReflectionCounterShadeCandidates = 124u;
-const u32 s_ShaderReflectionCounterBufferBytes = 128u;
+const u32 s_ShaderReflectionCounterAuxShadeCandidates = 128u;
+const u32 s_ShaderReflectionCounterBufferBytes = 144u;
 
 const u32 s_ShaderReflectionCounterSubtractOne = 0xffffffffu;
 

@@ -163,7 +163,6 @@ b8 ShadowPipelineSet::ensureShadowPipeline(){
 
 b8 ShadowPipelineSet::ensureShadowSoftPipeline(){
     const Name shaderId = GpuShaderId(ShadowRayquerySoftPipeline, "compute");
-    this.m_kernelPipelineCache.setShaderPreferredWaveSize(shaderId, 0u);
     return EnsureRayQueryShadowPipeline(
         shaderId,
         "RendererSystem: soft RayQuery shadows require the descriptor-buffer TLAS heap layout",

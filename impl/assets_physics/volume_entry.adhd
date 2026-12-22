@@ -1055,7 +1055,6 @@ b8 PreparePhysicsSceneValidation(mut CookVolumePrepareContext context){
                 entry.virtualPath = virtualPath;
                 entry.subsystems = asset.subsystems();
                 entry.entities = asset.entities();
-                entry.assets = asset.assets();
                 scenes.push_back(entry);
                 return true;
             }

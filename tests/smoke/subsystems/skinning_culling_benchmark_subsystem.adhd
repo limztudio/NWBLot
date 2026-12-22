@@ -10,6 +10,8 @@
 
 [subsystem("skinning_culling_benchmark"), subsystem_depends("renderer", "mesh", "skinning")]
 class SkinningCullingBenchmarkSubsystem : ISubsystem{
+    public Vector<AssetRef<IAsset>> preloadAssets;
+
     private BenchmarkRuntimeMeshProvider m_runtimeMeshProvider = BenchmarkRuntimeMeshProvider();
     private Vector<EntityID> m_entities;
     private Vector<f32x3x4> m_bindJoints;

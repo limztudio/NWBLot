@@ -10,6 +10,8 @@
 
 [subsystem("ui_layer_smoke"), subsystem_depends("ui")]
 class UiLayerSmokeSubsystem : ISubsystem{
+    public AssetRef<UiSkin> alternateSkin = AssetRef<UiSkin>("project/ui/skins/alternate/atlas");
+
     private UniquePtr<FramebufferCapture> m_framebufferCapture = UniquePtr<FramebufferCapture>();
     private UniquePtr<UiLayerResizeRenderPass> m_resizeRenderPass = UniquePtr<UiLayerResizeRenderPass>();
     private b8 m_resizeRenderPassRegistered = false;
@@ -41,7 +43,7 @@ class UiLayerSmokeSubsystem : ISubsystem{
 
         const UiLayerSmokeModeFlags modes = ResolveUiLayerSmokeModes();
         LogActiveUiLayerSmokeSkins(modes);
-        if(!ConfigureUiLayerSmokeSystem(layerOpt.value(), modes.alternateSkin))
+        if(!ConfigureUiLayerSmokeSystem(layerOpt.value(), modes.alternateSkin, this.alternateSkin))
             return false;
 
         SpawnManySmokeRootsIfEnabled(world);

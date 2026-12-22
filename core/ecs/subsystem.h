@@ -50,7 +50,6 @@ public:
 
 public:
     [[nodiscard]] virtual Name scenePath()const noexcept = 0;
-    [[nodiscard]] virtual Name findSceneAssetPath(const Name& nickname)const noexcept = 0;
     [[nodiscard]] virtual Span<const UniquePtr<ISubsystem>> loadedSubsystems()const noexcept = 0;
     [[nodiscard]] virtual b8 instantiateStartupEntities(World& world) = 0;
     virtual void destroyStartupEntities(World& world) = 0;

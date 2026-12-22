@@ -20,43 +20,6 @@ type LogicComponentCodec = TypedComponentAssetCodec<LogicComponentAsset>;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class SortedSceneAssetDependencyEntry{
-    public Name nickname = s_NameNone;
-    public Name assetName = s_NameNone;
-};
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-b8 LessSortedSceneAssetDependencyEntry(const SortedSceneAssetDependencyEntry lhs, const SortedSceneAssetDependencyEntry rhs){
-    if(lhs.nickname != rhs.nickname)
-        return lhs.nickname < rhs.nickname;
-    return lhs.assetName < rhs.assetName;
-}
-
-Vector<Name> CollectSortedSceneAssetDependencyNames(const AssetMap assets){
-    Vector<SortedSceneAssetDependencyEntry> sortedEntries;
-    sortedEntries.reserve(assets.size());
-    for(const auto entry : assets){
-        SortedSceneAssetDependencyEntry candidate;
-        candidate.nickname = entry.first;
-        candidate.assetName = entry.second.name();
-        sortedEntries.push_back(candidate);
-    }
-    SortSequence<SortedSceneAssetDependencyEntry>(sortedEntries, LessSortedSceneAssetDependencyEntry);
-
-    Vector<Name> sortedNames;
-    sortedNames.reserve(sortedEntries.size());
-    for(const SortedSceneAssetDependencyEntry entry : sortedEntries)
-        sortedNames.push_back(entry.assetName);
-    return sortedNames;
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 register_asset EntityAsset using CompositeRootRegistration<EntityAsset>;
 register_asset SceneAsset using CompositeRootRegistration<SceneAsset>;
 registration CompositeInlineListField("scene", "subsystems");
@@ -212,7 +175,7 @@ Expected<SceneAsset> CookSceneVolumeEntry(const SceneCookEntry entry){
         error("SceneAsset cook failed: entry '{}' was not resolved during prepare", entry.virtualPath.resolvedText());
         return MakeUnexpected(Failure());
     }
-    return BuildSceneAssetFromContents(entry.virtualPath, entry.subsystems, entry.assets, entry.entities);
+    return BuildSceneAssetFromContents(entry.virtualPath, entry.subsystems, entry.entities);
 }
 
 b8 PrepareSceneAssets(mut CookVolumePrepareContext context){
@@ -365,11 +328,6 @@ b8 ExtractSceneDependencies(const CookDependencyItemContext context, mut ICookDe
     }
     for(const EntityRef entity : entry.entities){
         if(!collector.addAssetDependency(entity.name(), EntityAsset::AssetTypeName()))
-            return false;
-    }
-    const Vector<Name> names = CollectSortedSceneAssetDependencyNames(entry.assets);
-    for(const Name name : names){
-        if(!collector.addAssetDependency(name))
             return false;
     }
     return true;

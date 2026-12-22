@@ -10,6 +10,8 @@
 
 [subsystem("flicker_test"), subsystem_depends("renderer", "mesh", "skinning")]
 class FlickerTestSubsystem : ISubsystem{
+    public Vector<AssetRef<IAsset>> preloadAssets;
+
     private UniquePtr<FpsProbe> m_fpsProbe = UniquePtr<FpsProbe>();
     private ArrowYawInputHandler m_arrowYawInput = ArrowYawInputHandler();
     private EntityID m_opaqueOwner = s_InvalidEntityId;

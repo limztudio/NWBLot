@@ -97,7 +97,6 @@ class SceneCookEntry{
     public SceneSubsystemConfigVector subsystems;
     public Vector<SceneSubsystemAssetDependency> subsystemAssetDependencies;
     public EntityRefVector entities;
-    public AssetMap assets;
     public b8 resolved = false;
 }
 
@@ -115,38 +114,6 @@ b8 ValidateRequiredSceneMetadataField(
         return true;
 
     error("{} '{}': field '{}' is required", diagnosticPrefix, filePathText, fieldName);
-    return false;
-}
-
-b8 ValidateSceneAssetsFieldIsMap(const b8 isMap, const StringView filePathText){
-    if(isMap)
-        return true;
-
-    error("{} '{}': field '{}' must be a map", s_SceneDiagnosticPrefix, filePathText, s_SceneAssetsField);
-    return false;
-}
-
-b8 ValidateSceneAssetNicknameSyntax(const StringView nicknameView, const StringView filePathText){
-    if(IsValidSceneAssetNicknameText(nicknameView))
-        return true;
-
-    error("{} '{}': asset nickname '{}' must not be empty or padded", s_SceneDiagnosticPrefix, filePathText, nicknameView);
-    return false;
-}
-
-b8 ValidateSceneAssetNicknameResolved(const b8 hasValidName, const StringView nicknameView, const StringView filePathText){
-    if(hasValidName)
-        return true;
-
-    error("{} '{}': asset nickname '{}' contains an embedded null", s_SceneDiagnosticPrefix, filePathText, nicknameView);
-    return false;
-}
-
-b8 ValidateSceneAssetNicknameUnique(const b8 inserted, const StringView nicknameView, const StringView filePathText){
-    if(inserted)
-        return true;
-
-    error("{} '{}': duplicate asset nickname '{}'", s_SceneDiagnosticPrefix, filePathText, nicknameView);
     return false;
 }
 
@@ -177,7 +144,6 @@ b8 SerializeSceneAsset(const SceneAsset scene, mut Vector<u8> outBinary){
     return SceneAssetBinaryCodec().serializeScene(
         Span<SceneSubsystemConfig>(scene.subsystems()),
         Span<EntityRef>(scene.entities()),
-        scene.assets(),
         outBinary
     );
 }
@@ -207,11 +173,10 @@ Expected<ProjectAsset> BuildProjectAssetFromEntry(const ProjectCookEntry entry){
 Expected<SceneAsset> BuildSceneAssetFromContents(
     const Name virtualPath,
     const SceneSubsystemConfigVector subsystems,
-    const AssetMap assets,
     const Vector<EntityRef> entities
 ){
     SceneAsset asset(virtualPath);
-    asset.setContents(subsystems, assets, entities);
+    asset.setContents(subsystems, entities);
     if(!asset.validatePayload())
         return MakeUnexpected(Failure());
     return asset;
@@ -858,28 +823,6 @@ Expected<Vector<AssetRef<T>>> ReadSceneRefList<T>(const Path file, const StringV
     return refs;
 }
 
-Expected<AssetMap> ReadSceneAssetsMap(const Path file, const MetascriptValue value){
-    const String fileText = PathToString(file);
-    if(!ValidateSceneAssetsFieldIsMap(value.isMap(), fileText))
-        return MakeUnexpected(Failure());
-    AssetMap assets;
-    const borrow auto fileRef = file;
-    const borrow String fileTextRef = fileText;
-    if(!value.forEachMapEntry(lambda[const fileRef, const fileTextRef, mut assets](const StringView key, const MetascriptValue item) -> b8{
-        if(!ValidateSceneAssetNicknameSyntax(key, fileTextRef))
-            return false;
-        const Expected<Name> name = ParseName(key);
-        if(!ValidateSceneAssetNicknameResolved(name.has_value() && name.value() != s_NameNone, key, fileTextRef))
-            return false;
-        const auto parsed = ParseReservedAssetRefValue<IAsset>(fileRef, s_SceneDiagnosticPrefix, key, item, "entries must be strings");
-        if(!parsed.has_value())
-            return false;
-        return ValidateSceneAssetNicknameUnique(assets.emplace(name.value(), parsed.value()).second, key, fileTextRef);
-    }))
-        return MakeUnexpected(Failure());
-    return assets;
-}
-
 Expected<EntityCookEntry> ParseEntityCookMetadata(const Name path, const Path file, const MetascriptValue value){
     EntityCookEntry entry;
     if(!CheckMetadataAssetMap(file, value, s_EntityDiagnosticPrefix) || !AssignCookEntryVirtualPath(path, file, s_EntityDiagnosticPrefix, entry))
@@ -1377,7 +1320,6 @@ b8 ResolveAndValidateSceneEntry(const CookResolvedPaths resolvedPaths, mut Scene
     if(
         !ValidateSceneSubsystemConfigs(Span<SceneSubsystemConfig>(entry.subsystems), "SceneAsset::validatePayload")
         || !ValidateUniqueAssetRefs(Span<EntityRef>(entry.entities), "SceneAsset::validatePayload", "entity")
-        || !ValidateSceneAssetMap(entry.assets)
     )
         return false;
 
@@ -1406,17 +1348,7 @@ Expected<SceneCookEntry> ParseSceneCookMetadata(const Name path, const Path file
             return MakeUnexpected(Failure());
         entry.entities = entityRefs.value();
     }
-    const Optional<const MetascriptValue> assets = value.borrowField(s_SceneAssetsField);
-    if(assets.has_value()){
-        const auto map = ReadSceneAssetsMap(file, assets.value());
-        if(!map.has_value())
-            return MakeUnexpected(Failure());
-        entry.assets = map.value();
-    }
-    if(
-        !ValidateUniqueAssetRefs(Span<EntityRef>(entry.entities), "SceneAsset::validatePayload", "entity")
-        || !ValidateSceneAssetMap(entry.assets)
-    )
+    if(!ValidateUniqueAssetRefs(Span<EntityRef>(entry.entities), "SceneAsset::validatePayload", "entity"))
         return MakeUnexpected(Failure());
     return entry;
 }

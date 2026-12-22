@@ -13,6 +13,7 @@ class TransparentMultiSubsystem : ISubsystem{
     public b8 enableCsg = false;
     public b8 causticSphere = false;
     public b8 frameLaggedAsyncLighting = false;
+    public Vector<AssetRef<IAsset>> preloadAssets;
 
     private UniquePtr<AvboitTimingRenderPass> m_timingRenderPass = UniquePtr<AvboitTimingRenderPass>();
     private UniquePtr<FpsProbe> m_fpsProbe = UniquePtr<FpsProbe>();

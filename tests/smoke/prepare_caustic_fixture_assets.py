@@ -11,17 +11,16 @@ import struct
 
 from smoke_vec3 import cross, sub
 
-COMMON_SCENE_ASSETS = """asset.assets = {\r
-    "body_model": "project/characters/body/model",\r
-    "caustic_closed_body_model": "project/characters/caustic_closed_body/model",\r
-    "skinned_caustic_prism_model": "project/characters/skinned_caustic_prism/model",\r
-    "cube_hard_edges": "project/meshes/cube_hard_edges",\r
-    "shadow_plane": "project/meshes/shadow_plane",\r
-    "skinning_culling_benchmark_solid": "project/smoke/skinning_culling_benchmark/materials/solid",\r
-    "transparent_multi_ground": "project/smoke/transparent_multi/materials/ground",\r
-    "transparent_multi_shared": "project/smoke/transparent_multi/materials/shared"\r
-};\r
-"""
+COMMON_PRELOAD_ASSETS = [
+    "project/characters/body/model",
+    "project/characters/caustic_closed_body/model",
+    "project/characters/skinned_caustic_prism/model",
+    "project/meshes/cube_hard_edges",
+    "project/meshes/shadow_plane",
+    "project/smoke/skinning_culling_benchmark/materials/solid",
+    "project/smoke/transparent_multi/materials/ground",
+    "project/smoke/transparent_multi/materials/shared",
+]
 
 BASE_RENDER_SUBSYSTEMS = [
     '"renderer"',
@@ -53,23 +52,25 @@ def make_project_nwb(scene_name, window_title, swap_chain_readback=0, async_comp
     return ("\r\n".join(lines) + "\r\n").encode("utf-8")
 
 
-def make_scene_nwb(subsystems, preamble="", assets=COMMON_SCENE_ASSETS):
+def make_scene_nwb(subsystems, preamble="", sub_var="smoke_sub", preload_assets=COMMON_PRELOAD_ASSETS):
     subs = ",\r\n".join(f'    {item}' for item in subsystems)
     parts = ["scene asset;", ""]
     if preamble:
         parts.append(preamble)
-        parts.append("")
-    parts.append("asset.subsystems = [\r\n" + subs + "\r\n];")
+    if preload_assets:
+        preload_lines = ",\r\n".join(f'    "{item}"' for item in preload_assets)
+        parts.append(f"{sub_var}.preloadAssets = [\r\n{preload_lines}\r\n];")
     parts.append("")
-    text = "\r\n".join(parts) + assets
+    parts.append("asset.subsystems = [\r\n" + subs + "\r\n];")
+    text = "\r\n".join(parts) + "\r\n"
     return text.encode("utf-8")
 
 
 def generated_project_and_scene_files():
     specs = [
-        ("skinning_culling_benchmark", "NWB Skinning Culling Benchmark", 0, 1, BASE_RENDER_SUBSYSTEMS + ['"skinning_culling_benchmark"'], ""),
-        ("skinned_caustic", "NWB Skinned Caustic Smoke", 1, 1, BASE_RENDER_SUBSYSTEMS + ['"csg"', '"skinned_caustic"'], ""),
-        ("stress_test", "NWB Stress Test Smoke", 0, 1, BASE_RENDER_SUBSYSTEMS + ['"csg"', '"stress_test"'], ""),
+        ("skinning_culling_benchmark", "NWB Skinning Culling Benchmark", 0, 1, BASE_RENDER_SUBSYSTEMS + ["smoke_sub"], "skinning_culling_benchmark smoke_sub;", "smoke_sub"),
+        ("skinned_caustic", "NWB Skinned Caustic Smoke", 1, 1, BASE_RENDER_SUBSYSTEMS + ['"csg"', "smoke_sub"], "skinned_caustic smoke_sub;", "smoke_sub"),
+        ("stress_test", "NWB Stress Test Smoke", 0, 1, BASE_RENDER_SUBSYSTEMS + ['"csg"', "stress_sub"], "stress_test stress_sub;", "stress_sub"),
         (
             "hardware_shadow_boundary_healthy",
             "NWB Hardware Shadow Boundary Benchmark",
@@ -77,6 +78,7 @@ def generated_project_and_scene_files():
             1,
             BASE_RENDER_SUBSYSTEMS + ["stress_sub"],
             "stress_test stress_sub;\r\nstress_sub.hardwareShadowBoundaryBenchmark = 1;",
+            "stress_sub",
         ),
         (
             "async_shadow_m4_sync",
@@ -85,6 +87,7 @@ def generated_project_and_scene_files():
             0,
             BASE_RENDER_SUBSYSTEMS + ["stress_sub"],
             "stress_test stress_sub;\r\nstress_sub.asyncShadowM4Benchmark = 1;\r\nstress_sub.asyncComputeRequested = 0;",
+            "stress_sub",
         ),
         (
             "async_shadow_m4_async",
@@ -93,15 +96,16 @@ def generated_project_and_scene_files():
             1,
             BASE_RENDER_SUBSYSTEMS + ["stress_sub"],
             "stress_test stress_sub;\r\nstress_sub.asyncShadowM4Benchmark = 1;",
+            "stress_sub",
         ),
-        ("flicker_test", "NWB Flicker Test", 0, 1, BASE_RENDER_SUBSYSTEMS + ['"flicker_test"'], ""),
-        ("soft_shadow_test", "NWB Soft Shadow Test", 0, 1, BASE_RENDER_SUBSYSTEMS + ['"soft_shadow_test"'], ""),
-        ("gi_test", "NWB GI Test", 1, 1, BASE_RENDER_SUBSYSTEMS + ['"csg"', '"gi_test"'], ""),
+        ("flicker_test", "NWB Flicker Test", 0, 1, BASE_RENDER_SUBSYSTEMS + ["smoke_sub"], "flicker_test smoke_sub;", "smoke_sub"),
+        ("soft_shadow_test", "NWB Soft Shadow Test", 0, 1, BASE_RENDER_SUBSYSTEMS + ["smoke_sub"], "soft_shadow_test smoke_sub;", "smoke_sub"),
+        ("gi_test", "NWB GI Test", 1, 1, BASE_RENDER_SUBSYSTEMS + ['"csg"', "smoke_sub"], "gi_test smoke_sub;", "smoke_sub"),
     ]
     files = {}
-    for name, title, readback, async_compute, subsystems, preamble in specs:
+    for name, title, readback, async_compute, subsystems, preamble, sub_var in specs:
         files[f"projects/{name}.nwb"] = make_project_nwb(name, title, swap_chain_readback=readback, async_compute=async_compute)
-        files[f"scenes/{name}.nwb"] = make_scene_nwb(subsystems, preamble=preamble)
+        files[f"scenes/{name}.nwb"] = make_scene_nwb(subsystems, preamble=preamble, sub_var=sub_var)
     return files
 
 

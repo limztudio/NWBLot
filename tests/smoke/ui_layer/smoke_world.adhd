@@ -429,9 +429,9 @@ b8 AttachUiLayerSmokeScene(const UiLayerSmokeModeFlags modes, mut RuntimeContext
     return InstallUiSmokePaint<UiDefaultSmokeScene>(paint.paint, pool.make<UiDefaultSmokeScene>(), "default UI paint failed");
 }
 
-b8 ConfigureUiLayerSmokeSystem(mut UiLayerSystem layer, const b8 alternateSkin){
+b8 ConfigureUiLayerSmokeSystem(mut UiLayerSystem layer, const b8 alternateSkin, const AssetRef<UiSkin> alternateSkinRef){
     if(alternateSkin)
-        layer.setSkin(AssetRef<UiSkin>("alternate_skin"));
+        layer.setSkin(alternateSkinRef);
     if(!ConfigureSmokeLayerInputProfile(layer))
         return false;
     ConfigureSmokeLayerRecordingMode(layer);

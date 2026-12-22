@@ -188,7 +188,7 @@ def _run_scene_subsystem_feature_tests(args: argparse.Namespace, root: pathlib.P
     )
     _write_metadata(
         active_fx_script,
-        '[asset("sampler")]\nclass Sampler {}\n[subsystem("active_fx"), subsystem_depends("ui_custom")]\nclass ActiveFxSubsystem : ISubsystem {\n    public String label = "default";\n    public Vector<AssetRef<Sampler>> basicSamplers;\n    public ActiveFxSubsystem(){\n        this.basicSamplers.push_back(AssetRef<Sampler>("engine/samplers/active_fx"));\n    }\n}\n',
+        '[asset("sampler")]\nclass Sampler {}\n[asset("ui_skin")]\nclass UiSkin {}\n[subsystem("active_fx"), subsystem_depends("ui_custom")]\nclass ActiveFxSubsystem : ISubsystem {\n    public String label = "default";\n    public AssetRef<UiSkin> skin;\n    public Vector<AssetRef<Sampler>> basicSamplers;\n    public ActiveFxSubsystem(){\n        this.basicSamplers.push_back(AssetRef<Sampler>("engine/samplers/active_fx"));\n    }\n}\n',
     )
     _write_metadata(
         inactive_fx_script,
@@ -221,7 +221,7 @@ def _run_scene_subsystem_feature_tests(args: argparse.Namespace, root: pathlib.P
     )
     _write_metadata(
         scene_manifest,
-        'scene asset;\nactive_fx fx;\nfx.label = "override";\nasset.subsystems = ["ui_custom", fx, "ui_custom"];\nasset.entities = ["project/entities/hero"];\nasset.assets = {\n    "ui_atlas": "project/ui/atlas"\n};\n',
+        'scene asset;\nactive_fx fx;\nfx.label = "override";\nfx.skin = "project/ui/atlas";\nasset.subsystems = ["ui_custom", fx, "ui_custom"];\nasset.entities = ["project/entities/hero"];\n',
     )
     _write_metadata(
         project_manifest,

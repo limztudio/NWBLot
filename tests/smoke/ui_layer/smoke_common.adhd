@@ -267,7 +267,7 @@ class UiSmokeImageAssetLoader{
     private ActiveSceneSubsystems m_subsystems = ActiveSceneSubsystems();
     private SharedPool m_pool = SharedPool();
 
-    public void load(const AssetManager assets, const Name alternate, mut SharedImageSource outDefault, mut SharedImageSource outAlternate){
+    public void load(const AssetManager assets, const AssetRef<UiSkin> alternate, mut SharedImageSource outDefault, mut SharedImageSource outAlternate){
         if(!this.m_subsystems.loadProjectStartScene(assets))
             return;
         const auto uiSubsystem = this.m_subsystems.findSubsystem<UiSubsystem>();
@@ -276,7 +276,7 @@ class UiSmokeImageAssetLoader{
             if(basic.has_value())
                 outDefault = basic.value();
         }
-        const auto other = LoadSmokeSkinImageSource(this.m_pool, assets, this.m_subsystems.findSceneAsset<UiSkin>(alternate));
+        const auto other = LoadSmokeSkinImageSource(this.m_pool, assets, alternate);
         if(other.has_value())
             outAlternate = other.value();
     }

@@ -15,11 +15,7 @@
 
 
 const StringView s_TextureSmokeProjectName = "TextureSmokeProject";
-const SmokeMeshRef s_TextureGroundPlaneMesh = "project/meshes/shadow_plane";
-const SmokeMeshRef s_TexturedSphereMesh = "project/meshes/caustic_sphere";
-const SmokeMaterialRef s_WhiteGroundMaterial = "project/smoke/texture/materials/white_ground";
 const StringView s_WhiteGroundMaterialInterface = "smoke_surface";
-const SmokeMaterialRef s_TextureMaterial = "project/smoke/texture/materials/pattern";
 const StringView s_TextureMaterialInterface = "texture_smoke_surface";
 const f32 s_TextureCameraHeight = 3.1f;
 const f32 s_TextureCameraDistance = 5.7f;

@@ -248,7 +248,7 @@ void VerifySceneCook_SceneSubsystemRejectsInvalid(){
     CookResolvedPaths paths(testArena);
     InitTestSceneCookPaths(testArena, paths);
 
-    Array<StringView, 15u> badScripts;
+    Array<StringView, 16u> badScripts;
     badScripts[0u] = "scene asset; asset.subsystems = [\"test/subsystems/test_parent_subsystem.adhd\"];";
     badScripts[1u] = "scene asset; asset.subsystems = [\"missing_sub\"];";
     badScripts[2u] = "scene asset; test_parent p; p.noSuchField = 1; asset.subsystems = [p];";
@@ -264,6 +264,7 @@ void VerifySceneCook_SceneSubsystemRejectsInvalid(){
     badScripts[12u] = "scene asset; test_parent unused; unused.initOrderTag = 1; asset.subsystems = [\"test_child\"];";
     badScripts[13u] = "scene asset; subsystem p; p.script = \"test/subsystems/test_parent_subsystem.adhd\"; asset.subsystems = [p];";
     badScripts[14u] = "scene asset; test_parent p; p.script = \"test/subsystems/test_parent_subsystem.adhd\"; asset.subsystems = [p];";
+    badScripts[15u] = "scene asset; asset.subsystems = [\"test_parent\"]; asset.assets = { \"a\": \"project/ui/atlas\" };";
 
     for(usize i = 0u; i < badScripts.size(); ++i){
         MetascriptDocument doc(testArena);

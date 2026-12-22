@@ -10,6 +10,8 @@
 
 [subsystem("soft_shadow_test"), subsystem_depends("renderer", "mesh", "skinning")]
 class SoftShadowTestSubsystem : ISubsystem{
+    public Vector<AssetRef<IAsset>> preloadAssets;
+
     private UniquePtr<ShadowTimingRenderPass> m_timingRenderPass = UniquePtr<ShadowTimingRenderPass>();
     private UniquePtr<FpsProbe> m_fpsProbe = UniquePtr<FpsProbe>();
     private UniquePtr<GpuPassTimingProbe> m_gpuPassTimingProbe = UniquePtr<GpuPassTimingProbe>();

@@ -140,25 +140,11 @@ class SceneAssetBinaryCodec{
         return header;
     }
 
-    private SceneHeaderBinary makeSceneHeader(const u64 subsystemCount, const u64 entityCount, const u64 assetCount)const{
+    private SceneHeaderBinary makeSceneHeader(const u64 subsystemCount, const u64 entityCount)const{
         SceneHeaderBinary header;
         header.subsystemCount = subsystemCount;
         header.entityCount = entityCount;
-        header.assetCount = assetCount;
         return header;
-    }
-
-    private void collectSortedAssetEntries<TAsset>(
-        const HashMap<Name, AssetRef<TAsset>> assets,
-        mut Vector<SceneAssetEntryBinary> outEntries
-    )const{
-        outEntries.clear();
-        outEntries.reserve(assets.size());
-        for(const auto entry : assets)
-            outEntries.push_back(SceneAssetEntryBinary(entry.first.hash(), entry.second.name().hash()));
-        SortSequence<SceneAssetEntryBinary>(outEntries, lambda[](const SceneAssetEntryBinary lhs, const SceneAssetEntryBinary rhs) -> b8{
-            return LessSceneAssetEntryBinary(lhs, rhs);
-        });
     }
 
     public b8 serializeEntity<TComponent>(const Span<AssetRef<TComponent>> components, const NameHash entityNameHash, mut Vector<u8> outBinary)const{
@@ -218,24 +204,20 @@ class SceneAssetBinaryCodec{
         return true;
     }
 
-    public b8 serializeScene<TEntity, TAsset>(
+    public b8 serializeScene<TEntity>(
         const Span<SceneSubsystemConfig> subsystems,
         const Span<AssetRef<TEntity>> entities,
-        const HashMap<Name, AssetRef<TAsset>> assets,
         mut Vector<u8> outBinary
     )const{
+        static_assert(size_of<SceneHeaderBinary>() == s_SceneHeaderBinaryBytes);
         static_assert(size_of<NameHash>() == s_NameHashBinaryBytes);
         static_assert(size_of<SceneSubsystemEntryHeaderBinary>() == s_SceneSubsystemEntryHeaderBinaryBytes);
         static_assert(size_of<AssetRefListHeaderBinary>() == s_AssetRefListHeaderBinaryBytes);
-        static_assert(size_of<SceneAssetEntryBinary>() == s_SceneAssetEntryBinaryBytes && offset_of<SceneAssetEntryBinary>(nicknameHash) == 0u && offset_of<SceneAssetEntryBinary>(assetHash) == 64u);
 
-        Vector<SceneAssetEntryBinary> scratchAssetEntries;
-        this.collectSortedAssetEntries(assets, scratchAssetEntries);
         usize reserveBytes = s_SceneHeaderBinaryBytes;
         const b8 canReserve =
             AddBinaryRepeatedReserveBytes(reserveBytes, subsystems.size(), s_SceneSubsystemEntryHeaderBinaryBytes)
             && AddBinaryRepeatedReserveBytes(reserveBytes, entities.size(), s_NameHashBinaryBytes)
-            && AddBinaryRepeatedReserveBytes(reserveBytes, scratchAssetEntries.size(), s_SceneAssetEntryBinaryBytes)
             && CanStoreValueCount(outBinary, reserveBytes)
         ;
         if(!canReserve){
@@ -244,7 +226,7 @@ class SceneAssetBinaryCodec{
         }
         outBinary.clear();
         outBinary.reserve(reserveBytes);
-        AppendPOD(outBinary, this.makeSceneHeader(cast<u64>(subsystems.size()), cast<u64>(entities.size()), cast<u64>(scratchAssetEntries.size())));
+        AppendPOD(outBinary, this.makeSceneHeader(cast<u64>(subsystems.size()), cast<u64>(entities.size())));
 
         for(usize si = 0u; si < subsystems.size(); ++si){
             const SceneSubsystemConfig cfg = subsystems[si];
@@ -284,7 +266,7 @@ class SceneAssetBinaryCodec{
 
         for(const AssetRef<TEntity> entity : entities)
             AppendPOD(outBinary, entity.name().hash());
-        return AppendBinaryVectorPayload(outBinary, scratchAssetEntries).has_value();
+        return true;
     }
 
     public b8 deserializeProject(
@@ -381,16 +363,15 @@ class SceneAssetBinaryCodec{
         return true;
     }
 
-    public b8 deserializeScene<TEntity, TAsset>(
+    public b8 deserializeScene<TEntity>(
         const Span<u8> binary,
         mut Vector<SceneSubsystemConfig> outSubsystems,
-        mut Vector<AssetRef<TEntity>> outEntities,
-        mut HashMap<Name, AssetRef<TAsset>> outAssets
+        mut Vector<AssetRef<TEntity>> outEntities
     )const{
+        static_assert(size_of<SceneHeaderBinary>() == s_SceneHeaderBinaryBytes);
         static_assert(size_of<NameHash>() == s_NameHashBinaryBytes);
         static_assert(size_of<SceneSubsystemEntryHeaderBinary>() == s_SceneSubsystemEntryHeaderBinaryBytes);
         static_assert(size_of<AssetRefListHeaderBinary>() == s_AssetRefListHeaderBinaryBytes);
-        static_assert(size_of<SceneAssetEntryBinary>() == s_SceneAssetEntryBinaryBytes && offset_of<SceneAssetEntryBinary>(nicknameHash) == 0u && offset_of<SceneAssetEntryBinary>(assetHash) == 64u);
         usize cursor = 0u;
         const Expected<SceneHeaderBinary> headerResult = ReadMagicVersionHeaderPayload<SceneHeaderBinary>(
             binary,
@@ -466,41 +447,11 @@ class SceneAssetBinaryCodec{
             error("SceneAsset::loadBinary failed: malformed 'entities' payload");
             return false;
         }
-        const Expected<usize> assetCount = ValidateScenePayloadSlice(
-            binary,
-            header.assetCount,
-            s_SceneAssetEntryBinaryBytes,
-            "SceneAsset::loadBinary",
-            "assets",
-            payloadEnd
-        );
-        if(!assetCount.has_value())
-            return false;
         if(!ReadCompletePayload(binary, payloadEnd, "SceneAsset::loadBinary"))
             return false;
 
         if(!ReadSceneAssetRefList(binary, entityCount.value(), "SceneAsset::loadBinary", "entities", cursor, outEntities))
             return false;
-
-        outAssets.clear();
-        outAssets.reserve(assetCount.value());
-        for(usize i = 0u; i < assetCount.value(); ++i){
-            const Expected<SceneAssetEntryBinary> entryResult = ReadPOD<SceneAssetEntryBinary>(binary, cursor);
-            if(!entryResult.has_value()){
-                error("SceneAsset::loadBinary failed: malformed 'assets' payload");
-                return false;
-            }
-            const SceneAssetEntryBinary entry = entryResult.value();
-            const Name nickname(entry.nicknameHash);
-            AssetRef<TAsset> ref;
-            ref.virtualPath = Name(entry.assetHash);
-            if(!ValidateSceneAssetBinaryEntry(nickname, ref.valid(), i))
-                return false;
-            if(!outAssets.try_emplace(nickname, ref).second){
-                error("SceneAsset::loadBinary failed: duplicate asset nickname at index {}", i);
-                return false;
-            }
-        }
         return true;
     }
 }

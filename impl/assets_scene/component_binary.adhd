@@ -39,7 +39,6 @@ const u32 s_ProjectFlagAsyncCompute = 4u;
 const StringView s_SceneSubsystemsField = "subsystems";
 const StringView s_CompositeInlineTypeField = "$type";
 const StringView s_SceneEntitiesField = "entities";
-const StringView s_SceneAssetsField = "assets";
 const StringView s_EntityComponentsField = "components";
 const StringView s_EntityNameField = "name";
 
@@ -89,7 +88,7 @@ const u32 s_EntityMagic = 0x454E5431u;
 const u32 s_EntityVersion = 2u;
 
 const u32 s_SceneMagic = 0x53434E31u;
-const u32 s_SceneVersion = 2u;
+const u32 s_SceneVersion = 3u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

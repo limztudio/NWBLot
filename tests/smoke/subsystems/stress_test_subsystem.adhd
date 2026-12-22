@@ -13,6 +13,7 @@ class StressTestSubsystem : ISubsystem{
     public b8 hardwareShadowBoundaryBenchmark = false;
     public b8 asyncShadowM4Benchmark = false;
     public b8 asyncComputeRequested = true;
+    public Vector<AssetRef<IAsset>> preloadAssets;
 
     private UniquePtr<AvboitTimingRenderPass> m_timingRenderPass = UniquePtr<AvboitTimingRenderPass>();
     private PresentationFpsProbe m_fpsProbe = PresentationFpsProbe();

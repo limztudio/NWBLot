@@ -243,8 +243,7 @@ void VerifySceneLogicAsset_LoadSceneAllowsMultipleLogicAndRejectsDuplicateSingle
 
     Array<EntityRef, 1u> okEnts;
     okEnts[0u] = EntityRef(entMulti);
-    HashMap<Name, SceneAssetRef> emptyAssets;
-    source.setBinary(sceneOk, Span<u8>(BuildTestSceneBinary(sceneSubsystems, emptyAssets, Span<EntityRef>(okEnts.data(), okEnts.size()))));
+    source.setBinary(sceneOk, Span<u8>(BuildTestSceneBinary(sceneSubsystems, Span<EntityRef>(okEnts.data(), okEnts.size()))));
 
     Array<ComponentRef, 2u> dupComps;
     dupComps[0u] = ComponentRef(compXf);
@@ -253,7 +252,7 @@ void VerifySceneLogicAsset_LoadSceneAllowsMultipleLogicAndRejectsDuplicateSingle
 
     Array<EntityRef, 1u> dupEnts;
     dupEnts[0u] = EntityRef(entDup);
-    source.setBinary(sceneDup, Span<u8>(BuildTestSceneBinary(sceneSubsystems, emptyAssets, Span<EntityRef>(dupEnts.data(), dupEnts.size()))));
+    source.setBinary(sceneDup, Span<u8>(BuildTestSceneBinary(sceneSubsystems, Span<EntityRef>(dupEnts.data(), dupEnts.size()))));
 
     AssetManager manager(arena, registry, source);
     TestValueSlot<ActiveSceneSubsystems> activeSlot;

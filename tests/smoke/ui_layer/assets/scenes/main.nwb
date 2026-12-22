@@ -7,7 +7,3 @@ asset.subsystems = [
     ui_sub,
     "ui_layer_smoke"
 ];
-
-asset.assets = {
-    "alternate_skin": "project/ui/skins/alternate/atlas"
-};

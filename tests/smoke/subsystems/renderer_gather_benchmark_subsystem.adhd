@@ -10,6 +10,8 @@
 
 [subsystem("renderer_gather_benchmark"), subsystem_depends("renderer", "mesh", "skinning")]
 class RendererGatherBenchmarkSubsystem : ISubsystem{
+    public Vector<AssetRef<IAsset>> preloadAssets;
+
     private RendererGatherBenchmarkScene m_scene = RendererGatherBenchmarkScene();
     private UniquePtr<GatherBenchmarkTimingPass> m_timingPass = UniquePtr<GatherBenchmarkTimingPass>();
     private RendererGatherBenchmarkProbe m_probe = RendererGatherBenchmarkProbe();

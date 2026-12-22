@@ -10,6 +10,8 @@
 
 [subsystem("gi_test"), subsystem_depends("renderer", "mesh", "csg")]
 class GiTestSubsystem : ISubsystem, ISmokeCapturePredicate{
+    public Vector<AssetRef<IAsset>> preloadAssets;
+
     private UniquePtr<CsgGiScene> m_csgGiScene = UniquePtr<CsgGiScene>();
     private UniquePtr<FramebufferCapture> m_complexCapture = UniquePtr<FramebufferCapture>();
     private PresentationFpsProbe m_presentationFpsProbe = PresentationFpsProbe();

@@ -14,10 +14,8 @@ type ComponentRef = AssetRef<IComponent>;
 type ComponentRefVector = Vector<ComponentRef>;
 type SceneRef = AssetRef<SceneAsset>;
 type EntityRef = AssetRef<EntityAsset>;
-type SceneAssetRef = AssetRef<IAsset>;
 type SceneSubsystemConfigVector = Vector<SceneSubsystemConfig>;
 type EntityRefVector = Vector<EntityRef>;
-type AssetMap = HashMap<Name, SceneAssetRef>;
 type ProjectRef = AssetRef<ProjectAsset>;
 type LoadedSubsystemVector = Vector<UniquePtr<ISubsystem>>;
 type LoadedComponentVector = Vector<UniquePtr<IComponent>>;
@@ -102,24 +100,20 @@ class ProjectAsset{
 class SceneAsset{
     private SceneSubsystemConfigVector m_subsystems;
     private EntityRefVector m_entities;
-    private AssetMap m_assets;
 
     public b8 validatePayload()const;
     public b8 loadBinary(const Span<u8> binary);
 
     public void setContents(
         const SceneSubsystemConfigVector subsystems,
-        const AssetMap assets,
         const EntityRefVector entities
     ){
         this.m_subsystems = subsystems;
         this.m_entities = entities;
-        this.m_assets = assets;
     }
 
     public const SceneSubsystemConfigVector subsystems()const{ return this.m_subsystems; }
     public const EntityRefVector entities()const{ return this.m_entities; }
-    public const AssetMap assets()const{ return this.m_assets; }
 }
 
 
@@ -134,7 +128,6 @@ class LoadedSceneEntity : MoveOnly{
 
 class LoadedSceneContents : MoveOnly{
     public SceneRef scene;
-    public AssetMap assets;
     public LoadedSubsystemVector subsystems;
     public Vector<LoadedSceneEntity> entities;
     public usize namedEntityCount = 0u;
@@ -176,7 +169,6 @@ class ActiveSceneSubsystems : ISceneContext{
     public void destroyEntities(mut World world, mut InstantiatedSceneEntities instantiated)const;
 
     public Name scenePath()const override;
-    public Name findSceneAssetPath(const Name nickname)const override;
     public Span<UniquePtr<ISubsystem>> loadedSubsystems()const override;
     public b8 instantiateStartupEntities(mut World world)override;
     public void destroyStartupEntities(mut World world)override;
@@ -215,12 +207,6 @@ class ActiveSceneSubsystems : ISceneContext{
     public b8 hasSubsystem<SubsystemT>()const{
         return this.findSubsystem<SubsystemT>().has_value();
     }
-
-    public AssetRef<T> findSceneAsset<T>(const Name nickname)const{
-        return AssetRef<T>(this.findSceneAssetPath(nickname));
-    }
-
-    public SceneAssetRef findSceneAsset(const Name nickname)const{ return this.findSceneAsset<IAsset>(nickname); }
 }
 
 type SceneContextRef = Optional<const ISceneContext>;

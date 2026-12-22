@@ -5,7 +5,6 @@
 [cpp_name("::NWB::Core::ECS::ISceneContext")]
 extern class ISceneContext{
     Name scenePath()const;
-    Name findSceneAssetPath(const Name nickname)const;
     Span<UniquePtr<ISubsystem>> loadedSubsystems()const;
     b8 hasSubsystemByName(const Name typeName)const;
     b8 instantiateStartupEntities(mut World world);

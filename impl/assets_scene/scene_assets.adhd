@@ -10,9 +10,8 @@
 
 const usize s_EntityHeaderBinaryBytes = 80u;
 const usize s_ProjectHeaderBinaryBytes = 88u;
-const usize s_SceneHeaderBinaryBytes = 32u;
+const usize s_SceneHeaderBinaryBytes = 24u;
 const usize s_NameHashBinaryBytes = 64u;
-const usize s_SceneAssetEntryBinaryBytes = 128u;
 const usize s_SceneSubsystemEntryHeaderBinaryBytes = 72u;
 const usize s_AssetRefListHeaderBinaryBytes = 8u;
 
@@ -46,7 +45,6 @@ class SceneHeaderBinary{
     public u32 version = s_SceneVersion;
     public u64 subsystemCount = 0u;
     public u64 entityCount = 0u;
-    public u64 assetCount = 0u;
 }
 
 [serialize]
@@ -77,16 +75,6 @@ class SceneSubsystemConfig{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 LessSceneAssetEntryBinary(const SceneAssetEntryBinary lhs, const SceneAssetEntryBinary rhs){
-    for(usize i = 0u; i < 8u; ++i){
-        if(lhs.nicknameHash.qwords[i] < rhs.nicknameHash.qwords[i])
-            return true;
-        if(lhs.nicknameHash.qwords[i] > rhs.nicknameHash.qwords[i])
-            return false;
-    }
-    return false;
-}
-
 b8 IsAllowedEntityAssetField(const StringView fieldName){
     return
         fieldName == s_EntityComponentsField
@@ -109,28 +97,7 @@ b8 IsAllowedSceneAssetField(const StringView fieldName){
     return
         fieldName == s_SceneSubsystemsField
         || fieldName == s_SceneEntitiesField
-        || fieldName == s_SceneAssetsField
     ;
-}
-
-b8 ValidateSceneAssetMapEntry(const Name nickname, const b8 hasValidRef){
-    if(nickname == s_NameNone){
-        error("SceneAsset::validatePayload failed: asset entry has an empty nickname");
-        return false;
-    }
-    if(!hasValidRef){
-        error("SceneAsset::validatePayload failed: asset nickname '{}' has an empty asset reference", nickname.resolvedText());
-        return false;
-    }
-    return true;
-}
-
-b8 ValidateSceneAssetBinaryEntry(const Name nickname, const b8 hasValidRef, const usize index){
-    if(nickname != s_NameNone && hasValidRef)
-        return true;
-
-    error("SceneAsset::loadBinary failed: invalid asset entry at index {}", index);
-    return false;
 }
 
 b8 ValidateProjectAssetPayload(const b8 hasStartScene, const StringView windowTitle, const u16 windowWidth, const u16 windowHeight){
@@ -217,11 +184,6 @@ b8 ValidateSceneSubsystemConfigs(const Span<SceneSubsystemConfig> subsystems, co
     return true;
 }
 
-b8 IsValidSceneAssetNicknameText(const StringView nicknameView){
-    const StringView trimmed = TrimView(nicknameView);
-    return !trimmed.empty() && nicknameView == trimmed;
-}
-
 b8 ValidateUniqueAssetRefs<TAsset>(
     const Span<AssetRef<TAsset>> references,
     const StringView contextPrefix,
@@ -256,14 +218,6 @@ b8 ValidateUniqueAssetRefs<TAsset>(
             error("{} failed: duplicate {} entry at index {}", contextPrefix, contextLabel, i);
             return false;
         }
-    }
-    return true;
-}
-
-b8 ValidateSceneAssetMap<TAsset>(const HashMap<Name, AssetRef<TAsset>> assets){
-    for(const auto entry : assets){
-        if(!ValidateSceneAssetMapEntry(entry.first, entry.second.valid()))
-            return false;
     }
     return true;
 }

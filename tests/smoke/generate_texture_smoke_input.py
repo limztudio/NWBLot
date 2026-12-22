@@ -35,13 +35,6 @@ asset.subsystems = [
     "refractive",
     "texture_smoke"
 ];
-
-asset.assets = {
-    "caustic_sphere": "project/meshes/caustic_sphere",
-    "shadow_plane": "project/meshes/shadow_plane",
-    "texture_pattern": "project/smoke/texture/materials/pattern",
-    "texture_white_ground": "project/smoke/texture/materials/white_ground"
-};
 """
 
 

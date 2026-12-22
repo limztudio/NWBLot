@@ -10,6 +10,8 @@
 
 [subsystem("refraction_smoke"), subsystem_depends("renderer", "mesh")]
 class RefractionSmokeSubsystem : ISubsystem{
+    public Vector<AssetRef<IAsset>> preloadAssets;
+
     private UniquePtr<RefractionQueryDiagnostics> m_queryDiagnostics = UniquePtr<RefractionQueryDiagnostics>();
     private UniquePtr<FramebufferCapture> m_framebufferCapture = UniquePtr<FramebufferCapture>();
     private UniquePtr<AvboitTimingRenderPass> m_timingRenderPass = UniquePtr<AvboitTimingRenderPass>();

@@ -61,11 +61,12 @@ def generated_contents(mesh_text):
         result[material_path + ".nwb"] = crlf(MATERIAL)
         scene_assets.append("project/" + mesh_path)
         scene_assets.append("project/" + material_path)
-    assets_lines = ("," + LIT_N).join(f'    "asset_{idx:03d}": "{item}"' for idx, item in enumerate(sorted(scene_assets)))
+    preload_lines = ("," + LIT_N).join(f'    "{item}"' for item in sorted(scene_assets))
     scene_text = (
         "scene asset;\n\n"
-        'asset.subsystems = [\n    "renderer",\n    "mesh",\n    "deferred",\n    "bvh",\n    "shadow",\n    "gi",\n    "reflection",\n    "skinning",\n    "transparent",\n    "refractive",\n    "renderer_gather_benchmark"\n];\n\n'
-        f"asset.assets = {{\n{assets_lines}\n}};\n"
+        "renderer_gather_benchmark bench;\n"
+        f"bench.preloadAssets = [\n{preload_lines}\n];\n\n"
+        'asset.subsystems = [\n    "renderer",\n    "mesh",\n    "deferred",\n    "bvh",\n    "shadow",\n    "gi",\n    "reflection",\n    "skinning",\n    "transparent",\n    "refractive",\n    bench\n];\n'
     )
     result["scenes/main.nwb"] = crlf(scene_text)
     return result

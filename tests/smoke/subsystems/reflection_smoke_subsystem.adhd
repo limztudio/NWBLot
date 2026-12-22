@@ -10,6 +10,8 @@
 
 [subsystem("reflection_smoke"), subsystem_depends("renderer", "mesh", "skinning")]
 class ReflectionSmokeSubsystem : ISubsystem, ISmokeCapturePredicate{
+    public Vector<AssetRef<IAsset>> preloadAssets;
+
     private UniquePtr<ReflectionTimingRenderPass> m_timingRenderPass = UniquePtr<ReflectionTimingRenderPass>();
     private UniquePtr<FramebufferCapture> m_framebufferCapture = UniquePtr<FramebufferCapture>();
     private UniquePtr<FpsProbe> m_fpsProbe = UniquePtr<FpsProbe>();

@@ -11,6 +11,7 @@
 [subsystem("csg_shadow"), subsystem_depends("renderer", "mesh")]
 class CsgShadowSubsystem : ISubsystem{
     public b8 csgCausticSmoke = false;
+    public Vector<AssetRef<IAsset>> preloadAssets;
 
     private CsgShadowMode m_mode = CsgShadowMode();
     private CsgShadowAtlas m_atlas = CsgShadowAtlas();

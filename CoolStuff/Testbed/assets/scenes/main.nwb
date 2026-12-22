@@ -22,11 +22,3 @@ asset.entities = [
     "project/entities/ground_plane",
     "project/entities/floating_marker"
 ];
-
-asset.assets = {
-    "physics_box": "project/meshes/physics_box/model",
-    "physics_chassis": "project/meshes/physics_box/chassis",
-    "physics_wheel": "project/meshes/physics_wheel/model",
-    "physics_wheel_material": "project/materials/mat_physics_wheel",
-    "physics_sphere": "project/meshes/physics_sphere/model",
-};

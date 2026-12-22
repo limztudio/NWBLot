@@ -12,6 +12,7 @@
 class CsgSkinnedVisibleSubsystem : ISubsystem{
     public b8 sphereCutter = false;
     public b8 transparentReceiver = false;
+    public Vector<AssetRef<IAsset>> preloadAssets;
 
     private Float4 m_cutterLocalCenter = Float4(0.0f, s_CsgSkinnedCutterAnchorFallbackY, 0.0f, 0.0f);
     private UniquePtr<FpsProbe> m_fpsProbe = UniquePtr<FpsProbe>();

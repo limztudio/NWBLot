@@ -308,7 +308,7 @@ void InitUiTextureImageSmokeSources(
     mut b8 sourcesValid
 ){
     UiSmokeImageAssetLoader loader();
-    loader.load(assets, s_SmokeNameAlternateSkin, defaultSource, alternateSource);
+    loader.load(assets, AssetRef<UiSkin>(s_SmokeAlternateSkinPath), defaultSource, alternateSource);
     replacementSource = defaultSource;
     sourcesValid = defaultSource.valid()
         && alternateSource.valid()

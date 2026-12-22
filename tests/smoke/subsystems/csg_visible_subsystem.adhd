@@ -10,6 +10,8 @@
 
 [subsystem("csg_visible"), subsystem_depends("renderer", "mesh", "csg")]
 class CsgVisibleSubsystem : ISubsystem, ISmokeCapturePredicate{
+    public Vector<AssetRef<IAsset>> preloadAssets;
+
     private CsgVisibleScene m_scene = CsgVisibleScene();
     private UniquePtr<FpsProbe> m_fpsProbe = UniquePtr<FpsProbe>();
     private UniquePtr<GpuPassTimingProbe> m_gpuPassTimingProbe = UniquePtr<GpuPassTimingProbe>();

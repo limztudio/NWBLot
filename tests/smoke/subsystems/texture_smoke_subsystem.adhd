@@ -10,6 +10,11 @@
 
 [subsystem("texture_smoke"), subsystem_depends("renderer", "mesh")]
 class TextureSmokeSubsystem : ISubsystem{
+    public AssetRef<Mesh> groundPlaneMesh = AssetRef<Mesh>("project/meshes/shadow_plane");
+    public AssetRef<Mesh> texturedSphereMesh = AssetRef<Mesh>("project/meshes/caustic_sphere");
+    public AssetRef<Material> whiteGroundMaterial = AssetRef<Material>("project/smoke/texture/materials/white_ground");
+    public AssetRef<Material> patternMaterial = AssetRef<Material>("project/smoke/texture/materials/pattern");
+
     private UniquePtr<FramebufferCapture> m_framebufferCapture = UniquePtr<FramebufferCapture>();
     private EntityID m_whiteGround = s_InvalidEntityId;
     private EntityID m_texturedSphere = s_InvalidEntityId;
@@ -33,8 +38,8 @@ class TextureSmokeSubsystem : ISubsystem{
 
         const EntityID activeCamera = CreateSmokeCamera(s_TextureCameraHeight, s_TextureCameraDistance, s_TextureCameraPitch, world);
         this.m_whiteGround = CreateTintedStaticMeshEntity(
-            s_TextureGroundPlaneMesh,
-            s_WhiteGroundMaterial,
+            this.groundPlaneMesh,
+            this.whiteGroundMaterial,
             NameTextAscii(s_WhiteGroundMaterialInterface),
             VectorSingle(1.0f, 1.0f, 1.0f, 1.0f),
             VectorSingle(0.0f, 0.0f, 0.0f, 0.0f),
@@ -42,8 +47,8 @@ class TextureSmokeSubsystem : ISubsystem{
             world
         );
         this.m_texturedSphere = CreateTintedStaticMeshEntity(
-            s_TexturedSphereMesh,
-            s_TextureMaterial,
+            this.texturedSphereMesh,
+            this.patternMaterial,
             NameTextAscii(s_TextureMaterialInterface),
             VectorSingle(1.0f, 1.0f, 1.0f, 1.0f),
             VectorSingle(0.0f, 1.16f, 0.15f, 0.0f),

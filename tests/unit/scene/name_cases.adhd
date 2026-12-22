@@ -4,8 +4,6 @@
 
 const Name s_SceneFixtureNameProjectEntitiesHeroInvalidRenderer = "project/entities/hero/invalid_renderer";
 const Name s_SceneFixtureNameProjectScenesEmpty = "project/scenes/empty";
-const Name s_SceneFixtureNameNonexistentNickname = "nonexistent_nickname";
-const Name s_SceneFixtureNameCesiumManModel = "cesium_man_model";
 const Name s_SceneCaseTestsSceneEntityComponentAssets = "tests/scene/entity_component_assets";
 const Name s_SceneCaseTestsSceneEntityComponentAssetsGlobal = "tests/scene/entity_component_assets_global";
 const Name s_SceneCaseProjectMaterialsMatSkinnedUv = "project/materials/mat_skinned_uv";

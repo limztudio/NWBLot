@@ -10,6 +10,8 @@
 
 [subsystem("skinned_caustic"), subsystem_depends("renderer", "mesh", "skinning", "csg")]
 class SkinnedCausticSubsystem : ISubsystem{
+    public Vector<AssetRef<IAsset>> preloadAssets;
+
     private Vector<f32x3x4> m_bindJoints;
     private UniquePtr<FpsProbe> m_fpsProbe = UniquePtr<FpsProbe>();
     private UniquePtr<GpuPassTimingProbe> m_gpuPassTimingProbe = UniquePtr<GpuPassTimingProbe>();

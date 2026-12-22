@@ -761,9 +761,7 @@ AssetRef<UiSkin> UiLayerSystem::resolveSkin(const AssetRef<UiSkin> ref)const{
         return AssetRef<UiSkin>();
     if(!ref.valid() || ref == fallbackSkin)
         return fallbackSkin;
-    if(!this.m_sceneContext.has_value())
-        return AssetRef<UiSkin>();
-    return AssetRef<UiSkin>(this.m_sceneContext.value().findSceneAssetPath(ref.name()));
+    return ref;
 }
 
 Expected<void, CpuTaskAdmissionError> UiLayerSystem::update(mut World world, const f32 delta){

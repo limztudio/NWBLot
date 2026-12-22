@@ -27,6 +27,12 @@ const f32 s_OverviewHeight = 160.0f;
 [subsystem("testbed"), subsystem_depends("renderer", "mesh", "physics", "ui")]
 class TestbedSubsystem : ISubsystem, IInputEventHandler, IProjectUiLayerPainter, IProjectPreStepHandler{
     public String bannerTag = "Testbed";
+    public AssetRef<Model> physicsBoxModel = AssetRef<Model>("project/meshes/physics_box/model");
+    public AssetRef<Model> physicsChassisModel = AssetRef<Model>("project/meshes/physics_box/chassis");
+    public AssetRef<Model> physicsWheelModel = AssetRef<Model>("project/meshes/physics_wheel/model");
+    public AssetRef<Model> physicsSphereModel = AssetRef<Model>("project/meshes/physics_sphere/model");
+    public AssetRef<Material> physicsWheelMaterial = AssetRef<Material>("project/materials/mat_physics_wheel");
+    public AssetRef<Material> physicsWhiteMaterial = AssetRef<Material>("project/materials/mat_white_opaque");
 
     public TestbedSubsystem(){
         this.m_physicsDebugOptions.maxLines = 32768u;

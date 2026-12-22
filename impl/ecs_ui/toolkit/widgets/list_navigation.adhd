@@ -577,6 +577,80 @@ void CommitListReconcileState(
     inOutSourceRevision = revision;
 }
 
+void ApplySingleSelectionResult(
+    const b8 selectOnNavigate,
+    const b8 activate,
+    const u64 candidate,
+    mut Vector<u64> selectedKeys,
+    mut HashSet<u64> selectedKeySet,
+    mut u64 selected,
+    mut u64 cursor,
+    mut u64 anchor,
+    mut b8 ensureCursor,
+    mut b8 outSelectionChanged,
+    mut b8 outActivated,
+    mut u64 outActivatedKey,
+    mut b8 outValid
+){
+    ListResult listResult;
+    ApplySingleListSelection(
+        selectOnNavigate,
+        activate,
+        candidate,
+        selectedKeys,
+        selectedKeySet,
+        selected,
+        cursor,
+        anchor,
+        ensureCursor,
+        listResult
+    );
+    outSelectionChanged = outSelectionChanged || listResult.selectionChanged;
+    if(activate){
+        outActivated = true;
+        outActivatedKey = candidate;
+    }
+    outValid = true;
+}
+
+b8 ResolveMultiSelectionAnchor(
+    const u64 anchorKey,
+    const u64 cursorKey,
+    const u64 candidateKey,
+    const u64 candidateIdx,
+    const Func<64u, Expected<Optional<u64>>(const u64)> tryResolveEnabledIndex,
+    mut u64 outNextAnchor,
+    mut u64 outAnchorIdx
+){
+    u64 resolvedAnchorKey = anchorKey;
+    u64 anchorIdx = candidateIdx;
+    b8 haveAnchor = false;
+    if(resolvedAnchorKey != 0u){
+        const Expected<Optional<u64>> anchorRes = tryResolveEnabledIndex(resolvedAnchorKey);
+        if(!anchorRes.has_value())
+            return false;
+        if(anchorRes.value().has_value()){
+            haveAnchor = true;
+            anchorIdx = anchorRes.value().value();
+        }
+    }
+    if(!haveAnchor && cursorKey != 0u){
+        const Expected<Optional<u64>> cursorRes = tryResolveEnabledIndex(cursorKey);
+        if(!cursorRes.has_value())
+            return false;
+        if(cursorRes.value().has_value()){
+            haveAnchor = true;
+            resolvedAnchorKey = cursorKey;
+            anchorIdx = cursorRes.value().value();
+        }
+    }
+    if(!haveAnchor)
+        resolvedAnchorKey = candidateKey;
+    outNextAnchor = resolvedAnchorKey;
+    outAnchorIdx = anchorIdx;
+    return true;
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

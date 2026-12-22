@@ -398,6 +398,15 @@ inline void ReportAdhdDiagnostic(MetaArena& arena, MVector<ParseError>& errors, 
     errors.push_back(ParseError{span.line, span.column, MString(message.data(), message.size(), arena)});
 }
 
+inline void ReportAdhdDiagnosticClamped(MetaArena& arena, MVector<ParseError>& errors, const SourceSpan span, const MStringView message){
+    ReportAdhdDiagnostic(
+        arena,
+        errors,
+        SourceSpan{ .line = span.line == 0u ? 1u : span.line, .column = span.column == 0u ? 1u : span.column },
+        message
+    );
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

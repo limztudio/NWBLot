@@ -33,10 +33,6 @@ SkeletonJointMatrix SkeletonJointMatrixFromPositionRotation(const VectorSingle p
     return SkeletonJointMatrix(m);
 }
 
-SkeletonJointMatrix SkeletonJointMatrixFromTransform3D(const Transform3D xf){
-    return SkeletonJointMatrixFromPositionRotation(VectorSingle(xf.position), VectorSingle(xf.rotation));
-}
-
 Transform3D InterpolateEcsBodyOrFallback(
     const PhysicsWorld physicsWorld,
     const BodyId bodyId,

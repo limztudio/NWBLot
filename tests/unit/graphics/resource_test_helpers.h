@@ -49,23 +49,7 @@ public:
     {
         params.headlessDevice = true;
         params.hardwareRayTracingPolicy = rayTracingPolicy;
-        params.bindlessHeapAbi.resourceSetIndex = 0u;
-        params.bindlessHeapAbi.samplerSetIndex = 1u;
-        params.bindlessHeapAbi.accelStructSetIndex = 2u;
-        params.bindlessHeapAbi.sampledImageBinding = 0u;
-        params.bindlessHeapAbi.storageImageBinding = 1u;
-        params.bindlessHeapAbi.sampledBufferBinding = 2u;
-        params.bindlessHeapAbi.storageBufferBinding = 3u;
-        params.bindlessHeapAbi.uniformBufferBinding = 4u;
-        params.bindlessHeapAbi.sampledImage2DArrayBinding = 5u;
-        params.bindlessHeapAbi.sampledImage3DBinding = 6u;
-        params.bindlessHeapAbi.sampledImage2DArrayUintBinding = 7u;
-        params.bindlessHeapAbi.sampledImageCubeBinding = 8u;
-        params.bindlessHeapAbi.sampledImage1DBinding = 9u;
-        params.bindlessHeapAbi.sampledImage2DMSBinding = 10u;
-        params.bindlessHeapAbi.sampledImageCubeArrayBinding = 11u;
-        params.bindlessHeapAbi.samplerBinding = 0u;
-        params.bindlessHeapAbi.accelStructBinding = 0u;
+        params.bindlessHeapAbi = Core::s_DefaultBindlessHeapAbi;
         initialized = backend.createInstance() && backend.createDevice() && backend.getDevice() != nullptr;
     }
 

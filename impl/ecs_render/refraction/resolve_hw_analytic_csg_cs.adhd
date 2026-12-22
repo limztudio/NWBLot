@@ -48,23 +48,13 @@ class RefractionResolveHwAnalyticCsgPipeline{
         mut GpuBuffer<u32> streamItemArgs,
         out GpuRWTexture2D<f32x4> outputImage
     ){
-        [groupshared] Array<u32, 6u> g_NwbRefrQueueMasks;
-        [groupshared] Array<u32, 3u> g_NwbRefrQueueBases;
         const u32 localIndex = GpuGroupIndex();
         const NwbRayTraceMaterialContextSlots materialContext = materialContextSlots.loadUniform();
         if(localIndex == 0u){
             g_NwbCsgRayLdsHeader = NwbCsgRayLoadHeaderRaw(materialContext.csgContext.slot);
             g_NwbRefrOpaqueActiveCount = NwbCsgRayOpaqueActiveReceiverCount(materialContext.csgContext.slot, g_NwbCsgRayLdsHeader);
-            g_NwbRefrQueueMasks[0u] = 0u;
-            g_NwbRefrQueueMasks[1u] = 0u;
-            g_NwbRefrQueueMasks[2u] = 0u;
-            g_NwbRefrQueueMasks[3u] = 0u;
-            g_NwbRefrQueueMasks[4u] = 0u;
-            g_NwbRefrQueueMasks[5u] = 0u;
-            g_NwbRefrQueueBases[0u] = 0u;
-            g_NwbRefrQueueBases[1u] = 0u;
-            g_NwbRefrQueueBases[2u] = 0u;
         }
+        NwbRefractionInitStreamQueueMasks(localIndex);
         GroupMemoryBarrierWithGroupSync();
 
         const u32 streamCount = Min(streamArgs.loadUniform(3u), pixelCapacity);
@@ -105,72 +95,9 @@ class RefractionResolveHwAnalyticCsgPipeline{
             }
         }
 
-        const b8 isDeferCsg = outcome == s_ShaderRefractionOutcomeDeferNextCsg && itemIndex < pixelCapacity;
-        const b8 isShade = outcome == s_ShaderRefractionOutcomeShade;
-        const b8 isFallback = outcome == s_ShaderRefractionOutcomeScreenFallback;
-        const u32 laneWord = localIndex >> 5u;
-        const u32 laneBit = 1u << (localIndex & 31u);
-        if(isDeferCsg)
-            InterlockedOr(g_NwbRefrQueueMasks[laneWord], laneBit);
-        if(isShade)
-            InterlockedOr(g_NwbRefrQueueMasks[2u + laneWord], laneBit);
-        if(isFallback)
-            InterlockedOr(g_NwbRefrQueueMasks[4u + laneWord], laneBit);
-        GroupMemoryBarrierWithGroupSync();
-
-        const u32 dLo = g_NwbRefrQueueMasks[0u];
-        const u32 dHi = g_NwbRefrQueueMasks[1u];
-        const u32 sLo = g_NwbRefrQueueMasks[2u];
-        const u32 sHi = g_NwbRefrQueueMasks[3u];
-        const u32 fLo = g_NwbRefrQueueMasks[4u];
-        const u32 fHi = g_NwbRefrQueueMasks[5u];
-        if((dLo | dHi | sLo | sHi | fLo | fHi) != 0u){
-            if(localIndex == 0u){
-                const u32 deferCount = CountSetBits(dLo) + CountSetBits(dHi);
-                const u32 shadeCount = CountSetBits(sLo) + CountSetBits(sHi);
-                const u32 fallbackCount = CountSetBits(fLo) + CountSetBits(fHi);
-                if(deferCount != 0u)
-                    g_NwbRefrQueueBases[0u] = NwbRefractionReserveGroupQueue(streamItemArgs, 0u, deferCount, pixelCapacity, s_RefractionSparseGroups);
-                if(shadeCount != 0u)
-                    g_NwbRefrQueueBases[1u] = NwbRefractionReserveGroupQueue(deferredArgs, s_ShaderRefractionShadeArgsWordOffset, shadeCount, pixelCapacity, 1u);
-                if(fallbackCount != 0u)
-                    g_NwbRefrQueueBases[2u] = NwbRefractionReserveGroupQueue(deferredArgs, s_ShaderRefractionFallbackArgsWordOffset, fallbackCount, pixelCapacity, 1u);
-            }
-            GroupMemoryBarrierWithGroupSync();
-
-            const u32 belowMask = laneBit - 1u;
-            if(isDeferCsg){
-                u32 deferOffset = 0u;
-                if(localIndex < 32u)
-                    deferOffset = CountSetBits(dLo & belowMask);
-                else
-                    deferOffset = CountSetBits(dLo) + CountSetBits(dHi & belowMask);
-                NwbRefractionStorePackedStreamState(deferredPixels, itemIndex, packed, outWords);
-                const u32 dstIndex = g_NwbRefrQueueBases[0u] + deferOffset;
-                if(dstIndex < pixelCapacity)
-                    streamItemList[dstIndex] = itemIndex;
-            }
-            if(isShade){
-                u32 shadeOffset = 0u;
-                if(localIndex < 32u)
-                    shadeOffset = CountSetBits(sLo & belowMask);
-                else
-                    shadeOffset = CountSetBits(sLo) + CountSetBits(sHi & belowMask);
-                const u32 dstIndex = g_NwbRefrQueueBases[1u] + shadeOffset;
-                if(dstIndex < pixelCapacity)
-                    NwbRefractionStorePackedShadeRecord(deferredPixels, pixelCapacity, dstIndex, packed, outWords);
-            }
-            if(isFallback){
-                u32 fallbackOffset = 0u;
-                if(localIndex < 32u)
-                    fallbackOffset = CountSetBits(fLo & belowMask);
-                else
-                    fallbackOffset = CountSetBits(fLo) + CountSetBits(fHi & belowMask);
-                const u32 dstIndex = g_NwbRefrQueueBases[2u] + fallbackOffset;
-                if(dstIndex < pixelCapacity)
-                    NwbRefractionStorePackedFallbackRecord(deferredPixels, pixelCapacity, dstIndex, packed, outWords);
-            }
-        }
+        u32 deferDstIndex = pixelCapacity;
+        if(NwbRefractionCompactStreamOutcomes(localIndex, outcome, itemIndex, pixelCapacity, packed, outWords, 0u, s_RefractionSparseGroups, streamItemArgs, deferredPixels, deferredArgs, deferDstIndex))
+            streamItemList[deferDstIndex] = itemIndex;
     }
 }
 

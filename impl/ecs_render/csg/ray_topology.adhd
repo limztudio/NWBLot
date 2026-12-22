@@ -56,13 +56,6 @@ u32 NwbCsgRayOpaqueActiveReceiverCount(const u32 contextSlot, const NwbCsgRayCon
     return Min(packedOpaqueCount, header.activeReceiverCount);
 }
 
-u32 NwbCsgRaySharedTransparentCutterIndex(const u32 contextSlot, const NwbCsgRayContextHeader header){
-    return NwbCsgRayLoadU32(
-        contextSlot,
-        header.activeReceiverByteOffset + (header.activeReceiverCount + 1u) * cast<u32>(size_of<u32>())
-    );
-}
-
 b8 NwbCsgRayPrimitiveClosed(const u32 contextSlot, const u32 membershipOffset, const u32 primitive){
     const u32 wordIndex = (membershipOffset >> 2u) + (primitive >> 5u);
     const u32 bit = primitive & 31u;

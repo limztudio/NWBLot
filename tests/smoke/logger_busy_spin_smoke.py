@@ -6,7 +6,6 @@ import ctypes
 import http.client
 import json
 import os
-import shutil
 from pathlib import Path
 import struct
 import sys
@@ -15,6 +14,7 @@ from types import SimpleNamespace
 
 from window_capture_logs import full_log_scope, wait_for_log_message
 from window_capture_process_closer import WindowProcessCloser
+from window_capture_process_output import CapturedProcessOutput
 from window_capture_termination import CaptureProcessTermination
 from window_capture_smoke import (SKIP_EXIT_CODE, STRICT_LOG_FAILURE_MESSAGES, SmokeFailure, SmokeSkip, WindowsCapture, collect_log_delta, ensure_process_running, launch_logserver, require_normal_process_exit,
     snapshot_log_files, write_status,)
@@ -45,15 +45,6 @@ WM_EXITSIZEMOVE = 0x0232
 RESIZE_MESSAGE_COUNT = 6
 RESIZE_SECONDS = 8.0
 LOG_FAILURE_MESSAGES = (*STRICT_LOG_FAILURE_MESSAGES, "Log server: failed", "Log client: failed", "Exception:")
-
-
-def retain_and_validate_process_output(capture, output_directory):
-    output_path = output_directory / f"process_output_{capture.path.name}"
-    shutil.copyfile(capture.path, output_path)
-    output_text = output_path.read_text(encoding=LIT_UTF_8, errors="replace")
-    if output_text:
-        validate_expected_log_text(output_text, (), LOG_FAILURE_MESSAGES)
-    return output_path
 
 
 def post_log_message(port, message):
@@ -208,7 +199,11 @@ def main(argv):
                     exit_code, tail = CaptureProcessTermination.terminate_process(process, LIT_LOGSERVER, preserve_capture=True)
                     if capture is None:
                         raise SmokeFailure("logger process output capture is missing")
-                    output_path = retain_and_validate_process_output(capture, args.output_directory)
+                    output_path = CapturedProcessOutput.retain_and_validate_process_output(
+                        capture,
+                        args.output_directory / f"process_output_{capture.path.name}",
+                        LOG_FAILURE_MESSAGES,
+                    )
                     evidence.update({"exit_code": exit_code, "process_output_tail": tail, "process_output_path": str(output_path)})
                     evidence["process_output_checked"] = True
                 except Exception as error:

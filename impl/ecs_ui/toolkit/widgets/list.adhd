@@ -437,31 +437,18 @@ b8 ApplyListControlAction(const IListDataSource source, const ListOptions option
         const Expected<ListKeyResolution> candidateRes = ResolveListKey(source, count, candidate);
         if(!candidateRes.has_value() || !candidateRes.value().present)
             return false;
-        u64 resolvedAnchorKey = state.m_anchor;
-        b8 haveAnchor = false;
         u64 anchorIdx = candidateRes.value().index;
-        if(resolvedAnchorKey != 0u){
-            const Expected<ListKeyResolution> anchorRes = ResolveListKey(source, count, resolvedAnchorKey);
-            if(!anchorRes.has_value())
-                return false;
-            if(anchorRes.value().present){
-                haveAnchor = true;
-                anchorIdx = anchorRes.value().index;
-            }
-        }
-        if(!haveAnchor && state.m_cursor != 0u){
-            const Expected<ListKeyResolution> cursorRes = ResolveListKey(source, count, state.m_cursor);
-            if(!cursorRes.has_value())
-                return false;
-            if(cursorRes.value().present){
-                haveAnchor = true;
-                resolvedAnchorKey = state.m_cursor;
-                anchorIdx = cursorRes.value().index;
-            }
-        }
-        if(!haveAnchor)
-            resolvedAnchorKey = candidate;
-        nextAnchor = resolvedAnchorKey;
+        const Optional<const IListDataSource> sourceLoan(source);
+        const Func<64u, Expected<Optional<u64>>(const u64)> resolveEnabled = lambda[const sourceLoan, const count](const u64 key) -> Expected<Optional<u64>>{
+            const Expected<ListKeyResolution> res = ResolveListKey(sourceLoan.value(), count, key);
+            if(!res.has_value())
+                return MakeUnexpected(Failure());
+            if(res.value().present)
+                return Expected<Optional<u64>>(Optional<u64>(res.value().index));
+            return Expected<Optional<u64>>(Optional<u64>());
+        };
+        if(!ResolveMultiSelectionAnchor(state.m_anchor, state.m_cursor, candidate, candidateRes.value().index, resolveEnabled, nextAnchor, anchorIdx))
+            return false;
         if(!CollectEnabledListRangeKeys(source, count, anchorIdx, candidateRes.value().index, rangeKeys))
             return false;
     }

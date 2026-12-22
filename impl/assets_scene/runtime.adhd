@@ -792,13 +792,6 @@ b8 ActiveSceneSubsystems::instantiateEntities(mut World world, mut InstantiatedS
     return true;
 }
 
-Expected<InstantiatedSceneEntities> ActiveSceneSubsystems::instantiateEntitiesWithResult(mut World world)const{
-    InstantiatedSceneEntities result;
-    if(!this.instantiateEntities(world, result))
-        return MakeUnexpected(Failure());
-    return result;
-}
-
 b8 ActiveSceneSubsystems::instantiateEntities(mut World world)const{
     InstantiatedSceneEntities discarded;
     return this.instantiateEntities(world, discarded);

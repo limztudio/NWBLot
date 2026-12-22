@@ -62,7 +62,6 @@ const Name s_SurfelGraphInitializeCellHeadClear = "render.surfel_gi.initialize_c
 const Name s_SurfelGraphInitializeCounterClear = "render.surfel_gi.initialize_counter_clear";
 const Name s_SurfelGraphInitializeFreeListClear = "render.surfel_gi.initialize_free_list_clear";
 const Name s_SurfelGraphInitializeLifecycle = "render.surfel_gi.initialize_lifecycle";
-const Name s_SurfelGraphSnapshotCopy = "render.surfel_gi.snapshot_copy";
 
 const f32 s_SurfelNormalBias = 0.05f;
 const u32 s_SurfelCountLogInterval = 120u;

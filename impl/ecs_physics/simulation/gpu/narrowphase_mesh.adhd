@@ -316,27 +316,34 @@ void NwbPhysicsCollideSphereCapsuleMeshPair(
     if(!foundSingle || bestSep > -otherR){
         if(anyClosedMesh || ((meshTris[triBase].meshFlags & s_GpuMeshFlagClosed) != 0u)){
             b8 meshOverflow = false;
-            if(otherType == cast<u32>(ShapeType::Sphere)){
-                const VectorSingle lc = sphereLc;
+            u32 probeCount = 3u;
+            if(otherType == cast<u32>(ShapeType::Sphere))
+                probeCount = 1u;
+            for(u32 pi = 0u; pi < probeCount; ++pi){
+                VectorSingle pL = sphereLc;
+                if(otherType != cast<u32>(ShapeType::Sphere)){
+                    const VectorSingle pLRaw = capProbes[pi];
+                    pL = VectorSingle(pLRaw.xyz, 0.0f);
+                }
                 VectorSingle qL = VectorSingle(0.0f);
                 VectorSingle triNL = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
                 u32 localTri = 0u;
                 f32 dist = 0.0f;
-                const VectorSingle cPt0 = probeClosestPt[0u];
-                const VectorSingle cN0 = probeClosestN[0u];
+                const VectorSingle cPt = probeClosestPt[pi];
+                const VectorSingle cN = probeClosestN[pi];
                 const b8 foundClosest = NwbPhysicsTryResolveClosedMeshInteriorProbe(
                     nodeBase,
                     triBase,
                     meshNodes,
                     meshTris,
-                    lc,
-                    hasProbeClosest[0u],
-                    hasProbeFrontTie[0u],
-                    hasProbeBackTie[0u],
-                    cPt0,
-                    cN0,
-                    probeClosestTri[0u],
-                    probeClosestDistSq[0u],
+                    pL,
+                    hasProbeClosest[pi],
+                    hasProbeFrontTie[pi],
+                    hasProbeBackTie[pi],
+                    cPt,
+                    cN,
+                    probeClosestTri[pi],
+                    probeClosestDistSq[pi],
                     stack,
                     qL,
                     triNL,
@@ -349,10 +356,13 @@ void NwbPhysicsCollideSphereCapsuleMeshPair(
                     return;
                 }
                 if(foundClosest){
-                    const VectorSingle nL = -triNL;
                     const f32 sep = -dist - totalR;
                     if(sep <= maxDist && (!foundSingle || sep < bestSep)){
+                        const VectorSingle nL = -triNL;
                         const VectorSingle wN = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(nL, meshRot), VectorSingle(0.0f, -1.0f, 0.0f, 0.0f));
+                        VectorSingle wP = wSphereCenter;
+                        if(otherType != cast<u32>(ShapeType::Sphere))
+                            wP = meshOrig3 + NwbPhysicsQuatRotate(pL, meshRot);
                         const VectorSingle wQ = meshOrig3 + NwbPhysicsQuatRotate(qL, meshRot);
                         foundSingle = true;
                         usedInterior = true;
@@ -362,65 +372,9 @@ void NwbPhysicsCollideSphereCapsuleMeshPair(
                         else
                             chosenWorldN = wN;
                         bestLocalOtherToMesh = nL;
-                        bestWorldOther = wSphereCenter + wN * otherR;
+                        bestWorldOther = wP + wN * otherR;
                         bestWorldMesh = wQ - wN * meshR;
                         bestLocalTriIdx = localTri;
-                    }
-                }
-            }
-            else{
-                for(u32 pi = 0u; pi < 3u; ++pi){
-                    const VectorSingle pLRaw = capProbes[pi];
-                    const VectorSingle pL = VectorSingle(pLRaw.xyz, 0.0f);
-                    VectorSingle qL = VectorSingle(0.0f);
-                    VectorSingle triNL = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-                    u32 localTri = 0u;
-                    f32 dist = 0.0f;
-                    const VectorSingle cPt = probeClosestPt[pi];
-                    const VectorSingle cN = probeClosestN[pi];
-                    const b8 foundClosest = NwbPhysicsTryResolveClosedMeshInteriorProbe(
-                        nodeBase,
-                        triBase,
-                        meshNodes,
-                        meshTris,
-                        pL,
-                        hasProbeClosest[pi],
-                        hasProbeFrontTie[pi],
-                        hasProbeBackTie[pi],
-                        cPt,
-                        cN,
-                        probeClosestTri[pi],
-                        probeClosestDistSq[pi],
-                        stack,
-                        qL,
-                        triNL,
-                        localTri,
-                        dist,
-                        meshOverflow
-                    );
-                    if(meshOverflow){
-                        result.pairInfo.w = s_GpuManifoldFlagCpuFallback;
-                        return;
-                    }
-                    if(foundClosest){
-                        const f32 sep = -dist - totalR;
-                        if(sep <= maxDist && (!foundSingle || sep < bestSep)){
-                            const VectorSingle nL = -triNL;
-                            const VectorSingle wN = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(nL, meshRot), VectorSingle(0.0f, -1.0f, 0.0f, 0.0f));
-                            const VectorSingle wP = meshOrig3 + NwbPhysicsQuatRotate(pL, meshRot);
-                            const VectorSingle wQ = meshOrig3 + NwbPhysicsQuatRotate(qL, meshRot);
-                            foundSingle = true;
-                            usedInterior = true;
-                            bestSep = sep;
-                            if(meshIsA)
-                                chosenWorldN = -wN;
-                            else
-                                chosenWorldN = wN;
-                            bestLocalOtherToMesh = nL;
-                            bestWorldOther = wP + wN * otherR;
-                            bestWorldMesh = wQ - wN * meshR;
-                            bestLocalTriIdx = localTri;
-                        }
                     }
                 }
             }

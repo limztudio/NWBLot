@@ -8,6 +8,7 @@
 #include "logic_metadata.h"
 #include "sema/asset_type_analyzer.h"
 #include "sema/type_utils.h"
+#include "../script_nickname.h"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -19,44 +20,10 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] inline b8 IsValidScriptNickname(const MStringView nickname)noexcept{
-    if(nickname.empty() || nickname.size() > 127u)
-        return false;
-    const auto isAsciiAlpha = [](const MChar ch)noexcept -> b8{
-        return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z');
-    };
-    const auto isAsciiDigit = [](const MChar ch)noexcept -> b8{
-        return ch >= '0' && ch <= '9';
-    };
-    if(!isAsciiAlpha(nickname[0]) && nickname[0] != '_')
-        return false;
-    for(usize i = 1u; i < nickname.size(); ++i){
-        if(!isAsciiAlpha(nickname[i]) && !isAsciiDigit(nickname[i]) && nickname[i] != '_')
-            return false;
-    }
-    static constexpr Array<MStringView, 7u> s_Reserved = {{
-        "asset_bunch",
-        "metadata",
-        "scene",
-        "entity",
-        "project",
-        "logic_component",
-        "subsystem",
-    }};
-    for(const MStringView reserved : s_Reserved){
-        if(nickname == reserved)
-            return false;
-    }
-    return true;
-}
-
-
 struct ClassifiedLogicFieldType{
     LogicMetadataFieldKind::Enum kind = LogicMetadataFieldKind::None;
     MStringView auxTypeName{};
     const EnumDecl* enumDecl = nullptr;
-    b8 isUnalignedVec = false;
-    b8 isFloat4Aligned = false;
     b8 hasDeclaredAssetType = false;
 };
 
@@ -178,43 +145,39 @@ struct ClassifiedLogicFieldType{
     struct Mapping{
         MStringView name;
         LogicMetadataFieldKind::Enum kind;
-        b8 isUnalignedVec;
-        b8 isFloat4Aligned;
     };
     static constexpr Array<Mapping, 26u> s_Mappings = {{
-        { "b8",            LogicMetadataFieldKind::Bool,          false, false },
-        { "i8",            LogicMetadataFieldKind::I8,            false, false },
-        { "i16",           LogicMetadataFieldKind::I16,           false, false },
-        { "i32",           LogicMetadataFieldKind::I32,           false, false },
-        { "i64",           LogicMetadataFieldKind::I64,           false, false },
-        { "u8",            LogicMetadataFieldKind::U8,            false, false },
-        { "u16",           LogicMetadataFieldKind::U16,           false, false },
-        { "u32",           LogicMetadataFieldKind::U32,           false, false },
-        { "u64",           LogicMetadataFieldKind::U64,           false, false },
-        { "f32",           LogicMetadataFieldKind::F32,           false, false },
-        { "f64",           LogicMetadataFieldKind::F64,           false, false },
-        { "f32x2u",        LogicMetadataFieldKind::F32x2,         true,  false },
-        { "f32x3u",        LogicMetadataFieldKind::F32x3,         true,  false },
-        { "f32x4u",        LogicMetadataFieldKind::F32x4,         true,  false },
-        { "f32x4",         LogicMetadataFieldKind::F32x4,         false, true  },
-        { "i32x2u",        LogicMetadataFieldKind::I32x2,         true,  false },
-        { "i32x3u",        LogicMetadataFieldKind::I32x3,         true,  false },
-        { "i32x4u",        LogicMetadataFieldKind::I32x4,         true,  false },
-        { "i32x4",         LogicMetadataFieldKind::I32x4,         false, true  },
-        { "u32x2u",        LogicMetadataFieldKind::U32x2,         true,  false },
-        { "u32x3u",        LogicMetadataFieldKind::U32x3,         true,  false },
-        { "u32x4u",        LogicMetadataFieldKind::U32x4,         true,  false },
-        { "u32x4",         LogicMetadataFieldKind::U32x4,         false, true  },
-        { "Name",          LogicMetadataFieldKind::Name,          false, false },
-        { "String",        LogicMetadataFieldKind::String,        false, false },
-        { "CompactString", LogicMetadataFieldKind::CompactString, false, false },
+        { "b8",            LogicMetadataFieldKind::Bool          },
+        { "i8",            LogicMetadataFieldKind::I8            },
+        { "i16",           LogicMetadataFieldKind::I16           },
+        { "i32",           LogicMetadataFieldKind::I32           },
+        { "i64",           LogicMetadataFieldKind::I64           },
+        { "u8",            LogicMetadataFieldKind::U8            },
+        { "u16",           LogicMetadataFieldKind::U16           },
+        { "u32",           LogicMetadataFieldKind::U32           },
+        { "u64",           LogicMetadataFieldKind::U64           },
+        { "f32",           LogicMetadataFieldKind::F32           },
+        { "f64",           LogicMetadataFieldKind::F64           },
+        { "f32x2u",        LogicMetadataFieldKind::F32x2         },
+        { "f32x3u",        LogicMetadataFieldKind::F32x3         },
+        { "f32x4u",        LogicMetadataFieldKind::F32x4         },
+        { "f32x4",         LogicMetadataFieldKind::F32x4         },
+        { "i32x2u",        LogicMetadataFieldKind::I32x2         },
+        { "i32x3u",        LogicMetadataFieldKind::I32x3         },
+        { "i32x4u",        LogicMetadataFieldKind::I32x4         },
+        { "i32x4",         LogicMetadataFieldKind::I32x4         },
+        { "u32x2u",        LogicMetadataFieldKind::U32x2         },
+        { "u32x3u",        LogicMetadataFieldKind::U32x3         },
+        { "u32x4u",        LogicMetadataFieldKind::U32x4         },
+        { "u32x4",         LogicMetadataFieldKind::U32x4         },
+        { "Name",          LogicMetadataFieldKind::Name          },
+        { "String",        LogicMetadataFieldKind::String        },
+        { "CompactString", LogicMetadataFieldKind::CompactString },
     }};
 
     for(const Mapping& entry : s_Mappings){
         if(baseName == entry.name){
             outInfo.kind = entry.kind;
-            outInfo.isUnalignedVec = entry.isUnalignedVec;
-            outInfo.isFloat4Aligned = entry.isFloat4Aligned;
             return true;
         }
     }

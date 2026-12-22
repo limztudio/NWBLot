@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from window_capture_smoke import STRICT_LOG_FAILURE_MESSAGES, SmokeFailure, SmokeSkip, require_normal_process_exit
+from window_capture_smoke import DedicatedComputeUnavailable, STRICT_LOG_FAILURE_MESSAGES, SmokeFailure, SmokeSkip, require_normal_process_exit
 
 LIT_BOOTSTRAP = "bootstrap"
 LIT_ACTIVE_HISTORY = "active history"
@@ -15,10 +15,6 @@ FORBIDDEN_LOG_MESSAGES = (*STRICT_LOG_FAILURE_MESSAGES, "cannot safely continue 
     "deferred lagged lighting-history tail was unavailable", "lagged lighting-history capture skipped because its source state was unavailable", "graph-owned lagged lighting-history capture record/submission was rejected",)
 
 LAGGED_LIGHTING_LIFECYCLE = ((LIT_BOOTSTRAP, BOOTSTRAP_ACCEPTED), (LIT_ACTIVE_HISTORY, ACTIVE_HISTORY_ACCEPTED), (LIT_CURRENT_FRAME, CURRENT_FRAME_ACCEPTED), (LIT_BOOTSTRAP, BOOTSTRAP_ACCEPTED), (LIT_ACTIVE_HISTORY, ACTIVE_HISTORY_ACCEPTED),)
-
-
-class DedicatedComputeUnavailable(SmokeSkip):
-    pass
 
 
 class LightingLifecycleEvidence:

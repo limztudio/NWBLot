@@ -5,6 +5,7 @@
 #pragma once
 
 
+#include "adhd_bridge_utils.h"
 #include <core/alloc/general.h>
 #include <core/ecs/logic.h>
 #include <global/filesystem/path.h>
@@ -41,11 +42,14 @@ public:
     void clear()noexcept;
     template<typename FileArenaT, typename DirArenaT>
     [[nodiscard]] b8 extractFromFile(const ::Path<FileArenaT>& filePath, const Span<const ::Path<DirArenaT>> includeDirectories){
-        Vector<BasicStringView<tchar>, Core::Alloc::GlobalArena> dirViews(m_arena);
-        dirViews.reserve(includeDirectories.size());
-        for(const ::Path<DirArenaT>& dir : includeDirectories)
-            dirViews.push_back(dir.native());
-        return extractFromFileNative(filePath.native(), Span<const BasicStringView<tchar>>(dirViews.data(), dirViews.size()));
+        return AdhdBridgeDetail::ExtractMetadataWithIncludeViews(
+            m_arena,
+            filePath,
+            includeDirectories,
+            [this](const BasicStringView<tchar> filePathNative, const Span<const BasicStringView<tchar>> dirViews){
+                return extractFromFileNative(filePathNative, dirViews);
+            }
+        );
     }
 
     [[nodiscard]] AStringView logicTypeName()const noexcept{ return m_logicTypeName.view(); }

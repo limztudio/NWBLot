@@ -41,6 +41,53 @@ inline void EmitEnumEntryArrayName(MString& out, const MStringView prefix, const
     out.append(fieldName.data(), fieldName.size());
 }
 
+struct ReflectedScriptFieldItem{
+    const FieldDecl* field = nullptr;
+    ClassifiedLogicFieldType info;
+};
+
+[[nodiscard]] inline MVector<ReflectedScriptFieldItem> CollectReflectedScriptFields(
+    const ClassDecl& decl,
+    const SymbolTable& symbols,
+    MetaArena& arena,
+    const b8 allowAssetRefList
+){
+    MVector<ReflectedScriptFieldItem> reflectedFields(arena);
+    for(const FieldDecl* field : decl.orderedFields){
+        if(!field || field->isStatic || !IsFieldReflected(*field) || !field->type)
+            continue;
+        ClassifiedLogicFieldType info;
+        if(!ClassifyLogicReflectedFieldType(*field->type, symbols, info, allowAssetRefList))
+            continue;
+        reflectedFields.push_back(ReflectedScriptFieldItem{ field, info });
+    }
+    return reflectedFields;
+}
+
+inline void EmitReflectedEnumEntryArrays(
+    MString& out,
+    const MStringView enumArrayPrefix,
+    const ClassDecl& decl,
+    const Span<const ReflectedScriptFieldItem> reflectedFields,
+    const CppTypeEmitter& typeEmitter
+){
+    for(const ReflectedScriptFieldItem& item : reflectedFields){
+        if(item.info.kind != LogicMetadataFieldKind::EnumValue || !item.info.enumDecl)
+            continue;
+        out.append("static constexpr ::NWB::Core::ECS::LogicEnumEntryDescriptor ");
+        EmitEnumEntryArrayName(out, enumArrayPrefix, decl.name, item.field->name);
+        out.append("[] = {\r\n");
+        for(const EnumEntry& entry : item.info.enumDecl->entries){
+            if(!IsEnumEntryReflected(entry))
+                continue;
+            out.append("    { \"").append(entry.name).append("\", static_cast<::i64>(");
+            typeEmitter.emitTypeCpp(out, *item.field->type);
+            out.append("::").append(entry.name).append(") },\r\n");
+        }
+        out.append("};\r\n\r\n");
+    }
+}
+
 inline void EmitReflectedFieldReadCase(
     MString& out,
     const FieldDecl& field,
@@ -267,6 +314,70 @@ inline void EmitReflectedFieldWriteCase(
     }
 
     out.append("    }\r\n");
+}
+
+inline void EmitReflectedFieldAccessors(
+    MString& out,
+    const MStringView enumArrayPrefix,
+    const MStringView methodStem,
+    const ClassDecl& decl,
+    const Span<const ReflectedScriptFieldItem> reflectedFields,
+    const CppTypeEmitter& typeEmitter
+){
+    out.append("::usize ").append(decl.name).append("::").append(methodStem).append("FieldCount()const noexcept{\r\n    return ");
+    AppendUnsignedDecimal(out, reflectedFields.size());
+    out.append("u;\r\n}\r\n\r\n");
+
+    out.append("::NWB::Core::ECS::LogicFieldDescriptor ").append(decl.name).append("::").append(methodStem).append("FieldDescriptor([[maybe_unused]] const ::usize index)const noexcept{\r\n");
+    if(!reflectedFields.empty()){
+        out.append("    switch(index){\r\n");
+        for(usize i = 0u; i < reflectedFields.size(); ++i){
+            const ReflectedScriptFieldItem& item = reflectedFields[i];
+            out.append("    case ");
+            AppendUnsignedDecimal(out, i);
+            out.append("u: return ::NWB::Core::ECS::LogicFieldDescriptor{ \"");
+            out.append(item.field->name);
+            out.append("\", ");
+            out.append(LogicFieldKindEnumLiteral(item.info.kind));
+            out.append(", \"");
+            out.append(item.info.auxTypeName);
+            out.append("\", ");
+            if(item.info.kind == LogicMetadataFieldKind::EnumValue && item.info.enumDecl){
+                out.append("::Span<const ::NWB::Core::ECS::LogicEnumEntryDescriptor>(");
+                EmitEnumEntryArrayName(out, enumArrayPrefix, decl.name, item.field->name);
+                out.append(")");
+            }
+            else{
+                out.append("{}");
+            }
+            out.append(" };\r\n");
+        }
+        out.append("    default: break;\r\n");
+        out.append("    }\r\n");
+    }
+    out.append("    return {};\r\n}\r\n\r\n");
+
+    const MStringView capStem = (methodStem == "logic") ? "Logic" : "Subsystem";
+
+    out.append("::b8 ").append(decl.name).append("::read").append(capStem).append("Field([[maybe_unused]] const ::usize index, [[maybe_unused]] ::NWB::Core::ECS::LogicFieldValue& outValue)const{\r\n");
+    if(!reflectedFields.empty()){
+        out.append("    switch(index){\r\n");
+        for(usize i = 0u; i < reflectedFields.size(); ++i)
+            EmitReflectedFieldReadCase(out, *reflectedFields[i].field, reflectedFields[i].info, i);
+        out.append("    default: break;\r\n");
+        out.append("    }\r\n");
+    }
+    out.append("    return false;\r\n}\r\n\r\n");
+
+    out.append("::b8 ").append(decl.name).append("::write").append(capStem).append("Field([[maybe_unused]] const ::usize index, [[maybe_unused]] const ::NWB::Core::ECS::LogicFieldValue& value){\r\n");
+    if(!reflectedFields.empty()){
+        out.append("    switch(index){\r\n");
+        for(usize i = 0u; i < reflectedFields.size(); ++i)
+            EmitReflectedFieldWriteCase(out, enumArrayPrefix, decl, *reflectedFields[i].field, reflectedFields[i].info, i, typeEmitter);
+        out.append("    default: break;\r\n");
+        out.append("    }\r\n");
+    }
+    out.append("    return false;\r\n}\r\n\r\n");
 }
 
 

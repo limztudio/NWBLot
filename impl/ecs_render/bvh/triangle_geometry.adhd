@@ -72,22 +72,6 @@ VectorSingle NwbRayTraceTriangleGeometricNormalFromVertices(const VectorSingle v
     return NwbRayTraceNormalizeGeometryVector(worldNormal);
 }
 
-VectorSingle NwbRayTraceTriangleGeometricNormalPtr(const Ptr<u32> indexBuffer, const Ptr<f32x3u> positionBuffer, const u32 primitive, const MatrixSingle worldToObject){
-    const u32 triangleBase = primitive * s_RaytraceTriangleCornerCount;
-    const u32 i0 = indexBuffer[triangleBase + 0u];
-    const u32 i1 = indexBuffer[triangleBase + 1u];
-    const u32 i2 = indexBuffer[triangleBase + 2u];
-    const VectorSingle v0 = VectorSingle(positionBuffer[i0], 0.0f);
-    const VectorSingle v1 = VectorSingle(positionBuffer[i1], 0.0f);
-    const VectorSingle v2 = VectorSingle(positionBuffer[i2], 0.0f);
-    return NwbRayTraceTriangleGeometricNormalFromVertices(v0, v1, v2, worldToObject);
-}
-
-VectorSingle NwbRayTraceTriangleGeometricNormalAt(const u32 instanceMaterialHeapSlot, const u32 instance, const u32 primitive, const MatrixSingle worldToObject){
-    const NwbRtMaterialPtrView ptrs = NwbRtLoadMaterialPtrs(instanceMaterialHeapSlot, instance);
-    return NwbRayTraceTriangleGeometricNormalPtr(ptrs.indicesPtr, ptrs.positionsPtr, primitive, worldToObject);
-}
-
 VectorSingle NwbRayTraceTriangleGeometricNormal(const NwbRtInstanceMaterial material, const u32 primitive, const MatrixSingle worldToObject){
     const u32 triangleBase = primitive * s_RaytraceTriangleCornerCount;
     const GpuBuffer<u32> indexBuffer = material.indices;

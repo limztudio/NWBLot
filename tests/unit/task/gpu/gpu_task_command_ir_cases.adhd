@@ -176,26 +176,9 @@ void VerifyGpuCmdIr_RollbackPreservesExactMixedRecordPrefixAtRecordBoundaries(){
     const GpuGraphResourceId destination = MakeGpuResourceId(17u, 6u);
 
     TextureSlice sourceSlice = TextureSlice();
-    sourceSlice.setOrigin(1u, 2u, 3u);
-    sourceSlice.setSize(4u, 5u, 6u);
-    sourceSlice.setMipLevel(7u);
-    sourceSlice.setArraySlice(8u);
     TextureSlice destinationSlice = TextureSlice();
-    destinationSlice.setOrigin(9u, 10u, 11u);
-    destinationSlice.setSize(12u, 13u, 14u);
-    destinationSlice.setMipLevel(15u);
-    destinationSlice.setArraySlice(16u);
     GpuClearTextureTaskDesc clearTexture = GpuClearTextureTaskDesc();
-    clearTexture.destination = destination;
-    clearTexture.subresources = TextureSubresourceSet(2u, 3u, 4u, 5u);
-    clearTexture.valueType = GpuClearTextureTaskValueType::DepthStencil;
-    clearTexture.floatValue = Color(0.25f, 0.5f, 0.75f, 1.0f);
-    clearTexture.uintValue = UIntColor(2u, 3u, 5u, 7u);
-    clearTexture.intValue = IntColor(-2, -3, -5, -7);
-    clearTexture.depthValue = 0.125f;
-    clearTexture.stencilValue = 19u;
-    clearTexture.clearDepth = true;
-    clearTexture.clearStencil = true;
+    InitBuiltinCommandIrPayloads(destination, sourceSlice, destinationSlice, clearTexture);
 
     ASSERT_TRUE(capture.captureCopyBuffer(task, packet, queue, source, 16u, destination, 32u, 64u));
     ASSERT_TRUE(capture.captureCopyTexture(task, packet, queue, source, sourceSlice, destination, destinationSlice));

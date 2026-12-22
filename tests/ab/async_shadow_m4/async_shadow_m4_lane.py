@@ -4,17 +4,13 @@ import re
 from dataclasses import dataclass
 from typing import Optional
 
-from window_capture_smoke import SmokeFailure, SmokeSkip
+from window_capture_smoke import DedicatedComputeUnavailable, SmokeFailure, SmokeSkip
 
 
 LIT_ENABLED_FLAG = "1"
 LANE_RE = re.compile(r"StressTestSmokeProject:\s+M4 async compute\s+requested=([01])\s+effective=([01])" r"\s+graphicsQueue=(\d+):(\d+)\s+computeQueue=(\d+):(\d+)" r"\s+computeDedicated=([01])\s+computeSupported=([01])\s+computeGraphics=([01])(?=\s|$)",)
 INVALID_PHYSICAL_QUEUE_INDEX = 65535
 MAX_DEVICE_GENERATION = 65535
-
-
-class DedicatedComputeUnavailable(SmokeSkip):
-    pass
 
 
 @dataclass(frozen=True)

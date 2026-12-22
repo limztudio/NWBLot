@@ -9,6 +9,10 @@ class WindowsDesktopUnavailable(SmokeSkip):
     pass
 
 
+class DedicatedComputeUnavailable(SmokeSkip):
+    pass
+
+
 class SmokeFailure(Exception):
     pass
 

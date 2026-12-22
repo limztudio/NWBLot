@@ -113,162 +113,6 @@ VectorSingle NwbRayTraceAttribNormal(const NwbRayTraceVertexAttrib attrib){
     return VectorSingle(cast<f32>(attrib.normal.x), cast<f32>(attrib.normal.y), cast<f32>(attrib.normal.z), 0.0f);
 }
 
-#if !NWB_RT_NO_GEOMETRY_MATRIX
-NwbMeshSurface NwbRayTraceEvaluateGeometrySurface(
-    const NwbRtInstanceMaterial material,
-    const u32 instanceHeapSlot,
-    const u32 materialTypedHeapSlot,
-    const u32 viewHeapSlot,
-    const VectorSingle position,
-    const VectorSingle direction,
-    const NwbRayTraceGeometryHit geometry
-){
-    NwbShadowHit surfaceHit;
-    surfaceHit.meshInstanceIndex = material.meshInstanceIndex;
-    surfaceHit.surfaceDispatchId = material.surfaceDispatchId;
-    surfaceHit.shadingModelId = material.shadingModelId;
-    surfaceHit.materialConstantByteOffset = material.materialConstantByteOffset;
-    surfaceHit.worldPosition = VectorSingle(position.xyz, 0.0f).xyz;
-    surfaceHit.rayDirection = VectorSingle(direction.xyz, 0.0f).xyz;
-#if NWB_RT_CSG_CAP_FIELDS
-    if(geometry.cutter != s_ShaderCsgRayInvalidIndex)
-        surfaceHit.worldNormal = f32x3u(geometry.geometricNormal.x, geometry.geometricNormal.y, geometry.geometricNormal.z);
-    else
-#endif
-    {
-        const u32 primitive = geometry.primitive;
-        const f32x2u barycentrics = geometry.barycentrics;
-        const u32 triangleBase = primitive * s_RaytraceTriangleCornerCount;
-        const GpuBuffer<NwbRayTracePackedVertexAttrib> attributeBuffer = material.attributes;
-        const NwbRayTraceVertexAttrib a0 = NwbRayTraceDecodeVertexAttrib(attributeBuffer[triangleBase]);
-        const NwbRayTraceVertexAttrib a1 = NwbRayTraceDecodeVertexAttrib(attributeBuffer[triangleBase + 1u]);
-        const NwbRayTraceVertexAttrib a2 = NwbRayTraceDecodeVertexAttrib(attributeBuffer[triangleBase + 2u]);
-        const VectorSingle weights = VectorSingle(1.0f - barycentrics.x - barycentrics.y, barycentrics.x, barycentrics.y, 0.0f);
-        const VectorSingle interpNormal =
-            NwbRayTraceAttribNormal(a0) * weights.x
-            + NwbRayTraceAttribNormal(a1) * weights.y
-            + NwbRayTraceAttribNormal(a2) * weights.z;
-        const VectorSingle interpUv =
-            VectorSingle(a0.uv0.x, a0.uv0.y, 0.0f, 0.0f) * weights.x
-            + VectorSingle(a1.uv0.x, a1.uv0.y, 0.0f, 0.0f) * weights.y
-            + VectorSingle(a2.uv0.x, a2.uv0.y, 0.0f, 0.0f) * weights.z;
-        surfaceHit.worldNormal = NwbRayTraceTransformSurfaceNormal(MatrixSingle(geometry.worldToObject), interpNormal).xyz;
-        surfaceHit.uv0 = f32x2u(interpUv.x, interpUv.y);
-    }
-    const NwbMeshMaterialContext materialContext = NwbShadowBuildMaterialContext(surfaceHit, instanceHeapSlot, materialTypedHeapSlot, viewHeapSlot);
-    const NwbMeshSurfaceInputs inputs = NwbShadowBuildSurfaceInputs(surfaceHit, materialContext);
-    return NwbShadowDispatchSurface(material.surfaceDispatchId, inputs);
-}
-
-NwbRayTraceSurfaceHit NwbRayTraceReconstructGeometryHitOnly(
-    const u32 instanceMaterialHeapSlot,
-    const VectorSingle origin,
-    const VectorSingle direction,
-    const NwbRayTraceGeometryHit geometry
-){
-    NwbRayTraceSurfaceHit hit;
-#if NWB_RT_CSG_ENABLED
-    hit.queryBudgetUnits = geometry.queryBudgetUnits;
-    hit.physicalQueries = geometry.physicalQueries;
-#endif
-    if(!geometry.hit)
-        return hit;
-#if NWB_RT_CSG_ENABLED
-    if(geometry.failure != 0u){
-        hit.hit = true;
-        hit.failure = geometry.failure;
-        hit.distance = geometry.distance;
-        if((geometry.failure & s_ShaderCsgRayFailureAmbiguousNormal) != 0u){
-            hit.instance = geometry.instance;
-            hit.flags = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(geometry.instance).flags;
-        }
-        return hit;
-    }
-#endif
-    hit.hit = true;
-    hit.instance = geometry.instance;
-    hit.primitive = geometry.primitive;
-    hit.distance = geometry.distance;
-    const VectorSingle hitPos = VectorSingle(origin.xyz, 0.0f) + VectorSingle(direction.xyz, 0.0f) * hit.distance;
-    hit.position = f32x4(hitPos.x, hitPos.y, hitPos.z, 0.0f);
-    const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(hit.instance);
-    hit.meshInstanceIndex = material.meshInstanceIndex;
-    hit.flags = material.flags;
-    hit.shadingModelId = material.shadingModelId;
-#if NWB_RT_CSG_CAP_FIELDS
-    hit.cutter = geometry.cutter;
-    hit.geometricNormal = geometry.geometricNormal;
-    if(geometry.cutter != s_ShaderCsgRayInvalidIndex)
-        hit.primitive = s_ShaderCsgRayInvalidIndex;
-    else if(All(VectorSingle(geometry.geometricNormal) == VectorSingle(0.0f)))
-#endif
-    {
-        const VectorSingle geomNormal = NwbRayTraceTriangleGeometricNormal(material, geometry.primitive, MatrixSingle(geometry.worldToObject));
-        hit.geometricNormal = f32x4(geomNormal.x, geomNormal.y, geomNormal.z, 0.0f);
-    }
-    return hit;
-}
-
-NwbRayTraceSurfaceHit NwbRayTraceReconstructValidatedSurfaceHit(
-    const u32 instanceMaterialHeapSlot,
-    const u32 instanceHeapSlot,
-    const u32 materialTypedHeapSlot,
-    const u32 viewHeapSlot,
-    const VectorSingle origin,
-    const VectorSingle direction,
-    const NwbRayTraceGeometryHit geometry
-){
-    NwbRayTraceSurfaceHit hit = NwbRayTraceReconstructGeometryHitOnly(instanceMaterialHeapSlot, origin, direction, geometry);
-    const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(hit.instance);
-    const VectorSingle hitPos = VectorSingle(hit.position.x, hit.position.y, hit.position.z, 0.0f);
-    hit.surface = NwbRayTraceEvaluateGeometrySurface(material, instanceHeapSlot, materialTypedHeapSlot, viewHeapSlot, hitPos, direction, geometry);
-    return hit;
-}
-
-NwbRayTraceSurfaceHit NwbRayTraceReconstructSurfaceHit(
-    const u32 instanceMaterialHeapSlot,
-    const u32 instanceHeapSlot,
-    const u32 materialTypedHeapSlot,
-    const u32 viewHeapSlot,
-    const VectorSingle origin,
-    const VectorSingle direction,
-    const f32 distance,
-    const u32 instance,
-    const u32 primitive,
-    const f32x2u bary,
-    const f32x3x4u worldToObject
-){
-    NwbRayTraceGeometryHit geometry;
-    geometry.hit = true;
-    geometry.instance = instance;
-    geometry.primitive = primitive;
-    geometry.distance = distance;
-    geometry.barycentrics = bary;
-    geometry.worldToObject = worldToObject;
-#if NWB_RT_CSG_CAP_FIELDS
-    geometry.cutter = s_ShaderCsgRayInvalidIndex;
-#endif
-    return NwbRayTraceReconstructValidatedSurfaceHit(instanceMaterialHeapSlot, instanceHeapSlot, materialTypedHeapSlot, viewHeapSlot, origin, direction, geometry);
-}
-
-NwbRayTraceSurfaceHit NwbRayTraceReconstructSurfaceHit(
-    const u32 instanceMaterialHeapSlot,
-    const u32 instanceHeapSlot,
-    const u32 materialTypedHeapSlot,
-    const u32 viewHeapSlot,
-    const VectorSingle origin,
-    const VectorSingle direction,
-    const NwbRayTraceGeometryHit geometry
-){
-    if(!geometry.hit)
-        return NwbRayTraceReconstructGeometryHitOnly(instanceMaterialHeapSlot, origin, direction, geometry);
-#if NWB_RT_CSG_ENABLED
-    if(geometry.failure != 0u)
-        return NwbRayTraceReconstructGeometryHitOnly(instanceMaterialHeapSlot, origin, direction, geometry);
-#endif
-    return NwbRayTraceReconstructValidatedSurfaceHit(instanceMaterialHeapSlot, instanceHeapSlot, materialTypedHeapSlot, viewHeapSlot, origin, direction, geometry);
-}
-#else
 NwbMeshSurface NwbRayTraceEvaluateGeometrySurfaceNoMatrix(
     const NwbRtInstanceMaterial material,
     const u32 instanceHeapSlot,
@@ -364,6 +208,88 @@ NwbRayTraceSurfaceHit NwbRayTraceReconstructGeometryHitOnlyNoMatrix(
         hit.geometricNormal = f32x4(geomNormal.x, geomNormal.y, geomNormal.z, 0.0f);
     }
     return hit;
+}
+
+#if !NWB_RT_NO_GEOMETRY_MATRIX
+NwbMeshSurface NwbRayTraceEvaluateGeometrySurface(
+    const NwbRtInstanceMaterial material,
+    const u32 instanceHeapSlot,
+    const u32 materialTypedHeapSlot,
+    const u32 viewHeapSlot,
+    const VectorSingle position,
+    const VectorSingle direction,
+    const NwbRayTraceGeometryHit geometry
+){
+    return NwbRayTraceEvaluateGeometrySurfaceNoMatrix(material, instanceHeapSlot, materialTypedHeapSlot, viewHeapSlot, position, direction, geometry, MatrixSingle(geometry.worldToObject));
+}
+
+NwbRayTraceSurfaceHit NwbRayTraceReconstructGeometryHitOnly(
+    const u32 instanceMaterialHeapSlot,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const NwbRayTraceGeometryHit geometry
+){
+    return NwbRayTraceReconstructGeometryHitOnlyNoMatrix(instanceMaterialHeapSlot, origin, direction, geometry, MatrixSingle(geometry.worldToObject));
+}
+
+NwbRayTraceSurfaceHit NwbRayTraceReconstructValidatedSurfaceHit(
+    const u32 instanceMaterialHeapSlot,
+    const u32 instanceHeapSlot,
+    const u32 materialTypedHeapSlot,
+    const u32 viewHeapSlot,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const NwbRayTraceGeometryHit geometry
+){
+    NwbRayTraceSurfaceHit hit = NwbRayTraceReconstructGeometryHitOnly(instanceMaterialHeapSlot, origin, direction, geometry);
+    const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(hit.instance);
+    const VectorSingle hitPos = VectorSingle(hit.position.x, hit.position.y, hit.position.z, 0.0f);
+    hit.surface = NwbRayTraceEvaluateGeometrySurface(material, instanceHeapSlot, materialTypedHeapSlot, viewHeapSlot, hitPos, direction, geometry);
+    return hit;
+}
+
+NwbRayTraceSurfaceHit NwbRayTraceReconstructSurfaceHit(
+    const u32 instanceMaterialHeapSlot,
+    const u32 instanceHeapSlot,
+    const u32 materialTypedHeapSlot,
+    const u32 viewHeapSlot,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 distance,
+    const u32 instance,
+    const u32 primitive,
+    const f32x2u bary,
+    const f32x3x4u worldToObject
+){
+    NwbRayTraceGeometryHit geometry;
+    geometry.hit = true;
+    geometry.instance = instance;
+    geometry.primitive = primitive;
+    geometry.distance = distance;
+    geometry.barycentrics = bary;
+    geometry.worldToObject = worldToObject;
+#if NWB_RT_CSG_CAP_FIELDS
+    geometry.cutter = s_ShaderCsgRayInvalidIndex;
+#endif
+    return NwbRayTraceReconstructValidatedSurfaceHit(instanceMaterialHeapSlot, instanceHeapSlot, materialTypedHeapSlot, viewHeapSlot, origin, direction, geometry);
+}
+
+NwbRayTraceSurfaceHit NwbRayTraceReconstructSurfaceHit(
+    const u32 instanceMaterialHeapSlot,
+    const u32 instanceHeapSlot,
+    const u32 materialTypedHeapSlot,
+    const u32 viewHeapSlot,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const NwbRayTraceGeometryHit geometry
+){
+    if(!geometry.hit)
+        return NwbRayTraceReconstructGeometryHitOnly(instanceMaterialHeapSlot, origin, direction, geometry);
+#if NWB_RT_CSG_ENABLED
+    if(geometry.failure != 0u)
+        return NwbRayTraceReconstructGeometryHitOnly(instanceMaterialHeapSlot, origin, direction, geometry);
+#endif
+    return NwbRayTraceReconstructValidatedSurfaceHit(instanceMaterialHeapSlot, instanceHeapSlot, materialTypedHeapSlot, viewHeapSlot, origin, direction, geometry);
 }
 #endif
 

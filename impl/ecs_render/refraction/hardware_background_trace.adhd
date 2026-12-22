@@ -14,7 +14,6 @@
 const f32 s_RefractionCachedHitDepthTolerance = 0.0002f;
 const f32 s_RefractionCachedHitDistanceMin = 0.01f;
 const f32 s_RefractionCachedHitDistanceScale = 0.002f;
-const u32 s_RefractionMaxBackgroundLayers = 3u;
 const f16 s_RefractionOpaqueCoverageMin = 0.999h;
 
 

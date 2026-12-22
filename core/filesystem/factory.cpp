@@ -37,11 +37,6 @@ public:
         return true;
     }
 
-    [[nodiscard]] b8 hasProvider()const noexcept{
-        NothrowScopedLock lock(m_mutex);
-        return m_registered;
-    }
-
     [[nodiscard]] b8 tryAcquire(FilesystemProviderCallbacks& outCallbacks){
         NothrowScopedLock lock(m_mutex);
         if(!m_registered)
@@ -74,10 +69,6 @@ private:
 
 b8 FilesystemProviderRegistry::Register(FilesystemProviderCallbacks callbacks){
     return __hidden_filesystem_factory::GetFilesystemProviderStore().registerCallbacks(Move(callbacks));
-}
-
-b8 FilesystemProviderRegistry::HasProvider()noexcept{
-    return __hidden_filesystem_factory::GetFilesystemProviderStore().hasProvider();
 }
 
 b8 FilesystemProviderRegistry::TryAcquire(FilesystemProviderCallbacks& outCallbacks){

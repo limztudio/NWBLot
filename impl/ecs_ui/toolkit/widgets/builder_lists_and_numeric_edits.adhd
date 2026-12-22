@@ -748,13 +748,31 @@ b8 Builder::paintList(const BuilderItem item, const LayoutBox box){
     const ScrollPlacement placement = measuredPlacement.value().placement;
     const ScrollViewportPlacement scrollbars = measuredPlacement.value().scrollbars;
     mut ListState state = frame.state.value();
-    if(!CommitListScrollState(
-        placement,
-        scrollbars,
+    const Optional<usize> panelIdx = this.m_paint.resolveRegionIndex(frame.style.background, frame.style.backgroundFallback);
+    if(!panelIdx.has_value())
+        return false;
+    const Span<f64> rowOffsets(state.m_rowOffsets);
+    if(!this.commitAndPaintScrollableHost(
+        item.state,
+        box.rectangle,
+        clip,
+        item.enabled,
+        item.contextMenu,
+        frame.token,
         frame.rowHeight,
-        frame.token.contentGeneration,
         frame.revealCursor,
         frame.cursorKey,
+        frame.options.wheelRows,
+        frame.options.horizontalScrollbar != ScrollbarPolicy::Never,
+        frame.options.wheelColumns,
+        false,
+        placement,
+        scrollbars,
+        frame.rowCount,
+        !rowOffsets.empty(),
+        frame.focusOnCommit,
+        panelIdx.value(),
+        AccessibilityRole::List,
         state.cursorKey(),
         state.m_scroll,
         state.m_scrollX,
@@ -767,47 +785,6 @@ b8 Builder::paintList(const BuilderItem item, const LayoutBox box){
         state.m_visibleEndRow
     ))
         return false;
-    const auto background = this.region(frame.style.background, frame.style.backgroundFallback);
-    if(!background.has_value())
-        return false;
-    this.m_paint.pushClip(clip);
-    const b8 painted = this.m_paint.drawRegion(background.value().name, box.rectangle);
-    const b8 popped = this.m_paint.popClip();
-    if(!painted || !popped)
-        return false;
-    HitTargetFactory targets;
-    const Span<f64> rowOffsets(state.m_rowOffsets);
-    const HitTarget host = targets.makeScrollableListHostHitTarget(
-        box.rectangle,
-        clip,
-        item.enabled,
-        item.contextMenu,
-        frame.token,
-        frame.rowHeight,
-        frame.options.wheelRows,
-        frame.options.horizontalScrollbar != ScrollbarPolicy::Never,
-        frame.options.wheelColumns,
-        false,
-        placement,
-        scrollbars,
-        frame.rowCount,
-        !rowOffsets.empty(),
-        frame.focusOnCommit
-    );
-    if(!this.m_context.addTarget(item.state, host))
-        return false;
-    u32 listActions = s_AccessibilityActionFocus;
-    if(item.contextMenu)
-        listActions |= s_AccessibilityActionContextMenu;
-    this.emitAccessibleNode(
-        item.state,
-        AccessibilityRole::List,
-        box.rectangle,
-        StringView(),
-        StringView(),
-        ResolveAccessibleVisibilityStateBits(item.enabled, clip) | s_AccessibilityStateFocusable,
-        listActions
-    );
     if(!this.paintListRows(item, frame, placement, rowOffsets))
         return false;
     frame.rows.clear();

@@ -227,6 +227,188 @@ b8 ValidateLogicComponentAssetPayload(const Name script, const Span<LogicFieldOv
     return true;
 }
 
+b8 AppendLogicFieldOverrideHeader(
+    const StringView fieldName,
+    const LogicFieldKind kind,
+    mut Vector<u8> outBinary
+){
+    if(fieldName.empty() || fieldName.size() > 254u)
+        return false;
+    LogicFieldOverrideHeaderBinary ovHeader;
+    ovHeader.fieldNameLen = cast<u16>(fieldName.size());
+    ovHeader.kind = cast<u8>(kind);
+    ovHeader.reserved0 = 0u;
+    ovHeader.reserved1 = 0u;
+    AppendPOD(outBinary, ovHeader);
+    for(usize b = 0u; b < fieldName.size(); ++b)
+        outBinary.push_back(cast<u8>(fieldName[b]));
+    return true;
+}
+
+b8 AppendLogicFieldValuePayload(const LogicFieldValue value, mut Vector<u8> outBinary){
+    const LogicFieldKind k = value.kind;
+    if(k == LogicFieldKind::Bool){
+        if(value.boolValue)
+            outBinary.push_back(1u);
+        else
+            outBinary.push_back(0u);
+    }
+    else if(k == LogicFieldKind::I8 || k == LogicFieldKind::I16 || k == LogicFieldKind::I32 || k == LogicFieldKind::I64 || k == LogicFieldKind::EnumValue){
+        AppendPOD(outBinary, value.intValue);
+    }
+    else if(k == LogicFieldKind::U8 || k == LogicFieldKind::U16 || k == LogicFieldKind::U32 || k == LogicFieldKind::U64){
+        AppendPOD(outBinary, value.uintValue);
+    }
+    else if(k == LogicFieldKind::F32 || k == LogicFieldKind::F64){
+        AppendPOD(outBinary, value.floatValue);
+    }
+    else if(k == LogicFieldKind::F32x2 || k == LogicFieldKind::F32x3 || k == LogicFieldKind::F32x4){
+        AppendPOD(outBinary, value.floatVec);
+    }
+    else if(k == LogicFieldKind::I32x2 || k == LogicFieldKind::I32x3 || k == LogicFieldKind::I32x4){
+        AppendPOD(outBinary, value.intVec);
+    }
+    else if(k == LogicFieldKind::U32x2 || k == LogicFieldKind::U32x3 || k == LogicFieldKind::U32x4){
+        AppendPOD(outBinary, value.uintVec);
+    }
+    else if(k == LogicFieldKind::Name || k == LogicFieldKind::AssetRef){
+        AppendPOD(outBinary, value.nameValue.hash());
+    }
+    else if(k == LogicFieldKind::String || k == LogicFieldKind::CompactString){
+        const StringView textView = value.textValue.view();
+        if(textView.size() > 254u)
+            return false;
+        LogicTextHeaderBinary textHeader;
+        textHeader.textLen = cast<u16>(textView.size());
+        textHeader.reserved = 0u;
+        AppendPOD(outBinary, textHeader);
+        for(usize b = 0u; b < textView.size(); ++b)
+            outBinary.push_back(cast<u8>(textView[b]));
+    }
+    else{
+        return false;
+    }
+    return true;
+}
+
+b8 ReadLogicFieldOverrideHeader(
+    const Span<u8> binary,
+    const StringView context,
+    const StringView label,
+    mut usize cursor,
+    mut LogicText outFieldName,
+    mut LogicFieldKind outKind
+){
+    const Expected<LogicFieldOverrideHeaderBinary> ovHeaderOpt = ReadPOD<LogicFieldOverrideHeaderBinary>(binary, cursor);
+    if(!ovHeaderOpt.has_value()){
+        error("{} failed: truncated {} header", context, label);
+        return false;
+    }
+    const LogicFieldOverrideHeaderBinary ovHeader = ovHeaderOpt.value();
+    if(ovHeader.fieldNameLen == 0u || ovHeader.fieldNameLen > 254u || ovHeader.reserved0 != 0u || ovHeader.reserved1 != 0u){
+        error("{} failed: invalid {} header", context, label);
+        return false;
+    }
+    if(ovHeader.kind == cast<u8>(LogicFieldKind::None) || ovHeader.kind >= cast<u8>(LogicFieldKind::kCount)){
+        error("{} failed: invalid {} field kind", context, label);
+        return false;
+    }
+    if(!CanReadBytes(binary, cursor, cast<usize>(ovHeader.fieldNameLen))){
+        error("{} failed: truncated {} field name", context, label);
+        return false;
+    }
+    String nameBuf;
+    nameBuf.reserve(cast<usize>(ovHeader.fieldNameLen));
+    for(u16 b = 0u; b < ovHeader.fieldNameLen; ++b)
+        nameBuf.push_back(cast<i8>(binary[cursor + cast<usize>(b)]));
+    cursor += cast<usize>(ovHeader.fieldNameLen);
+    if(!outFieldName.assign(StringView(nameBuf)))
+        return false;
+    outKind = cast<LogicFieldKind>(ovHeader.kind);
+    return true;
+}
+
+b8 ReadLogicFieldValuePayload(
+    const Span<u8> binary,
+    const LogicFieldKind kind,
+    mut usize cursor,
+    mut LogicFieldValue outValue
+){
+    outValue.kind = kind;
+    if(kind == LogicFieldKind::Bool){
+        if(!CanReadBytes(binary, cursor, 1u))
+            return false;
+        const u8 rawBool = binary[cursor];
+        ++cursor;
+        if(rawBool > 1u)
+            return false;
+        outValue.boolValue = rawBool != 0u;
+    }
+    else if(kind == LogicFieldKind::I8 || kind == LogicFieldKind::I16 || kind == LogicFieldKind::I32 || kind == LogicFieldKind::I64 || kind == LogicFieldKind::EnumValue){
+        const Expected<i64> v = ReadPOD<i64>(binary, cursor);
+        if(!v.has_value())
+            return false;
+        outValue.intValue = v.value();
+    }
+    else if(kind == LogicFieldKind::U8 || kind == LogicFieldKind::U16 || kind == LogicFieldKind::U32 || kind == LogicFieldKind::U64){
+        const Expected<u64> v = ReadPOD<u64>(binary, cursor);
+        if(!v.has_value())
+            return false;
+        outValue.uintValue = v.value();
+    }
+    else if(kind == LogicFieldKind::F32 || kind == LogicFieldKind::F64){
+        const Expected<f64> v = ReadPOD<f64>(binary, cursor);
+        if(!v.has_value())
+            return false;
+        outValue.floatValue = v.value();
+    }
+    else if(kind == LogicFieldKind::F32x2 || kind == LogicFieldKind::F32x3 || kind == LogicFieldKind::F32x4){
+        const Expected<f32x4u> v = ReadPOD<f32x4u>(binary, cursor);
+        if(!v.has_value())
+            return false;
+        outValue.floatVec = v.value();
+    }
+    else if(kind == LogicFieldKind::I32x2 || kind == LogicFieldKind::I32x3 || kind == LogicFieldKind::I32x4){
+        const Expected<i32x4u> v = ReadPOD<i32x4u>(binary, cursor);
+        if(!v.has_value())
+            return false;
+        outValue.intVec = v.value();
+    }
+    else if(kind == LogicFieldKind::U32x2 || kind == LogicFieldKind::U32x3 || kind == LogicFieldKind::U32x4){
+        const Expected<u32x4u> v = ReadPOD<u32x4u>(binary, cursor);
+        if(!v.has_value())
+            return false;
+        outValue.uintVec = v.value();
+    }
+    else if(kind == LogicFieldKind::Name || kind == LogicFieldKind::AssetRef){
+        const Expected<NameHash> h = ReadPOD<NameHash>(binary, cursor);
+        if(!h.has_value())
+            return false;
+        outValue.nameValue = Name(h.value());
+    }
+    else if(kind == LogicFieldKind::String || kind == LogicFieldKind::CompactString){
+        const Expected<LogicTextHeaderBinary> textHeaderOpt = ReadPOD<LogicTextHeaderBinary>(binary, cursor);
+        if(!textHeaderOpt.has_value())
+            return false;
+        const LogicTextHeaderBinary textHeader = textHeaderOpt.value();
+        if(textHeader.textLen > 254u || textHeader.reserved != 0u)
+            return false;
+        if(!CanReadBytes(binary, cursor, cast<usize>(textHeader.textLen)))
+            return false;
+        String textBuf;
+        textBuf.reserve(cast<usize>(textHeader.textLen));
+        for(u16 b = 0u; b < textHeader.textLen; ++b)
+            textBuf.push_back(cast<i8>(binary[cursor + cast<usize>(b)]));
+        cursor += cast<usize>(textHeader.textLen);
+        if(!outValue.textValue.assign(StringView(textBuf)))
+            return false;
+    }
+    else{
+        return false;
+    }
+    return true;
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

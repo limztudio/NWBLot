@@ -1,0 +1,57 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#pragma once
+
+
+#include "global.h"
+
+#include <global/array.h>
+#include <global/text_utils.h>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_METASCRIPT_BEGIN
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+inline constexpr usize s_MaxScriptNicknameLength = 127u;
+
+inline constexpr Array<AStringView, 7u> s_ReservedScriptNicknames = {{
+    "asset_bunch",
+    "metadata",
+    "scene",
+    "entity",
+    "project",
+    "logic_component",
+    "subsystem",
+}};
+
+[[nodiscard]] constexpr b8 IsReservedScriptNickname(const AStringView nickname)noexcept{
+    for(const AStringView reserved : s_ReservedScriptNicknames){
+        if(nickname == reserved)
+            return true;
+    }
+    return false;
+}
+
+[[nodiscard]] constexpr b8 IsValidScriptNickname(const AStringView nickname)noexcept{
+    if(nickname.empty() || nickname.size() > s_MaxScriptNicknameLength || !IsAsciiIdentifier(nickname))
+        return false;
+    return !IsReservedScriptNickname(nickname);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_METASCRIPT_END
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

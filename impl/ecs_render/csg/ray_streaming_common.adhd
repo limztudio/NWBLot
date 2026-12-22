@@ -239,21 +239,6 @@ u32 NwbCsgRayLoadTwoAnalyticCutsFromHeader(
 #endif
 }
 
-u32 NwbCsgRayLoadTwoAnalyticCuts(
-    const u32 contextSlot,
-    const u32x4u range,
-    const NwbCsgRayInstance instance,
-    const NwbBvhNode root,
-    const VectorSingle origin,
-    const VectorSingle direction,
-    const f32 minimum,
-    const f32 maximum,
-    out f32x2u outSegment,
-    out NwbCsgRayTwoCuts outCuts
-){
-    return NwbCsgRayLoadTwoAnalyticCutsFromHeader(contextSlot, NwbCsgRayLoadHeader(contextSlot), range, instance, root, origin, direction, minimum, maximum, outSegment, outCuts);
-}
-
 b8 NwbCsgRayStreamingIsUncut(const f32 t, const NwbCsgRayTwoCuts cuts, out u32 outInterval){
     const u32 has0 = cast<u32>(cuts.cutCount >= 1u);
     const u32 in0 = has0 & cast<u32>(t >= cuts.cut0.x) & cast<u32>(t <= cuts.cut0.y);

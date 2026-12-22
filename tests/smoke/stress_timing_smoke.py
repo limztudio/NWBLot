@@ -27,6 +27,7 @@ from stress_launch_environment import StressLaunchEnvironment
 from stress_reflection_diagnostics import LIT_SCREEN, LIT_SCREEN_ATTEMPTS, LIT_SCREEN_HITS, LIT_SCREEN_ITERATIONS, LIT_SCREEN_RETURNS, LIT_SUMS, ReflectionDiagnostics
 from stress_presentation_evidence import PresentationEvidence, DISABLE_HARDWARE_RT, GPU_DEBUG, INTERVAL, DONE, verify_ray_tracing
 from stress_shadow_evidence import ShadowEvidence, SHADOW_TRANSPARENT_SAMPLING, SHADOW_RECEIVER_RESOLUTION, SOFTWARE_SHADOW_BACKENDS, SOFTWARE_SHADOW_COVERAGE, SOFTWARE_SHADOW_BLOCKER_SEARCH, SOFTWARE_SHADOW_CAPTURE_CADENCE
+from smoke_capture_suite import validate_output_directory_no_overlap
 from smoke_failure_reporting import write_failure_report
 from window_capture_smoke import SmokeFailure, SmokeSkip, build_launch_environment, run_self_exiting_smoke_process, write_json, write_status
 
@@ -84,12 +85,13 @@ def reserve_output(requested, protected):
     if requested is None:
         return Path(tempfile.mkdtemp(prefix="nwb_stress_presentation_timing_")).resolve()
     output = requested.resolve()
-    if output.exists():
-        raise SmokeFailure("output must be new; prior evidence is never overwritten")
-    for item in protected:
-        item = item.resolve()
-        if output == item or output.is_relative_to(item) or item.is_relative_to(output):
-            raise SmokeFailure("output overlaps a protected input")
+    validate_output_directory_no_overlap(
+        output,
+        [item.resolve() for item in protected],
+        "output overlaps a protected input",
+        forbid_existing=True,
+        existing_message="output must be new; prior evidence is never overwritten",
+    )
     output.mkdir(parents=True, exist_ok=False)
     return output
 

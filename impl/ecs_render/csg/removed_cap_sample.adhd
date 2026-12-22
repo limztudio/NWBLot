@@ -62,17 +62,6 @@ NwbCsgRemovedCapSample NwbCsgSampleRemovedCapAtPixelWithDims(
     return result;
 }
 
-NwbCsgRemovedCapSample NwbCsgSampleRemovedCapAtPixel(
-    const u32x2u pixel,
-    const u32x4u workRect,
-    const GpuRWTexture2DArray<f32x4> removedIntervalDepth,
-    const GpuRWTexture2DArray<u32x2u> removedIntervalData,
-    const GpuRWTexture2DArray<u32x2u> removedIntervalCount,
-    const u32 receiverIndex
-){
-    return NwbCsgSampleRemovedCapAtPixelWithDims(pixel, workRect, removedIntervalDepth.getDimensionsUniform(), removedIntervalDepth, removedIntervalData, removedIntervalCount, receiverIndex);
-}
-
 NwbCsgRemovedCapSample NwbCsgSampleNearestRemovedCap(
     const u32x2u pixel,
     const u32x4u workRect,

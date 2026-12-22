@@ -11,12 +11,50 @@ from window_capture_image_codec import Bmp24Codec
 from window_capture_smoke import SKIP_EXIT_CODE, SmokeFailure
 
 DEFAULT_CAPTURE_TIMEOUT_MARGIN_SECONDS = 90
+GPU_DEBUG_MARKERS = ("Loader: GPU debug validation enabled",)
 DEFAULT_EVIDENCE_GALLERY_STYLE = (
     "body{background:#141922;color:#e7edf5;font:16px system-ui;margin:28px}"
     "main{display:grid;grid-template-columns:repeat(auto-fit,minmax(440px,1fr));gap:20px}"
     "article{background:#202937;padding:16px}img{display:block;width:100%;margin-top:12px}"
     "a{color:#8cf}pre{white-space:pre-wrap}h2{font-size:19px}"
 )
+
+
+def add_capture_suite_arguments(
+    parser,
+    *,
+    default_timeout=60.0,
+    timeout_help=None,
+    require_logserver=False,
+    include_application_arg=True,
+):
+    parser.add_argument("--executable", type=Path, required=True)
+    parser.add_argument("--working-directory", type=Path, required=True)
+    parser.add_argument("--output-directory", type=Path, required=True)
+    parser.add_argument("--logserver-executable", type=Path, required=require_logserver)
+    timeout_kwargs = {"type": float, "default": default_timeout}
+    if timeout_help is not None:
+        timeout_kwargs["help"] = timeout_help
+    parser.add_argument("--timeout", **timeout_kwargs)
+    if include_application_arg:
+        parser.add_argument("--application-arg", action="append", default=[])
+
+
+def validate_gpu_debug(text, application_args):
+    requested = any(value == "--gpudbg" or value.startswith("--gpudbg=") for value in application_args)
+    if requested:
+        lines = [line.strip() for line in text.splitlines()]
+        if any(lines.count(marker) != 1 for marker in GPU_DEBUG_MARKERS):
+            raise SmokeFailure("requested GPU validation requires exactly one Loader activation marker")
+    return {"requested": requested, "markers": list(GPU_DEBUG_MARKERS) if requested else []}
+
+
+def validate_output_directory_no_overlap(output, protected_roots, error_message, *, forbid_existing=False, existing_message=None):
+    if forbid_existing and output.exists():
+        raise SmokeFailure(existing_message or "output directory must be new; old evidence is never replaced")
+    for protected in protected_roots:
+        if output == protected or output.is_relative_to(protected) or protected.is_relative_to(output):
+            raise SmokeFailure(error_message)
 
 
 def build_window_capture_command(

@@ -23,7 +23,6 @@
 
 const StringView s_SurfelIrradianceClearMarkerLabel = "Surfel Irradiance Clear";
 const StringView s_SurfelAgeFreeMarkerLabel = "Surfel GI Age Free";
-const StringView s_SurfelCellHeadClearMarkerLabel = "Surfel GI Cell Head Clear";
 const StringView s_SurfelHashBuildMarkerLabel = "Surfel GI Hash Build";
 const StringView s_SurfelSpawnMarkerLabel = "Surfel GI Spawn";
 const StringView s_SurfelTraceBuildArgsMarkerLabel = "Surfel GI Trace Build Args";
@@ -38,7 +37,6 @@ const StringView s_SurfelInitCellHeadClearMarkerLabel = "Surfel GI Initialize Ce
 const StringView s_SurfelInitCounterClearMarkerLabel = "Surfel GI Initialize Counter Clear";
 const StringView s_SurfelInitFreeListClearMarkerLabel = "Surfel GI Initialize Free-List Clear";
 const StringView s_SurfelInitLifecycleMarkerLabel = "Surfel GI Initialize Lifecycle";
-const StringView s_SurfelSnapshotCopyMarkerLabel = "Surfel GI Snapshot Copy";
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

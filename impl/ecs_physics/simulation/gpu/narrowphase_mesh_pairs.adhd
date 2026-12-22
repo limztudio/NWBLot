@@ -53,6 +53,170 @@ b8 NwbPhysicsFindClosestPointOnClosedMesh(
     return found;
 }
 
+void NwbPhysicsEmitTriFaceClipContacts(
+    const b8 faceIsA,
+    const VectorSingle incV0,
+    const VectorSingle incV1,
+    const VectorSingle incV2,
+    const VectorSingle refV0,
+    const VectorSingle refV1,
+    const VectorSingle refV2,
+    const VectorSingle refE0,
+    const VectorSingle refE1,
+    const VectorSingle refE2,
+    const VectorSingle rawRefN,
+    const VectorSingle refPlanePt,
+    const VectorSingle winNInA,
+    const VectorSingle winN,
+    const VectorSingle originA3,
+    const VectorSingle rotA,
+    const f32 rA,
+    const f32 rB,
+    const f32 totalR,
+    const f32 maxDist,
+    const u32 localTriA,
+    const u32 localTriB,
+    mut f32 bestSep,
+    mut VectorSingle chosenWorldN,
+    mut u32 bestLocalTriA,
+    mut u32 bestLocalTriB,
+    mut Array<f32x4, s_ShaderPhysicsMaxManifoldPoints> candWA,
+    mut Array<f32x4, s_ShaderPhysicsMaxManifoldPoints> candWB,
+    mut Array<f32x4, s_ShaderPhysicsMaxManifoldPoints> candNorm,
+    mut Array<f32, s_ShaderPhysicsMaxManifoldPoints> candSep,
+    mut Array<u32, s_ShaderPhysicsMaxManifoldPoints> candFeat,
+    mut u32 candCount,
+    mut b8 overflow
+){
+    Array<f32x4, s_GpuMaxClipPoints> poly0;
+    Array<u32, s_GpuMaxClipPoints> feats0;
+    Array<f32x4, s_GpuMaxClipPoints> poly1;
+    Array<u32, s_GpuMaxClipPoints> feats1;
+    for(u32 k = 0u; k < s_GpuMaxClipPoints; ++k){
+        poly0[k] = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        feats0[k] = 0u;
+        poly1[k] = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        feats1[k] = 0u;
+    }
+    poly0[0u] = incV0;
+    poly0[1u] = incV1;
+    poly0[2u] = incV2;
+    const u32 polyCount = NwbPhysicsClipPolyAgainstTriEdges(poly0, feats0, 3u, refV0, refV1, refV2, refE0, refE1, refE2, rawRefN, poly1, feats1, overflow);
+    if(overflow)
+        return;
+    for(u32 k = 0u; k < polyCount && !overflow; ++k){
+        const VectorSingle ptRaw = poly1[k];
+        const VectorSingle pt = VectorSingle(ptRaw.xyz, 0.0f);
+        f32 sep = 0.0f;
+        if(faceIsA)
+            sep = Dot(winNInA.xyz, (pt - refPlanePt).xyz) - totalR;
+        else
+            sep = Dot(winNInA.xyz, (refPlanePt - pt).xyz) - totalR;
+        if(sep > maxDist)
+            continue;
+        const VectorSingle wPt = originA3 + NwbPhysicsQuatRotate(pt, rotA);
+        VectorSingle wAOut = VectorSingle(0.0f);
+        VectorSingle wBOut = VectorSingle(0.0f);
+        u32 feat = 0u;
+        if(faceIsA){
+            wAOut = wPt - winN * (sep + rB);
+            wBOut = wPt - winN * rB;
+            feat = NwbPhysicsMakeFeatureId(3u, localTriA & 0xffu, 3u, (localTriB & 0xffu) ^ k);
+        }
+        else{
+            wAOut = wPt + winN * rA;
+            wBOut = wPt + winN * (sep + rA);
+            feat = NwbPhysicsMakeFeatureId(3u, (localTriA & 0xffu) ^ k, 3u, localTriB & 0xffu);
+        }
+        if(sep < bestSep){
+            bestSep = sep;
+            chosenWorldN = winN;
+            bestLocalTriA = localTriA;
+            bestLocalTriB = localTriB;
+        }
+        NwbPhysicsPushMeshCand(wAOut, wBOut, winN, sep, feat, candWA, candWB, candNorm, candSep, candFeat, candCount);
+    }
+}
+
+void NwbPhysicsTryClosedMeshMeshInteriorFallback(
+    const b8 targetIsB,
+    const u32 targetNodeBase,
+    const u32 targetTriBase,
+    const u32 srcNodeBase,
+    const u32 srcTriBase,
+    const GpuBuffer<GpuPhysicsMeshBvhNode> meshNodes,
+    const GpuBuffer<GpuPhysicsMeshTriangle> meshTris,
+    const VectorSingle posSrcInTarget,
+    const VectorSingle rotSrcToTarget,
+    const VectorSingle originTarget3,
+    const VectorSingle rotTarget,
+    const f32 rA,
+    const f32 rB,
+    const f32 totalR,
+    const f32 maxDist,
+    mut VectorSingle chosenWorldN,
+    mut u32 bestLocalTriA,
+    mut u32 bestLocalTriB,
+    mut Array<f32x4, s_ShaderPhysicsMaxManifoldPoints> candWA,
+    mut Array<f32x4, s_ShaderPhysicsMaxManifoldPoints> candWB,
+    mut Array<f32x4, s_ShaderPhysicsMaxManifoldPoints> candNorm,
+    mut Array<f32, s_ShaderPhysicsMaxManifoldPoints> candSep,
+    mut Array<u32, s_ShaderPhysicsMaxManifoldPoints> candFeat,
+    mut u32 candCount,
+    mut b8 overflow
+){
+    const GpuPhysicsMeshBvhNode srcRoot = meshNodes[srcNodeBase];
+    const VectorSingle cInTarget = posSrcInTarget + NwbPhysicsQuatRotate((VectorSingle(srcRoot.minBounds, 0.0f) + VectorSingle(srcRoot.maxBounds, 0.0f)) * 0.5f, rotSrcToTarget);
+    const GpuPhysicsMeshTriangle srcTri0 = meshTris[srcTriBase];
+    const VectorSingle vInTarget = posSrcInTarget + NwbPhysicsQuatRotate(VectorSingle(srcTri0.v0, 0.0f), rotSrcToTarget);
+    VectorSingle probe = VectorSingle(0.0f);
+    b8 inside = NwbPhysicsIsPointInsideClosedMesh(targetNodeBase, targetTriBase, meshNodes, meshTris, cInTarget, overflow);
+    if(!overflow && inside){
+        probe = cInTarget;
+    }
+    else if(!overflow){
+        inside = NwbPhysicsIsPointInsideClosedMesh(targetNodeBase, targetTriBase, meshNodes, meshTris, vInTarget, overflow);
+        if(!overflow && inside)
+            probe = vInTarget;
+    }
+    if(overflow || !inside)
+        return;
+
+    VectorSingle closePt = VectorSingle(0.0f);
+    VectorSingle closeN = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+    u32 closeTri = 0u;
+    f32 dist = 0.0f;
+    const b8 foundClosest = NwbPhysicsFindClosestPointOnClosedMesh(targetNodeBase, targetTriBase, meshNodes, meshTris, probe, closePt, closeN, closeTri, dist, overflow);
+    if(overflow || !foundClosest)
+        return;
+
+    const VectorSingle worldOut = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(closeN, rotTarget), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    const VectorSingle wProbe = originTarget3 + NwbPhysicsQuatRotate(probe, rotTarget);
+    const VectorSingle wSurf = originTarget3 + NwbPhysicsQuatRotate(closePt, rotTarget);
+    const f32 sep = -(dist + totalR);
+    if(sep > maxDist)
+        return;
+
+    VectorSingle nAtoB = worldOut;
+    VectorSingle wAOut = wSurf + nAtoB * rA;
+    VectorSingle wBOut = wProbe - nAtoB * rB;
+    u32 feat = NwbPhysicsMakeFeatureId(3u, closeTri & 0xffu, 3u, 0u);
+    if(targetIsB){
+        nAtoB = -worldOut;
+        wAOut = wProbe + nAtoB * rA;
+        wBOut = wSurf - nAtoB * rB;
+        feat = NwbPhysicsMakeFeatureId(3u, 0u, 3u, closeTri & 0xffu);
+        bestLocalTriA = s_NullIndex;
+        bestLocalTriB = closeTri;
+    }
+    else{
+        bestLocalTriA = closeTri;
+        bestLocalTriB = s_NullIndex;
+    }
+    chosenWorldN = nAtoB;
+    NwbPhysicsPushMeshCand(wAOut, wBOut, nAtoB, sep, feat, candWA, candWB, candNorm, candSep, candFeat, candCount);
+}
+
 void NwbPhysicsCollideMeshMeshPair(
     const GpuPhysicsShapeProxy proxyA,
     const VectorSingle originA,
@@ -417,86 +581,26 @@ void NwbPhysicsCollideMeshMeshPair(
                             NwbPhysicsPushMeshCand(wAOut, wBOut, winN, winSep, NwbPhysicsMakeFeatureId(3u, (localTriA & 0xffu) ^ bestEA, 3u, (localTriB & 0xffu) ^ bestEB), candWA, candWB, candNorm, candSep, candFeat, candCount);
                         }
                         else if(winKind == 0u){
-                            Array<f32x4, s_GpuMaxClipPoints> poly0;
-                            Array<u32, s_GpuMaxClipPoints> feats0;
-                            Array<f32x4, s_GpuMaxClipPoints> poly1;
-                            Array<u32, s_GpuMaxClipPoints> feats1;
-                            for(u32 k = 0u; k < s_GpuMaxClipPoints; ++k){
-                                poly0[k] = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
-                                feats0[k] = 0u;
-                                poly1[k] = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
-                                feats1[k] = 0u;
-                            }
-                            poly0[0u] = b0InA;
-                            poly0[1u] = b1InA;
-                            poly0[2u] = b2InA;
-                            const VectorSingle vA0 = vertsA[0u];
-                            const VectorSingle vA1 = vertsA[1u];
-                            const VectorSingle vA2 = vertsA[2u];
-                            const VectorSingle eA0 = edgesA[0u];
-                            const VectorSingle eA1 = edgesA[1u];
-                            const VectorSingle eA2 = edgesA[2u];
-                            const u32 polyCount = NwbPhysicsClipPolyAgainstTriEdges(poly0, feats0, 3u, vA0, vA1, vA2, eA0, eA1, eA2, rawTriNA, poly1, feats1, overflow);
-                            if(!overflow){
-                                for(u32 k = 0u; k < polyCount && !overflow; ++k){
-                                    const VectorSingle ptBRaw = poly1[k];
-                                    const VectorSingle ptB = VectorSingle(ptBRaw.xyz, 0.0f);
-                                    const f32 sep = Dot(winNInA.xyz, (ptB - av0).xyz) - totalR;
-                                    if(sep > maxDist)
-                                        continue;
-                                    const VectorSingle wPtB = originA3 + NwbPhysicsQuatRotate(ptB, rotA);
-                                    const VectorSingle wAOut = wPtB - winN * (sep + rB);
-                                    const VectorSingle wBOut = wPtB - winN * rB;
-                                    if(sep < bestSep){
-                                        bestSep = sep;
-                                        chosenWorldN = winN;
-                                        bestLocalTriA = localTriA;
-                                        bestLocalTriB = localTriB;
-                                    }
-                                    NwbPhysicsPushMeshCand(wAOut, wBOut, winN, sep, NwbPhysicsMakeFeatureId(3u, localTriA & 0xffu, 3u, (localTriB & 0xffu) ^ k), candWA, candWB, candNorm, candSep, candFeat, candCount);
-                                }
-                            }
+                            NwbPhysicsEmitTriFaceClipContacts(
+                                true, b0InA, b1InA, b2InA,
+                                VectorSingle(vertsA[0u]), VectorSingle(vertsA[1u]), VectorSingle(vertsA[2u]),
+                                VectorSingle(edgesA[0u]), VectorSingle(edgesA[1u]), VectorSingle(edgesA[2u]),
+                                rawTriNA, av0, winNInA, winN, originA3, rotA,
+                                rA, rB, totalR, maxDist, localTriA, localTriB,
+                                bestSep, chosenWorldN, bestLocalTriA, bestLocalTriB,
+                                candWA, candWB, candNorm, candSep, candFeat, candCount, overflow
+                            );
                         }
                         else{
-                            Array<f32x4, s_GpuMaxClipPoints> poly0;
-                            Array<u32, s_GpuMaxClipPoints> feats0;
-                            Array<f32x4, s_GpuMaxClipPoints> poly1;
-                            Array<u32, s_GpuMaxClipPoints> feats1;
-                            for(u32 k = 0u; k < s_GpuMaxClipPoints; ++k){
-                                poly0[k] = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
-                                feats0[k] = 0u;
-                                poly1[k] = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
-                                feats1[k] = 0u;
-                            }
-                            poly0[0u] = av0;
-                            poly0[1u] = av1;
-                            poly0[2u] = av2;
-                            const VectorSingle vB0 = vertsB[0u];
-                            const VectorSingle vB1 = vertsB[1u];
-                            const VectorSingle vB2 = vertsB[2u];
-                            const VectorSingle eB0 = edgesB[0u];
-                            const VectorSingle eB1 = edgesB[1u];
-                            const VectorSingle eB2 = edgesB[2u];
-                            const u32 polyCount = NwbPhysicsClipPolyAgainstTriEdges(poly0, feats0, 3u, vB0, vB1, vB2, eB0, eB1, eB2, rawTriNBInA, poly1, feats1, overflow);
-                            if(!overflow){
-                                for(u32 k = 0u; k < polyCount && !overflow; ++k){
-                                    const VectorSingle ptARaw = poly1[k];
-                                    const VectorSingle ptA = VectorSingle(ptARaw.xyz, 0.0f);
-                                    const f32 sep = Dot(winNInA.xyz, (b0InA - ptA).xyz) - totalR;
-                                    if(sep > maxDist)
-                                        continue;
-                                    const VectorSingle wPtA = originA3 + NwbPhysicsQuatRotate(ptA, rotA);
-                                    const VectorSingle wAOut = wPtA + winN * rA;
-                                    const VectorSingle wBOut = wPtA + winN * (sep + rA);
-                                    if(sep < bestSep){
-                                        bestSep = sep;
-                                        chosenWorldN = winN;
-                                        bestLocalTriA = localTriA;
-                                        bestLocalTriB = localTriB;
-                                    }
-                                    NwbPhysicsPushMeshCand(wAOut, wBOut, winN, sep, NwbPhysicsMakeFeatureId(3u, (localTriA & 0xffu) ^ k, 3u, localTriB & 0xffu), candWA, candWB, candNorm, candSep, candFeat, candCount);
-                                }
-                            }
+                            NwbPhysicsEmitTriFaceClipContacts(
+                                false, av0, av1, av2,
+                                VectorSingle(vertsB[0u]), VectorSingle(vertsB[1u]), VectorSingle(vertsB[2u]),
+                                VectorSingle(edgesB[0u]), VectorSingle(edgesB[1u]), VectorSingle(edgesB[2u]),
+                                rawTriNBInA, b0InA, winNInA, winN, originA3, rotA,
+                                rA, rB, totalR, maxDist, localTriA, localTriB,
+                                bestSep, chosenWorldN, bestLocalTriA, bestLocalTriB,
+                                candWA, candWB, candNorm, candSep, candFeat, candCount, overflow
+                            );
                         }
                     }
                 }
@@ -510,80 +614,21 @@ void NwbPhysicsCollideMeshMeshPair(
             const VectorSingle invRotB = NwbPhysicsQuatConj(rotB);
             const VectorSingle posAInB = NwbPhysicsQuatRotate(originA3 - originB3, invRotB);
             const VectorSingle rotAToB = NwbPhysicsQuatNormalize(NwbPhysicsQuatMul(invRotB, rotA));
-            const GpuPhysicsMeshBvhNode rootA = meshNodes[nodeBaseA];
-            const VectorSingle cAInB = posAInB + NwbPhysicsQuatRotate((VectorSingle(rootA.minBounds, 0.0f) + VectorSingle(rootA.maxBounds, 0.0f)) * 0.5f, rotAToB);
-            const GpuPhysicsMeshTriangle triA0 = meshTris[triBaseA];
-            const VectorSingle vAInB = posAInB + NwbPhysicsQuatRotate(VectorSingle(triA0.v0, 0.0f), rotAToB);
-            VectorSingle probeB = VectorSingle(0.0f);
-            b8 insideB = NwbPhysicsIsPointInsideClosedMesh(nodeBaseB, triBaseB, meshNodes, meshTris, cAInB, overflow);
-            if(!overflow && insideB){
-                probeB = cAInB;
-            }
-            else if(!overflow){
-                insideB = NwbPhysicsIsPointInsideClosedMesh(nodeBaseB, triBaseB, meshNodes, meshTris, vAInB, overflow);
-                if(!overflow && insideB)
-                    probeB = vAInB;
-            }
-            if(!overflow && insideB){
-                VectorSingle closePt = VectorSingle(0.0f);
-                VectorSingle closeN = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-                u32 closeTri = 0u;
-                f32 dist = 0.0f;
-                const b8 foundClosest = NwbPhysicsFindClosestPointOnClosedMesh(nodeBaseB, triBaseB, meshNodes, meshTris, probeB, closePt, closeN, closeTri, dist, overflow);
-                if(!overflow && foundClosest){
-                    const VectorSingle worldOut = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(closeN, rotB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-                    const VectorSingle nAtoB = -worldOut;
-                    const VectorSingle wProbe = originB3 + NwbPhysicsQuatRotate(probeB, rotB);
-                    const VectorSingle wSurf = originB3 + NwbPhysicsQuatRotate(closePt, rotB);
-                    const f32 sep = -(dist + totalR);
-                    const VectorSingle wAOut = wProbe + nAtoB * rA;
-                    const VectorSingle wBOut = wSurf - nAtoB * rB;
-                    if(sep <= maxDist){
-                        chosenWorldN = nAtoB;
-                        bestLocalTriA = s_NullIndex;
-                        bestLocalTriB = closeTri;
-                        NwbPhysicsPushMeshCand(wAOut, wBOut, nAtoB, sep, NwbPhysicsMakeFeatureId(3u, 0u, 3u, closeTri & 0xffu), candWA, candWB, candNorm, candSep, candFeat, candCount);
-                    }
-                }
-            }
+            NwbPhysicsTryClosedMeshMeshInteriorFallback(
+                true, nodeBaseB, triBaseB, nodeBaseA, triBaseA, meshNodes, meshTris,
+                posAInB, rotAToB, originB3, rotB, rA, rB, totalR, maxDist,
+                chosenWorldN, bestLocalTriA, bestLocalTriB,
+                candWA, candWB, candNorm, candSep, candFeat, candCount, overflow
+            );
         }
         const b8 closedA = (meshTris[triBaseA].meshFlags & s_GpuMeshFlagClosed) != 0u;
         if(!overflow && candCount == 0u && closedA){
-            const GpuPhysicsMeshBvhNode rootB = meshNodes[nodeBaseB];
-            const VectorSingle cBInA = posBInA + NwbPhysicsQuatRotate((VectorSingle(rootB.minBounds, 0.0f) + VectorSingle(rootB.maxBounds, 0.0f)) * 0.5f, rotBToA);
-            const GpuPhysicsMeshTriangle triB0 = meshTris[triBaseB];
-            const VectorSingle vBInA = posBInA + NwbPhysicsQuatRotate(VectorSingle(triB0.v0, 0.0f), rotBToA);
-            VectorSingle probeA = VectorSingle(0.0f);
-            b8 insideA = NwbPhysicsIsPointInsideClosedMesh(nodeBaseA, triBaseA, meshNodes, meshTris, cBInA, overflow);
-            if(!overflow && insideA){
-                probeA = cBInA;
-            }
-            else if(!overflow){
-                insideA = NwbPhysicsIsPointInsideClosedMesh(nodeBaseA, triBaseA, meshNodes, meshTris, vBInA, overflow);
-                if(!overflow && insideA)
-                    probeA = vBInA;
-            }
-            if(!overflow && insideA){
-                VectorSingle closePt = VectorSingle(0.0f);
-                VectorSingle closeN = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-                u32 closeTri = 0u;
-                f32 dist = 0.0f;
-                const b8 foundClosest = NwbPhysicsFindClosestPointOnClosedMesh(nodeBaseA, triBaseA, meshNodes, meshTris, probeA, closePt, closeN, closeTri, dist, overflow);
-                if(!overflow && foundClosest){
-                    const VectorSingle nAtoB = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(closeN, rotA), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-                    const VectorSingle wProbe = originA3 + NwbPhysicsQuatRotate(probeA, rotA);
-                    const VectorSingle wSurf = originA3 + NwbPhysicsQuatRotate(closePt, rotA);
-                    const f32 sep = -(dist + totalR);
-                    const VectorSingle wAOut = wSurf + nAtoB * rA;
-                    const VectorSingle wBOut = wProbe - nAtoB * rB;
-                    if(sep <= maxDist){
-                        chosenWorldN = nAtoB;
-                        bestLocalTriA = closeTri;
-                        bestLocalTriB = s_NullIndex;
-                        NwbPhysicsPushMeshCand(wAOut, wBOut, nAtoB, sep, NwbPhysicsMakeFeatureId(3u, closeTri & 0xffu, 3u, 0u), candWA, candWB, candNorm, candSep, candFeat, candCount);
-                    }
-                }
-            }
+            NwbPhysicsTryClosedMeshMeshInteriorFallback(
+                false, nodeBaseA, triBaseA, nodeBaseB, triBaseB, meshNodes, meshTris,
+                posBInA, rotBToA, originA3, rotA, rA, rB, totalR, maxDist,
+                chosenWorldN, bestLocalTriA, bestLocalTriB,
+                candWA, candWB, candNorm, candSep, candFeat, candCount, overflow
+            );
         }
     }
 

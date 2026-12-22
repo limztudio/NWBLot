@@ -267,6 +267,61 @@ usize AppendPaintCommand(
     return pushedIndex;
 }
 
+b8 TryAppendClippedQuadVertices(
+    const Rect rectangle,
+    const VectorSingle clipOrigin,
+    const VectorSingle clipEnd,
+    const Rect uv,
+    const b8 applyUv,
+    const Color premultiplied,
+    mut Vector<Vertex> vertices,
+    mut Vector<u32> indices
+){
+    const VectorSingle rectOrigin(rectangle.x, rectangle.y, 0.0f, 0.0f);
+    const VectorSingle rectEnd = rectOrigin + VectorSingle(rectangle.width, rectangle.height, 0.0f, 0.0f);
+    if(!IsFinite(rectEnd.xy))
+        return false;
+    const VectorSingle clippedOrigin = VectorSelect(rectOrigin, clipOrigin, VectorGreater(clipOrigin, rectOrigin));
+    const VectorSingle clippedEnd = VectorSelect(rectEnd, clipEnd, VectorLess(clipEnd, rectEnd));
+    const VectorSingle visSize = clippedEnd - clippedOrigin;
+    const f32 x0 = clippedOrigin.x;
+    const f32 y0 = clippedOrigin.y;
+    const f32 visW = visSize.x;
+    const f32 visH = visSize.y;
+    if(!(visW > 0.0f) || !(visH > 0.0f) || !IsFinite(visSize.xy))
+        return false;
+    const f32 visEndX = clippedEnd.x;
+    const f32 visEndY = clippedEnd.y;
+    if(vertices.size() > cast<usize>(u32.max - s_PaintQuadVertexCount) || indices.size() > cast<usize>(u32.max - s_PaintQuadIndexCount)){
+        assert(false);
+        return false;
+    }
+    f32 left = 0.0f;
+    f32 top = 0.0f;
+    f32 right = 0.0f;
+    f32 bottom = 0.0f;
+    if(applyUv){
+        if(x0 == rectangle.x && y0 == rectangle.y && visEndX == rectEnd.x && visEndY == rectEnd.y){
+            left = uv.x;
+            top = uv.y;
+            right = uv.x + uv.width;
+            bottom = uv.y + uv.height;
+        }
+        else{
+            const VectorSingle uvEdges = ((VectorSingle(x0, y0, visEndX, visEndY) - VectorSingle(rectangle.x, rectangle.y, rectangle.x, rectangle.y)) / VectorSingle(rectangle.width, rectangle.height, rectangle.width, rectangle.height)) * VectorSingle(uv.width, uv.height, uv.width, uv.height) + VectorSingle(uv.x, uv.y, uv.x, uv.y);
+            left = uvEdges.x;
+            top = uvEdges.y;
+            right = uvEdges.z;
+            bottom = uvEdges.w;
+        }
+    }
+    vertices.push_back(Vertex(Point(x0, y0), Point(left, top), premultiplied));
+    vertices.push_back(Vertex(Point(visEndX, y0), Point(right, top), premultiplied));
+    vertices.push_back(Vertex(Point(visEndX, visEndY), Point(right, bottom), premultiplied));
+    vertices.push_back(Vertex(Point(x0, visEndY), Point(left, bottom), premultiplied));
+    return true;
+}
+
 void EmitPaintQuadValidated(
     const b8 recording,
     const PaintClipEntry clipEntry,
@@ -296,53 +351,14 @@ void EmitPaintQuadValidated(
     }
     if(!(rectangle.width > 0.0f) || !(rectangle.height > 0.0f) || !(clipEntry.rect.width > 0.0f) || !(clipEntry.rect.height > 0.0f) || color.a <= 0.0f)
         return;
-    const VectorSingle rectOrigin(rectangle.x, rectangle.y, 0.0f, 0.0f);
-    const VectorSingle rectEnd = rectOrigin + VectorSingle(rectangle.width, rectangle.height, 0.0f, 0.0f);
-    if(!IsFinite(rectEnd.xy))
-        return;
     const VectorSingle clipEnd(clipEntry.right, clipEntry.bottom, 0.0f, 0.0f);
     const VectorSingle clipOrigin(clipEntry.rect.x, clipEntry.rect.y, 0.0f, 0.0f);
-    const VectorSingle clippedOrigin = VectorSelect(rectOrigin, clipOrigin, VectorGreater(clipOrigin, rectOrigin));
-    const VectorSingle clippedEnd = VectorSelect(rectEnd, clipEnd, VectorLess(clipEnd, rectEnd));
-    const VectorSingle visSize = clippedEnd - clippedOrigin;
-    const f32 x0 = clippedOrigin.x;
-    const f32 y0 = clippedOrigin.y;
-    const f32 visW = visSize.x;
-    const f32 visH = visSize.y;
-    if(!(visW > 0.0f) || !(visH > 0.0f) || !IsFinite(visSize.xy))
-        return;
-    const f32 visEndX = clippedEnd.x;
-    const f32 visEndY = clippedEnd.y;
-    if(vertices.size() > cast<usize>(u32.max - s_PaintQuadVertexCount) || indices.size() > cast<usize>(u32.max - s_PaintQuadIndexCount)){
-        assert(false);
-        return;
-    }
-    f32 left = 0.0f;
-    f32 top = 0.0f;
-    f32 right = 0.0f;
-    f32 bottom = 0.0f;
-    if(material != PaintMaterial::Solid && (uv.width != 0.0f || uv.height != 0.0f || uv.x != 0.0f || uv.y != 0.0f)){
-        if(x0 == rectangle.x && y0 == rectangle.y && visEndX == rectEnd.x && visEndY == rectEnd.y){
-            left = uv.x;
-            top = uv.y;
-            right = uv.x + uv.width;
-            bottom = uv.y + uv.height;
-        }
-        else{
-            const VectorSingle uvEdges = ((VectorSingle(x0, y0, visEndX, visEndY) - VectorSingle(rectangle.x, rectangle.y, rectangle.x, rectangle.y)) / VectorSingle(rectangle.width, rectangle.height, rectangle.width, rectangle.height)) * VectorSingle(uv.width, uv.height, uv.width, uv.height) + VectorSingle(uv.x, uv.y, uv.x, uv.y);
-            left = uvEdges.x;
-            top = uvEdges.y;
-            right = uvEdges.z;
-            bottom = uvEdges.w;
-        }
-    }
+    const b8 applyUv = material != PaintMaterial::Solid && (uv.width != 0.0f || uv.height != 0.0f || uv.x != 0.0f || uv.y != 0.0f);
     const Color premultiplied = PremultiplyPaintColor(color);
     const u32 vertexBase = cast<u32>(vertices.size());
     const u32 firstIndex = cast<u32>(indices.size());
-    vertices.push_back(Vertex(Point(x0, y0), Point(left, top), premultiplied));
-    vertices.push_back(Vertex(Point(visEndX, y0), Point(right, top), premultiplied));
-    vertices.push_back(Vertex(Point(visEndX, visEndY), Point(right, bottom), premultiplied));
-    vertices.push_back(Vertex(Point(x0, visEndY), Point(left, bottom), premultiplied));
+    if(!TryAppendClippedQuadVertices(rectangle, clipOrigin, clipEnd, uv, applyUv, premultiplied, vertices, indices))
+        return;
     indices.push_back(vertexBase);
     indices.push_back(vertexBase + 1u);
     indices.push_back(vertexBase + 2u);

@@ -278,22 +278,6 @@ class SoftBodyRuntimeMeshCpuState{
     public Vector<u32> gpuVertTriList;
     public Vector<f32x4> gpuUv0Padded;
 
-    public Span<u32> packedLocalVertexRefs()const{
-        return Span<u32>(this.m_packedLocalVertRefsScratch);
-    }
-
-    public Span<u8> paddedPositionRefDeltas()const{
-        return Span<u8>(this.m_paddedPosDeltasScratch);
-    }
-
-    public Span<u8> paddedAttributeRefDeltas()const{
-        return Span<u8>(this.m_paddedAttrDeltasScratch);
-    }
-
-    public Span<u8> paddedPrimitiveIndices()const{
-        return Span<u8>(this.m_paddedPrimIndicesScratch);
-    }
-
     public b8 needsTopologyRebuild(const SoftBody sb, const TransformComponent xf, const Name sourceMeshName)const{
         if(!this.topologyValid)
             return true;

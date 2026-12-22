@@ -12,17 +12,12 @@
 
 #include <core/common/log.h>
 #include <core/metascript/lexer.h>
+#include <core/metascript/script_nickname.h>
 
 #include <global/algorithm.h>
 #include <global/filesystem/operations.h>
 #include <global/sync.h>
 #include <global/text_utils.h>
-
-#if defined(FOUNDATION_PLATFORM_WINDOWS)
-#include <windows.h>
-#else
-#include <sys/stat.h>
-#endif
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -40,16 +35,6 @@ namespace __hidden_script_nickname_index{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-inline constexpr AStringView s_ReservedNicknames[] = {
-    "asset_bunch",
-    "metadata",
-    "scene",
-    "entity",
-    "project",
-    "logic_component",
-    "subsystem",
-};
-
 inline constexpr Name s_ReservedNicknameNames[] = {
     Name("asset_bunch"),
     Name("metadata"),
@@ -59,52 +44,6 @@ inline constexpr Name s_ReservedNicknameNames[] = {
     Name("logic_component"),
     Name("subsystem"),
 };
-
-
-[[nodiscard]] inline b8 IsAsciiAlpha(const char ch)noexcept{
-    return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z');
-}
-
-[[nodiscard]] inline b8 IsAsciiDigit(const char ch)noexcept{
-    return ch >= '0' && ch <= '9';
-}
-
-[[nodiscard]] inline b8 IsAsciiIdentStart(const char ch)noexcept{
-    return IsAsciiAlpha(ch) || ch == '_';
-}
-
-[[nodiscard]] inline b8 IsAsciiIdentChar(const char ch)noexcept{
-    return IsAsciiAlpha(ch) || IsAsciiDigit(ch) || ch == '_';
-}
-
-template<typename ArenaT>
-[[nodiscard]] inline b8 QueryDiskFileStamp(const ::Path<ArenaT>& diskPath, u64& outSize, u64& outMtimeLow, u64& outMtimeHigh)noexcept{
-#if defined(FOUNDATION_PLATFORM_WINDOWS)
-    WIN32_FILE_ATTRIBUTE_DATA attrData{};
-    if(!::GetFileAttributesExW(diskPath.c_str(), GetFileExInfoStandard, &attrData))
-        return false;
-    if((attrData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0u)
-        return false;
-    outSize = (static_cast<u64>(attrData.nFileSizeHigh) << 32u) | static_cast<u64>(attrData.nFileSizeLow);
-    outMtimeLow = static_cast<u64>(attrData.ftLastWriteTime.dwLowDateTime);
-    outMtimeHigh = static_cast<u64>(attrData.ftLastWriteTime.dwHighDateTime);
-    return true;
-#else
-    struct stat status{};
-    if(::stat(diskPath.c_str(), &status) != 0 || S_ISDIR(status.st_mode))
-        return false;
-    outSize = static_cast<u64>(status.st_size);
-    outMtimeLow = static_cast<u64>(status.st_mtime);
-#if defined(__APPLE__)
-    outMtimeHigh = static_cast<u64>(status.st_mtimespec.tv_nsec);
-#elif defined(_POSIX_C_SOURCE) && _POSIX_C_SOURCE >= 200809L
-    outMtimeHigh = static_cast<u64>(status.st_mtim.tv_nsec);
-#else
-    outMtimeHigh = 0u;
-#endif
-    return true;
-#endif
-}
 
 struct CachedScriptFileEntry final{
     AssetString canonicalKey;
@@ -502,11 +441,12 @@ static void CollectScriptFiles(const Span<const Path> roots, ScratchArena& scrat
             const auto ext = filePath.extensionView();
             if(!EqualsAsciiIgnoreCase(ext, FOUNDATION_TEXT(".adhd")))
                 continue;
-            u64 fileSize = 0u;
-            u64 mtimeLow = 0u;
-            u64 mtimeHigh = 0u;
-            if(!QueryDiskFileStamp(filePath, fileSize, mtimeLow, mtimeHigh))
+            const Expected<DiskFileStamp> stamp = QueryDiskFileStamp(filePath);
+            if(!stamp)
                 continue;
+            const u64 fileSize = stamp->sizeBytes;
+            const u64 mtimeLow = stamp->mtimeLow;
+            const u64 mtimeHigh = stamp->mtimeHigh;
             const auto resolvedPath = AbsolutePath(filePath);
             const ::Path<ScratchArena> normalPath = resolvedPath ? resolvedPath->lexicallyNormal() : filePath.lexicallyNormal();
             ScratchString key(scratchArena);
@@ -548,25 +488,13 @@ static void CollectScriptFiles(const Span<const Path> roots, ScratchArena& scrat
 
 
 b8 IsValidScriptNickname(const AStringView nickname)noexcept{
-    if(nickname.empty() || nickname.size() > 127u)
-        return false;
-    if(!__hidden_script_nickname_index::IsAsciiIdentStart(nickname[0]))
-        return false;
-    for(usize i = 1u; i < nickname.size(); ++i){
-        if(!__hidden_script_nickname_index::IsAsciiIdentChar(nickname[i]))
-            return false;
-    }
-    for(const AStringView reserved : __hidden_script_nickname_index::s_ReservedNicknames){
-        if(nickname == reserved)
-            return false;
-    }
-    return true;
+    return Core::Metascript::IsValidScriptNickname(nickname);
 }
 
 b8 IsReservedScriptNicknameName(const Name nickname)noexcept{
     if(!nickname)
         return true;
-    for(const Name reserved : __hidden_script_nickname_index::s_ReservedNicknameNames){
+    for(const Name& reserved : __hidden_script_nickname_index::s_ReservedNicknameNames){
         if(nickname == reserved)
             return true;
     }
@@ -722,12 +650,12 @@ b8 ContainsAnyLogicNicknameToken(
 
     usize i = 0u;
     while(i < rawText.size()){
-        if(!__hidden_script_nickname_index::IsAsciiIdentStart(rawText[i])){
+        if(!IsAsciiIdentifierStart(rawText[i])){
             ++i;
             continue;
         }
         const usize start = i++;
-        while(i < rawText.size() && __hidden_script_nickname_index::IsAsciiIdentChar(rawText[i]))
+        while(i < rawText.size() && IsAsciiIdentifierChar(rawText[i]))
             ++i;
         const AStringView token = rawText.substr(start, i - start);
         for(const ScratchString& nick : nicknames){

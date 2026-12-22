@@ -1,6 +1,7 @@
 import math
 
 from reflection_image_analysis import ReflectionImageAnalysis, FOREGROUND_REGION, GLASS_REGION, OPAQUE_REGION
+from window_capture_image_regions import ImageRegions
 from reflection_roughness_image_evidence import ReflectionRoughnessImageEvidence
 from reflection_smoke import SmokeFailure
 
@@ -64,8 +65,8 @@ class ReflectionFeedbackImageAnalysis:
             results = []
             for frame in (baseline, feedback):
                 width, height, rows = ReflectionImageAnalysis.validate_frame(frame)
-                counts = {name: sum(ReflectionImageAnalysis.marker_color(rows[y][x], LIT_RED) or ReflectionImageAnalysis.marker_color(rows[y][x], LIT_GREEN) for x, y in ReflectionImageAnalysis.region_pixels(width, height, region)) for name, region in (("opaque", OPAQUE_REGION), ("glass", GLASS_REGION))}
-                counts["foreground"] = sum(ReflectionImageAnalysis.blue_foreground(rows[y][x]) for x, y in ReflectionImageAnalysis.region_pixels(width, height, FOREGROUND_REGION))
+                counts = {name: sum(ReflectionImageAnalysis.marker_color(rows[y][x], LIT_RED) or ReflectionImageAnalysis.marker_color(rows[y][x], LIT_GREEN) for x, y in ImageRegions.region_pixels(width, height, region)) for name, region in (("opaque", OPAQUE_REGION), ("glass", GLASS_REGION))}
+                counts["foreground"] = sum(ReflectionImageAnalysis.blue_foreground(rows[y][x]) for x, y in ImageRegions.region_pixels(width, height, FOREGROUND_REGION))
                 if min(counts.values()) < 100:
                     raise SmokeFailure("feedback opaque/glass composition lost a reflected region or its foreground control")
                 results.append(counts)

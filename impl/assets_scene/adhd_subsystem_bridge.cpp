@@ -44,9 +44,7 @@ b8 BridgedSubsystemMetadata::extractFromFileNative(const BasicStringView<tchar> 
     Core::Metascript::MetaArena metaArena(Name("impl/assets_scene/subsystem_metadata_extract"));
     ::Path<Core::Metascript::MetaArena> metaFilePath(metaArena, filePathNative);
     Core::Metascript::MVector<::Path<Core::Metascript::MetaArena>> metaIncludeDirs(metaArena);
-    metaIncludeDirs.reserve(includeDirNatives.size());
-    for(const BasicStringView<tchar> dirNative : includeDirNatives)
-        metaIncludeDirs.emplace_back(metaArena, dirNative);
+    AdhdBridgeDetail::AppendIncludeDirPaths(metaArena, includeDirNatives, metaIncludeDirs);
 
     Core::Metascript::Adhd::ExtractedSubsystemClassMetadata extracted(metaArena);
     Core::Metascript::MVector<Core::Metascript::MString> included(metaArena);
@@ -100,15 +98,8 @@ b8 BridgedSubsystemMetadata::extractFromFileNative(const BasicStringView<tchar> 
         }
         dstField.enumBegin = m_enumEntries.size();
         dstField.enumCount = srcField.enumEntries.size();
-        for(const Core::Metascript::Adhd::LogicEnumEntryMetadata& srcEntry : srcField.enumEntries){
-            BridgedSubsystemEnumEntry dstEntry{};
-            if(!dstEntry.name.assign(AStringView(srcEntry.name.data(), srcEntry.name.size()))){
-                m_errorMessage.assign("subsystem enum entry name exceeds LogicText capacity");
-                return false;
-            }
-            dstEntry.value = srcEntry.value;
-            m_enumEntries.push_back(dstEntry);
-        }
+        if(!AdhdBridgeDetail::AppendEnumEntries(srcField.enumEntries, "subsystem enum entry name exceeds LogicText capacity", m_enumEntries, m_errorMessage))
+            return false;
         if(!dstField.defaultAssetRef.assign(AStringView(srcField.defaultAssetRef.data(), srcField.defaultAssetRef.size()))){
             m_errorMessage.assign("subsystem default asset ref exceeds LogicText capacity");
             return false;
@@ -126,9 +117,7 @@ b8 BridgedSubsystemMetadata::extractFromFileNative(const BasicStringView<tchar> 
         m_fields.push_back(dstField);
     }
 
-    m_includedPaths.reserve(included.size());
-    for(const Core::Metascript::MString& path : included)
-        m_includedPaths.emplace_back(path.data(), path.size(), m_arena);
+    AdhdBridgeDetail::CopyIncludedPaths(included, m_arena, m_includedPaths);
     return true;
 }
 

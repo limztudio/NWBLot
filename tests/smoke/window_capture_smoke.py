@@ -19,7 +19,7 @@ from window_capture_output_reader import CaptureOutputReader
 from window_capture_process_output import CapturedProcessOutput
 from window_capture_termination import CaptureProcessTermination
 from window_capture_frame import WindowFrameCapture
-from window_capture_outcome import SmokeFailure, SmokeSkip, write_status  # noqa: E402
+from window_capture_outcome import DedicatedComputeUnavailable, SmokeFailure, SmokeSkip, write_status  # noqa: E402
 from window_capture_image import read_bmp_24  # noqa: E402
 from window_capture_scene_evidence import SurfelCoverageImageEvidence  # noqa: E402
 from window_capture_x11 import LinuxX11Capture  # noqa: E402

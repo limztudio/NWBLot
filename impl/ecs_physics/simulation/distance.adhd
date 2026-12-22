@@ -1122,16 +1122,7 @@ LocalRayHit ShapeCastChainView(
     VectorSingle castQueryRot = localQueryRot;
     const VectorSingle identPos(0.0f);
     const VectorSingle identRot(0.0f, 0.0f, 0.0f, 1.0f);
-    if(queryProxy.kind == ProxyKind::PointCloud && queryProxy.points.size() <= s_MaxHullVertices && queryProxy.scaleMinMargin.w < 0.0f){
-        for(usize pi = 0u; pi < queryProxy.points.size(); ++pi){
-            const f32x3u qpi = queryProxy.points[pi];
-            const VectorSingle lp = TransformPointValues(localQueryPos, localQueryRot, VectorSingle(qpi.x, qpi.y, qpi.z, 0.0f));
-            preQueryPts.push_back(f32x3u(lp.x, lp.y, lp.z));
-        }
-        castQueryProxy = MakeSpanProxyView(Span<f32x3u>(preQueryPts), queryProxy.radius);
-        castQueryPos = identPos;
-        castQueryRot = identRot;
-    }
+    PrepareLocalPointCloudQueryProxy(queryProxy, localQueryPos, localQueryRot, preQueryPts, castQueryProxy, castQueryPos, castQueryRot);
 
     f32 curMax = maxFraction;
     BvhMetricSpillStack<256u> stack;

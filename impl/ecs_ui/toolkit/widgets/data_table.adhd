@@ -212,18 +212,6 @@ class TableState : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsValidTableOptions(const TableOptions options){
-    return IsValidScrollableSelectionOptions(
-        options.width,
-        options.height,
-        options.selectionMode,
-        options.horizontalScrollbar,
-        options.verticalScrollbar,
-        options.wheelRows,
-        options.wheelColumns
-    );
-}
-
 b8 IsValidTableStyle(const TableStyle style){
     return IsBoundedUiPadding(style.list.row.padding)
         && IsValidUiPadding(style.list.padding)
@@ -633,7 +621,7 @@ b8 ApplyTableControlAction(
     mut TableResult result
 ){
     const u64 inputGeneration = state.m_inputGeneration;
-    if(!IsValidTableOptions(options) || !options.enabled || !IsValidTableColumns(columns) || action.control.empty())
+    if(!IsValidScrollableSelectionOptions(options) || !options.enabled || !IsValidTableColumns(columns) || action.control.empty())
         return false;
     ControlToken token;
     token.instanceGeneration = inputGeneration;
@@ -728,8 +716,7 @@ b8 ApplyTableControlAction(
         return true;
     }
     if(options.selectionMode == ListSelectionMode::Single){
-        ListResult listResult;
-        ApplySingleListSelection(
+        ApplySingleSelectionResult(
             options.selectOnNavigate,
             activate,
             candidate,
@@ -739,14 +726,11 @@ b8 ApplyTableControlAction(
             state.m_cursor,
             state.m_anchor,
             state.m_ensureCursor,
-            listResult
+            result.selectionChanged,
+            result.activated,
+            result.activatedKey,
+            result.valid
         );
-        result.selectionChanged = result.selectionChanged || listResult.selectionChanged;
-        if(activate){
-            result.activated = true;
-            result.activatedKey = candidate;
-        }
-        result.valid = true;
         return true;
     }
     const auto candDisplayFound = state.m_displayIndexByKey.find(candidate);
@@ -756,27 +740,17 @@ b8 ApplyTableControlAction(
     u64 nextAnchor = state.m_anchor;
     Vector<u64> rangeKeys;
     if(action.extend){
-        u64 resolvedAnchorKey = state.m_anchor;
         u64 anchorIdx = candIdx;
-        b8 haveAnchor = false;
-        if(resolvedAnchorKey != 0u){
-            const auto anchorFound = state.m_displayIndexByKey.find(resolvedAnchorKey);
-            if(anchorFound != state.m_displayIndexByKey.end() && source.rowEnabled(state.m_sortedOrder[cast<usize>(anchorFound.value())])){
-                haveAnchor = true;
-                anchorIdx = anchorFound.value();
-            }
-        }
-        if(!haveAnchor && state.m_cursor != 0u){
-            const auto curFound = state.m_displayIndexByKey.find(state.m_cursor);
-            if(curFound != state.m_displayIndexByKey.end() && source.rowEnabled(state.m_sortedOrder[cast<usize>(curFound.value())])){
-                haveAnchor = true;
-                resolvedAnchorKey = state.m_cursor;
-                anchorIdx = curFound.value();
-            }
-        }
-        if(!haveAnchor)
-            resolvedAnchorKey = candidate;
-        nextAnchor = resolvedAnchorKey;
+        const Optional<const TableState> stateLoan(state);
+        const Optional<const ITableDataSource> sourceLoan(source);
+        const Func<64u, Expected<Optional<u64>>(const u64)> resolveEnabled = lambda[const stateLoan, const sourceLoan](const u64 key) -> Expected<Optional<u64>>{
+            const auto found = stateLoan.value().m_displayIndexByKey.find(key);
+            if(found != stateLoan.value().m_displayIndexByKey.end() && sourceLoan.value().rowEnabled(stateLoan.value().m_sortedOrder[cast<usize>(found.value())]))
+                return Expected<Optional<u64>>(Optional<u64>(found.value()));
+            return Expected<Optional<u64>>(Optional<u64>());
+        };
+        if(!ResolveMultiSelectionAnchor(state.m_anchor, state.m_cursor, candidate, candIdx, resolveEnabled, nextAnchor, anchorIdx))
+            return false;
         CollectEnabledTableRangeKeys(state, source, anchorIdx, candIdx, rangeKeys);
     }
     if(!MatchesTableSource(source, token.contentGeneration, token.contentRevision) || state.m_inputGeneration != inputGeneration)

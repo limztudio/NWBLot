@@ -10,6 +10,7 @@ import sys
 from csg_optics_smoke import require_refraction_match, require_refraction_distinct
 from refraction_gallery_smoke import capture
 from framebuffer_png_encoder import FramebufferPngEncoder
+from smoke_capture_suite import add_capture_suite_arguments
 from window_capture_smoke import SKIP_EXIT_CODE, SmokeFailure
 
 LIT_AUTOMATIC = "automatic"
@@ -93,13 +94,8 @@ def analyze_frames(frames, identity_only=False):
 
 def parse_args(argv):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--executable", type=Path, required=True)
-    parser.add_argument("--working-directory", type=Path, required=True)
-    parser.add_argument("--output-directory", type=Path, required=True)
-    parser.add_argument("--logserver-executable", type=Path)
+    add_capture_suite_arguments(parser, default_timeout=90.0)
     parser.add_argument("--frames", type=int, default=16)
-    parser.add_argument("--timeout", type=float, default=90.0)
-    parser.add_argument("--application-arg", action="append", default=[])
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--identity-only", action=LIT_STORE_TRUE, help="Run only the six identity controls.")
     selection.add_argument("--near-air-only", action=LIT_STORE_TRUE, help="Run only the four near-air measured-thickness controls.")

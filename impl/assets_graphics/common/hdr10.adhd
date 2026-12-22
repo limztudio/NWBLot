@@ -58,10 +58,6 @@ VectorSingle NwbHdr10UiLinearToNits(const VectorSingle linearRec709){
     return VectorSingle((linearRec2020 * s_Hdr10UiPaperWhiteNits).xyz, 0.0f);
 }
 
-VectorSingle NwbHdr10EncodeScene(const VectorSingle linearRec709){
-    return NwbHdr10PqEncodeNits(NwbHdr10SceneToNits(linearRec709));
-}
-
 VectorSingle NwbHdr10EncodeUiLinear(const VectorSingle linearRec709){
     return NwbHdr10PqEncodeNits(NwbHdr10UiLinearToNits(linearRec709));
 }

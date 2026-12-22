@@ -44,10 +44,6 @@ VectorSingle NwbMeshViewBasisRayDirection(const VectorSingle ndc, const NwbMeshV
     return VectorSingle(Normalize(oriented.xyz).xyz, 0.0f);
 }
 
-VectorSingle NwbMeshViewRayDirection(const u32 viewHeapSlot, const VectorSingle ndc){
-    return NwbMeshViewBasisRayDirection(ndc, NwbMeshViewBuildRayBasis(viewHeapSlot));
-}
-
 VectorSingle NwbMeshViewRadialPosition(const u32 viewHeapSlot, const u32x2u outputPixel, const u32x2u sourcePixel, const u32x2u extent, const f32 distance){
     const NwbMeshViewRayBasis basis = NwbMeshViewBuildRayBasis(viewHeapSlot);
     const VectorSingle direction = NwbMeshViewBasisRayDirection(NwbMeshViewPixelNdc(outputPixel, extent), basis);

@@ -165,6 +165,58 @@ Expected<ExternalFinalReadPair> AddExternalFinalReadPair(
     return out;
 }
 
+Expected<ExternalFinalReadPair> AddExternalFinalReadPairWithTerminalReader(
+    mut GpuTaskGraph graph,
+    const GpuTaskResourceRange range,
+    const Name terminalIdentity,
+    const StringView terminalLabel,
+    mut GpuTaskId outTerminalReader
+){
+    outTerminalReader = GpuTaskId();
+    const Expected<ExternalFinalReadPair> pairResult = AddExternalFinalReadPair(
+        graph,
+        GpuGraphResourceType::Texture,
+        range,
+        range,
+        ResourceStates::ShaderResource,
+        ResourceStates::CopySource,
+        ResourceQueueSharing::GraphicsAndAsyncCompute,
+        false,
+        true,
+        GpuPhysicalQueueId()
+    );
+    if(!pairResult.has_value())
+        return MakeUnexpected(Failure());
+    const ExternalFinalReadPair pair = pairResult.value();
+    if(!pair.resource.valid() || !pair.earlierReader.valid() || !pair.finalizingReader.valid())
+        return MakeUnexpected(Failure());
+
+    Array<GpuTaskResourceUse, 1> terminalUses = Array<GpuTaskResourceUse, 1>();
+    terminalUses[0u].resource = pair.resource;
+    terminalUses[0u].range = range;
+    terminalUses[0u].requiredState = ResourceStates::ShaderResource;
+    terminalUses[0u].access = GpuTaskResourceAccess::Read;
+    terminalUses[0u].hasIndependentStateSource = true;
+
+    Array<GpuTaskId, 1> terminalDeps = Array<GpuTaskId, 1>();
+    terminalDeps[0u] = pair.finalizingReader;
+
+    GpuTaskSchedulingHint terminalScheduling = GpuTaskSchedulingHint();
+    terminalScheduling.forceSubmissionBoundary = true;
+    terminalScheduling.allowPacketMerge = false;
+    GpuTaskDesc terminalDesc = GpuTaskDesc();
+    terminalDesc.setIdentity(terminalIdentity);
+    terminalDesc.setMarkerLabel(terminalLabel);
+    terminalDesc.setScheduling(terminalScheduling);
+    terminalDesc.setDependencies(terminalDeps);
+    terminalDesc.setResourceUses(terminalUses);
+    const Expected<GpuTaskId> terminalReaderResult = graph.addTask(terminalDesc, GraphicsCommands());
+    if(!terminalReaderResult.has_value() || !terminalReaderResult.value().valid())
+        return MakeUnexpected(Failure());
+    outTerminalReader = terminalReaderResult.value();
+    return pair;
+}
+
 Expected<GpuTaskId> AddGpuEmptyTask(const Name identity, const StringView label, mut GpuTaskGraph graph){
     const Span<GpuTaskId> emptyDeps = Span<GpuTaskId>();
     const Span<GpuTaskResourceUse> emptyUses = Span<GpuTaskResourceUse>();

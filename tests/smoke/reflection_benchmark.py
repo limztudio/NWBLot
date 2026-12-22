@@ -13,7 +13,6 @@ from functools import partial
 import math
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import sys
 import time
@@ -28,6 +27,7 @@ from gpu_timing_parse import load_name_symbols
 from experiment_statistics import PairedExperimentAnalysis
 from reflection_experiment_analysis import ReflectionExperimentAnalysis
 from reflection_gpu_coverage import (FRAME, CONTROLS, OBSERVED_CONTROLS, KERNELS, KNOWN_SCOPES, ReflectionGpuCoverage)
+from window_capture_process_output import CapturedProcessOutput
 from reflection_workload_qualification import ReflectionWorkloadQualification
 from gpu_timing_evidence import GpuTimingEvidence
 from smoke_volume_identity import authored_volume_hashes, file_identity, runtime_pipeline_cache_paths
@@ -169,16 +169,6 @@ def validate_trial_log(text, args, variant):
         raise SmokeFailure(f"render-target dimensions changed or differ from the benchmark contract: {sorted(dimensions)}")
 
 
-def retain_and_validate_process_output(capture, directory):
-    if capture is None:
-        raise SmokeFailure("reflection process output capture is missing")
-    output_path = directory / "process_output.log"
-    shutil.copyfile(capture.path, output_path)
-    output_text = output_path.read_text(encoding=LIT_UTF_8, errors="replace")
-    if output_text:
-        validate_expected_log_text(output_text, (), (*STRICT_LOG_FAILURE_MESSAGES, "Exception:"))
-
-
 def run_trial(args, variant, block, position, symbols, executable_identity, *, cleanup_status=None):
     timing_evidence = GpuTimingEvidence(symbols)
     directory = args.output_directory / f"block_{block:02d}_{position:02d}_{variant.name}"
@@ -235,7 +225,12 @@ def run_trial(args, variant, block, position, symbols, executable_identity, *, c
         exit_code, tail = CaptureProcessTermination.terminate_process(runtime, LIT_REFLECTION_BENCHMARK, handle, preserve_capture=True)
         runtime = None
         (directory / "process_tail.txt").write_text(tail, encoding=LIT_UTF_8)
-        retain_and_validate_process_output(capture, directory)
+        CapturedProcessOutput.retain_and_validate_process_output(
+            capture,
+            directory / "process_output.log",
+            (*STRICT_LOG_FAILURE_MESSAGES, "Exception:"),
+            missing_message="reflection process output capture is missing",
+        )
         require_normal_process_exit(exit_code, tail, LIT_REFLECTION_BENCHMARK)
         log_text = shutdown_logserver_and_collect(logserver, log_directory, baseline, pattern)
         logserver = None
@@ -259,7 +254,12 @@ def run_trial(args, variant, block, position, symbols, executable_identity, *, c
             if runtime is not None:
                 capture = getattr(runtime, "_nwb_output_capture", None)
                 exit_code, tail = CaptureProcessTermination.terminate_process(runtime, LIT_REFLECTION_BENCHMARK, handle, preserve_capture=True)
-                retain_and_validate_process_output(capture, directory)
+                CapturedProcessOutput.retain_and_validate_process_output(
+            capture,
+            directory / "process_output.log",
+            (*STRICT_LOG_FAILURE_MESSAGES, "Exception:"),
+            missing_message="reflection process output capture is missing",
+        )
                 require_normal_process_exit(exit_code, tail, LIT_REFLECTION_BENCHMARK)
         except (SmokeFailure, OSError, subprocess.SubprocessError) as error:
             cleanup_errors.append(f"application cleanup: {error}")

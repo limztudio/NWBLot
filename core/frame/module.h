@@ -89,19 +89,11 @@ public:
     void setPerfCapture(const Perf::CaptureOptions& options);
     [[nodiscard]] IClipboardService& clipboard()noexcept;
 
-    [[nodiscard]] inline IClipboardService* tryClipboard()noexcept{ return m_clipboard.get(); }
-
     [[nodiscard]] ITextInputService& textInput()noexcept;
-
-    [[nodiscard]] inline ITextInputService* tryTextInput()noexcept{ return m_textInput.get(); }
 
     [[nodiscard]] ICursorService& cursor()noexcept;
 
-    [[nodiscard]] inline ICursorService* tryCursor()noexcept{ return m_cursor.get(); }
-
     [[nodiscard]] IAccessibilityService& accessibility()noexcept;
-
-    [[nodiscard]] inline IAccessibilityService* tryAccessibility()noexcept{ return m_accessibility.get(); }
 
     [[nodiscard]] inline const Perf::Session& perfSession()const noexcept{ return m_perfSession; }
 

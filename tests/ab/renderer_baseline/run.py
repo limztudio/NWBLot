@@ -34,7 +34,43 @@ from window_capture_smoke import (  # noqa: E402
     build_launch_environment, create_capture_backend, ensure_process_running, launch_logserver, launch_testbed, require_normal_process_exit,
     shutdown_logserver_and_collect, write_json, )
 from window_capture_validation import validate_capture_result  # noqa: E402
-from renderer_baseline_corpus import CorpusReference, sha256_file, effective_frozen_environment, load_reference, load_corpus_reference, apply_corpus_limits, verify_corpus  # noqa: E402
+from renderer_baseline_corpus import (  # noqa: E402
+    CorpusReference,
+    LIT_BASELINE,
+    LIT_CANDIDATE_SOURCE_REVISION,
+    LIT_CAPTURE_FILE,
+    LIT_CAPTURE_FREEZE_FRAME,
+    LIT_CAPTURE_KIND,
+    LIT_CAPTURE_MODE,
+    LIT_CAPTURE_SHA256,
+    LIT_CHANGED_FRACTION,
+    LIT_COMPARISON_JSON,
+    LIT_DIFFERENCE,
+    LIT_FIXED_DELTA_SECONDS,
+    LIT_FRAME_LOCKED,
+    LIT_FROZEN_ENVIRONMENT,
+    LIT_GPU_VALIDATION,
+    LIT_MANIFEST_JSON,
+    LIT_MAXIMUM_CHANGED_FRACTION,
+    LIT_MAXIMUM_MAX_ABS,
+    LIT_MAXIMUM_MEAN_ABS,
+    LIT_NWB_RENDERER_BASELINE_COMPARISON_V1,
+    LIT_PROFILE,
+    LIT_REFERENCE_SOURCE_REVISION,
+    LIT_RUNTIME_LOG,
+    LIT_SCHEMA,
+    LIT_SETTLED,
+    LIT_SETTLE_SECONDS,
+    LIT_SOURCE_REVISION,
+    LIT_UTF_8,
+    SCHEMA,
+    apply_corpus_limits,
+    effective_frozen_environment,
+    load_corpus_reference,
+    load_reference,
+    sha256_file,
+    verify_corpus,
+)
 
 LIT_NWB_SMOKE_FRAMEBUFFER_CAPTURE_PATH = "NWB_SMOKE_FRAMEBUFFER_CAPTURE_PATH"
 LIT_NWB_SMOKE_FRAMEBUFFER_CAPTURE_FRAME_COUNT = "NWB_SMOKE_FRAMEBUFFER_CAPTURE_FRAME_COUNT"
@@ -45,36 +81,9 @@ LIT_MAXIMUM_MEAN_ABS_2 = "--maximum-mean-abs"
 
 LIT_GIT = "git"
 LIT_UNAVAILABLE = "unavailable"
-LIT_FRAME_LOCKED = "frame-locked"
-LIT_SETTLED = "settled"
 LIT_RENDERER_BASELINE_CAPTURE = "renderer baseline capture"
 LIT_RENDERER_BASELINE_LOGSERVER = "renderer baseline logserver"
-LIT_UTF_8 = "utf-8"
-LIT_SCHEMA = "schema"
-LIT_CAPTURE_KIND = "capture_kind"
-LIT_PROFILE = "profile"
-LIT_CAPTURE_MODE = "capture_mode"
-LIT_CAPTURE_FREEZE_FRAME = "capture_freeze_frame"
-LIT_FIXED_DELTA_SECONDS = "fixed_delta_seconds"
-LIT_SETTLE_SECONDS = "settle_seconds"
-LIT_GPU_VALIDATION = "gpu_validation"
-LIT_SOURCE_REVISION = "source_revision"
 LIT_SOURCE_WORKTREE_CLEAN = "source_worktree_clean"
-LIT_CAPTURE_FILE = "capture_file"
-LIT_CAPTURE_SHA256 = "capture_sha256"
-LIT_FROZEN_ENVIRONMENT = "frozen_environment"
-LIT_REFERENCE_SOURCE_REVISION = "reference_source_revision"
-LIT_MANIFEST_JSON = "manifest.json"
-LIT_BASELINE = "baseline"
-LIT_RUNTIME_LOG = "runtime.log"
-LIT_MAXIMUM_MAX_ABS = "maximum_max_abs"
-LIT_MAXIMUM_MEAN_ABS = "maximum_mean_abs"
-LIT_MAXIMUM_CHANGED_FRACTION = "maximum_changed_fraction"
-LIT_COMPARISON_JSON = "comparison.json"
-LIT_NWB_RENDERER_BASELINE_COMPARISON_V1 = "nwb.renderer-baseline-comparison.v1"
-LIT_CANDIDATE_SOURCE_REVISION = "candidate_source_revision"
-LIT_DIFFERENCE = "difference"
-LIT_CHANGED_FRACTION = "changed_fraction"
 LIT_CANDIDATE_BMP = "candidate.bmp"
 LIT_BASELINE_BMP = "baseline.bmp"
 LIT_DIFFERENCE_BMP = "difference.bmp"
@@ -88,8 +97,6 @@ LIT_STORE_TRUE = "store_true"
 LIT_MAIN = "__main__"
 LIT_APPEND = "append"
 
-
-SCHEMA = "nwb.renderer-baseline.v1"
 CURRENT_CORPUS_ID = "current-renderer-v1"
 FORBIDDEN_LOG_MESSAGES = (*STRICT_LOG_FAILURE_MESSAGES, "cannot safely continue after an unresolved frame recovery submission",)
 

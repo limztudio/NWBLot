@@ -110,7 +110,7 @@ class ProcessLauncher:
             launch += ProcessLauncher.profile_client_args(args, profile_session)
             launch += list(application_args)
 
-            print("+ " + CmakeSettings.format_command(launch), flush=True)
+            print(LOG_PREFIX + CmakeSettings.format_command(launch), flush=True)
             print(CWD_PREFIX + str(working_directory), flush=True)
             if args.dry_run:
                 return 0

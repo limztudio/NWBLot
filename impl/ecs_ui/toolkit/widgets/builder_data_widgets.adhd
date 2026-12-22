@@ -317,7 +317,7 @@ TreeResult Builder::treeView(const StringView stableKey, const borrow ITreeDataS
     if(
         this.itemDeclarationBlocked()
         || !this.m_skin.has_value()
-        || !IsValidTreeOptions(options)
+        || !IsValidScrollableSelectionOptions(options)
         || !IsValidTreeStyle(this.m_treeStyle)
     ){
         this.m_context.fail();
@@ -518,13 +518,30 @@ b8 Builder::paintTreeView(const BuilderItem item, const LayoutBox box){
         return false;
     const ScrollPlacement placement = placed.value().placement;
     const ScrollViewportPlacement scrollbars = placed.value().scrollbars;
-    if(!CommitListScrollState(
-        placement,
-        scrollbars,
+    const Optional<usize> panelIdx = this.m_paint.resolveRegionIndex(frame.style.list.background, frame.style.list.backgroundFallback);
+    if(!panelIdx.has_value())
+        return false;
+    if(!this.commitAndPaintScrollableHost(
+        frame.widget,
+        box.rectangle,
+        clip,
+        item.enabled,
+        item.contextMenu,
+        frame.token,
         frame.rowHeight,
-        frame.token.contentGeneration,
         frame.revealCursor,
         frame.cursorKey,
+        frame.options.wheelRows,
+        frame.options.horizontalScrollbar != ScrollbarPolicy::Never,
+        frame.options.wheelColumns,
+        true,
+        placement,
+        scrollbars,
+        frame.visibleCount,
+        false,
+        frame.focusOnCommit,
+        panelIdx.value(),
+        AccessibilityRole::Tree,
         state.cursorKey(),
         state.m_scroll,
         state.m_scrollX,
@@ -537,46 +554,6 @@ b8 Builder::paintTreeView(const BuilderItem item, const LayoutBox box){
         state.m_visibleEndRow
     ))
         return false;
-    const Optional<usize> panelIdx = this.m_paint.resolveRegionIndex(frame.style.list.background, frame.style.list.backgroundFallback);
-    if(!panelIdx.has_value())
-        return false;
-    this.m_paint.pushClip(clip);
-    this.m_paint.drawRegionByIndex(panelIdx.value(), box.rectangle);
-    const b8 panelPopped = this.m_paint.popClip();
-    if(!panelPopped)
-        return false;
-    HitTargetFactory targets;
-    const HitTarget host = targets.makeScrollableListHostHitTarget(
-        box.rectangle,
-        clip,
-        item.enabled,
-        item.contextMenu,
-        frame.token,
-        frame.rowHeight,
-        frame.options.wheelRows,
-        frame.options.horizontalScrollbar != ScrollbarPolicy::Never,
-        frame.options.wheelColumns,
-        true,
-        placement,
-        scrollbars,
-        frame.visibleCount,
-        false,
-        frame.focusOnCommit
-    );
-    if(!this.m_context.addTarget(frame.widget, host))
-        return false;
-    u32 treeActions = s_AccessibilityActionFocus;
-    if(item.contextMenu)
-        treeActions |= s_AccessibilityActionContextMenu;
-    this.emitAccessibleNode(
-        frame.widget,
-        AccessibilityRole::Tree,
-        box.rectangle,
-        StringView(),
-        StringView(),
-        ResolveAccessibleVisibilityStateBits(item.enabled, clip) | s_AccessibilityStateFocusable,
-        treeActions
-    );
     const auto rowRoot = TryMakeWidgetId(frame.widget.id, s_WidgetPartRows);
     const auto toggleRoot = TryMakeWidgetId(frame.widget.id, s_WidgetPartTreeToggle);
     if(!rowRoot.has_value() || !toggleRoot.has_value())
@@ -693,6 +670,7 @@ b8 Builder::paintTreeView(const BuilderItem item, const LayoutBox box){
             nextContentWidth = Max(nextContentWidth, rowW);
         }
         if(item.enabled){
+            HitTargetFactory targets;
             const HitTarget rowTarget = targets.makeActivatablePartHitTarget(rowRect, rowClip, rowEnabled, frame.token, node.key);
             if(!this.m_context.addPartTarget(frame.widget, rowPartId.value(), rowTarget))
                 return false;
@@ -744,7 +722,7 @@ TableResult Builder::dataTable(
     if(
         this.itemDeclarationBlocked()
         || !this.m_skin.has_value()
-        || !IsValidTableOptions(options)
+        || !IsValidScrollableSelectionOptions(options)
         || !IsValidTableStyle(this.m_tableStyle)
         || !IsValidTableColumns(columns)
     ){
@@ -988,13 +966,27 @@ b8 Builder::paintDataTable(const BuilderItem item, const LayoutBox box){
         return false;
     const ScrollPlacement placement = placed.value().placement;
     const ScrollViewportPlacement scrollbars = placed.value().scrollbars;
-    if(!CommitListScrollState(
-        placement,
-        scrollbars,
+    if(!this.commitAndPaintScrollableHost(
+        frame.widget,
+        box.rectangle,
+        clip,
+        item.enabled,
+        item.contextMenu,
+        frame.token,
         frame.rowHeight,
-        frame.token.contentGeneration,
         frame.revealCursor,
         frame.cursorKey,
+        frame.options.wheelRows,
+        frame.options.horizontalScrollbar != ScrollbarPolicy::Never,
+        frame.options.wheelColumns,
+        false,
+        placement,
+        scrollbars,
+        frame.rowCount,
+        false,
+        frame.focusOnCommit,
+        panelIdx.value(),
+        AccessibilityRole::Table,
         state.cursorKey(),
         state.m_scroll,
         state.m_scrollX,
@@ -1008,42 +1000,6 @@ b8 Builder::paintDataTable(const BuilderItem item, const LayoutBox box){
     ))
         return false;
     state.m_contentWidth = frame.contentWidth;
-    this.m_paint.pushClip(clip);
-    this.m_paint.drawRegionByIndex(panelIdx.value(), box.rectangle);
-    if(!this.m_paint.popClip())
-        return false;
-    HitTargetFactory targets;
-    const HitTarget host = targets.makeScrollableListHostHitTarget(
-        box.rectangle,
-        clip,
-        item.enabled,
-        item.contextMenu,
-        frame.token,
-        frame.rowHeight,
-        frame.options.wheelRows,
-        frame.options.horizontalScrollbar != ScrollbarPolicy::Never,
-        frame.options.wheelColumns,
-        false,
-        placement,
-        scrollbars,
-        frame.rowCount,
-        false,
-        frame.focusOnCommit
-    );
-    if(!this.m_context.addTarget(frame.widget, host))
-        return false;
-    u32 tableActions = s_AccessibilityActionFocus;
-    if(item.contextMenu)
-        tableActions |= s_AccessibilityActionContextMenu;
-    this.emitAccessibleNode(
-        frame.widget,
-        AccessibilityRole::Table,
-        box.rectangle,
-        StringView(),
-        StringView(),
-        ResolveAccessibleVisibilityStateBits(item.enabled, clip) | s_AccessibilityStateFocusable,
-        tableActions
-    );
     const auto rowRoot = TryMakeWidgetId(frame.widget.id, s_WidgetPartRows);
     const auto headerRoot = TryMakeWidgetId(frame.widget.id, s_WidgetPartTableHeader);
     const auto resizeRoot = TryMakeWidgetId(frame.widget.id, s_WidgetPartTableResize);
@@ -1253,6 +1209,7 @@ b8 Builder::paintDataTable(const BuilderItem item, const LayoutBox box){
         if(!rowRectPopped || !rowClipPopped)
             return false;
         if(item.enabled){
+            HitTargetFactory targets;
             const HitTarget rowTarget = targets.makeActivatablePartHitTarget(rowRect, rowClip, rEnabled, frame.token, rKey);
             if(!this.m_context.addPartTarget(frame.widget, rowPartId.value(), rowTarget))
                 return false;
@@ -1276,6 +1233,7 @@ b8 Builder::paintDataTable(const BuilderItem item, const LayoutBox box){
         );
     }
     if(frame.options.showHeader && viewportHeaderClip.width > 0.0f && viewportHeaderClip.height > 0.0f){
+        HitTargetFactory targets;
         for(usize colIdx = headerBeginCol; colIdx < headerEndCol; ++colIdx){
             const TableColumn col = frame.columns[colIdx];
             const Rect cellRect(headerStartX + colOffsets[colIdx], headerOuter.y, col.width, headerOuter.height);

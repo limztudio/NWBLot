@@ -5,6 +5,7 @@
 #include "impl/assets_graphics/common/shader_math.adhd"
 #include "photon_binding_slots.adhd"
 #include "caustic_photon_common.adhd"
+#include "caustic_photon_fast_common.adhd"
 #include "impl/ecs_render/bvh/bvh_common.adhd"
 #include "impl/ecs_render/bvh/ray_intersect.adhd"
 #include "impl/ecs_render/shadow/sw_shadow_intersect.adhd"
@@ -28,7 +29,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const f32 s_CausticSwFastFacingEpsilon = 1.0e-6f;
 const u32 s_CausticSwFastSceneStackSize = 8u;
 const u32 s_CausticSwFastMeshStackSize = 24u;
 
@@ -168,12 +168,6 @@ b8 NwbCausticSwFastOcclusionHitCertified(const VectorSingle hitPos, const b8 hit
     return NwbCsgRayPointOutsideAabb(hitPos, cMin, cMax, 0.0f);
 }
 #endif
-
-class NwbCausticSwFastSplat{
-    public b8 valid = false;
-    public f32x3u worldPos = f32x3u(0.0f);
-    public f16x4 flux = f16x4(0.0h);
-}
 
 class NwbCausticSwFastUnifiedHit{
     public b8 hit = false;
@@ -393,7 +387,7 @@ void NwbCausticSwFastFinalizeRefractiveHit(
     const VectorSingle objectNormal = NwbRayTraceNormalizeGeometryVector(Cross(e0.xyz, e1.xyz));
     const VectorSingle normal = NwbRayTraceNormalizeGeometryVector(NwbSwBvhTransformNormal(inst, objectNormal));
     const f32 facing = Dot(direction3.xyz, normal.xyz);
-    if(!IsFinite(best.t) || !IsFinite(hitPos) || !IsFinite(facing) || Abs(facing) <= s_CausticSwFastFacingEpsilon){
+    if(!IsFinite(best.t) || !IsFinite(hitPos) || !IsFinite(facing) || Abs(facing) <= s_CausticOpticalFacingEpsilon){
         outDefer = true;
         return;
     }
@@ -501,10 +495,10 @@ void NwbCausticSwFastTracePhoton(
     const NwbCausticPhotonParams params,
     const NwbCausticPhoton photon,
     const u32 localIndex,
-    mut NwbCausticSwFastSplat outSplat,
+    mut NwbCausticFastSplat outSplat,
     mut b8 outDefer
 ){
-    outSplat = NwbCausticSwFastSplat();
+    outSplat = NwbCausticFastSplat();
     outDefer = false;
     const VectorSingle initOrigin = VectorSingle(photon.origin, 0.0f);
     if(!IsFinite(initOrigin))
@@ -565,18 +559,10 @@ void NwbCausticSwFastTracePhoton(
             combinedMin = Min(bMin, optMin);
             combinedMax = Max(bMax, optMax);
         }
-        const VectorSingle sceneCenter = (combinedMin + combinedMax) * 0.5f;
-        const VectorSingle sceneHalf = (combinedMax - combinedMin) * 0.5f;
-        const f32 backProj = Dot((sceneCenter - origin).xyz, (-direction).xyz) + Dot(Abs(direction).xyz, sceneHalf.xyz);
-        const f32 sceneMargin = s_CausticExteriorMarginMinimum + s_OpticsPositionToleranceScale * Max(NwbOpticsPositionUncertainty(combinedMin), NwbOpticsPositionUncertainty(combinedMax)) + 1.0e-3f * Length((combinedMax - combinedMin).xyz);
-        const f32 backDist = Max(0.0f, backProj + sceneMargin);
-        const VectorSingle shiftedOrigin = origin - direction * backDist;
-        if(!IsFinite(backDist) || !IsFinite(shiftedOrigin)){
+        if(!NwbCausticFastBackShiftOrigin(combinedMin, combinedMax, origin, direction, backShiftDistance)){
             outDefer = true;
             return;
         }
-        origin = shiftedOrigin;
-        backShiftDistance = backDist;
     }
 
     if(Max(Max(cast<f32>(flux.x), cast<f32>(flux.y)), cast<f32>(flux.z)) < s_CausticFluxEpsilon)
@@ -757,12 +743,7 @@ void NwbCausticSwFastTracePhoton(
         }
 
         ++refractiveCrossings;
-        physicalOrigin = hitWorldPos;
-        direction = VectorSingle(dielectricInterface.direction, 0.0f);
-        VectorSingle offsetNormal = VectorSingle(-boundaryNormal.xyz, 0.0f);
-        if(Dot(direction.xyz, boundaryNormal.xyz) >= 0.0f)
-            offsetNormal = boundaryNormal;
-        origin = hitWorldPos + offsetNormal * NwbOpticsPositionUncertainty(hitWorldPos);
+        NwbCausticFastAdvanceBoundary(hitWorldPos, boundaryNormal, dielectricInterface, physicalOrigin, direction, origin);
     }
 }
 

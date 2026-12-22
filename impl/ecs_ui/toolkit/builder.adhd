@@ -3,6 +3,7 @@
 
 
 #include <impl/ecs_ui/toolkit/builder_scope.adhd>
+#include <impl/ecs_ui/toolkit/widgets/hit_target_factory.adhd>
 #include <impl/ecs_ui/toolkit/widgets/list_input.adhd>
 
 
@@ -1081,6 +1082,96 @@ class Builder : NoCopy{
                 return true;
         }
         return false;
+    }
+
+    private b8 commitAndPaintScrollableHost(
+        const WidgetState widget,
+        const Rect bounds,
+        const Rect clip,
+        const b8 enabled,
+        const b8 contextMenu,
+        const ControlToken token,
+        const f32 rowHeight,
+        const b8 revealCursor,
+        const u64 cursorKey,
+        const f32 wheelRows,
+        const b8 allowHorizontal,
+        const f32 wheelColumns,
+        const b8 alwaysHorizontalNavigation,
+        const ScrollPlacement placement,
+        const ScrollViewportPlacement scrollbars,
+        const u64 rowCount,
+        const b8 variableRowHeights,
+        const b8 focusOnCommit,
+        const usize panelRegionIndex,
+        const AccessibilityRole role,
+        const u64 currentCursorKey,
+        mut ScrollState inOutScroll,
+        mut ScrollState inOutScrollX,
+        mut f32 outScrollRowHeight,
+        mut u64 outScrollSourceGeneration,
+        mut b8 inOutEnsureCursor,
+        mut ScrollPlacement outPlacement,
+        mut ScrollViewportPlacement outScrollbars,
+        mut u64 outVisibleFirstRow,
+        mut u64 outVisibleEndRow
+    ){
+        if(!CommitListScrollState(
+            placement,
+            scrollbars,
+            rowHeight,
+            token.contentGeneration,
+            revealCursor,
+            cursorKey,
+            currentCursorKey,
+            inOutScroll,
+            inOutScrollX,
+            outScrollRowHeight,
+            outScrollSourceGeneration,
+            inOutEnsureCursor,
+            outPlacement,
+            outScrollbars,
+            outVisibleFirstRow,
+            outVisibleEndRow
+        ))
+            return false;
+        this.m_paint.pushClip(clip);
+        this.m_paint.drawRegionByIndex(panelRegionIndex, bounds);
+        if(!this.m_paint.popClip())
+            return false;
+        HitTargetFactory targets;
+        const HitTarget host = targets.makeScrollableListHostHitTarget(
+            bounds,
+            clip,
+            enabled,
+            contextMenu,
+            token,
+            rowHeight,
+            wheelRows,
+            allowHorizontal,
+            wheelColumns,
+            alwaysHorizontalNavigation,
+            placement,
+            scrollbars,
+            rowCount,
+            variableRowHeights,
+            focusOnCommit
+        );
+        if(!this.m_context.addTarget(widget, host))
+            return false;
+        u32 actions = s_AccessibilityActionFocus;
+        if(contextMenu)
+            actions |= s_AccessibilityActionContextMenu;
+        this.emitAccessibleNode(
+            widget,
+            role,
+            bounds,
+            StringView(),
+            StringView(),
+            ResolveAccessibleVisibilityStateBits(enabled, clip) | s_AccessibilityStateFocusable,
+            actions
+        );
+        return true;
     }
 }
 

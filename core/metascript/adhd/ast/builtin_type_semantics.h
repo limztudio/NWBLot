@@ -874,7 +874,7 @@ public:
             IsGpuGraphBatchTypeName(name)
             || name == "GpuGraphComputeScope"
             || name == "GpuGraphComputePass"
-            || name == "GpuGraphDirectPass"
+            || name == "GpuGraphPassBase"
             || name == "GpuGraphGraphicsPass"
             || name == "GpuGraphRayTracingPass"
         ;
@@ -883,6 +883,7 @@ public:
     [[nodiscard]] static constexpr b8 IsNonThreadSafeGpuWrapperTypeName(const MStringView baseName)noexcept{
         return
             baseName.starts_with("GpuOwnedDual")
+            || baseName == "GpuCommandContextBase"
             || baseName == "GpuKernelCommandContext"
             || baseName == "GpuGraphicsCommandContext"
             || baseName == "GpuRayTracingCommandContext"

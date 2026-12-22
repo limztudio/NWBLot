@@ -101,11 +101,8 @@ public:
     [[nodiscard]] inline const WindowHost& host()const noexcept{ return m_host; }
 
 #if defined(FOUNDATION_PLATFORM_WINDOWS)
-    [[nodiscard]] inline ATOM windowClass()const noexcept{ return m_windowClass; }
-    inline void setWindowClass(ATOM value)noexcept{ m_windowClass = value; }
     [[nodiscard]] inline b8& mouseLeaveTracked()noexcept{ return m_mouseLeaveTracked; }
     [[nodiscard]] inline InputDetail::Win32GamepadPoller* activeGamepadPoller()const noexcept{ return m_activeGamepadPoller; }
-    inline void setActiveGamepadPoller(InputDetail::Win32GamepadPoller* value)noexcept{ m_activeGamepadPoller = value; }
 #elif defined(FOUNDATION_PLATFORM_LINUX)
     [[nodiscard]] inline void*& backendState()noexcept{ return m_backendState; }
     [[nodiscard]] inline void* const& backendState()const noexcept{ return m_backendState; }

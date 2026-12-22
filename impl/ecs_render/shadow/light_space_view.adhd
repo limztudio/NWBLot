@@ -153,17 +153,19 @@ u32x2u NwbLightSpaceUnpackTexelCoord(const u32 packed){
     return u32x2u(packed & 0x7ffu, (packed >> 11u) & 0x7ffu);
 }
 
-NwbLightSpaceEvent NwbLightSpaceLoadEvent(const GpuBuffer<u32> events, const LightSpaceViewGpu view, const u32x2u pixel, const u32 eventIndex){
-    const u32 chunkBase = NwbLightSpaceEventChunkBase(view, pixel, eventIndex);
-    const u32 slot = eventIndex & 3u;
-    const u32x4u primary = NwbLightSpaceLoadUint4(events, chunkBase + slot * s_ShaderLightSpaceEventPrimaryWords);
-    NwbLightSpaceEvent event;
-    event.depth = AsFloat(primary.x);
-    event.instanceAndFacing = primary.y;
-    event.primitive = events.loadUniform(chunkBase + s_ShaderLightSpaceEventChunkPrimaryWords + slot);
-    event.absorptionRG = primary.z;
-    event.absorptionBInterface = primary.w;
-    return event;
+b8 NwbLightSpaceDecodeFallbackPixel(
+    const u32 packedPixel,
+    const u32 width,
+    const u32 height,
+    const u32 receiverFactor,
+    out u32x2u outPixel
+){
+    outPixel = NwbUnpackU16x2(packedPixel);
+    const u32x2u halfExtent = u32x2u(
+        (width + receiverFactor - 1u) / receiverFactor,
+        (height + receiverFactor - 1u) / receiverFactor
+    );
+    return outPixel.x < halfExtent.x && outPixel.y < halfExtent.y;
 }
 
 NwbLightSpaceEvent NwbLightSpaceLoadEventPrimary(const GpuBuffer<u32> events, const LightSpaceViewGpu view, const u32x2u pixel, const u32 eventIndex){

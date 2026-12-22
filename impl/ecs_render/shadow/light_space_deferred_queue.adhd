@@ -1,0 +1,68 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "light_space_view.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[groupshared] Array<u32, 2u> g_NwbLightSpaceDeferMask;
+[groupshared] u32 g_NwbLightSpaceDeferBase;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void NwbLightSpaceInitDeferredWorkgroup(const u32 localIndex){
+    if(localIndex == 0u){
+        g_NwbLightSpaceDeferMask[0u] = 0u;
+        g_NwbLightSpaceDeferMask[1u] = 0u;
+        g_NwbLightSpaceDeferBase = 0u;
+    }
+}
+
+void NwbLightSpaceAppendDeferredWorkgroup(
+    const u32 localIndex,
+    const b8 anyDeferred,
+    const u32x2u pixel,
+    mut GpuBuffer<u32> deferredFallbackList,
+    mut GpuBuffer<u32> deferredFallbackArgs
+){
+    if(anyDeferred){
+        const u32 laneBit = 1u << (localIndex & 31u);
+        if(localIndex < 32u)
+            InterlockedOr(g_NwbLightSpaceDeferMask[0u], laneBit);
+        else
+            InterlockedOr(g_NwbLightSpaceDeferMask[1u], laneBit);
+    }
+    GroupMemoryBarrierWithGroupSync();
+    const u32 maskLo = g_NwbLightSpaceDeferMask[0u];
+    const u32 maskHi = g_NwbLightSpaceDeferMask[1u];
+    if((maskLo | maskHi) != 0u){
+        if(localIndex == 0u){
+            const u32 waveCount = CountSetBits(maskLo) + CountSetBits(maskHi);
+            const u32 waveBase = deferredFallbackArgs.atomicAdd(s_ShaderLightSpaceFallbackCountOffset / s_ShaderLightSpacePixelWordBytes, waveCount);
+            g_NwbLightSpaceDeferBase = waveBase;
+            const u32 neededGroups = (waveBase + waveCount + s_ShaderLightSpaceFallbackGroupSize - 1u) / s_ShaderLightSpaceFallbackGroupSize;
+            deferredFallbackArgs.atomicMax(0u, neededGroups);
+        }
+        GroupMemoryBarrierWithGroupSync();
+        if(anyDeferred){
+            const u32 laneBit = 1u << (localIndex & 31u);
+            const u32 belowMask = laneBit - 1u;
+            u32 prefix = 0u;
+            if(localIndex < 32u)
+                prefix = CountSetBits(maskLo & belowMask);
+            else
+                prefix = CountSetBits(maskLo) + CountSetBits(maskHi & belowMask);
+            const u32 listIndex = g_NwbLightSpaceDeferBase + prefix;
+            const u32 packedPixel = NwbPackU16x2(pixel);
+            deferredFallbackList.storeUniform(listIndex, packedPixel);
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

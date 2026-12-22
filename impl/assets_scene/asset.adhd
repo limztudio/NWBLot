@@ -172,7 +172,6 @@ class ActiveSceneSubsystems : ISceneContext{
     public b8 postUpdateSubsystems(mut SubsystemContext context, const f32 delta);
     public b8 instantiateEntities(mut World world)const;
     public b8 instantiateEntities(mut World world, mut InstantiatedSceneEntities outInstantiated)const;
-    public Expected<InstantiatedSceneEntities> instantiateEntitiesWithResult(mut World world)const;
     public void destroyEntities(mut World world, const InstantiatedSceneEntities instantiated)const;
     public void destroyEntities(mut World world, mut InstantiatedSceneEntities instantiated)const;
 
@@ -183,7 +182,6 @@ class ActiveSceneSubsystems : ISceneContext{
     public void destroyStartupEntities(mut World world)override;
     public Span<EntityID> startupEntities()const override;
     public EntityID findStartupEntityByName(const Name name)const override;
-    public const InstantiatedSceneEntities startupSceneEntities()const{ return this.m_startupEntities; }
 
     public b8 hasAuthoredEntities()const{ return !this.m_contents.entities.empty(); }
 
@@ -226,7 +224,6 @@ class ActiveSceneSubsystems : ISceneContext{
 }
 
 type SceneContextRef = Optional<const ISceneContext>;
-type ActiveSceneSubsystemsRef = Optional<const ActiveSceneSubsystems>;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

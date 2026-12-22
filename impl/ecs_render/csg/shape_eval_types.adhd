@@ -37,6 +37,53 @@ f16 NwbCsgNonZeroSign(const f32 value){
     return 1.0h;
 }
 
+b8 NwbCsgBoxLocalAndUnique(const VectorSingle worldPosition, const NwbCsgCutter cutter, mut VectorSingle outLocal, mut VectorSingle outQ){
+    const VectorSingle point = VectorSingle(worldPosition.xyz, 1.0f);
+    const VectorSingle row0 = VectorSingle(cutter.worldToShapeRow0);
+    const VectorSingle row1 = VectorSingle(cutter.worldToShapeRow1);
+    const VectorSingle row2 = VectorSingle(cutter.worldToShapeRow2);
+    const VectorSingle param0 = VectorSingle(cutter.parameter0);
+    outLocal = VectorSingle(Dot(row0, point), Dot(row1, point), Dot(row2, point), 0.0f);
+    outQ = Abs(outLocal) - VectorSingle(param0.xyz, 0.0f);
+    const VectorSingle absPoint = Abs(point);
+    const VectorSingle absLocalError = VectorSingle(
+        Dot(Abs(row0), absPoint),
+        Dot(Abs(row1), absPoint),
+        Dot(Abs(row2), absPoint),
+        0.0f
+    );
+    const VectorSingle error = (Abs(VectorSingle(param0.xyz, 0.0f)) + absLocalError) * (s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon);
+    const f32 maximum = Max(outQ.x, Max(outQ.y, outQ.z));
+    const f32 tolerance = 2.0f * Max(error.x, Max(error.y, error.z));
+    u32 faceCount = 0u;
+    if(outQ.x >= maximum - tolerance)
+        faceCount += 1u;
+    if(outQ.y >= maximum - tolerance)
+        faceCount += 1u;
+    if(outQ.z >= maximum - tolerance)
+        faceCount += 1u;
+    return faceCount == 1u;
+}
+
+VectorSingle NwbCsgBoxNormalFromQ(const VectorSingle shapePosition, const VectorSingle q){
+    const VectorSingle outside = Max(q, VectorSingle(0.0f));
+    if(Dot(outside.xyz, outside.xyz) > s_SafeFrameNormalizeMinLengthSquared){
+        const VectorSingle signs = VectorSingle(
+            cast<f32>(NwbCsgNonZeroSign(shapePosition.x)),
+            cast<f32>(NwbCsgNonZeroSign(shapePosition.y)),
+            cast<f32>(NwbCsgNonZeroSign(shapePosition.z)),
+            0.0f
+        );
+        return NwbSafeFrameNormalize(outside * signs, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+    }
+
+    if(q.x >= q.y && q.x >= q.z)
+        return VectorSingle(cast<f32>(NwbCsgNonZeroSign(shapePosition.x)), 0.0f, 0.0f, 0.0f);
+    if(q.y >= q.z)
+        return VectorSingle(0.0f, cast<f32>(NwbCsgNonZeroSign(shapePosition.y)), 0.0f, 0.0f);
+    return VectorSingle(0.0f, 0.0f, cast<f32>(NwbCsgNonZeroSign(shapePosition.z)), 0.0f);
+}
+
 NwbCsgSample NwbInvalidCsgShapeSample(){
     NwbCsgSample sample;
     sample.distance = s_ShaderCsgInvalidDistance;

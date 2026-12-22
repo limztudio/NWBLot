@@ -30,7 +30,6 @@ const u32 s_ShaderLightSpaceCullGroupSize = 64u;
 const u32 s_ShaderLightSpaceCullMaxGroupsX = 65535u;
 const u32 s_ShaderLightSpaceMeshletsPerDraw = 32u;
 const u32 s_ShaderLightSpaceShadeGroupSize = 64u;
-const u32 s_ShaderLightSpaceShadeMaxGroupsX = 65535u;
 const u32 s_ShaderLightSpaceCutFlagBoundsValid = 1u << 0u;
 const u32 s_ShaderLightSpaceCutFlagNoOpaqueCutters = 1u << 1u;
 const u32 s_ShaderLightSpaceCutFlagValid = 1u << 2u;

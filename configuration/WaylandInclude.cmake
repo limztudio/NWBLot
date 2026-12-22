@@ -38,28 +38,34 @@ function(nwb_configure_wayland_include)
     message(STATUS "Wayland backend enabled")
 endfunction()
 
+function(nwb_generate_wayland_protocol target_name dir_suffix protocol_stem protocol_xml)
+    get_target_property(_scanner nwb_wayland NWB_WAYLAND_SCANNER)
+    if(NOT _scanner)
+        message(FATAL_ERROR "Wayland protocol generation requires a configured nwb::wayland target")
+    endif()
+
+    set(_generated_dir "${CMAKE_CURRENT_BINARY_DIR}/${target_name}_${dir_suffix}")
+    set(_header "${_generated_dir}/${protocol_stem}-client-protocol.h")
+    set(_code "${_generated_dir}/${protocol_stem}-protocol.c")
+    add_custom_command(OUTPUT "${_header}" COMMAND "${CMAKE_COMMAND}" -E make_directory "${_generated_dir}" COMMAND "${_scanner}" client-header "${protocol_xml}" "${_header}" DEPENDS "${protocol_xml}" VERBATIM)
+    add_custom_command(OUTPUT "${_code}" COMMAND "${CMAKE_COMMAND}" -E make_directory "${_generated_dir}" COMMAND "${_scanner}" private-code "${protocol_xml}" "${_code}" DEPENDS "${protocol_xml}" "${_header}" VERBATIM)
+
+    target_sources(${target_name} PRIVATE
+        "${_code}"
+        "${_header}"
+    )
+    target_include_directories(${target_name} PRIVATE "${_generated_dir}")
+endfunction()
+
 function(nwb_enable_wayland_protocol target_name)
     if(NOT TARGET nwb::wayland)
         return()
     endif()
 
-    get_target_property(_wayland_scanner nwb_wayland NWB_WAYLAND_SCANNER)
     get_target_property(_wayland_xdg_shell_xml nwb_wayland NWB_WAYLAND_XDG_SHELL_XML)
-    if(NOT _wayland_scanner OR NOT _wayland_xdg_shell_xml)
+    if(NOT _wayland_xdg_shell_xml)
         message(FATAL_ERROR "Wayland protocol generation requested without a configured nwb::wayland target")
     endif()
 
-    set(_generated_dir "${CMAKE_CURRENT_BINARY_DIR}/${target_name}_wayland")
-    set(_xdg_shell_header "${_generated_dir}/xdg-shell-client-protocol.h")
-    set(_xdg_shell_code "${_generated_dir}/xdg-shell-protocol.c")
-
-    add_custom_command(OUTPUT "${_xdg_shell_header}" COMMAND "${CMAKE_COMMAND}" -E make_directory "${_generated_dir}" COMMAND "${_wayland_scanner}" client-header "${_wayland_xdg_shell_xml}" "${_xdg_shell_header}" DEPENDS "${_wayland_xdg_shell_xml}" VERBATIM)
-    add_custom_command(OUTPUT "${_xdg_shell_code}" COMMAND "${CMAKE_COMMAND}" -E make_directory "${_generated_dir}" COMMAND "${_wayland_scanner}" private-code "${_wayland_xdg_shell_xml}" "${_xdg_shell_code}"
-        DEPENDS "${_wayland_xdg_shell_xml}" "${_xdg_shell_header}" VERBATIM)
-
-    target_sources(${target_name} PRIVATE
-        "${_xdg_shell_code}"
-        "${_xdg_shell_header}"
-    )
-    target_include_directories(${target_name} PRIVATE "${_generated_dir}")
+    nwb_generate_wayland_protocol(${target_name} "wayland" "xdg-shell" "${_wayland_xdg_shell_xml}")
 endfunction()

@@ -1143,16 +1143,7 @@ b8 SlangPortabilityChecker::checkExpr(
     const Span<const TemplateParamDecl> innerTemplateParams,
     MVector<ParseError>& errors
 )const{
-    if(
-        expr.injectScratchArena
-        || expr.injectClassArena
-        || expr.returnsFromThisArena
-        || expr.useAdhdMapIndex
-        || expr.isStringSubstr
-        || expr.adaptToTChar
-        || expr.adaptToByteView
-        || expr.formatArgWrapKind != 0u
-    ){
+    if(expr.hasCpuOnlyLowering()){
         ReportAdhdDiagnostic(m_arena, errors, expr.span, "CPU arena, string, or container operations are not portable to Slang output");
         return false;
     }

@@ -57,7 +57,7 @@ class CmakeSettings:
         return name or DEFAULT_DOMAIN_FALLBACK
 
     @staticmethod
-    def cmake_command(root: Path, override: Optional[Path], platform_name: Optional[str] = None) -> Tuple[str, ...]:
+    def cmake_command(root: Path, override: Optional[Path]) -> Tuple[str, ...]:
         if override is not None:
             return (str(override),)
 
@@ -166,7 +166,7 @@ class CmakeSettings:
             configure_preset = HostProbe.default_configure_preset_name(platform_name, requested_domain, arch)
             build_dir = requested_build_dir or HostProbe.default_build_dir(root, platform_name, requested_domain, arch)
         domain = args.domain or CmakeSettings.infer_output_domain(build_dir, platform_name, arch, configure_preset)
-        return LaunchSettings(root=root, platform_name=platform_name, arch=arch, domain=domain, config=args.config, configure_preset=configure_preset, build_dir=build_dir, cmake=CmakeSettings.cmake_command(root, args.cmake, platform_name),)
+        return LaunchSettings(root=root, platform_name=platform_name, arch=arch, domain=domain, config=args.config, configure_preset=configure_preset, build_dir=build_dir, cmake=CmakeSettings.cmake_command(root, args.cmake),)
 
     @staticmethod
     def refresh_launch_settings(settings: LaunchSettings, explicit_domain: Optional[str]) -> LaunchSettings:

@@ -696,6 +696,42 @@ b8 PhysicsWorld::evalShapeCastClosestCandidate(
     return best.fraction > 0.0f;
 }
 
+b8 PhysicsWorld::validateShapeCastInput(const ShapeCastInput input)const{
+    return IsFinite(VectorSingle(input.radius))
+        && input.radius >= 0.0f
+        && IsValidPositionVec3(VectorSingle(input.originTransform.position))
+        && IsFinite(VectorSingle(input.originTransform.rotation))
+        && IsFinite(VectorSingle(input.translation).xyz)
+        && (!input.hasRotation || IsFinite(VectorSingle(input.endRotation)));
+}
+
+void PhysicsWorld::computeShapeCastInitialBounds(
+    const ShapeProxyView queryView,
+    const ShapeCastInput input,
+    mut VectorSingle outOriginPos,
+    mut VectorSingle outOriginRot,
+    mut VectorSingle outEndRot,
+    mut VectorSingle outCenterOrigin,
+    mut VectorSingle outHalfExtent
+)const{
+    outOriginPos = VectorSingle(input.originTransform.position);
+    outOriginRot = SafeNormalizeQuat(VectorSingle(input.originTransform.rotation));
+    outEndRot = SafeNormalizeQuat(VectorSingle(input.endRotation));
+    outCenterOrigin = outOriginPos;
+    outHalfExtent = VectorSingle(0.0f);
+    if(input.hasRotation){
+        const f32 boundR = ComputeProxyViewBoundingRadius(queryView, VectorSingle(0.0f)) + input.radius;
+        outHalfExtent = VectorSingle(boundR, boundR, boundR, 0.0f);
+    }
+    else{
+        VectorSingle sMin(0.0f);
+        VectorSingle sMax(0.0f);
+        ComputeShapeProxyViewWorldAabbValues(queryView, outOriginPos, outOriginRot, input.radius, sMin, sMax);
+        outCenterOrigin = (sMin + sMax) * 0.5f;
+        outHalfExtent = Max((sMax - sMin) * 0.5f, VectorSingle(0.0f));
+    }
+}
+
 ShapeCastHit PhysicsWorld::shapeCastClosestInCandidates(
     const ShapeProxyView queryView,
     const ShapeCastInput input,
@@ -703,35 +739,16 @@ ShapeCastHit PhysicsWorld::shapeCastClosestInCandidates(
     const Span<u32> excludedShapeIndices
 )const{
     ShapeCastHit best;
-    if(
-        candidateShapeIds.empty()
-        || !this.validateShapeQueryProxyView(queryView)
-        || !IsFinite(VectorSingle(input.radius))
-        || input.radius < 0.0f
-        || !IsValidPositionVec3(VectorSingle(input.originTransform.position))
-        || !IsFinite(VectorSingle(input.originTransform.rotation))
-        || !IsFinite(VectorSingle(input.translation).xyz)
-        || (input.hasRotation && !IsFinite(VectorSingle(input.endRotation)))
-    )
+    if(candidateShapeIds.empty() || !this.validateShapeQueryProxyView(queryView) || !this.validateShapeCastInput(input))
         return best;
 
-    const VectorSingle normOriginPos = VectorSingle(input.originTransform.position);
-    const VectorSingle normOriginRot = SafeNormalizeQuat(VectorSingle(input.originTransform.rotation));
-    const VectorSingle endRot = SafeNormalizeQuat(VectorSingle(input.endRotation));
-    const VectorSingle trans = VectorSingle(input.translation);
-    VectorSingle castCenterOrigin = normOriginPos;
+    VectorSingle normOriginPos(0.0f);
+    VectorSingle normOriginRot(0.0f, 0.0f, 0.0f, 1.0f);
+    VectorSingle endRot(0.0f, 0.0f, 0.0f, 1.0f);
+    VectorSingle castCenterOrigin(0.0f);
     VectorSingle castHalfExtent(0.0f);
-    if(input.hasRotation){
-        const f32 boundR = ComputeProxyViewBoundingRadius(queryView, VectorSingle(0.0f)) + input.radius;
-        castHalfExtent = VectorSingle(boundR, boundR, boundR, 0.0f);
-    }
-    else{
-        VectorSingle sMin(0.0f);
-        VectorSingle sMax(0.0f);
-        ComputeShapeProxyViewWorldAabbValues(queryView, normOriginPos, normOriginRot, input.radius, sMin, sMax);
-        castCenterOrigin = (sMin + sMax) * 0.5f;
-        castHalfExtent = Max((sMax - sMin) * 0.5f, VectorSingle(0.0f));
-    }
+    this.computeShapeCastInitialBounds(queryView, input, normOriginPos, normOriginRot, endRot, castCenterOrigin, castHalfExtent);
+    const VectorSingle trans = VectorSingle(input.translation);
 
     ShapeProxyView effectiveView = queryView;
     effectiveView.radius += input.radius;
@@ -775,35 +792,16 @@ ShapeCastHit PhysicsWorld::shapeCastClosestImplWithMaxFraction(
     const Optional<ShapeQueryFilterCallback> queryFilter
 )const{
     ShapeCastHit best;
-    if(
-        !this.validateShapeQueryProxyView(queryView)
-        || !IsFinite(VectorSingle(input.radius))
-        || input.radius < 0.0f
-        || !IsValidPositionVec3(VectorSingle(input.originTransform.position))
-        || !IsFinite(VectorSingle(input.originTransform.rotation))
-        || !IsFinite(VectorSingle(input.translation).xyz)
-        || (input.hasRotation && !IsFinite(VectorSingle(input.endRotation)))
-        || !IsFinite(VectorSingle(maxFraction))
-    )
+    if(!this.validateShapeQueryProxyView(queryView) || !this.validateShapeCastInput(input) || !IsFinite(VectorSingle(maxFraction)))
         return best;
 
-    const VectorSingle normOriginPos = VectorSingle(input.originTransform.position);
-    const VectorSingle normOriginRot = SafeNormalizeQuat(VectorSingle(input.originTransform.rotation));
-    const VectorSingle endRot = SafeNormalizeQuat(VectorSingle(input.endRotation));
-    const VectorSingle trans = VectorSingle(input.translation);
-    VectorSingle castCenterOrigin = normOriginPos;
+    VectorSingle normOriginPos(0.0f);
+    VectorSingle normOriginRot(0.0f, 0.0f, 0.0f, 1.0f);
+    VectorSingle endRot(0.0f, 0.0f, 0.0f, 1.0f);
+    VectorSingle castCenterOrigin(0.0f);
     VectorSingle castHalfExtent(0.0f);
-    if(input.hasRotation){
-        const f32 boundR = ComputeProxyViewBoundingRadius(queryView, VectorSingle(0.0f)) + input.radius;
-        castHalfExtent = VectorSingle(boundR, boundR, boundR, 0.0f);
-    }
-    else{
-        VectorSingle sMin(0.0f);
-        VectorSingle sMax(0.0f);
-        ComputeShapeProxyViewWorldAabbValues(queryView, normOriginPos, normOriginRot, input.radius, sMin, sMax);
-        castCenterOrigin = (sMin + sMax) * 0.5f;
-        castHalfExtent = Max((sMax - sMin) * 0.5f, VectorSingle(0.0f));
-    }
+    this.computeShapeCastInitialBounds(queryView, input, normOriginPos, normOriginRot, endRot, castCenterOrigin, castHalfExtent);
+    const VectorSingle trans = VectorSingle(input.translation);
 
     ShapeProxyView effectiveView = queryView;
     effectiveView.radius += input.radius;
@@ -821,38 +819,18 @@ ShapeCastHit PhysicsWorld::shapeCastClosestImplWithMaxFraction(
     const borrow ShapeProxyView effectiveViewRef = effectiveView;
     const borrow ShapeCastInput inputRef = input;
     const borrow Optional<ShapeQueryFilterCallback> filterRef = queryFilter;
-    for(usize t = 0u; t < s_TreeCount; ++t){
-        this.m_broadPhase.trees[t].shapeCastFiltered(
-            castCenterOrigin,
-            castHalfExtent,
-            trans,
-            queryMask,
-            queryLayerMask,
-            best.fraction,
-            reqNodeFlags,
-            lambda[const this, const t, const effectiveViewRef, const normOriginPos, const normOriginRot, const endRot, const inputRef, const filterRef, const trans, mut best](const u32 proxyId, const u32 shapeIdx, const f32 curMaxFraction) -> f32{
-                if(this.isAwakeShapeDuringDirtyTree(t, shapeIdx))
-                    return curMaxFraction;
-                this.evalShapeCastClosestCandidate(shapeIdx, effectiveViewRef, normOriginPos, normOriginRot, endRot, inputRef, filterRef, trans, best);
-                return best.fraction;
-            });
-    }
-    if(best.fraction > 0.0f){
-        const VectorSingle c0Min = castCenterOrigin - castHalfExtent;
-        const VectorSingle c0Max = castCenterOrigin + castHalfExtent;
-        const VectorSingle tMaxTrans = trans * best.fraction;
-        const VectorSingle awakeMin = Min(c0Min, c0Min + tMaxTrans);
-        const VectorSingle awakeMax = Max(c0Max, c0Max + tMaxTrans);
-        this.queryAwakeShapesAabb(
-            awakeMin,
-            awakeMax,
-            queryMask,
-            queryLayerMask,
-            reqNodeFlags,
-            lambda[const this, const effectiveViewRef, const normOriginPos, const normOriginRot, const endRot, const inputRef, const filterRef, const trans, mut best](const u32 shapeIdx) -> b8{
-                return this.evalShapeCastClosestCandidate(shapeIdx, effectiveViewRef, normOriginPos, normOriginRot, endRot, inputRef, filterRef, trans, best);
-            });
-    }
+    this.queryBroadPhaseShapeCastClosest(
+        castCenterOrigin,
+        castHalfExtent,
+        trans,
+        queryMask,
+        queryLayerMask,
+        reqNodeFlags,
+        lambda[const this, const effectiveViewRef, const normOriginPos, const normOriginRot, const endRot, const inputRef, const filterRef, const trans, mut best](const u32 shapeIdx) -> void{
+            this.evalShapeCastClosestCandidate(shapeIdx, effectiveViewRef, normOriginPos, normOriginRot, endRot, inputRef, filterRef, trans, best);
+        },
+        best
+    );
 
     return best;
 }
@@ -890,15 +868,7 @@ b8 PhysicsWorld::shapeCastAnyImpl(
     const ShapeCastInput input,
     const Optional<ShapeQueryFilterCallback> queryFilter
 )const{
-    if(
-        !this.validateShapeQueryProxy(queryProxy)
-        || !IsFinite(VectorSingle(input.radius))
-        || input.radius < 0.0f
-        || !IsValidPositionVec3(VectorSingle(input.originTransform.position))
-        || !IsFinite(VectorSingle(input.originTransform.rotation))
-        || !IsFinite(VectorSingle(input.translation).xyz)
-        || (input.hasRotation && !IsFinite(VectorSingle(input.endRotation)))
-    )
+    if(!this.validateShapeQueryProxy(queryProxy) || !this.validateShapeCastInput(input))
         return false;
 
     VectorSingle normOriginPos(0.0f);
@@ -1006,15 +976,7 @@ void PhysicsWorld::shapeCastCollectViewImpl(
     const ShapeCastCollectorCallback collector,
     mut f32 curMaxFrac
 )const{
-    if(
-        !this.validateShapeQueryProxyView(queryView)
-        || !IsFinite(VectorSingle(input.radius))
-        || input.radius < 0.0f
-        || !IsValidPositionVec3(VectorSingle(input.originTransform.position))
-        || !IsFinite(VectorSingle(input.originTransform.rotation))
-        || !IsFinite(VectorSingle(input.translation).xyz)
-        || (input.hasRotation && !IsFinite(VectorSingle(input.endRotation)))
-    )
+    if(!this.validateShapeQueryProxyView(queryView) || !this.validateShapeCastInput(input))
         return;
 
     VectorSingle normOriginPos(0.0f);

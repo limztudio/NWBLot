@@ -64,13 +64,15 @@ void NwbBvhInitWalkState(
     state.overflow = false;
 }
 
-void NwbBvhApplyConservativeToState(
-    const GpuBuffer<NwbBvhNode> nodes,
+void NwbBvhApplyConservativeWalkParams(
+    const NwbBvhNode root,
     const VectorSingle origin,
     const VectorSingle direction,
-    mut NwbBvhRayWalkState state
+    mut VectorSingle ioInvDir,
+    mut VectorSingle ioMinBias,
+    mut VectorSingle ioMaxBias,
+    mut b8 ioPadded
 ){
-    const NwbBvhNode root = nodes[0u];
     const VectorSingle boxMin = VectorSingle(root.aabbMin, 0.0f);
     const VectorSingle boxMax = VectorSingle(root.aabbMax, 0.0f);
     const VectorSingle rayOrigin = VectorSingle(origin.xyz, 0.0f);
@@ -89,10 +91,29 @@ void NwbBvhApplyConservativeToState(
     const VectorSingle padding = (paddingScale * magnitude + underflowBound) * Abs(reciprocal) + underflowBound;
     const VectorSingle signedPadding = Select(divisor < VectorSingle(0.0f), -padding, padding);
     const VectorSingle bias = -rayOrigin * reciprocal;
-    state.inverseDirection = reciprocal.xyz;
-    state.minBias = (bias - signedPadding).xyz;
-    state.maxBias = (bias + signedPadding).xyz;
-    state.padded = true;
+    ioInvDir = reciprocal;
+    ioMinBias = bias - signedPadding;
+    ioMaxBias = bias + signedPadding;
+    ioPadded = true;
+}
+
+void NwbBvhApplyConservativeToState(
+    const GpuBuffer<NwbBvhNode> nodes,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    mut NwbBvhRayWalkState state
+){
+    VectorSingle invDir = VectorSingle(state.inverseDirection, 0.0f);
+    VectorSingle minBias = VectorSingle(state.minBias, 0.0f);
+    VectorSingle maxBias = VectorSingle(state.maxBias, 0.0f);
+    b8 padded = state.padded;
+    NwbBvhApplyConservativeWalkParams(nodes[0u], origin, direction, invDir, minBias, maxBias, padded);
+    if(padded){
+        state.inverseDirection = invDir.xyz;
+        state.minBias = minBias.xyz;
+        state.maxBias = maxBias.xyz;
+        state.padded = true;
+    }
 }
 
 void NwbBvhCopyStateToIterator<const u32 capacity>(const NwbBvhRayWalkState state, mut NwbBvhRayIterator<capacity> iterator){
@@ -137,48 +158,6 @@ void NwbBvhBeginWalkStackOnly<const u32 capacity>(
     stack[0u] = 0u;
 }
 
-void NwbBvhBeginConservativeWalkState<const u32 capacity>(
-    const GpuBuffer<NwbBvhNode> nodes,
-    const VectorSingle origin,
-    const VectorSingle direction,
-    const f32 minimum,
-    const f32 maximum,
-    mut NwbBvhRayWalkState state,
-    mut Array<u32, capacity> stack,
-    mut Array<f32, capacity> stackEntryT
-){
-    NwbBvhBeginWalkState<capacity>(nodes, origin, direction, minimum, maximum, state, stack, stackEntryT);
-    NwbBvhApplyConservativeToState(nodes, origin, direction, state);
-}
-
-void NwbBvhBeginConservativeWalkStackOnly<const u32 capacity>(
-    const GpuBuffer<NwbBvhNode> nodes,
-    const VectorSingle origin,
-    const VectorSingle direction,
-    const f32 minimum,
-    const f32 maximum,
-    mut NwbBvhRayWalkState state,
-    mut Array<u32, capacity> stack
-){
-    NwbBvhBeginWalkStackOnly<capacity>(nodes, origin, direction, minimum, maximum, state, stack);
-    NwbBvhApplyConservativeToState(nodes, origin, direction, state);
-}
-
-void NwbBvhRayBeginWalk<const u32 capacity>(
-    const GpuBuffer<NwbBvhNode> nodes,
-    const VectorSingle origin,
-    const VectorSingle direction,
-    const f32 minimum,
-    const f32 maximum,
-    mut NwbBvhRayIterator<capacity> iterator
-){
-    NwbBvhRayWalkState state;
-    NwbBvhInitWalkState(nodes, origin, direction, minimum, maximum, state);
-    NwbBvhCopyStateToIterator<capacity>(state, iterator);
-    iterator.stack[0u] = 0u;
-    iterator.stackEntryT[0u] = minimum;
-}
-
 void NwbBvhRayBeginConservativeWalk<const u32 capacity>(
     const GpuBuffer<NwbBvhNode> nodes,
     const VectorSingle origin,
@@ -218,7 +197,7 @@ b8 NwbBvhRayConservativeNode(
     return NwbBvhRayAabbIntervalPaddedFma(inverseDirection, minBias, maxBias, minimum, maximum, boxMin, boxMax, entry);
 }
 
-b8 NwbBvhPickNearNode<const b8 conservative>(
+b8 NwbBvhPickNearChildNodes<const b8 conservative>(
     const VectorSingle origin,
     const VectorSingle direction,
     const VectorSingle inverseDirection,
@@ -227,16 +206,15 @@ b8 NwbBvhPickNearNode<const b8 conservative>(
     const b8 padded,
     const f32 minimum,
     const f32 maximum,
-    const GpuBuffer<NwbBvhNode> nodes,
     const NwbBvhNode node,
+    const NwbBvhNode leftNode,
+    const u32 right,
+    const NwbBvhNode rightNode,
     out NwbBvhNode outDescendNode,
     out u32 outFarChild,
     out f32 outFarEntryT,
     out b8 outBothHit
 ){
-    const NwbBvhNode leftNode = nodes[node.leftChild];
-    const u32 right = NwbBvhNodeRightChildIndex(node);
-    const NwbBvhNode rightNode = nodes[right];
     outDescendNode = leftNode;
     outFarChild = 0u;
     outFarEntryT = 0.0f;
@@ -263,6 +241,28 @@ b8 NwbBvhPickNearNode<const b8 conservative>(
         return true;
     }
     return NwbBvhPickNearChildFma(inverseDirection, minBias, minimum, maximum, node, leftNode, right, rightNode, outDescendNode, outFarChild, outFarEntryT, outBothHit);
+}
+
+b8 NwbBvhPickNearNode<const b8 conservative>(
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const VectorSingle inverseDirection,
+    const VectorSingle minBias,
+    const VectorSingle maxBias,
+    const b8 padded,
+    const f32 minimum,
+    const f32 maximum,
+    const GpuBuffer<NwbBvhNode> nodes,
+    const NwbBvhNode node,
+    out NwbBvhNode outDescendNode,
+    out u32 outFarChild,
+    out f32 outFarEntryT,
+    out b8 outBothHit
+){
+    const NwbBvhNode leftNode = nodes[node.leftChild];
+    const u32 right = NwbBvhNodeRightChildIndex(node);
+    const NwbBvhNode rightNode = nodes[right];
+    return NwbBvhPickNearChildNodes<conservative>(origin, direction, inverseDirection, minBias, maxBias, padded, minimum, maximum, node, leftNode, right, rightNode, outDescendNode, outFarChild, outFarEntryT, outBothHit);
 }
 
 b8 NwbBvhRayRootHit<const b8 conservative>(

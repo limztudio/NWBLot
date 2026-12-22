@@ -178,18 +178,6 @@ class TreeState : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsValidTreeOptions(const TreeOptions options){
-    return IsValidScrollableSelectionOptions(
-        options.width,
-        options.height,
-        options.selectionMode,
-        options.horizontalScrollbar,
-        options.verticalScrollbar,
-        options.wheelRows,
-        options.wheelColumns
-    );
-}
-
 b8 IsValidTreeStyle(const TreeStyle style){
     return IsBoundedUiPadding(style.list.row.padding)
         && IsValidUiPadding(style.list.padding)
@@ -480,8 +468,7 @@ b8 ApplyTreeSelectionCandidate(
         return true;
     }
     if(options.selectionMode == ListSelectionMode::Single){
-        ListResult listResult;
-        ApplySingleListSelection(
+        ApplySingleSelectionResult(
             options.selectOnNavigate,
             activate,
             candidate,
@@ -491,14 +478,11 @@ b8 ApplyTreeSelectionCandidate(
             state.m_cursor,
             state.m_anchor,
             state.m_ensureCursor,
-            listResult
+            result.selectionChanged,
+            result.activated,
+            result.activatedKey,
+            result.valid
         );
-        result.selectionChanged = result.selectionChanged || listResult.selectionChanged;
-        if(activate){
-            result.activated = true;
-            result.activatedKey = candidate;
-        }
-        result.valid = true;
         return true;
     }
     const auto candIdxFound = state.m_visibleIndexByKey.find(candidate);
@@ -508,27 +492,16 @@ b8 ApplyTreeSelectionCandidate(
     u64 nextAnchor = state.m_anchor;
     Vector<u64> rangeKeys;
     if(extend){
-        u64 resolvedAnchorKey = state.m_anchor;
         u64 anchorIdx = candIdx;
-        b8 haveAnchor = false;
-        if(resolvedAnchorKey != 0u){
-            const auto anchorFound = state.m_visibleIndexByKey.find(resolvedAnchorKey);
-            if(anchorFound != state.m_visibleIndexByKey.end() && state.m_visibleNodes[cast<usize>(anchorFound.value())].enabled){
-                haveAnchor = true;
-                anchorIdx = anchorFound.value();
-            }
-        }
-        if(!haveAnchor && state.m_cursor != 0u){
-            const auto curFound = state.m_visibleIndexByKey.find(state.m_cursor);
-            if(curFound != state.m_visibleIndexByKey.end() && state.m_visibleNodes[cast<usize>(curFound.value())].enabled){
-                haveAnchor = true;
-                resolvedAnchorKey = state.m_cursor;
-                anchorIdx = curFound.value();
-            }
-        }
-        if(!haveAnchor)
-            resolvedAnchorKey = candidate;
-        nextAnchor = resolvedAnchorKey;
+        const Optional<const TreeState> stateLoan(state);
+        const Func<64u, Expected<Optional<u64>>(const u64)> resolveEnabled = lambda[const stateLoan](const u64 key) -> Expected<Optional<u64>>{
+            const auto found = stateLoan.value().m_visibleIndexByKey.find(key);
+            if(found != stateLoan.value().m_visibleIndexByKey.end() && stateLoan.value().m_visibleNodes[cast<usize>(found.value())].enabled)
+                return Expected<Optional<u64>>(Optional<u64>(found.value()));
+            return Expected<Optional<u64>>(Optional<u64>());
+        };
+        if(!ResolveMultiSelectionAnchor(state.m_anchor, state.m_cursor, candidate, candIdx, resolveEnabled, nextAnchor, anchorIdx))
+            return false;
         CollectEnabledTreeRangeKeys(Span<TreeVisibleNode>(state.m_visibleNodes), anchorIdx, candIdx, rangeKeys);
     }
     const b8 changed = ApplyIndexedMultiSelectionMutation(
@@ -565,7 +538,7 @@ b8 ApplyTreeControlAction(
     mut TreeResult result
 ){
     const u64 inputGeneration = state.m_inputGeneration;
-    if(!IsValidTreeOptions(options) || !options.enabled || action.control.empty())
+    if(!IsValidScrollableSelectionOptions(options) || !options.enabled || action.control.empty())
         return false;
     ControlToken token;
     token.instanceGeneration = inputGeneration;

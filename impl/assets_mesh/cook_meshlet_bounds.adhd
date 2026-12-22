@@ -15,10 +15,6 @@ const f32 s_MeshletScaledDirectionEpsilon = 1.0e-12f;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorSingle MeshletFaceNormal(const VectorSingle p0, const VectorSingle p1, const VectorSingle p2){
-    return Cross((p1 - p0).xyz, (p2 - p0).xyz);
-}
-
 b8 TryComputeMeshletFaceNormal(
     const VectorSingle p0,
     const VectorSingle p1,

@@ -2589,14 +2589,7 @@ private:
         const MethodDecl* const enclosingFn = nullptr
     )const noexcept{
         if(
-            expr.injectScratchArena
-            || expr.injectClassArena
-            || expr.returnsFromThisArena
-            || expr.useAdhdMapIndex
-            || expr.isStringSubstr
-            || expr.adaptToTChar
-            || expr.adaptToByteView
-            || expr.formatArgWrapKind != 0u
+            expr.hasCpuOnlyLowering()
             || expr.isGpuHostIntrinsic()
             || expr.materialIntrinsicKind != Expr::MaterialIntrinsicKind::None
         )

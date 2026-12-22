@@ -1066,10 +1066,8 @@ private:
         const auto recordWatched = [&](const ::Path<MetaArena>& diskPath, const b8 fromRoot){
             if(!watchedList)
                 return;
-            u64 fileSize = 0u;
-            u64 mtimeLow = 0u;
-            u64 mtimeHigh = 0u;
-            if(!CacheDetail::QueryDiskFileStamp(diskPath, fileSize, mtimeLow, mtimeHigh))
+            const Expected<DiskFileStamp> stamp = QueryDiskFileStamp(diskPath);
+            if(!stamp)
                 return;
             for(const WatchedPreludeFile& existing : watchedList->files){
                 if(existing.fromProjectRoot == fromRoot && existing.relativePath == relativePath)
@@ -1077,9 +1075,9 @@ private:
             }
             WatchedPreludeFile entry(watchedList->arena);
             entry.relativePath.assign(relativePath.data(), relativePath.size());
-            entry.fileSize = fileSize;
-            entry.mtimeLow = mtimeLow;
-            entry.mtimeHigh = mtimeHigh;
+            entry.fileSize = stamp->sizeBytes;
+            entry.mtimeLow = stamp->mtimeLow;
+            entry.mtimeHigh = stamp->mtimeHigh;
             entry.fromProjectRoot = fromRoot;
             entry.siblingHeader = FindPreludeSiblingHeader(relativePath, fromRoot, watchedList->arena);
             watchedList->files.push_back(Move(entry));
@@ -1943,12 +1941,10 @@ private:
                 return false;
             if(!BuildProjectCandidatePath(relPath, fromRoot, scratchArena, candidateDiskPath))
                 return false;
-            u64 actualSize = 0u;
-            u64 actualMtimeLow = 0u;
-            u64 actualMtimeHigh = 0u;
-            if(!CacheDetail::QueryDiskFileStamp(candidateDiskPath, actualSize, actualMtimeLow, actualMtimeHigh))
+            const Expected<DiskFileStamp> stamp = QueryDiskFileStamp(candidateDiskPath);
+            if(!stamp)
                 return false;
-            if(actualSize != expectedSize || actualMtimeLow != expectedMtimeLow || actualMtimeHigh != expectedMtimeHigh)
+            if(stamp->sizeBytes != expectedSize || stamp->mtimeLow != expectedMtimeLow || stamp->mtimeHigh != expectedMtimeHigh)
                 return false;
         }
 
@@ -3088,18 +3084,16 @@ private:
                 ::Path<MetaArena> diskPath(parseArena);
                 if(!BuildProjectCandidatePath(relView, fromRoot, parseArena, diskPath))
                     continue;
-                u64 fileSize = 0u;
-                u64 mtimeLow = 0u;
-                u64 mtimeHigh = 0u;
-                if(!CacheDetail::QueryDiskFileStamp(diskPath, fileSize, mtimeLow, mtimeHigh))
+                const Expected<DiskFileStamp> stamp = QueryDiskFileStamp(diskPath);
+                if(!stamp)
                     continue;
                 MString storedRel(relView.data(), relView.size(), parseArena);
                 seenWatched.emplace(storedRel, 1u);
                 WatchedPreludeFile wf(parseArena);
                 wf.relativePath = Move(storedRel);
-                wf.fileSize = fileSize;
-                wf.mtimeLow = mtimeLow;
-                wf.mtimeHigh = mtimeHigh;
+                wf.fileSize = stamp->sizeBytes;
+                wf.mtimeLow = stamp->mtimeLow;
+                wf.mtimeHigh = stamp->mtimeHigh;
                 wf.fromProjectRoot = fromRoot;
                 watchedList.files.push_back(Move(wf));
             }

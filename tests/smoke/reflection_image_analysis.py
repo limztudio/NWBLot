@@ -26,12 +26,6 @@ FOREGROUND_REGION = (0.21, 0.59, 0.79, 0.65)
 EXTERIOR_REGIONS = ((0.02, 0.05, 0.20, 0.95), (0.80, 0.05, 0.98, 0.95), (0.2, 0.05, 0.8, 0.24))
 
 
-def encode_radiance(value):
-    mapped = max(0.0, value) / (1.0 + max(0.0, value))
-    encoded = mapped * 12.92 if mapped <= 0.0031308 else 1.055 * mapped ** (1.0 / 2.4) - 0.055
-    return round(255 * encoded)
-
-
 def decode_radiance(value, *, max_mapped=None):
     encoded = value / 255.0
     mapped = encoded / 12.92 if encoded <= 0.04045 else ((encoded + 0.055) / 1.055) ** 2.4
@@ -47,10 +41,6 @@ class ReflectionImageAnalysis:
         if width < 320 or height < 240 or len(rows) != height or any(len(row) != width for row in rows):
             raise SmokeFailure("reflection framebuffer is malformed or too small")
         return width, height, rows
-
-    @staticmethod
-    def region_pixels(width, height, region):
-        return ImageRegions.region_pixels(width, height, region)
 
     @staticmethod
     def marker_color(pixel, color):
@@ -195,7 +185,7 @@ class ReflectionImageAnalysis:
             added = 0
             reference_colored = 0
             region_count = 0
-            for x, y in ReflectionImageAnalysis.region_pixels(width, height, region):
+            for x, y in ImageRegions.region_pixels(width, height, region):
                 region_count += 1
                 old_color = ReflectionImageAnalysis.marker_color(before[y][x], LIT_RED) or ReflectionImageAnalysis.marker_color(before[y][x], LIT_GREEN)
                 new_color = ReflectionImageAnalysis.marker_color(after[y][x], LIT_RED) or ReflectionImageAnalysis.marker_color(after[y][x], LIT_GREEN)
@@ -204,15 +194,15 @@ class ReflectionImageAnalysis:
             if reference_colored > 16 or added < max(48, region_count * 0.02):
                 raise SmokeFailure(f"{name} sphere did not acquire localized offscreen reflection colors ({added} added pixels)")
             metrics[name + "_new_reflected_pixels"] = added
-        foreground = [(x, y) for x, y in ReflectionImageAnalysis.region_pixels(width, height, FOREGROUND_REGION) if ReflectionImageAnalysis.blue_foreground(before[y][x])]
+        foreground = [(x, y) for x, y in ImageRegions.region_pixels(width, height, FOREGROUND_REGION) if ReflectionImageAnalysis.blue_foreground(before[y][x])]
         retained = sum(ReflectionImageAnalysis.blue_foreground(after[y][x]) for x, y in foreground)
-        added_foreground = sum(ReflectionImageAnalysis.blue_foreground(after[y][x]) and not ReflectionImageAnalysis.blue_foreground(before[y][x]) for x, y in ReflectionImageAnalysis.region_pixels(width, height, FOREGROUND_REGION))
+        added_foreground = sum(ReflectionImageAnalysis.blue_foreground(after[y][x]) and not ReflectionImageAnalysis.blue_foreground(before[y][x]) for x, y in ImageRegions.region_pixels(width, height, FOREGROUND_REGION))
         if len(foreground) < width * height * 0.002 or retained < len(foreground) * 0.97 or added_foreground > len(foreground) * 0.03:
             raise SmokeFailure("reflection displaced, expanded, or removed the foreground AVBOIT strip")
         exterior_count = 0
         exterior_changed = 0
         for region in EXTERIOR_REGIONS:
-            for x, y in ReflectionImageAnalysis.region_pixels(width, height, region):
+            for x, y in ImageRegions.region_pixels(width, height, region):
                 exterior_count += 1
                 exterior_changed += max(abs(a - b) for a, b in zip(before[y][x], after[y][x])) > 8
         if exterior_changed > max(16, exterior_count * 0.005):

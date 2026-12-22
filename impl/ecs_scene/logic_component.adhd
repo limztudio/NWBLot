@@ -36,10 +36,6 @@ class LogicComponent{
         }
     }
 
-    public void clearPendingOverrides(){
-        this.m_pendingOverrides.clear();
-    }
-
     public Span<LogicFieldOverride> pendingOverrides()const{
         return Span<LogicFieldOverride>(this.m_pendingOverrides);
     }
@@ -54,10 +50,6 @@ class LogicComponent{
 
     public b8 hasFailedLoad()const{
         return this.m_failedLoad;
-    }
-
-    public Name instantiatedScript()const{
-        return this.m_instantiatedScript;
     }
 
     public Optional<const ILogic> borrowLogic()const{

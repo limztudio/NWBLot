@@ -21,6 +21,84 @@
 
 [groupshared] u32 g_NwbRefrFastOpaqueActiveCount;
 
+VectorHalf NwbRefractionResolveFastCsgBackground(
+    const GpuAccelStruct tlas,
+    const u32 instanceMaterialHeapSlot,
+    const u32 csgContextSlot,
+    const u32 primaryInstance,
+    const VectorSingle exitPos,
+    const VectorSingle outgoing,
+    const f32 rayBias,
+    const f32 streamEntryBias,
+    const u32 nextQueryStep,
+    const u32 exitBounce,
+    const VectorHalf contAtten,
+    out NwbRefractionOutputWords outWords,
+    out u32 outOutcome
+){
+    outWords = NwbRefractionOutputWords();
+    outOutcome = s_ShaderRefractionOutcomeResolved;
+    const VectorSingle bgOrigin = exitPos + outgoing * rayBias;
+    const NwbRayTraceGeometryHit bgGeom = NwbRayTraceClosestGeometryHitWithMaskNoMatrix(tlas, s_ShaderRayTracingAllInstanceMask, bgOrigin, outgoing, rayBias, s_RefractionMaxDistance);
+    b8 bgCertified = false;
+    u32 hitMatFlags = 0u;
+    if(bgGeom.hit)
+        hitMatFlags = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(bgGeom.instance).flags;
+    {
+        const NwbCsgRayContextHeader csgH = g_NwbCsgRayLdsHeader;
+        if(!bgGeom.hit){
+            if(NwbCsgRayMissCertified(csgContextSlot, csgH, bgOrigin, outgoing, rayBias, s_RefractionMaxDistance))
+                bgCertified = true;
+        }
+        else{
+            const b8 hitIsCsg = (hitMatFlags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
+            const b8 hitIsTrans = (hitMatFlags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
+            if(NwbCsgRayHitCertifiedForClassExclude(csgContextSlot, csgH, bgOrigin, outgoing, rayBias, bgGeom.distance, 0.0f, hitIsCsg, hitIsTrans, primaryInstance))
+                bgCertified = true;
+        }
+    }
+    if(!bgCertified){
+        NwbRefractionStreamState st;
+        NwbRefractionPopulateStreamState(s_ShaderRefractionStreamModeCsg, nextQueryStep, exitBounce, true, primaryInstance, true, false, exitPos, outgoing, streamEntryBias, contAtten, bgGeom, st);
+        NwbRefractionPackStreamStateWords(st, outWords);
+        outOutcome = s_ShaderRefractionOutcomeDeferDirectStream;
+        return VectorHalf(0.0h);
+    }
+    if(!bgGeom.hit){
+        NwbRefractionFallbackRecord fallbackRecord;
+        fallbackRecord.packedPixel = 0u;
+        fallbackRecord.volumeExited = true;
+        fallbackRecord.continuationOrigin = exitPos.xyz;
+        fallbackRecord.continuationDirection = outgoing.xyz;
+        fallbackRecord.contAtten = f16x4(contAtten.x, contAtten.y, contAtten.z, contAtten.w);
+        NwbRefractionPackFallbackRecordWords(fallbackRecord, outWords);
+        outOutcome = s_ShaderRefractionOutcomeScreenFallback;
+        return VectorHalf(0.0h);
+    }
+    if((hitMatFlags & s_RefractionNonOpaqueInstanceMaterialFlags) != 0u){
+        if((hitMatFlags & s_ShaderRtInstanceMaterialFlagRefractive) != 0u){
+            NwbRefractionFallbackRecord fallbackRecord;
+            fallbackRecord.packedPixel = 0u;
+            fallbackRecord.volumeExited = true;
+            fallbackRecord.continuationOrigin = exitPos.xyz;
+            fallbackRecord.continuationDirection = outgoing.xyz;
+            fallbackRecord.contAtten = f16x4(contAtten.x, contAtten.y, contAtten.z, contAtten.w);
+            NwbRefractionPackFallbackRecordWords(fallbackRecord, outWords);
+            outOutcome = s_ShaderRefractionOutcomeScreenFallback;
+            return VectorHalf(0.0h);
+        }
+        NwbRefractionStreamState st;
+        NwbRefractionPopulateStreamState(s_ShaderRefractionStreamModeCsg, nextQueryStep, exitBounce, true, primaryInstance, true, false, exitPos, outgoing, streamEntryBias, contAtten, bgGeom, st);
+        NwbRefractionPackStreamStateWords(st, outWords);
+        outOutcome = s_ShaderRefractionOutcomeDeferDirectStream;
+        return VectorHalf(0.0h);
+    }
+
+    const VectorSingle hitPos = bgOrigin + outgoing * bgGeom.distance;
+    NwbRefractionPackShadeOutcome(hitPos, outgoing, NwbRefractionToPendingHit(bgGeom), contAtten, outWords, outOutcome);
+    return VectorHalf(0.0h);
+}
+
 
 VectorHalf NwbRefractionResolveFastTwoStep(
     const GpuAccelStruct tlas,
@@ -121,78 +199,9 @@ VectorHalf NwbRefractionResolveFastTwoStep(
                 outOutcome = s_ShaderRefractionOutcomeDeferNextCsg;
                 return VectorHalf(0.0h);
             }
-            const f32 minEntryDist = Max(entryDistance - associationTolerance, entryBias);
-            const VectorSingle probeWorld = camera + entryIncident * minEntryDist;
-            const VectorSingle probeWorld4 = VectorSingle(probeWorld.xyz, 1.0f);
-            const VectorSingle clipRow2 = VectorSingle(entryView.worldToClip[2u]);
-            const VectorSingle clipRow3 = VectorSingle(entryView.worldToClip[3u]);
-            const f32 winStartClipZ = Dot(clipRow2, probeWorld4);
-            const f32 winStartClipW = Dot(clipRow3, probeWorld4);
-            b8 frustumAndOpaqueOk = winStartClipW > s_RefractionMinClipW && winStartClipZ >= 0.0f;
-            if(frustumAndOpaqueOk){
-                const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
-                const f32 opqDepth = gbufferDepth.loadUniform(texel).x;
-                if(opqDepth >= 0.0f && opqDepth < 1.0f){
-                    const VectorSingle maxWorld4 = VectorSingle((camera + entryIncident * (entryDistance + associationTolerance)).xyz, 1.0f);
-                    const f32 maxClipZ = Dot(clipRow2, maxWorld4);
-                    const f32 maxClipW = Dot(clipRow3, maxWorld4);
-                    if(!(maxClipW > s_RefractionMinClipW && opqDepth > (maxClipZ / maxClipW) + 1.0e-4f)){
-                        const VectorSingle opqWorld = VectorSingle(VectorSingle(gbufferWorldPosition.loadUniform(texel)).xyz, 0.0f);
-                        if(!(Length((opqWorld - camera).xyz) > entryDistance + associationTolerance))
-                            frustumAndOpaqueOk = false;
-                    }
-                }
-            }
-            if(frustumAndOpaqueOk){
+            if(NwbRefractionEntryFrustumAndOpaqueOk(entryView, camera, entryIncident, entryDistance, entryBias, associationTolerance, pixel, gbufferDepth, gbufferWorldPosition)){
                 u32 matchedInst = 0u;
-                u32 matchCount = 0u;
-                b8 otherOverlap = false;
-                const u32 opaqueActiveCount = g_NwbRefrFastOpaqueActiveCount;
-                u32 mask = NwbCsgPointCandidates(csgContextSlot, csgHeader, entryPos, associationTolerance);
-                if(mask != 0xffffffffu){
-                    if(opaqueActiveCount >= 32u)
-                        mask = 0u;
-                    else if(opaqueActiveCount != 0u)
-                        mask &= ~((1u << opaqueActiveCount) - 1u);
-                }
-                [loop] for(u32 i = opaqueActiveCount; i < csgHeader.activeReceiverCount; ++i){
-                    if(!NwbCsgNextPointCandidate(mask, i))
-                        break;
-                    VectorSingle rMin = VectorSingle(0.0f);
-                    VectorSingle rMax = VectorSingle(0.0f);
-                    NwbCsgRayLoadActiveReceiverBounds(csgContextSlot, csgHeader, i, rMin, rMax);
-                    if(NwbCsgRayPointOutsideAabb(entryPos, rMin, rMax, associationTolerance))
-                        continue;
-                    const u32 candInst = NwbCsgRayActiveInstance(csgContextSlot, csgHeader, i);
-                    const NwbCsgRayInstance candRec = NwbCsgRayLoadInstanceFromHeader(csgContextSlot, csgHeader, candInst);
-                    const NwbBvhNode candRoot = NwbCsgRayReceiverRoot(candRec);
-                    if(NwbCsgRayPointOutsideObjectAabb(candRec, candRoot, entryPos, associationTolerance))
-                        continue;
-                    const NwbRtInstanceMaterial candMat = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(candInst);
-                    if((candMat.flags & s_ShaderRtInstanceMaterialFlagTransparent) == 0u)
-                        continue;
-                    if(
-                        (candMat.flags & s_RefractionNonOpaqueInstanceMaterialFlags) == s_RefractionNonOpaqueInstanceMaterialFlags
-                        && NwbHeapMeshInstances(instanceHeapSlot).loadUniform(candMat.meshInstanceIndex).entityId == primaryEntityId
-                    ){
-                        matchedInst = candInst;
-                        ++matchCount;
-                        if(matchCount > 1u){
-                            otherOverlap = true;
-                            break;
-                        }
-                        if(
-                            associationTolerance <= s_CsgReceiverMaskPadScale * s_ShaderCsgBoundsEpsilon
-                            && (NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgHeader, candInst).z & s_ShaderCsgRayReceiverClassIsolated) != 0u
-                        )
-                            break;
-                    }
-                    else{
-                        otherOverlap = true;
-                        break;
-                    }
-                }
-                if(matchCount == 1u && !otherOverlap){
+                if(NwbRefractionFindUniqueCsgTransparentReceiver(csgContextSlot, csgHeader, g_NwbRefrFastOpaqueActiveCount, instanceMaterialHeapSlot, instanceHeapSlot, entryPos, associationTolerance, primaryEntityId, matchedInst)){
                     association.valid = true;
                     association.primaryInstance = matchedInst;
                 }
@@ -355,66 +364,7 @@ VectorHalf NwbRefractionResolveFastTwoStep(
     }
     const f16 exitCosine = cast<f16>(Saturate(Abs(exitDot)));
     const VectorHalf contAtten = NwbRefractionAttenuation(entryTint, pathLength, entryIor, entryCosine, exitCosine);
-
-    const VectorSingle bgOrigin = exitPos + outgoing * entryBias;
-    const NwbRayTraceGeometryHit bgGeom = NwbRayTraceClosestGeometryHitWithMaskNoMatrix(tlas, s_ShaderRayTracingAllInstanceMask, bgOrigin, outgoing, entryBias, s_RefractionMaxDistance);
-    b8 bgCertified = false;
-    u32 hitMatFlags = 0u;
-    if(bgGeom.hit)
-        hitMatFlags = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(bgGeom.instance).flags;
-    {
-        const NwbCsgRayContextHeader csgH = g_NwbCsgRayLdsHeader;
-        if(!bgGeom.hit){
-            if(NwbCsgRayMissCertified(csgContextSlot, csgH, bgOrigin, outgoing, entryBias, s_RefractionMaxDistance))
-                bgCertified = true;
-        }
-        else{
-            const b8 hitIsCsg = (hitMatFlags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
-            const b8 hitIsTrans = (hitMatFlags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
-            if(NwbCsgRayHitCertifiedForClassExclude(csgContextSlot, csgH, bgOrigin, outgoing, entryBias, bgGeom.distance, 0.0f, hitIsCsg, hitIsTrans, primaryInstance))
-                bgCertified = true;
-        }
-    }
-    if(!bgCertified){
-        NwbRefractionStreamState st;
-        NwbRefractionPopulateStreamState(s_ShaderRefractionStreamModeCsg, 1u, 0u, true, primaryInstance, true, false, exitPos, outgoing, entryBias, contAtten, bgGeom, st);
-        NwbRefractionPackStreamStateWords(st, outWords);
-        outOutcome = s_ShaderRefractionOutcomeDeferDirectStream;
-        return VectorHalf(0.0h);
-    }
-    if(!bgGeom.hit){
-        NwbRefractionFallbackRecord fallbackRecord;
-        fallbackRecord.packedPixel = 0u;
-        fallbackRecord.volumeExited = true;
-        fallbackRecord.continuationOrigin = exitPos.xyz;
-        fallbackRecord.continuationDirection = outgoing.xyz;
-        fallbackRecord.contAtten = f16x4(contAtten.x, contAtten.y, contAtten.z, contAtten.w);
-        NwbRefractionPackFallbackRecordWords(fallbackRecord, outWords);
-        outOutcome = s_ShaderRefractionOutcomeScreenFallback;
-        return VectorHalf(0.0h);
-    }
-    if((hitMatFlags & s_RefractionNonOpaqueInstanceMaterialFlags) != 0u){
-        if((hitMatFlags & s_ShaderRtInstanceMaterialFlagRefractive) != 0u){
-            NwbRefractionFallbackRecord fallbackRecord;
-            fallbackRecord.packedPixel = 0u;
-            fallbackRecord.volumeExited = true;
-            fallbackRecord.continuationOrigin = exitPos.xyz;
-            fallbackRecord.continuationDirection = outgoing.xyz;
-            fallbackRecord.contAtten = f16x4(contAtten.x, contAtten.y, contAtten.z, contAtten.w);
-            NwbRefractionPackFallbackRecordWords(fallbackRecord, outWords);
-            outOutcome = s_ShaderRefractionOutcomeScreenFallback;
-            return VectorHalf(0.0h);
-        }
-        NwbRefractionStreamState st;
-        NwbRefractionPopulateStreamState(s_ShaderRefractionStreamModeCsg, 1u, 0u, true, primaryInstance, true, false, exitPos, outgoing, entryBias, contAtten, bgGeom, st);
-        NwbRefractionPackStreamStateWords(st, outWords);
-        outOutcome = s_ShaderRefractionOutcomeDeferDirectStream;
-        return VectorHalf(0.0h);
-    }
-
-    const VectorSingle hitPos = bgOrigin + outgoing * bgGeom.distance;
-    NwbRefractionPackShadeOutcome(hitPos, outgoing, NwbRefractionToPendingHit(bgGeom), contAtten, outWords, outOutcome);
-    return VectorHalf(0.0h);
+    return NwbRefractionResolveFastCsgBackground(tlas, instanceMaterialHeapSlot, csgContextSlot, primaryInstance, exitPos, outgoing, entryBias, entryBias, 1u, 0u, contAtten, outWords, outOutcome);
 }
 
 [shader_define("NWB_CSG_SINGLE_CUTTER", "0", "1")]
@@ -845,66 +795,7 @@ VectorHalf NwbRefractionResolveFastTir(
     }
     if(!exited)
         return VectorHalf(0.0h, 0.0h, 0.0h, 1.0h);
-
-    const VectorSingle bgOrigin = exitPos + outgoing * entryBias;
-    const NwbRayTraceGeometryHit bgGeom = NwbRayTraceClosestGeometryHitWithMaskNoMatrix(tlas, s_ShaderRayTracingAllInstanceMask, bgOrigin, outgoing, entryBias, s_RefractionMaxDistance);
-    b8 bgCertified = false;
-    u32 hitMatFlags = 0u;
-    if(bgGeom.hit)
-        hitMatFlags = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(bgGeom.instance).flags;
-    {
-        const NwbCsgRayContextHeader csgH = g_NwbCsgRayLdsHeader;
-        if(!bgGeom.hit){
-            if(NwbCsgRayMissCertified(csgContextSlot, csgH, bgOrigin, outgoing, entryBias, s_RefractionMaxDistance))
-                bgCertified = true;
-        }
-        else{
-            const b8 hitIsCsg = (hitMatFlags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
-            const b8 hitIsTrans = (hitMatFlags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
-            if(NwbCsgRayHitCertifiedForClassExclude(csgContextSlot, csgH, bgOrigin, outgoing, entryBias, bgGeom.distance, 0.0f, hitIsCsg, hitIsTrans, primaryInstance))
-                bgCertified = true;
-        }
-    }
-    if(!bgCertified){
-        NwbRefractionStreamState st;
-        NwbRefractionPopulateStreamState(s_ShaderRefractionStreamModeCsg, exitBounce + 1u + queryOffset, exitBounce, true, primaryInstance, true, false, exitPos, outgoing, rec.entryBias, contAtten, bgGeom, st);
-        NwbRefractionPackStreamStateWords(st, outWords);
-        outOutcome = s_ShaderRefractionOutcomeDeferDirectStream;
-        return VectorHalf(0.0h);
-    }
-    if(!bgGeom.hit){
-        NwbRefractionFallbackRecord fallbackRecord;
-        fallbackRecord.packedPixel = 0u;
-        fallbackRecord.volumeExited = true;
-        fallbackRecord.continuationOrigin = exitPos.xyz;
-        fallbackRecord.continuationDirection = outgoing.xyz;
-        fallbackRecord.contAtten = f16x4(contAtten.x, contAtten.y, contAtten.z, contAtten.w);
-        NwbRefractionPackFallbackRecordWords(fallbackRecord, outWords);
-        outOutcome = s_ShaderRefractionOutcomeScreenFallback;
-        return VectorHalf(0.0h);
-    }
-    if((hitMatFlags & s_RefractionNonOpaqueInstanceMaterialFlags) != 0u){
-        if((hitMatFlags & s_ShaderRtInstanceMaterialFlagRefractive) != 0u){
-            NwbRefractionFallbackRecord fallbackRecord;
-            fallbackRecord.packedPixel = 0u;
-            fallbackRecord.volumeExited = true;
-            fallbackRecord.continuationOrigin = exitPos.xyz;
-            fallbackRecord.continuationDirection = outgoing.xyz;
-            fallbackRecord.contAtten = f16x4(contAtten.x, contAtten.y, contAtten.z, contAtten.w);
-            NwbRefractionPackFallbackRecordWords(fallbackRecord, outWords);
-            outOutcome = s_ShaderRefractionOutcomeScreenFallback;
-            return VectorHalf(0.0h);
-        }
-        NwbRefractionStreamState st;
-        NwbRefractionPopulateStreamState(s_ShaderRefractionStreamModeCsg, exitBounce + 1u + queryOffset, exitBounce, true, primaryInstance, true, false, exitPos, outgoing, rec.entryBias, contAtten, bgGeom, st);
-        NwbRefractionPackStreamStateWords(st, outWords);
-        outOutcome = s_ShaderRefractionOutcomeDeferDirectStream;
-        return VectorHalf(0.0h);
-    }
-
-    const VectorSingle hitPos = bgOrigin + outgoing * bgGeom.distance;
-    NwbRefractionPackShadeOutcome(hitPos, outgoing, NwbRefractionToPendingHit(bgGeom), contAtten, outWords, outOutcome);
-    return VectorHalf(0.0h);
+    return NwbRefractionResolveFastCsgBackground(tlas, instanceMaterialHeapSlot, csgContextSlot, primaryInstance, exitPos, outgoing, entryBias, rec.entryBias, exitBounce + 1u + queryOffset, exitBounce, contAtten, outWords, outOutcome);
 }
 
 [shader_define("NWB_CSG_SINGLE_CUTTER", "0", "1")]

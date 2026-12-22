@@ -28,12 +28,6 @@ b8 NwbCsgRayConsumeStreamingQuery(mut u32 remainingQueries){
     return true;
 }
 
-u32 NwbCsgRayStreamingHwMask(const u32 materialSlot, const u32 instanceIndex){
-    if((NwbHeapRtInstanceMaterials(materialSlot).loadUniform(instanceIndex).flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u)
-        return s_ShaderRtCsgTransparentInstanceMask;
-    return s_ShaderRtCsgOpaqueInstanceMask;
-}
-
 u32 NwbCsgRayStreamingHwTlasMask(const u32 materialSlot, const u32 instanceIndex){
     if((NwbHeapRtInstanceMaterials(materialSlot).loadUniform(instanceIndex).flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u)
         return s_ShaderRtCsgTransparentInstanceMask | s_ShaderRtOpticalTransparentInstanceMask;
@@ -137,21 +131,6 @@ u32 NwbCsgRayTryOpaqueOccludedStreamingHwFromHeader(
     if(NwbCsgRayStreamingOpaqueAnyCapOrStartSolid(state, cuts, segment, minimum, maximum))
         return 1u;
     return 0u;
-}
-
-u32 NwbCsgRayTryOpaqueOccludedStreamingHw(
-    const GpuAccelStruct tlas,
-    const u32 contextSlot,
-    const u32 materialSlot,
-    const u32 instanceIndex,
-    const VectorSingle origin,
-    const VectorSingle direction,
-    const f32 minimum,
-    const f32 maximum
-){
-    return NwbCsgRayTryOpaqueOccludedStreamingHwFromHeader(
-        tlas, contextSlot, NwbCsgRayLoadHeader(contextSlot), materialSlot, instanceIndex, origin, direction, minimum, maximum
-    );
 }
 
 u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
@@ -414,49 +393,6 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
     }
 #endif
     return finStatus;
-}
-
-u32 NwbCsgRayTryResolveBoundaryStreamingHw(
-    const GpuAccelStruct tlas,
-    const u32 contextSlot,
-    const u32 materialSlot,
-    const u32 instanceIndex,
-    const VectorSingle origin,
-    const VectorSingle direction,
-    const f32 minimum,
-    const f32 maximum,
-    const b8 strictNormals,
-    const b8 canKeepFastHit,
-    const f32 fastHitT,
-    const f32 fastHitTol,
-    const b8 originOutsideUncutTransparent,
-    mut u32 remainingQueries,
-    out NwbCsgRayBoundary outBoundary
-){
-    f32 unusedSegmentEnd = 0.0f;
-    b8 unusedCapClear = false;
-    u32 unusedRangeFlags = 0u;
-    return NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
-        tlas,
-        contextSlot,
-        NwbCsgRayLoadHeader(contextSlot),
-        materialSlot,
-        instanceIndex,
-        origin,
-        direction,
-        minimum,
-        maximum,
-        strictNormals,
-        canKeepFastHit,
-        fastHitT,
-        fastHitTol,
-        originOutsideUncutTransparent,
-        remainingQueries,
-        outBoundary,
-        unusedSegmentEnd,
-        unusedCapClear,
-        unusedRangeFlags
-    );
 }
 
 void NwbCsgRayResolveStreamingWithBehindHw(

@@ -65,12 +65,6 @@ SharedComputeEmulationPhaseTable OpaqueSharedComputeEmulationPhases(){
     return table;
 }
 
-void ResolveWrappedLinearDispatchGroups(const u32 itemCount, const u32 groupSize, const u32 maxGroupsX, mut u32 outGroupsX, mut u32 outGroupsY){
-    const u32 groups = DivideUp(itemCount, groupSize);
-    outGroupsX = Min(groups, maxGroupsX);
-    outGroupsY = DivideUp(groups, maxGroupsX);
-}
-
 SharedComputeEmulationPhaseTable AvboitOccupancySharedComputeEmulationPhases(){
     SharedComputeEmulationPhaseTable table;
     table.set(0u, Name("render.avboit.occupancy.shared_compute_emulation_generate_a"), "AVBOIT Occupancy Shared Compute Emulation Generate A");

@@ -480,25 +480,7 @@ public:
         , m_timingRecorder(m_arena)
         , m_graphics(m_allocator, Core::SharedCpuTaskScheduler(), m_gpuTasks, m_timingRecorder)
     {
-        Core::GpuDescriptorHeapAbi abi{};
-        abi.resourceSetIndex = 0u;
-        abi.samplerSetIndex = 1u;
-        abi.accelStructSetIndex = 2u;
-        abi.sampledImageBinding = 0u;
-        abi.storageImageBinding = 1u;
-        abi.sampledBufferBinding = 2u;
-        abi.storageBufferBinding = 3u;
-        abi.uniformBufferBinding = 4u;
-        abi.sampledImage2DArrayBinding = 5u;
-        abi.sampledImage3DBinding = 6u;
-        abi.sampledImage2DArrayUintBinding = 7u;
-        abi.sampledImageCubeBinding = 8u;
-        abi.sampledImage1DBinding = 9u;
-        abi.sampledImage2DMSBinding = 10u;
-        abi.sampledImageCubeArrayBinding = 11u;
-        abi.samplerBinding = 0u;
-        abi.accelStructBinding = 0u;
-        m_graphics.setBindlessHeapAbi(abi);
+        m_graphics.setBindlessHeapAbi(Core::s_DefaultBindlessHeapAbi);
         const auto adapter = ReadEnvironmentVariable(m_arena, "NWB_ADHD_TEST_ADAPTER");
         if(!adapter.has_value())
             return;

@@ -192,16 +192,20 @@ b8 IsValidScrollableSelectionOptions(
         && wheelColumns > 0.0f;
 }
 
-b8 IsValidVirtualListDeclarationOptions(const ListOptions options){
+b8 IsValidScrollableSelectionOptions<OptionsT>(const OptionsT options){
     return IsValidScrollableSelectionOptions(
-            options.width,
-            options.height,
-            options.selectionMode,
-            options.horizontalScrollbar,
-            options.verticalScrollbar,
-            options.wheelRows,
-            options.wheelColumns
-        )
+        options.width,
+        options.height,
+        options.selectionMode,
+        options.horizontalScrollbar,
+        options.verticalScrollbar,
+        options.wheelRows,
+        options.wheelColumns
+    );
+}
+
+b8 IsValidVirtualListDeclarationOptions(const ListOptions options){
+    return IsValidScrollableSelectionOptions(options)
         && IsFinite(VectorSingle(options.contentWidth))
         && options.contentWidth >= 0.0f;
 }

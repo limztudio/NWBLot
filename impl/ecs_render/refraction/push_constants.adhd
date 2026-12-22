@@ -4,7 +4,6 @@
 
 const u32 s_ShaderRefractionGroupSize = 8u;
 const u32 s_ShaderRefractionDeferredGroupSize = 64u;
-const u32 s_ShaderRefractionDeferredArgumentBytes = 16u;
 const u32 s_ShaderRefractionMaxGroupCountX = 65535u;
 const u32 s_ShaderRefractionTileCounterOffset = 12u;
 const u32 s_ShaderRefractionTileCounterWordIndex = 3u;

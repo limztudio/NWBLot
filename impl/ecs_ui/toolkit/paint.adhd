@@ -1902,46 +1902,8 @@ b8 EmitPaintResolvedGlyphBatchCore(
                 rectangle = Rect(srcRect.x * xf.m00 + xf.tx, srcRect.y * xf.m11 + xf.ty, srcRect.width * xf.m00, srcRect.height * xf.m11);
             if(!(rectangle.width > 0.0f) || !(rectangle.height > 0.0f))
                 continue;
-            const VectorSingle rectOrigin(rectangle.x, rectangle.y, 0.0f, 0.0f);
-            const VectorSingle rectEnd = rectOrigin + VectorSingle(rectangle.width, rectangle.height, 0.0f, 0.0f);
-            if(!IsFinite(rectEnd.xy))
+            if(!TryAppendClippedQuadVertices(rectangle, clipOrigin, clipEnd, uv, true, premultiplied, vertices, indices))
                 continue;
-            const VectorSingle clippedOrigin = VectorSelect(rectOrigin, clipOrigin, VectorGreater(clipOrigin, rectOrigin));
-            const VectorSingle clippedEnd = VectorSelect(rectEnd, clipEnd, VectorLess(clipEnd, rectEnd));
-            const VectorSingle visSize = clippedEnd - clippedOrigin;
-            const f32 x0 = clippedOrigin.x;
-            const f32 y0 = clippedOrigin.y;
-            const f32 visW = visSize.x;
-            const f32 visH = visSize.y;
-            if(!(visW > 0.0f) || !(visH > 0.0f) || !IsFinite(visSize.xy))
-                continue;
-            const f32 visEndX = clippedEnd.x;
-            const f32 visEndY = clippedEnd.y;
-            if(vertices.size() > cast<usize>(u32.max - s_PaintQuadVertexCount) || indices.size() > cast<usize>(u32.max - s_PaintQuadIndexCount)){
-                assert(false);
-                continue;
-            }
-            f32 left = 0.0f;
-            f32 top = 0.0f;
-            f32 right = 0.0f;
-            f32 bottom = 0.0f;
-            if(x0 == rectangle.x && y0 == rectangle.y && visEndX == rectEnd.x && visEndY == rectEnd.y){
-                left = uv.x;
-                top = uv.y;
-                right = uv.x + uv.width;
-                bottom = uv.y + uv.height;
-            }
-            else{
-                const VectorSingle uvEdges = ((VectorSingle(x0, y0, visEndX, visEndY) - VectorSingle(rectangle.x, rectangle.y, rectangle.x, rectangle.y)) / VectorSingle(rectangle.width, rectangle.height, rectangle.width, rectangle.height)) * VectorSingle(uv.width, uv.height, uv.width, uv.height) + VectorSingle(uv.x, uv.y, uv.x, uv.y);
-                left = uvEdges.x;
-                top = uvEdges.y;
-                right = uvEdges.z;
-                bottom = uvEdges.w;
-            }
-            vertices.push_back(Vertex(Point(x0, y0), Point(left, top), premultiplied));
-            vertices.push_back(Vertex(Point(visEndX, y0), Point(right, top), premultiplied));
-            vertices.push_back(Vertex(Point(visEndX, visEndY), Point(right, bottom), premultiplied));
-            vertices.push_back(Vertex(Point(x0, visEndY), Point(left, bottom), premultiplied));
         }
 
         indices.push_back(vertexBase);

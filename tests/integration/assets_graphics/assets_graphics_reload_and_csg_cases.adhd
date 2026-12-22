@@ -622,8 +622,8 @@ void VerifyAssetsGraphics_CsgProjectShapesCompileWithIntervalsAndSdfFallback(){
     Vector<ShaderInterfaceDispatchTable> tables;
     tables.push_back(csgDispatch.value());
 
-    const GraphicsTestPath peelSource = JoinGraphicsPath(repoRoot, "impl/ecs_render/csg/interval_peel_cs.adhd");
-    EXPECT_TRUE(CompileTestCsgComputeShader("impl/ecs_render/csg/interval_peel_cs/CsgIntervalPeelPipeline_compute", "CsgIntervalPeelPipeline_compute", peelSource, JoinGraphicsPath(root, "out/interval_peel_cs.spv"), Span<ShaderInterfaceDispatchTable>(tables), root));
+    const GraphicsTestPath combineSource = JoinGraphicsPath(repoRoot, "impl/ecs_render/csg/interval_combine_cs.adhd");
+    EXPECT_TRUE(CompileTestCsgComputeShader("impl/ecs_render/csg/interval_combine_cs/CsgIntervalCombinePipeline_compute", "CsgIntervalCombinePipeline_compute", combineSource, JoinGraphicsPath(root, "out/interval_combine_cs.spv"), Span<ShaderInterfaceDispatchTable>(tables), root));
     EXPECT_TRUE(CompileTestCsgComputeShader("project/shaders/csg_ray_shadow_probe_cs", "main", probeShaderPath, JoinGraphicsPath(root, "out/csg_ray_shadow_probe_cs.spv"), Span<ShaderInterfaceDispatchTable>(tables), root));
     EXPECT_EQ(logger.errorCount(), 0u);
     EXPECT_TRUE(GraphicsRemoveAllIfExists(root).has_value());

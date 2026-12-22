@@ -17,7 +17,7 @@ namespace NWB::Impl{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-namespace{
+namespace __hidden_adhd_logic_bridge{
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -88,9 +88,7 @@ b8 BridgedLogicMetadata::extractFromFileNative(const BasicStringView<tchar> file
     Core::Metascript::MetaArena metaArena(Name("impl/assets_scene/logic_metadata_extract"));
     ::Path<Core::Metascript::MetaArena> metaFilePath(metaArena, filePathNative);
     Core::Metascript::MVector<::Path<Core::Metascript::MetaArena>> metaIncludeDirs(metaArena);
-    metaIncludeDirs.reserve(includeDirNatives.size());
-    for(const BasicStringView<tchar> dirNative : includeDirNatives)
-        metaIncludeDirs.emplace_back(metaArena, dirNative);
+    AdhdBridgeDetail::AppendIncludeDirPaths(metaArena, includeDirNatives, metaIncludeDirs);
 
     Core::Metascript::Adhd::ExtractedLogicClassMetadata extracted(metaArena);
     Core::Metascript::MVector<Core::Metascript::MString> included(metaArena);
@@ -138,23 +136,15 @@ b8 BridgedLogicMetadata::extractFromFileNative(const BasicStringView<tchar> file
         dstField.kind = static_cast<Core::ECS::LogicFieldKind::Enum>(static_cast<u8>(srcField.kind));
         dstField.enumBegin = m_enumEntries.size();
         dstField.enumCount = srcField.enumEntries.size();
-        m_enumEntries.reserve(m_enumEntries.size() + srcField.enumEntries.size());
-        for(const Core::Metascript::Adhd::LogicEnumEntryMetadata& srcEntry : srcField.enumEntries){
-            BridgedLogicEnumEntry dstEntry;
-            if(!dstEntry.name.assign(AStringView(srcEntry.name.data(), srcEntry.name.size()))){
-                clear();
-                m_errorMessage.assign("logic enum entry name exceeds LogicText capacity");
-                return false;
-            }
-            dstEntry.value = srcEntry.value;
-            m_enumEntries.push_back(dstEntry);
+        if(!AdhdBridgeDetail::AppendEnumEntries(srcField.enumEntries, "logic enum entry name exceeds LogicText capacity", m_enumEntries, m_errorMessage)){
+            clear();
+            m_errorMessage.assign("logic enum entry name exceeds LogicText capacity");
+            return false;
         }
         m_fields.push_back(dstField);
     }
 
-    m_includedPaths.reserve(included.size());
-    for(const Core::Metascript::MString& incPath : included)
-        m_includedPaths.emplace_back(incPath.data(), incPath.size(), m_arena);
+    AdhdBridgeDetail::CopyIncludedPaths(included, m_arena, m_includedPaths);
 
     return true;
 }

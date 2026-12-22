@@ -64,15 +64,6 @@ def runner_command(args: argparse.Namespace, paths: M4Paths) -> List[object]:
     return AB_LAUNCH.append_ab_runner_args(command, args, REPO)
 
 
-def run_runner(args: argparse.Namespace, paths: M4Paths) -> int:
-    return AB_LAUNCH.run_ab_runner(
-        runner_command(args, paths),
-        args.dry_run,
-        REPO,
-        f"M4 validation artifacts: {paths.output_directory}",
-    )
-
-
 def make_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     AB_LAUNCH.LauncherCli.add_build_options(parser)
@@ -95,7 +86,8 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
 
 def run(args: argparse.Namespace) -> int:
     settings = AB_LAUNCH.configure_and_build_ab_targets(args, DEFAULT_DOMAIN, REQUIRED_DEFINES, (SYNC_TARGET, ASYNC_TARGET))
-    return run_runner(args, resolve_paths(args, settings))
+    paths = resolve_paths(args, settings)
+    return AB_LAUNCH.run_ab_runner(runner_command(args, paths), args.dry_run, REPO, f"M4 validation artifacts: {paths.output_directory}")
 
 
 def main(argv: Sequence[str]) -> int:

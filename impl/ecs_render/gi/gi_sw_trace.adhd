@@ -98,18 +98,6 @@ b8 NwbGiSwGlobalCutterEntryT(const VectorSingle origin, const VectorSingle direc
     return NwbBvhRayConservativeAabbInterval(origin, direction, minimum, maximum, boxMin, boxMax, outCutEntryT, unusedExit);
 }
 
-b8 NwbGiSwOcclusionHitCertified(const VectorSingle hitPos, const b8 hitIsActiveCsg){
-    if(!NwbGiSwSupportsGlobalFastPath())
-        return false;
-    if(!hitIsActiveCsg)
-        return true;
-    if(g_NwbGiSwCsgHeader.cutterCount == 0u)
-        return true;
-    const VectorSingle cMin = VectorSingle(g_NwbGiSwCsgHeader.globalCutterMinX, g_NwbGiSwCsgHeader.globalCutterMinY, g_NwbGiSwCsgHeader.globalCutterMinZ, 0.0f);
-    const VectorSingle cMax = VectorSingle(g_NwbGiSwCsgHeader.globalCutterMaxX, g_NwbGiSwCsgHeader.globalCutterMaxY, g_NwbGiSwCsgHeader.globalCutterMaxZ, 0.0f);
-    return NwbCsgRayPointOutsideAabb(hitPos, cMin, cMax, 0.0f);
-}
-
 void NwbGiSwSceneBeginWalk(
     const NwbRayTraceMaterialContextSlots slots,
     const VectorSingle origin,

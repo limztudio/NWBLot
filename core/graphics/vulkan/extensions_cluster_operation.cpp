@@ -45,42 +45,8 @@ void CommandList::executeMultiIndirectClusterOperation(const RayTracingClusterOp
         rejectCommandRecording(s_OperationName, FOUNDATION_TEXT("a cluster-enabled ray tracing pipeline must be bound"));
         return;
     }
-    if(opDesc.params.maxArgCount == 0u){
-        rejectCommandRecording(s_OperationName, FOUNDATION_TEXT("maximum argument count is zero"));
-        return;
-    }
-    if(opDesc.params.type > RayTracingClusterOperationType::BlasBuild){
-        rejectCommandRecording(s_OperationName, FOUNDATION_TEXT("operation type is invalid"));
-        return;
-    }
-    if(opDesc.params.mode > RayTracingClusterOperationMode::GetSizes){
-        rejectCommandRecording(s_OperationName, FOUNDATION_TEXT("operation mode is invalid"));
-        return;
-    }
-    constexpr u32 s_SupportedOperationFlags =
-        static_cast<u32>(RayTracingClusterOperationFlags::FastTrace)
-        | static_cast<u32>(RayTracingClusterOperationFlags::FastBuild)
-        | static_cast<u32>(RayTracingClusterOperationFlags::NoOverlap)
-        | static_cast<u32>(RayTracingClusterOperationFlags::AllowOMM)
-    ;
-    if((static_cast<u32>(opDesc.params.flags) & ~s_SupportedOperationFlags) != 0u){
-        rejectCommandRecording(s_OperationName, FOUNDATION_TEXT("operation flags contain unsupported bits"));
-        return;
-    }
-    if((opDesc.params.flags & RayTracingClusterOperationFlags::FastTrace) && (opDesc.params.flags & RayTracingClusterOperationFlags::FastBuild)){
-        rejectCommandRecording(s_OperationName, FOUNDATION_TEXT("fast-trace and fast-build flags are mutually exclusive"));
-        return;
-    }
-    if((opDesc.params.flags & RayTracingClusterOperationFlags::AllowOMM) && (!m_context.extensions.extOpacityMicromap || !m_context.opacityMicromapFeatureEnabled)){
-        rejectCommandRecording(s_OperationName, FOUNDATION_TEXT("cluster opacity micromaps are unavailable"));
-        return;
-    }
-    if((opDesc.params.flags & RayTracingClusterOperationFlags::NoOverlap) && opDesc.params.type != RayTracingClusterOperationType::Move){
-        rejectCommandRecording(s_OperationName, FOUNDATION_TEXT("no-overlap is valid only for move operations"));
-        return;
-    }
-    if(opDesc.params.type == RayTracingClusterOperationType::Move && opDesc.params.move.type > RayTracingClusterOperationMoveType::Template){
-        rejectCommandRecording(s_OperationName, FOUNDATION_TEXT("move object type is invalid"));
+    if(const auto validationError = VulkanDetail::ClusterOperationInput::ValidateParams(m_context, opDesc.params)){
+        rejectCommandRecording(s_OperationName, *validationError);
         return;
     }
 
@@ -117,24 +83,9 @@ void CommandList::executeMultiIndirectClusterOperation(const RayTracingClusterOp
     }
     const auto inputInfo = input->nativeInfo();
 
-    if(opDesc.params.type == RayTracingClusterOperationType::ClasBuild || opDesc.params.type == RayTracingClusterOperationType::ClasBuildTemplates || opDesc.params.type == RayTracingClusterOperationType::ClasInstantiateTemplates){
-        const auto& properties = m_context.nvClusterAccelerationStructureProperties;
-        if(
-            opDesc.params.clas.maxTriangleCount > properties.maxTrianglesPerCluster
-            || opDesc.params.clas.maxVertexCount > properties.maxVerticesPerCluster
-            || opDesc.params.clas.maxGeometryIndex > properties.maxClusterGeometryIndex
-            || opDesc.params.clas.minPositionTruncateBitCount > VulkanDetail::s_MaxPositionTruncateBitCount
-        ){
-            rejectCommandRecording(s_OperationName, FOUNDATION_TEXT("triangle-cluster parameters exceed device limits"));
-            return;
-        }
-
-        VkFormatProperties formatProperties{};
-        m_context.instanceDispatch.vkGetPhysicalDeviceFormatProperties(m_context.physicalDevice, input->cluster.vertexFormat, &formatProperties);
-        if((formatProperties.bufferFeatures & VK_FORMAT_FEATURE_ACCELERATION_STRUCTURE_VERTEX_BUFFER_BIT_KHR) == 0u){
-            rejectCommandRecording(s_OperationName, FOUNDATION_TEXT("triangle-cluster vertex format lacks acceleration-structure support"));
-            return;
-        }
+    if(const auto limitError = VulkanDetail::ClusterOperationInput::ValidateClusterLimits(m_context, opDesc.params, input->cluster.vertexFormat)){
+        rejectCommandRecording(s_OperationName, *limitError);
+        return;
     }
 
     u64 sourceInfoSize = 0u;

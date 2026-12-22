@@ -22,6 +22,7 @@
 #include "shadow_heap_resources.adhd"
 #include "sw_binding_slots.adhd"
 #include "light_space_deferred.adhd"
+#include "light_space_deferred_queue.adhd"
 #include "light_space_receiver.adhd"
 #include "shadow_ray_setup.adhd"
 #include "csg_shadow_resources.adhd"
@@ -48,8 +49,6 @@ const u32 s_LightSpaceHwMaxLdsReceivers = 32u;
 [groupshared] f32x4u g_NwbHwFastClsMin;
 [groupshared] f32x4u g_NwbHwFastClsMax;
 [groupshared] u32 g_NwbHwFastClsBoundsState;
-[groupshared] Array<u32, 2u> g_NwbHwFastDeferMask;
-[groupshared] u32 g_NwbHwFastDeferBase;
 #if NWB_LIGHT_SPACE_OCCLUDER == 0
 [groupshared] u32 g_NwbHwFastOpaqueCsgMask;
 [groupshared] u32 g_NwbHwFastHasOpaqueCsgMask;
@@ -72,10 +71,8 @@ b8 NwbLightSpaceHwSameCutter(const NwbCsgCutter a, const NwbCsgCutter b){
 }
 
 void NwbLightSpaceHwInitShared<const b8 needOpaqueCsgMask>(const u32 csgContextSlot, const b8 contextValid, const u32 localIndex){
+    NwbLightSpaceInitDeferredWorkgroup(localIndex);
     if(localIndex == 0u){
-        g_NwbHwFastDeferMask[0u] = 0u;
-        g_NwbHwFastDeferMask[1u] = 0u;
-        g_NwbHwFastDeferBase = 0u;
         NwbCsgRayContextHeader h = NwbCsgRayContextHeader();
         if(contextValid)
             h = NwbCsgRayLoadHeader(csgContextSlot);
@@ -205,38 +202,7 @@ void NwbLightSpaceHwFastAppendDeferred(
     mut GpuBuffer<u32> deferredFallbackList,
     mut GpuBuffer<u32> deferredFallbackArgs
 ){
-    if(anyDeferred){
-        const u32 laneBit = 1u << (localIndex & 31u);
-        if(localIndex < 32u)
-            InterlockedOr(g_NwbHwFastDeferMask[0u], laneBit);
-        else
-            InterlockedOr(g_NwbHwFastDeferMask[1u], laneBit);
-    }
-    GroupMemoryBarrierWithGroupSync();
-    const u32 maskLo = g_NwbHwFastDeferMask[0u];
-    const u32 maskHi = g_NwbHwFastDeferMask[1u];
-    if((maskLo | maskHi) != 0u){
-        if(localIndex == 0u){
-            const u32 waveCount = CountSetBits(maskLo) + CountSetBits(maskHi);
-            const u32 waveBase = deferredFallbackArgs.atomicAdd(s_ShaderLightSpaceFallbackCountOffset / s_ShaderLightSpacePixelWordBytes, waveCount);
-            g_NwbHwFastDeferBase = waveBase;
-            const u32 neededGroups = (waveBase + waveCount + s_ShaderLightSpaceFallbackGroupSize - 1u) / s_ShaderLightSpaceFallbackGroupSize;
-            deferredFallbackArgs.atomicMax(0u, neededGroups);
-        }
-        GroupMemoryBarrierWithGroupSync();
-        if(anyDeferred){
-            const u32 laneBit = 1u << (localIndex & 31u);
-            const u32 belowMask = laneBit - 1u;
-            u32 prefix = 0u;
-            if(localIndex < 32u)
-                prefix = CountSetBits(maskLo & belowMask);
-            else
-                prefix = CountSetBits(maskLo) + CountSetBits(maskHi & belowMask);
-            const u32 listIndex = g_NwbHwFastDeferBase + prefix;
-            const u32 packedPixel = NwbPackU16x2(pixel);
-            deferredFallbackList[listIndex] = packedPixel;
-        }
-    }
+    NwbLightSpaceAppendDeferredWorkgroup(localIndex, anyDeferred, pixel, deferredFallbackList, deferredFallbackArgs);
 }
 
 

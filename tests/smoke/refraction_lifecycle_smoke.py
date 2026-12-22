@@ -10,6 +10,7 @@ import subprocess
 import sys
 
 from refraction_lifecycle_analysis import PHASES, RefractionLifecycleAnalysis
+from smoke_capture_suite import add_capture_suite_arguments
 from window_capture_image_codec import Bmp24Codec
 from window_capture_smoke import SKIP_EXIT_CODE, SmokeFailure
 
@@ -49,14 +50,9 @@ def capture_route(args, name, hardware):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--executable", required=True, type=Path)
-    parser.add_argument("--working-directory", required=True, type=Path)
-    parser.add_argument("--output-directory", required=True, type=Path)
-    parser.add_argument("--logserver-executable", type=Path)
+    add_capture_suite_arguments(parser, default_timeout=150)
     parser.add_argument("--frames", type=int, default=16)
-    parser.add_argument("--timeout", type=float, default=150)
     parser.add_argument("--require-hardware", action="store_true")
-    parser.add_argument("--application-arg", action="append", default=[])
     args = parser.parse_args(argv)
     if args.frames <= 0 or args.timeout <= 0:
         parser.error("frames and timeout must be positive")

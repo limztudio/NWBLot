@@ -149,7 +149,7 @@ class CausticPhotonSwFastPipeline{
         b8 defer = false;
         NwbCausticPhoton photon;
         if(NwbCausticEmitPhoton(params, sceneShading, lightList, emissionTargets, photonIndex, photon)){
-            NwbCausticSwFastSplat splat;
+            NwbCausticFastSplat splat;
             NwbCausticSwFastTracePhoton(materialContext, params, photon, groupThreadID.x, splat, defer);
             if(!defer && splat.valid)
                 NwbCausticSplatPhoton(params, view, depthTex, worldPositionTex, VectorSingle(splat.worldPos, 0.0f), VectorHalf(splat.flux), accumulator);

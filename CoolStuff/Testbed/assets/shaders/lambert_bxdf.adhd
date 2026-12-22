@@ -9,14 +9,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const f16 s_TestbedLambertRimExponent = 3.0h;
-const f16 s_TestbedLambertSpecularTightExponent = 72.0h;
 const f16 s_TestbedLambertSpecularTightWeight = 0.85h;
-const f16 s_TestbedLambertSpecularBroadExponent = 18.0h;
 const f16 s_TestbedLambertSpecularBroadWeight = 0.18h;
-const f16 s_TestbedLambertViewSpecularExponent = 22.0h;
 const f16 s_TestbedLambertViewSpecularWeight = 0.28h;
-const f16 s_TestbedLambertFrameLobeExponent = 18.0h;
 const f16 s_TestbedLambertSpecularTintNeutral = 0.78h;
 const f16x4 s_TestbedLambertSpecularTintWarm = f16x4(1.0h, 0.9h, 0.68h, 0.0h);
 const f16 s_TestbedLambertSpecularTintWarmMix = 0.65h;
@@ -91,27 +86,6 @@ VectorHalf NwbTestbedLambertShadeResolvedLight(
     const VectorHalf backLightCue = VectorHalf((VectorHalf(s_TestbedLambertBackLightCueColor) * backLight).xyz, 0.0h);
 
     return VectorHalf((diffuse + specularColor + rimColor + frameCue + backLightCue).xyz, 0.0h);
-}
-
-VectorHalf NwbTestbedLambertShadeLight(
-    const NwbSceneLight light,
-    const VectorHalf baseColor,
-    const VectorSingle normalVector,
-    const VectorSingle tangentVector,
-    const VectorSingle bitangentVector,
-    const VectorSingle viewVector,
-    const f16 ndotv,
-    const VectorSingle worldPosition
-){
-    VectorSingle lightVector = VectorSingle(0.0f);
-    VectorHalf lightRadiance = VectorHalf(0.0h);
-    NwbSceneResolveLight(light, worldPosition, lightVector, lightRadiance);
-    if(All(VectorHalf(lightRadiance.xyz, 0.0h) <= VectorHalf(0.0h)))
-        return VectorHalf(0.0h);
-
-    const f16 rim = NwbTestbedLambertPow3(Max(1.0h - ndotv, 0.0h));
-    const f16 viewSpecular = NwbTestbedLambertPow22(ndotv) * s_TestbedLambertViewSpecularWeight;
-    return NwbTestbedLambertShadeResolvedLight(lightVector, lightRadiance, baseColor, normalVector, tangentVector, bitangentVector, viewVector, rim, viewSpecular);
 }
 
 

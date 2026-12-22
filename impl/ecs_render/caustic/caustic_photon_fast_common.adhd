@@ -1,0 +1,62 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "caustic_photon_common.adhd"
+#include "impl/ecs_render/optics/ray_precision.adhd"
+#include "impl/ecs_render/optics/dielectric.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const f32 s_CausticOpticalFacingEpsilon = 1.0e-6f;
+
+class NwbCausticFastSplat{
+    public b8 valid = false;
+    public f32x3u worldPos = f32x3u(0.0f);
+    public f16x4 flux = f16x4(0.0h);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 NwbCausticFastBackShiftOrigin(
+    const VectorSingle combinedMin,
+    const VectorSingle combinedMax,
+    mut VectorSingle ioOrigin,
+    const VectorSingle direction,
+    mut f32 outBackShiftDistance
+){
+    const VectorSingle sceneCenter = (combinedMin + combinedMax) * 0.5f;
+    const VectorSingle sceneHalf = (combinedMax - combinedMin) * 0.5f;
+    const f32 backProj = Dot((sceneCenter - ioOrigin).xyz, (-direction).xyz) + Dot(Abs(direction).xyz, sceneHalf.xyz);
+    const f32 sceneMargin = s_CausticExteriorMarginMinimum + s_OpticsPositionToleranceScale * Max(NwbOpticsPositionUncertainty(combinedMin), NwbOpticsPositionUncertainty(combinedMax)) + 1.0e-3f * Length((combinedMax - combinedMin).xyz);
+    const f32 backDist = Max(0.0f, backProj + sceneMargin);
+    const VectorSingle shiftedOrigin = ioOrigin - direction * backDist;
+    if(!IsFinite(backDist) || !IsFinite(shiftedOrigin))
+        return false;
+    ioOrigin = shiftedOrigin;
+    outBackShiftDistance = backDist;
+    return true;
+}
+
+void NwbCausticFastAdvanceBoundary(
+    const VectorSingle hitWorldPos,
+    const VectorSingle boundaryNormal,
+    const NwbDielectricInterface dielectricInterface,
+    mut VectorSingle ioPhysicalOrigin,
+    mut VectorSingle ioDirection,
+    mut VectorSingle ioOrigin
+){
+    ioPhysicalOrigin = hitWorldPos;
+    ioDirection = VectorSingle(dielectricInterface.direction, 0.0f);
+    VectorSingle offsetNormal = VectorSingle(-boundaryNormal.xyz, 0.0f);
+    if(Dot(ioDirection.xyz, boundaryNormal.xyz) >= 0.0f)
+        offsetNormal = boundaryNormal;
+    ioOrigin = hitWorldPos + offsetNormal * NwbOpticsPositionUncertainty(hitWorldPos);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

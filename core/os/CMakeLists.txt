@@ -26,7 +26,6 @@ if(WIN32)
     target_link_libraries(nwb_os PRIVATE user32 oleaut32)
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     nwb_target_sources(nwb_os PRIVATE
-        "${CMAKE_CURRENT_LIST_DIR}/linux/x11_lib.h"
         "${CMAKE_CURRENT_LIST_DIR}/window/linux/linux_window_backend.h"
         "${CMAKE_CURRENT_LIST_DIR}/window/linux/linux_window.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/window/linux/x11/*.h"

@@ -55,60 +55,13 @@ b8 ReadSceneAssetRefList<TAsset>(
 
 b8 AppendSceneSubsystemOverride(const SceneSubsystemFieldOverride entry, mut Vector<u8> outBinary){
     const StringView nameView = entry.fieldName.view();
-    if(nameView.empty() || nameView.size() > 254u)
-        return false;
     if(!IsValidSubsystemOverrideValue(entry))
         return false;
-
-    LogicFieldOverrideHeaderBinary ovHeader;
-    ovHeader.fieldNameLen = cast<u16>(nameView.size());
-    ovHeader.kind = cast<u8>(entry.value.kind);
-    ovHeader.reserved0 = 0u;
-    ovHeader.reserved1 = 0u;
-    AppendPOD(outBinary, ovHeader);
-    for(usize b = 0u; b < nameView.size(); ++b)
-        outBinary.push_back(cast<u8>(nameView[b]));
+    if(!AppendLogicFieldOverrideHeader(nameView, entry.value.kind, outBinary))
+        return false;
 
     const LogicFieldKind k = entry.value.kind;
-    if(k == LogicFieldKind::Bool){
-        if(entry.value.boolValue)
-            outBinary.push_back(1u);
-        else
-            outBinary.push_back(0u);
-    }
-    else if(k == LogicFieldKind::I8 || k == LogicFieldKind::I16 || k == LogicFieldKind::I32 || k == LogicFieldKind::I64 || k == LogicFieldKind::EnumValue){
-        AppendPOD(outBinary, entry.value.intValue);
-    }
-    else if(k == LogicFieldKind::U8 || k == LogicFieldKind::U16 || k == LogicFieldKind::U32 || k == LogicFieldKind::U64){
-        AppendPOD(outBinary, entry.value.uintValue);
-    }
-    else if(k == LogicFieldKind::F32 || k == LogicFieldKind::F64){
-        AppendPOD(outBinary, entry.value.floatValue);
-    }
-    else if(k == LogicFieldKind::F32x2 || k == LogicFieldKind::F32x3 || k == LogicFieldKind::F32x4){
-        AppendPOD(outBinary, entry.value.floatVec);
-    }
-    else if(k == LogicFieldKind::I32x2 || k == LogicFieldKind::I32x3 || k == LogicFieldKind::I32x4){
-        AppendPOD(outBinary, entry.value.intVec);
-    }
-    else if(k == LogicFieldKind::U32x2 || k == LogicFieldKind::U32x3 || k == LogicFieldKind::U32x4){
-        AppendPOD(outBinary, entry.value.uintVec);
-    }
-    else if(k == LogicFieldKind::Name || k == LogicFieldKind::AssetRef){
-        AppendPOD(outBinary, entry.value.nameValue.hash());
-    }
-    else if(k == LogicFieldKind::String || k == LogicFieldKind::CompactString){
-        const StringView textView = entry.value.textValue.view();
-        if(textView.size() > 254u)
-            return false;
-        LogicTextHeaderBinary textHeader;
-        textHeader.textLen = cast<u16>(textView.size());
-        textHeader.reserved = 0u;
-        AppendPOD(outBinary, textHeader);
-        for(usize b = 0u; b < textView.size(); ++b)
-            outBinary.push_back(cast<u8>(textView[b]));
-    }
-    else if(k == LogicFieldKind::AssetRefList){
+    if(k == LogicFieldKind::AssetRefList){
         if(entry.assetRefList.size() > cast<usize>(u32.max))
             return false;
         AssetRefListHeaderBinary listHeader;
@@ -117,113 +70,19 @@ b8 AppendSceneSubsystemOverride(const SceneSubsystemFieldOverride entry, mut Vec
         AppendPOD(outBinary, listHeader);
         for(usize ri = 0u; ri < entry.assetRefList.size(); ++ri)
             AppendPOD(outBinary, entry.assetRefList[ri].hash());
+        return true;
     }
-    else{
-        return false;
-    }
-    return true;
+    return AppendLogicFieldValuePayload(entry.value, outBinary);
 }
 
 b8 ReadSceneSubsystemOverride(const Span<u8> binary, mut usize cursor, mut SceneSubsystemFieldOverride outEntry){
-    const Expected<LogicFieldOverrideHeaderBinary> ovHeaderOpt = ReadPOD<LogicFieldOverrideHeaderBinary>(binary, cursor);
-    if(!ovHeaderOpt.has_value()){
-        error("SceneAsset::loadBinary failed: truncated subsystem override header");
-        return false;
-    }
-    const LogicFieldOverrideHeaderBinary ovHeader = ovHeaderOpt.value();
-    if(ovHeader.fieldNameLen == 0u || ovHeader.fieldNameLen > 254u || ovHeader.reserved0 != 0u || ovHeader.reserved1 != 0u){
-        error("SceneAsset::loadBinary failed: invalid subsystem override header");
-        return false;
-    }
-    if(ovHeader.kind == cast<u8>(LogicFieldKind::None) || ovHeader.kind >= cast<u8>(LogicFieldKind::kCount)){
-        error("SceneAsset::loadBinary failed: invalid subsystem override field kind");
-        return false;
-    }
-    if(!CanReadBytes(binary, cursor, cast<usize>(ovHeader.fieldNameLen))){
-        error("SceneAsset::loadBinary failed: truncated subsystem override field name");
-        return false;
-    }
-    String nameBuf;
-    nameBuf.reserve(cast<usize>(ovHeader.fieldNameLen));
-    for(u16 b = 0u; b < ovHeader.fieldNameLen; ++b)
-        nameBuf.push_back(cast<i8>(binary[cursor + cast<usize>(b)]));
-    cursor += cast<usize>(ovHeader.fieldNameLen);
-
-    if(!outEntry.fieldName.assign(StringView(nameBuf)))
+    LogicFieldKind k = LogicFieldKind::None;
+    if(!ReadLogicFieldOverrideHeader(binary, "SceneAsset::loadBinary", "subsystem override", cursor, outEntry.fieldName, k))
         return false;
 
-    const LogicFieldKind k = cast<LogicFieldKind>(ovHeader.kind);
     outEntry.value.kind = k;
     outEntry.assetRefList.clear();
-    if(k == LogicFieldKind::Bool){
-        if(!CanReadBytes(binary, cursor, 1u))
-            return false;
-        const u8 rawBool = binary[cursor];
-        ++cursor;
-        if(rawBool > 1u)
-            return false;
-        outEntry.value.boolValue = rawBool != 0u;
-    }
-    else if(k == LogicFieldKind::I8 || k == LogicFieldKind::I16 || k == LogicFieldKind::I32 || k == LogicFieldKind::I64 || k == LogicFieldKind::EnumValue){
-        const Expected<i64> v = ReadPOD<i64>(binary, cursor);
-        if(!v.has_value())
-            return false;
-        outEntry.value.intValue = v.value();
-    }
-    else if(k == LogicFieldKind::U8 || k == LogicFieldKind::U16 || k == LogicFieldKind::U32 || k == LogicFieldKind::U64){
-        const Expected<u64> v = ReadPOD<u64>(binary, cursor);
-        if(!v.has_value())
-            return false;
-        outEntry.value.uintValue = v.value();
-    }
-    else if(k == LogicFieldKind::F32 || k == LogicFieldKind::F64){
-        const Expected<f64> v = ReadPOD<f64>(binary, cursor);
-        if(!v.has_value())
-            return false;
-        outEntry.value.floatValue = v.value();
-    }
-    else if(k == LogicFieldKind::F32x2 || k == LogicFieldKind::F32x3 || k == LogicFieldKind::F32x4){
-        const Expected<f32x4u> v = ReadPOD<f32x4u>(binary, cursor);
-        if(!v.has_value())
-            return false;
-        outEntry.value.floatVec = v.value();
-    }
-    else if(k == LogicFieldKind::I32x2 || k == LogicFieldKind::I32x3 || k == LogicFieldKind::I32x4){
-        const Expected<i32x4u> v = ReadPOD<i32x4u>(binary, cursor);
-        if(!v.has_value())
-            return false;
-        outEntry.value.intVec = v.value();
-    }
-    else if(k == LogicFieldKind::U32x2 || k == LogicFieldKind::U32x3 || k == LogicFieldKind::U32x4){
-        const Expected<u32x4u> v = ReadPOD<u32x4u>(binary, cursor);
-        if(!v.has_value())
-            return false;
-        outEntry.value.uintVec = v.value();
-    }
-    else if(k == LogicFieldKind::Name || k == LogicFieldKind::AssetRef){
-        const Expected<NameHash> h = ReadPOD<NameHash>(binary, cursor);
-        if(!h.has_value())
-            return false;
-        outEntry.value.nameValue = Name(h.value());
-    }
-    else if(k == LogicFieldKind::String || k == LogicFieldKind::CompactString){
-        const Expected<LogicTextHeaderBinary> textHeaderOpt = ReadPOD<LogicTextHeaderBinary>(binary, cursor);
-        if(!textHeaderOpt.has_value())
-            return false;
-        const LogicTextHeaderBinary textHeader = textHeaderOpt.value();
-        if(textHeader.textLen > 254u || textHeader.reserved != 0u)
-            return false;
-        if(!CanReadBytes(binary, cursor, cast<usize>(textHeader.textLen)))
-            return false;
-        String textBuf;
-        textBuf.reserve(cast<usize>(textHeader.textLen));
-        for(u16 b = 0u; b < textHeader.textLen; ++b)
-            textBuf.push_back(cast<i8>(binary[cursor + cast<usize>(b)]));
-        cursor += cast<usize>(textHeader.textLen);
-        if(!outEntry.value.textValue.assign(StringView(textBuf)))
-            return false;
-    }
-    else if(k == LogicFieldKind::AssetRefList){
+    if(k == LogicFieldKind::AssetRefList){
         const Expected<AssetRefListHeaderBinary> listHeaderOpt = ReadPOD<AssetRefListHeaderBinary>(binary, cursor);
         if(!listHeaderOpt.has_value())
             return false;
@@ -249,7 +108,7 @@ b8 ReadSceneSubsystemOverride(const Span<u8> binary, mut usize cursor, mut Scene
             outEntry.assetRefList.push_back(Name(refHash.value()));
         }
     }
-    else{
+    else if(!ReadLogicFieldValuePayload(binary, k, cursor, outEntry.value)){
         return false;
     }
 

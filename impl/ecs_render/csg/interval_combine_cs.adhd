@@ -598,7 +598,7 @@ void NwbCsgIntervalCombinePixelGeneral(
 }
 
 
-[shader_define("NWB_CSG_EXACT_BOX_ONLY", "0", "1")]
+[shader_define("NWB_CSG_EXACT_BOX_ONLY", "0")]
 class CsgIntervalCombinePipeline{
     [numthreads(s_ShaderCsgIntervalPeelGroupSizeX, s_ShaderCsgIntervalPeelGroupSizeY)]
     public void compute(const CsgIntervalDispatchPushConstants push){
@@ -622,7 +622,7 @@ class CsgIntervalCombinePipeline{
     }
 }
 
-[shader_define("NWB_CSG_EXACT_BOX_ONLY", "0", "1")]
+[shader_define("NWB_CSG_EXACT_BOX_ONLY", "1")]
 class CsgIntervalCombineFastPipeline{
     [numthreads(s_ShaderCsgIntervalPeelGroupSizeX, s_ShaderCsgIntervalPeelGroupSizeY)]
     public void compute(
@@ -652,7 +652,6 @@ class CsgIntervalCombineFastPipeline{
                     if(flags != 0u)
                         removedIntervalCountTex.storeUniform(u32x3u(pixel.x, pixel.y, 0u), u32x2u(0u, flags));
                 }
-#if NWB_CSG_EXACT_BOX_ONLY
                 else if(eventCount == s_CsgReceiverSpanBuildPairEventCount){
                     const u32x2u data0 = resources.csgReceiverEventData.loadUniform(u32x3u(pixel.x, pixel.y, 0u));
                     const u32x2u data1 = resources.csgReceiverEventData.loadUniform(u32x3u(pixel.x, pixel.y, 1u));
@@ -917,11 +916,6 @@ class CsgIntervalCombineFastPipeline{
                 else{
                     needOverflow = true;
                 }
-#else
-                else{
-                    needOverflow = true;
-                }
-#endif
             }
         }
 
@@ -945,7 +939,7 @@ class CsgIntervalCombineFastPipeline{
     }
 }
 
-[shader_define("NWB_CSG_EXACT_BOX_ONLY", "0", "1")]
+[shader_define("NWB_CSG_EXACT_BOX_ONLY", "1")]
 class CsgIntervalCombineOverflowPipeline{
     [numthreads(s_ShaderCsgIntervalCombineOverflowGroupSize)]
     public void compute(

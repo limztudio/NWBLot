@@ -47,6 +47,8 @@ set(_nwb_assets_shader_loader_adhd_sources
     "${CMAKE_CURRENT_LIST_DIR}/gpu_dual_texture.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/gpu_dual_layered_texture.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/gpu_write_back.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/gpu_pipeline_cache_base.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/gpu_command_context_base.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/gpu_compute_pipeline.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/gpu_graphics_pipeline_cache.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/gpu_graphics_context.adhd"

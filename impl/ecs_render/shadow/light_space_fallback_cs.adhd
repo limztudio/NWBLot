@@ -65,14 +65,10 @@ class LightSpaceFallbackPipeline{
             return;
 
         const u32 packedPixel = fallbackList[itemIndex];
-        const u32x2u pixel = NwbUnpackU16x2(packedPixel);
         const u32x2u fullExtent = u32x2u(params.width, params.height);
         const u32 receiverFactor = params.receiverFactor;
-        const u32x2u halfExtent = u32x2u(
-            (fullExtent.x + receiverFactor - 1u) / receiverFactor,
-            (fullExtent.y + receiverFactor - 1u) / receiverFactor
-        );
-        if(pixel.x >= halfExtent.x || pixel.y >= halfExtent.y)
+        u32x2u pixel = u32x2u(0u);
+        if(!NwbLightSpaceDecodeFallbackPixel(packedPixel, params.width, params.height, receiverFactor, pixel))
             return;
 
         const DeferredBindlessResourceSlots deferred = NwbLightSpaceDeferredResources(deferredResources);

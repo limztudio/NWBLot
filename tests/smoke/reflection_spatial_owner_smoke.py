@@ -16,7 +16,7 @@ from reflection_smoke import capture_environment
 from reflection_history_evidence import ReflectionHistoryEvidence
 from reflection_spatial_owner_evidence import SELECTIONS, ReflectionSpatialOwnerEvidence
 from reflection_spatial_owner_image_evidence import ReflectionSpatialOwnerImageEvidence
-from smoke_capture_suite import build_window_capture_command, run_window_capture_subprocess
+from smoke_capture_suite import GPU_DEBUG_MARKERS, add_capture_suite_arguments, build_window_capture_command, run_window_capture_subprocess, validate_gpu_debug, validate_output_directory_no_overlap
 from smoke_volume_identity import file_identity
 from window_capture_image_codec import Bmp24Codec
 from window_capture_smoke import SmokeFailure, window_capture_source_paths
@@ -35,18 +35,6 @@ LIT_QUALIFICATION_INPUT_CHANGED = "qualification arm or shared input changed"
 LIT_PASSED = "passed"
 LIT_MAIN = "__main__"
 LIT_APPEND = "append"
-
-
-GPU_DEBUG_MARKERS = ("Loader: GPU debug validation enabled",)
-
-
-def validate_gpu_debug(text, application_args):
-    requested = any(value == LIT_GPUDBG or value.startswith(LIT_GPUDBG_2) for value in application_args)
-    if requested:
-        lines = [line.strip() for line in text.splitlines()]
-        if any(lines.count(marker) != 1 for marker in GPU_DEBUG_MARKERS):
-            raise SmokeFailure("requested GPU validation requires exactly one Loader activation marker")
-    return {"requested": requested, "markers": list(GPU_DEBUG_MARKERS) if requested else []}
 
 
 def capture_environment_for(selection):
@@ -80,22 +68,24 @@ def capture(args, selection):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    for name in ("executable", "working-directory", "logserver-executable", "source-manifest", "output-directory"):
-        parser.add_argument("--" + name, type=Path, required=True)
-    parser.add_argument(LIT_TIMEOUT, type=float, default=60)
-    parser.add_argument("--application-arg", action=LIT_APPEND, default=[])
+    add_capture_suite_arguments(parser, default_timeout=60, require_logserver=True)
+    parser.add_argument("--source-manifest", type=Path, required=True)
     args = parser.parse_args(argv)
     if not 0 < args.timeout <= LIT_MAXIMUM_CAPTURE_TIMEOUT_SECONDS:
         parser.error("timeout must be positive and at most180 seconds per capture")
     for key, value in vars(args).copy().items():
         if isinstance(value, Path):
             setattr(args, key, value.resolve())
-    if args.output_directory.exists():
-        parser.error("output directory must be new")
-    for protected in (args.executable.parent, args.working_directory, args.source_manifest.parent, args.logserver_executable.parent):
-        if args.output_directory == protected or args.output_directory.is_relative_to(protected) \
-                or protected.is_relative_to(args.output_directory):
-            parser.error("output must not overlap frozen source, binary, runtime or logger inputs")
+    try:
+        validate_output_directory_no_overlap(
+            args.output_directory,
+            (args.executable.parent, args.working_directory, args.source_manifest.parent, args.logserver_executable.parent),
+            "output must not overlap frozen source, binary, runtime or logger inputs",
+            forbid_existing=True,
+            existing_message="output directory must be new",
+        )
+    except SmokeFailure as error:
+        parser.error(str(error))
     arm = ab.Arm("qualification", args.executable, args.working_directory, args.source_manifest)
     identity = RendererBenchmarkIdentity.freeze_arm(arm)
     shared = {str(Path(module.__file__).resolve()): file_identity(Path(module.__file__)) for module in (sys.modules[__name__], ab, sys.modules["renderer_wall_frame_evidence"], sys.modules["renderer_workload_log_policy"], sys.modules["renderer_workload_registry"], sys.modules["renderer_trial_comparison"], sys.modules["gpu_timing_evidence"], sys.modules["reflection_smoke"], sys.modules["reflection_statistics"], sys.modules["reflection_image_analysis"], sys.modules["reflection_roughness_oracle"], sys.modules["reflection_history_evidence"], sys.modules["reflection_spatial_owner_evidence"], sys.modules["reflection_spatial_owner_image_evidence"], sys.modules["renderer_benchmark_identity"], sys.modules["framebuffer_png_encoder"],

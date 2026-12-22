@@ -302,10 +302,6 @@ VectorSingle NwbFrameFallbackTangent(const VectorSingle normal){
     return NwbSafeFrameNormalize(Cross(axis.xyz, normal.xyz), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
 }
 
-VectorSingle NwbFrameOrthonormalTangent(const VectorSingle tangent, const VectorSingle normal){
-    return NwbSafeNormalize(NwbProjectOntoPlane(tangent, normal), NwbFrameFallbackTangent(normal));
-}
-
 f32 NwbTangentHandedness(const f32 handedness, const f32 fallbackHandedness){
     if(Abs(handedness) > s_TangentHandednessEpsilon){
         if(handedness < 0.0f)

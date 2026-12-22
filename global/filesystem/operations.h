@@ -495,6 +495,42 @@ template<typename FromArenaT, typename ToArenaT>
     return MakeUnexpected(LastSystemError());
 }
 
+struct DiskFileStamp{
+    u64 sizeBytes = 0u;
+    u64 mtimeLow = 0u;
+    u64 mtimeHigh = 0u;
+};
+
+template<typename ArenaT>
+[[nodiscard]] inline Expected<DiskFileStamp> QueryDiskFileStamp(const Path<ArenaT>& diskPath)noexcept{
+    DiskFileStamp stamp;
+#if defined(FOUNDATION_PLATFORM_WINDOWS)
+    WIN32_FILE_ATTRIBUTE_DATA attrData{};
+    if(!::GetFileAttributesExW(diskPath.c_str(), GetFileExInfoStandard, &attrData))
+        return MakeUnexpected(Failure{});
+    if((attrData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0u)
+        return MakeUnexpected(Failure{});
+    stamp.sizeBytes = (static_cast<u64>(attrData.nFileSizeHigh) << 32u) | static_cast<u64>(attrData.nFileSizeLow);
+    stamp.mtimeLow = static_cast<u64>(attrData.ftLastWriteTime.dwLowDateTime);
+    stamp.mtimeHigh = static_cast<u64>(attrData.ftLastWriteTime.dwHighDateTime);
+    return stamp;
+#else
+    struct stat status{};
+    if(::stat(diskPath.c_str(), &status) != 0 || S_ISDIR(status.st_mode))
+        return MakeUnexpected(Failure{});
+    stamp.sizeBytes = static_cast<u64>(status.st_size);
+    stamp.mtimeLow = static_cast<u64>(status.st_mtime);
+#if defined(__APPLE__)
+    stamp.mtimeHigh = static_cast<u64>(status.st_mtimespec.tv_nsec);
+#elif defined(_POSIX_C_SOURCE) && _POSIX_C_SOURCE >= 200809L
+    stamp.mtimeHigh = static_cast<u64>(status.st_mtim.tv_nsec);
+#else
+    stamp.mtimeHigh = 0u;
+#endif
+    return stamp;
+#endif
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

@@ -40,9 +40,6 @@ const u32 s_ReflectionRoughObservation = 1u << s_ReflectionRoughObservationShift
 const u32 s_ReflectionAttemptObservation = 1u << s_ReflectionAttemptObservationShift;
 const u32 s_ReflectionReturnObservation = 1u << s_ReflectionReturnObservationShift;
 
-const u32 s_ReflectionCandidateWordShift = 5u;
-const u32 s_ReflectionCandidateWordLaneMask = 31u;
-
 const u32 s_ReflectionScreenWorkIterationMask = 0xffffu;
 const u32 s_ReflectionScreenWorkLimitShift = 16u;
 const u32 s_ReflectionScreenWorkLimitMask = 255u;

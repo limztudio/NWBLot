@@ -20,27 +20,6 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-namespace __hidden_adhd_class_metadata{
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-[[nodiscard]] MStringView StripScopePrefix(const MStringView name)noexcept{
-    const usize pos = name.rfind("::");
-    return (pos == MStringView::npos) ? name : name.substr(pos + 2u);
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-};
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 b8 ClassMetadataExtractor::ExtractFromSource(
     const MStringView sourceText,
     MetaArena& arena,
@@ -77,7 +56,7 @@ b8 ClassMetadataExtractor::ExtractFromSource(
         for(const TypeRef* base : cls->implementedInterfaces){
             if(!base || base->name.empty())
                 continue;
-            const MStringView leaf = __hidden_adhd_class_metadata::StripScopePrefix(base->name);
+            const MStringView leaf = StripScopePrefix(base->name);
             dst.implementedInterfaces.emplace_back(leaf.data(), leaf.size(), arena);
         }
         dst.customAttributes.reserve(cls->customAttributes.size());

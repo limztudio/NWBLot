@@ -71,7 +71,6 @@ const GpuTimingScopeDefinition s_TimingScopeCsgUpload("render.csg_upload");
 const GpuTimingScopeDefinition s_TimingScopeCsgSampleStateUpload("render.csg_sample_state_upload");
 const GpuTimingScopeDefinition s_TimingScopeCsgIntervalClear("render.csg_interval_clear");
 const GpuTimingScopeDefinition s_TimingScopeCsgIntervalPeel("render.csg_interval_peel");
-const GpuTimingScopeDefinition s_TimingScopeCsgReceiverSpanBuild("render.csg_receiver_span_build");
 const GpuTimingScopeDefinition s_TimingScopeCsgIntervalCombine("render.csg_interval_combine");
 const GpuTimingScopeDefinition s_TimingScopeCsgCapFill("render.csg_cap_fill");
 const GpuTimingScopeDefinition s_TimingScopeTransparentCsgIntervals("render.transparent_csg_intervals");

@@ -31,7 +31,6 @@ struct FilesystemProviderCallbacks{
 class FilesystemProviderRegistry final{
 public:
     [[nodiscard]] static b8 Register(FilesystemProviderCallbacks callbacks);
-    [[nodiscard]] static b8 HasProvider()noexcept;
     [[nodiscard]] static b8 TryAcquire(FilesystemProviderCallbacks& outCallbacks);
 };
 

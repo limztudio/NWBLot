@@ -245,6 +245,15 @@ struct SlangUniformityInfo{
     )const noexcept;
 };
 
+[[nodiscard]] const TypeRef* ResolveFallbackTypeRef(
+    const Expr& target,
+    const MethodDecl* activeMethod,
+    const ClassDecl* ownerClass,
+    const SymbolTable& symbols,
+    const SlangTypeEmitter* typeEmitter = nullptr,
+    u32 depth = 0u
+)noexcept;
+
 class SlangExprEmitter final{
 public:
     SlangExprEmitter(MetaArena& arena, const SlangTypeEmitter& typeEmitter, SlangHelperNeeds& helpers, const b8 strictHalfRounding = true)noexcept

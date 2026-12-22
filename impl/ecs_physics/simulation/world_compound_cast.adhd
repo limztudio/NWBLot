@@ -374,39 +374,7 @@ ShapeCastHit PhysicsWorld::shapeCastClosestShapeImpl(const ShapeId queryShapeId,
             this.populateNonConvexShapeCastHit(candShape, sId, castHit, triIdx, subIdx, best);
     };
 
-    for(usize t = 0u; t < s_TreeCount; ++t){
-        this.m_broadPhase.trees[t].shapeCastFiltered(
-            castCenterOrigin,
-            castHalfExtent,
-            trans,
-            queryMask,
-            queryLayerMask,
-            best.fraction,
-            reqNodeFlags,
-            lambda[const this, const t, const evalCand, mut best](const u32 proxyId, const u32 candShapeIdx, const f32 curMaxFraction) -> f32{
-                if(this.isAwakeShapeDuringDirtyTree(t, candShapeIdx))
-                    return curMaxFraction;
-                evalCand(candShapeIdx);
-                return best.fraction;
-            });
-    }
-    if(best.fraction > 0.0f){
-        const VectorSingle c0Min = castCenterOrigin - castHalfExtent;
-        const VectorSingle c0Max = castCenterOrigin + castHalfExtent;
-        const VectorSingle tMaxTrans = trans * best.fraction;
-        const VectorSingle awakeMin = Min(c0Min, c0Min + tMaxTrans);
-        const VectorSingle awakeMax = Max(c0Max, c0Max + tMaxTrans);
-        this.queryAwakeShapesAabb(
-            awakeMin,
-            awakeMax,
-            queryMask,
-            queryLayerMask,
-            reqNodeFlags,
-            lambda[const evalCand, mut best](const u32 candShapeIdx) -> b8{
-                evalCand(candShapeIdx);
-                return best.fraction > 0.0f;
-            });
-    }
+    this.queryBroadPhaseShapeCastClosest(castCenterOrigin, castHalfExtent, trans, queryMask, queryLayerMask, reqNodeFlags, evalCand, best);
     return best;
 }
 

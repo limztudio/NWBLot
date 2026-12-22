@@ -158,28 +158,40 @@ b8 BinaryByteViewsEqual(const BinaryByteView lhs, const BinaryByteView rhs){
     return BytesMatch(ByteViewSpan(lhs), ByteViewSpan(rhs));
 }
 
+void InitBuiltinCommandIrPayloads(
+    const GpuGraphResourceId destination,
+    mut TextureSlice outSourceSlice,
+    mut TextureSlice outDestinationSlice,
+    mut GpuClearTextureTaskDesc outClearTexture
+){
+    outSourceSlice = TextureSlice();
+    outSourceSlice.setOrigin(1u, 2u, 3u);
+    outSourceSlice.setSize(4u, 5u, 6u);
+    outSourceSlice.setMipLevel(7u);
+    outSourceSlice.setArraySlice(8u);
+    outDestinationSlice = TextureSlice();
+    outDestinationSlice.setOrigin(9u, 10u, 11u);
+    outDestinationSlice.setSize(12u, 13u, 14u);
+    outDestinationSlice.setMipLevel(15u);
+    outDestinationSlice.setArraySlice(16u);
+    outClearTexture = GpuClearTextureTaskDesc();
+    outClearTexture.destination = destination;
+    outClearTexture.subresources = TextureSubresourceSet(2u, 3u, 4u, 5u);
+    outClearTexture.valueType = GpuClearTextureTaskValueType::DepthStencil;
+    outClearTexture.floatValue = Color(0.25f, 0.5f, 0.75f, 1.0f);
+    outClearTexture.uintValue = UIntColor(2u, 3u, 5u, 7u);
+    outClearTexture.intValue = IntColor(-2, -3, -5, -7);
+    outClearTexture.depthValue = 0.125f;
+    outClearTexture.stencilValue = 19u;
+    outClearTexture.clearDepth = true;
+    outClearTexture.clearStencil = true;
+}
+
 b8 CaptureAllBuiltinCommandIrRecords(mut GpuCommandIrCapture capture, const GpuTaskId task, const GpuSubmissionPacketId packet, const GpuPhysicalQueueId queue, const GpuGraphResourceId source, const GpuGraphResourceId destination){
     TextureSlice sourceSlice = TextureSlice();
-    sourceSlice.setOrigin(1u, 2u, 3u);
-    sourceSlice.setSize(4u, 5u, 6u);
-    sourceSlice.setMipLevel(7u);
-    sourceSlice.setArraySlice(8u);
     TextureSlice destinationSlice = TextureSlice();
-    destinationSlice.setOrigin(9u, 10u, 11u);
-    destinationSlice.setSize(12u, 13u, 14u);
-    destinationSlice.setMipLevel(15u);
-    destinationSlice.setArraySlice(16u);
     GpuClearTextureTaskDesc clearTexture = GpuClearTextureTaskDesc();
-    clearTexture.destination = destination;
-    clearTexture.subresources = TextureSubresourceSet(2u, 3u, 4u, 5u);
-    clearTexture.valueType = GpuClearTextureTaskValueType::DepthStencil;
-    clearTexture.floatValue = Color(0.25f, 0.5f, 0.75f, 1.0f);
-    clearTexture.uintValue = UIntColor(2u, 3u, 5u, 7u);
-    clearTexture.intValue = IntColor(-2, -3, -5, -7);
-    clearTexture.depthValue = 0.125f;
-    clearTexture.stencilValue = 19u;
-    clearTexture.clearDepth = true;
-    clearTexture.clearStencil = true;
+    InitBuiltinCommandIrPayloads(destination, sourceSlice, destinationSlice, clearTexture);
 
     return capture.captureCopyBuffer(task, packet, queue, source, 16u, destination, 32u, 64u)
         && capture.captureCopyTexture(task, packet, queue, source, sourceSlice, destination, destinationSlice)

@@ -46,15 +46,17 @@ class LogicSystem{
         }
     }
 
-    public Expected<void, CpuTaskAdmissionError> update(mut World world, const f32 delta){
+    private void runStep(mut World world, const f32 delta, const b8 fixedStep){
         this.syncInstances(world);
         Vector<LogicInstanceRef> snapshot;
         world.view<LogicComponent>().eachWithId(
-            lambda[mut snapshot](const EntityID entityId, const ComponentInstanceId instanceId, const LogicComponent comp) -> void{
+            lambda[mut snapshot, const fixedStep](const EntityID entityId, const ComponentInstanceId instanceId, const LogicComponent comp) -> void{
                 if(!comp.enabled || !comp.hasInstance())
                     return;
                 const Optional<const ILogic> logic = comp.borrowLogic();
-                if(logic.has_value() && logic.value().hasUpdate()){
+                if(!logic.has_value())
+                    return;
+                if((fixedStep && logic.value().hasFixedUpdate()) || (!fixedStep && logic.value().hasUpdate())){
                     LogicInstanceRef item;
                     item.entityId = entityId;
                     item.instanceId = instanceId;
@@ -69,42 +71,30 @@ class LogicSystem{
             if(!comp.has_value() || !comp.value().enabled || !comp.value().isStarted())
                 continue;
             const Optional<mut ILogic> logic = comp.value().borrowLogic();
-            if(logic.has_value() && logic.value().hasUpdate()){
-                LogicContext ctx(world, item.entityId, item.instanceId);
-                logic.value().onUpdate(ctx, delta);
+            if(!logic.has_value())
+                continue;
+            if(fixedStep){
+                if(logic.value().hasFixedUpdate()){
+                    LogicContext ctx(world, item.entityId, item.instanceId);
+                    logic.value().onFixedUpdate(ctx, delta);
+                }
+            }
+            else{
+                if(logic.value().hasUpdate()){
+                    LogicContext ctx(world, item.entityId, item.instanceId);
+                    logic.value().onUpdate(ctx, delta);
+                }
             }
         }
+    }
+
+    public Expected<void, CpuTaskAdmissionError> update(mut World world, const f32 delta){
+        this.runStep(world, delta, false);
         return Expected<void, CpuTaskAdmissionError>();
     }
 
     public void stepFixedUpdate(mut World world, const f32 fixedDelta){
-        this.syncInstances(world);
-        Vector<LogicInstanceRef> snapshot;
-        world.view<LogicComponent>().eachWithId(
-            lambda[mut snapshot](const EntityID entityId, const ComponentInstanceId instanceId, const LogicComponent comp) -> void{
-                if(!comp.enabled || !comp.hasInstance())
-                    return;
-                const Optional<const ILogic> logic = comp.borrowLogic();
-                if(logic.has_value() && logic.value().hasFixedUpdate()){
-                    LogicInstanceRef item;
-                    item.entityId = entityId;
-                    item.instanceId = instanceId;
-                    snapshot.push_back(item);
-                }
-            });
-        for(usize i = 0u; i < snapshot.size(); ++i){
-            const LogicInstanceRef item = snapshot[i];
-            if(!world.alive(item.entityId))
-                continue;
-            const Optional<mut LogicComponent> comp = world.borrowComponentById<LogicComponent>(item.entityId, item.instanceId);
-            if(!comp.has_value() || !comp.value().enabled || !comp.value().isStarted())
-                continue;
-            const Optional<mut ILogic> logic = comp.value().borrowLogic();
-            if(logic.has_value() && logic.value().hasFixedUpdate()){
-                LogicContext ctx(world, item.entityId, item.instanceId);
-                logic.value().onFixedUpdate(ctx, fixedDelta);
-            }
-        }
+        this.runStep(world, fixedDelta, true);
     }
 
     public b8 hasActiveFixedUpdate(mut World world)const{

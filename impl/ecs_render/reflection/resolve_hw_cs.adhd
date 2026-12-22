@@ -246,35 +246,6 @@ f32 NwbReflectionEscapeAabbDistance(
     const VectorSingle t = Select(absD > eps, (target - origin) / safeD, VectorSingle(s_FloatMax));
     return Max(Min(t.x, Min(t.y, t.z)), 0.0f) + pad;
 }
-
-b8 NwbReflectionTraceEscapeAirProbe(
-    const GpuAccelStruct tlas,
-    const VectorSingle origin,
-    const VectorSingle escapeDir,
-    const f32 escapeDist,
-    const VectorSingle boundsMin,
-    const VectorSingle boundsMax,
-    mut u32 escapeTraced
-){
-    const VectorSingle escapeEnd = origin + escapeDir * escapeDist;
-    const VectorSingle maxVal = VectorSingle(s_FloatMax);
-    const u32 escapeOk = cast<u32>(escapeDist > 0.0f)
-        & cast<u32>(escapeDist <= s_FloatMax)
-        & cast<u32>(All(Abs(escapeEnd).xyz <= maxVal.xyz))
-        & (cast<u32>(Any(escapeEnd.xyz < boundsMin.xyz)) | cast<u32>(Any(escapeEnd.xyz > boundsMax.xyz)));
-    if(escapeOk == 0u)
-        return false;
-    RayDesc escapeRay;
-    escapeRay.Origin = origin.xyz;
-    escapeRay.Direction = escapeDir.xyz;
-    escapeRay.TMin = 0.0f;
-    escapeRay.TMax = escapeDist;
-    RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> escapeQuery;
-    escapeQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRtOpticalTransparentInstanceMask, escapeRay);
-    while(escapeQuery.Proceed()){}
-    ++escapeTraced;
-    return escapeQuery.CommittedStatus() == COMMITTED_NOTHING;
-}
 #endif
 
 

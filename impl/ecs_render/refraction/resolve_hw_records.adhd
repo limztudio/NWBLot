@@ -10,7 +10,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const u32 s_ShaderRefractionStreamModeRestart = 0u;
 const u32 s_ShaderRefractionStreamModeCsg = 1u;
 
 class NwbRefractionStreamState{
@@ -125,12 +124,6 @@ void NwbRefractionStorePackedStreamState(mut GpuBuffer<u32> buffer, const u32 in
     buffer[baseWord + 15u] = words.w3.w;
 }
 
-void NwbRefractionStoreStreamState(mut GpuBuffer<u32> buffer, const u32 index, const NwbRefractionStreamState st){
-    NwbRefractionOutputWords words;
-    NwbRefractionPackStreamStateWords(st, words);
-    NwbRefractionStorePackedStreamState(buffer, index, st.packedPixel, words);
-}
-
 NwbRefractionStreamState NwbRefractionLoadStreamState(const GpuBuffer<u32> buffer, const u32 index){
     const u32 baseWord = index * s_ShaderRefractionStreamStateWords;
     NwbRefractionStreamState st;
@@ -196,12 +189,6 @@ void NwbRefractionStorePackedShadeRecord(mut GpuBuffer<u32> buffer, const u32 ca
     buffer[baseWord + 12u] = words.w3.x;
 }
 
-void NwbRefractionStoreShadeRecord(mut GpuBuffer<u32> buffer, const u32 capacity, const u32 index, const NwbRefractionShadeRecord rec){
-    NwbRefractionOutputWords words;
-    NwbRefractionPackShadeRecordWords(rec, words);
-    NwbRefractionStorePackedShadeRecord(buffer, capacity, index, rec.packedPixel, words);
-}
-
 NwbRefractionShadeRecord NwbRefractionLoadShadeRecord(const GpuBuffer<u32> buffer, const u32 capacity, const u32 index){
     const u32 baseWord = capacity * s_ShaderRefractionShadeOffsetWords + index * s_ShaderRefractionShadeRecordWords;
     NwbRefractionShadeRecord rec;
@@ -257,12 +244,6 @@ void NwbRefractionStorePackedFallbackRecord(mut GpuBuffer<u32> buffer, const u32
     buffer[baseWord + 6u] = words.w1.z;
     buffer[baseWord + 7u] = words.w1.w;
     buffer[baseWord + 8u] = words.w2.x;
-}
-
-void NwbRefractionStoreFallbackRecord(mut GpuBuffer<u32> buffer, const u32 capacity, const u32 index, const NwbRefractionFallbackRecord rec){
-    NwbRefractionOutputWords words;
-    NwbRefractionPackFallbackRecordWords(rec, words);
-    NwbRefractionStorePackedFallbackRecord(buffer, capacity, index, rec.packedPixel, words);
 }
 
 NwbRefractionFallbackRecord NwbRefractionLoadFallbackRecord(const GpuBuffer<u32> buffer, const u32 capacity, const u32 index){

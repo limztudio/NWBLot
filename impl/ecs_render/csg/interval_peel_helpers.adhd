@@ -28,12 +28,6 @@ class NwbCsgIntervalPeelEntry{
     public u32 id = 0u;
 }
 
-class NwbCsgReceiverSurfaceEvent{
-    public f32 depth = 0.0f;
-    public u32 receiverIndex = 0u;
-    public u32 faceSign = 0u;
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -237,17 +231,6 @@ u32 NwbCsgReceiverSpanBuildLoadEventCount(const u32 csgContextHeapSlot, const u3
         inOutFlags |= s_ShaderCsgReceiverSpanEventOverflowFlag;
 
     return Min(eventCount, eventLayerCount);
-}
-
-NwbCsgReceiverSurfaceEvent NwbCsgReceiverSpanBuildLoadEvent(const u32 csgContextHeapSlot, const u32x2u pixel, const u32 eventIndex){
-    const u32x3u texel = u32x3u(pixel.x, pixel.y, eventIndex);
-    const u32x2u data = NwbCsgBindlessResources(csgContextHeapSlot).csgReceiverEventData.loadUniform(texel);
-
-    NwbCsgReceiverSurfaceEvent result;
-    result.receiverIndex = data.x >> 1u;
-    result.faceSign = data.x & 1u;
-    result.depth = AsFloat(data.y);
-    return result;
 }
 
 void NwbCsgReceiverSpanBuildSortEvents(mut Array<u32x3u, s_ShaderCsgReceiverEventLayerCount> events, const u32 eventCount){

@@ -37,10 +37,6 @@ NwbMeshViewBuffer NwbReflectionViewBuffer(const GpuConstant<ReflectionFrameParam
     return NwbReflectionParametersBuffer(frameParameters).view.loadUniform();
 }
 
-GpuRWRawBuffer NwbReflectionQueue(const GpuConstant<ReflectionFrameParameters> frameParameters){
-    return NwbReflectionParametersBuffer(frameParameters).queue;
-}
-
 GpuRWRawBuffer NwbReflectionCounters(const GpuConstant<ReflectionFrameParameters> frameParameters){
     return NwbReflectionParametersBuffer(frameParameters).counter;
 }

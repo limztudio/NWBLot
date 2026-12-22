@@ -5,19 +5,6 @@ function(nwb_enable_primary_selection_protocol target_name)
         return()
     endif()
 
-    get_target_property(_scanner nwb_wayland NWB_WAYLAND_SCANNER)
-    if(NOT _scanner)
-        message(FATAL_ERROR "Wayland clipboard protocol generation requires wayland-scanner")
-    endif()
-    set(_generated_dir "${CMAKE_CURRENT_BINARY_DIR}/${target_name}_primary_selection")
-    set(_header "${_generated_dir}/primary-selection-client-protocol.h")
-    set(_code "${_generated_dir}/primary-selection-protocol.c")
-    add_custom_command(OUTPUT "${_header}" COMMAND "${CMAKE_COMMAND}" -E make_directory "${_generated_dir}" COMMAND "${_scanner}" client-header "${_primary_selection_xml}" "${_header}" DEPENDS "${_primary_selection_xml}" VERBATIM)
-    add_custom_command(OUTPUT "${_code}" COMMAND "${CMAKE_COMMAND}" -E make_directory "${_generated_dir}" COMMAND "${_scanner}" private-code "${_primary_selection_xml}" "${_code}" DEPENDS "${_primary_selection_xml}" "${_header}" VERBATIM)
-    target_sources(${target_name} PRIVATE
-        "${_header}"
-        "${_code}"
-    )
-    target_include_directories(${target_name} PRIVATE "${_generated_dir}")
+    nwb_generate_wayland_protocol(${target_name} "primary_selection" "primary-selection" "${_primary_selection_xml}")
     target_compile_definitions(${target_name} PRIVATE NWB_OS_WITH_PRIMARY_SELECTION=1)
 endfunction()

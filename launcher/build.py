@@ -65,7 +65,7 @@ class BuildController:
     @staticmethod
     def resolve_executable_path(settings: LaunchSettings, target: str, executable_override: Optional[Path], executable_base_name: Optional[str], dry_run: bool,) -> Path:
         if executable_override is not None:
-            return executable_override if executable_override.is_absolute() else settings.root / executable_override
+            return CmakeSettings.resolve_path(settings.root, executable_override)
 
         resolved_config = BuildController.effective_target_config(target, settings.config)
         if not dry_run:

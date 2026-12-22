@@ -976,18 +976,10 @@ class LightSpaceFallbackHwFastPipeline{
         const u32 itemIndex = params.firstItem + dispatchThreadID.x;
         const u32 fallbackCount = fallbackArgs.loadUniform(s_ShaderLightSpaceFallbackCountOffset / s_ShaderLightSpacePixelWordBytes);
         const u32x2u fullExtent = u32x2u(params.width, params.height);
-        const u32 receiverFactor = params.receiverFactor;
-        const u32x2u halfExtent = u32x2u(
-            (fullExtent.x + receiverFactor - 1u) / receiverFactor,
-            (fullExtent.y + receiverFactor - 1u) / receiverFactor
-        );
         u32x2u pixel = u32x2u(0u);
         b8 active = false;
-        if(itemIndex < fallbackCount){
-            const u32 packedPixel = fallbackList.loadUniform(itemIndex);
-            pixel = NwbUnpackU16x2(packedPixel);
-            active = pixel.x < halfExtent.x && pixel.y < halfExtent.y;
-        }
+        if(itemIndex < fallbackCount)
+            active = NwbLightSpaceDecodeFallbackPixel(fallbackList.loadUniform(itemIndex), params.width, params.height, params.receiverFactor, pixel);
 
         b8 anyDeferred = false;
         if(active)

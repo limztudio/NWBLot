@@ -13,6 +13,7 @@
 #include "impl/ecs_render/raytrace/optical_scene_constants.adhd"
 #include "impl/ecs_render/raytrace/optical_transport_constants.adhd"
 #include "impl/ecs_render/raytrace/optical_bounds.adhd"
+#include "caustic_photon_fast_common.adhd"
 #include "impl/ecs_render/raytrace/surface_reconstruct.adhd"
 #include "impl/ecs_render/mesh/surface_dispatch.adhd"
 #if NWB_RT_CSG_ENABLED
@@ -22,14 +23,6 @@
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-const f32 s_CausticOpticalFacingEpsilon = 1.0e-6f;
-
-class NwbCausticFastSplat{
-    public b8 valid = false;
-    public f32x3u worldPos = f32x3u(0.0f);
-    public f16x4 flux = f16x4(0.0h);
-}
 
 b8 NwbCausticFastCheckSingleBoundary(
     const GpuAccelStruct tlas,
@@ -174,18 +167,10 @@ void NwbCausticFastTracePhoton(
             }
         }
 #endif
-        const VectorSingle sceneCenter = (combinedMin + combinedMax) * 0.5f;
-        const VectorSingle sceneHalf = (combinedMax - combinedMin) * 0.5f;
-        const f32 backProj = Dot((sceneCenter - origin).xyz, (-direction).xyz) + Dot(Abs(direction).xyz, sceneHalf.xyz);
-        const f32 sceneMargin = s_CausticExteriorMarginMinimum + s_OpticsPositionToleranceScale * Max(NwbOpticsPositionUncertainty(combinedMin), NwbOpticsPositionUncertainty(combinedMax)) + 1.0e-3f * Length((combinedMax - combinedMin).xyz);
-        const f32 backDist = Max(0.0f, backProj + sceneMargin);
-        const VectorSingle shiftedOrigin = origin - direction * backDist;
-        if(!IsFinite(backDist) || !IsFinite(shiftedOrigin)){
+        if(!NwbCausticFastBackShiftOrigin(combinedMin, combinedMax, origin, direction, backShiftDistance)){
             outDefer = true;
             return;
         }
-        origin = shiftedOrigin;
-        backShiftDistance = backDist;
         needsBackwardCheck = !exactBounds;
     }
 
@@ -440,12 +425,7 @@ void NwbCausticFastTracePhoton(
         }
 
         ++refractiveCrossings;
-        physicalOrigin = hitWorldPos;
-        direction = VectorSingle(dielectricInterface.direction, 0.0f);
-        VectorSingle offsetNormal = VectorSingle(-boundaryNormal.xyz, 0.0f);
-        if(Dot(direction.xyz, boundaryNormal.xyz) >= 0.0f)
-            offsetNormal = boundaryNormal;
-        origin = hitWorldPos + offsetNormal * NwbOpticsPositionUncertainty(hitWorldPos);
+        NwbCausticFastAdvanceBoundary(hitWorldPos, boundaryNormal, dielectricInterface, physicalOrigin, direction, origin);
     }
 }
 

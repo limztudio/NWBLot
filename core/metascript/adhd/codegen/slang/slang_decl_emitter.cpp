@@ -5563,50 +5563,13 @@ void SlangDeclEmitter::buildUniformityInfo(
         const TypeRef* eff = unwrapped ? unwrapped : rawType;
         return BuiltinTypeSemantics::ClassifyGpuHandleType(m_symbols.resolveBaseTypeName(eff->name));
     };
-    const auto resolveExprTypeRef = [&](const auto& self, const Expr& target, const MethodDecl* const activeMethod, const ClassDecl* const ownerClass, const u32 depth)noexcept -> const TypeRef*{
-        if(depth >= 8u)
-            return nullptr;
-        if(target.cachedTypeRef)
-            return target.cachedTypeRef;
-        if(target.kind == ExprKind::Identifier && !target.isBuiltinConstant){
-            if(target.resolvedLocalDecl)
-                return (target.resolvedLocalDecl->varType && !target.resolvedLocalDecl->varType->isAuto)
-                    ? target.resolvedLocalDecl->varType
-                    : target.resolvedLocalDecl->inferredAutoType;
-            if(activeMethod){
-                for(const ParamDecl& p : activeMethod->params){
-                    if(p.name == target.text)
-                        return p.type;
-                }
-            }
-            return nullptr;
-        }
-        if(target.kind == ExprKind::ThisMember && ownerClass && !target.text.empty()){
-            if(const FieldDecl* f = SymbolTable::FindClassField(*ownerClass, target.text))
-                return f->type;
-            return nullptr;
-        }
-        if(target.kind == ExprKind::MemberAccess && target.lhs && !target.text.empty()){
-            const ClassDecl* baseCls = (target.lhs->kind == ExprKind::ThisMember && target.lhs->text.empty())
-                ? ownerClass
-                : resolveTypeClass(self(self, *target.lhs, activeMethod, ownerClass, depth + 1u));
-            if(baseCls){
-                if(const FieldDecl* f = SymbolTable::FindClassField(*baseCls, target.text))
-                    return f->type;
-            }
-            return nullptr;
-        }
-        if(target.kind == ExprKind::Call && target.resolvedCallee)
-            return target.resolvedCallee->returnType;
-        return nullptr;
-    };
     const auto resolveExprClass = [&](const Expr& target, const MethodDecl* const activeMethod, const ClassDecl* const ownerClass)noexcept -> const ClassDecl*{
         if(target.kind == ExprKind::ThisMember && target.text.empty())
             return ownerClass;
-        return resolveTypeClass(resolveExprTypeRef(resolveExprTypeRef, target, activeMethod, ownerClass, 0u));
+        return resolveTypeClass(ResolveFallbackTypeRef(target, activeMethod, ownerClass, m_symbols));
     };
     const auto resolveExprGpuHandle = [&](const Expr& target, const MethodDecl* const activeMethod, const ClassDecl* const ownerClass)noexcept -> GpuHandleKind::Enum{
-        return resolveTypeGpuHandle(resolveExprTypeRef(resolveExprTypeRef, target, activeMethod, ownerClass, 0u));
+        return resolveTypeGpuHandle(ResolveFallbackTypeRef(target, activeMethod, ownerClass, m_symbols));
     };
     const auto resolveCallTarget = [&](const Expr& callExpr, const MethodDecl* const callerMethod, const ClassDecl* const callerClass)noexcept -> const MethodDecl*{
         if(callExpr.isBuiltinCall || callExpr.isFuncInvocation || callExpr.isGpuLoadMaterial() || callExpr.isGpuDispatchInterface())
@@ -5894,7 +5857,7 @@ void SlangDeclEmitter::buildUniformityInfo(
                     && expr->lhs->lhs)
                 {
                     MVector<const InterfaceDecl*> targetIfaces(m_arena);
-                    if(const TypeRef* rawRecvType = resolveExprTypeRef(resolveExprTypeRef, *expr->lhs->lhs, m, cls, 0u)){
+                    if(const TypeRef* rawRecvType = ResolveFallbackTypeRef(*expr->lhs->lhs, m, cls, m_symbols)){
                         const TypeRef* unw = m_symbols.unwrapTypeAlias(rawRecvType);
                         const TypeRef* eff = unw ? unw : rawRecvType;
                         const MStringView recvName = m_symbols.resolveBaseTypeName(eff->name);

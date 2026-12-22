@@ -38,10 +38,6 @@ void AppendCrashHexAddress(const u64 address, mut String outReport){
     outReport.append(FormatHex64A(address));
 }
 
-void AppendCrashDecimal(const u64 value, mut String outReport){
-    AppendUnsignedU64Text(outReport, value);
-}
-
 StringView SelectSymbolStoreStatusText(const b8 checkSucceeded, const b8 directoryExists){
     if(!checkSucceeded)
         return s_CrashSymbolicateInternalSymbolStoreErrorText;

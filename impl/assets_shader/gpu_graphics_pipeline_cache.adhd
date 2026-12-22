@@ -2,66 +2,42 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/assets_shader/gpu_pipeline_options.adhd>
-#include <impl/assets_shader/gpu_spill_allocator.adhd>
+#include <impl/assets_shader/gpu_pipeline_cache_base.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
-    private mut GraphicsRuntime m_graphics;
-    private Futex m_mutex;
+class GpuGraphicsPipelineCache : GpuPipelineCacheBase{
     private BindingLayoutHandle m_graphicsPushLayout;
     private HashMap<Name, Vector<CachedStagePairPipeline<GraphicsPipelineHandle>>> m_graphicsPipelines;
     private HashMap<Name, Vector<CachedStagePairPipeline<MeshletPipelineHandle>>> m_meshletPipelines;
     private Optional<Func<64u, Expected<GraphicsPipelineHandle>(const Name, const Name, const Name, const Name, const Name, const StringView, const u64, const b8, const GpuGraphicsShaderLoadOptions)>> m_autoAcquireGraphics;
     private Optional<Func<64u, Expected<MeshletPipelineHandle>(const Name, const Name, const Name, const StringView, const u64, const b8, const GpuMeshletShaderLoadOptions)>> m_autoAcquireMeshlet;
     private Optional<Func<64u, Expected<ShaderHandle>(const Name, const StringView, const ShaderType, const ShaderLoadOptions)>> m_declaredShaderLoader;
-    private GpuSpillParamAllocator m_spillAllocator;
-    private u64 m_shaderInvalidationListenerId;
 
     public GpuGraphicsPipelineCache(mut GraphicsRuntime graphics){
-        this.m_graphics = graphics;
-        this.m_shaderInvalidationListenerId = this.m_graphics.registerShaderInvalidationListener(
+        this.initPipelineCacheBase(
+            graphics,
             lambda[mut this](const Name shaderAssetId) -> u32{
                 return this.invalidateShader(shaderAssetId);
             });
     }
 
     public ~GpuGraphicsPipelineCache(){
-        if(this.m_shaderInvalidationListenerId != 0u){
-            this.m_graphics.unregisterShaderInvalidationListener(this.m_shaderInvalidationListenerId);
-            this.m_shaderInvalidationListenerId = 0u;
-        }
+        this.unregisterInvalidationListener();
         this.reset();
     }
 
     public void reset(){
         const FutexGuard lock = AcquireFutex(this.m_mutex);
-        this.m_spillAllocator.release(this.m_graphics);
+        this.releaseSpillAllocatorLocked();
         this.m_graphicsPipelines.clear();
         this.m_meshletPipelines.clear();
         this.m_graphicsPushLayout.reset();
         this.m_autoAcquireGraphics.reset();
         this.m_autoAcquireMeshlet.reset();
         this.m_declaredShaderLoader.reset();
-    }
-
-    public mut GpuSpillParamAllocator spillAllocator()override{
-        return this.m_spillAllocator;
-    }
-
-    public b8 beginFrame(){
-        return this.m_spillAllocator.beginFrame(this.m_graphics);
-    }
-
-    public void recordSpillSubmission(const QueueSubmissionToken token){
-        this.m_spillAllocator.recordSubmission(this.m_graphics.getDevice(), token);
-    }
-
-    public void recordSpillSubmissionForFrame(const u64 frameIndex, const QueueSubmissionToken token)override{
-        this.m_spillAllocator.recordSubmissionForFrame(this.m_graphics.getDevice(), frameIndex, token);
     }
 
     public void setAutoAcquireGraphics(const Func<64u, Expected<GraphicsPipelineHandle>(const Name, const Name, const Name, const Name, const Name, const StringView, const u64, const b8, const GpuGraphicsShaderLoadOptions)> acquireFn){
@@ -86,7 +62,7 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
 
     public b8 ensureBindingLayout(){
         const FutexGuard lock = AcquireFutex(this.m_mutex);
-        return EnsurePushConstantBindingLayout(s_GpuKernelPushConstantBytes, ShaderTypeMask::AllGraphics, this.m_graphics.getDevice(), this.m_graphicsPushLayout);
+        return EnsurePushConstantBindingLayout(s_GpuKernelPushConstantBytes, ShaderTypeMask::AllGraphics, this.m_graphics.value().getDevice(), this.m_graphicsPushLayout);
     }
 
     public const BindingLayoutHandle pushBindingLayout()const{
@@ -355,6 +331,51 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
         return true;
     }
 
+    private Expected<GraphicsPipelineHandle> createAndRegisterGraphicsPipeline(
+        const Name vertexShaderId,
+        const Name hullShaderId,
+        const Name domainShaderId,
+        const Name geometryShaderId,
+        const Name fragmentShaderId,
+        const StringView cacheVariantView,
+        const u64 stateKey,
+        const b8 includeAccelStruct,
+        const u64 loadOptionsKey,
+        const GraphicsPipelineDesc baseDesc,
+        const FramebufferInfo framebufferInfo,
+        mut Device device,
+        const GpuDescriptorHeap heap,
+        const ShaderHandle vsShader,
+        const ShaderHandle hsShader,
+        const ShaderHandle dsShader,
+        const ShaderHandle gsShader,
+        const ShaderHandle psShader
+    ){
+        GraphicsPipelineDesc desc = baseDesc;
+        desc.setVertexShader(vsShader)
+            .addBindingLayout(this.m_graphicsPushLayout)
+            .addBindingLayout(heap.getResourceLayout())
+            .addBindingLayout(heap.getSamplerLayout())
+        ;
+        if(includeAccelStruct)
+            desc.addBindingLayout(heap.getAccelStructLayout());
+        if(hsShader.valid())
+            desc.setHullShader(hsShader);
+        if(dsShader.valid())
+            desc.setDomainShader(dsShader);
+        if(gsShader.valid())
+            desc.setGeometryShader(gsShader);
+        if(psShader.valid())
+            desc.setPixelShader(psShader);
+
+        const Expected<GraphicsPipelineHandle> result = device.createGraphicsPipeline(desc, framebufferInfo);
+        if(!result.has_value())
+            return MakeUnexpected(Failure());
+
+        this.registerGraphics(vertexShaderId, hullShaderId, domainShaderId, geometryShaderId, fragmentShaderId, cacheVariantView, stateKey, result.value(), includeAccelStruct, loadOptionsKey);
+        return result.value();
+    }
+
     public Optional<GraphicsPipelineHandle> acquireDeclaredGraphicsPipeline<PipelineT>(
         const StringView variantName,
         const u64 stateKey,
@@ -398,7 +419,7 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
         if(!hasFbInfo || vsId == s_NameNone || !this.ensureBindingLayout())
             return Optional<GraphicsPipelineHandle>();
 
-        mut Device device = this.m_graphics.getDevice();
+        mut Device device = this.m_graphics.value().getDevice();
         const GpuDescriptorHeap heap = device.getDescriptorHeap();
         if(!heap.isInitialized() || (includeAccelStruct && !heap.hasAccelStructLayout()))
             return Optional<GraphicsPipelineHandle>();
@@ -427,27 +448,12 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
                 return Optional<GraphicsPipelineHandle>();
             desc.setInputLayout(inputLayout);
         }
-        desc.setVertexShader(vsShader)
-            .addBindingLayout(this.m_graphicsPushLayout)
-            .addBindingLayout(heap.getResourceLayout())
-            .addBindingLayout(heap.getSamplerLayout())
-        ;
-        if(includeAccelStruct)
-            desc.addBindingLayout(heap.getAccelStructLayout());
-        if(hsShader.valid())
-            desc.setHullShader(hsShader);
-        if(dsShader.valid())
-            desc.setDomainShader(dsShader);
-        if(gsShader.valid())
-            desc.setGeometryShader(gsShader);
-        if(psShader.valid())
-            desc.setPixelShader(psShader);
-
-        const Expected<GraphicsPipelineHandle> result = device.createGraphicsPipeline(desc, fbInfo);
+        const Expected<GraphicsPipelineHandle> result = this.createAndRegisterGraphicsPipeline(
+            vsId, hsId, dsId, gsId, fsId, cacheVariantView, stateKey, includeAccelStruct, loadOptionsKey,
+            desc, fbInfo, device, heap, vsShader, hsShader, dsShader, gsShader, psShader
+        );
         if(!result.has_value())
             return Optional<GraphicsPipelineHandle>();
-
-        this.registerGraphics(vsId, hsId, dsId, gsId, fsId, cacheVariantView, stateKey, result.value(), includeAccelStruct, loadOptionsKey);
         return Optional<GraphicsPipelineHandle>(result.value());
     }
 
@@ -490,7 +496,7 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
         if(!hasFbInfo || msId == s_NameNone || !this.ensureBindingLayout())
             return Optional<MeshletPipelineHandle>();
 
-        mut Device device = this.m_graphics.getDevice();
+        mut Device device = this.m_graphics.value().getDevice();
         const GpuDescriptorHeap heap = device.getDescriptorHeap();
         if(!heap.isInitialized() || (includeAccelStruct && !heap.hasAccelStructLayout()))
             return Optional<MeshletPipelineHandle>();
@@ -560,7 +566,7 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
         if(!this.ensureBindingLayout())
             return MakeUnexpected(Failure());
 
-        mut Device device = this.m_graphics.getDevice();
+        mut Device device = this.m_graphics.value().getDevice();
         const GpuDescriptorHeap heap = device.getDescriptorHeap();
         if(!heap.isInitialized() || (includeAccelStruct && !heap.hasAccelStructLayout()))
             return MakeUnexpected(Failure());
@@ -583,7 +589,7 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
             effectiveFragment,
             assetManager,
             loadOptions,
-            this.m_graphics,
+            this.m_graphics.value(),
             shaderPathResolver,
             vsShader,
             hsShader,
@@ -593,29 +599,10 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
         ))
             return MakeUnexpected(Failure());
 
-        GraphicsPipelineDesc desc = baseDesc;
-        desc.setVertexShader(vsShader)
-            .addBindingLayout(this.m_graphicsPushLayout)
-            .addBindingLayout(heap.getResourceLayout())
-            .addBindingLayout(heap.getSamplerLayout())
-        ;
-        if(includeAccelStruct)
-            desc.addBindingLayout(heap.getAccelStructLayout());
-        if(hsShader.valid())
-            desc.setHullShader(hsShader);
-        if(dsShader.valid())
-            desc.setDomainShader(dsShader);
-        if(gsShader.valid())
-            desc.setGeometryShader(gsShader);
-        if(psShader.valid())
-            desc.setPixelShader(psShader);
-
-        const Expected<GraphicsPipelineHandle> result = device.createGraphicsPipeline(desc, framebufferInfo);
-        if(!result.has_value())
-            return MakeUnexpected(Failure());
-
-        this.registerGraphics(vertexShaderId, hullShaderId, domainShaderId, geometryShaderId, fragmentShaderId, cacheVariantView, stateKey, result.value(), includeAccelStruct, loadOptionsKey);
-        return result.value();
+        return this.createAndRegisterGraphicsPipeline(
+            vertexShaderId, hullShaderId, domainShaderId, geometryShaderId, fragmentShaderId, cacheVariantView, stateKey, includeAccelStruct, loadOptionsKey,
+            baseDesc, framebufferInfo, device, heap, vsShader, hsShader, dsShader, gsShader, psShader
+        );
     }
 
     public Expected<GraphicsPipelineHandle> acquireGraphics<PathResolverT>(
@@ -897,7 +884,7 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
         if(!this.ensureBindingLayout())
             return MakeUnexpected(Failure());
 
-        mut Device device = this.m_graphics.getDevice();
+        mut Device device = this.m_graphics.value().getDevice();
         const GpuDescriptorHeap heap = device.getDescriptorHeap();
         if(!heap.isInitialized() || (includeAccelStruct && !heap.hasAccelStructLayout()))
             return MakeUnexpected(Failure());
@@ -905,7 +892,7 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
         ShaderHandle asShader;
         ShaderHandle msShader;
         ShaderHandle psShader;
-        if(!LoadStagePairShaders<MeshShader, PathResolverT>(amplificationShaderId, meshShaderId, fragmentShaderId, effectiveAmplification, effectivePrimary, effectiveFragment, assetManager, loadOptions, this.m_graphics, shaderPathResolver, asShader, msShader, psShader))
+        if(!LoadStagePairShaders<MeshShader, PathResolverT>(amplificationShaderId, meshShaderId, fragmentShaderId, effectiveAmplification, effectivePrimary, effectiveFragment, assetManager, loadOptions, this.m_graphics.value(), shaderPathResolver, asShader, msShader, psShader))
             return MakeUnexpected(Failure());
 
         MeshletPipelineDesc desc = baseDesc;

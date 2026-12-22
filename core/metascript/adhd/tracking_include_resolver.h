@@ -6,6 +6,9 @@
 
 
 #include "bridge_utils.h"
+#include "compiler.h"
+#include "logic_metadata.h"
+#include "sema/const_eval.h"
 
 #include <global/filesystem/operations_file_io.h>
 #include <global/filesystem/path_identity.h>
@@ -76,12 +79,126 @@ private:
     MVector<MString>& m_outIncludedPaths;
 };
 
-inline void PushScriptMetadataError(MetaArena& arena, MVector<ParseError>& outErrors, const SourceSpan span, const MStringView msg){
-    outErrors.push_back(ParseError{
-        span.line == 0u ? 1u : span.line,
-        span.column == 0u ? 1u : span.column,
-        MString(msg.data(), msg.size(), arena),
-    });
+template<typename ExtractFromSourceFn>
+[[nodiscard]] inline b8 CompileScriptFileForMetadata(
+    const ::Path<MetaArena>& filePath,
+    const Span<const ::Path<MetaArena>> includeDirectories,
+    MetaArena& arena,
+    const MStringView missingFileError,
+    const MStringView readFileError,
+    MVector<MString>& outIncludedPaths,
+    MVector<ParseError>& outErrors,
+    ExtractFromSourceFn&& extractFromSource
+){
+    const auto regular = IsRegularFile(filePath);
+    if(!regular || !*regular){
+        ReportAdhdDiagnosticClamped(arena, outErrors, {}, missingFileError);
+        return false;
+    }
+
+    MString sourceText(arena);
+    if(!ReadTextFile(filePath, sourceText)){
+        ReportAdhdDiagnosticClamped(arena, outErrors, {}, readFileError);
+        return false;
+    }
+
+    const auto resolvedFile = ResolveComparisonPath(filePath);
+    const ::Path<MetaArena>& effectivePath = resolvedFile ? *resolvedFile : filePath;
+    const MString genericFilePath = PathToGenericString<MChar>(arena, effectivePath);
+    const MString parentDir = PathToGenericString<MChar>(arena, effectivePath.parentPath());
+
+    TrackingScriptIncludeResolver resolver(
+        MStringView(parentDir.data(), parentDir.size()),
+        includeDirectories,
+        arena,
+        MStringView(genericFilePath.data(), genericFilePath.size()),
+        outIncludedPaths
+    );
+
+    return extractFromSource(
+        MStringView(sourceText.data(), sourceText.size()),
+        MStringView(genericFilePath.data(), genericFilePath.size()),
+        &resolver
+    );
+}
+
+template<typename ClassPredicateFn>
+[[nodiscard]] inline b8 CompileScriptSourceForMetadata(
+    const MStringView source,
+    const MStringView virtualFilePath,
+    IIncludeResolver* const includeResolver,
+    MetaArena& arena,
+    const MStringView compileFailureError,
+    const MStringView duplicateRoleError,
+    const MStringView missingRoleError,
+    CompileResult& outResult,
+    const ClassDecl*& outRoleClass,
+    MVector<ParseError>& outErrors,
+    ClassPredicateFn&& matchesRole
+){
+    outRoleClass = nullptr;
+
+    Compiler::CompileOptions options;
+    options.source = source;
+    options.virtualFilePath = virtualFilePath;
+    options.includeResolver = includeResolver;
+    options.enableAutoProjectCppIncludes = false;
+    options.emitCpp = false;
+    options.emitSlang = false;
+
+    if(!Compiler::Compile(options, arena, outResult)){
+        outErrors.reserve(outResult.errors.size());
+        for(const ParseError& err : outResult.errors)
+            outErrors.push_back(err);
+        if(outErrors.empty())
+            ReportAdhdDiagnosticClamped(arena, outErrors, {}, compileFailureError);
+        return false;
+    }
+
+    for(const ClassDecl* cls : outResult.unit.classes){
+        if(!cls || cls->isImported || cls->isExtern || !matchesRole(*cls))
+            continue;
+        if(outRoleClass){
+            ReportAdhdDiagnosticClamped(arena, outErrors, cls->span, duplicateRoleError);
+            return false;
+        }
+        outRoleClass = cls;
+    }
+
+    if(!outRoleClass){
+        ReportAdhdDiagnosticClamped(arena, outErrors, {}, missingRoleError);
+        return false;
+    }
+
+    return true;
+}
+
+[[nodiscard]] inline b8 ExtractReflectedEnumEntries(
+    const EnumDecl& enumDecl,
+    const SymbolTable& symbols,
+    MetaArena& arena,
+    const MStringView evalError,
+    MVector<LogicEnumEntryMetadata>& outEntries,
+    MVector<ParseError>& outErrors
+){
+    i64 nextValue = 0;
+    for(const EnumEntry& entry : enumDecl.entries){
+        if(entry.valueExpr){
+            i64 evaluated = 0;
+            if(!TryEvaluateExprConstant(entry.valueExpr, symbols, 0u, &enumDecl, evaluated)){
+                ReportAdhdDiagnosticClamped(arena, outErrors, entry.span, evalError);
+                return false;
+            }
+            nextValue = evaluated;
+        }
+        if(IsEnumEntryReflected(entry)){
+            LogicEnumEntryMetadata& outEntry = outEntries.emplace_back(arena);
+            outEntry.name.assign(entry.name.data(), entry.name.size());
+            outEntry.value = nextValue;
+        }
+        ++nextValue;
+    }
+    return true;
 }
 
 

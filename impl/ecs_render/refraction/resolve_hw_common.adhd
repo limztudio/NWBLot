@@ -38,8 +38,6 @@
 #include "diagnostics.adhd"
 #if !NWB_REFRACTION_CSG_FAST && !NWB_REFRACTION_CSG_STREAM && !(NWB_REFRACTION_CSG_DEFERRED_RESUME && NWB_REFRACTION_ALL_TRANSPARENT_REFRACTIVE && !NWB_REFRACTION_DIAGNOSTICS)
 #include "hardware_background_trace.adhd"
-#else
-const u32 s_RefractionMaxBackgroundLayers = 3u;
 #endif
 #ifndef NWB_REFRACTION_CSG_DEFERRED_RESUME
 #define NWB_REFRACTION_CSG_DEFERRED_RESUME 0
@@ -58,12 +56,119 @@ const u32 s_RefractionMaxBackgroundLayers = 3u;
 #endif
 #if NWB_REFRACTION_CSG_FAST
 #include "impl/ecs_render/csg/ray_geometry.adhd"
+#include "resolve_hw_csg_entry.adhd"
 #elif NWB_REFRACTION_CSG_STREAM && NWB_REFRACTION_CSG_ANALYTIC_ONLY
 #include "impl/ecs_render/optics/ray_precision.adhd"
 #include "impl/ecs_render/csg/ray_streaming_common.adhd"
+#include "resolve_hw_csg_entry.adhd"
 #elif NWB_REFRACTION_CSG_STREAM
 #include "impl/ecs_render/optics/ray_precision.adhd"
 #include "impl/ecs_render/csg/ray_streaming_hw.adhd"
+#include "resolve_hw_csg_entry.adhd"
+#endif
+
+#if NWB_REFRACTION_CSG_STREAM
+[groupshared] Array<u32, 6u> g_NwbRefrQueueMasks;
+[groupshared] Array<u32, 3u> g_NwbRefrQueueBases;
+
+void NwbRefractionInitStreamQueueMasks(const u32 localIndex){
+    if(localIndex == 0u){
+        g_NwbRefrQueueMasks[0u] = 0u;
+        g_NwbRefrQueueMasks[1u] = 0u;
+        g_NwbRefrQueueMasks[2u] = 0u;
+        g_NwbRefrQueueMasks[3u] = 0u;
+        g_NwbRefrQueueMasks[4u] = 0u;
+        g_NwbRefrQueueMasks[5u] = 0u;
+        g_NwbRefrQueueBases[0u] = 0u;
+        g_NwbRefrQueueBases[1u] = 0u;
+        g_NwbRefrQueueBases[2u] = 0u;
+    }
+}
+
+b8 NwbRefractionCompactStreamOutcomes(
+    const u32 localIndex,
+    const u32 outcome,
+    const u32 itemIndex,
+    const u32 pixelCapacity,
+    const u32 packed,
+    const NwbRefractionOutputWords outWords,
+    const u32 deferWordOffset,
+    const u32 deferSparseGroups,
+    mut GpuBuffer<u32> deferArgs,
+    mut GpuBuffer<u32> deferredPixels,
+    mut GpuBuffer<u32> deferredArgs,
+    out u32 outDeferDstIndex
+){
+    outDeferDstIndex = pixelCapacity;
+    const b8 isDeferCsg = outcome == s_ShaderRefractionOutcomeDeferNextCsg && itemIndex < pixelCapacity;
+    const b8 isShade = outcome == s_ShaderRefractionOutcomeShade;
+    const b8 isFallback = outcome == s_ShaderRefractionOutcomeScreenFallback;
+    const u32 laneWord = localIndex >> 5u;
+    const u32 laneBit = 1u << (localIndex & 31u);
+    if(isDeferCsg)
+        InterlockedOr(g_NwbRefrQueueMasks[laneWord], laneBit);
+    if(isShade)
+        InterlockedOr(g_NwbRefrQueueMasks[2u + laneWord], laneBit);
+    if(isFallback)
+        InterlockedOr(g_NwbRefrQueueMasks[4u + laneWord], laneBit);
+    GroupMemoryBarrierWithGroupSync();
+
+    const u32 dLo = g_NwbRefrQueueMasks[0u];
+    const u32 dHi = g_NwbRefrQueueMasks[1u];
+    const u32 sLo = g_NwbRefrQueueMasks[2u];
+    const u32 sHi = g_NwbRefrQueueMasks[3u];
+    const u32 fLo = g_NwbRefrQueueMasks[4u];
+    const u32 fHi = g_NwbRefrQueueMasks[5u];
+    if((dLo | dHi | sLo | sHi | fLo | fHi) == 0u)
+        return false;
+
+    if(localIndex == 0u){
+        const u32 deferCount = CountSetBits(dLo) + CountSetBits(dHi);
+        const u32 shadeCount = CountSetBits(sLo) + CountSetBits(sHi);
+        const u32 fallbackCount = CountSetBits(fLo) + CountSetBits(fHi);
+        if(deferCount != 0u)
+            g_NwbRefrQueueBases[0u] = NwbRefractionReserveGroupQueue(deferArgs, deferWordOffset, deferCount, pixelCapacity, deferSparseGroups);
+        if(shadeCount != 0u)
+            g_NwbRefrQueueBases[1u] = NwbRefractionReserveGroupQueue(deferredArgs, s_ShaderRefractionShadeArgsWordOffset, shadeCount, pixelCapacity, 1u);
+        if(fallbackCount != 0u)
+            g_NwbRefrQueueBases[2u] = NwbRefractionReserveGroupQueue(deferredArgs, s_ShaderRefractionFallbackArgsWordOffset, fallbackCount, pixelCapacity, 1u);
+    }
+    GroupMemoryBarrierWithGroupSync();
+
+    const u32 belowMask = laneBit - 1u;
+    b8 writeDeferSlot = false;
+    if(isDeferCsg){
+        u32 deferOffset = 0u;
+        if(localIndex < 32u)
+            deferOffset = CountSetBits(dLo & belowMask);
+        else
+            deferOffset = CountSetBits(dLo) + CountSetBits(dHi & belowMask);
+        NwbRefractionStorePackedStreamState(deferredPixels, itemIndex, packed, outWords);
+        outDeferDstIndex = g_NwbRefrQueueBases[0u] + deferOffset;
+        writeDeferSlot = outDeferDstIndex < pixelCapacity;
+    }
+    if(isShade){
+        u32 shadeOffset = 0u;
+        if(localIndex < 32u)
+            shadeOffset = CountSetBits(sLo & belowMask);
+        else
+            shadeOffset = CountSetBits(sLo) + CountSetBits(sHi & belowMask);
+        const u32 dstIndex = g_NwbRefrQueueBases[1u] + shadeOffset;
+        if(dstIndex < pixelCapacity)
+            NwbRefractionStorePackedShadeRecord(deferredPixels, pixelCapacity, dstIndex, packed, outWords);
+    }
+    if(isFallback){
+        u32 fallbackOffset = 0u;
+        if(localIndex < 32u)
+            fallbackOffset = CountSetBits(fLo & belowMask);
+        else
+            fallbackOffset = CountSetBits(fLo) + CountSetBits(fHi & belowMask);
+        const u32 dstIndex = g_NwbRefrQueueBases[2u] + fallbackOffset;
+        if(dstIndex < pixelCapacity)
+            NwbRefractionStorePackedFallbackRecord(deferredPixels, pixelCapacity, dstIndex, packed, outWords);
+    }
+    return writeDeferSlot;
+}
 #endif
 
 
@@ -371,85 +476,14 @@ b8 NwbRefractionTryResolveHardware(
                     return false;
                 }
 #endif
-                const f32 minEntryDist = Max(entryDistance - associationTolerance, entry.bias);
-                const VectorSingle probeWorld = VectorSingle(camera.xyz, 0.0f) + VectorSingle(entryIncident.xyz, 0.0f) * minEntryDist;
-                const VectorSingle probeWorld4 = VectorSingle(probeWorld.xyz, 1.0f);
-                const VectorSingle clipRow2 = VectorSingle(entryView.worldToClip[2u]);
-                const VectorSingle clipRow3 = VectorSingle(entryView.worldToClip[3u]);
-                const f32 winStartClipZ = Dot(clipRow2, probeWorld4);
-                const f32 winStartClipW = Dot(clipRow3, probeWorld4);
-                b8 frustumAndOpaqueOk = winStartClipW > s_RefractionMinClipW && winStartClipZ >= 0.0f;
-                if(frustumAndOpaqueOk){
-                    const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
-                    const f32 opqDepth = gbufferDepth.loadUniform(texel).x;
-                    if(opqDepth >= 0.0f && opqDepth < 1.0f){
-                        const VectorSingle maxWorld4 = VectorSingle((camera + entryIncident * (entryDistance + associationTolerance)).xyz, 1.0f);
-                        const f32 maxClipZ = Dot(clipRow2, maxWorld4);
-                        const f32 maxClipW = Dot(clipRow3, maxWorld4);
-                        if(!(maxClipW > s_RefractionMinClipW && opqDepth > (maxClipZ / maxClipW) + 1.0e-4f)){
-                            const VectorSingle opqWorld = VectorSingle(VectorSingle(gbufferWorldPosition.loadUniform(texel)).xyz, 0.0f);
-                            if(!(Length((opqWorld - camera).xyz) > entryDistance + associationTolerance))
-                                frustumAndOpaqueOk = false;
-                        }
-                    }
-                }
-                if(frustumAndOpaqueOk){
+                if(NwbRefractionEntryFrustumAndOpaqueOk(entryView, camera, entryIncident, entryDistance, entry.bias, associationTolerance, pixel, gbufferDepth, gbufferWorldPosition)){
                     u32 matchedInst = 0u;
-                    u32 matchCount = 0u;
-                    b8 otherOverlap = false;
 #if NWB_REFRACTION_LDS_OPAQUE_COUNT
                     const u32 opaqueActiveCount = g_NwbRefrOpaqueActiveCount;
 #else
                     const u32 opaqueActiveCount = NwbCsgRayOpaqueActiveReceiverCount(csgContextSlot, csgHeader);
 #endif
-                    u32 mask = NwbCsgPointCandidates(csgContextSlot, csgHeader, entryPos, associationTolerance);
-                    if(mask != 0xffffffffu){
-                        if(opaqueActiveCount >= 32u)
-                            mask = 0u;
-                        else if(opaqueActiveCount != 0u)
-                            mask &= ~((1u << opaqueActiveCount) - 1u);
-                    }
-                    [loop] for(u32 i = opaqueActiveCount; i < csgHeader.activeReceiverCount; ++i){
-                        if(!NwbCsgNextPointCandidate(mask, i))
-                            break;
-                        VectorSingle rMin = VectorSingle(0.0f);
-                        VectorSingle rMax = VectorSingle(0.0f);
-                        NwbCsgRayLoadActiveReceiverBounds(csgContextSlot, csgHeader, i, rMin, rMax);
-                        if(NwbCsgRayPointOutsideAabb(entryPos, rMin, rMax, associationTolerance))
-                            continue;
-                        const u32 candInst = NwbCsgRayActiveInstance(csgContextSlot, csgHeader, i);
-                        const NwbCsgRayInstance candRec = NwbCsgRayLoadInstanceFromHeader(csgContextSlot, csgHeader, candInst);
-                        const NwbBvhNode candRoot = NwbCsgRayReceiverRoot(candRec);
-                        if(NwbCsgRayPointOutsideObjectAabb(candRec, candRoot, entryPos, associationTolerance))
-                            continue;
-                        const NwbRtInstanceMaterial candMat = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(candInst);
-                        if((candMat.flags & s_ShaderRtInstanceMaterialFlagTransparent) == 0u)
-                            continue;
-                        if(
-                            (candMat.flags & s_RefractionNonOpaqueInstanceMaterialFlags) == s_RefractionNonOpaqueInstanceMaterialFlags
-                            && NwbHeapMeshInstances(instanceHeapSlot).loadUniform(candMat.meshInstanceIndex).entityId == entry.primaryEntityId
-                        ){
-                            matchedInst = candInst;
-#if !NWB_REFRACTION_CSG_FAST && !NWB_REFRACTION_CSG_STREAM && !NWB_REFRACTION_CSG_DEFERRED_RESUME
-                            association.primaryAttributes = candMat.attributes;
-#endif
-                            ++matchCount;
-                            if(matchCount > 1u){
-                                otherOverlap = true;
-                                break;
-                            }
-                            if(
-                                associationTolerance <= s_CsgReceiverMaskPadScale * s_ShaderCsgBoundsEpsilon
-                                && (NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgHeader, candInst).z & s_ShaderCsgRayReceiverClassIsolated) != 0u
-                            )
-                                break;
-                        }
-                        else{
-                            otherOverlap = true;
-                            break;
-                        }
-                    }
-                    if(matchCount == 1u && !otherOverlap){
+                    if(NwbRefractionFindUniqueCsgTransparentReceiver(csgContextSlot, csgHeader, opaqueActiveCount, instanceMaterialHeapSlot, instanceHeapSlot, entryPos, associationTolerance, entry.primaryEntityId, matchedInst)){
 #if NWB_REFRACTION_CSG_FAST
                         b8 cutterClear = true;
 #elif NWB_REFRACTION_CSG_STREAM

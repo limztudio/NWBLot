@@ -20,7 +20,7 @@ namespace LoaderDetail{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-namespace{
+namespace __hidden_project_asset_path{
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -41,11 +41,11 @@ AStringView g_RegisteredProjectAssetPath{};
 
 void ProjectAssetPathRegistry::Register(const AStringView virtualPath)noexcept{
     if(!virtualPath.empty())
-        g_RegisteredProjectAssetPath = virtualPath;
+        __hidden_project_asset_path::g_RegisteredProjectAssetPath = virtualPath;
 }
 
 AStringView ProjectAssetPathRegistry::DefaultPath()noexcept{
-    return !g_RegisteredProjectAssetPath.empty() ? g_RegisteredProjectAssetPath : s_DefaultLoaderProjectAssetPath;
+    return !__hidden_project_asset_path::g_RegisteredProjectAssetPath.empty() ? __hidden_project_asset_path::g_RegisteredProjectAssetPath : __hidden_project_asset_path::s_DefaultLoaderProjectAssetPath;
 }
 
 ProjectAssetPathAutoRegistrar::ProjectAssetPathAutoRegistrar(const AStringView virtualPath)noexcept{

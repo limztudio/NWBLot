@@ -1,9 +1,11 @@
 from dataclasses import dataclass
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
 
+from window_capture_validation import validate_expected_log_text
 from window_capture_outcome import SmokeFailure, write_status
 
 
@@ -69,3 +71,13 @@ class CapturedProcessOutput:
 
         process._nwb_output_capture = capture
         return process
+
+    @staticmethod
+    def retain_and_validate_process_output(capture, output_path, rejected_messages, *, missing_message=None):
+        if capture is None:
+            raise SmokeFailure(missing_message or "process output capture is missing")
+        shutil.copyfile(capture.path, output_path)
+        output_text = output_path.read_text(encoding="utf-8", errors="replace")
+        if output_text:
+            validate_expected_log_text(output_text, (), rejected_messages)
+        return output_path

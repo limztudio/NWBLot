@@ -93,14 +93,6 @@ inline constexpr Array<MaterialTypeTableEntry, 45> s_MaterialTypeEntries = {{
     { .adhdTypeName = "GpuSampler",   .fieldType = MaterialFieldType::Sampler        },
 }};
 
-void ReportMaterialError(MetaArena& arena, MVector<ParseError>& outErrors, const SourceSpan span, const MStringView msg){
-    outErrors.push_back(ParseError{
-        span.line == 0u ? 1u : span.line,
-        span.column == 0u ? 1u : span.column,
-        MString(msg.data(), msg.size(), arena),
-    });
-}
-
 [[nodiscard]] MaterialFieldType::Enum ScalarFieldTypeForVector(const MaterialFieldType::Enum fieldType)noexcept{
     if(!MaterialMetadataExtractor::IsNumericFieldType(fieldType))
         return MaterialFieldType::None;
@@ -689,21 +681,21 @@ b8 MaterialMetadataExtractor::ExtractBlock(
     MVector<ParseError>& outErrors
 ){
     if(!blockClass.isMaterialConstant && !blockClass.isMaterialMutable){
-        __hidden_adhd_material_metadata::ReportMaterialError(arena, outErrors, blockClass.span, "expected '[material_constant]' or '[material_mutable]' on material block class");
+        ReportAdhdDiagnosticClamped(arena, outErrors, blockClass.span, "expected '[material_constant]' or '[material_mutable]' on material block class");
         return false;
     }
     if(blockClass.isAbstract){
-        __hidden_adhd_material_metadata::ReportMaterialError(arena, outErrors, blockClass.span, "material block classes cannot be abstract");
+        ReportAdhdDiagnosticClamped(arena, outErrors, blockClass.span, "material block classes cannot be abstract");
         return false;
     }
     for(const MethodDecl* m : blockClass.methods){
         if(m && !m->isSynthesizedMaterialMethod){
-            __hidden_adhd_material_metadata::ReportMaterialError(arena, outErrors, m->span, "material block classes cannot declare methods");
+            ReportAdhdDiagnosticClamped(arena, outErrors, m->span, "material block classes cannot declare methods");
             return false;
         }
     }
     if(blockClass.fields.empty()){
-        __hidden_adhd_material_metadata::ReportMaterialError(arena, outErrors, blockClass.span, "material block classes must declare at least one public field");
+        ReportAdhdDiagnosticClamped(arena, outErrors, blockClass.span, "material block classes must declare at least one public field");
         return false;
     }
 
@@ -730,17 +722,17 @@ b8 MaterialMetadataExtractor::ExtractBlock(
             }
         }
         if(duplicateField){
-            __hidden_adhd_material_metadata::ReportMaterialError(arena, outErrors, field->span, "duplicate class member field name");
+            ReportAdhdDiagnosticClamped(arena, outErrors, field->span, "duplicate class member field name");
             ok = false;
             continue;
         }
         if(field->access != AccessSpecifier::Public){
-            __hidden_adhd_material_metadata::ReportMaterialError(arena, outErrors, field->span, "all fields in a material block class must be 'public'");
+            ReportAdhdDiagnosticClamped(arena, outErrors, field->span, "all fields in a material block class must be 'public'");
             ok = false;
             continue;
         }
         if(field->isStatic || field->isTransient){
-            __hidden_adhd_material_metadata::ReportMaterialError(arena, outErrors, field->span, "material block fields cannot be static or transient");
+            ReportAdhdDiagnosticClamped(arena, outErrors, field->span, "material block fields cannot be static or transient");
             ok = false;
             continue;
         }
@@ -748,12 +740,12 @@ b8 MaterialMetadataExtractor::ExtractBlock(
         MStringView typeError;
         MaterialFieldType::Enum fieldType = MaterialFieldType::None;
         if(!TryClassifyFieldType(field->type, symbols, fieldType, &typeError)){
-            __hidden_adhd_material_metadata::ReportMaterialError(arena, outErrors, field->span, typeError);
+            ReportAdhdDiagnosticClamped(arena, outErrors, field->span, typeError);
             ok = false;
             continue;
         }
         if(IsResourceFieldType(fieldType) && outBlock.blockClass != MaterialBlockClassKind::MaterialConstant){
-            __hidden_adhd_material_metadata::ReportMaterialError(arena, outErrors, field->span, "material resource fields (GpuTexture2D, GpuSampler) are only allowed in '[material_constant]' classes");
+            ReportAdhdDiagnosticClamped(arena, outErrors, field->span, "material resource fields (GpuTexture2D, GpuSampler) are only allowed in '[material_constant]' classes");
             ok = false;
             continue;
         }
@@ -761,7 +753,7 @@ b8 MaterialMetadataExtractor::ExtractBlock(
         u32 alignedOffset = 0u;
         const u32 fieldSize = FieldByteSize(fieldType);
         if(fieldSize == 0u || !TryAlignFieldOffset(cursorBytes, fieldType, alignedOffset) || alignedOffset > Limit<u32>::s_Max - fieldSize){
-            __hidden_adhd_material_metadata::ReportMaterialError(arena, outErrors, field->span, "material block byte size overflows u32");
+            ReportAdhdDiagnosticClamped(arena, outErrors, field->span, "material block byte size overflows u32");
             ok = false;
             continue;
         }
@@ -770,7 +762,7 @@ b8 MaterialMetadataExtractor::ExtractBlock(
         Array<u32, 4u> defaultWords = {{ 0u, 0u, 0u, 0u }};
         MStringView defaultError;
         if(!__hidden_adhd_material_metadata::TryEvaluateFieldDefaultWords(*field, fieldType, symbols, defaultWords, defaultError)){
-            __hidden_adhd_material_metadata::ReportMaterialError(arena, outErrors, field->span, defaultError);
+            ReportAdhdDiagnosticClamped(arena, outErrors, field->span, defaultError);
             ok = false;
             continue;
         }
@@ -791,7 +783,7 @@ b8 MaterialMetadataExtractor::ExtractBlock(
 
     u32 alignedBlockSize = 0u;
     if(!TryAlignBlockByteSize(cursorBytes, alignedBlockSize)){
-        __hidden_adhd_material_metadata::ReportMaterialError(arena, outErrors, blockClass.span, "material block aligned byte size overflows u32");
+        ReportAdhdDiagnosticClamped(arena, outErrors, blockClass.span, "material block aligned byte size overflows u32");
         return false;
     }
     outBlock.byteSize = alignedBlockSize;
@@ -806,7 +798,7 @@ b8 MaterialMetadataExtractor::ExtractInterface(
     MVector<ParseError>& outErrors
 ){
     if(!interfaceClass.isMaterialInterface){
-        __hidden_adhd_material_metadata::ReportMaterialError(arena, outErrors, interfaceClass.span, "expected a material interface consisting of public material block fields");
+        ReportAdhdDiagnosticClamped(arena, outErrors, interfaceClass.span, "expected a material interface consisting of public material block fields");
         return false;
     }
 
@@ -831,13 +823,13 @@ b8 MaterialMetadataExtractor::ExtractInterface(
             }
         }
         if(duplicateBlock){
-            __hidden_adhd_material_metadata::ReportMaterialError(arena, outErrors, field->span, "duplicate class member field name");
+            ReportAdhdDiagnosticClamped(arena, outErrors, field->span, "duplicate class member field name");
             ok = false;
             continue;
         }
         const ClassDecl* blockCls = __hidden_adhd_material_metadata::ResolveMaterialBlockClassForField(*field, symbols);
         if(!blockCls){
-            __hidden_adhd_material_metadata::ReportMaterialError(arena, outErrors, field->span, "material interface fields must be public '[material_constant]' or '[material_mutable]' blocks without initializers");
+            ReportAdhdDiagnosticClamped(arena, outErrors, field->span, "material interface fields must be public '[material_constant]' or '[material_mutable]' blocks without initializers");
             ok = false;
             continue;
         }
@@ -851,14 +843,14 @@ b8 MaterialMetadataExtractor::ExtractInterface(
 
         if(blockCls->isMaterialConstant){
             if(constantCursor > Limit<u32>::s_Max - extractedBlock.byteSize){
-                __hidden_adhd_material_metadata::ReportMaterialError(arena, outErrors, field->span, "material constant storage size overflows u32");
+                ReportAdhdDiagnosticClamped(arena, outErrors, field->span, "material constant storage size overflows u32");
                 return false;
             }
             constantCursor += extractedBlock.byteSize;
         }
         else{
             if(mutableCursor > Limit<u32>::s_Max - extractedBlock.byteSize){
-                __hidden_adhd_material_metadata::ReportMaterialError(arena, outErrors, field->span, "material mutable storage size overflows u32");
+                ReportAdhdDiagnosticClamped(arena, outErrors, field->span, "material mutable storage size overflows u32");
                 return false;
             }
             mutableCursor += extractedBlock.byteSize;

@@ -28,7 +28,7 @@ class LinuxXEvent(ctypes.Union):
     _fields_ = [(LIT_TYPE, ctypes.c_int), ("xkey", LinuxXKeyEvent), ("xbutton", LinuxXButtonEvent), ("xmotion", LinuxXMotionEvent), ("pad", ctypes.c_long * 24),]
 
 
-class X11InputSender:
+class X11InputConstants:
     KEY_PRESS = 2
     KEY_RELEASE = 3
     BUTTON_PRESS = 4
@@ -42,6 +42,9 @@ class X11InputSender:
     POINTER_MOTION_MASK = 1 << 6
     CURRENT_TIME = 0
     BUTTON_LEFT = 1
+
+
+class X11InputSender(X11InputConstants):
 
     def __init__(self, x11, display, root):
         self.x11 = x11

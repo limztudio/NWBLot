@@ -737,17 +737,7 @@ void PhysicsWorld::overlapShapeCollectImpl(
     HullShape queryHull;
     u8 queryKind = 0u;
     b8 queryHullAttempted = false;
-    if(queryView.kind == ProxyKind::PointCloud && queryView.scaleMinMargin.w < 0.0f){
-        if(queryView.points.size() == 1u){
-            queryKind = 1u;
-            querySphere.centerRadius = f32x4(VectorSingle(queryView.points[0u], 0.0f), queryView.radius);
-        }
-        else if(queryView.points.size() == 2u){
-            queryKind = 2u;
-            queryCapsule.center1Radius = f32x4(VectorSingle(queryView.points[0u], 0.0f), queryView.radius);
-            queryCapsule.center2 = f32x4(VectorSingle(queryView.points[1u], 0.0f), 0.0f);
-        }
-    }
+    InitOverlapQueryFastPath(queryView, querySphere, queryCapsule, queryKind);
 
     b8 stopped = false;
     const borrow ShapeProxyView queryViewRef = queryView;

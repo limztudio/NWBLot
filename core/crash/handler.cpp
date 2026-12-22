@@ -6,16 +6,14 @@
 #include "package_internal.h"
 
 #include <global/basic_string.h>
+#include <global/blocking_io.h>
 #include <global/numeric_text.h>
 
 #if defined(FOUNDATION_PLATFORM_WINDOWS)
-#include <global/blocking_io.h>
 #if defined(_MSC_VER) && defined(NWB_DEBUG)
 #include <crtdbg.h>
 #endif
 #include <windows.h>
-#elif defined(FOUNDATION_PLATFORM_LINUX)
-#include <global/blocking_io.h>
 #endif
 
 

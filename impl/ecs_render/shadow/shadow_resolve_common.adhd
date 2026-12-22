@@ -79,18 +79,7 @@ f16 NwbShadowResolveValueWeightPrecomputed(const f16 centerLuma, const VectorHal
 }
 #endif
 
-#if NWB_SHADOW_RESOLVE_CHANNELS == 4
-VectorHalf NwbShadowResolveLoadCombinedInput(
-    const GpuTexture2DArray<f32x4> inputColor,
-    const GpuTexture2DArray<f32x4> opaqueInputColor,
-    const i32x2u tap,
-    const u32 slot
-){
-    const VectorSingle s = VectorSingle(inputColor.load(i32x4u(tap.x, tap.y, cast<i32>(slot), 0)));
-    const f16 opaque = cast<f16>(opaqueInputColor.load(i32x4u(tap.x, tap.y, cast<i32>(slot), 0)).x);
-    return VectorHalf(opaque, cast<f16>(s.x), cast<f16>(s.y), cast<f16>(s.z));
-}
-#else
+#if NWB_SHADOW_RESOLVE_CHANNELS != 4
 VectorHalf NwbShadowResolveLoadInput(
     const GpuTexture2DArray<f32x4> inputColor,
     const i32x2u tap,

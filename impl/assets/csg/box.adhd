@@ -18,17 +18,7 @@ f32 NwbCsgBoxDistance(const VectorSingle shapePosition, const NwbCsgCutter cutte
 VectorSingle NwbCsgBoxNormal(const VectorSingle shapePosition, const NwbCsgCutter cutter){
     const VectorSingle param0 = cutter.parameter0;
     const VectorSingle q = Abs(VectorSingle(shapePosition.xyz, 0.0f)) - VectorSingle(param0.xyz, 0.0f);
-    const VectorSingle outside = Max(q, VectorSingle(0.0f));
-    if(Dot(outside.xyz, outside.xyz) > s_SafeFrameNormalizeMinLengthSquared){
-        const VectorSingle signs = VectorSingle(NwbCsgNonZeroSign(shapePosition.x), NwbCsgNonZeroSign(shapePosition.y), NwbCsgNonZeroSign(shapePosition.z), 0.0f);
-        return NwbSafeFrameNormalize(outside * signs, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
-    }
-
-    if(q.x >= q.y && q.x >= q.z)
-        return VectorSingle(NwbCsgNonZeroSign(shapePosition.x), 0.0f, 0.0f, 0.0f);
-    if(q.y >= q.z)
-        return VectorSingle(0.0f, NwbCsgNonZeroSign(shapePosition.y), 0.0f, 0.0f);
-    return VectorSingle(0.0f, 0.0f, NwbCsgNonZeroSign(shapePosition.z), 0.0f);
+    return NwbCsgBoxNormalFromQ(shapePosition, q);
 }
 
 NwbCsgSample NwbEvalCsgBoxShape(const VectorSingle shapePosition, const NwbCsgCutter cutter){
@@ -72,31 +62,9 @@ u32 NwbCsgBoxInterval(const VectorSingle origin, const VectorSingle direction, c
 }
 
 b8 NwbCsgBoxNormalUnique(const VectorSingle worldPosition, const NwbCsgCutter cutter){
-    const VectorSingle point = VectorSingle(worldPosition.xyz, 1.0f);
-    const VectorSingle row0 = VectorSingle(cutter.worldToShapeRow0);
-    const VectorSingle row1 = VectorSingle(cutter.worldToShapeRow1);
-    const VectorSingle row2 = VectorSingle(cutter.worldToShapeRow2);
-    const VectorSingle param0 = VectorSingle(cutter.parameter0);
-    const VectorSingle local = VectorSingle(Dot(row0, point), Dot(row1, point), Dot(row2, point), 0.0f);
-    const VectorSingle q = Abs(local) - VectorSingle(param0.xyz, 0.0f);
-    const VectorSingle absPoint = Abs(point);
-    const VectorSingle absLocalError = VectorSingle(
-        Dot(Abs(row0), absPoint),
-        Dot(Abs(row1), absPoint),
-        Dot(Abs(row2), absPoint),
-        0.0f
-    );
-    const VectorSingle error = (Abs(VectorSingle(param0.xyz, 0.0f)) + absLocalError) * (s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon);
-    const f32 maximum = Max(q.x, Max(q.y, q.z));
-    const f32 tolerance = 2.0f * Max(error.x, Max(error.y, error.z));
-    u32 faceCount = 0u;
-    if(q.x >= maximum - tolerance)
-        faceCount += 1u;
-    if(q.y >= maximum - tolerance)
-        faceCount += 1u;
-    if(q.z >= maximum - tolerance)
-        faceCount += 1u;
-    return faceCount == 1u;
+    VectorSingle local = VectorSingle(0.0f);
+    VectorSingle q = VectorSingle(0.0f);
+    return NwbCsgBoxLocalAndUnique(worldPosition, cutter, local, q);
 }
 
 [csg_shape("engine/csg/box")]

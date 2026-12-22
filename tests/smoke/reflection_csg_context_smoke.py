@@ -12,6 +12,7 @@ import sys
 from reflection_csg_context_evidence import LIT_CONTEXT_CAPTURES_COMPLETE, ReflectionCsgContextEvidence
 from reflection_csg_context_images import LIT_CONTEXT_TRANSITION_BMP, ReflectionCsgContextImageEvidence
 from reflection_smoke import DEFAULT_RAY_BUDGET, capture_environment
+from smoke_capture_suite import add_capture_suite_arguments
 from window_capture_smoke import SKIP_EXIT_CODE, SmokeFailure
 
 LIT_CAPTURE_TIMEOUT_MARGIN_SECONDS = 90
@@ -31,12 +32,7 @@ CASE = "optical_csg_context_transition"
 
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(LIT_EXECUTABLE, type=Path, required=True)
-    parser.add_argument(LIT_WORKING_DIRECTORY, type=Path, required=True)
-    parser.add_argument("--output-directory", type=Path, required=True)
-    parser.add_argument(LIT_LOGSERVER_EXECUTABLE, type=Path)
-    parser.add_argument(LIT_TIMEOUT, type=float, default=180)
-    parser.add_argument("--application-arg", action="append", default=[])
+    add_capture_suite_arguments(parser, default_timeout=180)
     args = parser.parse_args(argv)
     if not math.isfinite(args.timeout) or args.timeout <= 0:
         parser.error("timeout must be finite and positive")

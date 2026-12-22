@@ -40,7 +40,6 @@ const u32 s_ShaderCsgRayCutArrayCapacity = 1u;
 const u32 s_ShaderCsgRayCutArrayCapacity = s_ShaderCsgRayMaxCutters;
 #endif
 
-const u32 s_ShaderCsgRayMembershipWordBits = 32u;
 const u32 s_ShaderCsgRayMembershipWordBytes = 4u;
 const u32 s_ShaderCsgRayCrossingCapacity = 64u;
 const u32 s_ShaderCsgRayInvalidIndex = 0xffffffffu;

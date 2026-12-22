@@ -1,7 +1,8 @@
 import math
 import re
 
-from refraction_capture_smoke import compare_refraction_frames, red_foreground, region_pixels, FOREGROUND_REGION
+from refraction_capture_smoke import compare_refraction_frames, red_foreground, FOREGROUND_REGION
+from window_capture_image_regions import ImageRegions
 from window_capture_smoke import SmokeFailure
 
 
@@ -18,7 +19,7 @@ class RefractionLifecycleAnalysis:
     def require_unchanged(reference, candidate, region, label):
         width, height, rows = reference
         count = changed = 0
-        for x, y in region_pixels(width, height, region):
+        for x, y in ImageRegions.region_pixels(width, height, region):
             count += 1
             changed += max(abs(a - b) for a, b in zip(rows[y][x], candidate[2][y][x])) > 8
         if changed > max(16, count * .01):
@@ -29,7 +30,7 @@ class RefractionLifecycleAnalysis:
     def require_displacement(reference, candidate, region, label):
         width, height, rows = reference
         count = dark_to_light = light_to_dark = 0
-        for x, y in region_pixels(width, height, region):
+        for x, y in ImageRegions.region_pixels(width, height, region):
             count += 1
             before, after = rows[y][x], candidate[2][y][x]
             if max(before) - min(before) < 25 and max(after) - min(after) < 25:
@@ -61,7 +62,7 @@ class RefractionLifecycleAnalysis:
         width, height, rows = reference
         region = (960 / width, .38, 1, .58)
         available_dark = available_light = dark_to_light = light_to_dark = 0
-        for x, y in region_pixels(width, height, region):
+        for x, y in ImageRegions.region_pixels(width, height, region):
             before, after = rows[y][x], candidate[2][y][x]
             if max(before) - min(before) >= 25:
                 continue
@@ -79,7 +80,7 @@ class RefractionLifecycleAnalysis:
             return {**metrics, "mode": "displaced_stripes"}
         if allow_screen_fallback:
             tested = accepted = 0
-            for x, y in region_pixels(width, height, region):
+            for x, y in ImageRegions.region_pixels(width, height, region):
                 before, after = rows[y][x], candidate[2][y][x]
                 if max(before) - min(before) > 1 or min(before) < 20:
                     continue
@@ -96,7 +97,7 @@ class RefractionLifecycleAnalysis:
     def require_foreground(reference, candidate, label):
         width, height, rows = reference
         before_count = retained = added = 0
-        for x, y in region_pixels(width, height, FOREGROUND_REGION):
+        for x, y in ImageRegions.region_pixels(width, height, FOREGROUND_REGION):
             before, after = red_foreground(rows[y][x]), red_foreground(candidate[2][y][x])
             before_count += before
             retained += before and after

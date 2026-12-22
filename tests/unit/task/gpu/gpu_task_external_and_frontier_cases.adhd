@@ -913,44 +913,16 @@ void VerifyGpuExtFrontier_AvoidsTransitiveExternalFinalizationPacketDependencies
     GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
     GpuTaskResourceRange range = GpuTaskResourceRange();
     range.textureSubresources = TextureSubresourceSet(0u, 1u, 0u, 1u);
-    const auto pairResult = AddExternalFinalReadPair(
+    GpuTaskId terminalReader = GpuTaskId();
+    const Expected<ExternalFinalReadPair> pairResult = AddExternalFinalReadPairWithTerminalReader(
         graph,
-        GpuGraphResourceType::Texture,
         range,
-        range,
-        ResourceStates::ShaderResource,
-        ResourceStates::CopySource,
-        ResourceQueueSharing::GraphicsAndAsyncCompute,
-        false,
-        true,
-        GpuPhysicalQueueId()
+        s_GpuCaseTaskGraphExternalFinalTransitiveTerminalReader,
+        "External Final Transitive Terminal Reader",
+        terminalReader
     );
     ASSERT_TRUE(pairResult.has_value());
     const ExternalFinalReadPair pair = pairResult.value();
-    ASSERT_TRUE(pair.resource.valid());
-    ASSERT_TRUE(pair.earlierReader.valid());
-    ASSERT_TRUE(pair.finalizingReader.valid());
-
-    Array<GpuTaskResourceUse, 1> terminalUses = Array<GpuTaskResourceUse, 1>();
-    terminalUses[0u].resource = pair.resource;
-    terminalUses[0u].range = range;
-    terminalUses[0u].requiredState = ResourceStates::ShaderResource;
-    terminalUses[0u].access = GpuTaskResourceAccess::Read;
-    terminalUses[0u].hasIndependentStateSource = true;
-    GpuTaskSchedulingHint terminalScheduling = GpuTaskSchedulingHint();
-    terminalScheduling.forceSubmissionBoundary = true;
-    terminalScheduling.allowPacketMerge = false;
-    Array<GpuTaskId, 1> finalizerDeps = Array<GpuTaskId, 1>();
-    finalizerDeps[0u] = pair.finalizingReader;
-    GpuTaskDesc terminalDesc = GpuTaskDesc();
-    terminalDesc.setIdentity(s_GpuCaseTaskGraphExternalFinalTransitiveTerminalReader);
-    terminalDesc.setMarkerLabel("External Final Transitive Terminal Reader");
-    terminalDesc.setScheduling(terminalScheduling);
-    terminalDesc.setDependencies(finalizerDeps);
-    terminalDesc.setResourceUses(terminalUses);
-    const auto terminalReaderResult = graph.addTask(terminalDesc, GraphicsCommands());
-    ASSERT_TRUE(terminalReaderResult.has_value());
-    const GpuTaskId terminalReader = terminalReaderResult.value();
     ASSERT_TRUE(terminalReader.valid());
 
     TwoQueueCompile twoQueueCompile = TwoQueueCompile(testArena);

@@ -113,10 +113,6 @@ b8 IsReflectionHardwareDispatchActive(const u32 hardwareEnabled, const u32 maxHa
     return hardwareEnabled != 0u && maxHardwareRays > 0u && hardwarePreparationReady;
 }
 
-u32 ResolveReflectionHardwareRayCapacity(const u32 maxHardwareRays, const u32 queueCapacity){
-    return Min(maxHardwareRays, queueCapacity);
-}
-
 b8 IsTrustedReflectionContentStamp(const b8 sceneStampTrusted, const b8 csgEmpty, const b8 useLaggedLightingHistory){
     return sceneStampTrusted && csgEmpty && !useLaggedLightingHistory;
 }

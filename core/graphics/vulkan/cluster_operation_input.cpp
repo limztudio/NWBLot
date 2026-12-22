@@ -139,23 +139,55 @@ Expected<ClusterOperationInput> ClusterOperationInput::Build(const RayTracingClu
     return input;
 }
 
-Expected<RayTracingClusterOperationSizeInfo> ClusterOperationQuery::Query(const VulkanContext& context, const RayTracingClusterOperationParams& params){
-    if(!context.extensions.nvClusterAccelerationStructure || !context.clusterAccelerationStructureFeatureEnabled || !context.deviceDispatch.vkGetClusterAccelerationStructureBuildSizesNV)
-        return MakeUnexpected(Failure{});
+Optional<TStringView> ClusterOperationInput::ValidateParams(const VulkanContext& context, const RayTracingClusterOperationParams& params)noexcept{
     constexpr u32 s_SupportedOperationFlags =
         static_cast<u32>(RayTracingClusterOperationFlags::FastTrace)
         | static_cast<u32>(RayTracingClusterOperationFlags::FastBuild)
         | static_cast<u32>(RayTracingClusterOperationFlags::NoOverlap)
         | static_cast<u32>(RayTracingClusterOperationFlags::AllowOMM)
     ;
-    if(
-        params.maxArgCount == 0u
-        || (static_cast<u32>(params.flags) & ~s_SupportedOperationFlags) != 0u
-        || ((params.flags & RayTracingClusterOperationFlags::FastTrace) && (params.flags & RayTracingClusterOperationFlags::FastBuild))
-        || ((params.flags & RayTracingClusterOperationFlags::NoOverlap) && params.type != RayTracingClusterOperationType::Move)
-    )
-        return MakeUnexpected(Failure{});
+    if(params.maxArgCount == 0u)
+        return FOUNDATION_TEXT("maximum argument count is zero");
+    if(params.type > RayTracingClusterOperationType::BlasBuild)
+        return FOUNDATION_TEXT("operation type is invalid");
+    if(params.mode > RayTracingClusterOperationMode::GetSizes)
+        return FOUNDATION_TEXT("operation mode is invalid");
+    if((static_cast<u32>(params.flags) & ~s_SupportedOperationFlags) != 0u)
+        return FOUNDATION_TEXT("operation flags contain unsupported bits");
+    if((params.flags & RayTracingClusterOperationFlags::FastTrace) && (params.flags & RayTracingClusterOperationFlags::FastBuild))
+        return FOUNDATION_TEXT("fast-trace and fast-build flags are mutually exclusive");
     if((params.flags & RayTracingClusterOperationFlags::AllowOMM) && (!context.extensions.extOpacityMicromap || !context.opacityMicromapFeatureEnabled))
+        return FOUNDATION_TEXT("cluster opacity micromaps are unavailable");
+    if((params.flags & RayTracingClusterOperationFlags::NoOverlap) && params.type != RayTracingClusterOperationType::Move)
+        return FOUNDATION_TEXT("no-overlap is valid only for move operations");
+    if(params.type == RayTracingClusterOperationType::Move && params.move.type > RayTracingClusterOperationMoveType::Template)
+        return FOUNDATION_TEXT("move object type is invalid");
+    return {};
+}
+
+Optional<TStringView> ClusterOperationInput::ValidateClusterLimits(const VulkanContext& context, const RayTracingClusterOperationParams& params, const VkFormat vertexFormat)noexcept{
+    if(params.type != RayTracingClusterOperationType::ClasBuild && params.type != RayTracingClusterOperationType::ClasBuildTemplates && params.type != RayTracingClusterOperationType::ClasInstantiateTemplates)
+        return {};
+    const auto& properties = context.nvClusterAccelerationStructureProperties;
+    if(
+        params.clas.maxTriangleCount > properties.maxTrianglesPerCluster
+        || params.clas.maxVertexCount > properties.maxVerticesPerCluster
+        || params.clas.maxGeometryIndex > properties.maxClusterGeometryIndex
+        || params.clas.minPositionTruncateBitCount > VulkanDetail::s_MaxPositionTruncateBitCount
+    )
+        return FOUNDATION_TEXT("triangle-cluster parameters exceed device limits");
+
+    VkFormatProperties formatProperties{};
+    context.instanceDispatch.vkGetPhysicalDeviceFormatProperties(context.physicalDevice, vertexFormat, &formatProperties);
+    if((formatProperties.bufferFeatures & VK_FORMAT_FEATURE_ACCELERATION_STRUCTURE_VERTEX_BUFFER_BIT_KHR) == 0u)
+        return FOUNDATION_TEXT("triangle-cluster vertex format lacks acceleration-structure support");
+    return {};
+}
+
+Expected<RayTracingClusterOperationSizeInfo> ClusterOperationQuery::Query(const VulkanContext& context, const RayTracingClusterOperationParams& params){
+    if(!context.extensions.nvClusterAccelerationStructure || !context.clusterAccelerationStructureFeatureEnabled || !context.deviceDispatch.vkGetClusterAccelerationStructureBuildSizesNV)
+        return MakeUnexpected(Failure{});
+    if(ClusterOperationInput::ValidateParams(context, params).has_value())
         return MakeUnexpected(Failure{});
 
     auto input = ClusterOperationInput::Build(params, FOUNDATION_TEXT("query cluster operation sizes"));
@@ -163,21 +195,8 @@ Expected<RayTracingClusterOperationSizeInfo> ClusterOperationQuery::Query(const 
         return MakeUnexpected(Failure{});
     const auto inputInfo = input->nativeInfo();
 
-    if(params.type == RayTracingClusterOperationType::ClasBuild || params.type == RayTracingClusterOperationType::ClasBuildTemplates || params.type == RayTracingClusterOperationType::ClasInstantiateTemplates){
-        const auto& properties = context.nvClusterAccelerationStructureProperties;
-        if(
-            params.clas.maxTriangleCount > properties.maxTrianglesPerCluster
-            || params.clas.maxVertexCount > properties.maxVerticesPerCluster
-            || params.clas.maxGeometryIndex > properties.maxClusterGeometryIndex
-            || params.clas.minPositionTruncateBitCount > VulkanDetail::s_MaxPositionTruncateBitCount
-        )
-            return MakeUnexpected(Failure{});
-
-        VkFormatProperties formatProperties{};
-        context.instanceDispatch.vkGetPhysicalDeviceFormatProperties(context.physicalDevice, input->cluster.vertexFormat, &formatProperties);
-        if((formatProperties.bufferFeatures & VK_FORMAT_FEATURE_ACCELERATION_STRUCTURE_VERTEX_BUFFER_BIT_KHR) == 0u)
-            return MakeUnexpected(Failure{});
-    }
+    if(ClusterOperationInput::ValidateClusterLimits(context, params, input->cluster.vertexFormat).has_value())
+        return MakeUnexpected(Failure{});
 
     auto vkSizeInfo = VulkanDetail::MakeVkStruct<VkAccelerationStructureBuildSizesInfoKHR>(VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_SIZES_INFO_KHR);
     context.deviceDispatch.vkGetClusterAccelerationStructureBuildSizesNV(context.device, &inputInfo, &vkSizeInfo);

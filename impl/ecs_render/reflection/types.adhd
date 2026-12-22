@@ -15,7 +15,6 @@ const u32 s_ReflectionDefaultMaxHardwareRaysPerFrame = 262144u;
 const f32x3u s_ReflectionDefaultEnvironmentTop(s_ReflectionDefaultEnvTopR, s_ReflectionDefaultEnvTopG, s_ReflectionDefaultEnvTopB);
 const f32x3u s_ReflectionDefaultEnvironmentBottom(s_ReflectionDefaultEnvBottomRgb, s_ReflectionDefaultEnvBottomRgb, s_ReflectionDefaultEnvBottomRgb);
 const u32 s_ReflectionGpuTimingQueriesPerRange = 2u;
-const u32 s_ReflectionHardwareStageCount = 5u;
 const usize s_ReflectionContinuationStageCount = 4u;
 const u32 s_ReflectionIndirectArgumentBytes = 12u;
 const u64 s_ReflectionClassifyArgsBufferBytes = 48u;

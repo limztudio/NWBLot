@@ -21,7 +21,6 @@
 #if defined(FOUNDATION_PLATFORM_WINDOWS)
 #include <windows.h>
 #else
-#include <sys/stat.h>
 #include <unistd.h>
 #endif
 
@@ -60,41 +59,17 @@ inline void AddExistingUnique(MVector<MString>& list, MStringMap<u8>& seen, cons
     list.push_back(item);
 }
 
-[[nodiscard]] inline b8 QueryDiskFileStamp(const ::Path<MetaArena>& diskPath, u64& outSize, u64& outMtimeLow, u64& outMtimeHigh)noexcept{
-#if defined(FOUNDATION_PLATFORM_WINDOWS)
-    WIN32_FILE_ATTRIBUTE_DATA attrData{};
-    if(!::GetFileAttributesExW(diskPath.c_str(), GetFileExInfoStandard, &attrData))
-        return false;
-    if((attrData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0u)
-        return false;
-    outSize = (static_cast<u64>(attrData.nFileSizeHigh) << 32u) | static_cast<u64>(attrData.nFileSizeLow);
-    outMtimeLow = static_cast<u64>(attrData.ftLastWriteTime.dwLowDateTime);
-    outMtimeHigh = static_cast<u64>(attrData.ftLastWriteTime.dwHighDateTime);
-    return true;
-#else
-    struct stat status{};
-    if(::stat(diskPath.c_str(), &status) != 0 || S_ISDIR(status.st_mode))
-        return false;
-    outSize = static_cast<u64>(status.st_size);
-    outMtimeLow = static_cast<u64>(status.st_mtime);
-#if defined(__APPLE__)
-    outMtimeHigh = static_cast<u64>(status.st_mtimespec.tv_nsec);
-#elif defined(_POSIX_C_SOURCE) && _POSIX_C_SOURCE >= 200809L
-    outMtimeHigh = static_cast<u64>(status.st_mtim.tv_nsec);
-#else
-    outMtimeHigh = 0u;
-#endif
-    return true;
-#endif
-}
-
 [[nodiscard]] inline b8 QueryFileStamp(const MStringView utf8Path, MetaArena& scratchArena, CachedFileStamp& outStamp){
     if(utf8Path.empty())
         return false;
     const TString<MetaArena> nativePath = ConvertString(scratchArena, utf8Path);
     const ::Path<MetaArena> diskPath(scratchArena, TStringView(nativePath.data(), nativePath.size()));
-    if(!QueryDiskFileStamp(diskPath, outStamp.fileSize, outStamp.mtimeLow, outStamp.mtimeHigh))
+    const Expected<DiskFileStamp> stamp = QueryDiskFileStamp(diskPath);
+    if(!stamp)
         return false;
+    outStamp.fileSize = stamp->sizeBytes;
+    outStamp.mtimeLow = stamp->mtimeLow;
+    outStamp.mtimeHigh = stamp->mtimeHigh;
     outStamp.path.assign(utf8Path.data(), utf8Path.size());
     return true;
 }

@@ -8,6 +8,7 @@ from pathlib import Path
 import subprocess
 import sys
 
+from smoke_capture_suite import add_capture_suite_arguments
 from window_capture_image_codec import Bmp24Codec
 from window_capture_image_regions import ImageRegions
 from window_capture_smoke import SKIP_EXIT_CODE, SmokeFailure
@@ -36,10 +37,6 @@ EXTERIOR_REGIONS = ((0.29, 0.35, 0.35, 0.68), (0.65, 0.35, 0.71, 0.68))
 FOREGROUND_REGION = (0.30, 0.58, 0.70, 0.67)
 
 
-def region_pixels(width, height, region):
-    return ImageRegions.region_pixels(width, height, region)
-
-
 def red_foreground(pixel):
     red, green, blue = pixel
     return red >= 110 and red >= green + 45 and red >= blue + 45
@@ -56,7 +53,7 @@ def compare_refraction_frames(reference, refracted):
     glass_count = 0
     dark_to_light = 0
     light_to_dark = 0
-    for x, y in region_pixels(width, height, GLASS_REGION):
+    for x, y in ImageRegions.region_pixels(width, height, GLASS_REGION):
         glass_count += 1
         before, after = baseline[y][x], output[y][x]
         if max(before) - min(before) < 25 and max(after) - min(after) < 25:
@@ -67,14 +64,14 @@ def compare_refraction_frames(reference, refracted):
     exterior_count = 0
     exterior_changed = 0
     for region in EXTERIOR_REGIONS:
-        for x, y in region_pixels(width, height, region):
+        for x, y in ImageRegions.region_pixels(width, height, region):
             exterior_count += 1
             exterior_changed += max(abs(a - b) for a, b in zip(baseline[y][x], output[y][x])) > 8
 
     foreground_before = 0
     foreground_retained = 0
     foreground_added = 0
-    for x, y in region_pixels(width, height, FOREGROUND_REGION):
+    for x, y in ImageRegions.region_pixels(width, height, FOREGROUND_REGION):
         before, after = red_foreground(baseline[y][x]), red_foreground(output[y][x])
         foreground_before += before
         foreground_retained += before and after
@@ -135,14 +132,9 @@ def capture_variant(args, name, enabled, hardware, expected_dispatch):
 
 def parse_args(argv):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(LIT_EXECUTABLE, required=True, type=Path)
-    parser.add_argument(LIT_WORKING_DIRECTORY, required=True, type=Path)
-    parser.add_argument("--output-directory", required=True, type=Path)
-    parser.add_argument(LIT_LOGSERVER_EXECUTABLE, type=Path)
+    add_capture_suite_arguments(parser, default_timeout=60.0)
     parser.add_argument("--frames", type=int, default=16)
-    parser.add_argument(LIT_TIMEOUT, type=float, default=60.0)
     parser.add_argument("--require-hardware", action=LIT_STORE_TRUE, help="Require actual hardware ray-query dispatch in the automatic variant.")
-    parser.add_argument("--application-arg", action=LIT_APPEND, default=[])
     args = parser.parse_args(argv)
     if args.frames <= 0 or args.timeout <= 0:
         parser.error("frames and timeout must be positive")

@@ -402,6 +402,19 @@ struct Expr{
         ;
     }
 
+    [[nodiscard]] constexpr b8 hasCpuOnlyLowering()const noexcept{
+        return
+            injectScratchArena
+            || injectClassArena
+            || returnsFromThisArena
+            || useAdhdMapIndex
+            || isStringSubstr
+            || adaptToTChar
+            || adaptToByteView
+            || formatArgWrapKind != 0u
+        ;
+    }
+
     struct GpuKernelCallKindDesc{
         MStringView baseMethodName{};
         MStringView variantMethodName{};

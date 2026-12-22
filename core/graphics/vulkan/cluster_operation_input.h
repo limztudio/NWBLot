@@ -33,7 +33,9 @@ public:
 
 public:
     [[nodiscard]] VkClusterAccelerationStructureInputInfoNV nativeInfo()noexcept;
+    [[nodiscard]] static Optional<TStringView> ValidateParams(const VulkanContext& context, const RayTracingClusterOperationParams& params)noexcept;
     [[nodiscard]] static Expected<ClusterOperationInput> Build(const RayTracingClusterOperationParams& params, TStringView operationName);
+    [[nodiscard]] static Optional<TStringView> ValidateClusterLimits(const VulkanContext& context, const RayTracingClusterOperationParams& params, VkFormat vertexFormat)noexcept;
 };
 
 

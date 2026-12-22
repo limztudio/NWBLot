@@ -23,6 +23,7 @@ from caustic_footprint import (CausticFootprint, LIT_CAMERA_HEIGHT, LIT_VERTICAL
     LIT_GROUND_Y, LIT_GROUND_X, LIT_GROUND_Z, LIT_RECEIVER_EDGE_MARGIN, LIT_POSITIVE_CHANNEL_SUM_THRESHOLD, LIT_MINIMUM_POSITIVE_PIXELS, LIT_MINIMUM_CHANNEL_GAIN,
     LIT_TILE_EXTENT, LIT_MAXIMUM_SPARSE_PIXEL_RATIO, LIT_MAXIMUM_SPARSE_TILE_RATIO)
 from window_capture_image_codec import Bmp24Codec
+from smoke_capture_suite import validate_gpu_debug, validate_output_directory_no_overlap
 from window_capture_smoke import SmokeFailure, write_json
 
 LIT_CAPTURE_TIMEOUT_MARGIN_SECONDS = 90
@@ -63,23 +64,14 @@ LIT_MAIN = "__main__"
 LIT_APPEND = "append"
 
 
-GPU_DEBUG_MARKERS = ("Loader: GPU debug validation enabled",)
-
-
-def validate_gpu_debug(text, application_args):
-    requested = any(value == LIT_GPUDBG or value.startswith(LIT_GPUDBG_2) for value in application_args)
-    if requested:
-        lines = [line.strip() for line in text.splitlines()]
-        if any(lines.count(marker) != 1 for marker in GPU_DEBUG_MARKERS):
-            raise SmokeFailure("requested GPU validation requires exactly one Loader activation marker")
-
-
 def validate_output_path(output, protected_roots):
-    if output.exists():
-        raise SmokeFailure("qualification output must be new; old evidence is never replaced")
-    for protected in protected_roots:
-        if output == protected or output.is_relative_to(protected) or protected.is_relative_to(output):
-            raise SmokeFailure("qualification output overlaps frozen source, binary, runtime or logger inputs")
+    validate_output_directory_no_overlap(
+        output,
+        protected_roots,
+        "qualification output overlaps frozen source, binary, runtime or logger inputs",
+        forbid_existing=True,
+        existing_message="qualification output must be new; old evidence is never replaced",
+    )
 
 
 SCHEMA = "caustic-visible-footprint-v1"

@@ -37,14 +37,6 @@ class GpuGraphHandle<HandleT>{
     }
 }
 
-GpuTaskResourceUse MakeGraphResourceUse<HandleT>(const GpuGraphHandle<HandleT> resource, const ResourceStates requiredState, const GpuTaskResourceAccess access){
-    GpuTaskResourceUse use;
-    use.resource = resource.graphId;
-    use.requiredState = requiredState;
-    use.access = access;
-    return use;
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

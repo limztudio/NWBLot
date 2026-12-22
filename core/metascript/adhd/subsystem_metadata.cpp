@@ -141,38 +141,17 @@ b8 SubsystemMetadataExtractor::ExtractFromFile(
     outIncludedPaths.clear();
     outErrors.clear();
 
-    const auto regular = IsRegularFile(filePath);
-    if(!regular || !*regular){
-        PushScriptMetadataError(arena, outErrors, {}, "subsystem script file does not exist");
-        return false;
-    }
-
-    MString sourceText(arena);
-    if(!ReadTextFile(filePath, sourceText)){
-        PushScriptMetadataError(arena, outErrors, {}, "failed to read subsystem script file");
-        return false;
-    }
-
-    const auto resolvedFile = ResolveComparisonPath(filePath);
-    const ::Path<MetaArena>& effectivePath = resolvedFile ? *resolvedFile : filePath;
-    const MString genericFilePath = PathToGenericString<MChar>(arena, effectivePath);
-    const MString parentDir = PathToGenericString<MChar>(arena, effectivePath.parentPath());
-
-    TrackingScriptIncludeResolver resolver(
-        MStringView(parentDir.data(), parentDir.size()),
+    return CompileScriptFileForMetadata(
+        filePath,
         includeDirectories,
         arena,
-        MStringView(genericFilePath.data(), genericFilePath.size()),
-        outIncludedPaths
-    );
-
-    return ExtractFromSource(
-        MStringView(sourceText.data(), sourceText.size()),
-        MStringView(genericFilePath.data(), genericFilePath.size()),
-        &resolver,
-        arena,
-        outMetadata,
-        outErrors
+        "subsystem script file does not exist",
+        "failed to read subsystem script file",
+        outIncludedPaths,
+        outErrors,
+        [&](const MStringView sourceText, const MStringView genericFilePath, IIncludeResolver* const resolver){
+            return ExtractFromSource(sourceText, genericFilePath, resolver, arena, outMetadata, outErrors);
+        }
     );
 }
 
@@ -190,39 +169,22 @@ b8 SubsystemMetadataExtractor::ExtractFromSource(
     outMetadata.fields.clear();
     outErrors.clear();
 
-    Compiler::CompileOptions options;
-    options.source = source;
-    options.virtualFilePath = virtualFilePath;
-    options.includeResolver = includeResolver;
-    options.enableAutoProjectCppIncludes = false;
-    options.emitCpp = false;
-    options.emitSlang = false;
-
     CompileResult result(arena);
-    if(!Compiler::Compile(options, arena, result)){
-        outErrors.reserve(result.errors.size());
-        for(const ParseError& err : result.errors)
-            outErrors.push_back(err);
-        if(outErrors.empty())
-            PushScriptMetadataError(arena, outErrors, {}, "failed to compile subsystem script metadata");
-        return false;
-    }
-
     const ClassDecl* subsystemClass = nullptr;
-    for(const ClassDecl* cls : result.unit.classes){
-        if(!cls || cls->isImported || cls->isExtern || !cls->isSubsystem)
-            continue;
-        if(subsystemClass){
-            PushScriptMetadataError(arena, outErrors, cls->span, "at most one '[subsystem]' class is allowed per .adhd file");
-            return false;
-        }
-        subsystemClass = cls;
-    }
-
-    if(!subsystemClass){
-        PushScriptMetadataError(arena, outErrors, {}, "subsystem script must declare exactly one '[subsystem]' class");
+    if(!CompileScriptSourceForMetadata(
+        source,
+        virtualFilePath,
+        includeResolver,
+        arena,
+        "failed to compile subsystem script metadata",
+        "at most one '[subsystem]' class is allowed per .adhd file",
+        "subsystem script must declare exactly one '[subsystem]' class",
+        result,
+        subsystemClass,
+        outErrors,
+        [](const ClassDecl& cls)noexcept{ return cls.isSubsystem; }
+    ))
         return false;
-    }
 
     outMetadata.subsystemTypeName.assign(subsystemClass->subsystemTypeName.data(), subsystemClass->subsystemTypeName.size());
     outMetadata.className.assign(subsystemClass->name.data(), subsystemClass->name.size());
@@ -237,7 +199,7 @@ b8 SubsystemMetadataExtractor::ExtractFromSource(
             continue;
         ClassifiedLogicFieldType info;
         if(!ClassifyLogicReflectedFieldType(*field->type, result.symbols, info, true)){
-            PushScriptMetadataError(arena, outErrors, field->span, "unsupported reflected field type on '[subsystem]' class");
+            ReportAdhdDiagnosticClamped(arena, outErrors, field->span, "unsupported reflected field type on '[subsystem]' class");
             return false;
         }
 
@@ -254,23 +216,15 @@ b8 SubsystemMetadataExtractor::ExtractFromSource(
                 outField.defaultAssetRef.assign(defaultText.data(), defaultText.size());
         }
         else if(info.kind == LogicMetadataFieldKind::EnumValue && info.enumDecl){
-            i64 nextValue = 0;
-            for(const EnumEntry& entry : info.enumDecl->entries){
-                if(entry.valueExpr){
-                    i64 evaluated = 0;
-                    if(!TryEvaluateExprConstant(entry.valueExpr, result.symbols, 0u, info.enumDecl, evaluated)){
-                        PushScriptMetadataError(arena, outErrors, entry.span, "failed to evaluate enum entry value on '[subsystem]' field");
-                        return false;
-                    }
-                    nextValue = evaluated;
-                }
-                if(IsEnumEntryReflected(entry)){
-                    LogicEnumEntryMetadata& outEntry = outField.enumEntries.emplace_back(arena);
-                    outEntry.name.assign(entry.name.data(), entry.name.size());
-                    outEntry.value = nextValue;
-                }
-                ++nextValue;
-            }
+            if(!ExtractReflectedEnumEntries(
+                *info.enumDecl,
+                result.symbols,
+                arena,
+                "failed to evaluate enum entry value on '[subsystem]' field",
+                outField.enumEntries,
+                outErrors
+            ))
+                return false;
         }
     }
 

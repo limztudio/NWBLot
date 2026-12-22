@@ -412,50 +412,7 @@ void NwbRayTraceCsgClosestGeometryHitWithFastHint(
         }
     }
 }
-
-void NwbRayTraceCsgClosestGeometryHit(
-    const GpuAccelStruct tlas,
-#else
-void NwbRayTraceCsgClosestGeometryHit<const u32 StackSize>(
 #endif
-    const u32 contextSlot,
-    const u32 materialSlot,
-    const VectorSingle origin,
-    const VectorSingle direction,
-    const f32 minimum,
-    mut NwbRayTraceGeometryHit closest
-){
-    const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(contextSlot);
-#if NWB_CSG_RAY_HARDWARE
-    b8 unusedKeptFast = false;
-    NwbRayTraceCsgClosestGeometryHitWithFastHint(tlas, contextSlot, materialSlot, csgHeader, origin, direction, minimum, false, false, s_ShaderCsgRayInvalidIndex, closest.distance, false, closest, unusedKeptFast);
-#else
-    u32 cursor = 0u;
-    u32 instanceIndex = 0u;
-    [loop] while(NwbCsgRayNextReceiver(contextSlot, csgHeader, origin, direction, minimum, closest.distance, cursor, instanceIndex)){
-        const NwbRayTraceGeometryHit geometry = NwbRayTraceCsgGeometryHit<StackSize>(
-            contextSlot,
-            materialSlot,
-            instanceIndex,
-            origin,
-            direction,
-            minimum,
-            closest.distance
-#if NWB_CSG_RAY_OPTICAL_REUSE
-            , false
-#endif
-        );
-        const u32 queryBudgetUnits = closest.queryBudgetUnits + geometry.queryBudgetUnits;
-        const u32 physicalQueries = closest.physicalQueries + geometry.physicalQueries;
-        if(geometry.hit)
-            closest = geometry;
-        closest.queryBudgetUnits = queryBudgetUnits;
-        closest.physicalQueries = physicalQueries;
-        if(closest.failure != 0u)
-            return;
-    }
-#endif
-}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

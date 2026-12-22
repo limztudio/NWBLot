@@ -54,10 +54,6 @@ def runner_command(args: argparse.Namespace, paths: FrameLaggedPaths) -> List[ob
     return AB_LAUNCH.append_ab_runner_args(command, args, REPO)
 
 
-def run_runner(args: argparse.Namespace, paths: FrameLaggedPaths) -> int:
-    return AB_LAUNCH.run_ab_runner(runner_command(args, paths), args.dry_run, REPO)
-
-
 def make_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     AB_LAUNCH.LauncherCli.add_build_options(parser)
@@ -78,7 +74,7 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
 
 def run(args: argparse.Namespace) -> int:
     settings = AB_LAUNCH.configure_and_build_ab_targets(args, DEFAULT_DOMAIN, REQUIRED_DEFINES, (SMOKE_TARGET,))
-    return run_runner(args, resolve_paths(args, settings))
+    return AB_LAUNCH.run_ab_runner(runner_command(args, resolve_paths(args, settings)), args.dry_run, REPO)
 
 
 def main(argv: Sequence[str]) -> int:

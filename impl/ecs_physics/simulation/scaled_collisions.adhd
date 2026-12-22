@@ -564,30 +564,15 @@ void CollideScaledSdfAndScaledMeshMulti(
         return;
 
     const b8 hasTriFilter = triFilter.has_value();
-    VectorSingle relPosAtoB(0.0f);
-    VectorSingle relRotAtoB(0.0f, 0.0f, 0.0f, 1.0f);
-    RelativeTransformValues(posB, rotB, posA, rotA, relPosAtoB, relRotAtoB);
-    VectorSingle relPosBtoA(0.0f);
-    VectorSingle relRotBtoA(0.0f, 0.0f, 0.0f, 1.0f);
-    RelativeTransformValues(posA, rotA, posB, rotB, relPosBtoA, relRotBtoA);
-
-    VectorSingle sdfMinScaled(0.0f);
-    VectorSingle sdfMaxScaled(0.0f);
-    TransformAabbByScaleValues(
-        VectorSingle(sdfA.boundsMin, 0.0f) - VectorSingle(sdfA.margin),
-        VectorSingle(sdfA.boundsMax, 0.0f) + VectorSingle(sdfA.margin),
-        scaleA,
-        sdfMinScaled,
-        sdfMaxScaled
-    );
     const VectorSingle absScaleB = Abs(scaleB);
     const f32 meshRB = meshB.radius() * Min(absScaleB.x, Min(absScaleB.y, absScaleB.z));
-    VectorSingle qMinScaledB(0.0f);
-    VectorSingle qMaxScaledB(0.0f);
-    TransformLocalAabbValuesToWorld(sdfMinScaled, sdfMaxScaled, meshRB + maxDistance, relPosAtoB, relRotAtoB, qMinScaledB, qMaxScaledB);
+    VectorSingle relPosAtoB(0.0f);
+    VectorSingle relRotAtoB(0.0f, 0.0f, 0.0f, 1.0f);
+    VectorSingle relPosBtoA(0.0f);
+    VectorSingle relRotBtoA(0.0f, 0.0f, 0.0f, 1.0f);
     VectorSingle qMinB(0.0f);
     VectorSingle qMaxB(0.0f);
-    TransformAabbByScaleValues(qMinScaledB, qMaxScaledB, invScaleB, qMinB, qMaxB);
+    ComputeScaledSdfQueryBoundsInTarget(sdfA, scaleA, posA, rotA, invScaleB, posB, rotB, meshRB + maxDistance, relPosAtoB, relRotAtoB, relPosBtoA, relRotBtoA, qMinB, qMaxB);
 
     FixedVector<MeshContactCandidate, s_MaxClipPoints> candidates;
     VectorSingle chosenNormal(0.0f, -1.0f, 0.0f, 0.0f);
@@ -620,28 +605,7 @@ void CollideScaledSdfAndScaledMeshMulti(
                 pts[2u] = f32x4(tv2);
                 pts[3u] = f32x4((tv0 + tv1 + tv2) * (1.0f / 3.0f));
                 for(usize si = 0u; si < 4u; ++si){
-                    const VectorSingle ptB(pts[si], 0.0f);
-                    const VectorSingle ptInA = TransformPointValues(relPosBtoA, relRotBtoA, ptB);
-                    f32 dUnscaled = 0.0f;
-                    VectorSingle gUnscaled(0.0f, 1.0f, 0.0f, 0.0f);
-                    sdfA.sampleEffectiveDistanceAndGradient(ptInA * invScaleA, dUnscaled, gUnscaled);
-                    const VectorSingle gScaledVec = gUnscaled * invScaleA;
-                    const f32 gradLen = Max(Length(gScaledVec.xyz), 1.0e-6f);
-                    const VectorSingle gA = SafeNormalizeVec3(gScaledVec, up);
-                    const f32 dScaled = dUnscaled / gradLen;
-                    const f32 sep = dScaled - meshRB;
-                    if(sep > maxDistance)
-                        continue;
-                    const VectorSingle nAtoB = SafeNormalizeVec3(Vector3Rotate(gA, rotA), VectorSingle(0.0f, -1.0f, 0.0f, 0.0f));
-                    if(singleSided && Dot(nAtoB.xyz, triWorldN.xyz) >= 0.0f)
-                        continue;
-                    const VectorSingle worldPtA = TransformPointValues(posA, rotA, ptInA - gA * dScaled);
-                    const VectorSingle worldPtB = TransformPointValues(posB, rotB, ptB) - nAtoB * meshRB;
-                    if(sep < deepestSep){
-                        deepestSep = sep;
-                        chosenNormal = nAtoB;
-                    }
-                    PushMeshCandidateWithTris((worldPtA + worldPtB) * 0.5f, worldPtA - posA, worldPtB - posB, nAtoB, sep, MakeFeatureId(7u, cast<u8>(si), 3u, cast<u8>(ti & 0xffu)), s_NullIndex, ti, candidates);
+                    TryPushScaledSdfSampleCandidate(sdfA, invScaleA, posA, rotA, relPosBtoA, relRotBtoA, posB, rotB, VectorSingle(pts[si], 0.0f), meshRB, maxDistance, singleSided, triWorldN, MakeFeatureId(7u, cast<u8>(si), 3u, cast<u8>(ti & 0xffu)), ti, deepestSep, chosenNormal, candidates);
                 }
             }
         }
@@ -652,6 +616,113 @@ void CollideScaledSdfAndScaledMeshMulti(
     }
     if(!candidates.empty())
         ReduceMeshCandidatesMultiManifold(chosenNormal, candidates, maxDistance, outManifold, outExtraManifolds);
+}
+
+void SampleScaledSdfSurfaceAgainstOther(
+    const SdfShape sampleSdf,
+    const VectorSingle sampleScale,
+    const VectorSingle sampleInvScale,
+    const VectorSingle samplePos,
+    const VectorSingle sampleRot,
+    const SdfShape targetSdf,
+    const VectorSingle targetInvScale,
+    const VectorSingle targetPos,
+    const VectorSingle targetRot,
+    const VectorSingle queryMinScaledInSample,
+    const VectorSingle queryMaxScaledInSample,
+    const VectorSingle relPosSampleToTarget,
+    const VectorSingle relRotSampleToTarget,
+    const f32 maxDistance,
+    const b8 targetIsA,
+    mut f32 ioDeepestSep,
+    mut VectorSingle ioChosenNormal,
+    mut FixedVector<MeshContactCandidate, s_MaxClipPoints> ioCandidates
+){
+    const VectorSingle up(0.0f, 1.0f, 0.0f, 0.0f);
+    const f32 diag = Length(VectorSingle(sampleSdf.cellSize, 0.0f).xyz);
+    const u32 sx = Max(1u, sampleSdf.dimX / 10u);
+    const u32 sy = Max(1u, sampleSdf.dimY / 10u);
+    const u32 sz = Max(1u, sampleSdf.dimZ / 10u);
+    VectorSingle qUnscMin(0.0f);
+    VectorSingle qUnscMax(0.0f);
+    TransformAabbByScaleValues(queryMinScaledInSample, queryMaxScaledInSample, sampleInvScale, qUnscMin, qUnscMax);
+    const VectorSingle bMin(sampleSdf.boundsMin, 0.0f);
+    const VectorSingle bMax(sampleSdf.boundsMax, 0.0f);
+    const VectorSingle ovMin = Max(qUnscMin - VectorSingle(diag), bMin);
+    const VectorSingle ovMax = Min(qUnscMax + VectorSingle(diag), bMax);
+    if(!Vector3LessOrEqual(ovMin, ovMax))
+        return;
+
+    const VectorSingle maxGrid(cast<f32>(sampleSdf.dimX - 1u), cast<f32>(sampleSdf.dimY - 1u), cast<f32>(sampleSdf.dimZ - 1u), 0.0f);
+    const VectorSingle lo = Clamp(Floor(Max((ovMin - bMin) * VectorSingle(sampleSdf.invCellSize, 0.0f) - VectorSingle(1.0e-3f), VectorSingle(0.0f))), VectorSingle(0.0f), maxGrid);
+    const VectorSingle hi = Clamp(Floor(Max((ovMax - bMin) * VectorSingle(sampleSdf.invCellSize, 0.0f), VectorSingle(0.0f))) + VectorSingle(1.0f), VectorSingle(0.0f), maxGrid);
+    const u32 xBeg = (cast<u32>(lo.x) / sx) * sx;
+    const u32 yBeg = (cast<u32>(lo.y) / sy) * sy;
+    const u32 zBeg = (cast<u32>(lo.z) / sz) * sz;
+    const u32 xEnd = cast<u32>(hi.x);
+    const u32 yEnd = cast<u32>(hi.y);
+    const u32 zEnd = cast<u32>(hi.z);
+    const f32 quickReject = diag * 1.001f + 1.0e-5f;
+    const b8 closed = sampleSdf.isClosed;
+    u8 featureSubId = 1u;
+    if(targetIsA)
+        featureSubId = 0u;
+
+    for(u32 z = zBeg; z <= zEnd; z += sz){
+        const f32 pz = sampleSdf.boundsMin.z + cast<f32>(z) * sampleSdf.cellSize.z;
+        for(u32 y = yBeg; y <= yEnd; y += sy){
+            const f32 py = sampleSdf.boundsMin.y + cast<f32>(y) * sampleSdf.cellSize.y;
+            for(u32 x = xBeg; x <= xEnd; x += sx){
+                f32 effRaw = sampleSdf.atGrid(x, y, z);
+                if(!closed && effRaw < 0.0f)
+                    effRaw = -effRaw;
+                f32 absQuickD = effRaw - sampleSdf.margin;
+                if(absQuickD < 0.0f)
+                    absQuickD = -absQuickD;
+                if(absQuickD > quickReject)
+                    continue;
+                const VectorSingle p(sampleSdf.boundsMin.x + cast<f32>(x) * sampleSdf.cellSize.x, py, pz, 0.0f);
+                f32 dSurf = 0.0f;
+                VectorSingle gUnscaled(0.0f, 1.0f, 0.0f, 0.0f);
+                sampleSdf.sampleEffectiveDistanceAndGradient(p, dSurf, gUnscaled);
+                if(Abs(VectorSingle(dSurf)).x > diag)
+                    continue;
+                const VectorSingle surfSample = (p - gUnscaled * dSurf) * sampleScale;
+                const VectorSingle ptInTarget = TransformPointValues(relPosSampleToTarget, relRotSampleToTarget, surfSample);
+                f32 dUnscaledTarget = 0.0f;
+                VectorSingle gUnscaledTarget(0.0f, 1.0f, 0.0f, 0.0f);
+                targetSdf.sampleEffectiveDistanceAndGradient(ptInTarget * targetInvScale, dUnscaledTarget, gUnscaledTarget);
+                const VectorSingle gScaledTarget = gUnscaledTarget * targetInvScale;
+                const f32 gradLenTarget = Max(Length(gScaledTarget.xyz), 1.0e-6f);
+                const VectorSingle gTarget = SafeNormalizeVec3(gScaledTarget, up);
+                const f32 sep = dUnscaledTarget / gradLenTarget;
+                if(sep > maxDistance)
+                    continue;
+                const VectorSingle worldSample = TransformPointValues(samplePos, sampleRot, surfSample);
+                const VectorSingle worldTarget = TransformPointValues(targetPos, targetRot, ptInTarget - gTarget * sep);
+                VectorSingle nAtoB(0.0f, -1.0f, 0.0f, 0.0f);
+                VectorSingle worldPtA = worldSample;
+                VectorSingle worldPtB = worldTarget;
+                VectorSingle posA = samplePos;
+                VectorSingle posB = targetPos;
+                if(targetIsA){
+                    nAtoB = SafeNormalizeVec3(Vector3Rotate(gTarget, targetRot), VectorSingle(0.0f, -1.0f, 0.0f, 0.0f));
+                    worldPtA = worldTarget;
+                    worldPtB = worldSample;
+                    posA = targetPos;
+                    posB = samplePos;
+                }
+                else{
+                    nAtoB = -SafeNormalizeVec3(Vector3Rotate(gTarget, targetRot), up);
+                }
+                if(sep < ioDeepestSep){
+                    ioDeepestSep = sep;
+                    ioChosenNormal = nAtoB;
+                }
+                PushMeshCandidateWithTris((worldPtA + worldPtB) * 0.5f, worldPtA - posA, worldPtB - posB, nAtoB, sep, MakeFeatureId(7u, featureSubId, 7u, cast<u8>(x & 0xffu)), s_NullIndex, s_NullIndex, ioCandidates);
+            }
+        }
+    }
 }
 
 void CollideScaledSdfAndScaledSdfMulti(
@@ -697,142 +768,13 @@ void CollideScaledSdfAndScaledSdfMulti(
     FixedVector<MeshContactCandidate, s_MaxClipPoints> candidates;
     VectorSingle chosenNormal(0.0f, -1.0f, 0.0f, 0.0f);
     f32 deepestSep = s_MaxF32;
-    const VectorSingle up(0.0f, 1.0f, 0.0f, 0.0f);
 
-    const f32 diagB = Length(VectorSingle(sdfB.cellSize, 0.0f).xyz);
-    const u32 sxB = Max(1u, sdfB.dimX / 10u);
-    const u32 syB = Max(1u, sdfB.dimY / 10u);
-    const u32 szB = Max(1u, sdfB.dimZ / 10u);
-    VectorSingle qUnscMinB(0.0f);
-    VectorSingle qUnscMaxB(0.0f);
-    TransformAabbByScaleValues(qMinAinB, qMaxAinB, invScaleB, qUnscMinB, qUnscMaxB);
-    const VectorSingle bMinB(sdfB.boundsMin, 0.0f);
-    const VectorSingle bMaxB(sdfB.boundsMax, 0.0f);
-    const VectorSingle ovMinB = Max(qUnscMinB - VectorSingle(diagB), bMinB);
-    const VectorSingle ovMaxB = Min(qUnscMaxB + VectorSingle(diagB), bMaxB);
-    if(Vector3LessOrEqual(ovMinB, ovMaxB)){
-        const VectorSingle maxGridB(cast<f32>(sdfB.dimX - 1u), cast<f32>(sdfB.dimY - 1u), cast<f32>(sdfB.dimZ - 1u), 0.0f);
-        const VectorSingle loB = Clamp(Floor(Max((ovMinB - bMinB) * VectorSingle(sdfB.invCellSize, 0.0f) - VectorSingle(1.0e-3f), VectorSingle(0.0f))), VectorSingle(0.0f), maxGridB);
-        const VectorSingle hiB = Clamp(Floor(Max((ovMaxB - bMinB) * VectorSingle(sdfB.invCellSize, 0.0f), VectorSingle(0.0f))) + VectorSingle(1.0f), VectorSingle(0.0f), maxGridB);
-        const u32 xBegB = (cast<u32>(loB.x) / sxB) * sxB;
-        const u32 yBegB = (cast<u32>(loB.y) / syB) * syB;
-        const u32 zBegB = (cast<u32>(loB.z) / szB) * szB;
-        const u32 xEndB = cast<u32>(hiB.x);
-        const u32 yEndB = cast<u32>(hiB.y);
-        const u32 zEndB = cast<u32>(hiB.z);
-        const f32 quickRejectB = diagB * 1.001f + 1.0e-5f;
-        const b8 closedB = sdfB.isClosed;
-        for(u32 z = zBegB; z <= zEndB; z += szB){
-            const f32 pz = sdfB.boundsMin.z + cast<f32>(z) * sdfB.cellSize.z;
-            for(u32 y = yBegB; y <= yEndB; y += syB){
-                const f32 py = sdfB.boundsMin.y + cast<f32>(y) * sdfB.cellSize.y;
-                for(u32 x = xBegB; x <= xEndB; x += sxB){
-                    f32 effRawB = sdfB.atGrid(x, y, z);
-                    if(!closedB && effRawB < 0.0f)
-                        effRawB = -effRawB;
-                    f32 absQuickDB = effRawB - sdfB.margin;
-                    if(absQuickDB < 0.0f)
-                        absQuickDB = -absQuickDB;
-                    if(absQuickDB > quickRejectB)
-                        continue;
-                    const VectorSingle p(sdfB.boundsMin.x + cast<f32>(x) * sdfB.cellSize.x, py, pz, 0.0f);
-                    f32 dSurfB = 0.0f;
-                    VectorSingle gUnscaledB(0.0f, 1.0f, 0.0f, 0.0f);
-                    sdfB.sampleEffectiveDistanceAndGradient(p, dSurfB, gUnscaledB);
-                    if(Abs(VectorSingle(dSurfB)).x > diagB)
-                        continue;
-                    const VectorSingle surfB = (p - gUnscaledB * dSurfB) * scaleB;
-                    const VectorSingle ptInA = TransformPointValues(relPosBtoA, relRotBtoA, surfB);
-                    f32 dUnscaledA = 0.0f;
-                    VectorSingle gUnscaledA(0.0f, 1.0f, 0.0f, 0.0f);
-                    sdfA.sampleEffectiveDistanceAndGradient(ptInA * invScaleA, dUnscaledA, gUnscaledA);
-                    const VectorSingle gScaledA = gUnscaledA * invScaleA;
-                    const f32 gradLenA = Max(Length(gScaledA.xyz), 1.0e-6f);
-                    const VectorSingle gA = SafeNormalizeVec3(gScaledA, up);
-                    const f32 sep = dUnscaledA / gradLenA;
-                    if(sep > maxDistance)
-                        continue;
-                    const VectorSingle nAtoB = SafeNormalizeVec3(Vector3Rotate(gA, rotA), VectorSingle(0.0f, -1.0f, 0.0f, 0.0f));
-                    const VectorSingle worldPtA = TransformPointValues(posA, rotA, ptInA - gA * sep);
-                    const VectorSingle worldPtB = TransformPointValues(posB, rotB, surfB);
-                    if(sep < deepestSep){
-                        deepestSep = sep;
-                        chosenNormal = nAtoB;
-                    }
-                    PushMeshCandidateWithTris((worldPtA + worldPtB) * 0.5f, worldPtA - posA, worldPtB - posB, nAtoB, sep, MakeFeatureId(7u, 0u, 7u, cast<u8>(x & 0xffu)), s_NullIndex, s_NullIndex, candidates);
-                }
-            }
-        }
-    }
+    SampleScaledSdfSurfaceAgainstOther(sdfB, scaleB, invScaleB, posB, rotB, sdfA, invScaleA, posA, rotA, qMinAinB, qMaxAinB, relPosBtoA, relRotBtoA, maxDistance, true, deepestSep, chosenNormal, candidates);
 
-    const f32 diagA = Length(VectorSingle(sdfA.cellSize, 0.0f).xyz);
-    const u32 sxA = Max(1u, sdfA.dimX / 10u);
-    const u32 syA = Max(1u, sdfA.dimY / 10u);
-    const u32 szA = Max(1u, sdfA.dimZ / 10u);
     VectorSingle qMinBinA(0.0f);
     VectorSingle qMaxBinA(0.0f);
     TransformLocalAabbValuesToWorld(sdfMinScaledB, sdfMaxScaledB, maxDistance, relPosBtoA, relRotBtoA, qMinBinA, qMaxBinA);
-    VectorSingle qUnscMinA(0.0f);
-    VectorSingle qUnscMaxA(0.0f);
-    TransformAabbByScaleValues(qMinBinA, qMaxBinA, invScaleA, qUnscMinA, qUnscMaxA);
-    const VectorSingle bMinA(sdfA.boundsMin, 0.0f);
-    const VectorSingle bMaxA(sdfA.boundsMax, 0.0f);
-    const VectorSingle ovMinA = Max(qUnscMinA - VectorSingle(diagA), bMinA);
-    const VectorSingle ovMaxA = Min(qUnscMaxA + VectorSingle(diagA), bMaxA);
-    if(Vector3LessOrEqual(ovMinA, ovMaxA)){
-        const VectorSingle maxGridA(cast<f32>(sdfA.dimX - 1u), cast<f32>(sdfA.dimY - 1u), cast<f32>(sdfA.dimZ - 1u), 0.0f);
-        const VectorSingle loA = Clamp(Floor(Max((ovMinA - bMinA) * VectorSingle(sdfA.invCellSize, 0.0f) - VectorSingle(1.0e-3f), VectorSingle(0.0f))), VectorSingle(0.0f), maxGridA);
-        const VectorSingle hiA = Clamp(Floor(Max((ovMaxA - bMinA) * VectorSingle(sdfA.invCellSize, 0.0f), VectorSingle(0.0f))) + VectorSingle(1.0f), VectorSingle(0.0f), maxGridA);
-        const u32 xBegA = (cast<u32>(loA.x) / sxA) * sxA;
-        const u32 yBegA = (cast<u32>(loA.y) / syA) * syA;
-        const u32 zBegA = (cast<u32>(loA.z) / szA) * szA;
-        const u32 xEndA = cast<u32>(hiA.x);
-        const u32 yEndA = cast<u32>(hiA.y);
-        const u32 zEndA = cast<u32>(hiA.z);
-        const f32 quickRejectA = diagA * 1.001f + 1.0e-5f;
-        const b8 closedA = sdfA.isClosed;
-        for(u32 z = zBegA; z <= zEndA; z += szA){
-            const f32 pz = sdfA.boundsMin.z + cast<f32>(z) * sdfA.cellSize.z;
-            for(u32 y = yBegA; y <= yEndA; y += syA){
-                const f32 py = sdfA.boundsMin.y + cast<f32>(y) * sdfA.cellSize.y;
-                for(u32 x = xBegA; x <= xEndA; x += sxA){
-                    f32 effRawA = sdfA.atGrid(x, y, z);
-                    if(!closedA && effRawA < 0.0f)
-                        effRawA = -effRawA;
-                    f32 absQuickDA = effRawA - sdfA.margin;
-                    if(absQuickDA < 0.0f)
-                        absQuickDA = -absQuickDA;
-                    if(absQuickDA > quickRejectA)
-                        continue;
-                    const VectorSingle p(sdfA.boundsMin.x + cast<f32>(x) * sdfA.cellSize.x, py, pz, 0.0f);
-                    f32 dSurfA = 0.0f;
-                    VectorSingle gUnscaledA(0.0f, 1.0f, 0.0f, 0.0f);
-                    sdfA.sampleEffectiveDistanceAndGradient(p, dSurfA, gUnscaledA);
-                    if(Abs(VectorSingle(dSurfA)).x > diagA)
-                        continue;
-                    const VectorSingle surfA = (p - gUnscaledA * dSurfA) * scaleA;
-                    const VectorSingle ptInB = TransformPointValues(relPosAtoB, relRotAtoB, surfA);
-                    f32 dUnscaledB = 0.0f;
-                    VectorSingle gUnscaledB(0.0f, 1.0f, 0.0f, 0.0f);
-                    sdfB.sampleEffectiveDistanceAndGradient(ptInB * invScaleB, dUnscaledB, gUnscaledB);
-                    const VectorSingle gScaledB = gUnscaledB * invScaleB;
-                    const f32 gradLenB = Max(Length(gScaledB.xyz), 1.0e-6f);
-                    const VectorSingle gB = SafeNormalizeVec3(gScaledB, up);
-                    const f32 sep = dUnscaledB / gradLenB;
-                    if(sep > maxDistance)
-                        continue;
-                    const VectorSingle nAtoB = -SafeNormalizeVec3(Vector3Rotate(gB, rotB), up);
-                    const VectorSingle worldPtA = TransformPointValues(posA, rotA, surfA);
-                    const VectorSingle worldPtB = TransformPointValues(posB, rotB, ptInB - gB * sep);
-                    if(sep < deepestSep){
-                        deepestSep = sep;
-                        chosenNormal = nAtoB;
-                    }
-                    PushMeshCandidateWithTris((worldPtA + worldPtB) * 0.5f, worldPtA - posA, worldPtB - posB, nAtoB, sep, MakeFeatureId(7u, 1u, 7u, cast<u8>(x & 0xffu)), s_NullIndex, s_NullIndex, candidates);
-                }
-            }
-        }
-    }
+    SampleScaledSdfSurfaceAgainstOther(sdfA, scaleA, invScaleA, posA, rotA, sdfB, invScaleB, posB, rotB, qMinBinA, qMaxBinA, relPosAtoB, relRotAtoB, maxDistance, false, deepestSep, chosenNormal, candidates);
 
     if(!candidates.empty())
         ReduceMeshCandidatesMultiManifold(chosenNormal, candidates, maxDistance, outManifold, outExtraManifolds);

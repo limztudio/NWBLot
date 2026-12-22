@@ -1,0 +1,55 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_shader/gpu_pipeline_options.adhd>
+#include <impl/assets_shader/gpu_spill_allocator.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[extensible]
+class GpuPipelineCacheBase : IGpuSpillSubmissionRecorder, NoCopy{
+    protected Optional<mut GraphicsRuntime> m_graphics;
+    protected Futex m_mutex;
+    protected GpuSpillParamAllocator m_spillAllocator;
+    protected u64 m_shaderInvalidationListenerId = 0u;
+
+    protected void initPipelineCacheBase(mut GraphicsRuntime graphics, const Func<64u, u32(const Name)> invalidateFn){
+        this.m_graphics = Optional<mut GraphicsRuntime>(graphics);
+        this.m_shaderInvalidationListenerId = this.m_graphics.value().registerShaderInvalidationListener(invalidateFn);
+    }
+
+    protected void unregisterInvalidationListener(){
+        if(this.m_shaderInvalidationListenerId != 0u && this.m_graphics.has_value()){
+            this.m_graphics.value().unregisterShaderInvalidationListener(this.m_shaderInvalidationListenerId);
+            this.m_shaderInvalidationListenerId = 0u;
+        }
+    }
+
+    protected void releaseSpillAllocatorLocked(){
+        if(this.m_graphics.has_value())
+            this.m_spillAllocator.release(this.m_graphics.value());
+    }
+
+    public mut GpuSpillParamAllocator spillAllocator()override{
+        return this.m_spillAllocator;
+    }
+
+    public b8 beginFrame(){
+        return this.m_spillAllocator.beginFrame(this.m_graphics.value());
+    }
+
+    public void recordSpillSubmission(const QueueSubmissionToken token){
+        this.m_spillAllocator.recordSubmission(this.m_graphics.value().getDevice(), token);
+    }
+
+    public void recordSpillSubmissionForFrame(const u64 frameIndex, const QueueSubmissionToken token)override{
+        this.m_spillAllocator.recordSubmissionForFrame(this.m_graphics.value().getDevice(), frameIndex, token);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

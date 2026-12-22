@@ -244,29 +244,7 @@ f32x3x4u NwbReflectionReconstructWorldToObject(
             csgInst.worldToObjectRow2.x, csgInst.worldToObjectRow2.y, csgInst.worldToObjectRow2.z, csgInst.worldToObjectRow2.w
         );
     }
-    const NwbMeshInstanceData meshInst = NwbHeapMeshInstances(instanceHeapSlot).loadUniform(material.meshInstanceIndex);
-    const VectorSingle rot = VectorSingle(meshInst.rotation);
-    const VectorSingle axisX = NwbRotateVectorByQuaternion(VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), rot);
-    const VectorSingle axisY = NwbRotateVectorByQuaternion(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), rot);
-    const VectorSingle axisZ = NwbRotateVectorByQuaternion(VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), rot);
-    const VectorSingle trans = VectorSingle(meshInst.translation, 0.0f);
-    f32 invScaleX = 0.0f;
-    if(meshInst.scale.x != 0.0f)
-        invScaleX = 1.0f / meshInst.scale.x;
-    f32 invScaleY = 0.0f;
-    if(meshInst.scale.y != 0.0f)
-        invScaleY = 1.0f / meshInst.scale.y;
-    f32 invScaleZ = 0.0f;
-    if(meshInst.scale.z != 0.0f)
-        invScaleZ = 1.0f / meshInst.scale.z;
-    const VectorSingle r0 = VectorSingle((axisX * invScaleX).xyz, -Dot(axisX.xyz, trans.xyz) * invScaleX);
-    const VectorSingle r1 = VectorSingle((axisY * invScaleY).xyz, -Dot(axisY.xyz, trans.xyz) * invScaleY);
-    const VectorSingle r2 = VectorSingle((axisZ * invScaleZ).xyz, -Dot(axisZ.xyz, trans.xyz) * invScaleZ);
-    return f32x3x4u(
-        r0.x, r0.y, r0.z, r0.w,
-        r1.x, r1.y, r1.z, r1.w,
-        r2.x, r2.y, r2.z, r2.w
-    );
+    return NwbMeshInstanceWorldToObject(NwbHeapMeshInstances(instanceHeapSlot).loadUniform(material.meshInstanceIndex));
 }
 
 

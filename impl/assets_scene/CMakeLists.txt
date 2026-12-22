@@ -24,6 +24,7 @@ target_link_libraries(nwb_assets_scene PUBLIC nwb_assets nwb_ecs nwb_ecs_scene n
 if(NWB_BUILD_PIPELINE)
     nwb_declare_static_library(nwb_assets_scene_cook)
     nwb_target_sources(nwb_assets_scene_cook PRIVATE
+        "${CMAKE_CURRENT_LIST_DIR}/adhd_bridge_utils.h"
         "${CMAKE_CURRENT_LIST_DIR}/adhd_logic_bridge.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/adhd_logic_bridge.h"
         "${CMAKE_CURRENT_LIST_DIR}/adhd_subsystem_bridge.cpp"

@@ -30,6 +30,7 @@ const f32 s_RefractionDirectionLengthSquaredMin = 0.5f;
 const u32 s_RefractionScreenStepCount = 24u;
 const f32 s_RefractionScreenMaxDistanceBiasScale = 32.0f;
 const f32 s_RefractionScreenStepToleranceScale = 1.5f;
+const u32 s_RefractionMaxBackgroundLayers = 3u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

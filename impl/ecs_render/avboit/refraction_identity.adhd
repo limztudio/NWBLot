@@ -24,10 +24,6 @@ f32x2u NwbAvboitPackRefractionCapIdentity(const u32 entityId){
     return f32x2u(cast<f32>(low), cast<f32>(entityId >> s_ShaderAvboitEntityIdChannelBits));
 }
 
-f32x2u NwbAvboitPackRefractionEntityId(const u32 entityId){
-    return NwbAvboitPackRefractionIdentity(entityId, false);
-}
-
 b8 NwbAvboitUnpackRefractionFrontBoundary(const f32x2u channels){
     return (cast<u32>(channels.x) & s_ShaderAvboitRefractionFrontBoundaryBit) != 0u;
 }

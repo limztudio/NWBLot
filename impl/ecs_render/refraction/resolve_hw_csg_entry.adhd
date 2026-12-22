@@ -1,0 +1,102 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 NwbRefractionEntryFrustumAndOpaqueOk(
+    const NwbMeshViewBuffer entryView,
+    const VectorSingle camera,
+    const VectorSingle entryIncident,
+    const f32 entryDistance,
+    const f32 entryBias,
+    const f32 associationTolerance,
+    const u32x2u pixel,
+    const GpuTexture2D<f32x4> gbufferDepth,
+    const GpuTexture2D<f32x4> gbufferWorldPosition
+){
+    const f32 minEntryDist = Max(entryDistance - associationTolerance, entryBias);
+    const VectorSingle probeWorld = VectorSingle(camera.xyz, 0.0f) + VectorSingle(entryIncident.xyz, 0.0f) * minEntryDist;
+    const VectorSingle probeWorld4 = VectorSingle(probeWorld.xyz, 1.0f);
+    const VectorSingle clipRow2 = VectorSingle(entryView.worldToClip[2u]);
+    const VectorSingle clipRow3 = VectorSingle(entryView.worldToClip[3u]);
+    const f32 winStartClipZ = Dot(clipRow2, probeWorld4);
+    const f32 winStartClipW = Dot(clipRow3, probeWorld4);
+    if(!(winStartClipW > s_RefractionMinClipW && winStartClipZ >= 0.0f))
+        return false;
+    const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
+    const f32 opqDepth = gbufferDepth.loadUniform(texel).x;
+    if(opqDepth >= 0.0f && opqDepth < 1.0f){
+        const VectorSingle maxWorld4 = VectorSingle((camera + entryIncident * (entryDistance + associationTolerance)).xyz, 1.0f);
+        const f32 maxClipZ = Dot(clipRow2, maxWorld4);
+        const f32 maxClipW = Dot(clipRow3, maxWorld4);
+        if(!(maxClipW > s_RefractionMinClipW && opqDepth > (maxClipZ / maxClipW) + 1.0e-4f)){
+            const VectorSingle opqWorld = VectorSingle(VectorSingle(gbufferWorldPosition.loadUniform(texel)).xyz, 0.0f);
+            if(!(Length((opqWorld - camera).xyz) > entryDistance + associationTolerance))
+                return false;
+        }
+    }
+    return true;
+}
+
+b8 NwbRefractionFindUniqueCsgTransparentReceiver(
+    const u32 csgContextSlot,
+    const NwbCsgRayContextHeader csgHeader,
+    const u32 opaqueActiveCount,
+    const u32 instanceMaterialHeapSlot,
+    const u32 instanceHeapSlot,
+    const VectorSingle entryPos,
+    const f32 associationTolerance,
+    const u32 primaryEntityId,
+    out u32 outMatchedInst
+){
+    outMatchedInst = 0u;
+    u32 matchCount = 0u;
+    b8 otherOverlap = false;
+    u32 mask = NwbCsgPointCandidates(csgContextSlot, csgHeader, entryPos, associationTolerance);
+    if(mask != 0xffffffffu){
+        if(opaqueActiveCount >= 32u)
+            mask = 0u;
+        else if(opaqueActiveCount != 0u)
+            mask &= ~((1u << opaqueActiveCount) - 1u);
+    }
+    [loop] for(u32 i = opaqueActiveCount; i < csgHeader.activeReceiverCount; ++i){
+        if(!NwbCsgNextPointCandidate(mask, i))
+            break;
+        VectorSingle rMin = VectorSingle(0.0f);
+        VectorSingle rMax = VectorSingle(0.0f);
+        NwbCsgRayLoadActiveReceiverBounds(csgContextSlot, csgHeader, i, rMin, rMax);
+        if(NwbCsgRayPointOutsideAabb(entryPos, rMin, rMax, associationTolerance))
+            continue;
+        const u32 candInst = NwbCsgRayActiveInstance(csgContextSlot, csgHeader, i);
+        const NwbCsgRayInstance candRec = NwbCsgRayLoadInstanceFromHeader(csgContextSlot, csgHeader, candInst);
+        const NwbBvhNode candRoot = NwbCsgRayReceiverRoot(candRec);
+        if(NwbCsgRayPointOutsideObjectAabb(candRec, candRoot, entryPos, associationTolerance))
+            continue;
+        const NwbRtInstanceMaterial candMat = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(candInst);
+        if((candMat.flags & s_ShaderRtInstanceMaterialFlagTransparent) == 0u)
+            continue;
+        if(
+            (candMat.flags & s_RefractionNonOpaqueInstanceMaterialFlags) == s_RefractionNonOpaqueInstanceMaterialFlags
+            && NwbHeapMeshInstances(instanceHeapSlot).loadUniform(candMat.meshInstanceIndex).entityId == primaryEntityId
+        ){
+            outMatchedInst = candInst;
+            ++matchCount;
+            if(matchCount > 1u){
+                otherOverlap = true;
+                break;
+            }
+            if(
+                associationTolerance <= s_CsgReceiverMaskPadScale * s_ShaderCsgBoundsEpsilon
+                && (NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgHeader, candInst).z & s_ShaderCsgRayReceiverClassIsolated) != 0u
+            )
+                break;
+        }
+        else{
+            otherOverlap = true;
+            break;
+        }
+    }
+    return matchCount == 1u && !otherOverlap;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

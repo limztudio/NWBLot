@@ -8,6 +8,26 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+void InitOverlapQueryFastPath(
+    const ShapeProxyView queryView,
+    mut SphereShape outSphere,
+    mut CapsuleShape outCapsule,
+    mut u8 outQueryKind
+){
+    outQueryKind = 0u;
+    if(queryView.kind == ProxyKind::PointCloud && queryView.scaleMinMargin.w < 0.0f){
+        if(queryView.points.size() == 1u){
+            outQueryKind = 1u;
+            outSphere.centerRadius = f32x4(VectorSingle(queryView.points[0u], 0.0f), queryView.radius);
+        }
+        else if(queryView.points.size() == 2u){
+            outQueryKind = 2u;
+            outCapsule.center1Radius = f32x4(VectorSingle(queryView.points[0u], 0.0f), queryView.radius);
+            outCapsule.center2 = f32x4(VectorSingle(queryView.points[1u], 0.0f), 0.0f);
+        }
+    }
+}
+
 [arena]
 class PhysicsWorld{
     public WorldDef m_def;
@@ -2169,6 +2189,60 @@ class PhysicsWorld{
     }
 
     private b8 validateShapeQueryProxyView(const ShapeProxyView queryView)const;
+    private b8 validateShapeCastInput(const ShapeCastInput input)const;
+    private void computeShapeCastInitialBounds(
+        const ShapeProxyView queryView,
+        const ShapeCastInput input,
+        mut VectorSingle outOriginPos,
+        mut VectorSingle outOriginRot,
+        mut VectorSingle outEndRot,
+        mut VectorSingle outCenterOrigin,
+        mut VectorSingle outHalfExtent
+    )const;
+    private void queryBroadPhaseShapeCastClosest<Callback>(
+        const VectorSingle castCenterOrigin,
+        const VectorSingle castHalfExtent,
+        const VectorSingle trans,
+        const u64 queryMask,
+        const u32 queryLayerMask,
+        const u8 reqNodeFlags,
+        const Callback evalCandidate,
+        mut ShapeCastHit best
+    )const{
+        for(usize t = 0u; t < s_TreeCount; ++t){
+            this.m_broadPhase.trees[t].shapeCastFiltered(
+                castCenterOrigin,
+                castHalfExtent,
+                trans,
+                queryMask,
+                queryLayerMask,
+                best.fraction,
+                reqNodeFlags,
+                lambda[const this, const t, const evalCandidate, mut best](const u32 proxyId, const u32 shapeIdx, const f32 curMaxFraction) -> f32{
+                    if(this.isAwakeShapeDuringDirtyTree(t, shapeIdx))
+                        return curMaxFraction;
+                    evalCandidate(shapeIdx);
+                    return best.fraction;
+                });
+        }
+        if(best.fraction > 0.0f){
+            const VectorSingle c0Min = castCenterOrigin - castHalfExtent;
+            const VectorSingle c0Max = castCenterOrigin + castHalfExtent;
+            const VectorSingle tMaxTrans = trans * best.fraction;
+            const VectorSingle awakeMin = Min(c0Min, c0Min + tMaxTrans);
+            const VectorSingle awakeMax = Max(c0Max, c0Max + tMaxTrans);
+            this.queryAwakeShapesAabb(
+                awakeMin,
+                awakeMax,
+                queryMask,
+                queryLayerMask,
+                reqNodeFlags,
+                lambda[const evalCandidate, mut best](const u32 shapeIdx) -> b8{
+                    evalCandidate(shapeIdx);
+                    return best.fraction > 0.0f;
+                });
+        }
+    }
 
     private b8 validateShapeQueryProxy(const ShapeProxy queryProxy)const{
         return this.validateShapeQueryProxyView(MakeShapeProxyView(queryProxy));
@@ -3437,17 +3511,7 @@ class PhysicsWorld{
         HullShape queryHull;
         u8 queryKind = 0u;
         b8 queryHullAttempted = false;
-        if(queryView.kind == ProxyKind::PointCloud && queryView.scaleMinMargin.w < 0.0f){
-            if(queryView.points.size() == 1u){
-                queryKind = 1u;
-                querySphere.centerRadius = f32x4(VectorSingle(queryView.points[0u], 0.0f), queryView.radius);
-            }
-            else if(queryView.points.size() == 2u){
-                queryKind = 2u;
-                queryCapsule.center1Radius = f32x4(VectorSingle(queryView.points[0u], 0.0f), queryView.radius);
-                queryCapsule.center2 = f32x4(VectorSingle(queryView.points[1u], 0.0f), 0.0f);
-            }
-        }
+        InitOverlapQueryFastPath(queryView, querySphere, queryCapsule, queryKind);
         const Optional<ShapeQueryFilterCallback> emptyFilter = Optional<ShapeQueryFilterCallback>();
         for(usize ci = 0u; ci < candidateShapeIds.size(); ++ci){
             const u32 shapeIdx = candidateShapeIds[ci];

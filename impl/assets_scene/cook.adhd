@@ -204,13 +204,6 @@ Expected<ProjectAsset> BuildProjectAssetFromEntry(const ProjectCookEntry entry){
     return asset;
 }
 
-Expected<ProjectAsset> BuildProjectAssetFromStartScene(const Name virtualPath, const SceneRef startScene){
-    ProjectCookEntry entry;
-    entry.virtualPath = virtualPath;
-    entry.startScene = startScene;
-    return BuildProjectAssetFromEntry(entry);
-}
-
 Expected<SceneAsset> BuildSceneAssetFromContents(
     const Name virtualPath,
     const SceneSubsystemConfigVector subsystems,
@@ -1176,40 +1169,11 @@ b8 ResolveAndVisitSceneSubsystemCook(
         }
     }
 
-    for(usize fi = 0u; fi < meta.fieldCount(); ++fi){
-        if(overriddenFieldIndices.find(cast<u64>(fi)) != overriddenFieldIndices.end())
-            continue;
-        const borrow BridgedSubsystemField field = meta.fieldAt(fi);
-        if(field.kind == LogicFieldKind::AssetRef){
-            const StringView defText = field.defaultAssetRef.view();
-            if(!defText.empty()){
-                const Expected<Name> parsedDef = ParseName(defText);
-                if(parsedDef.has_value())
-                    AppendSubsystemAssetDepIfUnique(parsedDef.value(), field.auxTypeName.view(), outDeps);
-            }
-        }
-        else if(field.kind == LogicFieldKind::AssetRefList){
-            for(usize li = 0u; li < field.defaultListCount; ++li){
-                const StringView defItem = meta.defaultAssetRefListItemAt(field.defaultListBegin + li);
-                if(!defItem.empty()){
-                    const Expected<Name> parsedItem = ParseName(defItem);
-                    if(parsedItem.has_value())
-                        AppendSubsystemAssetDepIfUnique(parsedItem.value(), field.auxTypeName.view(), outDeps);
-                }
-            }
-        }
-    }
+    CollectDefaultSubsystemFieldAssetDeps(meta, overriddenFieldIndices, outDeps);
 
     Vector<LogicText> parents;
-    parents.reserve(meta.parentTypeNameCount());
-    for(usize pi = 0u; pi < meta.parentTypeNameCount(); ++pi){
-        LogicText p;
-        if(!p.assign(meta.parentTypeNameAt(pi))){
-            error("{} '{}': parent subsystem nickname '{}' exceeds LogicText capacity", s_SceneDiagnosticPrefix, PathToString(nwbFile), meta.parentTypeNameAt(pi));
-            return false;
-        }
-        parents.push_back(p);
-    }
+    if(!CollectSubsystemParentNicknames(meta, s_SceneDiagnosticPrefix, parents))
+        return false;
 
     for(usize pi = 0u; pi < parents.size(); ++pi){
         const StringView parentText = parents[pi].view();
@@ -1243,6 +1207,54 @@ b8 ResolveAndVisitSceneSubsystemCook(
     }
 
     visitState.insert_or_assign(scriptHash, cast<u8>(2u));
+    return true;
+}
+
+void CollectDefaultSubsystemFieldAssetDeps(
+    const BridgedSubsystemMetadata meta,
+    const HashSet<u64> overriddenFieldIndices,
+    mut Vector<SceneSubsystemAssetDependency> outDeps
+){
+    for(usize fi = 0u; fi < meta.fieldCount(); ++fi){
+        if(overriddenFieldIndices.find(cast<u64>(fi)) != overriddenFieldIndices.end())
+            continue;
+        const borrow BridgedSubsystemField field = meta.fieldAt(fi);
+        if(field.kind == LogicFieldKind::AssetRef){
+            const StringView defText = field.defaultAssetRef.view();
+            if(!defText.empty()){
+                const Expected<Name> parsedDef = ParseName(defText);
+                if(parsedDef.has_value())
+                    AppendSubsystemAssetDepIfUnique(parsedDef.value(), field.auxTypeName.view(), outDeps);
+            }
+        }
+        else if(field.kind == LogicFieldKind::AssetRefList){
+            for(usize li = 0u; li < field.defaultListCount; ++li){
+                const StringView defItem = meta.defaultAssetRefListItemAt(field.defaultListBegin + li);
+                if(!defItem.empty()){
+                    const Expected<Name> parsedItem = ParseName(defItem);
+                    if(parsedItem.has_value())
+                        AppendSubsystemAssetDepIfUnique(parsedItem.value(), field.auxTypeName.view(), outDeps);
+                }
+            }
+        }
+    }
+}
+
+b8 CollectSubsystemParentNicknames(
+    const BridgedSubsystemMetadata meta,
+    const StringView contextPrefix,
+    mut Vector<LogicText> outParents
+){
+    outParents.clear();
+    outParents.reserve(meta.parentTypeNameCount());
+    for(usize pi = 0u; pi < meta.parentTypeNameCount(); ++pi){
+        LogicText p;
+        if(!p.assign(meta.parentTypeNameAt(pi))){
+            error("{}: parent subsystem nickname '{}' exceeds LogicText capacity", contextPrefix, meta.parentTypeNameAt(pi));
+            return false;
+        }
+        outParents.push_back(p);
+    }
     return true;
 }
 
@@ -1312,40 +1324,11 @@ b8 VisitCachedSceneSubsystemCook(
         }
     }
 
-    for(usize fi = 0u; fi < meta.fieldCount(); ++fi){
-        if(overriddenFieldIndices.find(cast<u64>(fi)) != overriddenFieldIndices.end())
-            continue;
-        const borrow BridgedSubsystemField field = meta.fieldAt(fi);
-        if(field.kind == LogicFieldKind::AssetRef){
-            const StringView defText = field.defaultAssetRef.view();
-            if(!defText.empty()){
-                const Expected<Name> parsedDef = ParseName(defText);
-                if(parsedDef.has_value())
-                    AppendSubsystemAssetDepIfUnique(parsedDef.value(), field.auxTypeName.view(), outDeps);
-            }
-        }
-        else if(field.kind == LogicFieldKind::AssetRefList){
-            for(usize li = 0u; li < field.defaultListCount; ++li){
-                const StringView defItem = meta.defaultAssetRefListItemAt(field.defaultListBegin + li);
-                if(!defItem.empty()){
-                    const Expected<Name> parsedItem = ParseName(defItem);
-                    if(parsedItem.has_value())
-                        AppendSubsystemAssetDepIfUnique(parsedItem.value(), field.auxTypeName.view(), outDeps);
-                }
-            }
-        }
-    }
+    CollectDefaultSubsystemFieldAssetDeps(meta, overriddenFieldIndices, outDeps);
 
     Vector<LogicText> parents;
-    parents.reserve(meta.parentTypeNameCount());
-    for(usize pi = 0u; pi < meta.parentTypeNameCount(); ++pi){
-        LogicText p;
-        if(!p.assign(meta.parentTypeNameAt(pi))){
-            error("{}: parent subsystem nickname '{}' exceeds LogicText capacity", s_SceneDiagnosticPrefix, meta.parentTypeNameAt(pi));
-            return false;
-        }
-        parents.push_back(p);
-    }
+    if(!CollectSubsystemParentNicknames(meta, s_SceneDiagnosticPrefix, parents))
+        return false;
 
     for(usize pi = 0u; pi < parents.size(); ++pi){
         const Expected<Name> parsedParent = ParseName(parents[pi].view());

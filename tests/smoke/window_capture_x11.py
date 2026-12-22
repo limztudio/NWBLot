@@ -2,7 +2,7 @@ import ctypes
 import time
 from window_capture_outcome import SmokeSkip, SmokeFailure, write_status  # noqa: E402
 from window_capture_x11_pixels import X11DrawablePixels  # noqa: E402
-from window_capture_x11_input import X11InputSender  # noqa: E402
+from window_capture_x11_input import X11InputConstants, X11InputSender  # noqa: E402
 
 
 LIT_WINDOW_POLL_SECONDS = 0.1
@@ -33,24 +33,10 @@ class LinuxXImage(ctypes.Structure):
     ("f", LinuxXImageFuncs),]
 
 
-class LinuxX11Capture:
-    KEY_PRESS = 2
-    KEY_RELEASE = 3
-    BUTTON_PRESS = 4
-    BUTTON_RELEASE = 5
-    MOTION_NOTIFY = 6
-    KEY_PRESS_MASK = 1 << 0
-    KEY_RELEASE_MASK = 1 << 1
-    BUTTON_PRESS_MASK = 1 << 2
-    BUTTON_RELEASE_MASK = 1 << 3
-    BUTTON1_MASK = 1 << 8
-    POINTER_MOTION_MASK = 1 << 6
+class LinuxX11Capture(X11InputConstants):
     LSB_FIRST = 0
     IS_VIEWABLE = 2
-    CURRENT_TIME = 0
     REVERT_TO_PARENT = 2
-    BUTTON_LEFT = 1
-    XK_RETURN = 0xFF0D
     Z_PIXMAP = 2
     XWindowAttributes = LinuxXWindowAttributes
     XImage = LinuxXImage

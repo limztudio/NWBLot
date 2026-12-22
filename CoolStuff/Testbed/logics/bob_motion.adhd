@@ -8,18 +8,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorSingle NormalizeBobAxis(const VectorSingle rawAxis){
-    const VectorSingle fallback(0.0f, 1.0f, 0.0f, 0.0f);
-    if(!IsFinite(rawAxis.xyz))
-        return fallback;
-    const VectorSingle axis3(rawAxis.x, rawAxis.y, rawAxis.z, 0.0f);
-    const f32 lenSq = LengthSq(axis3.xyz);
-    if(!(lenSq > 1.0e-8f))
-        return fallback;
-    return VectorSingle(axis3 * Rsqrt(VectorSingle(lenSq)), 0.0f);
-}
-
-
 [logic("bob_motion")]
 class BobMotionLogic : ILogic{
     public f32 amplitude = 0.2f;
@@ -58,7 +46,7 @@ class BobMotionLogic : ILogic{
         VectorSingle sinPhase(0.0f);
         VectorSingle cosPhase(0.0f);
         VectorSinCos(sinPhase, cosPhase, VectorSingle(this.m_elapsed * this.frequency + this.phaseOffset));
-        const VectorSingle safeAxis = NormalizeBobAxis(VectorSingle(this.axis));
+        const VectorSingle safeAxis = NormalizeSceneVector3Or(VectorSingle(this.axis), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), 1.0e-8f);
         const VectorSingle nextPos = VectorSingle(this.m_basePos) + safeAxis * (this.amplitude * sinPhase.x);
         if(IsFinite(nextPos.xyz))
             xf.position = f32x4(nextPos, 0.0f);

@@ -53,27 +53,6 @@ b8 NwbCsgExactBoxWithinTolerance(const VectorSingle q, const f32 maxQ, const f32
     return Dot(clamped.xyz, clamped.xyz) <= tolerance * tolerance;
 }
 
-b8 NwbCsgReceiverPixelDiscardWithWorldTolerance(const u32 csgContextHeapSlot, const u32 receiverIndex, const VectorSingle worldPosition, const f32 worldDistanceTolerance){
-    const NwbCsgReceiverRange receiverRange = NwbCsgReceiverRanges(csgContextHeapSlot).loadUniform(receiverIndex);
-    const GpuBuffer<NwbCsgCutter> cutters = NwbCsgCutters(csgContextHeapSlot);
-    const f32 safeWorldDistanceTolerance = Max(worldDistanceTolerance, 0.0f);
-    for(u32 cutterIndex = 0u; cutterIndex < receiverRange.rangeInfo.y; ++cutterIndex){
-        const NwbCsgCutter cutter = cutters.loadUniform(receiverRange.rangeInfo.x + cutterIndex);
-        const f32 shapeDistanceTolerance = safeWorldDistanceTolerance * cutter.worldToShapeScaleBound;
-        if(((cutter.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) != 0u){
-            VectorSingle q = VectorSingle(0.0f);
-            f32 maxQ = 0.0f;
-            NwbCsgExactBoxSignedDelta(worldPosition, cutter, q, maxQ);
-            if(NwbCsgExactBoxWithinTolerance(q, maxQ, shapeDistanceTolerance))
-                return true;
-        }
-        else if(NwbCsgEvaluateDistance(worldPosition, cutter) <= shapeDistanceTolerance)
-            return true;
-    }
-
-    return false;
-}
-
 u32 NwbCsgReceiverPixelClipState(
     const u32 csgContextHeapSlot,
     const u32 receiverIndex,

@@ -3,8 +3,7 @@
 
 
 #include <impl/assets_shader/gpu_command_bindings.adhd>
-#include <impl/assets_shader/gpu_pipeline_options.adhd>
-#include <impl/assets_shader/gpu_spill_allocator.adhd>
+#include <impl/assets_shader/gpu_pipeline_cache_base.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -326,37 +325,30 @@ class CachedRayTracingPipeline{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class GpuRayTracingPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
-    private mut GraphicsRuntime m_graphics;
-    private Futex m_mutex;
+class GpuRayTracingPipelineCache : GpuPipelineCacheBase{
     private BindingLayoutHandle m_rayTracingPushLayout;
     private HashMap<Name, Vector<CachedRayTracingPipeline>> m_pipelines;
     private HashMap<u64, RayTracingShaderTableHandle> m_shaderTablesByKey;
     private HashMap<u64, Vector<Name>> m_shaderTableDepsByKey;
     private Optional<Func<64u, Expected<RayTracingShaderTableHandle>(const Name, const Name, const Name, const Name, const Name, const Name, const StringView, const u64, const GpuRayTracingShaderLoadOptions)>> m_autoAcquire;
     private Optional<Func<64u, Expected<ShaderHandle>(const Name, const StringView, const ShaderType, const ShaderLoadOptions)>> m_declaredShaderLoader;
-    private GpuSpillParamAllocator m_spillAllocator;
-    private u64 m_shaderInvalidationListenerId;
 
     public GpuRayTracingPipelineCache(mut GraphicsRuntime graphics){
-        this.m_graphics = graphics;
-        this.m_shaderInvalidationListenerId = this.m_graphics.registerShaderInvalidationListener(
+        this.initPipelineCacheBase(
+            graphics,
             lambda[mut this](const Name shaderAssetId) -> u32{
                 return this.invalidateShader(shaderAssetId);
             });
     }
 
     public ~GpuRayTracingPipelineCache(){
-        if(this.m_shaderInvalidationListenerId != 0u){
-            this.m_graphics.unregisterShaderInvalidationListener(this.m_shaderInvalidationListenerId);
-            this.m_shaderInvalidationListenerId = 0u;
-        }
+        this.unregisterInvalidationListener();
         this.reset();
     }
 
     public void reset(){
         const FutexGuard lock = AcquireFutex(this.m_mutex);
-        this.m_spillAllocator.release(this.m_graphics);
+        this.releaseSpillAllocatorLocked();
         this.m_pipelines.clear();
         this.m_shaderTablesByKey.clear();
         this.m_shaderTableDepsByKey.clear();
@@ -369,25 +361,9 @@ class GpuRayTracingPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
         return this.m_rayTracingPushLayout;
     }
 
-    public mut GpuSpillParamAllocator spillAllocator()override{
-        return this.m_spillAllocator;
-    }
-
-    public b8 beginFrame(){
-        return this.m_spillAllocator.beginFrame(this.m_graphics);
-    }
-
-    public void recordSpillSubmission(const QueueSubmissionToken token){
-        this.m_spillAllocator.recordSubmission(this.m_graphics.getDevice(), token);
-    }
-
-    public void recordSpillSubmissionForFrame(const u64 frameIndex, const QueueSubmissionToken token)override{
-        this.m_spillAllocator.recordSubmissionForFrame(this.m_graphics.getDevice(), frameIndex, token);
-    }
-
     public b8 ensureBindingLayout(){
         const FutexGuard lock = AcquireFutex(this.m_mutex);
-        return EnsurePushConstantBindingLayout(s_GpuKernelPushConstantBytes, ShaderTypeMask::AllRayTracing, this.m_graphics.getDevice(), this.m_rayTracingPushLayout);
+        return EnsurePushConstantBindingLayout(s_GpuKernelPushConstantBytes, ShaderTypeMask::AllRayTracing, this.m_graphics.value().getDevice(), this.m_rayTracingPushLayout);
     }
 
     public void setAutoAcquire(const Func<64u, Expected<RayTracingShaderTableHandle>(const Name, const Name, const Name, const Name, const Name, const Name, const StringView, const u64, const GpuRayTracingShaderLoadOptions)> acquireFn){
@@ -825,33 +801,33 @@ class GpuRayTracingPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
         if(!this.ensureBindingLayout())
             return MakeUnexpected(Failure());
 
-        mut Device device = this.m_graphics.getDevice();
+        mut Device device = this.m_graphics.value().getDevice();
         const GpuDescriptorHeap heap = device.getDescriptorHeap();
         if(!heap.isInitialized())
             return MakeUnexpected(Failure());
 
         ShaderHandle rgenShader;
-        if(!Load<RayGenerationShader, PathResolverT>(rayGenShaderId, rgenVariant, rayGenShaderId, s_GpuKernelDispatcherOwnerName, assetManager, Optional<Name>(), loadOptions.rayGeneration, this.m_graphics, shaderPathResolver, rgenShader))
+        if(!Load<RayGenerationShader, PathResolverT>(rayGenShaderId, rgenVariant, rayGenShaderId, s_GpuKernelDispatcherOwnerName, assetManager, Optional<Name>(), loadOptions.rayGeneration, this.m_graphics.value(), shaderPathResolver, rgenShader))
             return MakeUnexpected(Failure());
 
         ShaderHandle missShader;
-        if(missShaderId != s_NameNone && !Load<MissShader, PathResolverT>(missShaderId, missVariant, missShaderId, s_GpuKernelDispatcherOwnerName, assetManager, Optional<Name>(), loadOptions.miss, this.m_graphics, shaderPathResolver, missShader))
+        if(missShaderId != s_NameNone && !Load<MissShader, PathResolverT>(missShaderId, missVariant, missShaderId, s_GpuKernelDispatcherOwnerName, assetManager, Optional<Name>(), loadOptions.miss, this.m_graphics.value(), shaderPathResolver, missShader))
             return MakeUnexpected(Failure());
 
         ShaderHandle chitShader;
-        if(closestHitShaderId != s_NameNone && !Load<ClosestHitShader, PathResolverT>(closestHitShaderId, chitVariant, closestHitShaderId, s_GpuKernelDispatcherOwnerName, assetManager, Optional<Name>(), loadOptions.closestHit, this.m_graphics, shaderPathResolver, chitShader))
+        if(closestHitShaderId != s_NameNone && !Load<ClosestHitShader, PathResolverT>(closestHitShaderId, chitVariant, closestHitShaderId, s_GpuKernelDispatcherOwnerName, assetManager, Optional<Name>(), loadOptions.closestHit, this.m_graphics.value(), shaderPathResolver, chitShader))
             return MakeUnexpected(Failure());
 
         ShaderHandle ahitShader;
-        if(anyHitShaderId != s_NameNone && !Load<AnyHitShader, PathResolverT>(anyHitShaderId, ahitVariant, anyHitShaderId, s_GpuKernelDispatcherOwnerName, assetManager, Optional<Name>(), loadOptions.anyHit, this.m_graphics, shaderPathResolver, ahitShader))
+        if(anyHitShaderId != s_NameNone && !Load<AnyHitShader, PathResolverT>(anyHitShaderId, ahitVariant, anyHitShaderId, s_GpuKernelDispatcherOwnerName, assetManager, Optional<Name>(), loadOptions.anyHit, this.m_graphics.value(), shaderPathResolver, ahitShader))
             return MakeUnexpected(Failure());
 
         ShaderHandle isectShader;
-        if(intersectionShaderId != s_NameNone && !Load<IntersectionShader, PathResolverT>(intersectionShaderId, isectVariant, intersectionShaderId, s_GpuKernelDispatcherOwnerName, assetManager, Optional<Name>(), loadOptions.intersection, this.m_graphics, shaderPathResolver, isectShader))
+        if(intersectionShaderId != s_NameNone && !Load<IntersectionShader, PathResolverT>(intersectionShaderId, isectVariant, intersectionShaderId, s_GpuKernelDispatcherOwnerName, assetManager, Optional<Name>(), loadOptions.intersection, this.m_graphics.value(), shaderPathResolver, isectShader))
             return MakeUnexpected(Failure());
 
         ShaderHandle callableShader;
-        if(callableShaderId != s_NameNone && !Load<CallableShader, PathResolverT>(callableShaderId, callVariant, callableShaderId, s_GpuKernelDispatcherOwnerName, assetManager, Optional<Name>(), loadOptions.callable, this.m_graphics, shaderPathResolver, callableShader))
+        if(callableShaderId != s_NameNone && !Load<CallableShader, PathResolverT>(callableShaderId, callVariant, callableShaderId, s_GpuKernelDispatcherOwnerName, assetManager, Optional<Name>(), loadOptions.callable, this.m_graphics.value(), shaderPathResolver, callableShader))
             return MakeUnexpected(Failure());
 
         RayTracingPipelineDesc desc = device.makeRayTracingPipelineDesc();
@@ -1069,7 +1045,7 @@ class GpuRayTracingPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
         if(!this.ensureBindingLayout())
             return MakeUnexpected(Failure());
 
-        mut Device device = this.m_graphics.getDevice();
+        mut Device device = this.m_graphics.value().getDevice();
         const GpuDescriptorHeap heap = device.getDescriptorHeap();
         if(!heap.isInitialized())
             return MakeUnexpected(Failure());
@@ -1223,22 +1199,22 @@ class GpuRayTracingPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
             b8 ok = false;
             switch(stageType){
             case ShaderType::RayGenerationStage:
-                ok = Load<RayGenerationShader, PathResolverT>(shaderId, variantName, shaderId, s_GpuKernelDispatcherOwnerName, assetMgr, Optional<Name>(), loadOpts, this.m_graphics, shaderPathResolver, loaded);
+                ok = Load<RayGenerationShader, PathResolverT>(shaderId, variantName, shaderId, s_GpuKernelDispatcherOwnerName, assetMgr, Optional<Name>(), loadOpts, this.m_graphics.value(), shaderPathResolver, loaded);
                 break;
             case ShaderType::MissStage:
-                ok = Load<MissShader, PathResolverT>(shaderId, variantName, shaderId, s_GpuKernelDispatcherOwnerName, assetMgr, Optional<Name>(), loadOpts, this.m_graphics, shaderPathResolver, loaded);
+                ok = Load<MissShader, PathResolverT>(shaderId, variantName, shaderId, s_GpuKernelDispatcherOwnerName, assetMgr, Optional<Name>(), loadOpts, this.m_graphics.value(), shaderPathResolver, loaded);
                 break;
             case ShaderType::ClosestHitStage:
-                ok = Load<ClosestHitShader, PathResolverT>(shaderId, variantName, shaderId, s_GpuKernelDispatcherOwnerName, assetMgr, Optional<Name>(), loadOpts, this.m_graphics, shaderPathResolver, loaded);
+                ok = Load<ClosestHitShader, PathResolverT>(shaderId, variantName, shaderId, s_GpuKernelDispatcherOwnerName, assetMgr, Optional<Name>(), loadOpts, this.m_graphics.value(), shaderPathResolver, loaded);
                 break;
             case ShaderType::AnyHitStage:
-                ok = Load<AnyHitShader, PathResolverT>(shaderId, variantName, shaderId, s_GpuKernelDispatcherOwnerName, assetMgr, Optional<Name>(), loadOpts, this.m_graphics, shaderPathResolver, loaded);
+                ok = Load<AnyHitShader, PathResolverT>(shaderId, variantName, shaderId, s_GpuKernelDispatcherOwnerName, assetMgr, Optional<Name>(), loadOpts, this.m_graphics.value(), shaderPathResolver, loaded);
                 break;
             case ShaderType::IntersectionStage:
-                ok = Load<IntersectionShader, PathResolverT>(shaderId, variantName, shaderId, s_GpuKernelDispatcherOwnerName, assetMgr, Optional<Name>(), loadOpts, this.m_graphics, shaderPathResolver, loaded);
+                ok = Load<IntersectionShader, PathResolverT>(shaderId, variantName, shaderId, s_GpuKernelDispatcherOwnerName, assetMgr, Optional<Name>(), loadOpts, this.m_graphics.value(), shaderPathResolver, loaded);
                 break;
             case ShaderType::CallableStage:
-                ok = Load<CallableShader, PathResolverT>(shaderId, variantName, shaderId, s_GpuKernelDispatcherOwnerName, assetMgr, Optional<Name>(), loadOpts, this.m_graphics, shaderPathResolver, loaded);
+                ok = Load<CallableShader, PathResolverT>(shaderId, variantName, shaderId, s_GpuKernelDispatcherOwnerName, assetMgr, Optional<Name>(), loadOpts, this.m_graphics.value(), shaderPathResolver, loaded);
                 break;
             default:
                 break;

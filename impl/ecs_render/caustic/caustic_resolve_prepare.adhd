@@ -53,28 +53,35 @@ void NwbCausticResolvePrepareRun(
     g_NwbCausticPrepareGeom[groupThreadID.y * s_CausticPrepareTileSide + groupThreadID.x] = selfGeom;
     if(inBounds)
         geometryOutput.storeUniform(pixel, f32x4(cast<f32>(selfGeom.x), cast<f32>(selfGeom.y), cast<f32>(selfGeom.z), cast<f32>(selfGeom.w)));
-    if(threadIndex < s_ShaderCausticResolveGroupSize * 2u){
-        u32 bx = s_ShaderCausticResolveGroupSize;
-        u32 by = threadIndex;
-        if(threadIndex >= s_ShaderCausticResolveGroupSize){
-            bx = threadIndex - s_ShaderCausticResolveGroupSize;
-            by = s_ShaderCausticResolveGroupSize;
-        }
-        const u32 bhx = Min(groupID.x * s_ShaderCausticResolveGroupSize + bx, maxHx);
-        const u32 bhy = Min(groupID.y * s_ShaderCausticResolveGroupSize + by, maxHy);
-        g_NwbCausticPrepareGeom[by * s_CausticPrepareTileSide + bx] = NwbCausticPrepareSampleGeom(params, worldPositionTex, depthTex, bhx, bhy);
-    }
-    GroupMemoryBarrierWithGroupSync();
 
-    VectorHalf result = VectorHalf(0.0h, 0.0h, 0.0h, 1.0h);
+    b8 hasFlux = false;
+    VectorSingle flux = VectorSingle(0.0f);
     if(inBounds && selfGeom.w > s_CausticResolveValidThreshold){
-        VectorSingle flux = VectorSingle(
+        flux = VectorSingle(
             cast<f32>(accumulatorTex.loadUniform(i32x4u(texel.x, texel.y, cast<i32>(s_ShaderCausticAccumulatorChannelRed), 0))),
             cast<f32>(accumulatorTex.loadUniform(i32x4u(texel.x, texel.y, cast<i32>(s_ShaderCausticAccumulatorChannelGreen), 0))),
             cast<f32>(accumulatorTex.loadUniform(i32x4u(texel.x, texel.y, cast<i32>(s_ShaderCausticAccumulatorChannelBlue), 0))),
             0.0f
         );
-        if(flux.x > 0.0f || flux.y > 0.0f || flux.z > 0.0f){
+        hasFlux = flux.x > 0.0f || flux.y > 0.0f || flux.z > 0.0f;
+    }
+    const b8 anyFlux = WaveGetLaneCount() < s_ShaderCausticResolveGroupSize * s_ShaderCausticResolveGroupSize || WaveActiveAnyTrue(hasFlux);
+    VectorHalf result = VectorHalf(0.0h, 0.0h, 0.0h, 1.0h);
+    if(anyFlux){
+        if(threadIndex < s_ShaderCausticResolveGroupSize * 2u){
+            u32 bx = s_ShaderCausticResolveGroupSize;
+            u32 by = threadIndex;
+            if(threadIndex >= s_ShaderCausticResolveGroupSize){
+                bx = threadIndex - s_ShaderCausticResolveGroupSize;
+                by = s_ShaderCausticResolveGroupSize;
+            }
+            const u32 bhx = Min(groupID.x * s_ShaderCausticResolveGroupSize + bx, maxHx);
+            const u32 bhy = Min(groupID.y * s_ShaderCausticResolveGroupSize + by, maxHy);
+            g_NwbCausticPrepareGeom[by * s_CausticPrepareTileSide + bx] = NwbCausticPrepareSampleGeom(params, worldPositionTex, depthTex, bhx, bhy);
+        }
+        GroupMemoryBarrierWithGroupSync();
+
+        if(hasFlux){
             f32 edgeScale = 1.0f;
             if(pixel.x * 2u + 1u >= params.width)
                 edgeScale *= 2.0f;

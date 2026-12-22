@@ -214,6 +214,7 @@ b8 CausticPipelineSet::ensureCausticResolvePipeline(){
         return false;
     }
 
+    this.m_kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(CausticResolvePipeline, "compute"), 64u);
     Array<StringView, 6u> variants;
     variants[0u] = GpuVariantName(CausticResolvePipeline, CausticResolvePipeline::NwbCausticResolveCompiledStage::V0);
     variants[1u] = GpuVariantName(CausticResolvePipeline, CausticResolvePipeline::NwbCausticResolveCompiledStage::V1);
@@ -238,6 +239,7 @@ b8 CausticPipelineSet::ensureCausticResolvePipeline(){
 }
 
 b8 CausticPipelineSet::ensureCausticGeometryDownsamplePipeline(){
+    this.m_kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(CausticGeometryDownsamplePipeline, "compute"), 0u);
     if(!RegisterRendererComputePipeline(s_SubsystemNameRefractive, this.m_kernelPipelineCache,
         this.m_graphics.getDevice(),
         this.m_shaderSystem,
@@ -252,6 +254,7 @@ b8 CausticPipelineSet::ensureCausticGeometryDownsamplePipeline(){
 }
 
 b8 CausticPipelineSet::ensureCausticAccumulatorDecayPipeline(){
+    this.m_kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(CausticAccumulatorDecayPipeline, "compute"), 0u);
     if(!RegisterRendererComputePipeline(s_SubsystemNameRefractive, this.m_kernelPipelineCache,
         this.m_graphics.getDevice(),
         this.m_shaderSystem,

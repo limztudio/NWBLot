@@ -252,66 +252,72 @@ b8 NwbOpticalBootstrap(
         return true;
     }
 #endif
+#if NWB_OPTICAL_CSG_FAST || NWB_RT_CSG_ENABLED
 #if NWB_OPTICAL_CSG_FAST
     if(!config.csgContext.valid() || !csgContextReady){
         result.csgDeferred = true;
         return false;
     }
-    f32 probeCutEntryT = 0.0f;
-#if NWB_CSG_RAY_USE_LDS_HEADER
-    b8 probeCuts = NwbCsgRayTransparentCutterEntryT(NwbCsgRayLoadHeader(config.csgContext.slot), rayOrigin, bootstrapDirection, 0.0f, bootstrapDistance, probeCutEntryT);
-#else
-    b8 probeCuts = NwbCsgRayTransparentCutterEntryT(probeCsgHeader, rayOrigin, bootstrapDirection, 0.0f, bootstrapDistance, probeCutEntryT);
 #endif
-    if(probeCuts){
-        [loop] for(u32 altTry = 0u; altTry < 4u && result.queryBudgetUnits + 2u < config.maxQueries; ++altTry){
-            VectorSingle altDirection = VectorSingle(Normalize(VectorSingle(s_OpticalBootstrapMinorAxisA, -s_OpticalBootstrapMajorAxis, s_OpticalBootstrapMinorAxisB, 0.0f).xyz), 0.0f);
-            if(altTry == 1u)
-                altDirection = VectorSingle(Normalize(VectorSingle(s_OpticalBootstrapMinorAxisA, s_OpticalBootstrapMajorAxis, s_OpticalBootstrapMinorAxisB, 0.0f).xyz), 0.0f);
-            else if(altTry == 2u)
-                altDirection = VectorSingle(Normalize(VectorSingle(s_OpticalBootstrapMinorAxisA, s_OpticalBootstrapMinorAxisB, s_OpticalBootstrapMajorAxis, 0.0f).xyz), 0.0f);
-            else if(altTry == 3u)
-                altDirection = VectorSingle(Normalize(VectorSingle(s_OpticalBootstrapMinorAxisA, s_OpticalBootstrapMinorAxisB, -s_OpticalBootstrapMajorAxis, 0.0f).xyz), 0.0f);
-            if(All(altDirection == bootstrapDirection))
-                continue;
-            VectorSingle altOrigin = VectorSingle(0.0f);
-            f32 altDistance = 0.0f;
-            NwbOpticalBuildBootstrapRay(o3, boundsMin, boundsMax, tolerance, altDirection, altOrigin, altDistance);
-            if(IsFinite(altDistance) && altDistance > 0.0f && IsFinite(altOrigin) && (Any(altOrigin < boundsMin) || Any(altOrigin > boundsMax))){
-                f32 altCutEntryT = 0.0f;
+    if(config.csgContext.valid() && csgContextReady){
+        f32 probeCutEntryT = 0.0f;
 #if NWB_CSG_RAY_USE_LDS_HEADER
-                if(NwbCsgRayTransparentCutterEntryT(NwbCsgRayLoadHeader(config.csgContext.slot), altOrigin, altDirection, 0.0f, altDistance, altCutEntryT))
+        b8 probeCuts = NwbCsgRayTransparentCutterEntryT(NwbCsgRayLoadHeader(config.csgContext.slot), rayOrigin, bootstrapDirection, 0.0f, bootstrapDistance, probeCutEntryT);
 #else
-                if(NwbCsgRayTransparentCutterEntryT(probeCsgHeader, altOrigin, altDirection, 0.0f, altDistance, altCutEntryT))
+        b8 probeCuts = NwbCsgRayTransparentCutterEntryT(probeCsgHeader, rayOrigin, bootstrapDirection, 0.0f, bootstrapDistance, probeCutEntryT);
 #endif
+        if(probeCuts){
+            [loop] for(u32 altTry = 0u; altTry < 4u && result.queryBudgetUnits + 2u < config.maxQueries; ++altTry){
+                VectorSingle altDirection = VectorSingle(Normalize(VectorSingle(s_OpticalBootstrapMinorAxisA, -s_OpticalBootstrapMajorAxis, s_OpticalBootstrapMinorAxisB, 0.0f).xyz), 0.0f);
+                if(altTry == 1u)
+                    altDirection = VectorSingle(Normalize(VectorSingle(s_OpticalBootstrapMinorAxisA, s_OpticalBootstrapMajorAxis, s_OpticalBootstrapMinorAxisB, 0.0f).xyz), 0.0f);
+                else if(altTry == 2u)
+                    altDirection = VectorSingle(Normalize(VectorSingle(s_OpticalBootstrapMinorAxisA, s_OpticalBootstrapMinorAxisB, s_OpticalBootstrapMajorAxis, 0.0f).xyz), 0.0f);
+                else if(altTry == 3u)
+                    altDirection = VectorSingle(Normalize(VectorSingle(s_OpticalBootstrapMinorAxisA, s_OpticalBootstrapMinorAxisB, -s_OpticalBootstrapMajorAxis, 0.0f).xyz), 0.0f);
+                if(All(altDirection == bootstrapDirection))
                     continue;
-                if(!NwbOpticalConsumeQuery(config, result))
-                    return false;
-                RayDesc altRay;
-                altRay.Origin = altOrigin.xyz;
-                altRay.Direction = altDirection.xyz;
-                altRay.TMin = 0.0f;
-                altRay.TMax = altDistance;
-                RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> altQuery;
-                altQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRtOpticalTransparentInstanceMask, altRay);
-                ++result.physicalQueries;
-                while(altQuery.Proceed()){}
-                if(altQuery.CommittedStatus() == COMMITTED_NOTHING){
-                    result.transparentPath = false;
-                    return true;
+                VectorSingle altOrigin = VectorSingle(0.0f);
+                f32 altDistance = 0.0f;
+                NwbOpticalBuildBootstrapRay(o3, boundsMin, boundsMax, tolerance, altDirection, altOrigin, altDistance);
+                if(IsFinite(altDistance) && altDistance > 0.0f && IsFinite(altOrigin) && (Any(altOrigin < boundsMin) || Any(altOrigin > boundsMax))){
+                    f32 altCutEntryT = 0.0f;
+#if NWB_CSG_RAY_USE_LDS_HEADER
+                    if(NwbCsgRayTransparentCutterEntryT(NwbCsgRayLoadHeader(config.csgContext.slot), altOrigin, altDirection, 0.0f, altDistance, altCutEntryT))
+#else
+                    if(NwbCsgRayTransparentCutterEntryT(probeCsgHeader, altOrigin, altDirection, 0.0f, altDistance, altCutEntryT))
+#endif
+                        continue;
+                    if(!NwbOpticalConsumeQuery(config, result))
+                        return false;
+                    RayDesc altRay;
+                    altRay.Origin = altOrigin.xyz;
+                    altRay.Direction = altDirection.xyz;
+                    altRay.TMin = 0.0f;
+                    altRay.TMax = altDistance;
+                    RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> altQuery;
+                    altQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRtOpticalTransparentInstanceMask, altRay);
+                    ++result.physicalQueries;
+                    while(altQuery.Proceed()){}
+                    if(altQuery.CommittedStatus() == COMMITTED_NOTHING){
+                        result.transparentPath = false;
+                        return true;
+                    }
+                    rayOrigin = altOrigin;
+                    bootstrapDirection = altDirection;
+                    bootstrapDistance = altDistance;
+                    ray = altRay;
+                    probeCuts = false;
+                    break;
                 }
-                rayOrigin = altOrigin;
-                bootstrapDirection = altDirection;
-                bootstrapDistance = altDistance;
-                ray = altRay;
-                probeCuts = false;
-                break;
             }
         }
-    }
-    if(probeCuts){
-        result.csgDeferred = true;
-        return false;
+#if NWB_OPTICAL_CSG_FAST
+        if(probeCuts){
+            result.csgDeferred = true;
+            return false;
+        }
+#endif
     }
 #endif
 

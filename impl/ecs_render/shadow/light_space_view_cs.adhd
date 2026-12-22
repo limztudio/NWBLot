@@ -35,9 +35,11 @@ VectorSingle NwbLightSpaceCubeFaceDirection(const u32 face){
 b8 NwbLightSpaceBuildView(
     const NwbRayTraceMaterialContextSlots contextSlots,
     const DeferredBindlessResourceSlots deferredResources,
-    const GpuBuffer<NwbBvhNode> sceneRootBuffer,
     const GpuBuffer<u32> csgContext,
     const NwbLightSpaceViewParams params,
+    const VectorSingle rootMin,
+    const VectorSingle rootMax,
+    const b8 rootValid,
     mut LightSpaceViewGpu view
 ){
     view.depthRange = f32x4(0.0f);
@@ -46,10 +48,7 @@ b8 NwbLightSpaceBuildView(
     if((view.light.w & s_ShaderLightSpaceFlagEligible) == 0u || view.light.x >= Min(NwbLightSpaceSceneLightCount(deferredResources), s_ShaderMaxSceneLights))
         return false;
 
-    const NwbBvhNode root = NwbLightSpaceSceneRoot(contextSlots, sceneRootBuffer, csgContext, params.csgFlags, params.instanceCount);
-    const VectorSingle rootMin = VectorSingle(root.aabbMin, 0.0f);
-    const VectorSingle rootMax = VectorSingle(root.aabbMax, 0.0f);
-    if(!IsFinite(rootMin) || !IsFinite(rootMax) || Any(rootMin.xyz > rootMax.xyz))
+    if(!rootValid)
         return false;
 
     const NwbSceneLight light = NwbLightSpaceSceneLights(deferredResources)[view.light.x];
@@ -206,6 +205,9 @@ b8 NwbLightSpaceBuildView(
 [groupshared] Array<u32, s_ShaderLightSpaceCubeFaceCount> g_NwbLightSpacePointMinDist;
 [groupshared] f32x4u g_NwbLightSpaceRootMin;
 [groupshared] f32x4u g_NwbLightSpaceRootMax;
+[groupshared] u32 g_NwbLightSpaceRootInvalid;
+[groupshared] Array<f32x3u, s_ShaderLightSpaceViewGroupSize> g_NwbLightSpaceRootReduceMin;
+[groupshared] Array<f32x3u, s_ShaderLightSpaceViewGroupSize> g_NwbLightSpaceRootReduceMax;
 [groupshared] f32x4u g_NwbLightSpacePointPos;
 [groupshared] f32 g_NwbLightSpacePointFar;
 
@@ -240,19 +242,80 @@ class LightSpaceViewPipeline{
         const u32 lightLimit = Min(NwbLightSpaceSceneLightCount(deferred), s_ShaderMaxSceneLights);
         const f32 minimumNearPlane = s_ShadowRayMinDistance * s_LightSpaceNearPlaneMinScale;
 
+        const b8 csgSceneRoot = NwbCsgShadowEnabled(params.csgFlags);
         if(localIndex == 0u){
             g_NwbLightSpacePointLight = 0xffffffffu;
             g_NwbLightSpacePointState = 0u;
             g_NwbLightSpacePointInvalid = 0u;
-            const NwbBvhNode root = NwbLightSpaceSceneRoot(contextSlots, sceneRoot, csgContext, params.csgFlags, params.instanceCount);
-            g_NwbLightSpaceRootMin = f32x4u(root.aabbMin.x, root.aabbMin.y, root.aabbMin.z, 0.0f);
-            g_NwbLightSpaceRootMax = f32x4u(root.aabbMax.x, root.aabbMax.y, root.aabbMax.z, 0.0f);
+            g_NwbLightSpaceRootInvalid = 0u;
+            if(!csgSceneRoot){
+                const NwbBvhNode root = sceneRoot.loadUniform(0u);
+                g_NwbLightSpaceRootMin = f32x4u(root.aabbMin.x, root.aabbMin.y, root.aabbMin.z, 0.0f);
+                g_NwbLightSpaceRootMax = f32x4u(root.aabbMax.x, root.aabbMax.y, root.aabbMax.z, 0.0f);
+            }
             g_NwbLightSpacePointPos = f32x4u(0.0f);
             g_NwbLightSpacePointFar = 0.0f;
             [force_unroll] for(u32 face = 0u; face < s_ShaderLightSpaceCubeFaceCount; ++face)
                 g_NwbLightSpacePointMinDist[face] = 0u;
         }
+        u32 localRootInvalid = 0u;
+        if(csgSceneRoot){
+            VectorSingle localSceneMin = VectorSingle(AsFloat(s_FloatMaxBits));
+            VectorSingle localSceneMax = -localSceneMin;
+            const u32 instanceHeapSlot = contextSlots.meshInstances.slot;
+            const u32 materialSlot = contextSlots.instanceMaterial.slot;
+            const b8 hwCompose = NwbCsgShadowHardwareCompose(params.csgFlags);
+            for(u32 index = localIndex; index < params.instanceCount; index += s_ShaderLightSpaceViewGroupSize){
+                if(hwCompose && !NwbCsgShadowReceiver(params.csgFlags, params.instanceCount, csgContext, index))
+                    continue;
+                const NwbBvhNode root = NwbLightSpaceMeshRoot(contextSlots, csgContext, params.csgFlags, index);
+                const VectorSingle meshMin = VectorSingle(root.aabbMin, 0.0f);
+                const VectorSingle meshMax = VectorSingle(root.aabbMax, 0.0f);
+                if(!IsFinite(meshMin) || !IsFinite(meshMax) || Any(meshMin.xyz > meshMax.xyz)){
+                    localRootInvalid = 1u;
+                    break;
+                }
+                const NwbMeshInstanceData transform = NwbHeapMeshInstances(instanceHeapSlot).loadUniform(NwbHeapRtInstanceMaterials(materialSlot).loadUniform(index).meshInstanceIndex);
+                const VectorSingle scale = VectorSingle(transform.scale, 1.0f);
+                const VectorSingle rotation = VectorSingle(transform.rotation);
+                const VectorSingle translation = VectorSingle(transform.translation, 0.0f);
+                [force_unroll] for(u32 corner = 0u; corner < s_ShaderLightSpaceAabbCornerCount; ++corner){
+                    const VectorSingle localCorner = NwbLightSpaceAabbCorner(meshMin, meshMax, corner);
+                    const VectorSingle worldCorner = NwbRotateVectorByQuaternion(localCorner * scale, rotation) + translation;
+                    if(!IsFinite(VectorSingle(worldCorner.xyz, 0.0f)))
+                        localRootInvalid = 1u;
+                    localSceneMin = Min(localSceneMin, worldCorner);
+                    localSceneMax = Max(localSceneMax, worldCorner);
+                }
+                if(localRootInvalid != 0u)
+                    break;
+            }
+            g_NwbLightSpaceRootReduceMin[localIndex] = localSceneMin.xyz;
+            g_NwbLightSpaceRootReduceMax[localIndex] = localSceneMax.xyz;
+        }
         GroupMemoryBarrierWithGroupSync();
+
+        if(csgSceneRoot){
+            if(localRootInvalid != 0u)
+                InterlockedOr(g_NwbLightSpaceRootInvalid, 1u);
+            [loop] for(u32 stride = s_ShaderLightSpaceViewGroupSize >> 1u; stride > 0u; stride >>= 1u){
+                if(localIndex < stride){
+                    g_NwbLightSpaceRootReduceMin[localIndex] = Min(VectorSingle(g_NwbLightSpaceRootReduceMin[localIndex], 0.0f), VectorSingle(g_NwbLightSpaceRootReduceMin[localIndex + stride], 0.0f)).xyz;
+                    g_NwbLightSpaceRootReduceMax[localIndex] = Max(VectorSingle(g_NwbLightSpaceRootReduceMax[localIndex], 0.0f), VectorSingle(g_NwbLightSpaceRootReduceMax[localIndex + stride], 0.0f)).xyz;
+                }
+                GroupMemoryBarrierWithGroupSync();
+            }
+            if(localIndex == 0u){
+                if(g_NwbLightSpaceRootInvalid != 0u){
+                    g_NwbLightSpaceRootMin = f32x4u(AsFloat(s_FloatQuietNanBits));
+                    g_NwbLightSpaceRootMax = f32x4u(AsFloat(s_FloatQuietNanBits));
+                }
+                else{
+                    g_NwbLightSpaceRootMin = f32x4u(g_NwbLightSpaceRootReduceMin[0u], 0.0f);
+                    g_NwbLightSpaceRootMax = f32x4u(g_NwbLightSpaceRootReduceMax[0u], 0.0f);
+                }
+            }
+        }
 
         const b8 inRange = dispatchThreadID.x < params.viewCount;
         LightSpaceViewGpu view = LightSpaceViewGpu();
@@ -431,7 +494,7 @@ class LightSpaceViewPipeline{
                     views[dispatchThreadID.x] = view;
                 }
                 else{
-                    if(!NwbLightSpaceBuildView(contextSlots, deferred, sceneRoot, csgContext, params, view))
+                    if(!NwbLightSpaceBuildView(contextSlots, deferred, csgContext, params, rootMin, rootMax, rootValid, view))
                         view.depthRange.w = 0.0f;
                     views[dispatchThreadID.x] = view;
                 }
@@ -441,7 +504,7 @@ class LightSpaceViewPipeline{
 
         if(!inRange)
             return;
-        if(!NwbLightSpaceBuildView(contextSlots, deferred, sceneRoot, csgContext, params, view))
+        if(!NwbLightSpaceBuildView(contextSlots, deferred, csgContext, params, rootMin, rootMax, rootValid, view))
             view.depthRange.w = 0.0f;
         views[dispatchThreadID.x] = view;
     }

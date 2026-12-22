@@ -20,7 +20,7 @@ const u32 s_CausticUpsampleFullTileTexels = s_CausticUpsampleFullTileSide * s_Ca
 [groupshared] Array<f16x4, s_CausticUpsampleSharedTileTexels> g_NwbCausticUpsampleGeom;
 [groupshared] Array<f16x4, s_CausticUpsampleFullTileTexels> g_NwbCausticUpsampleFullWorld;
 
-b8 NwbCausticResolveUpsampleInactive(const NwbCausticResolveParams params, const GpuBuffer<u32> activityInput, const i32x2u baseTexel){
+b8 NwbCausticResolveUpsampleInactive(const NwbCausticResolveParams params, const u32 tileMask, const u32 minTileX, const u32 minTileY, const i32x2u baseTexel){
     if((params.activityFlags & s_ShaderCausticResolveActivityInputFlag) == 0u)
         return false;
     const i32 maxX = cast<i32>(params.halfWidth) - 1;
@@ -29,10 +29,9 @@ b8 NwbCausticResolveUpsampleInactive(const NwbCausticResolveParams params, const
     const u32 firstTileY = cast<u32>(Clamp(baseTexel.y, 0, maxY)) / s_ShaderCausticResolveGroupSize;
     const u32 lastTileX = cast<u32>(Clamp(baseTexel.x + 1, 0, maxX)) / s_ShaderCausticResolveGroupSize;
     const u32 lastTileY = cast<u32>(Clamp(baseTexel.y + 1, 0, maxY)) / s_ShaderCausticResolveGroupSize;
-    const u32 tilesX = (params.halfWidth + s_ShaderCausticResolveGroupSize - 1u) / s_ShaderCausticResolveGroupSize;
     for(u32 y = firstTileY; y <= lastTileY; ++y){
         for(u32 x = firstTileX; x <= lastTileX; ++x){
-            if(activityInput.loadUniform(y * tilesX + x) != 0u)
+            if((tileMask & (1u << (((y - minTileY) << 1u) | (x - minTileX)))) != 0u)
                 return false;
         }
     }
@@ -125,7 +124,7 @@ void NwbCausticResolveUpsampleRun(
     const i32x2u baseTexel = i32x2u(cast<i32>(Floor(srcX)), cast<i32>(Floor(srcY)));
     const f16 lerpFracX = cast<f16>(srcX - cast<f32>(baseTexel.x));
     const f16 lerpFracY = cast<f16>(srcY - cast<f32>(baseTexel.y));
-    if(NwbCausticResolveUpsampleInactive(params, activityInput, baseTexel))
+    if(NwbCausticResolveUpsampleInactive(params, tileMask, minTileX, minTileY, baseTexel))
         return;
 
     const i32x2u fullTexel = i32x2u(cast<i32>(pixel.x), cast<i32>(pixel.y));

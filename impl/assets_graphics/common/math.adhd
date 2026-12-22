@@ -137,13 +137,22 @@ u32 NwbPackHalfBitsRoundUpNonNegative(const f32 value){
     return bits + (cast<u32>(rounded < clamped) & cast<u32>(bits < s_HalfMaxFiniteBits));
 }
 
-u32 NwbPackHalfBounds01(const f32 value){
+u32 NwbPackHalfDown01(const f32 value){
     const f32 clamped = Clamp(value, 0.0f, 1.0f);
     const u32 bits = NwbPackHalfBits(clamped);
     const f32 rounded = F16ToF32(bits);
-    const u32 downBits = bits - (cast<u32>(rounded > clamped) & cast<u32>(bits > 0u));
-    const u32 upBits = bits + (cast<u32>(rounded < clamped) & cast<u32>(bits < s_HalfOneBits));
-    return (upBits << s_HalfBitCount) | downBits;
+    return bits - (cast<u32>(rounded > clamped) & cast<u32>(bits > 0u));
+}
+
+u32 NwbPackHalfUp01(const f32 value){
+    const f32 clamped = Clamp(value, 0.0f, 1.0f);
+    const u32 bits = NwbPackHalfBits(clamped);
+    const f32 rounded = F16ToF32(bits);
+    return bits + (cast<u32>(rounded < clamped) & cast<u32>(bits < s_HalfOneBits));
+}
+
+u32 NwbPackHalfBounds01(const f32 value){
+    return (NwbPackHalfUp01(value) << s_HalfBitCount) | NwbPackHalfDown01(value);
 }
 
 u32 NwbClz32(const u32 value){

@@ -267,18 +267,32 @@ b8 NwbReflectionLoadSurface(const GpuConstant<ReflectionFrameParameters> framePa
 void NwbReflectionWaveCompactMask(const b8 active, mut u32 outCount, mut u32 outPrefix){
     const u32x4 ballot = WaveActiveBallot(active);
     const u32 lane = WaveGetLaneIndex();
-    const u32 loCount = CountSetBits(ballot.x);
+    const u32 laneCount = WaveGetLaneCount();
+    const u32 c0 = CountSetBits(ballot.x);
     const u32 laneMask = (1u << (lane & 31u)) - 1u;
-    if(WaveGetLaneCount() <= 32u){
-        outCount = loCount;
+    if(laneCount <= 32u){
+        outCount = c0;
         outPrefix = CountSetBits(ballot.x & laneMask);
     }
-    else{
-        outCount = loCount + CountSetBits(ballot.y);
+    else if(laneCount <= 64u){
+        outCount = c0 + CountSetBits(ballot.y);
         if(lane < 32u)
             outPrefix = CountSetBits(ballot.x & laneMask);
         else
-            outPrefix = loCount + CountSetBits(ballot.y & laneMask);
+            outPrefix = c0 + CountSetBits(ballot.y & laneMask);
+    }
+    else{
+        const u32 c1 = c0 + CountSetBits(ballot.y);
+        const u32 c2 = c1 + CountSetBits(ballot.z);
+        outCount = c2 + CountSetBits(ballot.w);
+        if(lane < 32u)
+            outPrefix = CountSetBits(ballot.x & laneMask);
+        else if(lane < 64u)
+            outPrefix = c0 + CountSetBits(ballot.y & laneMask);
+        else if(lane < 96u)
+            outPrefix = c1 + CountSetBits(ballot.z & laneMask);
+        else
+            outPrefix = c2 + CountSetBits(ballot.w & laneMask);
     }
 }
 

@@ -178,10 +178,15 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#if NWB_REFLECTION_OPTICAL_CSG_FAST && !NWB_OPTICAL_CSG_CERT_ONLY
+#define NWB_REFLECTION_USE_LDS_DEFER_MASK ((NWB_REFLECTION_OPTICAL_CSG_FAST && !NWB_OPTICAL_CSG_CERT_ONLY) || (NWB_REFLECTION_OPTICAL_FAST && !NWB_RT_CSG_ENABLED))
+#define NWB_REFLECTION_USE_LDS_SHADE_MASK (NWB_REFLECTION_USE_LDS_DEFER_MASK || (NWB_REFLECTION_OPTICAL_TRANSPORT && !NWB_REFLECTION_OPTICAL_FAST && !NWB_REFLECTION_OPTICAL_CSG_FAST && NWB_REFLECTION_DEFERRED_SHADE))
+
+#if NWB_REFLECTION_USE_LDS_DEFER_MASK
 [groupshared] u32 g_NwbOpticalDeferMaskLow;
 [groupshared] u32 g_NwbOpticalDeferMaskHigh;
 [groupshared] u32 g_NwbOpticalDeferBaseIndex;
+#endif
+#if NWB_REFLECTION_USE_LDS_SHADE_MASK
 [groupshared] u32 g_NwbOpticalShadeMaskLow;
 [groupshared] u32 g_NwbOpticalShadeMaskHigh;
 [groupshared] u32 g_NwbOpticalShadeBaseIndex;
@@ -365,21 +370,25 @@ class ReflectionResolveHwPipeline{
             g_NwbOpticalLdsSceneHeader = NwbOpticalLoadSceneHeaderRaw(materialContext.opticalScene.slot);
         else
             g_NwbOpticalLdsSceneHeader = NwbOpticalSceneHeader();
-#if NWB_REFLECTION_OPTICAL_CSG_FAST && !NWB_OPTICAL_CSG_CERT_ONLY
+#if NWB_REFLECTION_USE_LDS_DEFER_MASK
         g_NwbOpticalDeferMaskLow = 0u;
         g_NwbOpticalDeferMaskHigh = 0u;
         g_NwbOpticalDeferBaseIndex = 0u;
+#endif
+#if NWB_REFLECTION_USE_LDS_SHADE_MASK
         g_NwbOpticalShadeMaskLow = 0u;
         g_NwbOpticalShadeMaskHigh = 0u;
         g_NwbOpticalShadeBaseIndex = 0u;
 #endif
     }
     GroupMemoryBarrierWithGroupSync();
-#elif NWB_REFLECTION_OPTICAL_CSG_FAST && !NWB_OPTICAL_CSG_CERT_ONLY
+#elif NWB_REFLECTION_USE_LDS_SHADE_MASK
     if(groupThreadId.x == 0u){
+#if NWB_REFLECTION_USE_LDS_DEFER_MASK
         g_NwbOpticalDeferMaskLow = 0u;
         g_NwbOpticalDeferMaskHigh = 0u;
         g_NwbOpticalDeferBaseIndex = 0u;
+#endif
         g_NwbOpticalShadeMaskLow = 0u;
         g_NwbOpticalShadeMaskHigh = 0u;
         g_NwbOpticalShadeBaseIndex = 0u;
@@ -1174,30 +1183,46 @@ class ReflectionResolveHwPipeline{
         }
     }
 
-    u32 deferCount = 0u;
-    u32 deferPrefix = 0u;
-    NwbReflectionWaveCompactMask(deferToOptical, deferCount, deferPrefix);
-    u32 shadeCount = 0u;
-    u32 shadePrefix = 0u;
-    NwbReflectionWaveCompactMask(emitShade, shadeCount, shadePrefix);
-    u32 deferBase = 0u;
-    u32 shadeBase = 0u;
-    if(WaveIsFirstLane()){
+    if(deferToOptical){
+        const u32 laneBit = 1u << (groupThreadId.x & 31u);
+        if(groupThreadId.x < 32u)
+            InterlockedOr(g_NwbOpticalDeferMaskLow, laneBit);
+        else
+            InterlockedOr(g_NwbOpticalDeferMaskHigh, laneBit);
+    }
+    if(emitShade){
+        const u32 laneBit = 1u << (groupThreadId.x & 31u);
+        if(groupThreadId.x < 32u)
+            InterlockedOr(g_NwbOpticalShadeMaskLow, laneBit);
+        else
+            InterlockedOr(g_NwbOpticalShadeMaskHigh, laneBit);
+    }
+    GroupMemoryBarrierWithGroupSync();
+
+    if(groupThreadId.x == 0u){
         const u32 rayBudget = Min(params.maxHardwareRays, params.queueCapacity);
+        const u32 deferCount = NwbReflectionCountBits(g_NwbOpticalDeferMaskLow) + NwbReflectionCountBits(g_NwbOpticalDeferMaskHigh);
         if(deferCount != 0u){
-            deferBase = counters.atomicAdd(s_ShaderReflectionCounterOpticalCandidates >> 2u, deferCount);
-            NwbReflectionPublishStageArgs(params.argsStage1.slot, deferBase + deferCount, rayBudget, s_ReflectionSparseGroups);
+            g_NwbOpticalDeferBaseIndex = counters.atomicAdd(s_ShaderReflectionCounterOpticalCandidates >> 2u, deferCount);
+            NwbReflectionPublishStageArgs(params.argsStage1.slot, g_NwbOpticalDeferBaseIndex + deferCount, rayBudget, s_ReflectionSparseGroups);
         }
+        const u32 shadeCount = NwbReflectionCountBits(g_NwbOpticalShadeMaskLow) + NwbReflectionCountBits(g_NwbOpticalShadeMaskHigh);
         if(shadeCount != 0u){
-            shadeBase = counters.atomicAdd(s_ShaderReflectionCounterShadeCandidates >> 2u, shadeCount);
-            NwbReflectionPublishStageArgs(params.argsStage4.slot, shadeBase + shadeCount, rayBudget, 1u);
+            g_NwbOpticalShadeBaseIndex = counters.atomicAdd(s_ShaderReflectionCounterShadeCandidates >> 2u, shadeCount);
+            NwbReflectionPublishStageArgs(params.argsStage4.slot, g_NwbOpticalShadeBaseIndex + shadeCount, rayBudget, 1u);
         }
     }
-    deferBase = WaveReadLaneFirst(deferBase);
-    shadeBase = WaveReadLaneFirst(shadeBase);
+    GroupMemoryBarrierWithGroupSync();
 
     if(deferToOptical){
-        const u32 dstIndex = deferBase + deferPrefix;
+        const u32 laneBit = 1u << (groupThreadId.x & 31u);
+        const u32 belowMask = laneBit - 1u;
+        u32 deferPrefix = 0u;
+        if(groupThreadId.x < 32u)
+            deferPrefix = NwbReflectionCountBits(g_NwbOpticalDeferMaskLow & belowMask);
+        else
+            deferPrefix = NwbReflectionCountBits(g_NwbOpticalDeferMaskLow) + NwbReflectionCountBits(g_NwbOpticalDeferMaskHigh & belowMask);
+        const u32 dstIndex = g_NwbOpticalDeferBaseIndex + deferPrefix;
         if(dstIndex < params.queueCapacity){
             u32 deferredEntry = packedPixel;
             if(originInAirProven)
@@ -1206,7 +1231,14 @@ class ReflectionResolveHwPipeline{
         }
     }
     if(emitShade){
-        const u32 dstIndex = shadeBase + shadePrefix;
+        const u32 laneBit = 1u << (groupThreadId.x & 31u);
+        const u32 belowMask = laneBit - 1u;
+        u32 shadePrefix = 0u;
+        if(groupThreadId.x < 32u)
+            shadePrefix = NwbReflectionCountBits(g_NwbOpticalShadeMaskLow & belowMask);
+        else
+            shadePrefix = NwbReflectionCountBits(g_NwbOpticalShadeMaskLow) + NwbReflectionCountBits(g_NwbOpticalShadeMaskHigh & belowMask);
+        const u32 dstIndex = g_NwbOpticalShadeBaseIndex + shadePrefix;
         if(dstIndex < params.queueCapacity){
             GpuBuffer<u32> shadeRecordsBuffer(params.shadeRecords.slot);
             NwbReflectionStoreShadeRecord(shadeRecordsBuffer, dstIndex, shadeRecord);
@@ -1776,21 +1808,34 @@ class ReflectionResolveHwPipeline{
         }
     }
 
-    u32 shadeCount = 0u;
-    u32 shadePrefix = 0u;
-    NwbReflectionWaveCompactMask(emitShade, shadeCount, shadePrefix);
-    u32 shadeBase = 0u;
-    if(WaveIsFirstLane()){
+    if(emitShade){
+        const u32 laneBit = 1u << (groupThreadId.x & 31u);
+        if(groupThreadId.x < 32u)
+            InterlockedOr(g_NwbOpticalShadeMaskLow, laneBit);
+        else
+            InterlockedOr(g_NwbOpticalShadeMaskHigh, laneBit);
+    }
+    GroupMemoryBarrierWithGroupSync();
+
+    if(groupThreadId.x == 0u){
+        const u32 shadeCount = NwbReflectionCountBits(g_NwbOpticalShadeMaskLow) + NwbReflectionCountBits(g_NwbOpticalShadeMaskHigh);
         if(shadeCount != 0u){
             const u32 rayBudget = Min(params.maxHardwareRays, params.queueCapacity);
-            shadeBase = counters.atomicAdd(s_ShaderReflectionCounterShadeCandidates >> 2u, shadeCount);
-            NwbReflectionPublishStageArgs(params.argsStage4.slot, shadeBase + shadeCount, rayBudget, 1u);
+            g_NwbOpticalShadeBaseIndex = counters.atomicAdd(s_ShaderReflectionCounterShadeCandidates >> 2u, shadeCount);
+            NwbReflectionPublishStageArgs(params.argsStage4.slot, g_NwbOpticalShadeBaseIndex + shadeCount, rayBudget, 1u);
         }
     }
-    shadeBase = WaveReadLaneFirst(shadeBase);
+    GroupMemoryBarrierWithGroupSync();
 
     if(emitShade){
-        const u32 dstIndex = shadeBase + shadePrefix;
+        const u32 laneBit = 1u << (groupThreadId.x & 31u);
+        const u32 belowMask = laneBit - 1u;
+        u32 shadePrefix = 0u;
+        if(groupThreadId.x < 32u)
+            shadePrefix = NwbReflectionCountBits(g_NwbOpticalShadeMaskLow & belowMask);
+        else
+            shadePrefix = NwbReflectionCountBits(g_NwbOpticalShadeMaskLow) + NwbReflectionCountBits(g_NwbOpticalShadeMaskHigh & belowMask);
+        const u32 dstIndex = g_NwbOpticalShadeBaseIndex + shadePrefix;
         if(dstIndex < params.queueCapacity){
             GpuBuffer<u32> shadeRecordsBuffer(params.shadeRecords.slot);
             NwbReflectionStoreShadeRecord(shadeRecordsBuffer, dstIndex, shadeRecord);
@@ -1964,6 +2009,8 @@ class ReflectionResolveHwPipeline{
 #ifdef NWB_CSG_RAY_HARDWARE
 #undef NWB_CSG_RAY_HARDWARE
 #endif
+#undef NWB_REFLECTION_USE_LDS_SHADE_MASK
+#undef NWB_REFLECTION_USE_LDS_DEFER_MASK
 #undef NWB_REFLECTION_OPTICAL_TRANSPORT
 #undef NWB_RT_CSG_ENABLED
 #undef NWB_REFLECTION_HW_VARIANT

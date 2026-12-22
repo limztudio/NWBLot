@@ -303,6 +303,7 @@ void NwbRayTraceCsgClosestGeometryHitWithFastHint(
     const u32 fastInstance,
     const f32 fastDistance,
     const b8 deferOrdinaryQuery,
+    const u32 preferredPriorityInstance,
     mut NwbRayTraceGeometryHit closest,
     mut b8 inOutKeptFastClosest
 ){
@@ -310,13 +311,18 @@ void NwbRayTraceCsgClosestGeometryHitWithFastHint(
     b8 priorityIsolated = false;
     NwbCsgRayInstance prioInst;
     NwbBvhNode prioRoot;
-    if(fastValid && fastHit && (NwbHeapRtInstanceMaterials(materialSlot).loadUniform(fastInstance).flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u){
-        const u32x4u prioRange = NwbCsgRayReceiverRangeFromHeader(contextSlot, csgHeader, fastInstance);
+    u32 prioCandidate = s_ShaderCsgRayInvalidIndex;
+    if(fastValid && fastHit && (NwbHeapRtInstanceMaterials(materialSlot).loadUniform(fastInstance).flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u)
+        prioCandidate = fastInstance;
+    else if(preferredPriorityInstance < csgHeader.instanceCount)
+        prioCandidate = preferredPriorityInstance;
+    if(prioCandidate != s_ShaderCsgRayInvalidIndex){
+        const u32x4u prioRange = NwbCsgRayReceiverRangeFromHeader(contextSlot, csgHeader, prioCandidate);
         if((prioRange.z & s_ShaderCsgRayReceiverActive) != 0u){
-            prioInst = NwbCsgRayLoadInstanceFromHeader(contextSlot, csgHeader, fastInstance);
+            prioInst = NwbCsgRayLoadInstanceFromHeader(contextSlot, csgHeader, prioCandidate);
             prioRoot = NwbCsgRayReceiverRoot(prioInst);
             if(NwbCsgRayBoundsIntersect(prioInst, prioRoot, origin, direction, minimum, closest.distance)){
-                priorityInstance = fastInstance;
+                priorityInstance = prioCandidate;
                 priorityIsolated = (prioRange.z & s_ShaderCsgRayReceiverIsolated) != 0u;
             }
         }
@@ -368,6 +374,18 @@ void NwbRayTraceCsgClosestGeometryHitWithFastHint(
                     )
                 )
                     continue;
+#if NWB_CSG_SINGLE_CUTTER
+                if(!fastHit || closest.distance < fastDistance - s_ShaderCsgBoundsEpsilon){
+                    const u32x4u skipRange = NwbCsgRayReceiverRangeFromHeader(contextSlot, csgHeader, instanceIndex);
+                    if((skipRange.z & s_ShaderCsgRayReceiverUnsupported) == 0u && skipRange.y == 1u && skipRange.x < csgHeader.cutterCount){
+                        const NwbCsgCutter skipCutter = NwbCsgRayLoadCutterFromHeader(contextSlot, csgHeader, skipRange.x);
+                        VectorSingle skipInt = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+                        const f32 skipEps = s_ShaderCsgBoundsEpsilon + s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Max(Abs(minimum), Abs(closest.distance)), s_CsgRayDistanceMagnitudeMin);
+                        if(NwbCsgTryExactBoxInterval(origin, direction, skipCutter, skipInt) == s_CsgIntervalResultOk && (skipInt.y <= skipInt.x || skipInt.y < minimum - skipEps || skipInt.x > closest.distance + skipEps))
+                            continue;
+                    }
+                }
+#endif
             }
         }
         const NwbRayTraceGeometryHit geometry = NwbRayTraceCsgGeometryHitWithCrossings(

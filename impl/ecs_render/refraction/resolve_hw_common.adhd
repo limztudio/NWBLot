@@ -323,7 +323,7 @@ b8 NwbRefractionLoadStreamOrCachedEntry(
 #endif
         return true;
     }
-#if NWB_REFRACTION_CSG_STREAM
+#if NWB_REFRACTION_CSG_STREAM || (NWB_REFRACTION_CSG_DEFERRED_RESUME && NWB_REFRACTION_ALL_TRANSPARENT_REFRACTIVE)
     if(streamState.mode == s_ShaderRefractionStreamModeCsg && streamState.assocValid)
         return NwbRefractionLoadEntryNoInstance(view.loadUniform(), refractionDepth, refractionNormalIor, refractionTintCoverage, width, height, pixel, outEntry);
 #endif
@@ -415,10 +415,8 @@ b8 NwbRefractionTryResolveHardware(
 
     u32 startQueryIndex = 0u;
     b8 resumeCsgStep = false;
-#if NWB_REFRACTION_CSG_STREAM
-    b8 exitedViaCap = false;
-#endif
 #if NWB_REFRACTION_CSG_STREAM || NWB_REFRACTION_CSG_DEFERRED_RESUME
+    b8 exitedViaCap = false;
     if(resumeState.mode == s_ShaderRefractionStreamModeCsg){
         startQueryIndex = resumeState.queryIndex;
         internalBounce = resumeState.internalBounce;
@@ -426,9 +424,7 @@ b8 NwbRefractionTryResolveHardware(
         segmentOrigin = VectorSingle(resumeState.segmentOrigin, 0.0f);
         direction = VectorSingle(resumeState.direction, 0.0f);
         outVolumeExited = resumeState.volumeExited;
-#if NWB_REFRACTION_CSG_STREAM
         exitedViaCap = resumeState.exitedViaCap;
-#endif
         if(resumeState.assocValid){
             association.valid = true;
             association.primaryInstance = resumeState.primaryInstance;
@@ -494,6 +490,25 @@ b8 NwbRefractionTryResolveHardware(
                             const u32x4u range = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgHeader, matchedInst);
                             if((range.z & s_ShaderCsgRayReceiverUnsupported) == 0u && range.x <= csgHeader.cutterCount && range.y <= csgHeader.cutterCount - range.x && range.y <= s_ShaderCsgRayMaxCutters){
                                 const f32 winEps = associationTolerance + s_ShaderCsgBoundsEpsilon + s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(entryDistance + associationTolerance, s_CsgRayDistanceMagnitudeMin);
+#if NWB_CSG_SINGLE_CUTTER
+                                if(entry.capBoundary){
+                                    if(range.y == 1u){
+                                        const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, csgHeader, range.x);
+                                        VectorSingle cutInterval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+                                        if(NwbCsgTryExactBoxInterval(camera, entryIncident, cutter, cutInterval) == s_CsgIntervalResultOk && cutInterval.y > cutInterval.x && Abs(cutInterval.y - entryDistance) <= winEps)
+                                            cutterClear = true;
+                                    }
+                                }
+                                else{
+                                    cutterClear = true;
+                                    if(range.y == 1u){
+                                        const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, csgHeader, range.x);
+                                        VectorSingle cutInterval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+                                        if(NwbCsgTryExactBoxInterval(camera, entryIncident, cutter, cutInterval) != s_CsgIntervalResultOk || (cutInterval.y > cutInterval.x && cutInterval.y > entryDistance - winEps && cutInterval.x < entryDistance + winEps))
+                                            cutterClear = false;
+                                    }
+                                }
+#else
                                 if(entry.capBoundary){
                                     b8 foundCapCutter = false;
                                     b8 blockingCutter = false;
@@ -531,6 +546,7 @@ b8 NwbRefractionTryResolveHardware(
                                         }
                                     }
                                 }
+#endif
                             }
                         }
 #endif
@@ -666,7 +682,25 @@ b8 NwbRefractionTryResolveHardware(
                 fallbackFastValid = NwbCsgRaySupportsGlobalFastPath(csgHeader);
                 if(fallbackFastValid){
                     fastClosest = NwbRayTraceClosestAllGeometryHit(tlas, origin, rayDirection, minimum, maximum);
-                    if(NwbRayTraceFastClosestHitCertified(csgContextSlot, instanceMaterialHeapSlot, csgHeader, origin, rayDirection, minimum, maximum, fastClosest))
+                    u32 defExcludeInst = s_ShaderCsgRayInvalidIndex;
+                    if(!needEntry && !insideVolume && association.valid && !exitedViaCap)
+                        defExcludeInst = association.primaryInstance;
+                    b8 defCertified = NwbRayTraceFastClosestHitCertifiedExclude(csgContextSlot, instanceMaterialHeapSlot, csgHeader, origin, rayDirection, minimum, maximum, defExcludeInst, fastClosest);
+#if NWB_CSG_SINGLE_CUTTER
+                    if(!defCertified && insideVolume && fastClosest.hit && fastClosest.instance == association.primaryInstance && association.primaryInstance < csgHeader.instanceCount){
+                        const u32x4u dRange = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgHeader, association.primaryInstance);
+                        const f32 dCheckT = fastClosest.distance + entry.bias;
+                        const b8 dCanCheck = (dRange.z & s_ShaderCsgRayReceiverIsolated) != 0u
+                            || ((dRange.z & s_ShaderCsgRayReceiverClassIsolated) != 0u && !NwbCsgRayHitsOpaqueReceivers(csgHeader, origin, rayDirection, minimum, dCheckT));
+                        if(dCanCheck && (dRange.z & s_ShaderCsgRayReceiverUnsupported) == 0u && dRange.y == 1u && dRange.x < csgHeader.cutterCount){
+                            const NwbCsgCutter dCut = NwbCsgRayLoadCutterFromHeader(csgContextSlot, csgHeader, dRange.x);
+                            VectorSingle dInt = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+                            if(NwbCsgTryExactBoxInterval(origin, rayDirection, dCut, dInt) == s_CsgIntervalResultOk && (dInt.y <= dInt.x || dInt.y <= minimum || dInt.x >= dCheckT))
+                                defCertified = true;
+                        }
+                    }
+#endif
+                    if(defCertified)
                         geometry = fastClosest;
                     else
                         needCsgFallback = true;
@@ -677,6 +711,9 @@ b8 NwbRefractionTryResolveHardware(
             }
             if(needCsgFallback){
                 b8 keptFast = false;
+                u32 preferredPriorityInst = s_ShaderCsgRayInvalidIndex;
+                if(insideVolume && association.valid)
+                    preferredPriorityInst = association.primaryInstance;
                 geometry = NwbRayTraceCsgFallbackFromFastHit(
                     tlas,
                     csgContextSlot,
@@ -688,6 +725,7 @@ b8 NwbRefractionTryResolveHardware(
                     rayDirection,
                     minimum,
                     maximum,
+                    preferredPriorityInst,
                     keptFast
                 );
 #if !NWB_RT_NO_GEOMETRY_MATRIX
@@ -797,7 +835,7 @@ b8 NwbRefractionTryResolveHardware(
             f32 capT = geometry.distance;
             u32 capCutter = s_ShaderCsgRayInvalidIndex;
             VectorSingle capNormal = VectorSingle(0.0f);
-            if(NwbCsgRayTryExactBoxInteriorCap(
+            if(NwbCsgRayTryExactBoxInteriorCap<false>(
                 csgContextSlot,
                 capCsgHeader,
                 association.primaryInstance,
@@ -809,7 +847,6 @@ b8 NwbRefractionTryResolveHardware(
                 geometry.instance,
                 geometry.frontFace,
                 entry.bias,
-                false,
                 hitCap,
                 capT,
                 capCutter,
@@ -1130,6 +1167,9 @@ b8 NwbRefractionTryResolveHardware(
                 outContinuationDirection = outgoing;
                 outContinuationAttenuation = NwbRefractionAttenuation(VectorHalf(entry.tint), pathLength, entry.ior, entry.cosine, exitCosine);
                 outVolumeExited = true;
+#if NWB_REFRACTION_CSG_DEFERRED_RESUME
+                exitedViaCap = geometry.cutter != s_ShaderCsgRayInvalidIndex;
+#endif
                 direction = VectorSingle(outgoing.xyz, 0.0f);
             }
             else{

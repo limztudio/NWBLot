@@ -106,7 +106,7 @@ NwbRayTraceGeometryHit NwbRayTraceClosestAllGeometryHit(const GpuAccelStruct tla
     return NwbRayTraceClosestGeometryHitWithMask(tlas, s_ShaderRayTracingAllInstanceMask, origin, direction, minDistance, maxDistance);
 }
 
-b8 NwbRayTraceFastClosestHitCertified(
+b8 NwbRayTraceFastClosestHitCertifiedExclude(
     const u32 csgContextSlot,
     const u32 csgMaterialSlot,
     const NwbCsgRayContextHeader csgHeader,
@@ -114,6 +114,7 @@ b8 NwbRayTraceFastClosestHitCertified(
     const VectorSingle direction,
     const f32 minDistance,
     const f32 maxDistance,
+    const u32 excludeInstance,
     const NwbRayTraceGeometryHit fastClosest
 ){
     if(fastClosest.hit){
@@ -126,9 +127,22 @@ b8 NwbRayTraceFastClosestHitCertified(
             const VectorSingle d3 = VectorSingle(direction.xyz, 0.0f);
             hitTol = s_OpticsPositionToleranceScale * Max(NwbOpticsPositionUncertainty(o3), NwbOpticsPositionUncertainty(o3 + d3 * fastClosest.distance));
         }
-        return NwbCsgRayHitCertifiedForClass(csgContextSlot, csgHeader, origin, direction, minDistance, fastClosest.distance, hitTol, hitIsCsg, hitIsTrans);
+        return NwbCsgRayHitCertifiedForClassExclude(csgContextSlot, csgHeader, origin, direction, minDistance, fastClosest.distance, hitTol, hitIsCsg, hitIsTrans, excludeInstance);
     }
-    return NwbCsgRayMissCertified(csgContextSlot, csgHeader, origin, direction, minDistance, maxDistance);
+    return NwbCsgRayMissCertifiedExclude(csgContextSlot, csgHeader, origin, direction, minDistance, maxDistance, excludeInstance);
+}
+
+b8 NwbRayTraceFastClosestHitCertified(
+    const u32 csgContextSlot,
+    const u32 csgMaterialSlot,
+    const NwbCsgRayContextHeader csgHeader,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minDistance,
+    const f32 maxDistance,
+    const NwbRayTraceGeometryHit fastClosest
+){
+    return NwbRayTraceFastClosestHitCertifiedExclude(csgContextSlot, csgMaterialSlot, csgHeader, origin, direction, minDistance, maxDistance, s_ShaderCsgRayInvalidIndex, fastClosest);
 }
 NwbRayTraceGeometryHit NwbRayTraceCsgFallbackFromFastHit(
     const GpuAccelStruct tlas,
@@ -141,6 +155,7 @@ NwbRayTraceGeometryHit NwbRayTraceCsgFallbackFromFastHit(
     const VectorSingle direction,
     const f32 minDistance,
     const f32 maxDistance,
+    const u32 preferredPriorityInstance,
     out b8 outKeptFastClosest
 ){
     NwbRayTraceGeometryHit hit;
@@ -170,6 +185,7 @@ NwbRayTraceGeometryHit NwbRayTraceCsgFallbackFromFastHit(
         fastClosest.instance,
         fastClosest.distance,
         needOrdinaryQuery,
+        preferredPriorityInstance,
         hit,
         outKeptFastClosest
     );
@@ -200,7 +216,7 @@ NwbRayTraceGeometryHit NwbRayTraceClosestGeometryHit(
             return fastClosest;
     }
     b8 unusedKeptFast = false;
-    return NwbRayTraceCsgFallbackFromFastHit(tlas, csgContextSlot, csgMaterialSlot, csgHeader, fastValid, fastClosest, origin, direction, minDistance, maxDistance, unusedKeptFast);
+    return NwbRayTraceCsgFallbackFromFastHit(tlas, csgContextSlot, csgMaterialSlot, csgHeader, fastValid, fastClosest, origin, direction, minDistance, maxDistance, s_ShaderCsgRayInvalidIndex, unusedKeptFast);
 #else
     return NwbRayTraceClosestOrdinaryGeometryHit(tlas, origin, direction, minDistance, maxDistance);
 #endif

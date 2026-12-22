@@ -1068,7 +1068,7 @@ b8 NwbCsgRayPointOutsideOtherActiveReceivers(
     return true;
 }
 
-b8 NwbCsgRayTryExactBoxInteriorCap(
+b8 NwbCsgRayTryExactBoxInteriorCap<const b8 requireCapPosClear>(
     const u32 contextSlot,
     const NwbCsgRayContextHeader header,
     const u32 primaryInstance,
@@ -1080,7 +1080,6 @@ b8 NwbCsgRayTryExactBoxInteriorCap(
     const u32 hitInstance,
     const b8 hitFrontFace,
     const f32 tol,
-    const b8 requireCapPosClear,
     out b8 outHitCap,
     out f32 outCapT,
     out u32 outCapCutter,

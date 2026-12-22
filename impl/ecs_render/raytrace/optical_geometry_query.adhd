@@ -358,7 +358,7 @@ b8 NwbOpticalQueryClosestSurfaceHit(
             f32 capT = fastClosest.distance;
             u32 capCutter = s_ShaderCsgRayInvalidIndex;
             VectorSingle capNormal = VectorSingle(0.0f);
-            if(NwbCsgRayTryExactBoxInteriorCap(
+            if(NwbCsgRayTryExactBoxInteriorCap<true>(
                 csgContextSlot,
                 csgHeader,
                 activeMediumInstance,
@@ -370,7 +370,6 @@ b8 NwbOpticalQueryClosestSurfaceHit(
                 fastClosest.instance,
                 fastClosest.frontFace,
                 capTol,
-                true,
                 hitCap,
                 capT,
                 capCutter,

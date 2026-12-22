@@ -6,8 +6,8 @@ if(NWB_BUILD_RENDERER_GATHER_BENCHMARK)
         ASSET_ROOTS "impl/assets"
         EXTRA_ASSET_ROOTS "${_nwb_gather_generated_root}"
         PRE_COMMANDS COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/generate_gather_benchmark_assets.py" --output-root "${_nwb_gather_generated_root}" --source-root "${CMAKE_CURRENT_LIST_DIR}/assets"
-            --mesh-template "${CMAKE_CURRENT_LIST_DIR}/assets/meshes/octahedron.nwb" --surface-template "${CMAKE_CURRENT_LIST_DIR}/gather_benchmark_assets/shaders/gather_benchmark_glass_provider.adhd"
-        EXTRA_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/generate_gather_benchmark_assets.py" "${CMAKE_CURRENT_LIST_DIR}/gather_benchmark_assets/shaders/gather_benchmark_glass_provider.adhd"
+            --mesh-template "${CMAKE_CURRENT_LIST_DIR}/assets/meshes/octahedron.nwb"
+        EXTRA_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/generate_gather_benchmark_assets.py"
             ${_nwb_transparent_multi_asset_inputs}
         COMMENT "Generating and cooking optional renderer gathering benchmark assets...")
     nwb_declare_executable(nwb_renderer_gather_benchmark)

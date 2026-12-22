@@ -37,6 +37,7 @@ class PipelineOptions{
     public Vector<String> assetRoots;
     public Vector<String> logicRoots;
     public Vector<String> subsystemRoots;
+    public Vector<String> shaderRoots;
     public Vector<String> shaderSources;
     public String repoRoot;
     public String outputPath;
@@ -88,6 +89,7 @@ Optional<i32> ParsePipelineOptions(const ConsoleArguments arguments, const Pipel
         app.addTexts("--asset-root", "Asset root directories used to resolve virtual paths", options.assetRoots);
         app.addTexts("--logic-root", "Logic script root directories", options.logicRoots);
         app.addTexts("--subsystem-root", "Subsystem script root directories", options.subsystemRoots);
+        app.addTexts("--shader-root", "Shader script root directories", options.shaderRoots);
     }
     if(tool == PipelineTool::AssetBuilder){
         app.addText("--asset-type", "Asset build domain; graphics is currently supported", assetType);
@@ -130,7 +132,7 @@ Optional<i32> ParsePipelineOptions(const ConsoleArguments arguments, const Pipel
         error("Pipeline: provide --input or --input-list");
         return Optional<i32>(s_PipelineExitFailure);
     }
-    if(!ValidPipelineInputs(options.inputs) || !ValidPipelineInputs(options.assetRoots) || !ValidPipelineInputs(options.logicRoots) || !ValidPipelineInputs(options.subsystemRoots) || !ValidPipelineInputs(shaderLists) || !ValidPipelineText(options.repoRoot) || !ValidPipelineText(options.outputPath) || !ValidPipelineText(options.shaderCompositionManifest))
+    if(!ValidPipelineInputs(options.inputs) || !ValidPipelineInputs(options.assetRoots) || !ValidPipelineInputs(options.logicRoots) || !ValidPipelineInputs(options.subsystemRoots) || !ValidPipelineInputs(options.shaderRoots) || !ValidPipelineInputs(shaderLists) || !ValidPipelineText(options.repoRoot) || !ValidPipelineText(options.outputPath) || !ValidPipelineText(options.shaderCompositionManifest))
         return Optional<i32>(s_PipelineExitFailure);
     if(options.outputPath.empty()){
         error("Pipeline: output path must not be empty");

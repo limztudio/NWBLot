@@ -54,6 +54,7 @@ struct ResolvedCookPaths{
     CookVector<ResolvedAssetRoot> assetRoots;
     CookVector<Path> logicRoots;
     CookVector<Path> subsystemRoots;
+    CookVector<Path> shaderRoots;
     CookVector<Path> shaderSources;
     Path outputDirectory;
     Path cacheDirectory;
@@ -65,6 +66,7 @@ public:
         , assetRoots(arena)
         , logicRoots(arena)
         , subsystemRoots(arena)
+        , shaderRoots(arena)
         , shaderSources(arena)
         , outputDirectory(arena)
         , cacheDirectory(arena)
@@ -84,16 +86,6 @@ template<typename ArenaT>
     return ::Path<ArenaT>(arena, *path);
 }
 
-[[nodiscard]] Expected<Path> ResolveCookVirtualSourceAssetByNameImpl(const ResolvedCookPaths& paths, Name virtualPath, AStringView extension);
-
-template<typename ArenaT>
-[[nodiscard]] inline Expected<::Path<ArenaT>> ResolveCookVirtualSourceAssetByName(ArenaT& arena, const ResolvedCookPaths& paths, const Name virtualPath, const AStringView extension){
-    const auto path = ResolveCookVirtualSourceAssetByNameImpl(paths, virtualPath, extension);
-    if(!path)
-        return MakeUnexpected(Failure{});
-    return ::Path<ArenaT>(arena, *path);
-}
-
 [[nodiscard]] Expected<CookVector<ResolvedAssetRoot>, AssetRootResolutionError> ResolveAssetRoots(const Path& repoRoot, Span<const CookString> sources, b8 inferFromInputs, AssetRootDuplicatePolicy::Enum duplicatePolicy, ScratchArena& scratchArena);
 [[nodiscard]] Expected<CookVector<Path>, AssetRootResolutionError> ResolveScriptRoots(const Path& repoRoot, Span<const CookString> specs, ScratchArena& scratchArena);
 
@@ -102,7 +94,7 @@ template<typename ArenaT>
     if(logicRoots.empty())
         return MakeUnexpected(Failure{});
     ScratchArena scratch(Name("ResolveLogicNicknameFromRoots"));
-    const auto path = ResolveScriptNicknamePath(logicRoots, ScriptNicknameKind::Logic, nickname, logicRoots[0].arena(), scratch);
+    const auto path = ResolveAttributedScriptPath(logicRoots, "logic", nickname, logicRoots[0].arena(), scratch);
     if(!path)
         return MakeUnexpected(Failure{});
     return ::Path<ArenaT>(arena, *path);
@@ -113,7 +105,7 @@ template<typename ArenaT>
     if(logicRoots.empty())
         return MakeUnexpected(Failure{});
     ScratchArena scratch(Name("ResolveLogicNicknameByNameFromRoots"));
-    const auto path = ResolveScriptNicknamePathByName(logicRoots, ScriptNicknameKind::Logic, nickname, logicRoots[0].arena(), scratch);
+    const auto path = ResolveAttributedScriptPathByName(logicRoots, "logic", nickname, logicRoots[0].arena(), scratch);
     if(!path)
         return MakeUnexpected(Failure{});
     return ::Path<ArenaT>(arena, *path);
@@ -134,7 +126,7 @@ template<typename ArenaT>
     if(subsystemRoots.empty())
         return MakeUnexpected(Failure{});
     ScratchArena scratch(Name("ResolveSubsystemNicknameFromRoots"));
-    const auto path = ResolveScriptNicknamePath(subsystemRoots, ScriptNicknameKind::Subsystem, nickname, subsystemRoots[0].arena(), scratch);
+    const auto path = ResolveAttributedScriptPath(subsystemRoots, "subsystem", nickname, subsystemRoots[0].arena(), scratch);
     if(!path)
         return MakeUnexpected(Failure{});
     return ::Path<ArenaT>(arena, *path);
@@ -145,7 +137,7 @@ template<typename ArenaT>
     if(subsystemRoots.empty())
         return MakeUnexpected(Failure{});
     ScratchArena scratch(Name("ResolveSubsystemNicknameByNameFromRoots"));
-    const auto path = ResolveScriptNicknamePathByName(subsystemRoots, ScriptNicknameKind::Subsystem, nickname, subsystemRoots[0].arena(), scratch);
+    const auto path = ResolveAttributedScriptPathByName(subsystemRoots, "subsystem", nickname, subsystemRoots[0].arena(), scratch);
     if(!path)
         return MakeUnexpected(Failure{});
     return ::Path<ArenaT>(arena, *path);
@@ -161,12 +153,44 @@ template<typename ArenaT>
     return ResolveSubsystemNicknameByNameFromRoots(arena, paths.subsystemRoots, nickname);
 }
 
+template<typename ArenaT>
+[[nodiscard]] inline Expected<::Path<ArenaT>> ResolveShaderAttributeFromRoots(ArenaT& arena, const Span<const Path> shaderRoots, const AStringView attributeName, const AStringView nickname){
+    if(shaderRoots.empty())
+        return MakeUnexpected(Failure{});
+    ScratchArena scratch(Name("ResolveShaderAttributeFromRoots"));
+    const auto path = ResolveAttributedScriptPath(shaderRoots, attributeName, nickname, shaderRoots[0].arena(), scratch);
+    if(!path)
+        return MakeUnexpected(Failure{});
+    return ::Path<ArenaT>(arena, *path);
+}
+
+template<typename ArenaT>
+[[nodiscard]] inline Expected<::Path<ArenaT>> ResolveShaderAttributeByNameFromRoots(ArenaT& arena, const Span<const Path> shaderRoots, const AStringView attributeName, const Name nickname){
+    if(shaderRoots.empty())
+        return MakeUnexpected(Failure{});
+    ScratchArena scratch(Name("ResolveShaderAttributeByNameFromRoots"));
+    const auto path = ResolveAttributedScriptPathByName(shaderRoots, attributeName, nickname, shaderRoots[0].arena(), scratch);
+    if(!path)
+        return MakeUnexpected(Failure{});
+    return ::Path<ArenaT>(arena, *path);
+}
+
+template<typename ArenaT>
+[[nodiscard]] inline Expected<::Path<ArenaT>> ResolveCookShaderAttribute(ArenaT& arena, const ResolvedCookPaths& paths, const AStringView attributeName, const AStringView nickname){
+    return ResolveShaderAttributeFromRoots(arena, paths.shaderRoots, attributeName, nickname);
+}
+
+template<typename ArenaT>
+[[nodiscard]] inline Expected<::Path<ArenaT>> ResolveCookShaderAttributeByName(ArenaT& arena, const ResolvedCookPaths& paths, const AStringView attributeName, const Name nickname){
+    return ResolveShaderAttributeByNameFromRoots(arena, paths.shaderRoots, attributeName, nickname);
+}
+
 [[nodiscard]] inline b8 HasLogicNicknameInRoots(const Span<const Path> logicRoots, const AStringView nickname){
-    return HasScriptNickname(logicRoots, ScriptNicknameKind::Logic, nickname);
+    return HasAttributedScriptNickname(logicRoots, "logic", nickname);
 }
 
 [[nodiscard]] inline b8 HasLogicNicknameByNameInRoots(const Span<const Path> logicRoots, const Name nickname){
-    return HasScriptNicknameByName(logicRoots, ScriptNicknameKind::Logic, nickname);
+    return HasAttributedScriptNicknameByName(logicRoots, "logic", nickname);
 }
 
 [[nodiscard]] inline b8 ContainsAnyLogicNicknameInText(const Span<const Path> logicRoots, const AStringView rawText){

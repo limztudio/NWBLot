@@ -296,6 +296,27 @@ class PipelineLauncherTests(LauncherTestCase):
         with mock.patch(LIT_BUILTINS_PRINT):
             self.assertEqual(self.pipeline.EXIT_FAILURE, self.pipeline.main([*self.arguments, "--subsystem-root", "project/subsystems=subsystems"]))
 
+    def test_shader_root_forwarded_to_dependency_and_builder_and_validated(self):
+        self.prepare_pipeline_build()
+        shader_dir = str(self.root / "shaders")
+        self.assertEqual(0, self.pipeline.main([*self.arguments, "--shader-root", "shaders"]))
+        self.assertEqual(3, self.stage.call_count)
+        dep_args = self.stage.call_args_list[0].args[1]
+        builder_args = self.stage.call_args_list[1].args[1]
+        gatherer_args = self.stage.call_args_list[2].args[1]
+        self.assertEqual(shader_dir, dep_args[dep_args.index("--shader-root") + 1])
+        self.assertEqual(shader_dir, builder_args[builder_args.index("--shader-root") + 1])
+        self.assertNotIn("--shader-root", gatherer_args)
+
+        self.stage.reset_mock()
+        with mock.patch("sys.stderr"):
+            with self.assertRaises(SystemExit):
+                self.pipeline.main(["--list-filesystems", "--shader-root", "shaders"])
+        self.stage.assert_not_called()
+
+        with mock.patch(LIT_BUILTINS_PRINT):
+            self.assertEqual(self.pipeline.EXIT_FAILURE, self.pipeline.main([*self.arguments, "--shader-root", "project/shaders=shaders"]))
+
 
 if __name__ == LIT_MAIN:
     unittest.main()

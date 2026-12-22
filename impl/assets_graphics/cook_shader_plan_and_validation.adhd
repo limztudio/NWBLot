@@ -170,6 +170,14 @@ b8 BuildGraphicsCookShaderChecksumRoots(const CookResolvedPaths paths, mut Shade
     outRoots.aliases.clear();
     if(!outRoots.append(paths.repoRoot, s_DependencyRepoRootAlias) || !outRoots.append(paths.cacheDirectory, s_DependencyGeneratedCacheRootAlias))
         return false;
+    for(usize rootIndex = 0u; rootIndex < paths.shaderRoots.size(); ++rootIndex){
+        if(paths.shaderRoots[rootIndex].empty())
+            continue;
+        String rootAlias("shader_root_");
+        AppendUnsignedDecimal(rootAlias, rootIndex);
+        if(!outRoots.append(paths.shaderRoots[rootIndex], StringView(rootAlias)))
+            return false;
+    }
     for(usize rootIndex = 0u; rootIndex < paths.assetRoots.size(); ++rootIndex){
         if(paths.assetRoots[rootIndex].path.empty())
             continue;
@@ -775,7 +783,7 @@ b8 PrepareShaderMaterialDependencies(
     const Expected<MaterialInterfaceDependency> material = ResolveMaterialInterfaceDependencyCached(
         target.entry.name,
         paths.cacheDirectory,
-        Span<ResolvedAssetRoot>(paths.assetRoots),
+        Span<GlobalPath>(paths.shaderRoots),
         Span<Path>(target.includeDirectories),
         interfaces,
         target.dependencies,
@@ -874,13 +882,15 @@ Expected<PreparedShaderPlan> PrepareShaderEntriesForCook(
     usize count = 0u;
     if(hasRepoRoot)
         ++count;
-    const Expected<usize> size = TryComputeImplicitShaderIncludeRootCapacity(count, paths.assetRoots.size());
+    const Expected<usize> size = TryComputeImplicitShaderIncludeRootCapacity(count, paths.shaderRoots.size(), paths.assetRoots.size());
     if(!size.has_value())
         return MakeUnexpected(Failure());
     count = size.value();
     implicitRoots.reserve(count);
     if(hasRepoRoot)
         AppendOwnedPath(implicitRoots, paths.repoRoot);
+    for(const GlobalPath root : paths.shaderRoots)
+        AppendOwnedPath(implicitRoots, root);
     for(const ResolvedAssetRoot root : paths.assetRoots)
         AppendOwnedPath(implicitRoots, root.path);
     ShaderSourceFileCache fileCache;

@@ -26,6 +26,9 @@ class NwbMeshSurface{
     public f16x4 specularF0 = f16x4(0.0h);
 }
 
+[target(class)]
+attribute surface(StringView name);
+
 interface INwbMaterialSurfaceProvider{
     NwbMeshSurface evaluate(const NwbMeshSurfaceInputs inputs)const;
 }

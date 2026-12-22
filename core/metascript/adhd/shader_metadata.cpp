@@ -2032,52 +2032,6 @@ b8 ShaderMetadataExtractor::ScanInterfaceDispatchUsages(
     return true;
 }
 
-b8 ShaderMetadataExtractor::ExtractInterfaceImplementers(
-    const MStringView sourceText,
-    const MStringView targetInterfaceName,
-    MetaArena& arena,
-    MVector<MString>& outClassNames,
-    MVector<ParseError>& outErrors
-){
-    outClassNames.clear();
-    if(targetInterfaceName.empty())
-        return true;
-
-    MStringView effectiveSource = sourceText;
-    if(HasUtf8Bom(effectiveSource))
-        effectiveSource.remove_prefix(TextDetail::s_Utf8BomByteCount);
-
-    Alloc::ScratchArena scratchArena(MetascriptArenaScope::s_ParserScratch);
-    Preprocessor preprocessor(arena, scratchArena, outErrors, nullptr, false);
-    preprocessor.setMetadataScanMode(true);
-    MString cleanSource(arena);
-    if(!preprocessor.process(effectiveSource, cleanSource))
-        return false;
-
-    const MStringView cleanView(cleanSource.data(), cleanSource.size());
-    TranslationUnit unit(arena);
-    ParserCursor cursor(arena, scratchArena, outErrors, cleanView, &preprocessor);
-    DeclParser parser(cursor, cleanView, &preprocessor);
-    if(!parser.parseTranslationUnit(unit))
-        return false;
-
-    for(const ClassDecl* cls : unit.classes){
-        if(!cls || cls->isExtern || cls->isImported || !cls->templateParams.empty())
-            continue;
-        for(const TypeRef* base : cls->implementedInterfaces){
-            if(!base || base->name.empty())
-                continue;
-            const MStringView leaf = StripScopePrefix(base->name);
-            if(leaf == targetInterfaceName){
-                outClassNames.emplace_back(cls->name.data(), cls->name.size(), arena);
-                break;
-            }
-        }
-    }
-
-    return true;
-}
-
 MString ShaderMetadataExtractor::FormatGpuForKernelName(
     MetaArena& arena,
     const MStringView ownerClassName,

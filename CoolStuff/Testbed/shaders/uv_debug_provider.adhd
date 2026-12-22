@@ -1,0 +1,43 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/ecs_render/mesh/surface.adhd"
+#include "material_color.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const f16 s_TestbedUvDebugCheckerCellsPerAxis = 8.0h;
+const f16 s_TestbedUvDebugCheckerPeriod = 2.0h;
+const f16 s_TestbedUvDebugCheckerDarkScale = 0.55h;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+VectorHalf NwbProjectUvDebug(const VectorSingle uv0){
+    const VectorSingle wrapped = Frac(uv0);
+    const VectorHalf wrappedUv = VectorHalf(cast<f16>(wrapped.x), cast<f16>(wrapped.y), 0.0h, 0.0h);
+    const VectorHalf checkerCell = Floor(wrappedUv * s_TestbedUvDebugCheckerCellsPerAxis);
+    const f16 checkerSum = checkerCell.x + checkerCell.y;
+    const f16 checker = checkerSum - Floor(checkerSum / s_TestbedUvDebugCheckerPeriod) * s_TestbedUvDebugCheckerPeriod;
+    const VectorHalf uvColor = VectorHalf(wrappedUv.x, wrappedUv.y, 1.0h - wrappedUv.x, 0.0h);
+    return VectorHalf(Lerp(uvColor * s_TestbedUvDebugCheckerDarkScale, uvColor, checker).xyz, 0.0h);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[surface("uv_debug")]
+class NwbTestbedUvDebugSurfaceProvider : INwbMaterialSurfaceProvider{
+    public NwbMeshSurface evaluate(const NwbMeshSurfaceInputs inputs)const override{
+        return NwbMakeMeshSurface(NwbProjectUvDebug(VectorSingle(inputs.uv0, 0.0f, 0.0f)) * NwbMaterialSurfaceBaseColor(inputs.material), VectorSingle(inputs.normal));
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

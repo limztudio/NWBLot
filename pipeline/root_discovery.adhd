@@ -79,6 +79,17 @@ Expected<Vector<Path>> ResolvePipelineSubsystemRoots(const Path repo, const Vect
     return roots.value();
 }
 
+Expected<Vector<Path>> ResolvePipelineShaderRoots(const Path repo, const Vector<String> specs, const StringView tool){
+    if(specs.empty())
+        return Vector<Path>();
+    const auto roots = ResolveCookScriptRoots(repo, specs, lambda[const tool](const StringView input) -> void{
+        error("{}: failed to resolve shader root from '{}'", tool, input);
+    });
+    if(!roots.has_value())
+        return MakeUnexpected(Failure());
+    return roots.value();
+}
+
 void LogCookInputSelectionFailure(const CookInputSelectionError failure, const StringView tool){
     switch(failure.reason){
         case CookInputSelectionFailure::ResolveInput:

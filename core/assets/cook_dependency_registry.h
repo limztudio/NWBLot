@@ -76,7 +76,7 @@ public:
 
 
 using CookDependencyExtractFunction = b8 (*)(const CookDependencyItemContext& context, ICookDependencyCollector& collector);
-using CookSourceAssetValidateFunction = b8 (*)(const ResolvedCookPaths& resolvedPaths, AStringView sourceFilePath, Name virtualPath);
+using CookSourceAssetValidateFunction = b8 (*)(const ResolvedCookPaths& resolvedPaths, Name assetName);
 
 struct DefaultCookEntryAssetDescriptor{
     Name virtualPath = s_NameNone;
@@ -94,12 +94,10 @@ private:
     };
 
     struct SourceAssetTypeEntry{
-        CookString extension;
         NotNull<CookSourceAssetValidateFunction> validate;
 
-        SourceAssetTypeEntry(CookArena& arena, const AStringView inExtension, const NotNull<CookSourceAssetValidateFunction> inValidate)
-            : extension(inExtension, arena)
-            , validate(inValidate)
+        explicit SourceAssetTypeEntry(const NotNull<CookSourceAssetValidateFunction> inValidate)noexcept
+            : validate(inValidate)
         {}
     };
 
@@ -135,13 +133,12 @@ public:
 public:
     b8 registerType(const Name& assetType, CookDependencyExtractFunction extractDependencies, const Name& categoryAssetType = s_NameNone);
     b8 registerDynamicType(CookEntryDynamicTypeMatcher matchesType, CookDependencyExtractFunction extractDependencies, const Name& categoryAssetType = s_NameNone);
-    b8 registerSourceAssetType(const Name& assetType, AStringView extension, CookSourceAssetValidateFunction validate);
+    b8 registerSourceAssetType(const Name& assetType, CookSourceAssetValidateFunction validate);
     b8 registerDefaultEntryAsset(const Name& virtualPath, const Name& assetType, AStringView virtualPathText);
 
     [[nodiscard]] CookDependencyExtractFunction find(const Name& assetType)const noexcept;
     [[nodiscard]] b8 isSourceAssetType(const Name& assetType)const noexcept;
-    [[nodiscard]] AStringView findSourceAssetExtension(const Name& assetType)const noexcept;
-    [[nodiscard]] b8 validateSourceAsset(const ResolvedCookPaths& resolvedPaths, const Name& assetType, AStringView sourceFilePath, Name virtualPath)const;
+    [[nodiscard]] b8 validateSourceAsset(const ResolvedCookPaths& resolvedPaths, const Name& assetType, Name assetName)const;
     [[nodiscard]] b8 matchesAssetType(const Name& actualType, const Name& expectedType)const noexcept;
     [[nodiscard]] b8 matchesAssetType(const Name& actualType, const Name& expectedType, Span<const Path> logicRoots)const;
     [[nodiscard]] const DefaultCookEntryAssetDescriptor& defaultEntryAsset()const noexcept{ return m_defaultEntryAsset; }

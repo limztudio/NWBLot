@@ -45,82 +45,55 @@ inline constexpr Name s_ReservedNicknameNames[] = {
     Name("subsystem"),
 };
 
+struct ScannedClassAttribute final{
+    u32 classIndex = 0u;
+    AssetString attributeName;
+    b8 validSingleStringArg = false;
+    AssetString nickname;
+    Name nicknameName = s_NameNone;
+
+    explicit ScannedClassAttribute(AssetArena& arena)noexcept
+        : attributeName(arena)
+        , nickname(arena)
+    {}
+};
+
 struct CachedScriptFileEntry final{
     AssetString canonicalKey;
     Path diskPath;
     u64 fileSize = 0u;
     u64 mtimeLow = 0u;
     u64 mtimeHigh = 0u;
-    b8 hasLogic = false;
-    AssetString logicNickname;
-    Name logicNicknameName = s_NameNone;
-    AssetString logicError;
-    b8 hasSubsystem = false;
-    AssetString subsystemNickname;
-    Name subsystemNicknameName = s_NameNone;
-    AssetString subsystemError;
+    b8 readOk = false;
+    Vector<ScannedClassAttribute, AssetArena> classAttributes;
 
     explicit CachedScriptFileEntry(AssetArena& arena)noexcept
         : canonicalKey(arena)
         , diskPath(arena)
-        , logicNickname(arena)
-        , logicError(arena)
-        , subsystemNickname(arena)
-        , subsystemError(arena)
+        , classAttributes(arena)
     {}
 };
 
-static void SetPendingAttrError(AssetString& target, const AStringView message){
-    if(target.empty())
-        target.assign(message);
-}
+struct PendingScannedAttribute final{
+    Core::Metascript::MStringView name;
+    b8 validSingleStringArg = false;
+    Core::Metascript::MStringView firstArgText;
+};
 
 static void ScanScriptSource(
     const AStringView source,
     AssetArena& arena,
-    b8& outHasLogic,
-    AssetString& outLogicNickname,
-    AssetString& outLogicError,
-    b8& outHasSubsystem,
-    AssetString& outSubsystemNickname,
-    AssetString& outSubsystemError
+    Vector<ScannedClassAttribute, AssetArena>& outAttributes
 ){
     using namespace Core::Metascript;
 
-    outHasLogic = false;
-    outLogicNickname.clear();
-    outLogicError.clear();
-    outHasSubsystem = false;
-    outSubsystemNickname.clear();
-    outSubsystemError.clear();
+    outAttributes.clear();
 
     Lexer lexer(MStringView(source.data(), source.size()));
     u32 braceDepth = 0u;
+    u32 classIndex = 0u;
 
-    b8 pendingHasLogic = false;
-    b8 pendingLogicError = false;
-    AStringView pendingLogicErrorMsg{};
-    MStringView pendingLogicName;
-    b8 pendingHasSubsystem = false;
-    b8 pendingSubsystemError = false;
-    AStringView pendingSubsystemErrorMsg{};
-    MStringView pendingSubsystemName;
-
-    const auto clearPending = [&]()noexcept{
-        pendingHasLogic = false;
-        pendingLogicError = false;
-        pendingLogicErrorMsg = {};
-        pendingLogicName = {};
-        pendingHasSubsystem = false;
-        pendingSubsystemError = false;
-        pendingSubsystemErrorMsg = {};
-        pendingSubsystemName = {};
-    };
-
-    const auto recordPendingError = [&](AssetString& errOut, b8& hasFlag, const AStringView msg){
-        hasFlag = true;
-        SetPendingAttrError(errOut, msg);
-    };
+    Vector<PendingScannedAttribute, AssetArena> pending(arena);
 
     const auto parseAttributeList = [&](){
         u32 parenDepth = 0u;
@@ -135,35 +108,13 @@ static void ScanScriptSource(
         MStringView attrFirstArgText;
 
         const auto finishCurrentAttr = [&](){
-            if(currentAttrName == "logic"){
-                if(pendingHasLogic || pendingLogicError){
-                    pendingLogicError = true;
-                    if(pendingLogicErrorMsg.empty())
-                        pendingLogicErrorMsg = "duplicate '[logic(...)]' attribute on class";
-                }
-                else if(attrArgCount != 1u || attrSawNamedArg || !attrFirstArgIsString || attrFirstArgText.empty()){
-                    pendingLogicError = true;
-                    pendingLogicErrorMsg = "'[logic(\"nickname\")]' requires a single non-empty string literal nickname";
-                }
-                else{
-                    pendingHasLogic = true;
-                    pendingLogicName = attrFirstArgText;
-                }
-            }
-            else if(currentAttrName == "subsystem"){
-                if(pendingHasSubsystem || pendingSubsystemError){
-                    pendingSubsystemError = true;
-                    if(pendingSubsystemErrorMsg.empty())
-                        pendingSubsystemErrorMsg = "duplicate '[subsystem(...)]' attribute on class";
-                }
-                else if(attrArgCount != 1u || attrSawNamedArg || !attrFirstArgIsString || attrFirstArgText.empty()){
-                    pendingSubsystemError = true;
-                    pendingSubsystemErrorMsg = "'[subsystem(\"nickname\")]' requires a single non-empty string literal nickname";
-                }
-                else{
-                    pendingHasSubsystem = true;
-                    pendingSubsystemName = attrFirstArgText;
-                }
+            if(!currentAttrName.empty()){
+                PendingScannedAttribute entry;
+                entry.name = currentAttrName;
+                entry.validSingleStringArg = (attrArgCount == 1u && !attrSawNamedArg && attrFirstArgIsString && !attrFirstArgText.empty());
+                if(entry.validSingleStringArg)
+                    entry.firstArgText = attrFirstArgText;
+                pending.push_back(entry);
             }
             currentAttrName = {};
             inAttrArgs = false;
@@ -259,14 +210,14 @@ static void ScanScriptSource(
 
         if(tok.type == TokenType::LeftBrace){
             ++braceDepth;
-            clearPending();
+            pending.clear();
             sawExternBeforeClass = false;
             continue;
         }
         if(tok.type == TokenType::RightBrace){
             if(braceDepth > 0u)
                 --braceDepth;
-            clearPending();
+            pending.clear();
             sawExternBeforeClass = false;
             continue;
         }
@@ -284,49 +235,65 @@ static void ScanScriptSource(
         }
         if(tok.type == TokenType::Identifier && tok.text == "class"){
             if(!sawExternBeforeClass){
-                if(pendingLogicError){
-                    recordPendingError(outLogicError, outHasLogic, pendingLogicErrorMsg.empty() ? "invalid '[logic(\"...\")]' attribute" : pendingLogicErrorMsg);
-                }
-                else if(pendingHasLogic){
-                    if(outHasLogic){
-                        SetPendingAttrError(outLogicError, "at most one '[logic(\"...\")]' class is allowed per .adhd file");
-                    }
-                    else if(!IsValidScriptNickname(AStringView(pendingLogicName.data(), pendingLogicName.size()))){
-                        outHasLogic = true;
-                        SetPendingAttrError(outLogicError, "invalid '[logic(\"...\")]' nickname");
-                    }
-                    else{
-                        outHasLogic = true;
-                        outLogicNickname.assign(pendingLogicName.data(), pendingLogicName.size());
-                    }
-                }
-                if(pendingSubsystemError){
-                    recordPendingError(outSubsystemError, outHasSubsystem, pendingSubsystemErrorMsg.empty() ? "invalid '[subsystem(\"...\")]' attribute" : pendingSubsystemErrorMsg);
-                }
-                else if(pendingHasSubsystem){
-                    if(outHasSubsystem){
-                        SetPendingAttrError(outSubsystemError, "at most one '[subsystem(\"...\")]' class is allowed per .adhd file");
-                    }
-                    else if(!IsValidScriptNickname(AStringView(pendingSubsystemName.data(), pendingSubsystemName.size()))){
-                        outHasSubsystem = true;
-                        SetPendingAttrError(outSubsystemError, "invalid '[subsystem(\"...\")]' nickname");
-                    }
-                    else{
-                        outHasSubsystem = true;
-                        outSubsystemNickname.assign(pendingSubsystemName.data(), pendingSubsystemName.size());
+                const u32 currentClassIndex = classIndex++;
+                for(const PendingScannedAttribute& attr : pending){
+                    ScannedClassAttribute& recorded = outAttributes.emplace_back(arena);
+                    recorded.classIndex = currentClassIndex;
+                    recorded.attributeName.assign(attr.name.data(), attr.name.size());
+                    recorded.validSingleStringArg = attr.validSingleStringArg;
+                    if(attr.validSingleStringArg){
+                        recorded.nickname.assign(attr.firstArgText.data(), attr.firstArgText.size());
+                        if(const auto parsed = Name::FromText(AStringView(recorded.nickname)))
+                            recorded.nicknameName = *parsed;
                     }
                 }
             }
-            clearPending();
+            pending.clear();
             sawExternBeforeClass = false;
             continue;
         }
 
-        clearPending();
+        pending.clear();
         sawExternBeforeClass = false;
     }
+}
 
-    (void)arena;
+[[nodiscard]] static b8 EvaluateCachedFileAttribute(
+    const CachedScriptFileEntry& cached,
+    const AStringView attributeName,
+    const ScannedClassAttribute*& outMatch,
+    AStringView& outError
+){
+    outMatch = nullptr;
+    outError = {};
+
+    if(!cached.readOk){
+        outError = "failed to read script file";
+        return false;
+    }
+
+    for(const ScannedClassAttribute& entry : cached.classAttributes){
+        if(AStringView(entry.attributeName) != attributeName)
+            continue;
+        if(outMatch != nullptr){
+            if(outMatch->classIndex == entry.classIndex)
+                outError = "duplicate attribute on class";
+            else
+                outError = "at most one class with this attribute is allowed per .adhd file";
+            return false;
+        }
+        if(!entry.validSingleStringArg){
+            outError = "attribute requires a single non-empty string literal nickname";
+            return false;
+        }
+        if(!IsValidScriptNickname(AStringView(entry.nickname))){
+            outError = "invalid attribute nickname";
+            return false;
+        }
+        outMatch = &entry;
+    }
+
+    return true;
 }
 
 class ScriptNicknameCache final : NoCopy{
@@ -360,41 +327,20 @@ private:
         entry.fileSize = fileSize;
         entry.mtimeLow = mtimeLow;
         entry.mtimeHigh = mtimeHigh;
-        entry.hasLogic = false;
-        entry.logicNickname.clear();
-        entry.logicNicknameName = s_NameNone;
-        entry.logicError.clear();
-        entry.hasSubsystem = false;
-        entry.subsystemNickname.clear();
-        entry.subsystemNicknameName = s_NameNone;
-        entry.subsystemError.clear();
+        entry.readOk = false;
+        entry.classAttributes.clear();
 
         ScratchArena scratch(Name("ScriptNicknameCache::refreshEntry"));
         ::Path<ScratchArena> scratchPath(scratch, diskPath);
         ScratchString sourceText(scratch);
-        if(!ReadTextFile(scratchPath, sourceText)){
-            entry.logicError.assign("failed to read script file");
-            entry.subsystemError.assign("failed to read script file");
+        if(!ReadTextFile(scratchPath, sourceText))
             return;
-        }
+        entry.readOk = true;
         ScanScriptSource(
             AStringView(sourceText.data(), sourceText.size()),
             m_arena,
-            entry.hasLogic,
-            entry.logicNickname,
-            entry.logicError,
-            entry.hasSubsystem,
-            entry.subsystemNickname,
-            entry.subsystemError
+            entry.classAttributes
         );
-        if(entry.hasLogic && entry.logicError.empty() && !entry.logicNickname.empty()){
-            if(const auto parsed = Name::FromText(AStringView(entry.logicNickname)))
-                entry.logicNicknameName = *parsed;
-        }
-        if(entry.hasSubsystem && entry.subsystemError.empty() && !entry.subsystemNickname.empty()){
-            if(const auto parsed = Name::FromText(AStringView(entry.subsystemNickname)))
-                entry.subsystemNicknameName = *parsed;
-        }
     }
 
 
@@ -501,14 +447,14 @@ b8 IsReservedScriptNicknameName(const Name nickname)noexcept{
     return false;
 }
 
-Expected<Path> ResolveScriptNicknamePathByName(
+Expected<Path> ResolveAttributedScriptPathByName(
     const Span<const Path> roots,
-    const ScriptNicknameKind kind,
+    const AStringView attributeName,
     const Name nickname,
     AssetArena& arena,
     Alloc::ScratchArena& scratchArena
 ){
-    if(roots.empty() || IsReservedScriptNicknameName(nickname))
+    if(roots.empty() || attributeName.empty() || IsReservedScriptNicknameName(nickname))
         return MakeUnexpected(Failure{});
 
     Vector<__hidden_script_nickname_index::DiscoveredScriptEntry, ScratchArena> files(scratchArena);
@@ -521,31 +467,28 @@ Expected<Path> ResolveScriptNicknamePathByName(
 
     b8 found = false;
     Path matchedPath(arena);
-    const AStringView kindLabel = (kind == ScriptNicknameKind::Logic) ? "logic" : "subsystem";
 
     for(const __hidden_script_nickname_index::DiscoveredScriptEntry& file : files){
         const auto& cached = cache.loadOrRefreshLocked(AStringView(file.canonicalKey), file.diskPath, file.fileSize, file.mtimeLow, file.mtimeHigh);
-        const b8 hasKind = (kind == ScriptNicknameKind::Logic) ? cached.hasLogic : cached.hasSubsystem;
-        if(!hasKind)
-            continue;
-        const AssetString& errText = (kind == ScriptNicknameKind::Logic) ? cached.logicError : cached.subsystemError;
-        const AssetString& entryNick = (kind == ScriptNicknameKind::Logic) ? cached.logicNickname : cached.subsystemNickname;
-        const Name entryName = (kind == ScriptNicknameKind::Logic) ? cached.logicNicknameName : cached.subsystemNicknameName;
-        if(!errText.empty()){
+        const __hidden_script_nickname_index::ScannedClassAttribute* matchedAttr = nullptr;
+        AStringView errText{};
+        if(!__hidden_script_nickname_index::EvaluateCachedFileAttribute(cached, attributeName, matchedAttr, errText)){
             NWB_LOGGER_ERROR(
-                FOUNDATION_TEXT("AssetCook: invalid {} script '{}': {}"),
-                ConvertString(kindLabel),
+                FOUNDATION_TEXT("AssetCook: invalid '[{}]' script '{}': {}"),
+                ConvertString(attributeName),
                 PathToString<tchar>(cached.diskPath),
-                ConvertString(AStringView(errText))
+                ConvertString(errText)
             );
             return MakeUnexpected(Failure{});
         }
-        if(entryName == nickname){
+        if(!matchedAttr)
+            continue;
+        if(matchedAttr->nicknameName == nickname){
             if(found){
                 NWB_LOGGER_ERROR(
-                    FOUNDATION_TEXT("AssetCook: duplicate {} nickname '{}' declared in '{}' and '{}'"),
-                    ConvertString(kindLabel),
-                    ConvertString(AStringView(entryNick)),
+                    FOUNDATION_TEXT("AssetCook: duplicate '[{}]' nickname '{}' declared in '{}' and '{}'"),
+                    ConvertString(attributeName),
+                    ConvertString(AStringView(matchedAttr->nickname)),
                     PathToString<tchar>(matchedPath),
                     PathToString<tchar>(cached.diskPath)
                 );
@@ -561,30 +504,30 @@ Expected<Path> ResolveScriptNicknamePathByName(
     return matchedPath;
 }
 
-Expected<Path> ResolveScriptNicknamePath(
+Expected<Path> ResolveAttributedScriptPath(
     const Span<const Path> roots,
-    const ScriptNicknameKind kind,
+    const AStringView attributeName,
     const AStringView nickname,
     AssetArena& arena,
     Alloc::ScratchArena& scratchArena
 ){
-    if(!IsValidScriptNickname(nickname))
+    if(attributeName.empty() || !IsValidScriptNickname(nickname))
         return MakeUnexpected(Failure{});
     const auto parsed = Name::FromText(nickname);
     if(!parsed)
         return MakeUnexpected(Failure{});
-    return ResolveScriptNicknamePathByName(roots, kind, *parsed, arena, scratchArena);
+    return ResolveAttributedScriptPathByName(roots, attributeName, *parsed, arena, scratchArena);
 }
 
-b8 HasScriptNicknameByName(
+b8 HasAttributedScriptNicknameByName(
     const Span<const Path> roots,
-    const ScriptNicknameKind kind,
+    const AStringView attributeName,
     const Name nickname
 ){
-    if(roots.empty() || IsReservedScriptNicknameName(nickname))
+    if(roots.empty() || attributeName.empty() || IsReservedScriptNicknameName(nickname))
         return false;
 
-    ScratchArena scratch(Name("HasScriptNicknameByName"));
+    ScratchArena scratch(Name("HasAttributedScriptNicknameByName"));
     Vector<__hidden_script_nickname_index::DiscoveredScriptEntry, ScratchArena> files(scratch);
     __hidden_script_nickname_index::CollectScriptFiles(roots, scratch, files);
     if(files.empty())
@@ -595,30 +538,27 @@ b8 HasScriptNicknameByName(
 
     for(const __hidden_script_nickname_index::DiscoveredScriptEntry& file : files){
         const auto& cached = cache.loadOrRefreshLocked(AStringView(file.canonicalKey), file.diskPath, file.fileSize, file.mtimeLow, file.mtimeHigh);
-        const b8 hasKind = (kind == ScriptNicknameKind::Logic) ? cached.hasLogic : cached.hasSubsystem;
-        if(!hasKind)
+        const __hidden_script_nickname_index::ScannedClassAttribute* matchedAttr = nullptr;
+        AStringView errText{};
+        if(!__hidden_script_nickname_index::EvaluateCachedFileAttribute(cached, attributeName, matchedAttr, errText))
             continue;
-        const AssetString& errText = (kind == ScriptNicknameKind::Logic) ? cached.logicError : cached.subsystemError;
-        const Name entryName = (kind == ScriptNicknameKind::Logic) ? cached.logicNicknameName : cached.subsystemNicknameName;
-        if(!errText.empty())
-            continue;
-        if(entryName == nickname)
+        if(matchedAttr && matchedAttr->nicknameName == nickname)
             return true;
     }
     return false;
 }
 
-b8 HasScriptNickname(
+b8 HasAttributedScriptNickname(
     const Span<const Path> roots,
-    const ScriptNicknameKind kind,
+    const AStringView attributeName,
     const AStringView nickname
 ){
-    if(!IsValidScriptNickname(nickname))
+    if(attributeName.empty() || !IsValidScriptNickname(nickname))
         return false;
     const auto parsed = Name::FromText(nickname);
     if(!parsed)
         return false;
-    return HasScriptNicknameByName(roots, kind, *parsed);
+    return HasAttributedScriptNicknameByName(roots, attributeName, *parsed);
 }
 
 b8 ContainsAnyLogicNicknameToken(
@@ -640,9 +580,11 @@ b8 ContainsAnyLogicNicknameToken(
         ScopedLock lock(cache.mutex());
         for(const __hidden_script_nickname_index::DiscoveredScriptEntry& file : files){
             const auto& cached = cache.loadOrRefreshLocked(AStringView(file.canonicalKey), file.diskPath, file.fileSize, file.mtimeLow, file.mtimeHigh);
-            if(!cached.hasLogic || !cached.logicError.empty() || cached.logicNickname.empty())
+            const __hidden_script_nickname_index::ScannedClassAttribute* matchedAttr = nullptr;
+            AStringView errText{};
+            if(!__hidden_script_nickname_index::EvaluateCachedFileAttribute(cached, "logic", matchedAttr, errText) || !matchedAttr)
                 continue;
-            nicknames.emplace_back(AStringView(cached.logicNickname), scratch);
+            nicknames.emplace_back(AStringView(matchedAttr->nickname), scratch);
         }
     }
     if(nicknames.empty())

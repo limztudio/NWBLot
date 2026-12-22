@@ -98,6 +98,10 @@ public:
     void appendSubsystemRoot(const ::Path<Arena>& path){
         paths.subsystemRoots.emplace_back(m_workspace.arena, path);
     }
+    template<typename Arena>
+    void appendShaderRoot(const ::Path<Arena>& path){
+        paths.shaderRoots.emplace_back(m_workspace.arena, path);
+    }
 
     [[nodiscard]] b8 discover(const AStringView extension){
         auto result = Core::Assets::AssetFileDiscovery::Discover(paths.assetRoots, extension, m_workspace.arena, m_workspace.scratch);

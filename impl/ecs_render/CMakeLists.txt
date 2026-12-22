@@ -75,6 +75,7 @@ set(_nwb_ecs_render_component_adhd_sources
     "${CMAKE_CURRENT_LIST_DIR}/material/material_instance.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/material/material_instance_override_applier.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/material/material_surface_builder.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/material/surface_param.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/material/pipeline_enums.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/material/pipeline_types.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/material/render_pass_specs.adhd"
@@ -169,4 +170,4 @@ unset(_nwb_ecs_render_adhd_sources)
 target_link_libraries(nwb_ecs_render PUBLIC nwb_ecs_render_components nwb_ecs nwb_ecs_mesh nwb_graphics nwb_assets_material nwb_ecs_csg nwb_ecs_scene nwb_assets_scene nwb_assets_graphics_types)
 target_link_libraries(nwb_ecs_render PRIVATE nwb_assets_mesh nwb_assets_shader_loader nwb_assets_texture_loader nwb_assets_texture nwb_assets_sampler_loader)
 
-nwb_register_shader_hot_reload_include_dir("${PROJECT_SOURCE_DIR}/impl/assets")
+nwb_register_shader_hot_reload_include_dir("${PROJECT_SOURCE_DIR}/impl/shaders")

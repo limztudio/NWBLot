@@ -17,7 +17,7 @@
 
 
 const f64 s_SkinnedCausticTwoPi = cast<f64>(s_TwoPi);
-const Name s_SkinnedCausticPlaneShapeName = "engine/csg/plane";
+const Name s_SkinnedCausticPlaneShapeName = "plane";
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

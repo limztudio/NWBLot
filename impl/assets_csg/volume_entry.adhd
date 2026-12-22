@@ -9,19 +9,32 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ValidateCsgShapeSourceAsset(const CookResolvedPaths resolvedPaths, const StringView sourceFilePath, const Name virtualPath){
-    const Expected<CsgShapeCookEntry> parsed = ParseCsgShapeFromAdhd(Path(sourceFilePath), resolvedPaths.repoRoot);
+b8 ValidateCsgShapeSourceAsset(const CookResolvedPaths resolvedPaths, const Name shapeName){
+    const Expected<Path> resolvedPath = ResolveCookShaderAttributeByName(resolvedPaths, s_CsgShapeAttrName, shapeName);
+    if(!resolvedPath.has_value()){
+        error("CSG shape '{}': failed to resolve '[csg_shape(\"{}\")]' in shader roots", shapeName.resolvedText(), shapeName.resolvedText());
+        return false;
+    }
+    Vector<Path> includeDirs;
+    includeDirs.reserve(resolvedPaths.shaderRoots.size() + resolvedPaths.assetRoots.size() + 1u);
+    if(!resolvedPaths.repoRoot.empty())
+        AppendOwnedPath(includeDirs, resolvedPaths.repoRoot);
+    for(const GlobalPath root : resolvedPaths.shaderRoots)
+        AppendOwnedPath(includeDirs, root);
+    for(const ResolvedAssetRoot root : resolvedPaths.assetRoots)
+        AppendOwnedPath(includeDirs, root.path);
+    const Expected<CsgShapeCookEntry> parsed = ParseCsgShapeFromAdhd(resolvedPath.value(), Span<Path>(includeDirs));
     if(!parsed.has_value())
         return false;
-    if(parsed.value().shapeName != virtualPath){
-        error("CSG shape '{}': '[csg_shape(\"{}\")]' does not match asset virtual path '{}'", sourceFilePath, parsed.value().shapeName.resolvedText(), virtualPath.resolvedText());
+    if(parsed.value().shapeName != shapeName){
+        error("CSG shape '{}': '[csg_shape(\"{}\")]' does not match requested shape '{}'", resolvedPath.value(), parsed.value().shapeName.resolvedText(), shapeName.resolvedText());
         return false;
     }
     return true;
 }
 
 b8 RegisterCsgShapeCookDependency(mut CookDependencyRegistry registry){
-    return registry.registerSourceAssetType(CsgShape::AssetTypeName(), s_CsgIncludeExtension, ValidateCsgShapeSourceAsset);
+    return registry.registerSourceAssetType(CsgShape::AssetTypeName(), ValidateCsgShapeSourceAsset);
 }
 
 registration CookDependency(RegisterCsgShapeCookDependency);

@@ -135,10 +135,10 @@ void VerifyCsg_ShapeIdentityRetains64BitFoldForCookedAssetsAndRejectsAnEmptyName
     ASSERT_NE(box.value(), 0u);
     ASSERT_NE(sphere.value(), 0u);
     ASSERT_NE(capsule.value(), 0u);
-    EXPECT_EQ(plane.value(), 0x92f0021au);
-    EXPECT_EQ(box.value(), 0xb957a584u);
-    EXPECT_EQ(sphere.value(), 0x56176cbfu);
-    EXPECT_EQ(capsule.value(), 0xe0e38c7bu);
+    EXPECT_EQ(plane.value(), 0x6ef4bc2fu);
+    EXPECT_EQ(box.value(), 0x011d6c11u);
+    EXPECT_EQ(sphere.value(), 0xe87bd43fu);
+    EXPECT_EQ(capsule.value(), 0x02d81f24u);
 }
 
 

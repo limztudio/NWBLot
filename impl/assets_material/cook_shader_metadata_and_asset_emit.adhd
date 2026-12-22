@@ -270,40 +270,27 @@ b8 ReadMaterialStageShaders(const Path file, const MetascriptValue asset, mut Ma
     return true;
 }
 
-b8 ReadMaterialVirtualAssetField(const Path file, const MetascriptValue asset, const StringView field, const StringView extension, const b8 isInterface, mut String result){
-    const Expected<MetadataStringField> value = ReadMetadataStringField(file, asset, s_MaterialMetaDiagnosticPrefix, field, isInterface);
+b8 ReadMaterialNicknameField(const Path file, const MetascriptValue asset, const StringView field, const b8 required, mut String result){
+    const Expected<MetadataStringField> value = ReadMetadataStringField(file, asset, s_MaterialMetaDiagnosticPrefix, field, required);
     if(!value.has_value())
         return false;
     if(!value.value().present)
         return true;
     const StringView text = TrimView(value.value().text);
-    if(text.empty()){
-        error("Material meta '{}': field '{}' must not be empty", file, field);
+    if(text.empty() || text != value.value().text){
+        error("Material meta '{}': field '{}' must not be empty or padded", file, field);
         return false;
     }
-    if(!HasReservedAssetVirtualRoot(text)){
-        error("Material meta '{}': field '{}' must use the project/ or engine/ virtual root (e.g. 'project/shaders/name{}')", file, field, extension);
+    if(!IsValidScriptNicknameText(text)){
+        error("Material meta '{}': field '{}' must be a valid short identifier nickname (got '{}')", file, field, text);
         return false;
     }
-    Path path(text);
-    if(!AssetPathHasExtension(path, extension)){
-        error("Material meta '{}': field '{}' must reference a {} file", file, field, extension);
+    const Expected<Optional<Name>, NameTextError> name = ToName(text);
+    if(!name.has_value() || !name.value().has_value()){
+        error("Material meta '{}': field '{}' nickname '{}' is invalid", file, field, text);
         return false;
     }
-    if(isInterface){
-        path.replaceExtension();
-        result.assign(StringView(PathToString(path)));
-    }
-    else
-        result.assign(text);
-    NormalizePathSlashes(result);
-    if(isInterface){
-        const Expected<Optional<Name>, NameTextError> name = ToName(result);
-        if(!name.has_value() || !name.value().has_value()){
-            error("Material meta '{}': interface '{}' is invalid", file, text);
-            return false;
-        }
-    }
+    result.assign(text);
     return true;
 }
 
@@ -319,9 +306,9 @@ b8 FillMaterialCookEntry(const Path root, const StringView virtualRoot, const Pa
     entry.virtualPath = path.value();
     if(!ValidateMetadataAssetFields(file, asset, s_MaterialMetaDiagnosticPrefix, IsAllowedMaterialAssetField)
         || !ReadMaterialVariant(file, asset, entry.shaderVariant)
-        || !ReadMaterialVirtualAssetField(file, asset, s_MaterialMetaInterfaceField, s_MaterialInterfaceSourceExtension, true, entry.materialInterface)
-        || !ReadMaterialVirtualAssetField(file, asset, s_MaterialMetaBxdfField, s_MaterialBxdfExtension, false, entry.bxdfSource)
-        || !ReadMaterialVirtualAssetField(file, asset, s_MaterialMetaSurfaceField, s_MaterialSurfaceExtension, false, entry.surfaceSource))
+        || !ReadMaterialNicknameField(file, asset, s_MaterialMetaSurfaceParamField, true, entry.materialInterface)
+        || !ReadMaterialNicknameField(file, asset, s_MaterialMetaBxdfField, false, entry.bxdfName)
+        || !ReadMaterialNicknameField(file, asset, s_MaterialMetaSurfaceField, false, entry.surfaceName))
         return false;
     const Expected<b8> transparent = ParseMaterialBoolProperty(file, asset, s_MaterialMetaTransparentField);
     if(!transparent.has_value())
@@ -337,7 +324,7 @@ b8 FillMaterialCookEntry(const Path root, const StringView virtualRoot, const Pa
     entry.refractive = refractive.value();
     if(!ReadMaterialStageShaders(file, asset, entry.stageShaders))
         return false;
-    if(!IsMaterialOpticalStageCombinationValid(!entry.stageShaders.empty(), !entry.surfaceSource.empty(), entry.transparent, entry.refractive)){
+    if(!IsMaterialOpticalStageCombinationValid(!entry.stageShaders.empty(), !entry.surfaceName.empty(), entry.transparent, entry.refractive)){
         error("Material meta '{}': explicit 'shaders' cannot be used with transparent/refractive materials; author a project 'surface' hook so AVBOIT and shadow optical passes use the material contract", file);
         return false;
     }
@@ -448,7 +435,7 @@ String NormalizeMaterialDependencyPathString(const Path p){
 Expected<MaterialInterfaceDependency> ResolveMaterialInterfaceDependencyCached<PathRange>(
     const StringView shaderName,
     const Path cacheDirectory,
-    const Span<ResolvedAssetRoot> assetRoots,
+    const Span<GlobalPath> shaderRoots,
     const Span<Path> includeDirectories,
     const Span<MaterialInterfaceEntry> entries,
     const PathRange dependencies,
@@ -477,11 +464,11 @@ Expected<MaterialInterfaceDependency> ResolveMaterialInterfaceDependencyCached<P
     }
 
     Vector<Path> normalizedRoots;
-    normalizedRoots.reserve(assetRoots.size());
-    for(const ResolvedAssetRoot root : assetRoots){
-        const Expected<Path, ErrorCode> absRoot = AbsolutePath(root.path);
+    normalizedRoots.reserve(shaderRoots.size());
+    for(const GlobalPath root : shaderRoots){
+        const Expected<Path, ErrorCode> absRoot = AbsolutePath(Path(root));
         if(!absRoot.has_value()){
-            error("Material interface dependency: failed to normalize asset root '{}': {}", PathToString(root.path), ErrorCodeMessage(absRoot.error()));
+            error("Material interface dependency: failed to normalize shader root '{}': {}", PathToString(root), ErrorCodeMessage(absRoot.error()));
             return MakeUnexpected(Failure());
         }
         AppendOwnedPath(normalizedRoots, absRoot.value().lexicallyNormal());
@@ -513,11 +500,9 @@ Expected<MaterialInterfaceDependency> ResolveMaterialInterfaceDependencyCached<P
             if(nonInterfaceCache.contains(depKey))
                 continue;
             b8 foundRoot = false;
-            usize matchedRootIndex = 0u;
             for(usize rIdx = 0u; rIdx < normalizedRoots.size(); ++rIdx){
                 if(PathHasDirectoryAncestor(normDep, normalizedRoots[rIdx])){
                     foundRoot = true;
-                    matchedRootIndex = rIdx;
                     break;
                 }
             }
@@ -538,13 +523,10 @@ Expected<MaterialInterfaceDependency> ResolveMaterialInterfaceDependencyCached<P
                 continue;
             }
 
-            const Expected<String> derived = DeriveAssetVirtualPathText(normalizedRoots[matchedRootIndex], assetRoots[matchedRootIndex].virtualRoot.view(), normDep);
-            if(!derived.has_value())
+            if(!ExtractAdhdSurfaceParamNickname(normDep, includeDirectories, StringView(extracted.name), ifacePath, extractErr)){
+                error("Material interface dependency: failed to read '[surface_param]' on '{}' referenced by shader '{}': {}", depKey, shaderName, extractErr);
                 return MakeUnexpected(Failure());
-            Path stripped(derived.value());
-            stripped.replaceExtension();
-            ifacePath.assign(StringView(PathToString(stripped)));
-            NormalizePathSlashes(ifacePath);
+            }
             interfaceSourcePath = normDep;
         }
 

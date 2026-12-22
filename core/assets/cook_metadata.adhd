@@ -36,6 +36,7 @@ extern class CookExternalSourceCollectContext{
     Path repoRoot;
     Span<GlobalPath> logicRoots;
     Span<GlobalPath> subsystemRoots;
+    Span<GlobalPath> shaderRoots;
     StringView metaText;
     Optional<const MetascriptDocument> parseDocument()const;
 };

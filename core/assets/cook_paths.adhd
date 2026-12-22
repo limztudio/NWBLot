@@ -8,6 +8,7 @@ extern class CookResolvedPaths{
     Vector<ResolvedAssetRoot> assetRoots;
     Vector<GlobalPath> logicRoots;
     Vector<GlobalPath> subsystemRoots;
+    Vector<GlobalPath> shaderRoots;
     Vector<Path> shaderSources;
     Path outputDirectory;
     Path cacheDirectory;
@@ -15,9 +16,6 @@ extern class CookResolvedPaths{
 
 [cpp_name("::NWB::Core::Assets::ResolveCookVirtualAssetPath")]
 extern Expected<Path> ResolveCookVirtualAssetPath(const CookResolvedPaths paths, const StringView name);
-
-[cpp_name("::NWB::Core::Assets::ResolveCookVirtualSourceAssetByName")]
-extern Expected<Path> ResolveCookVirtualSourceAssetByName(const CookResolvedPaths paths, const Name virtualPath, const StringView extension);
 
 [cpp_name("::NWB::Core::Assets::ResolveCookLogicNickname")]
 extern Expected<Path> ResolveCookLogicNickname(const CookResolvedPaths paths, const StringView nickname);
@@ -39,6 +37,18 @@ extern Expected<Path> ResolveSubsystemNicknameFromRoots(const Span<GlobalPath> s
 
 [cpp_name("::NWB::Core::Assets::ResolveSubsystemNicknameByNameFromRoots")]
 extern Expected<Path> ResolveSubsystemNicknameByNameFromRoots(const Span<GlobalPath> subsystemRoots, const Name nickname);
+
+[cpp_name("::NWB::Core::Assets::ResolveShaderAttributeFromRoots")]
+extern Expected<Path> ResolveShaderAttributeFromRoots(const Span<GlobalPath> shaderRoots, const StringView attributeName, const StringView nickname);
+
+[cpp_name("::NWB::Core::Assets::ResolveShaderAttributeByNameFromRoots")]
+extern Expected<Path> ResolveShaderAttributeByNameFromRoots(const Span<GlobalPath> shaderRoots, const StringView attributeName, const Name nickname);
+
+[cpp_name("::NWB::Core::Assets::ResolveCookShaderAttribute")]
+extern Expected<Path> ResolveCookShaderAttribute(const CookResolvedPaths paths, const StringView attributeName, const StringView nickname);
+
+[cpp_name("::NWB::Core::Assets::ResolveCookShaderAttributeByName")]
+extern Expected<Path> ResolveCookShaderAttributeByName(const CookResolvedPaths paths, const StringView attributeName, const Name nickname);
 
 [cpp_name("::NWB::Core::Assets::HasLogicNicknameInRoots")]
 extern b8 HasLogicNicknameInRoots(const Span<GlobalPath> logicRoots, const StringView nickname);

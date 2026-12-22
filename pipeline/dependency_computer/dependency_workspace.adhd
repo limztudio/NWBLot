@@ -18,8 +18,7 @@ extern class CookDependencyAccess{
     b8 expandComposite(const DiscoveredNwbFile file, const MetascriptDocument document)const;
     b8 extract(const CookResolvedPaths resolvedPaths, const DiscoveredNwbFile file, const Name type, const Name path, const MetascriptValue asset, const Optional<const MetascriptDocument> document, const auto visit)const;
     b8 isSourceAssetType(const Name assetType)const;
-    StringView findSourceAssetExtension(const Name assetType)const;
-    b8 validateSourceAsset(const CookResolvedPaths resolvedPaths, const Name assetType, const StringView sourceFilePath, const Name virtualPath)const;
+    b8 validateSourceAsset(const CookResolvedPaths resolvedPaths, const Name assetType, const Name assetName)const;
     b8 matchesAssetType(const CookResolvedPaths resolvedPaths, const Name actualType, const Name expectedType)const;
 };
 

@@ -27,7 +27,6 @@ extern class CookDependencyRegistry{
     b8 registerSourceAssetType(...);
     b8 registerDefaultEntryAsset(...);
     b8 isSourceAssetType(...)const;
-    StringView findSourceAssetExtension(...)const;
     b8 validateSourceAsset(...)const;
     b8 matchesAssetType(...)const;
     mut DefaultCookEntryAssetDescriptor defaultEntryAsset(...)const;

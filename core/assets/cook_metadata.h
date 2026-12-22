@@ -325,6 +325,7 @@ struct CookExternalSourceCollectContext{
     const Path& repoRoot;
     Span<const Path> logicRoots;
     Span<const Path> subsystemRoots;
+    Span<const Path> shaderRoots;
     AStringView metaText;
     ScratchArena& scratchArena;
     const Core::Metascript::Document* (*ensureParsedDocument)(void* user) = nullptr;
@@ -403,7 +404,7 @@ void RegisterAssetPairedSidecarRule(const AssetPairedSidecarRule& rule);
 void RegisterCookExternalSourceCollector(CookExternalSourceCollectorFunction function);
 [[nodiscard]] b8 AddPlannedFileCount(u64 additionalFileCount, u64& inOutPlannedFileCount);
 [[nodiscard]] Expected<ExpandedAssetMetadataVector, AssetBunchExpandFailure::Enum> TryAutoCollectedAssetBunchExpanders(const AssetBunchExpandContext& context);
-[[nodiscard]] b8 ParseAssetMetadata(CookArena& cookArena, Core::CpuTaskScheduler& cpuScheduler, ScratchArena& scratchArena, ParsedAssetMetadata& outMetadata, Span<const DiscoveredNwbFile> nwbFiles, const Path& repoRoot, Span<const Path> logicRoots, Span<const Path> subsystemRoots, const Path& assetCacheDirectory, b8 allowEmptyMetadata = false);
+[[nodiscard]] b8 ParseAssetMetadata(CookArena& cookArena, Core::CpuTaskScheduler& cpuScheduler, ScratchArena& scratchArena, ParsedAssetMetadata& outMetadata, Span<const DiscoveredNwbFile> nwbFiles, const Path& repoRoot, Span<const Path> logicRoots, Span<const Path> subsystemRoots, Span<const Path> shaderRoots, const Path& assetCacheDirectory, b8 allowEmptyMetadata = false);
 
 #define NWB_COOK_DISPATCH(fn) \
     [](auto&&... __nwbCookArgs) -> decltype(fn(::Forward<decltype(__nwbCookArgs)>(__nwbCookArgs)...)){ \

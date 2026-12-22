@@ -22,6 +22,9 @@ class NwbBxdfSurface{
     public f16x4 causticIrradiance = f16x4(0.0h);
 }
 
+[target(class)]
+attribute bxdf(StringView name);
+
 interface INwbDeferredBxdf{
     VectorHalf evaluate(const NwbBxdfSurface surface, const i32x2u pixel, const DeferredBindlessResourceSlots resources)const;
 }

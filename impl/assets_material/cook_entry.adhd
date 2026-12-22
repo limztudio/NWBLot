@@ -5,6 +5,7 @@
 #include <impl/assets_material/asset.adhd>
 #include <impl/assets_material/typed_layout_builder.adhd>
 #include <impl/assets_material/cook_types.adhd>
+#include <impl/assets_shader/adhd_metadata.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -26,7 +27,9 @@ class MaterialCookEntry{
     public TypedBlockByteVector typedBlockBytes;
     public ResourceReferenceVector resourceReferences;
     public String shaderVariant;
+    public String bxdfName;
     public String bxdfSource;
+    public String surfaceName;
     public String surfaceSource;
     public MaterialStageShaderMap stageShaders;
     public String avboitAccumulatePixelShaderName;
@@ -108,6 +111,197 @@ Expected<Name> ReadMaterialCookName(const StringView text){
     if(name.value().has_value())
         return name.value().value();
     return s_NameNone;
+}
+
+b8 ExtractAdhdSurfaceParamNickname(
+    const Path file,
+    const Span<Path> includeDirectories,
+    const StringView expectedClassName,
+    mut String outNickname,
+    mut String outMessage
+){
+    outNickname.clear();
+    outMessage.clear();
+    Vector<AdhdExtractedClassMetadata> classes;
+    if(!ExtractAdhdClassMetadata(file, includeDirectories, classes, outMessage))
+        return false;
+
+    b8 found = false;
+    String matchedClass;
+    for(usize ci = 0u; ci < classes.size(); ++ci){
+        const borrow AdhdExtractedClassMetadata cls = classes[ci];
+        b8 hasAttr = false;
+        usize attrIndex = 0u;
+        for(usize ai = 0u; ai < cls.customAttributes.size(); ++ai){
+            if(StringView(cls.customAttributes[ai].name) == s_MaterialSurfaceParamAttrName){
+                if(hasAttr){
+                    outMessage.assign("duplicate '[surface_param]' attribute on class '");
+                    outMessage.append(StringView(cls.name));
+                    outMessage.push_back('\'');
+                    return false;
+                }
+                hasAttr = true;
+                attrIndex = ai;
+            }
+        }
+        if(!hasAttr)
+            continue;
+        const borrow AdhdExtractedCustomAttribute attr = cls.customAttributes[attrIndex];
+        if(attr.arguments.size() != 1u || attr.arguments[0u].kind != 0u){
+            outMessage.assign("'[surface_param(\"...\")]' on class '");
+            outMessage.append(StringView(cls.name));
+            outMessage.append("' must take a single string literal nickname");
+            return false;
+        }
+        const StringView rawNickname = StringView(attr.arguments[0u].value);
+        if(!IsValidScriptNicknameText(rawNickname)){
+            outMessage.assign("'[surface_param(\"");
+            outMessage.append(rawNickname);
+            outMessage.append("\")]' on class '");
+            outMessage.append(StringView(cls.name));
+            outMessage.append("' must be a valid short identifier nickname");
+            return false;
+        }
+        if(found){
+            outMessage.assign("must declare at most one '[surface_param]' class per .adhd file");
+            return false;
+        }
+        found = true;
+        matchedClass.assign(StringView(cls.name));
+        outNickname.assign(rawNickname);
+    }
+
+    if(!found){
+        outMessage.assign("defines no '[surface_param(\"...\")]' class");
+        return false;
+    }
+    if(!expectedClassName.empty() && StringView(matchedClass) != expectedClassName){
+        outMessage.assign("'[surface_param(\"");
+        outMessage.append(StringView(outNickname));
+        outMessage.append("\")]' is on class '");
+        outMessage.append(StringView(matchedClass));
+        outMessage.append("', expected material interface class '");
+        outMessage.append(expectedClassName);
+        outMessage.push_back('\'');
+        return false;
+    }
+    return true;
+}
+
+b8 ExtractAdhdAttributedInterfaceClass(
+    const Path file,
+    const Span<Path> includeDirectories,
+    const StringView attrName,
+    const StringView requiredInterfaceName,
+    const StringView expectedNickname,
+    mut String outClassName,
+    mut String outMessage
+){
+    outClassName.clear();
+    outMessage.clear();
+    Vector<AdhdExtractedClassMetadata> classes;
+    if(!ExtractAdhdClassMetadata(file, includeDirectories, classes, outMessage))
+        return false;
+
+    b8 found = false;
+    String matchedNickname;
+    for(usize ci = 0u; ci < classes.size(); ++ci){
+        const borrow AdhdExtractedClassMetadata cls = classes[ci];
+        b8 implementsInterface = false;
+        for(usize ii = 0u; ii < cls.implementedInterfaces.size(); ++ii){
+            if(StringView(cls.implementedInterfaces[ii]) == requiredInterfaceName){
+                implementsInterface = true;
+                break;
+            }
+        }
+        b8 hasAttr = false;
+        usize attrIndex = 0u;
+        for(usize ai = 0u; ai < cls.customAttributes.size(); ++ai){
+            if(StringView(cls.customAttributes[ai].name) == attrName){
+                if(hasAttr){
+                    outMessage.assign("duplicate '[");
+                    outMessage.append(attrName);
+                    outMessage.append("]' attribute on class '");
+                    outMessage.append(StringView(cls.name));
+                    outMessage.push_back('\'');
+                    return false;
+                }
+                hasAttr = true;
+                attrIndex = ai;
+            }
+        }
+        if(!implementsInterface && !hasAttr)
+            continue;
+        if(hasAttr && !implementsInterface){
+            outMessage.assign("'[");
+            outMessage.append(attrName);
+            outMessage.append("]' class '");
+            outMessage.append(StringView(cls.name));
+            outMessage.append("' must implement '");
+            outMessage.append(requiredInterfaceName);
+            outMessage.push_back('\'');
+            return false;
+        }
+        if(implementsInterface && !hasAttr){
+            outMessage.assign("class '");
+            outMessage.append(StringView(cls.name));
+            outMessage.append("' implementing '");
+            outMessage.append(requiredInterfaceName);
+            outMessage.append("' must declare '[");
+            outMessage.append(attrName);
+            outMessage.append("(\"...\")]'");
+            return false;
+        }
+        const borrow AdhdExtractedCustomAttribute attr = cls.customAttributes[attrIndex];
+        if(attr.arguments.size() != 1u || attr.arguments[0u].kind != 0u){
+            outMessage.assign("'[");
+            outMessage.append(attrName);
+            outMessage.append("(\"...\")]' on class '");
+            outMessage.append(StringView(cls.name));
+            outMessage.append("' must take a single string literal nickname");
+            return false;
+        }
+        const StringView rawNickname = StringView(attr.arguments[0u].value);
+        if(!IsValidScriptNicknameText(rawNickname)){
+            outMessage.assign("'[");
+            outMessage.append(attrName);
+            outMessage.append("(\"");
+            outMessage.append(rawNickname);
+            outMessage.append("\")]' on class '");
+            outMessage.append(StringView(cls.name));
+            outMessage.append("' must be a valid short identifier nickname");
+            return false;
+        }
+        if(found){
+            outMessage.assign("must declare at most one '[");
+            outMessage.append(attrName);
+            outMessage.append("]' class per .adhd file");
+            return false;
+        }
+        found = true;
+        outClassName.assign(StringView(cls.name));
+        matchedNickname.assign(rawNickname);
+    }
+
+    if(!found){
+        outMessage.assign("defines no '[");
+        outMessage.append(attrName);
+        outMessage.append("(\"...\")]' class implementing '");
+        outMessage.append(requiredInterfaceName);
+        outMessage.push_back('\'');
+        return false;
+    }
+    if(!expectedNickname.empty() && StringView(matchedNickname) != expectedNickname){
+        outMessage.assign("declares '[");
+        outMessage.append(attrName);
+        outMessage.append("(\"");
+        outMessage.append(StringView(matchedNickname));
+        outMessage.append("\")]', expected '");
+        outMessage.append(expectedNickname);
+        outMessage.push_back('\'');
+        return false;
+    }
+    return true;
 }
 
 Expected<MaterialInterfaceLookup> BuildMaterialInterfaceLookup(const Span<MaterialInterfaceEntry> entries){

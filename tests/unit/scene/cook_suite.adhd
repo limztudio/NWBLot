@@ -373,8 +373,34 @@ void VerifySceneCook_ProjectMetadataV2Validation(){
     }
 }
 
+void VerifySceneCook_ShaderAttributeResolutionAndValidation(){
+    CapturingLogger logger;
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
+    HeapStorage testArena;
+    CookResolvedPaths paths(testArena);
+    InitTestSceneCookPaths(testArena, paths);
+
+    Path engineShaderDir(SceneCookTestRepoRoot());
+    engineShaderDir /= "impl";
+    engineShaderDir /= "shaders";
+    AppendOwnedPath(paths.shaderRoots, engineShaderDir);
+
+    const Expected<Path> boxPath = ResolveShaderAttributeFromRoots(Span<GlobalPath>(paths.shaderRoots), "csg_shape", "box");
+    ASSERT_TRUE(boxPath.has_value());
+    EXPECT_TRUE(PathToGenericString(boxPath.value()).ends_with("impl/shaders/csg/box.adhd"));
+
+    EXPECT_FALSE(ResolveShaderAttributeFromRoots(Span<GlobalPath>(paths.shaderRoots), "csg_shape", "does_not_exist").has_value());
+    EXPECT_FALSE(ResolveShaderAttributeFromRoots(Span<GlobalPath>(paths.shaderRoots), "csg_shape", "engine/csg/box").has_value());
+    EXPECT_FALSE(ResolveShaderAttributeFromRoots(Span<GlobalPath>(paths.shaderRoots), "csg_shape", "impl/shaders/csg/box.adhd").has_value());
+
+    const Expected<Path> boxByName = ResolveShaderAttributeByNameFromRoots(Span<GlobalPath>(paths.shaderRoots), "csg_shape", Name("box"));
+    ASSERT_TRUE(boxByName.has_value());
+    EXPECT_TRUE(PathToGenericString(boxByName.value()).ends_with("impl/shaders/csg/box.adhd"));
+}
+
 NWB_ADHD_GTEST(SceneCook, SubsystemExternalSourcesTrackParentsAndIncludes, VerifySceneCook_SubsystemExternalSourcesTrackParentsAndIncludes)
 NWB_ADHD_GTEST(SceneCook, ProjectMetadataV2Validation, VerifySceneCook_ProjectMetadataV2Validation)
+NWB_ADHD_GTEST(SceneCook, ShaderAttributeResolutionAndValidation, VerifySceneCook_ShaderAttributeResolutionAndValidation)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

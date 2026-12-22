@@ -60,6 +60,17 @@ b8 BuildGraphicsRootsWithShadersAndConfiguration(
             virtualRoot = s_EngineVirtualRoot;
         options.assetRoots.emplace_back(assetRoot, virtualRoot);
     }
+    const Path caseShaderRoot = root / s_ShadersDirectory;
+    const auto caseShaderDir = IsDirectory(caseShaderRoot);
+    if(caseShaderDir.has_value() && caseShaderDir.value())
+        options.shaderRoots.push_back(caseShaderRoot);
+    for(const Path assetRoot : assetRoots){
+        const Path parent = assetRoot.lexicallyNormal().parentPath();
+        if(CanonicalGraphicsNativeText(parent.filenameView(), s_EngineDirectory, scratch)){
+            options.shaderRoots.push_back(GraphicsRepoPath() / s_EngineDirectory / s_ShadersDirectory);
+            break;
+        }
+    }
     options.shaderSources.reserve(shaderSources.size());
     for(const Path shaderPath : shaderSources)
         options.shaderSources.emplace_back(PathToString(shaderPath));

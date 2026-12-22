@@ -207,7 +207,7 @@ class GraphicsComponentBinaryCodec{
 
     public b8 validateMaterialInstance(const MaterialInstanceComponent component, const Name virtualPath, const StringView context)const{
         if(component.materialInterface == s_NameNone){
-            error("{} failed: material_instance_component '{}' material_interface must not be empty", context, virtualPath.resolvedText());
+            error("{} failed: material_instance_component '{}' surface_param must not be empty", context, virtualPath.resolvedText());
             return false;
         }
         const Span<u8> overrideBytes = component.mutableOverrideBytes();
@@ -293,7 +293,7 @@ class GraphicsComponentBinaryCodec{
         }
         const Name materialInterface(header.materialInterfaceHash);
         if(materialInterface == s_NameNone){
-            error("MaterialInstanceComponentAsset::loadComponentPayload failed: empty material_interface");
+            error("MaterialInstanceComponentAsset::loadComponentPayload failed: empty surface_param");
             return MakeUnexpected(Failure());
         }
         const usize byteCount = cast<usize>(header.mutableByteCount);

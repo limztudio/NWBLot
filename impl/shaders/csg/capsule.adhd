@@ -1,0 +1,97 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/ecs_render/csg/shape_eval_types.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+f32 NwbCsgCapsuleDistance(const VectorSingle shapePosition, const NwbCsgCutter cutter){
+    const VectorSingle param0 = cutter.parameter0;
+    const f32 radius = param0.x;
+    const f32 halfHeight = param0.y;
+    const VectorSingle q = VectorSingle(shapePosition.xyz, 0.0f) - VectorSingle(0.0f, Clamp(shapePosition.y, -halfHeight, halfHeight), 0.0f, 0.0f);
+    return Length(q.xyz) - radius;
+}
+
+VectorSingle NwbCsgCapsuleNormal(const VectorSingle shapePosition, const NwbCsgCutter cutter){
+    const f32 halfHeight = cutter.parameter0.y;
+    const VectorSingle axisPoint = VectorSingle(0.0f, Clamp(shapePosition.y, -halfHeight, halfHeight), 0.0f, 0.0f);
+    return NwbSafeFrameNormalize(VectorSingle(shapePosition.xyz, 0.0f) - axisPoint, VectorSingle(0.0f, NwbCsgNonZeroSign(shapePosition.y), 0.0f, 0.0f));
+}
+
+NwbCsgSample NwbEvalCsgCapsuleShape(const VectorSingle shapePosition, const NwbCsgCutter cutter){
+    NwbCsgSample sample;
+    sample.distance = NwbCsgCapsuleDistance(shapePosition, cutter);
+    sample.normal = NwbCsgCapsuleNormal(shapePosition, cutter).xyz;
+    return sample;
+}
+
+b8 NwbCsgCapsuleEndCapInterval(const VectorSingle origin, const VectorSingle direction, const f32 radius, mut VectorSingle interval){
+    const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
+    const VectorSingle d3 = VectorSingle(direction.xyz, 0.0f);
+    return NwbCsgAnalyticQuadratic(Dot(d3.xyz, d3.xyz), Dot(o3.xyz, d3.xyz), Dot(o3.xyz, o3.xyz) - radius * radius, interval);
+}
+
+u32 NwbCsgCapsuleInterval(const VectorSingle origin, const VectorSingle direction, const NwbCsgCutter cutter, mut VectorSingle interval){
+    interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+    const VectorSingle param0 = VectorSingle(cutter.parameter0);
+    if(!IsFinite(param0))
+        return s_CsgIntervalResultInvalid;
+    const f32 radius = param0.x;
+    const f32 halfHeight = param0.y;
+    if(radius < 0.0f || halfHeight < 0.0f)
+        return s_CsgIntervalResultInvalid;
+    const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
+    const VectorSingle d3 = VectorSingle(direction.xyz, 0.0f);
+    VectorSingle lower = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+    VectorSingle upper = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+    if(
+        !NwbCsgCapsuleEndCapInterval(o3 + VectorSingle(0.0f, halfHeight, 0.0f, 0.0f), d3, radius, lower)
+        || !NwbCsgCapsuleEndCapInterval(o3 - VectorSingle(0.0f, halfHeight, 0.0f, 0.0f), d3, radius, upper)
+    )
+        return s_CsgIntervalResultInvalid;
+    NwbCsgAnalyticUnionConvexPart(lower, interval);
+    NwbCsgAnalyticUnionConvexPart(upper, interval);
+    const VectorSingle oXz(o3.x, o3.z, 0.0f, 0.0f);
+    const VectorSingle dXz(d3.x, d3.z, 0.0f, 0.0f);
+    const f32 radialSpeed = LengthSq(dXz.xy);
+    const f32 oRadialSq = LengthSq(oXz.xy);
+    const f32 unbounded = AsFloat(s_FloatMaxBits);
+    VectorSingle cylinder = VectorSingle(-unbounded, unbounded, 0.0f, 0.0f);
+    if(radialSpeed == 0.0f){
+        if(oRadialSq > radius * radius)
+            cylinder = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+    }
+    else if(!NwbCsgAnalyticQuadratic(radialSpeed, Dot(oXz.xy, dXz.xy), oRadialSq - radius * radius, cylinder))
+        return s_CsgIntervalResultInvalid;
+    if(cylinder.y > cylinder.x){
+        if(d3.y == 0.0f && Abs(o3.y) > halfHeight)
+            cylinder = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+        else if(!NwbCsgAnalyticSlab(o3.y, d3.y, halfHeight, cylinder))
+            return s_CsgIntervalResultInvalid;
+    }
+    NwbCsgAnalyticUnionConvexPart(cylinder, interval);
+    return s_CsgIntervalResultOk;
+}
+
+[csg_shape("capsule")]
+class NwbCsgCapsuleEvaluator : INwbCsgShapeEvaluator{
+    public b8 tryEvaluate(const VectorSingle shapePosition, const NwbCsgCutter cutter, mut NwbCsgSample outSample)const override{
+        outSample = NwbEvalCsgCapsuleShape(shapePosition, cutter);
+        return true;
+    }
+
+    public u32 evaluateInterval(const VectorSingle origin, const VectorSingle direction, const NwbCsgCutter cutter, mut VectorSingle interval)const override{
+        return NwbCsgCapsuleInterval(origin, direction, cutter, interval);
+    }
+
+    public b8 isNormalUnique(const VectorSingle worldPosition, const NwbCsgCutter cutter)const override{
+        return true;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

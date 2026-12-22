@@ -134,7 +134,7 @@ void VerifyAssetsGraphics_DuplicateMaterialInterfaceIdentityIsRejectedBeforeMate
     AppendMaterialInterfaceTestEntry(s_ProjectMaterialInterfacesTestSurface, 0xF091u, 0x2Au, testArena, materialEntries);
 
     EXPECT_FALSE(ValidateMaterialCookInterfaces(interfaceEntries, materialEntries));
-    EXPECT_TRUE(SawCapturedError(logger, "Material interface 'project/material_interfaces/test_surface' is duplicated"));
+    EXPECT_TRUE(SawCapturedError(logger, "Material interface 'test_surface' is duplicated"));
     EXPECT_EQ(materialEntries[0u].typedLayoutHash, 0xF091u);
     ASSERT_EQ(materialEntries[0u].typedBlockBytes.size(), 1u);
     EXPECT_EQ(materialEntries[0u].typedBlockBytes[0u], 0x2Au);
@@ -152,6 +152,8 @@ void VerifyAssetsGraphics_MaterialInterfaceSchemaValidation(){
     ExpectMaterialInterfaceLoadFailure(s_DuplicateFieldMaterialInterfaceSource, "material_interface_duplicate_field", "duplicate class member field name", testArena, scratch);
     ExpectMaterialInterfaceLoadFailure(s_NonBlockFieldMaterialInterfaceSource, "material_interface_non_block_field", "only public '[material_constant]' or '[material_mutable]' block fields", testArena, scratch);
     ExpectMaterialInterfaceLoadFailure(s_ResourceWithDefaultMaterialInterfaceSource, "material_interface_resource_default", "material resource fields cannot specify default initializers", testArena, scratch);
+    ExpectMaterialInterfaceLoadFailure(s_MissingSurfaceParamAttrInterfaceSource, "material_interface_missing_surface_param_attr", "defines no '[surface_param(\"...\")]' class", testArena, scratch);
+    ExpectMaterialInterfaceLoadFailure(s_InvalidPathSurfaceParamAttrInterfaceSource, "material_interface_invalid_surface_param_path", "must be a valid short identifier nickname", testArena, scratch);
 
     const Name cacheInterface(s_ProjectMaterialInterfacesTestSurface);
     TestValueSlot<MaterialTypedLayoutCache> layoutCacheStorage;
@@ -265,12 +267,12 @@ void VerifyAssetsGraphics_MaterialInterfaceCookRejectsMalformedParametersAndInte
         s_BlockScopedMaterialMeta,
         s_OtherMaterialInterfaceShaderProbeSource
     );
-    const b8 wroteOtherInterface = WriteGraphicsFixtureText(JoinGraphicsPath2(identityAssetRoot, s_MaterialInterfacesDirectory, "other_surface.adhd"), s_MinimalMaterialInterfaceSource);
+    const b8 wroteOtherInterface = WriteGraphicsFixtureText(JoinGraphicsPath2(identityMismatchCase.root, s_ShadersDirectory, "other_surface.adhd"), s_OtherMaterialInterfaceSource);
     const b8 cookedIdentity = CookMaterialInterfaceAssetRoot(testArena, identityMismatchCase.root, identityMismatchCase.outputDirectory, identityAssetRoot);
     EXPECT_TRUE(wroteIdentityAssets);
     EXPECT_TRUE(wroteOtherInterface);
     EXPECT_FALSE(cookedIdentity);
-    EXPECT_TRUE(SawCapturedError(logger, "includes material interface 'project/material_interfaces/other_surface'"));
+    EXPECT_TRUE(SawCapturedError(logger, "includes material interface 'other_surface'"));
     EXPECT_TRUE(GraphicsRemoveAllIfExists(identityMismatchCase.root));
 }
 
@@ -283,13 +285,14 @@ void VerifyAssetsGraphics_ShadowSurfaceDispatchSupportsMultipleInterfaces(){
     const CookCase prepared = cookCase.value();
 
     const GraphicsTestPath assetRoot = JoinGraphicsPath(prepared.root, s_AssetsDirectory);
+    const GraphicsTestPath shaderRoot = JoinGraphicsPath(prepared.root, s_ShadersDirectory);
     const b8 assetsWritten =
-        WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_MaterialInterfacesDirectory, "shadow_dispatch_first.adhd"), s_ShadowDispatchFirstMaterialInterfaceSource)
-        && WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_MaterialInterfacesDirectory, "shadow_dispatch_second.adhd"), s_ShadowDispatchSecondMaterialInterfaceSource)
-        && WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "shadow_dispatch_shared_surface_helper.adhd"), s_ShadowDispatchSharedSurfaceHelperSource)
-        && WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "shadow_dispatch_first.adhd"), s_ShadowDispatchFirstMaterialSurfaceSource)
-        && WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "shadow_dispatch_second.adhd"), s_ShadowDispatchSecondMaterialSurfaceSource)
-        && WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "shadow_dispatch.adhd"), s_MaterialInterfaceBxdfSource)
+        WriteGraphicsFixtureText(JoinGraphicsPath(shaderRoot, "shadow_dispatch_first_param.adhd"), s_ShadowDispatchFirstMaterialInterfaceSource)
+        && WriteGraphicsFixtureText(JoinGraphicsPath(shaderRoot, "shadow_dispatch_second_param.adhd"), s_ShadowDispatchSecondMaterialInterfaceSource)
+        && WriteGraphicsFixtureText(JoinGraphicsPath(shaderRoot, "shadow_dispatch_shared_surface_helper.adhd"), s_ShadowDispatchSharedSurfaceHelperSource)
+        && WriteGraphicsFixtureText(JoinGraphicsPath(shaderRoot, "shadow_dispatch_first.adhd"), s_ShadowDispatchFirstMaterialSurfaceSource)
+        && WriteGraphicsFixtureText(JoinGraphicsPath(shaderRoot, "shadow_dispatch_second.adhd"), s_ShadowDispatchSecondMaterialSurfaceSource)
+        && WriteGraphicsFixtureText(JoinGraphicsPath(shaderRoot, "shadow_dispatch.adhd"), s_ShadowDispatchBxdfSource)
         && WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_MaterialsDirectory, "shadow_dispatch_first.nwb"), s_ShadowDispatchFirstMaterialMeta)
         && WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_MaterialsDirectory, "shadow_dispatch_second.nwb"), s_ShadowDispatchSecondMaterialMeta)
     ;
@@ -332,7 +335,7 @@ void VerifyAssetsGraphics_MaterialRejectsMissingInterfaceCookIntegration(){
     const b8 cooked = CookMaterialInterfaceAssetRoot(testArena, prepared.root, prepared.outputDirectory, assetRoot);
     EXPECT_TRUE(wroteAssets);
     EXPECT_FALSE(cooked);
-    EXPECT_TRUE(SawCapturedError(logger, "field 'interface' is required"));
+    EXPECT_TRUE(SawCapturedError(logger, "field 'surface_param' is required"));
     EXPECT_TRUE(GraphicsRemoveAllIfExists(prepared.root));
 }
 
@@ -374,7 +377,7 @@ void VerifyAssetsGraphics_MaterialInterfaceDependencyInvalidation(){
     ASSERT_TRUE(initialChecksumResult.has_value());
     const u64 initialPixelSourceChecksum = initialChecksumResult.value();
 
-    EXPECT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_MaterialInterfacesDirectory, s_SurfaceInterfaceFilename), s_UpdatedDefaultMaterialInterfaceSource));
+    EXPECT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath2(prepared.root, s_ShadersDirectory, s_SurfaceInterfaceFilename), s_UpdatedDefaultMaterialInterfaceSource));
     EXPECT_TRUE(CookMaterialInterfaceAssetRoot(testArena, prepared.root, prepared.outputDirectory, assetRoot));
 
     TestValueSlot<MaterialAsset> updatedMaterialStorage;
@@ -410,7 +413,7 @@ void VerifyAssetsGraphics_MaterialInterfaceDiscoveryAndEngineRootValidation(){
     EXPECT_TRUE(CookMinimalMeshWithMaterialInterface(s_MinimalMaterialInterfaceSource, prepared, testArena));
 
     const GraphicsTestPath assetRoot = JoinGraphicsPath(prepared.root, s_AssetsDirectory);
-    const Expected<b8, ErrorCode> removedInterface = GraphicsRemoveFile(JoinGraphicsPath2(assetRoot, s_MaterialInterfacesDirectory, s_SurfaceInterfaceFilename));
+    const Expected<b8, ErrorCode> removedInterface = GraphicsRemoveFile(JoinGraphicsPath2(prepared.root, s_ShadersDirectory, s_SurfaceInterfaceFilename));
     ASSERT_TRUE(removedInterface.has_value());
     ASSERT_TRUE(removedInterface.value());
     ASSERT_TRUE(CookSingleAssetRoot(testArena, prepared.root, prepared.outputDirectory, assetRoot));
@@ -457,7 +460,7 @@ void VerifyAssetsGraphics_MaterialMetadataRejectsMissingShaderVariant(){
 
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerRegistrationGuard(logger, LoggerBreakPolicy::ReportOnly);
-    const StringView missingShaderVariantMeta = "material asset;\n\nasset.interface = \"project/material_interfaces/test_surface.adhd\";\nasset.bxdf = \"project/shaders/material_bxdf.adhd\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\n\nasset.shaders = {\n    \"mesh\": \"project/shaders/material_mesh/NwbMaterialInterfaceTestMeshPipeline_mesh\",\n    \"ps\": \"project/shaders/material_ps/NwbProbeMaterialPixelPipeline_fragment\",\n};\n";
+    const StringView missingShaderVariantMeta = "material asset;\n\nasset.surface_param = \"test_surface\";\nasset.bxdf = \"material_bxdf\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\n\nasset.shaders = {\n    \"mesh\": \"project/shaders/material_mesh/NwbMaterialInterfaceTestMeshPipeline_mesh\",\n    \"ps\": \"project/shaders/material_ps/NwbProbeMaterialPixelPipeline_fragment\",\n};\n";
     TestArena testArena = TestArena();
     GraphicsScratchArena scratch = GraphicsScratchArena(s_MaterialScratchArena);
     EXPECT_FALSE(CanParseMaterialMeta(missingShaderVariantMeta, testArena, scratch));
@@ -470,7 +473,7 @@ void VerifyAssetsGraphics_MaterialMetadataRejectsMissingRenderProperties(){
 
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerRegistrationGuard(logger, LoggerBreakPolicy::ReportOnly);
-    const StringView missingRefractiveMeta = "material asset;\n\nasset.interface = \"project/material_interfaces/test_surface.adhd\";\nasset.bxdf = \"project/shaders/material_bxdf.adhd\";\nasset.transparent = 0;\nasset.two_sided = 0;\n\nasset.shaders = {\n    \"mesh\": \"project/shaders/material_mesh/NwbMaterialInterfaceTestMeshPipeline_mesh\",\n    \"ps\": \"project/shaders/material_ps/NwbProbeMaterialPixelPipeline_fragment\",\n};\nasset.shader_variant = \"default\";\n";
+    const StringView missingRefractiveMeta = "material asset;\n\nasset.surface_param = \"test_surface\";\nasset.bxdf = \"material_bxdf\";\nasset.transparent = 0;\nasset.two_sided = 0;\n\nasset.shaders = {\n    \"mesh\": \"project/shaders/material_mesh/NwbMaterialInterfaceTestMeshPipeline_mesh\",\n    \"ps\": \"project/shaders/material_ps/NwbProbeMaterialPixelPipeline_fragment\",\n};\nasset.shader_variant = \"default\";\n";
     TestArena testArena = TestArena();
     GraphicsScratchArena scratch = GraphicsScratchArena(s_MaterialScratchArena);
     EXPECT_FALSE(CanParseMaterialMeta(missingRefractiveMeta, testArena, scratch));
@@ -504,7 +507,7 @@ void VerifyAssetsGraphics_MaterialMetadataRejectsUnreservedPolicySelectors(){
     GraphicsScratchArena scratch = GraphicsScratchArena(s_MaterialScratchArena);
 
     EXPECT_TRUE(CanParseMaterialMeta(
-        "material asset;\n\nasset.interface = \"engine/material_interfaces/test_surface.adhd\";\nasset.bxdf = \"engine/shaders/material_bxdf.adhd\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\n\nasset.shaders = {\n    \"mesh\": \"project/shaders/material_mesh/NwbMaterialInterfaceTestMeshPipeline_mesh\",\n    \"ps\": \"project/shaders/material_ps/NwbProbeMaterialPixelPipeline_fragment\",\n};\nasset.shader_variant = \"default\";\n",
+        "material asset;\n\nasset.surface_param = \"test_surface\";\nasset.bxdf = \"material_bxdf\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\n\nasset.shaders = {\n    \"mesh\": \"project/shaders/material_mesh/NwbMaterialInterfaceTestMeshPipeline_mesh\",\n    \"ps\": \"project/shaders/material_ps/NwbProbeMaterialPixelPipeline_fragment\",\n};\nasset.shader_variant = \"default\";\n",
         testArena,
         scratch
     ));
@@ -512,19 +515,19 @@ void VerifyAssetsGraphics_MaterialMetadataRejectsUnreservedPolicySelectors(){
     Vector<MaterialPolicyRejectionCase> cases = Vector<MaterialPolicyRejectionCase>();
     cases.reserve(4u);
     cases.push_back(MaterialPolicyRejectionCase(
-        "material asset;\n\nasset.interface = \"builtin/material_interfaces/test_surface.adhd\";\nasset.bxdf = \"project/shaders/material_bxdf.adhd\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\n\nasset.shaders = {\n    \"mesh\": \"project/shaders/material_mesh/NwbMaterialInterfaceTestMeshPipeline_mesh\",\n    \"ps\": \"project/shaders/material_ps/NwbProbeMaterialPixelPipeline_fragment\",\n};\nasset.shader_variant = \"default\";\n",
-        "field 'interface' must use the project/ or engine/ virtual root"
+        "material asset;\n\nasset.surface_param = \"project/material_interfaces/test_surface.adhd\";\nasset.bxdf = \"material_bxdf\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\n\nasset.shaders = {\n    \"mesh\": \"project/shaders/material_mesh/NwbMaterialInterfaceTestMeshPipeline_mesh\",\n    \"ps\": \"project/shaders/material_ps/NwbProbeMaterialPixelPipeline_fragment\",\n};\nasset.shader_variant = \"default\";\n",
+        "field 'surface_param' must be a valid short identifier nickname"
     ));
     cases.push_back(MaterialPolicyRejectionCase(
-        "material asset;\n\nasset.interface = \"project/material_interfaces/test_surface.adhd\";\nasset.surface = \"builtin/shaders/surface.adhd\";\nasset.bxdf = \"project/shaders/material_bxdf.adhd\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\nasset.shader_variant = \"default\";\n",
-        "field 'surface' must use the project/ or engine/ virtual root"
+        "material asset;\n\nasset.surface_param = \"test_surface\";\nasset.surface = \"builtin/shaders/surface.adhd\";\nasset.bxdf = \"material_bxdf\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\nasset.shader_variant = \"default\";\n",
+        "field 'surface' must be a valid short identifier nickname"
     ));
     cases.push_back(MaterialPolicyRejectionCase(
-        "material asset;\n\nasset.interface = \"project/material_interfaces/test_surface.adhd\";\nasset.bxdf = \"builtin/shaders/material_bxdf.adhd\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\n\nasset.shaders = {\n    \"mesh\": \"project/shaders/material_mesh/NwbMaterialInterfaceTestMeshPipeline_mesh\",\n    \"ps\": \"project/shaders/material_ps/NwbProbeMaterialPixelPipeline_fragment\",\n};\nasset.shader_variant = \"default\";\n",
-        "field 'bxdf' must use the project/ or engine/ virtual root"
+        "material asset;\n\nasset.surface_param = \"test_surface\";\nasset.bxdf = \"builtin/shaders/material_bxdf.adhd\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\n\nasset.shaders = {\n    \"mesh\": \"project/shaders/material_mesh/NwbMaterialInterfaceTestMeshPipeline_mesh\",\n    \"ps\": \"project/shaders/material_ps/NwbProbeMaterialPixelPipeline_fragment\",\n};\nasset.shader_variant = \"default\";\n",
+        "field 'bxdf' must be a valid short identifier nickname"
     ));
     cases.push_back(MaterialPolicyRejectionCase(
-        "material asset;\n\nasset.interface = \"project/material_interfaces/test_surface.adhd\";\nasset.bxdf = \"project/shaders/material_bxdf.adhd\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\n\nasset.shaders = {\n    \"mesh\": \"impl/ecs_render/mesh/shared_ms/SharedMeshPipeline_mesh\",\n    \"ps\": \"project/shaders/material_ps/NwbProbeMaterialPixelPipeline_fragment\",\n};\nasset.shader_variant = \"default\";\n",
+        "material asset;\n\nasset.surface_param = \"test_surface\";\nasset.bxdf = \"material_bxdf\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\n\nasset.shaders = {\n    \"mesh\": \"impl/ecs_render/mesh/shared_ms/SharedMeshPipeline_mesh\",\n    \"ps\": \"project/shaders/material_ps/NwbProbeMaterialPixelPipeline_fragment\",\n};\nasset.shader_variant = \"default\";\n",
         "shader stage 'mesh' must use the project/ virtual root"
     ));
 
@@ -1050,13 +1053,13 @@ void VerifyAssetsGraphics_FindOrBuildMaterialTypedLayoutUnwindsAtomicallyOnAlloc
     ASSERT_TRUE(rootResultB.has_value());
     Expected<MaterialInterfaceEntry> parsedB = LoadTestMaterialInterfaceFromText(s_UpdatedDefaultMaterialInterfaceSource, rootResultB.value(), testArena, scratch);
     ASSERT_TRUE(parsedB.has_value());
-    SetMaterialInterfaceEntryVirtualPath(parsedB.value(), "project/material_interfaces/other_surface");
+    SetMaterialInterfaceEntryVirtualPath(parsedB.value(), "other_surface");
 
     EXPECT_TRUE(VerifyFindOrBuildMaterialTypedLayoutOom(
         parsedA.value(),
         Name(s_ProjectMaterialInterfacesTestSurface),
         parsedB.value(),
-        Name("project/material_interfaces/other_surface")
+        Name("other_surface")
     ));
 }
 

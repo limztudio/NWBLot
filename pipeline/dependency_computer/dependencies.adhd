@@ -19,6 +19,7 @@ class AssetDependencyOptions{
     public Vector<String> assetRoots;
     public Vector<String> logicRoots;
     public Vector<String> subsystemRoots;
+    public Vector<String> shaderRoots;
     public String repoRoot;
     public String outputPath;
 }
@@ -114,6 +115,9 @@ class DependencyProviderCatalog : NoCopy{
         const auto subsystemRoots = ResolvePipelineSubsystemRoots(repo.value(), options.subsystemRoots, s_DiagnosticPrefix);
         if(!subsystemRoots.has_value())
             return false;
+        const auto shaderRoots = ResolvePipelineShaderRoots(repo.value(), options.shaderRoots, s_DiagnosticPrefix);
+        if(!shaderRoots.has_value())
+            return false;
         CookFileCatalog discovered(this.m_workspace);
         discovered.setRepoRoot(repo.value());
         discovered.paths.assetRoots.reserve(roots.value().size());
@@ -125,6 +129,9 @@ class DependencyProviderCatalog : NoCopy{
         discovered.paths.subsystemRoots.reserve(subsystemRoots.value().size());
         for(const Path root : subsystemRoots.value())
             discovered.appendSubsystemRoot(root);
+        discovered.paths.shaderRoots.reserve(shaderRoots.value().size());
+        for(const Path root : shaderRoots.value())
+            discovered.appendShaderRoot(root);
         if(!discovered.discover(s_NwbExtension))
             return false;
 
@@ -255,19 +262,10 @@ class DependencyProviderCatalog : NoCopy{
             return MakeUnexpected(Failure());
         const StringView text = ResolveDependencyVirtualPathText(path, hint);
         if(type != s_NameNone && this.access.isSourceAssetType(type)){
-            const StringView ext = this.access.findSourceAssetExtension(type);
-            Expected<Path> resolved = ResolveCookVirtualSourceAssetByName(this.catalog.paths, path, ext);
-            if(!resolved.has_value() && path.resolvedText().empty() && !hint.empty()){
-                const Expected<Name> hinted = ParseName(hint);
-                if(hinted.has_value() && hinted.value() == path)
-                    resolved = ResolveCookVirtualSourceAssetByName(this.catalog.paths, hinted.value(), ext);
-            }
-            if(!resolved.has_value()){
+            if(!this.access.validateSourceAsset(this.catalog.paths, type, path)){
                 LogMissingDependencyProvider(path, type, text);
                 return MakeUnexpected(Failure());
             }
-            if(!this.access.validateSourceAsset(this.catalog.paths, type, StringView(PathToString(resolved.value())), path))
-                return MakeUnexpected(Failure());
             return s_ExternalSourceProviderIndex;
         }
         const Optional<Name> parent = ExtractParentVirtualPath(text);

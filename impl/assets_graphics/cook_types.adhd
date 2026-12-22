@@ -16,7 +16,7 @@ const usize s_MaxPreparedEntriesPerShaderEntry = 2u;
 const StringView s_ShaderVariantBytecodeExtension = ".spv";
 const u32 s_ShaderVariantCookKeyVersion = 2u;
 const Name s_GraphicsVolumeMetadataExtensionName = "assets_graphics/volume_metadata";
-const StringView s_MaterialInterfaceSourceLabel = "interface";
+const StringView s_MaterialInterfaceSourceLabel = "surface_param";
 const StringView s_MaterialBxdfSourceLabel = "bxdf";
 const StringView s_MaterialSurfaceSourceLabel = "surface";
 const StringView s_GraphicsComponentAssetField = "asset";
@@ -27,7 +27,7 @@ const StringView s_RendererComponentOpticalVolumeGroupField = "optical_volume_gr
 const StringView s_RendererComponentOpticalVolumePriorityField = "optical_volume_priority";
 const StringView s_RendererComponentOpticalBoundaryModeField = "optical_boundary_mode";
 const StringView s_RendererComponentOpticalMediumPriorityField = "optical_medium_priority";
-const StringView s_MaterialInstanceInterfaceField = "material_interface";
+const StringView s_MaterialInstanceInterfaceField = "surface_param";
 const StringView s_MaterialInstanceOverridesField = "overrides";
 const StringView s_SkeletonSkinningModeField = "skinning_mode";
 const StringView s_SkeletonJointPaletteJointsField = "joints";
@@ -122,12 +122,17 @@ Expected<usize> TryComputePreparedShaderEntryCapacity(const usize entryCount){
     return entryCount * s_MaxPreparedEntriesPerShaderEntry;
 }
 
-Expected<usize> TryComputeImplicitShaderIncludeRootCapacity(const usize rootCount, const usize assetRootCount){
-    if(rootCount > usize.max - assetRootCount){
+Expected<usize> TryComputeImplicitShaderIncludeRootCapacity(const usize rootCount, const usize shaderRootCount, const usize assetRootCount){
+    if(rootCount > usize.max - shaderRootCount){
         error("GraphicsCook: implicit shader include root count overflows");
         return MakeUnexpected(Failure());
     }
-    return rootCount + assetRootCount;
+    const usize withShaders = rootCount + shaderRootCount;
+    if(withShaders > usize.max - assetRootCount){
+        error("GraphicsCook: implicit shader include root count overflows");
+        return MakeUnexpected(Failure());
+    }
+    return withShaders + assetRootCount;
 }
 
 b8 TryAddCsgClipVariantCount(const StringView entryName, const u64 sourceVariantCount, mut u64 inOutVariantCount){

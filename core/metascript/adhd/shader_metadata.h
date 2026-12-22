@@ -295,14 +295,6 @@ public:
         MVector<MString>& outInterfaceNames
     );
 
-    [[nodiscard]] static b8 ExtractInterfaceImplementers(
-        MStringView sourceText,
-        MStringView targetInterfaceName,
-        MetaArena& arena,
-        MVector<MString>& outClassNames,
-        MVector<ParseError>& outErrors
-    );
-
     [[nodiscard]] static MString FormatGpuForKernelName(
         MetaArena& arena,
         MStringView ownerClassName,

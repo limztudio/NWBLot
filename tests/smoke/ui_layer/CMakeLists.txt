@@ -61,7 +61,7 @@ if(TARGET nwb_logserver)
 endif()
 set(_nwb_ui_smoke_capture_args ${_nwb_smoke_optional_logserver_args} "$<IF:$<CONFIG:fin>,--no-gpu-validation,--gpu-validation>")
 
-nwb_add_fixture_smoke_assets(nwb_ui_layer_smoke_assets ui_layer "${_nwb_ui_smoke_runtime_root}" "UI" ASSET_ROOTS "impl/assets" "tests/smoke/ui_layer/assets" SUBSYSTEM_ROOTS "impl/subsystems" "tests/smoke/ui_layer/subsystems"
+nwb_add_fixture_smoke_assets(nwb_ui_layer_smoke_assets ui_layer "${_nwb_ui_smoke_runtime_root}" "UI" ASSET_ROOTS "impl/assets" "tests/smoke/ui_layer/assets" SUBSYSTEM_ROOTS "impl/subsystems" "tests/smoke/ui_layer/subsystems" SHADER_ROOTS "impl/shaders"
     COMMENT "Cooking standalone UI smoke engine and fixture assets for $<CONFIG>...")
 add_dependencies(nwb_ui_layer_smoke nwb_ui_layer_smoke_assets)
 

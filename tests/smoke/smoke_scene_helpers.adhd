@@ -10,10 +10,10 @@
 #include <impl/ecs_render/components.adhd>
 #include <impl/ecs_render/material/material_instance.adhd>
 #include <impl/ecs_scene/component_types.adhd>
-#include <tests/smoke/assets/shaders/smoke_surface.adhd>
-#include <tests/smoke/assets/shaders/texture_smoke_surface.adhd>
-#include <tests/smoke/assets/shaders/reflection_optical.adhd>
-#include <tests/smoke/assets/shaders/csg_shadow.adhd>
+#include <tests/smoke/shaders/smoke_surface.adhd>
+#include <tests/smoke/shaders/texture_smoke_surface.adhd>
+#include <tests/smoke/shaders/reflection_optical.adhd>
+#include <tests/smoke/shaders/csg_shadow.adhd>
 #include "smoke_environment.adhd"
 #include "smoke_project_helpers.adhd"
 
@@ -188,22 +188,22 @@ b8 SetSmokeMaterialTint(
     mut World world
 ){
     const f16x4 halfTint = f16x4(colorTint);
-    if(materialInterface == Name("project/shaders/smoke_surface")){
+    if(materialInterface == Name("smoke_surface")){
         NwbSmokeSurfaceInterfacePatch patch = NwbSmokeSurfaceInterfacePatch();
         patch.runtime.color_tint = halfTint;
         return PatchMaterialMutable<NwbSmokeSurfaceInterfacePatch>(world, entity, materialInterface, patch);
     }
-    if(materialInterface == Name("project/shaders/texture_smoke_surface")){
+    if(materialInterface == Name("texture_smoke_surface")){
         NwbTextureSmokeInterfacePatch patch = NwbTextureSmokeInterfacePatch();
         patch.texture_runtime.color_tint = halfTint;
         return PatchMaterialMutable<NwbTextureSmokeInterfacePatch>(world, entity, materialInterface, patch);
     }
-    if(materialInterface == Name("project/shaders/reflection_optical")){
+    if(materialInterface == Name("reflection_optical")){
         NwbReflectionOpticalInterfacePatch patch = NwbReflectionOpticalInterfacePatch();
         patch.runtime.color_tint = halfTint;
         return PatchMaterialMutable<NwbReflectionOpticalInterfacePatch>(world, entity, materialInterface, patch);
     }
-    if(materialInterface == Name("project/shaders/csg_shadow")){
+    if(materialInterface == Name("csg_shadow")){
         NwbCsgShadowInterfacePatch patch = NwbCsgShadowInterfacePatch();
         patch.runtime.color_tint = halfTint;
         return PatchMaterialMutable<NwbCsgShadowInterfacePatch>(world, entity, materialInterface, patch);
@@ -218,7 +218,7 @@ b8 SetSmokeSurfaceRoughnessF0(
     const f32 roughness,
     mut World world
 ){
-    if(materialInterface != Name("project/shaders/smoke_surface"))
+    if(materialInterface != Name("smoke_surface"))
         return false;
     const f16x3 halfF0 = f16x3(VectorSingle(f0, f0, f0, 0.0f));
     NwbSmokeSurfaceInterfacePatch patch = NwbSmokeSurfaceInterfacePatch();
@@ -234,7 +234,7 @@ b8 SetSmokeOpticalMaterialParameters(
     const VectorSingle transmission,
     mut World world
 ){
-    if(materialInterface != Name("project/shaders/reflection_optical"))
+    if(materialInterface != Name("reflection_optical"))
         return false;
     const f16x3 halfTransmission = f16x3(transmission);
     NwbReflectionOpticalInterfacePatch patch = NwbReflectionOpticalInterfacePatch();

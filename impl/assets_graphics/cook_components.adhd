@@ -453,6 +453,10 @@ Expected<MaterialInstanceComponentCookEntry> ParseMaterialInstanceComponentCookM
         error("{} '{}': field '{}' must not be empty or padded", s_MaterialInstanceComponentDiagnosticPrefix, file, s_MaterialInstanceInterfaceField);
         return MakeUnexpected(Failure());
     }
+    if(!IsValidScriptNicknameText(trimmedInterface)){
+        error("{} '{}': field '{}' must be a valid short identifier nickname (got '{}')", s_MaterialInstanceComponentDiagnosticPrefix, file, s_MaterialInstanceInterfaceField, trimmedInterface);
+        return MakeUnexpected(Failure());
+    }
     const Expected<Name> materialInterface = ParseName(trimmedInterface);
     if(!materialInterface.has_value() || materialInterface.value() == s_NameNone){
         error("{} '{}': field '{}' is invalid", s_MaterialInstanceComponentDiagnosticPrefix, file, s_MaterialInstanceInterfaceField);
@@ -662,6 +666,10 @@ Expected<CsgCutterComponentCookEntry> ParseCsgCutterComponentCookMetadata(const 
     const Expected<Name> shapeType = ReadUnpaddedNameField(file, asset, s_CsgCutterComponentDiagnosticPrefix, s_CsgCutterShapeTypeField, true);
     if(!shapeType.has_value())
         return MakeUnexpected(Failure());
+    if(!IsValidScriptNicknameText(shapeType.value().resolvedText())){
+        error("{} '{}': field '{}' must be a valid short identifier nickname (got '{}')", s_CsgCutterComponentDiagnosticPrefix, file, s_CsgCutterShapeTypeField, shapeType.value().resolvedText());
+        return MakeUnexpected(Failure());
+    }
     entry.component.shapeType = shapeType.value();
 
     MatrixSingle worldToShape = MatrixSingle(entry.component.worldToShape);

@@ -13,10 +13,10 @@ class CsgSubsystem : ISubsystem{
     public Vector<AssetRef<CsgShape>> shapes;
 
     public CsgSubsystem(){
-        this.shapes.push_back(AssetRef<CsgShape>("engine/csg/box"));
-        this.shapes.push_back(AssetRef<CsgShape>("engine/csg/capsule"));
-        this.shapes.push_back(AssetRef<CsgShape>("engine/csg/plane"));
-        this.shapes.push_back(AssetRef<CsgShape>("engine/csg/sphere"));
+        this.shapes.push_back(AssetRef<CsgShape>("box"));
+        this.shapes.push_back(AssetRef<CsgShape>("capsule"));
+        this.shapes.push_back(AssetRef<CsgShape>("plane"));
+        this.shapes.push_back(AssetRef<CsgShape>("sphere"));
     }
 }
 

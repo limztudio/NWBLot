@@ -83,12 +83,8 @@ public:
         return registry.isSourceAssetType(assetType);
     }
 
-    [[nodiscard]] AStringView findSourceAssetExtension(const Name assetType)const noexcept{
-        return registry.findSourceAssetExtension(assetType);
-    }
-
-    [[nodiscard]] b8 validateSourceAsset(const Core::Assets::ResolvedCookPaths& resolvedPaths, const Name assetType, const AStringView sourceFilePath, const Name virtualPath)const{
-        return registry.validateSourceAsset(resolvedPaths, assetType, sourceFilePath, virtualPath);
+    [[nodiscard]] b8 validateSourceAsset(const Core::Assets::ResolvedCookPaths& resolvedPaths, const Name assetType, const Name assetName)const{
+        return registry.validateSourceAsset(resolvedPaths, assetType, assetName);
     }
 
     [[nodiscard]] b8 matchesAssetType(const Core::Assets::ResolvedCookPaths& resolvedPaths, const Name actualType, const Name expectedType)const{

@@ -27,6 +27,7 @@ Expected<Vector<ShaderCookEntry>> BuildMaterialPassPixelShaderEntries(
     const Name sharedMesh,
     const MaterialPixelPass pass,
     const MaterialPixelShaderPassSpec spec,
+    const Span<Path> includeDirectories,
     mut Span<MaterialCookEntry> entries
 ){
     if(spec.authoring.empty() || spec.pipelineClass.empty() || spec.surfaceInterface.empty() || spec.prefix.empty()){
@@ -81,7 +82,7 @@ Expected<Vector<ShaderCookEntry>> BuildMaterialPassPixelShaderEntries(
         }
         else{
             errMsg.clear();
-            if(!ExtractAdhdInterfaceImplClass(Path(StringView(entry.surfaceSource)), spec.surfaceInterface, surfaceClassName, errMsg)){
+            if(!ExtractAdhdAttributedInterfaceClass(Path(StringView(entry.surfaceSource)), includeDirectories, s_MaterialSurfaceAttrName, spec.surfaceInterface, StringView(entry.surfaceName), surfaceClassName, errMsg)){
                 error("Material cook: material '{}' failed to inspect surface '{}': {}", entry.virtualPath, entry.surfaceSource, errMsg);
                 return MakeUnexpected(Failure());
             }

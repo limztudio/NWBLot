@@ -137,6 +137,7 @@ b8 ParseAssetMetadata(
     const Path& repoRoot,
     const Span<const Path> logicRoots,
     const Span<const Path> subsystemRoots,
+    const Span<const Path> shaderRoots,
     const Path& assetCacheDirectory,
     const b8 allowEmptyMetadata
 ){
@@ -203,6 +204,7 @@ b8 ParseAssetMetadata(
                     repoRoot,
                     logicRoots,
                     subsystemRoots,
+                    shaderRoots,
                     AStringView(entry.metaText),
                     producerDigest,
                     registrySnapshot,
@@ -282,6 +284,7 @@ b8 ParseAssetMetadata(
                     repoRoot,
                     logicRoots,
                     subsystemRoots,
+                    shaderRoots,
                     metaTextView,
                     producerDigest,
                     registrySnapshot,

@@ -17,41 +17,62 @@ static_assert(is_trivially_copyable<MaterialTypedValueData>(), "MaterialTypedVal
 
 Expected<MaterialInterfaceEntry> LoadMaterialInterfaceEntry(
     const Path file,
-    const StringView virtualPath,
+    const StringView expectedNickname,
     const Span<Path> includeDirectories
 ){
     MaterialInterfaceEntry entry;
     entry.source.assign(StringView(PathToString(file)));
-    entry.virtualPath.assign(virtualPath);
     String errMsg;
     if(!ExtractAdhdMaterialInterface(file, includeDirectories, entry.extracted, errMsg)){
-        error("Material interface '{}' ('{}'): {}", virtualPath, file, errMsg);
+        error("Material surface_param '{}' ('{}'): {}", expectedNickname, file, errMsg);
         return MakeUnexpected(Failure());
     }
+    String declaredNickname;
+    if(!ExtractAdhdSurfaceParamNickname(file, includeDirectories, StringView(entry.extracted.name), declaredNickname, errMsg)){
+        error("Material surface_param '{}' ('{}'): {}", expectedNickname, file, errMsg);
+        return MakeUnexpected(Failure());
+    }
+    if(!expectedNickname.empty() && StringView(declaredNickname) != expectedNickname){
+        error("Material surface_param '{}' ('{}'): declares '[surface_param(\"{}\")]', expected '{}'", expectedNickname, file, declaredNickname, expectedNickname);
+        return MakeUnexpected(Failure());
+    }
+    entry.virtualPath.assign(StringView(declaredNickname));
     return entry;
 }
 
 b8 ResolveAndPopulateMaterialResourceReferences(const CookResolvedPaths resolvedPaths, mut MaterialCookEntry material){
     if(material.materialInterface.empty()){
-        error("Material cook: material '{}' is missing required material interface", material.virtualPath);
+        error("Material cook: material '{}' is missing required 'surface_param'", material.virtualPath);
         return false;
     }
     const Expected<Name> interfaceName = ReadMaterialCookName(material.materialInterface);
     if(!interfaceName.has_value())
         return false;
 
-    String interfaceSource(StringView(material.materialInterface));
-    interfaceSource.append(s_MaterialInterfaceSourceExtension);
-    const Expected<Path> interfacePath = ResolveCookVirtualAssetPath(resolvedPaths, interfaceSource);
+    const Expected<Path> interfacePath = ResolveCookShaderAttribute(resolvedPaths, s_MaterialSurfaceParamAttrName, StringView(material.materialInterface));
     if(!interfacePath.has_value()){
-        error("Material cook: material '{}' interface '{}' does not resolve against any asset root", material.virtualPath, interfaceSource);
+        error("Material cook: material '{}' surface_param '{}' does not resolve against any shader root", material.virtualPath, material.materialInterface);
         return false;
+    }
+    if(!material.bxdfName.empty()){
+        if(!ResolveCookShaderAttribute(resolvedPaths, s_MaterialBxdfAttrName, StringView(material.bxdfName)).has_value()){
+            error("Material cook: material '{}' bxdf '{}' does not resolve against any shader root", material.virtualPath, material.bxdfName);
+            return false;
+        }
+    }
+    if(!material.surfaceName.empty()){
+        if(!ResolveCookShaderAttribute(resolvedPaths, s_MaterialSurfaceAttrName, StringView(material.surfaceName)).has_value()){
+            error("Material cook: material '{}' surface '{}' does not resolve against any shader root", material.virtualPath, material.surfaceName);
+            return false;
+        }
     }
 
     Vector<Path> includeDirs;
-    includeDirs.reserve(resolvedPaths.assetRoots.size() + 1u);
+    includeDirs.reserve(resolvedPaths.shaderRoots.size() + resolvedPaths.assetRoots.size() + 1u);
     if(!resolvedPaths.repoRoot.empty())
         AppendOwnedPath(includeDirs, resolvedPaths.repoRoot);
+    for(const GlobalPath root : resolvedPaths.shaderRoots)
+        AppendOwnedPath(includeDirs, root);
     for(const ResolvedAssetRoot root : resolvedPaths.assetRoots)
         AppendOwnedPath(includeDirs, root.path);
 

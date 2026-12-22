@@ -127,8 +127,8 @@ void VerifyAssetsGraphics_ShaderDependencyChecksumAliasesGeneratedRoot(){
 
     const GraphicsTestPath firstGeneratedRoot = JoinGraphicsPath2(root, "first", s_GeneratedIncludesAliasDirectory);
     const GraphicsTestPath secondGeneratedRoot = JoinGraphicsPath2(root, "second", s_GeneratedIncludesAliasDirectory);
-    const GraphicsTestPath firstGeneratedInclude = JoinGraphicsPath3(firstGeneratedRoot, "project", "material_interfaces", "test_surface.adhd");
-    const GraphicsTestPath secondGeneratedInclude = JoinGraphicsPath3(secondGeneratedRoot, "project", "material_interfaces", "test_surface.adhd");
+    const GraphicsTestPath firstGeneratedInclude = JoinGraphicsPath3(firstGeneratedRoot, "project", "shaders", "test_surface.adhd");
+    const GraphicsTestPath secondGeneratedInclude = JoinGraphicsPath3(secondGeneratedRoot, "project", "shaders", "test_surface.adhd");
     EXPECT_TRUE(WriteGraphicsFixtureText(firstGeneratedInclude, "generated include\n"));
     EXPECT_TRUE(WriteGraphicsFixtureText(secondGeneratedInclude, "generated include\n"));
 

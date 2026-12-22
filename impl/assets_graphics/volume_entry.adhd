@@ -3,6 +3,7 @@
 
 
 #include <impl/assets_graphics/cook_components.adhd>
+#include <impl/assets_material/cook_types.adhd>
 #include <impl/assets_scene/component_asset_binary_codec.adhd>
 
 
@@ -121,6 +122,55 @@ b8 RegisterGraphicsComponentCookDependencies(mut CookDependencyRegistry registry
         && registry.registerType(CsgCutterComponentAsset::AssetTypeName(), ExtractCsgCutterComponentDependencies, IComponent::AssetTypeName());
 }
 
+b8 CollectMaterialInstanceExternalSourceFiles(const CookExternalSourceCollectContext context, mut CookExternalSourceOutput output){
+    if(context.metaText.find("material_instance_component") == usize.max)
+        return true;
+
+    const Optional<const MetascriptDocument> parsedDoc = context.parseDocument();
+    if(!parsedDoc.has_value()){
+        output.disableCache();
+        return true;
+    }
+
+    const borrow MetascriptDocument doc = parsedDoc.value();
+    const borrow auto shaderRoots = context.shaderRoots;
+    doc.forEachDeclaration(lambda[const doc, const shaderRoots, mut output](const StringView declType, const StringView declVar) -> b8{
+        if(declType != "material_instance_component")
+            return true;
+        const Optional<const MetascriptValue> varVal = doc.borrowVariable(declVar);
+        if(!varVal.has_value() || !varVal.value().isMap())
+            return true;
+        const Optional<const MetascriptValue> overridesOpt = varVal.value().borrowField(s_MaterialInstanceOverridesField);
+        if(!overridesOpt.has_value() || !overridesOpt.value().isMap())
+            return true;
+        b8 hasOverrides = false;
+        overridesOpt.value().forEachMapEntry(lambda[mut hasOverrides](const StringView key, const MetascriptValue val) -> b8{
+            hasOverrides = true;
+            return false;
+        });
+        if(!hasOverrides)
+            return true;
+        const Optional<const MetascriptValue> ifaceOpt = varVal.value().borrowField(s_MaterialInstanceInterfaceField);
+        if(!ifaceOpt.has_value() || !ifaceOpt.value().isString()){
+            output.disableCache();
+            return false;
+        }
+        const StringView nickname = TrimView(ifaceOpt.value().asString());
+        if(nickname.empty() || !IsValidScriptNicknameText(nickname)){
+            output.disableCache();
+            return false;
+        }
+        const Expected<Path> resolvedOpt = ResolveShaderAttributeFromRoots(shaderRoots, s_MaterialSurfaceParamAttrName, nickname);
+        if(!resolvedOpt.has_value()){
+            output.disableCache();
+            return false;
+        }
+        output.addPath(resolvedOpt.value());
+        return true;
+    });
+    return true;
+}
+
 registration CookEntry(ModelComponentCookEntry, ModelComponentAsset, ModelComponentCodec, s_ModelComponentDiagnosticPrefix, true, "component", true, ParseModelComponentCookMetadata, CookModelComponentVolumeEntry);
 registration CookEntry(MeshComponentCookEntry, MeshComponentAsset, MeshComponentCodec, s_MeshComponentDiagnosticPrefix, true, "component", true, ParseMeshComponentCookMetadata, CookMeshComponentVolumeEntry);
 registration CookEntry(RendererComponentCookEntry, RendererComponentAsset, RendererComponentCodec, s_RendererComponentDiagnosticPrefix, true, "component", true, ParseRendererComponentCookMetadata, CookRendererComponentVolumeEntry);
@@ -131,6 +181,7 @@ registration CookEntry(SkinnedMeshBindingComponentCookEntry, SkinnedMeshBindingC
 registration CookEntry(StaticCsgMeshComponentCookEntry, StaticCsgMeshComponentAsset, StaticCsgMeshComponentCodec, s_StaticCsgMeshComponentDiagnosticPrefix, true, "component", true, ParseStaticCsgMeshComponentCookMetadata, CookStaticCsgMeshComponentVolumeEntry);
 registration CookEntry(SkinnedCsgMeshComponentCookEntry, SkinnedCsgMeshComponentAsset, SkinnedCsgMeshComponentCodec, s_SkinnedCsgMeshComponentDiagnosticPrefix, true, "component", true, ParseSkinnedCsgMeshComponentCookMetadata, CookSkinnedCsgMeshComponentVolumeEntry);
 registration CookEntry(CsgCutterComponentCookEntry, CsgCutterComponentAsset, CsgCutterComponentCodec, s_CsgCutterComponentDiagnosticPrefix, true, "component", true, ParseCsgCutterComponentCookMetadata, CookCsgCutterComponentVolumeEntry);
+registration CookExternalSourceCollector(CollectMaterialInstanceExternalSourceFiles);
 registration CookDependency(RegisterGraphicsComponentCookDependencies);
 
 

@@ -9,7 +9,7 @@
 
 
 const StringView s_MaterialMetaDiagnosticPrefix = "Material meta";
-const StringView s_MaterialMetaInterfaceField = "interface";
+const StringView s_MaterialMetaSurfaceParamField = "surface_param";
 const StringView s_MaterialMetaSurfaceField = "surface";
 const StringView s_MaterialMetaShadersField = "shaders";
 const StringView s_MaterialMetaShaderVariantField = "shader_variant";
@@ -18,8 +18,9 @@ const StringView s_MaterialMetaTransparentField = "transparent";
 const StringView s_MaterialMetaTwoSidedField = "two_sided";
 const StringView s_MaterialMetaRefractiveField = "refractive";
 const StringView s_MaterialMetaBxdfField = "bxdf";
-const StringView s_MaterialBxdfExtension = ".adhd";
-const StringView s_MaterialSurfaceExtension = ".adhd";
+const StringView s_MaterialSurfaceParamAttrName = "surface_param";
+const StringView s_MaterialBxdfAttrName = "bxdf";
+const StringView s_MaterialSurfaceAttrName = "surface";
 const u32 s_NoSurfaceDispatchId = 0xFFFFFFFFu;
 
 
@@ -76,7 +77,7 @@ b8 IsMaterialOpticalStageCombinationValid(const b8 hasExplicitShaders, const b8 
 }
 
 b8 IsAllowedMaterialAssetField(const StringView fieldName){
-    return fieldName == s_MaterialMetaInterfaceField
+    return fieldName == s_MaterialMetaSurfaceParamField
         || fieldName == s_MaterialMetaSurfaceField
         || fieldName == s_MaterialMetaShadersField
         || fieldName == s_MaterialMetaShaderVariantField

@@ -37,11 +37,11 @@ class ShaderCookEntry{
     public ShaderCookEntry(){ this.entryPoint.assign(s_DefaultEntryName); }
 }
 
-b8 ExtractAdhdShaderCookEntries(const Path sourcePath, const Path repoRoot, const StringView virtualSourcePath, mut Vector<ShaderCookEntry> outEntries){
+b8 ExtractAdhdShaderCookEntries(const Path sourcePath, const Path repoRoot, const Span<Path> includeDirectories, const StringView virtualSourcePath, mut Vector<ShaderCookEntry> outEntries){
     outEntries.clear();
     Vector<AdhdExtractedShaderEntry> extracted;
     String errMsg;
-    if(!ExtractAdhdShaderMetadata(sourcePath, repoRoot, virtualSourcePath, Span<StringView>(s_ReservedShaderDefines), s_MeshComputeImplicitDefineText, extracted, errMsg)){
+    if(!ExtractAdhdShaderMetadata(sourcePath, repoRoot, includeDirectories, virtualSourcePath, Span<StringView>(s_ReservedShaderDefines), s_MeshComputeImplicitDefineText, extracted, errMsg)){
         error("Shader: {}", errMsg);
         return false;
     }
@@ -74,6 +74,13 @@ b8 ExtractAdhdShaderCookEntries(const Path sourcePath, const Path repoRoot, cons
         }
     }
     return true;
+}
+
+b8 ExtractAdhdShaderCookEntries(const Path sourcePath, const Path repoRoot, const StringView virtualSourcePath, mut Vector<ShaderCookEntry> outEntries){
+    Vector<Path> includeDirectories;
+    if(!repoRoot.empty())
+        AppendOwnedPath(includeDirectories, repoRoot);
+    return ExtractAdhdShaderCookEntries(sourcePath, repoRoot, Span<Path>(includeDirectories), virtualSourcePath, outEntries);
 }
 
 b8 SetShaderImplicitDefineValue(const StringView name, const StringView value, mut ShaderCookEntry entry){

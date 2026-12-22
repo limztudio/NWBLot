@@ -25,10 +25,10 @@ type CsgShapeCookEntryVector = Vector<CsgShapeCookEntry>;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<CsgShapeCookEntry> ParseCsgShapeFromAdhd(const Path adhdFilePath, const Path repoRoot){
+Expected<CsgShapeCookEntry> ParseCsgShapeFromAdhd(const Path adhdFilePath, const Span<Path> includeDirectories){
     Vector<AdhdExtractedClassMetadata> classes;
     String errMsg;
-    if(!ExtractAdhdClassMetadata(adhdFilePath, repoRoot, classes, errMsg)){
+    if(!ExtractAdhdClassMetadata(adhdFilePath, includeDirectories, classes, errMsg)){
         error("CSG shape '{}': {}", adhdFilePath, errMsg);
         return MakeUnexpected(Failure());
     }
@@ -69,8 +69,8 @@ Expected<CsgShapeCookEntry> ParseCsgShapeFromAdhd(const Path adhdFilePath, const
             return MakeUnexpected(Failure());
         }
         const StringView rawShapeName = StringView(attr.arguments[0u].value);
-        if(TrimView(rawShapeName).empty()){
-            error("CSG shape '{}': '[csg_shape(\"...\")]' name on class '{}' must not be empty or whitespace", adhdFilePath, cls.name);
+        if(!IsValidScriptNicknameText(rawShapeName)){
+            error("CSG shape '{}': '[csg_shape(\"{}\")]' on class '{}' must be a valid short identifier nickname", adhdFilePath, rawShapeName, cls.name);
             return MakeUnexpected(Failure());
         }
         const Expected<Name> parsedName = ParseName(rawShapeName);
@@ -96,6 +96,13 @@ Expected<CsgShapeCookEntry> ParseCsgShapeFromAdhd(const Path adhdFilePath, const
     return entry;
 }
 
+Expected<CsgShapeCookEntry> ParseCsgShapeFromAdhd(const Path adhdFilePath, const Path repoRoot){
+    Vector<Path> includeDirectories;
+    if(!repoRoot.empty())
+        AppendOwnedPath(includeDirectories, repoRoot);
+    return ParseCsgShapeFromAdhd(adhdFilePath, Span<Path>(includeDirectories));
+}
+
 b8 AssignCsgShapeCookIds(mut CsgShapeCookEntryVector entries){
     SortSequence<CsgShapeCookEntry>(entries, lambda[](const CsgShapeCookEntry lhs, const CsgShapeCookEntry rhs) -> b8{
         return IsBeforeCsgShapeCookName(lhs.shapeName, rhs.shapeName);
@@ -111,7 +118,7 @@ b8 AssignCsgShapeCookIds(mut CsgShapeCookEntryVector entries){
     return true;
 }
 
-Expected<ShaderInterfaceDispatchTable> BuildCsgShapeDispatchTable(const Span<CsgShapeCookEntry> entries, const Path repoRoot){
+Expected<ShaderInterfaceDispatchTable> BuildCsgShapeDispatchTable(const Span<CsgShapeCookEntry> entries, const Span<Path> includeDirectories){
     ShaderInterfaceDispatchTable table;
     table.interfaceName.assign(s_CsgShapeEvaluatorInterfaceName);
     table.entries.reserve(entries.size());
@@ -126,7 +133,7 @@ Expected<ShaderInterfaceDispatchTable> BuildCsgShapeDispatchTable(const Span<Csg
             className.assign(StringView(entry.evaluatorClassName));
         }
         else{
-            const Expected<CsgShapeCookEntry> parsed = ParseCsgShapeFromAdhd(Path(StringView(entry.evalInclude)), repoRoot);
+            const Expected<CsgShapeCookEntry> parsed = ParseCsgShapeFromAdhd(Path(StringView(entry.evalInclude)), includeDirectories);
             if(!parsed.has_value())
                 return MakeUnexpected(Failure());
             if(parsed.value().shapeName != entry.shapeName){
@@ -142,6 +149,13 @@ Expected<ShaderInterfaceDispatchTable> BuildCsgShapeDispatchTable(const Span<Csg
         dst.sourcePath.assign(StringView(entry.evalInclude));
     }
     return table;
+}
+
+Expected<ShaderInterfaceDispatchTable> BuildCsgShapeDispatchTable(const Span<CsgShapeCookEntry> entries, const Path repoRoot){
+    Vector<Path> includeDirectories;
+    if(!repoRoot.empty())
+        AppendOwnedPath(includeDirectories, repoRoot);
+    return BuildCsgShapeDispatchTable(entries, Span<Path>(includeDirectories));
 }
 
 

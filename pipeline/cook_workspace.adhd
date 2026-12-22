@@ -47,6 +47,7 @@ extern class CookFileCatalog{
     void appendRoot(const Path path, const StringView name);
     void appendLogicRoot(const Path path);
     void appendSubsystemRoot(const Path path);
+    void appendShaderRoot(const Path path);
     b8 discover(const StringView extension);
     b8 select(const Vector<String> inputs, const Func<64u, void(const CookInputSelectionError)> onError, mut Vector<u8> selected, mut Vector<usize> order)const;
     b8 selectMask(const Vector<String> inputs, const Func<64u, void(const CookInputSelectionError)> onError, mut Vector<u8> selected)const;

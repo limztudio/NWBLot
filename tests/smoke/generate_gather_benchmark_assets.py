@@ -23,9 +23,9 @@ asset.hdr10 = 0;
 
 MATERIAL = """material asset;
 
-asset.interface = "project/shaders/smoke_surface.adhd";
-asset.surface = "project/shaders/gather_benchmark_glass_provider.adhd";
-asset.bxdf = "project/shaders/refraction_smoke_bxdf.adhd";
+asset.surface_param = "smoke_surface";
+asset.surface = "gather_benchmark_glass";
+asset.bxdf = "refraction_smoke";
 asset.transparent = 1;
 asset.two_sided = 0;
 asset.refractive = 1;
@@ -45,10 +45,9 @@ def crlf(text):
     return text.replace(LIT_R_N, LIT_N).replace(LIT_N, LIT_R_N).encode(LIT_UTF_8)
 
 
-def generated_contents(mesh_text, surface_text):
+def generated_contents(mesh_text):
     result = {
         "project.nwb": crlf(PROJECT),
-        "shaders/gather_benchmark_glass_provider.adhd": crlf(surface_text),
     }
     scene_assets = [
         "project/characters/body/model",
@@ -78,18 +77,17 @@ def main(argv=None):
     parser.add_argument("--output-root", type=Path, required=True)
     parser.add_argument("--source-root", type=Path, required=True)
     parser.add_argument("--mesh-template", type=Path, required=True)
-    parser.add_argument("--surface-template", type=Path, required=True)
     args = parser.parse_args(argv)
     output = args.output_root.resolve()
     source_root = args.source_root.resolve()
-    sources = (args.mesh_template.resolve(), args.surface_template.resolve())
+    sources = (args.mesh_template.resolve(),)
     if not source_root.is_dir():
         parser.error("source root must be an existing directory")
     if output == Path(output.anchor) or source_root.is_relative_to(output) or output.is_relative_to(source_root) \
         or any(path.is_relative_to(output) for path in sources):
         parser.error("generated root must be separate from its authored templates")
     contents = {path.relative_to(source_root).as_posix(): path.read_bytes() for path in sorted(source_root.rglob("*")) if path.is_file()}
-    generated = generated_contents(sources[0].read_text(encoding=LIT_UTF_8), sources[1].read_text(encoding=LIT_UTF_8))
+    generated = generated_contents(sources[0].read_text(encoding=LIT_UTF_8))
     if contents.keys() & generated.keys():
         parser.error("generated benchmark identities collide with source assets")
     contents.update(generated)

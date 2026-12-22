@@ -104,9 +104,6 @@ extern b8 ReadAdhdDirectives(const StringView source, mut GlobalAllocator storag
 [cpp_header("<core/metascript/adhd/shader_metadata.h>"), cpp_name("::NWB::Core::Metascript::Adhd::ShaderMetadataExtractor::ScanInterfaceDispatchUsages")]
 extern b8 ReadAdhdDispatchNames(const StringView source, mut GlobalAllocator storage, mut AdhdCompilerList<GlobalString> names);
 
-[cpp_header("<core/metascript/adhd/shader_metadata.h>"), cpp_name("::NWB::Core::Metascript::Adhd::ShaderMetadataExtractor::ExtractInterfaceImplementers")]
-extern b8 ReadAdhdImplementers(const StringView text, const StringView target, mut GlobalAllocator storage, mut AdhdCompilerList<GlobalString> names, mut AdhdCompilerList<MetascriptParseError> errors);
-
 [cpp_header("<core/metascript/adhd/shader_metadata.h>"), cpp_name("::NWB::Core::Metascript::Adhd::ShaderMetadataExtractor::FormatGpuTemplateMangledSuffix")]
 extern GlobalString AdhdMangledSuffix(const StringView signature, mut GlobalAllocator storage);
 
@@ -152,32 +149,6 @@ b8 ScanAdhdInterfaceDispatchUsages(const StringView text, mut Vector<String> nam
     names.reserve(scanned.size());
     for(usize i = 0u; i < scanned.size(); ++i)
         names.emplace_back(StringView(scanned[i]));
-    return true;
-}
-
-b8 ExtractAdhdInterfaceImplClass(const Path path, const StringView target, mut String name, mut String message){
-    name.clear();
-    AdhdSource source;
-    if(!source.load(path, true, "ADHD interface implementation source", message))
-        return false;
-    AdhdCompilerList<GlobalString> matches(source.storage);
-    AdhdCompilerList<MetascriptParseError> errors(source.storage);
-    if(!ReadAdhdImplementers(StringView(source.text), target, source.storage, matches, errors)){
-        FormatAdhdErrors(StringView(source.generic), errors, "ADHD interface implementation scan failed", message);
-        return false;
-    }
-    if(matches.size() != 1u){
-        message.assign("ADHD source '");
-        message.append(StringView(source.generic));
-        if(matches.empty())
-            message.append("' defines no concrete class implementing '");
-        else
-            message.append("' defines multiple classes implementing '");
-        message.append(target);
-        message.push_back('\'');
-        return false;
-    }
-    name.assign(StringView(matches[0u]));
     return true;
 }
 
@@ -228,18 +199,14 @@ class AdhdExtractedClassMetadata{
     public Vector<AdhdExtractedCustomAttribute> customAttributes;
 }
 
-b8 ExtractAdhdClassMetadata(const Path path, const Path repoRoot, mut Vector<AdhdExtractedClassMetadata> outClasses, mut String outMessage){
+b8 ExtractAdhdClassMetadata(const Path path, const Span<Path> includeDirectories, mut Vector<AdhdExtractedClassMetadata> outClasses, mut String outMessage){
     outClasses.clear();
     AdhdSource source;
     if(!source.load(path, true, "ADHD class metadata source", outMessage))
         return false;
     const StringView sourcePath(source.generic);
-    const String repo = AdhdRepositoryPath(repoRoot);
     const String parent = PathToGenericString(source.effective.parentPath());
-    Vector<StringView> directories;
-    if(!repo.empty())
-        directories.push_back(StringView(repo));
-    AdhdSourceResolver resolver(parent, Span<StringView>(directories), source.storage, sourcePath);
+    AdhdSourceResolver resolver(parent, includeDirectories, source.storage, sourcePath);
     AdhdClassMetadataOptions options;
     BindAdhdResolver(options, resolver);
     AdhdCompilerList<CompilerClassMetadata> extracted(source.storage);
@@ -275,6 +242,13 @@ b8 ExtractAdhdClassMetadata(const Path path, const Path repoRoot, mut Vector<Adh
         }
     }
     return true;
+}
+
+b8 ExtractAdhdClassMetadata(const Path path, const Path repoRoot, mut Vector<AdhdExtractedClassMetadata> outClasses, mut String outMessage){
+    Vector<Path> directories;
+    if(!repoRoot.empty())
+        AppendOwnedPath(directories, repoRoot);
+    return ExtractAdhdClassMetadata(path, Span<Path>(directories), outClasses, outMessage);
 }
 
 b8 FormatAdhdProgrammaticPipelineEntryPoint(const StringView target, const Span<StringView> arguments, const StringView stage, mut String entry){
@@ -366,7 +340,7 @@ void CopyShaderEntry(const CompilerShaderEntry source, const StringView path, mu
 }
 
 b8 ExtractAdhdShaderMetadata(
-    const Path sourcePath, const Path repoRoot, const StringView virtualSourcePath, const Span<StringView> reservedDefines, const StringView meshComputeEmulationDefine,
+    const Path sourcePath, const Path repoRoot, const Span<Path> includeDirectories, const StringView virtualSourcePath, const Span<StringView> reservedDefines, const StringView meshComputeEmulationDefine,
     mut Vector<AdhdExtractedShaderEntry> entries, mut String message
 ){
     entries.clear();
@@ -377,10 +351,7 @@ b8 ExtractAdhdShaderMetadata(
     const String repo = AdhdRepositoryPath(repoRoot);
     const StringView relative = AdhdVirtualPath(path, repo, virtualSourcePath);
     const String parent = PathToGenericString(source.effective.parentPath());
-    Vector<StringView> directories;
-    if(!repo.empty())
-        directories.push_back(StringView(repo));
-    AdhdSourceResolver resolver(parent, Span<StringView>(directories), source.storage, path);
+    AdhdSourceResolver resolver(parent, includeDirectories, source.storage, path);
     Vector<StringView> reserved;
     CopyReservedDefines(reservedDefines, reserved);
     AdhdMetadataOptions options;
@@ -405,6 +376,16 @@ b8 ExtractAdhdShaderMetadata(
         CopyShaderEntry(extracted[i], path, entries.back());
     }
     return true;
+}
+
+b8 ExtractAdhdShaderMetadata(
+    const Path sourcePath, const Path repoRoot, const StringView virtualSourcePath, const Span<StringView> reservedDefines, const StringView meshComputeEmulationDefine,
+    mut Vector<AdhdExtractedShaderEntry> entries, mut String message
+){
+    Vector<Path> directories;
+    if(!repoRoot.empty())
+        AppendOwnedPath(directories, repoRoot);
+    return ExtractAdhdShaderMetadata(sourcePath, repoRoot, Span<Path>(directories), virtualSourcePath, reservedDefines, meshComputeEmulationDefine, entries, message);
 }
 
 

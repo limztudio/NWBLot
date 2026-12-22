@@ -369,10 +369,11 @@ void VerifyAssetsGraphics_ShaderPlanningCapacityBoundaries(){
     EXPECT_EQ(preparedCapacity.value(), (maxSize / preparedFactor) * preparedFactor);
     EXPECT_FALSE(TryComputePreparedShaderEntryCapacity(maxSize / preparedFactor + 1u).has_value());
 
-    const Expected<usize> implicitCapacity = TryComputeImplicitShaderIncludeRootCapacity(maxSize - 1u, 1u);
+    const Expected<usize> implicitCapacity = TryComputeImplicitShaderIncludeRootCapacity(maxSize - 2u, 1u, 1u);
     ASSERT_TRUE(implicitCapacity.has_value());
     EXPECT_EQ(implicitCapacity.value(), maxSize);
-    EXPECT_FALSE(TryComputeImplicitShaderIncludeRootCapacity(maxSize, 1u).has_value());
+    EXPECT_FALSE(TryComputeImplicitShaderIncludeRootCapacity(maxSize, 1u, 0u).has_value());
+    EXPECT_FALSE(TryComputeImplicitShaderIncludeRootCapacity(maxSize, 0u, 1u).has_value());
 }
 
 void VerifyAssetsGraphics_ShaderPlanMergesEvaluatorDependenciesOnceAndKeepsInheritedDefines(){
@@ -445,8 +446,8 @@ void VerifyAssetsGraphics_CsgShapeCookAndRuntimeUseCanonicalIdsRegardlessOfRegis
 
     TestValueSlot<CsgShapeCookEntryVector> cookedEntriesStorage;
     mut CsgShapeCookEntryVector cookedEntries = cookedEntriesStorage.constructIn(testArena);
-    AddCsgShapeCookEntry(zebraShape, "project/csg/zebra.adhd", testArena, cookedEntries);
-    AddCsgShapeCookEntry(alphaShape, "project/csg/alpha.adhd", testArena, cookedEntries);
+    AddCsgShapeCookEntry(zebraShape, "zebra.adhd", testArena, cookedEntries);
+    AddCsgShapeCookEntry(alphaShape, "alpha.adhd", testArena, cookedEntries);
     ASSERT_TRUE(AssignCsgShapeCookIds(cookedEntries));
 
     const CsgShapeTypeId cookedAlphaId = FindCookedCsgShapeTypeId(cookedEntries, alphaShape);
@@ -472,8 +473,8 @@ void VerifyAssetsGraphics_CsgShapeIdsRejectDuplicateCanonicalNamesBeforePublishi
     GraphicsScratchArena scratch = GraphicsScratchArena(s_ShaderScratchArena);
     TestValueSlot<CsgShapeCookEntryVector> entriesStorage;
     mut CsgShapeCookEntryVector entries = entriesStorage.constructIn(testArena);
-    AddCsgShapeCookEntry(Name("project/csg/duplicate"), "project/csg/dup.adhd", testArena, entries);
-    AddCsgShapeCookEntry(Name("PROJECT/CSG/DUPLICATE"), "project/csg/dup.adhd", testArena, entries);
+    AddCsgShapeCookEntry(Name("duplicate"), "dup.adhd", testArena, entries);
+    AddCsgShapeCookEntry(Name("DUPLICATE"), "dup.adhd", testArena, entries);
 
     EXPECT_FALSE(AssignCsgShapeCookIds(entries));
     ASSERT_EQ(entries.size(), 2u);
@@ -494,7 +495,7 @@ void VerifyAssetsGraphics_CsgCookAutoGeneratesModuleIncludeAndRejectsRetiredFiel
     const GraphicsTestPath repoRoot = GetGraphicsTestRepoRoot(testArena);
     const Path repoPath(StringView(PathToString(repoRoot)));
 
-    const Expected<CsgShapeCookEntry> builtInCooked = ParseCsgShapeFromAdhd(Path(StringView(PathToString(JoinGraphicsPath(repoRoot, "impl/assets/csg/box.adhd")))), repoPath);
+    const Expected<CsgShapeCookEntry> builtInCooked = ParseCsgShapeFromAdhd(Path(StringView(PathToString(JoinGraphicsPath(repoRoot, "impl/shaders/csg/box.adhd")))), repoPath);
     ASSERT_TRUE(builtInCooked.has_value());
     EXPECT_EQ(builtInCooked.value().shapeName, s_CsgBoxShapeName);
     EXPECT_EQ(StringView(builtInCooked.value().evaluatorClassName), "NwbCsgBoxEvaluator");
@@ -520,25 +521,32 @@ void VerifyAssetsGraphics_CsgCookAutoGeneratesModuleIncludeAndRejectsRetiredFiel
     const GraphicsTestPath missingIfacePath = JoinGraphicsPath(root, "missing_iface.adhd");
     ASSERT_TRUE(WriteGraphicsFixtureText(
         missingIfacePath,
-        "#include \"impl/ecs_render/csg/shape_eval_types.adhd\"\n[csg_shape(\"project/csg/bad\")]\nclass NwbMissingIfaceEval{}\n"
+        "#include \"impl/ecs_render/csg/shape_eval_types.adhd\"\n[csg_shape(\"bad\")]\nclass NwbMissingIfaceEval{}\n"
     ));
     EXPECT_FALSE(ParseCsgShapeFromAdhd(Path(StringView(PathToString(missingIfacePath))), repoPath).has_value());
 
     const GraphicsTestPath undeclaredAttrPath = JoinGraphicsPath(root, "undeclared_attr.adhd");
     ASSERT_TRUE(WriteGraphicsFixtureText(
         undeclaredAttrPath,
-        "[csg_shape(\"project/csg/unincluded\")]\nclass NwbUndeclaredEval{}\n"
+        "[csg_shape(\"unincluded\")]\nclass NwbUndeclaredEval{}\n"
     ));
     EXPECT_FALSE(ParseCsgShapeFromAdhd(Path(StringView(PathToString(undeclaredAttrPath))), repoPath).has_value());
+
+    const GraphicsTestPath badPathAttrPath = JoinGraphicsPath(root, "bad_path_attr.adhd");
+    ASSERT_TRUE(WriteGraphicsFixtureText(
+        badPathAttrPath,
+        "#include \"impl/ecs_render/csg/shape_eval_types.adhd\"\n[csg_shape(\"project/csg/bad_path\")]\nclass NwbBadPathEval : INwbCsgShapeEvaluator{\n    public b8 tryEvaluate(const VectorSingle p, const NwbCsgCutter c, mut NwbCsgSample s)const override{ return false; }\n    public u32 evaluateInterval(const VectorSingle o, const VectorSingle d, const NwbCsgCutter c, mut VectorSingle i)const override{ return s_CsgIntervalResultUnhandled; }\n    public b8 isNormalUnique(const VectorSingle p, const NwbCsgCutter c)const override{ return true; }\n}\n"
+    ));
+    EXPECT_FALSE(ParseCsgShapeFromAdhd(Path(StringView(PathToString(badPathAttrPath))), repoPath).has_value());
 
     const GraphicsTestPath multiEvalPath = JoinGraphicsPath(root, "multi_eval.adhd");
     ASSERT_TRUE(WriteGraphicsFixtureText(
         multiEvalPath,
-        "#include \"impl/ecs_render/csg/shape_eval_types.adhd\"\n[csg_shape(\"project/csg/one\")]\nclass NwbEvalOne : INwbCsgShapeEvaluator{\n    public b8 tryEvaluate(const VectorSingle p, const NwbCsgCutter c, mut NwbCsgSample s)const override{ return false; }\n    public u32 evaluateInterval(const VectorSingle o, const VectorSingle d, const NwbCsgCutter c, mut VectorSingle i)const override{ return s_CsgIntervalResultUnhandled; }\n    public b8 isNormalUnique(const VectorSingle p, const NwbCsgCutter c)const override{ return true; }\n}\n[csg_shape(\"project/csg/two\")]\nclass NwbEvalTwo : INwbCsgShapeEvaluator{\n    public b8 tryEvaluate(const VectorSingle p, const NwbCsgCutter c, mut NwbCsgSample s)const override{ return false; }\n    public u32 evaluateInterval(const VectorSingle o, const VectorSingle d, const NwbCsgCutter c, mut VectorSingle i)const override{ return s_CsgIntervalResultUnhandled; }\n    public b8 isNormalUnique(const VectorSingle p, const NwbCsgCutter c)const override{ return true; }\n}\n"
+        "#include \"impl/ecs_render/csg/shape_eval_types.adhd\"\n[csg_shape(\"one\")]\nclass NwbEvalOne : INwbCsgShapeEvaluator{\n    public b8 tryEvaluate(const VectorSingle p, const NwbCsgCutter c, mut NwbCsgSample s)const override{ return false; }\n    public u32 evaluateInterval(const VectorSingle o, const VectorSingle d, const NwbCsgCutter c, mut VectorSingle i)const override{ return s_CsgIntervalResultUnhandled; }\n    public b8 isNormalUnique(const VectorSingle p, const NwbCsgCutter c)const override{ return true; }\n}\n[csg_shape(\"two\")]\nclass NwbEvalTwo : INwbCsgShapeEvaluator{\n    public b8 tryEvaluate(const VectorSingle p, const NwbCsgCutter c, mut NwbCsgSample s)const override{ return false; }\n    public u32 evaluateInterval(const VectorSingle o, const VectorSingle d, const NwbCsgCutter c, mut VectorSingle i)const override{ return s_CsgIntervalResultUnhandled; }\n    public b8 isNormalUnique(const VectorSingle p, const NwbCsgCutter c)const override{ return true; }\n}\n"
     ));
     EXPECT_FALSE(ParseCsgShapeFromAdhd(Path(StringView(PathToString(multiEvalPath))), repoPath).has_value());
 
-    EXPECT_EQ(logger.errorCount(), 4u);
+    EXPECT_EQ(logger.errorCount(), 5u);
     EXPECT_TRUE(GraphicsRemoveAllIfExists(root).has_value());
 }
 
@@ -579,18 +587,18 @@ void VerifyAssetsGraphics_CsgProjectShapesCompileWithIntervalsAndSdfFallback(){
     ASSERT_TRUE(rootResult.has_value());
     const GraphicsTestPath root = rootResult.value();
 
-    const GraphicsTestPath analyticEvalPath = JoinGraphicsPath(root, "project/csg/analytic_custom.adhd");
-    const GraphicsTestPath sdfEvalPath = JoinGraphicsPath(root, "project/csg/sdf_only_custom.adhd");
-    const GraphicsTestPath probeShaderPath = JoinGraphicsPath(root, "project/shaders/csg_ray_shadow_probe_cs.adhd");
+    const GraphicsTestPath analyticEvalPath = JoinGraphicsPath(root, "shaders/analytic_custom.adhd");
+    const GraphicsTestPath sdfEvalPath = JoinGraphicsPath(root, "shaders/sdf_only_custom.adhd");
+    const GraphicsTestPath probeShaderPath = JoinGraphicsPath(root, "shaders/csg_ray_shadow_probe_cs.adhd");
 
     ASSERT_TRUE(WriteGraphicsFixtureText(
         analyticEvalPath,
-        "#include \"impl/ecs_render/csg/shape_eval_types.adhd\"\n[csg_shape(\"project/csg/analytic_custom\")]\nclass NwbCsgTestAnalyticCustomEvaluator : INwbCsgShapeEvaluator{\n    public b8 tryEvaluate(const VectorSingle shapePosition, const NwbCsgCutter cutter, mut NwbCsgSample outSample)const override{\n        const VectorSingle p3 = VectorSingle(shapePosition.xyz, 0.0f);\n        outSample.distance = Length(p3.xyz) - cutter.parameter0.x;\n        outSample.normal = NwbSafeFrameNormalize(p3, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)).xyz;\n        return true;\n    }\n    public u32 evaluateInterval(const VectorSingle origin, const VectorSingle direction, const NwbCsgCutter cutter, mut VectorSingle interval)const override{\n        interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);\n        if(cutter.parameter0.x < 0.0f)\n            return s_CsgIntervalResultInvalid;\n        const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);\n        const VectorSingle d3 = VectorSingle(direction.xyz, 0.0f);\n        if(!NwbCsgAnalyticQuadratic(Dot(d3.xyz, d3.xyz), Dot(o3.xyz, d3.xyz), Dot(o3.xyz, o3.xyz) - cutter.parameter0.x * cutter.parameter0.x, interval))\n            return s_CsgIntervalResultInvalid;\n        return s_CsgIntervalResultOk;\n    }\n    public b8 isNormalUnique(const VectorSingle worldPosition, const NwbCsgCutter cutter)const override{\n        return true;\n    }\n}\n"
+        "#include \"impl/ecs_render/csg/shape_eval_types.adhd\"\n[csg_shape(\"analytic_custom\")]\nclass NwbCsgTestAnalyticCustomEvaluator : INwbCsgShapeEvaluator{\n    public b8 tryEvaluate(const VectorSingle shapePosition, const NwbCsgCutter cutter, mut NwbCsgSample outSample)const override{\n        const VectorSingle p3 = VectorSingle(shapePosition.xyz, 0.0f);\n        outSample.distance = Length(p3.xyz) - cutter.parameter0.x;\n        outSample.normal = NwbSafeFrameNormalize(p3, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)).xyz;\n        return true;\n    }\n    public u32 evaluateInterval(const VectorSingle origin, const VectorSingle direction, const NwbCsgCutter cutter, mut VectorSingle interval)const override{\n        interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);\n        if(cutter.parameter0.x < 0.0f)\n            return s_CsgIntervalResultInvalid;\n        const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);\n        const VectorSingle d3 = VectorSingle(direction.xyz, 0.0f);\n        if(!NwbCsgAnalyticQuadratic(Dot(d3.xyz, d3.xyz), Dot(o3.xyz, d3.xyz), Dot(o3.xyz, o3.xyz) - cutter.parameter0.x * cutter.parameter0.x, interval))\n            return s_CsgIntervalResultInvalid;\n        return s_CsgIntervalResultOk;\n    }\n    public b8 isNormalUnique(const VectorSingle worldPosition, const NwbCsgCutter cutter)const override{\n        return true;\n    }\n}\n"
     ));
 
     ASSERT_TRUE(WriteGraphicsFixtureText(
         sdfEvalPath,
-        "#include \"impl/ecs_render/csg/shape_eval_types.adhd\"\n[csg_shape(\"project/csg/sdf_only_custom\")]\nclass NwbCsgTestSdfOnlyCustomEvaluator : INwbCsgShapeEvaluator{\n    public b8 tryEvaluate(const VectorSingle shapePosition, const NwbCsgCutter cutter, mut NwbCsgSample outSample)const override{\n        const VectorSingle p3 = VectorSingle(shapePosition.xyz, 0.0f);\n        outSample.distance = Length(p3.xyz) - cutter.parameter0.x;\n        outSample.normal = NwbSafeFrameNormalize(p3, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)).xyz;\n        return true;\n    }\n    public u32 evaluateInterval(const VectorSingle origin, const VectorSingle direction, const NwbCsgCutter cutter, mut VectorSingle interval)const override{\n        interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);\n        return s_CsgIntervalResultUnhandled;\n    }\n    public b8 isNormalUnique(const VectorSingle worldPosition, const NwbCsgCutter cutter)const override{\n        return true;\n    }\n}\n"
+        "#include \"impl/ecs_render/csg/shape_eval_types.adhd\"\n[csg_shape(\"sdf_only_custom\")]\nclass NwbCsgTestSdfOnlyCustomEvaluator : INwbCsgShapeEvaluator{\n    public b8 tryEvaluate(const VectorSingle shapePosition, const NwbCsgCutter cutter, mut NwbCsgSample outSample)const override{\n        const VectorSingle p3 = VectorSingle(shapePosition.xyz, 0.0f);\n        outSample.distance = Length(p3.xyz) - cutter.parameter0.x;\n        outSample.normal = NwbSafeFrameNormalize(p3, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)).xyz;\n        return true;\n    }\n    public u32 evaluateInterval(const VectorSingle origin, const VectorSingle direction, const NwbCsgCutter cutter, mut VectorSingle interval)const override{\n        interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);\n        return s_CsgIntervalResultUnhandled;\n    }\n    public b8 isNormalUnique(const VectorSingle worldPosition, const NwbCsgCutter cutter)const override{\n        return true;\n    }\n}\n"
     ));
 
     ASSERT_TRUE(WriteGraphicsFixtureText(
@@ -603,10 +611,10 @@ void VerifyAssetsGraphics_CsgProjectShapesCompileWithIntervalsAndSdfFallback(){
     TestValueSlot<CsgShapeCookEntryVector> entriesStorage;
     mut CsgShapeCookEntryVector entries = entriesStorage.constructIn(testArena);
     const Array<GraphicsTestPath, 6u> shapeFiles(
-        JoinGraphicsPath(repoRoot, "impl/assets/csg/plane.adhd"),
-        JoinGraphicsPath(repoRoot, "impl/assets/csg/box.adhd"),
-        JoinGraphicsPath(repoRoot, "impl/assets/csg/sphere.adhd"),
-        JoinGraphicsPath(repoRoot, "impl/assets/csg/capsule.adhd"),
+        JoinGraphicsPath(repoRoot, "impl/shaders/csg/plane.adhd"),
+        JoinGraphicsPath(repoRoot, "impl/shaders/csg/box.adhd"),
+        JoinGraphicsPath(repoRoot, "impl/shaders/csg/sphere.adhd"),
+        JoinGraphicsPath(repoRoot, "impl/shaders/csg/capsule.adhd"),
         analyticEvalPath,
         sdfEvalPath
     );

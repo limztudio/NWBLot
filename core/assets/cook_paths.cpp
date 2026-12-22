@@ -9,7 +9,6 @@
 
 
 #include "cook_paths.h"
-#include "asset_file_discovery.h"
 
 #include <global/algorithm.h>
 #include <global/filesystem/operations.h>
@@ -74,77 +73,6 @@ inline constexpr AStringView s_ImplDirectoryName = "impl";
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-Expected<Path> ResolveCookVirtualSourceAssetByNameImpl(const ResolvedCookPaths& paths, const Name virtualPath, const AStringView extension){
-    if(!virtualPath || extension.empty() || extension[0] != '.')
-        return MakeUnexpected(Failure{});
-
-    CookArena& outArena = paths.repoRoot.arena();
-    ScratchArena scratch(Name("ResolveCookVirtualSourceAssetByName"));
-    const AStringView virtualPathText = virtualPath.resolvedText();
-    if(!virtualPathText.empty()){
-        if(virtualPathText.find('\\') != AStringView::npos){
-            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Assets: invalid virtual source asset path '{}'"), ConvertString(virtualPathText));
-            return MakeUnexpected(Failure{});
-        }
-        const ::Path<ScratchArena> checkPath(scratch, virtualPathText);
-        if(!checkPath.extensionView().empty()){
-            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Assets: virtual source asset path '{}' must not include an extension"), ConvertString(virtualPathText));
-            return MakeUnexpected(Failure{});
-        }
-        ScratchString relativeWithExt(scratch);
-        relativeWithExt.reserve(virtualPathText.size() + extension.size());
-        relativeWithExt.append(virtualPathText.data(), virtualPathText.size());
-        relativeWithExt.append(extension.data(), extension.size());
-
-        Optional<Path> matchedPath;
-        for(const ResolvedAssetRoot& root : paths.assetRoots){
-            const auto candidate = ResolveVirtualAssetPath(Span<const ResolvedAssetRoot>(&root, 1u), AStringView(relativeWithExt), outArena, scratch);
-            if(!candidate)
-                continue;
-            const auto exists = FileExists(*candidate);
-            if(!exists && !IsMissingPathError(exists.error())){
-                NWB_LOGGER_ERROR(FOUNDATION_TEXT("Assets: failed to inspect source asset '{}': {}"), PathToString<tchar>(*candidate), ConvertString(exists.error().message()));
-                return MakeUnexpected(Failure{});
-            }
-            if(!exists || !*exists)
-                continue;
-            if(matchedPath.has_value()){
-                NWB_LOGGER_ERROR(FOUNDATION_TEXT("Assets: multiple physical providers for source asset '{}'"), ConvertString(virtualPathText));
-                return MakeUnexpected(Failure{});
-            }
-            matchedPath.emplace(*candidate);
-        }
-        if(matchedPath.has_value())
-            return Move(*matchedPath);
-        return MakeUnexpected(Failure{});
-    }
-
-    CookArena discoveryArena(Name("core/assets/resolve_source_asset"));
-    const auto discovered = AssetFileDiscovery::Discover(
-        Span<const ResolvedAssetRoot>(paths.assetRoots.data(), paths.assetRoots.size()),
-        extension,
-        discoveryArena,
-        scratch
-    );
-    if(!discovered)
-        return MakeUnexpected(Failure{});
-
-    Optional<Path> matchedPath;
-    for(const DiscoveredNwbFile& file : *discovered){
-        const auto derived = BuildDerivedAssetVirtualPath(file.assetRoot, file.virtualRoot.view(), file.filePath, scratch);
-        if(!derived || *derived != virtualPath)
-            continue;
-        if(matchedPath.has_value()){
-            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Assets: multiple physical providers for source asset '{}'"), PathToString<tchar>(file.filePath));
-            return MakeUnexpected(Failure{});
-        }
-        matchedPath.emplace(outArena, file.filePath);
-    }
-    if(matchedPath.has_value())
-        return Move(*matchedPath);
-    return MakeUnexpected(Failure{});
-}
 
 Expected<CookVector<ResolvedAssetRoot>, AssetRootResolutionError> ResolveAssetRoots(const Path& repoRoot, const Span<const CookString> sources, const b8 inferFromInputs, const AssetRootDuplicatePolicy::Enum duplicatePolicy, ScratchArena& scratchArena){
     CookArena& arena = repoRoot.arena();

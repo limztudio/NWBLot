@@ -1149,14 +1149,14 @@ void VerifyGraphicsAndSceneComponentCodecs_RoundtripAndRejectMalformed(){
     {
         CsgCutterComponentAsset cSrc(Name("project/c/csg_c"));
         cSrc.component.receiverGroup = Name("grp_a");
-        cSrc.component.shapeType = Name("engine/csg/box");
+        cSrc.component.shapeType = Name("box");
         cSrc.component.syncFromTransform = false;
         cSrc.component.parameterBytes.push_back(42u);
         Vector<u8> payload;
         ASSERT_TRUE(cSrc.serializeComponentPayload(payload));
         CsgCutterComponentAsset cDst(Name("project/c/csg_c"));
         ASSERT_TRUE(cDst.loadComponentPayload(payload));
-        EXPECT_EQ(cDst.component.shapeType, Name("engine/csg/box"));
+        EXPECT_EQ(cDst.component.shapeType, Name("box"));
         EXPECT_FALSE(cDst.component.syncFromTransform);
         ASSERT_EQ(cDst.component.parameterBytes.size(), 1u);
         EXPECT_EQ(cDst.component.parameterBytes[0u], 42u);

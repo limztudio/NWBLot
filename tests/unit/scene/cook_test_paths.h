@@ -96,6 +96,7 @@ struct TestSceneExternalSourceContext{
             paths.repoRoot,
             Span<const Path>(paths.logicRoots.data(), paths.logicRoots.size()),
             Span<const Path>(paths.subsystemRoots.data(), paths.subsystemRoots.size()),
+            Span<const Path>(paths.shaderRoots.data(), paths.shaderRoots.size()),
             AStringView(metaText.data(), metaText.size()),
             scratch,
             &EnsureParsedDocument,

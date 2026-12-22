@@ -4,7 +4,7 @@ The repository's `nwb_pipeline` CMake target builds `adhd_compiler`, `dependency
 `asset_builder`, `asset_gatherer` and, when available, `slangc` (`nwb_vendor_slangc`).
 CMake uses `adhd_compiler` to compile `.adhd` sources. The Python launcher runs the three
 asset stages in order. Use `--filesystem <name>` to choose the output format for the final stage.
-The launcher requires Python 3.8 or newer (for `argparse` `action="extend"` on `--asset-root`, `--logic-root`, `--subsystem-root`, `--input`, and `--shader-list`).
+The launcher requires Python 3.8 or newer (for `argparse` `action="extend"` on `--asset-root`, `--logic-root`, `--subsystem-root`, `--shader-root`, `--input`, and `--shader-list`).
 `NWB_BUILD_PIPELINE` controls the asset tools and cook libraries. Runtime targets still build
 `adhd_compiler` when the pipeline is disabled. The build uses a private bootstrap executable to
 compile the [standalone logger](../docs/logger.md#compiler-startup) that the public compiler uses.
@@ -116,8 +116,8 @@ python -m launcher pipeline --help
 The launcher reuses the repository's `--config`, `--arch`, `--domain`,
 `--configure-preset`, `--build-dir`, `--jobs`, and other build options. The repository
 root defaults to the repository containing the script. Asset arguments
-`--repo-root`, `--asset-root`, `--logic-root`, `--subsystem-root`, `--output`,
-`--configuration`, and `--asset-type graphics` remain available. `--logic-root <directory>` specifies a directory containing compiled `[logic("nickname")]` `.adhd` files (for example, `impl/logics` and `CoolStuff/Testbed/logics`) outside `assets/`. `--subsystem-root <directory>` specifies a directory containing compiled `[subsystem("nickname")]` `.adhd` files (for example, `impl/subsystems` and `CoolStuff/Testbed/subsystems`) outside `assets/`. `--configuration`
+`--repo-root`, `--asset-root`, `--logic-root`, `--subsystem-root`, `--shader-root`, `--output`,
+`--configuration`, and `--asset-type graphics` remain available. `--logic-root <directory>` specifies a directory containing compiled `[logic("nickname")]` `.adhd` files (for example, `impl/logics` and `CoolStuff/Testbed/logics`) outside `assets/`. `--subsystem-root <directory>` specifies a directory containing compiled `[subsystem("nickname")]` `.adhd` files (for example, `impl/subsystems` and `CoolStuff/Testbed/subsystems`) outside `assets/`. `--shader-root <directory>` specifies a directory containing attributed shader `.adhd` files (`[csg_shape("nickname")]`, `[surface_param("nickname")]`, `[surface("nickname")]`, `[bxdf("nickname")]`, for example, `impl/shaders` and `CoolStuff/Testbed/shaders`) outside `assets/`. `--configuration`
 overrides the asset configuration label; otherwise it follows `--config`. Omitting `--asset-type` selects `graphics`;
 explicitly empty or unsupported values are rejected by the builder, including internal build requests.
 

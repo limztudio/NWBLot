@@ -1,8 +1,8 @@
 material asset;
 
-asset.interface = "project/shaders/surface.adhd";
-asset.surface = "project/shaders/physics_wheel.adhd";
-asset.bxdf = "project/shaders/lambert_bxdf.adhd";
+asset.surface_param = "surface";
+asset.surface = "physics_wheel";
+asset.bxdf = "lambert";
 asset.transparent = 0;
 asset.two_sided = 0;
 asset.refractive = 0;

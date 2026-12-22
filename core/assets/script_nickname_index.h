@@ -27,43 +27,34 @@ NWB_ASSETS_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-enum class ScriptNicknameKind : u8{
-    Logic = 0u,
-    Subsystem = 1u,
-};
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 [[nodiscard]] b8 IsValidScriptNickname(AStringView nickname)noexcept;
 [[nodiscard]] b8 IsReservedScriptNicknameName(Name nickname)noexcept;
 
-[[nodiscard]] Expected<Path> ResolveScriptNicknamePath(
+[[nodiscard]] Expected<Path> ResolveAttributedScriptPath(
     Span<const Path> roots,
-    ScriptNicknameKind kind,
+    AStringView attributeName,
     AStringView nickname,
     AssetArena& arena,
     Alloc::ScratchArena& scratchArena
 );
 
-[[nodiscard]] Expected<Path> ResolveScriptNicknamePathByName(
+[[nodiscard]] Expected<Path> ResolveAttributedScriptPathByName(
     Span<const Path> roots,
-    ScriptNicknameKind kind,
+    AStringView attributeName,
     Name nickname,
     AssetArena& arena,
     Alloc::ScratchArena& scratchArena
 );
 
-[[nodiscard]] b8 HasScriptNickname(
+[[nodiscard]] b8 HasAttributedScriptNickname(
     Span<const Path> roots,
-    ScriptNicknameKind kind,
+    AStringView attributeName,
     AStringView nickname
 );
 
-[[nodiscard]] b8 HasScriptNicknameByName(
+[[nodiscard]] b8 HasAttributedScriptNicknameByName(
     Span<const Path> roots,
-    ScriptNicknameKind kind,
+    AStringView attributeName,
     Name nickname
 );
 

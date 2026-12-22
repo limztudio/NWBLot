@@ -29,7 +29,7 @@ inline constexpr Array<AStringView, 8u> s_ReservedScriptNicknames = {{
     "entity",
     "prefab",
     "project",
-    "logic_component",
+    "logic",
     "subsystem",
 }};
 

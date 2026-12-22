@@ -260,7 +260,7 @@ class SceneParentComponentAsset : IComponent{
     public b8 appendValidatedComponentPayload(mut Vector<u8> outBinary)const override;
 }
 
-[asset("logic_component")]
+[asset("logic")]
 class LogicComponentAsset : IComponent{
     public Name script = s_NameNone;
     public b8 enabled = true;

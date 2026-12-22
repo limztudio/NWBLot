@@ -119,7 +119,7 @@ void VerifySceneCook_LogicComponentRejectsInvalid(){
     badScripts[3u] = "test_counter asset; asset.mode = \"Gamma\";";
     badScripts[4u] = "test_counter asset; asset.variables = { \"step\": 1 };";
     badScripts[5u] = "test_counter asset; asset.script = \"test/logics/test_counter_logic.adhd\";";
-    badScripts[6u] = "logic_component asset; asset.script = \"test/logics/test_counter_logic.adhd\";";
+    badScripts[6u] = "logic asset; asset.script = \"test/logics/test_counter_logic.adhd\";";
 
     for(usize i = 0u; i < badScripts.size(); ++i){
         MetascriptDocument doc(testArena);
@@ -127,7 +127,7 @@ void VerifySceneCook_LogicComponentRejectsInvalid(){
         ASSERT_TRUE(ParseSceneCookValue(badScripts[i], doc, val));
         Name declType = Name("test_counter");
         if(i == 6u)
-            declType = Name("logic_component");
+            declType = Name("logic");
         const Expected<LogicComponentCookEntry> parsed = ParseLogicComponentCookMetadata(declType, Name("test/comp/bad_logic"), metaFile, val);
         if(parsed.has_value()){
             LogicComponentCookEntry entry = parsed.value();
@@ -140,9 +140,9 @@ void VerifySceneCook_LogicComponentRejectsInvalid(){
 
     EXPECT_FALSE(HasLogicNicknameInRoots(Span<GlobalPath>(paths.logicRoots), "does_not_exist"));
     EXPECT_FALSE(HasLogicNicknameByNameInRoots(Span<GlobalPath>(paths.logicRoots), Name("does_not_exist")));
-    EXPECT_FALSE(HasLogicNicknameByNameInRoots(Span<GlobalPath>(paths.logicRoots), Name("logic_component")));
+    EXPECT_FALSE(HasLogicNicknameByNameInRoots(Span<GlobalPath>(paths.logicRoots), Name("logic")));
     EXPECT_FALSE(IsValidScriptNicknameText("test/logics/test_counter_logic.adhd"));
-    EXPECT_FALSE(IsValidScriptNicknameText("logic_component"));
+    EXPECT_FALSE(IsValidScriptNicknameText("logic"));
     EXPECT_FALSE(IsValidScriptNicknameText("prefab"));
     EXPECT_FALSE(IsValidScriptNicknameText("subsystem"));
     EXPECT_TRUE(HasLogicNicknameInRoots(Span<GlobalPath>(paths.logicRoots), "test_counter"));

@@ -80,7 +80,7 @@ void VerifyMetascriptLogic_NegativeDiagnostics(){
 
     expectLogicFail("[logic]\r\nclass BareLogic : ILogic {}\r\n", "tests/bare_logic.adhd");
     expectLogicFail("[logic(\"bad-name\")]\r\nclass BadNameLogic : ILogic {}\r\n", "tests/bad_name_logic.adhd");
-    expectLogicFail("[logic(\"logic_component\")]\r\nclass ReservedNickLogic : ILogic {}\r\n", "tests/reserved_nick_logic.adhd");
+    expectLogicFail("[logic(\"logic\")]\r\nclass ReservedNickLogic : ILogic {}\r\n", "tests/reserved_nick_logic.adhd");
     expectLogicFail("[logic(\"missing_base\")]\r\nclass MissingBaseLogic {}\r\n", "tests/missing_base_logic.adhd");
     expectLogicFail("[logic(\"first_logic\")]\r\nclass FirstLogic : ILogic {}\r\n[logic(\"second_logic\")]\r\nclass SecondLogic : ILogic {}\r\n", "tests/dup_logic.adhd");
     expectLogicFail("[logic(\"arena_logic\"), arena]\r\nclass RedundantArenaLogic : ILogic {}\r\n", "tests/redundant_arena.adhd");

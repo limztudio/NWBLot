@@ -3,7 +3,6 @@ material asset;
 asset.two_sided = 1;
 asset.transparent = 0;
 asset.refractive = 0;
-asset.shader_variant = "default";
 
 asset.surface_param = "smoke_surface";
 asset.surface = "smoke_default";

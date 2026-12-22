@@ -17,8 +17,6 @@ type MaterialTypedByteDataVector = Vector<u8>;
 class MaterialSurfaceInfo{
     public Name materialName = s_NameNone;
     public Name materialInterface = s_NameNone;
-    public String shaderVariant;
-    public String csgShaderVariant;
     public AssetRef<PixelShader> pixelShader;
     public AssetRef<MeshShader> meshShader;
     public AssetRef<PixelShader> avboitAccumulatePixelShader;

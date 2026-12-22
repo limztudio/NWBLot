@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const u32 s_MaterialBinaryMagic = 0x4D544C41u;
+const u32 s_MaterialBinaryMagic = 0x4D544C42u;
 const usize s_MaterialShaderStageCount = cast<usize>(ShaderType::kCount);
 const u32 s_MaterialTypedWordBytes = 4u;
 const u32 s_MaterialTypedValueComponentCount = 4u;

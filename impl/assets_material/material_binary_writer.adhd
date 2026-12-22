@@ -52,8 +52,7 @@ class MaterialBinaryWriter{
         return materialFlags;
     }
 
-    private b8 appendHeaderAndTypedLayout(
-        const StringView shaderVariant,
+    private void appendHeaderAndTypedLayout(
         const Name materialInterface,
         const u64 typedLayoutHash,
         const Span<MaterialTypedLayoutBlock> typedLayoutBlocks,
@@ -64,8 +63,7 @@ class MaterialBinaryWriter{
         mut Vector<u8> outBinary
     )const{
         usize reserveBytes = size_of<u32>();
-        b8 canReserve = AddBinaryStringReserveBytes(reserveBytes, shaderVariant);
-        canReserve = canReserve && AddBinaryReserveBytes(reserveBytes, size_of<NameHash>());
+        b8 canReserve = AddBinaryReserveBytes(reserveBytes, size_of<NameHash>());
         canReserve = canReserve && AddBinaryReserveBytes(reserveBytes, size_of<u64>());
         canReserve = canReserve && AddBinaryReserveBytes(reserveBytes, size_of<u32>());
         canReserve = canReserve && AddBinaryReserveBytes(reserveBytes, size_of<u32>());
@@ -92,10 +90,6 @@ class MaterialBinaryWriter{
             outBinary.reserve(reserveBytes);
 
         AppendPOD(outBinary, s_MaterialBinaryMagic);
-        if(!AppendString(outBinary, shaderVariant)){
-            error("MaterialAssetCodec::serialize failed: shader variant is too long");
-            return false;
-        }
         AppendPOD(outBinary, materialInterface.hash());
         AppendPOD(outBinary, typedLayoutHash);
         AppendPOD(outBinary, cast<u32>(typedLayoutBlocks.size()));
@@ -111,7 +105,6 @@ class MaterialBinaryWriter{
         for(const MaterialResourceReference resourceReference : resourceReferences)
             AppendPOD(outBinary, this.packResourceReference(resourceReference));
         AppendPOD(outBinary, stageShaderCount);
-        return true;
     }
 
     private void appendOptionalAvboitPixelShader(const AssetRef<PixelShader> shaderRef, mut Vector<u8> outBinary)const{
@@ -143,7 +136,6 @@ class MaterialBinaryWriter{
     }
 
     public b8 serialize<TStageShader>(
-        const StringView shaderVariant,
         const Name materialInterface,
         const u64 typedLayoutHash,
         const Span<MaterialTypedLayoutBlock> typedLayoutBlocks,
@@ -162,8 +154,7 @@ class MaterialBinaryWriter{
         const AssetRef<PixelShader> avboitRefractionCapturePixelShader,
         mut Vector<u8> outBinary
     )const{
-        if(!this.appendHeaderAndTypedLayout(
-            shaderVariant,
+        this.appendHeaderAndTypedLayout(
             materialInterface,
             typedLayoutHash,
             typedLayoutBlocks,
@@ -172,8 +163,7 @@ class MaterialBinaryWriter{
             resourceReferences,
             stageShaderCount,
             outBinary
-        ))
-            return false;
+        );
 
         for(usize shaderIndex = 0u; shaderIndex < s_MaterialShaderStageCount; ++shaderIndex){
             if(!stageShaders[shaderIndex].valid())

@@ -28,15 +28,6 @@ MaterialInterfaceDependencyMergeAction ClassifyMaterialInterfaceDependencyInterf
     return MaterialInterfaceDependencyMergeAction::PromoteToMultiInterface;
 }
 
-usize CountVariantAssignmentReserve(const StringView rawVariantView){
-    usize count = 1u;
-    for(usize i = 0u; i < rawVariantView.size(); ++i){
-        if(rawVariantView[i] == ';')
-            ++count;
-    }
-    return count;
-}
-
 Expected<b8> TryConvertMaterialBoolInteger(const i64 propertyInt){
     if(propertyInt == 0)
         return false;
@@ -183,44 +174,6 @@ b8 HasProjectAssetVirtualRoot(const StringView path){
     return root.has_value() && root.value().view() == s_ProjectVirtualRoot;
 }
 
-b8 ReadMaterialVariant(const Path file, const MetascriptValue asset, mut String result){
-    const Optional<const MetascriptValue> field = asset.borrowField(s_MaterialMetaShaderVariantField);
-    if(!field.has_value()){
-        error("Material meta '{}': field '{}' is required", file, s_MaterialMetaShaderVariantField);
-        return false;
-    }
-    if(!field.value().isString()){
-        error("Material meta '{}': field '{}' must be a string", file, s_MaterialMetaShaderVariantField);
-        return false;
-    }
-
-    const StringView signature = TrimView(field.value().asString());
-    if(signature.empty()){
-        error("Material meta '{}': field '{}' must not be empty", file, s_MaterialMetaShaderVariantField);
-        return false;
-    }
-    if(signature == s_ShaderDefaultVariantText){
-        result.assign(signature);
-        return true;
-    }
-    Vector<ShaderVariantAssignment> assignments;
-    assignments.reserve(CountVariantAssignmentReserve(signature));
-    usize cursor = 0u;
-    while(cursor < signature.size()){
-        const Expected<ShaderVariantAssignment, ShaderVariantSegmentFailure> assignment = TryParseVariantSignatureSegment(signature, cursor);
-        if(!assignment.has_value()){
-            error("Material meta '{}': field '{}' has invalid variant signature '{}'", file, s_MaterialMetaShaderVariantField, signature);
-            return false;
-        }
-        assignments.push_back(assignment.value());
-    }
-    if(!BuildSortedShaderVariantName(assignments, result)){
-        error("Material meta '{}': field '{}' has invalid variant signature '{}'", file, s_MaterialMetaShaderVariantField, signature);
-        return false;
-    }
-    return true;
-}
-
 b8 ReadMaterialStageShaders(const Path file, const MetascriptValue asset, mut MaterialStageShaderMap stages){
     const Optional<const MetascriptValue> field = asset.borrowField(s_MaterialMetaShadersField);
     if(!field.has_value())
@@ -305,7 +258,6 @@ b8 FillMaterialCookEntry(const Path root, const StringView virtualRoot, const Pa
     }
     entry.virtualPath = path.value();
     if(!ValidateMetadataAssetFields(file, asset, s_MaterialMetaDiagnosticPrefix, IsAllowedMaterialAssetField)
-        || !ReadMaterialVariant(file, asset, entry.shaderVariant)
         || !ReadMaterialNicknameField(file, asset, s_MaterialMetaSurfaceParamField, true, entry.materialInterface)
         || !ReadMaterialNicknameField(file, asset, s_MaterialMetaBxdfField, false, entry.bxdfName)
         || !ReadMaterialNicknameField(file, asset, s_MaterialMetaSurfaceField, false, entry.surfaceName))
@@ -346,7 +298,6 @@ b8 SerializeMaterialAsset(const Material material, mut Vector<u8> outBinary){
     if(!material.validatePayload(s_MaterialSerializeContextText))
         return false;
     return MaterialBinaryWriter().serialize(
-        material.shaderVariant(),
         material.materialInterface(),
         material.typedLayoutHash(),
         material.typedLayoutBlocks(),
@@ -372,7 +323,7 @@ b8 SerializeMaterialAsset(const Material material, mut Vector<u8> outBinary){
 
 
 Expected<Material> BuildMaterialAsset(const MaterialCookEntry entry){
-    if(!ValidateMaterialCookEntryRequiredFields(entry.virtualPath, entry.materialInterface, entry.typedLayoutHash, entry.shaderVariant))
+    if(!ValidateMaterialCookEntryRequiredFields(entry.virtualPath, entry.materialInterface, entry.typedLayoutHash))
         return MakeUnexpected(Failure());
     const Expected<Optional<Name>, NameTextError> path = ToName(entry.virtualPath);
     if(!path.has_value() || !path.value().has_value()){
@@ -380,7 +331,6 @@ Expected<Material> BuildMaterialAsset(const MaterialCookEntry entry){
         return MakeUnexpected(Failure());
     }
     Material asset(path.value().value());
-    asset.setShaderVariant(entry.shaderVariant);
     const Expected<Optional<Name>, NameTextError> interfaceName = ToName(entry.materialInterface);
     if(!interfaceName.has_value() || !interfaceName.value().has_value()){
         error("Material cook: interface contains an embedded null");

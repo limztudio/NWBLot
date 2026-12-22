@@ -548,10 +548,10 @@ void VerifyEcsGraphics_SharedMaterialMeshShaderDistinguishesMissingAndEmptyNames
     const Name emptyText = s_EcsGraphicsNameEmpty;
     const MeshShaderAssetRef matching = MeshShaderAssetRef(shader);
     const MeshShaderAssetRef emptyName = MeshShaderAssetRef(emptyText);
-    EXPECT_FALSE(UsesSharedMaterialMeshShader(s_NameNone, matching, "default", "default"));
-    EXPECT_TRUE(UsesSharedMaterialMeshShader(shader, matching, "default", "default"));
-    EXPECT_FALSE(UsesSharedMaterialMeshShader(shader, matching, "variant", "default"));
-    EXPECT_TRUE(UsesSharedMaterialMeshShader(emptyText, emptyName, "default", "default"));
+    EXPECT_FALSE(UsesSharedMaterialMeshShader(s_NameNone, matching));
+    EXPECT_TRUE(UsesSharedMaterialMeshShader(shader, matching));
+    EXPECT_FALSE(UsesSharedMaterialMeshShader(shader, emptyName));
+    EXPECT_TRUE(UsesSharedMaterialMeshShader(emptyText, emptyName));
 }
 
 void VerifyEcsGraphics_MaterialPipelineReadinessRejectsUnknownPathsAndMissingHandles(){

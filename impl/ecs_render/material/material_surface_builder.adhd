@@ -50,7 +50,6 @@ class MaterialSurfaceBuilder{
 
     public b8 populate(
         const Name materialPath,
-        const StringView shaderVariant,
         const b8 hasMeshShader,
         const b8 hasPixelShader,
         const b8 transparent,
@@ -65,7 +64,6 @@ class MaterialSurfaceBuilder{
         const b8 twoSided,
         const b8 refractive,
         mut Name outMaterialName,
-        mut String outShaderVariant,
         mut Name outMaterialInterface,
         mut u64 outTypedLayoutHash,
         mut Vector<MaterialTypedLayoutBlock> outTypedLayoutBlocks,
@@ -91,7 +89,6 @@ class MaterialSurfaceBuilder{
         }
 
         outMaterialName = materialPath;
-        outShaderVariant = shaderVariant;
         outMaterialInterface = materialInterface;
         outTypedLayoutHash = typedLayoutHash;
 

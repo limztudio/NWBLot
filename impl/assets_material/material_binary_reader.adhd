@@ -103,7 +103,7 @@ class MaterialBinaryReader{
         return false;
     }
 
-    private Expected<Name> readPreamble(const Span<u8> binary, mut usize inOutCursor, mut String outShaderVariant)const{
+    private Expected<Name> readPreamble(const Span<u8> binary, mut usize inOutCursor)const{
         const Expected<u32> magicResult = ReadPOD<u32>(binary, inOutCursor);
         if(!magicResult.has_value()){
             error("Material::loadBinary failed: missing magic");
@@ -111,17 +111,6 @@ class MaterialBinaryReader{
         }
         if(magicResult.value() != s_MaterialBinaryMagic){
             error("Material::loadBinary failed: invalid magic");
-            return MakeUnexpected(Failure());
-        }
-
-        const Expected<StringView> shaderVariant = ReadString(binary, inOutCursor);
-        if(!shaderVariant.has_value()){
-            error("Material::loadBinary failed: missing shader variant");
-            return MakeUnexpected(Failure());
-        }
-        outShaderVariant.assign(shaderVariant.value());
-        if(outShaderVariant.empty()){
-            error("Material::loadBinary failed: shader variant is empty");
             return MakeUnexpected(Failure());
         }
 
@@ -377,7 +366,6 @@ class MaterialBinaryReader{
 
     public b8 deserialize<TStageShader>(
         const Span<u8> binary,
-        mut String outShaderVariant,
         mut Name outMaterialInterface,
         mut u64 outTypedLayoutHash,
         mut Vector<MaterialTypedLayoutBlock> outTypedLayoutBlocks,
@@ -396,7 +384,7 @@ class MaterialBinaryReader{
         mut AssetRef<PixelShader> outAvboitRefractionCapturePixelShader
     )const{
         usize cursor = 0u;
-        const Expected<Name> materialInterface = this.readPreamble(binary, cursor, outShaderVariant);
+        const Expected<Name> materialInterface = this.readPreamble(binary, cursor);
         if(!materialInterface.has_value())
             return false;
         outMaterialInterface = materialInterface.value();
@@ -432,7 +420,6 @@ class MaterialBinaryReader{
         if(!ValidateMaterialEnvelopeData(
             outStageShaderCount,
             outMaterialInterface,
-            StringView(outShaderVariant),
             outTransparent,
             outAvboitAccumulatePixelShader,
             outAvboitOccupancyPixelShader,

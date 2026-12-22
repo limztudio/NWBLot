@@ -6,5 +6,4 @@ asset.bxdf = "csg_caustic";
 asset.transparent = 0;
 asset.two_sided = 1;
 asset.refractive = 0;
-asset.shader_variant = "default";
 

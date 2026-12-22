@@ -29,7 +29,6 @@
 #include <impl/ecs_render/material/task_graph_opaque_compute_emulation_plan.adhd>
 #include <impl/ecs_render/avboit/avboit_refraction_capture_tasks.adhd>
 #include <impl/ecs_render/shadow/rt_shadow_prepare_uploads_and_context.adhd>
-#include <impl/assets_shader/cook_types.adhd>
 #include <impl/ecs_render/mesh/instance_gpu_data.adhd>
 #include <impl/ecs_render/mesh/mesh_geometry_buffer_policy.adhd>
 #include <impl/ecs_render/mesh/mesh_system.adhd>
@@ -732,28 +731,6 @@ void VerifyAvboitComputeEmulationValidator_RejectsStrayAndOversizedSharedPhases(
     EXPECT_FALSE(IsAvboitSharedComputeEmulationChainValid(context.plan, shortTasks, s_SuiteSupportedSharedPhaseCount, emptyTask, tasks[0u], tasks[0u], graphicsQueue, graphicsQueue));
 }
 
-void VerifyShaderVariantWithDefineTests_ComposesSortsReplacesAndRejectsInvalidVariants(){
-    const Expected<String> fromDefault = BuildShaderVariantWithDefine("default", s_CsgEnabledDefineName, "1");
-    ASSERT_TRUE(fromDefault.has_value());
-    EXPECT_EQ(fromDefault.value(), "NWB_CSG_ENABLED=1");
-
-    EXPECT_FALSE(BuildShaderVariantWithDefine("", "MODE", "1").has_value());
-    EXPECT_FALSE(BuildShaderVariantWithDefine("default", "", "1").has_value());
-    EXPECT_FALSE(BuildShaderVariantWithDefine("default", "MODE", "").has_value());
-    EXPECT_FALSE(BuildShaderVariantWithDefine("BROKEN;MODE=1", "OTHER", "2").has_value());
-    EXPECT_FALSE(BuildShaderVariantWithDefine("MODE=;OTHER=2", "EXTRA", "3").has_value());
-    EXPECT_FALSE(BuildShaderVariantWithDefine("MODE=1;", "OTHER", "2").has_value());
-    EXPECT_FALSE(BuildShaderVariantWithDefine("MODE=0;MODE=1", "OTHER", "2").has_value());
-
-    const Expected<String> inserted = BuildShaderVariantWithDefine("Z=2;A=1", "M", "3");
-    ASSERT_TRUE(inserted.has_value());
-    EXPECT_EQ(inserted.value(), "A=1;M=3;Z=2");
-
-    const Expected<String> replaced = BuildShaderVariantWithDefine("A=1;NWB_CSG_ENABLED=0;Z=2", s_CsgEnabledDefineName, "1");
-    ASSERT_TRUE(replaced.has_value());
-    EXPECT_EQ(replaced.value(), "A=1;NWB_CSG_ENABLED=1;Z=2");
-}
-
 
 void VerifyCsgShadowSnapshot_CullsOnlyFiniteOutsideCuttersWithTrustedReceiverBounds(){
     CsgShadowSnapshotContext context = CsgShadowSnapshotContext();
@@ -1274,8 +1251,6 @@ NWB_ADHD_GTEST(ComputeEmulationLayoutTests, LastIndexWordMayEndAtTheUintAddressB
 NWB_ADHD_GTEST(ComputeEmulationOutputResourceSet, EmptyPlansFailWithoutImporting, VerifyComputeEmulationOutputResourceSet_EmptyPlansFailWithoutImporting)
 
 NWB_ADHD_GTEST(AvboitComputeEmulationValidator, RejectsStrayAndOversizedSharedPhases, VerifyAvboitComputeEmulationValidator_RejectsStrayAndOversizedSharedPhases)
-
-NWB_ADHD_GTEST(ShaderVariantWithDefineTests, ComposesSortsReplacesAndRejectsInvalidVariants, VerifyShaderVariantWithDefineTests_ComposesSortsReplacesAndRejectsInvalidVariants)
 
 
 NWB_ADHD_GTEST(CsgShadowSnapshot, CullsOnlyFiniteOutsideCuttersWithTrustedReceiverBounds, VerifyCsgShadowSnapshot_CullsOnlyFiniteOutsideCuttersWithTrustedReceiverBounds)

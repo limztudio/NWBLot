@@ -17,33 +17,27 @@
 
 StringView SelectMaterialPassPixelShaderVariant(
     const b8 csgClipPipeline,
-    const b8 avboitCsgClipPipeline,
-    const StringView csgShaderVariant,
-    const StringView materialShaderVariant
+    const b8 avboitCsgClipPipeline
 ){
     if(csgClipPipeline && !avboitCsgClipPipeline)
-        return csgShaderVariant;
-    return materialShaderVariant;
+        return s_CsgEnabledDefineAssignment;
+    return s_ShaderArchiveDefaultVariant;
 }
 
 StringView SelectMaterialPassMeshShaderVariant(
-    const b8 csgClipPipeline,
-    const StringView csgShaderVariant,
-    const StringView materialShaderVariant
+    const b8 csgClipPipeline
 ){
     if(csgClipPipeline)
-        return csgShaderVariant;
-    return materialShaderVariant;
+        return s_CsgEnabledDefineAssignment;
+    return s_ShaderArchiveDefaultVariant;
 }
 
 b8 IsSharedComputeEmulationProgram(
     const MaterialPipelineCsgMode csgMode,
     const Name sharedMeshShaderAssetName,
-    const AssetRef<MeshShader> materialMeshShader,
-    const StringView meshShaderVariant,
-    const StringView defaultVariant
+    const AssetRef<MeshShader> materialMeshShader
 ){
-    return csgMode == MaterialPipelineCsgMode::None && UsesSharedMaterialMeshShader(sharedMeshShaderAssetName, materialMeshShader, meshShaderVariant, defaultVariant);
+    return csgMode == MaterialPipelineCsgMode::None && UsesSharedMaterialMeshShader(sharedMeshShaderAssetName, materialMeshShader);
 }
 
 b8 CanBuildIndexedObjectGeometryPipeline(
@@ -75,18 +69,11 @@ Expected<mut MaterialPipelineResources> RendererMaterialSystem::createRendererPi
         return MakeUnexpected(Failure());
     };
 
-    assert(!materialInfo.shaderVariant.empty());
-    const StringView shaderVariant(materialInfo.shaderVariant);
-    const StringView csgShaderVariant(materialInfo.csgShaderVariant);
-    StringView avboitCsgShaderVariant = "";
     const MaterialPipelineCsgBindingUse csgBindingUse = MaterialPipelineResolveCsgBindingUse(pipelineKey.csgMode, pass);
     const b8 csgClipPipeline = csgBindingUse.clip;
     const b8 avboitCsgClipPipeline = csgBindingUse.avboitClip;
-    assert((!csgClipPipeline && !avboitCsgClipPipeline) || !csgShaderVariant.empty());
-    if(avboitCsgClipPipeline)
-        avboitCsgShaderVariant = s_CsgEnabledDefineAssignment;
-    const StringView pixelShaderVariant = SelectMaterialPassPixelShaderVariant(csgClipPipeline, avboitCsgClipPipeline, csgShaderVariant, shaderVariant);
-    const StringView meshShaderVariant = SelectMaterialPassMeshShaderVariant(csgClipPipeline, csgShaderVariant, shaderVariant);
+    const StringView pixelShaderVariant = SelectMaterialPassPixelShaderVariant(csgClipPipeline, avboitCsgClipPipeline);
+    const StringView meshShaderVariant = SelectMaterialPassMeshShaderVariant(csgClipPipeline);
 
     Name sharedMeshShaderAssetName = s_NameNone;
     Name objectVertexShaderAssetName = s_NameNone;
@@ -97,7 +84,7 @@ Expected<mut MaterialPipelineResources> RendererMaterialSystem::createRendererPi
         else
             objectVertexShaderAssetName = GpuShaderId(MeshObjectVertexPipeline, "vertex");
     }
-    const b8 sharedObjectGeometry = UsesSharedMaterialMeshShader(sharedMeshShaderAssetName, materialInfo.meshShader, shaderVariant, s_ShaderArchiveDefaultVariant);
+    const b8 sharedObjectGeometry = UsesSharedMaterialMeshShader(sharedMeshShaderAssetName, materialInfo.meshShader);
 
     Name passPixelShaderName = s_NameNone;
     Name passPixelShaderDebugName = s_InvalidPassPixelShaderDebugName;
@@ -145,7 +132,6 @@ Expected<mut MaterialPipelineResources> RendererMaterialSystem::createRendererPi
         passPixelShaderDebugName,
         pixelShaderVariant,
         meshShaderVariant,
-        avboitCsgShaderVariant,
         pass,
         avboitCsgClipPipeline,
         this,
@@ -299,7 +285,7 @@ b8 MaterialPipelineBuilder::resolvePassPixelShader(mut Name outPixelShaderId, mu
     }
     outPixelShaderId = inputs.passPixelShaderName;
     if(inputs.avboitCsgClipPipeline)
-        outPixelVariant = StringView(inputs.avboitCsgShaderVariant);
+        outPixelVariant = s_CsgEnabledDefineAssignment;
     else
         outPixelVariant = s_ShaderArchiveDefaultVariant;
     return outPixelShaderId != s_NameNone;
@@ -450,9 +436,7 @@ b8 MaterialPipelineBuilder::buildCompute(){
     inputs.resources.sharedGeometryComputeProgram = IsSharedComputeEmulationProgram(
         inputs.pipelineKey.csgMode,
         inputs.sharedMeshShaderAssetName,
-        inputs.materialInfo.meshShader,
-        inputs.meshShaderVariant,
-        s_ShaderArchiveDefaultVariant
+        inputs.materialInfo.meshShader
     );
     inputs.resources.indexedGeometryOutput = inputs.resources.sharedGeometryComputeProgram;
     return true;

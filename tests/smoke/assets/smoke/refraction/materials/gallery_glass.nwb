@@ -5,7 +5,6 @@ asset.bxdf = "refraction_smoke";
 asset.transparent = 1;
 asset.two_sided = 0;
 asset.refractive = 1;
-asset.shader_variant = "default";
 asset.parameters = {
     "surface": {
         "base_color_map": "project/textures/smoke_checker",

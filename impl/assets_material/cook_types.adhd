@@ -12,7 +12,6 @@ const StringView s_MaterialMetaDiagnosticPrefix = "Material meta";
 const StringView s_MaterialMetaSurfaceParamField = "surface_param";
 const StringView s_MaterialMetaSurfaceField = "surface";
 const StringView s_MaterialMetaShadersField = "shaders";
-const StringView s_MaterialMetaShaderVariantField = "shader_variant";
 const StringView s_MaterialMetaParametersField = "parameters";
 const StringView s_MaterialMetaTransparentField = "transparent";
 const StringView s_MaterialMetaTwoSidedField = "two_sided";
@@ -80,7 +79,6 @@ b8 IsAllowedMaterialAssetField(const StringView fieldName){
     return fieldName == s_MaterialMetaSurfaceParamField
         || fieldName == s_MaterialMetaSurfaceField
         || fieldName == s_MaterialMetaShadersField
-        || fieldName == s_MaterialMetaShaderVariantField
         || fieldName == s_MaterialMetaParametersField
         || fieldName == s_MaterialMetaTransparentField
         || fieldName == s_MaterialMetaTwoSidedField
@@ -91,8 +89,7 @@ b8 IsAllowedMaterialAssetField(const StringView fieldName){
 b8 ValidateMaterialCookEntryRequiredFields(
     const StringView virtualPath,
     const StringView materialInterface,
-    const u64 typedLayoutHash,
-    const StringView shaderVariant
+    const u64 typedLayoutHash
 ){
     if(materialInterface.empty()){
         error("Material cook: material '{}' is missing required material interface", virtualPath);
@@ -100,10 +97,6 @@ b8 ValidateMaterialCookEntryRequiredFields(
     }
     if(typedLayoutHash == 0u){
         error("Material cook: interface material '{}' is missing typed layout data", virtualPath);
-        return false;
-    }
-    if(shaderVariant.empty()){
-        error("Material cook: material '{}' has empty shader variant", virtualPath);
         return false;
     }
     return true;

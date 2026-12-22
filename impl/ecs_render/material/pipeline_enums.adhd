@@ -10,7 +10,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const StringView s_CsgEnabledDefineName = "NWB_CSG_ENABLED";
 const StringView s_CsgEnabledDefineAssignment = "NWB_CSG_ENABLED=1";
 const f32 s_MeshletConeCullUniformScaleEpsilon = 0.0001f;
 const usize s_DecodeExtraResourceUseCount = 3u;

@@ -93,8 +93,8 @@ Expected<usize> TryAccumulateMaterialDrawCount(const usize current, const usize 
     return current + count;
 }
 
-b8 UsesSharedMaterialMeshShader(const Name sharedShader, const AssetRef<MeshShader> materialShader, const StringView variant, const StringView defaultVariant){
-    return sharedShader != s_NameNone && materialShader.name() == sharedShader && variant == defaultVariant;
+b8 UsesSharedMaterialMeshShader(const Name sharedShader, const AssetRef<MeshShader> materialShader){
+    return sharedShader != s_NameNone && materialShader.name() == sharedShader;
 }
 
 b8 MaterialPipelinePassUsesRendererAvboit(const MaterialPipelinePass pass){

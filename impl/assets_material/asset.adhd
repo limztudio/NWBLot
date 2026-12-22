@@ -20,7 +20,6 @@ type ResourceReferenceVector = Vector<MaterialResourceReference>;
 
 [asset("material")]
 class Material{
-    private String m_shaderVariant;
     private Name m_materialInterface = s_NameNone;
     private u32 m_shadingModelId = 0u;
     private u32 m_surfaceDispatchId = 0u;
@@ -42,7 +41,6 @@ class Material{
     public b8 validatePayload()const;
     public b8 validatePayload(const StringView failureContext)const;
 
-    public void setShaderVariant(const StringView variantName){ this.m_shaderVariant.assign(variantName); }
     public void setMaterialInterface(const Name materialInterface){ this.m_materialInterface = materialInterface; }
     public void setShadingModelId(const u32 shadingModelId){ this.m_shadingModelId = shadingModelId; }
     public void setSurfaceDispatchId(const u32 surfaceDispatchId){ this.m_surfaceDispatchId = surfaceDispatchId; }
@@ -70,7 +68,6 @@ class Material{
         return shaderAsset;
     }
 
-    public StringView shaderVariant()const{ return StringView(this.m_shaderVariant); }
     public const Name materialInterface()const{ return this.m_materialInterface; }
     public u32 shadingModelId()const{ return this.m_shadingModelId; }
     public u32 surfaceDispatchId()const{ return this.m_surfaceDispatchId; }

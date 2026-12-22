@@ -21,14 +21,6 @@ const u32 s_ShaderGpuDepSidecarVersion = 2u;
 const StringView s_ShaderGpuDepSidecarDirectory = "shader_gpu_deps";
 const StringView s_ShaderGpuDepSidecarExtension = ".deps";
 
-b8 ValidateNonEmptyMaterialShaderVariant(const StringView materialVirtualPath, const StringView shaderVariant){
-    if(!shaderVariant.empty())
-        return true;
-
-    error("Material '{}' has empty shader_variant", materialVirtualPath);
-    return false;
-}
-
 b8 ValidatePreparedMaterialStageShaderExists(const b8 foundShader, const StringView materialVirtualPath, const Name shaderName, const Name stageName){
     if(foundShader)
         return true;
@@ -79,7 +71,7 @@ b8 ValidateMaterials(const Span<PreparedShaderEntry> prepared, const Span<Materi
             if(!ValidatePreparedMaterialStageShaderExists(lookup.contains(key), material.virtualPath, stage.second.name(), stageName))
                 return false;
             const PreparedShaderEntry shader = prepared[lookup.at(key)];
-            if(!ValidateNonEmptyMaterialShaderVariant(material.virtualPath, material.shaderVariant) || !CheckShaderVariantSignature(material.virtualPath, Optional<Name>(stageName), material.shaderVariant, shader.entry.defineValues))
+            if(!CheckShaderVariantSignature(material.virtualPath, Optional<Name>(stageName), s_ShaderDefaultVariantText, shader.entry.defineValues))
                 return false;
             if(stage.first == ShaderType::PixelStage){
                 hasInterfaceStage = true;

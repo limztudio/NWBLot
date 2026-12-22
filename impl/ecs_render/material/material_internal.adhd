@@ -98,7 +98,6 @@ class MaterialPipelineBuildInputs{
     public Name passPixelShaderDebugName;
     public StringView pixelShaderVariant;
     public StringView meshShaderVariant;
-    public StringView avboitCsgShaderVariant;
     public MaterialPipelinePass pass;
     public b8 avboitCsgClipPipeline;
 
@@ -112,7 +111,6 @@ class MaterialPipelineBuildInputs{
         const Name passPixelShaderDebugName,
         const StringView pixelShaderVariant,
         const StringView meshShaderVariant,
-        const StringView avboitCsgShaderVariant,
         const MaterialPipelinePass pass,
         const b8 avboitCsgClipPipeline,
         mut RendererMaterialSystem system,
@@ -139,7 +137,6 @@ class MaterialPipelineBuildInputs{
         this.passPixelShaderDebugName = passPixelShaderDebugName;
         this.pixelShaderVariant = pixelShaderVariant;
         this.meshShaderVariant = meshShaderVariant;
-        this.avboitCsgShaderVariant = avboitCsgShaderVariant;
         this.pass = pass;
         this.avboitCsgClipPipeline = avboitCsgClipPipeline;
     }

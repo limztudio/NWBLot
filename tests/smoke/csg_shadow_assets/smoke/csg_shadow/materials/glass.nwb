@@ -6,4 +6,3 @@ asset.bxdf = "csg_shadow";
 asset.transparent = 1;
 asset.two_sided = 0;
 asset.refractive = 1;
-asset.shader_variant = "default";

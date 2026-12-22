@@ -1079,9 +1079,6 @@ Expected<MaterialBinaryTypedLayoutOffsets> FindTestMaterialBinaryTypedLayoutOffs
     const auto magic = ReadPOD<u32>(bytes, cursor);
     if(!magic.has_value() || magic.value() != s_MaterialBinaryMagic)
         return MakeUnexpected(Failure());
-    const auto variant = ReadString(bytes, cursor);
-    if(!variant.has_value() || variant.value().empty())
-        return MakeUnexpected(Failure());
     const auto material = ReadPOD<NameHash>(bytes, cursor);
     if(!material.has_value() || !Name(material.value()))
         return MakeUnexpected(Failure());

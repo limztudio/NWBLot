@@ -26,7 +26,6 @@ b8 Material::loadBinary(const Span<u8> binary){
     Material candidate(this.virtualPath());
     if(!MaterialBinaryReader().deserialize(
         binary,
-        candidate.m_shaderVariant,
         candidate.m_materialInterface,
         candidate.m_typedLayoutHash,
         candidate.m_typedLayoutBlocks,
@@ -56,7 +55,6 @@ b8 Material::validatePayload(const StringView failureContext)const{
     return ValidateMaterialPayloadData(
         this.m_stageShaderCount,
         this.m_materialInterface,
-        StringView(this.m_shaderVariant),
         this.m_transparent,
         this.m_avboitAccumulatePixelShader,
         this.m_avboitOccupancyPixelShader,

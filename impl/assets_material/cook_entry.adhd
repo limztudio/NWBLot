@@ -26,7 +26,6 @@ class MaterialCookEntry{
     public TypedLayoutFieldVector typedLayoutFields;
     public TypedBlockByteVector typedBlockBytes;
     public ResourceReferenceVector resourceReferences;
-    public String shaderVariant;
     public String bxdfName;
     public String bxdfSource;
     public String surfaceName;

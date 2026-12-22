@@ -20,12 +20,17 @@
 #define NWB_DEFERRED_CAUSTIC_MODE 2
 #endif
 
-const u32 s_DeferredLightingCoarseTileSide = 5u;
-const u32 s_DeferredLightingCoarseTileTexels = s_DeferredLightingCoarseTileSide * s_DeferredLightingCoarseTileSide;
-const u32 s_DeferredLightingFullWorldSide = s_ShaderDeferredLightingGroupSize + 1u;
-const u32 s_DeferredLightingFullWorldTexels = s_DeferredLightingFullWorldSide * s_DeferredLightingFullWorldSide;
-const u32 s_DeferredLightingCausticTileSide = 6u;
-const u32 s_DeferredLightingCausticTileTexels = s_DeferredLightingCausticTileSide * s_DeferredLightingCausticTileSide;
+#if NWB_DEFERRED_SURFEL_FACTOR == 4
+const u32 s_DeferredLightingCoarseTileTexels = 15u;
+#else
+const u32 s_DeferredLightingCoarseTileTexels = 45u;
+#endif
+const u32 s_DeferredLightingFullWorldSideX = s_ShaderDeferredLightingGroupSizeX + 1u;
+const u32 s_DeferredLightingFullWorldSideY = s_ShaderDeferredLightingGroupSizeY + 1u;
+const u32 s_DeferredLightingFullWorldTexels = s_DeferredLightingFullWorldSideX * s_DeferredLightingFullWorldSideY;
+const u32 s_DeferredLightingCausticTileSideX = s_ShaderDeferredLightingGroupSizeX / 2u + 2u;
+const u32 s_DeferredLightingCausticTileSideY = s_ShaderDeferredLightingGroupSizeY / 2u + 2u;
+const u32 s_DeferredLightingCausticTileTexels = s_DeferredLightingCausticTileSideX * s_DeferredLightingCausticTileSideY;
 const f32 s_DeferredLightingCausticMinPixelSpacing = 1.0e-4f;
 const f32 s_DeferredLightingCausticUpsampleSigmaScale = 3.0f;
 const f32 s_DeferredLightingLog2E = 1.4426950408889634f;
@@ -44,7 +49,7 @@ const f32 s_DeferredLightingLog2E = 1.4426950408889634f;
 
 [shader_define("NWB_DEFERRED_SURFEL_FACTOR", "0", "2", "4"), shader_define("NWB_DEFERRED_CAUSTIC_MODE", "0", "1", "2")]
 class DeferredLightingPipeline{
-    [numthreads(s_ShaderDeferredLightingGroupSize, s_ShaderDeferredLightingGroupSize)]
+    [numthreads(s_ShaderDeferredLightingGroupSizeX, s_ShaderDeferredLightingGroupSizeY)]
     public void compute(
         const GpuConstant<DeferredBindlessResourceSlots> resourceSlots,
         const GpuTexture2D<f32x4> halfIrradiance,
@@ -71,24 +76,14 @@ class DeferredLightingPipeline{
         const u32 preloadedShadingModel = cast<u32>(preloadedBaseColor.w * 255.0f + 0.5f);
         const b8 pixelIsBackground = preloadedShadingModel >= 255u;
 
-#if NWB_DEFERRED_SURFEL_FACTOR >= 2
-        if(WaveGetLaneCount() >= s_ShaderDeferredLightingGroupSize * s_ShaderDeferredLightingGroupSize && !WaveActiveAnyTrue(insideImage && !pixelIsBackground)){
-            if(insideImage){
-                const VectorHalf shadedColor = Max(VectorHalf(cast<f16>(preloadedBaseColor.x), cast<f16>(preloadedBaseColor.y), cast<f16>(preloadedBaseColor.z), 0.0h), VectorHalf(0.0h));
-                resources.opaqueColorStorage.storeUniform(pixel, f32x4(cast<f32>(shadedColor.x), cast<f32>(shadedColor.y), cast<f32>(shadedColor.z), 1.0f));
-            }
-            return;
-        }
-#endif
-
         const u32 fullWidth = dimensions.x;
         const u32 fullHeight = dimensions.y;
-        const u32 groupFullBaseX = groupId.x * s_ShaderDeferredLightingGroupSize;
-        const u32 groupFullBaseY = groupId.y * s_ShaderDeferredLightingGroupSize;
+        const u32 groupFullBaseX = groupId.x * s_ShaderDeferredLightingGroupSizeX;
+        const u32 groupFullBaseY = groupId.y * s_ShaderDeferredLightingGroupSizeY;
 
 #if NWB_DEFERRED_CAUSTIC_MODE == 1
         b8 causticGroupActive = false;
-        u32 causticTileMask = 0xfu;
+        u32 causticTileMask = 0x3fu;
         u32 causticMinTileX = 0u;
         u32 causticMinTileY = 0u;
         i32 causticHw = 0;
@@ -99,8 +94,8 @@ class DeferredLightingPipeline{
         if(causticHalfDims.x > 0u && causticHalfDims.y > 0u){
             causticHw = cast<i32>(causticHalfDims.x);
             causticHh = cast<i32>(causticHalfDims.y);
-            causticMinGroupBaseX = cast<i32>(groupId.x * (s_ShaderDeferredLightingGroupSize / 2u)) - 1;
-            causticMinGroupBaseY = cast<i32>(groupId.y * (s_ShaderDeferredLightingGroupSize / 2u)) - 1;
+            causticMinGroupBaseX = cast<i32>(groupId.x * (s_ShaderDeferredLightingGroupSizeX / 2u)) - 1;
+            causticMinGroupBaseY = cast<i32>(groupId.y * (s_ShaderDeferredLightingGroupSizeY / 2u)) - 1;
             if(!causticActivity.valid()){
                 causticGroupActive = true;
             }
@@ -109,14 +104,14 @@ class DeferredLightingPipeline{
                 const i32 maxY = causticHh - 1;
                 causticMinTileX = cast<u32>(Clamp(causticMinGroupBaseX, 0, maxX)) / s_ShaderCausticResolveGroupSize;
                 causticMinTileY = cast<u32>(Clamp(causticMinGroupBaseY, 0, maxY)) / s_ShaderCausticResolveGroupSize;
-                const u32 maxTileX = cast<u32>(Clamp(causticMinGroupBaseX + cast<i32>(s_DeferredLightingCausticTileSide - 1u), 0, maxX)) / s_ShaderCausticResolveGroupSize;
-                const u32 maxTileY = cast<u32>(Clamp(causticMinGroupBaseY + cast<i32>(s_DeferredLightingCausticTileSide - 1u), 0, maxY)) / s_ShaderCausticResolveGroupSize;
+                const u32 maxTileX = cast<u32>(Clamp(causticMinGroupBaseX + cast<i32>(s_DeferredLightingCausticTileSideX - 1u), 0, maxX)) / s_ShaderCausticResolveGroupSize;
+                const u32 maxTileY = cast<u32>(Clamp(causticMinGroupBaseY + cast<i32>(s_DeferredLightingCausticTileSideY - 1u), 0, maxY)) / s_ShaderCausticResolveGroupSize;
                 const u32 tilesX = (causticHalfDims.x + s_ShaderCausticResolveGroupSize - 1u) / s_ShaderCausticResolveGroupSize;
                 causticTileMask = 0u;
                 for(u32 ty = causticMinTileY; ty <= maxTileY; ++ty){
                     for(u32 tx = causticMinTileX; tx <= maxTileX; ++tx){
                         if(causticActivity.loadUniform(ty * tilesX + tx) != 0u)
-                            causticTileMask |= 1u << (((ty - causticMinTileY) << 1u) | (tx - causticMinTileX));
+                            causticTileMask |= 1u << ((ty - causticMinTileY) * 3u + (tx - causticMinTileX));
                     }
                 }
                 causticGroupActive = causticTileMask != 0u;
@@ -139,13 +134,13 @@ class DeferredLightingPipeline{
 #if NWB_DEFERRED_SURFEL_FACTOR == 4
         const u32 factorShift = 2u;
         const f32 invFactor = 0.25f;
-        const u32 coarseSideX = 3u;
-        const u32 coarseTexels = 9u;
+        const u32 coarseSideX = 5u;
+        const u32 coarseTexels = 15u;
 #else
         const u32 factorShift = 1u;
         const f32 invFactor = 0.5f;
-        const u32 coarseSideX = 5u;
-        const u32 coarseTexels = 25u;
+        const u32 coarseSideX = 9u;
+        const u32 coarseTexels = 45u;
 #endif
         const u32 minHalfBaseX = groupFullBaseX >> factorShift;
         const u32 minHalfBaseY = groupFullBaseY >> factorShift;
@@ -159,7 +154,7 @@ class DeferredLightingPipeline{
             const i32 tapFullX = cast<i32>(Min(cast<u32>(tapX) << factorShift, fullWidth - 1u));
             const i32 tapFullY = cast<i32>(Min(cast<u32>(tapY) << factorShift, fullHeight - 1u));
             const i32x3u tapFullCoord = i32x3u(tapFullX, tapFullY, 0);
-            const VectorSingle tapRawNormal = NwbGBufferQuantizeSampleXYZ(VectorSingle(resources.gbufferNormal.loadUniform(tapFullCoord)));
+            const VectorSingle tapRawNormal = VectorSingle(VectorSingle(resources.gbufferNormal.loadUniform(tapFullCoord)).xyz, 0.0f);
             f16x4 packedNormal = f16x4(0.0h, 0.0h, 0.0h, 0.0h);
             if(Dot(tapRawNormal.xyz, tapRawNormal.xyz) >= s_ShaderSurfelGbufferNormalLengthSquaredMin){
                 const VectorSingle decoded = NwbGBufferDecodeNormal(tapRawNormal);
@@ -171,8 +166,8 @@ class DeferredLightingPipeline{
 
 #if NWB_DEFERRED_CAUSTIC_MODE == 1
         if(causticGroupActive && lane < s_DeferredLightingCausticTileTexels){
-            const i32 offX = cast<i32>(lane % s_DeferredLightingCausticTileSide);
-            const i32 offY = cast<i32>(lane / s_DeferredLightingCausticTileSide);
+            const i32 offX = cast<i32>(lane % s_DeferredLightingCausticTileSideX);
+            const i32 offY = cast<i32>(lane / s_DeferredLightingCausticTileSideX);
             const i32 tapX = Clamp(causticMinGroupBaseX + offX, 0, causticHw - 1);
             const i32 tapY = Clamp(causticMinGroupBaseY + offY, 0, causticHh - 1);
             const i32x3u tapCoord = i32x3u(tapX, tapY, 0);
@@ -183,7 +178,7 @@ class DeferredLightingPipeline{
             if(causticActivity.valid()){
                 const u32 tx = cast<u32>(tapX) / s_ShaderCausticResolveGroupSize;
                 const u32 ty = cast<u32>(tapY) / s_ShaderCausticResolveGroupSize;
-                tapTileActive = (causticTileMask & (1u << (((ty - causticMinTileY) << 1u) | (tx - causticMinTileX)))) != 0u;
+                tapTileActive = (causticTileMask & (1u << ((ty - causticMinTileY) * 3u + (tx - causticMinTileX)))) != 0u;
             }
             if(tapTileActive){
                 const VectorSingle colorSample = VectorSingle(causticHalfColor.loadUniform(tapCoord));
@@ -202,16 +197,16 @@ class DeferredLightingPipeline{
                     0
                 );
                 selfWorldLoad = VectorSingle(resources.gbufferWorldPosition.loadUniform(selfCoord));
-                g_NwbLightingFullWorld[groupThreadID.y * s_DeferredLightingFullWorldSide + groupThreadID.x] = f16x4(
+                g_NwbLightingFullWorld[groupThreadID.y * s_DeferredLightingFullWorldSideX + groupThreadID.x] = f16x4(
                     cast<f16>(selfWorldLoad.x), cast<f16>(selfWorldLoad.y), cast<f16>(selfWorldLoad.z), 0.0h
                 );
             }
-            if(lane <= s_ShaderDeferredLightingGroupSize * 2u){
-                u32 bx = s_ShaderDeferredLightingGroupSize;
+            if(lane <= s_ShaderDeferredLightingGroupSizeX + s_ShaderDeferredLightingGroupSizeY){
+                u32 bx = s_ShaderDeferredLightingGroupSizeX;
                 u32 by = lane;
-                if(lane >= s_ShaderDeferredLightingGroupSize){
-                    bx = lane - s_ShaderDeferredLightingGroupSize;
-                    by = s_ShaderDeferredLightingGroupSize;
+                if(lane >= s_ShaderDeferredLightingGroupSizeY){
+                    bx = lane - s_ShaderDeferredLightingGroupSizeY;
+                    by = s_ShaderDeferredLightingGroupSizeY;
                 }
                 const i32x3u borderCoord = i32x3u(
                     cast<i32>(Min(groupFullBaseX + bx, fullWidth - 1u)),
@@ -219,7 +214,7 @@ class DeferredLightingPipeline{
                     0
                 );
                 const VectorSingle borderWorldLoad = VectorSingle(resources.gbufferWorldPosition.loadUniform(borderCoord));
-                g_NwbLightingFullWorld[by * s_DeferredLightingFullWorldSide + bx] = f16x4(
+                g_NwbLightingFullWorld[by * s_DeferredLightingFullWorldSideX + bx] = f16x4(
                     cast<f16>(borderWorldLoad.x), cast<f16>(borderWorldLoad.y), cast<f16>(borderWorldLoad.z), 0.0h
                 );
             }
@@ -231,6 +226,7 @@ class DeferredLightingPipeline{
             return;
 
         NwbBxdfSurface surface;
+        f32 sharedRawWorldSpacingSq = -1.0f;
 #if NWB_DEFERRED_SURFEL_FACTOR >= 2
         {
             surface.baseColor = f16x4(cast<f16>(preloadedBaseColor.x), cast<f16>(preloadedBaseColor.y), cast<f16>(preloadedBaseColor.z), 0.0h);
@@ -238,22 +234,21 @@ class DeferredLightingPipeline{
                 surface.isBackground = true;
             else{
                 const VectorSingle normalSample = VectorSingle(resources.gbufferNormal.loadUniform(texel));
-                const VectorSingle rawNormal = NwbGBufferQuantizeSampleXYZ(normalSample);
+                const VectorSingle rawNormal = VectorSingle(normalSample.xyz, 0.0f);
                 const VectorSingle normal = NwbGBufferDecodeNormal(rawNormal);
                 const VectorSingle worldPosition = VectorSingle(selfWorldLoad.xyz, 0.0f);
                 const VectorSingle cameraPosition = NwbSceneCameraPosition(resources.sceneShading);
                 const VectorSingle viewVector = NwbSafeNormalize(VectorSingle(cameraPosition.xyz, 0.0f) - worldPosition, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
                 VectorHalf indirect = NwbGiHemiAmbient(normal);
                 if(Dot(rawNormal.xyz, rawNormal.xyz) >= s_ShaderSurfelGbufferNormalLengthSquaredMin){
-                    const u32 fullLdsBase = groupThreadID.y * s_DeferredLightingFullWorldSide + groupThreadID.x;
-                    const f16x4 centerWorldSample = g_NwbLightingFullWorld[fullLdsBase];
+                    const u32 fullLdsBase = groupThreadID.y * s_DeferredLightingFullWorldSideX + groupThreadID.x;
                     const f16x4 rightWorldSample = g_NwbLightingFullWorld[fullLdsBase + 1u];
-                    const f16x4 downWorldSample = g_NwbLightingFullWorld[fullLdsBase + s_DeferredLightingFullWorldSide];
-                    const VectorSingle centerWorld = VectorSingle(cast<f32>(centerWorldSample.x), cast<f32>(centerWorldSample.y), cast<f32>(centerWorldSample.z), 0.0f);
-                    const VectorSingle dxWorld = VectorSingle(cast<f32>(rightWorldSample.x), cast<f32>(rightWorldSample.y), cast<f32>(rightWorldSample.z), 0.0f) - centerWorld;
-                    const VectorSingle dyWorld = VectorSingle(cast<f32>(downWorldSample.x), cast<f32>(downWorldSample.y), cast<f32>(downWorldSample.z), 0.0f) - centerWorld;
-                    const f32 spacingSq = Max(Max(Dot(dxWorld.xyz, dxWorld.xyz), Dot(dyWorld.xyz, dyWorld.xyz)), s_ShaderSurfelUpsampleWorldSpacingMin * s_ShaderSurfelUpsampleWorldSpacingMin);
-                    const f32 invTwoSigmaWorldSq = 0.5f / (spacingSq * s_ShaderSurfelUpsampleWorldSigmaScale * s_ShaderSurfelUpsampleWorldSigmaScale);
+                    const f16x4 downWorldSample = g_NwbLightingFullWorld[fullLdsBase + s_DeferredLightingFullWorldSideX];
+                    const VectorSingle dxWorld = VectorSingle(cast<f32>(rightWorldSample.x), cast<f32>(rightWorldSample.y), cast<f32>(rightWorldSample.z), 0.0f) - worldPosition;
+                    const VectorSingle dyWorld = VectorSingle(cast<f32>(downWorldSample.x), cast<f32>(downWorldSample.y), cast<f32>(downWorldSample.z), 0.0f) - worldPosition;
+                    sharedRawWorldSpacingSq = Max(Dot(dxWorld.xyz, dxWorld.xyz), Dot(dyWorld.xyz, dyWorld.xyz));
+                    const f32 spacingSq = Max(sharedRawWorldSpacingSq, s_ShaderSurfelUpsampleWorldSpacingMin * s_ShaderSurfelUpsampleWorldSpacingMin);
+                    const f32 invTwoSigmaWorldSqLog2E = (0.5f * s_DeferredLightingLog2E) / (spacingSq * s_ShaderSurfelUpsampleWorldSigmaScale * s_ShaderSurfelUpsampleWorldSigmaScale);
                     const f32 srcX = cast<f32>(pixel.x) * invFactor;
                     const f32 srcY = cast<f32>(pixel.y) * invFactor;
                     const i32 baseTexelX = cast<i32>(Floor(srcX));
@@ -267,7 +262,7 @@ class DeferredLightingPipeline{
                     f32 compatibleWeightSum = 0.0f;
                     f32 coveredWeightSum = 0.0f;
                     [force_unroll] for(i32 j = 0; j < s_ShaderSurfelUpsampleTapSide; ++j){
-                        const u32 worldLdsRow = (Min(Min(cast<u32>(baseTexelY + j), halfHeight - 1u) << factorShift, fullHeight - 1u) - groupFullBaseY) * s_DeferredLightingFullWorldSide;
+                        const u32 worldLdsRow = (Min(Min(cast<u32>(baseTexelY + j), halfHeight - 1u) << factorShift, fullHeight - 1u) - groupFullBaseY) * s_DeferredLightingFullWorldSideX;
                         [force_unroll] for(i32 i = 0; i < s_ShaderSurfelUpsampleTapSide; ++i){
                             const i32 relX = (baseTexelX + i) - cast<i32>(minHalfBaseX);
                             const i32 relY = (baseTexelY + j) - cast<i32>(minHalfBaseY);
@@ -284,7 +279,7 @@ class DeferredLightingPipeline{
                                 worldLdsX = worldLdsX0;
                             const f16x4 cachedWorld = g_NwbLightingFullWorld[worldLdsRow + worldLdsX];
                             const VectorSingle tapWorld = VectorSingle(cast<f32>(cachedWorld.x), cast<f32>(cachedWorld.y), cast<f32>(cachedWorld.z), 0.0f);
-                            const VectorSingle d = tapWorld - centerWorld;
+                            const VectorSingle d = tapWorld - worldPosition;
                             f32 weightX = lerpFracX;
                             if(i == 0)
                                 weightX = 1.0f - lerpFracX;
@@ -292,7 +287,7 @@ class DeferredLightingPipeline{
                             if(j == 0)
                                 weightY = 1.0f - lerpFracY;
                             const f32 bilinearWeight = weightX * weightY;
-                            const f32 weight = NwbSurfelUpsampleGeometryWeight(bilinearWeight, Dot(d.xyz, d.xyz), invTwoSigmaWorldSq);
+                            const f32 weight = bilinearWeight * Exp2(-Dot(d.xyz, d.xyz) * invTwoSigmaWorldSqLog2E);
                             const f32 coveredWeight = NwbSurfelUpsampleCoveredWeight(weight, cast<f32>(cachedIrr.w));
                             compatibleWeightSum += weight;
                             coveredWeightSum += coveredWeight;
@@ -321,14 +316,17 @@ class DeferredLightingPipeline{
         if(!surface.isBackground){
 #if NWB_DEFERRED_CAUSTIC_MODE == 1
             if(causticGroupActive){
-                const u32 fullLdsBase = groupThreadID.y * s_DeferredLightingFullWorldSide + groupThreadID.x;
-                const f16x4 centerWorldSample = g_NwbLightingFullWorld[fullLdsBase];
-                const f16x4 rightWorldSample = g_NwbLightingFullWorld[fullLdsBase + 1u];
-                const f16x4 downWorldSample = g_NwbLightingFullWorld[fullLdsBase + s_DeferredLightingFullWorldSide];
-                const VectorSingle causticCenterWorld = VectorSingle(cast<f32>(centerWorldSample.x), cast<f32>(centerWorldSample.y), cast<f32>(centerWorldSample.z), 0.0f);
-                const VectorSingle causticDxWorld = VectorSingle(cast<f32>(rightWorldSample.x), cast<f32>(rightWorldSample.y), cast<f32>(rightWorldSample.z), 0.0f) - causticCenterWorld;
-                const VectorSingle causticDyWorld = VectorSingle(cast<f32>(downWorldSample.x), cast<f32>(downWorldSample.y), cast<f32>(downWorldSample.z), 0.0f) - causticCenterWorld;
-                const f32 causticSpacingSq = Max(Max(Dot(causticDxWorld.xyz, causticDxWorld.xyz), Dot(causticDyWorld.xyz, causticDyWorld.xyz)), s_DeferredLightingCausticMinPixelSpacing * s_DeferredLightingCausticMinPixelSpacing);
+                const VectorSingle causticCenterWorld = VectorSingle(surface.worldPosition.x, surface.worldPosition.y, surface.worldPosition.z, 0.0f);
+                f32 causticRawSpacingSq = sharedRawWorldSpacingSq;
+                if(causticRawSpacingSq < 0.0f){
+                    const u32 fullLdsBase = groupThreadID.y * s_DeferredLightingFullWorldSideX + groupThreadID.x;
+                    const f16x4 rightWorldSample = g_NwbLightingFullWorld[fullLdsBase + 1u];
+                    const f16x4 downWorldSample = g_NwbLightingFullWorld[fullLdsBase + s_DeferredLightingFullWorldSideX];
+                    const VectorSingle causticDxWorld = VectorSingle(cast<f32>(rightWorldSample.x), cast<f32>(rightWorldSample.y), cast<f32>(rightWorldSample.z), 0.0f) - causticCenterWorld;
+                    const VectorSingle causticDyWorld = VectorSingle(cast<f32>(downWorldSample.x), cast<f32>(downWorldSample.y), cast<f32>(downWorldSample.z), 0.0f) - causticCenterWorld;
+                    causticRawSpacingSq = Max(Dot(causticDxWorld.xyz, causticDxWorld.xyz), Dot(causticDyWorld.xyz, causticDyWorld.xyz));
+                }
+                const f32 causticSpacingSq = Max(causticRawSpacingSq, s_DeferredLightingCausticMinPixelSpacing * s_DeferredLightingCausticMinPixelSpacing);
                 const f32 causticInvTwoSigmaWorldSq = (0.5f * s_DeferredLightingLog2E) / (causticSpacingSq * s_DeferredLightingCausticUpsampleSigmaScale * s_DeferredLightingCausticUpsampleSigmaScale);
 
                 const f32 causticSrcX = (cast<f32>(pixel.x) + 0.5f) * 0.5f - 0.5f;
@@ -346,7 +344,7 @@ class DeferredLightingPipeline{
                     [force_unroll] for(i32 ci = 0; ci < 2; ++ci){
                         const i32 crelX = (causticBaseTexel.x + ci) - causticMinGroupBaseX;
                         const i32 crelY = (causticBaseTexel.y + cj) - causticMinGroupBaseY;
-                        const u32 ctileIdx = cast<u32>(crelY) * s_DeferredLightingCausticTileSide + cast<u32>(crelX);
+                        const u32 ctileIdx = cast<u32>(crelY) * s_DeferredLightingCausticTileSideX + cast<u32>(crelX);
                         const f16x4 ccachedGeom = g_NwbLightingCausticGeom[ctileIdx];
                         if(ccachedGeom.w <= 0.0h)
                             continue;

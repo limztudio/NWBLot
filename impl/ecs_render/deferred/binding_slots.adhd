@@ -2,7 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const u32 s_ShaderDeferredLightingGroupSize = 8u;
+const u32 s_ShaderDeferredLightingGroupSizeX = 16u;
+const u32 s_ShaderDeferredLightingGroupSizeY = 8u;
 const u32 s_ShaderDeferredCompositeGroupSize = 8u;
 
 const f32 s_ShaderDeferredDefaultShoulder = 0.65f;

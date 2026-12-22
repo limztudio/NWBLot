@@ -707,8 +707,8 @@ Expected<GpuTaskId> RendererDeferredSystem::declareDeferredLightingTask(
             const u32 packedFullDims = NwbPackU16x2(targetsRef.width, targetsRef.height);
             const u32 packedHalfDims = NwbPackU16x2(halfWidth, halfHeight);
             const u32 packedCausticHalfDims = NwbPackU16x2(causticHalfWidth, causticHalfHeight);
-            const u32 groupCountX = DivideUpWrapping(targetsRef.width, s_ShaderDeferredLightingGroupSize);
-            const u32 groupCountY = DivideUpWrapping(targetsRef.height, s_ShaderDeferredLightingGroupSize);
+            const u32 groupCountX = DivideUpWrapping(targetsRef.width, s_ShaderDeferredLightingGroupSizeX);
+            const u32 groupCountY = DivideUpWrapping(targetsRef.height, s_ShaderDeferredLightingGroupSizeY);
             return GpuDispatchGroupsVariant(
                 cmdCtx,
                 DeferredLightingPipeline,

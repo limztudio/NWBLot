@@ -9,6 +9,36 @@
 
 
 const f32 s_SceneMatrixDecomposeEpsilon = 0.0001f;
+const f32 s_StaticEntityTransformEpsilon = 0.0001f;
+
+b8 StaticEntityTransformMatchesLocked(const TransformComponent xf, const StaticEntityComponent staticComp){
+    const VectorSingle eps(s_StaticEntityTransformEpsilon);
+    if(!Vector3LessOrEqual(Abs(VectorSingle(xf.position) - VectorSingle(staticComp.lockedPosition())), eps))
+        return false;
+    if(!Vector3LessOrEqual(Abs(VectorSingle(xf.scale) - VectorSingle(staticComp.lockedScale())), eps))
+        return false;
+    const VectorSingle curRot(xf.rotation);
+    const VectorSingle lockedRot(staticComp.lockedRotation());
+    return Vector4LessOrEqual(Abs(curRot - lockedRot), eps) || Vector4LessOrEqual(Abs(curRot + lockedRot), eps);
+}
+
+void EnforceStaticEntityTransforms(mut World world){
+    world.view<StaticEntityComponent, TransformComponent>().each(
+        lambda[mut world](const EntityID entity, mut StaticEntityComponent staticComp, mut TransformComponent xf) -> void{
+            if(!staticComp.isTransformLocked()){
+                const Optional<mut SceneParentComponent> spOpt = world.borrowComponent<SceneParentComponent>(entity);
+                if(spOpt.has_value() && (spOpt.value().parentEntityName != s_NameNone || spOpt.value().parent.valid()))
+                    return;
+                staticComp.lockTransform(xf);
+                return;
+            }
+            if(!StaticEntityTransformMatchesLocked(xf, staticComp)){
+                if(staticComp.markMoveErrorReported())
+                    error("StaticEntity: static entity {} cannot be moved at runtime", entity.id);
+                staticComp.restoreTransform(xf);
+            }
+        });
+}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

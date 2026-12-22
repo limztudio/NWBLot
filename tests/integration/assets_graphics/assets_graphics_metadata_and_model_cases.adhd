@@ -1075,6 +1075,111 @@ NWB_ADHD_GTEST(ModelPayload, CodecRejectsPreviousSchemaAndTruncatedSkinnedRecord
 
 NWB_ADHD_GTEST(AssetsGraphics, MeshletScoreRetainsOrderingAtFloatPrecisionBoundary, VerifyAssetsGraphics_MeshletScoreRetainsOrderingAtFloatPrecisionBoundary)
 
+void VerifyAssetsGraphics_StaticEntityGraphicsValidation(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
+
+    EntityCookEntry staticEnt;
+    staticEnt.virtualPath = Name("project/ent/static_prop");
+    staticEnt.name = Name("static_prop");
+    staticEnt.isStatic = true;
+    staticEnt.components.push_back(ComponentRef(Name("project/comp/model_static")));
+
+    EntityCookEntry dynEnt;
+    dynEnt.virtualPath = Name("project/ent/dyn_char");
+    dynEnt.name = Name("dyn_char");
+    dynEnt.isStatic = false;
+    dynEnt.components.push_back(ComponentRef(Name("project/comp/model_skinned")));
+    dynEnt.components.push_back(ComponentRef(Name("project/comp/jp")));
+    dynEnt.components.push_back(ComponentRef(Name("project/comp/pose")));
+    dynEnt.components.push_back(ComponentRef(Name("project/comp/bind")));
+    dynEnt.components.push_back(ComponentRef(Name("project/comp/sk_csg")));
+    dynEnt.components.push_back(ComponentRef(Name("project/comp/cutter")));
+
+    ModelComponentCookEntry modelStaticComp;
+    modelStaticComp.virtualPath = Name("project/comp/model_static");
+    modelStaticComp.component.model = AssetRef<Model>(Name("project/models/static_box"));
+
+    ModelComponentCookEntry modelSkinnedComp;
+    modelSkinnedComp.virtualPath = Name("project/comp/model_skinned");
+    modelSkinnedComp.component.model = AssetRef<Model>(Name("project/models/skinned_char"));
+
+    ModelCookEntry staticModel;
+    staticModel.virtualPath = Name("project/models/static_box");
+    ModelStaticMeshObject meshObj;
+    staticModel.staticMeshObjects.push_back(meshObj);
+
+    ModelCookEntry skinnedModel;
+    skinnedModel.virtualPath = Name("project/models/skinned_char");
+    ModelSkinnedMeshObject skinObj;
+    skinnedModel.skinnedMeshObjects.push_back(skinObj);
+
+    SkeletonJointPaletteComponentCookEntry jp;
+    jp.virtualPath = Name("project/comp/jp");
+    SkeletonPoseComponentCookEntry pose;
+    pose.virtualPath = Name("project/comp/pose");
+    SkinnedMeshBindingComponentCookEntry bind;
+    bind.virtualPath = Name("project/comp/bind");
+    SkinnedCsgMeshComponentCookEntry skCsg;
+    skCsg.virtualPath = Name("project/comp/sk_csg");
+    CsgCutterComponentCookEntry cutter;
+    cutter.virtualPath = Name("project/comp/cutter");
+
+    Vector<EntityCookEntry> entities;
+    entities.push_back(staticEnt);
+    entities.push_back(dynEnt);
+    Vector<ModelComponentCookEntry> modelComps;
+    modelComps.push_back(modelStaticComp);
+    modelComps.push_back(modelSkinnedComp);
+    Vector<ModelCookEntry> models;
+    models.push_back(staticModel);
+    models.push_back(skinnedModel);
+    Vector<SkeletonJointPaletteComponentCookEntry> jps;
+    jps.push_back(jp);
+    Vector<SkeletonPoseComponentCookEntry> poses;
+    poses.push_back(pose);
+    Vector<SkinnedMeshBindingComponentCookEntry> binds;
+    binds.push_back(bind);
+    Vector<SkinnedCsgMeshComponentCookEntry> skCsgs;
+    skCsgs.push_back(skCsg);
+    Vector<CsgCutterComponentCookEntry> cutters;
+    cutters.push_back(cutter);
+
+    EXPECT_TRUE(ValidateStaticEntityGraphicsComponents(
+        Span<EntityCookEntry>(entities),
+        Span<ModelComponentCookEntry>(modelComps),
+        Span<ModelCookEntry>(models),
+        Span<SkeletonJointPaletteComponentCookEntry>(jps),
+        Span<SkeletonPoseComponentCookEntry>(poses),
+        Span<SkinnedMeshBindingComponentCookEntry>(binds),
+        Span<SkinnedCsgMeshComponentCookEntry>(skCsgs),
+        Span<CsgCutterComponentCookEntry>(cutters)
+    ));
+
+    Array<Name, 6u> badComps;
+    badComps[0u] = modelSkinnedComp.virtualPath;
+    badComps[1u] = jp.virtualPath;
+    badComps[2u] = pose.virtualPath;
+    badComps[3u] = bind.virtualPath;
+    badComps[4u] = skCsg.virtualPath;
+    badComps[5u] = cutter.virtualPath;
+    for(usize i = 0u; i < badComps.size(); ++i){
+        entities[0u].components[0u] = ComponentRef(badComps[i]);
+        EXPECT_FALSE(ValidateStaticEntityGraphicsComponents(
+            Span<EntityCookEntry>(entities),
+            Span<ModelComponentCookEntry>(modelComps),
+            Span<ModelCookEntry>(models),
+            Span<SkeletonJointPaletteComponentCookEntry>(jps),
+            Span<SkeletonPoseComponentCookEntry>(poses),
+            Span<SkinnedMeshBindingComponentCookEntry>(binds),
+            Span<SkinnedCsgMeshComponentCookEntry>(skCsgs),
+            Span<CsgCutterComponentCookEntry>(cutters)
+        ));
+    }
+}
+
+NWB_ADHD_GTEST(AssetsGraphics, StaticEntityGraphicsValidation, VerifyAssetsGraphics_StaticEntityGraphicsValidation)
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

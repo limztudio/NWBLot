@@ -163,7 +163,195 @@ b8 CollectLogicExternalSourceFiles(const CookExternalSourceCollectContext contex
 }
 
 Expected<EntityAsset> CookEntityVolumeEntry(const EntityCookEntry entry){
-    return BuildEntityAssetFromComponents(entry.virtualPath, entry.name, entry.components);
+    return BuildEntityAssetFromComponents(entry.virtualPath, entry.name, entry.isStatic, entry.components);
+}
+
+b8 ValidateStaticEntitySceneComponents(
+    const Span<SceneCookEntry> scenes,
+    const Span<EntityCookEntry> entities,
+    const Span<LogicComponentCookEntry> logics,
+    const Span<SceneParentComponentCookEntry> sceneParents
+){
+    b8 hasStaticEntity = false;
+    for(usize i = 0u; i < entities.size(); ++i){
+        if(entities[i].isStatic){
+            hasStaticEntity = true;
+            break;
+        }
+    }
+    if(!hasStaticEntity)
+        return true;
+
+    HashMap<Name, usize> entityIndexMap;
+    entityIndexMap.reserve(entities.size());
+    for(usize i = 0u; i < entities.size(); ++i)
+        entityIndexMap.insert_or_assign(entities[i].virtualPath, i);
+
+    HashSet<Name> logicPaths;
+    logicPaths.reserve(logics.size());
+    for(usize i = 0u; i < logics.size(); ++i)
+        logicPaths.insert(logics[i].virtualPath);
+
+    HashMap<Name, usize> sceneParentMap;
+    sceneParentMap.reserve(sceneParents.size());
+    for(usize i = 0u; i < sceneParents.size(); ++i)
+        sceneParentMap.insert_or_assign(sceneParents[i].virtualPath, i);
+
+    b8 allValid = true;
+    for(usize i = 0u; i < entities.size(); ++i){
+        const EntityCookEntry ent = entities[i];
+        if(!ent.isStatic)
+            continue;
+        for(usize ci = 0u; ci < ent.components.size(); ++ci){
+            const Name compPath = ent.components[ci].name();
+            if(logicPaths.contains(compPath)){
+                error("Static entity '{}': cannot attach logic component '{}'", ent.virtualPath.resolvedText(), compPath.resolvedText());
+                allValid = false;
+            }
+        }
+    }
+
+    for(usize si = 0u; si < scenes.size(); ++si){
+        const SceneCookEntry scene = scenes[si];
+        HashMap<NameHash, b8> sceneEntityIsStatic;
+        sceneEntityIsStatic.reserve(scene.entities.size());
+        for(usize ei = 0u; ei < scene.entities.size(); ++ei){
+            const auto foundEnt = entityIndexMap.find(scene.entities[ei].name());
+            if(foundEnt == entityIndexMap.end())
+                continue;
+            const EntityCookEntry ent = entities[foundEnt.value()];
+            if(ent.name == s_NameNone)
+                continue;
+            const NameHash nameHash = ent.name.hash();
+            const auto existing = sceneEntityIsStatic.find(nameHash);
+            if(existing == sceneEntityIsStatic.end())
+                sceneEntityIsStatic.insert_or_assign(nameHash, ent.isStatic);
+            else if(!ent.isStatic)
+                existing.value() = false;
+        }
+        for(usize ei = 0u; ei < scene.entities.size(); ++ei){
+            const auto foundEnt = entityIndexMap.find(scene.entities[ei].name());
+            if(foundEnt == entityIndexMap.end())
+                continue;
+            const EntityCookEntry ent = entities[foundEnt.value()];
+            if(!ent.isStatic)
+                continue;
+            for(usize ci = 0u; ci < ent.components.size(); ++ci){
+                const Name compPath = ent.components[ci].name();
+                const auto foundParentComp = sceneParentMap.find(compPath);
+                if(foundParentComp == sceneParentMap.end())
+                    continue;
+                const Name parentName = sceneParents[foundParentComp.value()].component.parentEntityName;
+                if(parentName == s_NameNone)
+                    continue;
+                const auto foundParentStatic = sceneEntityIsStatic.find(parentName.hash());
+                if(foundParentStatic == sceneEntityIsStatic.end()){
+                    error("Static entity '{}' in scene '{}': scene_parent '{}' references missing parent entity '{}'", ent.virtualPath.resolvedText(), scene.virtualPath.resolvedText(), compPath.resolvedText(), parentName.resolvedText());
+                    allValid = false;
+                }
+                else if(!foundParentStatic.value()){
+                    error("Static entity '{}' in scene '{}': scene_parent '{}' cannot reference non-static parent entity '{}'", ent.virtualPath.resolvedText(), scene.virtualPath.resolvedText(), compPath.resolvedText(), parentName.resolvedText());
+                    allValid = false;
+                }
+            }
+        }
+    }
+    return allValid;
+}
+
+b8 PrepareStaticEntitySceneValidation(mut CookVolumePrepareContext context){
+    const CookEntryRegistry registry = context.parsedMetadata.entryRegistry;
+    const Span<SceneCookEntry> freshScenes = TryCookEntrySpan<SceneCookEntry>(registry, SceneAsset::AssetTypeName());
+    const Span<EntityCookEntry> freshEntities = TryCookEntrySpan<EntityCookEntry>(registry, EntityAsset::AssetTypeName());
+    const Span<LogicComponentCookEntry> freshLogics = TryCookEntrySpan<LogicComponentCookEntry>(registry, LogicComponentAsset::AssetTypeName());
+    const Span<SceneParentComponentCookEntry> freshSceneParents = TryCookEntrySpan<SceneParentComponentCookEntry>(registry, SceneParentComponentAsset::AssetTypeName());
+
+    if(
+        freshScenes.empty()
+        && freshEntities.empty()
+        && freshLogics.empty()
+        && freshSceneParents.empty()
+    )
+        return true;
+
+    Vector<SceneCookEntry> scenes;
+    Vector<EntityCookEntry> entities;
+    Vector<LogicComponentCookEntry> logics;
+    Vector<SceneParentComponentCookEntry> sceneParents;
+
+    scenes.reserve(freshScenes.size());
+    for(usize i = 0u; i < freshScenes.size(); ++i)
+        scenes.push_back(freshScenes[i]);
+    entities.reserve(freshEntities.size());
+    for(usize i = 0u; i < freshEntities.size(); ++i)
+        entities.push_back(freshEntities[i]);
+    logics.reserve(freshLogics.size());
+    for(usize i = 0u; i < freshLogics.size(); ++i)
+        logics.push_back(freshLogics[i]);
+    sceneParents.reserve(freshSceneParents.size());
+    for(usize i = 0u; i < freshSceneParents.size(); ++i)
+        sceneParents.push_back(freshSceneParents[i]);
+
+    const Array<Name, 4u> requestedTypes(
+        SceneAsset::AssetTypeName(),
+        EntityAsset::AssetTypeName(),
+        LogicComponentAsset::AssetTypeName(),
+        SceneParentComponentAsset::AssetTypeName()
+    );
+    if(!VisitCachedBuiltAssetEntriesOfTypes(
+        context,
+        Span<Name>(requestedTypes),
+        lambda[mut scenes, mut entities, mut logics, mut sceneParents](const Name assetType, const Name virtualPath, const Span<u8> payloadBytes) -> b8{
+            if(assetType == SceneAsset::AssetTypeName()){
+                SceneAsset asset(virtualPath);
+                if(!asset.loadBinary(payloadBytes))
+                    return false;
+                SceneCookEntry entry;
+                entry.virtualPath = virtualPath;
+                entry.subsystems = asset.subsystems();
+                entry.entities = asset.entities();
+                scenes.push_back(entry);
+                return true;
+            }
+            if(assetType == EntityAsset::AssetTypeName()){
+                EntityAsset asset(virtualPath);
+                if(!asset.loadBinary(payloadBytes))
+                    return false;
+                EntityCookEntry entry;
+                entry.virtualPath = virtualPath;
+                entry.name = asset.name();
+                entry.isStatic = asset.isStatic();
+                entry.components = asset.components();
+                entities.push_back(entry);
+                return true;
+            }
+            if(assetType == LogicComponentAsset::AssetTypeName()){
+                LogicComponentCookEntry entry;
+                entry.virtualPath = virtualPath;
+                logics.push_back(entry);
+                return true;
+            }
+            if(assetType == SceneParentComponentAsset::AssetTypeName()){
+                SceneParentComponentAsset asset(virtualPath);
+                if(!asset.loadBinary(payloadBytes))
+                    return false;
+                SceneParentComponentCookEntry entry;
+                entry.virtualPath = virtualPath;
+                entry.component = asset.component;
+                sceneParents.push_back(entry);
+                return true;
+            }
+            return true;
+        }
+    ))
+        return false;
+
+    return ValidateStaticEntitySceneComponents(
+        Span<SceneCookEntry>(scenes),
+        Span<EntityCookEntry>(entities),
+        Span<LogicComponentCookEntry>(logics),
+        Span<SceneParentComponentCookEntry>(sceneParents)
+    );
 }
 
 Expected<ProjectAsset> CookProjectVolumeEntry(const ProjectCookEntry entry){
@@ -358,6 +546,7 @@ registration CookExternalSourceCollector(CollectLogicExternalSourceFiles);
 registration CookExternalSourceCollector(CollectSubsystemExternalSourceFiles);
 registration AssetVolumePrepare(PrepareLogicComponentAssets);
 registration AssetVolumePrepare(PrepareSceneAssets);
+registration AssetVolumePrepare(PrepareStaticEntitySceneValidation);
 registration CookEntry(EntityCookEntry, EntityAsset, EntityAssetCodec, s_EntityDiagnosticPrefix, true, "entity", true, ParseEntityCookMetadata, CookEntityVolumeEntry);
 registration CookEntry(ProjectCookEntry, ProjectAsset, ProjectAssetCodec, s_ProjectDiagnosticPrefix, true, "project", true, ParseProjectCookMetadata, CookProjectVolumeEntry);
 registration CookEntry(SceneCookEntry, SceneAsset, SceneAssetCodec, s_SceneDiagnosticPrefix, true, "scene", true, ParseSceneCookMetadata, CookSceneVolumeEntry);

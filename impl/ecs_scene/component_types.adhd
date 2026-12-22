@@ -10,6 +10,75 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+[component("static_entity")]
+class StaticEntityComponent{
+    private f32x4 m_lockedPosition(0.0f, 0.0f, 0.0f, 0.0f);
+    private f32x4 m_lockedRotation(0.0f, 0.0f, 0.0f, 1.0f);
+    private f32x4 m_lockedScale(1.0f, 1.0f, 1.0f, 0.0f);
+    private b8 m_transformLocked = false;
+    private b8 m_reportedMoveError = false;
+    private b8 m_reportedLogicError = false;
+    private b8 m_reportedPhysicsError = false;
+    private b8 m_reportedParentError = false;
+
+    public b8 isTransformLocked()const{
+        return this.m_transformLocked;
+    }
+
+    public f32x4 lockedPosition()const{
+        return this.m_lockedPosition;
+    }
+
+    public f32x4 lockedRotation()const{
+        return this.m_lockedRotation;
+    }
+
+    public f32x4 lockedScale()const{
+        return this.m_lockedScale;
+    }
+
+    public void lockTransform(const TransformComponent transform){
+        this.m_lockedPosition = transform.position;
+        this.m_lockedRotation = transform.rotation;
+        this.m_lockedScale = transform.scale;
+        this.m_transformLocked = true;
+    }
+
+    public void restoreTransform(mut TransformComponent outTransform)const{
+        outTransform.position = this.m_lockedPosition;
+        outTransform.rotation = this.m_lockedRotation;
+        outTransform.scale = this.m_lockedScale;
+    }
+
+    public b8 markMoveErrorReported(){
+        if(this.m_reportedMoveError)
+            return false;
+        this.m_reportedMoveError = true;
+        return true;
+    }
+
+    public b8 markLogicErrorReported(){
+        if(this.m_reportedLogicError)
+            return false;
+        this.m_reportedLogicError = true;
+        return true;
+    }
+
+    public b8 markPhysicsErrorReported(){
+        if(this.m_reportedPhysicsError)
+            return false;
+        this.m_reportedPhysicsError = true;
+        return true;
+    }
+
+    public b8 markParentErrorReported(){
+        if(this.m_reportedParentError)
+            return false;
+        this.m_reportedParentError = true;
+        return true;
+    }
+}
+
 [component("transform")]
 class TransformComponent{
     public f32x4 position(0.0f, 0.0f, 0.0f, 0.0f);

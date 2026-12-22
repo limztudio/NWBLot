@@ -441,5 +441,114 @@ NWB_ADHD_GTEST(SceneCook, SubsystemExternalSourcesTrackParentsAndIncludes, Verif
 NWB_ADHD_GTEST(SceneCook, ProjectMetadataV2Validation, VerifySceneCook_ProjectMetadataV2Validation)
 NWB_ADHD_GTEST(SceneCook, ShaderAttributeResolutionAndValidation, VerifySceneCook_ShaderAttributeResolutionAndValidation)
 
+void VerifySceneCook_StaticEntityParsingAndValidation(){
+    CapturingLogger logger;
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
+    HeapStorage testArena;
+    const Path metaFile("tests/unit/scene/entity.nwb");
+
+    {
+        MetascriptDocument doc(testArena);
+        MetascriptValue val(testArena);
+        ASSERT_TRUE(ParseSceneCookValue("entity asset;\r\nasset.static = 1;\r\nasset.components = [\"project/comp/xf\"];\r\n", doc, val));
+        const Expected<EntityCookEntry> parsed = ParseEntityCookMetadata(Name("project/ent/static"), metaFile, val);
+        ASSERT_TRUE(parsed.has_value());
+        EXPECT_TRUE(parsed.value().isStatic);
+    }
+    {
+        MetascriptDocument doc(testArena);
+        MetascriptValue val(testArena);
+        ASSERT_TRUE(ParseSceneCookValue("entity asset;\r\nasset.static = 0;\r\nasset.components = [\"project/comp/xf\"];\r\n", doc, val));
+        const Expected<EntityCookEntry> parsed = ParseEntityCookMetadata(Name("project/ent/dyn0"), metaFile, val);
+        ASSERT_TRUE(parsed.has_value());
+        EXPECT_FALSE(parsed.value().isStatic);
+    }
+    {
+        MetascriptDocument doc(testArena);
+        MetascriptValue val(testArena);
+        ASSERT_TRUE(ParseSceneCookValue("entity asset;\r\nasset.components = [\"project/comp/xf\"];\r\n", doc, val));
+        const Expected<EntityCookEntry> parsed = ParseEntityCookMetadata(Name("project/ent/default"), metaFile, val);
+        ASSERT_TRUE(parsed.has_value());
+        EXPECT_FALSE(parsed.value().isStatic);
+    }
+    Array<StringView, 2u> badScripts;
+    badScripts[0u] = "entity asset; asset.static = 2; asset.components = [\"project/comp/xf\"];";
+    badScripts[1u] = "entity asset; asset.static = \"yes\"; asset.components = [\"project/comp/xf\"];";
+    for(usize i = 0u; i < badScripts.size(); ++i){
+        MetascriptDocument doc(testArena);
+        MetascriptValue val(testArena);
+        ASSERT_TRUE(ParseSceneCookValue(badScripts[i], doc, val));
+        EXPECT_FALSE(ParseEntityCookMetadata(Name("project/ent/bad"), metaFile, val).has_value());
+    }
+
+    EntityCookEntry staticParent;
+    staticParent.virtualPath = Name("project/ent/static_parent");
+    staticParent.name = Name("static_parent");
+    staticParent.isStatic = true;
+
+    EntityCookEntry dynParent;
+    dynParent.virtualPath = Name("project/ent/dyn_parent");
+    dynParent.name = Name("dyn_parent");
+    dynParent.isStatic = false;
+    dynParent.components.push_back(ComponentRef(Name("project/comp/logic")));
+
+    EntityCookEntry staticChild;
+    staticChild.virtualPath = Name("project/ent/static_child");
+    staticChild.name = Name("static_child");
+    staticChild.isStatic = true;
+    staticChild.components.push_back(ComponentRef(Name("project/comp/parent_ok")));
+
+    LogicComponentCookEntry logicComp;
+    logicComp.virtualPath = Name("project/comp/logic");
+
+    SceneParentComponentCookEntry parentOk;
+    parentOk.virtualPath = Name("project/comp/parent_ok");
+    parentOk.component.parentEntityName = Name("static_parent");
+
+    SceneParentComponentCookEntry parentDyn;
+    parentDyn.virtualPath = Name("project/comp/parent_dyn");
+    parentDyn.component.parentEntityName = Name("dyn_parent");
+
+    SceneParentComponentCookEntry parentMissing;
+    parentMissing.virtualPath = Name("project/comp/parent_missing");
+    parentMissing.component.parentEntityName = Name("missing_parent");
+
+    SceneCookEntry scene;
+    scene.virtualPath = Name("project/scenes/main");
+    scene.entities.push_back(EntityRef(staticParent.virtualPath));
+    scene.entities.push_back(EntityRef(dynParent.virtualPath));
+    scene.entities.push_back(EntityRef(staticChild.virtualPath));
+
+    Vector<SceneCookEntry> scenes;
+    scenes.push_back(scene);
+    Vector<EntityCookEntry> entities;
+    entities.push_back(staticParent);
+    entities.push_back(dynParent);
+    entities.push_back(staticChild);
+    Vector<LogicComponentCookEntry> logics;
+    logics.push_back(logicComp);
+    Vector<SceneParentComponentCookEntry> parents;
+    parents.push_back(parentOk);
+    parents.push_back(parentDyn);
+    parents.push_back(parentMissing);
+
+    EXPECT_TRUE(ValidateStaticEntitySceneComponents(Span<SceneCookEntry>(scenes), Span<EntityCookEntry>(entities), Span<LogicComponentCookEntry>(logics), Span<SceneParentComponentCookEntry>(parents)));
+
+    // Logic on standalone static entity fails.
+    entities[2u].components.push_back(ComponentRef(logicComp.virtualPath));
+    EXPECT_FALSE(ValidateStaticEntitySceneComponents(Span<SceneCookEntry>(), Span<EntityCookEntry>(entities), Span<LogicComponentCookEntry>(logics), Span<SceneParentComponentCookEntry>(parents)));
+    entities[2u].components.pop_back();
+
+    // Non-static parent on static entity fails.
+    entities[2u].components[0u] = ComponentRef(parentDyn.virtualPath);
+    EXPECT_FALSE(ValidateStaticEntitySceneComponents(Span<SceneCookEntry>(scenes), Span<EntityCookEntry>(entities), Span<LogicComponentCookEntry>(logics), Span<SceneParentComponentCookEntry>(parents)));
+
+    // Missing parent on static entity fails.
+    entities[2u].components[0u] = ComponentRef(parentMissing.virtualPath);
+    EXPECT_FALSE(ValidateStaticEntitySceneComponents(Span<SceneCookEntry>(scenes), Span<EntityCookEntry>(entities), Span<LogicComponentCookEntry>(logics), Span<SceneParentComponentCookEntry>(parents)));
+}
+
+NWB_ADHD_GTEST(SceneCook, StaticEntityParsingAndValidation, VerifySceneCook_StaticEntityParsingAndValidation)
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

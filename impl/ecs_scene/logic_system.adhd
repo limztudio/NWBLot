@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_scene/components.adhd>
 #include <impl/ecs_scene/logic_component.adhd>
 
 
@@ -40,6 +41,12 @@ class LogicSystem{
             const LogicInstanceRef item = snapshot[i];
             if(!world.alive(item.entityId))
                 continue;
+            const Optional<mut StaticEntityComponent> staticOpt = world.borrowComponent<StaticEntityComponent>(item.entityId);
+            if(staticOpt.has_value()){
+                if(staticOpt.value().markLogicErrorReported())
+                    error("LogicSystem: static entity {} cannot have LogicComponent", item.entityId.id);
+                continue;
+            }
             const Optional<mut LogicComponent> comp = world.borrowComponentById<LogicComponent>(item.entityId, item.instanceId);
             if(comp.has_value())
                 comp.value().syncInstance(world, item.entityId, item.instanceId);
@@ -86,6 +93,7 @@ class LogicSystem{
                 }
             }
         }
+        EnforceStaticEntityTransforms(world);
     }
 
     public Expected<void, CpuTaskAdmissionError> update(mut World world, const f32 delta){
@@ -118,6 +126,10 @@ class LogicSystem{
 ComponentInstanceId AttachLogicComponent(mut World world, const EntityID entityId, const Name logicTypeName, const b8 enabled){
     if(!entityId.valid() || !world.alive(entityId))
         return s_InvalidComponentInstanceId;
+    if(world.hasComponent<StaticEntityComponent>(entityId)){
+        error("LogicSystem: cannot attach logic '{}' to static entity {}", logicTypeName.resolvedText(), entityId.id);
+        return s_InvalidComponentInstanceId;
+    }
     const ComponentInstanceId id = world.addComponentWithId<LogicComponent>(entityId);
     const Optional<mut LogicComponent> comp = world.borrowComponentById<LogicComponent>(entityId, id);
     if(comp.has_value()){

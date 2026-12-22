@@ -971,6 +971,140 @@ b8 CollectPhysicsExternalSourceFiles(const CookExternalSourceCollectContext cont
     return true;
 }
 
+void RecordScenePhysicsEntityNameStaticFlag(const NameHash nameHash, const b8 isStatic, mut HashMap<NameHash, b8> outMap){
+    const auto existing = outMap.find(nameHash);
+    if(existing == outMap.end())
+        outMap.insert_or_assign(nameHash, isStatic);
+    else if(!isStatic)
+        existing.value() = false;
+}
+
+b8 ValidateStaticEntityPhysicsComponents(
+    const Span<SceneCookEntry> scenes,
+    const Span<EntityCookEntry> entities,
+    const Span<RigidBodyComponentCookEntry> rigidBodies,
+    const Span<ColliderComponentCookEntry> colliders,
+    const Span<PhysicsParentComponentCookEntry> parents,
+    const Span<CharacterControllerComponentCookEntry> characterControllers,
+    const Span<VehicleComponentCookEntry> vehicles,
+    const Span<RagdollComponentCookEntry> ragdolls,
+    const Span<ArticulationComponentCookEntry> articulations,
+    const Span<SoftBodyComponentCookEntry> softBodies,
+    const Span<FractureComponentCookEntry> fractures,
+    const Span<FluidVolumeComponentCookEntry> fluidVolumes
+){
+    b8 hasStaticEntity = false;
+    for(usize i = 0u; i < entities.size(); ++i){
+        if(entities[i].isStatic){
+            hasStaticEntity = true;
+            break;
+        }
+    }
+    if(!hasStaticEntity)
+        return true;
+
+    HashMap<Name, usize> entityMap;
+    BuildPhysicsCookEntryIndexMap<EntityCookEntry>(entities, entityMap);
+
+    HashMap<Name, usize> rigidBodyMap;
+    BuildPhysicsCookEntryIndexMap<RigidBodyComponentCookEntry>(rigidBodies, rigidBodyMap);
+
+    HashMap<Name, usize> parentMap;
+    BuildPhysicsCookEntryIndexMap<PhysicsParentComponentCookEntry>(parents, parentMap);
+
+    HashMap<Name, NameHash> entityTagCompMap;
+    AppendScenePhysicsEntityTagEntries<RigidBodyComponentCookEntry>(rigidBodies, entityTagCompMap);
+    AppendScenePhysicsEntityTagEntries<ColliderComponentCookEntry>(colliders, entityTagCompMap);
+
+    HashSet<Name> dynamicComponentPaths;
+    dynamicComponentPaths.reserve(
+        characterControllers.size()
+        + vehicles.size()
+        + ragdolls.size()
+        + articulations.size()
+        + softBodies.size()
+        + fractures.size()
+        + fluidVolumes.size()
+    );
+    for(usize i = 0u; i < characterControllers.size(); ++i)
+        dynamicComponentPaths.insert(characterControllers[i].virtualPath);
+    for(usize i = 0u; i < vehicles.size(); ++i)
+        dynamicComponentPaths.insert(vehicles[i].virtualPath);
+    for(usize i = 0u; i < ragdolls.size(); ++i)
+        dynamicComponentPaths.insert(ragdolls[i].virtualPath);
+    for(usize i = 0u; i < articulations.size(); ++i)
+        dynamicComponentPaths.insert(articulations[i].virtualPath);
+    for(usize i = 0u; i < softBodies.size(); ++i)
+        dynamicComponentPaths.insert(softBodies[i].virtualPath);
+    for(usize i = 0u; i < fractures.size(); ++i)
+        dynamicComponentPaths.insert(fractures[i].virtualPath);
+    for(usize i = 0u; i < fluidVolumes.size(); ++i)
+        dynamicComponentPaths.insert(fluidVolumes[i].virtualPath);
+
+    b8 allValid = true;
+    for(usize i = 0u; i < entities.size(); ++i){
+        const EntityCookEntry ent = entities[i];
+        if(!ent.isStatic)
+            continue;
+        for(usize ci = 0u; ci < ent.components.size(); ++ci){
+            const Name compPath = ent.components[ci].name();
+            const auto rbIt = rigidBodyMap.find(compPath);
+            if(rbIt != rigidBodyMap.end() && rigidBodies[rbIt.value()].component.type != BodyType::Static){
+                error("Static entity '{}': rigid_body_component '{}' must use type 'static'", ent.virtualPath.resolvedText(), compPath.resolvedText());
+                allValid = false;
+            }
+            if(dynamicComponentPaths.contains(compPath)){
+                error("Static entity '{}': cannot attach dynamic physics component '{}'", ent.virtualPath.resolvedText(), compPath.resolvedText());
+                allValid = false;
+            }
+        }
+    }
+
+    for(usize si = 0u; si < scenes.size(); ++si){
+        const SceneCookEntry scene = scenes[si];
+        HashMap<NameHash, b8> sceneEntityIsStatic;
+        sceneEntityIsStatic.reserve(scene.entities.size() * 2u);
+        for(usize ei = 0u; ei < scene.entities.size(); ++ei){
+            const auto entIt = entityMap.find(scene.entities[ei].name());
+            if(entIt == entityMap.end())
+                continue;
+            const EntityCookEntry ent = entities[entIt.value()];
+            if(ent.name != s_NameNone)
+                RecordScenePhysicsEntityNameStaticFlag(ent.name.hash(), ent.isStatic, sceneEntityIsStatic);
+            if(!entityTagCompMap.empty()){
+                for(usize ci = 0u; ci < ent.components.size(); ++ci){
+                    const auto tagIt = entityTagCompMap.find(ent.components[ci].name());
+                    if(tagIt != entityTagCompMap.end())
+                        RecordScenePhysicsEntityNameStaticFlag(tagIt.value(), ent.isStatic, sceneEntityIsStatic);
+                }
+            }
+        }
+        for(usize ei = 0u; ei < scene.entities.size(); ++ei){
+            const auto entIt = entityMap.find(scene.entities[ei].name());
+            if(entIt == entityMap.end())
+                continue;
+            const EntityCookEntry ent = entities[entIt.value()];
+            if(!ent.isStatic)
+                continue;
+            for(usize ci = 0u; ci < ent.components.size(); ++ci){
+                const Name compPath = ent.components[ci].name();
+                const auto parentIt = parentMap.find(compPath);
+                if(parentIt == parentMap.end())
+                    continue;
+                const Name parentName = parents[parentIt.value()].component.parentEntityName;
+                if(parentName == s_NameNone)
+                    continue;
+                const auto parentStaticIt = sceneEntityIsStatic.find(parentName.hash());
+                if(parentStaticIt != sceneEntityIsStatic.end() && !parentStaticIt.value()){
+                    error("Static entity '{}' in scene '{}': physics_parent '{}' cannot reference non-static parent entity '{}'", ent.virtualPath.resolvedText(), scene.virtualPath.resolvedText(), compPath.resolvedText(), parentName.resolvedText());
+                    allValid = false;
+                }
+            }
+        }
+    }
+    return allValid;
+}
+
 b8 PreparePhysicsSceneValidation(mut CookVolumePrepareContext context){
     const CookEntryRegistry registry = context.parsedMetadata.entryRegistry;
     const Span<SceneCookEntry> freshScenes = TryCookEntrySpan<SceneCookEntry>(registry, SceneAsset::AssetTypeName());
@@ -979,10 +1113,13 @@ b8 PreparePhysicsSceneValidation(mut CookVolumePrepareContext context){
     const Span<ColliderComponentCookEntry> freshColliders = TryCookEntrySpan<ColliderComponentCookEntry>(registry, ColliderComponentAsset::AssetTypeName());
     const Span<JointComponentCookEntry> freshJoints = TryCookEntrySpan<JointComponentCookEntry>(registry, JointComponentAsset::AssetTypeName());
     const Span<PhysicsParentComponentCookEntry> freshParents = TryCookEntrySpan<PhysicsParentComponentCookEntry>(registry, PhysicsParentComponentAsset::AssetTypeName());
+    const Span<CharacterControllerComponentCookEntry> freshCharacterControllers = TryCookEntrySpan<CharacterControllerComponentCookEntry>(registry, CharacterControllerComponentAsset::AssetTypeName());
     const Span<VehicleComponentCookEntry> freshVehicles = TryCookEntrySpan<VehicleComponentCookEntry>(registry, VehicleComponentAsset::AssetTypeName());
     const Span<RagdollComponentCookEntry> freshRagdolls = TryCookEntrySpan<RagdollComponentCookEntry>(registry, RagdollComponentAsset::AssetTypeName());
     const Span<ArticulationComponentCookEntry> freshArticulations = TryCookEntrySpan<ArticulationComponentCookEntry>(registry, ArticulationComponentAsset::AssetTypeName());
     const Span<SoftBodyComponentCookEntry> freshSoftBodies = TryCookEntrySpan<SoftBodyComponentCookEntry>(registry, SoftBodyComponentAsset::AssetTypeName());
+    const Span<FractureComponentCookEntry> freshFractures = TryCookEntrySpan<FractureComponentCookEntry>(registry, FractureComponentAsset::AssetTypeName());
+    const Span<FluidVolumeComponentCookEntry> freshFluidVolumes = TryCookEntrySpan<FluidVolumeComponentCookEntry>(registry, FluidVolumeComponentAsset::AssetTypeName());
 
     if(
         freshScenes.empty()
@@ -991,10 +1128,13 @@ b8 PreparePhysicsSceneValidation(mut CookVolumePrepareContext context){
         && freshColliders.empty()
         && freshJoints.empty()
         && freshParents.empty()
+        && freshCharacterControllers.empty()
         && freshVehicles.empty()
         && freshRagdolls.empty()
         && freshArticulations.empty()
         && freshSoftBodies.empty()
+        && freshFractures.empty()
+        && freshFluidVolumes.empty()
     )
         return true;
 
@@ -1004,10 +1144,13 @@ b8 PreparePhysicsSceneValidation(mut CookVolumePrepareContext context){
     Vector<ColliderComponentCookEntry> colliders;
     Vector<JointComponentCookEntry> joints;
     Vector<PhysicsParentComponentCookEntry> parents;
+    Vector<CharacterControllerComponentCookEntry> characterControllers;
     Vector<VehicleComponentCookEntry> vehicles;
     Vector<RagdollComponentCookEntry> ragdolls;
     Vector<ArticulationComponentCookEntry> articulations;
     Vector<SoftBodyComponentCookEntry> softBodies;
+    Vector<FractureComponentCookEntry> fractures;
+    Vector<FluidVolumeComponentCookEntry> fluidVolumes;
 
     AppendFreshPhysicsCookEntries<SceneCookEntry>(freshScenes, scenes);
     AppendFreshPhysicsCookEntries<EntityCookEntry>(freshEntities, entities);
@@ -1015,22 +1158,28 @@ b8 PreparePhysicsSceneValidation(mut CookVolumePrepareContext context){
     AppendFreshPhysicsCookEntries<ColliderComponentCookEntry>(freshColliders, colliders);
     AppendFreshPhysicsCookEntries<JointComponentCookEntry>(freshJoints, joints);
     AppendFreshPhysicsCookEntries<PhysicsParentComponentCookEntry>(freshParents, parents);
+    AppendFreshPhysicsCookEntries<CharacterControllerComponentCookEntry>(freshCharacterControllers, characterControllers);
     AppendFreshPhysicsCookEntries<VehicleComponentCookEntry>(freshVehicles, vehicles);
     AppendFreshPhysicsCookEntries<RagdollComponentCookEntry>(freshRagdolls, ragdolls);
     AppendFreshPhysicsCookEntries<ArticulationComponentCookEntry>(freshArticulations, articulations);
     AppendFreshPhysicsCookEntries<SoftBodyComponentCookEntry>(freshSoftBodies, softBodies);
+    AppendFreshPhysicsCookEntries<FractureComponentCookEntry>(freshFractures, fractures);
+    AppendFreshPhysicsCookEntries<FluidVolumeComponentCookEntry>(freshFluidVolumes, fluidVolumes);
 
-    const Array<Name, 10u> requestedTypes(
+    const Array<Name, 13u> requestedTypes(
         SceneAsset::AssetTypeName(),
         EntityAsset::AssetTypeName(),
         RigidBodyComponentAsset::AssetTypeName(),
         ColliderComponentAsset::AssetTypeName(),
         JointComponentAsset::AssetTypeName(),
         PhysicsParentComponentAsset::AssetTypeName(),
+        CharacterControllerComponentAsset::AssetTypeName(),
         VehicleComponentAsset::AssetTypeName(),
         RagdollComponentAsset::AssetTypeName(),
         ArticulationComponentAsset::AssetTypeName(),
-        SoftBodyComponentAsset::AssetTypeName()
+        SoftBodyComponentAsset::AssetTypeName(),
+        FractureComponentAsset::AssetTypeName(),
+        FluidVolumeComponentAsset::AssetTypeName()
     );
     if(!VisitCachedBuiltAssetEntriesOfTypes(
         context,
@@ -1042,10 +1191,13 @@ b8 PreparePhysicsSceneValidation(mut CookVolumePrepareContext context){
             mut colliders,
             mut joints,
             mut parents,
+            mut characterControllers,
             mut vehicles,
             mut ragdolls,
             mut articulations,
-            mut softBodies
+            mut softBodies,
+            mut fractures,
+            mut fluidVolumes
         ](const Name assetType, const Name virtualPath, const Span<u8> payloadBytes) -> b8{
             if(assetType == SceneAsset::AssetTypeName()){
                 SceneAsset asset(virtualPath);
@@ -1065,6 +1217,7 @@ b8 PreparePhysicsSceneValidation(mut CookVolumePrepareContext context){
                 EntityCookEntry entry;
                 entry.virtualPath = virtualPath;
                 entry.name = asset.name();
+                entry.isStatic = asset.isStatic();
                 entry.components = asset.components();
                 entities.push_back(entry);
                 return true;
@@ -1109,6 +1262,12 @@ b8 PreparePhysicsSceneValidation(mut CookVolumePrepareContext context){
                 parents.push_back(entry);
                 return true;
             }
+            if(assetType == CharacterControllerComponentAsset::AssetTypeName()){
+                CharacterControllerComponentCookEntry entry;
+                entry.virtualPath = virtualPath;
+                characterControllers.push_back(entry);
+                return true;
+            }
             if(assetType == VehicleComponentAsset::AssetTypeName()){
                 VehicleComponentAsset asset(virtualPath);
                 if(!asset.loadBinary(payloadBytes))
@@ -1149,12 +1308,24 @@ b8 PreparePhysicsSceneValidation(mut CookVolumePrepareContext context){
                 softBodies.push_back(entry);
                 return true;
             }
+            if(assetType == FractureComponentAsset::AssetTypeName()){
+                FractureComponentCookEntry entry;
+                entry.virtualPath = virtualPath;
+                fractures.push_back(entry);
+                return true;
+            }
+            if(assetType == FluidVolumeComponentAsset::AssetTypeName()){
+                FluidVolumeComponentCookEntry entry;
+                entry.virtualPath = virtualPath;
+                fluidVolumes.push_back(entry);
+                return true;
+            }
             return true;
         }
     ))
         return false;
 
-    return ValidateScenePhysicsEntityReferences(
+    const b8 refsValid = ValidateScenePhysicsEntityReferences(
         Span<SceneCookEntry>(scenes),
         Span<EntityCookEntry>(entities),
         Span<RigidBodyComponentCookEntry>(rigidBodies),
@@ -1166,6 +1337,21 @@ b8 PreparePhysicsSceneValidation(mut CookVolumePrepareContext context){
         Span<ArticulationComponentCookEntry>(articulations),
         Span<SoftBodyComponentCookEntry>(softBodies)
     );
+    const b8 staticValid = ValidateStaticEntityPhysicsComponents(
+        Span<SceneCookEntry>(scenes),
+        Span<EntityCookEntry>(entities),
+        Span<RigidBodyComponentCookEntry>(rigidBodies),
+        Span<ColliderComponentCookEntry>(colliders),
+        Span<PhysicsParentComponentCookEntry>(parents),
+        Span<CharacterControllerComponentCookEntry>(characterControllers),
+        Span<VehicleComponentCookEntry>(vehicles),
+        Span<RagdollComponentCookEntry>(ragdolls),
+        Span<ArticulationComponentCookEntry>(articulations),
+        Span<SoftBodyComponentCookEntry>(softBodies),
+        Span<FractureComponentCookEntry>(fractures),
+        Span<FluidVolumeComponentCookEntry>(fluidVolumes)
+    );
+    return refsValid && staticValid;
 }
 
 

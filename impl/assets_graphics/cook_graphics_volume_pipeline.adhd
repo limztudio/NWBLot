@@ -7,6 +7,7 @@
 #include <impl/assets_graphics/cook_shader_plan_and_validation.adhd>
 #include <impl/assets_material/cook.adhd>
 #include <impl/assets_material/material_avboit_shader_generator.adhd>
+#include <impl/assets_model/cook.adhd>
 #include <impl/ecs_render/material/render_pass_specs.adhd>
 #include <impl/assets_csg/cook.adhd>
 #include <impl/assets_scene/cook.adhd>
@@ -1075,7 +1076,240 @@ b8 PrepareGraphicsVolumeAssets(mut CookVolumePrepareContext context){
     });
 }
 
+b8 ValidateStaticEntityGraphicsComponents(
+    const Span<EntityCookEntry> entities,
+    const Span<ModelComponentCookEntry> modelComponents,
+    const Span<ModelCookEntry> models,
+    const Span<SkeletonJointPaletteComponentCookEntry> jointPalettes,
+    const Span<SkeletonPoseComponentCookEntry> skeletonPoses,
+    const Span<SkinnedMeshBindingComponentCookEntry> skinnedBindings,
+    const Span<SkinnedCsgMeshComponentCookEntry> skinnedCsgs,
+    const Span<CsgCutterComponentCookEntry> csgCutters
+){
+    b8 hasStaticEntity = false;
+    for(usize i = 0u; i < entities.size(); ++i){
+        if(entities[i].isStatic){
+            hasStaticEntity = true;
+            break;
+        }
+    }
+    if(!hasStaticEntity)
+        return true;
+
+    HashMap<Name, usize> modelComponentMap;
+    modelComponentMap.reserve(modelComponents.size());
+    for(usize i = 0u; i < modelComponents.size(); ++i)
+        modelComponentMap.insert_or_assign(modelComponents[i].virtualPath, i);
+
+    HashMap<Name, usize> modelMap;
+    modelMap.reserve(models.size());
+    for(usize i = 0u; i < models.size(); ++i)
+        modelMap.insert_or_assign(models[i].virtualPath, i);
+
+    HashSet<Name> dynamicComponentPaths;
+    dynamicComponentPaths.reserve(jointPalettes.size() + skeletonPoses.size() + skinnedBindings.size() + skinnedCsgs.size() + csgCutters.size());
+    for(usize i = 0u; i < jointPalettes.size(); ++i)
+        dynamicComponentPaths.insert(jointPalettes[i].virtualPath);
+    for(usize i = 0u; i < skeletonPoses.size(); ++i)
+        dynamicComponentPaths.insert(skeletonPoses[i].virtualPath);
+    for(usize i = 0u; i < skinnedBindings.size(); ++i)
+        dynamicComponentPaths.insert(skinnedBindings[i].virtualPath);
+    for(usize i = 0u; i < skinnedCsgs.size(); ++i)
+        dynamicComponentPaths.insert(skinnedCsgs[i].virtualPath);
+    for(usize i = 0u; i < csgCutters.size(); ++i)
+        dynamicComponentPaths.insert(csgCutters[i].virtualPath);
+
+    b8 allValid = true;
+    for(usize i = 0u; i < entities.size(); ++i){
+        const EntityCookEntry ent = entities[i];
+        if(!ent.isStatic)
+            continue;
+        for(usize ci = 0u; ci < ent.components.size(); ++ci){
+            const Name compPath = ent.components[ci].name();
+            if(dynamicComponentPaths.contains(compPath)){
+                error("Static entity '{}': cannot attach dynamic graphics component '{}'", ent.virtualPath.resolvedText(), compPath.resolvedText());
+                allValid = false;
+            }
+            const auto modelCompIt = modelComponentMap.find(compPath);
+            if(modelCompIt != modelComponentMap.end()){
+                const Name modelPath = modelComponents[modelCompIt.value()].component.model.name();
+                const auto modelIt = modelMap.find(modelPath);
+                if(modelIt != modelMap.end()){
+                    const ModelCookEntry modelEntry = models[modelIt.value()];
+                    if(!modelEntry.skeletonObjects.empty() || !modelEntry.skinnedMeshObjects.empty()){
+                        error("Static entity '{}': model_component '{}' references skinned/skeleton model '{}'", ent.virtualPath.resolvedText(), compPath.resolvedText(), modelPath.resolvedText());
+                        allValid = false;
+                    }
+                }
+            }
+        }
+    }
+    return allValid;
+}
+
+b8 PrepareGraphicsStaticEntityValidation(mut CookVolumePrepareContext context){
+    const CookEntryRegistry registry = context.parsedMetadata.entryRegistry;
+    const Span<EntityCookEntry> freshEntities = TryCookEntrySpan<EntityCookEntry>(registry, EntityAsset::AssetTypeName());
+    const Span<ModelComponentCookEntry> freshModelComponents = TryCookEntrySpan<ModelComponentCookEntry>(registry, ModelComponentAsset::AssetTypeName());
+    const Span<ModelCookEntry> freshModels = TryCookEntrySpan<ModelCookEntry>(registry, Model::AssetTypeName());
+    const Span<SkeletonJointPaletteComponentCookEntry> freshJointPalettes = TryCookEntrySpan<SkeletonJointPaletteComponentCookEntry>(registry, SkeletonJointPaletteComponentAsset::AssetTypeName());
+    const Span<SkeletonPoseComponentCookEntry> freshSkeletonPoses = TryCookEntrySpan<SkeletonPoseComponentCookEntry>(registry, SkeletonPoseComponentAsset::AssetTypeName());
+    const Span<SkinnedMeshBindingComponentCookEntry> freshSkinnedBindings = TryCookEntrySpan<SkinnedMeshBindingComponentCookEntry>(registry, SkinnedMeshBindingComponentAsset::AssetTypeName());
+    const Span<SkinnedCsgMeshComponentCookEntry> freshSkinnedCsgs = TryCookEntrySpan<SkinnedCsgMeshComponentCookEntry>(registry, SkinnedCsgMeshComponentAsset::AssetTypeName());
+    const Span<CsgCutterComponentCookEntry> freshCsgCutters = TryCookEntrySpan<CsgCutterComponentCookEntry>(registry, CsgCutterComponentAsset::AssetTypeName());
+
+    if(
+        freshEntities.empty()
+        && freshModelComponents.empty()
+        && freshModels.empty()
+        && freshJointPalettes.empty()
+        && freshSkeletonPoses.empty()
+        && freshSkinnedBindings.empty()
+        && freshSkinnedCsgs.empty()
+        && freshCsgCutters.empty()
+    )
+        return true;
+
+    Vector<EntityCookEntry> entities;
+    Vector<ModelComponentCookEntry> modelComponents;
+    Vector<ModelCookEntry> models;
+    Vector<SkeletonJointPaletteComponentCookEntry> jointPalettes;
+    Vector<SkeletonPoseComponentCookEntry> skeletonPoses;
+    Vector<SkinnedMeshBindingComponentCookEntry> skinnedBindings;
+    Vector<SkinnedCsgMeshComponentCookEntry> skinnedCsgs;
+    Vector<CsgCutterComponentCookEntry> csgCutters;
+
+    entities.reserve(freshEntities.size());
+    for(usize i = 0u; i < freshEntities.size(); ++i)
+        entities.push_back(freshEntities[i]);
+    modelComponents.reserve(freshModelComponents.size());
+    for(usize i = 0u; i < freshModelComponents.size(); ++i)
+        modelComponents.push_back(freshModelComponents[i]);
+    models.reserve(freshModels.size());
+    for(usize i = 0u; i < freshModels.size(); ++i)
+        models.push_back(freshModels[i]);
+    jointPalettes.reserve(freshJointPalettes.size());
+    for(usize i = 0u; i < freshJointPalettes.size(); ++i)
+        jointPalettes.push_back(freshJointPalettes[i]);
+    skeletonPoses.reserve(freshSkeletonPoses.size());
+    for(usize i = 0u; i < freshSkeletonPoses.size(); ++i)
+        skeletonPoses.push_back(freshSkeletonPoses[i]);
+    skinnedBindings.reserve(freshSkinnedBindings.size());
+    for(usize i = 0u; i < freshSkinnedBindings.size(); ++i)
+        skinnedBindings.push_back(freshSkinnedBindings[i]);
+    skinnedCsgs.reserve(freshSkinnedCsgs.size());
+    for(usize i = 0u; i < freshSkinnedCsgs.size(); ++i)
+        skinnedCsgs.push_back(freshSkinnedCsgs[i]);
+    csgCutters.reserve(freshCsgCutters.size());
+    for(usize i = 0u; i < freshCsgCutters.size(); ++i)
+        csgCutters.push_back(freshCsgCutters[i]);
+
+    const Array<Name, 8u> requestedTypes(
+        EntityAsset::AssetTypeName(),
+        ModelComponentAsset::AssetTypeName(),
+        Model::AssetTypeName(),
+        SkeletonJointPaletteComponentAsset::AssetTypeName(),
+        SkeletonPoseComponentAsset::AssetTypeName(),
+        SkinnedMeshBindingComponentAsset::AssetTypeName(),
+        SkinnedCsgMeshComponentAsset::AssetTypeName(),
+        CsgCutterComponentAsset::AssetTypeName()
+    );
+    if(!VisitCachedBuiltAssetEntriesOfTypes(
+        context,
+        Span<Name>(requestedTypes),
+        lambda[
+            mut entities,
+            mut modelComponents,
+            mut models,
+            mut jointPalettes,
+            mut skeletonPoses,
+            mut skinnedBindings,
+            mut skinnedCsgs,
+            mut csgCutters
+        ](const Name assetType, const Name virtualPath, const Span<u8> payloadBytes) -> b8{
+            if(assetType == EntityAsset::AssetTypeName()){
+                EntityAsset asset(virtualPath);
+                if(!asset.loadBinary(payloadBytes))
+                    return false;
+                EntityCookEntry entry;
+                entry.virtualPath = virtualPath;
+                entry.name = asset.name();
+                entry.isStatic = asset.isStatic();
+                entry.components = asset.components();
+                entities.push_back(entry);
+                return true;
+            }
+            if(assetType == ModelComponentAsset::AssetTypeName()){
+                ModelComponentAsset asset(virtualPath);
+                if(!asset.loadBinary(payloadBytes))
+                    return false;
+                ModelComponentCookEntry entry;
+                entry.virtualPath = virtualPath;
+                entry.component = asset.component;
+                modelComponents.push_back(entry);
+                return true;
+            }
+            if(assetType == Model::AssetTypeName()){
+                Model asset(virtualPath);
+                if(!asset.loadBinary(payloadBytes))
+                    return false;
+                ModelCookEntry entry;
+                entry.virtualPath = virtualPath;
+                entry.skeletonObjects = asset.skeletonObjects();
+                entry.staticMeshObjects = asset.staticMeshObjects();
+                entry.skinnedMeshObjects = asset.skinnedMeshObjects();
+                models.push_back(entry);
+                return true;
+            }
+            if(assetType == SkeletonJointPaletteComponentAsset::AssetTypeName()){
+                SkeletonJointPaletteComponentCookEntry entry;
+                entry.virtualPath = virtualPath;
+                jointPalettes.push_back(entry);
+                return true;
+            }
+            if(assetType == SkeletonPoseComponentAsset::AssetTypeName()){
+                SkeletonPoseComponentCookEntry entry;
+                entry.virtualPath = virtualPath;
+                skeletonPoses.push_back(entry);
+                return true;
+            }
+            if(assetType == SkinnedMeshBindingComponentAsset::AssetTypeName()){
+                SkinnedMeshBindingComponentCookEntry entry;
+                entry.virtualPath = virtualPath;
+                skinnedBindings.push_back(entry);
+                return true;
+            }
+            if(assetType == SkinnedCsgMeshComponentAsset::AssetTypeName()){
+                SkinnedCsgMeshComponentCookEntry entry;
+                entry.virtualPath = virtualPath;
+                skinnedCsgs.push_back(entry);
+                return true;
+            }
+            if(assetType == CsgCutterComponentAsset::AssetTypeName()){
+                CsgCutterComponentCookEntry entry;
+                entry.virtualPath = virtualPath;
+                csgCutters.push_back(entry);
+                return true;
+            }
+            return true;
+        }
+    ))
+        return false;
+
+    return ValidateStaticEntityGraphicsComponents(
+        Span<EntityCookEntry>(entities),
+        Span<ModelComponentCookEntry>(modelComponents),
+        Span<ModelCookEntry>(models),
+        Span<SkeletonJointPaletteComponentCookEntry>(jointPalettes),
+        Span<SkeletonPoseComponentCookEntry>(skeletonPoses),
+        Span<SkinnedMeshBindingComponentCookEntry>(skinnedBindings),
+        Span<SkinnedCsgMeshComponentCookEntry>(skinnedCsgs),
+        Span<CsgCutterComponentCookEntry>(csgCutters)
+    );
+}
+
 registration AssetVolumePrepare(PrepareGraphicsVolumeAssets);
+registration AssetVolumePrepare(PrepareGraphicsStaticEntityValidation);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -80,7 +80,7 @@ b8 EntityAsset::validatePayload()const{
 
 b8 EntityAsset::loadBinary(const Span<u8> binary){
     EntityAsset candidate(this.virtualPath());
-    if(!SceneAssetBinaryCodec().deserializeEntity(binary, candidate.m_components, candidate.m_name))
+    if(!SceneAssetBinaryCodec().deserializeEntity(binary, candidate.m_components, candidate.m_name, candidate.m_isStatic))
         return false;
     if(!candidate.validatePayload())
         return false;
@@ -361,7 +361,53 @@ b8 LogicComponentAsset::appendValidatedComponentPayload(mut Vector<u8> outBinary
     return ComponentAssetBinaryCodec().appendLogicComponent(this.script, this.enabled, Span<LogicFieldOverride>(this.overrides), outBinary);
 }
 
-EntityID InstantiateSceneLoadedEntityWithResult(const Name entityName, const Span<UniquePtr<IComponent>> components, mut World world){
+b8 LoadEntityComponentsFromAsset(
+    const EntityRef ref,
+    const AssetManager assetManager,
+    mut Name outName,
+    mut b8 outIsStatic,
+    mut LoadedComponentVector outComponents
+){
+    const auto loadedEntity = LoadTypedAssetSync<EntityAsset>(assetManager, ref.name(), s_ActiveSceneSubsystemsDiagnosticOwner);
+    if(!loadedEntity.has_value())
+        return false;
+    const EntityAsset entity = loadedEntity.value().deref();
+    outName = entity.name();
+    outIsStatic = entity.isStatic();
+    outComponents.clear();
+    outComponents.reserve(entity.components().size());
+    for(const ComponentRef componentRef : entity.components()){
+        auto loaded = assetManager.loadSync(IComponent::AssetTypeName(), componentRef.name());
+        if(!loaded.has_value()){
+            LogSceneComponentLoadFailed(componentRef.name(), ref.name());
+            return false;
+        }
+        auto component = TakeFamilyAsset<IComponent>(loaded.value());
+        if(!component.valid()){
+            LogSceneAssetNotComponent(componentRef.name());
+            return false;
+        }
+        if(!component.deref().allowsMultipleInstances()){
+            for(const UniquePtr<IComponent> existing : outComponents){
+                if(existing.deref().assetType() == component.deref().assetType()){
+                    LogSceneDuplicateComponentType(component.deref().assetType(), ref.name());
+                    return false;
+                }
+            }
+        }
+        outComponents.push_back(component);
+    }
+    return true;
+}
+
+EntityID InstantiateSceneLoadedEntityWithOptionalTransform(
+    const Name entityName,
+    const b8 isStatic,
+    const Span<UniquePtr<IComponent>> components,
+    const b8 hasInitialTransform,
+    const TransformComponent initialTransform,
+    mut World world
+){
     if(!ValidateSceneLoadedEntityHasComponents(!components.empty(), entityName))
         return s_InvalidEntityId;
     Entity entity = world.createEntity();
@@ -374,7 +420,27 @@ EntityID InstantiateSceneLoadedEntityWithResult(const Name entityName, const Spa
         }
         components[i].deref().applyToEntity(entity);
     }
+    if(hasInitialTransform){
+        if(!world.hasComponent<TransformComponent>(entity.id()))
+            entity.addComponent<TransformComponent>();
+        const Optional<mut TransformComponent> xfOpt = world.borrowComponent<TransformComponent>(entity.id());
+        if(xfOpt.has_value())
+            xfOpt.value() = initialTransform;
+    }
+    if(isStatic){
+        mut StaticEntityComponent staticComp = entity.addComponent<StaticEntityComponent>();
+        if(!world.hasComponent<SceneParentComponent>(entity.id())){
+            const Optional<mut TransformComponent> xfOpt = world.borrowComponent<TransformComponent>(entity.id());
+            if(xfOpt.has_value())
+                staticComp.lockTransform(xfOpt.value());
+        }
+    }
     return entity.id();
+}
+
+EntityID InstantiateSceneLoadedEntityWithResult(const Name entityName, const b8 isStatic, const Span<UniquePtr<IComponent>> components, mut World world){
+    TransformComponent unusedTransform;
+    return InstantiateSceneLoadedEntityWithOptionalTransform(entityName, isStatic, components, false, unusedTransform, world);
 }
 
 
@@ -643,43 +709,24 @@ b8 ActiveSceneSubsystems::loadScene(const SceneRef scene, const AssetManager ass
     seenEntityNames.reserve(sceneAsset.entities().size());
     next.entities.reserve(sceneAsset.entities().size());
     for(const EntityRef ref : sceneAsset.entities()){
-        const auto loadedEntity = LoadTypedAssetSync<EntityAsset>(assetManager, ref.name(), s_ActiveSceneSubsystemsDiagnosticOwner);
-        if(!loadedEntity.has_value())
+        Name entityName = s_NameNone;
+        b8 entityIsStatic = false;
+        LoadedComponentVector entityComponents;
+        if(!LoadEntityComponentsFromAsset(ref, assetManager, entityName, entityIsStatic, entityComponents))
             return false;
-        const EntityAsset entity = loadedEntity.value().deref();
-        if(entity.name() != s_NameNone){
-            if(!seenEntityNames.insert(entity.name().hash()).second){
-                error("{}: duplicate entity name '{}' in scene '{}'", s_ActiveSceneSubsystemsDiagnosticOwner, entity.name().resolvedText(), scene.name().resolvedText());
+        if(entityName != s_NameNone){
+            if(!seenEntityNames.insert(entityName.hash()).second){
+                error("{}: duplicate entity name '{}' in scene '{}'", s_ActiveSceneSubsystemsDiagnosticOwner, entityName.resolvedText(), scene.name().resolvedText());
                 return false;
             }
             ++next.namedEntityCount;
         }
         next.entities.push_back(LoadedSceneEntity());
         mut LoadedSceneEntity nextEntity = next.entities.back();
-        nextEntity.name = entity.name();
+        nextEntity.name = entityName;
         nextEntity.entity = ref;
-        nextEntity.components.reserve(entity.components().size());
-        for(const ComponentRef componentRef : entity.components()){
-            auto loaded = assetManager.loadSync(IComponent::AssetTypeName(), componentRef.name());
-            if(!loaded.has_value()){
-                LogSceneComponentLoadFailed(componentRef.name(), ref.name());
-                return false;
-            }
-            auto component = TakeFamilyAsset<IComponent>(loaded.value());
-            if(!component.valid()){
-                LogSceneAssetNotComponent(componentRef.name());
-                return false;
-            }
-            if(!component.deref().allowsMultipleInstances()){
-                for(const UniquePtr<IComponent> existing : nextEntity.components){
-                    if(existing.deref().assetType() == component.deref().assetType()){
-                        LogSceneDuplicateComponentType(component.deref().assetType(), ref.name());
-                        return false;
-                    }
-                }
-            }
-            nextEntity.components.push_back(component);
-        }
+        nextEntity.isStatic = entityIsStatic;
+        nextEntity.components = entityComponents;
     }
     this.m_contents = next;
     return true;
@@ -729,7 +776,7 @@ b8 ActiveSceneSubsystems::instantiateEntities(mut World world, mut InstantiatedS
         sceneScopeId = AllocateSceneNameScopeId(world);
     }
     for(const LoadedSceneEntity entity : this.m_contents.entities){
-        const EntityID createdId = InstantiateSceneLoadedEntityWithResult(entity.entity.name(), Span<UniquePtr<IComponent>>(entity.components), world);
+        const EntityID createdId = InstantiateSceneLoadedEntityWithResult(entity.entity.name(), entity.isStatic, Span<UniquePtr<IComponent>>(entity.components), world);
         if(!createdId.valid()){
             this.destroyEntities(world, outInstantiated);
             return false;

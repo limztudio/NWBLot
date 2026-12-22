@@ -28,6 +28,7 @@ type LoadedComponentVector = Vector<UniquePtr<IComponent>>;
 class EntityAsset{
     private Name m_name = s_NameNone;
     private ComponentRefVector m_components;
+    private b8 m_isStatic = false;
 
     public b8 validatePayload()const;
     public b8 loadBinary(const Span<u8> binary);
@@ -38,6 +39,14 @@ class EntityAsset{
 
     public Name name()const{
         return this.m_name;
+    }
+
+    public void setStatic(const b8 isStatic){
+        this.m_isStatic = isStatic;
+    }
+
+    public b8 isStatic()const{
+        return this.m_isStatic;
     }
 
     public void setComponents(const ComponentRefVector components){
@@ -123,6 +132,7 @@ class SceneAsset{
 class LoadedSceneEntity : MoveOnly{
     public Name name = s_NameNone;
     public EntityRef entity;
+    public b8 isStatic = false;
     public LoadedComponentVector components;
 }
 
@@ -210,6 +220,85 @@ class ActiveSceneSubsystems : ISceneContext{
 }
 
 type SceneContextRef = Optional<const ISceneContext>;
+
+EntityID InstantiateEntityAssetImpl(
+    const EntityRef entityRef,
+    const AssetManager assetManager,
+    const b8 hasInitialTransform,
+    const TransformComponent initialTransform,
+    mut World world
+){
+    if(!entityRef.valid())
+        return s_InvalidEntityId;
+    const auto loadedEntity = LoadTypedAssetSync<EntityAsset>(assetManager, entityRef.name(), "InstantiateEntityAsset");
+    if(!loadedEntity.has_value())
+        return s_InvalidEntityId;
+    const EntityAsset entityAsset = loadedEntity.value().deref();
+    if(entityAsset.components().empty()){
+        error("InstantiateEntityAsset: loaded entity '{}' has no components", entityRef.name().resolvedText());
+        return s_InvalidEntityId;
+    }
+    LoadedComponentVector components;
+    components.reserve(entityAsset.components().size());
+    for(const ComponentRef componentRef : entityAsset.components()){
+        auto loaded = assetManager.loadSync(IComponent::AssetTypeName(), componentRef.name());
+        if(!loaded.has_value()){
+            error("InstantiateEntityAsset: failed to load component asset '{}' for entity '{}'", componentRef.name().resolvedText(), entityRef.name().resolvedText());
+            return s_InvalidEntityId;
+        }
+        auto component = TakeFamilyAsset<IComponent>(loaded.value());
+        if(!component.valid()){
+            error("InstantiateEntityAsset: asset '{}' is not a component", componentRef.name().resolvedText());
+            return s_InvalidEntityId;
+        }
+        if(!component.deref().allowsMultipleInstances()){
+            for(const UniquePtr<IComponent> existing : components){
+                if(existing.deref().assetType() == component.deref().assetType()){
+                    error("InstantiateEntityAsset: duplicate component type '{}' on entity '{}'", component.deref().assetType().resolvedText(), entityRef.name().resolvedText());
+                    return s_InvalidEntityId;
+                }
+            }
+        }
+        components.push_back(component);
+    }
+    Entity entity = world.createEntity();
+    if(!entity.id().valid()){
+        error("InstantiateEntityAsset: failed to create ECS entity for '{}'", entityRef.name().resolvedText());
+        return s_InvalidEntityId;
+    }
+    for(usize i = 0u; i < components.size(); ++i){
+        if(!components[i].valid()){
+            world.destroyEntity(entity.id());
+            return s_InvalidEntityId;
+        }
+        components[i].deref().applyToEntity(entity);
+    }
+    if(hasInitialTransform){
+        if(!world.hasComponent<TransformComponent>(entity.id()))
+            entity.addComponent<TransformComponent>();
+        const Optional<mut TransformComponent> xfOpt = world.borrowComponent<TransformComponent>(entity.id());
+        if(xfOpt.has_value())
+            xfOpt.value() = initialTransform;
+    }
+    if(entityAsset.isStatic()){
+        mut StaticEntityComponent staticComp = entity.addComponent<StaticEntityComponent>();
+        if(!world.hasComponent<SceneParentComponent>(entity.id())){
+            const Optional<mut TransformComponent> xfOpt = world.borrowComponent<TransformComponent>(entity.id());
+            if(xfOpt.has_value())
+                staticComp.lockTransform(xfOpt.value());
+        }
+    }
+    return entity.id();
+}
+
+EntityID InstantiateEntityAsset(const EntityRef entityRef, const AssetManager assetManager, mut World world){
+    TransformComponent unusedTransform;
+    return InstantiateEntityAssetImpl(entityRef, assetManager, false, unusedTransform, world);
+}
+
+EntityID InstantiateEntityAsset(const EntityRef entityRef, const AssetManager assetManager, const TransformComponent initialTransform, mut World world){
+    return InstantiateEntityAssetImpl(entityRef, assetManager, true, initialTransform, world);
+}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

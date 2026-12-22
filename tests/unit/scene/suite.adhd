@@ -20,6 +20,7 @@
 #include <impl/assets_scene/scene_asset_binary_codec.adhd>
 #include <impl/assets_ui_skin/types.adhd>
 #include <impl/ecs_scene/module.adhd>
+#include <impl/ecs_scene/logic_system.adhd>
 #include <tests/common/value_storage.adhd>
 #include <tests/unit/scene/subsystems/test_child_subsystem.adhd>
 #include <tests/unit/scene/subsystems/test_cycle_a_subsystem.adhd>
@@ -1302,6 +1303,147 @@ void VerifyProjectAssetV2_RoundTripAndRejectInvalid(){
 }
 
 NWB_ADHD_GTEST(SceneProjectAsset, V2RoundTripAndRejectInvalid, VerifyProjectAssetV2_RoundTripAndRejectInvalid)
+
+void VerifyStaticEntity_BinaryRuntimeSpawnAndEnforcement(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
+
+    HeapStorage arena(Name("tests/scene/static_entity"));
+    HeapStorage globalArena(Name("tests/scene/static_entity_global"));
+    AssetRegistry registry(arena);
+    TestValueSlot<MapAssetBinarySource> sourceSlot;
+    mut MapAssetBinarySource source = sourceSlot.constructIn(arena);
+    AssetManager assets(arena, registry, source);
+
+    ASSERT_TRUE(RegisterTestCodec<ComponentAssetCodec>(registry));
+    ASSERT_TRUE(RegisterTestCodec<DeclaredAssetCodec<EntityAsset>>(registry));
+    ASSERT_TRUE(RegisterTestCodec<DeclaredAssetCodec<SceneAsset>>(registry));
+
+    Vector<ComponentRef> comps;
+    comps.push_back(ComponentRef(Name("project/entities/static_box/transform")));
+    Vector<u8> staticBin;
+    ASSERT_TRUE(SceneAssetBinaryCodec().serializeEntity(Span<ComponentRef>(comps), Name("static_box").hash(), true, staticBin));
+
+    EntityAsset decoded(Name("project/entities/static_box"));
+    ASSERT_TRUE(decoded.loadBinary(staticBin));
+    EXPECT_TRUE(decoded.isStatic());
+
+    Vector<u8> dynamicBin;
+    ASSERT_TRUE(SceneAssetBinaryCodec().serializeEntity(Span<ComponentRef>(comps), Name("dyn_box").hash(), false, dynamicBin));
+    ASSERT_TRUE(decoded.loadBinary(dynamicBin));
+    EXPECT_FALSE(decoded.isStatic());
+
+    Vector<u8> badFlagsBin;
+    {
+        EntityHeaderBinary badHdr;
+        badHdr.componentCount = 1u;
+        badHdr.entityNameHash = Name("bad_flags").hash();
+        badHdr.flags = 2u;
+        AppendPOD(badFlagsBin, badHdr);
+        AppendPOD(badFlagsBin, comps[0u].name().hash());
+    }
+    EXPECT_FALSE(decoded.loadBinary(badFlagsBin));
+    EXPECT_TRUE(SawCapturedError(logger, "unsupported entity flags"));
+
+    Vector<u8> badReservedBin;
+    {
+        EntityHeaderBinary badHdr;
+        badHdr.componentCount = 1u;
+        badHdr.entityNameHash = Name("bad_reserved").hash();
+        badHdr.reserved = 1u;
+        AppendPOD(badReservedBin, badHdr);
+        AppendPOD(badReservedBin, comps[0u].name().hash());
+    }
+    EXPECT_FALSE(decoded.loadBinary(badReservedBin));
+    EXPECT_TRUE(SawCapturedError(logger, "unexpected non-zero reserved field"));
+
+    TransformComponentPayloadBinary xfPayload;
+    xfPayload.position = f32x4(1.0f, 2.0f, 3.0f, 0.0f);
+    source.setBinary(Name("project/entities/static_box/transform"), MakeComponentBinary(TransformComponentAsset::AssetTypeName(), xfPayload));
+    source.setBinary(Name("project/entities/static_box"), staticBin);
+
+    Vector<SceneSubsystemConfig> sceneSubsystems;
+    sceneSubsystems.push_back(MakeTestSceneSubsystemConfig(s_SceneSubsystemNameRenderer));
+    Vector<EntityRef> sceneEntities;
+    sceneEntities.push_back(EntityRef(Name("project/entities/static_box")));
+    source.setBinary(Name("project/scenes/static_scene"), BuildTestSceneBinary(sceneSubsystems, sceneEntities));
+
+    TestValueSlot<ActiveSceneSubsystems> activeSlot;
+    mut ActiveSceneSubsystems active = activeSlot.constructIn(globalArena);
+    ASSERT_TRUE(active.loadScene(SceneRef(Name("project/scenes/static_scene")), assets));
+
+    EcsTestWorld tw;
+    tw.world.addSystem<SceneHierarchySystem>();
+    mut LogicSystem logicSys = tw.world.addSystem<LogicSystem>();
+
+    InstantiatedSceneEntities instantiated;
+    ASSERT_TRUE(active.instantiateEntities(tw.world, instantiated));
+    const EntityID sceneStaticId = instantiated.findByName(Name("static_box"));
+    ASSERT_TRUE(sceneStaticId.valid());
+    ASSERT_TRUE(tw.world.hasComponent<StaticEntityComponent>(sceneStaticId));
+    EXPECT_TRUE(tw.world.getComponent<StaticEntityComponent>(sceneStaticId).isTransformLocked());
+
+    TransformComponent spawnXf;
+    spawnXf.position = f32x4(5.0f, 6.0f, 7.0f, 0.0f);
+    const EntityID spawnedStaticId = InstantiateEntityAsset(EntityRef(Name("project/entities/static_box")), assets, spawnXf, tw.world);
+    ASSERT_TRUE(spawnedStaticId.valid());
+    ASSERT_TRUE(tw.world.hasComponent<StaticEntityComponent>(spawnedStaticId));
+    EXPECT_TRUE(tw.world.getComponent<StaticEntityComponent>(spawnedStaticId).isTransformLocked());
+    EXPECT_FLOAT_EQ(tw.world.getComponent<TransformComponent>(spawnedStaticId).position.x, 5.0f);
+    EXPECT_FLOAT_EQ(tw.world.getComponent<TransformComponent>(spawnedStaticId).position.y, 6.0f);
+    EXPECT_FLOAT_EQ(tw.world.getComponent<TransformComponent>(spawnedStaticId).position.z, 7.0f);
+
+    const u32 beforeAttachErr = logger.errorCount();
+    EXPECT_EQ(AttachLogicComponent(tw.world, spawnedStaticId, Name("fly_camera_motion")), s_InvalidComponentInstanceId);
+    EXPECT_GT(logger.errorCount(), beforeAttachErr);
+
+    const u32 beforeMoveErr = logger.errorCount();
+    mut TransformComponent spawnedXf = tw.world.getComponent<TransformComponent>(spawnedStaticId);
+    spawnedXf.position = f32x4(9.0f, 6.0f, 7.0f, 0.0f);
+    ASSERT_TRUE(tw.world.tick(1.0f / 60.0f).has_value());
+    EXPECT_GT(logger.errorCount(), beforeMoveErr);
+    EXPECT_FLOAT_EQ(tw.world.getComponent<TransformComponent>(spawnedStaticId).position.x, 5.0f);
+
+    const u32 beforeDirectLogicErr = logger.errorCount();
+    const ComponentInstanceId directLogicId = tw.world.addComponentWithId<LogicComponent>(sceneStaticId);
+    const Optional<mut LogicComponent> directLogicOpt = tw.world.borrowComponentById<LogicComponent>(sceneStaticId, directLogicId);
+    ASSERT_TRUE(directLogicOpt.has_value());
+    mut LogicComponent directLogic = directLogicOpt.value();
+    directLogic.script = Name("fly_camera_motion");
+    logicSys.syncInstances(tw.world);
+    EXPECT_GT(logger.errorCount(), beforeDirectLogicErr);
+    const Optional<mut LogicComponent> postSyncLogicOpt = tw.world.borrowComponentById<LogicComponent>(sceneStaticId, directLogicId);
+    ASSERT_TRUE(postSyncLogicOpt.has_value());
+    EXPECT_FALSE(postSyncLogicOpt.value().hasInstance());
+
+    // Static child with static parent resolves and locks cleanly.
+    const EntityID staticParent = tw.world.createEntity().id();
+    tw.world.entity(staticParent).addComponent<TransformComponent>().position = f32x4(10.0f, 0.0f, 0.0f, 0.0f);
+    tw.world.entity(staticParent).addComponent<StaticEntityComponent>().lockTransform(tw.world.getComponent<TransformComponent>(staticParent));
+    const EntityID staticChild = tw.world.createEntity().id();
+    tw.world.entity(staticChild).addComponent<TransformComponent>();
+    tw.world.entity(staticChild).addComponent<LocalTransformComponent>().position = f32x4(2.0f, 0.0f, 0.0f, 0.0f);
+    tw.world.entity(staticChild).addComponent<SceneParentComponent>().parent = staticParent;
+    tw.world.entity(staticChild).addComponent<StaticEntityComponent>();
+
+    // Static child with non-static parent emits error.
+    const EntityID dynParent = tw.world.createEntity().id();
+    tw.world.entity(dynParent).addComponent<TransformComponent>();
+    const EntityID badStaticChild = tw.world.createEntity().id();
+    tw.world.entity(badStaticChild).addComponent<TransformComponent>();
+    tw.world.entity(badStaticChild).addComponent<LocalTransformComponent>().position = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
+    tw.world.entity(badStaticChild).addComponent<SceneParentComponent>().parent = dynParent;
+    tw.world.entity(badStaticChild).addComponent<StaticEntityComponent>();
+
+    const u32 beforeParentErr = logger.errorCount();
+    ASSERT_TRUE(tw.world.tick(1.0f / 60.0f).has_value());
+    EXPECT_FLOAT_EQ(tw.world.getComponent<TransformComponent>(staticChild).position.x, 12.0f);
+    EXPECT_TRUE(tw.world.getComponent<StaticEntityComponent>(staticChild).isTransformLocked());
+    EXPECT_GT(logger.errorCount(), beforeParentErr);
+    EXPECT_TRUE(SawCapturedError(logger, "cannot have non-static parent"));
+}
+
+NWB_ADHD_GTEST(SceneStaticEntity, BinaryRuntimeSpawnAndEnforcement, VerifyStaticEntity_BinaryRuntimeSpawnAndEnforcement)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

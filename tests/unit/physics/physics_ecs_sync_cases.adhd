@@ -5,6 +5,7 @@
 #include <tests/common/physics_mesh_fixture.adhd>
 #include <impl/assets_physics/runtime_components.adhd>
 #include <impl/ecs_physics/system.adhd>
+#include <tests/common/capturing_logger.adhd>
 #include <tests/common/ecs_test_world.adhd>
 #include <tests/common/gtest_macros.adhd>
 #include <tests/unit/physics/suite.adhd>
@@ -1369,6 +1370,63 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, PostMergeEcsSyncAndLifecycle, VerifyPhysicsEdge
 NWB_ADHD_GTEST(PhysicsEdgeCases, Wave3AEcsPhysicsSyncBridgesSnapshotEvents, VerifyPhysicsEdgeCases_Wave3AEcsPhysicsSyncBridgesSnapshotEvents)
 NWB_ADHD_GTEST(PhysicsEdgeCases, EcsOriginShiftRespectsLocalAndBakedState, VerifyPhysicsEdgeCases_EcsOriginShiftRespectsLocalAndBakedState)
 NWB_ADHD_GTEST(PhysicsEdgeCases, DoubleQueryBatchesAndFrozenWorld, VerifyPhysicsEdgeCases_DoubleQueryBatchesAndFrozenWorld)
+
+void VerifyPhysicsEdgeCases_StaticEntityEnforcement(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
+
+    EcsTestWorld tw;
+    mut PhysicsSystem physSys = tw.world.addSystem<PhysicsSystem>(tw.world);
+
+    Entity okStatic = tw.world.createEntity();
+    mut TransformComponent okXf = okStatic.addComponent<TransformComponent>();
+    okXf.position = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+    mut StaticEntityComponent okStaticComp = okStatic.addComponent<StaticEntityComponent>();
+    okStaticComp.lockTransform(okXf);
+    mut RigidBodyComponent okRb = okStatic.addComponent<RigidBodyComponent>();
+    okRb.type = BodyType::Static;
+    mut ColliderComponent okCol = okStatic.addComponent<ColliderComponent>();
+    okCol.primaryShape.shapeType = ShapeType::Sphere;
+    okCol.primaryShape.radius = 0.5f;
+
+    const u32 errBeforeOk = logger.errorCount();
+    ASSERT_TRUE(tw.world.tick(1.0f / 60.0f).has_value());
+    EXPECT_EQ(logger.errorCount(), errBeforeOk);
+    EXPECT_EQ(physSys.physicsWorld().tryGetBodyType(okRb.runtimeBodyId).value(), BodyType::Static);
+
+    // Switching rigid body to Dynamic emits error and clamps back to Static.
+    const u32 errBeforeSwitch = logger.errorCount();
+    mut RigidBodyComponent rbMut = okStatic.getComponent<RigidBodyComponent>();
+    rbMut.type = BodyType::Dynamic;
+    rbMut.dirty = true;
+    ASSERT_TRUE(tw.world.tick(1.0f / 60.0f).has_value());
+    EXPECT_GT(logger.errorCount(), errBeforeSwitch);
+    EXPECT_EQ(okStatic.getComponent<RigidBodyComponent>().type, BodyType::Static);
+    EXPECT_EQ(physSys.physicsWorld().tryGetBodyType(okStatic.getComponent<RigidBodyComponent>().runtimeBodyId).value(), BodyType::Static);
+
+    // Moving a locked static entity emits error and restores transform.
+    const u32 errBeforeMove = logger.errorCount();
+    okStatic.getComponent<TransformComponent>().position = f32x4(4.0f, 2.0f, 1.0f, 0.0f);
+    ASSERT_TRUE(tw.world.tick(1.0f / 60.0f).has_value());
+    EXPECT_GT(logger.errorCount(), errBeforeMove);
+    EXPECT_FLOAT_EQ(okStatic.getComponent<TransformComponent>().position.x, 0.0f);
+    EXPECT_FLOAT_EQ(okStatic.getComponent<TransformComponent>().position.y, 0.0f);
+    EXPECT_FLOAT_EQ(okStatic.getComponent<TransformComponent>().position.z, 0.0f);
+
+    // Adding a default (dynamic) RigidBodyComponent to a static entity emits error and clamps to Static.
+    Entity addedRbStatic = tw.world.createEntity();
+    mut TransformComponent addedXf = addedRbStatic.addComponent<TransformComponent>();
+    addedXf.position = f32x4(3.0f, 0.0f, 0.0f, 0.0f);
+    addedRbStatic.addComponent<StaticEntityComponent>().lockTransform(addedXf);
+    addedRbStatic.addComponent<RigidBodyComponent>();
+    const u32 errBeforeAdd = logger.errorCount();
+    ASSERT_TRUE(tw.world.tick(1.0f / 60.0f).has_value());
+    EXPECT_GT(logger.errorCount(), errBeforeAdd);
+    EXPECT_EQ(addedRbStatic.getComponent<RigidBodyComponent>().type, BodyType::Static);
+    EXPECT_EQ(physSys.physicsWorld().tryGetBodyType(addedRbStatic.getComponent<RigidBodyComponent>().runtimeBodyId).value(), BodyType::Static);
+}
+
+NWB_ADHD_GTEST(PhysicsEdgeCases, StaticEntityEnforcement, VerifyPhysicsEdgeCases_StaticEntityEnforcement)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

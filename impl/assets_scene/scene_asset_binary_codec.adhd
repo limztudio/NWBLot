@@ -133,10 +133,12 @@ class SceneAssetBinaryCodec{
         return header;
     }
 
-    private EntityHeaderBinary makeEntityHeader(const u64 componentCount, const NameHash entityNameHash)const{
+    private EntityHeaderBinary makeEntityHeader(const u64 componentCount, const NameHash entityNameHash, const u32 flags)const{
         EntityHeaderBinary header;
         header.componentCount = componentCount;
         header.entityNameHash = entityNameHash;
+        header.flags = flags;
+        header.reserved = 0u;
         return header;
     }
 
@@ -147,16 +149,19 @@ class SceneAssetBinaryCodec{
         return header;
     }
 
-    public b8 serializeEntity<TComponent>(const Span<AssetRef<TComponent>> components, const NameHash entityNameHash, mut Vector<u8> outBinary)const{
+    public b8 serializeEntity<TComponent>(const Span<AssetRef<TComponent>> components, const NameHash entityNameHash, const b8 isStatic, mut Vector<u8> outBinary)const{
         static_assert(size_of<EntityHeaderBinary>() == s_EntityHeaderBinaryBytes);
         usize reserveBytes = s_EntityHeaderBinaryBytes;
         if(!AddBinaryRepeatedReserveBytes(reserveBytes, components.size(), s_NameHashBinaryBytes) || !CanStoreValueCount(outBinary, reserveBytes)){
             error("EntityAssetCodec::serialize failed: 'components' payload byte size overflows");
             return false;
         }
+        u32 flags = 0u;
+        if(isStatic)
+            flags |= s_EntityFlagStatic;
         outBinary.clear();
         outBinary.reserve(reserveBytes);
-        AppendPOD(outBinary, this.makeEntityHeader(cast<u64>(components.size()), entityNameHash));
+        AppendPOD(outBinary, this.makeEntityHeader(cast<u64>(components.size()), entityNameHash, flags));
         for(const AssetRef<TComponent> component : components)
             AppendPOD(outBinary, component.name().hash());
         return true;
@@ -320,7 +325,8 @@ class SceneAssetBinaryCodec{
     public b8 deserializeEntity<TComponent>(
         const Span<u8> binary,
         mut Vector<AssetRef<TComponent>> outComponents,
-        mut Name outEntityName
+        mut Name outEntityName,
+        mut b8 outIsStatic
     )const{
         static_assert(size_of<NameHash>() == s_NameHashBinaryBytes);
         usize cursor = 0u;
@@ -335,6 +341,14 @@ class SceneAssetBinaryCodec{
         if(!headerResult.has_value())
             return false;
         const EntityHeaderBinary header = headerResult.value();
+        if(header.reserved != 0u){
+            error("EntityAsset::loadBinary failed: unexpected non-zero reserved field");
+            return false;
+        }
+        if((header.flags & ~s_EntityFlagStatic) != 0u){
+            error("EntityAsset::loadBinary failed: unsupported entity flags {}", header.flags);
+            return false;
+        }
 
         usize payloadEnd = cursor;
         const Expected<usize> componentCount = ValidateScenePayloadSlice(
@@ -360,6 +374,7 @@ class SceneAssetBinaryCodec{
             outEntityName = s_NameNone;
         else
             outEntityName = Name(header.entityNameHash);
+        outIsStatic = (header.flags & s_EntityFlagStatic) != 0u;
         return true;
     }
 

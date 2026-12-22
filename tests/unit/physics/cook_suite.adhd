@@ -1065,6 +1065,132 @@ NWB_ADHD_GTEST(PhysicsCookCases, Wave4RigAssetsFractureAndSubsystemParity, Verif
 NWB_ADHD_GTEST(PhysicsCookCases, Wave4DependenciesAndSceneEntityValidation, VerifyPhysicsCook_Wave4DependenciesAndSceneEntityValidation)
 NWB_ADHD_GTEST(PhysicsCookCases, Wave4BAssetsCodecs, VerifyPhysicsCook_Wave4BAssetsCodecs)
 
+void VerifyPhysicsCook_StaticEntityValidation(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
+
+    EntityCookEntry staticEnt;
+    staticEnt.virtualPath = Name("project/ent/static_floor");
+    staticEnt.name = Name("static_floor");
+    staticEnt.isStatic = true;
+    staticEnt.components.push_back(ComponentRef(Name("project/comp/rb_static")));
+    staticEnt.components.push_back(ComponentRef(Name("project/comp/col_floor")));
+
+    EntityCookEntry dynEnt;
+    dynEnt.virtualPath = Name("project/ent/dyn_actor");
+    dynEnt.name = Name("dyn_actor");
+    dynEnt.isStatic = false;
+    dynEnt.components.push_back(ComponentRef(Name("project/comp/rb_dyn")));
+    dynEnt.components.push_back(ComponentRef(Name("project/comp/cc")));
+    dynEnt.components.push_back(ComponentRef(Name("project/comp/veh")));
+    dynEnt.components.push_back(ComponentRef(Name("project/comp/rag")));
+    dynEnt.components.push_back(ComponentRef(Name("project/comp/art")));
+    dynEnt.components.push_back(ComponentRef(Name("project/comp/sb")));
+    dynEnt.components.push_back(ComponentRef(Name("project/comp/frac")));
+    dynEnt.components.push_back(ComponentRef(Name("project/comp/fluid")));
+
+    RigidBodyComponentCookEntry rbStatic;
+    rbStatic.virtualPath = Name("project/comp/rb_static");
+    rbStatic.component.type = BodyType::Static;
+
+    RigidBodyComponentCookEntry rbDyn;
+    rbDyn.virtualPath = Name("project/comp/rb_dyn");
+    rbDyn.component.type = BodyType::Dynamic;
+
+    RigidBodyComponentCookEntry rbKin;
+    rbKin.virtualPath = Name("project/comp/rb_kin");
+    rbKin.component.type = BodyType::Kinematic;
+
+    ColliderComponentCookEntry colFloor;
+    colFloor.virtualPath = Name("project/comp/col_floor");
+
+    PhysicsParentComponentCookEntry pDyn;
+    pDyn.virtualPath = Name("project/comp/parent_dyn");
+    pDyn.component.parentEntityName = Name("dyn_actor");
+
+    CharacterControllerComponentCookEntry cc;
+    cc.virtualPath = Name("project/comp/cc");
+    VehicleComponentCookEntry veh;
+    veh.virtualPath = Name("project/comp/veh");
+    RagdollComponentCookEntry rag;
+    rag.virtualPath = Name("project/comp/rag");
+    ArticulationComponentCookEntry art;
+    art.virtualPath = Name("project/comp/art");
+    SoftBodyComponentCookEntry sb;
+    sb.virtualPath = Name("project/comp/sb");
+    FractureComponentCookEntry frac;
+    frac.virtualPath = Name("project/comp/frac");
+    FluidVolumeComponentCookEntry fluid;
+    fluid.virtualPath = Name("project/comp/fluid");
+
+    SceneCookEntry scene;
+    scene.virtualPath = Name("project/scenes/main");
+    scene.entities.push_back(EntityRef(staticEnt.virtualPath));
+    scene.entities.push_back(EntityRef(dynEnt.virtualPath));
+
+    Vector<SceneCookEntry> scenes;
+    scenes.push_back(scene);
+    Vector<EntityCookEntry> entities;
+    entities.push_back(staticEnt);
+    entities.push_back(dynEnt);
+    Vector<RigidBodyComponentCookEntry> rbs;
+    rbs.push_back(rbStatic);
+    rbs.push_back(rbDyn);
+    rbs.push_back(rbKin);
+    Vector<ColliderComponentCookEntry> cols;
+    cols.push_back(colFloor);
+    Vector<PhysicsParentComponentCookEntry> parents;
+    parents.push_back(pDyn);
+    Vector<CharacterControllerComponentCookEntry> ccs;
+    ccs.push_back(cc);
+    Vector<VehicleComponentCookEntry> vehs;
+    vehs.push_back(veh);
+    Vector<RagdollComponentCookEntry> rags;
+    rags.push_back(rag);
+    Vector<ArticulationComponentCookEntry> arts;
+    arts.push_back(art);
+    Vector<SoftBodyComponentCookEntry> sbs;
+    sbs.push_back(sb);
+    Vector<FractureComponentCookEntry> fracs;
+    fracs.push_back(frac);
+    Vector<FluidVolumeComponentCookEntry> fluids;
+    fluids.push_back(fluid);
+
+    EXPECT_TRUE(ValidateStaticEntityPhysicsComponents(
+        Span<SceneCookEntry>(scenes), Span<EntityCookEntry>(entities),
+        Span<RigidBodyComponentCookEntry>(rbs), Span<ColliderComponentCookEntry>(cols),
+        Span<PhysicsParentComponentCookEntry>(parents), Span<CharacterControllerComponentCookEntry>(ccs),
+        Span<VehicleComponentCookEntry>(vehs), Span<RagdollComponentCookEntry>(rags),
+        Span<ArticulationComponentCookEntry>(arts), Span<SoftBodyComponentCookEntry>(sbs),
+        Span<FractureComponentCookEntry>(fracs), Span<FluidVolumeComponentCookEntry>(fluids)
+    ));
+
+    Array<Name, 10u> badComps;
+    badComps[0u] = rbDyn.virtualPath;
+    badComps[1u] = rbKin.virtualPath;
+    badComps[2u] = cc.virtualPath;
+    badComps[3u] = veh.virtualPath;
+    badComps[4u] = rag.virtualPath;
+    badComps[5u] = art.virtualPath;
+    badComps[6u] = sb.virtualPath;
+    badComps[7u] = frac.virtualPath;
+    badComps[8u] = fluid.virtualPath;
+    badComps[9u] = pDyn.virtualPath;
+    for(usize i = 0u; i < badComps.size(); ++i){
+        entities[0u].components[0u] = ComponentRef(badComps[i]);
+        EXPECT_FALSE(ValidateStaticEntityPhysicsComponents(
+            Span<SceneCookEntry>(scenes), Span<EntityCookEntry>(entities),
+            Span<RigidBodyComponentCookEntry>(rbs), Span<ColliderComponentCookEntry>(cols),
+            Span<PhysicsParentComponentCookEntry>(parents), Span<CharacterControllerComponentCookEntry>(ccs),
+            Span<VehicleComponentCookEntry>(vehs), Span<RagdollComponentCookEntry>(rags),
+            Span<ArticulationComponentCookEntry>(arts), Span<SoftBodyComponentCookEntry>(sbs),
+            Span<FractureComponentCookEntry>(fracs), Span<FluidVolumeComponentCookEntry>(fluids)
+        ));
+    }
+}
+
+NWB_ADHD_GTEST(PhysicsCookCases, StaticEntityValidation, VerifyPhysicsCook_StaticEntityValidation)
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

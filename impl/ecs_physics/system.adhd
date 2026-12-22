@@ -211,6 +211,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         this.writeAccess<PhysicsParentComponent>();
         this.readAccess<SceneParentComponent>();
         this.readAccess<SceneEntityNameComponent>();
+        this.writeAccess<StaticEntityComponent>();
         this.writeAccess<CharacterControllerComponent>();
         this.writeAccess<VehicleComponent>();
         this.writeAccess<RagdollComponent>();

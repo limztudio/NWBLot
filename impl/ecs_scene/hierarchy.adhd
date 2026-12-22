@@ -26,6 +26,9 @@ static_assert(is_standard_layout<SceneParentComponent>(), "SceneParentComponent 
 static_assert(is_trivially_copyable<SceneParentComponent>(), "SceneParentComponent must stay cheap to move in dense ECS storage");
 static_assert(is_standard_layout<SceneEntityNameComponent>(), "SceneEntityNameComponent must stay layout-stable for ECS storage");
 static_assert(is_trivially_copyable<SceneEntityNameComponent>(), "SceneEntityNameComponent must stay cheap to move in dense ECS storage");
+static_assert(is_standard_layout<StaticEntityComponent>(), "StaticEntityComponent must stay layout-stable for ECS storage");
+static_assert(is_trivially_copyable<StaticEntityComponent>(), "StaticEntityComponent must stay cheap to move in dense ECS storage");
+static_assert(align_of<StaticEntityComponent>() >= align_of<f32x4>(), "StaticEntityComponent must stay aligned for SIMD component loads");
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -439,6 +442,25 @@ void PropagateSceneHierarchyTransformsWithScratch(const b8 useUnresolvedCache, m
             continue;
         const LocalTransformComponent localXf = localOpt.value();
         mut TransformComponent outWorld = worldOpt.value();
+        const Optional<mut StaticEntityComponent> staticOpt = world.borrowComponent<StaticEntityComponent>(entity);
+        if(staticOpt.has_value()){
+            mut StaticEntityComponent staticComp = staticOpt.value();
+            if(staticComp.isTransformLocked()){
+                TransformComponent composed;
+                composed.position = localXf.position;
+                composed.rotation = f32x4(SafeNormalizeSceneQuaternion(VectorSingle(localXf.rotation)));
+                composed.scale = localXf.scale;
+                if(!StaticEntityTransformMatchesLocked(composed, staticComp) && staticComp.markMoveErrorReported())
+                    error("SceneHierarchySystem: static entity {} cannot be moved at runtime", entity.id);
+                staticComp.restoreTransform(outWorld);
+                continue;
+            }
+            outWorld.position = localXf.position;
+            outWorld.rotation = f32x4(SafeNormalizeSceneQuaternion(VectorSingle(localXf.rotation)));
+            outWorld.scale = localXf.scale;
+            staticComp.lockTransform(outWorld);
+            continue;
+        }
         outWorld.position = localXf.position;
         outWorld.rotation = f32x4(SafeNormalizeSceneQuaternion(VectorSingle(localXf.rotation)));
         outWorld.scale = localXf.scale;
@@ -457,6 +479,46 @@ void PropagateSceneHierarchyTransformsWithScratch(const b8 useUnresolvedCache, m
                 continue;
             const LocalTransformComponent localXf = localOpt.value();
             mut TransformComponent outWorld = worldOpt.value();
+            const Optional<mut StaticEntityComponent> staticOpt = world.borrowComponent<StaticEntityComponent>(entity);
+            if(staticOpt.has_value()){
+                mut StaticEntityComponent staticComp = staticOpt.value();
+                if(parent.valid() && parent != entity && world.alive(parent) && !world.hasComponent<StaticEntityComponent>(parent)){
+                    if(staticComp.markParentErrorReported())
+                        error("SceneHierarchySystem: static entity {} cannot have non-static parent {}", entity.id, parent.id);
+                    if(staticComp.isTransformLocked())
+                        staticComp.restoreTransform(outWorld);
+                    else
+                        staticComp.lockTransform(outWorld);
+                    continue;
+                }
+                TransformComponent composed;
+                b8 composedFromParent = false;
+                if(parent.valid() && parent != entity && world.alive(parent)){
+                    const Optional<mut TransformComponent> parentOpt = world.borrowComponent<TransformComponent>(parent);
+                    if(parentOpt.has_value()){
+                        if(parentNormalized)
+                            ComposeSceneWorldTransformNormalizedParent(parentOpt.value(), localXf, inheritScale, composed);
+                        else
+                            ComposeSceneWorldTransform(parentOpt.value(), localXf, inheritScale, composed);
+                        composedFromParent = true;
+                    }
+                }
+                if(!composedFromParent){
+                    composed.position = localXf.position;
+                    composed.rotation = f32x4(SafeNormalizeSceneQuaternion(VectorSingle(localXf.rotation)));
+                    composed.scale = localXf.scale;
+                }
+                if(staticComp.isTransformLocked()){
+                    if(!StaticEntityTransformMatchesLocked(composed, staticComp) && staticComp.markMoveErrorReported())
+                        error("SceneHierarchySystem: static entity {} cannot be moved at runtime", entity.id);
+                    staticComp.restoreTransform(outWorld);
+                }
+                else{
+                    outWorld = composed;
+                    staticComp.lockTransform(outWorld);
+                }
+                continue;
+            }
             if(parent.valid() && parent != entity && world.alive(parent)){
                 const Optional<mut TransformComponent> parentOpt = world.borrowComponent<TransformComponent>(parent);
                 if(parentOpt.has_value()){
@@ -486,11 +548,13 @@ class SceneHierarchySystem{
         this.readAccess<SceneEntityNameComponent>();
         this.readAccess<LocalTransformComponent>();
         this.writeAccess<SceneParentComponent>();
+        this.writeAccess<StaticEntityComponent>();
         this.writeAccess<TransformComponent>();
     }
 
     public Expected<void, CpuTaskAdmissionError> update(mut World world, const f32 delta)override{
         PropagateSceneHierarchyTransformsWithScratch(true, world, this.m_scratch);
+        EnforceStaticEntityTransforms(world);
         return Expected<void, CpuTaskAdmissionError>();
     }
 }

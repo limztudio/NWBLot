@@ -64,6 +64,7 @@ class LogicComponentCookEntry{
 class EntityCookEntry{
     public Name virtualPath = s_NameNone;
     public Name name = s_NameNone;
+    public b8 isStatic = false;
     public ComponentRefVector components;
 }
 
@@ -120,7 +121,7 @@ b8 ValidateRequiredSceneMetadataField(
 b8 SerializeEntityAsset(const EntityAsset entity, mut Vector<u8> outBinary){
     if(!entity.validatePayload())
         return false;
-    return SceneAssetBinaryCodec().serializeEntity(Span<ComponentRef>(entity.components()), entity.name().hash(), outBinary);
+    return SceneAssetBinaryCodec().serializeEntity(Span<ComponentRef>(entity.components()), entity.name().hash(), entity.isStatic(), outBinary);
 }
 
 b8 SerializeProjectAsset(const ProjectAsset project, mut Vector<u8> outBinary){
@@ -148,9 +149,10 @@ b8 SerializeSceneAsset(const SceneAsset scene, mut Vector<u8> outBinary){
     );
 }
 
-Expected<EntityAsset> BuildEntityAssetFromComponents(const Name virtualPath, const Name entityName, const Vector<ComponentRef> components){
+Expected<EntityAsset> BuildEntityAssetFromComponents(const Name virtualPath, const Name entityName, const b8 isStatic, const Vector<ComponentRef> components){
     EntityAsset asset(virtualPath);
     asset.setName(entityName);
+    asset.setStatic(isStatic);
     asset.setComponents(components);
     if(!asset.validatePayload())
         return MakeUnexpected(Failure());
@@ -845,6 +847,8 @@ Expected<EntityCookEntry> ParseEntityCookMetadata(const Name path, const Path fi
         }
         entry.name = parsedName.value();
     }
+    if(!ReadOptionalMetadataBoolField(file, value, s_EntityDiagnosticPrefix, s_EntityStaticField, entry.isStatic))
+        return MakeUnexpected(Failure());
     const Optional<const MetascriptValue> components = value.borrowField(s_EntityComponentsField);
     if(!ValidateRequiredSceneMetadataField(components.has_value(), s_EntityDiagnosticPrefix, PathToString(file), s_EntityComponentsField))
         return MakeUnexpected(Failure());

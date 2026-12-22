@@ -328,6 +328,28 @@ void SyncEcsEntitiesToPhysicsWorld(
     u64 visitedRbWithXf = 0u;
     u64 visitedColWithXf = 0u;
     const b8 bodyHandlesTrusted = scratch.hasSyncedTopologyVersion && (physicsWorld.m_topologyVersion == scratch.lastSyncedTopologyVersion);
+    world.view<StaticEntityComponent>().each(
+        lambda[mut world](const EntityID entity, mut StaticEntityComponent staticComp) -> void{
+            const Optional<mut RigidBodyComponent> rbOpt = world.borrowComponent<RigidBodyComponent>(entity);
+            if(rbOpt.has_value() && rbOpt.value().type != BodyType::Static){
+                if(staticComp.markPhysicsErrorReported())
+                    error("PhysicsSystem: static entity {} cannot have non-static RigidBodyComponent", entity.id);
+                rbOpt.value().type = BodyType::Static;
+                rbOpt.value().dirty = true;
+            }
+            if(
+                world.hasComponent<CharacterControllerComponent>(entity)
+                || world.hasComponent<VehicleComponent>(entity)
+                || world.hasComponent<RagdollComponent>(entity)
+                || world.hasComponent<ArticulationComponent>(entity)
+                || world.hasComponent<SoftBodyComponent>(entity)
+                || world.hasComponent<FractureComponent>(entity)
+                || world.hasComponent<FluidVolumeComponent>(entity)
+            ){
+                if(staticComp.markPhysicsErrorReported())
+                    error("PhysicsSystem: static entity {} cannot have dynamic physics component", entity.id);
+            }
+        });
     scratch.deferredDynamicBodyEntities.clear();
     world.view<RigidBodyComponent, TransformComponent>().each(
         lambda[const hasAnyPhysicsParents, const didPrepassTags, const needTagRecovery, const bodyHandlesTrusted, const hasJoints, const assetManager, mut world, mut scopedNames, mut syncedRigidBodyTags, mut physicsWorld, mut entityRecords, mut bodyIndexToEntity, mut shapeIndexToEntity, mut bodyTransformSnapshots, mut bodyTransformSnapshotMeta, mut scratch, mut outHasDrivenKinematic, mut anyTagErased, mut anyAssetCacheMayPrune, mut anyBodyScaleChangedThisFrame, mut visitedRbWithXf](
@@ -336,6 +358,26 @@ void SyncEcsEntitiesToPhysicsWorld(
             mut TransformComponent xf
         ) -> void{
             ++visitedRbWithXf;
+            const Optional<mut StaticEntityComponent> staticOpt = world.borrowComponent<StaticEntityComponent>(entity);
+            if(staticOpt.has_value()){
+                mut StaticEntityComponent staticComp = staticOpt.value();
+                if(rb.type != BodyType::Static){
+                    if(staticComp.markPhysicsErrorReported())
+                        error("PhysicsSystem: static entity {} cannot have non-static RigidBodyComponent", entity.id);
+                    rb.type = BodyType::Static;
+                    rb.dirty = true;
+                }
+                if(staticComp.isTransformLocked()){
+                    if(!StaticEntityTransformMatchesLocked(xf, staticComp)){
+                        if(staticComp.markMoveErrorReported())
+                            error("PhysicsSystem: static entity {} cannot be moved at runtime", entity.id);
+                        staticComp.restoreTransform(xf);
+                    }
+                }
+                else if(!hasAnyPhysicsParents || !EntityUsesLocalHierarchyTransform(world, entity)){
+                    staticComp.lockTransform(xf);
+                }
+            }
             if(!didPrepassTags && (rb.entityTag != s_NameNone || !syncedRigidBodyTags.empty())){
                 if(SyncComponentEntityTag(entity, rb.entityTag, needTagRecovery, world, scopedNames, syncedRigidBodyTags, anyTagErased))
                     ++scratch.namedEntitiesVersion;

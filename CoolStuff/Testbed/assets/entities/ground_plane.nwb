@@ -1,4 +1,5 @@
 entity asset;
+asset.static = 1;
 
 transform_component transform;
 

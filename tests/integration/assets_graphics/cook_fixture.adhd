@@ -12,7 +12,6 @@
 #include "null_allocation_fixture.adhd"
 #include "texture_case_fixture.adhd"
 #include <impl/fs_volume/factory.adhd>
-#include <impl/assets_csg/asset.adhd>
 #include <impl/assets_csg/cook.adhd>
 #include <impl/assets_graphics/components.adhd>
 #include <impl/assets_graphics/cook_graphics_volume_pipeline.adhd>

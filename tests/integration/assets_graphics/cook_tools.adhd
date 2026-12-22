@@ -64,10 +64,15 @@ b8 BuildGraphicsRootsWithShadersAndConfiguration(
     const auto caseShaderDir = IsDirectory(caseShaderRoot);
     if(caseShaderDir.has_value() && caseShaderDir.value())
         options.shaderRoots.push_back(caseShaderRoot);
+    const Path caseSubsystemRoot = root / "subsystems";
+    const auto caseSubsystemDir = IsDirectory(caseSubsystemRoot);
+    if(caseSubsystemDir.has_value() && caseSubsystemDir.value())
+        options.subsystemRoots.push_back(caseSubsystemRoot);
     for(const Path assetRoot : assetRoots){
         const Path parent = assetRoot.lexicallyNormal().parentPath();
         if(CanonicalGraphicsNativeText(parent.filenameView(), s_EngineDirectory, scratch)){
             options.shaderRoots.push_back(GraphicsRepoPath() / s_EngineDirectory / s_ShadersDirectory);
+            options.subsystemRoots.push_back(GraphicsRepoPath() / s_EngineDirectory / "subsystems");
             break;
         }
     }

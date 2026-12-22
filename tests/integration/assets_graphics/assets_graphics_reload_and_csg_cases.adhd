@@ -875,7 +875,52 @@ NWB_ADHD_GTEST(AssetsGraphics, CsgShapeCookAndRuntimeUseCanonicalIdsRegardlessOf
 NWB_ADHD_GTEST(AssetsGraphics, CsgShapeIdsRejectDuplicateCanonicalNamesBeforePublishingTheDuplicate, VerifyAssetsGraphics_CsgShapeIdsRejectDuplicateCanonicalNamesBeforePublishingTheDuplicate)
 NWB_ADHD_GTEST(AssetsGraphics, CsgCookAutoGeneratesModuleIncludeAndRejectsRetiredField, VerifyAssetsGraphics_CsgCookAutoGeneratesModuleIncludeAndRejectsRetiredField)
 NWB_ADHD_GTEST(AssetsGraphics, CsgRegistryOwnsExactModuleTextAfterSourceRetirementAndReplacement, VerifyAssetsGraphics_CsgRegistryOwnsExactModuleTextAfterSourceRetirementAndReplacement)
+void VerifyAssetsGraphics_CsgSceneAutoDiscoversBuiltInAndProjectShapesFromShaderRoots(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerRegistrationGuard(logger, LoggerBreakPolicy::BreakOnFatal);
+    TestArena testArena = TestArena();
+    const Expected<CookCase> cookCase = PrepareCookCase(testArena, "csg_scene_auto_discover_shapes");
+    ASSERT_TRUE(cookCase.has_value());
+    const CookCase prepared = cookCase.value();
+
+    const GraphicsTestPath assetRoot = JoinGraphicsPath(prepared.root, s_AssetsDirectory);
+    const GraphicsTestPath shaderRoot = JoinGraphicsPath(prepared.root, s_ShadersDirectory);
+    const StringView customShapeSource = "#include \"impl/ecs_render/csg/shape_eval_types.adhd\"\n[csg_shape(\"project_custom_sphere\")]\nclass NwbProjectCustomSphereEvaluator : INwbCsgShapeEvaluator{\n    public b8 tryEvaluate(const VectorSingle shapePosition, const NwbCsgCutter cutter, mut NwbCsgSample outSample)const override{\n        const VectorSingle p3 = VectorSingle(shapePosition.xyz, 0.0f);\n        outSample.distance = Length(p3.xyz) - cutter.parameter0.x;\n        outSample.normal = NwbSafeFrameNormalize(p3, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)).xyz;\n        return true;\n    }\n    public u32 evaluateInterval(const VectorSingle origin, const VectorSingle direction, const NwbCsgCutter cutter, mut VectorSingle interval)const override{\n        interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);\n        return s_CsgIntervalResultUnhandled;\n    }\n    public b8 isNormalUnique(const VectorSingle worldPosition, const NwbCsgCutter cutter)const override{\n        return true;\n    }\n}\n";
+    const StringView sceneSource = "scene asset;\nasset.subsystems = [\"renderer\", \"mesh\", \"deferred\", \"csg\"];\n";
+
+    const b8 assetsWritten =
+        WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, "scenes", "main.nwb"), sceneSource)
+        && WriteGraphicsFixtureText(JoinGraphicsPath(shaderRoot, "shadow_dispatch_first_param.adhd"), s_ShadowDispatchFirstMaterialInterfaceSource)
+        && WriteGraphicsFixtureText(JoinGraphicsPath(shaderRoot, "shadow_dispatch_shared_surface_helper.adhd"), s_ShadowDispatchSharedSurfaceHelperSource)
+        && WriteGraphicsFixtureText(JoinGraphicsPath(shaderRoot, "shadow_dispatch_first.adhd"), s_ShadowDispatchFirstMaterialSurfaceSource)
+        && WriteGraphicsFixtureText(JoinGraphicsPath(shaderRoot, "shadow_dispatch.adhd"), s_ShadowDispatchBxdfSource)
+        && WriteGraphicsFixtureText(JoinGraphicsPath(shaderRoot, "project_custom_sphere.adhd"), customShapeSource)
+        && WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_MaterialsDirectory, "shadow_dispatch_first.nwb"), s_ShadowDispatchFirstMaterialMeta)
+    ;
+    ASSERT_TRUE(assetsWritten);
+
+    Vector<Path> engineShaders;
+    if(!CollectEngineAdhdShaderPaths(testArena, engineShaders)){
+        ADD_FAILURE();
+        return;
+    }
+    const GraphicsTestPath engineAssetRoot = JoinGraphicsPath2(GetGraphicsTestRepoRoot(testArena), "impl", s_AssetsDirectory);
+    ASSERT_TRUE(CookTwoAssetRootsWithShaders(testArena, prepared.root, prepared.outputDirectory, engineAssetRoot, assetRoot, Span<Path>(engineShaders)));
+
+    TestAString manifestText = TestAString();
+    ASSERT_TRUE(GraphicsReadTextFile(JoinGraphicsPath(prepared.outputDirectory, StringView(s_ShaderCompositionManifestFileName)), manifestText).has_value());
+    const StringView manifestView(manifestText);
+    EXPECT_NE(manifestView.find("NwbCsgBoxEvaluator"), usize.max);
+    EXPECT_NE(manifestView.find("NwbCsgCapsuleEvaluator"), usize.max);
+    EXPECT_NE(manifestView.find("NwbCsgPlaneEvaluator"), usize.max);
+    EXPECT_NE(manifestView.find("NwbCsgSphereEvaluator"), usize.max);
+    EXPECT_NE(manifestView.find("NwbProjectCustomSphereEvaluator"), usize.max);
+    EXPECT_EQ(logger.errorCount(), 0u);
+    EXPECT_TRUE(GraphicsRemoveAllIfExists(prepared.root).has_value());
+}
+
 NWB_ADHD_GTEST(AssetsGraphics, CsgProjectShapesCompileWithIntervalsAndSdfFallback, VerifyAssetsGraphics_CsgProjectShapesCompileWithIntervalsAndSdfFallback)
+NWB_ADHD_GTEST(AssetsGraphics, CsgSceneAutoDiscoversBuiltInAndProjectShapesFromShaderRoots, VerifyAssetsGraphics_CsgSceneAutoDiscoversBuiltInAndProjectShapesFromShaderRoots)
 NWB_ADHD_GTEST(AssetsGraphics, DecodedShaderIndexOwnsVariantTextAfterEncodedBytesAreOverwritten, VerifyAssetsGraphics_DecodedShaderIndexOwnsVariantTextAfterEncodedBytesAreOverwritten)
 NWB_ADHD_GTEST_F(GatherInputs, MissingOutputIsRejectedBeforeInputDiscovery, VerifyGatherInputs_MissingOutputIsRejectedBeforeInputDiscovery)
 NWB_ADHD_GTEST_F(GatherInputs, InputListEncodingRejectsUnrepresentablePathsWithoutLosingDuplicates, VerifyGatherInputs_InputListEncodingRejectsUnrepresentablePathsWithoutLosingDuplicates)

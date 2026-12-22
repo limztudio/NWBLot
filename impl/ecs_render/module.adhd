@@ -65,6 +65,8 @@ class RendererSystem : IRenderPass, IFrameGraphContributor{
     public Expected<ReflectionStatistics> tryGetLatestReflectionStatistics()const;
     public b8 setPresentationSettings(const PresentationSettings settings);
     public void setFrameLaggedAsyncLightingEnabled(const b8 enabled);
+    public mut CsgShapeRegistry csgShapeRegistry();
+    public const CsgShapeRegistry csgShapeRegistry()const;
     public GpuTaskGraphRuntimeStatistics deferredTaskGraphRuntimeStatistics()const;
 }
 

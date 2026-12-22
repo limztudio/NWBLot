@@ -396,6 +396,44 @@ void VerifySceneCook_ShaderAttributeResolutionAndValidation(){
     const Expected<Path> boxByName = ResolveShaderAttributeByNameFromRoots(Span<GlobalPath>(paths.shaderRoots), "csg_shape", Name("box"));
     ASSERT_TRUE(boxByName.has_value());
     EXPECT_TRUE(PathToGenericString(boxByName.value()).ends_with("impl/shaders/csg/box.adhd"));
+
+    const Expected<Vector<Path>> allShapes = CollectShaderAttributesFromRoots(Span<GlobalPath>(paths.shaderRoots), "csg_shape");
+    ASSERT_TRUE(allShapes.has_value());
+    ASSERT_EQ(allShapes.value().size(), 4u);
+    b8 sawBox = false;
+    b8 sawCapsule = false;
+    b8 sawPlane = false;
+    b8 sawSphere = false;
+    for(usize i = 0u; i < allShapes.value().size(); ++i){
+        const String pathText = PathToGenericString(allShapes.value()[i]);
+        if(pathText.ends_with("impl/shaders/csg/box.adhd")) sawBox = true;
+        else if(pathText.ends_with("impl/shaders/csg/capsule.adhd")) sawCapsule = true;
+        else if(pathText.ends_with("impl/shaders/csg/plane.adhd")) sawPlane = true;
+        else if(pathText.ends_with("impl/shaders/csg/sphere.adhd")) sawSphere = true;
+    }
+    EXPECT_TRUE(sawBox);
+    EXPECT_TRUE(sawCapsule);
+    EXPECT_TRUE(sawPlane);
+    EXPECT_TRUE(sawSphere);
+
+    Vector<SceneSubsystemConfig> directCsg;
+    SceneSubsystemConfig csgCfg;
+    csgCfg.script = Name("csg");
+    directCsg.push_back(csgCfg);
+    const Expected<b8> hasDirectCsg = SceneSubsystemsIncludeTransitive(paths, Span<SceneSubsystemConfig>(directCsg), s_SubsystemNameCsg);
+    ASSERT_TRUE(hasDirectCsg.has_value());
+    EXPECT_TRUE(hasDirectCsg.value());
+
+    Vector<SceneSubsystemConfig> transitiveChild;
+    SceneSubsystemConfig childCfg;
+    childCfg.script = Name("test_child");
+    transitiveChild.push_back(childCfg);
+    const Expected<b8> hasParent = SceneSubsystemsIncludeTransitive(paths, Span<SceneSubsystemConfig>(transitiveChild), Name("test_parent"));
+    ASSERT_TRUE(hasParent.has_value());
+    EXPECT_TRUE(hasParent.value());
+    const Expected<b8> missingCsg = SceneSubsystemsIncludeTransitive(paths, Span<SceneSubsystemConfig>(transitiveChild), s_SubsystemNameCsg);
+    ASSERT_TRUE(missingCsg.has_value());
+    EXPECT_FALSE(missingCsg.value());
 }
 
 NWB_ADHD_GTEST(SceneCook, SubsystemExternalSourcesTrackParentsAndIncludes, VerifySceneCook_SubsystemExternalSourcesTrackParentsAndIncludes)

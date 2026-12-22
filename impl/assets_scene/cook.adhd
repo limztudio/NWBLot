@@ -1258,107 +1258,85 @@ b8 CollectSubsystemParentNicknames(
     return true;
 }
 
-b8 VisitCachedSceneSubsystemCook(
+Expected<b8> VisitSceneSubsystemTransitive(
     const Name script,
+    const Name targetSubsystem,
     const CookResolvedPaths resolvedPaths,
     const Span<Path> includeDirs,
-    const Span<SceneSubsystemConfig> subsystems,
-    mut HashMap<NameHash, u8> visitState,
-    mut Vector<SceneSubsystemAssetDependency> outDeps
+    mut HashMap<NameHash, u8> visitState
 ){
     if(script == s_NameNone)
+        return false;
+    if(script == targetSubsystem)
         return true;
     const NameHash scriptHash = script.hash();
     const auto foundState = visitState.find(scriptHash);
     if(foundState != visitState.end()){
         if(foundState.value() == 1u){
             error("{}: cyclic subsystem dependency detected involving '{}'", s_SceneDiagnosticPrefix, script.resolvedText());
-            return false;
+            return MakeUnexpected(Failure());
         }
-        return true;
+        return false;
     }
     visitState.insert_or_assign(scriptHash, cast<u8>(1u));
 
     const Expected<Path> scriptDiskPath = ResolveCookSubsystemNicknameByName(resolvedPaths, script);
     if(!scriptDiskPath.has_value()){
-        error("{}: cached scene subsystem '{}' does not resolve against any subsystem root", s_SceneDiagnosticPrefix, script.resolvedText());
-        return false;
+        error("{}: scene subsystem '{}' does not resolve against any subsystem root", s_SceneDiagnosticPrefix, script.resolvedText());
+        return MakeUnexpected(Failure());
     }
 
     BridgedSubsystemMetadata meta;
     if(!meta.extractFromFile(scriptDiskPath.value(), includeDirs)){
-        error("{}: cached scene subsystem '{}' failed metadata extraction: {}", s_SceneDiagnosticPrefix, script.resolvedText(), meta.errorMessage());
-        return false;
+        error("{}: scene subsystem '{}' failed metadata extraction: {}", s_SceneDiagnosticPrefix, script.resolvedText(), meta.errorMessage());
+        return MakeUnexpected(Failure());
     }
-
-    b8 hasConfig = false;
-    usize configIndex = 0u;
-    for(usize si = 0u; si < subsystems.size(); ++si){
-        if(subsystems[si].script == script){
-            hasConfig = true;
-            configIndex = si;
-            break;
-        }
-    }
-
-    HashSet<u64> overriddenFieldIndices;
-    if(hasConfig){
-        const borrow SceneSubsystemConfig cfg = subsystems[configIndex];
-        for(usize oi = 0u; oi < cfg.overrides.size(); ++oi){
-            const borrow SceneSubsystemFieldOverride ov = cfg.overrides[oi];
-            for(usize fi = 0u; fi < meta.fieldCount(); ++fi){
-                const borrow BridgedSubsystemField field = meta.fieldAt(fi);
-                if(field.name.view() != ov.fieldName.view())
-                    continue;
-                overriddenFieldIndices.insert(cast<u64>(fi));
-                if(field.kind == LogicFieldKind::AssetRef){
-                    if(ov.value.nameValue != s_NameNone)
-                        AppendSubsystemAssetDepIfUnique(ov.value.nameValue, field.auxTypeName.view(), outDeps);
-                }
-                else if(field.kind == LogicFieldKind::AssetRefList){
-                    for(usize li = 0u; li < ov.assetRefList.size(); ++li)
-                        AppendSubsystemAssetDepIfUnique(ov.assetRefList[li], field.auxTypeName.view(), outDeps);
-                }
-                break;
-            }
-        }
-    }
-
-    CollectDefaultSubsystemFieldAssetDeps(meta, overriddenFieldIndices, outDeps);
 
     Vector<LogicText> parents;
     if(!CollectSubsystemParentNicknames(meta, s_SceneDiagnosticPrefix, parents))
-        return false;
+        return MakeUnexpected(Failure());
 
     for(usize pi = 0u; pi < parents.size(); ++pi){
         const Expected<Name> parsedParent = ParseName(parents[pi].view());
         if(!parsedParent.has_value() || parsedParent.value() == s_NameNone){
             error("{}: invalid parent subsystem nickname '{}'", s_SceneDiagnosticPrefix, parents[pi].view());
-            return false;
+            return MakeUnexpected(Failure());
         }
-        if(!VisitCachedSceneSubsystemCook(parsedParent.value(), resolvedPaths, includeDirs, subsystems, visitState, outDeps))
-            return false;
+        const Expected<b8> found = VisitSceneSubsystemTransitive(parsedParent.value(), targetSubsystem, resolvedPaths, includeDirs, visitState);
+        if(!found.has_value())
+            return MakeUnexpected(Failure());
+        if(found.value())
+            return true;
     }
 
     visitState.insert_or_assign(scriptHash, cast<u8>(2u));
-    return true;
+    return false;
 }
 
-b8 CollectSubsystemAssetDependenciesForCachedScene(
+Expected<b8> SceneSubsystemsIncludeTransitive(
     const CookResolvedPaths resolvedPaths,
     const Span<SceneSubsystemConfig> subsystems,
-    mut Vector<SceneSubsystemAssetDependency> outDeps
+    const Name targetSubsystem
 ){
+    if(targetSubsystem == s_NameNone)
+        return false;
+    for(usize i = 0u; i < subsystems.size(); ++i){
+        if(subsystems[i].script == targetSubsystem)
+            return true;
+    }
     Vector<Path> includeDirs;
     BuildSubsystemIncludeDirs(resolvedPaths.repoRoot, Span<GlobalPath>(resolvedPaths.subsystemRoots), Span<GlobalPath>(resolvedPaths.logicRoots), includeDirs);
 
     HashMap<NameHash, u8> visitState;
     visitState.reserve(subsystems.size());
     for(usize i = 0u; i < subsystems.size(); ++i){
-        if(!VisitCachedSceneSubsystemCook(subsystems[i].script, resolvedPaths, Span<Path>(includeDirs), subsystems, visitState, outDeps))
-            return false;
+        const Expected<b8> found = VisitSceneSubsystemTransitive(subsystems[i].script, targetSubsystem, resolvedPaths, Span<Path>(includeDirs), visitState);
+        if(!found.has_value())
+            return MakeUnexpected(Failure());
+        if(found.value())
+            return true;
     }
-    return true;
+    return false;
 }
 
 b8 ResolveAndValidateSceneEntry(const CookResolvedPaths resolvedPaths, mut SceneCookEntry entry){

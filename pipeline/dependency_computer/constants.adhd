@@ -5,7 +5,6 @@
 const StringView s_DiagnosticPrefix = "DependencyComputer";
 const Name s_DependencyComputerArena = "pipeline/dependency_computer";
 const usize s_InvalidProviderIndex = ~cast<usize>(0u);
-const usize s_ExternalSourceProviderIndex = usize.max - 1u;
 
 Expected<StringView> ExtractParentVirtualPathText(const StringView virtualPathText){
     usize lastSlash = usize.max;

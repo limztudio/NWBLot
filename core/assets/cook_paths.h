@@ -185,6 +185,26 @@ template<typename ArenaT>
     return ResolveShaderAttributeByNameFromRoots(arena, paths.shaderRoots, attributeName, nickname);
 }
 
+template<typename ArenaT>
+[[nodiscard]] inline Expected<Vector<::Path<ArenaT>, ArenaT>> CollectShaderAttributesFromRoots(ArenaT& arena, const Span<const Path> shaderRoots, const AStringView attributeName){
+    if(shaderRoots.empty())
+        return Vector<::Path<ArenaT>, ArenaT>(arena);
+    ScratchArena scratch(Name("CollectShaderAttributesFromRoots"));
+    const auto paths = CollectAttributedScriptPaths(shaderRoots, attributeName, shaderRoots[0].arena(), scratch);
+    if(!paths)
+        return MakeUnexpected(Failure{});
+    Vector<::Path<ArenaT>, ArenaT> result(arena);
+    result.reserve(paths->size());
+    for(const Path& path : *paths)
+        result.emplace_back(arena, path);
+    return result;
+}
+
+template<typename ArenaT>
+[[nodiscard]] inline Expected<Vector<::Path<ArenaT>, ArenaT>> CollectCookShaderAttributes(ArenaT& arena, const ResolvedCookPaths& paths, const AStringView attributeName){
+    return CollectShaderAttributesFromRoots(arena, paths.shaderRoots, attributeName);
+}
+
 [[nodiscard]] inline b8 HasLogicNicknameInRoots(const Span<const Path> logicRoots, const AStringView nickname){
     return HasAttributedScriptNickname(logicRoots, "logic", nickname);
 }

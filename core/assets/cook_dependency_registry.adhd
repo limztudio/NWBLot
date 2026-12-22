@@ -24,10 +24,7 @@ extern class CookDependencyItemContext{
 extern class CookDependencyRegistry{
     b8 registerType(...);
     b8 registerDynamicType(...);
-    b8 registerSourceAssetType(...);
     b8 registerDefaultEntryAsset(...);
-    b8 isSourceAssetType(...)const;
-    b8 validateSourceAsset(...)const;
     b8 matchesAssetType(...)const;
     mut DefaultCookEntryAssetDescriptor defaultEntryAsset(...)const;
     b8 extractDependencies(...)const;

@@ -8,9 +8,9 @@
 #include <impl/assets_material/cook.adhd>
 #include <impl/assets_material/material_avboit_shader_generator.adhd>
 #include <impl/ecs_render/material/render_pass_specs.adhd>
-#include <impl/assets_csg/asset.adhd>
 #include <impl/assets_csg/cook.adhd>
 #include <impl/assets_scene/cook.adhd>
+#include <impl/assets_scene/subsystem_names.adhd>
 #include <impl/assets_shader/cook.adhd>
 #include <impl/assets_shader/shader_composition.adhd>
 #include <impl/assets_shader/types.adhd>
@@ -904,64 +904,104 @@ String ResolveShaderVirtualSourcePath(const Path shaderPath, const Span<Resolved
 
 b8 CollectCsgShapesFromScenes(mut CookVolumePrepareContext context, mut GraphicsVolumeMetadata metadata){
     const CookResolvedPaths resolvedPaths = context.resolvedPaths;
-    const Name csgShapeAssetType = CsgShape::AssetTypeName();
-    HashSet<Name> seenShapeNames;
-    Vector<Name> shapeNamesToLoad;
-    for(usize i = 0u; i < metadata.csgShapeEntries.size(); ++i){
-        const Name existingName = metadata.csgShapeEntries[i].shapeName;
-        if(existingName != s_NameNone)
-            seenShapeNames.insert(existingName);
-    }
+    const Name sceneAssetType = SceneAsset::AssetTypeName();
+    const Name cutterAssetType = CsgCutterComponentAsset::AssetTypeName();
+    b8 csgEnabled = false;
+    Vector<Name> referencedCutterShapes;
 
-    if(!VisitCookEntries<SceneCookEntry>(context.parsedMetadata, SceneAsset::AssetTypeName(), lambda[const resolvedPaths, const csgShapeAssetType, mut seenShapeNames, mut shapeNamesToLoad](mut Span<SceneCookEntry> entries) -> b8{
+    if(!VisitCookEntries<SceneCookEntry>(context.parsedMetadata, sceneAssetType, lambda[const resolvedPaths, mut csgEnabled](mut Span<SceneCookEntry> entries) -> b8{
         for(usize ei = 0u; ei < entries.size(); ++ei){
             if(!ResolveAndValidateSceneEntry(resolvedPaths, entries[ei]))
                 return false;
-            const borrow Vector<SceneSubsystemAssetDependency> deps = entries[ei].subsystemAssetDependencies;
-            for(usize di = 0u; di < deps.size(); ++di){
-                if(deps[di].expectedType == csgShapeAssetType && deps[di].assetName != s_NameNone && seenShapeNames.insert(deps[di].assetName).second)
-                    shapeNamesToLoad.push_back(deps[di].assetName);
+            if(!csgEnabled){
+                const Expected<b8> hasCsg = SceneSubsystemsIncludeTransitive(resolvedPaths, Span<SceneSubsystemConfig>(entries[ei].subsystems), s_SubsystemNameCsg);
+                if(!hasCsg.has_value())
+                    return false;
+                if(hasCsg.value())
+                    csgEnabled = true;
             }
         }
         return true;
     }))
         return false;
 
-    Array<Name, 1u> cachedTypes;
-    cachedTypes[0u] = SceneAsset::AssetTypeName();
-    if(!VisitCachedBuiltAssetEntriesOfTypes(context, Span<Name>(cachedTypes), lambda[const resolvedPaths, const csgShapeAssetType, mut seenShapeNames, mut shapeNamesToLoad](const Name assetType, const Name virtualPath, const Span<u8> payloadBytes) -> b8{
-        SceneAsset scene(virtualPath);
-        if(!scene.loadBinary(payloadBytes))
-            return false;
-        Vector<SceneSubsystemAssetDependency> deps;
-        if(!CollectSubsystemAssetDependenciesForCachedScene(resolvedPaths, Span<SceneSubsystemConfig>(scene.subsystems()), deps))
-            return false;
-        for(usize di = 0u; di < deps.size(); ++di){
-            if(deps[di].expectedType == csgShapeAssetType && deps[di].assetName != s_NameNone && seenShapeNames.insert(deps[di].assetName).second)
-                shapeNamesToLoad.push_back(deps[di].assetName);
+    if(!VisitCookEntries<CsgCutterComponentCookEntry>(context.parsedMetadata, cutterAssetType, lambda[mut csgEnabled, mut referencedCutterShapes](mut Span<CsgCutterComponentCookEntry> entries) -> b8{
+        for(usize ci = 0u; ci < entries.size(); ++ci){
+            csgEnabled = true;
+            if(entries[ci].component.shapeType != s_NameNone)
+                referencedCutterShapes.push_back(entries[ci].component.shapeType);
         }
         return true;
     }))
         return false;
 
+    Array<Name, 2u> cachedTypes;
+    cachedTypes[0u] = sceneAssetType;
+    cachedTypes[1u] = cutterAssetType;
+    if(!VisitCachedBuiltAssetEntriesOfTypes(context, Span<Name>(cachedTypes), lambda[const resolvedPaths, const sceneAssetType, const cutterAssetType, mut csgEnabled, mut referencedCutterShapes](const Name assetType, const Name virtualPath, const Span<u8> payloadBytes) -> b8{
+        if(assetType == sceneAssetType){
+            if(csgEnabled)
+                return true;
+            SceneAsset scene(virtualPath);
+            if(!scene.loadBinary(payloadBytes))
+                return false;
+            const Expected<b8> hasCsg = SceneSubsystemsIncludeTransitive(resolvedPaths, Span<SceneSubsystemConfig>(scene.subsystems()), s_SubsystemNameCsg);
+            if(!hasCsg.has_value())
+                return false;
+            if(hasCsg.value())
+                csgEnabled = true;
+            return true;
+        }
+        if(assetType == cutterAssetType){
+            CsgCutterComponentAsset cutter(virtualPath);
+            if(!cutter.loadBinary(payloadBytes))
+                return false;
+            csgEnabled = true;
+            if(cutter.component.shapeType != s_NameNone)
+                referencedCutterShapes.push_back(cutter.component.shapeType);
+            return true;
+        }
+        return true;
+    }))
+        return false;
+
+    if(!csgEnabled)
+        return true;
+
+    const Expected<Vector<Path>> discoveredPaths = CollectCookShaderAttributes(resolvedPaths, s_CsgShapeAttrName);
+    if(!discoveredPaths.has_value())
+        return false;
+    if(discoveredPaths.value().empty()){
+        error("GraphicsCook: CSG subsystem is enabled, but no '[csg_shape(\"...\")]' scripts were found in shader roots");
+        return false;
+    }
+
+    HashSet<Name> seenShapeNames;
+    for(usize i = 0u; i < metadata.csgShapeEntries.size(); ++i){
+        const Name existingName = metadata.csgShapeEntries[i].shapeName;
+        if(existingName != s_NameNone)
+            seenShapeNames.insert(existingName);
+    }
+
     Vector<Path> includeDirs;
     BuildGraphicsShaderIncludeDirs(resolvedPaths, includeDirs);
-    for(usize si = 0u; si < shapeNamesToLoad.size(); ++si){
-        const Name shapeName = shapeNamesToLoad[si];
-        const Expected<Path> resolvedPath = ResolveCookShaderAttributeByName(resolvedPaths, s_CsgShapeAttrName, shapeName);
-        if(!resolvedPath.has_value()){
-            error("GraphicsCook: failed to resolve CSG shape '[csg_shape(\"{}\")]' in shader roots", shapeName.resolvedText());
-            return false;
-        }
-        const Expected<CsgShapeCookEntry> parsed = ParseCsgShapeFromAdhd(resolvedPath.value(), Span<Path>(includeDirs));
+    for(usize si = 0u; si < discoveredPaths.value().size(); ++si){
+        const Path shapePath = discoveredPaths.value()[si];
+        const Expected<CsgShapeCookEntry> parsed = ParseCsgShapeFromAdhd(shapePath, Span<Path>(includeDirs));
         if(!parsed.has_value())
             return false;
-        if(parsed.value().shapeName != shapeName){
-            error("GraphicsCook: CSG shape '{}' declares '[csg_shape(\"{}\")]', expected '{}'", resolvedPath.value(), parsed.value().shapeName.resolvedText(), shapeName.resolvedText());
+        if(seenShapeNames.insert(parsed.value().shapeName).second){
+            CsgShapeCookEntry shapeEntry = parsed.value();
+            AppendOwned<CsgShapeCookEntry>(metadata.csgShapeEntries, shapeEntry);
+        }
+    }
+
+    for(usize ri = 0u; ri < referencedCutterShapes.size(); ++ri){
+        const Name shapeName = referencedCutterShapes[ri];
+        if(seenShapeNames.find(shapeName) == seenShapeNames.end()){
+            error("GraphicsCook: csg_cutter_component references unknown CSG shape '{}'", shapeName.resolvedText());
             return false;
         }
-        CsgShapeCookEntry shapeEntry = parsed.value();
-        AppendOwned<CsgShapeCookEntry>(metadata.csgShapeEntries, shapeEntry);
     }
     return true;
 }

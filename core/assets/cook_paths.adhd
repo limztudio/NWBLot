@@ -50,6 +50,12 @@ extern Expected<Path> ResolveCookShaderAttribute(const CookResolvedPaths paths, 
 [cpp_name("::NWB::Core::Assets::ResolveCookShaderAttributeByName")]
 extern Expected<Path> ResolveCookShaderAttributeByName(const CookResolvedPaths paths, const StringView attributeName, const Name nickname);
 
+[cpp_name("::NWB::Core::Assets::CollectShaderAttributesFromRoots")]
+extern Expected<Vector<Path>> CollectShaderAttributesFromRoots(const Span<GlobalPath> shaderRoots, const StringView attributeName);
+
+[cpp_name("::NWB::Core::Assets::CollectCookShaderAttributes")]
+extern Expected<Vector<Path>> CollectCookShaderAttributes(const CookResolvedPaths paths, const StringView attributeName);
+
 [cpp_name("::NWB::Core::Assets::HasLogicNicknameInRoots")]
 extern b8 HasLogicNicknameInRoots(const Span<GlobalPath> logicRoots, const StringView nickname);
 

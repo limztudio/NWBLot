@@ -12,7 +12,6 @@ nwb_mark_tool_executable(nwb_dependency_computer)
 nwb_target_adhd_sources(nwb_dependency_computer NAMESPACE "NWB::Pipeline" SOURCES "${CMAKE_CURRENT_LIST_DIR}/module.adhd")
 nwb_target_link_libraries_whole_archive(nwb_dependency_computer
     nwb_assets_bunch_cook
-    nwb_assets_csg_volume_entry
     nwb_assets_font_atlas_volume_entry
     nwb_assets_material_volume_entry
     nwb_assets_mesh_volume_entries

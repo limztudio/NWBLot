@@ -504,6 +504,69 @@ Expected<Path> ResolveAttributedScriptPathByName(
     return matchedPath;
 }
 
+Expected<Vector<Path, AssetArena>> CollectAttributedScriptPaths(
+    const Span<const Path> roots,
+    const AStringView attributeName,
+    AssetArena& arena,
+    Alloc::ScratchArena& scratchArena
+){
+    if(attributeName.empty())
+        return MakeUnexpected(Failure{});
+
+    Vector<Path, AssetArena> result(arena);
+    if(roots.empty())
+        return result;
+
+    Vector<__hidden_script_nickname_index::DiscoveredScriptEntry, ScratchArena> files(scratchArena);
+    __hidden_script_nickname_index::CollectScriptFiles(roots, scratchArena, files);
+    if(files.empty())
+        return result;
+
+    struct SeenNicknameEntry final{
+        Name nickname = s_NameNone;
+        const Path* diskPath = nullptr;
+    };
+    Vector<SeenNicknameEntry, ScratchArena> seen(scratchArena);
+    seen.reserve(files.size());
+    result.reserve(files.size());
+
+    __hidden_script_nickname_index::ScriptNicknameCache& cache = __hidden_script_nickname_index::GetScriptNicknameCache();
+    ScopedLock lock(cache.mutex());
+
+    for(const __hidden_script_nickname_index::DiscoveredScriptEntry& file : files){
+        const auto& cached = cache.loadOrRefreshLocked(AStringView(file.canonicalKey), file.diskPath, file.fileSize, file.mtimeLow, file.mtimeHigh);
+        const __hidden_script_nickname_index::ScannedClassAttribute* matchedAttr = nullptr;
+        AStringView errText{};
+        if(!__hidden_script_nickname_index::EvaluateCachedFileAttribute(cached, attributeName, matchedAttr, errText)){
+            NWB_LOGGER_ERROR(
+                FOUNDATION_TEXT("AssetCook: invalid '[{}]' script '{}': {}"),
+                ConvertString(attributeName),
+                PathToString<tchar>(cached.diskPath),
+                ConvertString(errText)
+            );
+            return MakeUnexpected(Failure{});
+        }
+        if(!matchedAttr)
+            continue;
+        for(const SeenNicknameEntry& entry : seen){
+            if(entry.nickname == matchedAttr->nicknameName){
+                NWB_LOGGER_ERROR(
+                    FOUNDATION_TEXT("AssetCook: duplicate '[{}]' nickname '{}' declared in '{}' and '{}'"),
+                    ConvertString(attributeName),
+                    ConvertString(AStringView(matchedAttr->nickname)),
+                    PathToString<tchar>(*entry.diskPath),
+                    PathToString<tchar>(cached.diskPath)
+                );
+                return MakeUnexpected(Failure{});
+            }
+        }
+        seen.push_back(SeenNicknameEntry{ matchedAttr->nicknameName, &cached.diskPath });
+        result.emplace_back(arena, cached.diskPath);
+    }
+
+    return result;
+}
+
 Expected<Path> ResolveAttributedScriptPath(
     const Span<const Path> roots,
     const AStringView attributeName,

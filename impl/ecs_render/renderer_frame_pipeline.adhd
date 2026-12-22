@@ -231,6 +231,9 @@ class RendererFramePipeline : NoCopy{
         return this.m_sceneContext.has_value() && this.m_sceneContext.value().hasSubsystemByName(s_SubsystemNameCsg);
     }
 
+    public mut CsgShapeRegistry csgShapeRegistry(){ return this.m_csgShapeRegistry; }
+    public const CsgShapeRegistry csgShapeRegistry()const{ return this.m_csgShapeRegistry; }
+
     public void setRefractionEnabled(const b8 enabled){ this.m_refractionEnabled = enabled; }
 
     public void setRefractionDiagnosticsEnabled(const b8 enabled){ this.m_raytracingSystem.refraction().setRefractionDiagnosticsEnabled(enabled); }

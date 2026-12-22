@@ -86,6 +86,5 @@ nwb_target_adhd_sources(nwb_subsystem_csg
 )
 target_link_libraries(nwb_subsystem_csg PUBLIC
     nwb_ecs
-    nwb_assets_csg
     nwb_assets_scene
 )

@@ -139,6 +139,14 @@ void RendererSystem::setFrameLaggedAsyncLightingEnabled(const b8 enabled){
     this.m_pipeline.setFrameLaggedAsyncLightingEnabled(enabled);
 }
 
+mut CsgShapeRegistry RendererSystem::csgShapeRegistry(){
+    return this.m_pipeline.csgShapeRegistry();
+}
+
+const CsgShapeRegistry RendererSystem::csgShapeRegistry()const{
+    return this.m_pipeline.csgShapeRegistry();
+}
+
 GpuTaskGraphRuntimeStatistics RendererSystem::deferredTaskGraphRuntimeStatistics()const{
     return this.m_pipeline.deferredTaskGraphRuntimeStatistics();
 }

@@ -46,6 +46,13 @@ NWB_ASSETS_BEGIN
     Alloc::ScratchArena& scratchArena
 );
 
+[[nodiscard]] Expected<Vector<Path, AssetArena>> CollectAttributedScriptPaths(
+    Span<const Path> roots,
+    AStringView attributeName,
+    AssetArena& arena,
+    Alloc::ScratchArena& scratchArena
+);
+
 [[nodiscard]] b8 HasAttributedScriptNickname(
     Span<const Path> roots,
     AStringView attributeName,

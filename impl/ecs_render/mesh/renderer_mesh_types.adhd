@@ -24,6 +24,9 @@ class MeshResources : MoveOnly{
     public RuntimeMeshBuffers buffers;
     public NwbCsgBounds csgLocalBounds;
     public NwbCsgBounds conservativeLocalBounds;
+    public Array<f32x4, s_RuntimeMeshBandBoundsCount> conservativeBandMin;
+    public Array<f32x4, s_RuntimeMeshBandBoundsCount> conservativeBandMax;
+    public u32 conservativeBandMask = 0u;
     public Name meshName = s_NameNone;
     public BufferHandle emulationVertexBuffer;
     public ObjectGeometryCacheState objectGeometryCache;
@@ -106,6 +109,9 @@ class MeshRayTracingResourceSnapshot{
     public Span<u32> solidTriangleWords;
     public NwbCsgBounds csgLocalBounds;
     public NwbCsgBounds conservativeLocalBounds;
+    public Array<f32x4, s_RuntimeMeshBandBoundsCount> conservativeBandMin;
+    public Array<f32x4, s_RuntimeMeshBandBoundsCount> conservativeBandMax;
+    public u32 conservativeBandMask = 0u;
     public RayTracingAccelStructHandle blas;
     public BufferHandle positionBuffer;
     public BufferHandle triangleIndexBuffer;
@@ -237,6 +243,9 @@ b8 MatchesMeshRayTracingSnapshotIdentity(const MeshRayTracingResourceSnapshot lh
         && lhs.conservativeLocalBounds.minFlags == rhs.conservativeLocalBounds.minFlags
         && lhs.conservativeLocalBounds.minBounds == rhs.conservativeLocalBounds.minBounds
         && lhs.conservativeLocalBounds.maxBounds == rhs.conservativeLocalBounds.maxBounds
+        && lhs.conservativeBandMask == rhs.conservativeBandMask
+        && lhs.conservativeBandMin == rhs.conservativeBandMin
+        && lhs.conservativeBandMax == rhs.conservativeBandMax
     ;
 }
 

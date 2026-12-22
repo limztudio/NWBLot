@@ -56,6 +56,8 @@ class SoftShadowSplitRoute{
     public b8 graphOwnsOpaqueTemporalMergeEntryStates = false;
 }
 
+const u32 s_LightSpaceCasterBandCount = 4u;
+
 class LightSpaceShadowCaster{
     public BufferHandle triangleIndexBuffer;
     public BufferHandle attributeBuffer;
@@ -66,8 +68,15 @@ class LightSpaceShadowCaster{
     public u32 instanceIndex = 0u;
     public u32 indexCount = 0u;
     public u32 meshletCount = 0u;
+    public f32x4x4 objectToWorld = f32x4x4(0.0f);
+    public f32x4 localBoundsMin = f32x4(0.0f);
+    public f32x4 localBoundsMax = f32x4(0.0f);
+    public Array<f32x4, s_LightSpaceCasterBandCount> bandMin;
+    public Array<f32x4, s_LightSpaceCasterBandCount> bandMax;
+    public u32 bandMask = 0u;
     public f32x4 worldBoundsMin = f32x4(0.0f);
     public f32x4 worldBoundsMax = f32x4(0.0f);
+    public b8 localBoundsValid = false;
     public b8 worldBoundsValid = false;
     public b8 transparent = false;
     public b8 csg = false;

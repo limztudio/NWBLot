@@ -21,6 +21,9 @@ class MeshSkinningRuntimeInstance{
     public NwbRuntimeMeshBounds localBounds;
     public NwbRuntimeMeshBounds unboundRestBounds;
     public NwbRuntimeMeshBounds conservativeAnimatedBounds;
+    public Array<f32x4, s_RuntimeMeshBandBoundsCount> conservativeAnimatedBandMin;
+    public Array<f32x4, s_RuntimeMeshBandBoundsCount> conservativeAnimatedBandMax;
+    public u32 conservativeAnimatedBandMask = 0u;
     public Vector<f32x3u> jointRestMin;
     public Vector<f32x3u> jointRestMax;
     public Vector<u8> jointRestUsed;
@@ -202,6 +205,9 @@ Expected<RuntimeMeshDesc> BuildSkinnedRuntimeMeshDesc(
     mesh.solidTriangleWords = instance.solidTriangleWords;
     mesh.localBounds = instance.localBounds;
     mesh.conservativeLocalBounds = instance.conservativeAnimatedBounds;
+    mesh.conservativeBandMin = instance.conservativeAnimatedBandMin;
+    mesh.conservativeBandMax = instance.conservativeAnimatedBandMax;
+    mesh.conservativeBandMask = instance.conservativeAnimatedBandMask;
     mesh.meshletCount = cast<u32>(instance.meshlets.size());
     mesh.meshletPrimitiveIndexCount = cast<u32>(instance.meshletPrimitiveIndices.size());
     mesh.dynamicMeshletBoundsFresh = boundsFresh;

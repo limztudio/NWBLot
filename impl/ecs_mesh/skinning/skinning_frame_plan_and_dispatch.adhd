@@ -297,8 +297,16 @@ NwbRuntimeMeshBounds ComputeConservativeSkinningLocalBounds(
     const MeshSkinningRuntimeInstance instance,
     const b8 hasActiveSkin,
     const u32 skinningMode,
-    const Span<SkeletonJointMatrix> jointPalette
+    const Span<SkeletonJointMatrix> jointPalette,
+    mut Array<f32x4, s_RuntimeMeshBandBoundsCount> outBandMin,
+    mut Array<f32x4, s_RuntimeMeshBandBoundsCount> outBandMax,
+    mut u32 outBandMask
 ){
+    outBandMask = 0u;
+    for(u32 b = 0u; b < s_RuntimeMeshBandBoundsCount; ++b){
+        outBandMin[b] = f32x4(0.0f);
+        outBandMax[b] = f32x4(0.0f);
+    }
     if(!hasActiveSkin)
         return instance.localBounds;
     if(skinningMode != cast<u32>(SkeletonSkinningMode::LinearBlend) || !instance.conservativeLbsBoundsReady)
@@ -306,12 +314,29 @@ NwbRuntimeMeshBounds ComputeConservativeSkinningLocalBounds(
     b8 anyBounds = false;
     VectorSingle animMin(f32.max, f32.max, f32.max, 0.0f);
     VectorSingle animMax(-f32.max, -f32.max, -f32.max, 0.0f);
+    Array<f32x4, s_RuntimeMeshBandBoundsCount> bandMin;
+    Array<f32x4, s_RuntimeMeshBandBoundsCount> bandMax;
+    for(u32 b = 0u; b < s_RuntimeMeshBandBoundsCount; ++b){
+        bandMin[b] = f32x4(f32.max, f32.max, f32.max, 0.0f);
+        bandMax[b] = f32x4(-f32.max, -f32.max, -f32.max, 0.0f);
+    }
+    const f32 restMinY = instance.localBounds.minBounds.y;
+    const f32 restSpanY = Max(instance.localBounds.maxBounds.y - restMinY, 1.0e-3f);
+    const f32 invRestBandSpanY = cast<f32>(s_RuntimeMeshBandBoundsCount) / restSpanY;
+    u32 bandMask = 0u;
     if(instance.hasUnboundRestBounds){
         if(!instance.unboundRestBounds.valid() || !instance.unboundRestBounds.finite())
             return NwbRuntimeMeshBounds();
-        animMin = VectorSingle(instance.unboundRestBounds.minBounds, 0.0f);
-        animMax = VectorSingle(instance.unboundRestBounds.maxBounds, 0.0f);
+        const VectorSingle uMin = VectorSingle(instance.unboundRestBounds.minBounds, 0.0f);
+        const VectorSingle uMax = VectorSingle(instance.unboundRestBounds.maxBounds, 0.0f);
+        animMin = uMin;
+        animMax = uMax;
         anyBounds = true;
+        const f32 uCenterY = (uMin.y + uMax.y) * 0.5f;
+        const u32 uBand = cast<u32>(Clamp((uCenterY - restMinY) * invRestBandSpanY, 0.0f, cast<f32>(s_RuntimeMeshBandBoundsCount - 1u)));
+        bandMin[uBand] = f32x4(Min(VectorSingle(bandMin[uBand]), uMin));
+        bandMax[uBand] = f32x4(Max(VectorSingle(bandMax[uBand]), uMax));
+        bandMask |= 1u << uBand;
     }
     for(usize j = 0u; j < instance.jointRestUsed.size(); ++j){
         if(instance.jointRestUsed[j] == 0u)
@@ -336,12 +361,31 @@ NwbRuntimeMeshBounds ComputeConservativeSkinningLocalBounds(
             Dot(Abs(VectorSingle(row2.xyz, 0.0f)), h),
             0.0f
         );
-        animMin = Min(animMin, xc - xh);
-        animMax = Max(animMax, xc + xh);
+        const VectorSingle boxMin = xc - xh;
+        const VectorSingle boxMax = xc + xh;
+        animMin = Min(animMin, boxMin);
+        animMax = Max(animMax, boxMax);
         anyBounds = true;
+        const u32 band = cast<u32>(Clamp((xc.y - restMinY) * invRestBandSpanY, 0.0f, cast<f32>(s_RuntimeMeshBandBoundsCount - 1u)));
+        bandMin[band] = f32x4(Min(VectorSingle(bandMin[band]), boxMin));
+        bandMax[band] = f32x4(Max(VectorSingle(bandMax[band]), boxMax));
+        bandMask |= 1u << band;
     }
     if(!anyBounds || !IsFinite(animMin) || !IsFinite(animMax))
         return NwbRuntimeMeshBounds();
+    for(u32 b = 0u; b < s_RuntimeMeshBandBoundsCount; ++b){
+        if((bandMask & (1u << b)) == 0u)
+            continue;
+        const VectorSingle curMin = VectorSingle(bandMin[b]);
+        const VectorSingle curMax = VectorSingle(bandMax[b]);
+        const VectorSingle bPad = Max(
+            VectorSingle(1.0e-3f, 1.0e-3f, 1.0e-3f, 0.0f),
+            (Abs(curMin) + Abs(curMax)) * VectorSingle(1.0e-3f, 1.0e-3f, 1.0e-3f, 0.0f)
+        );
+        outBandMin[b] = f32x4(curMin - bPad);
+        outBandMax[b] = f32x4(curMax + bPad);
+    }
+    outBandMask = bandMask;
     const VectorSingle pad = Max(
         VectorSingle(1.0e-3f, 1.0e-3f, 1.0e-3f, 0.0f),
         (Abs(animMin) + Abs(animMax)) * VectorSingle(1.0e-3f, 1.0e-3f, 1.0e-3f, 0.0f)
@@ -399,7 +443,15 @@ b8 MeshSkinningSystem::collectFrameSkinningPlan(const EntityID entity, const Ski
     }
     const MeshSkinningDeformationInputs deformationInputs(instance.skinnedPositionBuffer, instance.editRevision, payload.resolvedSkinningMode);
     instance.deformationState.refreshCurrent(deformationInputs, payload.jointMatrices, skinningInputDirty || meshletBoundsDirty);
-    instance.conservativeAnimatedBounds = ComputeConservativeSkinningLocalBounds(instance, hasActiveSkin, payload.resolvedSkinningMode, jointPaletteUpload);
+    instance.conservativeAnimatedBounds = ComputeConservativeSkinningLocalBounds(
+        instance,
+        hasActiveSkin,
+        payload.resolvedSkinningMode,
+        jointPaletteUpload,
+        instance.conservativeAnimatedBandMin,
+        instance.conservativeAnimatedBandMax,
+        instance.conservativeAnimatedBandMask
+    );
     const SkinningFramePlanFlags planFlags = BuildSkinningFramePlanFlags(hasActiveSkin, instance.deformationState.contentRevision(), hasAttributeBuffer);
     if(!planFlags.updatesMeshletBounds){
         RegisterSkinningPoseLeader(this, entity, instance, payload.resolvedSkinningMode, hasActiveSkin, poseHash, payload.jointMatrices);

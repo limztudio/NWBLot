@@ -142,7 +142,49 @@ b8 HasAnyOrdinaryTransparentLightSpaceCaster(const b8 hasCsg, const Span<LightSp
     return false;
 }
 
-b8 CasterOverlapsPointCubeFace(const LightSpaceShadowCaster caster, const VectorSingle lightPos, const VectorSingle forward, const VectorSingle right, const VectorSingle up){
+b8 AccumulateObbCornersPointCubeFace(
+    const MatrixSingle objectToWorld,
+    const VectorSingle localMin,
+    const VectorSingle localMax,
+    const VectorSingle lightPos,
+    const VectorSingle forward,
+    const VectorSingle right,
+    const VectorSingle up,
+    mut b8 allBehindFwd,
+    mut b8 allLeft,
+    mut b8 allRight,
+    mut b8 allBelow,
+    mut b8 allAbove
+){
+    if(!IsFinite(localMin) || !IsFinite(localMax))
+        return false;
+    for(u32 corner = 0u; corner < s_ShaderLightSpaceAabbCornerCount; ++corner){
+        f32 px = localMin.x;
+        if((corner & 1u) != 0u)
+            px = localMax.x;
+        f32 py = localMin.y;
+        if((corner & 2u) != 0u)
+            py = localMax.y;
+        f32 pz = localMin.z;
+        if((corner & 4u) != 0u)
+            pz = localMax.z;
+        const VectorSingle worldCorner = Vector3Transform(VectorSingle(px, py, pz, 1.0f), objectToWorld);
+        if(!IsFinite(worldCorner))
+            return false;
+        const VectorSingle rel = VectorSingle(worldCorner.xyz, 0.0f) - lightPos;
+        const f32 fwd = Dot(rel.xyz, forward.xyz);
+        const f32 rgt = Dot(rel.xyz, right.xyz);
+        const f32 upv = Dot(rel.xyz, up.xyz);
+        allBehindFwd = allBehindFwd && (fwd <= 0.0f);
+        allLeft = allLeft && (rgt < -fwd);
+        allRight = allRight && (rgt > fwd);
+        allBelow = allBelow && (upv < -fwd);
+        allAbove = allAbove && (upv > fwd);
+    }
+    return true;
+}
+
+b8 CasterOverlapsPointCubeFace(const LightSpaceShadowCaster caster, const VectorSingle lightPos, const f32 lightRange, const VectorSingle forward, const VectorSingle right, const VectorSingle up){
     if(!caster.worldBoundsValid)
         return true;
     const VectorSingle pad(0.01f, 0.01f, 0.01f, 0.0f);
@@ -150,11 +192,59 @@ b8 CasterOverlapsPointCubeFace(const LightSpaceShadowCaster caster, const Vector
     const VectorSingle bMax = VectorSingle(caster.worldBoundsMax) + pad;
     if(!IsFinite(bMin) || !IsFinite(bMax))
         return true;
+    if(lightRange > 0.0f){
+        const VectorSingle clamped = Clamp(lightPos, bMin, bMax);
+        const VectorSingle diff = clamped - lightPos;
+        const f32 maxR = lightRange + 0.01f;
+        if(Dot(diff.xyz, diff.xyz) > maxR * maxR)
+            return false;
+    }
     b8 allBehindFwd = true;
     b8 allLeft = true;
     b8 allRight = true;
     b8 allBelow = true;
     b8 allAbove = true;
+    if(caster.localBoundsValid){
+        const MatrixSingle objectToWorld = MatrixSingle(caster.objectToWorld);
+        if(caster.bandMask != 0u){
+            for(u32 b = 0u; b < s_LightSpaceCasterBandCount; ++b){
+                if((caster.bandMask & (1u << b)) == 0u)
+                    continue;
+                if(!AccumulateObbCornersPointCubeFace(
+                    objectToWorld,
+                    VectorSingle(caster.bandMin[b]) - pad,
+                    VectorSingle(caster.bandMax[b]) + pad,
+                    lightPos,
+                    forward,
+                    right,
+                    up,
+                    allBehindFwd,
+                    allLeft,
+                    allRight,
+                    allBelow,
+                    allAbove
+                ))
+                    return true;
+            }
+            return !(allBehindFwd || allLeft || allRight || allBelow || allAbove);
+        }
+        if(AccumulateObbCornersPointCubeFace(
+            objectToWorld,
+            VectorSingle(caster.localBoundsMin) - pad,
+            VectorSingle(caster.localBoundsMax) + pad,
+            lightPos,
+            forward,
+            right,
+            up,
+            allBehindFwd,
+            allLeft,
+            allRight,
+            allBelow,
+            allAbove
+        ))
+            return !(allBehindFwd || allLeft || allRight || allBelow || allAbove);
+        return true;
+    }
     for(u32 corner = 0u; corner < s_ShaderLightSpaceAabbCornerCount; ++corner){
         f32 px = bMin.x;
         if((corner & 1u) != 0u)
@@ -201,6 +291,7 @@ u64 ComputeLightSpaceTransparentActiveViewMask(const LightSpacePlan plan, const 
             continue;
         }
         const VectorSingle lightPos = VectorSingle(VectorSingle(lights[lightIdx].position).xyz, 0.0f);
+        const f32 lightRange = lights[lightIdx].params.x;
         if(!IsFinite(lightPos)){
             activeMask |= 1ull << viewIndex;
             continue;
@@ -224,7 +315,7 @@ u64 ComputeLightSpaceTransparentActiveViewMask(const LightSpacePlan plan, const 
         for(const LightSpaceShadowCaster caster : casters){
             if(!LightSpaceCasterEligibleForCapturePass(caster.transparent, caster.csg, true, caster.indexCount, csgFlags))
                 continue;
-            if(CasterOverlapsPointCubeFace(caster, lightPos, forward, right, up)){
+            if(CasterOverlapsPointCubeFace(caster, lightPos, lightRange, forward, right, up)){
                 activeMask |= 1ull << viewIndex;
                 break;
             }

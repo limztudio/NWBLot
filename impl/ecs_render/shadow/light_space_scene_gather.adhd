@@ -13,7 +13,9 @@
 
 
 void PopulateLightSpaceCasterWorldBounds(const MatrixSingle objectToWorld, const MeshRayTracingResourceSnapshot mesh, mut LightSpaceShadowCaster caster){
+    caster.localBoundsValid = false;
     caster.worldBoundsValid = false;
+    caster.bandMask = 0u;
     NwbCsgBounds bounds = mesh.csgLocalBounds;
     if(mesh.runtimeMesh)
         bounds = mesh.conservativeLocalBounds;
@@ -23,6 +25,15 @@ void PopulateLightSpaceCasterWorldBounds(const MatrixSingle objectToWorld, const
     VectorSingle worldMax = VectorZero();
     if(!TryTransformAabb(objectToWorld, VectorSingle(bounds.minBounds), VectorSingle(bounds.maxBounds), worldMin, worldMax))
         return;
+    caster.objectToWorld = f32x4x4(objectToWorld);
+    caster.localBoundsMin = f32x4(bounds.minBounds, 0.0f);
+    caster.localBoundsMax = f32x4(bounds.maxBounds, 0.0f);
+    caster.localBoundsValid = true;
+    if(mesh.runtimeMesh && mesh.conservativeBandMask != 0u){
+        caster.bandMin = mesh.conservativeBandMin;
+        caster.bandMax = mesh.conservativeBandMax;
+        caster.bandMask = mesh.conservativeBandMask;
+    }
     caster.worldBoundsMin = f32x4(worldMin);
     caster.worldBoundsMax = f32x4(worldMax);
     caster.worldBoundsValid = true;

@@ -223,10 +223,15 @@ class RuntimeMeshDynamicCpuBuffers{
     }
 }
 
+const u32 s_RuntimeMeshBandBoundsCount = 4u;
+
 class RuntimeMeshDesc{
     public RuntimeMeshBuffers buffers;
     public NwbRuntimeMeshBounds localBounds;
     public NwbRuntimeMeshBounds conservativeLocalBounds;
+    public Array<f32x4, s_RuntimeMeshBandBoundsCount> conservativeBandMin;
+    public Array<f32x4, s_RuntimeMeshBandBoundsCount> conservativeBandMax;
+    public u32 conservativeBandMask = 0u;
     public u64 version = 0u;
     public u64 geometryContentRevision = 0u;
     public Name meshKey = s_NameNone;

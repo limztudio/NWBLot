@@ -110,7 +110,7 @@ inline constexpr Array<MStringView, 98> s_BuiltinAttributeNames = {{
     return false;
 }
 
-[[nodiscard]] b8 TryParseAttributeTargetBit(const MStringView text, u8& outBit)noexcept{
+[[nodiscard]] b8 TryParseAttributeTargetBit(const MStringView text, AttributeTargetMask::Flag& outBit)noexcept{
     if(text == "class"){ outBit = AttributeTargetMask::Class; return true; }
     if(text == "interface"){ outBit = AttributeTargetMask::Interface; return true; }
     if(text == "enum"){ outBit = AttributeTargetMask::Enum; return true; }
@@ -189,7 +189,7 @@ b8 DeclParser::parseAttributeDecl(TranslationUnit& unit, const Span<const Parsed
             }
             u8 parsedMask = AttributeTargetMask::None;
             for(const ParsedAttributeArg& arg : attr.arguments){
-                u8 bit = AttributeTargetMask::None;
+                AttributeTargetMask::Flag bit = AttributeTargetMask::None;
                 if(arg.isExpression || arg.kind != TokenType::Identifier || !__hidden_adhd_decl_parser_custom_attr::TryParseAttributeTargetBit(arg.text, bit)){
                     m_cursor.error(arg.line, arg.column, "invalid '[target(...)]' target; expected 'class', 'interface', 'enum', 'field', 'method', or 'function'");
                     return false;
@@ -324,7 +324,7 @@ b8 DeclParser::parseAttributeDecl(TranslationUnit& unit, const Span<const Parsed
     return true;
 }
 
-b8 DeclParser::tryMatchCustomAttribute(const ParsedAttribute& attr, const u8 targetBit, MVector<CustomAttribute>& outCustomAttrs, b8& outMatched){
+b8 DeclParser::tryMatchCustomAttribute(const ParsedAttribute& attr, const AttributeTargetMask::Flag targetBit, MVector<CustomAttribute>& outCustomAttrs, b8& outMatched){
     outMatched = false;
     const AttributeDecl* decl = findAttributeDecl(attr.name);
     if(!decl)

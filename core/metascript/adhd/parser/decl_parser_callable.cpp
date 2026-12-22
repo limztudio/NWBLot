@@ -389,7 +389,7 @@ b8 DeclParser::applyCallableAttributes(MethodDecl& decl, const Span<const Parsed
             matchedAttr = true;
         }
         if(!matchedAttr && !decl.isExtern){
-            const u8 targetBit = (isInterfaceMethod || decl.declaringClass != nullptr || !decl.ownerClassName.empty()) ? AttributeTargetMask::Method : AttributeTargetMask::Function;
+            const AttributeTargetMask::Flag targetBit = (isInterfaceMethod || decl.declaringClass != nullptr || !decl.ownerClassName.empty()) ? AttributeTargetMask::Method : AttributeTargetMask::Function;
             if(!tryMatchCustomAttribute(attr, targetBit, decl.customAttributes, matchedAttr))
                 return false;
         }

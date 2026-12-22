@@ -50,14 +50,16 @@ struct EnumEntry{
 
 
 namespace AttributeTargetMask{
-    inline constexpr u8 None      = 0u;
-    inline constexpr u8 Class     = 1u << 0u;
-    inline constexpr u8 Interface = 1u << 1u;
-    inline constexpr u8 Enum      = 1u << 2u;
-    inline constexpr u8 Field     = 1u << 3u;
-    inline constexpr u8 Method    = 1u << 4u;
-    inline constexpr u8 Function  = 1u << 5u;
-    inline constexpr u8 All       = Class | Interface | Enum | Field | Method | Function;
+    enum Flag : u8{
+        None      = 0u,
+        Class     = 1u << 0u,
+        Interface = 1u << 1u,
+        Enum      = 1u << 2u,
+        Field     = 1u << 3u,
+        Method    = 1u << 4u,
+        Function  = 1u << 5u,
+        All       = Class | Interface | Enum | Field | Method | Function,
+    };
 };
 
 namespace AttributeParamKind{

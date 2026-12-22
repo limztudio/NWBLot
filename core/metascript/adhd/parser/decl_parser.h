@@ -84,7 +84,7 @@ private:
     [[nodiscard]] const AttributeDecl* findAttributeDecl(MStringView name)const noexcept;
     [[nodiscard]] b8 validateAttributeDuplicates(Span<const ParsedAttribute> attributes);
     [[nodiscard]] b8 parseAttributeDecl(TranslationUnit& unit, Span<const ParsedAttribute> attributes, b8 isExtern, const ImportedTokenOrigin& origin);
-    [[nodiscard]] b8 tryMatchCustomAttribute(const ParsedAttribute& attr, u8 targetBit, MVector<CustomAttribute>& outCustomAttrs, b8& outMatched);
+    [[nodiscard]] b8 tryMatchCustomAttribute(const ParsedAttribute& attr, AttributeTargetMask::Flag targetBit, MVector<CustomAttribute>& outCustomAttrs, b8& outMatched);
     [[nodiscard]] b8 tryParseExternAttribute(const ParsedAttribute& attr, b8 isExtern, ExternBindingAttrs& outAttrs, b8& outMatched);
     [[nodiscard]] b8 parseShaderGlobalDecl(TranslationUnit& outUnit, SourceSpan span, Span<const ParsedAttribute> attributes, b8 isExtern, b8 isImported, MStringView importedNamespace, MStringView importedTopInclude, MStringView importedSourceFile);
     [[nodiscard]] b8 parseRegistration(TranslationUnit& unit, const MVector<ParsedAttribute>& attributes, b8 isExtern, const ImportedTokenOrigin& origin);

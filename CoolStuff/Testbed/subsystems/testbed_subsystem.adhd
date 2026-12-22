@@ -27,12 +27,11 @@ const f32 s_OverviewHeight = 160.0f;
 [subsystem("testbed"), subsystem_depends("renderer", "mesh", "physics", "ui")]
 class TestbedSubsystem : ISubsystem, IInputEventHandler, IProjectUiLayerPainter, IProjectPreStepHandler{
     public String bannerTag = "Testbed";
-    public AssetRef<Model> physicsBoxModel = AssetRef<Model>("project/meshes/physics_box/model");
-    public AssetRef<Model> physicsChassisModel = AssetRef<Model>("project/meshes/physics_box/chassis");
-    public AssetRef<Model> physicsWheelModel = AssetRef<Model>("project/meshes/physics_wheel/model");
-    public AssetRef<Model> physicsSphereModel = AssetRef<Model>("project/meshes/physics_sphere/model");
-    public AssetRef<Material> physicsWheelMaterial = AssetRef<Material>("project/materials/mat_physics_wheel");
-    public AssetRef<Material> physicsWhiteMaterial = AssetRef<Material>("project/materials/mat_white_opaque");
+    public AssetRef<EntityAsset> physicsStaticBoxEntity = AssetRef<EntityAsset>("project/entities/physics_static_box");
+    public AssetRef<EntityAsset> physicsBoxEntity = AssetRef<EntityAsset>("project/entities/physics_box");
+    public AssetRef<EntityAsset> physicsSphereEntity = AssetRef<EntityAsset>("project/entities/physics_sphere");
+    public AssetRef<EntityAsset> physicsChassisEntity = AssetRef<EntityAsset>("project/entities/physics_chassis");
+    public AssetRef<EntityAsset> physicsWheelEntity = AssetRef<EntityAsset>("project/entities/physics_wheel");
 
     public TestbedSubsystem(){
         this.m_physicsDebugOptions.maxLines = 32768u;
@@ -62,6 +61,7 @@ class TestbedSubsystem : ISubsystem, IInputEventHandler, IProjectUiLayerPainter,
             return false;
         this.m_runtime = context.runtime();
         this.m_world = Optional<mut World>(context.world());
+        this.m_assetManager = Optional<mut AssetManager>(context.assetManager());
         this.m_scene = context.scene();
         mut World world = this.m_world.value();
         if(!CreateStartupCameraAndLights(world))
@@ -87,6 +87,7 @@ class TestbedSubsystem : ISubsystem, IInputEventHandler, IProjectUiLayerPainter,
         this.m_physicsPreStepBound = false;
         this.m_runtime = Optional<mut RuntimeContext>();
         this.m_world = Optional<mut World>();
+        this.m_assetManager = Optional<mut AssetManager>();
         this.m_scene = Optional<mut ISceneContext>();
         this.m_initialized = false;
         if(hadRuntime)
@@ -98,7 +99,7 @@ class TestbedSubsystem : ISubsystem, IInputEventHandler, IProjectUiLayerPainter,
     }
 
     public b8 onUpdate(mut SubsystemContext context, const f32 delta)override{
-        if(!this.m_world.has_value() || !this.m_scene.has_value())
+        if(!this.m_world.has_value() || !this.m_assetManager.has_value() || !this.m_scene.has_value())
             return true;
         if(this.m_pendingBackendSwitch){
             this.m_pendingBackendSwitch = false;
@@ -131,11 +132,11 @@ class TestbedSubsystem : ISubsystem, IInputEventHandler, IProjectUiLayerPainter,
             this.m_scene.value().destroyStartupEntities(this.m_world.value());
             ClearPhysicsAccumulator(this.m_world.value());
             if(this.m_physicsSceneMode == TestbedPhysicsSceneMode::Stress){
-                CreateStressPhysicsScene(this.m_physicsBackendChoice, this.m_world.value(), this.m_physicsConfigEntity, this.m_physicsEntities);
+                CreateStressPhysicsScene(this.m_physicsBackendChoice, this.entityPrefabs(), this.m_assetManager.value(), this.m_world.value(), this.m_physicsConfigEntity, this.m_physicsEntities);
                 [essential] info("ProjectTestbed: switched physics scene to stress (240 dynamic bodies, 36 joints)");
             }
             else if(this.m_physicsSceneMode == TestbedPhysicsSceneMode::Showcase){
-                CreateShowcasePhysicsScene(this.m_physicsBackendChoice, this.m_world.value(), this.m_physicsConfigEntity, this.m_physicsEntities, this.m_showcaseRefs);
+                CreateShowcasePhysicsScene(this.m_physicsBackendChoice, this.entityPrefabs(), this.m_assetManager.value(), this.m_world.value(), this.m_physicsConfigEntity, this.m_physicsEntities, this.m_showcaseRefs);
                 this.m_showPhysicsDebug = CanEnableDebugRuntime();
                 this.m_physicsDebugOptions.drawSubsystems = true;
                 this.m_uiWindow.requestContentRefit();
@@ -240,6 +241,8 @@ class TestbedSubsystem : ISubsystem, IInputEventHandler, IProjectUiLayerPainter,
             const EntityID previous = this.m_selectedEntity;
             SpawnTestbedItem(
                 this.m_pendingSpawnKind,
+                this.entityPrefabs(),
+                this.m_assetManager.value(),
                 this.m_world.value(),
                 this.m_showcaseRefs,
                 this.m_physicsEntities,
@@ -260,7 +263,7 @@ class TestbedSubsystem : ISubsystem, IInputEventHandler, IProjectUiLayerPainter,
         }
         if(this.m_pendingShoot){
             this.m_pendingShoot = false;
-            ShootTestbedProjectileTracked(this.m_world.value(), this.m_physicsEntities);
+            ShootTestbedProjectileTracked(this.entityPrefabs(), this.m_assetManager.value(), this.m_world.value(), this.m_physicsEntities);
             SyncWorldModelRuntimes(this.m_world.value());
         }
         if(this.m_pendingExplosion){
@@ -493,15 +496,25 @@ class TestbedSubsystem : ISubsystem, IInputEventHandler, IProjectUiLayerPainter,
         this.paintSparklines(context);
     }
 
+    private TestbedEntityPrefabs entityPrefabs()const{
+        TestbedEntityPrefabs prefabs;
+        prefabs.staticBox = this.physicsStaticBoxEntity;
+        prefabs.dynamicBox = this.physicsBoxEntity;
+        prefabs.sphere = this.physicsSphereEntity;
+        prefabs.chassis = this.physicsChassisEntity;
+        prefabs.wheel = this.physicsWheelEntity;
+        return prefabs;
+    }
+
     private b8 createDefaultScene(){
-        if(!this.m_scene.has_value() || !this.m_world.has_value())
+        if(!this.m_scene.has_value() || !this.m_world.has_value() || !this.m_assetManager.has_value())
             return false;
         if(!this.m_scene.value().instantiateStartupEntities(this.m_world.value())){
             error("ProjectTestbed: failed to instantiate default scene entities");
             return false;
         }
 
-        CreateDefaultPhysicsScene(this.m_physicsBackendChoice, this.m_world.value(), this.m_physicsConfigEntity, this.m_physicsEntities);
+        CreateDefaultPhysicsScene(this.m_physicsBackendChoice, this.entityPrefabs(), this.m_assetManager.value(), this.m_world.value(), this.m_physicsConfigEntity, this.m_physicsEntities);
         return true;
     }
 
@@ -1373,6 +1386,7 @@ class TestbedSubsystem : ISubsystem, IInputEventHandler, IProjectUiLayerPainter,
 
     private Optional<mut RuntimeContext> m_runtime = Optional<mut RuntimeContext>();
     private Optional<mut World> m_world = Optional<mut World>();
+    private Optional<mut AssetManager> m_assetManager = Optional<mut AssetManager>();
     private Optional<mut ISceneContext> m_scene = Optional<mut ISceneContext>();
     private b8 m_initialized = false;
     private WindowState m_uiWindow = WindowState();

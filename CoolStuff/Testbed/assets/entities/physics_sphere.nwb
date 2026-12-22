@@ -1,0 +1,27 @@
+entity asset;
+
+transform_component transform;
+
+model_component model;
+model.asset = "project/meshes/physics_sphere/model";
+
+renderer_component renderer;
+renderer.material = "project/materials/mat_white_opaque";
+
+rigid_body_component rigid_body;
+rigid_body.type = "dynamic";
+
+collider_component collider;
+collider.shape_type = "sphere";
+collider.radius = 0.5;
+collider.density = 1.0;
+collider.friction = 0.4;
+collider.restitution = 0.35;
+
+asset.components = [
+    transform,
+    model,
+    renderer,
+    rigid_body,
+    collider
+];

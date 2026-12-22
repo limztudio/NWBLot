@@ -1,0 +1,15 @@
+entity asset;
+
+transform_component transform;
+
+model_component model;
+model.asset = "project/meshes/physics_wheel/model";
+
+renderer_component renderer;
+renderer.material = "project/materials/mat_physics_wheel";
+
+asset.components = [
+    transform,
+    model,
+    renderer
+];

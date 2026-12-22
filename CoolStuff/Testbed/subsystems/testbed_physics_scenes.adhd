@@ -49,6 +49,8 @@ void ResetTestbedCameraForPhysicsScene(mut World world, const TestbedPhysicsScen
 
 void CreateDefaultPhysicsScene(
     const TestbedPhysicsBackendChoice backendChoice,
+    const TestbedEntityPrefabs prefabs,
+    const AssetManager assetManager,
     mut World world,
     mut EntityID outConfigEntity,
     mut Vector<EntityID> outEntities
@@ -60,6 +62,8 @@ void CreateDefaultPhysicsScene(
     for(u32 i = 0u; i < 4u; ++i){
         outEntities.push_back(
             SpawnPhysicsDynamicBox(
+                prefabs,
+                assetManager,
                 world,
                 VectorSingle(1.05f, 0.155f + cast<f32>(i) * 0.31f, -0.50f, 0.0f),
                 VectorSingle(0.30f, 0.30f, 0.30f, 0.0f),
@@ -80,6 +84,8 @@ void CreateDefaultPhysicsScene(
         }
         outEntities.push_back(
             SpawnPhysicsDynamicSphere(
+                prefabs,
+                assetManager,
                 world,
                 VectorSingle(sx, sy, sz, 0.0f),
                 VectorSingle(0.28f, 0.28f, 0.28f, 0.0f),
@@ -94,6 +100,8 @@ void CreateDefaultPhysicsScene(
 
 void CreateStressPhysicsScene(
     const TestbedPhysicsBackendChoice backendChoice,
+    const TestbedEntityPrefabs prefabs,
+    const AssetManager assetManager,
     mut World world,
     mut EntityID outConfigEntity,
     mut Vector<EntityID> outEntities
@@ -102,11 +110,11 @@ void CreateStressPhysicsScene(
 
     outConfigEntity = CreateDefaultPhysicsWorldConfigEntity(world, backendChoice);
 
-    outEntities.push_back(SpawnPhysicsStaticBox(world, VectorSingle(0.0f, -0.25f, -5.5f, 0.0f), VectorSingle(12.0f, 0.5f, 12.0f, 0.0f), 0.7f, 0.1f));
-    outEntities.push_back(SpawnPhysicsStaticBox(world, VectorSingle(-6.25f, 1.25f, -5.5f, 0.0f), VectorSingle(0.5f, 2.5f, 12.5f, 0.0f), 0.5f, 0.2f));
-    outEntities.push_back(SpawnPhysicsStaticBox(world, VectorSingle(6.25f, 1.25f, -5.5f, 0.0f), VectorSingle(0.5f, 2.5f, 12.5f, 0.0f), 0.5f, 0.2f));
-    outEntities.push_back(SpawnPhysicsStaticBox(world, VectorSingle(0.0f, 1.25f, -11.75f, 0.0f), VectorSingle(12.5f, 2.5f, 0.5f, 0.0f), 0.5f, 0.2f));
-    outEntities.push_back(SpawnPhysicsStaticBox(world, VectorSingle(0.0f, 0.30f, 0.75f, 0.0f), VectorSingle(12.5f, 0.6f, 0.5f, 0.0f), 0.5f, 0.2f));
+    outEntities.push_back(SpawnPhysicsStaticBox(prefabs, assetManager, world, VectorSingle(0.0f, -0.25f, -5.5f, 0.0f), VectorSingle(12.0f, 0.5f, 12.0f, 0.0f), 0.7f, 0.1f));
+    outEntities.push_back(SpawnPhysicsStaticBox(prefabs, assetManager, world, VectorSingle(-6.25f, 1.25f, -5.5f, 0.0f), VectorSingle(0.5f, 2.5f, 12.5f, 0.0f), 0.5f, 0.2f));
+    outEntities.push_back(SpawnPhysicsStaticBox(prefabs, assetManager, world, VectorSingle(6.25f, 1.25f, -5.5f, 0.0f), VectorSingle(0.5f, 2.5f, 12.5f, 0.0f), 0.5f, 0.2f));
+    outEntities.push_back(SpawnPhysicsStaticBox(prefabs, assetManager, world, VectorSingle(0.0f, 1.25f, -11.75f, 0.0f), VectorSingle(12.5f, 2.5f, 0.5f, 0.0f), 0.5f, 0.2f));
+    outEntities.push_back(SpawnPhysicsStaticBox(prefabs, assetManager, world, VectorSingle(0.0f, 0.30f, 0.75f, 0.0f), VectorSingle(12.5f, 0.6f, 0.5f, 0.0f), 0.5f, 0.2f));
 
     for(u32 row = 0u; row < 3u; ++row){
         for(u32 col = 0u; col < 4u; ++col){
@@ -120,6 +128,8 @@ void CreateStressPhysicsScene(
                         const f32 pz = baseZ + (cast<f32>(bz) - 0.5f) * 0.38f;
                         outEntities.push_back(
                             SpawnPhysicsDynamicBox(
+                                prefabs,
+                                assetManager,
                                 world,
                                 VectorSingle(px, py, pz, 0.0f),
                                 VectorSingle(0.34f, 0.34f, 0.34f, 0.0f),
@@ -148,6 +158,8 @@ void CreateStressPhysicsScene(
             vz = -0.25f;
         outEntities.push_back(
             SpawnPhysicsDynamicSphere(
+                prefabs,
+                assetManager,
                 world,
                 VectorSingle(sx, sy, sz, 0.0f),
                 VectorSingle(0.28f, 0.28f, 0.28f, 0.0f),
@@ -165,6 +177,8 @@ void CreateStressPhysicsScene(
             ax = 4.8f;
         const f32 az = -3.5f - cast<f32>(ci % 3u) * 2.0f;
         const EntityID anchorId = SpawnPhysicsStaticBox(
+            prefabs,
+            assetManager,
             world,
             VectorSingle(ax, 3.2f, az, 0.0f),
             VectorSingle(0.24f, 0.24f, 0.24f, 0.0f),
@@ -181,6 +195,8 @@ void CreateStressPhysicsScene(
             const f32 lx = ax + signX * cast<f32>(linkIdx + 1u) * 0.08f;
             const f32 ly = 3.2f - cast<f32>(linkIdx + 1u) * 0.36f;
             const EntityID linkId = SpawnPhysicsDynamicBox(
+                prefabs,
+                assetManager,
                 world,
                 VectorSingle(lx, ly, az, 0.0f),
                 VectorSingle(0.22f, 0.22f, 0.22f, 0.0f),
@@ -212,6 +228,8 @@ void CreateStressPhysicsScene(
 
 
 void SpawnShowcaseAnchorAndBody(
+    const TestbedEntityPrefabs prefabs,
+    const AssetManager assetManager,
     const VectorSingle anchorPos,
     const VectorSingle bodyPos,
     mut World world,
@@ -221,14 +239,16 @@ void SpawnShowcaseAnchorAndBody(
 ){
     const VectorSingle smallScale(0.18f, 0.18f, 0.18f, 0.0f);
     const VectorSingle bodyScale(0.28f, 0.28f, 0.28f, 0.0f);
-    outAnchor = SpawnPhysicsStaticBox(world, anchorPos, smallScale, 0.5f, 0.1f);
-    outBody = SpawnPhysicsDynamicBox(world, bodyPos, bodyScale, 0.5f, 0.1f);
+    outAnchor = SpawnPhysicsStaticBox(prefabs, assetManager, world, anchorPos, smallScale, 0.5f, 0.1f);
+    outBody = SpawnPhysicsDynamicBox(prefabs, assetManager, world, bodyPos, bodyScale, 0.5f, 0.1f);
     outEntities.push_back(outAnchor);
     outEntities.push_back(outBody);
 }
 
 void CreateShowcasePhysicsScene(
     const TestbedPhysicsBackendChoice backendChoice,
+    const TestbedEntityPrefabs prefabs,
+    const AssetManager assetManager,
     mut World world,
     mut EntityID outConfigEntity,
     mut Vector<EntityID> outEntities,
@@ -380,39 +400,42 @@ void CreateShowcasePhysicsScene(
     }
 
     {
-        Entity kinEnt = CreateRigidBodyTestbedEntity(world, VectorSingle(0.0f, 0.16f, -1.3f, 0.0f), BodyType::Kinematic);
-        kinEnt.getComponent<TransformComponent>().scale = f32x4(1.3f, 0.18f, 0.9f, 0.0f);
-        kinEnt.getComponent<RigidBodyComponent>().driveKinematicFromTransform = false;
-        mut ColliderComponent kCol = kinEnt.addComponent<ColliderComponent>();
-        kCol.primaryShape.shapeType = ShapeType::Hull;
-        kCol.primaryShape.halfExtents = f32x4(0.5f, 0.5f, 0.5f, 0.0f);
-        kCol.primaryShape.friction = 0.8f;
-        kCol.dirty = true;
-        mut ModelComponent kMdl = kinEnt.addComponent<ModelComponent>();
-        kMdl.model = AssetRef<Model>(s_TestbedBoxModelName);
-        mut RendererComponent kRnd = kinEnt.addComponent<RendererComponent>();
-        kRnd.material = AssetRef<Material>(s_TestbedWhiteMatName);
-        const ComponentInstanceId oscId = AttachLogicComponent(world, kinEnt.id(), Name("kinematic_oscillator"));
-        const Optional<mut LogicComponent> oscComp = world.borrowComponentById<LogicComponent>(kinEnt.id(), oscId);
-        if(oscComp.has_value()){
-            oscComp.value().setPendingOverride("amplitude", LogicFieldValueFromFloat(LogicFieldKind::F32, 1.15));
-            oscComp.value().setPendingOverride("angularSpeed", LogicFieldValueFromFloat(LogicFieldKind::F32, 1.4));
+        TransformComponent kinXf;
+        kinXf.position = f32x4(0.0f, 0.16f, -1.3f, 0.0f);
+        kinXf.rotation = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
+        kinXf.scale = f32x4(1.3f, 0.18f, 0.9f, 0.0f);
+        const EntityID kinId = InstantiateEntityAsset(prefabs.dynamicBox, assetManager, kinXf, world);
+        if(kinId.valid()){
+            Entity kinEnt = world.entity(kinId);
+            mut RigidBodyComponent kRb = kinEnt.getComponent<RigidBodyComponent>();
+            kRb.type = BodyType::Kinematic;
+            kRb.driveKinematicFromTransform = false;
+            kRb.dirty = true;
+            mut ColliderComponent kCol = kinEnt.getComponent<ColliderComponent>();
+            kCol.primaryShape.friction = 0.8f;
+            kCol.dirty = true;
+            const ComponentInstanceId oscId = AttachLogicComponent(world, kinId, Name("kinematic_oscillator"));
+            const Optional<mut LogicComponent> oscComp = world.borrowComponentById<LogicComponent>(kinId, oscId);
+            if(oscComp.has_value()){
+                oscComp.value().setPendingOverride("amplitude", LogicFieldValueFromFloat(LogicFieldKind::F32, 1.15));
+                oscComp.value().setPendingOverride("angularSpeed", LogicFieldValueFromFloat(LogicFieldKind::F32, 1.4));
+            }
+            outEntities.push_back(kinId);
         }
-        outEntities.push_back(kinEnt.id());
-        outEntities.push_back(SpawnPhysicsDynamicBox(world, VectorSingle(0.0f, 0.65f, -1.3f, 0.0f), VectorSingle(0.34f, 0.34f, 0.34f, 0.0f), 0.7f, 0.1f));
+        outEntities.push_back(SpawnPhysicsDynamicBox(prefabs, assetManager, world, VectorSingle(0.0f, 0.65f, -1.3f, 0.0f), VectorSingle(0.34f, 0.34f, 0.34f, 0.0f), 0.7f, 0.1f));
     }
 
     outEntities.push_back(SpawnShowcaseBasicShape(world, ShapeType::Capsule, VectorSingle(-2.6f, 0.9f, -3.0f, 0.0f), BodyType::Dynamic));
     outEntities.push_back(SpawnShowcaseBasicShape(world, ShapeType::Cylinder, VectorSingle(-1.7f, 0.9f, -3.0f, 0.0f), BodyType::Dynamic));
     outEntities.push_back(SpawnShowcaseBasicShape(world, ShapeType::Cone, VectorSingle(-0.8f, 0.9f, -3.0f, 0.0f), BodyType::Dynamic));
     outEntities.push_back(SpawnShowcaseBasicShape(world, ShapeType::TaperedCapsule, VectorSingle(0.1f, 0.9f, -3.0f, 0.0f), BodyType::Dynamic));
-    outEntities.push_back(SpawnPhysicsDynamicBox(world, VectorSingle(1.0f, 0.8f, -3.0f, 0.0f), VectorSingle(0.45f, 0.45f, 0.45f, 0.0f), 0.6f, 0.1f));
-    outEntities.push_back(SpawnPhysicsDynamicSphere(world, VectorSingle(1.9f, 1.0f, -3.0f, 0.0f), VectorSingle(0.42f, 0.42f, 0.42f, 0.0f), VectorSingle(0.0f, 0.0f, 0.0f, 0.0f), 1.0f, 0.5f, 0.45f));
+    outEntities.push_back(SpawnPhysicsDynamicBox(prefabs, assetManager, world, VectorSingle(1.0f, 0.8f, -3.0f, 0.0f), VectorSingle(0.45f, 0.45f, 0.45f, 0.0f), 0.6f, 0.1f));
+    outEntities.push_back(SpawnPhysicsDynamicSphere(prefabs, assetManager, world, VectorSingle(1.9f, 1.0f, -3.0f, 0.0f), VectorSingle(0.42f, 0.42f, 0.42f, 0.0f), VectorSingle(0.0f, 0.0f, 0.0f, 0.0f), 1.0f, 0.5f, 0.45f));
 
     {
         EntityID anc = s_InvalidEntityId;
         EntityID bod = s_InvalidEntityId;
-        SpawnShowcaseAnchorAndBody(VectorSingle(-2.8f, 2.2f, -4.4f, 0.0f), VectorSingle(-2.8f, 1.6f, -4.4f, 0.0f), world, outEntities, anc, bod);
+        SpawnShowcaseAnchorAndBody(prefabs, assetManager, VectorSingle(-2.8f, 2.2f, -4.4f, 0.0f), VectorSingle(-2.8f, 1.6f, -4.4f, 0.0f), world, outEntities, anc, bod);
         Entity je = SpawnShowcaseJointEntity(anc, bod, JointType::Revolute, world, outEntities);
         mut JointComponent jc = je.getComponent<JointComponent>();
         jc.primaryJoint.settings.localAxisA = f32x4(0.0f, 0.0f, 1.0f, 0.0f);
@@ -425,7 +448,7 @@ void CreateShowcasePhysicsScene(
     {
         EntityID anc = s_InvalidEntityId;
         EntityID bod = s_InvalidEntityId;
-        SpawnShowcaseAnchorAndBody(VectorSingle(-1.9f, 2.2f, -4.4f, 0.0f), VectorSingle(-1.9f, 1.8f, -4.4f, 0.0f), world, outEntities, anc, bod);
+        SpawnShowcaseAnchorAndBody(prefabs, assetManager, VectorSingle(-1.9f, 2.2f, -4.4f, 0.0f), VectorSingle(-1.9f, 1.8f, -4.4f, 0.0f), world, outEntities, anc, bod);
         Entity je = SpawnShowcaseJointEntity(anc, bod, JointType::Prismatic, world, outEntities);
         mut JointComponent jc = je.getComponent<JointComponent>();
         jc.primaryJoint.settings.localAxisA = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
@@ -435,7 +458,7 @@ void CreateShowcasePhysicsScene(
     {
         EntityID anc = s_InvalidEntityId;
         EntityID bod = s_InvalidEntityId;
-        SpawnShowcaseAnchorAndBody(VectorSingle(-1.0f, 2.2f, -4.4f, 0.0f), VectorSingle(-1.0f, 1.3f, -4.4f, 0.0f), world, outEntities, anc, bod);
+        SpawnShowcaseAnchorAndBody(prefabs, assetManager, VectorSingle(-1.0f, 2.2f, -4.4f, 0.0f), VectorSingle(-1.0f, 1.3f, -4.4f, 0.0f), world, outEntities, anc, bod);
         Entity je = SpawnShowcaseJointEntity(anc, bod, JointType::Distance, world, outEntities);
         mut JointComponent jc = je.getComponent<JointComponent>();
         jc.primaryJoint.settings.length = 0.85f;
@@ -446,7 +469,7 @@ void CreateShowcasePhysicsScene(
     {
         EntityID anc = s_InvalidEntityId;
         EntityID bod = s_InvalidEntityId;
-        SpawnShowcaseAnchorAndBody(VectorSingle(-0.1f, 2.2f, -4.4f, 0.0f), VectorSingle(-0.1f, 1.6f, -4.4f, 0.0f), world, outEntities, anc, bod);
+        SpawnShowcaseAnchorAndBody(prefabs, assetManager, VectorSingle(-0.1f, 2.2f, -4.4f, 0.0f), VectorSingle(-0.1f, 1.6f, -4.4f, 0.0f), world, outEntities, anc, bod);
         Entity je = SpawnShowcaseJointEntity(anc, bod, JointType::Spherical, world, outEntities);
         mut JointComponent jc = je.getComponent<JointComponent>();
         jc.primaryJoint.settings.localAxisA = f32x4(0.0f, -1.0f, 0.0f, 0.0f);
@@ -458,7 +481,7 @@ void CreateShowcasePhysicsScene(
     {
         EntityID anc = s_InvalidEntityId;
         EntityID bod = s_InvalidEntityId;
-        SpawnShowcaseAnchorAndBody(VectorSingle(0.8f, 2.2f, -4.4f, 0.0f), VectorSingle(0.8f, 1.6f, -4.4f, 0.0f), world, outEntities, anc, bod);
+        SpawnShowcaseAnchorAndBody(prefabs, assetManager, VectorSingle(0.8f, 2.2f, -4.4f, 0.0f), VectorSingle(0.8f, 1.6f, -4.4f, 0.0f), world, outEntities, anc, bod);
         Entity je = SpawnShowcaseJointEntity(anc, bod, JointType::SixDof, world, outEntities);
         mut JointComponent jc = je.getComponent<JointComponent>();
         jc.primaryJoint.settings.localAxisA = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
@@ -475,8 +498,8 @@ void CreateShowcasePhysicsScene(
     {
         EntityID gAnc = s_InvalidEntityId;
         EntityID gA = s_InvalidEntityId;
-        SpawnShowcaseAnchorAndBody(VectorSingle(1.75f, 2.2f, -4.4f, 0.0f), VectorSingle(1.55f, 1.6f, -4.4f, 0.0f), world, outEntities, gAnc, gA);
-        const EntityID gB = SpawnPhysicsDynamicBox(world, VectorSingle(1.95f, 1.6f, -4.4f, 0.0f), VectorSingle(0.24f, 0.24f, 0.24f, 0.0f), 0.5f, 0.1f);
+        SpawnShowcaseAnchorAndBody(prefabs, assetManager, VectorSingle(1.75f, 2.2f, -4.4f, 0.0f), VectorSingle(1.55f, 1.6f, -4.4f, 0.0f), world, outEntities, gAnc, gA);
+        const EntityID gB = SpawnPhysicsDynamicBox(prefabs, assetManager, world, VectorSingle(1.95f, 1.6f, -4.4f, 0.0f), VectorSingle(0.24f, 0.24f, 0.24f, 0.0f), 0.5f, 0.1f);
         outEntities.push_back(gB);
         Entity revA = SpawnShowcaseJointEntity(gAnc, gA, JointType::Revolute, world, outEntities);
         mut JointComponent jra = revA.getComponent<JointComponent>();
@@ -493,8 +516,8 @@ void CreateShowcasePhysicsScene(
         jg.primaryJoint.settings.ratio = 2.0f;
     }
     {
-        const EntityID pA = SpawnPhysicsDynamicBox(world, VectorSingle(2.5f, 1.8f, -4.4f, 0.0f), VectorSingle(0.24f, 0.24f, 0.24f, 0.0f), 0.5f, 0.1f);
-        const EntityID pB = SpawnPhysicsDynamicBox(world, VectorSingle(3.1f, 1.5f, -4.4f, 0.0f), VectorSingle(0.24f, 0.24f, 0.24f, 0.0f), 0.5f, 0.1f);
+        const EntityID pA = SpawnPhysicsDynamicBox(prefabs, assetManager, world, VectorSingle(2.5f, 1.8f, -4.4f, 0.0f), VectorSingle(0.24f, 0.24f, 0.24f, 0.0f), 0.5f, 0.1f);
+        const EntityID pB = SpawnPhysicsDynamicBox(prefabs, assetManager, world, VectorSingle(3.1f, 1.5f, -4.4f, 0.0f), VectorSingle(0.24f, 0.24f, 0.24f, 0.0f), 0.5f, 0.1f);
         outEntities.push_back(pA);
         outEntities.push_back(pB);
         Entity pulley = SpawnShowcaseJointEntity(pA, pB, JointType::Pulley, world, outEntities);
@@ -504,9 +527,9 @@ void CreateShowcasePhysicsScene(
         jp.primaryJoint.settings.lengthA = 0.9f; jp.primaryJoint.settings.lengthB = 1.2f; jp.primaryJoint.settings.ratio = 1.0f;
     }
     {
-        const EntityID rpFrame = SpawnPhysicsStaticBox(world, VectorSingle(-2.4f, 2.0f, -5.8f, 0.0f), VectorSingle(0.18f, 0.18f, 0.18f, 0.0f), 0.5f, 0.1f);
-        const EntityID rack = SpawnPhysicsDynamicBox(world, VectorSingle(-2.4f, 1.5f, -5.8f, 0.0f), VectorSingle(0.45f, 0.14f, 0.18f, 0.0f), 0.5f, 0.1f);
-        const EntityID pinion = SpawnPhysicsDynamicBox(world, VectorSingle(-2.4f, 1.15f, -5.8f, 0.0f), VectorSingle(0.24f, 0.24f, 0.18f, 0.0f), 0.5f, 0.1f);
+        const EntityID rpFrame = SpawnPhysicsStaticBox(prefabs, assetManager, world, VectorSingle(-2.4f, 2.0f, -5.8f, 0.0f), VectorSingle(0.18f, 0.18f, 0.18f, 0.0f), 0.5f, 0.1f);
+        const EntityID rack = SpawnPhysicsDynamicBox(prefabs, assetManager, world, VectorSingle(-2.4f, 1.5f, -5.8f, 0.0f), VectorSingle(0.45f, 0.14f, 0.18f, 0.0f), 0.5f, 0.1f);
+        const EntityID pinion = SpawnPhysicsDynamicBox(prefabs, assetManager, world, VectorSingle(-2.4f, 1.15f, -5.8f, 0.0f), VectorSingle(0.24f, 0.24f, 0.18f, 0.0f), 0.5f, 0.1f);
         outEntities.push_back(rpFrame);
         outEntities.push_back(rack);
         outEntities.push_back(pinion);
@@ -529,7 +552,7 @@ void CreateShowcasePhysicsScene(
     {
         EntityID pathAnc = s_InvalidEntityId;
         EntityID pathBod = s_InvalidEntityId;
-        SpawnShowcaseAnchorAndBody(VectorSingle(-1.3f, 2.1f, -5.8f, 0.0f), VectorSingle(-1.3f, 2.3f, -5.8f, 0.0f), world, outEntities, pathAnc, pathBod);
+        SpawnShowcaseAnchorAndBody(prefabs, assetManager, VectorSingle(-1.3f, 2.1f, -5.8f, 0.0f), VectorSingle(-1.3f, 2.3f, -5.8f, 0.0f), world, outEntities, pathAnc, pathBod);
         Entity pe = SpawnShowcaseJointEntity(pathAnc, pathBod, JointType::Path, world, outEntities);
         mut JointComponent jpt = pe.getComponent<JointComponent>();
         jpt.primaryJoint.pathPoints.push_back(f32x4(-0.35f, 0.0f, 0.0f, 0.0f));
@@ -542,14 +565,14 @@ void CreateShowcasePhysicsScene(
     {
         EntityID ropeAnc = s_InvalidEntityId;
         EntityID ropeBod = s_InvalidEntityId;
-        SpawnShowcaseAnchorAndBody(VectorSingle(2.5f, 2.3f, -5.8f, 0.0f), VectorSingle(2.8f, 1.4f, -5.8f, 0.0f), world, outEntities, ropeAnc, ropeBod);
+        SpawnShowcaseAnchorAndBody(prefabs, assetManager, VectorSingle(2.5f, 2.3f, -5.8f, 0.0f), VectorSingle(2.8f, 1.4f, -5.8f, 0.0f), world, outEntities, ropeAnc, ropeBod);
         Entity re = SpawnShowcaseJointEntity(ropeAnc, ropeBod, JointType::Rope, world, outEntities);
         re.getComponent<JointComponent>().primaryJoint.settings.maxLength = 1.05f;
     }
     {
         EntityID fixAnc = s_InvalidEntityId;
         EntityID fixBod = s_InvalidEntityId;
-        SpawnShowcaseAnchorAndBody(VectorSingle(3.5f, 2.2f, -4.4f, 0.0f), VectorSingle(3.5f, 1.75f, -4.4f, 0.0f), world, outEntities, fixAnc, fixBod);
+        SpawnShowcaseAnchorAndBody(prefabs, assetManager, VectorSingle(3.5f, 2.2f, -4.4f, 0.0f), VectorSingle(3.5f, 1.75f, -4.4f, 0.0f), world, outEntities, fixAnc, fixBod);
         Entity fe = SpawnShowcaseJointEntity(fixAnc, fixBod, JointType::Fixed, world, outEntities);
         mut JointComponent jf = fe.getComponent<JointComponent>();
         jf.primaryJoint.settings.localAnchorA = f32x4(0.0f, -0.25f, 0.0f, 0.0f);
@@ -558,7 +581,7 @@ void CreateShowcasePhysicsScene(
     {
         EntityID whlAnc = s_InvalidEntityId;
         EntityID whlBod = s_InvalidEntityId;
-        SpawnShowcaseAnchorAndBody(VectorSingle(3.6f, 2.2f, -5.8f, 0.0f), VectorSingle(3.6f, 1.55f, -5.8f, 0.0f), world, outEntities, whlAnc, whlBod);
+        SpawnShowcaseAnchorAndBody(prefabs, assetManager, VectorSingle(3.6f, 2.2f, -5.8f, 0.0f), VectorSingle(3.6f, 1.55f, -5.8f, 0.0f), world, outEntities, whlAnc, whlBod);
         Entity we = SpawnShowcaseJointEntity(whlAnc, whlBod, JointType::Wheel, world, outEntities);
         mut JointComponent jw = we.getComponent<JointComponent>();
         jw.primaryJoint.settings.localAxisA = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
@@ -575,17 +598,20 @@ void CreateShowcasePhysicsScene(
     }
 
     {
-        Entity vehEnt = SpawnTestbedVehicleEntity(world, VectorSingle(4.0f, 0.9f, -3.4f, 0.0f), outEntities);
-        mut VehicleComponent vc = vehEnt.getComponent<VehicleComponent>();
-        vc.engine.forwardGearRatios[0u] = 3.5f;
-        vc.engine.forwardGearRatios[1u] = 2.2f;
-        vc.engine.forwardGearRatios[2u] = 1.5f;
-        vc.engine.forwardGearRatios[3u] = 1.1f;
-        vc.engine.forwardGearRatios[4u] = 0.9f;
-        vc.engine.forwardGearRatios[5u] = 0.75f;
-        vc.input.brake = 0.0f;
-        outRefs.vehicleEntity = vehEnt.id();
-        outEntities.push_back(vehEnt.id());
+        const EntityID vehId = SpawnTestbedVehicleEntity(prefabs, assetManager, world, VectorSingle(4.0f, 0.9f, -3.4f, 0.0f), outEntities);
+        if(vehId.valid()){
+            Entity vehEnt = world.entity(vehId);
+            mut VehicleComponent vc = vehEnt.getComponent<VehicleComponent>();
+            vc.engine.forwardGearRatios[0u] = 3.5f;
+            vc.engine.forwardGearRatios[1u] = 2.2f;
+            vc.engine.forwardGearRatios[2u] = 1.5f;
+            vc.engine.forwardGearRatios[3u] = 1.1f;
+            vc.engine.forwardGearRatios[4u] = 0.9f;
+            vc.engine.forwardGearRatios[5u] = 0.75f;
+            vc.input.brake = 0.0f;
+            outRefs.vehicleEntity = vehId;
+            outEntities.push_back(vehId);
+        }
     }
 
     outEntities.push_back(SpawnTestbedRagdollEntity(world, VectorSingle(0.0f, 1.6f, -5.8f, 0.0f), 0.42f, 0.20f, true, 1.4f));
@@ -598,7 +624,7 @@ void CreateShowcasePhysicsScene(
         fvc.volume.flowVelocity = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
         fvc.volume.density = 1200.0f;
         outEntities.push_back(fluidEnt.id());
-        outEntities.push_back(SpawnPhysicsDynamicBox(world, VectorSingle(0.2f, 0.9f, -7.8f, 0.0f), VectorSingle(0.35f, 0.35f, 0.35f, 0.0f), 0.4f, 0.1f));
+        outEntities.push_back(SpawnPhysicsDynamicBox(prefabs, assetManager, world, VectorSingle(0.2f, 0.9f, -7.8f, 0.0f), VectorSingle(0.35f, 0.35f, 0.35f, 0.0f), 0.4f, 0.1f));
 
         Entity fluidSph = CreatePositionedTestbedEntity(world, VectorSingle(-4.8f, 0.9f, -7.8f, 0.0f));
         mut FluidVolumeComponent fvs = fluidSph.addComponent<FluidVolumeComponent>();
@@ -620,7 +646,7 @@ void CreateShowcasePhysicsScene(
 
     {
         SpawnShowcaseForceFieldEntity(VectorSingle(3.0f, 1.3f, -8.8f, 0.0f), ForceFieldType::Vortex, true, VectorSingle(1.8f, 1.2f, 1.8f, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), true, 2.0f, 12.0f, world, outEntities);
-        outEntities.push_back(SpawnPhysicsDynamicSphere(world, VectorSingle(2.4f, 1.5f, -8.8f, 0.0f), VectorSingle(0.25f, 0.25f, 0.25f, 0.0f), VectorSingle(0.0f, 0.0f, 1.5f, 0.0f), 0.5f, 0.3f, 0.3f));
+        outEntities.push_back(SpawnPhysicsDynamicSphere(prefabs, assetManager, world, VectorSingle(2.4f, 1.5f, -8.8f, 0.0f), VectorSingle(0.25f, 0.25f, 0.25f, 0.0f), VectorSingle(0.0f, 0.0f, 1.5f, 0.0f), 0.5f, 0.3f, 0.3f));
         SpawnShowcaseForceFieldEntity(VectorSingle(-3.6f, 1.2f, -9.2f, 0.0f), ForceFieldType::PointGravity, false, VectorSingle(0.0f), VectorSingle(0.0f), false, 1.6f, 10.0f, world, outEntities);
         SpawnShowcaseForceFieldEntity(VectorSingle(-0.6f, 1.2f, -9.8f, 0.0f), ForceFieldType::BoxWind, true, VectorSingle(1.1f, 0.8f, 0.8f, 0.0f), VectorSingle(1.0f, 0.2f, 0.0f, 0.0f), false, 0.0f, 7.0f, world, outEntities);
         SpawnShowcaseForceFieldEntity(VectorSingle(-5.4f, 0.9f, -5.2f, 0.0f), ForceFieldType::DampingZone, true, VectorSingle(0.8f, 0.7f, 0.8f, 0.0f), VectorSingle(0.0f), false, 0.0f, 3.5f, world, outEntities);
@@ -671,7 +697,7 @@ void CreateShowcasePhysicsScene(
         sbc.softBody.selfCollisionRadius = 0.04f;
         outEntities.push_back(softEnt.id());
 
-        const EntityID sbHook = SpawnPhysicsStaticBox(world, VectorSingle(-1.5f, 2.4f, -9.2f, 0.0f), VectorSingle(0.18f, 0.18f, 0.18f, 0.0f), 0.5f, 0.1f);
+        const EntityID sbHook = SpawnPhysicsStaticBox(prefabs, assetManager, world, VectorSingle(-1.5f, 2.4f, -9.2f, 0.0f), VectorSingle(0.18f, 0.18f, 0.18f, 0.0f), 0.5f, 0.1f);
         outEntities.push_back(sbHook);
         const Optional<mut PhysicsSystem> physicsSystem = world.borrowSystem<PhysicsSystem>();
         if(physicsSystem.has_value())

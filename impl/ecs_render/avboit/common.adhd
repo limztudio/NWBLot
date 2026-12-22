@@ -113,11 +113,14 @@ b8 NwbAvboitCsgPixelDiscard(const NwbAvboitDrawPushConstants push, const VectorS
 
     const u32 receiverIndex = push.mesh.dispatch[s_ShaderMeshPushDispatchInstanceIndex];
     const u32 csgContextHeapSlot = push.avboit.nwbAvboitHeapSlots[s_ShaderAvboitPushHeapSlotCsgContext];
+    NwbCsgReceiverRange receiverRange;
+    if(!NwbCsgReceiverPixelInQuadWorkRect(csgContextHeapSlot, receiverIndex, rasterPosition, receiverRange))
+        return false;
     const VectorSingle worldPos3 = VectorSingle(worldPosition.xyz, 0.0f);
     const f32 worldDistanceTolerance = NwbCsgPixelWorldDistanceTolerance(worldPos3);
-    const u32 clipState = NwbCsgReceiverPixelClipState(
+    const u32 clipState = NwbCsgReceiverPixelClipStateFromRange(
         csgContextHeapSlot,
-        receiverIndex,
+        receiverRange,
         rasterPosition,
         worldPos3,
         worldDistanceTolerance,

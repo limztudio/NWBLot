@@ -261,6 +261,8 @@ NwbGiTraceHit NwbGiHwTraceClosest(
                 fastT,
                 fastHit && fastInstance == streamInst,
                 0.0f,
+                true,
+                f32x2u(0.0f),
                 streamInst,
                 otherInst,
                 s_ShaderCsgRayInvalidIndex,

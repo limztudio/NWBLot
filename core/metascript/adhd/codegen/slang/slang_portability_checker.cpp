@@ -562,7 +562,7 @@ b8 SlangPortabilityChecker::checkTypeRef(
     const auto checkTypeArgs = [&](){
         b8 ok = true;
         for(const TypeArg& targ : type.templateArgs){
-            if(targ.type && m_symbols.findGlobalConstant(targ.type->name))
+            if(targ.type && (m_symbols.findGlobalConstant(targ.type->name) || FindBuiltinGlobalConstant(targ.type->name)))
                 continue;
             if(targ.type && !checkTypeRef(errors, *targ.type, outerTemplateParams, innerTemplateParams, depth + 1u))
                 ok = false;

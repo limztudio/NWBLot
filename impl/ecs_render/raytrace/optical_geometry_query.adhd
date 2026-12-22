@@ -217,21 +217,21 @@ b8 NwbOpticalQueryClosestSurfaceHit(
         ray.Direction = VectorSingle(direction.xyz, 0.0f).xyz;
         ray.TMin = minimum;
         ray.TMax = localMaximum;
-        RayQuery<RAY_FLAG_FORCE_OPAQUE> query;
-        query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRayTracingAllInstanceMask, ray);
-        while(query.Proceed()){}
+        RayQuery<RAY_FLAG_FORCE_OPAQUE> fastQuery;
+        fastQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRayTracingAllInstanceMask, ray);
+        while(fastQuery.Proceed()){}
 #if NWB_RT_CSG_ENABLED
         fastClosest.physicalQueries = 1u;
 #endif
-        if(query.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
+        if(fastQuery.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
             fastClosest.hit = true;
-            fastClosest.frontFace = query.CommittedTriangleFrontFace();
-            fastClosest.instance = query.CommittedInstanceID();
-            fastClosest.primitive = query.CommittedPrimitiveIndex();
-            fastClosest.distance = query.CommittedRayT();
-            fastClosest.barycentrics = query.CommittedTriangleBarycentrics();
+            fastClosest.frontFace = fastQuery.CommittedTriangleFrontFace();
+            fastClosest.instance = fastQuery.CommittedInstanceID();
+            fastClosest.primitive = fastQuery.CommittedPrimitiveIndex();
+            fastClosest.distance = fastQuery.CommittedRayT();
+            fastClosest.barycentrics = fastQuery.CommittedTriangleBarycentrics();
 #if !NWB_RT_NO_GEOMETRY_MATRIX
-            fastClosest.worldToObject = query.CommittedWorldToObject3x4();
+            fastClosest.worldToObject = fastQuery.CommittedWorldToObject3x4();
 #endif
             if(insideMedium){
                 if(!fastHitFlagsLoaded){
@@ -370,6 +370,7 @@ b8 NwbOpticalQueryClosestSurfaceHit(
                 fastClosest.instance,
                 fastClosest.frontFace,
                 capTol,
+                true,
                 hitCap,
                 capT,
                 capCutter,
@@ -534,17 +535,23 @@ b8 NwbOpticalQueryClosestSurfaceHit(
                     otherCheckMax = fastClosest.distance + s_ShaderCsgBoundsEpsilon;
                 needOtherCheck = true;
             }
-            else if(!insideMedium && fastClosest.hit){
-                if(!fastHitFlagsLoaded){
-                    fastHitFlags = config.instanceMaterials.loadUniform(fastClosest.instance).flags;
-                    fastHitFlagsLoaded = true;
+            else if(!insideMedium){
+                b8 checkContaining = !fastClosest.hit;
+                if(fastClosest.hit){
+                    if(!fastHitFlagsLoaded){
+                        fastHitFlags = config.instanceMaterials.loadUniform(fastClosest.instance).flags;
+                        fastHitFlagsLoaded = true;
+                    }
+                    if((fastHitFlags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u){
+                        streamInst = fastClosest.instance;
+                        otherCheckMax = fastClosest.distance + s_ShaderCsgBoundsEpsilon;
+                        needOtherCheck = true;
+                    }
+                    else{
+                        checkContaining = true;
+                    }
                 }
-                if((fastHitFlags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u){
-                    streamInst = fastClosest.instance;
-                    otherCheckMax = fastClosest.distance + s_ShaderCsgBoundsEpsilon;
-                    needOtherCheck = true;
-                }
-                else{
+                if(checkContaining){
                     const VectorSingle pEnd = o3 + d3 * fastClosest.distance;
                     u32 containInst = s_ShaderCsgRayInvalidIndex;
                     if(NwbCsgRayFindSingleContainingReceiver(csgContextSlot, csgHeader, p0, pEnd, s_ShaderCsgBoundsEpsilon, containInst)){
@@ -553,16 +560,6 @@ b8 NwbOpticalQueryClosestSurfaceHit(
                         streamInst = containInst;
                         streamMax = fastClosest.distance;
                     }
-                }
-            }
-            else if(!insideMedium){
-                const VectorSingle pEnd = o3 + d3 * fastClosest.distance;
-                u32 containInst = s_ShaderCsgRayInvalidIndex;
-                if(NwbCsgRayFindSingleContainingReceiver(csgContextSlot, csgHeader, p0, pEnd, s_ShaderCsgBoundsEpsilon, containInst)){
-                    tryStream = true;
-                    nonCsgCheck = true;
-                    streamInst = containInst;
-                    streamMax = fastClosest.distance;
                 }
             }
             if(needOtherCheck){
@@ -622,6 +619,8 @@ b8 NwbOpticalQueryClosestSurfaceHit(
                     fastClosest.distance,
                     fastClosest.hit && fastClosest.instance == streamInst,
                     streamFastTol,
+                    fastClosest.frontFace,
+                    fastClosest.barycentrics,
                     streamInst,
                     otherInst,
                     s_ShaderCsgRayInvalidIndex,

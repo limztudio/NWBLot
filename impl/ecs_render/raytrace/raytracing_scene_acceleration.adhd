@@ -531,8 +531,7 @@ b8 RendererRayTracingSystem::prepareSceneTlasResources(){
     if(!canReuseTlas){
         const u64 topologyHash = ComputeTlasTopologyIdentity(Span<RayTracingInstanceDesc>(instances));
         const b8 performUpdate =
-            !tlasGeometryStable
-            && this.m_rayTracingState.sceneBvh.m_tlasBuildAccepted
+            this.m_rayTracingState.sceneBvh.m_tlasBuildAccepted
             && !this.m_rayTracingState.sceneBvh.m_tlasBackingFresh
             && this.m_rayTracingState.sceneBvh.m_tlasWasGpuPatched == useTlasInstanceBuffer
             && this.m_rayTracingState.sceneBvh.m_tlasAcceptedInstanceCount == cast<u32>(instances.size())

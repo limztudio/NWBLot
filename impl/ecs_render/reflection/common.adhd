@@ -169,14 +169,16 @@ b8 NwbReflectionLoadSurfaceWithSample<const b8 glass>(
         const VectorSingle world = Mul(clipToWorld, VectorSingle(ndcXY.x, ndcXY.y, depth, 1.0f));
         if((cast<u32>(All(Abs(world) <= maxVal)) & cast<u32>(world.w != 0.0f)) == 0u)
             return false;
-        position = VectorSingle((world / world.w).xyz, 0.0f);
+        const f32 invWorldW = 1.0f / world.w;
+        position = VectorSingle(world.x * invWorldW, world.y * invWorldW, world.z * invWorldW, 0.0f);
 
         const f32 nextDepth = Min(AsFloat(AsUInt(depth) + s_ReflectionGlassDepthUncertaintySteps), 1.0f);
         const VectorSingle col2 = VectorSingle(view.clipToWorld[0u].z, view.clipToWorld[1u].z, view.clipToWorld[2u].z, view.clipToWorld[3u].z);
         const VectorSingle nextWorld = world + col2 * (nextDepth - depth);
         if((cast<u32>(All(Abs(nextWorld) <= maxVal)) & cast<u32>(nextWorld.w != 0.0f)) == 0u)
             return false;
-        const VectorSingle nextPosition = VectorSingle((nextWorld / nextWorld.w).xyz, 0.0f);
+        const f32 invNextW = 1.0f / nextWorld.w;
+        const VectorSingle nextPosition = VectorSingle(nextWorld.x * invNextW, nextWorld.y * invNextW, nextWorld.z * invNextW, 0.0f);
         if(!All(Abs(nextPosition).xyz <= maxVal.xyz))
             return false;
         originUncertainty = Length((nextPosition - position).xyz);

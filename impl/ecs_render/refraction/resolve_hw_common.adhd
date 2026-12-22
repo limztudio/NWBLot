@@ -809,6 +809,7 @@ b8 NwbRefractionTryResolveHardware(
                 geometry.instance,
                 geometry.frontFace,
                 entry.bias,
+                false,
                 hitCap,
                 capT,
                 capCutter,
@@ -923,8 +924,11 @@ b8 NwbRefractionTryResolveHardware(
                     streamInstFlags = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgHeader, streamInst).z;
                 if(
                     insideVolume
-                    && (streamInstFlags & s_ShaderCsgRayReceiverIsolated) != 0u
                     && (entry.bias * 2.0f) <= (s_CsgReceiverMaskPadScale - 1.0f) * s_ShaderCsgBoundsEpsilon
+                    && (
+                        (streamInstFlags & s_ShaderCsgRayReceiverIsolated) != 0u
+                        || ((streamInstFlags & s_ShaderCsgRayReceiverClassIsolated) != 0u && NwbCsgRayPointOutsideOpaqueReceivers(csgHeader, p0, s_ShaderCsgBoundsEpsilon))
+                    )
                 ){
                     tryStream = true;
                 }
@@ -978,6 +982,8 @@ b8 NwbRefractionTryResolveHardware(
                     geometry.distance,
                     geometry.hit && geometry.instance == streamInst,
                     streamFastTol,
+                    geometry.frontFace,
+                    geometry.barycentrics,
                     streamInst,
                     otherInst,
                     requiredHitInstance,

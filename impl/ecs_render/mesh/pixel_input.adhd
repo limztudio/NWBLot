@@ -82,11 +82,14 @@ void NwbMeshCsgClipPixel(const u32 csgContextHeapSlot, const NwbMeshPixelInput p
     if((rasterFlags & s_ShaderMeshRasterFlagCsgUnaffected) != 0u)
         return;
 
+    NwbCsgReceiverRange receiverRange;
+    if(!NwbCsgReceiverPixelInQuadWorkRect(csgContextHeapSlot, receiverIndex, VectorSingle(pixelInput.position), receiverRange))
+        return;
     const VectorSingle worldPosition = VectorSingle(pixelInput.worldPosition.x, pixelInput.worldPosition.y, pixelInput.worldPosition.z, 0.0f);
     const f32 csgWorldDistanceTolerance = NwbCsgPixelWorldDistanceTolerance(worldPosition);
-    const u32 clipState = NwbCsgReceiverPixelClipState(
+    const u32 clipState = NwbCsgReceiverPixelClipStateFromRange(
         csgContextHeapSlot,
-        receiverIndex,
+        receiverRange,
         VectorSingle(pixelInput.position),
         worldPosition,
         csgWorldDistanceTolerance,

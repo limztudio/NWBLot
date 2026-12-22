@@ -295,8 +295,18 @@ u32 NwbCsgRayFindOtherPointCutReceiverExclude2(
         return 2u;
     const f32 winEps = s_ShaderCsgBoundsEpsilon + s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Max(Abs(minimum), Abs(maximum)), s_CsgRayDistanceMagnitudeMin);
     u32 foundCount = 0u;
+    u32 startIdx = 0u;
     u32 mask = NwbCsgPointCandidates(contextSlot, header, p0, s_ShaderCsgBoundsEpsilon);
-    [loop] for(u32 i = 0u; i < header.activeReceiverCount; ++i){
+    if(NwbCsgRayPointOutsideOpaqueReceivers(header, p0, s_ShaderCsgBoundsEpsilon)){
+        startIdx = NwbCsgRayOpaqueActiveReceiverCount(contextSlot, header);
+        if(mask != 0xffffffffu){
+            if(startIdx >= 32u)
+                mask = 0u;
+            else if(startIdx != 0u)
+                mask &= ~((1u << startIdx) - 1u);
+        }
+    }
+    [loop] for(u32 i = startIdx; i < header.activeReceiverCount; ++i){
         if(!NwbCsgNextPointCandidate(mask, i))
             break;
         const u32 candInst = NwbCsgRayActiveInstance(contextSlot, header, i);
@@ -996,9 +1006,15 @@ b8 NwbCsgRayStreamingCapNormalFromHeader(
     if(boundary.cutter == s_ShaderCsgRayInvalidIndex)
         return false;
     const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(contextSlot, header, boundary.cutter);
+#if NWB_CSG_EXACT_BOX_ONLY
+    if(strictNormals)
+        return NwbCsgExactBoxUniqueCapNormal(cutter, worldPosition, outNormal) == 0u;
+    return NwbCsgExactBoxCapNormal(cutter, worldPosition, outNormal);
+#else
     if(strictNormals && !NwbCsgCutterNormalUnique(cutter, worldPosition))
         return false;
     return NwbCsgCutterCapNormal(cutter, worldPosition, outNormal);
+#endif
 }
 
 b8 NwbCsgRayStreamingCapNormal(
@@ -1022,8 +1038,18 @@ b8 NwbCsgRayPointOutsideOtherActiveReceivers(
         return true;
     if(!NwbCsgRaySupportsActiveReceiverBounds(header))
         return false;
+    u32 startIdx = 0u;
     u32 mask = NwbCsgPointCandidates(contextSlot, header, point, extraPad);
-    [loop] for(u32 i = 0u; i < header.activeReceiverCount; ++i){
+    if(NwbCsgRayPointOutsideOpaqueReceivers(header, point, extraPad)){
+        startIdx = NwbCsgRayOpaqueActiveReceiverCount(contextSlot, header);
+        if(mask != 0xffffffffu){
+            if(startIdx >= 32u)
+                mask = 0u;
+            else if(startIdx != 0u)
+                mask &= ~((1u << startIdx) - 1u);
+        }
+    }
+    [loop] for(u32 i = startIdx; i < header.activeReceiverCount; ++i){
         if(!NwbCsgNextPointCandidate(mask, i))
             break;
         const u32 candInst = NwbCsgRayActiveInstance(contextSlot, header, i);
@@ -1054,6 +1080,7 @@ b8 NwbCsgRayTryExactBoxInteriorCap(
     const u32 hitInstance,
     const b8 hitFrontFace,
     const f32 tol,
+    const b8 requireCapPosClear,
     out b8 outHitCap,
     out f32 outCapT,
     out u32 outCapCutter,
@@ -1068,6 +1095,7 @@ b8 NwbCsgRayTryExactBoxInteriorCap(
 
     const u32x4u range = NwbCsgRayReceiverRangeFromHeader(contextSlot, header, primaryInstance);
     const b8 isolated = (range.z & s_ShaderCsgRayReceiverIsolated) != 0u;
+    const b8 classIsolated = (range.z & s_ShaderCsgRayReceiverClassIsolated) != 0u;
     if(
         (range.z & s_ShaderCsgRayReceiverAllClosed) == 0u
         || (range.z & s_ShaderCsgRayReceiverUnsupported) != 0u
@@ -1084,7 +1112,8 @@ b8 NwbCsgRayTryExactBoxInteriorCap(
     const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
     const VectorSingle d3 = VectorSingle(direction.xyz, 0.0f);
     const VectorSingle p0 = o3 + d3 * minimum;
-    if(!isolated && !NwbCsgRayPointOutsideOtherActiveReceivers(contextSlot, header, p0, s_ShaderCsgBoundsEpsilon, primaryInstance))
+    const b8 p0ClearByClass = classIsolated && ((range.z & s_ShaderCsgRayReceiverTransparent) != 0u) && NwbCsgRayPointOutsideOpaqueReceivers(header, p0, s_ShaderCsgBoundsEpsilon);
+    if(!isolated && !p0ClearByClass && !NwbCsgRayPointOutsideOtherActiveReceivers(contextSlot, header, p0, s_ShaderCsgBoundsEpsilon, primaryInstance))
         return false;
 
     const f32 pad = Max(tol, s_ShaderCsgBoundsEpsilon);
@@ -1180,6 +1209,17 @@ b8 NwbCsgRayTryExactBoxInteriorCap(
             outHitCap = false;
             return true;
         }
+        if(!requireCapPosClear){
+            if(!hasHit){
+                outHitCap = false;
+                return true;
+            }
+            const VectorSingle hitPos = o3 + d3 * hitDistance;
+            if(NwbCsgRayPointOutsideTransparentCutter(header, hitPos, pad) && NwbCsgRayPointOutsideOpaqueCutter(header, hitPos, pad)){
+                outHitCap = false;
+                return true;
+            }
+        }
         return false;
     }
 
@@ -1192,7 +1232,7 @@ b8 NwbCsgRayTryExactBoxInteriorCap(
 #endif
 
     const VectorSingle capPos = o3 + d3 * bestCutT;
-    if((!isolated || pad > s_CsgReceiverMaskPadScale * s_ShaderCsgBoundsEpsilon) && !NwbCsgRayPointOutsideOtherActiveReceivers(contextSlot, header, capPos, pad, primaryInstance))
+    if(requireCapPosClear && (!isolated || pad > s_CsgReceiverMaskPadScale * s_ShaderCsgBoundsEpsilon) && !NwbCsgRayPointOutsideOtherActiveReceivers(contextSlot, header, capPos, pad, primaryInstance))
         return false;
     const NwbCsgCutter bestCutter = NwbCsgRayLoadCutterFromHeader(contextSlot, header, bestCutterIdx);
     VectorSingle capNormal = VectorSingle(0.0f);

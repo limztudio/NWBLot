@@ -53,15 +53,31 @@ b8 NwbCsgExactBoxWithinTolerance(const VectorSingle q, const f32 maxQ, const f32
     return Dot(clamped.xyz, clamped.xyz) <= tolerance * tolerance;
 }
 
-u32 NwbCsgReceiverPixelClipState(
+b8 NwbCsgReceiverPixelInQuadWorkRect(
     const u32 csgContextHeapSlot,
     const u32 receiverIndex,
+    const VectorSingle rasterPosition,
+    out NwbCsgReceiverRange outReceiverRange
+){
+    outReceiverRange = NwbCsgReceiverRanges(csgContextHeapSlot).loadUniform(receiverIndex);
+    const u32 pad = 2u;
+    const u32 minX = (Max(outReceiverRange.screenWorkRect.x, pad) - pad) & ~3u;
+    const u32 minY = (Max(outReceiverRange.screenWorkRect.y, pad) - pad) & ~3u;
+    const u32 maxX = (Min(outReceiverRange.screenWorkRect.z, u32.max - 5u) + 5u) & ~3u;
+    const u32 maxY = (Min(outReceiverRange.screenWorkRect.w, u32.max - 5u) + 5u) & ~3u;
+    const i32 px = cast<i32>(rasterPosition.x);
+    const i32 py = cast<i32>(rasterPosition.y);
+    return px >= 0 && py >= 0 && cast<u32>(px) >= minX && cast<u32>(py) >= minY && cast<u32>(px) < maxX && cast<u32>(py) < maxY;
+}
+
+u32 NwbCsgReceiverPixelClipStateFromRange(
+    const u32 csgContextHeapSlot,
+    const NwbCsgReceiverRange receiverRange,
     const VectorSingle rasterPosition,
     const VectorSingle worldPosition,
     const f32 worldDistanceTolerance,
     const f32 intervalDistanceTolerance
 ){
-    const NwbCsgReceiverRange receiverRange = NwbCsgReceiverRanges(csgContextHeapSlot).loadUniform(receiverIndex);
     const u32 pad = 2u;
     const u32 minX = Max(receiverRange.screenWorkRect.x, pad) - pad;
     const u32 minY = Max(receiverRange.screenWorkRect.y, pad) - pad;
@@ -107,6 +123,18 @@ u32 NwbCsgReceiverPixelClipState(
     if(nearInterval)
         return 1u;
     return 0u;
+}
+
+u32 NwbCsgReceiverPixelClipState(
+    const u32 csgContextHeapSlot,
+    const u32 receiverIndex,
+    const VectorSingle rasterPosition,
+    const VectorSingle worldPosition,
+    const f32 worldDistanceTolerance,
+    const f32 intervalDistanceTolerance
+){
+    const NwbCsgReceiverRange receiverRange = NwbCsgReceiverRanges(csgContextHeapSlot).loadUniform(receiverIndex);
+    return NwbCsgReceiverPixelClipStateFromRange(csgContextHeapSlot, receiverRange, rasterPosition, worldPosition, worldDistanceTolerance, intervalDistanceTolerance);
 }
 
 u32 NwbCsgClassifyMeshlet(const u32 csgContextHeapSlot, const u32 receiverIndex, const VectorSingle center, const f32 radius){

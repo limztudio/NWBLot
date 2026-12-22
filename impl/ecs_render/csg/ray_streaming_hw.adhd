@@ -147,6 +147,9 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
     const b8 canKeepFastHit,
     const f32 fastHitT,
     const f32 fastHitTol,
+    const b8 hasFastHitFace,
+    const b8 fastHitFrontFace,
+    const f32x2u fastHitBary,
     const b8 originOutsideUncutTransparent,
     mut u32 remainingQueries,
     out NwbCsgRayBoundary outBoundary,
@@ -198,6 +201,61 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
     }
 
     const b8 allClosed = (range.z & s_ShaderCsgRayReceiverAllClosed) != 0u;
+    const b8 isTransparent = (range.z & s_ShaderCsgRayReceiverTransparent) != 0u;
+    if(
+        allClosed
+        && cuts.cutCount == 1u
+#if !NWB_CSG_STREAM_SINGLE_CUTTER
+        && !cuts.hasCutterSeamTie
+#endif
+        && !originZeroWinding
+        && hasFastHitFace
+        && !fastHitFrontFace
+        && fastHitT > minimum
+        && fastHitT <= maximum
+    ){
+        const f32 baryMin = Min(Min(1.0f - fastHitBary.x - fastHitBary.y, fastHitBary.x), fastHitBary.y);
+        if(baryMin > 1.0e-3f){
+            const f32 capWinEps = s_ShaderCsgBoundsEpsilon + fastHitTol
+                + s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Max(Abs(minimum), Abs(fastHitT)), s_CsgRayDistanceMagnitudeMin);
+            const f32 minBound = Max(minimum, segment.x) + capWinEps;
+            const f32 maxBound = Min(fastHitT, maximum) - capWinEps;
+#if NWB_CSG_STREAM_CAP_CLEAR_TRACKING
+            const VectorSingle o3CapFast = VectorSingle(origin.xyz, 0.0f);
+            const f32 oMaxCapFast = Max(Max(Abs(o3CapFast.x), Abs(o3CapFast.y)), Abs(o3CapFast.z));
+            const f32 capNearTolFast = Max(4.0e-6f, 16.0f * s_FloatEpsilon * Max(1.0f, oMaxCapFast + Max(Abs(segment.y), 1.0f)));
+#endif
+            if(cuts.cut0.x > minBound && cuts.cut0.x < maxBound){
+                outBoundary.hit = true;
+                outBoundary.primitive = s_ShaderCsgRayInvalidIndex;
+                outBoundary.cutter = cuts.cut0Near;
+                outBoundary.distance = cuts.cut0.x;
+                outBoundary.frontFace = false;
+#if NWB_CSG_STREAM_CAP_CLEAR_TRACKING
+                if(isTransparent && cuts.cut0.y - cuts.cut0.x > capNearTolFast && cuts.cut0.x - minimum > capNearTolFast && fastHitT - cuts.cut0.x > capNearTolFast)
+                    outCapBoundaryClear = true;
+#endif
+                return 0u;
+            }
+            if(cuts.cut0.x < minimum - capWinEps && cuts.cut0.y > minBound && cuts.cut0.y < maxBound){
+                outBoundary.hit = true;
+                outBoundary.primitive = s_ShaderCsgRayInvalidIndex;
+#if NWB_CSG_STREAM_SINGLE_CUTTER
+                outBoundary.cutter = cuts.cut0Near;
+#else
+                outBoundary.cutter = cuts.cut0Far;
+#endif
+                outBoundary.distance = cuts.cut0.y;
+                outBoundary.frontFace = true;
+#if NWB_CSG_STREAM_CAP_CLEAR_TRACKING
+                if(isTransparent && cuts.cut0.y - cuts.cut0.x > capNearTolFast && cuts.cut0.y - minimum > capNearTolFast && fastHitT - cuts.cut0.y > capNearTolFast)
+                    outCapBoundaryClear = true;
+#endif
+                return 0u;
+            }
+        }
+    }
+
     const b8 noCutsFast = cuts.cutCount == 0u && outsideRoot && minimum <= segment.x;
     b8 checkTotalWinding = outsideRoot;
     f32 finalizeMin = minimum;
@@ -207,9 +265,11 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
     ray.Direction = VectorSingle(direction.xyz, 0.0f).xyz;
     ray.TMin = segment.x;
     ray.TMax = segment.y;
-    if(!outsideRoot){
+    if(!outsideRoot || minimum > segment.x){
         const f32 minTieMargin = s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(minimum), s_CsgRayDistanceMagnitudeMin);
         ray.TMin = Max(segment.x, Max(0.0f, minimum - minTieMargin));
+        if(minimum > segment.x)
+            checkTotalWinding = false;
         if(cuts.cutCount >= 1u && cuts.cut0.x < minimum - minTieMargin && minimum < cuts.cut0.y){
             const f32 cutFarTieMargin = s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(cuts.cut0.y), s_CsgRayDistanceMagnitudeMin);
             ray.TMin = Max(ray.TMin, Max(0.0f, cuts.cut0.y - cutFarTieMargin));
@@ -254,7 +314,7 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
     if(!NwbCsgRayConsumeStreamingQuery(remainingQueries))
         return 1u;
     u32 csgMask = s_ShaderRtCsgOpaqueInstanceMask;
-    if((range.z & s_ShaderCsgRayReceiverTransparent) != 0u)
+    if(isTransparent)
         csgMask = s_ShaderRtCsgTransparentInstanceMask;
     RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> query;
     query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, csgMask, ray);
@@ -276,7 +336,7 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
         if(t <= 0.0f)
             continue;
 #if NWB_CSG_STREAM_CAP_CLEAR_TRACKING
-        if(cuts.cutCount == 1u){
+        if(isTransparent && cuts.cutCount == 1u){
             if(Abs(t - cuts.cut0.x) <= capNearTol)
                 triNearCut0Near = true;
             if(Abs(t - cuts.cut0.y) <= capNearTol)
@@ -345,7 +405,7 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
     }
     const u32 finStatus = NwbCsgRayStreamingFinalizeBoundary(state, cuts, finalizeMin, maximum, checkTotalWinding, strictNormals, outBoundary);
 #if NWB_CSG_STREAM_CAP_CLEAR_TRACKING
-    if(finStatus == 0u && outBoundary.hit && outBoundary.cutter != s_ShaderCsgRayInvalidIndex && cuts.cutCount == 1u && cuts.cut0.y - cuts.cut0.x > capNearTol){
+    if(isTransparent && finStatus == 0u && outBoundary.hit && outBoundary.cutter != s_ShaderCsgRayInvalidIndex && cuts.cutCount == 1u && cuts.cut0.y - cuts.cut0.x > capNearTol){
         const b8 minCovers = ray.TMin <= segment.x || outBoundary.distance - ray.TMin > capNearTol;
         const b8 maxCovers = ray.TMax >= segment.y || ray.TMax - outBoundary.distance > capNearTol;
         if(minCovers && maxCovers){
@@ -355,7 +415,7 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
                 outCapBoundaryClear = true;
         }
     }
-    else if(finStatus == 0u && outBoundary.hit && outBoundary.cutter == s_ShaderCsgRayInvalidIndex && state.hitCount <= s_CsgRayStreamingSeenCapacity){
+    else if(isTransparent && finStatus == 0u && outBoundary.hit && outBoundary.cutter == s_ShaderCsgRayInvalidIndex && state.hitCount <= s_CsgRayStreamingSeenCapacity){
         const f32 tBest = outBoundary.distance;
         const b8 minCovers = ray.TMin <= segment.x || tBest - ray.TMin > capNearTol;
         const b8 maxCovers = ray.TMax >= segment.y || ray.TMax - tBest > capNearTol;
@@ -412,6 +472,8 @@ void NwbCsgRayResolveStreamingWithBehindHw(
     const f32 fastT,
     const b8 fastHitMatchesStream,
     const f32 fastHitTol,
+    const b8 fastFrontFace,
+    const f32x2u fastBary,
     const u32 streamInst,
     const u32 otherInst,
     const u32 requiredHitInstance,
@@ -631,6 +693,9 @@ void NwbCsgRayResolveStreamingWithBehindHw(
         b8 canKeepFast = false;
         f32 keepFastT = 0.0f;
         f32 keepFastTol = 0.0f;
+        b8 keepFastHasFace = false;
+        b8 keepFastFrontFace = true;
+        f32x2u keepFastBary = f32x2u(0.0f);
         if(phase == 0u){
             if(nonCsgCheck && fastHit){
                 canKeepFast = true;
@@ -642,17 +707,25 @@ void NwbCsgRayResolveStreamingWithBehindHw(
             canKeepFast = fastHitMatchesStream || (nonCsgCheck && fastHit);
             keepFastT = fastT;
             keepFastTol = fastHitTol;
+            if(fastHitMatchesStream){
+                keepFastHasFace = true;
+                keepFastFrontFace = fastFrontFace;
+                keepFastBary = fastBary;
+            }
         }
         else if(phase == 2u){
             canKeepFast = true;
             keepFastT = lastBehindT;
             keepFastTol = lastBehindTol;
+            keepFastHasFace = true;
+            keepFastFrontFace = lastBehindFrontFace;
+            keepFastBary = lastBehindBary;
         }
         NwbCsgRayBoundary cand;
         f32 candSegEnd = 0.0f;
         b8 candCapClear = false;
         u32 candRangeFlags = 0u;
-        const u32 st = NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(tlas, csgContextSlot, csgHeader, materialSlot, testInst, origin, direction, testMin, testMax, strictNormals, canKeepFast, keepFastT, keepFastTol, originOutsideUncutTransparent, remainingQueries, cand, candSegEnd, candCapClear, candRangeFlags);
+        const u32 st = NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(tlas, csgContextSlot, csgHeader, materialSlot, testInst, origin, direction, testMin, testMax, strictNormals, canKeepFast, keepFastT, keepFastTol, keepFastHasFace, keepFastFrontFace, keepFastBary, originOutsideUncutTransparent, remainingQueries, cand, candSegEnd, candCapClear, candRangeFlags);
         if(st == 2u){
             if(phase == 0u){
                 phase = 1u;

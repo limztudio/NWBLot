@@ -21,6 +21,7 @@ const StringView s_ActiveCameraDiagnosticPrefix = "ActiveCamera component meta";
 const StringView s_LightDiagnosticPrefix = "Light component meta";
 const StringView s_LogicDiagnosticPrefix = "Logic component meta";
 const StringView s_EntityDiagnosticPrefix = "Entity meta";
+const StringView s_PrefabDiagnosticPrefix = "Prefab meta";
 const StringView s_ProjectDiagnosticPrefix = "Project meta";
 const StringView s_SceneDiagnosticPrefix = "Scene meta";
 
@@ -43,6 +44,7 @@ const StringView s_EntityComponentsField = "components";
 const StringView s_EntityNameField = "name";
 const StringView s_EntityStaticField = "static";
 const u32 s_EntityFlagStatic = 1u;
+const u32 s_PrefabFlagStatic = 1u;
 
 const StringView s_TransformPositionField = "position";
 const StringView s_TransformRotationField = "rotation";
@@ -88,6 +90,9 @@ const u32 s_ComponentVersion = 1u;
 
 const u32 s_EntityMagic = 0x454E5431u;
 const u32 s_EntityVersion = 3u;
+
+const u32 s_PrefabMagic = 0x50464231u;
+const u32 s_PrefabVersion = 1u;
 
 const u32 s_SceneMagic = 0x53434E31u;
 const u32 s_SceneVersion = 3u;

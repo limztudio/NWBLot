@@ -22,11 +22,12 @@ NWB_METASCRIPT_BEGIN
 
 inline constexpr usize s_MaxScriptNicknameLength = 127u;
 
-inline constexpr Array<AStringView, 7u> s_ReservedScriptNicknames = {{
+inline constexpr Array<AStringView, 8u> s_ReservedScriptNicknames = {{
     "asset_bunch",
     "metadata",
     "scene",
     "entity",
+    "prefab",
     "project",
     "logic_component",
     "subsystem",

@@ -982,6 +982,7 @@ void RecordScenePhysicsEntityNameStaticFlag(const NameHash nameHash, const b8 is
 b8 ValidateStaticEntityPhysicsComponents(
     const Span<SceneCookEntry> scenes,
     const Span<EntityCookEntry> entities,
+    const Span<PrefabCookEntry> prefabs,
     const Span<RigidBodyComponentCookEntry> rigidBodies,
     const Span<ColliderComponentCookEntry> colliders,
     const Span<PhysicsParentComponentCookEntry> parents,
@@ -993,14 +994,22 @@ b8 ValidateStaticEntityPhysicsComponents(
     const Span<FractureComponentCookEntry> fractures,
     const Span<FluidVolumeComponentCookEntry> fluidVolumes
 ){
-    b8 hasStaticEntity = false;
+    b8 hasStatic = false;
     for(usize i = 0u; i < entities.size(); ++i){
         if(entities[i].isStatic){
-            hasStaticEntity = true;
+            hasStatic = true;
             break;
         }
     }
-    if(!hasStaticEntity)
+    if(!hasStatic){
+        for(usize i = 0u; i < prefabs.size(); ++i){
+            if(prefabs[i].isStatic){
+                hasStatic = true;
+                break;
+            }
+        }
+    }
+    if(!hasStatic && (prefabs.empty() || parents.empty()))
         return true;
 
     HashMap<Name, usize> entityMap;
@@ -1060,6 +1069,28 @@ b8 ValidateStaticEntityPhysicsComponents(
         }
     }
 
+    for(usize i = 0u; i < prefabs.size(); ++i){
+        const PrefabCookEntry prefab = prefabs[i];
+        for(usize ci = 0u; ci < prefab.components.size(); ++ci){
+            const Name compPath = prefab.components[ci].name();
+            if(parentMap.contains(compPath)){
+                error("Prefab '{}': cannot attach physics_parent_component '{}'", prefab.virtualPath.resolvedText(), compPath.resolvedText());
+                allValid = false;
+            }
+            if(!prefab.isStatic)
+                continue;
+            const auto rbIt = rigidBodyMap.find(compPath);
+            if(rbIt != rigidBodyMap.end() && rigidBodies[rbIt.value()].component.type != BodyType::Static){
+                error("Static prefab '{}': rigid_body_component '{}' must use type 'static'", prefab.virtualPath.resolvedText(), compPath.resolvedText());
+                allValid = false;
+            }
+            if(dynamicComponentPaths.contains(compPath)){
+                error("Static prefab '{}': cannot attach dynamic physics component '{}'", prefab.virtualPath.resolvedText(), compPath.resolvedText());
+                allValid = false;
+            }
+        }
+    }
+
     for(usize si = 0u; si < scenes.size(); ++si){
         const SceneCookEntry scene = scenes[si];
         HashMap<NameHash, b8> sceneEntityIsStatic;
@@ -1109,6 +1140,7 @@ b8 PreparePhysicsSceneValidation(mut CookVolumePrepareContext context){
     const CookEntryRegistry registry = context.parsedMetadata.entryRegistry;
     const Span<SceneCookEntry> freshScenes = TryCookEntrySpan<SceneCookEntry>(registry, SceneAsset::AssetTypeName());
     const Span<EntityCookEntry> freshEntities = TryCookEntrySpan<EntityCookEntry>(registry, EntityAsset::AssetTypeName());
+    const Span<PrefabCookEntry> freshPrefabs = TryCookEntrySpan<PrefabCookEntry>(registry, PrefabAsset::AssetTypeName());
     const Span<RigidBodyComponentCookEntry> freshRigidBodies = TryCookEntrySpan<RigidBodyComponentCookEntry>(registry, RigidBodyComponentAsset::AssetTypeName());
     const Span<ColliderComponentCookEntry> freshColliders = TryCookEntrySpan<ColliderComponentCookEntry>(registry, ColliderComponentAsset::AssetTypeName());
     const Span<JointComponentCookEntry> freshJoints = TryCookEntrySpan<JointComponentCookEntry>(registry, JointComponentAsset::AssetTypeName());
@@ -1124,6 +1156,7 @@ b8 PreparePhysicsSceneValidation(mut CookVolumePrepareContext context){
     if(
         freshScenes.empty()
         && freshEntities.empty()
+        && freshPrefabs.empty()
         && freshRigidBodies.empty()
         && freshColliders.empty()
         && freshJoints.empty()
@@ -1140,6 +1173,7 @@ b8 PreparePhysicsSceneValidation(mut CookVolumePrepareContext context){
 
     Vector<SceneCookEntry> scenes;
     Vector<EntityCookEntry> entities;
+    Vector<PrefabCookEntry> prefabs;
     Vector<RigidBodyComponentCookEntry> rigidBodies;
     Vector<ColliderComponentCookEntry> colliders;
     Vector<JointComponentCookEntry> joints;
@@ -1154,6 +1188,7 @@ b8 PreparePhysicsSceneValidation(mut CookVolumePrepareContext context){
 
     AppendFreshPhysicsCookEntries<SceneCookEntry>(freshScenes, scenes);
     AppendFreshPhysicsCookEntries<EntityCookEntry>(freshEntities, entities);
+    AppendFreshPhysicsCookEntries<PrefabCookEntry>(freshPrefabs, prefabs);
     AppendFreshPhysicsCookEntries<RigidBodyComponentCookEntry>(freshRigidBodies, rigidBodies);
     AppendFreshPhysicsCookEntries<ColliderComponentCookEntry>(freshColliders, colliders);
     AppendFreshPhysicsCookEntries<JointComponentCookEntry>(freshJoints, joints);
@@ -1166,9 +1201,10 @@ b8 PreparePhysicsSceneValidation(mut CookVolumePrepareContext context){
     AppendFreshPhysicsCookEntries<FractureComponentCookEntry>(freshFractures, fractures);
     AppendFreshPhysicsCookEntries<FluidVolumeComponentCookEntry>(freshFluidVolumes, fluidVolumes);
 
-    const Array<Name, 13u> requestedTypes(
+    const Array<Name, 14u> requestedTypes(
         SceneAsset::AssetTypeName(),
         EntityAsset::AssetTypeName(),
+        PrefabAsset::AssetTypeName(),
         RigidBodyComponentAsset::AssetTypeName(),
         ColliderComponentAsset::AssetTypeName(),
         JointComponentAsset::AssetTypeName(),
@@ -1187,6 +1223,7 @@ b8 PreparePhysicsSceneValidation(mut CookVolumePrepareContext context){
         lambda[
             mut scenes,
             mut entities,
+            mut prefabs,
             mut rigidBodies,
             mut colliders,
             mut joints,
@@ -1220,6 +1257,17 @@ b8 PreparePhysicsSceneValidation(mut CookVolumePrepareContext context){
                 entry.isStatic = asset.isStatic();
                 entry.components = asset.components();
                 entities.push_back(entry);
+                return true;
+            }
+            if(assetType == PrefabAsset::AssetTypeName()){
+                PrefabAsset asset(virtualPath);
+                if(!asset.loadBinary(payloadBytes))
+                    return false;
+                PrefabCookEntry entry;
+                entry.virtualPath = virtualPath;
+                entry.isStatic = asset.isStatic();
+                entry.components = asset.components();
+                prefabs.push_back(entry);
                 return true;
             }
             if(assetType == RigidBodyComponentAsset::AssetTypeName()){
@@ -1340,6 +1388,7 @@ b8 PreparePhysicsSceneValidation(mut CookVolumePrepareContext context){
     const b8 staticValid = ValidateStaticEntityPhysicsComponents(
         Span<SceneCookEntry>(scenes),
         Span<EntityCookEntry>(entities),
+        Span<PrefabCookEntry>(prefabs),
         Span<RigidBodyComponentCookEntry>(rigidBodies),
         Span<ColliderComponentCookEntry>(colliders),
         Span<PhysicsParentComponentCookEntry>(parents),

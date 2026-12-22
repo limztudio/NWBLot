@@ -39,6 +39,7 @@ TEXTURE_IDENTITY = "engine/ui/texture"
 PROJECT_MAGIC = 0x50524A31
 SCENE_MAGIC = 0x53434E31
 ENTITY_MAGIC = 0x454E5431
+PREFAB_MAGIC = 0x50464231
 COMPONENT_MAGIC = 0x434D5031
 SAMPLER_MAGIC = 0x53414D31
 
@@ -281,6 +282,124 @@ def _run_scene_subsystem_feature_tests(args: argparse.Namespace, root: pathlib.P
         raise AssertionError(f"scene-driven volume payload types mismatch: {magic_counts} != {expected_magic_counts}")
 
 
+def _run_prefab_dependency_tests(args: argparse.Namespace, root: pathlib.Path, helpers: types.ModuleType) -> None:
+    fixture = root / "prefab_root"
+    project_root = fixture / LIT_PROJECT / LIT_ASSETS
+    project_logics_root = fixture / LIT_PROJECT / "logics"
+    project_subsystems_root = fixture / LIT_PROJECT / "subsystems"
+    roots = [project_root]
+    logic_roots = [str(project_logics_root)]
+    subsystem_roots = [str(project_subsystems_root)]
+
+    project_manifest = project_root / "project.nwb"
+    scene_manifest = project_root / "scenes" / "main.nwb"
+    host_subsystem = project_subsystems_root / "prefab_host.adhd"
+    spawner_logic = project_logics_root / "spawner_logic.adhd"
+    hero_entity = project_root / "entities" / "hero.nwb"
+    spawner_prefab = project_root / "prefabs" / "spawner.nwb"
+    bullet_prefab = project_root / "prefabs" / "bullet.nwb"
+    unused_prefab = project_root / "prefabs" / "unused.nwb"
+
+    _write_metadata(
+        host_subsystem,
+        '[asset("prefab")]\nclass PrefabAsset {}\n[subsystem("prefab_host")]\nclass PrefabHostSubsystem : ISubsystem {\n    public AssetRef<PrefabAsset> spawner;\n}\n',
+    )
+    _write_metadata(
+        spawner_logic,
+        '[asset("prefab")]\nclass PrefabAsset {}\n[logic("spawner_logic")]\nclass SpawnerLogic : ILogic {\n    public AssetRef<PrefabAsset> bullet;\n    public void onUpdate(mut LogicContext context, const f32 delta)override {}\n}\n',
+    )
+    _write_metadata(
+        hero_entity,
+        'entity asset;\ntransform_component transform;\nasset.components = [\n    transform,\n];\n',
+    )
+    _write_metadata(
+        bullet_prefab,
+        'prefab asset;\nasset.static = 1;\ntransform_component transform;\nasset.components = [\n    transform,\n];\n',
+    )
+    _write_metadata(
+        spawner_prefab,
+        'prefab asset;\ntransform_component transform;\nspawner_logic spawner;\nspawner.bullet = "project/prefabs/bullet";\nasset.components = [\n    transform,\n    spawner,\n];\n',
+    )
+    _write_metadata(
+        unused_prefab,
+        'prefab asset;\ntransform_component transform;\nasset.components = [\n    transform,\n];\n',
+    )
+    _write_metadata(
+        scene_manifest,
+        'scene asset;\nprefab_host host;\nhost.spawner = "project/prefabs/spawner";\nasset.subsystems = [host];\nasset.entities = ["project/entities/hero"];\n',
+    )
+    _write_metadata(
+        project_manifest,
+        'project asset;\nasset.start_scene = "project/scenes/main";\n',
+    )
+
+    manifest = fixture / "prefab_dependencies.txt"
+    helpers.run_command(_dependency_command(args, fixture, roots, [], manifest, subsystem_roots, logic_roots), fixture)
+    expected_files = sorted([project_manifest, scene_manifest, hero_entity, spawner_prefab, bullet_prefab], key=lambda path: str(path.resolve()))
+    _expect_manifest(manifest, [], expected_files)
+
+    packed = fixture / "prefab_volume"
+    launcher_command = [
+        sys.executable,
+        str(args.pipeline_launcher),
+        "--skip-build",
+        REPO_ROOT,
+        str(fixture),
+        OUTPUT,
+        str(packed),
+        CONFIGURATION,
+        LIT_TESTS,
+        "--dependency-computer",
+        str(args.dependency_computer),
+        "--asset-builder",
+        str(args.asset_builder),
+        "--asset-gatherer",
+        str(args.asset_gatherer),
+        helpers.LIT_FILESYSTEM,
+        "volume",
+    ]
+    for asset_root in roots:
+        launcher_command.extend([ASSET_ROOT, str(asset_root)])
+    for logic_root in logic_roots:
+        launcher_command.extend([LOGIC_ROOT, logic_root])
+    for subsystem_root in subsystem_roots:
+        launcher_command.extend([SUBSYSTEM_ROOT, subsystem_root])
+    helpers.run_command(launcher_command, fixture)
+    volume_payloads = helpers.read_volume(packed)
+    expected_magic_counts = {
+        PROJECT_MAGIC: 1,
+        SCENE_MAGIC: 1,
+        ENTITY_MAGIC: 1,
+        PREFAB_MAGIC: 2,
+        COMPONENT_MAGIC: 4,
+    }
+    magic_counts: dict[int, int] = {}
+    for payload in volume_payloads.values():
+        magic = struct.unpack_from(LIT_UINT32_LITTLE_ENDIAN, payload)[0]
+        magic_counts[magic] = magic_counts.get(magic, 0) + 1
+    if magic_counts != expected_magic_counts:
+        raise AssertionError(f"prefab volume payload types mismatch: {magic_counts} != {expected_magic_counts}")
+
+    bad_manifest = fixture / "prefab_bad.txt"
+    bad_scene_sub_ref = project_root / "scenes" / "bad_sub_ref.nwb"
+    _write_metadata(
+        bad_scene_sub_ref,
+        'scene asset;\nprefab_host host;\nhost.spawner = "project/entities/hero";\nasset.subsystems = [host];\n',
+    )
+    bad_prefab_logic_ref = project_root / "prefabs" / "bad_logic_ref.nwb"
+    _write_metadata(
+        bad_prefab_logic_ref,
+        'prefab asset;\ntransform_component transform;\nspawner_logic spawner;\nspawner.bullet = "project/entities/hero";\nasset.components = [\n    transform,\n    spawner,\n];\n',
+    )
+    bad_scene_entity_ref = project_root / "scenes" / "bad_entity_ref.nwb"
+    _write_metadata(
+        bad_scene_entity_ref,
+        'scene asset;\nprefab_host host;\nhost.spawner = "project/prefabs/spawner";\nasset.subsystems = [host];\nasset.entities = ["project/prefabs/spawner"];\n',
+    )
+    for bad_input in (bad_scene_sub_ref, bad_prefab_logic_ref, bad_scene_entity_ref):
+        helpers.run_command(_dependency_command(args, fixture, roots, [str(bad_input)], bad_manifest, subsystem_roots, logic_roots), fixture, failure=True)
+
+
 def run_skin_dependency_tests(args: argparse.Namespace, root: pathlib.Path, helpers: types.ModuleType) -> None:
     fixture = root / "s"
     project_root = fixture / LIT_PROJECT / LIT_ASSETS
@@ -368,3 +487,4 @@ def run_skin_dependency_tests(args: argparse.Namespace, root: pathlib.Path, help
 
     _run_package_tests(args, root, fixture, roots, manifest, sidecar, invalid_skin, helpers)
     _run_scene_subsystem_feature_tests(args, root, helpers)
+    _run_prefab_dependency_tests(args, root, helpers)

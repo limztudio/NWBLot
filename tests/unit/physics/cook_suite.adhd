@@ -1133,6 +1133,7 @@ void VerifyPhysicsCook_StaticEntityValidation(){
     Vector<EntityCookEntry> entities;
     entities.push_back(staticEnt);
     entities.push_back(dynEnt);
+    Vector<PrefabCookEntry> prefabs;
     Vector<RigidBodyComponentCookEntry> rbs;
     rbs.push_back(rbStatic);
     rbs.push_back(rbDyn);
@@ -1157,7 +1158,7 @@ void VerifyPhysicsCook_StaticEntityValidation(){
     fluids.push_back(fluid);
 
     EXPECT_TRUE(ValidateStaticEntityPhysicsComponents(
-        Span<SceneCookEntry>(scenes), Span<EntityCookEntry>(entities),
+        Span<SceneCookEntry>(scenes), Span<EntityCookEntry>(entities), Span<PrefabCookEntry>(prefabs),
         Span<RigidBodyComponentCookEntry>(rbs), Span<ColliderComponentCookEntry>(cols),
         Span<PhysicsParentComponentCookEntry>(parents), Span<CharacterControllerComponentCookEntry>(ccs),
         Span<VehicleComponentCookEntry>(vehs), Span<RagdollComponentCookEntry>(rags),
@@ -1179,7 +1180,7 @@ void VerifyPhysicsCook_StaticEntityValidation(){
     for(usize i = 0u; i < badComps.size(); ++i){
         entities[0u].components[0u] = ComponentRef(badComps[i]);
         EXPECT_FALSE(ValidateStaticEntityPhysicsComponents(
-            Span<SceneCookEntry>(scenes), Span<EntityCookEntry>(entities),
+            Span<SceneCookEntry>(scenes), Span<EntityCookEntry>(entities), Span<PrefabCookEntry>(prefabs),
             Span<RigidBodyComponentCookEntry>(rbs), Span<ColliderComponentCookEntry>(cols),
             Span<PhysicsParentComponentCookEntry>(parents), Span<CharacterControllerComponentCookEntry>(ccs),
             Span<VehicleComponentCookEntry>(vehs), Span<RagdollComponentCookEntry>(rags),
@@ -1187,6 +1188,48 @@ void VerifyPhysicsCook_StaticEntityValidation(){
             Span<FractureComponentCookEntry>(fracs), Span<FluidVolumeComponentCookEntry>(fluids)
         ));
     }
+
+    entities[0u].components[0u] = ComponentRef(rbStatic.virtualPath);
+    PrefabCookEntry staticPrefab;
+    staticPrefab.virtualPath = Name("project/prefabs/static_box");
+    staticPrefab.isStatic = true;
+    staticPrefab.components.push_back(ComponentRef(rbStatic.virtualPath));
+    staticPrefab.components.push_back(ComponentRef(colFloor.virtualPath));
+    PrefabCookEntry dynPrefab;
+    dynPrefab.virtualPath = Name("project/prefabs/dyn_box");
+    dynPrefab.isStatic = false;
+    dynPrefab.components.push_back(ComponentRef(rbDyn.virtualPath));
+    prefabs.push_back(staticPrefab);
+    prefabs.push_back(dynPrefab);
+    EXPECT_TRUE(ValidateStaticEntityPhysicsComponents(
+        Span<SceneCookEntry>(), Span<EntityCookEntry>(), Span<PrefabCookEntry>(prefabs),
+        Span<RigidBodyComponentCookEntry>(rbs), Span<ColliderComponentCookEntry>(cols),
+        Span<PhysicsParentComponentCookEntry>(parents), Span<CharacterControllerComponentCookEntry>(ccs),
+        Span<VehicleComponentCookEntry>(vehs), Span<RagdollComponentCookEntry>(rags),
+        Span<ArticulationComponentCookEntry>(arts), Span<SoftBodyComponentCookEntry>(sbs),
+        Span<FractureComponentCookEntry>(fracs), Span<FluidVolumeComponentCookEntry>(fluids)
+    ));
+    for(usize i = 0u; i < badComps.size(); ++i){
+        prefabs[0u].components[0u] = ComponentRef(badComps[i]);
+        EXPECT_FALSE(ValidateStaticEntityPhysicsComponents(
+            Span<SceneCookEntry>(), Span<EntityCookEntry>(), Span<PrefabCookEntry>(prefabs),
+            Span<RigidBodyComponentCookEntry>(rbs), Span<ColliderComponentCookEntry>(cols),
+            Span<PhysicsParentComponentCookEntry>(parents), Span<CharacterControllerComponentCookEntry>(ccs),
+            Span<VehicleComponentCookEntry>(vehs), Span<RagdollComponentCookEntry>(rags),
+            Span<ArticulationComponentCookEntry>(arts), Span<SoftBodyComponentCookEntry>(sbs),
+            Span<FractureComponentCookEntry>(fracs), Span<FluidVolumeComponentCookEntry>(fluids)
+        ));
+    }
+    prefabs[0u].components[0u] = ComponentRef(rbStatic.virtualPath);
+    prefabs[1u].components.push_back(ComponentRef(pDyn.virtualPath));
+    EXPECT_FALSE(ValidateStaticEntityPhysicsComponents(
+        Span<SceneCookEntry>(), Span<EntityCookEntry>(), Span<PrefabCookEntry>(prefabs),
+        Span<RigidBodyComponentCookEntry>(rbs), Span<ColliderComponentCookEntry>(cols),
+        Span<PhysicsParentComponentCookEntry>(parents), Span<CharacterControllerComponentCookEntry>(ccs),
+        Span<VehicleComponentCookEntry>(vehs), Span<RagdollComponentCookEntry>(rags),
+        Span<ArticulationComponentCookEntry>(arts), Span<SoftBodyComponentCookEntry>(sbs),
+        Span<FractureComponentCookEntry>(fracs), Span<FluidVolumeComponentCookEntry>(fluids)
+    ));
 }
 
 NWB_ADHD_GTEST(PhysicsCookCases, StaticEntityValidation, VerifyPhysicsCook_StaticEntityValidation)

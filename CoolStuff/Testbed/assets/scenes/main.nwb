@@ -2,11 +2,11 @@ scene asset;
 
 testbed testbed_sub;
 testbed_sub.bannerTag = "NWB Testbed";
-testbed_sub.physicsStaticBoxEntity = "project/entities/physics_static_box";
-testbed_sub.physicsBoxEntity = "project/entities/physics_box";
-testbed_sub.physicsSphereEntity = "project/entities/physics_sphere";
-testbed_sub.physicsChassisEntity = "project/entities/physics_chassis";
-testbed_sub.physicsWheelEntity = "project/entities/physics_wheel";
+testbed_sub.physicsStaticBoxPrefab = "project/prefabs/physics_static_box";
+testbed_sub.physicsBoxPrefab = "project/prefabs/physics_box";
+testbed_sub.physicsSpherePrefab = "project/prefabs/physics_sphere";
+testbed_sub.physicsChassisPrefab = "project/prefabs/physics_chassis";
+testbed_sub.physicsWheelPrefab = "project/prefabs/physics_wheel";
 
 asset.subsystems = [
     "renderer",

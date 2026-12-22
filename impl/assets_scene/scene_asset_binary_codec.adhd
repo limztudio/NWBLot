@@ -142,6 +142,14 @@ class SceneAssetBinaryCodec{
         return header;
     }
 
+    private PrefabHeaderBinary makePrefabHeader(const u64 componentCount, const u32 flags)const{
+        PrefabHeaderBinary header;
+        header.componentCount = componentCount;
+        header.flags = flags;
+        header.reserved = 0u;
+        return header;
+    }
+
     private SceneHeaderBinary makeSceneHeader(const u64 subsystemCount, const u64 entityCount)const{
         SceneHeaderBinary header;
         header.subsystemCount = subsystemCount;
@@ -162,6 +170,24 @@ class SceneAssetBinaryCodec{
         outBinary.clear();
         outBinary.reserve(reserveBytes);
         AppendPOD(outBinary, this.makeEntityHeader(cast<u64>(components.size()), entityNameHash, flags));
+        for(const AssetRef<TComponent> component : components)
+            AppendPOD(outBinary, component.name().hash());
+        return true;
+    }
+
+    public b8 serializePrefab<TComponent>(const Span<AssetRef<TComponent>> components, const b8 isStatic, mut Vector<u8> outBinary)const{
+        static_assert(size_of<PrefabHeaderBinary>() == s_PrefabHeaderBinaryBytes);
+        usize reserveBytes = s_PrefabHeaderBinaryBytes;
+        if(!AddBinaryRepeatedReserveBytes(reserveBytes, components.size(), s_NameHashBinaryBytes) || !CanStoreValueCount(outBinary, reserveBytes)){
+            error("PrefabAssetCodec::serialize failed: 'components' payload byte size overflows");
+            return false;
+        }
+        u32 flags = 0u;
+        if(isStatic)
+            flags |= s_PrefabFlagStatic;
+        outBinary.clear();
+        outBinary.reserve(reserveBytes);
+        AppendPOD(outBinary, this.makePrefabHeader(cast<u64>(components.size()), flags));
         for(const AssetRef<TComponent> component : components)
             AppendPOD(outBinary, component.name().hash());
         return true;
@@ -375,6 +401,57 @@ class SceneAssetBinaryCodec{
         else
             outEntityName = Name(header.entityNameHash);
         outIsStatic = (header.flags & s_EntityFlagStatic) != 0u;
+        return true;
+    }
+
+    public b8 deserializePrefab<TComponent>(
+        const Span<u8> binary,
+        mut Vector<AssetRef<TComponent>> outComponents,
+        mut b8 outIsStatic
+    )const{
+        static_assert(size_of<NameHash>() == s_NameHashBinaryBytes);
+        usize cursor = 0u;
+        const Expected<PrefabHeaderBinary> headerResult = ReadMagicVersionHeaderPayload<PrefabHeaderBinary>(
+            binary,
+            s_PrefabMagic,
+            s_PrefabVersion,
+            "PrefabAsset::loadBinary",
+            "prefab",
+            cursor
+        );
+        if(!headerResult.has_value())
+            return false;
+        const PrefabHeaderBinary header = headerResult.value();
+        if(header.reserved != 0u){
+            error("PrefabAsset::loadBinary failed: unexpected non-zero reserved field");
+            return false;
+        }
+        if((header.flags & ~s_PrefabFlagStatic) != 0u){
+            error("PrefabAsset::loadBinary failed: unsupported prefab flags {}", header.flags);
+            return false;
+        }
+
+        usize payloadEnd = cursor;
+        const Expected<usize> componentCount = ValidateScenePayloadSlice(
+            binary,
+            header.componentCount,
+            s_NameHashBinaryBytes,
+            "PrefabAsset::loadBinary",
+            "components",
+            payloadEnd
+        );
+        if(!componentCount.has_value())
+            return false;
+        if(!CanStoreValueCount(outComponents, componentCount.value())){
+            error("PrefabAsset::loadBinary failed: malformed 'components' payload");
+            return false;
+        }
+        if(!ReadCompletePayload(binary, payloadEnd, "PrefabAsset::loadBinary"))
+            return false;
+
+        if(!ReadSceneAssetRefList(binary, componentCount.value(), "PrefabAsset::loadBinary", "components", cursor, outComponents))
+            return false;
+        outIsStatic = (header.flags & s_PrefabFlagStatic) != 0u;
         return true;
     }
 

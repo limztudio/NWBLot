@@ -89,7 +89,8 @@ void VerifySceneCook_LogicComponentValidAndAssetDeps(){
     }
     EXPECT_TRUE(sawExactCountLimit);
     ASSERT_EQ(entry.assetDependencies.size(), 1u);
-    EXPECT_EQ(entry.assetDependencies[0u], Name("test/mock/mat_ref"));
+    EXPECT_EQ(entry.assetDependencies[0u].assetName, Name("test/mock/mat_ref"));
+    EXPECT_EQ(entry.assetDependencies[0u].expectedType, Name("test_mock_ref"));
 
     const StringView emptyLogicScript = "test_counter asset;\r\n";
     MetascriptDocument emptyDoc(testArena);
@@ -142,6 +143,7 @@ void VerifySceneCook_LogicComponentRejectsInvalid(){
     EXPECT_FALSE(HasLogicNicknameByNameInRoots(Span<GlobalPath>(paths.logicRoots), Name("logic_component")));
     EXPECT_FALSE(IsValidScriptNicknameText("test/logics/test_counter_logic.adhd"));
     EXPECT_FALSE(IsValidScriptNicknameText("logic_component"));
+    EXPECT_FALSE(IsValidScriptNicknameText("prefab"));
     EXPECT_FALSE(IsValidScriptNicknameText("subsystem"));
     EXPECT_TRUE(HasLogicNicknameInRoots(Span<GlobalPath>(paths.logicRoots), "test_counter"));
     EXPECT_TRUE(HasLogicNicknameByNameInRoots(Span<GlobalPath>(paths.logicRoots), Name("test_counter")));
@@ -184,7 +186,7 @@ void VerifySceneCook_SceneSubsystemOverridesOrderingAndDeps(){
     CookResolvedPaths paths(testArena);
     InitTestSceneCookPaths(testArena, paths);
 
-    const auto hasDep = lambda[](const Span<SceneSubsystemAssetDependency> deps, const Name target) -> b8{
+    const auto hasDep = lambda[](const Span<TypedAssetDependency> deps, const Name target) -> b8{
         for(usize i = 0u; i < deps.size(); ++i){
             if(deps[i].assetName == target)
                 return true;
@@ -211,10 +213,10 @@ void VerifySceneCook_SceneSubsystemOverridesOrderingAndDeps(){
     EXPECT_EQ(entry.subsystems[1u].overrides[2u].fieldName.view(), "initOrderTag");
     EXPECT_EQ(entry.subsystems[1u].overrides[2u].value.intValue, 91);
 
-    EXPECT_TRUE(hasDep(Span<SceneSubsystemAssetDependency>(entry.subsystemAssetDependencies), Name("test/assets/override_parent")));
-    EXPECT_TRUE(hasDep(Span<SceneSubsystemAssetDependency>(entry.subsystemAssetDependencies), Name("test/assets/override_item")));
-    EXPECT_FALSE(hasDep(Span<SceneSubsystemAssetDependency>(entry.subsystemAssetDependencies), Name("test/assets/default_parent")));
-    EXPECT_FALSE(hasDep(Span<SceneSubsystemAssetDependency>(entry.subsystemAssetDependencies), Name("test/assets/list_a")));
+    EXPECT_TRUE(hasDep(Span<TypedAssetDependency>(entry.subsystemAssetDependencies), Name("test/assets/override_parent")));
+    EXPECT_TRUE(hasDep(Span<TypedAssetDependency>(entry.subsystemAssetDependencies), Name("test/assets/override_item")));
+    EXPECT_FALSE(hasDep(Span<TypedAssetDependency>(entry.subsystemAssetDependencies), Name("test/assets/default_parent")));
+    EXPECT_FALSE(hasDep(Span<TypedAssetDependency>(entry.subsystemAssetDependencies), Name("test/assets/list_a")));
 
     const StringView implicitParentScript = "scene asset;\r\nasset.subsystems = [\"test_child\"];\r\n";
     MetascriptDocument doc2(testArena);
@@ -224,9 +226,9 @@ void VerifySceneCook_SceneSubsystemOverridesOrderingAndDeps(){
     ASSERT_TRUE(parsed2.has_value());
     SceneCookEntry entry2 = parsed2.value();
     ASSERT_TRUE(ResolveAndValidateSceneEntry(paths, entry2));
-    EXPECT_TRUE(hasDep(Span<SceneSubsystemAssetDependency>(entry2.subsystemAssetDependencies), Name("test/assets/default_parent")));
-    EXPECT_TRUE(hasDep(Span<SceneSubsystemAssetDependency>(entry2.subsystemAssetDependencies), Name("test/assets/list_a")));
-    EXPECT_TRUE(hasDep(Span<SceneSubsystemAssetDependency>(entry2.subsystemAssetDependencies), Name("test/assets/list_b")));
+    EXPECT_TRUE(hasDep(Span<TypedAssetDependency>(entry2.subsystemAssetDependencies), Name("test/assets/default_parent")));
+    EXPECT_TRUE(hasDep(Span<TypedAssetDependency>(entry2.subsystemAssetDependencies), Name("test/assets/list_a")));
+    EXPECT_TRUE(hasDep(Span<TypedAssetDependency>(entry2.subsystemAssetDependencies), Name("test/assets/list_b")));
 
     const StringView emptyDeclScript = "scene asset;\r\ntest_parent p;\r\nasset.subsystems = [p];\r\n";
     MetascriptDocument doc3(testArena);
@@ -481,6 +483,44 @@ void VerifySceneCook_StaticEntityParsingAndValidation(){
         EXPECT_FALSE(ParseEntityCookMetadata(Name("project/ent/bad"), metaFile, val).has_value());
     }
 
+    const Path prefabMetaFile("tests/unit/scene/prefab.nwb");
+    {
+        MetascriptDocument doc(testArena);
+        MetascriptValue val(testArena);
+        ASSERT_TRUE(ParseSceneCookValue("prefab asset;\r\nasset.static = 1;\r\nasset.components = [\"project/comp/xf\"];\r\n", doc, val));
+        const Expected<PrefabCookEntry> parsed = ParsePrefabCookMetadata(Name("project/prefabs/static"), prefabMetaFile, val);
+        ASSERT_TRUE(parsed.has_value());
+        EXPECT_TRUE(parsed.value().isStatic);
+    }
+    {
+        MetascriptDocument doc(testArena);
+        MetascriptValue val(testArena);
+        ASSERT_TRUE(ParseSceneCookValue("prefab asset;\r\nasset.static = 0;\r\nasset.components = [\"project/comp/xf\"];\r\n", doc, val));
+        const Expected<PrefabCookEntry> parsed = ParsePrefabCookMetadata(Name("project/prefabs/dyn0"), prefabMetaFile, val);
+        ASSERT_TRUE(parsed.has_value());
+        EXPECT_FALSE(parsed.value().isStatic);
+    }
+    {
+        MetascriptDocument doc(testArena);
+        MetascriptValue val(testArena);
+        ASSERT_TRUE(ParseSceneCookValue("prefab asset;\r\nasset.components = [\"project/comp/xf\"];\r\n", doc, val));
+        const Expected<PrefabCookEntry> parsed = ParsePrefabCookMetadata(Name("project/prefabs/default"), prefabMetaFile, val);
+        ASSERT_TRUE(parsed.has_value());
+        EXPECT_FALSE(parsed.value().isStatic);
+    }
+    Array<StringView, 5u> badPrefabScripts;
+    badPrefabScripts[0u] = "prefab asset; asset.name = \"named\"; asset.components = [\"project/comp/xf\"];";
+    badPrefabScripts[1u] = "prefab asset; asset.static = 2; asset.components = [\"project/comp/xf\"];";
+    badPrefabScripts[2u] = "prefab asset; asset.static = \"yes\"; asset.components = [\"project/comp/xf\"];";
+    badPrefabScripts[3u] = "prefab asset;";
+    badPrefabScripts[4u] = "prefab asset; asset.components = [];";
+    for(usize i = 0u; i < badPrefabScripts.size(); ++i){
+        MetascriptDocument doc(testArena);
+        MetascriptValue val(testArena);
+        ASSERT_TRUE(ParseSceneCookValue(badPrefabScripts[i], doc, val));
+        EXPECT_FALSE(ParsePrefabCookMetadata(Name("project/prefabs/bad"), prefabMetaFile, val).has_value());
+    }
+
     EntityCookEntry staticParent;
     staticParent.virtualPath = Name("project/ent/static_parent");
     staticParent.name = Name("static_parent");
@@ -525,6 +565,7 @@ void VerifySceneCook_StaticEntityParsingAndValidation(){
     entities.push_back(staticParent);
     entities.push_back(dynParent);
     entities.push_back(staticChild);
+    Vector<PrefabCookEntry> prefabs;
     Vector<LogicComponentCookEntry> logics;
     logics.push_back(logicComp);
     Vector<SceneParentComponentCookEntry> parents;
@@ -532,20 +573,39 @@ void VerifySceneCook_StaticEntityParsingAndValidation(){
     parents.push_back(parentDyn);
     parents.push_back(parentMissing);
 
-    EXPECT_TRUE(ValidateStaticEntitySceneComponents(Span<SceneCookEntry>(scenes), Span<EntityCookEntry>(entities), Span<LogicComponentCookEntry>(logics), Span<SceneParentComponentCookEntry>(parents)));
+    EXPECT_TRUE(ValidateStaticEntitySceneComponents(Span<SceneCookEntry>(scenes), Span<EntityCookEntry>(entities), Span<PrefabCookEntry>(prefabs), Span<LogicComponentCookEntry>(logics), Span<SceneParentComponentCookEntry>(parents)));
 
     // Logic on standalone static entity fails.
     entities[2u].components.push_back(ComponentRef(logicComp.virtualPath));
-    EXPECT_FALSE(ValidateStaticEntitySceneComponents(Span<SceneCookEntry>(), Span<EntityCookEntry>(entities), Span<LogicComponentCookEntry>(logics), Span<SceneParentComponentCookEntry>(parents)));
+    EXPECT_FALSE(ValidateStaticEntitySceneComponents(Span<SceneCookEntry>(), Span<EntityCookEntry>(entities), Span<PrefabCookEntry>(prefabs), Span<LogicComponentCookEntry>(logics), Span<SceneParentComponentCookEntry>(parents)));
     entities[2u].components.pop_back();
 
     // Non-static parent on static entity fails.
     entities[2u].components[0u] = ComponentRef(parentDyn.virtualPath);
-    EXPECT_FALSE(ValidateStaticEntitySceneComponents(Span<SceneCookEntry>(scenes), Span<EntityCookEntry>(entities), Span<LogicComponentCookEntry>(logics), Span<SceneParentComponentCookEntry>(parents)));
+    EXPECT_FALSE(ValidateStaticEntitySceneComponents(Span<SceneCookEntry>(scenes), Span<EntityCookEntry>(entities), Span<PrefabCookEntry>(prefabs), Span<LogicComponentCookEntry>(logics), Span<SceneParentComponentCookEntry>(parents)));
 
     // Missing parent on static entity fails.
     entities[2u].components[0u] = ComponentRef(parentMissing.virtualPath);
-    EXPECT_FALSE(ValidateStaticEntitySceneComponents(Span<SceneCookEntry>(scenes), Span<EntityCookEntry>(entities), Span<LogicComponentCookEntry>(logics), Span<SceneParentComponentCookEntry>(parents)));
+    EXPECT_FALSE(ValidateStaticEntitySceneComponents(Span<SceneCookEntry>(scenes), Span<EntityCookEntry>(entities), Span<PrefabCookEntry>(prefabs), Span<LogicComponentCookEntry>(logics), Span<SceneParentComponentCookEntry>(parents)));
+    entities[2u].components[0u] = ComponentRef(parentOk.virtualPath);
+
+    // Valid static prefab passes; logic on static prefab fails; scene_parent fails on static and dynamic prefabs.
+    PrefabCookEntry staticPrefab;
+    staticPrefab.virtualPath = Name("project/prefabs/static_ok");
+    staticPrefab.isStatic = true;
+    staticPrefab.components.push_back(ComponentRef(Name("project/comp/xf")));
+    prefabs.push_back(staticPrefab);
+    EXPECT_TRUE(ValidateStaticEntitySceneComponents(Span<SceneCookEntry>(), Span<EntityCookEntry>(), Span<PrefabCookEntry>(prefabs), Span<LogicComponentCookEntry>(logics), Span<SceneParentComponentCookEntry>(parents)));
+
+    prefabs[0u].components.push_back(ComponentRef(logicComp.virtualPath));
+    EXPECT_FALSE(ValidateStaticEntitySceneComponents(Span<SceneCookEntry>(), Span<EntityCookEntry>(), Span<PrefabCookEntry>(prefabs), Span<LogicComponentCookEntry>(logics), Span<SceneParentComponentCookEntry>(parents)));
+    prefabs[0u].components.pop_back();
+
+    prefabs[0u].components.push_back(ComponentRef(parentOk.virtualPath));
+    EXPECT_FALSE(ValidateStaticEntitySceneComponents(Span<SceneCookEntry>(), Span<EntityCookEntry>(), Span<PrefabCookEntry>(prefabs), Span<LogicComponentCookEntry>(logics), Span<SceneParentComponentCookEntry>(parents)));
+
+    prefabs[0u].isStatic = false;
+    EXPECT_FALSE(ValidateStaticEntitySceneComponents(Span<SceneCookEntry>(), Span<EntityCookEntry>(), Span<PrefabCookEntry>(prefabs), Span<LogicComponentCookEntry>(logics), Span<SceneParentComponentCookEntry>(parents)));
 }
 
 NWB_ADHD_GTEST(SceneCook, StaticEntityParsingAndValidation, VerifySceneCook_StaticEntityParsingAndValidation)

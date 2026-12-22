@@ -8,12 +8,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class TestbedEntityPrefabs{
-    public EntityRef staticBox;
-    public EntityRef dynamicBox;
-    public EntityRef sphere;
-    public EntityRef chassis;
-    public EntityRef wheel;
+class TestbedPrefabs{
+    public PrefabRef staticBox;
+    public PrefabRef dynamicBox;
+    public PrefabRef sphere;
+    public PrefabRef chassis;
+    public PrefabRef wheel;
 }
 
 
@@ -86,7 +86,7 @@ ArticulationLinkDef MakeTestbedArticulationLink(const u32 parentIndex, const f32
 }
 
 EntityID SpawnTestbedMeshPrimitive(
-    const EntityRef entityPrefab,
+    const PrefabRef prefab,
     const AssetManager assetManager,
     mut World world,
     const VectorSingle pos,
@@ -102,7 +102,7 @@ EntityID SpawnTestbedMeshPrimitive(
     xf.rotation = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
     xf.scale = f32x4(scale, 0.0f);
 
-    const EntityID id = InstantiateEntityAsset(entityPrefab, assetManager, xf, world);
+    const EntityID id = InstantiatePrefab(prefab, assetManager, xf, world);
     if(!id.valid())
         return s_InvalidEntityId;
 
@@ -124,7 +124,7 @@ EntityID SpawnTestbedMeshPrimitive(
 }
 
 EntityID SpawnPhysicsStaticBox(
-    const TestbedEntityPrefabs prefabs,
+    const TestbedPrefabs prefabs,
     const AssetManager assetManager,
     mut World world,
     const VectorSingle pos,
@@ -136,7 +136,7 @@ EntityID SpawnPhysicsStaticBox(
 }
 
 EntityID SpawnPhysicsDynamicBox(
-    const TestbedEntityPrefabs prefabs,
+    const TestbedPrefabs prefabs,
     const AssetManager assetManager,
     mut World world,
     const VectorSingle pos,
@@ -148,7 +148,7 @@ EntityID SpawnPhysicsDynamicBox(
 }
 
 EntityID SpawnPhysicsDynamicSphere(
-    const TestbedEntityPrefabs prefabs,
+    const TestbedPrefabs prefabs,
     const AssetManager assetManager,
     mut World world,
     const VectorSingle pos,
@@ -162,7 +162,7 @@ EntityID SpawnPhysicsDynamicSphere(
 }
 
 void BindVehicleWheelVisuals(
-    const TestbedEntityPrefabs prefabs,
+    const TestbedPrefabs prefabs,
     const AssetManager assetManager,
     const VectorSingle vehPos,
     mut World world,
@@ -179,7 +179,7 @@ void BindVehicleWheelVisuals(
         const f32 rad = wheel.wheelRadius;
         const f32 wid = wheel.wheelWidth;
         wXf.scale = f32x4(wid, rad * 2.0f, rad * 2.0f, 0.0f);
-        const EntityID wheelId = InstantiateEntityAsset(prefabs.wheel, assetManager, wXf, world);
+        const EntityID wheelId = InstantiatePrefab(prefabs.wheel, assetManager, wXf, world);
         if(!wheelId.valid())
             continue;
         outEntities.push_back(wheelId);
@@ -238,7 +238,7 @@ EntityID SpawnTestbedRagdollEntity(mut World world, const VectorSingle pos, cons
 }
 
 EntityID SpawnTestbedVehicleEntity(
-    const TestbedEntityPrefabs prefabs,
+    const TestbedPrefabs prefabs,
     const AssetManager assetManager,
     mut World world,
     const VectorSingle pos,
@@ -247,7 +247,7 @@ EntityID SpawnTestbedVehicleEntity(
     TransformComponent chassisXf;
     chassisXf.position = f32x4(pos, 0.0f);
     chassisXf.rotation = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
-    const EntityID chassisId = InstantiateEntityAsset(prefabs.chassis, assetManager, chassisXf, world);
+    const EntityID chassisId = InstantiatePrefab(prefabs.chassis, assetManager, chassisXf, world);
     if(!chassisId.valid())
         return s_InvalidEntityId;
     Entity ent = world.entity(chassisId);
@@ -351,7 +351,7 @@ EntityID SpawnShowcaseBasicShape(
 
 void SpawnTestbedItem(
     const TestbedSpawnKind kind,
-    const TestbedEntityPrefabs prefabs,
+    const TestbedPrefabs prefabs,
     const AssetManager assetManager,
     mut World world,
     mut TestbedShowcaseRefs refs,
@@ -465,7 +465,7 @@ void SpawnTestbedItem(
 }
 
 void ShootTestbedProjectileTracked(
-    const TestbedEntityPrefabs prefabs,
+    const TestbedPrefabs prefabs,
     const AssetManager assetManager,
     mut World world,
     mut Vector<EntityID> outEntities

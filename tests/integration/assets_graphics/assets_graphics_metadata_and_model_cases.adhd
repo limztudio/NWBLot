@@ -1128,6 +1128,7 @@ void VerifyAssetsGraphics_StaticEntityGraphicsValidation(){
     Vector<EntityCookEntry> entities;
     entities.push_back(staticEnt);
     entities.push_back(dynEnt);
+    Vector<PrefabCookEntry> prefabs;
     Vector<ModelComponentCookEntry> modelComps;
     modelComps.push_back(modelStaticComp);
     modelComps.push_back(modelSkinnedComp);
@@ -1147,6 +1148,7 @@ void VerifyAssetsGraphics_StaticEntityGraphicsValidation(){
 
     EXPECT_TRUE(ValidateStaticEntityGraphicsComponents(
         Span<EntityCookEntry>(entities),
+        Span<PrefabCookEntry>(prefabs),
         Span<ModelComponentCookEntry>(modelComps),
         Span<ModelCookEntry>(models),
         Span<SkeletonJointPaletteComponentCookEntry>(jps),
@@ -1167,6 +1169,39 @@ void VerifyAssetsGraphics_StaticEntityGraphicsValidation(){
         entities[0u].components[0u] = ComponentRef(badComps[i]);
         EXPECT_FALSE(ValidateStaticEntityGraphicsComponents(
             Span<EntityCookEntry>(entities),
+            Span<PrefabCookEntry>(prefabs),
+            Span<ModelComponentCookEntry>(modelComps),
+            Span<ModelCookEntry>(models),
+            Span<SkeletonJointPaletteComponentCookEntry>(jps),
+            Span<SkeletonPoseComponentCookEntry>(poses),
+            Span<SkinnedMeshBindingComponentCookEntry>(binds),
+            Span<SkinnedCsgMeshComponentCookEntry>(skCsgs),
+            Span<CsgCutterComponentCookEntry>(cutters)
+        ));
+    }
+
+    entities[0u].components[0u] = ComponentRef(modelStaticComp.virtualPath);
+    PrefabCookEntry staticPrefab;
+    staticPrefab.virtualPath = Name("project/prefabs/static_prop");
+    staticPrefab.isStatic = true;
+    staticPrefab.components.push_back(ComponentRef(modelStaticComp.virtualPath));
+    prefabs.push_back(staticPrefab);
+    EXPECT_TRUE(ValidateStaticEntityGraphicsComponents(
+        Span<EntityCookEntry>(),
+        Span<PrefabCookEntry>(prefabs),
+        Span<ModelComponentCookEntry>(modelComps),
+        Span<ModelCookEntry>(models),
+        Span<SkeletonJointPaletteComponentCookEntry>(jps),
+        Span<SkeletonPoseComponentCookEntry>(poses),
+        Span<SkinnedMeshBindingComponentCookEntry>(binds),
+        Span<SkinnedCsgMeshComponentCookEntry>(skCsgs),
+        Span<CsgCutterComponentCookEntry>(cutters)
+    ));
+    for(usize i = 0u; i < badComps.size(); ++i){
+        prefabs[0u].components[0u] = ComponentRef(badComps[i]);
+        EXPECT_FALSE(ValidateStaticEntityGraphicsComponents(
+            Span<EntityCookEntry>(),
+            Span<PrefabCookEntry>(prefabs),
             Span<ModelComponentCookEntry>(modelComps),
             Span<ModelCookEntry>(models),
             Span<SkeletonJointPaletteComponentCookEntry>(jps),

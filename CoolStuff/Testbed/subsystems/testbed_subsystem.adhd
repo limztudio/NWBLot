@@ -27,11 +27,11 @@ const f32 s_OverviewHeight = 160.0f;
 [subsystem("testbed"), subsystem_depends("renderer", "mesh", "physics", "ui")]
 class TestbedSubsystem : ISubsystem, IInputEventHandler, IProjectUiLayerPainter, IProjectPreStepHandler{
     public String bannerTag = "Testbed";
-    public AssetRef<EntityAsset> physicsStaticBoxEntity;
-    public AssetRef<EntityAsset> physicsBoxEntity;
-    public AssetRef<EntityAsset> physicsSphereEntity;
-    public AssetRef<EntityAsset> physicsChassisEntity;
-    public AssetRef<EntityAsset> physicsWheelEntity;
+    public AssetRef<PrefabAsset> physicsStaticBoxPrefab;
+    public AssetRef<PrefabAsset> physicsBoxPrefab;
+    public AssetRef<PrefabAsset> physicsSpherePrefab;
+    public AssetRef<PrefabAsset> physicsChassisPrefab;
+    public AssetRef<PrefabAsset> physicsWheelPrefab;
 
     public TestbedSubsystem(){
         this.m_physicsDebugOptions.maxLines = 32768u;
@@ -132,11 +132,11 @@ class TestbedSubsystem : ISubsystem, IInputEventHandler, IProjectUiLayerPainter,
             this.m_scene.value().destroyStartupEntities(this.m_world.value());
             ClearPhysicsAccumulator(this.m_world.value());
             if(this.m_physicsSceneMode == TestbedPhysicsSceneMode::Stress){
-                CreateStressPhysicsScene(this.m_physicsBackendChoice, this.entityPrefabs(), this.m_assetManager.value(), this.m_world.value(), this.m_physicsConfigEntity, this.m_physicsEntities);
+                CreateStressPhysicsScene(this.m_physicsBackendChoice, this.testbedPrefabs(), this.m_assetManager.value(), this.m_world.value(), this.m_physicsConfigEntity, this.m_physicsEntities);
                 [essential] info("ProjectTestbed: switched physics scene to stress (240 dynamic bodies, 36 joints)");
             }
             else if(this.m_physicsSceneMode == TestbedPhysicsSceneMode::Showcase){
-                CreateShowcasePhysicsScene(this.m_physicsBackendChoice, this.entityPrefabs(), this.m_assetManager.value(), this.m_world.value(), this.m_physicsConfigEntity, this.m_physicsEntities, this.m_showcaseRefs);
+                CreateShowcasePhysicsScene(this.m_physicsBackendChoice, this.testbedPrefabs(), this.m_assetManager.value(), this.m_world.value(), this.m_physicsConfigEntity, this.m_physicsEntities, this.m_showcaseRefs);
                 this.m_showPhysicsDebug = CanEnableDebugRuntime();
                 this.m_physicsDebugOptions.drawSubsystems = true;
                 this.m_uiWindow.requestContentRefit();
@@ -241,7 +241,7 @@ class TestbedSubsystem : ISubsystem, IInputEventHandler, IProjectUiLayerPainter,
             const EntityID previous = this.m_selectedEntity;
             SpawnTestbedItem(
                 this.m_pendingSpawnKind,
-                this.entityPrefabs(),
+                this.testbedPrefabs(),
                 this.m_assetManager.value(),
                 this.m_world.value(),
                 this.m_showcaseRefs,
@@ -263,7 +263,7 @@ class TestbedSubsystem : ISubsystem, IInputEventHandler, IProjectUiLayerPainter,
         }
         if(this.m_pendingShoot){
             this.m_pendingShoot = false;
-            ShootTestbedProjectileTracked(this.entityPrefabs(), this.m_assetManager.value(), this.m_world.value(), this.m_physicsEntities);
+            ShootTestbedProjectileTracked(this.testbedPrefabs(), this.m_assetManager.value(), this.m_world.value(), this.m_physicsEntities);
             SyncWorldModelRuntimes(this.m_world.value());
         }
         if(this.m_pendingExplosion){
@@ -496,13 +496,13 @@ class TestbedSubsystem : ISubsystem, IInputEventHandler, IProjectUiLayerPainter,
         this.paintSparklines(context);
     }
 
-    private TestbedEntityPrefabs entityPrefabs()const{
-        TestbedEntityPrefabs prefabs;
-        prefabs.staticBox = this.physicsStaticBoxEntity;
-        prefabs.dynamicBox = this.physicsBoxEntity;
-        prefabs.sphere = this.physicsSphereEntity;
-        prefabs.chassis = this.physicsChassisEntity;
-        prefabs.wheel = this.physicsWheelEntity;
+    private TestbedPrefabs testbedPrefabs()const{
+        TestbedPrefabs prefabs;
+        prefabs.staticBox = this.physicsStaticBoxPrefab;
+        prefabs.dynamicBox = this.physicsBoxPrefab;
+        prefabs.sphere = this.physicsSpherePrefab;
+        prefabs.chassis = this.physicsChassisPrefab;
+        prefabs.wheel = this.physicsWheelPrefab;
         return prefabs;
     }
 
@@ -514,7 +514,7 @@ class TestbedSubsystem : ISubsystem, IInputEventHandler, IProjectUiLayerPainter,
             return false;
         }
 
-        CreateDefaultPhysicsScene(this.m_physicsBackendChoice, this.entityPrefabs(), this.m_assetManager.value(), this.m_world.value(), this.m_physicsConfigEntity, this.m_physicsEntities);
+        CreateDefaultPhysicsScene(this.m_physicsBackendChoice, this.testbedPrefabs(), this.m_assetManager.value(), this.m_world.value(), this.m_physicsConfigEntity, this.m_physicsEntities);
         return true;
     }
 

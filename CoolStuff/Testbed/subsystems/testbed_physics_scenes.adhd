@@ -49,7 +49,7 @@ void ResetTestbedCameraForPhysicsScene(mut World world, const TestbedPhysicsScen
 
 void CreateDefaultPhysicsScene(
     const TestbedPhysicsBackendChoice backendChoice,
-    const TestbedEntityPrefabs prefabs,
+    const TestbedPrefabs prefabs,
     const AssetManager assetManager,
     mut World world,
     mut EntityID outConfigEntity,
@@ -100,7 +100,7 @@ void CreateDefaultPhysicsScene(
 
 void CreateStressPhysicsScene(
     const TestbedPhysicsBackendChoice backendChoice,
-    const TestbedEntityPrefabs prefabs,
+    const TestbedPrefabs prefabs,
     const AssetManager assetManager,
     mut World world,
     mut EntityID outConfigEntity,
@@ -228,7 +228,7 @@ void CreateStressPhysicsScene(
 
 
 void SpawnShowcaseAnchorAndBody(
-    const TestbedEntityPrefabs prefabs,
+    const TestbedPrefabs prefabs,
     const AssetManager assetManager,
     const VectorSingle anchorPos,
     const VectorSingle bodyPos,
@@ -247,7 +247,7 @@ void SpawnShowcaseAnchorAndBody(
 
 void CreateShowcasePhysicsScene(
     const TestbedPhysicsBackendChoice backendChoice,
-    const TestbedEntityPrefabs prefabs,
+    const TestbedPrefabs prefabs,
     const AssetManager assetManager,
     mut World world,
     mut EntityID outConfigEntity,
@@ -404,7 +404,7 @@ void CreateShowcasePhysicsScene(
         kinXf.position = f32x4(0.0f, 0.16f, -1.3f, 0.0f);
         kinXf.rotation = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
         kinXf.scale = f32x4(1.3f, 0.18f, 0.9f, 0.0f);
-        const EntityID kinId = InstantiateEntityAsset(prefabs.dynamicBox, assetManager, kinXf, world);
+        const EntityID kinId = InstantiatePrefab(prefabs.dynamicBox, assetManager, kinXf, world);
         if(kinId.valid()){
             Entity kinEnt = world.entity(kinId);
             mut RigidBodyComponent kRb = kinEnt.getComponent<RigidBodyComponent>();

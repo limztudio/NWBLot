@@ -1,4 +1,4 @@
-entity asset;
+prefab asset;
 
 transform_component transform;
 

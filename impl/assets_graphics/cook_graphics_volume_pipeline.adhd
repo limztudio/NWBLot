@@ -1078,6 +1078,7 @@ b8 PrepareGraphicsVolumeAssets(mut CookVolumePrepareContext context){
 
 b8 ValidateStaticEntityGraphicsComponents(
     const Span<EntityCookEntry> entities,
+    const Span<PrefabCookEntry> prefabs,
     const Span<ModelComponentCookEntry> modelComponents,
     const Span<ModelCookEntry> models,
     const Span<SkeletonJointPaletteComponentCookEntry> jointPalettes,
@@ -1086,14 +1087,22 @@ b8 ValidateStaticEntityGraphicsComponents(
     const Span<SkinnedCsgMeshComponentCookEntry> skinnedCsgs,
     const Span<CsgCutterComponentCookEntry> csgCutters
 ){
-    b8 hasStaticEntity = false;
+    b8 hasStatic = false;
     for(usize i = 0u; i < entities.size(); ++i){
         if(entities[i].isStatic){
-            hasStaticEntity = true;
+            hasStatic = true;
             break;
         }
     }
-    if(!hasStaticEntity)
+    if(!hasStatic){
+        for(usize i = 0u; i < prefabs.size(); ++i){
+            if(prefabs[i].isStatic){
+                hasStatic = true;
+                break;
+            }
+        }
+    }
+    if(!hasStatic)
         return true;
 
     HashMap<Name, usize> modelComponentMap;
@@ -1144,12 +1153,37 @@ b8 ValidateStaticEntityGraphicsComponents(
             }
         }
     }
+    for(usize i = 0u; i < prefabs.size(); ++i){
+        const PrefabCookEntry prefab = prefabs[i];
+        if(!prefab.isStatic)
+            continue;
+        for(usize ci = 0u; ci < prefab.components.size(); ++ci){
+            const Name compPath = prefab.components[ci].name();
+            if(dynamicComponentPaths.contains(compPath)){
+                error("Static prefab '{}': cannot attach dynamic graphics component '{}'", prefab.virtualPath.resolvedText(), compPath.resolvedText());
+                allValid = false;
+            }
+            const auto modelCompIt = modelComponentMap.find(compPath);
+            if(modelCompIt != modelComponentMap.end()){
+                const Name modelPath = modelComponents[modelCompIt.value()].component.model.name();
+                const auto modelIt = modelMap.find(modelPath);
+                if(modelIt != modelMap.end()){
+                    const ModelCookEntry modelEntry = models[modelIt.value()];
+                    if(!modelEntry.skeletonObjects.empty() || !modelEntry.skinnedMeshObjects.empty()){
+                        error("Static prefab '{}': model_component '{}' references skinned/skeleton model '{}'", prefab.virtualPath.resolvedText(), compPath.resolvedText(), modelPath.resolvedText());
+                        allValid = false;
+                    }
+                }
+            }
+        }
+    }
     return allValid;
 }
 
 b8 PrepareGraphicsStaticEntityValidation(mut CookVolumePrepareContext context){
     const CookEntryRegistry registry = context.parsedMetadata.entryRegistry;
     const Span<EntityCookEntry> freshEntities = TryCookEntrySpan<EntityCookEntry>(registry, EntityAsset::AssetTypeName());
+    const Span<PrefabCookEntry> freshPrefabs = TryCookEntrySpan<PrefabCookEntry>(registry, PrefabAsset::AssetTypeName());
     const Span<ModelComponentCookEntry> freshModelComponents = TryCookEntrySpan<ModelComponentCookEntry>(registry, ModelComponentAsset::AssetTypeName());
     const Span<ModelCookEntry> freshModels = TryCookEntrySpan<ModelCookEntry>(registry, Model::AssetTypeName());
     const Span<SkeletonJointPaletteComponentCookEntry> freshJointPalettes = TryCookEntrySpan<SkeletonJointPaletteComponentCookEntry>(registry, SkeletonJointPaletteComponentAsset::AssetTypeName());
@@ -1160,6 +1194,7 @@ b8 PrepareGraphicsStaticEntityValidation(mut CookVolumePrepareContext context){
 
     if(
         freshEntities.empty()
+        && freshPrefabs.empty()
         && freshModelComponents.empty()
         && freshModels.empty()
         && freshJointPalettes.empty()
@@ -1171,6 +1206,7 @@ b8 PrepareGraphicsStaticEntityValidation(mut CookVolumePrepareContext context){
         return true;
 
     Vector<EntityCookEntry> entities;
+    Vector<PrefabCookEntry> prefabs;
     Vector<ModelComponentCookEntry> modelComponents;
     Vector<ModelCookEntry> models;
     Vector<SkeletonJointPaletteComponentCookEntry> jointPalettes;
@@ -1182,6 +1218,9 @@ b8 PrepareGraphicsStaticEntityValidation(mut CookVolumePrepareContext context){
     entities.reserve(freshEntities.size());
     for(usize i = 0u; i < freshEntities.size(); ++i)
         entities.push_back(freshEntities[i]);
+    prefabs.reserve(freshPrefabs.size());
+    for(usize i = 0u; i < freshPrefabs.size(); ++i)
+        prefabs.push_back(freshPrefabs[i]);
     modelComponents.reserve(freshModelComponents.size());
     for(usize i = 0u; i < freshModelComponents.size(); ++i)
         modelComponents.push_back(freshModelComponents[i]);
@@ -1204,8 +1243,9 @@ b8 PrepareGraphicsStaticEntityValidation(mut CookVolumePrepareContext context){
     for(usize i = 0u; i < freshCsgCutters.size(); ++i)
         csgCutters.push_back(freshCsgCutters[i]);
 
-    const Array<Name, 8u> requestedTypes(
+    const Array<Name, 9u> requestedTypes(
         EntityAsset::AssetTypeName(),
+        PrefabAsset::AssetTypeName(),
         ModelComponentAsset::AssetTypeName(),
         Model::AssetTypeName(),
         SkeletonJointPaletteComponentAsset::AssetTypeName(),
@@ -1219,6 +1259,7 @@ b8 PrepareGraphicsStaticEntityValidation(mut CookVolumePrepareContext context){
         Span<Name>(requestedTypes),
         lambda[
             mut entities,
+            mut prefabs,
             mut modelComponents,
             mut models,
             mut jointPalettes,
@@ -1237,6 +1278,17 @@ b8 PrepareGraphicsStaticEntityValidation(mut CookVolumePrepareContext context){
                 entry.isStatic = asset.isStatic();
                 entry.components = asset.components();
                 entities.push_back(entry);
+                return true;
+            }
+            if(assetType == PrefabAsset::AssetTypeName()){
+                PrefabAsset asset(virtualPath);
+                if(!asset.loadBinary(payloadBytes))
+                    return false;
+                PrefabCookEntry entry;
+                entry.virtualPath = virtualPath;
+                entry.isStatic = asset.isStatic();
+                entry.components = asset.components();
+                prefabs.push_back(entry);
                 return true;
             }
             if(assetType == ModelComponentAsset::AssetTypeName()){
@@ -1298,6 +1350,7 @@ b8 PrepareGraphicsStaticEntityValidation(mut CookVolumePrepareContext context){
 
     return ValidateStaticEntityGraphicsComponents(
         Span<EntityCookEntry>(entities),
+        Span<PrefabCookEntry>(prefabs),
         Span<ModelComponentCookEntry>(modelComponents),
         Span<ModelCookEntry>(models),
         Span<SkeletonJointPaletteComponentCookEntry>(jointPalettes),

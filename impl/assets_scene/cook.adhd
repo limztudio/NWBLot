@@ -57,13 +57,19 @@ class LogicComponentCookEntry{
     public b8 enabled = true;
     public Vector<RawLogicVariableEntry> rawVariables;
     public Vector<LogicFieldOverride> resolvedOverrides;
-    public Vector<Name> assetDependencies;
+    public Vector<TypedAssetDependency> assetDependencies;
     public b8 resolved = false;
 }
 
 class EntityCookEntry{
     public Name virtualPath = s_NameNone;
     public Name name = s_NameNone;
+    public b8 isStatic = false;
+    public ComponentRefVector components;
+}
+
+class PrefabCookEntry{
+    public Name virtualPath = s_NameNone;
     public b8 isStatic = false;
     public ComponentRefVector components;
 }
@@ -86,7 +92,7 @@ class RawSceneSubsystemEntry{
     public Vector<RawLogicVariableEntry> rawVariables;
 }
 
-class SceneSubsystemAssetDependency{
+class TypedAssetDependency{
     public Name assetName = s_NameNone;
     public Name expectedType = s_NameNone;
 }
@@ -96,7 +102,7 @@ class SceneCookEntry{
     public Path nwbFilePath;
     public Vector<RawSceneSubsystemEntry> rawSubsystems;
     public SceneSubsystemConfigVector subsystems;
-    public Vector<SceneSubsystemAssetDependency> subsystemAssetDependencies;
+    public Vector<TypedAssetDependency> subsystemAssetDependencies;
     public EntityRefVector entities;
     public b8 resolved = false;
 }
@@ -122,6 +128,12 @@ b8 SerializeEntityAsset(const EntityAsset entity, mut Vector<u8> outBinary){
     if(!entity.validatePayload())
         return false;
     return SceneAssetBinaryCodec().serializeEntity(Span<ComponentRef>(entity.components()), entity.name().hash(), entity.isStatic(), outBinary);
+}
+
+b8 SerializePrefabAsset(const PrefabAsset prefab, mut Vector<u8> outBinary){
+    if(!prefab.validatePayload())
+        return false;
+    return SceneAssetBinaryCodec().serializePrefab(Span<ComponentRef>(prefab.components()), prefab.isStatic(), outBinary);
 }
 
 b8 SerializeProjectAsset(const ProjectAsset project, mut Vector<u8> outBinary){
@@ -152,6 +164,15 @@ b8 SerializeSceneAsset(const SceneAsset scene, mut Vector<u8> outBinary){
 Expected<EntityAsset> BuildEntityAssetFromComponents(const Name virtualPath, const Name entityName, const b8 isStatic, const Vector<ComponentRef> components){
     EntityAsset asset(virtualPath);
     asset.setName(entityName);
+    asset.setStatic(isStatic);
+    asset.setComponents(components);
+    if(!asset.validatePayload())
+        return MakeUnexpected(Failure());
+    return asset;
+}
+
+Expected<PrefabAsset> BuildPrefabAssetFromComponents(const Name virtualPath, const b8 isStatic, const Vector<ComponentRef> components){
+    PrefabAsset asset(virtualPath);
     asset.setStatic(isStatic);
     asset.setComponents(components);
     if(!asset.validatePayload())
@@ -419,7 +440,7 @@ b8 ConvertRawScalarFieldVariable(
     const LogicFieldKind k,
     const StringView fieldAuxType,
     mut LogicFieldValue outValue,
-    mut Vector<SceneSubsystemAssetDependency> outDeps
+    mut Vector<TypedAssetDependency> outDeps
 ){
     if(k == LogicFieldKind::Bool){
         if(rawVar.rawKind != RawLogicVariableKind::Integer || (rawVar.intValue != 0 && rawVar.intValue != 1)){
@@ -547,7 +568,7 @@ b8 ConvertRawScalarFieldVariable(
         if(k == LogicFieldKind::AssetRef){
             outValue = LogicFieldValueFromAssetRef(parsedName.value());
             if(parsedName.value() != s_NameNone){
-                SceneSubsystemAssetDependency dep;
+                TypedAssetDependency dep;
                 dep.assetName = parsedName.value();
                 if(!fieldAuxType.empty()){
                     const Expected<Name> expected = ParseName(fieldAuxType);
@@ -578,7 +599,7 @@ b8 ConvertRawLogicVariable(
     const borrow BridgedLogicMetadata meta,
     const usize fieldIndex,
     mut LogicFieldValue outValue,
-    mut Vector<Name> outDeps
+    mut Vector<TypedAssetDependency> outDeps
 ){
     const borrow BridgedLogicField field = meta.fieldAt(fieldIndex);
     if(field.kind == LogicFieldKind::EnumValue){
@@ -608,7 +629,7 @@ b8 ConvertRawLogicVariable(
         return false;
     }
 
-    Vector<SceneSubsystemAssetDependency> typedDeps;
+    Vector<TypedAssetDependency> typedDeps;
     if(!ConvertRawScalarFieldVariable(
         nwbFile,
         s_LogicDiagnosticPrefix,
@@ -620,14 +641,14 @@ b8 ConvertRawLogicVariable(
     ))
         return false;
     for(usize i = 0u; i < typedDeps.size(); ++i)
-        outDeps.push_back(typedDeps[i].assetName);
+        AppendTypedAssetDepIfUnique(typedDeps[i].assetName, field.auxTypeName.view(), outDeps);
     return true;
 }
 
-void AppendSubsystemAssetDepIfUnique(
+void AppendTypedAssetDepIfUnique(
     const Name assetName,
     const StringView auxTypeName,
-    mut Vector<SceneSubsystemAssetDependency> outDeps
+    mut Vector<TypedAssetDependency> outDeps
 ){
     if(assetName == s_NameNone)
         return;
@@ -641,7 +662,7 @@ void AppendSubsystemAssetDepIfUnique(
         if(outDeps[i].assetName == assetName && outDeps[i].expectedType == expectedType)
             return;
     }
-    SceneSubsystemAssetDependency dep;
+    TypedAssetDependency dep;
     dep.assetName = assetName;
     dep.expectedType = expectedType;
     outDeps.push_back(dep);
@@ -653,7 +674,7 @@ b8 ConvertRawSubsystemVariable(
     const borrow BridgedSubsystemMetadata meta,
     const usize fieldIndex,
     mut SceneSubsystemFieldOverride outOverride,
-    mut Vector<SceneSubsystemAssetDependency> outDeps
+    mut Vector<TypedAssetDependency> outDeps
 ){
     const borrow BridgedSubsystemField field = meta.fieldAt(fieldIndex);
     outOverride.fieldName = rawVar.fieldName;
@@ -685,7 +706,7 @@ b8 ConvertRawSubsystemVariable(
                 }
             }
             outOverride.assetRefList.push_back(parsedRef.value());
-            AppendSubsystemAssetDepIfUnique(parsedRef.value(), field.auxTypeName.view(), outDeps);
+            AppendTypedAssetDepIfUnique(parsedRef.value(), field.auxTypeName.view(), outDeps);
         }
         return true;
     }
@@ -717,7 +738,7 @@ b8 ConvertRawSubsystemVariable(
         return false;
     }
 
-    Vector<SceneSubsystemAssetDependency> convertedDeps;
+    Vector<TypedAssetDependency> convertedDeps;
     if(!ConvertRawScalarFieldVariable(
         nwbFile,
         s_SceneDiagnosticPrefix,
@@ -729,7 +750,7 @@ b8 ConvertRawSubsystemVariable(
     ))
         return false;
     for(usize i = 0u; i < convertedDeps.size(); ++i)
-        AppendSubsystemAssetDepIfUnique(convertedDeps[i].assetName, field.auxTypeName.view(), outDeps);
+        AppendTypedAssetDepIfUnique(convertedDeps[i].assetName, field.auxTypeName.view(), outDeps);
     return true;
 }
 
@@ -859,6 +880,29 @@ Expected<EntityCookEntry> ParseEntityCookMetadata(const Name path, const Path fi
     if(
         !ValidateEntityAssetComponentCount(entry.components.size())
         || !ValidateUniqueAssetRefs(Span<ComponentRef>(entry.components), "EntityAsset::validatePayload", "component")
+    )
+        return MakeUnexpected(Failure());
+    return entry;
+}
+
+Expected<PrefabCookEntry> ParsePrefabCookMetadata(const Name path, const Path file, const MetascriptValue value){
+    PrefabCookEntry entry;
+    if(!CheckMetadataAssetMap(file, value, s_PrefabDiagnosticPrefix) || !AssignCookEntryVirtualPath(path, file, s_PrefabDiagnosticPrefix, entry))
+        return MakeUnexpected(Failure());
+    if(!ValidateMetadataAssetFields(file, value, s_PrefabDiagnosticPrefix, IsAllowedPrefabAssetField))
+        return MakeUnexpected(Failure());
+    if(!ReadOptionalMetadataBoolField(file, value, s_PrefabDiagnosticPrefix, s_EntityStaticField, entry.isStatic))
+        return MakeUnexpected(Failure());
+    const Optional<const MetascriptValue> components = value.borrowField(s_EntityComponentsField);
+    if(!ValidateRequiredSceneMetadataField(components.has_value(), s_PrefabDiagnosticPrefix, PathToString(file), s_EntityComponentsField))
+        return MakeUnexpected(Failure());
+    const auto refs = ReadSceneRefList<IComponent>(file, s_PrefabDiagnosticPrefix, s_EntityComponentsField, components.value());
+    if(!refs.has_value())
+        return MakeUnexpected(Failure());
+    entry.components = refs.value();
+    if(
+        !ValidatePrefabAssetComponentCount(entry.components.size())
+        || !ValidateUniqueAssetRefs(Span<ComponentRef>(entry.components), "PrefabAsset::validatePayload", "component")
     )
         return MakeUnexpected(Failure());
     return entry;
@@ -1046,7 +1090,7 @@ b8 ResolveAndVisitSceneSubsystemCook(
     const Span<RawSceneSubsystemEntry> rawSubsystems,
     const usize rawEntryIndex,
     mut HashMap<NameHash, u8> visitState,
-    mut Vector<SceneSubsystemAssetDependency> outDeps,
+    mut Vector<TypedAssetDependency> outDeps,
     mut Vector<SceneSubsystemConfig> outConfigs
 ){
     const Expected<Name> parsedScript = ParseName(subsystemTypeNameText);
@@ -1160,7 +1204,7 @@ b8 ResolveAndVisitSceneSubsystemCook(
 void CollectDefaultSubsystemFieldAssetDeps(
     const BridgedSubsystemMetadata meta,
     const HashSet<u64> overriddenFieldIndices,
-    mut Vector<SceneSubsystemAssetDependency> outDeps
+    mut Vector<TypedAssetDependency> outDeps
 ){
     for(usize fi = 0u; fi < meta.fieldCount(); ++fi){
         if(overriddenFieldIndices.find(cast<u64>(fi)) != overriddenFieldIndices.end())
@@ -1171,7 +1215,7 @@ void CollectDefaultSubsystemFieldAssetDeps(
             if(!defText.empty()){
                 const Expected<Name> parsedDef = ParseName(defText);
                 if(parsedDef.has_value())
-                    AppendSubsystemAssetDepIfUnique(parsedDef.value(), field.auxTypeName.view(), outDeps);
+                    AppendTypedAssetDepIfUnique(parsedDef.value(), field.auxTypeName.view(), outDeps);
             }
         }
         else if(field.kind == LogicFieldKind::AssetRefList){
@@ -1180,7 +1224,7 @@ void CollectDefaultSubsystemFieldAssetDeps(
                 if(!defItem.empty()){
                     const Expected<Name> parsedItem = ParseName(defItem);
                     if(parsedItem.has_value())
-                        AppendSubsystemAssetDepIfUnique(parsedItem.value(), field.auxTypeName.view(), outDeps);
+                        AppendTypedAssetDepIfUnique(parsedItem.value(), field.auxTypeName.view(), outDeps);
                 }
             }
         }
@@ -1358,6 +1402,7 @@ Expected<SceneCookEntry> ParseSceneCookMetadata(const Name path, const Path file
 }
 
 registration AssetCodecSerialize(EntityAssetCodec, EntityAsset, SerializeEntityAsset);
+registration AssetCodecSerialize(PrefabAssetCodec, PrefabAsset, SerializePrefabAsset);
 registration AssetCodecSerialize(ProjectAssetCodec, ProjectAsset, SerializeProjectAsset);
 registration AssetCodecSerialize(SceneAssetCodec, SceneAsset, SerializeSceneAsset);
 

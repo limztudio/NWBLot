@@ -40,6 +40,7 @@ inline constexpr Name s_ReservedNicknameNames[] = {
     Name("metadata"),
     Name("scene"),
     Name("entity"),
+    Name("prefab"),
     Name("project"),
     Name("logic_component"),
     Name("subsystem"),

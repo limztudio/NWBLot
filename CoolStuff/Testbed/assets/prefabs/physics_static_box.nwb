@@ -1,22 +1,24 @@
-entity asset;
+prefab asset;
+asset.static = 1;
 
 transform_component transform;
 
 model_component model;
-model.asset = "project/meshes/physics_sphere/model";
+model.asset = "project/meshes/physics_box/model";
 
 renderer_component renderer;
 renderer.material = "project/materials/mat_white_opaque";
 
 rigid_body_component rigid_body;
-rigid_body.type = "dynamic";
+rigid_body.type = "static";
 
 collider_component collider;
-collider.shape_type = "sphere";
-collider.radius = 0.5;
+collider.shape_type = "hull";
+collider.is_box = 1;
+collider.half_extents = [0.5, 0.5, 0.5];
 collider.density = 1.0;
-collider.friction = 0.4;
-collider.restitution = 0.35;
+collider.friction = 0.5;
+collider.restitution = 0.1;
 
 asset.components = [
     transform,

@@ -14,8 +14,10 @@ type ComponentRef = AssetRef<IComponent>;
 type ComponentRefVector = Vector<ComponentRef>;
 type SceneRef = AssetRef<SceneAsset>;
 type EntityRef = AssetRef<EntityAsset>;
+type PrefabRef = AssetRef<PrefabAsset>;
 type SceneSubsystemConfigVector = Vector<SceneSubsystemConfig>;
 type EntityRefVector = Vector<EntityRef>;
+type PrefabRefVector = Vector<PrefabRef>;
 type ProjectRef = AssetRef<ProjectAsset>;
 type LoadedSubsystemVector = Vector<UniquePtr<ISubsystem>>;
 type LoadedComponentVector = Vector<UniquePtr<IComponent>>;
@@ -40,6 +42,31 @@ class EntityAsset{
     public Name name()const{
         return this.m_name;
     }
+
+    public void setStatic(const b8 isStatic){
+        this.m_isStatic = isStatic;
+    }
+
+    public b8 isStatic()const{
+        return this.m_isStatic;
+    }
+
+    public void setComponents(const ComponentRefVector components){
+        this.m_components = components;
+    }
+
+    public const ComponentRefVector components()const{
+        return this.m_components;
+    }
+}
+
+[asset("prefab")]
+class PrefabAsset{
+    private ComponentRefVector m_components;
+    private b8 m_isStatic = false;
+
+    public b8 validatePayload()const;
+    public b8 loadBinary(const Span<u8> binary);
 
     public void setStatic(const b8 isStatic){
         this.m_isStatic = isStatic;
@@ -221,40 +248,44 @@ class ActiveSceneSubsystems : ISceneContext{
 
 type SceneContextRef = Optional<const ISceneContext>;
 
-EntityID InstantiateEntityAssetImpl(
-    const EntityRef entityRef,
+EntityID InstantiatePrefabImpl(
+    const PrefabRef prefabRef,
     const AssetManager assetManager,
     const b8 hasInitialTransform,
     const TransformComponent initialTransform,
     mut World world
 ){
-    if(!entityRef.valid())
+    if(!prefabRef.valid())
         return s_InvalidEntityId;
-    const auto loadedEntity = LoadTypedAssetSync<EntityAsset>(assetManager, entityRef.name(), "InstantiateEntityAsset");
-    if(!loadedEntity.has_value())
+    const auto loadedPrefab = LoadTypedAssetSync<PrefabAsset>(assetManager, prefabRef.name(), "InstantiatePrefab");
+    if(!loadedPrefab.has_value())
         return s_InvalidEntityId;
-    const EntityAsset entityAsset = loadedEntity.value().deref();
-    if(entityAsset.components().empty()){
-        error("InstantiateEntityAsset: loaded entity '{}' has no components", entityRef.name().resolvedText());
+    const PrefabAsset prefabAsset = loadedPrefab.value().deref();
+    if(prefabAsset.components().empty()){
+        error("InstantiatePrefab: loaded prefab '{}' has no components", prefabRef.name().resolvedText());
         return s_InvalidEntityId;
     }
     LoadedComponentVector components;
-    components.reserve(entityAsset.components().size());
-    for(const ComponentRef componentRef : entityAsset.components()){
+    components.reserve(prefabAsset.components().size());
+    for(const ComponentRef componentRef : prefabAsset.components()){
         auto loaded = assetManager.loadSync(IComponent::AssetTypeName(), componentRef.name());
         if(!loaded.has_value()){
-            error("InstantiateEntityAsset: failed to load component asset '{}' for entity '{}'", componentRef.name().resolvedText(), entityRef.name().resolvedText());
+            error("InstantiatePrefab: failed to load component asset '{}' for prefab '{}'", componentRef.name().resolvedText(), prefabRef.name().resolvedText());
             return s_InvalidEntityId;
         }
         auto component = TakeFamilyAsset<IComponent>(loaded.value());
         if(!component.valid()){
-            error("InstantiateEntityAsset: asset '{}' is not a component", componentRef.name().resolvedText());
+            error("InstantiatePrefab: asset '{}' is not a component", componentRef.name().resolvedText());
+            return s_InvalidEntityId;
+        }
+        if(component.deref().assetType() == SceneParentComponentAsset::AssetTypeName()){
+            error("InstantiatePrefab: prefab '{}' cannot attach scene_parent_component '{}'", prefabRef.name().resolvedText(), componentRef.name().resolvedText());
             return s_InvalidEntityId;
         }
         if(!component.deref().allowsMultipleInstances()){
             for(const UniquePtr<IComponent> existing : components){
                 if(existing.deref().assetType() == component.deref().assetType()){
-                    error("InstantiateEntityAsset: duplicate component type '{}' on entity '{}'", component.deref().assetType().resolvedText(), entityRef.name().resolvedText());
+                    error("InstantiatePrefab: duplicate component type '{}' on prefab '{}'", component.deref().assetType().resolvedText(), prefabRef.name().resolvedText());
                     return s_InvalidEntityId;
                 }
             }
@@ -263,7 +294,7 @@ EntityID InstantiateEntityAssetImpl(
     }
     Entity entity = world.createEntity();
     if(!entity.id().valid()){
-        error("InstantiateEntityAsset: failed to create ECS entity for '{}'", entityRef.name().resolvedText());
+        error("InstantiatePrefab: failed to create ECS entity for '{}'", prefabRef.name().resolvedText());
         return s_InvalidEntityId;
     }
     for(usize i = 0u; i < components.size(); ++i){
@@ -280,24 +311,22 @@ EntityID InstantiateEntityAssetImpl(
         if(xfOpt.has_value())
             xfOpt.value() = initialTransform;
     }
-    if(entityAsset.isStatic()){
+    if(prefabAsset.isStatic()){
         mut StaticEntityComponent staticComp = entity.addComponent<StaticEntityComponent>();
-        if(!world.hasComponent<SceneParentComponent>(entity.id())){
-            const Optional<mut TransformComponent> xfOpt = world.borrowComponent<TransformComponent>(entity.id());
-            if(xfOpt.has_value())
-                staticComp.lockTransform(xfOpt.value());
-        }
+        const Optional<mut TransformComponent> xfOpt = world.borrowComponent<TransformComponent>(entity.id());
+        if(xfOpt.has_value())
+            staticComp.lockTransform(xfOpt.value());
     }
     return entity.id();
 }
 
-EntityID InstantiateEntityAsset(const EntityRef entityRef, const AssetManager assetManager, mut World world){
+EntityID InstantiatePrefab(const PrefabRef prefabRef, const AssetManager assetManager, mut World world){
     TransformComponent unusedTransform;
-    return InstantiateEntityAssetImpl(entityRef, assetManager, false, unusedTransform, world);
+    return InstantiatePrefabImpl(prefabRef, assetManager, false, unusedTransform, world);
 }
 
-EntityID InstantiateEntityAsset(const EntityRef entityRef, const AssetManager assetManager, const TransformComponent initialTransform, mut World world){
-    return InstantiateEntityAssetImpl(entityRef, assetManager, true, initialTransform, world);
+EntityID InstantiatePrefab(const PrefabRef prefabRef, const AssetManager assetManager, const TransformComponent initialTransform, mut World world){
+    return InstantiatePrefabImpl(prefabRef, assetManager, true, initialTransform, world);
 }
 
 

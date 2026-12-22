@@ -21,6 +21,7 @@ type LogicComponentCodec = TypedComponentAssetCodec<LogicComponentAsset>;
 
 
 register_asset EntityAsset using CompositeRootRegistration<EntityAsset>;
+register_asset PrefabAsset using CompositeRootRegistration<PrefabAsset>;
 register_asset SceneAsset using CompositeRootRegistration<SceneAsset>;
 registration CompositeInlineListField("scene", "subsystems");
 
@@ -115,8 +116,15 @@ b8 ExtractLogicComponentDependencies(const CookDependencyItemContext context, mu
     if(!ResolveAndValidateLogicComponentEntry(context.resolvedPaths, entry))
         return false;
     for(usize i = 0u; i < entry.assetDependencies.size(); ++i){
-        if(!collector.addAssetDependency(entry.assetDependencies[i]))
-            return false;
+        const TypedAssetDependency dep = entry.assetDependencies[i];
+        if(dep.expectedType != s_NameNone){
+            if(!collector.addAssetDependency(dep.assetName, dep.expectedType))
+                return false;
+        }
+        else{
+            if(!collector.addAssetDependency(dep.assetName))
+                return false;
+        }
     }
     return true;
 }
@@ -166,20 +174,33 @@ Expected<EntityAsset> CookEntityVolumeEntry(const EntityCookEntry entry){
     return BuildEntityAssetFromComponents(entry.virtualPath, entry.name, entry.isStatic, entry.components);
 }
 
+Expected<PrefabAsset> CookPrefabVolumeEntry(const PrefabCookEntry entry){
+    return BuildPrefabAssetFromComponents(entry.virtualPath, entry.isStatic, entry.components);
+}
+
 b8 ValidateStaticEntitySceneComponents(
     const Span<SceneCookEntry> scenes,
     const Span<EntityCookEntry> entities,
+    const Span<PrefabCookEntry> prefabs,
     const Span<LogicComponentCookEntry> logics,
     const Span<SceneParentComponentCookEntry> sceneParents
 ){
-    b8 hasStaticEntity = false;
+    b8 hasStatic = false;
     for(usize i = 0u; i < entities.size(); ++i){
         if(entities[i].isStatic){
-            hasStaticEntity = true;
+            hasStatic = true;
             break;
         }
     }
-    if(!hasStaticEntity)
+    if(!hasStatic){
+        for(usize i = 0u; i < prefabs.size(); ++i){
+            if(prefabs[i].isStatic){
+                hasStatic = true;
+                break;
+            }
+        }
+    }
+    if(!hasStatic && (prefabs.empty() || sceneParents.empty()))
         return true;
 
     HashMap<Name, usize> entityIndexMap;
@@ -206,6 +227,21 @@ b8 ValidateStaticEntitySceneComponents(
             const Name compPath = ent.components[ci].name();
             if(logicPaths.contains(compPath)){
                 error("Static entity '{}': cannot attach logic component '{}'", ent.virtualPath.resolvedText(), compPath.resolvedText());
+                allValid = false;
+            }
+        }
+    }
+
+    for(usize i = 0u; i < prefabs.size(); ++i){
+        const PrefabCookEntry prefab = prefabs[i];
+        for(usize ci = 0u; ci < prefab.components.size(); ++ci){
+            const Name compPath = prefab.components[ci].name();
+            if(sceneParentMap.contains(compPath)){
+                error("Prefab '{}': cannot attach scene_parent_component '{}'", prefab.virtualPath.resolvedText(), compPath.resolvedText());
+                allValid = false;
+            }
+            if(prefab.isStatic && logicPaths.contains(compPath)){
+                error("Static prefab '{}': cannot attach logic component '{}'", prefab.virtualPath.resolvedText(), compPath.resolvedText());
                 allValid = false;
             }
         }
@@ -263,12 +299,14 @@ b8 PrepareStaticEntitySceneValidation(mut CookVolumePrepareContext context){
     const CookEntryRegistry registry = context.parsedMetadata.entryRegistry;
     const Span<SceneCookEntry> freshScenes = TryCookEntrySpan<SceneCookEntry>(registry, SceneAsset::AssetTypeName());
     const Span<EntityCookEntry> freshEntities = TryCookEntrySpan<EntityCookEntry>(registry, EntityAsset::AssetTypeName());
+    const Span<PrefabCookEntry> freshPrefabs = TryCookEntrySpan<PrefabCookEntry>(registry, PrefabAsset::AssetTypeName());
     const Span<LogicComponentCookEntry> freshLogics = TryCookEntrySpan<LogicComponentCookEntry>(registry, LogicComponentAsset::AssetTypeName());
     const Span<SceneParentComponentCookEntry> freshSceneParents = TryCookEntrySpan<SceneParentComponentCookEntry>(registry, SceneParentComponentAsset::AssetTypeName());
 
     if(
         freshScenes.empty()
         && freshEntities.empty()
+        && freshPrefabs.empty()
         && freshLogics.empty()
         && freshSceneParents.empty()
     )
@@ -276,6 +314,7 @@ b8 PrepareStaticEntitySceneValidation(mut CookVolumePrepareContext context){
 
     Vector<SceneCookEntry> scenes;
     Vector<EntityCookEntry> entities;
+    Vector<PrefabCookEntry> prefabs;
     Vector<LogicComponentCookEntry> logics;
     Vector<SceneParentComponentCookEntry> sceneParents;
 
@@ -285,6 +324,9 @@ b8 PrepareStaticEntitySceneValidation(mut CookVolumePrepareContext context){
     entities.reserve(freshEntities.size());
     for(usize i = 0u; i < freshEntities.size(); ++i)
         entities.push_back(freshEntities[i]);
+    prefabs.reserve(freshPrefabs.size());
+    for(usize i = 0u; i < freshPrefabs.size(); ++i)
+        prefabs.push_back(freshPrefabs[i]);
     logics.reserve(freshLogics.size());
     for(usize i = 0u; i < freshLogics.size(); ++i)
         logics.push_back(freshLogics[i]);
@@ -292,16 +334,17 @@ b8 PrepareStaticEntitySceneValidation(mut CookVolumePrepareContext context){
     for(usize i = 0u; i < freshSceneParents.size(); ++i)
         sceneParents.push_back(freshSceneParents[i]);
 
-    const Array<Name, 4u> requestedTypes(
+    const Array<Name, 5u> requestedTypes(
         SceneAsset::AssetTypeName(),
         EntityAsset::AssetTypeName(),
+        PrefabAsset::AssetTypeName(),
         LogicComponentAsset::AssetTypeName(),
         SceneParentComponentAsset::AssetTypeName()
     );
     if(!VisitCachedBuiltAssetEntriesOfTypes(
         context,
         Span<Name>(requestedTypes),
-        lambda[mut scenes, mut entities, mut logics, mut sceneParents](const Name assetType, const Name virtualPath, const Span<u8> payloadBytes) -> b8{
+        lambda[mut scenes, mut entities, mut prefabs, mut logics, mut sceneParents](const Name assetType, const Name virtualPath, const Span<u8> payloadBytes) -> b8{
             if(assetType == SceneAsset::AssetTypeName()){
                 SceneAsset asset(virtualPath);
                 if(!asset.loadBinary(payloadBytes))
@@ -323,6 +366,17 @@ b8 PrepareStaticEntitySceneValidation(mut CookVolumePrepareContext context){
                 entry.isStatic = asset.isStatic();
                 entry.components = asset.components();
                 entities.push_back(entry);
+                return true;
+            }
+            if(assetType == PrefabAsset::AssetTypeName()){
+                PrefabAsset asset(virtualPath);
+                if(!asset.loadBinary(payloadBytes))
+                    return false;
+                PrefabCookEntry entry;
+                entry.virtualPath = virtualPath;
+                entry.isStatic = asset.isStatic();
+                entry.components = asset.components();
+                prefabs.push_back(entry);
                 return true;
             }
             if(assetType == LogicComponentAsset::AssetTypeName()){
@@ -349,6 +403,7 @@ b8 PrepareStaticEntitySceneValidation(mut CookVolumePrepareContext context){
     return ValidateStaticEntitySceneComponents(
         Span<SceneCookEntry>(scenes),
         Span<EntityCookEntry>(entities),
+        Span<PrefabCookEntry>(prefabs),
         Span<LogicComponentCookEntry>(logics),
         Span<SceneParentComponentCookEntry>(sceneParents)
     );
@@ -491,6 +546,17 @@ b8 ExtractEntityDependencies(const CookDependencyItemContext context, mut ICookD
     return true;
 }
 
+b8 ExtractPrefabDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
+    const auto entry = ReadCookDependencyEntry<PrefabCookEntry>(context, s_PrefabDiagnosticPrefix, ParsePrefabCookMetadata);
+    if(!entry.has_value())
+        return false;
+    for(const ComponentRef component : entry.value().components){
+        if(!collector.addAssetDependency(component.name(), IComponent::AssetTypeName()))
+            return false;
+    }
+    return true;
+}
+
 b8 ExtractProjectDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
     const auto entry = ReadCookDependencyEntry<ProjectCookEntry>(context, s_ProjectDiagnosticPrefix, ParseProjectCookMetadata);
     return entry.has_value() && collector.addAssetDependency(entry.value().startScene.name(), SceneAsset::AssetTypeName());
@@ -504,7 +570,7 @@ b8 ExtractSceneDependencies(const CookDependencyItemContext context, mut ICookDe
     if(!ResolveAndValidateSceneEntry(context.resolvedPaths, entry))
         return false;
     for(usize i = 0u; i < entry.subsystemAssetDependencies.size(); ++i){
-        const SceneSubsystemAssetDependency dep = entry.subsystemAssetDependencies[i];
+        const TypedAssetDependency dep = entry.subsystemAssetDependencies[i];
         if(dep.expectedType != s_NameNone){
             if(!collector.addAssetDependency(dep.assetName, dep.expectedType))
                 return false;
@@ -531,6 +597,7 @@ b8 RegisterSceneCookDependencies(mut CookDependencyRegistry registry){
         && registry.registerType(ActiveCameraComponentAsset::AssetTypeName(), ExtractActiveCameraComponentDependencies, IComponent::AssetTypeName())
         && registry.registerDynamicType(IsRegisteredLogicNickname, ExtractLogicComponentDependencies, IComponent::AssetTypeName())
         && registry.registerType(EntityAsset::AssetTypeName(), ExtractEntityDependencies)
+        && registry.registerType(PrefabAsset::AssetTypeName(), ExtractPrefabDependencies)
         && registry.registerType(ProjectAsset::AssetTypeName(), ExtractProjectDependencies)
         && registry.registerType(SceneAsset::AssetTypeName(), ExtractSceneDependencies);
 }
@@ -548,6 +615,7 @@ registration AssetVolumePrepare(PrepareLogicComponentAssets);
 registration AssetVolumePrepare(PrepareSceneAssets);
 registration AssetVolumePrepare(PrepareStaticEntitySceneValidation);
 registration CookEntry(EntityCookEntry, EntityAsset, EntityAssetCodec, s_EntityDiagnosticPrefix, true, "entity", true, ParseEntityCookMetadata, CookEntityVolumeEntry);
+registration CookEntry(PrefabCookEntry, PrefabAsset, PrefabAssetCodec, s_PrefabDiagnosticPrefix, true, "prefab", true, ParsePrefabCookMetadata, CookPrefabVolumeEntry);
 registration CookEntry(ProjectCookEntry, ProjectAsset, ProjectAssetCodec, s_ProjectDiagnosticPrefix, true, "project", true, ParseProjectCookMetadata, CookProjectVolumeEntry);
 registration CookEntry(SceneCookEntry, SceneAsset, SceneAssetCodec, s_SceneDiagnosticPrefix, true, "scene", true, ParseSceneCookMetadata, CookSceneVolumeEntry);
 registration CookDependency(RegisterSceneCookDependencies);

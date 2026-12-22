@@ -704,6 +704,7 @@ void VerifySceneSubsystemAssets_ActiveCameraAssetAndInstantiatedNamedEntitiesEdg
 
     ASSERT_TRUE(RegisterTestCodec<ComponentAssetCodec>(registry));
     ASSERT_TRUE(RegisterTestCodec<DeclaredAssetCodec<EntityAsset>>(registry));
+    ASSERT_TRUE(RegisterTestCodec<DeclaredAssetCodec<PrefabAsset>>(registry));
     ASSERT_TRUE(RegisterTestCodec<DeclaredAssetCodec<SceneAsset>>(registry));
 
     ActiveCameraComponentAsset activeCamAsset(Name("project/entities/hero_cam/active_camera"));
@@ -779,6 +780,7 @@ void VerifySceneSubsystemAssets_UnloadDestroyRollbackAndDuplicateEntityName(){
 
     ASSERT_TRUE(RegisterTestCodec<ComponentAssetCodec>(registry));
     ASSERT_TRUE(RegisterTestCodec<DeclaredAssetCodec<EntityAsset>>(registry));
+    ASSERT_TRUE(RegisterTestCodec<DeclaredAssetCodec<PrefabAsset>>(registry));
     ASSERT_TRUE(RegisterTestCodec<DeclaredAssetCodec<SceneAsset>>(registry));
 
     TransformComponentPayloadBinary xfPayload;
@@ -1317,6 +1319,7 @@ void VerifyStaticEntity_BinaryRuntimeSpawnAndEnforcement(){
 
     ASSERT_TRUE(RegisterTestCodec<ComponentAssetCodec>(registry));
     ASSERT_TRUE(RegisterTestCodec<DeclaredAssetCodec<EntityAsset>>(registry));
+    ASSERT_TRUE(RegisterTestCodec<DeclaredAssetCodec<PrefabAsset>>(registry));
     ASSERT_TRUE(RegisterTestCodec<DeclaredAssetCodec<SceneAsset>>(registry));
 
     Vector<ComponentRef> comps;
@@ -1357,10 +1360,59 @@ void VerifyStaticEntity_BinaryRuntimeSpawnAndEnforcement(){
     EXPECT_FALSE(decoded.loadBinary(badReservedBin));
     EXPECT_TRUE(SawCapturedError(logger, "unexpected non-zero reserved field"));
 
+    Vector<u8> staticPrefabBin;
+    ASSERT_TRUE(SceneAssetBinaryCodec().serializePrefab(Span<ComponentRef>(comps), true, staticPrefabBin));
+    PrefabAsset decodedPrefab(Name("project/prefabs/static_box"));
+    ASSERT_TRUE(decodedPrefab.loadBinary(staticPrefabBin));
+    EXPECT_TRUE(decodedPrefab.isStatic());
+
+    Vector<u8> dynPrefabBin;
+    ASSERT_TRUE(SceneAssetBinaryCodec().serializePrefab(Span<ComponentRef>(comps), false, dynPrefabBin));
+    ASSERT_TRUE(decodedPrefab.loadBinary(dynPrefabBin));
+    EXPECT_FALSE(decodedPrefab.isStatic());
+
+    Vector<u8> emptyPrefabBin;
+    ASSERT_TRUE(SceneAssetBinaryCodec().serializePrefab(Span<ComponentRef>(), false, emptyPrefabBin));
+    EXPECT_FALSE(decodedPrefab.loadBinary(emptyPrefabBin));
+
+    Vector<u8> badPrefabFlagsBin;
+    {
+        PrefabHeaderBinary badHdr;
+        badHdr.componentCount = 1u;
+        badHdr.flags = 2u;
+        AppendPOD(badPrefabFlagsBin, badHdr);
+        AppendPOD(badPrefabFlagsBin, comps[0u].name().hash());
+    }
+    EXPECT_FALSE(decodedPrefab.loadBinary(badPrefabFlagsBin));
+    EXPECT_TRUE(SawCapturedError(logger, "unsupported prefab flags"));
+
+    Vector<u8> badPrefabReservedBin;
+    {
+        PrefabHeaderBinary badHdr;
+        badHdr.componentCount = 1u;
+        badHdr.reserved = 1u;
+        AppendPOD(badPrefabReservedBin, badHdr);
+        AppendPOD(badPrefabReservedBin, comps[0u].name().hash());
+    }
+    EXPECT_FALSE(decodedPrefab.loadBinary(badPrefabReservedBin));
+    EXPECT_TRUE(SawCapturedError(logger, "unexpected non-zero reserved field"));
+
     TransformComponentPayloadBinary xfPayload;
     xfPayload.position = f32x4(1.0f, 2.0f, 3.0f, 0.0f);
     source.setBinary(Name("project/entities/static_box/transform"), MakeComponentBinary(TransformComponentAsset::AssetTypeName(), xfPayload));
     source.setBinary(Name("project/entities/static_box"), staticBin);
+    source.setBinary(Name("project/prefabs/static_box"), staticPrefabBin);
+    source.setBinary(Name("project/prefabs/dyn_box"), dynPrefabBin);
+
+    SceneParentComponentPayloadBinary spPayload;
+    spPayload.parentEntityNameHash = Name("static_box").hash();
+    source.setBinary(Name("project/prefabs/bad_parent/parent"), MakeComponentBinary(SceneParentComponentAsset::AssetTypeName(), spPayload));
+    Vector<ComponentRef> badParentPrefabComps;
+    badParentPrefabComps.push_back(ComponentRef(Name("project/entities/static_box/transform")));
+    badParentPrefabComps.push_back(ComponentRef(Name("project/prefabs/bad_parent/parent")));
+    Vector<u8> badParentPrefabBin;
+    ASSERT_TRUE(SceneAssetBinaryCodec().serializePrefab(Span<ComponentRef>(badParentPrefabComps), false, badParentPrefabBin));
+    source.setBinary(Name("project/prefabs/bad_parent"), badParentPrefabBin);
 
     Vector<SceneSubsystemConfig> sceneSubsystems;
     sceneSubsystems.push_back(MakeTestSceneSubsystemConfig(s_SceneSubsystemNameRenderer));
@@ -1385,13 +1437,27 @@ void VerifyStaticEntity_BinaryRuntimeSpawnAndEnforcement(){
 
     TransformComponent spawnXf;
     spawnXf.position = f32x4(5.0f, 6.0f, 7.0f, 0.0f);
-    const EntityID spawnedStaticId = InstantiateEntityAsset(EntityRef(Name("project/entities/static_box")), assets, spawnXf, tw.world);
+    const EntityID spawnedStaticId = InstantiatePrefab(PrefabRef(Name("project/prefabs/static_box")), assets, spawnXf, tw.world);
     ASSERT_TRUE(spawnedStaticId.valid());
     ASSERT_TRUE(tw.world.hasComponent<StaticEntityComponent>(spawnedStaticId));
     EXPECT_TRUE(tw.world.getComponent<StaticEntityComponent>(spawnedStaticId).isTransformLocked());
     EXPECT_FLOAT_EQ(tw.world.getComponent<TransformComponent>(spawnedStaticId).position.x, 5.0f);
     EXPECT_FLOAT_EQ(tw.world.getComponent<TransformComponent>(spawnedStaticId).position.y, 6.0f);
     EXPECT_FLOAT_EQ(tw.world.getComponent<TransformComponent>(spawnedStaticId).position.z, 7.0f);
+
+    const EntityID spawnedDynId = InstantiatePrefab(PrefabRef(Name("project/prefabs/dyn_box")), assets, tw.world);
+    ASSERT_TRUE(spawnedDynId.valid());
+    EXPECT_FALSE(tw.world.hasComponent<StaticEntityComponent>(spawnedDynId));
+    EXPECT_FLOAT_EQ(tw.world.getComponent<TransformComponent>(spawnedDynId).position.x, 1.0f);
+
+    const u32 beforeBadParentErr = logger.errorCount();
+    EXPECT_EQ(InstantiatePrefab(PrefabRef(Name("project/prefabs/bad_parent")), assets, tw.world), s_InvalidEntityId);
+    EXPECT_GT(logger.errorCount(), beforeBadParentErr);
+    EXPECT_TRUE(SawCapturedError(logger, "cannot attach scene_parent_component"));
+
+    const u32 beforeWrongTypeErr = logger.errorCount();
+    EXPECT_EQ(InstantiatePrefab(PrefabRef(Name("project/entities/static_box")), assets, tw.world), s_InvalidEntityId);
+    EXPECT_GT(logger.errorCount(), beforeWrongTypeErr);
 
     const u32 beforeAttachErr = logger.errorCount();
     EXPECT_EQ(AttachLogicComponent(tw.world, spawnedStaticId, Name("fly_camera_motion")), s_InvalidComponentInstanceId);

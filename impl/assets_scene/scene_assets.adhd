@@ -9,6 +9,7 @@
 
 
 const usize s_EntityHeaderBinaryBytes = 88u;
+const usize s_PrefabHeaderBinaryBytes = 24u;
 const usize s_ProjectHeaderBinaryBytes = 88u;
 const usize s_SceneHeaderBinaryBytes = 24u;
 const usize s_NameHashBinaryBytes = 64u;
@@ -37,6 +38,15 @@ class EntityHeaderBinary{
     public u32 version = s_EntityVersion;
     public u64 componentCount = 0u;
     public NameHash entityNameHash;
+    public u32 flags = 0u;
+    public u32 reserved = 0u;
+}
+
+[serialize]
+class PrefabHeaderBinary{
+    public u32 magic = s_PrefabMagic;
+    public u32 version = s_PrefabVersion;
+    public u64 componentCount = 0u;
     public u32 flags = 0u;
     public u32 reserved = 0u;
 }
@@ -85,6 +95,13 @@ b8 IsAllowedEntityAssetField(const StringView fieldName){
     ;
 }
 
+b8 IsAllowedPrefabAssetField(const StringView fieldName){
+    return
+        fieldName == s_EntityComponentsField
+        || fieldName == s_EntityStaticField
+    ;
+}
+
 b8 IsAllowedProjectAssetField(const StringView fieldName){
     return
         fieldName == s_SceneStartSceneField
@@ -124,6 +141,14 @@ b8 ValidateEntityAssetComponentCount(const usize componentCount){
         return true;
 
     error("EntityAsset::validatePayload failed: entity must declare at least one component");
+    return false;
+}
+
+b8 ValidatePrefabAssetComponentCount(const usize componentCount){
+    if(componentCount != 0u)
+        return true;
+
+    error("PrefabAsset::validatePayload failed: prefab must declare at least one component");
     return false;
 }
 

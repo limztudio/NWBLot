@@ -94,7 +94,8 @@ b8 NwbOpticalBootstrap(
     const VectorSingle origin,
     const VectorSingle direction,
     mut NwbOpticalMedia media,
-    mut NwbOpticalTraceResult result
+    mut NwbOpticalTraceResult result,
+    mut RayQuery<RAY_FLAG_NONE> sharedQuery
 #if NWB_RT_CSG_ENABLED
     , mut Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> csgCrossings
 #endif
@@ -133,13 +134,12 @@ b8 NwbOpticalBootstrap(
                 camRay.Direction = (toCam / camDist).xyz;
                 camRay.TMin = 0.0f;
                 camRay.TMax = camDist;
-                RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> camQuery;
-                camQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRtOpticalTransparentInstanceMask, camRay);
+                sharedQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRtOpticalTransparentInstanceMask, camRay);
 #if NWB_RT_CSG_ENABLED || NWB_OPTICAL_CSG_FAST
                 ++result.physicalQueries;
 #endif
-                while(camQuery.Proceed()){}
-                if(camQuery.CommittedStatus() == COMMITTED_NOTHING){
+                while(sharedQuery.Proceed()){}
+                if(sharedQuery.CommittedStatus() == COMMITTED_NOTHING){
                     result.transparentPath = false;
                     return true;
                 }
@@ -241,11 +241,10 @@ b8 NwbOpticalBootstrap(
     if(!NwbOpticalConsumeQuery(config, result))
         return false;
 
-    RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> probeQuery;
-    probeQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRtOpticalTransparentInstanceMask, ray);
+    sharedQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRtOpticalTransparentInstanceMask, ray);
     ++result.physicalQueries;
-    while(probeQuery.Proceed()){}
-    if(probeQuery.CommittedStatus() == COMMITTED_NOTHING){
+    while(sharedQuery.Proceed()){}
+    if(sharedQuery.CommittedStatus() == COMMITTED_NOTHING){
         result.transparentPath = false;
         return true;
     }
@@ -293,11 +292,10 @@ b8 NwbOpticalBootstrap(
                     altRay.Direction = altDirection.xyz;
                     altRay.TMin = 0.0f;
                     altRay.TMax = altDistance;
-                    RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> altQuery;
-                    altQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRtOpticalTransparentInstanceMask, altRay);
+                    sharedQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRtOpticalTransparentInstanceMask, altRay);
                     ++result.physicalQueries;
-                    while(altQuery.Proceed()){}
-                    if(altQuery.CommittedStatus() == COMMITTED_NOTHING){
+                    while(sharedQuery.Proceed()){}
+                    if(sharedQuery.CommittedStatus() == COMMITTED_NOTHING){
                         result.transparentPath = false;
                         return true;
                     }
@@ -339,41 +337,40 @@ b8 NwbOpticalBootstrap(
         if(!NwbOpticalConsumeQuery(config, result))
             return false;
 
-        RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> query;
 #if NWB_RT_CSG_ENABLED
         u32 bootstrapMask = s_ShaderRtOpticalTransparentInstanceMask;
         if(cutsPossible)
             bootstrapMask = s_ShaderRtShadowTransparentInstanceMask;
-        query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, bootstrapMask, ray);
+        sharedQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, bootstrapMask, ray);
         ++result.physicalQueries;
 #else
-        query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtOpticalTransparentInstanceMask, ray);
+        sharedQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtOpticalTransparentInstanceMask, ray);
 #endif
         b8 complete = false;
         [loop] for(u32 candidate = 0u; candidate < s_ShaderOpticalMaxCandidateEvents; ++candidate){
-            if(!query.Proceed()){
+            if(!sharedQuery.Proceed()){
                 complete = true;
                 break;
             }
             ++result.bootstrapEventCount;
-            if(query.CandidateType() != CANDIDATE_NON_OPAQUE_TRIANGLE){
-                query.Abort();
+            if(sharedQuery.CandidateType() != CANDIDATE_NON_OPAQUE_TRIANGLE){
+                sharedQuery.Abort();
                 result.termination = s_ShaderOpticalTerminationUnsupported;
                 return false;
             }
-            const u32 instance = query.CandidateInstanceID();
+            const u32 instance = sharedQuery.CandidateInstanceID();
             NwbOpticalInstance optical;
             if(!NwbOpticalReadInstance(config, instance, optical, result)){
-                query.Abort();
+                sharedQuery.Abort();
                 return false;
             }
             if(optical.mode == s_ShaderRtOpticalBoundaryUnspecified){
 #if NWB_OPTICAL_NO_UNSPECIFIED
-                query.Abort();
+                sharedQuery.Abort();
                 result.termination = s_ShaderOpticalTerminationUnsupported;
                 return false;
 #elif NWB_OPTICAL_CSG_FAST
-                query.Abort();
+                sharedQuery.Abort();
                 result.csgDeferred = true;
                 return false;
 #else
@@ -381,9 +378,9 @@ b8 NwbOpticalBootstrap(
                 NwbRayTraceGeometryHit unspecGeom;
                 unspecGeom.hit = true;
                 unspecGeom.instance = instance;
-                unspecGeom.primitive = query.CandidatePrimitiveIndex();
-                unspecGeom.distance = query.CandidateTriangleRayT();
-                unspecGeom.barycentrics = query.CandidateTriangleBarycentrics();
+                unspecGeom.primitive = sharedQuery.CandidatePrimitiveIndex();
+                unspecGeom.distance = sharedQuery.CandidateTriangleRayT();
+                unspecGeom.barycentrics = sharedQuery.CandidateTriangleBarycentrics();
 #if NWB_RT_CSG_CAP_FIELDS
                 unspecGeom.cutter = s_ShaderCsgRayInvalidIndex;
 #endif
@@ -400,7 +397,7 @@ b8 NwbOpticalBootstrap(
                     unspecW2O
                 );
                 if(!IsFinite(cast<f32>(unspecSurface.refractionIor)) || unspecSurface.refractionIor != 1.0h){
-                    query.Abort();
+                    sharedQuery.Abort();
                     result.termination = s_ShaderOpticalTerminationUnsupported;
                     return false;
                 }
@@ -409,23 +406,23 @@ b8 NwbOpticalBootstrap(
             }
 #if NWB_OPTICAL_CLOSED_MEDIA
             if(optical.mode != s_ShaderRtOpticalBoundaryClosedNested && optical.mode != s_ShaderRtOpticalBoundaryClosedPriority){
-                query.Abort();
+                sharedQuery.Abort();
                 result.termination = s_ShaderOpticalTerminationUnsupported;
                 return false;
             }
             const NwbRtInstanceMaterial material = config.instanceMaterials.loadUniform(instance);
-            const VectorSingle normal = NwbRayTraceTriangleGeometricNormal(material, query.CandidatePrimitiveIndex(), MatrixSingle(query.CandidateWorldToObject3x4()));
+            const VectorSingle normal = NwbRayTraceTriangleGeometricNormal(material, sharedQuery.CandidatePrimitiveIndex(), MatrixSingle(sharedQuery.CandidateWorldToObject3x4()));
             const f32 facing = Dot(bootstrapDirection.xyz, normal.xyz);
-            const f32 distance = query.CandidateTriangleRayT();
+            const f32 distance = sharedQuery.CandidateTriangleRayT();
             if(!IsFinite(facing) || Abs(facing) <= s_OpticalFacingEpsilon || bootstrapDistance - distance <= tolerance){
-                query.Abort();
+                sharedQuery.Abort();
                 result.termination = s_ShaderOpticalTerminationAmbiguous;
                 return false;
             }
             NwbOpticalBootstrapEvent event;
             event.distance = distance;
             event.instance = instance;
-            event.primitive = query.CandidatePrimitiveIndex();
+            event.primitive = sharedQuery.CandidatePrimitiveIndex();
             if(facing < 0.0f)
                 event.entering = 1u;
             else
@@ -433,13 +430,13 @@ b8 NwbOpticalBootstrap(
             events[eventCount] = event;
             ++eventCount;
 #else
-            query.Abort();
+            sharedQuery.Abort();
             result.termination = s_ShaderOpticalTerminationUnsupported;
             return false;
 #endif
         }
         if(!complete){
-            query.Abort();
+            sharedQuery.Abort();
             result.termination = s_ShaderOpticalTerminationEventLimit;
             return false;
         }

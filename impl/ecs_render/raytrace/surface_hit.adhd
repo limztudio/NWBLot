@@ -81,6 +81,94 @@ NwbRayTraceGeometryHit NwbRayTraceClosestGeometryHitWithMaskNoMatrix(
     return hit;
 }
 
+NwbRayTraceGeometryHit NwbRayTraceClosestGeometryHitWithSharedQuery(
+    const GpuAccelStruct tlas,
+    const u32 instanceMask,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minDistance,
+    const f32 maxDistance,
+    mut RayQuery<RAY_FLAG_NONE> query
+){
+    RayDesc ray;
+    ray.Origin = VectorSingle(origin.xyz, 0.0f).xyz;
+    ray.Direction = VectorSingle(direction.xyz, 0.0f).xyz;
+    ray.TMin = minDistance;
+    ray.TMax = maxDistance;
+    query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, instanceMask, ray);
+    while(query.Proceed()){}
+
+    NwbRayTraceGeometryHit hit;
+    hit.distance = maxDistance;
+#if NWB_RT_CSG_ENABLED
+    hit.queryBudgetUnits = 1u;
+    hit.physicalQueries = 1u;
+    hit.cutter = s_ShaderCsgRayInvalidIndex;
+#endif
+    if(query.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
+        hit.hit = true;
+        hit.frontFace = query.CommittedTriangleFrontFace();
+        hit.instance = query.CommittedInstanceID();
+        hit.primitive = query.CommittedPrimitiveIndex();
+        hit.distance = query.CommittedRayT();
+        hit.barycentrics = query.CommittedTriangleBarycentrics();
+#if !NWB_RT_NO_GEOMETRY_MATRIX
+        hit.worldToObject = query.CommittedWorldToObject3x4();
+#endif
+    }
+    return hit;
+}
+
+NwbRayTraceGeometryHit NwbRayTraceClosestGeometryHitWithSharedQueryNoMatrix(
+    const GpuAccelStruct tlas,
+    const u32 instanceMask,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minDistance,
+    const f32 maxDistance,
+    mut RayQuery<RAY_FLAG_NONE> query
+){
+    RayDesc ray;
+    ray.Origin = VectorSingle(origin.xyz, 0.0f).xyz;
+    ray.Direction = VectorSingle(direction.xyz, 0.0f).xyz;
+    ray.TMin = minDistance;
+    ray.TMax = maxDistance;
+    query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, instanceMask, ray);
+    while(query.Proceed()){}
+
+    NwbRayTraceGeometryHit hit;
+    hit.distance = maxDistance;
+#if NWB_RT_CSG_ENABLED
+    hit.queryBudgetUnits = 1u;
+    hit.physicalQueries = 1u;
+    hit.cutter = s_ShaderCsgRayInvalidIndex;
+#endif
+    if(query.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
+        hit.hit = true;
+        hit.frontFace = query.CommittedTriangleFrontFace();
+        hit.instance = query.CommittedInstanceID();
+        hit.primitive = query.CommittedPrimitiveIndex();
+        hit.distance = query.CommittedRayT();
+        hit.barycentrics = query.CommittedTriangleBarycentrics();
+    }
+    return hit;
+}
+
+NwbRayTraceGeometryHit NwbRayTraceClosestOrdinaryGeometryHitShared(
+    const GpuAccelStruct tlas,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minDistance,
+    const f32 maxDistance,
+    mut RayQuery<RAY_FLAG_NONE> query
+){
+#if NWB_RT_CSG_ENABLED
+    return NwbRayTraceClosestGeometryHitWithSharedQuery(tlas, s_ShaderRtShadowBaseInstanceMask, origin, direction, minDistance, maxDistance, query);
+#else
+    return NwbRayTraceClosestGeometryHitWithSharedQuery(tlas, s_ShaderRayTracingAllInstanceMask, origin, direction, minDistance, maxDistance, query);
+#endif
+}
+
 NwbRayTraceGeometryHit NwbRayTraceClosestOrdinaryGeometryHit(const GpuAccelStruct tlas, const VectorSingle origin, const VectorSingle direction, const f32 minDistance, const f32 maxDistance){
 #if NWB_RT_CSG_ENABLED
     return NwbRayTraceClosestGeometryHitWithMask(tlas, s_ShaderRtShadowBaseInstanceMask, origin, direction, minDistance, maxDistance);

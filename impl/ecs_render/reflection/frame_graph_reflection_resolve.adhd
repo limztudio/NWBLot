@@ -32,6 +32,8 @@ class FrameGraphReflectionResolveInputs{
     public GpuBuffer<u32> refractionTileListDescriptor;
     public GpuBuffer<u32> refractionTileArgumentsDescriptor;
     public u32 refractionPixelCapacity = 0u;
+    public u32 refractionRectMinXY = 0u;
+    public u32 refractionRectMaxXY = 0xffffffffu;
     public GpuGraphResourceId specularRoughness;
     public GpuGraphResourceId normal;
     public GpuGraphResourceId depth;

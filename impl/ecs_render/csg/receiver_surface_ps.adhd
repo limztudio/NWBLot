@@ -20,24 +20,16 @@ class NwbCsgReceiverSurfacePixelInput{
     [semantic("TEXCOORD1")] public f32x4 worldPosition = f32x4(0.0f);
 }
 
-class NwbCsgReceiverSurfacePixelOutput{
-    [semantic("SV_Target0")] public f32x4 color = f32x4(0.0f);
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 class CsgReceiverSurfacePipeline{
     [earlydepthstencil]
-    public NwbCsgReceiverSurfacePixelOutput fragment(const NwbCsgReceiverSurfacePixelInput input, const NwbMeshDrawPushConstants push){
+    public void fragment(const NwbCsgReceiverSurfacePixelInput input, const NwbMeshDrawPushConstants push){
         const u32 receiverIndex = push.dispatch[s_ShaderMeshPushDispatchInstanceIndex];
         const u32 csgContextHeapSlot = NwbHeapMeshInstances(push.frameHeapSlots[s_ShaderMeshFrameHeapSlotInstance]).loadUniform(receiverIndex).geometryHeapSlots[s_ShaderMeshInstanceCsgContextHeapSlot];
         NwbCsgMarkReceiverSurfaceEvent(csgContextHeapSlot, VectorSingle(input.position), VectorSingle(input.worldPosition), receiverIndex, input.frontFace);
-
-        NwbCsgReceiverSurfacePixelOutput output;
-        output.color = f32x4(0.0f);
-        return output;
     }
 }
 

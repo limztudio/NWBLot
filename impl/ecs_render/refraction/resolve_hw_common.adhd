@@ -578,6 +578,9 @@ b8 NwbRefractionTryResolveHardware(
 #endif
 
     const u32 maxQueries = 1u + (s_RefractionMaxInternalBounces + 1u) + s_RefractionMaxBackgroundLayers;
+#if NWB_REFRACTION_CSG_FAST || NWB_REFRACTION_CSG_STREAM || NWB_REFRACTION_CSG_DEFERRED_RESUME
+    RayQuery<RAY_FLAG_NONE> sharedQuery;
+#endif
     [loop] for(u32 queryIndex = startQueryIndex; queryIndex < maxQueries; ++queryIndex){
         const b8 needEntry = !association.valid;
         const b8 insideVolume = !needEntry && !outVolumeExited;
@@ -681,7 +684,7 @@ b8 NwbRefractionTryResolveHardware(
             else{
                 fallbackFastValid = NwbCsgRaySupportsGlobalFastPath(csgHeader);
                 if(fallbackFastValid){
-                    fastClosest = NwbRayTraceClosestAllGeometryHit(tlas, origin, rayDirection, minimum, maximum);
+                    fastClosest = NwbRayTraceClosestGeometryHitWithSharedQuery(tlas, s_ShaderRayTracingAllInstanceMask, origin, rayDirection, minimum, maximum, sharedQuery);
                     u32 defExcludeInst = s_ShaderCsgRayInvalidIndex;
                     if(!needEntry && !insideVolume && association.valid && !exitedViaCap)
                         defExcludeInst = association.primaryInstance;
@@ -738,9 +741,9 @@ b8 NwbRefractionTryResolveHardware(
 #else
         {
 #if NWB_REFRACTION_CSG_STREAM
-            geometry = NwbRayTraceClosestGeometryHitWithMaskNoMatrix(tlas, traceMask, origin, rayDirection, minimum, maximum);
+            geometry = NwbRayTraceClosestGeometryHitWithSharedQueryNoMatrix(tlas, traceMask, origin, rayDirection, minimum, maximum, sharedQuery);
 #elif NWB_REFRACTION_CSG_FAST
-            geometry = NwbRayTraceClosestGeometryHitWithMaskNoMatrix(tlas, s_ShaderRayTracingAllInstanceMask, origin, rayDirection, minimum, maximum);
+            geometry = NwbRayTraceClosestGeometryHitWithSharedQueryNoMatrix(tlas, s_ShaderRayTracingAllInstanceMask, origin, rayDirection, minimum, maximum, sharedQuery);
 #else
             geometry = NwbRayTraceClosestGeometryHit(tlas, csgContextSlot, instanceMaterialHeapSlot, origin, rayDirection, minimum, maximum);
 #endif
@@ -1028,6 +1031,7 @@ b8 NwbRefractionTryResolveHardware(
                     false,
                     false,
                     remainingQueries,
+                    sharedQuery,
                     csgCertified,
                     useBoundary,
                     keepFastHit,

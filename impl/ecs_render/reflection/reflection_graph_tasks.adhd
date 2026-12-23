@@ -1308,7 +1308,7 @@ Expected<FrameGraphReflectionResolveResult> FrameGraphReflectionResolve::declare
     RayTracingSceneGraphResources reflectionScene;
     if(inputs.reflectionSceneAvailable)
         reflectionScene = sceneResources;
-    const ReflectionFrameSnapshot reflectionResources = this.m_reflectionSystem.snapshotFrameResources(
+    ReflectionFrameSnapshot reflectionResources = this.m_reflectionSystem.snapshotFrameResources(
         inputs.targets,
         inputs.meshViewSnapshot,
         reflectionScene,
@@ -1319,6 +1319,10 @@ Expected<FrameGraphReflectionResolveResult> FrameGraphReflectionResolve::declare
     );
     if(!reflectionResources.valid())
         return MakeUnexpected(Failure());
+    reflectionResources.parameters.refractionRectMinXY = inputs.refractionRectMinXY;
+    reflectionResources.parameters.refractionRectMaxXY = inputs.refractionRectMaxXY;
+    reflectionResources.glassParameters.refractionRectMinXY = inputs.refractionRectMinXY;
+    reflectionResources.glassParameters.refractionRectMaxXY = inputs.refractionRectMaxXY;
     if(!sceneReads.valid() && reflectionResources.hasHardwareWork()){
         auto sceneReadsResult = ImportRayTracingSceneGraphReads( sceneResources, this.m_raytracingSystem.sceneTlasBackingInitialState(), inputs.traceContextUploadTask, this.m_graph);
         if(!sceneReadsResult.has_value()){

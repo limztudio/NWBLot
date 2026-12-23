@@ -43,7 +43,8 @@ u32 NwbCsgRayTryOpaqueOccludedStreamingHwFromHeader(
     const VectorSingle origin,
     const VectorSingle direction,
     const f32 minimum,
-    const f32 maximum
+    const f32 maximum,
+    mut RayQuery<RAY_FLAG_NONE> sharedQuery
 ){
     const u32x4u range = NwbCsgRayReceiverRangeFromHeader(contextSlot, csgHeader, instanceIndex);
     const NwbCsgRayInstance instance = NwbCsgRayLoadInstanceFromHeader(contextSlot, csgHeader, instanceIndex);
@@ -84,36 +85,35 @@ u32 NwbCsgRayTryOpaqueOccludedStreamingHwFromHeader(
         if(ray.TMax <= ray.TMin)
             return 0u;
     }
-    RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> query;
-    query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, csgMask, ray);
+    sharedQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, csgMask, ray);
 
     NwbCsgRayStreamingState state;
     state.bestTriT = maximum;
-    while(query.Proceed()){
-        if(query.CandidateType() != CANDIDATE_NON_OPAQUE_TRIANGLE || query.CandidateInstanceID() != instanceIndex)
+    while(sharedQuery.Proceed()){
+        if(sharedQuery.CandidateType() != CANDIDATE_NON_OPAQUE_TRIANGLE || sharedQuery.CandidateInstanceID() != instanceIndex)
             continue;
-        const f32 t = query.CandidateTriangleRayT();
+        const f32 t = sharedQuery.CandidateTriangleRayT();
         if(t <= 0.0f)
             continue;
         u32 dummyInterval = 0u;
         if(t > minimum && t < maximum && NwbCsgRayStreamingIsUncut(t, cuts, dummyInterval) && !NwbCsgRayStreamingNearCutBoundary(t, cuts)){
-            query.Abort();
+            sharedQuery.Abort();
             return 1u;
         }
         if(noCutsFast)
             continue;
         if(t > minimum && t < maximum && NwbCsgRayStreamingNearCutBoundary(t, cuts)){
-            query.Abort();
+            sharedQuery.Abort();
             return 2u;
         }
-        const u32 prim = query.CandidatePrimitiveIndex();
+        const u32 prim = sharedQuery.CandidatePrimitiveIndex();
         if(!allClosed && !NwbCsgRayPrimitiveClosed(contextSlot, range.w, prim))
             continue;
         i32 windingDelta = -1;
-        if(query.CandidateTriangleFrontFace())
+        if(sharedQuery.CandidateTriangleFrontFace())
             windingDelta = 1;
-        if(!NwbCsgRayStreamingConsumeCrossing(materialSlot, instanceIndex, t, prim, query.CandidateTriangleBarycentrics(), windingDelta, minimum, maximum, cuts, false, false, state)){
-            query.Abort();
+        if(!NwbCsgRayStreamingConsumeCrossing(materialSlot, instanceIndex, t, prim, sharedQuery.CandidateTriangleBarycentrics(), windingDelta, minimum, maximum, cuts, false, false, state)){
+            sharedQuery.Abort();
             return 2u;
         }
     }
@@ -152,6 +152,7 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
     const f32x2u fastHitBary,
     const b8 originOutsideUncutTransparent,
     mut u32 remainingQueries,
+    mut RayQuery<RAY_FLAG_NONE> sharedQuery,
     out NwbCsgRayBoundary outBoundary,
     out f32 outSegmentEnd,
     out b8 outCapBoundaryClear,
@@ -316,8 +317,7 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
     u32 csgMask = s_ShaderRtCsgOpaqueInstanceMask;
     if(isTransparent)
         csgMask = s_ShaderRtCsgTransparentInstanceMask;
-    RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> query;
-    query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, csgMask, ray);
+    sharedQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, csgMask, ray);
 
 #if NWB_CSG_STREAM_CAP_CLEAR_TRACKING
     const VectorSingle o3Cap = VectorSingle(origin.xyz, 0.0f);
@@ -329,10 +329,10 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
 
     NwbCsgRayStreamingState state;
     state.bestTriT = maximum;
-    while(query.Proceed()){
-        if(query.CandidateType() != CANDIDATE_NON_OPAQUE_TRIANGLE || query.CandidateInstanceID() != instanceIndex)
+    while(sharedQuery.Proceed()){
+        if(sharedQuery.CandidateType() != CANDIDATE_NON_OPAQUE_TRIANGLE || sharedQuery.CandidateInstanceID() != instanceIndex)
             continue;
-        const f32 t = query.CandidateTriangleRayT();
+        const f32 t = sharedQuery.CandidateTriangleRayT();
         if(t <= 0.0f)
             continue;
 #if NWB_CSG_STREAM_CAP_CLEAR_TRACKING
@@ -347,50 +347,50 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
             if(t <= minimum || t >= maximum)
                 continue;
             if(!strictNormals){
-                query.CommitNonOpaqueTriangleHit();
+                sharedQuery.CommitNonOpaqueTriangleHit();
             }
             else{
                 if((state.stateFlags & s_CsgStreamFlagHasBestTri) != 0u && NwbCsgRaySameDistance(t, state.bestTriT)){
-                    query.Abort();
+                    sharedQuery.Abort();
                     return 1u;
                 }
                 if((state.stateFlags & s_CsgStreamFlagHasBestTri) == 0u || t < state.bestTriT){
                     state.stateFlags = (state.stateFlags & ~s_CsgStreamFlagBestTriDeltaPos) | s_CsgStreamFlagHasBestTri;
-                    if(query.CandidateTriangleFrontFace())
+                    if(sharedQuery.CandidateTriangleFrontFace())
                         state.stateFlags |= s_CsgStreamFlagBestTriDeltaPos;
                     state.bestTriT = t;
-                    state.bestTriPrim = query.CandidatePrimitiveIndex();
-                    state.bestTriBary = query.CandidateTriangleBarycentrics();
+                    state.bestTriPrim = sharedQuery.CandidatePrimitiveIndex();
+                    state.bestTriBary = sharedQuery.CandidateTriangleBarycentrics();
                 }
             }
             continue;
         }
-        const u32 prim = query.CandidatePrimitiveIndex();
+        const u32 prim = sharedQuery.CandidatePrimitiveIndex();
         if(!allClosed && !NwbCsgRayPrimitiveClosed(contextSlot, range.w, prim)){
-            if(!NwbCsgRayStreamingConsumeOpen(t, prim, query.CandidateTriangleBarycentrics(), query.CandidateTriangleFrontFace(), finalizeMin, maximum, cuts, strictNormals, state)){
-                query.Abort();
+            if(!NwbCsgRayStreamingConsumeOpen(t, prim, sharedQuery.CandidateTriangleBarycentrics(), sharedQuery.CandidateTriangleFrontFace(), finalizeMin, maximum, cuts, strictNormals, state)){
+                sharedQuery.Abort();
                 return 1u;
             }
             continue;
         }
         i32 windingDelta = -1;
-        if(query.CandidateTriangleFrontFace())
+        if(sharedQuery.CandidateTriangleFrontFace())
             windingDelta = 1;
-        if(!NwbCsgRayStreamingConsumeCrossing(materialSlot, instanceIndex, t, prim, query.CandidateTriangleBarycentrics(), windingDelta, finalizeMin, maximum, cuts, strictNormals, false, state)){
-            query.Abort();
+        if(!NwbCsgRayStreamingConsumeCrossing(materialSlot, instanceIndex, t, prim, sharedQuery.CandidateTriangleBarycentrics(), windingDelta, finalizeMin, maximum, cuts, strictNormals, false, state)){
+            sharedQuery.Abort();
             return 1u;
         }
     }
 
     if(noCutsFast){
         if(!strictNormals){
-            if(query.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
+            if(sharedQuery.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
                 outBoundary.hit = true;
-                outBoundary.primitive = query.CommittedPrimitiveIndex();
+                outBoundary.primitive = sharedQuery.CommittedPrimitiveIndex();
                 outBoundary.cutter = s_ShaderCsgRayInvalidIndex;
-                outBoundary.distance = query.CommittedRayT();
-                outBoundary.barycentrics = query.CommittedTriangleBarycentrics();
-                outBoundary.frontFace = query.CommittedTriangleFrontFace();
+                outBoundary.distance = sharedQuery.CommittedRayT();
+                outBoundary.barycentrics = sharedQuery.CommittedTriangleBarycentrics();
+                outBoundary.frontFace = sharedQuery.CommittedTriangleFrontFace();
             }
         }
         else if((state.stateFlags & s_CsgStreamFlagHasBestTri) != 0u){
@@ -481,6 +481,7 @@ void NwbCsgRayResolveStreamingWithBehindHw(
     const b8 checkTransparentTol,
     const b8 originOutsideUncutTransparent,
     mut u32 remainingQueries,
+    mut RayQuery<RAY_FLAG_NONE> sharedQuery,
     out b8 outCertified,
     out b8 outUseBoundary,
     out b8 outKeepFastHit,
@@ -620,23 +621,22 @@ void NwbCsgRayResolveStreamingWithBehindHw(
             u32 behindFlags = RAY_FLAG_NONE;
             if((phaseBehindMask & skippedClassMask) == 0u)
                 behindFlags = RAY_FLAG_FORCE_OPAQUE;
-            RayQuery<RAY_FLAG_NONE> behindQuery;
-            behindQuery.TraceRayInline(tlas.getUniform(), behindFlags, phaseBehindMask, behindRay);
-            while(behindQuery.Proceed()){
-                if(behindQuery.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE){
-                    const u32 candId = behindQuery.CandidateInstanceID();
+            sharedQuery.TraceRayInline(tlas.getUniform(), behindFlags, phaseBehindMask, behindRay);
+            while(sharedQuery.Proceed()){
+                if(sharedQuery.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE){
+                    const u32 candId = sharedQuery.CandidateInstanceID();
                     const b8 alreadySkipped = (candId < 32u && (skippedMask & (1u << candId)) != 0u) || (candId >= 32u && (candId == skip0 || candId == skip1 || candId == skip2));
                     if(!alreadySkipped)
-                        behindQuery.CommitNonOpaqueTriangleHit();
+                        sharedQuery.CommitNonOpaqueTriangleHit();
                 }
             }
-            if(behindQuery.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
+            if(sharedQuery.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
                 behindHit = true;
-                bInst = behindQuery.CommittedInstanceID();
-                bT = behindQuery.CommittedRayT();
-                bFrontFace = behindQuery.CommittedTriangleFrontFace();
-                bPrim = behindQuery.CommittedPrimitiveIndex();
-                bBary = behindQuery.CommittedTriangleBarycentrics();
+                bInst = sharedQuery.CommittedInstanceID();
+                bT = sharedQuery.CommittedRayT();
+                bFrontFace = sharedQuery.CommittedTriangleFrontFace();
+                bPrim = sharedQuery.CommittedPrimitiveIndex();
+                bBary = sharedQuery.CommittedTriangleBarycentrics();
             }
             if(!behindHit){
                 if(pendingInst != s_ShaderCsgRayInvalidIndex){
@@ -725,7 +725,7 @@ void NwbCsgRayResolveStreamingWithBehindHw(
         f32 candSegEnd = 0.0f;
         b8 candCapClear = false;
         u32 candRangeFlags = 0u;
-        const u32 st = NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(tlas, csgContextSlot, csgHeader, materialSlot, testInst, origin, direction, testMin, testMax, strictNormals, canKeepFast, keepFastT, keepFastTol, keepFastHasFace, keepFastFrontFace, keepFastBary, originOutsideUncutTransparent, remainingQueries, cand, candSegEnd, candCapClear, candRangeFlags);
+        const u32 st = NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(tlas, csgContextSlot, csgHeader, materialSlot, testInst, origin, direction, testMin, testMax, strictNormals, canKeepFast, keepFastT, keepFastTol, keepFastHasFace, keepFastFrontFace, keepFastBary, originOutsideUncutTransparent, remainingQueries, sharedQuery, cand, candSegEnd, candCapClear, candRangeFlags);
         if(st == 2u){
             if(phase == 0u){
                 phase = 1u;

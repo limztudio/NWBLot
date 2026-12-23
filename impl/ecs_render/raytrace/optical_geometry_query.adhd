@@ -119,7 +119,8 @@ b8 NwbOpticalQueryClosestSurfaceHit(
     out b8 outCapBoundaryCertified,
     out b8 outHitClearOfCutters,
 #endif
-    mut NwbOpticalTraceResult result
+    mut NwbOpticalTraceResult result,
+    mut RayQuery<RAY_FLAG_NONE> sharedQuery
 #if NWB_RT_CSG_ENABLED
     , mut Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> csgCrossings
 #endif
@@ -217,21 +218,20 @@ b8 NwbOpticalQueryClosestSurfaceHit(
         ray.Direction = VectorSingle(direction.xyz, 0.0f).xyz;
         ray.TMin = minimum;
         ray.TMax = localMaximum;
-        RayQuery<RAY_FLAG_FORCE_OPAQUE> fastQuery;
-        fastQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRayTracingAllInstanceMask, ray);
-        while(fastQuery.Proceed()){}
+        sharedQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRayTracingAllInstanceMask, ray);
+        while(sharedQuery.Proceed()){}
 #if NWB_RT_CSG_ENABLED
         fastClosest.physicalQueries = 1u;
 #endif
-        if(fastQuery.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
+        if(sharedQuery.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
             fastClosest.hit = true;
-            fastClosest.frontFace = fastQuery.CommittedTriangleFrontFace();
-            fastClosest.instance = fastQuery.CommittedInstanceID();
-            fastClosest.primitive = fastQuery.CommittedPrimitiveIndex();
-            fastClosest.distance = fastQuery.CommittedRayT();
-            fastClosest.barycentrics = fastQuery.CommittedTriangleBarycentrics();
+            fastClosest.frontFace = sharedQuery.CommittedTriangleFrontFace();
+            fastClosest.instance = sharedQuery.CommittedInstanceID();
+            fastClosest.primitive = sharedQuery.CommittedPrimitiveIndex();
+            fastClosest.distance = sharedQuery.CommittedRayT();
+            fastClosest.barycentrics = sharedQuery.CommittedTriangleBarycentrics();
 #if !NWB_RT_NO_GEOMETRY_MATRIX
-            fastClosest.worldToObject = fastQuery.CommittedWorldToObject3x4();
+            fastClosest.worldToObject = sharedQuery.CommittedWorldToObject3x4();
 #endif
             if(insideMedium){
                 if(!fastHitFlagsLoaded){
@@ -627,6 +627,7 @@ b8 NwbOpticalQueryClosestSurfaceHit(
                     true,
                     originOutsideUncutTransparent,
                     remainingQueries,
+                    sharedQuery,
                     certified,
                     useBoundary,
                     keepFastHit,
@@ -648,14 +649,20 @@ b8 NwbOpticalQueryClosestSurfaceHit(
                     if(useBoundary){
                         if(!NwbOpticalAssignStreamingBoundaryHit(csgContextSlot, config.instanceMaterials.slot, resolvedInst, origin, direction, resolvedBoundary, fastClosest))
                             certified = false;
-                        else if(
-                            streamCapClear
-                            && (csgHeader.headerFlags & s_ShaderCsgRayHeaderNoOrdinaryTransparent) != 0u
-                            && (config.instanceMaterials.loadUniform(resolvedInst).flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u
-                            && (NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgHeader, resolvedInst).z & s_ShaderCsgRayReceiverClassIsolated) != 0u
-                            && s_OpticsPositionToleranceScale * Max(NwbOpticsPositionUncertainty(o3), NwbOpticsPositionUncertainty(o3 + d3 * resolvedBoundary.distance)) <= s_CsgReceiverMaskPadScale * s_ShaderCsgBoundsEpsilon
-                        )
-                            outCapBoundaryCertified = true;
+                        else{
+                            const VectorSingle capPos = o3 + d3 * resolvedBoundary.distance;
+                            const f32 capTol = s_OpticsPositionToleranceScale * Max(NwbOpticsPositionUncertainty(o3), NwbOpticsPositionUncertainty(capPos));
+                            if(
+                                streamCapClear
+                                && (csgHeader.headerFlags & s_ShaderCsgRayHeaderNoOrdinaryTransparent) != 0u
+                                && (config.instanceMaterials.loadUniform(resolvedInst).flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u
+                                && (
+                                    ((NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgHeader, resolvedInst).z & s_ShaderCsgRayReceiverClassIsolated) != 0u && capTol <= s_CsgReceiverMaskPadScale * s_ShaderCsgBoundsEpsilon)
+                                    || !NwbCsgRayAnyOtherTransparentReceiverContainsPoint(csgContextSlot, csgHeader, config.instanceMaterials.slot, capPos, capTol, resolvedInst)
+                                )
+                            )
+                                outCapBoundaryCertified = true;
+                        }
 #if !NWB_RT_NO_GEOMETRY_MATRIX
                         needsWorldToObject = false;
 #endif
@@ -727,7 +734,7 @@ b8 NwbOpticalQueryClosestSurfaceHit(
             // The initial reservation covered the all-instance query if we attempted it.
             if(fastValid && !NwbOpticalConsumeQuery(config, result))
                 return false;
-            closest = NwbRayTraceClosestOrdinaryGeometryHit(tlas, origin, direction, minimum, maximum);
+            closest = NwbRayTraceClosestOrdinaryGeometryHitShared(tlas, origin, direction, minimum, maximum, sharedQuery);
             result.physicalQueries += closest.physicalQueries;
         }
         u32 priorityInstance = s_ShaderCsgRayInvalidIndex;
@@ -849,7 +856,8 @@ b8 NwbOpticalQueryCheckBoundary(
 #if NWB_CSG_RAY_OPTICAL_REUSE
     const NwbRayTraceCsgBoundaryCertificate certificate,
 #endif
-    mut NwbOpticalTraceResult result
+    mut NwbOpticalTraceResult result,
+    mut RayQuery<RAY_FLAG_NONE> sharedQuery
 #if NWB_RT_CSG_ENABLED
     , mut Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> csgCrossings
 #endif
@@ -867,7 +875,6 @@ b8 NwbOpticalQueryCheckBoundary(
     ray.Direction = d3.xyz;
     ray.TMin = Max(0.0f, hit.distance - tolerance);
     ray.TMax = hit.distance + tolerance;
-    RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> query;
 #if NWB_OPTICAL_CSG_FAST && !NWB_OPTICAL_CSG_CERT_ONLY
     b8 capCheckOnly = false;
     NwbCsgRayTwoCuts instCuts;
@@ -918,7 +925,7 @@ b8 NwbOpticalQueryCheckBoundary(
             }
         }
     }
-    query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtOpticalTransparentInstanceMask, ray);
+    sharedQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtOpticalTransparentInstanceMask, ray);
     ++result.physicalQueries;
     b8 found = false;
 #elif NWB_OPTICAL_CSG_FAST
@@ -926,7 +933,7 @@ b8 NwbOpticalQueryCheckBoundary(
         result.csgDeferred = true;
         return false;
     }
-    query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtOpticalTransparentInstanceMask, ray);
+    sharedQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtOpticalTransparentInstanceMask, ray);
     ++result.physicalQueries;
     b8 found = false;
 #elif NWB_RT_CSG_ENABLED
@@ -988,17 +995,17 @@ b8 NwbOpticalQueryCheckBoundary(
         }
         queryMask = s_ShaderRtShadowTransparentInstanceMask;
     }
-    query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, queryMask, ray);
+    sharedQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, queryMask, ray);
     ++result.physicalQueries;
     b8 found = csgFound;
 #else
-    query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtOpticalTransparentInstanceMask, ray);
+    sharedQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtOpticalTransparentInstanceMask, ray);
     b8 found = false;
 #endif
 
     const VectorSingle hitGeomNormal = VectorSingle(hit.geometricNormal.x, hit.geometricNormal.y, hit.geometricNormal.z, 0.0f);
     [loop] for(u32 candidate = 0u; candidate < s_ShaderOpticalMaxCandidateEvents; ++candidate){
-        if(!query.Proceed()){
+        if(!sharedQuery.Proceed()){
 #if NWB_OPTICAL_CSG_FAST && !NWB_OPTICAL_CSG_CERT_ONLY
             if(capCheckOnly)
                 return true;
@@ -1009,44 +1016,44 @@ b8 NwbOpticalQueryCheckBoundary(
         }
 #if NWB_OPTICAL_CSG_FAST && !NWB_OPTICAL_CSG_CERT_ONLY
         if(capCheckOnly){
-            if(query.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE && query.CandidateInstanceID() == hit.instance){
-                const f32 candT = query.CandidateTriangleRayT();
+            if(sharedQuery.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE && sharedQuery.CandidateInstanceID() == hit.instance){
+                const f32 candT = sharedQuery.CandidateTriangleRayT();
                 u32 dummyInterval = 0u;
                 if(!NwbCsgRayStreamingIsUncut(candT, instCuts, dummyInterval) && !NwbCsgRayStreamingNearCutBoundary(candT, instCuts))
                     continue;
             }
-            query.Abort();
+            sharedQuery.Abort();
             result.csgDeferred = true;
             return false;
         }
 #endif
-        if(query.CandidateType() != CANDIDATE_NON_OPAQUE_TRIANGLE || query.CandidateInstanceID() != hit.instance){
-            query.Abort();
+        if(sharedQuery.CandidateType() != CANDIDATE_NON_OPAQUE_TRIANGLE || sharedQuery.CandidateInstanceID() != hit.instance){
+            sharedQuery.Abort();
             result.termination = s_ShaderOpticalTerminationAmbiguous;
             return false;
         }
 #if NWB_RT_CSG_ENABLED
         if(csgFound){
-            query.Abort();
+            sharedQuery.Abort();
             result.termination = s_ShaderOpticalTerminationAmbiguous;
             return false;
         }
 #endif
-        if(query.CandidatePrimitiveIndex() == hit.primitive){
+        if(sharedQuery.CandidatePrimitiveIndex() == hit.primitive){
             found = true;
             continue;
         }
         const NwbRtInstanceMaterial material = config.instanceMaterials.loadUniform(hit.instance);
-        const VectorSingle normal = NwbRayTraceTriangleGeometricNormal(material, query.CandidatePrimitiveIndex(), MatrixSingle(query.CandidateWorldToObject3x4()));
+        const VectorSingle normal = NwbRayTraceTriangleGeometricNormal(material, sharedQuery.CandidatePrimitiveIndex(), MatrixSingle(sharedQuery.CandidateWorldToObject3x4()));
         const f32 facing = Dot(d3.xyz, normal.xyz);
-        if(!IsFinite(facing) || Abs(facing) <= s_OpticalFacingEpsilon || facing * Dot(d3.xyz, hitGeomNormal.xyz) <= 0.0f || !NwbRayTraceCoplanarSeam(config.instanceMaterials.slot, hit.instance, hit.primitive, query.CandidatePrimitiveIndex())){
-            query.Abort();
+        if(!IsFinite(facing) || Abs(facing) <= s_OpticalFacingEpsilon || facing * Dot(d3.xyz, hitGeomNormal.xyz) <= 0.0f || !NwbRayTraceCoplanarSeam(config.instanceMaterials.slot, hit.instance, hit.primitive, sharedQuery.CandidatePrimitiveIndex())){
+            sharedQuery.Abort();
             result.termination = s_ShaderOpticalTerminationAmbiguous;
             return false;
         }
         found = true;
     }
-    query.Abort();
+    sharedQuery.Abort();
     result.termination = s_ShaderOpticalTerminationEventLimit;
     return false;
 }

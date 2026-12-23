@@ -295,7 +295,8 @@ u32 NwbLightSpaceHwTrySingleSharedCutterAfterHit(
     const f32 minimum,
     const f32 maximum,
     const RayDesc csgRay,
-    const f32 firstHitT
+    const f32 firstHitT,
+    mut RayQuery<RAY_FLAG_NONE> csgQuery
 ){
     if(g_NwbHwFastHasSharedCutter == 0u || !NwbCsgRaySupportsGlobalFastPath(g_NwbHwFastCsgHeader))
         return 0u;
@@ -331,11 +332,10 @@ u32 NwbLightSpaceHwTrySingleSharedCutterAfterHit(
         RayDesc rayB = csgRay;
         rayB.TMin = Max(minimum, c1 - eps1);
         rayB.TMax = maximum;
-        RayQuery<RAY_FLAG_FORCE_OPAQUE> qB;
-        qB.TraceRayInline(tlas.getUniform(), 0u, s_ShaderRtCsgOpaqueInstanceMask, rayB);
-        while(qB.Proceed()){}
-        if(qB.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
-            if(qB.CommittedRayT() > c1 + eps1)
+        csgQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRtCsgOpaqueInstanceMask, rayB);
+        while(csgQuery.Proceed()){}
+        if(csgQuery.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
+            if(csgQuery.CommittedRayT() > c1 + eps1)
                 return 1u;
             return 0u;
         }
@@ -411,7 +411,7 @@ b8 NwbLightSpaceHwDirectTraceRay<const b8 directHwOpaque>(
         rayFlags = RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH;
 
     RayQuery<RAY_FLAG_FORCE_OPAQUE> csgQuery;
-    csgQuery.TraceRayInline(tlas.getUniform(), rayFlags, traceMask, csgRay);
+    csgQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE | rayFlags, traceMask, csgRay);
     while(csgQuery.Proceed()){}
 
     if(csgQuery.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
@@ -472,11 +472,10 @@ b8 NwbLightSpaceHwDirectTraceRay<const b8 directHwOpaque>(
                             RayDesc rayAfter = csgRay;
                             rayAfter.TMin = afterMin;
                             rayAfter.TMax = maximum;
-                            RayQuery<RAY_FLAG_FORCE_OPAQUE> afterQuery;
-                            afterQuery.TraceRayInline(tlas.getUniform(), 0u, traceMask, rayAfter);
-                            while(afterQuery.Proceed()){}
-                            if(afterQuery.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
-                                if(!NwbLightSpaceHwIsOpaqueCsgInstance(contextSlot, afterQuery.CommittedInstanceID(), instanceCount) || afterQuery.CommittedRayT() > c1 + eps1){
+                            csgQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, traceMask, rayAfter);
+                            while(csgQuery.Proceed()){}
+                            if(csgQuery.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
+                                if(!NwbLightSpaceHwIsOpaqueCsgInstance(contextSlot, csgQuery.CommittedInstanceID(), instanceCount) || csgQuery.CommittedRayT() > c1 + eps1){
                                     outVisibility = VectorHalf(0.0h);
                                     return true;
                                 }
@@ -512,10 +511,9 @@ b8 NwbLightSpaceHwDirectTraceRay<const b8 directHwOpaque>(
             RayDesc wallRay = csgRay;
             wallRay.TMin = hitT;
             wallRay.TMax = wallMax;
-            RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> wallQuery;
-            wallQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRtShadowOpaqueInstanceMask, wallRay);
-            while(wallQuery.Proceed()){}
-            if(wallQuery.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
+            csgQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRtShadowOpaqueInstanceMask, wallRay);
+            while(csgQuery.Proceed()){}
+            if(csgQuery.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
                 outVisibility = VectorHalf(0.0h);
                 return true;
             }
@@ -557,8 +555,8 @@ b8 NwbLightSpaceHwStreamTraceRay(
     u32 rayFlags = 0u;
     if(!cutsPossible)
         rayFlags = RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH;
-    RayQuery<RAY_FLAG_FORCE_OPAQUE> csgQuery;
-    csgQuery.TraceRayInline(tlas.getUniform(), rayFlags, s_ShaderRtCsgOpaqueInstanceMask, csgRay);
+    RayQuery<RAY_FLAG_NONE> csgQuery;
+    csgQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE | rayFlags, s_ShaderRtCsgOpaqueInstanceMask, csgRay);
     while(csgQuery.Proceed()){}
 
     if(csgQuery.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
@@ -577,7 +575,7 @@ b8 NwbLightSpaceHwStreamTraceRay(
             outVisibility = VectorHalf(0.0h);
             return true;
         }
-        const u32 afterStatus = NwbLightSpaceHwTrySingleSharedCutterAfterHit(tlas, origin, direction, minimum, maximum, csgRay, hitT);
+        const u32 afterStatus = NwbLightSpaceHwTrySingleSharedCutterAfterHit(tlas, origin, direction, minimum, maximum, csgRay, hitT, csgQuery);
         if(afterStatus == 1u){
             outVisibility = VectorHalf(0.0h);
             return true;
@@ -596,7 +594,7 @@ b8 NwbLightSpaceHwStreamTraceRay(
                     continue;
             }
             firstPass = false;
-            const u32 st = NwbCsgRayTryOpaqueOccludedStreamingHwFromHeader(tlas, contextSlot, g_NwbHwFastCsgHeader, contextSlots.instanceMaterial.slot, testInstance, origin, direction, minimum, maximum);
+            const u32 st = NwbCsgRayTryOpaqueOccludedStreamingHwFromHeader(tlas, contextSlot, g_NwbHwFastCsgHeader, contextSlots.instanceMaterial.slot, testInstance, origin, direction, minimum, maximum, csgQuery);
             if(st == 1u){
                 outVisibility = VectorHalf(0.0h);
                 return true;

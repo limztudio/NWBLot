@@ -35,7 +35,8 @@ b8 NwbCausticFastCheckSingleBoundary(
     const VectorSingle hitWorldPos,
     const u32 hitInstance,
     mut VectorSingle outGeometricNormal,
-    mut b8 outEntering
+    mut b8 outEntering,
+    mut RayQuery<RAY_FLAG_NONE> query
 ){
     outGeometricNormal = VectorSingle(0.0f);
     outEntering = false;
@@ -50,7 +51,6 @@ b8 NwbCausticFastCheckSingleBoundary(
     ray.Direction = d3.xyz;
     ray.TMin = Max(0.0f, hitDistance - tolerance);
     ray.TMax = hitDistance + tolerance;
-    RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> query;
 #if NWB_RT_CSG_ENABLED
     query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtRefractiveInstanceMask | s_ShaderRtOpticalTransparentInstanceMask, ray);
 #else
@@ -202,14 +202,14 @@ void NwbCausticFastTracePhoton(
     ray0.Direction = direction.xyz;
     ray0.TMin = 0.0f;
     ray0.TMax = traceMax0;
-    RayQuery<RAY_FLAG_FORCE_OPAQUE> query0;
-    query0.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRayTracingAllInstanceMask, ray0);
-    while(query0.Proceed()){}
-    if(query0.CommittedStatus() != COMMITTED_TRIANGLE_HIT)
+    RayQuery<RAY_FLAG_NONE> sharedQuery;
+    sharedQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRayTracingAllInstanceMask, ray0);
+    while(sharedQuery.Proceed()){}
+    if(sharedQuery.CommittedStatus() != COMMITTED_TRIANGLE_HIT)
         return;
 
-    u32 hitInstance = query0.CommittedInstanceID();
-    f32 hitT = query0.CommittedRayT();
+    u32 hitInstance = sharedQuery.CommittedInstanceID();
+    f32 hitT = sharedQuery.CommittedRayT();
     VectorSingle hitWorldPos = origin + direction * hitT;
     const u32 hit0Flags = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot)[hitInstance].flags;
     if((hit0Flags & s_ShaderRtInstanceMaterialFlagRefractive) == 0u){
@@ -238,10 +238,9 @@ void NwbCausticFastTracePhoton(
         backRay.Direction = (-direction).xyz;
         backRay.TMin = 0.0f;
         backRay.TMax = s_FloatMax;
-        RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> backQuery;
-        backQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRayTracingAllInstanceMask, backRay);
-        while(backQuery.Proceed()){}
-        if(backQuery.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
+        sharedQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRayTracingAllInstanceMask, backRay);
+        while(sharedQuery.Proceed()){}
+        if(sharedQuery.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
             outDefer = true;
             return;
         }
@@ -276,11 +275,10 @@ void NwbCausticFastTracePhoton(
             ray.Direction = direction.xyz;
             ray.TMin = 0.0f;
             ray.TMax = s_CausticTraceTMax;
-            RayQuery<RAY_FLAG_FORCE_OPAQUE> query;
-            query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRayTracingAllInstanceMask, ray);
-            while(query.Proceed()){}
+            sharedQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRayTracingAllInstanceMask, ray);
+            while(sharedQuery.Proceed()){}
             ++queryCount;
-            if(query.CommittedStatus() != COMMITTED_TRIANGLE_HIT){
+            if(sharedQuery.CommittedStatus() != COMMITTED_TRIANGLE_HIT){
                 if(inside){
                     f32 missCutEntry = 0.0f;
                     b8 missCutsPossible = false;
@@ -296,8 +294,8 @@ void NwbCausticFastTracePhoton(
                     outDefer = true;
                 return;
             }
-            hitInstance = query.CommittedInstanceID();
-            hitT = query.CommittedRayT();
+            hitInstance = sharedQuery.CommittedInstanceID();
+            hitT = sharedQuery.CommittedRayT();
             hitWorldPos = origin + direction * hitT;
             const u32 segHitFlags = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot)[hitInstance].flags;
             isRefractive = (segHitFlags & s_ShaderRtInstanceMaterialFlagRefractive) != 0u;
@@ -337,14 +335,13 @@ void NwbCausticFastTracePhoton(
             ray.Direction = direction.xyz;
             ray.TMin = 0.0f;
             ray.TMax = s_CausticTraceTMax;
-            RayQuery<RAY_FLAG_FORCE_OPAQUE> query;
-            query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRayTracingAllInstanceMask, ray);
-            while(query.Proceed()){}
+            sharedQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRayTracingAllInstanceMask, ray);
+            while(sharedQuery.Proceed()){}
             ++queryCount;
-            if(query.CommittedStatus() != COMMITTED_TRIANGLE_HIT)
+            if(sharedQuery.CommittedStatus() != COMMITTED_TRIANGLE_HIT)
                 return;
-            hitInstance = query.CommittedInstanceID();
-            hitT = query.CommittedRayT();
+            hitInstance = sharedQuery.CommittedInstanceID();
+            hitT = sharedQuery.CommittedRayT();
             hitWorldPos = origin + direction * hitT;
             const u32 segHitFlags = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot)[hitInstance].flags;
             isRefractive = (segHitFlags & s_ShaderRtInstanceMaterialFlagRefractive) != 0u;
@@ -368,7 +365,7 @@ void NwbCausticFastTracePhoton(
         ++queryCount;
         VectorSingle boundaryNormal = VectorSingle(0.0f);
         b8 entering = false;
-        if(!NwbCausticFastCheckSingleBoundary(tlas, instanceMaterialHeapSlot, opticalSceneHeapSlot, opticalInstanceCount, origin, direction, hitT, hitWorldPos, hitInstance, boundaryNormal, entering)){
+        if(!NwbCausticFastCheckSingleBoundary(tlas, instanceMaterialHeapSlot, opticalSceneHeapSlot, opticalInstanceCount, origin, direction, hitT, hitWorldPos, hitInstance, boundaryNormal, entering, sharedQuery)){
             outDefer = true;
             return;
         }

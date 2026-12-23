@@ -65,6 +65,7 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
     VectorSingle origin = initOrigin3;
     VectorSingle physicalOrigin = initOrigin3;
     NwbOpticalMedia media;
+    RayQuery<RAY_FLAG_NONE> sharedQuery;
 #if NWB_RT_CSG_ENABLED
     Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> csgCrossings;
 #endif
@@ -81,7 +82,8 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
             origin,
             direction,
             media,
-            result
+            result,
+            sharedQuery
 #if NWB_RT_CSG_ENABLED
             , csgCrossings
 #endif
@@ -191,7 +193,8 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
             capBoundaryCertified,
             hitClearOfCutters,
 #endif
-            result
+            result,
+            sharedQuery
 #if NWB_RT_CSG_ENABLED
             , csgCrossings
 #endif
@@ -382,7 +385,8 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
 #if NWB_CSG_RAY_OPTICAL_REUSE
             certificate,
 #endif
-            result
+            result,
+            sharedQuery
 #if NWB_RT_CSG_ENABLED
             , csgCrossings
 #endif

@@ -672,6 +672,25 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
         reflectionInputs.refractionTileArgumentsDescriptor = deferredTargets.avboit.refractionTileArgumentsDescriptor;
         reflectionInputs.refractionPixelCapacity = cast<u32>(deferredTargets.avboit.refractionTileList.deref().getCreationDescription().byteSize / 4u);
     }
+    if(!refractionActive){
+        reflectionInputs.refractionRectMinXY = 0u;
+        reflectionInputs.refractionRectMaxXY = 0u;
+    }
+    else if(!this.m_avboitSystem.refractionDepthNeedsFullClear()){
+        const Rect curRefrRect = this.m_avboitSystem.currentRefractionRect();
+        if(curRefrRect.minX >= curRefrRect.maxX || curRefrRect.minY >= curRefrRect.maxY){
+            reflectionInputs.refractionRectMinXY = 0u;
+            reflectionInputs.refractionRectMaxXY = 0u;
+        }
+        else{
+            const u32 minX = cast<u32>(Max(curRefrRect.minX - 2, 0));
+            const u32 minY = cast<u32>(Max(curRefrRect.minY - 2, 0));
+            const u32 maxX = cast<u32>(Min(curRefrRect.maxX + 2, cast<i32>(deferredTargets.width)));
+            const u32 maxY = cast<u32>(Min(curRefrRect.maxY + 2, cast<i32>(deferredTargets.height)));
+            reflectionInputs.refractionRectMinXY = (minX & 0xffffu) | ((minY & 0xffffu) << 16u);
+            reflectionInputs.refractionRectMaxXY = (maxX & 0xffffu) | ((maxY & 0xffffu) << 16u);
+        }
+    }
     reflectionInputs.specularRoughness = graphResources.specularRoughness;
     reflectionInputs.normal = graphResources.normal;
     reflectionInputs.depth = graphResources.depth;

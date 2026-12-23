@@ -490,7 +490,7 @@ b8 NwbRefractionTryResolveHardware(
                             const u32x4u range = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgHeader, matchedInst);
                             if((range.z & s_ShaderCsgRayReceiverUnsupported) == 0u && range.x <= csgHeader.cutterCount && range.y <= csgHeader.cutterCount - range.x && range.y <= s_ShaderCsgRayMaxCutters){
                                 const f32 winEps = associationTolerance + s_ShaderCsgBoundsEpsilon + s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(entryDistance + associationTolerance, s_CsgRayDistanceMagnitudeMin);
-#if NWB_CSG_SINGLE_CUTTER
+#if NWB_CSG_SINGLE_CUTTER || NWB_CSG_STREAM_SINGLE_CUTTER
                                 if(entry.capBoundary){
                                     if(range.y == 1u){
                                         const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, csgHeader, range.x);
@@ -1017,7 +1017,7 @@ b8 NwbRefractionTryResolveHardware(
                     maximum,
                     true,
                     nonCsgCheck,
-                    (!insideVolume && !needEntry) || (geometry.hit && geometry.instance == streamInst),
+                    true,
                     geometry.hit,
                     geometry.distance,
                     geometry.hit && geometry.instance == streamInst,

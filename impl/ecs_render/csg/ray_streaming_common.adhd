@@ -512,6 +512,37 @@ void NwbCsgRayStreamingCheckSeen4(
 }
 
 #if NWB_CSG_STREAM_SHARED_EDGE_DEDUP
+b8 NwbCsgRaySharedEdgeMatchCorner(
+    const f32 cornerW,
+    const f32 nextW,
+    const f32 supportEps,
+    const VectorSingle secondPos,
+    const VectorSingle secondPrev,
+    const VectorSingle firstPos0,
+    const VectorSingle firstPos1,
+    const VectorSingle firstPos2
+){
+    if(All(firstPos0.xyz == secondPos.xyz)){
+        if(cornerW >= 1.0f - supportEps)
+            return true;
+        if(Abs(nextW) <= supportEps && All(firstPos1.xyz == secondPrev.xyz))
+            return true;
+    }
+    if(All(firstPos1.xyz == secondPos.xyz)){
+        if(cornerW >= 1.0f - supportEps)
+            return true;
+        if(Abs(nextW) <= supportEps && All(firstPos2.xyz == secondPrev.xyz))
+            return true;
+    }
+    if(All(firstPos2.xyz == secondPos.xyz)){
+        if(cornerW >= 1.0f - supportEps)
+            return true;
+        if(Abs(nextW) <= supportEps && All(firstPos0.xyz == secondPrev.xyz))
+            return true;
+    }
+    return false;
+}
+
 b8 NwbCsgRaySharedEdgeAtBary(const NwbRtInstanceMaterial material, const u32 seenPrim, const u32 prim, const f32x2u bary){
     if(seenPrim == prim)
         return true;
@@ -524,25 +555,15 @@ b8 NwbCsgRaySharedEdgeAtBary(const NwbRtInstanceMaterial material, const u32 see
     const GpuBuffer<f32x3u> positionBuffer = material.positions;
     const u32 firstBase = seenPrim * s_RaytraceTriangleCornerCount;
     const u32 secondBase = prim * s_RaytraceTriangleCornerCount;
-    const u32x3u first = u32x3u(indexBuffer[firstBase + 0u], indexBuffer[firstBase + 1u], indexBuffer[firstBase + 2u]);
-    const u32x3u second = u32x3u(indexBuffer[secondBase + 0u], indexBuffer[secondBase + 1u], indexBuffer[secondBase + 2u]);
-    for(u32 secondCorner = 0u; secondCorner < s_RaytraceTriangleCornerCount; ++secondCorner){
-        const VectorSingle secondPos = VectorSingle(positionBuffer[second[secondCorner]], 0.0f);
-        for(u32 firstCorner = 0u; firstCorner < s_RaytraceTriangleCornerCount; ++firstCorner){
-            const VectorSingle firstPos = VectorSingle(positionBuffer[first[firstCorner]], 0.0f);
-            if(Any(firstPos.xyz != secondPos.xyz))
-                continue;
-            if(w[secondCorner] >= 1.0f - supportEps)
-                return true;
-            if(Abs(w[(secondCorner + 1u) % s_RaytraceTriangleCornerCount]) > supportEps)
-                continue;
-            const VectorSingle firstNext = VectorSingle(positionBuffer[first[(firstCorner + 1u) % s_RaytraceTriangleCornerCount]], 0.0f);
-            const VectorSingle secondPrev = VectorSingle(positionBuffer[second[(secondCorner + 2u) % s_RaytraceTriangleCornerCount]], 0.0f);
-            if(All(firstNext.xyz == secondPrev.xyz))
-                return true;
-        }
-    }
-    return false;
+    const VectorSingle firstPos0 = VectorSingle(positionBuffer[indexBuffer[firstBase + 0u]], 0.0f);
+    const VectorSingle firstPos1 = VectorSingle(positionBuffer[indexBuffer[firstBase + 1u]], 0.0f);
+    const VectorSingle firstPos2 = VectorSingle(positionBuffer[indexBuffer[firstBase + 2u]], 0.0f);
+    const VectorSingle secondPos0 = VectorSingle(positionBuffer[indexBuffer[secondBase + 0u]], 0.0f);
+    const VectorSingle secondPos1 = VectorSingle(positionBuffer[indexBuffer[secondBase + 1u]], 0.0f);
+    const VectorSingle secondPos2 = VectorSingle(positionBuffer[indexBuffer[secondBase + 2u]], 0.0f);
+    return NwbCsgRaySharedEdgeMatchCorner(w.x, w.y, supportEps, secondPos0, secondPos2, firstPos0, firstPos1, firstPos2)
+        || NwbCsgRaySharedEdgeMatchCorner(w.y, w.z, supportEps, secondPos1, secondPos0, firstPos0, firstPos1, firstPos2)
+        || NwbCsgRaySharedEdgeMatchCorner(w.z, w.x, supportEps, secondPos2, secondPos1, firstPos0, firstPos1, firstPos2);
 }
 #endif
 

@@ -378,6 +378,8 @@ b8 NwbRefractionScreenBackgroundPixel(
     const f32 widthF = cast<f32>(width);
     const f32 heightF = cast<f32>(height);
     f32 previousT = entry.bias;
+    i32x2u prevSamplePixel = i32x2u(-1, -1);
+    f32 cachedSceneDepth = 1.0f;
     for(u32 step = 1u; step <= s_RefractionScreenStepCount; ++step){
         const f32 stepF = cast<f32>(step);
         const f32 t = stepScale * (stepF * stepF);
@@ -392,7 +394,13 @@ b8 NwbRefractionScreenBackgroundPixel(
         if(u < 0.0f || u >= 1.0f || v < 0.0f || v >= 1.0f || rayDepth < 0.0f || rayDepth >= 1.0f)
             return false;
         const u32x2u samplePixel = u32x2u(cast<u32>(u * widthF), cast<u32>(v * heightF));
-        const f32 sceneDepth = gbufferDepth.loadUniform(i32x3u(cast<i32>(samplePixel.x), cast<i32>(samplePixel.y), 0)).x;
+        const i32x2u samplePixelI = i32x2u(cast<i32>(samplePixel.x), cast<i32>(samplePixel.y));
+        f32 sceneDepth = cachedSceneDepth;
+        if(samplePixelI.x != prevSamplePixel.x || samplePixelI.y != prevSamplePixel.y){
+            sceneDepth = gbufferDepth.loadUniform(i32x3u(samplePixelI.x, samplePixelI.y, 0)).x;
+            prevSamplePixel = samplePixelI;
+            cachedSceneDepth = sceneDepth;
+        }
         if(sceneDepth < 1.0f && rayDepth >= sceneDepth){
             const VectorSingle sceneWorld = NwbRefractionReconstruct(view, width, height, samplePixel, sceneDepth);
             const VectorSingle delta = VectorSingle((sceneWorld - entryPosition).xyz, 0.0f);

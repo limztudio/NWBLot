@@ -111,8 +111,7 @@ void NwbCausticFastTracePhoton(
     const u32 opticalSceneHeapSlot = slots.opticalScene.slot;
     const u32 opticalInstanceCount = slots.opticalInstanceCount;
 #if NWB_RT_CSG_ENABLED
-    const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(slots.csgContext.slot);
-    if(!NwbCsgRaySupportsGlobalFastPath(csgHeader)){
+    if(!NwbCsgRaySupportsGlobalFastPath(g_NwbCsgRayLdsHeader)){
         outDefer = true;
         return;
     }
@@ -157,9 +156,9 @@ void NwbCausticFastTracePhoton(
         }
         b8 exactBounds = (bFlags == s_CausticSceneBoundsExact) || (bFlags == s_CausticSceneBoundsExactWithOptical && transparentCount != 0u);
 #if NWB_RT_CSG_ENABLED
-        if(bFlags == s_CausticSceneBoundsExactWithGpuReceivers && (csgHeader.headerFlags & s_ShaderCsgRayHeaderGlobalReceiverBoundsValid) != 0u){
-            const VectorSingle csgMin = VectorSingle(csgHeader.globalReceiverMinX, csgHeader.globalReceiverMinY, csgHeader.globalReceiverMinZ, 0.0f);
-            const VectorSingle csgMax = VectorSingle(csgHeader.globalReceiverMaxX, csgHeader.globalReceiverMaxY, csgHeader.globalReceiverMaxZ, 0.0f);
+        if(bFlags == s_CausticSceneBoundsExactWithGpuReceivers && (g_NwbCsgRayLdsHeader.headerFlags & s_ShaderCsgRayHeaderGlobalReceiverBoundsValid) != 0u){
+            const VectorSingle csgMin = VectorSingle(g_NwbCsgRayLdsHeader.globalReceiverMinX, g_NwbCsgRayLdsHeader.globalReceiverMinY, g_NwbCsgRayLdsHeader.globalReceiverMinZ, 0.0f);
+            const VectorSingle csgMax = VectorSingle(g_NwbCsgRayLdsHeader.globalReceiverMaxX, g_NwbCsgRayLdsHeader.globalReceiverMaxY, g_NwbCsgRayLdsHeader.globalReceiverMaxZ, 0.0f);
             if(IsFinite(csgMin) && IsFinite(csgMax) && All(csgMin <= csgMax)){
                 combinedMin = Min(combinedMin, csgMin);
                 combinedMax = Max(combinedMax, csgMax);
@@ -220,9 +219,9 @@ void NwbCausticFastTracePhoton(
             return;
         }
         const b8 occIsCsg = (hit0Flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
-        if(!NwbCsgRayOcclusionHitCertified(csgHeader, hitWorldPos, occIsCsg)){
+        if(!NwbCsgRayOcclusionHitCertified(g_NwbCsgRayLdsHeader, hitWorldPos, occIsCsg)){
             f32 occCutEntry = 0.0f;
-            if(NwbCsgRayOpaqueCutterEntryT(csgHeader, origin, direction, 0.0f, hitT + s_ShaderCsgBoundsEpsilon, occCutEntry))
+            if(NwbCsgRayOpaqueCutterEntryT(g_NwbCsgRayLdsHeader, origin, direction, 0.0f, hitT + s_ShaderCsgBoundsEpsilon, occCutEntry))
                 outDefer = true;
         }
 #endif
@@ -260,7 +259,7 @@ void NwbCausticFastTracePhoton(
     [loop] for(u32 bounce = 0u; bounce < s_CausticMaxBounces; ++bounce){
 #if NWB_RT_CSG_ENABLED
         if(bounce == 0u){
-            if(!NwbCsgRayHitCertifiedForClass(slots.csgContext.slot, csgHeader, origin, direction, 0.0f, hitT, hit0Tol, hit0IsCsg, true)){
+            if(!NwbCsgRayHitCertifiedForClass(slots.csgContext.slot, g_NwbCsgRayLdsHeader, origin, direction, 0.0f, hitT, hit0Tol, hit0IsCsg, true)){
                 outDefer = true;
                 return;
             }
@@ -285,15 +284,15 @@ void NwbCausticFastTracePhoton(
                 if(inside){
                     f32 missCutEntry = 0.0f;
                     b8 missCutsPossible = false;
-                    if(NwbCsgRayHitsOpaqueReceivers(csgHeader, origin, direction, 0.0f, s_CausticTraceTMax))
-                        missCutsPossible = NwbCsgRayGlobalCutterEntryT(csgHeader, origin, direction, 0.0f, s_CausticTraceTMax, missCutEntry);
+                    if(NwbCsgRayHitsOpaqueReceivers(g_NwbCsgRayLdsHeader, origin, direction, 0.0f, s_CausticTraceTMax))
+                        missCutsPossible = NwbCsgRayGlobalCutterEntryT(g_NwbCsgRayLdsHeader, origin, direction, 0.0f, s_CausticTraceTMax, missCutEntry);
                     else
-                        missCutsPossible = NwbCsgRayTransparentCutterEntryT(csgHeader, origin, direction, 0.0f, s_CausticTraceTMax, missCutEntry);
+                        missCutsPossible = NwbCsgRayTransparentCutterEntryT(g_NwbCsgRayLdsHeader, origin, direction, 0.0f, s_CausticTraceTMax, missCutEntry);
                     if(missCutsPossible)
                         outDefer = true;
                     return;
                 }
-                if(!NwbCsgRayMissCertified(slots.csgContext.slot, csgHeader, origin, direction, 0.0f, s_CausticTraceTMax))
+                if(!NwbCsgRayMissCertified(slots.csgContext.slot, g_NwbCsgRayLdsHeader, origin, direction, 0.0f, s_CausticTraceTMax))
                     outDefer = true;
                 return;
             }
@@ -311,16 +310,16 @@ void NwbCausticFastTracePhoton(
                 const f32 checkT = hitT + Max(segTol, s_ShaderCsgBoundsEpsilon);
                 f32 segCutEntry = 0.0f;
                 b8 segCutsPossible = false;
-                if(NwbCsgRayHitsOpaqueReceivers(csgHeader, origin, direction, 0.0f, checkT))
-                    segCutsPossible = NwbCsgRayGlobalCutterEntryT(csgHeader, origin, direction, 0.0f, checkT, segCutEntry);
+                if(NwbCsgRayHitsOpaqueReceivers(g_NwbCsgRayLdsHeader, origin, direction, 0.0f, checkT))
+                    segCutsPossible = NwbCsgRayGlobalCutterEntryT(g_NwbCsgRayLdsHeader, origin, direction, 0.0f, checkT, segCutEntry);
                 else
-                    segCutsPossible = NwbCsgRayTransparentCutterEntryT(csgHeader, origin, direction, 0.0f, checkT, segCutEntry);
+                    segCutsPossible = NwbCsgRayTransparentCutterEntryT(g_NwbCsgRayLdsHeader, origin, direction, 0.0f, checkT, segCutEntry);
                 if(segCutsPossible){
                     outDefer = true;
                     return;
                 }
             }
-            else if(!NwbCsgRayHitCertifiedForClass(slots.csgContext.slot, csgHeader, origin, direction, 0.0f, hitT, segTol, segHitIsCsg, segHitIsTrans)){
+            else if(!NwbCsgRayHitCertifiedForClass(slots.csgContext.slot, g_NwbCsgRayLdsHeader, origin, direction, 0.0f, hitT, segTol, segHitIsCsg, segHitIsTrans)){
                 outDefer = true;
                 return;
             }

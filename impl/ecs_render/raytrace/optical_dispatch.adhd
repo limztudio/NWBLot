@@ -6,7 +6,7 @@
 #define NWB_OPTICAL_DISPATCH_ADHD
 
 const u32 s_ReflectionSparseGroups = 1u;
-const u32 s_ReflectionDeferredSparseGroups = 16u;
+const u32 s_ReflectionDeferredSparseGroups = 2u;
 const u32 s_RefractionSparseGroups = 1u;
 const u32 s_RefractionDeferredSparseGroups = 16u;
 

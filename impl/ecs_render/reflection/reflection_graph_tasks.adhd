@@ -832,7 +832,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
         classifyArgs = classifyArgsResult.value();
         result.classifyArgs = classifyArgs;
 
-        Array<u32, 12u> initialClassifyArgs;
+        Array<u32, 14u> initialClassifyArgs;
         initialClassifyArgs[0u] = 0u;
         initialClassifyArgs[1u] = 1u;
         initialClassifyArgs[2u] = 1u;
@@ -845,6 +845,8 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
         initialClassifyArgs[9u] = 1u;
         initialClassifyArgs[10u] = 1u;
         initialClassifyArgs[11u] = 0u;
+        initialClassifyArgs[12u] = 0u;
+        initialClassifyArgs[13u] = 0u;
         const auto classifyArgsBlob = graph.copyUploadElements<u32>(Span<u32>(initialClassifyArgs));
         if(!classifyArgsBlob.has_value())
             return MakeUnexpected(Failure());

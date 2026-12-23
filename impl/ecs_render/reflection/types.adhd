@@ -17,7 +17,7 @@ const f32x3u s_ReflectionDefaultEnvironmentBottom(s_ReflectionDefaultEnvBottomRg
 const u32 s_ReflectionGpuTimingQueriesPerRange = 2u;
 const usize s_ReflectionContinuationStageCount = 4u;
 const u32 s_ReflectionIndirectArgumentBytes = 12u;
-const u64 s_ReflectionClassifyArgsBufferBytes = 48u;
+const u64 s_ReflectionClassifyArgsBufferBytes = 64u;
 const u32 s_ReflectionMaxDepthMips = 32u;
 const usize s_ReflectionTemporalExtraResourceUseCount = 2u;
 const usize s_ReflectionUseCapacity = 18u;

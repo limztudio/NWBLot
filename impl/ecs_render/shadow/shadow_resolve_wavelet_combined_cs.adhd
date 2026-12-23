@@ -40,16 +40,13 @@ class ShadowResolveWaveletCombinedPipeline{
     }
 
     private void combinedShadowWaveletStore(
-        mut GpuRWTexture2DArray<f32x4> opaqueOut,
         mut GpuRWTexture2DArray<f32x4> rgbOut,
         const u32x2u pixel,
         const u32 slot,
         const f16 opaque,
         const VectorHalf rgb
     )const{
-        const f32 opaqueF = cast<f32>(opaque);
-        opaqueOut.storeUniform(u32x3u(pixel.x, pixel.y, slot), f32x4(opaqueF, opaqueF, opaqueF, 1.0f));
-        rgbOut.storeUniform(u32x3u(pixel.x, pixel.y, slot), f32x4(cast<f32>(rgb.x), cast<f32>(rgb.y), cast<f32>(rgb.z), 1.0f));
+        rgbOut.storeUniform(u32x3u(pixel.x, pixel.y, slot), f32x4(cast<f32>(rgb.x), cast<f32>(rgb.y), cast<f32>(rgb.z), cast<f32>(opaque)));
     }
 
     [numthreads(s_ShaderShadowResolveGroupSize, s_ShaderShadowResolveGroupSize)]
@@ -60,7 +57,6 @@ class ShadowResolveWaveletCombinedPipeline{
         const GpuTexture2DArray<f32x4> opaqueMoments,
         const GpuTexture2DArray<f32x4> moments,
         const NwbShadowCombinedWaveletParams params,
-        mut GpuRWTexture2DArray<f32x4> opaqueOutputStorage,
         mut GpuRWTexture2DArray<f32x4> outputStorage
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
@@ -170,7 +166,7 @@ class ShadowResolveWaveletCombinedPipeline{
             const b8 rgbVary = (tileVary & 2u) != 0u;
             if(!opaqueVary && !rgbVary){
                 if(inBounds)
-                    this.combinedShadowWaveletStore(opaqueOutputStorage, outputStorage, pixel, slot, refOpaque, refRgb);
+                    this.combinedShadowWaveletStore(outputStorage, pixel, slot, refOpaque, refRgb);
                 if(!singleWaveTile && slot + 1u < slotEnd)
                     GroupMemoryBarrierWithGroupSync();
                 continue;
@@ -219,7 +215,7 @@ class ShadowResolveWaveletCombinedPipeline{
             }
             if(inBounds){
                 if(!centerValid){
-                    this.combinedShadowWaveletStore(opaqueOutputStorage, outputStorage, pixel, slot, 1.0h, VectorHalf(1.0h));
+                    this.combinedShadowWaveletStore(outputStorage, pixel, slot, 1.0h, VectorHalf(1.0h));
                 }
                 else{
                     const u32 centerIndex = cast<u32>((cast<i32>(groupThreadID.y) + s_ShadowResolveKernelRadius * step) * tileWidth + (cast<i32>(groupThreadID.x) + s_ShadowResolveKernelRadius * step));
@@ -246,7 +242,7 @@ class ShadowResolveWaveletCombinedPipeline{
                         }
                     }
                     if(!localOpaqueVary && !localRgbVary){
-                        this.combinedShadowWaveletStore(opaqueOutputStorage, outputStorage, pixel, slot, center.x, centerRgb);
+                        this.combinedShadowWaveletStore(outputStorage, pixel, slot, center.x, centerRgb);
                     }
                     else{
                         if(!geomPrepared){
@@ -391,7 +387,7 @@ class ShadowResolveWaveletCombinedPipeline{
                                 rgb = VectorHalf(cast<f16>(normalizedRgb.x), cast<f16>(normalizedRgb.y), cast<f16>(normalizedRgb.z), 0.0h);
                             }
                         }
-                        this.combinedShadowWaveletStore(opaqueOutputStorage, outputStorage, pixel, slot, opaque, rgb);
+                        this.combinedShadowWaveletStore(outputStorage, pixel, slot, opaque, rgb);
                     }
                 }
             }

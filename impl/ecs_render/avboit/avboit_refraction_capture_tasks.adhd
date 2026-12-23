@@ -511,6 +511,60 @@ Expected<GpuTaskId> DeclareAvboitRefractionCapture(
         typedRanges,
         typedBytes
     );
+    if(!instanceTransformPatchContributor.has_value()){
+        const Span<TransparentItemScreenBounds> itemBounds = materialSystem.preparedTransparentItemBounds();
+        Rect clipRect(0, cast<i32>(targets.width), 0, cast<i32>(targets.height));
+        if(refractionHasPartialRenderArea){
+            clipRect.minX = Max(clipRect.minX, refractionRenderArea.minX);
+            clipRect.minY = Max(clipRect.minY, refractionRenderArea.minY);
+            clipRect.maxX = Min(clipRect.maxX, refractionRenderArea.maxX);
+            clipRect.maxY = Min(clipRect.maxY, refractionRenderArea.maxY);
+        }
+        const i32 targetW = cast<i32>(targets.width);
+        const i32 targetH = cast<i32>(targets.height);
+        auto filterList = lambda[const itemBounds, const clipRect, const targetW, const targetH](mut Vector<MaterialPassDrawItem> items) -> void{
+            usize writeIdx = 0u;
+            for(usize i = 0u; i < items.size(); ++i){
+                MaterialPassDrawItem item = items[i];
+                b8 keep = true;
+                for(usize bi = 0u; bi < itemBounds.size(); ++bi){
+                    if(itemBounds[bi].instanceIndex != item.instanceIndex)
+                        continue;
+                    if(itemBounds[bi].bounded){
+                        const CsgWorkRect r = itemBounds[bi].fullScreenRect;
+                        if(r.minX >= r.maxX || r.minY >= r.maxY){
+                            keep = false;
+                            break;
+                        }
+                        const i32 minX = Max(Max(r.minX - 1, 0), clipRect.minX);
+                        const i32 minY = Max(Max(r.minY - 1, 0), clipRect.minY);
+                        const i32 maxX = Min(Min(r.maxX + 1, targetW), clipRect.maxX);
+                        const i32 maxY = Min(Min(r.maxY + 1, targetH), clipRect.maxY);
+                        if(minX >= maxX || minY >= maxY){
+                            keep = false;
+                            break;
+                        }
+                        item.hasScissorRect = true;
+                        item.scissorRect = Rect(minX, maxX, minY, maxY);
+                    }
+                    break;
+                }
+                if(!keep)
+                    continue;
+                items[writeIdx] = item;
+                ++writeIdx;
+            }
+            items.resize(writeIdx);
+        };
+        if(!itemBounds.empty()){
+            filterList(drawItems.regular.meshDrawItems);
+            filterList(drawItems.regular.indexedDrawItems);
+            filterList(drawItems.regular.computeDrawItems);
+            filterList(drawItems.csg.meshDrawItems);
+            filterList(drawItems.csg.indexedDrawItems);
+            filterList(drawItems.csg.computeDrawItems);
+        }
+    }
     const u64 streamToken = materialSystem.lastGatheredStreamToken();
     if(drawItems.empty()){
         if(!AppendAllRefractionCaptureClears(graph, dependency, attachments))

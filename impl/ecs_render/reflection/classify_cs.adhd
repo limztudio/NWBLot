@@ -230,6 +230,7 @@ void NwbReflectionPushHardwareCandidates(
             }
         }
         GroupMemoryBarrierWithGroupSync();
+        const ReflectionFrameParameters queueParams = frameParameters.loadUniform();
         if(candidate){
             const u32 laneBit = 1u << (groupIndex & 31u);
             const u32 belowMask = laneBit - 1u;
@@ -238,7 +239,6 @@ void NwbReflectionPushHardwareCandidates(
                 wavePrefix = CountSetBits(maskLo & belowMask);
             else
                 wavePrefix = CountSetBits(maskLo) + CountSetBits(maskHi & belowMask);
-            const ReflectionFrameParameters queueParams = frameParameters.loadUniform();
             const u32 budget = Min(queueParams.maxHardwareRays, queueParams.queueCapacity);
             const u32 queueIndex = g_NwbReflectionCandBase + wavePrefix;
             if(queueIndex < budget){
@@ -372,6 +372,11 @@ class ReflectionClassifyPipeline{
             g_NwbReflectionTileHasWork = 0u;
         if(groupIndex < s_ShaderReflectionScreenMipLutSize)
             g_NwbReflectionMipLut[groupIndex] = frameParameters.loadUniform().depthMipDimAndInv[groupIndex];
+        if(groupIndex == s_ShaderReflectionScreenMipLutSize){
+            const ReflectionFrameParameters sdParams = frameParameters.loadUniform();
+            const VectorSingle sdVal = VectorSingle(sdParams.depthPyramid.loadUniform(i32x3u(0, 0, cast<i32>(Max(sdParams.depthMipCount, 1u) - 1u))));
+            g_NwbReflectionSceneDepth = f32x2u(sdVal.x, sdVal.y);
+        }
         GroupMemoryBarrierWithGroupSync();
         if(pixelHasSurface)
             InterlockedOr(g_NwbReflectionTileHasWork, 1u);
@@ -496,7 +501,8 @@ class ReflectionCompactPixelsPipeline{
     ){
         [groupshared] Array<u32, 4u> g_NwbReflectionOpaqueMask;
         [groupshared] Array<u32, 4u> g_NwbReflectionGlassMask;
-        [groupshared] Array<u32, 2u> g_NwbReflectionCompactBase;
+        [groupshared] Array<u32, 4u> g_NwbReflectionEdgeGlassMask;
+        [groupshared] Array<u32, 3u> g_NwbReflectionCompactBase;
 #if NWB_REFLECTION_COMPACT_REFRACTION
         [groupshared] Array<u32, 4u> g_NwbReflectionRefrMask;
 #endif
@@ -521,8 +527,13 @@ class ReflectionCompactPixelsPipeline{
             g_NwbReflectionGlassMask[1u] = 0u;
             g_NwbReflectionGlassMask[2u] = 0u;
             g_NwbReflectionGlassMask[3u] = 0u;
+            g_NwbReflectionEdgeGlassMask[0u] = 0u;
+            g_NwbReflectionEdgeGlassMask[1u] = 0u;
+            g_NwbReflectionEdgeGlassMask[2u] = 0u;
+            g_NwbReflectionEdgeGlassMask[3u] = 0u;
             g_NwbReflectionCompactBase[0u] = 0u;
             g_NwbReflectionCompactBase[1u] = 0u;
+            g_NwbReflectionCompactBase[2u] = 0u;
 #if NWB_REFLECTION_COMPACT_REFRACTION
             g_NwbReflectionRefrMask[0u] = 0u;
             g_NwbReflectionRefrMask[1u] = 0u;
@@ -539,6 +550,8 @@ class ReflectionCompactPixelsPipeline{
         const u32x2u pixel = u32x2u(dispatchThreadId.x, dispatchThreadId.y);
         b8 hasOpaque = false;
         b8 hasGlass = false;
+        b8 hasFrontGlass = false;
+        b8 hasEdgeGlass = false;
 #if NWB_REFLECTION_COMPACT_REFRACTION
         b8 hasRefraction = false;
 #endif
@@ -553,6 +566,10 @@ class ReflectionCompactPixelsPipeline{
 #endif
                 const VectorSingle glassNorm = VectorSingle(deferredResources.refractionNormalIor.loadUniform(texel));
                 hasGlass = IsFinite(glassNorm.w) && glassNorm.w > s_ReflectionGlassIorMin;
+                if(hasGlass){
+                    hasFrontGlass = glassNorm.z < -0.5f && Abs(glassNorm.y) < 0.5f;
+                    hasEdgeGlass = !hasFrontGlass;
+                }
             }
             if(!hasGlass && glassDepth < 1.0f){
                 GpuRWTexture2D<f32x4> glassOutput = params.glassOutput;
@@ -566,8 +583,10 @@ class ReflectionCompactPixelsPipeline{
         const u32 laneBit = 1u << (tileLane & 31u);
         if(hasOpaque)
             InterlockedOr(g_NwbReflectionOpaqueMask[maskWord], laneBit);
-        if(hasGlass)
+        if(hasFrontGlass)
             InterlockedOr(g_NwbReflectionGlassMask[maskWord], laneBit);
+        if(hasEdgeGlass)
+            InterlockedOr(g_NwbReflectionEdgeGlassMask[maskWord], laneBit);
 #if NWB_REFLECTION_COMPACT_REFRACTION
         if(hasRefraction)
             InterlockedOr(g_NwbReflectionRefrMask[maskWord], laneBit);
@@ -582,14 +601,18 @@ class ReflectionCompactPixelsPipeline{
         const u32 gl1 = g_NwbReflectionGlassMask[1u];
         const u32 gl2 = g_NwbReflectionGlassMask[2u];
         const u32 gl3 = g_NwbReflectionGlassMask[3u];
+        const u32 eg0 = g_NwbReflectionEdgeGlassMask[0u];
+        const u32 eg1 = g_NwbReflectionEdgeGlassMask[1u];
+        const u32 eg2 = g_NwbReflectionEdgeGlassMask[2u];
+        const u32 eg3 = g_NwbReflectionEdgeGlassMask[3u];
 #if NWB_REFLECTION_COMPACT_REFRACTION
         const u32 rf0 = g_NwbReflectionRefrMask[0u];
         const u32 rf1 = g_NwbReflectionRefrMask[1u];
         const u32 rf2 = g_NwbReflectionRefrMask[2u];
         const u32 rf3 = g_NwbReflectionRefrMask[3u];
-        const u32 anyMask = op0 | op1 | op2 | op3 | gl0 | gl1 | gl2 | gl3 | rf0 | rf1 | rf2 | rf3;
+        const u32 anyMask = op0 | op1 | op2 | op3 | gl0 | gl1 | gl2 | gl3 | eg0 | eg1 | eg2 | eg3 | rf0 | rf1 | rf2 | rf3;
 #else
-        const u32 anyMask = op0 | op1 | op2 | op3 | gl0 | gl1 | gl2 | gl3;
+        const u32 anyMask = op0 | op1 | op2 | op3 | gl0 | gl1 | gl2 | gl3 | eg0 | eg1 | eg2 | eg3;
 #endif
         if(anyMask != 0u){
             if(groupIndex == 0u){
@@ -624,11 +647,16 @@ class ReflectionCompactPixelsPipeline{
                     if(cOp1 != 0u)
                         classifyPixels.storeUniform(tileListBase + tileWrite, NwbPackU16x2(baseTileX + 1u, tileY));
                 }
-                const u32 glTotal = CountSetBits(gl0) + CountSetBits(gl1) + CountSetBits(gl2) + CountSetBits(gl3);
+                const u32 fgTotal = CountSetBits(gl0) + CountSetBits(gl1) + CountSetBits(gl2) + CountSetBits(gl3);
+                const u32 egTotal = CountSetBits(eg0) + CountSetBits(eg1) + CountSetBits(eg2) + CountSetBits(eg3);
+                const u32 glTotal = fgTotal + egTotal;
                 if(glTotal != 0u){
                     u32 glBase = 0u;
                     NwbReflectionReserveCompactArgs(glTotal, 4u, classifyArgs, glBase);
-                    g_NwbReflectionCompactBase[1u] = glBase;
+                    if(fgTotal != 0u)
+                        g_NwbReflectionCompactBase[1u] = classifyArgs.atomicAdd(12u, fgTotal);
+                    if(egTotal != 0u)
+                        g_NwbReflectionCompactBase[2u] = classifyArgs.atomicAdd(13u, egTotal);
                 }
 #if NWB_REFLECTION_COMPACT_REFRACTION == 1
                 const u32 rfTotal = CountSetBits(rf0) + CountSetBits(rf1) + CountSetBits(rf2) + CountSetBits(rf3);
@@ -686,7 +714,7 @@ class ReflectionCompactPixelsPipeline{
                     prefix = CountSetBits(op0) + CountSetBits(op1) + CountSetBits(op2) + CountSetBits(op3 & belowMask);
                 classifyPixels.storeUniform(g_NwbReflectionCompactBase[0u] + prefix, packedPixel);
             }
-            if(hasGlass){
+            if(hasFrontGlass){
                 u32 prefix = 0u;
                 if(maskWord == 0u)
                     prefix = CountSetBits(gl0 & belowMask);
@@ -697,6 +725,18 @@ class ReflectionCompactPixelsPipeline{
                 else
                     prefix = CountSetBits(gl0) + CountSetBits(gl1) + CountSetBits(gl2) + CountSetBits(gl3 & belowMask);
                 classifyPixels.storeUniform(params.width * params.height + g_NwbReflectionCompactBase[1u] + prefix, packedPixel);
+            }
+            if(hasEdgeGlass){
+                u32 prefix = 0u;
+                if(maskWord == 0u)
+                    prefix = CountSetBits(eg0 & belowMask);
+                else if(maskWord == 1u)
+                    prefix = CountSetBits(eg0) + CountSetBits(eg1 & belowMask);
+                else if(maskWord == 2u)
+                    prefix = CountSetBits(eg0) + CountSetBits(eg1) + CountSetBits(eg2 & belowMask);
+                else
+                    prefix = CountSetBits(eg0) + CountSetBits(eg1) + CountSetBits(eg2) + CountSetBits(eg3 & belowMask);
+                classifyPixels.storeUniform(params.width * params.height * 2u - 1u - (g_NwbReflectionCompactBase[2u] + prefix), packedPixel);
             }
 #if NWB_REFLECTION_COMPACT_REFRACTION == 1
             if(hasRefraction){
@@ -730,6 +770,11 @@ class ReflectionClassifyDensePipeline{
         const u32 groupIndex = GpuGroupIndex();
         if(groupIndex < s_ShaderReflectionScreenMipLutSize)
             g_NwbReflectionMipLut[groupIndex] = frameParameters.loadUniform().depthMipDimAndInv[groupIndex];
+        if(groupIndex == s_ShaderReflectionScreenMipLutSize){
+            const ReflectionFrameParameters sdParams = frameParameters.loadUniform();
+            const VectorSingle sdVal = VectorSingle(sdParams.depthPyramid.loadUniform(i32x3u(0, 0, cast<i32>(Max(sdParams.depthMipCount, 1u) - 1u))));
+            g_NwbReflectionSceneDepth = f32x2u(sdVal.x, sdVal.y);
+        }
         GroupMemoryBarrierWithGroupSync();
 #if NWB_REFLECTION_DIAGNOSTICS
         [groupshared] u32 g_NwbReflectionDenseObservations;
@@ -761,6 +806,9 @@ class ReflectionClassifyDensePipeline{
         }
         const u32 totalCount = classifyArgs.loadUniform(countWord);
         const b8 hasOpaqueSpecular = classifyArgs.loadUniform(3u) != 0u;
+        u32 frontCount = 0u;
+        if(glass)
+            frontCount = classifyArgs.loadUniform(12u);
         const u32 itemIndex = (groupId.y * s_ShaderReflectionMaxGroupCountX + groupId.x) * s_ShaderReflectionTraceGroupSize + groupIndex;
 
         b8 candidate = false;
@@ -768,7 +816,10 @@ class ReflectionClassifyDensePipeline{
         u32 work = 0u;
         u32x2u pixel = u32x2u(0u);
         if(itemIndex < totalCount){
-            const u32 packedPixel = classifyPixels.loadUniform(listBase + itemIndex);
+            u32 readIdx = listBase + itemIndex;
+            if(glass && itemIndex >= frontCount)
+                readIdx = listBase + width * height - 1u - (itemIndex - frontCount);
+            const u32 packedPixel = classifyPixels[readIdx];
             pixel = NwbUnpackU16x2(packedPixel);
             const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
             VectorSingle firstSample = VectorSingle(0.0f);

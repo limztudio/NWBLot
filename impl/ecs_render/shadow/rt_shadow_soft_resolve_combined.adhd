@@ -213,7 +213,6 @@ b8 RendererRayTracingSystem::renderSoftShadowCombinedWavelet(mut GpuKernelComman
         opaqueMoments,
         transparentMoments,
         params,
-        bindless.shadowSoftHalfBStorage,
         bindless.shadowSoftHalfAStorage
     );
 }
@@ -279,7 +278,6 @@ b8 RendererRayTracingSystem::renderSoftShadowTerminalUpsample(mut GpuKernelComma
             bindless.slots.gbufferWorldPosition,
             bindless.slots.gbufferNormal,
             inputColor,
-            bindless.shadowSoftHalfB,
             bindless.slots.sceneShading,
             params,
             bindless.shadowVisibilityStorage

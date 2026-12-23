@@ -543,6 +543,15 @@ void NwbSurfelTraceDispatch<T : INwbGiTraceBackend>(
         g_NwbSurfelSlotAnyAlive = 0u;
         g_NwbSurfelSlotWideMask = 0u;
         g_NwbSurfelSlotHasNarrow = 0u;
+#ifdef NWB_CSG_RAY_USE_LDS_HEADER
+#if NWB_CSG_RAY_USE_LDS_HEADER
+        const NwbRayTraceMaterialContextSlots initSlots = materialContextSlots.loadUniform();
+        NwbCsgRayContextHeader initHeader = NwbCsgRayContextHeader();
+        if(initSlots.csgContext.valid())
+            initHeader = NwbCsgRayLoadHeaderRaw(initSlots.csgContext.slot);
+        g_NwbCsgRayLdsHeader = initHeader;
+#endif
+#endif
     }
     if(lane < s_ShaderSurfelPackCount){
         const u32 rawGroup = groupID.x * s_ShaderSurfelPackCount + lane;
@@ -957,6 +966,15 @@ void NwbSurfelTraceStreamRayDispatch<T : INwbGiTraceBackend>(
         g_NwbSurfelFallbackMask[0u] = 0u;
         g_NwbSurfelFallbackMask[1u] = 0u;
         g_NwbSurfelFallbackBase = 0u;
+#ifdef NWB_CSG_RAY_USE_LDS_HEADER
+#if NWB_CSG_RAY_USE_LDS_HEADER
+        const NwbRayTraceMaterialContextSlots initSlots = materialContextSlots.loadUniform();
+        NwbCsgRayContextHeader initHeader = NwbCsgRayContextHeader();
+        if(initSlots.csgContext.valid())
+            initHeader = NwbCsgRayLoadHeaderRaw(initSlots.csgContext.slot);
+        g_NwbCsgRayLdsHeader = initHeader;
+#endif
+#endif
     }
     GroupMemoryBarrierWithGroupSync();
 

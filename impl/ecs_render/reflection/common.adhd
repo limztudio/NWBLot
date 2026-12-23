@@ -117,12 +117,13 @@ b8 NwbReflectionFeedbackWriting(const GpuConstant<ReflectionFrameParameters> fra
     return NwbReflectionFeedbackWriting(NwbReflectionParametersBuffer(frameParameters));
 }
 
-b8 NwbReflectionLoadSurfaceWithSample<const b8 glass>(
+b8 NwbReflectionLoadSurfaceWithSampleAndDepth<const b8 glass>(
     const ReflectionFrameParameters params,
     const DeferredBindlessResourceSlots resources,
     const NwbMeshViewBuffer view,
     const u32x2u pixel,
     const VectorSingle firstSample,
+    const f32 preloadedGlassDepth,
     mut NwbReflectionSurface surface,
     mut b8 stableTraceEligible
 ){
@@ -158,7 +159,9 @@ b8 NwbReflectionLoadSurfaceWithSample<const b8 glass>(
     VectorSingle position = VectorSingle(0.0f);
     f32 originUncertainty = 0.0f;
     if(glass){
-        depth = resources.refractionDepth.loadUniform(texel).x;
+        depth = preloadedGlassDepth;
+        if(depth < 0.0f)
+            depth = resources.refractionDepth.loadUniform(texel).x;
         if((cast<u32>(depth >= 0.0f) & cast<u32>(depth < 1.0f)) == 0u)
             return false;
 
@@ -233,6 +236,18 @@ b8 NwbReflectionLoadSurfaceWithSample<const b8 glass>(
     return (cast<u32>(All(Abs(direction).xyz <= maxVal.xyz)) & cast<u32>(All(Abs(finalWeightF).xyz <= maxVal.xyz))) != 0u;
 }
 
+b8 NwbReflectionLoadSurfaceWithSample<const b8 glass>(
+    const ReflectionFrameParameters params,
+    const DeferredBindlessResourceSlots resources,
+    const NwbMeshViewBuffer view,
+    const u32x2u pixel,
+    const VectorSingle firstSample,
+    mut NwbReflectionSurface surface,
+    mut b8 stableTraceEligible
+){
+    return NwbReflectionLoadSurfaceWithSampleAndDepth<glass>(params, resources, view, pixel, firstSample, -1.0f, surface, stableTraceEligible);
+}
+
 b8 NwbReflectionLoadSurface<const b8 glass>(
     const ReflectionFrameParameters params,
     const DeferredBindlessResourceSlots resources,
@@ -243,13 +258,19 @@ b8 NwbReflectionLoadSurface<const b8 glass>(
 ){
     const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
     VectorSingle firstSample = VectorSingle(0.0f);
+    f32 preloadedGlassDepth = -1.0f;
     if(glass){
-        if(resources.refractionDepth.loadUniform(texel).x < 1.0f)
-            firstSample = VectorSingle(resources.refractionNormalIor.loadUniform(texel));
+        preloadedGlassDepth = resources.refractionDepth.loadUniform(texel).x;
+        if((cast<u32>(preloadedGlassDepth >= 0.0f) & cast<u32>(preloadedGlassDepth < 1.0f)) == 0u){
+            stableTraceEligible = false;
+            surface = NwbReflectionSurface();
+            return false;
+        }
+        firstSample = VectorSingle(resources.refractionNormalIor.loadUniform(texel));
     }
     else
         firstSample = VectorSingle(params.opaqueSpecular.loadUniform(texel));
-    return NwbReflectionLoadSurfaceWithSample<glass>(params, resources, view, pixel, firstSample, surface, stableTraceEligible);
+    return NwbReflectionLoadSurfaceWithSampleAndDepth<glass>(params, resources, view, pixel, firstSample, preloadedGlassDepth, surface, stableTraceEligible);
 }
 
 b8 NwbReflectionLoadSurface(const GpuConstant<ReflectionFrameParameters> frameParameters, const u32x2u pixel, const b8 glass, mut NwbReflectionSurface surface, mut b8 stableTraceEligible){

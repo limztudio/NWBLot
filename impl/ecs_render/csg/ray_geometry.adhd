@@ -210,7 +210,28 @@ NwbCsgRayInstance NwbCsgRayLoadInstance(const u32 contextSlot, const u32 instanc
     return NwbCsgRayLoadInstanceFromHeader(contextSlot, NwbCsgRayLoadHeader(contextSlot), instanceIndex);
 }
 
+f32x3x4u NwbCsgRayLoadWorldToObjectFromHeader(const u32 contextSlot, const NwbCsgRayContextHeader header, const u32 instanceIndex){
+    const u32 vecBase = (header.instanceByteOffset >> 4u) + instanceIndex * 6u;
+#if NWB_CSG_RAY_UNIFORM_CONTEXT
+    const f32x4u r0 = GpuBuffer<f32x4u>(contextSlot).loadUniform(vecBase + 0u);
+    const f32x4u r1 = GpuBuffer<f32x4u>(contextSlot).loadUniform(vecBase + 1u);
+    const f32x4u r2 = GpuBuffer<f32x4u>(contextSlot).loadUniform(vecBase + 2u);
+#else
+    const f32x4u r0 = GpuBuffer<f32x4u>(contextSlot)[vecBase + 0u];
+    const f32x4u r1 = GpuBuffer<f32x4u>(contextSlot)[vecBase + 1u];
+    const f32x4u r2 = GpuBuffer<f32x4u>(contextSlot)[vecBase + 2u];
+#endif
+    return f32x3x4u(
+        r0.x, r0.y, r0.z, r0.w,
+        r1.x, r1.y, r1.z, r1.w,
+        r2.x, r2.y, r2.z, r2.w
+    );
+}
+
 f32x3x4u NwbCsgRayLoadWorldToObject(const u32 contextSlot, const u32 instanceIndex){
+#if NWB_CSG_RAY_USE_LDS_HEADER
+    return NwbCsgRayLoadWorldToObjectFromHeader(contextSlot, g_NwbCsgRayLdsHeader, instanceIndex);
+#else
     const u32 instanceByteOffset = NwbCsgRayLoadU32(contextSlot, 16u);
     const u32 vecBase = (instanceByteOffset >> 4u) + instanceIndex * 6u;
 #if NWB_CSG_RAY_UNIFORM_CONTEXT
@@ -227,6 +248,7 @@ f32x3x4u NwbCsgRayLoadWorldToObject(const u32 contextSlot, const u32 instanceInd
         r1.x, r1.y, r1.z, r1.w,
         r2.x, r2.y, r2.z, r2.w
     );
+#endif
 }
 
 MatrixSingle NwbCsgRayWorldToObject(const NwbCsgRayInstance instance){

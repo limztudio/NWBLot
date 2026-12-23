@@ -414,12 +414,7 @@ b8 LightSpaceShadowRecorder::resolve(
     if(transparent)
         hwFbOccluderAxis = LightSpaceFallbackHwPipeline::NwbLightSpaceOccluder::V1;
     if(!transparent && snapshot.directHwOpaqueCsg){
-        Vector<u32> emptyDirectArgs;
-        emptyDirectArgs.resize(s_ShaderLightSpaceFallbackArgsWords);
-        emptyDirectArgs[0u] = 0u;
-        emptyDirectArgs[1u] = 1u;
-        emptyDirectArgs[2u] = 1u;
-        emptyDirectArgs[3u] = 0u;
+        const Array<u32, 4u> emptyDirectArgs(0u, 1u, 1u, 0u);
         if(
             !commandList.tryWriteBuffer(snapshot.fallbackArgs[slotIndex].deref(), emptyDirectArgs, 0u)
             || !commandList.tryWriteBuffer(snapshot.fallbackArgs[deferredSlotIndex].deref(), emptyDirectArgs, 0u)
@@ -527,12 +522,7 @@ b8 LightSpaceShadowRecorder::resolve(
         return true;
     }
     if(!transparent && snapshot.directSwOpaqueCsg){
-        Vector<u32> emptyDirectArgs;
-        emptyDirectArgs.resize(s_ShaderLightSpaceFallbackArgsWords);
-        emptyDirectArgs[0u] = 0u;
-        emptyDirectArgs[1u] = 1u;
-        emptyDirectArgs[2u] = 1u;
-        emptyDirectArgs[3u] = 0u;
+        const Array<u32, 4u> emptyDirectArgs(0u, 1u, 1u, 0u);
         if(
             !commandList.tryWriteBuffer(snapshot.fallbackArgs[slotIndex].deref(), emptyDirectArgs, 0u)
             || !commandList.tryWriteBuffer(snapshot.fallbackArgs[deferredSlotIndex].deref(), emptyDirectArgs, 0u)

@@ -11,6 +11,7 @@
 
 #if NWB_REFLECTION_USE_LDS_MIP_LUT
 [groupshared] Array<f32x4, s_ShaderReflectionScreenMipLutSize> g_NwbReflectionMipLut;
+[groupshared] f32x2u g_NwbReflectionSceneDepth;
 #endif
 
 
@@ -183,7 +184,9 @@ void NwbReflectionSelectScreenMipFromLut(
 }
 
 b8 NwbReflectionTestScreenHitCell(
-    const GpuConstant<ReflectionFrameParameters> frameParameters,
+    const DeferredBindlessResourceSlots resources,
+    const MatrixSingle worldToClip,
+    const f32 maxRayDistance,
     const u32x2u candidatePixel,
     const b8 cellKnownOpaque,
     const VectorSingle worldOrigin,
@@ -209,8 +212,6 @@ b8 NwbReflectionTestScreenHitCell(
     outPosition = VectorSingle(0.0f);
     outUv = VectorSingle(0.0f);
 
-    const ReflectionFrameParameters params = frameParameters.loadUniform();
-    const DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(params.deferredResources);
     const i32x3u texel = i32x3u(cast<i32>(candidatePixel.x), cast<i32>(candidatePixel.y), 0);
 
     if(!cellKnownOpaque){
@@ -237,10 +238,9 @@ b8 NwbReflectionTestScreenHitCell(
         return false;
 
     outDistance = Dot((candPosition - worldOrigin).xyz, candNormal.xyz) / outIncidence;
-    if((cast<u32>(Abs(outDistance) <= s_FloatMax) & cast<u32>(outDistance > surfaceBias) & cast<u32>(outDistance <= params.maxRayDistance)) == 0u)
+    if((cast<u32>(Abs(outDistance) <= s_FloatMax) & cast<u32>(outDistance > surfaceBias) & cast<u32>(outDistance <= maxRayDistance)) == 0u)
         return false;
 
-    const MatrixSingle worldToClip = MatrixSingle(params.view.loadUniform().worldToClip);
     const VectorSingle intersectionWorld = worldOrigin + surfaceDir * outDistance;
     const VectorSingle intersectionClip = Mul(worldToClip, VectorSingle(intersectionWorld.xyz, 1.0f));
     if((cast<u32>(All(Abs(intersectionClip) <= maxVal)) & cast<u32>(intersectionClip.w > 0.0f)) == 0u)
@@ -407,6 +407,9 @@ b8 NwbReflectionTraceScreen(
     VectorSingle mip0 = VectorSingle(0.0f);
     VectorSingle topDim = VectorSingle(0.0f);
     GpuTexture2D<f32x4> depthPyramid;
+    DeferredBindlessResourceSlots resources = DeferredBindlessResourceSlots();
+    MatrixSingle worldToClip = MatrixSingle(0.0f);
+    f32 maxRayDistance = 0.0f;
     {
         const ReflectionFrameParameters initParams = frameParameters.loadUniform();
         depthMipCount = initParams.depthMipCount;
@@ -420,6 +423,9 @@ b8 NwbReflectionTraceScreen(
         mip0 = NwbReflectionLoadMipDimAndInv(frameParameters, 0u);
         topDim = NwbReflectionLoadMipDimAndInv(frameParameters, lastMip);
         depthPyramid = initParams.depthPyramid;
+        resources = NwbLoadDeferredBindlessResources(initParams.deferredResources);
+        worldToClip = MatrixSingle(initView.worldToClip);
+        maxRayDistance = initParams.maxRayDistance;
     }
 
     const f32x3u rayScreenOrigin = ray.screenOrigin;
@@ -468,7 +474,11 @@ b8 NwbReflectionTraceScreen(
 
     f32 maxParameter = 1.0f;
     if(topDim.x <= 1.0f && topDim.y <= 1.0f){
+#if NWB_REFLECTION_USE_LDS_MIP_LUT
+        const VectorSingle sceneDepth = VectorSingle(g_NwbReflectionSceneDepth.x, g_NwbReflectionSceneDepth.y, 0.0f, 0.0f);
+#else
         const VectorSingle sceneDepth = VectorSingle(depthPyramid.loadUniform(i32x3u(0, 0, cast<i32>(lastMip))));
+#endif
         if(sceneDepth.y <= 0.0f)
             return false;
         const f32 zMin = sceneDepth.x - s_ReflectionScreenDepthRoundoff;
@@ -537,8 +547,22 @@ b8 NwbReflectionTraceScreen(
                     NwbReflectionSelectScreenMipFromLut(frameParameters, mip, ray, mipFloatDimensions, mipInvDirStep, mipEdgeBias);
                     continue;
                 }
-                if(NwbReflectionTestScreenHitCell(frameParameters, cell, depthInterval.x > 0.0f, worldOrigin, surfaceDir, surfaceBias, ray, parameter, cellExit, mipFloatDimensions, hitIncidence, hitDistance, hitHasDepth, hitDepth, hitNormal, hitPosition, hitUv)){
+                f32 testIncidence = 0.0f;
+                f32 testDistance = 0.0f;
+                b8 testHasDepth = false;
+                f32 testDepth = 1.0f;
+                VectorSingle testNormal = VectorSingle(0.0f);
+                VectorSingle testPosition = VectorSingle(0.0f);
+                VectorSingle testUv = VectorSingle(0.0f);
+                if(NwbReflectionTestScreenHitCell(resources, worldToClip, maxRayDistance, cell, depthInterval.x > 0.0f, worldOrigin, surfaceDir, surfaceBias, ray, parameter, cellExit, mipFloatDimensions, testIncidence, testDistance, testHasDepth, testDepth, testNormal, testPosition, testUv)){
                     hitCell = cell;
+                    hitIncidence = testIncidence;
+                    hitDistance = testDistance;
+                    hitHasDepth = testHasDepth;
+                    hitDepth = testDepth;
+                    hitNormal = testNormal;
+                    hitPosition = testPosition;
+                    hitUv = testUv;
                     hitFound = true;
                     break;
                 }

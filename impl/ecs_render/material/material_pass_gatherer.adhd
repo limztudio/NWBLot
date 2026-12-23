@@ -247,6 +247,9 @@ class MaterialDrawGather{
             return false;
         const u32 index = appended.value().instanceIndex;
         const u32 constantOffset = appended.value().typedRanges.constantRange.byteOffset;
+        b8 hasReceiverScissor = false;
+        b8 skipReceiverSurface = false;
+        Rect receiverScissor(0, 0, 0, 0);
         if(clipActive){
             Expected<NwbCsgReceiverRange> range = MakeUnexpected(Failure());
             if(transform.has_value() && this.m_meshView.has_value())
@@ -263,6 +266,21 @@ class MaterialDrawGather{
             range.value().materialContext = u32x4(material.surfaceDispatchId, constantOffset, index, 0u);
             assert(index < this.m_outputs.csgFrameData.receiverRanges.size());
             this.m_outputs.csgFrameData.receiverRanges[index] = range.value();
+            const u32x4 swr = range.value().screenWorkRect;
+            if(swr.x >= swr.z || swr.y >= swr.w)
+                skipReceiverSurface = true;
+            else{
+                const i32 minX = Max(0, cast<i32>(Min(swr.x, framebufferInfo.width)));
+                const i32 minY = Max(0, cast<i32>(Min(swr.y, framebufferInfo.height)));
+                const i32 maxX = Min(cast<i32>(framebufferInfo.width), cast<i32>(Min(swr.z, framebufferInfo.width)));
+                const i32 maxY = Min(cast<i32>(framebufferInfo.height), cast<i32>(Min(swr.w, framebufferInfo.height)));
+                if(minX >= maxX || minY >= maxY)
+                    skipReceiverSurface = true;
+                else{
+                    hasReceiverScissor = true;
+                    receiverScissor = Rect(minX, maxX, minY, maxY);
+                }
+            }
         }
         MaterialPassDrawItem item;
         item.meshKey = mesh.meshName;
@@ -286,9 +304,11 @@ class MaterialDrawGather{
             else
                 AppendMaterialDrawItem(path, item, this.m_outputs.drawItems.regular);
         }
-        if(surfaceActive){
+        if(surfaceActive && !skipReceiverSurface){
             item.pipelineKey = surfaceKey;
             item.pipelineResources = surfaceSnapshot;
+            item.hasScissorRect = hasReceiverScissor;
+            item.scissorRect = receiverScissor;
             AppendMaterialDrawItem(surfacePath, item, this.m_outputs.drawItems.csgReceiverSurface);
         }
         return true;
@@ -601,8 +621,23 @@ class TransparentBatchGatherState : NoCopy{
             item.pipelineKey = keys[p];
             item.pipelineResources = pipelineSnapshots[p];
             mut MaterialPassDrawItemPartitions partitions = this.passSlots[cast<usize>(this.passes[p].pass)].drawItems;
-            if(this.passes[p].pass == MaterialPipelinePass::CsgReceiverSurface)
+            if(this.passes[p].pass == MaterialPipelinePass::CsgReceiverSurface){
+                if(clipActive){
+                    const u32x4 swr = this.dimFrames[this.dimIndexPerPass[p]].receiverRanges[index].screenWorkRect;
+                    if(swr.x >= swr.z || swr.y >= swr.w)
+                        continue;
+                    const usize dimIdx = this.dimIndexPerPass[p];
+                    const i32 minX = Max(0, cast<i32>(Min(swr.x, this.dimWidths[dimIdx])));
+                    const i32 minY = Max(0, cast<i32>(Min(swr.y, this.dimHeights[dimIdx])));
+                    const i32 maxX = Min(cast<i32>(this.dimWidths[dimIdx]), cast<i32>(Min(swr.z, this.dimWidths[dimIdx])));
+                    const i32 maxY = Min(cast<i32>(this.dimHeights[dimIdx]), cast<i32>(Min(swr.w, this.dimHeights[dimIdx])));
+                    if(minX >= maxX || minY >= maxY)
+                        continue;
+                    item.hasScissorRect = true;
+                    item.scissorRect = Rect(minX, maxX, minY, maxY);
+                }
                 AppendMaterialDrawItem(paths[p], item, partitions.csgReceiverSurface);
+            }
             else if(clipActive)
                 AppendMaterialDrawItem(paths[p], item, partitions.csg);
             else

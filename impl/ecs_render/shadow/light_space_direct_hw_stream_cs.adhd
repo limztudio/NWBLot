@@ -74,8 +74,15 @@ u32 NwbLightSpaceHwDirectStreamTraceRay(
         [loop] for(u32 ai = 0u; ai < opaqueActiveCount; ++ai){
             const VectorSingle rMin = VectorSingle(g_NwbHwFastReceiverMin[ai]);
             const VectorSingle rMax = VectorSingle(g_NwbHwFastReceiverMax[ai]);
-            if(!NwbCsgRayPointOutsideAabb(p1, rMin, rMax, 0.0f))
+            if(!NwbCsgRayPointOutsideAabb(p1, rMin, rMax, 0.0f)){
+                const u32 p1Inst = g_NwbHwFastReceiverInst[ai];
+                if(p1Inst < g_NwbHwFastCsgHeader.instanceCount){
+                    const NwbCsgRayInstance p1Rec = NwbCsgRayLoadInstanceFromHeader(contextSlot, g_NwbHwFastCsgHeader, p1Inst);
+                    if(NwbCsgRayPointOutsideObjectAabb(p1Rec, NwbCsgRayReceiverRoot(p1Rec), p1, 0.0f))
+                        continue;
+                }
                 return 2u;
+            }
         }
     }
 
@@ -134,8 +141,13 @@ u32 NwbLightSpaceHwDirectStreamTraceRay(
                 f32 rExit = 0.0f;
                 if(!NwbBvhRayConservativeAabbInterval(o3, d3, minimum, maximum, rMin, rMax, rEntry, rExit) || rExit < c0 - 2.0f * c0Eps)
                     continue;
-                maxP0Exit = Max(maxP0Exit, rExit);
                 const u32 inst = g_NwbHwFastReceiverInst[ai];
+                if(inst < g_NwbHwFastCsgHeader.instanceCount){
+                    const NwbCsgRayInstance p0Rec = NwbCsgRayLoadInstanceFromHeader(contextSlot, g_NwbHwFastCsgHeader, inst);
+                    if(NwbCsgRayPointOutsideObjectAabb(p0Rec, NwbCsgRayReceiverRoot(p0Rec), p0, s_ShaderCsgBoundsEpsilon))
+                        continue;
+                }
+                maxP0Exit = Max(maxP0Exit, rExit);
                 if(p0Inst0 == 0xffffffffu || p0Inst0 == inst){
                     p0Inst0 = inst;
                 }

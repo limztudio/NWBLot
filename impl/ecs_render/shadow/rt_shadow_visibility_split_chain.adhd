@@ -288,11 +288,8 @@ b8 SoftShadowSplitResourceUseBuilder::build(const SoftShadowSplitResourceInputs 
     if(route.combinedSoftWavelet){
         uses.transparentFirstWavelet[uses.transparentFirstWaveletCount++] = ReadUse(SelectSoftShadowGraphResource(opaqueHistoryFrontIsA, opaqueHistoryB, opaqueHistoryA), ResourceStates::ShaderResource);
         uses.transparentFirstWavelet[uses.transparentFirstWaveletCount++] = ReadUse(SelectSoftShadowGraphResource(opaqueHistoryFrontIsA, opaqueMomentsB, opaqueMomentsA), ResourceStates::ShaderResource);
-        uses.transparentFirstWavelet[uses.transparentFirstWaveletCount++] = WriteUse(shadowSoftHalfB, ResourceStates::UnorderedAccess);
     }
     uses.transparentFoldCount = 0u;
-    if(route.combinedSoftUpsample)
-        uses.transparentFold[uses.transparentFoldCount++] = ReadUse(shadowSoftHalfB, ResourceStates::ShaderResource);
     if(s_ShaderShadowResolveTransparentPassCount == 1u)
         uses.transparentFold[uses.transparentFoldCount++] = ReadUse(shadowSoftHalfA, ResourceStates::ShaderResource);
     else{

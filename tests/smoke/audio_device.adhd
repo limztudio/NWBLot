@@ -41,7 +41,9 @@ void VerifyAudioDevice_ContinuesWithoutGameUpdatesAndReopensAfterShutdown(){
     audio.stop();
 
     ASSERT_TRUE(audio.setTestTone(440.0f, 0.0f).has_value());
-    ASSERT_TRUE(audio.start().has_value());
+    AudioMixerConfig exact;
+    exact.memoryBudgetBytes = AudioStreamRequiredMixerBytes();
+    ASSERT_TRUE(audio.start(exact).has_value());
     EXPECT_TRUE(WaitForPlayback(audio, 2u * s_AudioBufferFrames));
 }
 

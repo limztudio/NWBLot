@@ -9,9 +9,22 @@ extern const u32 s_AudioBufferFrames;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+[cpp_name("::NWB::Core::AudioMixerConfig")]
+extern class AudioMixerConfig{
+    usize memoryBudgetBytes;
+};
+
+[cpp_name("::NWB::Core::AudioStream::RequiredMixerBytes")]
+extern usize AudioStreamRequiredMixerBytes();
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 [cpp_name("::NWB::Core::AudioStream")]
 extern class AudioStream{
     Expected<void, AudioError> start();
+    Expected<void, AudioError> start(const AudioMixerConfig config);
     void stop();
     Expected<void, AudioError> setTestTone(const f32 frequencyHz, const f32 amplitude);
     Expected<usize, AudioError> read(mut Span<f32> interleaved);

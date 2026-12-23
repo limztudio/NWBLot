@@ -54,22 +54,25 @@ struct AudioRuntime::Device{
 };
 
 AudioRuntime::AudioRuntime()
-    : m_arena(__hidden_audio_device::s_DeviceArena)
+    : m_deviceArena(__hidden_audio_device::s_DeviceArena)
 {}
 
 AudioRuntime::~AudioRuntime()noexcept{
     stop();
 }
 
-Expected<void, AudioError::Enum> AudioRuntime::start(){
+Expected<void, AudioError::Enum> AudioRuntime::start(const AudioMixerConfig& mixerConfig){
     if(m_device)
         return MakeUnexpected(AudioError::AlreadyRunning);
 
-    auto device = MakeGlobalUnique<Device>(m_arena);
+    if(mixerConfig.memoryBudgetBytes < AudioStream::RequiredMixerBytes())
+        return MakeUnexpected(AudioError::MixerBudgetExceeded);
+
+    auto device = MakeGlobalUnique<Device>(m_deviceArena);
     if(!device)
         return MakeUnexpected(AudioError::OutOfMemory);
 
-    const ma_context_config context = __hidden_audio_device::ContextConfig(m_arena);
+    const ma_context_config context = __hidden_audio_device::ContextConfig(m_deviceArena);
     ma_device_config config = ma_device_config_init(ma_device_type_playback);
     config.sampleRate = s_AudioSampleRate;
     config.playback.format = ma_format_f32;
@@ -89,7 +92,7 @@ Expected<void, AudioError::Enum> AudioRuntime::start(){
         ma_device_uninit(&device->handle);
         m_stream.stop();
     });
-    if(const auto started = m_stream.start(); !started)
+    if(const auto started = m_stream.start(mixerConfig); !started)
         return MakeUnexpected(started.error());
     if(ma_device_start(&device->handle) != MA_SUCCESS)
         return MakeUnexpected(AudioError::DeviceStartFailed);

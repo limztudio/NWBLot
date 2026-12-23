@@ -25,6 +25,24 @@ Call `runtime.audio.setTestTone(440.0f, 0.0f)` to mute and check its result. Set
 
 Use `runtime.audio.stop()` to close the device. The runtime waits for callbacks to finish before joining the processing thread. Repeated stops are safe. Frame cleanup and runtime destruction also stop playback. Serialize device lifetime operations and `running()` checks on the control thread. Starting twice returns `AlreadyRunning`. If the device becomes unavailable during playback, stop before reopening it. A machine without an output device can still render offline.
 
+## Mixer memory
+
+Each live stream owns a dedicated `Alloc::PersistentArena` named `core/audio/mixer`. Before starting the worker, the control thread allocates the 64-byte-aligned stereo ring once. It holds 1,024 frames (8 KiB of samples). Refills and device reads reuse that storage. The device and miniaudio allocation callbacks use a separate `Alloc::GlobalArena` named `core/audio/device`, so backend allocations stay outside the mixer budget.
+
+`AudioMixerConfig::memoryBudgetBytes` sets the per-stream ceiling. Calling `start()` uses a 64 KiB ceiling. The stream reserves only what it needs, including arena metadata and alignment padding. Query that amount with `NWB::Core::AudioStream::RequiredMixerBytes()` in C++ or `AudioStreamRequiredMixerBytes()` in ADHD. Both the runtime and a standalone stream accept the same configuration.
+
+This ADHD example sets the budget to the current requirement.
+
+```cpp
+Expected<void, AudioError> StartAudio(mut RuntimeContext runtime){
+    AudioMixerConfig config;
+    config.memoryBudgetBytes = AudioStreamRequiredMixerBytes();
+    return runtime.audio.start(config);
+}
+```
+
+An insufficient budget returns `MixerBudgetExceeded` before opening a device or starting a worker. The caller can retry with a larger budget. `stop()` prevents new reads and waits for the worker and any active read to finish before releasing the arena. Offline renderers use the caller's output memory and reserve no mixer arena.
+
 ## Offline rendering
 
 Include `<core/audio/renderer.h>`. This C++ example renders 10 ms into caller-owned storage.
@@ -49,7 +67,7 @@ The 64-bit `sampleClock()` counts rendered stereo frames. It advances by 256 fra
 
 The miniaudio callback copies ready frames and publishes its read position with an atomic store. It never calls the renderer, submits CPU tasks or waits for the producer. If the device asks for more frames than are ready, the callback fills the remainder with silence. `underrunFrames()` counts those missing frames separately from the render clock. Starting the stream again resets both counters and the oscillator phase.
 
-For a custom output consumer, include `<core/audio/stream.h>`. Call `start()` before the first `read()`. Give one consumer exclusive access to `read()`, which returns the number of frames copied before silence padding. The consumer can observe `NotRunning` during shutdown. Finish all reads before restarting or destroying the stream.
+For a custom output consumer, include `<core/audio/stream.h>`. Call `start()` before the first `read()`. Give one consumer exclusive access to `read()`, which returns the number of frames copied before silence padding. Overlapping reads return `ConcurrentRead` to the second caller. The consumer can observe `NotRunning` during shutdown. Finish all reads before restarting or destroying the stream.
 
 ## Verification
 

@@ -41,6 +41,8 @@ namespace AudioError{
         IncompleteFrame,
         AlreadyRunning,
         NotRunning,
+        ConcurrentRead,
+        MixerBudgetExceeded,
         OutOfMemory,
         DeviceUnavailable,
         DeviceStartFailed,

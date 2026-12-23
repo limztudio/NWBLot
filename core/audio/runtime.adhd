@@ -5,6 +5,7 @@
 [cpp_name("::NWB::Core::AudioRuntime")]
 extern class AudioRuntime{
     Expected<void, AudioError> start();
+    Expected<void, AudioError> start(const AudioMixerConfig config);
     void stop();
     b8 running()const;
     Expected<void, AudioError> setTestTone(const f32 frequencyHz, const f32 amplitude);

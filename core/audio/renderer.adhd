@@ -19,6 +19,8 @@ extern enum AudioError : u8{
     IncompleteFrame,
     AlreadyRunning,
     NotRunning,
+    ConcurrentRead,
+    MixerBudgetExceeded,
     OutOfMemory,
     DeviceUnavailable,
     DeviceStartFailed,

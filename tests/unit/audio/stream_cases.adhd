@@ -2,12 +2,15 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <tests/common/arena_owner_fixture.adhd>
 #include <tests/common/gtest_macros.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+const Name s_MixerArenaName = "core/audio/mixer";
+const Name s_DeviceArenaName = "core/audio/device";
 const u32 s_AudioWaitTimeoutMs = 3000u;
 const u32 s_ExtraFrames = 13u;
 
@@ -27,6 +30,83 @@ b8 WaitForAudioFrames(const AudioStream stream, const u64 target){
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyAudioStream_InsufficientBudgetLeavesBothArenasUntouchedAndAllowsRetry(){
+    const ArenaMemoryStats beforeMixer = OwnerStats(s_MixerArenaName);
+    const ArenaMemoryStats beforeDevice = OwnerStats(s_DeviceArenaName);
+    const usize required = AudioStreamRequiredMixerBytes();
+    ASSERT_GT(required, 0u);
+    AudioMixerConfig config;
+    config.memoryBudgetBytes = required - 1u;
+
+    AudioRuntime audio;
+    const auto rejectedDevice = audio.start(config);
+    ASSERT_FALSE(rejectedDevice.has_value());
+    EXPECT_EQ(rejectedDevice.error(), AudioError::MixerBudgetExceeded);
+    EXPECT_FALSE(audio.running());
+
+    AudioStream stream;
+    const auto rejectedStream = stream.start(config);
+    ASSERT_FALSE(rejectedStream.has_value());
+    EXPECT_EQ(rejectedStream.error(), AudioError::MixerBudgetExceeded);
+    EXPECT_EQ(stream.sampleClock(), 0u);
+    ExpectMemoryStatsEqual(beforeMixer, OwnerStats(s_MixerArenaName));
+    ExpectMemoryStatsEqual(beforeDevice, OwnerStats(s_DeviceArenaName));
+
+    config.memoryBudgetBytes = required;
+    ASSERT_TRUE(stream.start(config).has_value());
+    const ArenaMemoryStats primed = OwnerStats(s_MixerArenaName);
+    EXPECT_EQ(primed.reservedBytes, beforeMixer.reservedBytes + required);
+    EXPECT_GE(primed.usedBytes, beforeMixer.usedBytes + s_AudioBufferFrames * s_AudioChannels * 4u);
+    EXPECT_GT(primed.allocationCount, beforeMixer.allocationCount);
+
+    config.memoryBudgetBytes = 0u;
+    const auto duplicate = stream.start(config);
+    ASSERT_FALSE(duplicate.has_value());
+    EXPECT_EQ(duplicate.error(), AudioError::AlreadyRunning);
+    ExpectMemoryStatsEqual(primed, OwnerStats(s_MixerArenaName));
+    stream.stop();
+    const ArenaMemoryStats stopped = OwnerStats(s_MixerArenaName);
+    EXPECT_EQ(stopped.reservedBytes, beforeMixer.reservedBytes);
+    EXPECT_EQ(stopped.usedBytes, beforeMixer.usedBytes);
+    EXPECT_EQ(stopped.deallocationCount - beforeMixer.deallocationCount, primed.allocationCount - beforeMixer.allocationCount);
+
+    const auto rejectedRestart = stream.start(config);
+    ASSERT_FALSE(rejectedRestart.has_value());
+    EXPECT_EQ(rejectedRestart.error(), AudioError::MixerBudgetExceeded);
+    ExpectMemoryStatsEqual(stopped, OwnerStats(s_MixerArenaName));
+}
+
+void VerifyAudioStream_SeparateStreamsReleaseOnlyTheirOwnReservation(){
+    const ArenaMemoryStats before = OwnerStats(s_MixerArenaName);
+    const usize required = AudioStreamRequiredMixerBytes();
+    {
+        AudioStream first;
+        AudioStream second;
+        AudioMixerConfig config;
+        config.memoryBudgetBytes = required * 4u;
+        ASSERT_TRUE(first.start(config).has_value());
+        ASSERT_TRUE(second.start(config).has_value());
+        EXPECT_EQ(OwnerStats(s_MixerArenaName).reservedBytes, before.reservedBytes + 2u * required);
+        first.stop();
+        const ArenaMemoryStats remaining = OwnerStats(s_MixerArenaName);
+        EXPECT_EQ(remaining.reservedBytes, before.reservedBytes + required);
+
+        Array<f32, s_AudioBufferFrames * s_AudioChannels> output;
+        mut Span<f32> view(output.data(), output.size());
+        for(u32 block = 0u; block < 4u; ++block){
+            const auto readResult = second.read(view);
+            ASSERT_TRUE(readResult.has_value());
+            ASSERT_EQ(readResult.value(), s_AudioBufferFrames);
+            ASSERT_TRUE(WaitForAudioFrames(second, (block + 2u) * s_AudioBufferFrames));
+        }
+        ExpectMemoryStatsEqual(remaining, OwnerStats(s_MixerArenaName));
+    }
+    const ArenaMemoryStats after = OwnerStats(s_MixerArenaName);
+    EXPECT_EQ(after.reservedBytes, before.reservedBytes);
+    EXPECT_EQ(after.usedBytes, before.usedBytes);
+}
 
 
 void VerifyAudioStream_UnalignedReadsWrapWithoutDroppingOrRepeatingFrames(){
@@ -148,6 +228,8 @@ void VerifyAudioStream_StopCannotBeLostToAnOverlappingRefill(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+NWB_ADHD_GTEST(AudioStream, InsufficientBudgetLeavesBothArenasUntouchedAndAllowsRetry, VerifyAudioStream_InsufficientBudgetLeavesBothArenasUntouchedAndAllowsRetry)
+NWB_ADHD_GTEST(AudioStream, SeparateStreamsReleaseOnlyTheirOwnReservation, VerifyAudioStream_SeparateStreamsReleaseOnlyTheirOwnReservation)
 NWB_ADHD_GTEST(AudioStream, UnalignedReadsWrapWithoutDroppingOrRepeatingFrames, VerifyAudioStream_UnalignedReadsWrapWithoutDroppingOrRepeatingFrames)
 NWB_ADHD_GTEST(AudioStream, UnderrunPadsOnlyMissingFramesAndRestartDropsStaleAudio, VerifyAudioStream_UnderrunPadsOnlyMissingFramesAndRestartDropsStaleAudio)
 NWB_ADHD_GTEST(AudioStream, ControlUpdatesApplyOnTheProducerAfterPrimedFrames, VerifyAudioStream_ControlUpdatesApplyOnTheProducerAfterPrimedFrames)

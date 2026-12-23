@@ -30,7 +30,7 @@ public:
 
 
 public:
-    [[nodiscard]] Expected<void, AudioError::Enum> start();
+    [[nodiscard]] Expected<void, AudioError::Enum> start(const AudioMixerConfig& config = {});
     void stop()noexcept;
     [[nodiscard]] b8 running()const noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> setTestTone(f32 frequencyHz, f32 amplitude)noexcept{
@@ -42,7 +42,7 @@ public:
 
 
 private:
-    Alloc::GlobalArena m_arena;
+    Alloc::GlobalArena m_deviceArena;
     AudioStream m_stream;
     GlobalUniquePtr<Device> m_device;
 };

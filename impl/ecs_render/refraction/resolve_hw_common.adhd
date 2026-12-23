@@ -850,6 +850,7 @@ b8 NwbRefractionTryResolveHardware(
                 geometry.instance,
                 geometry.frontFace,
                 entry.bias,
+                false,
                 hitCap,
                 capT,
                 capCutter,

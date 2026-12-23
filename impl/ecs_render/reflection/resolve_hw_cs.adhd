@@ -93,9 +93,9 @@
 #undef NWB_REFLECTION_DEFERRED_SHADE
 #define NWB_REFLECTION_DEFERRED_SHADE 1
 #define NWB_CSG_EXACT_BOX_ONLY 1
-#define NWB_CSG_STREAM_SHARED_EDGE_DEDUP 0
+#define NWB_CSG_STREAM_SHARED_EDGE_DEDUP 1
 #define NWB_CSG_STREAM_SINGLE_CUTTER 1
-#define NWB_CSG_STREAM_SEEN_CAPACITY 8u
+#define NWB_CSG_STREAM_SEEN_CAPACITY 16u
 #define NWB_RT_NO_GEOMETRY_MATRIX 1
 #elif NWB_REFLECTION_HW_VARIANT == 12
 #define NWB_REFLECTION_OPTICAL_TRANSPORT 1
@@ -127,7 +127,7 @@
 
 #define NWB_REFLECTION_OPTICAL_TRANSPORT_UNSPECIFIED 2
 #define NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS 1
-#if NWB_REFLECTION_HW_VARIANT == 11
+#if NWB_REFLECTION_HW_VARIANT == 7 || NWB_REFLECTION_HW_VARIANT == 11
 #define NWB_CSG_RAY_USE_LDS_HEADER 1
 #define NWB_OPTICAL_USE_LDS_HEADER 1
 #endif
@@ -377,6 +377,20 @@ class ReflectionResolveHwPipeline{
             g_NwbOpticalLdsSceneHeader = NwbOpticalLoadSceneHeaderRaw(materialContext.opticalScene.slot);
         else
             g_NwbOpticalLdsSceneHeader = NwbOpticalSceneHeader();
+#if NWB_REFLECTION_USE_LDS_FAST_MASK
+        g_NwbReflFastMasks[0u] = 0u;
+        g_NwbReflFastMasks[1u] = 0u;
+        g_NwbReflFastMasks[2u] = 0u;
+        g_NwbReflFastMasks[3u] = 0u;
+        g_NwbReflFastMasks[4u] = 0u;
+        g_NwbReflFastMasks[5u] = 0u;
+        g_NwbReflFastMasks[6u] = 0u;
+        g_NwbReflFastMasks[7u] = 0u;
+        g_NwbReflFastBases[0u] = 0u;
+        g_NwbReflFastBases[1u] = 0u;
+        g_NwbReflFastBases[2u] = 0u;
+        g_NwbReflFastBases[3u] = 0u;
+#endif
 #if NWB_REFLECTION_USE_LDS_DEFER_MASK
         g_NwbOpticalDeferMaskLow = 0u;
         g_NwbOpticalDeferMaskHigh = 0u;
@@ -867,7 +881,10 @@ class ReflectionResolveHwPipeline{
                 certPrefix = NwbReflectionCountBits(certLo) + NwbReflectionCountBits(certHi & belowMask);
             const u32 dstIndex = g_NwbReflFastBases[0u] + certPrefix;
             if(dstIndex < params.queueCapacity){
-                deferredQueueBuffer.storeUniform(dstIndex, packedPixel | s_ShaderReflectionQueueOriginInAirFlag);
+                u32 certEntry = packedPixel | s_ShaderReflectionQueueOriginInAirFlag;
+                if(originOutsideUncutTransparent)
+                    certEntry |= s_ShaderReflectionQueueOriginOutsideUncutTransFlag;
+                deferredQueueBuffer.storeUniform(dstIndex, certEntry);
                 GpuBuffer<u32> initialHitsBuffer(params.opticalInitialHits.slot);
                 NwbReflectionStoreInitialHit(initialHitsBuffer, dstIndex, initialHit);
             }
@@ -1330,6 +1347,7 @@ class ReflectionResolveHwPipeline{
     b8 emitShade = false;
     NwbReflectionShadeRecord shadeRecord;
     b8 originInAir = false;
+    b8 rawOriginOutsideUncutTrans = false;
     u32 packedPixel = 0u;
     b8 deferHasResume = false;
     NwbReflectionOpticalResumeState resumeRecord;
@@ -1353,9 +1371,10 @@ class ReflectionResolveHwPipeline{
 #endif
         const u32 rawPacked = deferredQueueBuffer.loadUniform(queueIndex);
         originInAir = (rawPacked & s_ShaderReflectionQueueOriginInAirFlag) != 0u;
+        rawOriginOutsideUncutTrans = (rawPacked & s_ShaderReflectionQueueOriginOutsideUncutTransFlag) != 0u;
 #if !NWB_OPTICAL_CSG_CERT_ONLY
         const b8 hasResumeState = (rawPacked & s_ShaderReflectionQueueResumeStateFlag) != 0u;
-        const b8 originOutsideUncutTransparent = !hasResumeState && ((rawPacked & s_ShaderReflectionQueueOriginOutsideUncutTransFlag) != 0u);
+        const b8 originOutsideUncutTransparent = !hasResumeState && rawOriginOutsideUncutTrans;
         const b8 fastHitCached = (rawPacked & s_ShaderReflectionQueueFastHitCachedFlag) != 0u;
         const b8 fastMissCached = (rawPacked & s_ShaderReflectionQueueFastMissCachedFlag) != 0u;
         const u32 slotWord = params.queueCapacity * s_ShaderReflectionInitialHitWords + rayIndex * s_ShaderReflectionResumeStateWords;
@@ -1592,6 +1611,8 @@ class ReflectionResolveHwPipeline{
                 deferredEntry = packedPixel | s_ShaderReflectionQueueFastHitCachedFlag | s_ShaderReflectionQueueFastMissCachedFlag;
                 if(originInAir)
                     deferredEntry |= s_ShaderReflectionQueueOriginInAirFlag;
+                if(rawOriginOutsideUncutTrans)
+                    deferredEntry |= s_ShaderReflectionQueueOriginOutsideUncutTransFlag;
             }
             deferredQueueBuffer.storeUniform(params.queueCapacity + dstIndex, deferredEntry);
         }

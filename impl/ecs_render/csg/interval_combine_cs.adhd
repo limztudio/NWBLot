@@ -652,137 +652,64 @@ class CsgIntervalCombineFastPipeline{
                     if(flags != 0u)
                         removedIntervalCountTex.storeUniform(u32x3u(pixel.x, pixel.y, 0u), u32x2u(0u, flags));
                 }
-                else if(eventCount == s_CsgReceiverSpanBuildPairEventCount){
+                else if(eventCount == s_CsgReceiverSpanBuildPairEventCount || eventCount == 4u){
+                    u32 spanCount = 0u;
+                    u32 r0 = 0u;
+                    f32 spanD0 = 0.0f;
+                    f32 spanD1 = 0.0f;
+                    f32 spanD2 = 0.0f;
+                    f32 spanD3 = 0.0f;
                     const u32x2u data0 = resources.csgReceiverEventData.loadUniform(u32x3u(pixel.x, pixel.y, 0u));
                     const u32x2u data1 = resources.csgReceiverEventData.loadUniform(u32x3u(pixel.x, pixel.y, 1u));
-                    const u32 r0 = data0.x >> 1u;
-                    const u32 f0 = data0.x & 1u;
+                    r0 = data0.x >> 1u;
+                    const u32 f0Raw = data0.x & 1u;
                     const u32 r1 = data1.x >> 1u;
-                    const u32 f1 = data1.x & 1u;
-                    if(r0 != r1){
-                        needOverflow = true;
-                    }
-                    else if(f0 == f1){
-                        flags |= s_ShaderCsgRemovedIntervalReceiverSpanAmbiguousFlag;
-                        removedIntervalCountTex.storeUniform(u32x3u(pixel.x, pixel.y, 0u), u32x2u(0u, flags));
-                    }
-                    else{
-                        const f32 d0 = AsFloat(data0.y);
-                        const f32 d1 = AsFloat(data1.y);
-                        f32 enterDepth = d1;
-                        f32 exitDepth = d0;
-                        if(f0 == s_ShaderCsgReceiverEventFaceFront){
-                            enterDepth = d0;
-                            exitDepth = d1;
+                    const u32 f1Raw = data1.x & 1u;
+                    if(eventCount == s_CsgReceiverSpanBuildPairEventCount){
+                        if(r0 != r1){
+                            needOverflow = true;
                         }
-                        if(exitDepth <= enterDepth){
+                        else if(f0Raw == f1Raw){
                             flags |= s_ShaderCsgRemovedIntervalReceiverSpanAmbiguousFlag;
                             removedIntervalCountTex.storeUniform(u32x3u(pixel.x, pixel.y, 0u), u32x2u(0u, flags));
+                        }
+                        else{
+                            const f32 d0 = AsFloat(data0.y);
+                            const f32 d1 = AsFloat(data1.y);
+                            spanD0 = d1;
+                            spanD1 = d0;
+                            if(f0Raw == s_ShaderCsgReceiverEventFaceFront){
+                                spanD0 = d0;
+                                spanD1 = d1;
+                            }
+                            if(spanD1 <= spanD0){
+                                flags |= s_ShaderCsgRemovedIntervalReceiverSpanAmbiguousFlag;
+                                removedIntervalCountTex.storeUniform(u32x3u(pixel.x, pixel.y, 0u), u32x2u(0u, flags));
+                            }
+                            else if(r0 >= NwbCsgIntervalPeelReceiverCount(push)){
+                                if(flags != 0u)
+                                    removedIntervalCountTex.storeUniform(u32x3u(pixel.x, pixel.y, 0u), u32x2u(0u, flags));
+                            }
+                            else{
+                                spanCount = 1u;
+                            }
+                        }
+                    }
+                    else{
+                        const u32x2u data2 = resources.csgReceiverEventData.loadUniform(u32x3u(pixel.x, pixel.y, 2u));
+                        const u32x2u data3 = resources.csgReceiverEventData.loadUniform(u32x3u(pixel.x, pixel.y, 3u));
+                        if(r0 != r1 || r0 != (data2.x >> 1u) || r0 != (data3.x >> 1u)){
+                            needOverflow = true;
                         }
                         else if(r0 >= NwbCsgIntervalPeelReceiverCount(push)){
                             if(flags != 0u)
                                 removedIntervalCountTex.storeUniform(u32x3u(pixel.x, pixel.y, 0u), u32x2u(0u, flags));
                         }
                         else{
-                            const NwbCsgReceiverRange receiverRange = NwbCsgReceiverRanges(csgContextHeapSlot).loadUniform(r0);
-                            if(
-                                receiverRange.rangeInfo.y == 0u
-                                || pixel.x < receiverRange.screenWorkRect.x
-                                || pixel.y < receiverRange.screenWorkRect.y
-                                || pixel.x >= receiverRange.screenWorkRect.z
-                                || pixel.y >= receiverRange.screenWorkRect.w
-                            ){
-                                if(flags != 0u)
-                                    removedIntervalCountTex.storeUniform(u32x3u(pixel.x, pixel.y, 0u), u32x2u(0u, flags));
-                            }
-                            else if(receiverRange.rangeInfo.y > 1u){
-                                needOverflow = true;
-                            }
-                            else{
-                                const NwbMeshViewBuffer viewBuffer = NwbHeapMeshViewBuffer(push.meshView.slot);
-                                const MatrixSingle worldToClip = MatrixSingle(viewBuffer.worldToClip);
-                                const VectorSingle cameraPosition = VectorSingle(viewBuffer.cameraPosition);
-                                VectorSingle rayBegin = VectorSingle(0.0f);
-                                VectorSingle rayEnd = VectorSingle(0.0f);
-                                NwbCsgBuildPixelRay(viewBuffer, worldToClip, pixel, u32x2u(frameWidth, frameHeight), rayBegin, rayEnd);
-                                const VectorSingle rayVector = rayEnd - rayBegin;
-                                f32 beginT = 0.0f;
-                                f32 endT = 0.0f;
-                                if(!NwbCsgFindReceiverRayRange(receiverRange, rayBegin, rayEnd, beginT, endT) || endT <= beginT){
-                                    if(flags != 0u)
-                                        removedIntervalCountTex.storeUniform(u32x3u(pixel.x, pixel.y, 0u), u32x2u(0u, flags));
-                                }
-                                else{
-                                    b8 wroteCount = false;
-                                    const NwbCsgCutter cutter = NwbCsgCutters(csgContextHeapSlot).loadUniform(receiverRange.rangeInfo.x);
-                                    VectorSingle analyticInterval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-                                    if(NwbCsgTryExactBoxInterval(rayBegin, rayVector, cutter, analyticInterval) == s_CsgIntervalResultOk && analyticInterval.y > analyticInterval.x){
-                                        const f32 frontT = Max(beginT, analyticInterval.x);
-                                        const f32 cutterBackT = analyticInterval.y;
-                                        const f32 backT = Min(endT, cutterBackT);
-                                        if(backT > frontT && NwbCsgIntervalPeelLayerCount(push) > 0u){
-                                            NwbCsgIntervalPeelEntry entry;
-                                            if(NwbCsgBuildIntervalPeelEntry(worldToClip, cameraPosition, rayBegin, rayVector, frontT, backT, cutterBackT < endT, cutter, r0, entry)){
-                                                const f32 removedEnter = Max(enterDepth, entry.frontLinearDepth);
-                                                const f32 removedExit = Min(exitDepth, entry.backLinearDepth);
-                                                if(removedExit > removedEnter + s_ShaderCsgIntervalOverlapEpsilon){
-                                                    const u32x3u texel = u32x3u(pixel.x, pixel.y, 0u);
-                                                    const f16x4 capNormal = entry.backCapNormal;
-                                                    u32 entryFlags = 0u;
-                                                    if(NwbCsgIntervalCombineBackCapVisible(enterDepth, exitDepth, entry.backLinearDepth, capNormal))
-                                                        entryFlags = s_ShaderCsgRemovedIntervalBackCapVisibleFlag;
-                                                    GpuRWTexture2DArray<f32x4> removedDepthTex = csgSlots.removedIntervalDepth;
-                                                    GpuRWTexture2DArray<f32x4> removedCapNormalTex = csgSlots.removedIntervalCapNormal;
-                                                    GpuRWTexture2DArray<u32x2u> removedDataTex = csgSlots.removedIntervalData;
-                                                    removedDepthTex.storeUniform(texel, f32x4(entry.frontDepth, entry.backDepth, removedEnter, removedExit));
-                                                    removedCapNormalTex.storeUniform(texel, f32x4(cast<f32>(capNormal.x), cast<f32>(capNormal.y), cast<f32>(capNormal.z), cast<f32>(capNormal.w)));
-                                                    removedDataTex.storeUniform(texel, u32x2u(r0, entryFlags));
-                                                    removedIntervalCountTex.storeUniform(texel, u32x2u(1u, flags));
-                                                    wroteCount = true;
-                                                }
-                                            }
-                                        }
-                                    }
-                                    if(!wroteCount && flags != 0u)
-                                        removedIntervalCountTex.storeUniform(u32x3u(pixel.x, pixel.y, 0u), u32x2u(0u, flags));
-                                }
-                            }
-                        }
-                    }
-                }
-                else if(eventCount == 4u){
-                    const u32x2u data0 = resources.csgReceiverEventData.loadUniform(u32x3u(pixel.x, pixel.y, 0u));
-                    const u32x2u data1 = resources.csgReceiverEventData.loadUniform(u32x3u(pixel.x, pixel.y, 1u));
-                    const u32x2u data2 = resources.csgReceiverEventData.loadUniform(u32x3u(pixel.x, pixel.y, 2u));
-                    const u32x2u data3 = resources.csgReceiverEventData.loadUniform(u32x3u(pixel.x, pixel.y, 3u));
-                    const u32 r0 = data0.x >> 1u;
-                    if(r0 != (data1.x >> 1u) || r0 != (data2.x >> 1u) || r0 != (data3.x >> 1u)){
-                        needOverflow = true;
-                    }
-                    else if(r0 >= NwbCsgIntervalPeelReceiverCount(push)){
-                        if(flags != 0u)
-                            removedIntervalCountTex.storeUniform(u32x3u(pixel.x, pixel.y, 0u), u32x2u(0u, flags));
-                    }
-                    else{
-                        const NwbCsgReceiverRange receiverRange = NwbCsgReceiverRanges(csgContextHeapSlot).loadUniform(r0);
-                        if(
-                            receiverRange.rangeInfo.y == 0u
-                            || pixel.x < receiverRange.screenWorkRect.x
-                            || pixel.y < receiverRange.screenWorkRect.y
-                            || pixel.x >= receiverRange.screenWorkRect.z
-                            || pixel.y >= receiverRange.screenWorkRect.w
-                        ){
-                            if(flags != 0u)
-                                removedIntervalCountTex.storeUniform(u32x3u(pixel.x, pixel.y, 0u), u32x2u(0u, flags));
-                        }
-                        else if(receiverRange.rangeInfo.y > 1u){
-                            needOverflow = true;
-                        }
-                        else{
                             f32 d0 = AsFloat(data0.y);
-                            u32 f0 = data0.x & 1u;
+                            u32 f0 = f0Raw;
                             f32 d1 = AsFloat(data1.y);
-                            u32 f1 = data1.x & 1u;
+                            u32 f1 = f1Raw;
                             f32 d2 = AsFloat(data2.y);
                             u32 f2 = data2.x & 1u;
                             f32 d3 = AsFloat(data3.y);
@@ -817,55 +744,91 @@ class CsgIntervalCombineFastPipeline{
                                 needOverflow = true;
                             }
                             else{
-                                const NwbMeshViewBuffer viewBuffer = NwbHeapMeshViewBuffer(push.meshView.slot);
-                                const MatrixSingle worldToClip = MatrixSingle(viewBuffer.worldToClip);
-                                const VectorSingle cameraPosition = VectorSingle(viewBuffer.cameraPosition);
-                                VectorSingle rayBegin = VectorSingle(0.0f);
-                                VectorSingle rayEnd = VectorSingle(0.0f);
-                                NwbCsgBuildPixelRay(viewBuffer, worldToClip, pixel, u32x2u(frameWidth, frameHeight), rayBegin, rayEnd);
-                                const VectorSingle rayVector = rayEnd - rayBegin;
-                                f32 beginT = 0.0f;
-                                f32 endT = 0.0f;
-                                if(!NwbCsgFindReceiverRayRange(receiverRange, rayBegin, rayEnd, beginT, endT) || endT <= beginT){
-                                    if(flags != 0u)
-                                        removedIntervalCountTex.storeUniform(u32x3u(pixel.x, pixel.y, 0u), u32x2u(0u, flags));
-                                }
-                                else{
-                                    u32 outCount = 0u;
-                                    const NwbCsgCutter cutter = NwbCsgCutters(csgContextHeapSlot).loadUniform(receiverRange.rangeInfo.x);
-                                    VectorSingle analyticInterval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-                                    if(NwbCsgTryExactBoxInterval(rayBegin, rayVector, cutter, analyticInterval) == s_CsgIntervalResultOk && analyticInterval.y > analyticInterval.x){
-                                        const f32 frontT = Max(beginT, analyticInterval.x);
-                                        const f32 cutterBackT = analyticInterval.y;
-                                        const f32 backT = Min(endT, cutterBackT);
-                                        if(backT > frontT && NwbCsgIntervalPeelLayerCount(push) > 0u){
-                                            NwbCsgIntervalPeelEntry entry;
-                                            if(NwbCsgBuildIntervalPeelEntry(worldToClip, cameraPosition, rayBegin, rayVector, frontT, backT, cutterBackT < endT, cutter, r0, entry)){
-                                                const f16x4 capNormal = entry.backCapNormal;
-                                                const f32 remEnter0 = Max(d0, entry.frontLinearDepth);
-                                                const f32 remExit0 = Min(d1, entry.backLinearDepth);
-                                                const f32 remEnter1 = Max(d2, entry.frontLinearDepth);
-                                                const f32 remExit1 = Min(d3, entry.backLinearDepth);
-                                                const b8 valid0 = remExit0 > remEnter0 + s_ShaderCsgIntervalOverlapEpsilon;
+                                spanD0 = d0;
+                                spanD1 = d1;
+                                spanD2 = d2;
+                                spanD3 = d3;
+                                spanCount = 2u;
+                            }
+                        }
+                    }
+                    if(spanCount != 0u){
+                        const NwbCsgReceiverRange receiverRange = NwbCsgReceiverRanges(csgContextHeapSlot).loadUniform(r0);
+                        if(
+                            receiverRange.rangeInfo.y == 0u
+                            || pixel.x < receiverRange.screenWorkRect.x
+                            || pixel.y < receiverRange.screenWorkRect.y
+                            || pixel.x >= receiverRange.screenWorkRect.z
+                            || pixel.y >= receiverRange.screenWorkRect.w
+                        ){
+                            if(flags != 0u)
+                                removedIntervalCountTex.storeUniform(u32x3u(pixel.x, pixel.y, 0u), u32x2u(0u, flags));
+                        }
+                        else if(receiverRange.rangeInfo.y > 1u){
+                            needOverflow = true;
+                        }
+                        else{
+                            const NwbMeshViewBuffer viewBuffer = NwbHeapMeshViewBuffer(push.meshView.slot);
+                            const MatrixSingle worldToClip = MatrixSingle(viewBuffer.worldToClip);
+                            const VectorSingle cameraPosition = VectorSingle(viewBuffer.cameraPosition);
+                            VectorSingle rayBegin = VectorSingle(0.0f);
+                            VectorSingle rayEnd = VectorSingle(0.0f);
+                            NwbCsgBuildPixelRay(viewBuffer, worldToClip, pixel, u32x2u(frameWidth, frameHeight), rayBegin, rayEnd);
+                            const VectorSingle rayVector = rayEnd - rayBegin;
+                            f32 beginT = 0.0f;
+                            f32 endT = 0.0f;
+                            if(!NwbCsgFindReceiverRayRange(receiverRange, rayBegin, rayEnd, beginT, endT) || endT <= beginT){
+                                if(flags != 0u)
+                                    removedIntervalCountTex.storeUniform(u32x3u(pixel.x, pixel.y, 0u), u32x2u(0u, flags));
+                            }
+                            else{
+                                u32 outCount = 0u;
+                                const NwbCsgCutter cutter = NwbCsgCutters(csgContextHeapSlot).loadUniform(receiverRange.rangeInfo.x);
+                                VectorSingle analyticInterval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+                                if(NwbCsgTryExactBoxInterval(rayBegin, rayVector, cutter, analyticInterval) == s_CsgIntervalResultOk && analyticInterval.y > analyticInterval.x){
+                                    const f32 frontT = Max(beginT, analyticInterval.x);
+                                    const f32 cutterBackT = analyticInterval.y;
+                                    const f32 backT = Min(endT, cutterBackT);
+                                    if(backT > frontT && NwbCsgIntervalPeelLayerCount(push) > 0u){
+                                        NwbCsgIntervalPeelEntry entry;
+                                        if(NwbCsgBuildIntervalPeelEntry(worldToClip, cameraPosition, rayBegin, rayVector, frontT, backT, cutterBackT < endT, cutter, r0, entry)){
+                                            const f16x4 capNormal = entry.backCapNormal;
+                                            const f32 remEnter0 = Max(spanD0, entry.frontLinearDepth);
+                                            const f32 remExit0 = Min(spanD1, entry.backLinearDepth);
+                                            const b8 valid0 = remExit0 > remEnter0 + s_ShaderCsgIntervalOverlapEpsilon;
+                                            f32 outEnter0 = remEnter0;
+                                            f32 outExit0 = remExit0;
+                                            u32 outFlags0 = 0u;
+                                            f32 outEnter1 = 0.0f;
+                                            f32 outExit1 = 0.0f;
+                                            u32 outFlags1 = 0u;
+                                            if(spanCount == 1u){
+                                                if(valid0){
+                                                    if(NwbCsgIntervalCombineBackCapVisible(spanD0, spanD1, entry.backLinearDepth, capNormal))
+                                                        outFlags0 = s_ShaderCsgRemovedIntervalBackCapVisibleFlag;
+                                                    outCount = 1u;
+                                                }
+                                            }
+                                            else{
+                                                const f32 remEnter1 = Max(spanD2, entry.frontLinearDepth);
+                                                const f32 remExit1 = Min(spanD3, entry.backLinearDepth);
                                                 const b8 valid1 = remExit1 > remEnter1 + s_ShaderCsgIntervalOverlapEpsilon;
                                                 u32 flags0 = 0u;
                                                 f32 sort0 = remEnter0;
-                                                if(valid0 && NwbCsgIntervalCombineBackCapVisible(d0, d1, entry.backLinearDepth, capNormal)){
+                                                if(valid0 && NwbCsgIntervalCombineBackCapVisible(spanD0, spanD1, entry.backLinearDepth, capNormal)){
                                                     flags0 = s_ShaderCsgRemovedIntervalBackCapVisibleFlag;
                                                     sort0 = entry.backLinearDepth;
                                                 }
                                                 u32 flags1 = 0u;
                                                 f32 sort1 = remEnter1;
-                                                if(valid1 && NwbCsgIntervalCombineBackCapVisible(d2, d3, entry.backLinearDepth, capNormal)){
+                                                if(valid1 && NwbCsgIntervalCombineBackCapVisible(spanD2, spanD3, entry.backLinearDepth, capNormal)){
                                                     flags1 = s_ShaderCsgRemovedIntervalBackCapVisibleFlag;
                                                     sort1 = entry.backLinearDepth;
                                                 }
-                                                f32 outEnter0 = remEnter0;
-                                                f32 outExit0 = remExit0;
-                                                u32 outFlags0 = flags0;
-                                                f32 outEnter1 = remEnter1;
-                                                f32 outExit1 = remExit1;
-                                                u32 outFlags1 = flags1;
+                                                outFlags0 = flags0;
+                                                outEnter1 = remEnter1;
+                                                outExit1 = remExit1;
+                                                outFlags1 = flags1;
                                                 if(valid0 && valid1){
                                                     if(sort1 < sort0){
                                                         outEnter0 = remEnter1;
@@ -886,29 +849,29 @@ class CsgIntervalCombineFastPipeline{
                                                     outFlags0 = flags1;
                                                     outCount = 1u;
                                                 }
-                                                if(outCount != 0u){
-                                                    GpuRWTexture2DArray<f32x4> removedDepthTex = csgSlots.removedIntervalDepth;
-                                                    GpuRWTexture2DArray<f32x4> removedCapNormalTex = csgSlots.removedIntervalCapNormal;
-                                                    GpuRWTexture2DArray<u32x2u> removedDataTex = csgSlots.removedIntervalData;
-                                                    const f32x4 packedNormal = f32x4(cast<f32>(capNormal.x), cast<f32>(capNormal.y), cast<f32>(capNormal.z), cast<f32>(capNormal.w));
-                                                    const u32x3u texel0 = u32x3u(pixel.x, pixel.y, 0u);
-                                                    removedDepthTex.storeUniform(texel0, f32x4(entry.frontDepth, entry.backDepth, outEnter0, outExit0));
-                                                    removedCapNormalTex.storeUniform(texel0, packedNormal);
-                                                    removedDataTex.storeUniform(texel0, u32x2u(r0, outFlags0));
-                                                    if(outCount == 2u){
-                                                        const u32x3u texel1 = u32x3u(pixel.x, pixel.y, 1u);
-                                                        removedDepthTex.storeUniform(texel1, f32x4(entry.frontDepth, entry.backDepth, outEnter1, outExit1));
-                                                        removedCapNormalTex.storeUniform(texel1, packedNormal);
-                                                        removedDataTex.storeUniform(texel1, u32x2u(r0, outFlags1));
-                                                    }
-                                                    removedIntervalCountTex.storeUniform(texel0, u32x2u(outCount, flags));
+                                            }
+                                            if(outCount != 0u){
+                                                GpuRWTexture2DArray<f32x4> removedDepthTex = csgSlots.removedIntervalDepth;
+                                                GpuRWTexture2DArray<f32x4> removedCapNormalTex = csgSlots.removedIntervalCapNormal;
+                                                GpuRWTexture2DArray<u32x2u> removedDataTex = csgSlots.removedIntervalData;
+                                                const f32x4 packedNormal = f32x4(cast<f32>(capNormal.x), cast<f32>(capNormal.y), cast<f32>(capNormal.z), cast<f32>(capNormal.w));
+                                                const u32x3u texel0 = u32x3u(pixel.x, pixel.y, 0u);
+                                                removedDepthTex.storeUniform(texel0, f32x4(entry.frontDepth, entry.backDepth, outEnter0, outExit0));
+                                                removedCapNormalTex.storeUniform(texel0, packedNormal);
+                                                removedDataTex.storeUniform(texel0, u32x2u(r0, outFlags0));
+                                                if(outCount == 2u){
+                                                    const u32x3u texel1 = u32x3u(pixel.x, pixel.y, 1u);
+                                                    removedDepthTex.storeUniform(texel1, f32x4(entry.frontDepth, entry.backDepth, outEnter1, outExit1));
+                                                    removedCapNormalTex.storeUniform(texel1, packedNormal);
+                                                    removedDataTex.storeUniform(texel1, u32x2u(r0, outFlags1));
                                                 }
+                                                removedIntervalCountTex.storeUniform(texel0, u32x2u(outCount, flags));
                                             }
                                         }
                                     }
-                                    if(outCount == 0u && flags != 0u)
-                                        removedIntervalCountTex.storeUniform(u32x3u(pixel.x, pixel.y, 0u), u32x2u(0u, flags));
                                 }
+                                if(outCount == 0u && flags != 0u)
+                                    removedIntervalCountTex.storeUniform(u32x3u(pixel.x, pixel.y, 0u), u32x2u(0u, flags));
                             }
                         }
                     }

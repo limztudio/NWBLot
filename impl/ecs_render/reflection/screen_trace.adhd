@@ -268,6 +268,8 @@ b8 NwbReflectionTestScreenHitCell(
 
 b8 NwbReflectionFinalizeScreenHit(
     const GpuConstant<ReflectionFrameParameters> frameParameters,
+    const DeferredBindlessResourceSlots resources,
+    const MatrixSingle worldToClip,
     const u32x2u candidatePixel,
     const b8 hasDepth,
     const f32 inDepth,
@@ -286,7 +288,6 @@ b8 NwbReflectionFinalizeScreenHit(
     confidence = 0.0h;
 
     const ReflectionFrameParameters params = frameParameters.loadUniform();
-    const DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(params.deferredResources);
     const NwbMeshViewBuffer view = params.view.loadUniform();
     const VectorSingle mip0 = VectorSingle(params.depthMipDimAndInv[0u]);
     const f32x2u floatDimensions = f32x2u(mip0.x, mip0.y);
@@ -299,14 +300,13 @@ b8 NwbReflectionFinalizeScreenHit(
     if(!IsFinite(depth) || depth < 0.0f || depth >= 1.0f)
         return false;
 
-    const MatrixSingle worldToClip = MatrixSingle(view.worldToClip);
     const VectorSingle intersection = worldOrigin + surfaceDir * distance;
     const VectorSingle positionError = Max(Abs(pos3) * s_ShaderReflectionPositionRelativeError, VectorSingle(s_ReflectionScreenPositionErrorMin, s_ReflectionScreenPositionErrorMin, s_ReflectionScreenPositionErrorMin, 0.0f));
     const VectorSingle positionClip = Mul(worldToClip, VectorSingle(pos3.xyz, 1.0f));
-    const VectorSingle row0 = VectorSingle(view.worldToClip[0]);
-    const VectorSingle row1 = VectorSingle(view.worldToClip[1]);
-    const VectorSingle row2 = VectorSingle(view.worldToClip[2]);
-    const VectorSingle row3 = VectorSingle(view.worldToClip[3]);
+    const VectorSingle row0 = VectorSingle(worldToClip[0]);
+    const VectorSingle row1 = VectorSingle(worldToClip[1]);
+    const VectorSingle row2 = VectorSingle(worldToClip[2]);
+    const VectorSingle row3 = VectorSingle(worldToClip[3]);
     const VectorSingle clipError = VectorSingle(
         Dot(Abs(VectorSingle(row0.xyz, 0.0f)).xyz, positionError.xyz),
         Dot(Abs(VectorSingle(row1.xyz, 0.0f)).xyz, positionError.xyz),
@@ -383,8 +383,11 @@ b8 NwbReflectionFinalizeScreenHit(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbReflectionTraceScreen(
+b8 NwbReflectionTraceScreenWithContext(
     const GpuConstant<ReflectionFrameParameters> frameParameters,
+    const ReflectionFrameParameters initParams,
+    const DeferredBindlessResourceSlots resources,
+    const NwbMeshViewBuffer initView,
     const u32x2u pixel,
     const VectorSingle worldOrigin,
     const VectorSingle surfaceDir,
@@ -407,23 +410,19 @@ b8 NwbReflectionTraceScreen(
     VectorSingle mip0 = VectorSingle(0.0f);
     VectorSingle topDim = VectorSingle(0.0f);
     GpuTexture2D<f32x4> depthPyramid;
-    DeferredBindlessResourceSlots resources = DeferredBindlessResourceSlots();
     MatrixSingle worldToClip = MatrixSingle(0.0f);
     f32 maxRayDistance = 0.0f;
     {
-        const ReflectionFrameParameters initParams = frameParameters.loadUniform();
         depthMipCount = initParams.depthMipCount;
         screenMaxSteps = initParams.screenMaxSteps;
         if(depthMipCount == 0u || screenMaxSteps == 0u)
             return false;
-        const NwbMeshViewBuffer initView = initParams.view.loadUniform();
         if(!NwbReflectionBuildScreenRay(initParams, initView, worldOrigin, surfaceDir, surfaceBias, ray))
             return false;
         lastMip = Min(depthMipCount, s_ShaderReflectionMaxDepthMips) - 1u;
         mip0 = NwbReflectionLoadMipDimAndInv(frameParameters, 0u);
         topDim = NwbReflectionLoadMipDimAndInv(frameParameters, lastMip);
         depthPyramid = initParams.depthPyramid;
-        resources = NwbLoadDeferredBindlessResources(initParams.deferredResources);
         worldToClip = MatrixSingle(initView.worldToClip);
         maxRayDistance = initParams.maxRayDistance;
     }
@@ -608,7 +607,7 @@ b8 NwbReflectionTraceScreen(
     }
 
     if(hitFound)
-        return NwbReflectionFinalizeScreenHit(frameParameters, hitCell, hitHasDepth, hitDepth, hitNormal, hitPosition, hitUv, worldOrigin, surfaceDir, hitIncidence, hitDistance, hasOpaqueSpecular, radiance, confidence);
+        return NwbReflectionFinalizeScreenHit(frameParameters, resources, worldToClip, hitCell, hitHasDepth, hitDepth, hitNormal, hitPosition, hitUv, worldOrigin, surfaceDir, hitIncidence, hitDistance, hasOpaqueSpecular, radiance, confidence);
 
     limited = (cast<u32>(parameter < maxParameter)
         & cast<u32>(Min(position.x, position.y) >= 0.0f)

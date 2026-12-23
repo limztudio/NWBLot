@@ -174,11 +174,13 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
             initialHit,
             prevCapExitInst,
             prevCapExitCutter,
+            exterior || originInAir,
 #elif NWB_OPTICAL_CSG_FAST
             step == startStep,
             initialHit,
             initialHitMode,
             step == startStep && !resume.valid && originOutsideUncutTransparent,
+            exterior || originInAir || resume.valid,
 #elif NWB_RT_CSG_ENABLED && NWB_OPTICAL_DEFERRED_SHADE && NWB_OPTICAL_NO_UNSPECIFIED
             step == startStep && resume.valid,
             initialHit,

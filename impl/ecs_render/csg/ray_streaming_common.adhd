@@ -1101,6 +1101,7 @@ b8 NwbCsgRayTryExactBoxInteriorCap<const b8 requireCapPosClear>(
     const u32 hitInstance,
     const b8 hitFrontFace,
     const f32 tol,
+    const b8 p0OutsideOtherTransProven,
     out b8 outHitCap,
     out f32 outCapT,
     out u32 outCapCutter,
@@ -1132,7 +1133,8 @@ b8 NwbCsgRayTryExactBoxInteriorCap<const b8 requireCapPosClear>(
     const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
     const VectorSingle d3 = VectorSingle(direction.xyz, 0.0f);
     const VectorSingle p0 = o3 + d3 * minimum;
-    const b8 p0ClearByClass = classIsolated && ((range.z & s_ShaderCsgRayReceiverTransparent) != 0u) && NwbCsgRayPointOutsideOpaqueReceivers(header, p0, s_ShaderCsgBoundsEpsilon);
+    const b8 isTrans = (range.z & s_ShaderCsgRayReceiverTransparent) != 0u;
+    const b8 p0ClearByClass = (classIsolated || p0OutsideOtherTransProven) && isTrans && NwbCsgRayPointOutsideOpaqueReceivers(header, p0, s_ShaderCsgBoundsEpsilon);
     if(!isolated && !p0ClearByClass && !NwbCsgRayPointOutsideOtherActiveReceivers(contextSlot, header, p0, s_ShaderCsgBoundsEpsilon, primaryInstance))
         return false;
 
@@ -1252,7 +1254,8 @@ b8 NwbCsgRayTryExactBoxInteriorCap<const b8 requireCapPosClear>(
 #endif
 
     const VectorSingle capPos = o3 + d3 * bestCutT;
-    if(requireCapPosClear && (!isolated || pad > s_CsgReceiverMaskPadScale * s_ShaderCsgBoundsEpsilon) && !NwbCsgRayPointOutsideOtherActiveReceivers(contextSlot, header, capPos, pad, primaryInstance))
+    const b8 capClearByMedia = p0OutsideOtherTransProven && isTrans && NwbCsgRayPointOutsideOpaqueReceivers(header, capPos, pad);
+    if(requireCapPosClear && !capClearByMedia && (!isolated || pad > s_CsgReceiverMaskPadScale * s_ShaderCsgBoundsEpsilon) && !NwbCsgRayPointOutsideOtherActiveReceivers(contextSlot, header, capPos, pad, primaryInstance))
         return false;
     const NwbCsgCutter bestCutter = NwbCsgRayLoadCutterFromHeader(contextSlot, header, bestCutterIdx);
     VectorSingle capNormal = VectorSingle(0.0f);

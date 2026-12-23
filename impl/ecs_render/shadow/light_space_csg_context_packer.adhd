@@ -92,6 +92,11 @@ class LightSpaceCsgContextPacker{
         b8 allOpaqueClosed = true;
         b8 sharedOpaqueCutterOk = true;
         u32 refOpaqueCutterIndex = 0u;
+        b8 anyTransparentReceiver = false;
+        b8 allTransparentClosed = true;
+        b8 hasRefTransparentCutter = false;
+        b8 sharedTransparentCutterOk = true;
+        u32 refTransparentCutterIndex = 0u;
         for(usize index = 0u; index < instances.size(); ++index){
             const CsgShadowReceiverRangeGpu r = receiverRanges[index];
             if((r.flags & s_ShaderCsgRayReceiverActive) == 0u)
@@ -159,6 +164,43 @@ class LightSpaceCsgContextPacker{
                     }
                 }
             }
+            else{
+                anyTransparentReceiver = true;
+                if(!allClosed)
+                    allTransparentClosed = false;
+                if(
+                    (r.flags & s_ShaderCsgRayReceiverUnsupported) != 0u
+                    || r.cutterCount != 1u
+                    || cast<usize>(r.firstCutter) >= cutters.size()
+                ){
+                    sharedTransparentCutterOk = false;
+                }
+                else{
+                    const NwbCsgCutter cutter = cutters[cast<usize>(r.firstCutter)];
+                    if(((cutter.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) == 0u){
+                        sharedTransparentCutterOk = false;
+                    }
+                    else if(!hasRefTransparentCutter){
+                        hasRefTransparentCutter = true;
+                        refTransparentCutterIndex = r.firstCutter;
+                    }
+                    else{
+                        const NwbCsgCutter refCutter = cutters[cast<usize>(refTransparentCutterIndex)];
+                        const b8 sameCutter =
+                            cutter.shapeType == refCutter.shapeType
+                            && cutter.worldToShapeScaleBound == refCutter.worldToShapeScaleBound
+                            && cutter.localHalfExtentsXY == refCutter.localHalfExtentsXY
+                            && cutter.localHalfExtentsZFlags == refCutter.localHalfExtentsZFlags
+                            && All(VectorSingle(cutter.worldToShapeRow0) == VectorSingle(refCutter.worldToShapeRow0))
+                            && All(VectorSingle(cutter.worldToShapeRow1) == VectorSingle(refCutter.worldToShapeRow1))
+                            && All(VectorSingle(cutter.worldToShapeRow2) == VectorSingle(refCutter.worldToShapeRow2))
+                            && All(VectorSingle(cutter.parameter0) == VectorSingle(refCutter.parameter0))
+                            && All(VectorSingle(cutter.parameter1) == VectorSingle(refCutter.parameter1));
+                        if(!sameCutter)
+                            sharedTransparentCutterOk = false;
+                    }
+                }
+            }
         }
         u32 effectiveHeaderFlags = headerFlags;
         if(hasOpaqueReceiver && allOpaqueClosed)
@@ -167,6 +209,10 @@ class LightSpaceCsgContextPacker{
             effectiveHeaderFlags |= s_ShaderCsgRayHeaderSingleSharedOpaqueCutter;
             effectiveHeaderFlags |= (refOpaqueCutterIndex << s_ShaderCsgRayHeaderSharedOpaqueCutterShift);
         }
+        if(anyTransparentReceiver && allTransparentClosed)
+            effectiveHeaderFlags |= s_ShaderCsgRayHeaderAllTransparentClosed;
+        if(anyTransparentReceiver && hasRefTransparentCutter && sharedTransparentCutterOk)
+            effectiveHeaderFlags |= s_ShaderCsgRayHeaderSingleSharedTransparentCutter;
 
         outBytes.clear();
         outBytes.reserve(totalBytes);

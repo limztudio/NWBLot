@@ -21,6 +21,7 @@ NWB_CORE_BEGIN
 
 
 class GraphicsRuntime;
+class AudioRuntime;
 class InputDispatcher;
 interface IAccessibilityService;
 interface IClipboardService;
@@ -75,6 +76,7 @@ struct RuntimeContext{
 
 public:
     GraphicsRuntime& graphics;
+    AudioRuntime& audio;
     InputDispatcher& input;
     IClipboardService& clipboard;
     ITextInputService& textInput;

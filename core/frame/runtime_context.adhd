@@ -18,6 +18,7 @@ extern class ProjectFrameClientSize{
 [cpp_name("::NWB::Core::RuntimeContext")]
 extern class RuntimeContext{
     GraphicsRuntime graphics;
+    AudioRuntime audio;
     InputDispatcher input;
     IClipboardService clipboard;
     ITextInputService textInput;

@@ -6,6 +6,7 @@
 
 
 #include <core/global.h>
+#include <core/audio/runtime.h>
 #include <core/task/cpu/scheduler.h>
 #include <core/task/gpu/scheduler.h>
 #include <core/input/module.h>
@@ -71,6 +72,10 @@ public:
 
     [[nodiscard]] inline const GraphicsRuntime& graphics()const noexcept{ return m_graphics; }
 
+    [[nodiscard]] inline AudioRuntime& audio()noexcept{ return m_audio; }
+
+    [[nodiscard]] inline const AudioRuntime& audio()const noexcept{ return m_audio; }
+
     [[nodiscard]] inline InputDispatcher& input()noexcept{ return m_input; }
 
     [[nodiscard]] inline const InputDispatcher& input()const noexcept{ return m_input; }
@@ -131,6 +136,7 @@ private:
     Telemetry::FrameGraphRegistry m_frameGraphRegistry;
     Telemetry::TelemetryBytes m_telemetryUploadBytes;
     GraphicsRuntime m_graphics;
+    AudioRuntime m_audio;
     ProjectUpdateCallback m_projectUpdateCallback = nullptr;
     void* m_projectUpdateUserData = nullptr;
     TelemetryUploadCallback m_telemetryUploadCallback = nullptr;

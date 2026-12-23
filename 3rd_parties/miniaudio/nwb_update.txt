@@ -1,0 +1,5 @@
+package: miniaudio
+version: 0.11.26 (commit 877ea4a7c2601c7b0f2a44e83dfac42e6470fea6)
+updated_utc: 2026-12-23
+source: https://github.com/mackron/miniaudio/tree/0.11.26
+notes: Upstream miniaudio.c, miniaudio.h and LICENSE for device I/O. Only trailing whitespace was removed from miniaudio.h. The private audio backend uses the low-level playback API. The engine, resource manager, node graph, codecs, generators and null backend are disabled.

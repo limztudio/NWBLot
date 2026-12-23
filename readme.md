@@ -119,6 +119,10 @@ String pooling applies to C/C++ literals on every target through Clang's normal 
 
 Obfuscation requires host LLVM development headers and CMake package files matching both C and C++ Clang versions. Configuration searches beside the compiler and on Windows under `__cmake/toolchains`. You can also set `-D LLVM_DIR=<path>`. A missing or mismatched package fails configuration. Set `-D NWB_OBFUSCATE_STRING_LITERALS=OFF` to retain ordinary pooling without encoding. Encoded records add startup work, headers, alignment, and writable memory; pooling savings depend on the workload. Decoded text remains readable in memory, and named arrays, identity-sensitive objects, optimized immediates, debug data, and name-symbol data are outside the transformation's coverage. See [the launcher guide](launcher/README.md#string-literal-pooling-and-obfuscation) for configuration examples and limitations.
 
+## Audio
+
+`core/audio/` provides a 48 kHz stereo renderer, offline output and an NWBLot processing thread. Projects opt into playback through `RuntimeContext::audio`. The [audio guide](docs/audio.md) covers device startup, the sample clock, buffering and the optional sine-wave check.
+
 ## Rendering portability
 
 Graphics providers are selected at compile time. The `NWB_GRAPHICS_BACKEND` CMake cache setting defaults to `Vulkan`, which is the only implemented provider. `Metal` is reserved for a future provider and currently fails configuration. CMake publishes matching `NWB_GRAPHICS_BACKEND_VULKAN=1` and `NWB_GRAPHICS_BACKEND_METAL=0` definitions.

@@ -1,4 +1,5 @@
 add_subdirectory(alloc)
+add_subdirectory(audio)
 add_subdirectory(common)
 add_subdirectory(csg)
 add_subdirectory(ecs)

@@ -1,0 +1,56 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <tests/common/gtest_macros.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 WaitForPlayback(const AudioRuntime audio, const u64 frames){
+    const Timer begin = TimerNow();
+    const u64 initial = audio.sampleClock();
+    while(audio.sampleClock() - initial < frames){
+        if(!audio.running() || DurationInMS<u64>(TimerNow(), begin) >= 5000u)
+            return false;
+        SleepMS(5u);
+    }
+    return true;
+}
+
+void VerifyAudioDevice_ContinuesWithoutGameUpdatesAndReopensAfterShutdown(){
+    const auto playTone = EnvironmentVariableEquals("NWB_AUDIO_SMOKE_TONE", "1");
+    ASSERT_TRUE(playTone.has_value());
+    AudioRuntime audio;
+    if(playTone.value())
+        ASSERT_TRUE(audio.setTestTone(440.0f, 0.05f).has_value());
+    const auto opened = audio.start();
+    if(!opened.has_value() && opened.error() == AudioError::DeviceUnavailable && !playTone.value())
+        SkipTest("No playback device available");
+    ASSERT_TRUE(opened.has_value());
+    const auto duplicate = audio.start();
+    ASSERT_FALSE(duplicate.has_value());
+    EXPECT_EQ(duplicate.error(), AudioError::AlreadyRunning);
+    ASSERT_TRUE(WaitForPlayback(audio, s_AudioSampleRate));
+    audio.stop();
+    EXPECT_FALSE(audio.running());
+    const u64 stoppedAt = audio.sampleClock();
+    SleepMS(20u);
+    EXPECT_EQ(audio.sampleClock(), stoppedAt);
+    audio.stop();
+
+    ASSERT_TRUE(audio.setTestTone(440.0f, 0.0f).has_value());
+    ASSERT_TRUE(audio.start().has_value());
+    EXPECT_TRUE(WaitForPlayback(audio, 2u * s_AudioBufferFrames));
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(AudioDevice, ContinuesWithoutGameUpdatesAndReopensAfterShutdown, VerifyAudioDevice_ContinuesWithoutGameUpdatesAndReopensAfterShutdown)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

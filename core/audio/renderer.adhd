@@ -1,0 +1,41 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_name("::NWB::Core::s_AudioSampleRate")]
+extern const u32 s_AudioSampleRate;
+[cpp_name("::NWB::Core::s_AudioChannels")]
+extern const u32 s_AudioChannels;
+[cpp_name("::NWB::Core::s_AudioBlockFrames")]
+extern const u32 s_AudioBlockFrames;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_name("::NWB::Core::AudioError::Enum")]
+extern enum AudioError : u8{
+    InvalidTone,
+    IncompleteFrame,
+    AlreadyRunning,
+    NotRunning,
+    OutOfMemory,
+    DeviceUnavailable,
+    DeviceStartFailed,
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_name("::NWB::Core::AudioRenderer")]
+extern class AudioRenderer{
+    Expected<void, AudioError> setTestTone(const f32 frequencyHz, const f32 amplitude);
+    Expected<void, AudioError> render(mut Span<f32> interleaved);
+    u64 sampleClock()const;
+    void reset();
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

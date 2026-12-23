@@ -33,6 +33,10 @@
 #include <core/assets/reserved_asset_ref_parser.adhd>
 #include <core/assets/volume/arena_names.adhd>
 
+#include <core/audio/renderer.adhd>
+#include <core/audio/stream.adhd>
+#include <core/audio/runtime.adhd>
+
 #include <core/common/arena_names.adhd>
 #include <core/common/logger_registration.adhd>
 #include <core/common/module.adhd>

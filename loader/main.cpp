@@ -647,6 +647,7 @@ int RunProjectRuntime(const LoaderOptions& options, NWB::Core::Alloc::ScratchAre
                 NWB::Core::CpuTaskScope projectTasks(frame.cpuTasks(), frame.cpuTasks().registerProfileLabel(s_ProjectTaskProfileName));
                 NWB::Core::RuntimeContext runtimeContext = {
                     frame.graphics(),
+                    frame.audio(),
                     frame.input(),
                     frame.clipboard(),
                     frame.textInput(),

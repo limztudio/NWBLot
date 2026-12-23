@@ -7,6 +7,7 @@ elseif(NOT NWB_GRAPHICS_BACKEND STREQUAL "Vulkan")
 endif()
 
 add_subdirectory(alloc)
+add_subdirectory(audio)
 add_subdirectory(task)
 add_subdirectory(common)
 add_subdirectory(crash)

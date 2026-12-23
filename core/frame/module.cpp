@@ -176,6 +176,7 @@ b8 Frame::startup(){
 }
 
 void Frame::cleanup(){
+    m_audio.stop();
     if(m_telemetryUploadCallback){
         if(!flushTelemetryUpload(true))
             NWB_LOGGER_WARNING(FOUNDATION_TEXT("Frame: telemetry upload flush failed during cleanup"));

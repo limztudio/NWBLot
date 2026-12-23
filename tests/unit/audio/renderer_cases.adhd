@@ -1,0 +1,101 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <tests/common/gtest_macros.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyAudioRenderer_UnevenSlicesMatchContinuousStereoAcrossBlockBoundaries(){
+    AudioRenderer contiguous;
+    AudioRenderer sliced;
+    ASSERT_TRUE(contiguous.setTestTone(997.25f, 0.25f).has_value());
+    ASSERT_TRUE(sliced.setTestTone(997.25f, 0.25f).has_value());
+    Array<f32, 1026u> reference;
+    mut Span<f32> referenceView(reference.data(), reference.size());
+    Array<f32, 1026u> samples;
+    ASSERT_TRUE(contiguous.render(referenceView).has_value());
+
+    mut Span<f32> view(samples.data(), samples.size());
+    mut Span<f32> leading = view.subspan(0u, 2u);
+    mut Span<f32> middle = view.subspan(2u, 518u);
+    mut Span<f32> trailing = view.subspan(520u, 506u);
+    ASSERT_TRUE(sliced.render(leading).has_value());
+    ASSERT_TRUE(sliced.render(middle).has_value());
+    ASSERT_TRUE(sliced.render(trailing).has_value());
+
+    EXPECT_EQ(sliced.sampleClock(), 513u);
+    for(usize frame = 0u; frame < 513u; ++frame){
+        const f64 angle = s_DoubleTwoPi * 997.25 * cast<f64>(frame) / cast<f64>(s_AudioSampleRate);
+        EXPECT_NEAR(samples[frame * 2u], 0.25 * Sin(angle), 0.000001);
+        EXPECT_EQ(samples[frame * 2u], samples[frame * 2u + 1u]);
+        EXPECT_EQ(samples[frame * 2u], reference[frame * 2u]);
+    }
+}
+
+void VerifyAudioRenderer_RejectedCommandsAndPartialFramesPreservePhaseAndDestination(){
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.setTestTone(12000.0f, 0.5f).has_value());
+    Array<f32, 2u> frame;
+    mut Span<f32> frameView(frame.data(), frame.size());
+    ASSERT_TRUE(renderer.render(frameView).has_value());
+    const f32 nanValue = bit_cast<f32>(0x7fc00000u);
+    const f32 infinity = bit_cast<f32>(0x7f800000u);
+    EXPECT_FALSE(renderer.setTestTone(nanValue, 0.25f).has_value());
+    EXPECT_FALSE(renderer.setTestTone(440.0f, nanValue).has_value());
+    EXPECT_FALSE(renderer.setTestTone(infinity, 0.25f).has_value());
+    EXPECT_FALSE(renderer.setTestTone(0.0f, 0.5f).has_value());
+    EXPECT_FALSE(renderer.setTestTone(24000.0f, 0.5f).has_value());
+    EXPECT_FALSE(renderer.setTestTone(12000.0f, -0.1f).has_value());
+    EXPECT_FALSE(renderer.setTestTone(12000.0f, 1.01f).has_value());
+
+    Array<f32, 3u> partial = Array<f32, 3u>(5.0f, 6.0f, 7.0f);
+    mut Span<f32> partialView(partial.data(), partial.size());
+    const auto rejected = renderer.render(partialView);
+    ASSERT_FALSE(rejected.has_value());
+    EXPECT_EQ(rejected.error(), AudioError::IncompleteFrame);
+    EXPECT_EQ(partial[0u], 5.0f);
+    EXPECT_EQ(partial[1u], 6.0f);
+    EXPECT_EQ(partial[2u], 7.0f);
+    mut Span<f32> empty(partial.data(), 0u);
+    ASSERT_TRUE(renderer.render(empty).has_value());
+    EXPECT_EQ(renderer.sampleClock(), 1u);
+    ASSERT_TRUE(renderer.render(frameView).has_value());
+    EXPECT_NEAR(frame[0u], 0.5f, 0.000001f);
+}
+
+void VerifyAudioRenderer_MuteAdvancesPhaseAndResetRewindsWithoutChangingTone(){
+    AudioRenderer renderer;
+    Array<f32, 2u> frame = Array<f32, 2u>(1.0f, -1.0f);
+    mut Span<f32> frameView(frame.data(), frame.size());
+    ASSERT_TRUE(renderer.render(frameView).has_value());
+    EXPECT_EQ(frame[0u], 0.0f);
+    EXPECT_EQ(frame[1u], 0.0f);
+    ASSERT_TRUE(renderer.setTestTone(12000.0f, 0.0f).has_value());
+    renderer.reset();
+    ASSERT_TRUE(renderer.render(frameView).has_value());
+    ASSERT_TRUE(renderer.setTestTone(12000.0f, 1.0f).has_value());
+    ASSERT_TRUE(renderer.render(frameView).has_value());
+    EXPECT_NEAR(frame[0u], 1.0f, 0.000001f);
+    renderer.reset();
+    Array<f32, 4u> rewind;
+    mut Span<f32> rewindView(rewind.data(), rewind.size());
+    ASSERT_TRUE(renderer.render(rewindView).has_value());
+    EXPECT_EQ(rewind[0u], 0.0f);
+    EXPECT_NEAR(rewind[2u], 1.0f, 0.000001f);
+    EXPECT_EQ(renderer.sampleClock(), 2u);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(AudioRenderer, UnevenSlicesMatchContinuousStereoAcrossBlockBoundaries, VerifyAudioRenderer_UnevenSlicesMatchContinuousStereoAcrossBlockBoundaries)
+NWB_ADHD_GTEST(AudioRenderer, RejectedCommandsAndPartialFramesPreservePhaseAndDestination, VerifyAudioRenderer_RejectedCommandsAndPartialFramesPreservePhaseAndDestination)
+NWB_ADHD_GTEST(AudioRenderer, MuteAdvancesPhaseAndResetRewindsWithoutChangingTone, VerifyAudioRenderer_MuteAdvancesPhaseAndResetRewindsWithoutChangingTone)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

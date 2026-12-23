@@ -52,6 +52,7 @@ add_subdirectory(CLI11)
 add_subdirectory(cxxopts)
 add_subdirectory(tsl)
 add_subdirectory(miniz)
+add_subdirectory(miniaudio)
 add_subdirectory(qoi)
 add_subdirectory(tinyexr)
 add_subdirectory(tinydds)
@@ -96,6 +97,7 @@ foreach(_nwb_engine_static_vendor_target
     nwb_vendor_curl
     nwb_vendor_microhttpd
     nwb_vendor_miniz
+    nwb_vendor_miniaudio
     nwb_vendor_zlib
     nwb_vendor_freetype
     nwb_vendor_harfbuzz

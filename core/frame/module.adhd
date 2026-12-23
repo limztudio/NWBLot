@@ -5,6 +5,7 @@
 [cpp_name("::NWB::Core::Frame")]
 extern class Frame{
     mut IAccessibilityService accessibility(...);
+    mut AudioRuntime audio(...);
     void cleanup(...);
     mut IClipboardService clipboard(...);
     mut CpuTaskScheduler cpuTasks(...);

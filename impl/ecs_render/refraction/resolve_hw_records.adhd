@@ -189,32 +189,65 @@ void NwbRefractionStorePackedShadeRecord(mut GpuBuffer<u32> buffer, const u32 ca
     buffer[baseWord + 12u] = words.w3.x;
 }
 
-NwbRefractionShadeRecord NwbRefractionLoadShadeRecord(const GpuBuffer<u32> buffer, const u32 capacity, const u32 index){
+void NwbRefractionLoadShadeRecordHeader(
+    const GpuBuffer<u32> buffer,
+    const u32 capacity,
+    const u32 index,
+    out u32 outPackedPixel,
+    out f32x3u outPosition,
+    out f16x4 outContAtten,
+    out u32 outTailWord
+){
     const u32 baseWord = capacity * s_ShaderRefractionShadeOffsetWords + index * s_ShaderRefractionShadeRecordWords;
-    NwbRefractionShadeRecord rec;
-    rec.packedPixel = buffer[baseWord + 0u];
-    rec.position = f32x3u(AsFloat(buffer[baseWord + 1u]), AsFloat(buffer[baseWord + 2u]), AsFloat(buffer[baseWord + 3u]));
-    rec.rayDirection = f32x3u(AsFloat(buffer[baseWord + 4u]), AsFloat(buffer[baseWord + 5u]), AsFloat(buffer[baseWord + 6u]));
+    outPackedPixel = buffer[baseWord + 0u];
+    outPosition = f32x3u(AsFloat(buffer[baseWord + 1u]), AsFloat(buffer[baseWord + 2u]), AsFloat(buffer[baseWord + 3u]));
+    const VectorSingle attenXY = NwbUnpackHalf2x16(buffer[baseWord + 11u]);
+    outTailWord = buffer[baseWord + 12u];
+    const f32 attenZ = NwbUnpackHalfLo(outTailWord);
+    outContAtten = f16x4(cast<f16>(attenXY.x), cast<f16>(attenXY.y), cast<f16>(attenZ), 0.0h);
+}
+
+void NwbRefractionLoadShadeRecordSurface(
+    const GpuBuffer<u32> buffer,
+    const u32 capacity,
+    const u32 index,
+    const u32 packedPixel,
+    const f32x3u position,
+    const f16x4 contAtten,
+    const u32 tailWord,
+    out NwbRefractionShadeRecord outRec
+){
+    const u32 baseWord = capacity * s_ShaderRefractionShadeOffsetWords + index * s_ShaderRefractionShadeRecordWords;
+    outRec.packedPixel = packedPixel;
+    outRec.position = position;
+    outRec.rayDirection = f32x3u(AsFloat(buffer[baseWord + 4u]), AsFloat(buffer[baseWord + 5u]), AsFloat(buffer[baseWord + 6u]));
     const u32 instanceBits = buffer[baseWord + 7u];
-    rec.instance = instanceBits & 0x7fffffffu;
-    rec.frontFace = (instanceBits & 0x80000000u) != 0u;
+    outRec.instance = instanceBits & 0x7fffffffu;
+    outRec.frontFace = (instanceBits & 0x80000000u) != 0u;
     const u32 w8 = buffer[baseWord + 8u];
     const u32 w9 = buffer[baseWord + 9u];
     const u32 w10 = buffer[baseWord + 10u];
-    const VectorSingle attenXY = NwbUnpackHalf2x16(buffer[baseWord + 11u]);
-    const u32 tailWord = buffer[baseWord + 12u];
-    const f32 attenZ = NwbUnpackHalfLo(tailWord);
-    rec.isCap = (tailWord & 0x00010000u) != 0u;
-    if(rec.isCap){
-        rec.primitive = s_ShaderCsgRayInvalidIndex;
-        rec.barycentrics = f32x2u(0.0f);
-        rec.capNormal = f32x3u(AsFloat(w8), AsFloat(w9), AsFloat(w10));
+    outRec.isCap = (tailWord & 0x00010000u) != 0u;
+    if(outRec.isCap){
+        outRec.primitive = s_ShaderCsgRayInvalidIndex;
+        outRec.barycentrics = f32x2u(0.0f);
+        outRec.capNormal = f32x3u(AsFloat(w8), AsFloat(w9), AsFloat(w10));
     }
     else{
-        rec.primitive = w8;
-        rec.barycentrics = f32x2u(AsFloat(w9), AsFloat(w10));
+        outRec.primitive = w8;
+        outRec.barycentrics = f32x2u(AsFloat(w9), AsFloat(w10));
     }
-    rec.contAtten = f16x4(cast<f16>(attenXY.x), cast<f16>(attenXY.y), cast<f16>(attenZ), 0.0h);
+    outRec.contAtten = contAtten;
+}
+
+NwbRefractionShadeRecord NwbRefractionLoadShadeRecord(const GpuBuffer<u32> buffer, const u32 capacity, const u32 index){
+    u32 packedPixel = 0u;
+    f32x3u position = f32x3u(0.0f);
+    f16x4 contAtten = f16x4(0.0h);
+    u32 tailWord = 0u;
+    NwbRefractionLoadShadeRecordHeader(buffer, capacity, index, packedPixel, position, contAtten, tailWord);
+    NwbRefractionShadeRecord rec;
+    NwbRefractionLoadShadeRecordSurface(buffer, capacity, index, packedPixel, position, contAtten, tailWord, rec);
     return rec;
 }
 

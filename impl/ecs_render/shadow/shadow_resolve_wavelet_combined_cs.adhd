@@ -29,14 +29,12 @@ class ShadowResolveWaveletCombinedPipeline{
     }
 
     private VectorHalf combinedShadowWaveletVisibility(
-        const GpuTexture2DArray<f32x4> opaqueInputColor,
         const GpuTexture2DArray<f32x4> inputColor,
         const i32x2u texel,
         const u32 slot
     )const{
-        const f16 opaque = cast<f16>(opaqueInputColor.loadUniform(i32x4u(texel.x, texel.y, cast<i32>(slot), 0)).x);
-        const VectorSingle rgbSample = VectorSingle(inputColor.loadUniform(i32x4u(texel.x, texel.y, cast<i32>(slot), 0)));
-        return VectorHalf(opaque, cast<f16>(rgbSample.x), cast<f16>(rgbSample.y), cast<f16>(rgbSample.z));
+        const VectorSingle sample = VectorSingle(inputColor.loadUniform(i32x4u(texel.x, texel.y, cast<i32>(slot), 0)));
+        return VectorHalf(cast<f16>(sample.w), cast<f16>(sample.x), cast<f16>(sample.y), cast<f16>(sample.z));
     }
 
     private void combinedShadowWaveletStore(
@@ -52,7 +50,6 @@ class ShadowResolveWaveletCombinedPipeline{
     [numthreads(s_ShaderShadowResolveGroupSize, s_ShaderShadowResolveGroupSize)]
     public void compute(
         const GpuTexture2D<f32x4> geometry,
-        const GpuTexture2DArray<f32x4> opaqueInputColor,
         const GpuTexture2DArray<f32x4> inputColor,
         const GpuTexture2DArray<f32x4> opaqueMoments,
         const GpuTexture2DArray<f32x4> moments,
@@ -105,7 +102,7 @@ class ShadowResolveWaveletCombinedPipeline{
             VectorHalf visibility0 = VectorHalf(1.0h);
             const i32x2u tap0 = i32x2u(tileOrigin.x + cast<i32>(lane % cast<u32>(tileWidth)), tileOrigin.y + cast<i32>(lane / cast<u32>(tileWidth)));
             if(tap0.x >= 0 && tap0.y >= 0 && tap0.x < hw && tap0.y < hh)
-                visibility0 = this.combinedShadowWaveletVisibility(opaqueInputColor, inputColor, tap0, slot);
+                visibility0 = this.combinedShadowWaveletVisibility(inputColor, tap0, slot);
             g_NwbCombinedShadowWaveletVis[lane] = f16x4(visibility0.x, visibility0.y, visibility0.z, visibility0.w);
 
             f16 refOpaque = 1.0h;
@@ -128,7 +125,7 @@ class ShadowResolveWaveletCombinedPipeline{
                     VectorHalf visibility = VectorHalf(1.0h);
                     const i32x2u tap = i32x2u(tileOrigin.x + cast<i32>(index % cast<u32>(tileWidth)), tileOrigin.y + cast<i32>(index / cast<u32>(tileWidth)));
                     if(tap.x >= 0 && tap.y >= 0 && tap.x < hw && tap.y < hh)
-                        visibility = this.combinedShadowWaveletVisibility(opaqueInputColor, inputColor, tap, slot);
+                        visibility = this.combinedShadowWaveletVisibility(inputColor, tap, slot);
                     g_NwbCombinedShadowWaveletVis[index] = f16x4(visibility.x, visibility.y, visibility.z, visibility.w);
                     if(visibility.x != refOpaque)
                         localVary |= 1u;
@@ -142,7 +139,7 @@ class ShadowResolveWaveletCombinedPipeline{
                     VectorHalf visibility = VectorHalf(1.0h);
                     const i32x2u tap = i32x2u(tileOrigin.x + cast<i32>(index % cast<u32>(tileWidth)), tileOrigin.y + cast<i32>(index / cast<u32>(tileWidth)));
                     if(tap.x >= 0 && tap.y >= 0 && tap.x < hw && tap.y < hh)
-                        visibility = this.combinedShadowWaveletVisibility(opaqueInputColor, inputColor, tap, slot);
+                        visibility = this.combinedShadowWaveletVisibility(inputColor, tap, slot);
                     g_NwbCombinedShadowWaveletVis[index] = f16x4(visibility.x, visibility.y, visibility.z, visibility.w);
                 }
                 GroupMemoryBarrierWithGroupSync();

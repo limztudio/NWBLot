@@ -44,8 +44,12 @@ class RefractionResolveHwShadePipeline{
         if(idx >= shadeCount)
             return;
 
-        const NwbRefractionShadeRecord rec = NwbRefractionLoadShadeRecord(deferredPixels, deferredCapacity, idx);
-        const u32x2u pixel = NwbUnpackU16x2(rec.packedPixel);
+        u32 recPackedPixel = 0u;
+        f32x3u recPosition = f32x3u(0.0f);
+        f16x4 recContAtten = f16x4(0.0h);
+        u32 recTailWord = 0u;
+        NwbRefractionLoadShadeRecordHeader(deferredPixels, deferredCapacity, idx, recPackedPixel, recPosition, recContAtten, recTailWord);
+        const u32x2u pixel = NwbUnpackU16x2(recPackedPixel);
         if(pixel.x >= width || pixel.y >= height)
             return;
 
@@ -66,15 +70,18 @@ class RefractionResolveHwShadePipeline{
             width,
             height,
             flags,
-            VectorSingle(rec.position, 0.0f),
+            VectorSingle(recPosition, 0.0f),
             pixel,
             true,
             cachedRadiance
         )){
-            const VectorHalf cachedCombined = cachedRadiance * VectorHalf(rec.contAtten);
+            const VectorHalf cachedCombined = cachedRadiance * VectorHalf(recContAtten);
             outputImage.storeUniform(pixel, f32x4(cast<f32>(cachedCombined.x), cast<f32>(cachedCombined.y), cast<f32>(cachedCombined.z), 1.0f));
             return;
         }
+
+        NwbRefractionShadeRecord rec;
+        NwbRefractionLoadShadeRecordSurface(deferredPixels, deferredCapacity, idx, recPackedPixel, recPosition, recContAtten, recTailWord, rec);
 
         const NwbRayTraceMaterialContextSlots materialContext = materialContextSlots.loadUniform();
         const u32 instanceMaterialSlot = materialContext.instanceMaterial.slot;

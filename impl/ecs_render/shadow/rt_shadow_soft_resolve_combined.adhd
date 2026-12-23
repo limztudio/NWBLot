@@ -82,20 +82,16 @@ b8 RendererRayTracingSystem::renderSoftShadowCombinedTemporalMerge(mut GpuKernel
 
     const DeferredBindlessFrameResources bindless = targets.bindless;
     const b8 frontIsA = this.m_rayTracingState.softShadow.m_softShadowHistoryFrontIsA != 0u;
-    const b8 opaqueHistoryReadable = this.softShadowTemporalHistoryUsable();
+    const b8 opaqueHistoryReadable = this.softShadowTemporalHistoryUsable() && this.m_rayTracingState.softShadow.m_softShadowTemporalPackedInTransparent;
     const b8 transparentHistoryReadable = this.softTransparentShadowTemporalHistoryUsable();
-    GpuTexture2DArray<f32x4> opaqueHistoryIn = bindless.shadowHistB;
     GpuTexture2DArray<f32x4> opaqueMomentsIn = bindless.shadowMomentsB;
-    GpuRWTexture2DArray<f32x4> opaqueHistoryOut = bindless.shadowHistAStorage;
     GpuRWTexture2DArray<f32x4> opaqueMomentsOut = bindless.shadowMomentsAStorage;
     GpuTexture2DArray<f32x4> transparentHistoryIn = bindless.transparentHistB;
     GpuTexture2DArray<f32x4> transparentMomentsIn = bindless.transparentMomentsB;
     GpuRWTexture2DArray<f32x4> transparentHistoryOut = bindless.transparentHistAStorage;
     GpuRWTexture2DArray<f32x4> transparentMomentsOut = bindless.transparentMomentsAStorage;
     if(frontIsA){
-        opaqueHistoryIn = bindless.shadowHistA;
         opaqueMomentsIn = bindless.shadowMomentsA;
-        opaqueHistoryOut = bindless.shadowHistBStorage;
         opaqueMomentsOut = bindless.shadowMomentsBStorage;
         transparentHistoryIn = bindless.transparentHistA;
         transparentMomentsIn = bindless.transparentMomentsA;
@@ -136,18 +132,17 @@ b8 RendererRayTracingSystem::renderSoftShadowCombinedTemporalMerge(mut GpuKernel
         bindless.shadowSoftGeometryPrev,
         bindless.slots.gbufferWorldPosition,
         bindless.shadowSoftHalfA,
-        opaqueHistoryIn,
         opaqueMomentsIn,
         bindless.transparentSoftHalf,
         transparentHistoryIn,
         transparentMomentsIn,
         params,
-        opaqueHistoryOut,
         opaqueMomentsOut,
         transparentHistoryOut,
         transparentMomentsOut
     ))
         return false;
+    this.m_rayTracingState.softShadow.m_softShadowTemporalPackedInTransparent = true;
     this.m_rayTracingState.softShadow.m_transparentShadowSamplingHistory.record(this.m_rayTracingState.softShadow.m_softShadowSlotMask);
     return true;
 }
@@ -188,12 +183,10 @@ b8 RendererRayTracingSystem::renderSoftShadowCombinedWavelet(mut GpuKernelComman
     const DeferredBindlessFrameResources bindless = targets.bindless;
     GpuTexture2DArray<f32x4> transparentInput = bindless.transparentHistA;
     GpuTexture2DArray<f32x4> transparentMoments = bindless.transparentMomentsA;
-    GpuTexture2DArray<f32x4> opaqueInput = bindless.shadowHistA;
     GpuTexture2DArray<f32x4> opaqueMoments = bindless.shadowMomentsA;
     if(frontIsA){
         transparentInput = bindless.transparentHistB;
         transparentMoments = bindless.transparentMomentsB;
-        opaqueInput = bindless.shadowHistB;
         opaqueMoments = bindless.shadowMomentsB;
     }
     const NwbShadowCombinedWaveletParams params = MakeShadowCombinedWaveletParams(
@@ -208,7 +201,6 @@ b8 RendererRayTracingSystem::renderSoftShadowCombinedWavelet(mut GpuKernelComman
         groupsY,
         1u,
         bindless.shadowSoftGeometry,
-        opaqueInput,
         transparentInput,
         opaqueMoments,
         transparentMoments,

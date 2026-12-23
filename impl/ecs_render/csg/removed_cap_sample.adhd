@@ -39,9 +39,7 @@ NwbCsgRemovedCapSample NwbCsgSampleRemovedCapAtPixelWithDims(
         return result;
 
     const u32 count = Min(rawCount, Min(dims.z, s_ShaderCsgRemovedIntervalLayerCount));
-    [unroll] for(u32 index = 0u; index < s_ShaderCsgRemovedIntervalLayerCount; ++index){
-        if(index >= count)
-            break;
+    [loop] for(u32 index = 0u; index < count; ++index){
 
         const u32x3u texel = u32x3u(pixel.x, pixel.y, index);
         const u32x2u data = removedIntervalData.loadUniform(texel);

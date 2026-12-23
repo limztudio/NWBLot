@@ -275,6 +275,7 @@ b8 ShadowVisibilityTargetBuilder::build(mut DeferredFrameTargets targets){
         this.m_rayTracingState.softShadow.m_prevWorldToClipValid,
         this.m_rayTracingState.softShadow.m_softShadowHistoryFrontIsA
     );
+    this.m_rayTracingState.softShadow.m_softShadowTemporalPackedInTransparent = false;
 
     if(
         !CreateShadowVisibilityTarget(softHalfDesc, s_TransparentSoftHalfTargetName, "RendererSystem: failed to create soft transparent shadow half target", this.m_graphics, targets.transparentSoftHalf)

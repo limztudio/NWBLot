@@ -124,13 +124,13 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
             if(!NwbOpticalReadInstance(config, resume.mediumInstance, medOpt, result))
                 return result;
             media.count = 1u;
-            media.entries[0u].instance = resume.mediumInstance;
-            media.entries[0u].entityId = medOpt.entityId;
-            media.entries[0u].mode = medOpt.mode;
-            media.entries[0u].priority = medOpt.priority;
-            media.entries[0u].winding = resume.mediumWinding;
-            media.entries[0u].ior = resume.mediumIor;
-            media.entries[0u].absorption = resume.mediumAbsorption;
+            media.entry0.instance = resume.mediumInstance;
+            media.entry0.entityId = medOpt.entityId;
+            media.entry0.mode = medOpt.mode;
+            media.entry0.priority = medOpt.priority;
+            media.entry0.winding = resume.mediumWinding;
+            media.entry0.ior = resume.mediumIor;
+            media.entry0.absorption = resume.mediumAbsorption;
         }
     }
 #endif
@@ -154,7 +154,7 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
         u32 activeMediumInstance = 0xffffffffu;
 #if NWB_OPTICAL_CLOSED_MEDIA
         if(media.count == 1u)
-            activeMediumInstance = media.entries[0u].instance;
+            activeMediumInstance = media.entry0.instance;
 #endif
 #if NWB_OPTICAL_CSG_FAST
         b8 capBoundaryCertified = false;
@@ -228,10 +228,10 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
 #if NWB_OPTICAL_CSG_FAST
                 if(media.count == 1u){
                     result.resumeHasMedium = true;
-                    result.resumeMediumInstance = media.entries[0u].instance;
-                    result.resumeMediumWinding = media.entries[0u].winding;
-                    result.resumeMediumIor = media.entries[0u].ior;
-                    result.resumeMediumAbsorption = media.entries[0u].absorption;
+                    result.resumeMediumInstance = media.entry0.instance;
+                    result.resumeMediumWinding = media.entry0.winding;
+                    result.resumeMediumIor = media.entry0.ior;
+                    result.resumeMediumAbsorption = media.entry0.absorption;
                 }
                 result.resumeFastHit = closestGeometry.hit;
                 result.resumeFastFrontFace = closestGeometry.frontFace;

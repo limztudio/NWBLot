@@ -29,16 +29,24 @@ class ReflectionDepthPyramidBatchState : MoveOnly{
 class ReflectionTemporalState : MoveOnly{
     public ReflectionPostprocessSnapshot snapshot;
     public ReflectionHistoryReservation reservation;
+    public BufferHandle classifyArgsBuffer;
+    public GpuBuffer<u32> classifyPixelsDescriptor;
+    public GpuBuffer<u32> classifyArgsDescriptor;
     public u32 width;
     public u32 height;
     public b8 hardwareEnabled;
+    public b8 useIndirect;
 
-    public ReflectionTemporalState(const ReflectionFrameSnapshot resources){
+    public ReflectionTemporalState(const ReflectionFrameSnapshot resources, const b8 inUseIndirect){
         this.snapshot = resources.postprocess;
         this.reservation = ReflectionHistoryReservation(resources.postprocess.control, resources.postprocess.history);
+        this.classifyArgsBuffer = resources.classifyArgs;
+        this.classifyPixelsDescriptor = resources.classifyPixelsDescriptor;
+        this.classifyArgsDescriptor = resources.classifyArgsDescriptor;
         this.width = resources.parameters.width;
         this.height = resources.parameters.height;
         this.hardwareEnabled = resources.parameters.hardwareEnabled != 0u;
+        this.useIndirect = inUseIndirect && resources.classifyArgs.valid() && resources.classifyPixelsDescriptor.valid() && resources.classifyArgsDescriptor.valid();
     }
 }
 
@@ -234,7 +242,7 @@ Expected<GpuTaskId> DeclareReflectionPostprocessTasks(
     GpuTaskId dependency = initialDependency;
     const ReflectionPostprocessSnapshot snapshot = resources.postprocess;
     const SharedPool temporalPool = SharedPool();
-    const auto temporalStateResult = temporalPool.make<ReflectionTemporalState>(resources);
+    const auto temporalStateResult = temporalPool.make<ReflectionTemporalState>(resources, useIndirectSpatial);
     if(!temporalStateResult.has_value())
         return MakeUnexpected(Failure());
     const Shared<ReflectionTemporalState> temporalState = temporalStateResult.value();
@@ -253,8 +261,15 @@ Expected<GpuTaskId> DeclareReflectionPostprocessTasks(
             const GpuRWTexture2D<f32x4> currentHandle = snapshot.current.storage;
             const GpuTexture2D<f32x4> specularHandle = snapshot.opaqueSpecular;
             const GpuTexture2D<f32x4> previousHandle = snapshot.previous.sampled;
-            if(!graph.collectBindlessResourceUses(uses, graphics.getDevice().getDescriptorHeap(), GpuCollectResources(ReflectionTemporalPipeline, currentHandle, previousHandle, specularHandle)))
+            if(temporalState.deref().useIndirect && classifyPixelsRes.valid() && classifyArgsRes.valid()){
+                uses.push_back(ReadUse(classifyPixelsRes));
+                uses.push_back(ReadUse(classifyArgsRes, ResourceStates::ShaderResource | ResourceStates::IndirectArgument));
+                if(!graph.collectBindlessResourceUses(uses, graphics.getDevice().getDescriptorHeap(), GpuCollectResources(ReflectionTemporalPipeline, previousHandle, specularHandle, resources.classifyPixelsDescriptor, resources.classifyArgsDescriptor, currentHandle)))
+                    return MakeUnexpected(Failure());
+            }
+            else if(!graph.collectBindlessResourceUses(uses, graphics.getDevice().getDescriptorHeap(), GpuCollectResources(ReflectionTemporalPipeline, previousHandle, specularHandle, GpuBuffer<u32>(), GpuBuffer<u32>(), currentHandle))){
                 return MakeUnexpected(Failure());
+            }
         }
     }
     GpuTaskDesc desc = TaskDesc(s_ReflectionTemporalTaskName, s_ReflectionTemporalTaskLabel, dependency);
@@ -298,13 +313,34 @@ Expected<GpuTaskId> DeclareReflectionPostprocessTasks(
                 previousSampleCount = st.snapshot.history.previousSampleCount;
                 historyValid = 1u;
             }
-            return GpuDispatchGroups(
+            if(st.useIndirect){
+                return GpuDispatchIndirectVariant(
+                    ctx,
+                    ReflectionTemporalPipeline,
+                    ReflectionTemporalPipeline::NwbReflectionTemporalIndirect::V1,
+                    st.classifyArgsBuffer,
+                    32u,
+                    previousRadiance,
+                    opaqueSpecular,
+                    st.width,
+                    st.height,
+                    previousSampleCount,
+                    st.snapshot.history.settings.temporalMaxSamples,
+                    historyValid,
+                    outcome.sampleIndex,
+                    st.snapshot.history.settings.samplingSeed,
+                    st.classifyPixelsDescriptor,
+                    st.classifyArgsDescriptor,
+                    st.snapshot.current.storage
+                );
+            }
+            return GpuDispatchGroupsVariant(
                 ctx,
                 ReflectionTemporalPipeline,
+                ReflectionTemporalPipeline::NwbReflectionTemporalIndirect::V0,
                 DivideUpWrapping(st.width, s_ShaderReflectionTemporalGroupSize),
                 DivideUpWrapping(st.height, s_ShaderReflectionTemporalGroupSize),
                 1u,
-                st.snapshot.current.storage,
                 previousRadiance,
                 opaqueSpecular,
                 st.width,
@@ -313,7 +349,10 @@ Expected<GpuTaskId> DeclareReflectionPostprocessTasks(
                 st.snapshot.history.settings.temporalMaxSamples,
                 historyValid,
                 outcome.sampleIndex,
-                st.snapshot.history.settings.samplingSeed
+                st.snapshot.history.settings.samplingSeed,
+                GpuBuffer<u32>(),
+                GpuBuffer<u32>(),
+                st.snapshot.current.storage
             );
         });
     if(!temporalTask.has_value())

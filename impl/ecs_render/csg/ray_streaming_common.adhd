@@ -352,7 +352,7 @@ u32 NwbCsgRayFindOtherPointCutReceiver(
     return NwbCsgRayFindOtherPointCutReceiverExclude2(contextSlot, header, origin, direction, minimum, maximum, excludeInstance, s_ShaderCsgRayInvalidIndex, outOtherInstance);
 }
 
-b8 NwbCsgRayHitAnalyticCertifiedWithOrigin(
+b8 NwbCsgRayHitAnalyticCertifiedWithOriginExclude(
     const u32 contextSlot,
     const NwbCsgRayContextHeader header,
     const VectorSingle origin,
@@ -363,7 +363,8 @@ b8 NwbCsgRayHitAnalyticCertifiedWithOrigin(
     const u32 hitInstance,
     const b8 hitIsCsg,
     const b8 hitIsTrans,
-    const b8 originOutsideUncutTransparent
+    const b8 originOutsideUncutTransparent,
+    const u32 excludeInstance
 ){
     if(!NwbCsgRaySupportsGlobalFastPath(header) || !NwbCsgRaySupportsGlobalReceiverBounds(header))
         return false;
@@ -385,7 +386,7 @@ b8 NwbCsgRayHitAnalyticCertifiedWithOrigin(
     [loop] for(u32 pass = 0u; pass < 2u; ++pass){
         u32 count = 0u;
         if(pass == 0u){
-            if(hitIsCsg)
+            if(hitIsCsg && hitInstance != excludeInstance)
                 count = 1u;
         }
         else if(hasOther){
@@ -417,7 +418,7 @@ b8 NwbCsgRayHitAnalyticCertifiedWithOrigin(
             }
             else{
                 candInst = NwbCsgRayActiveInstance(contextSlot, header, i);
-                if(hitIsCsg && candInst == hitInstance)
+                if((hitIsCsg && candInst == hitInstance) || candInst == excludeInstance)
                     continue;
                 VectorSingle rMin = VectorSingle(0.0f);
                 VectorSingle rMax = VectorSingle(0.0f);
@@ -461,6 +462,22 @@ b8 NwbCsgRayHitAnalyticCertifiedWithOrigin(
         }
     }
     return true;
+}
+
+b8 NwbCsgRayHitAnalyticCertifiedWithOrigin(
+    const u32 contextSlot,
+    const NwbCsgRayContextHeader header,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 hitT,
+    const f32 hitTol,
+    const u32 hitInstance,
+    const b8 hitIsCsg,
+    const b8 hitIsTrans,
+    const b8 originOutsideUncutTransparent
+){
+    return NwbCsgRayHitAnalyticCertifiedWithOriginExclude(contextSlot, header, origin, direction, minimum, hitT, hitTol, hitInstance, hitIsCsg, hitIsTrans, originOutsideUncutTransparent, s_ShaderCsgRayInvalidIndex);
 }
 
 b8 NwbCsgRayHitAnalyticCertified(
@@ -543,25 +560,132 @@ b8 NwbCsgRaySharedEdgeMatchCorner(
     return false;
 }
 
-b8 NwbCsgRaySharedEdgeAtBary(const NwbRtInstanceMaterial material, const u32 seenPrim, const u32 prim, const f32x2u bary){
-    if(seenPrim == prim)
-        return true;
-    const VectorSingle w = VectorSingle(1.0f - bary.x - bary.y, bary.x, bary.y, 0.0f);
-    const f32 supportEps = s_RaytraceIncidentSupportEpsilonScale * s_FloatEpsilon;
-    const VectorSingle epsStrict = VectorSingle(supportEps, supportEps, supportEps, -1.0f);
-    if(All(Abs(w) > epsStrict) && !Any(w >= VectorSingle(1.0f - supportEps)))
-        return false;
+void NwbCsgRayResolveSameSignTie(
+    const u32 materialSlot,
+    const u32 instanceIndex,
+    const u32 seenPrim,
+    const u32 prim,
+    const f32x2u bary,
+    out b8 outCoplanarSeam,
+    out b8 outSharedEdge
+){
+    outCoplanarSeam = false;
+    outSharedEdge = false;
+    if(seenPrim == prim){
+        outCoplanarSeam = true;
+        return;
+    }
+    const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(materialSlot).loadUniform(instanceIndex);
     const GpuBuffer<u32> indexBuffer = material.indices;
     const GpuBuffer<f32x3u> positionBuffer = material.positions;
     const u32 firstBase = seenPrim * s_RaytraceTriangleCornerCount;
     const u32 secondBase = prim * s_RaytraceTriangleCornerCount;
-    const VectorSingle firstPos0 = VectorSingle(positionBuffer[indexBuffer[firstBase + 0u]], 0.0f);
-    const VectorSingle firstPos1 = VectorSingle(positionBuffer[indexBuffer[firstBase + 1u]], 0.0f);
-    const VectorSingle firstPos2 = VectorSingle(positionBuffer[indexBuffer[firstBase + 2u]], 0.0f);
-    const VectorSingle secondPos0 = VectorSingle(positionBuffer[indexBuffer[secondBase + 0u]], 0.0f);
-    const VectorSingle secondPos1 = VectorSingle(positionBuffer[indexBuffer[secondBase + 1u]], 0.0f);
-    const VectorSingle secondPos2 = VectorSingle(positionBuffer[indexBuffer[secondBase + 2u]], 0.0f);
-    return NwbCsgRaySharedEdgeMatchCorner(w.x, w.y, supportEps, secondPos0, secondPos2, firstPos0, firstPos1, firstPos2)
+    const u32 f0 = indexBuffer[firstBase + 0u];
+    const u32 f1 = indexBuffer[firstBase + 1u];
+    const u32 f2 = indexBuffer[firstBase + 2u];
+    const u32 s0 = indexBuffer[secondBase + 0u];
+    const u32 s1 = indexBuffer[secondBase + 1u];
+    const u32 s2 = indexBuffer[secondBase + 2u];
+    b8 hasOpposite = false;
+    u32 oppositeVertex = 0u;
+    if(f0 == s1 && f1 == s0){
+        oppositeVertex = s2;
+        hasOpposite = true;
+    }
+    if(f0 == s2 && f1 == s1){
+        oppositeVertex = s0;
+        hasOpposite = true;
+    }
+    if(f0 == s0 && f1 == s2){
+        oppositeVertex = s1;
+        hasOpposite = true;
+    }
+    if(f1 == s1 && f2 == s0){
+        oppositeVertex = s2;
+        hasOpposite = true;
+    }
+    if(f1 == s2 && f2 == s1){
+        oppositeVertex = s0;
+        hasOpposite = true;
+    }
+    if(f1 == s0 && f2 == s2){
+        oppositeVertex = s1;
+        hasOpposite = true;
+    }
+    if(f2 == s1 && f0 == s0){
+        oppositeVertex = s2;
+        hasOpposite = true;
+    }
+    if(f2 == s2 && f0 == s1){
+        oppositeVertex = s0;
+        hasOpposite = true;
+    }
+    if(f2 == s0 && f0 == s2){
+        oppositeVertex = s1;
+        hasOpposite = true;
+    }
+    b8 firstPosLoaded = false;
+    VectorSingle firstPos0 = VectorSingle(0.0f);
+    VectorSingle firstPos1 = VectorSingle(0.0f);
+    VectorSingle firstPos2 = VectorSingle(0.0f);
+    if(hasOpposite && oppositeVertex != f0 && oppositeVertex != f1 && oppositeVertex != f2){
+        firstPos0 = VectorSingle(positionBuffer[f0], 0.0f);
+        firstPos1 = VectorSingle(positionBuffer[f1], 0.0f);
+        firstPos2 = VectorSingle(positionBuffer[f2], 0.0f);
+        firstPosLoaded = true;
+        const VectorSingle v3 = VectorSingle(positionBuffer[oppositeVertex], 0.0f);
+        const VectorSingle a = NwbRayTraceScaleGeometryVector(firstPos1 - firstPos0);
+        const VectorSingle b = NwbRayTraceScaleGeometryVector(firstPos2 - firstPos0);
+        const VectorSingle c = NwbRayTraceScaleGeometryVector(v3 - firstPos0);
+        const VectorSingle normal = Cross(a.xyz, b.xyz);
+        const f32 determinant = Dot(normal.xyz, c.xyz);
+        const VectorSingle absA = Abs(a);
+        const VectorSingle crossMag = Abs(VectorSingle(b.yzx, 0.0f) * VectorSingle(c.zxy, 0.0f)) + Abs(VectorSingle(b.zxy, 0.0f) * VectorSingle(c.yzx, 0.0f));
+        const f32 magnitude = Dot(absA.xyz, crossMag.xyz);
+        const f32 error = s_RaytraceCoplanarSeamEpsilonScale * s_FloatEpsilon * magnitude;
+        if(IsFinite(determinant) && IsFinite(error) && Dot(normal.xyz, normal.xyz) > 0.0f && Abs(determinant) <= error){
+            outCoplanarSeam = true;
+            return;
+        }
+    }
+    const VectorSingle w = VectorSingle(1.0f - bary.x - bary.y, bary.x, bary.y, 0.0f);
+    const f32 supportEps = s_RaytraceIncidentSupportEpsilonScale * s_FloatEpsilon;
+    const VectorSingle epsStrict = VectorSingle(supportEps, supportEps, supportEps, -1.0f);
+    if(All(Abs(w) > epsStrict) && !Any(w >= VectorSingle(1.0f - supportEps)))
+        return;
+    if(!firstPosLoaded){
+        firstPos0 = VectorSingle(positionBuffer[f0], 0.0f);
+        firstPos1 = VectorSingle(positionBuffer[f1], 0.0f);
+        firstPos2 = VectorSingle(positionBuffer[f2], 0.0f);
+    }
+    VectorSingle secondPos0 = VectorSingle(0.0f);
+    if(s0 == f0)
+        secondPos0 = firstPos0;
+    else if(s0 == f1)
+        secondPos0 = firstPos1;
+    else if(s0 == f2)
+        secondPos0 = firstPos2;
+    else
+        secondPos0 = VectorSingle(positionBuffer[s0], 0.0f);
+    VectorSingle secondPos1 = VectorSingle(0.0f);
+    if(s1 == f0)
+        secondPos1 = firstPos0;
+    else if(s1 == f1)
+        secondPos1 = firstPos1;
+    else if(s1 == f2)
+        secondPos1 = firstPos2;
+    else
+        secondPos1 = VectorSingle(positionBuffer[s1], 0.0f);
+    VectorSingle secondPos2 = VectorSingle(0.0f);
+    if(s2 == f0)
+        secondPos2 = firstPos0;
+    else if(s2 == f1)
+        secondPos2 = firstPos1;
+    else if(s2 == f2)
+        secondPos2 = firstPos2;
+    else
+        secondPos2 = VectorSingle(positionBuffer[s2], 0.0f);
+    outSharedEdge = NwbCsgRaySharedEdgeMatchCorner(w.x, w.y, supportEps, secondPos0, secondPos2, firstPos0, firstPos1, firstPos2)
         || NwbCsgRaySharedEdgeMatchCorner(w.y, w.z, supportEps, secondPos1, secondPos0, firstPos0, firstPos1, firstPos2)
         || NwbCsgRaySharedEdgeMatchCorner(w.z, w.x, supportEps, secondPos2, secondPos1, firstPos0, firstPos1, firstPos2);
 }
@@ -634,10 +758,12 @@ b8 NwbCsgRayStreamingConsumeCrossing(
         }
 #endif
         if(foundSameTie){
-            if(NwbRayTraceCoplanarSeam(materialSlot, instanceIndex, sameTiePrim, primitive))
+            b8 isCoplanarSeam = false;
+            b8 isSharedEdge = false;
+            NwbCsgRayResolveSameSignTie(materialSlot, instanceIndex, sameTiePrim, primitive, barycentrics, isCoplanarSeam, isSharedEdge);
+            if(isCoplanarSeam)
                 return true;
-            const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(materialSlot)[instanceIndex];
-            if(NwbCsgRaySharedEdgeAtBary(material, sameTiePrim, primitive, barycentrics)){
+            if(isSharedEdge){
                 u32 dummyInterval = 0u;
                 if(strictNormals && distance > minimum && NwbCsgRayStreamingIsUncut(distance, cuts, dummyInterval)){
                     if((state.stateFlags & s_CsgStreamFlagHasAmbiguousTie) == 0u || distance < state.minAmbiguousTieT){
@@ -663,75 +789,72 @@ b8 NwbCsgRayStreamingConsumeCrossing(
         f32 signedDistance = distance;
         if(windingDelta < 0)
             signedDistance = -distance;
-        if(state.hitCount == 0u){
-            state.seenT0.x = signedDistance;
-            state.seenP0.x = primitive;
-        }
-        else if(state.hitCount == 1u){
-            state.seenT0.y = signedDistance;
-            state.seenP0.y = primitive;
-        }
-        else if(state.hitCount == 2u){
-            state.seenT0.z = signedDistance;
-            state.seenP0.z = primitive;
-        }
-        else if(state.hitCount == 3u){
-            state.seenT0.w = signedDistance;
-            state.seenP0.w = primitive;
-        }
-        else if(state.hitCount == 4u){
-            state.seenT1.x = signedDistance;
-            state.seenP1.x = primitive;
-        }
-        else if(state.hitCount == 5u){
-            state.seenT1.y = signedDistance;
-            state.seenP1.y = primitive;
-        }
-        else if(state.hitCount == 6u){
-            state.seenT1.z = signedDistance;
-            state.seenP1.z = primitive;
+        const u32 group = state.hitCount >> 2u;
+        const u32 lane = state.hitCount & 3u;
+        const VectorSingle laneIdx = VectorSingle(cast<f32>(lane));
+        const VectorSingle lanePattern = VectorSingle(0.0f, 1.0f, 2.0f, 3.0f);
+        const VectorSingle sdVec = VectorSingle(signedDistance);
+        if(group == 0u){
+            const VectorSingle u0 = Select(laneIdx == lanePattern, sdVec, VectorSingle(state.seenT0));
+            state.seenT0 = f32x4(u0.x, u0.y, u0.z, u0.w);
+            if(lane == 0u)
+                state.seenP0.x = primitive;
+            else if(lane == 1u)
+                state.seenP0.y = primitive;
+            else if(lane == 2u)
+                state.seenP0.z = primitive;
+            else
+                state.seenP0.w = primitive;
         }
 #if NWB_CSG_STREAM_SEEN_CAPACITY > 8u
-        else if(state.hitCount == 7u){
-            state.seenT1.w = signedDistance;
-            state.seenP1.w = primitive;
+        else if(group == 1u){
+            const VectorSingle u1 = Select(laneIdx == lanePattern, sdVec, VectorSingle(state.seenT1));
+            state.seenT1 = f32x4(u1.x, u1.y, u1.z, u1.w);
+            if(lane == 0u)
+                state.seenP1.x = primitive;
+            else if(lane == 1u)
+                state.seenP1.y = primitive;
+            else if(lane == 2u)
+                state.seenP1.z = primitive;
+            else
+                state.seenP1.w = primitive;
         }
-        else if(state.hitCount == 8u){
-            state.seenT2.x = signedDistance;
-            state.seenP2.x = primitive;
-        }
-        else if(state.hitCount == 9u){
-            state.seenT2.y = signedDistance;
-            state.seenP2.y = primitive;
-        }
-        else if(state.hitCount == 10u){
-            state.seenT2.z = signedDistance;
-            state.seenP2.z = primitive;
-        }
-        else if(state.hitCount == 11u){
-            state.seenT2.w = signedDistance;
-            state.seenP2.w = primitive;
-        }
-        else if(state.hitCount == 12u){
-            state.seenT3.x = signedDistance;
-            state.seenP3.x = primitive;
-        }
-        else if(state.hitCount == 13u){
-            state.seenT3.y = signedDistance;
-            state.seenP3.y = primitive;
-        }
-        else if(state.hitCount == 14u){
-            state.seenT3.z = signedDistance;
-            state.seenP3.z = primitive;
+        else if(group == 2u){
+            const VectorSingle u2 = Select(laneIdx == lanePattern, sdVec, VectorSingle(state.seenT2));
+            state.seenT2 = f32x4(u2.x, u2.y, u2.z, u2.w);
+            if(lane == 0u)
+                state.seenP2.x = primitive;
+            else if(lane == 1u)
+                state.seenP2.y = primitive;
+            else if(lane == 2u)
+                state.seenP2.z = primitive;
+            else
+                state.seenP2.w = primitive;
         }
         else{
-            state.seenT3.w = signedDistance;
-            state.seenP3.w = primitive;
+            const VectorSingle u3 = Select(laneIdx == lanePattern, sdVec, VectorSingle(state.seenT3));
+            state.seenT3 = f32x4(u3.x, u3.y, u3.z, u3.w);
+            if(lane == 0u)
+                state.seenP3.x = primitive;
+            else if(lane == 1u)
+                state.seenP3.y = primitive;
+            else if(lane == 2u)
+                state.seenP3.z = primitive;
+            else
+                state.seenP3.w = primitive;
         }
 #else
         else{
-            state.seenT1.w = signedDistance;
-            state.seenP1.w = primitive;
+            const VectorSingle u1 = Select(laneIdx == lanePattern, sdVec, VectorSingle(state.seenT1));
+            state.seenT1 = f32x4(u1.x, u1.y, u1.z, u1.w);
+            if(lane == 0u)
+                state.seenP1.x = primitive;
+            else if(lane == 1u)
+                state.seenP1.y = primitive;
+            else if(lane == 2u)
+                state.seenP1.z = primitive;
+            else
+                state.seenP1.w = primitive;
         }
 #endif
 #else

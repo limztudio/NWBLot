@@ -253,7 +253,7 @@ b8 RendererReflectionSystem::prepareResources(const u32 width, const u32 height,
         }
     }
     const u64 spatialTileCount = cast<u64>(DivideUpWrapping(width, s_ShaderReflectionSpatialGroupSize)) * cast<u64>(DivideUpWrapping(height, s_ShaderReflectionSpatialGroupSize));
-    const u64 classifyPixelsByteSize = (cast<u64>(width) * cast<u64>(height) * 2u + spatialTileCount) * 4u;
+    const u64 classifyPixelsByteSize = (cast<u64>(width) * cast<u64>(height) * 3u + spatialTileCount) * 4u;
     auto classifyPixelsResult = CreateReflectionScratchBuffer(this.m_graphics, s_ReflectionClassifyPixelsBufferName, classifyPixelsByteSize, 4u, false, false);
     if(classifyPixelsResult.has_value())
         this.m_resources.classifyPixels = classifyPixelsResult.value();

@@ -33,7 +33,6 @@ void NwbShadowMergeCombinedTiles(
     const b8 acceptTransparentHistory,
     const b8 opaqueTileUniform,
     const b8 transTileUniform,
-    const GpuTexture2DArray<f32x4> opaqueHistoryIn,
     const GpuTexture2DArray<f32x4> opaqueMomentsIn,
     const GpuTexture2DArray<f32x4> transparentHistoryIn,
     const GpuTexture2DArray<f32x4> transparentMomentsIn,
@@ -56,7 +55,7 @@ void NwbShadowMergeCombinedTiles(
     if(!valid){
         outOpaque.history = f32x4(curOpaque, curOpaque, curOpaque, 1.0f);
         outOpaque.moments = f32x4(curOpaque, curOpaque * curOpaque, 0.0f, 0.0f);
-        outTransparent.history = f32x4(curTrans.x, curTrans.y, curTrans.z, 1.0f);
+        outTransparent.history = f32x4(curTrans.x, curTrans.y, curTrans.z, curOpaque);
         const f32 lumaCur0 = cast<f32>(lumaCur);
         outTransparent.moments = f32x4(lumaCur0, lumaCur0 * lumaCur0, 0.0f, 0.0f);
         return;
@@ -78,12 +77,9 @@ void NwbShadowMergeCombinedTiles(
                 const f16 nNext = Min(nOpaque + 1.0h, cast<f16>(s_ShaderShadowTemporalMaxHistory));
                 const f16 m1 = Lerp(m1PrevOpaque, curOpaqueHalf, alpha);
                 const f16 m2 = Lerp(m2PrevOpaque, curOpaqueHalf * curOpaqueHalf, alpha);
-                outOpaque.history = f32x4(curOpaque, curOpaque, curOpaque, 1.0f);
                 outOpaque.moments = f32x4(cast<f32>(m1), cast<f32>(m2), cast<f32>(nNext), 0.0f);
             }
             else{
-                const f16 histHalf = cast<f16>(opaqueHistoryIn.loadUniform(i32x4u(hp.x, hp.y, cast<i32>(slot), 0)).x);
-                histOpaque = cast<f32>(histHalf);
                 needOpaqueClamp = true;
             }
         }
@@ -105,34 +101,42 @@ void NwbShadowMergeCombinedTiles(
                 const f16 nNext = Min(nTrans + 1.0h, cast<f16>(s_ShaderShadowTemporalMaxHistory));
                 const f16 m1 = Lerp(m1PrevTrans, lumaCur, alpha);
                 const f16 m2 = Lerp(m2PrevTrans, lumaCur * lumaCur, alpha);
-                outTransparent.history = f32x4(cast<f32>(currentVisibilitySample.x), cast<f32>(currentVisibilitySample.y), cast<f32>(currentVisibilitySample.z), 1.0f);
                 outTransparent.moments = f32x4(cast<f32>(m1), cast<f32>(m2), cast<f32>(nNext), 0.0f);
             }
             else{
-                const VectorSingle historySample = VectorSingle(transparentHistoryIn.loadUniform(i32x4u(hp.x, hp.y, cast<i32>(slot), 0)));
-                histTrans = VectorSingle(
-                    cast<f32>(cast<f16>(historySample.x)),
-                    cast<f32>(cast<f16>(historySample.y)),
-                    cast<f32>(cast<f16>(historySample.z)),
-                    0.0f
-                );
                 needTransClamp = true;
             }
         }
     }
 
-    if(!needOpaqueClamp && (!acceptOpaqueHistory || nOpaque <= 0.0h)){
-        outOpaque.history = f32x4(curOpaque, curOpaque, curOpaque, 1.0f);
-        outOpaque.moments = f32x4(curOpaque, cast<f32>(curOpaqueHalf * curOpaqueHalf), 1.0f, 0.0f);
+    if(needOpaqueClamp || needTransClamp){
+        const VectorSingle historySample = VectorSingle(transparentHistoryIn.loadUniform(i32x4u(hp.x, hp.y, cast<i32>(slot), 0)));
+        if(needOpaqueClamp)
+            histOpaque = cast<f32>(cast<f16>(historySample.w));
+        if(needTransClamp){
+            histTrans = VectorSingle(
+                cast<f32>(cast<f16>(historySample.x)),
+                cast<f32>(cast<f16>(historySample.y)),
+                cast<f32>(cast<f16>(historySample.z)),
+                0.0f
+            );
+        }
     }
+
+    f32 outOpaqueVis = curOpaque;
+    f32x3u outTransVis = f32x3u(curTrans.x, curTrans.y, curTrans.z);
+    if(!needOpaqueClamp && (!acceptOpaqueHistory || nOpaque <= 0.0h))
+        outOpaque.moments = f32x4(curOpaque, cast<f32>(curOpaqueHalf * curOpaqueHalf), 1.0f, 0.0f);
     if(!needTransClamp && (!acceptTransparentHistory || nTrans <= 0.0h)){
         const f16 m1 = lumaCur;
         const f16 m2 = lumaCur * lumaCur;
-        outTransparent.history = f32x4(cast<f32>(currentVisibilitySample.x), cast<f32>(currentVisibilitySample.y), cast<f32>(currentVisibilitySample.z), 1.0f);
         outTransparent.moments = f32x4(cast<f32>(m1), cast<f32>(m2), 1.0f, 0.0f);
     }
-    if(!needOpaqueClamp && !needTransClamp)
+    if(!needOpaqueClamp && !needTransClamp){
+        outOpaque.history = f32x4(outOpaqueVis, outOpaqueVis, outOpaqueVis, 1.0f);
+        outTransparent.history = f32x4(outTransVis.x, outTransVis.y, outTransVis.z, outOpaqueVis);
         return;
+    }
 
     const f16 histRawOpaque = cast<f16>(histOpaque);
     const f16 temporalDeltaOpaque = curOpaqueHalf - histRawOpaque;
@@ -205,11 +209,10 @@ void NwbShadowMergeCombinedTiles(
         const f16 nEff = nOpaque * Saturate(1.0h - cast<f16>(s_ShaderShadowTemporalAntilag) * tempGrad);
         const f16 alpha = Max(1.0h / (nEff + 1.0h), cast<f16>(s_ShaderShadowTemporalAlphaMin));
         const f16 outVis = Lerp(histClampedHalf, curOpaqueHalf, alpha);
-        const f32 outVisF = cast<f32>(outVis);
+        outOpaqueVis = cast<f32>(outVis);
         const f16 nNext = Min(nEff + 1.0h, cast<f16>(s_ShaderShadowTemporalMaxHistory));
         const f16 m1 = Lerp(m1PrevOpaque, curOpaqueHalf, alpha);
         const f16 m2 = Lerp(m2PrevOpaque, curOpaqueHalf * curOpaqueHalf, alpha);
-        outOpaque.history = f32x4(outVisF, outVisF, outVisF, 1.0f);
         outOpaque.moments = f32x4(cast<f32>(m1), cast<f32>(m2), cast<f32>(nNext), 0.0f);
     }
 
@@ -236,12 +239,14 @@ void NwbShadowMergeCombinedTiles(
         const f16 nEff = nTrans * Saturate(1.0h - cast<f16>(s_ShaderShadowTemporalAntilag) * tempGrad);
         const f16 alpha = Max(1.0h / (nEff + 1.0h), cast<f16>(s_ShaderShadowTemporalAlphaMin));
         const VectorHalf outVis = Lerp(histClampedHalf, currentVisibilitySample, alpha);
+        outTransVis = f32x3u(cast<f32>(outVis.x), cast<f32>(outVis.y), cast<f32>(outVis.z));
         const f16 nNext = Min(nEff + 1.0h, cast<f16>(s_ShaderShadowTemporalMaxHistory));
         const f16 m1 = Lerp(m1PrevTrans, lumaCur, alpha);
         const f16 m2 = Lerp(m2PrevTrans, lumaCur * lumaCur, alpha);
-        outTransparent.history = f32x4(cast<f32>(outVis.x), cast<f32>(outVis.y), cast<f32>(outVis.z), 1.0f);
         outTransparent.moments = f32x4(cast<f32>(m1), cast<f32>(m2), cast<f32>(nNext), 0.0f);
     }
+    outOpaque.history = f32x4(outOpaqueVis, outOpaqueVis, outOpaqueVis, 1.0f);
+    outTransparent.history = f32x4(outTransVis.x, outTransVis.y, outTransVis.z, outOpaqueVis);
 }
 
 class ShadowReprojectMergeCombinedPipeline{
@@ -251,13 +256,11 @@ class ShadowReprojectMergeCombinedPipeline{
         const GpuTexture2D<f32x4> geometryPrev,
         const GpuTexture2D<f32x4> worldPosition,
         const GpuTexture2DArray<f32x4> opaqueSoftTrace,
-        const GpuTexture2DArray<f32x4> opaqueHistoryIn,
         const GpuTexture2DArray<f32x4> opaqueMomentsIn,
         const GpuTexture2DArray<f32x4> transparentSoftTrace,
         const GpuTexture2DArray<f32x4> transparentHistoryIn,
         const GpuTexture2DArray<f32x4> transparentMomentsIn,
         const NwbShadowCombinedTemporalParams params,
-        mut GpuRWTexture2DArray<f32x4> opaqueHistoryOut,
         mut GpuRWTexture2DArray<f32x4> opaqueMomentsOut,
         mut GpuRWTexture2DArray<f32x4> transparentHistoryOut,
         mut GpuRWTexture2DArray<f32x4> transparentMomentsOut
@@ -341,7 +344,6 @@ class ShadowReprojectMergeCombinedPipeline{
         if(!anyValid){
             if(inBounds){
                 for(u32 slot = 0u; slot < slotEnd; ++slot){
-                    opaqueHistoryOut.storeUniform(u32x3u(h.x, h.y, slot), f32x4(1.0f, 1.0f, 1.0f, 1.0f));
                     opaqueMomentsOut.storeUniform(u32x3u(h.x, h.y, slot), f32x4(1.0f, 1.0f, 0.0f, 0.0f));
                     transparentHistoryOut.storeUniform(u32x3u(h.x, h.y, slot), f32x4(1.0f, 1.0f, 1.0f, 1.0f));
                     transparentMomentsOut.storeUniform(u32x3u(h.x, h.y, slot), f32x4(1.0f, 1.0f, 0.0f, 0.0f));
@@ -444,14 +446,12 @@ class ShadowReprojectMergeCombinedPipeline{
                     acceptTransparentHistory,
                     opaqueTileUniform,
                     transTileUniform,
-                    opaqueHistoryIn,
                     opaqueMomentsIn,
                     transparentHistoryIn,
                     transparentMomentsIn,
                     opaqueResult,
                     transparentResult
                 );
-                opaqueHistoryOut.storeUniform(u32x3u(h.x, h.y, slot), opaqueResult.history);
                 opaqueMomentsOut.storeUniform(u32x3u(h.x, h.y, slot), opaqueResult.moments);
                 transparentHistoryOut.storeUniform(u32x3u(h.x, h.y, slot), transparentResult.history);
                 transparentMomentsOut.storeUniform(u32x3u(h.x, h.y, slot), transparentResult.moments);

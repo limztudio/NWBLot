@@ -583,58 +583,109 @@ void NwbCsgRayResolveStreamingWithBehindHw(
                 skip2 = s_ShaderCsgRayInvalidIndex;
             }
             u32 phaseBehindMask = effectiveBehindMask;
+            const f32 behindCutoffMargin = s_CsgRayCutoffEpsilonScale * s_FloatEpsilon * (Length(o3.xyz) + Max(Abs(behindTMin), Abs(behindMax)) + 1.0f);
+            f32 transSegEn = 0.0f;
+            f32 transSegEx = 0.0f;
             if((phaseBehindMask & (s_ShaderRtCsgTransparentInstanceMask | s_ShaderRtOpticalTransparentInstanceMask)) != 0u
-                && !NwbCsgRayHitsTransparentReceivers(csgHeader, o3, d3, behindTMin, behindMax)){
+                && !NwbCsgRayHitsTransparentReceiversSegment(csgHeader, o3, d3, behindTMin, behindMax, transSegEn, transSegEx)){
                 phaseBehindMask &= ~s_ShaderRtCsgTransparentInstanceMask;
                 if((csgHeader.headerFlags & s_ShaderCsgRayHeaderNoOrdinaryTransparent) != 0u)
                     phaseBehindMask &= ~s_ShaderRtOpticalTransparentInstanceMask;
             }
+            f32 opqSegEn = 0.0f;
+            f32 opqSegEx = 0.0f;
             if((phaseBehindMask & s_ShaderRtCsgOpaqueInstanceMask) != 0u
-                && !NwbCsgRayHitsOpaqueReceivers(csgHeader, o3, d3, behindTMin, behindMax))
+                && !NwbCsgRayHitsOpaqueReceiversSegment(csgHeader, o3, d3, behindTMin, behindMax, opqSegEn, opqSegEx))
                 phaseBehindMask &= ~s_ShaderRtCsgOpaqueInstanceMask;
 #ifndef NWB_GI_CSG_STREAM
             if((phaseBehindMask & skippedClassMask) != 0u && NwbCsgRaySupportsActiveReceiverBounds(csgHeader)){
                 const u32 opqActiveCount = NwbCsgRayOpaqueActiveReceiverCount(csgContextSlot, csgHeader);
                 if((phaseBehindMask & s_ShaderRtCsgOpaqueInstanceMask) != 0u && (skippedClassMask & s_ShaderRtCsgOpaqueInstanceMask) != 0u){
-                    b8 anyUnskippedOpaque = false;
-                    [loop] for(u32 ai = 0u; ai < opqActiveCount; ++ai){
-                        const u32 candId = NwbCsgRayActiveInstance(csgContextSlot, csgHeader, ai);
-                        const b8 alreadySkipped = (candId < 32u && (skippedMask & (1u << candId)) != 0u) || (candId >= 32u && (candId == skip0 || candId == skip1 || candId == skip2));
-                        if(alreadySkipped)
-                            continue;
-                        VectorSingle rMin = VectorSingle(0.0f);
-                        VectorSingle rMax = VectorSingle(0.0f);
-                        NwbCsgRayLoadActiveReceiverBounds(csgContextSlot, csgHeader, ai, rMin, rMax);
-                        f32 rEntry = 0.0f;
-                        if(NwbBvhRayConservativeAabb(o3, d3, behindTMin, behindMax, rMin, rMax, rEntry)){
+                    b8 hasSharedOpqCut = false;
+                    VectorSingle sharedOpqCut = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+                    if((csgHeader.headerFlags & s_ShaderCsgRayHeaderSingleSharedOpaqueCutter) != 0u){
+                        const u32 sharedOpqIdx = (csgHeader.headerFlags >> s_ShaderCsgRayHeaderSharedOpaqueCutterShift) & s_ShaderCsgRayHeaderSharedOpaqueCutterMask;
+                        if(sharedOpqIdx < csgHeader.cutterCount){
+                            const NwbCsgCutter sharedOpqCutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, csgHeader, sharedOpqIdx);
+                            hasSharedOpqCut = NwbCsgTryExactBoxInterval(o3, d3, sharedOpqCutter, sharedOpqCut) == s_CsgIntervalResultOk && sharedOpqCut.y > sharedOpqCut.x;
+                        }
+                    }
+                    if(hasSharedOpqCut && NwbCsgRayCutCoversSegment(sharedOpqCut, VectorSingle(Max(behindTMin, opqSegEn), Min(behindMax, opqSegEx), 0.0f, 0.0f), behindCutoffMargin)){
+                        phaseBehindMask &= ~s_ShaderRtCsgOpaqueInstanceMask;
+                    }
+                    else{
+                        b8 anyUnskippedOpaque = false;
+                        [loop] for(u32 ai = 0u; ai < opqActiveCount; ++ai){
+                            const u32 candId = NwbCsgRayActiveInstance(csgContextSlot, csgHeader, ai);
+                            const b8 alreadySkipped = (candId < 32u && (skippedMask & (1u << candId)) != 0u) || (candId >= 32u && (candId == skip0 || candId == skip1 || candId == skip2));
+                            if(alreadySkipped)
+                                continue;
+                            VectorSingle rMin = VectorSingle(0.0f);
+                            VectorSingle rMax = VectorSingle(0.0f);
+                            NwbCsgRayLoadActiveReceiverBounds(csgContextSlot, csgHeader, ai, rMin, rMax);
+                            f32 rEntry = 0.0f;
+                            if(!NwbBvhRayConservativeAabb(o3, d3, behindTMin, behindMax, rMin, rMax, rEntry))
+                                continue;
+                            const NwbCsgRayInstance candInst = NwbCsgRayLoadInstanceFromHeader(csgContextSlot, csgHeader, candId);
+                            const VectorSingle candSeg = NwbCsgRayReceiverSegment(candInst, NwbCsgRayReceiverRoot(candInst), o3, d3);
+                            const f32 segLo = Max(behindTMin, candSeg.x);
+                            const f32 segHi = Min(behindMax, candSeg.y);
+                            if(candSeg.y <= candSeg.x || segHi <= segLo)
+                                continue;
+                            if(hasSharedOpqCut && NwbCsgRayCutCoversSegment(sharedOpqCut, VectorSingle(segLo, segHi, 0.0f, 0.0f), behindCutoffMargin))
+                                continue;
                             anyUnskippedOpaque = true;
                             break;
                         }
+                        if(!anyUnskippedOpaque)
+                            phaseBehindMask &= ~s_ShaderRtCsgOpaqueInstanceMask;
                     }
-                    if(!anyUnskippedOpaque)
-                        phaseBehindMask &= ~s_ShaderRtCsgOpaqueInstanceMask;
                 }
                 const u32 transClassBits = s_ShaderRtCsgTransparentInstanceMask | s_ShaderRtOpticalTransparentInstanceMask;
                 if((phaseBehindMask & transClassBits) != 0u && (skippedClassMask & transClassBits) != 0u){
-                    b8 anyUnskippedTrans = false;
-                    [loop] for(u32 ai = opqActiveCount; ai < csgHeader.activeReceiverCount; ++ai){
-                        const u32 candId = NwbCsgRayActiveInstance(csgContextSlot, csgHeader, ai);
-                        const b8 alreadySkipped = (candId < 32u && (skippedMask & (1u << candId)) != 0u) || (candId >= 32u && (candId == skip0 || candId == skip1 || candId == skip2));
-                        if(alreadySkipped)
-                            continue;
-                        VectorSingle rMin = VectorSingle(0.0f);
-                        VectorSingle rMax = VectorSingle(0.0f);
-                        NwbCsgRayLoadActiveReceiverBounds(csgContextSlot, csgHeader, ai, rMin, rMax);
-                        f32 rEntry = 0.0f;
-                        if(NwbBvhRayConservativeAabb(o3, d3, behindTMin, behindMax, rMin, rMax, rEntry)){
-                            anyUnskippedTrans = true;
-                            break;
+                    b8 hasSharedTransCut = false;
+                    VectorSingle sharedTransCut = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+                    if((csgHeader.headerFlags & s_ShaderCsgRayHeaderSingleSharedTransparentCutter) != 0u && opqActiveCount < csgHeader.activeReceiverCount){
+                        const u32x4u tRange = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgHeader, NwbCsgRayActiveInstance(csgContextSlot, csgHeader, opqActiveCount));
+                        if(tRange.y == 1u && tRange.x < csgHeader.cutterCount){
+                            const NwbCsgCutter sharedTransCutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, csgHeader, tRange.x);
+                            hasSharedTransCut = NwbCsgTryExactBoxInterval(o3, d3, sharedTransCutter, sharedTransCut) == s_CsgIntervalResultOk && sharedTransCut.y > sharedTransCut.x;
                         }
                     }
-                    if(!anyUnskippedTrans){
+                    if(hasSharedTransCut && NwbCsgRayCutCoversSegment(sharedTransCut, VectorSingle(Max(behindTMin, transSegEn), Min(behindMax, transSegEx), 0.0f, 0.0f), behindCutoffMargin)){
                         phaseBehindMask &= ~s_ShaderRtCsgTransparentInstanceMask;
                         if((csgHeader.headerFlags & s_ShaderCsgRayHeaderNoOrdinaryTransparent) != 0u)
                             phaseBehindMask &= ~s_ShaderRtOpticalTransparentInstanceMask;
+                    }
+                    else{
+                        b8 anyUnskippedTrans = false;
+                        [loop] for(u32 ai = opqActiveCount; ai < csgHeader.activeReceiverCount; ++ai){
+                            const u32 candId = NwbCsgRayActiveInstance(csgContextSlot, csgHeader, ai);
+                            const b8 alreadySkipped = (candId < 32u && (skippedMask & (1u << candId)) != 0u) || (candId >= 32u && (candId == skip0 || candId == skip1 || candId == skip2));
+                            if(alreadySkipped)
+                                continue;
+                            VectorSingle rMin = VectorSingle(0.0f);
+                            VectorSingle rMax = VectorSingle(0.0f);
+                            NwbCsgRayLoadActiveReceiverBounds(csgContextSlot, csgHeader, ai, rMin, rMax);
+                            f32 rEntry = 0.0f;
+                            if(!NwbBvhRayConservativeAabb(o3, d3, behindTMin, behindMax, rMin, rMax, rEntry))
+                                continue;
+                            const NwbCsgRayInstance candInst = NwbCsgRayLoadInstanceFromHeader(csgContextSlot, csgHeader, candId);
+                            const VectorSingle candSeg = NwbCsgRayReceiverSegment(candInst, NwbCsgRayReceiverRoot(candInst), o3, d3);
+                            const f32 segLo = Max(behindTMin, candSeg.x);
+                            const f32 segHi = Min(behindMax, candSeg.y);
+                            if(candSeg.y <= candSeg.x || segHi <= segLo)
+                                continue;
+                            if(hasSharedTransCut && NwbCsgRayCutCoversSegment(sharedTransCut, VectorSingle(segLo, segHi, 0.0f, 0.0f), behindCutoffMargin))
+                                continue;
+                            anyUnskippedTrans = true;
+                            break;
+                        }
+                        if(!anyUnskippedTrans){
+                            phaseBehindMask &= ~s_ShaderRtCsgTransparentInstanceMask;
+                            if((csgHeader.headerFlags & s_ShaderCsgRayHeaderNoOrdinaryTransparent) != 0u)
+                                phaseBehindMask &= ~s_ShaderRtOpticalTransparentInstanceMask;
+                        }
                     }
                 }
             }

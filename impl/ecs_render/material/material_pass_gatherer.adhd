@@ -542,21 +542,24 @@ class TransparentBatchGatherState : NoCopy{
             boundsEntry.refractive = material.refractive;
             if(this.meshView.has_value() && mesh.csgLocalBounds.valid()){
                 const MatrixSingle worldToClip = MatrixSingle(this.meshView.value().worldToClip);
-                if(IsFiniteCsgMatrix(worldToClip)){
-                    b8 hasPose = false;
-                    MatrixSingle localToWorld = MatrixIdentity();
-                    if(transform.has_value()){
-                        hasPose = true;
-                        localToWorld = MatrixAffineTransformation(VectorSingle(transform.value().scale), VectorSingle(0.0f, 0.0f, 0.0f, 0.0f), VectorSingle(transform.value().rotation), VectorSingle(transform.value().position));
-                    }
-                    b8 worldBoundsValid = false;
-                    VectorSingle worldMin = VectorZero();
-                    VectorSingle worldMax = VectorZero();
-                    LoadCsgReceiverWorldBoundsValuesFromMatrix(mesh.csgLocalBounds, hasPose, localToWorld, worldBoundsValid, worldMin, worldMax);
-                    if(worldBoundsValid){
+                if(IsFiniteCsgMatrix(worldToClip) && CsgReceiverBoundsCanCull(mesh.csgLocalBounds)){
+                    const VectorSingle localMin = VectorSingle(mesh.csgLocalBounds.minBounds);
+                    const VectorSingle localMax = VectorSingle(mesh.csgLocalBounds.maxBounds);
+                    if(AabbValid(localMin, localMax)){
+                        b8 projected = false;
                         CsgFrameWorkRegion region;
-                        region.expandWorldBounds(worldToClip, worldMin, worldMax, this.streams.transparentScreenWidth, this.streams.transparentScreenHeight);
-                        if(!region.fullFrame){
+                        if(transform.has_value()){
+                            const MatrixSingle localToWorld = MatrixAffineTransformation(VectorSingle(transform.value().scale), VectorSingle(0.0f, 0.0f, 0.0f, 0.0f), VectorSingle(transform.value().rotation), VectorSingle(transform.value().position));
+                            if(!MatrixIsNaN(localToWorld) && !MatrixIsInfinite(localToWorld)){
+                                region.expandLocalBounds(localToWorld, worldToClip, localMin, localMax, this.streams.transparentScreenWidth, this.streams.transparentScreenHeight);
+                                projected = true;
+                            }
+                        }
+                        else{
+                            region.expandWorldBounds(worldToClip, localMin, localMax, this.streams.transparentScreenWidth, this.streams.transparentScreenHeight);
+                            projected = true;
+                        }
+                        if(projected && !region.fullFrame){
                             boundsEntry.bounded = true;
                             if(region.bounded())
                                 boundsEntry.fullScreenRect = region.resolveRect(this.streams.transparentScreenWidth, this.streams.transparentScreenHeight);

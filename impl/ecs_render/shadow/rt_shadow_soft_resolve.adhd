@@ -581,7 +581,7 @@ b8 RendererRayTracingSystem::dispatchSoftShadowDenoiseAndTransparentFold(
 
     const b8 frontIsA = this.m_rayTracingState.softShadow.m_softShadowHistoryFrontIsA != 0u;
     const b8 opaqueTemporalActive = this.m_rayTracingState.softShadow.m_softShadowTemporalReady;
-    const b8 opaqueHistoryReadable = this.softShadowTemporalHistoryUsable();
+    const b8 opaqueHistoryReadable = this.softShadowTemporalHistoryUsable() && !this.m_rayTracingState.softShadow.m_softShadowTemporalPackedInTransparent;
     const b8 transparentHistoryReadable = this.softTransparentShadowTemporalHistoryUsable();
 
     SoftShadowTemporalMergeRecorder mergeRecorder(
@@ -596,6 +596,7 @@ b8 RendererRayTracingSystem::dispatchSoftShadowDenoiseAndTransparentFold(
 
             if(!mergeRecorder.record(opaqueMerge, opaqueHistoryReadable))
                 return false;
+            this.m_rayTracingState.softShadow.m_softShadowTemporalPackedInTransparent = false;
         }
 
         if(opaquePhase != SoftShadowOpaqueResolvePhase::TemporalOnly){

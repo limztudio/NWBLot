@@ -130,10 +130,11 @@ RayTracingShadowVisibilityGraphPlanSnapshot RendererRayTracingSystem::snapshotSh
     snapshot.combinedSoftWaveletReady = this.m_kernelPipelineCache.findPipeline(GpuShaderId(ShadowResolveWaveletCombinedPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
         && state.softShadow.m_softShadowTemporalReady && state.softShadow.m_softTransparentTemporalReady;
     snapshot.combinedSoftTemporalReady = this.m_kernelPipelineCache.findPipeline(GpuShaderId(ShadowReprojectMergeCombinedPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value();
+    const b8 combinedPackActive = snapshot.softTransparentFoldReady && snapshot.combinedSoftUpsample && snapshot.combinedSoftWaveletReady && snapshot.combinedSoftTemporalReady;
     snapshot.softShadowHistoryReadable = SoftShadowTemporalHistoryUsable(
         state.softShadow.m_softShadowTemporalReady,
         state.softShadow.m_prevWorldToClipValid,
-        state.softShadow.m_softShadowTemporalSeeded
+        state.softShadow.m_softShadowTemporalSeeded && (combinedPackActive == state.softShadow.m_softShadowTemporalPackedInTransparent)
     );
     snapshot.softTransparentHistoryReadable = SoftShadowTemporalHistoryUsable(
         state.softShadow.m_softTransparentTemporalReady,
@@ -161,6 +162,7 @@ b8 RendererRayTracingSystem::setShadowQualitySettings(const ShadowQualitySetting
         this.m_rayTracingState.softShadow.m_softShadowTemporalHistoryAdvancePending
     );
     this.m_rayTracingState.shadow.m_softwareTransparentSampling.m_history.discard();
+    this.m_rayTracingState.softShadow.m_softShadowTemporalPackedInTransparent = false;
     return true;
 }
 

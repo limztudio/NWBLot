@@ -142,6 +142,74 @@ class CsgFrameWorkRegion{
         this.expandClamped(paddedMinX, paddedMaxX, paddedMinY, paddedMaxY, frameWidth, frameHeight);
     }
 
+    public void expandLocalBounds(const MatrixSingle localToWorld, const MatrixSingle worldToClip, const VectorSingle minBounds, const VectorSingle maxBounds, const u32 frameWidth, const u32 frameHeight){
+        if(
+            frameWidth == 0u || frameHeight == 0u
+            || !IsFinite(minBounds.xyz)
+            || !IsFinite(maxBounds.xyz)
+            || !Vector3LessOrEqual(minBounds, maxBounds)
+            || MatrixIsNaN(localToWorld)
+            || MatrixIsInfinite(localToWorld)
+        ){
+            this.expandFull();
+            return;
+        }
+
+        const f32 widthFloat = cast<f32>(frameWidth);
+        const f32 heightFloat = cast<f32>(frameHeight);
+        const VectorSingle frameSize(widthFloat, heightFloat, widthFloat, heightFloat);
+        VectorSingle minPixel = frameSize;
+        VectorSingle maxPixel(0.0f);
+        for(u32 corner = 0u; corner < s_BoxCornerCount; ++corner){
+            const VectorSingle cornerSelect = VectorSelectControl(
+                cast<isize>(corner & 1u),
+                cast<isize>((corner >> 1u) & 1u),
+                cast<isize>((corner >> 2u) & 1u),
+                0
+            );
+            const VectorSingle cornerPosition = VectorSelect(minBounds, maxBounds, cornerSelect);
+            const VectorSingle localPosition = VectorSelect(cornerPosition, VectorSingle(1.0f), VectorSelectControl(0, 0, 0, 1));
+            const VectorSingle worldPosition = Mul(localPosition, localToWorld);
+            if(!IsFinite(worldPosition.xyz)){
+                this.expandFull();
+                return;
+            }
+            const VectorSingle clipPosition = Mul(worldPosition, worldToClip);
+            const f32 clipW = clipPosition.w;
+            if(!IsFinite(clipPosition.wwww) || clipW <= s_MinClipWForWorkRegion){
+                this.expandFull();
+                return;
+            }
+
+            const VectorSingle ndc = VectorSingle(clipPosition.x, clipPosition.y, clipPosition.x, clipPosition.y) / VectorSingle(clipW);
+            if(!IsFinite(ndc.xy)){
+                this.expandFull();
+                return;
+            }
+
+            const VectorSingle halfNdc = ndc * 0.5f + VectorSingle(0.5f);
+            const VectorSingle norm(halfNdc.x, 1.0f - halfNdc.y, halfNdc.x, 1.0f - halfNdc.y);
+            const VectorSingle pixel = norm * frameSize;
+            if(!IsFinite(pixel.xy)){
+                this.expandFull();
+                return;
+            }
+            minPixel = Min(minPixel, pixel);
+            maxPixel = Max(maxPixel, pixel);
+        }
+
+        if(maxPixel.x < 0.0f || maxPixel.y < 0.0f || minPixel.x > widthFloat || minPixel.y > heightFloat)
+            return;
+
+        const VectorSingle workMin = Floor(Max(minPixel, VectorSingle(0.0f)));
+        const VectorSingle workMax = Ceil(Min(maxPixel, frameSize));
+        const i32 paddedMinX = cast<i32>(workMin.x) - s_WorkRegionPixelPadding;
+        const i32 paddedMaxX = cast<i32>(workMax.x) + s_WorkRegionPixelPadding;
+        const i32 paddedMinY = cast<i32>(workMin.y) - s_WorkRegionPixelPadding;
+        const i32 paddedMaxY = cast<i32>(workMax.y) + s_WorkRegionPixelPadding;
+        this.expandClamped(paddedMinX, paddedMaxX, paddedMinY, paddedMaxY, frameWidth, frameHeight);
+    }
+
     public CsgWorkRect resolveRect(const u32 frameWidth, const u32 frameHeight)const{
         if(!this.bounded())
             return CsgWorkRect(0, cast<i32>(frameWidth), 0, cast<i32>(frameHeight));

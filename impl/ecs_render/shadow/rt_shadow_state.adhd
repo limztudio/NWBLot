@@ -114,6 +114,7 @@ class RtSoftShadowState{
     public b8 m_shadowReprojectMergePipelineFailed = false;
     public b8 m_softTransparentTemporalReady = false;
     public b8 m_softTransparentReady = false;
+    public b8 m_softShadowTemporalPackedInTransparent = false;
 }
 
 

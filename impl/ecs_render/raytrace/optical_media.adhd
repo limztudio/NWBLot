@@ -155,7 +155,14 @@ class NwbOpticalMedium{
 
 class NwbOpticalMedia{
 #if NWB_OPTICAL_CLOSED_MEDIA
+#if defined(NWB_CAUSTIC_PHOTON_TRANSPORT)
     public Array<NwbOpticalMedium, s_ShaderOpticalMaxMedia> entries;
+#else
+    public NwbOpticalMedium entry0;
+    public NwbOpticalMedium entry1;
+    public NwbOpticalMedium entry2;
+    public NwbOpticalMedium entry3;
+#endif
 #endif
     public u32 count = 0u;
 }
@@ -163,6 +170,31 @@ class NwbOpticalMedia{
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+#if NWB_OPTICAL_CLOSED_MEDIA && !defined(NWB_CAUSTIC_PHOTON_TRANSPORT)
+static_assert(s_ShaderOpticalMaxMedia == 4u, "Scalarized optical media requires 4 entries");
+
+NwbOpticalMedium NwbOpticalGetMediumEntry(const NwbOpticalMedia media, const u32 index){
+    if(index == 0u)
+        return media.entry0;
+    if(index == 1u)
+        return media.entry1;
+    if(index == 2u)
+        return media.entry2;
+    return media.entry3;
+}
+
+void NwbOpticalSetMediumEntry(mut NwbOpticalMedia media, const u32 index, const NwbOpticalMedium value){
+    if(index == 0u)
+        media.entry0 = value;
+    else if(index == 1u)
+        media.entry1 = value;
+    else if(index == 2u)
+        media.entry2 = value;
+    else
+        media.entry3 = value;
+}
+#endif
 
 NwbOpticalMedium NwbOpticalDominantMedium(const NwbOpticalMedia media){
     NwbOpticalMedium result;
@@ -172,20 +204,13 @@ NwbOpticalMedium NwbOpticalDominantMedium(const NwbOpticalMedia media){
 #if NWB_OPTICAL_CLOSED_MEDIA
 #if defined(NWB_CAUSTIC_PHOTON_TRANSPORT)
     [unroll]
-#else
-    [force_unroll]
-#endif
     for(u32 index = 0u; index < s_ShaderOpticalMaxMedia; ++index){
         if(index + 1u == media.count)
             result = media.entries[index];
     }
     if(result.mode == s_ShaderRtOpticalBoundaryClosedPriority){
-    #if defined(NWB_CAUSTIC_PHOTON_TRANSPORT)
-    [unroll]
-#else
-    [force_unroll]
-#endif
-    for(u32 index = 0u; index < s_ShaderOpticalMaxMedia; ++index){
+        [unroll]
+        for(u32 index = 0u; index < s_ShaderOpticalMaxMedia; ++index){
             if(index < media.count){
                 const NwbOpticalMedium candidate = media.entries[index];
                 if(candidate.priority > result.priority || (candidate.priority == result.priority && candidate.entityId < result.entityId))
@@ -193,6 +218,26 @@ NwbOpticalMedium NwbOpticalDominantMedium(const NwbOpticalMedia media){
             }
         }
     }
+#else
+    if(media.count == 1u)
+        result = media.entry0;
+    else if(media.count == 2u)
+        result = media.entry1;
+    else if(media.count == 3u)
+        result = media.entry2;
+    else
+        result = media.entry3;
+    if(result.mode == s_ShaderRtOpticalBoundaryClosedPriority){
+        [force_unroll]
+        for(u32 index = 0u; index < s_ShaderOpticalMaxMedia; ++index){
+            if(index < media.count){
+                const NwbOpticalMedium candidate = NwbOpticalGetMediumEntry(media, index);
+                if(candidate.priority > result.priority || (candidate.priority == result.priority && candidate.entityId < result.entityId))
+                    result = candidate;
+            }
+        }
+    }
+#endif
 #endif
     return result;
 }
@@ -203,9 +248,6 @@ b8 NwbOpticalApplyBoundary(const NwbOpticalMedium medium, const b8 entering, mut
     u32 existingWinding = 0u;
 #if defined(NWB_CAUSTIC_PHOTON_TRANSPORT)
     [unroll]
-#else
-    [force_unroll]
-#endif
     for(u32 index = 0u; index < s_ShaderOpticalMaxMedia; ++index){
         if(index < media.count && media.entries[index].instance == medium.instance){
             existing = index;
@@ -219,12 +261,8 @@ b8 NwbOpticalApplyBoundary(const NwbOpticalMedium medium, const b8 entering, mut
                 result.termination = s_ShaderOpticalTerminationMediumLimit;
                 return false;
             }
-        #if defined(NWB_CAUSTIC_PHOTON_TRANSPORT)
-    [unroll]
-#else
-    [force_unroll]
-#endif
-    for(u32 index = 0u; index < s_ShaderOpticalMaxMedia; ++index){
+            [unroll]
+            for(u32 index = 0u; index < s_ShaderOpticalMaxMedia; ++index){
                 if(index == existing)
                     ++media.entries[index].winding;
             }
@@ -238,12 +276,8 @@ b8 NwbOpticalApplyBoundary(const NwbOpticalMedium medium, const b8 entering, mut
         }
         NwbOpticalMedium inserted = medium;
         inserted.winding = 1u;
-    #if defined(NWB_CAUSTIC_PHOTON_TRANSPORT)
-    [unroll]
-#else
-    [force_unroll]
-#endif
-    for(u32 index = 0u; index < s_ShaderOpticalMaxMedia; ++index){
+        [unroll]
+        for(u32 index = 0u; index < s_ShaderOpticalMaxMedia; ++index){
             if(index == media.count)
                 media.entries[index] = inserted;
         }
@@ -253,12 +287,8 @@ b8 NwbOpticalApplyBoundary(const NwbOpticalMedium medium, const b8 entering, mut
     if(existing == s_ShaderOpticalMaxMedia)
         return false;
     if(existingWinding > 1u){
-    #if defined(NWB_CAUSTIC_PHOTON_TRANSPORT)
-    [unroll]
-#else
-    [force_unroll]
-#endif
-    for(u32 index = 0u; index < s_ShaderOpticalMaxMedia; ++index){
+        [unroll]
+        for(u32 index = 0u; index < s_ShaderOpticalMaxMedia; ++index){
             if(index == existing)
                 --media.entries[index].winding;
         }
@@ -266,17 +296,83 @@ b8 NwbOpticalApplyBoundary(const NwbOpticalMedium medium, const b8 entering, mut
     }
     if(medium.mode == s_ShaderRtOpticalBoundaryClosedNested && existing + 1u != media.count)
         return false;
-#if defined(NWB_CAUSTIC_PHOTON_TRANSPORT)
     [unroll]
-#else
-    [force_unroll]
-#endif
     for(u32 index = 0u; index + 1u < s_ShaderOpticalMaxMedia; ++index){
         if(index >= existing && index + 1u < media.count)
             media.entries[index] = media.entries[index + 1u];
     }
     --media.count;
     return true;
+#else
+    if(media.count > 0u && media.entry0.instance == medium.instance){
+        existing = 0u;
+        existingWinding = media.entry0.winding;
+    }
+    if(media.count > 1u && media.entry1.instance == medium.instance){
+        existing = 1u;
+        existingWinding = media.entry1.winding;
+    }
+    if(media.count > 2u && media.entry2.instance == medium.instance){
+        existing = 2u;
+        existingWinding = media.entry2.winding;
+    }
+    if(media.count > 3u && media.entry3.instance == medium.instance){
+        existing = 3u;
+        existingWinding = media.entry3.winding;
+    }
+    result.termination = s_ShaderOpticalTerminationAmbiguous;
+    if(entering){
+        if(existing != s_ShaderOpticalMaxMedia){
+            if(existingWinding == s_ShaderOpticalMaxWinding){
+                result.termination = s_ShaderOpticalTerminationMediumLimit;
+                return false;
+            }
+            if(existing == 0u)
+                ++media.entry0.winding;
+            else if(existing == 1u)
+                ++media.entry1.winding;
+            else if(existing == 2u)
+                ++media.entry2.winding;
+            else
+                ++media.entry3.winding;
+            return true;
+        }
+        if(media.count != 0u && media.entry0.mode != medium.mode)
+            return false;
+        if(media.count == s_ShaderOpticalMaxMedia){
+            result.termination = s_ShaderOpticalTerminationMediumLimit;
+            return false;
+        }
+        NwbOpticalMedium inserted = medium;
+        inserted.winding = 1u;
+        NwbOpticalSetMediumEntry(media, media.count, inserted);
+        ++media.count;
+        return true;
+    }
+    if(existing == s_ShaderOpticalMaxMedia)
+        return false;
+    if(existingWinding > 1u){
+        if(existing == 0u)
+            --media.entry0.winding;
+        else if(existing == 1u)
+            --media.entry1.winding;
+        else if(existing == 2u)
+            --media.entry2.winding;
+        else
+            --media.entry3.winding;
+        return true;
+    }
+    if(medium.mode == s_ShaderRtOpticalBoundaryClosedNested && existing + 1u != media.count)
+        return false;
+    if(existing <= 0u && 1u < media.count)
+        media.entry0 = media.entry1;
+    if(existing <= 1u && 2u < media.count)
+        media.entry1 = media.entry2;
+    if(existing <= 2u && 3u < media.count)
+        media.entry2 = media.entry3;
+    --media.count;
+    return true;
+#endif
 }
 #endif
 

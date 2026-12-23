@@ -189,7 +189,13 @@ b8 RendererReflectionPostprocess::prepareResources(const u32 width, const u32 he
             device,
             this.m_shaders,
             GpuShaderId(ReflectionTemporalPipeline, "compute"),
-            s_ShaderArchiveDefaultVariant,
+            GpuVariantName(ReflectionTemporalPipeline, ReflectionTemporalPipeline::NwbReflectionTemporalIndirect::V0),
+            false
+        ) && RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache,
+            device,
+            this.m_shaders,
+            GpuShaderId(ReflectionTemporalPipeline, "compute"),
+            GpuVariantName(ReflectionTemporalPipeline, ReflectionTemporalPipeline::NwbReflectionTemporalIndirect::V1),
             false
         );
         if(

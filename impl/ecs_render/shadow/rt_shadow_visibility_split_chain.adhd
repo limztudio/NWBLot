@@ -260,19 +260,16 @@ b8 SoftShadowSplitResourceUseBuilder::build(const SoftShadowSplitResourceInputs 
         uses.transparentTemporalMerge[uses.transparentTemporalMergeCount++] = ReadUse(inputs.worldPosition, ResourceStates::ShaderResource);
         if(softTransparentHistoryReadable || (route.combinedSoftTemporal && softShadowHistoryReadable))
             uses.transparentTemporalMerge[uses.transparentTemporalMergeCount++] = ReadUse(shadowSoftGeometryPrevious, ResourceStates::ShaderResource);
-        if(softTransparentHistoryReadable){
+        if(softTransparentHistoryReadable || (route.combinedSoftTemporal && softShadowHistoryReadable))
             uses.transparentTemporalMerge[uses.transparentTemporalMergeCount++] = ReadUse(transparentHistoryIn, ResourceStates::ShaderResource);
+        if(softTransparentHistoryReadable)
             uses.transparentTemporalMerge[uses.transparentTemporalMergeCount++] = ReadUse(transparentMomentsIn, ResourceStates::ShaderResource);
-        }
         uses.transparentTemporalMerge[uses.transparentTemporalMergeCount++] = WriteUse(transparentHistoryOut, ResourceStates::UnorderedAccess);
         uses.transparentTemporalMerge[uses.transparentTemporalMergeCount++] = WriteUse(transparentMomentsOut, ResourceStates::UnorderedAccess);
         if(route.combinedSoftTemporal){
             uses.transparentTemporalMerge[uses.transparentTemporalMergeCount++] = ReadUse(shadowSoftHalfA, ResourceStates::ShaderResource);
-            if(softShadowHistoryReadable){
-                uses.transparentTemporalMerge[uses.transparentTemporalMergeCount++] = ReadUse(SelectSoftShadowGraphResource(opaqueHistoryFrontIsA, opaqueHistoryA, opaqueHistoryB), ResourceStates::ShaderResource);
+            if(softShadowHistoryReadable)
                 uses.transparentTemporalMerge[uses.transparentTemporalMergeCount++] = ReadUse(SelectSoftShadowGraphResource(opaqueHistoryFrontIsA, opaqueMomentsA, opaqueMomentsB), ResourceStates::ShaderResource);
-            }
-            uses.transparentTemporalMerge[uses.transparentTemporalMergeCount++] = WriteUse(SelectSoftShadowGraphResource(opaqueHistoryFrontIsA, opaqueHistoryB, opaqueHistoryA), ResourceStates::UnorderedAccess);
             uses.transparentTemporalMerge[uses.transparentTemporalMergeCount++] = WriteUse(SelectSoftShadowGraphResource(opaqueHistoryFrontIsA, opaqueMomentsB, opaqueMomentsA), ResourceStates::UnorderedAccess);
         }
 
@@ -286,7 +283,6 @@ b8 SoftShadowSplitResourceUseBuilder::build(const SoftShadowSplitResourceInputs 
         uses.transparentFirstWavelet[uses.transparentFirstWaveletCount++] = ReadUse(shadowSoftGeometry, ResourceStates::ShaderResource);
     }
     if(route.combinedSoftWavelet){
-        uses.transparentFirstWavelet[uses.transparentFirstWaveletCount++] = ReadUse(SelectSoftShadowGraphResource(opaqueHistoryFrontIsA, opaqueHistoryB, opaqueHistoryA), ResourceStates::ShaderResource);
         uses.transparentFirstWavelet[uses.transparentFirstWaveletCount++] = ReadUse(SelectSoftShadowGraphResource(opaqueHistoryFrontIsA, opaqueMomentsB, opaqueMomentsA), ResourceStates::ShaderResource);
     }
     uses.transparentFoldCount = 0u;

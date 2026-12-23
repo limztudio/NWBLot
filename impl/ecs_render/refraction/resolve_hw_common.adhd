@@ -441,6 +441,7 @@ b8 NwbRefractionTryResolveHardware(
         resumeCsgStep = true;
     }
 #endif
+    b8 uniqueEntryAssociated = false;
 #if !NWB_REFRACTION_CSG_STREAM || NWB_REFRACTION_CSG_ANALYTIC_ONLY
     if(!resumeCsgStep){
         const NwbMeshViewBuffer entryView = viewBuffer.loadUniform();
@@ -553,6 +554,7 @@ b8 NwbRefractionTryResolveHardware(
                         if(cutterClear){
                             association.valid = true;
                             association.primaryInstance = matchedInst;
+                            uniqueEntryAssociated = true;
                         }
                     }
                 }
@@ -625,7 +627,11 @@ b8 NwbRefractionTryResolveHardware(
         if(insideVolume && !needEntry && csgContextSlot != s_BindlessInvalidSlot){
             const NwbCsgRayContextHeader preCsgHeader = NwbCsgRayLoadHeader(csgContextSlot);
             if(NwbCsgRaySupportsGlobalFastPath(preCsgHeader)){
+#if NWB_REFRACTION_CSG_ANALYTIC_ONLY
+                if(!resumeCsgStep && association.primaryInstance < preCsgHeader.instanceCount){
+#else
                 if(association.primaryInstance < preCsgHeader.instanceCount){
+#endif
                     const u32x4u pRange = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, preCsgHeader, association.primaryInstance);
                     if((pRange.z & s_ShaderCsgRayReceiverActive) != 0u){
                         const NwbCsgRayInstance pInst = NwbCsgRayLoadInstanceFromHeader(csgContextSlot, preCsgHeader, association.primaryInstance);
@@ -838,6 +844,8 @@ b8 NwbRefractionTryResolveHardware(
             f32 capT = geometry.distance;
             u32 capCutter = s_ShaderCsgRayInvalidIndex;
             VectorSingle capNormal = VectorSingle(0.0f);
+            const u32 sharedClosedTransFlags = s_ShaderCsgRayHeaderNoOrdinaryTransparent | s_ShaderCsgRayHeaderAllTransparentClosed | s_ShaderCsgRayHeaderSingleSharedTransparentCutter;
+            const b8 p0OutsideOtherTrans = (uniqueEntryAssociated && internalBounce == 0u) || (((capCsgHeader.headerFlags & sharedClosedTransFlags) == sharedClosedTransFlags) && geometry.hit && geometry.instance == association.primaryInstance && !geometry.frontFace);
             if(NwbCsgRayTryExactBoxInteriorCap<false>(
                 csgContextSlot,
                 capCsgHeader,
@@ -850,7 +858,7 @@ b8 NwbRefractionTryResolveHardware(
                 geometry.instance,
                 geometry.frontFace,
                 entry.bias,
-                false,
+                p0OutsideOtherTrans,
                 hitCap,
                 capT,
                 capCutter,
@@ -963,12 +971,14 @@ b8 NwbRefractionTryResolveHardware(
                 u32 streamInstFlags = 0u;
                 if(insideVolume)
                     streamInstFlags = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgHeader, streamInst).z;
+                const u32 sharedClosedTransFlags = s_ShaderCsgRayHeaderNoOrdinaryTransparent | s_ShaderCsgRayHeaderAllTransparentClosed | s_ShaderCsgRayHeaderSingleSharedTransparentCutter;
+                const b8 sharedClosedTransOk = ((csgHeader.headerFlags & sharedClosedTransFlags) == sharedClosedTransFlags) && geometry.hit && geometry.instance == streamInst && !geometry.frontFace;
                 if(
                     insideVolume
                     && (entry.bias * 2.0f) <= (s_CsgReceiverMaskPadScale - 1.0f) * s_ShaderCsgBoundsEpsilon
                     && (
                         (streamInstFlags & s_ShaderCsgRayReceiverIsolated) != 0u
-                        || ((streamInstFlags & s_ShaderCsgRayReceiverClassIsolated) != 0u && NwbCsgRayPointOutsideOpaqueReceivers(csgHeader, p0, s_ShaderCsgBoundsEpsilon))
+                        || (((streamInstFlags & s_ShaderCsgRayReceiverClassIsolated) != 0u || sharedClosedTransOk) && NwbCsgRayPointOutsideOpaqueReceivers(csgHeader, p0, s_ShaderCsgBoundsEpsilon))
                     )
                 ){
                     tryStream = true;

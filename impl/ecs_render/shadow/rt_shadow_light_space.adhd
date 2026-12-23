@@ -486,6 +486,7 @@ b8 RendererRayTracingSystem::setSoftwareShadowSettings(const SoftwareShadowSetti
         this.m_rayTracingState.softShadow.m_softShadowTemporalSeeded
     );
     this.m_rayTracingState.shadow.m_softwareTransparentSampling.m_history.discard();
+    this.m_rayTracingState.softShadow.m_softShadowTemporalPackedInTransparent = false;
     return true;
 }
 

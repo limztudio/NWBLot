@@ -232,6 +232,7 @@ class RendererRayTracingState : NoCopy{
         this.softShadow.m_softShadowHistoryFrontIsA = 1u;
         this.softShadow.m_softShadowTemporalSeeded = false;
         this.softShadow.m_softTransparentTemporalSeeded = false;
+        this.softShadow.m_softShadowTemporalPackedInTransparent = false;
         this.softShadow.m_softShadowTemporalHistoryAdvancePending = false;
         this.softShadow.m_softShadowTemporalReady = false;
         this.softShadow.m_shadowReprojectMergePipelineFailed = false;

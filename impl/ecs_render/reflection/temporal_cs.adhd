@@ -2,17 +2,22 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#ifndef NWB_REFLECTION_TEMPORAL_INDIRECT
+#define NWB_REFLECTION_TEMPORAL_INDIRECT 0
+#endif
+
 #include "frame_constants.adhd"
 #include "history_precision.adhd"
+#include "impl/assets_graphics/common/math.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+[shader_define("NWB_REFLECTION_TEMPORAL_INDIRECT", "0", "1")]
 class ReflectionTemporalPipeline{
     [numthreads(s_ShaderReflectionTemporalGroupSize, s_ShaderReflectionTemporalGroupSize)]
     public void compute(
-        mut GpuRWTexture2D<f32x4> currentRadiance,
         const GpuTexture2D<f32x4> previousRadiance,
         const GpuTexture2D<f32x4> opaqueSpecular,
         const u32 width,
@@ -21,10 +26,29 @@ class ReflectionTemporalPipeline{
         const u32 maxSampleCount,
         const u32 historyValid,
         const u32 sampleIndex,
-        const u32 samplingSeed
+        const u32 samplingSeed,
+        const GpuBuffer<u32> classifyPixels,
+        const GpuBuffer<u32> classifyArgs,
+        mut GpuRWTexture2D<f32x4> currentRadiance
     ){
-        const u32x3u dispatchThreadId = GpuIndex3();
-        const u32x2u pixel = u32x2u(dispatchThreadId.x, dispatchThreadId.y);
+        u32x2u pixel = u32x2u(0u);
+#if NWB_REFLECTION_TEMPORAL_INDIRECT
+        {
+            const u32x3u localId = GpuLocalIndex3();
+            const u32x3u dispatchGroupId = GpuGroupId3();
+            const u32 tileIndex = dispatchGroupId.y * s_ShaderReflectionMaxGroupCountX + dispatchGroupId.x;
+            if(tileIndex >= classifyArgs.loadUniform(11u))
+                return;
+            const u32 packedTile = classifyPixels.loadUniform(width * height * 3u + tileIndex);
+            const u32x2u groupId = NwbUnpackU16x2(packedTile);
+            pixel = u32x2u(groupId.x * s_ShaderReflectionTemporalGroupSize + localId.x, groupId.y * s_ShaderReflectionTemporalGroupSize + localId.y);
+        }
+#else
+        {
+            const u32x3u dispatchThreadId = GpuIndex3();
+            pixel = u32x2u(dispatchThreadId.x, dispatchThreadId.y);
+        }
+#endif
         if(pixel.x >= width || pixel.y >= height)
             return;
         if(historyValid == 0u || previousSampleCount == 0u)

@@ -182,13 +182,13 @@ b8 NwbOpticalReplayBootstrap(
             return false;
 #if defined(NWB_CAUSTIC_PHOTON_TRANSPORT)
         [unroll]
-#else
-        [force_unroll]
-#endif
         for(u32 slot = 0u; slot < s_ShaderOpticalMaxMedia; ++slot){
             if(slot == index)
                 media.entries[slot] = medium;
         }
+#else
+        NwbOpticalSetMediumEntry(media, index, medium);
+#endif
     }
     result.transparentPath = media.count != 0u;
     return true;

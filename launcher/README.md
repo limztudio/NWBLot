@@ -94,7 +94,7 @@ also owns a `launch.py` entry point and is available as `python -m launcher ui-s
 
 Clang's ordinary C/C++ literal pooling applies on every target; clang-cl also receives `/GF`. The default
 `NWB_OBFUSCATE_STRING_LITERALS=ON` build attaches a native C++ LLVM New Pass Manager plugin (`nwb_string_literal_pass` via
-`-fpass-plugin`) at compile time and one decoder (`nwb_string_literal_runtime`) per executable or shared library. Eligible
+`-fpass-plugin`) at compile time and one decoder (`nwb_string_literal_runtime`) per executable, shared library, or module library. Eligible
 narrow, UTF-16, and UTF-32 literals share encoded records when their bytes, character width, and alignment match. The
 decoder runs at high CRT/ELF constructor priority (`.init_array.101` / `.CRT$XCA00101`) to restore those records before
 application static initialization; their storage then lasts for the image's lifetime. Source `constexpr StringView`
@@ -111,7 +111,7 @@ python -m launcher build all --config opt -D "LLVM_DIR=C:/Program Files/LLVM/lib
 
 If the Windows installer omitted the C++ development files, extract the matching `clang+llvm` archive from
 [LLVM releases](https://github.com/llvm/llvm-project/releases) into `__cmake/toolchains`. Keep its top-level directory.
-The pass uses the SDK's runtime selection and can build its compression dependencies from the vendored sources.
+The pass uses `CMAKE_MSVC_RUNTIME_LIBRARY` and can build its compression dependencies from the vendored sources.
 
 For example, these commands install the verified ARM64 SDK locally for Clang 23.1.7. Run them from the repository root.
 
@@ -124,7 +124,7 @@ if ((Get-FileHash "$tools/$sdk.tar.xz").Hash -ne "68c706884a3f12f1946affcb70f1b3
 tar.exe -xf "$tools/$sdk.tar.xz" -C $tools
 ```
 
-If the prebuilt static LLVM libraries require a newer MSVC runtime than the installed toolset, place matching
+When `CMAKE_MSVC_RUNTIME_LIBRARY` is `MultiThreaded` and the prebuilt LLVM libraries require a newer MSVC runtime, place matching
 host `libcpmt.lib`, `libcmt.lib` and `libvcruntime.lib` in `<sdk>/lib/msvc`. Only the pass links these overrides.
 For the ARM64 archive above with VS 2022 14.44, the following example supplies the 14.52 static libraries.
 

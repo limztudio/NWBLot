@@ -17,6 +17,9 @@ NWB_CORE_BEGIN
 namespace __hidden_audio_voice{
 
 
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 template<usize Frames>
 FOUNDATION_INLINE void Accumulate(const Span<f32> output, const SIMDVectorSingle stereo, const SIMDVectorSingle gains)noexcept{
     constexpr usize s_Bytes = Frames * s_AudioChannels * sizeof(f32);
@@ -58,6 +61,9 @@ void MixDirect(AudioVoice& voice, Span<f32> output, const SIMDVectorSingle gains
     }
     voice.position = cursor * AudioVoice::s_FrameUnits;
 }
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 };

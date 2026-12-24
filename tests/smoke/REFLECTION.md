@@ -499,17 +499,15 @@ including their 16-byte headers, about 168.8 KiB. The 953x713 NPOT fixture has t
 same rounded tile extent. Existing classification and argument-building tasks
 write disjoint entry/header ranges; feedback adds no separate GPU dispatch.
 The diagnostic readback copies the first 120 bytes (30 `u32` words) of the
-128-byte GPU counter buffer. The two continuation counts start at byte 100
-and three workgroup counts start at byte 108. The stream and shade counters
-at bytes 120 and 124 stay on the GPU.
+144-byte GPU counter buffer. The two continuation counts start at byte 100
+and three workgroup counts start at byte 108. The stream, shade and auxiliary shade counters at bytes 120, 124 and 128 stay on the GPU.
 See `impl/ecs_render/reflection/frame_constants.adhd`.
 
-The shared 448-byte `ReflectionFrameParameters` block is defined in
+The shared 464-byte `ReflectionFrameParameters` block is defined in
 `impl/ecs_render/reflection/frame_parameters_types.adhd`, with layout assertions
 in `reflection_system.adhd`. The first four `u32` fields store dimensions, trace
 mode, and hardware admission. Bindless handles and scalar settings follow them,
-including the optical-hit and shade-record handles. Three padding words precede
-the final depth-mip dimension and reciprocal table.
+including the optical-hit and shade-record handles. The CSG resolve argument and deferred-queue handles, plus the refraction rectangle, precede the final depth-mip dimension and reciprocal table.
 
 Run the separate 24-capture suite through
 `reflection_smoke.py --suite feedback`, using the same executable, Testing

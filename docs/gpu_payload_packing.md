@@ -8,15 +8,15 @@ Preserve live FP32 values, integer widths, required alignment, resource lifetime
 
 | Payload | Bytes | Preserved data |
 | --- | ---: | --- |
-| `NwbSurfelConstants` | 64 | 16 scalar 32-bit fields (`hashCellCount`, `poolCapacity`, `frameIndex`, `updateDivisor`, `f32 cellSize`, `defaultRadius`, `normalBias`, `u32 maxAccum`, `maxAge`, `raysPerSurfel`, `spawnTile`, `screenWidth`, `screenHeight`, `resolveFactor`, `traceIndex`, `traceScheduled`) |
-| Reflection temporal push constants | 40 | 3 bindless texture handles (`GpuRWTexture2D`, 2 × `GpuTexture2D`) and 7 `u32` scalars |
+| `NwbSurfelConstants` | 80 | 20 scalar 32-bit fields (`hashCellCount`, `poolCapacity`, `frameIndex`, `updateDivisor`, `f32 cellSize`, `defaultRadius`, `normalBias`, `u32 maxAccum`, `maxAge`, `raysPerSurfel`, `spawnTile`, `screenWidth`, `screenHeight`, `resolveFactor`, `traceIndex`, `traceScheduled`, `touchedClearSlot`, `touchedWriteSlot`, `touchedPad0`, `touchedPad1`) |
+| Reflection temporal push constants | 48 | 3 bindless texture handles, 2 classification buffer handles, and 7 `u32` scalars |
 | Main skinning push constants (`SkinningDeformPipeline`) | 64 | 12 bindless buffer handles and 4 `u32` counts/mode (`meshletCount`, `skinCount`, `jointCount`, `skinningMode`) |
 | Meshlet bounds push constants (`RuntimeMeshMeshletBoundsPipeline`) | 32 | 7 bindless buffer handles and `meshletCount` |
 | Local bounds push constants (`RuntimeMeshLocalBoundsPipeline`) | 16 | 2 bindless buffer handles and 2 `u32` fields (`meshletCount`, `modeFlags`) |
 | Normal repack push constants (`RuntimeMeshRepackNormalsPipeline`) | 28 | 6 bindless buffer handles and `meshletCount` |
 | Cooked and runtime meshlet bounds (`MeshletBounds`) | 20 | Full FP32 sphere at byte 0 and packed cone word at byte 16 |
 
-`BuildSurfelFrameConstants` is the sole producer of `NwbSurfelConstants` (`cellSize` is stored at byte offset 16). Frame values retain their exact scalar types and conversions. Persistent live and snapshot surfel records have a 96-byte stride and exact signed cell ownership.
+`BuildSurfelFrameConstants` initializes the frame settings of `NwbSurfelConstants`. `cellSize` stays at byte offset 16. The upload owner sets the touched-bucket selectors before copying the block. The live and snapshot surfel buffers use 64-byte records with FP32 positions, octahedral SNORM16 normals, half-precision spherical-harmonic coefficients, and exact signed cell ownership.
 
 The skinning and runtime-mesh shaders take direct bindless handles and live attribute counts directly in their pipeline `Params`.
 

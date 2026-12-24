@@ -14,8 +14,7 @@ than working around it elsewhere.
   - Example: `3rd_parties/rdf` depends on top-level `3rd_parties/zstd` instead of nesting `zstd` inside `rdf`.
 - Do not keep two copies of the same dependency. When two packages each bundle the same library, vendor it
   once at top level and point both at it.
-  - Example: `3rd_parties/nlohmann_json` (`nwb::nlohmann_json`, version `3.12.0`) is the single shared JSON
-    package; consumers include `<nlohmann/json.hpp>`.
+  - Example: `3rd_parties/nlohmann_json` is the shared JSON package. The mesh converter links its ADHD binding through `nwb_adhd_nlohmann_json`.
 - When the duplicated copies are at **different versions, keep the latest one** as the single shared package
   and delete the older copies. If a consumer was written against an older copy and does not build against the
   newer one, fix that consumer (update its includes / adjust its code) to fit the retained latest version —
@@ -35,7 +34,7 @@ than working around it elsewhere.
 - C/C++ static libs linked into engine targets must match the engine's per-config CRT and
   `_ITERATOR_DEBUG_LEVEL`: apply `nwb_match_engine_runtime(<target>)` in `3rd_parties/CMakeLists.txt`
   (otherwise lld-link rejects the mix via `/failifmismatch`).
-- Compiler/toolchain static targets (`nwb_vendor_blake3`, `nwb_vendor_xxhash`, `nwb_vendor_llvm`,
+- Compiler/toolchain targets (`nwb_vendor_blake3`, `nwb_vendor_xxhash`, `nwb_vendor_llvm`,
   `nwb_vendor_libclang`, `nwb_vendor_spirv_tools`, `nwb_vendor_glslang`, `nwb_vendor_slang`,
   `nwb_vendor_slangc`) apply `nwb_optimize_vendor_toolchain(<target>)` so they build with `-O2`/`/O2` in
   `dbg`/`opt`/`fin` and `-O0`/`/Od` only in `tooldbg`; header/importer targets use

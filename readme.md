@@ -137,7 +137,7 @@ The runtime texture loader selects formats according to device support, includin
 
 The physics subsystem splits across `impl/ecs_physics/simulation` (`nwb_physics`), `impl/ecs_physics/simulation/gpu` (`nwb_physics_gpu`), `impl/assets_physics`, and `impl/ecs_physics` (`nwb_ecs_physics`). `PhysicsWorld` owns rigid-body simulation, fracture (`fracture.adhd`), VHACD convex decomposition (`vhacd.adhd`), full-world binary snapshot save/restore (`snapshot.adhd`), and ray/shape/overlap/closest-point queries. `PhysicsSystem` synchronizes ECS components (`nwb_ecs_physics_components`), hierarchy/local transforms (`impl/ecs_scene`: `LocalTransformComponent`, `SceneParentComponent`, `SceneEntityNameComponent`, `SceneHierarchySystem`), body/contact/sensor/joint/character/vehicle/fluid/soft-body events, and `IGpuTaskGraphInstanceTransformPatchContributor` GPU transform patches, with `nwb_ecs_mesh_soft_body` (`SoftBodyMeshSystem`) updating soft-body render meshes.
 
-The world configuration supports `auto`, `cpu_only`, and `gpu_preferred` backend modes. In `auto`, the dispatcher compares the awake-body count against the configured threshold (`s_DefaultGpuBodyThreshold`) and runs GPU collision/dispatch (`enableGpuCollision`, `gpuResidentMode`) when admitted and ready, falling back to CPU otherwise. `impl/assets_physics` provides physics materials, up to 32-layer collision matrices, `CompoundHullAsset`, convex hulls, collision meshes, and heightfields. Testbed integrates `PhysicsSystem` and `SoftBodyMeshSystem`, physics unit tests live in `tests/unit/physics` (`nwb_physics_tests` and `nwb_physics_cook_tests` when `NWB_BUILD_PIPELINE` is enabled), and GPU stress validation runs via `nwb_physics_stress_smoke`.
+The world configuration supports `auto`, `cpu_only`, and `gpu_preferred` backend modes. In `auto`, the dispatcher considers the configured awake-body threshold (`s_DefaultGpuBodyThreshold`) and can keep using the GPU below that threshold while resident bodies need no readback. GPU collision and step dispatch depend on admission and device readiness (`enableGpuCollision`, `gpuResidentMode`). A failed GPU path can retry on the CPU only when the step has not advanced and CPU state is synchronized. `impl/assets_physics` provides physics materials, up to 32-layer collision matrices, `CompoundHullAsset`, convex hulls, collision meshes, and heightfields. Testbed integrates `PhysicsSystem` and `SoftBodyMeshSystem`, physics unit tests live in `tests/unit/physics` (`nwb_physics_tests` and `nwb_physics_cook_tests` when `NWB_BUILD_PIPELINE` is enabled), and GPU stress validation runs via `nwb_physics_stress_smoke`.
 
 Use `rayCastBatchDouble` and `shapeCastBatchDouble` on `PhysicsWorld`, `PhysicsSystem`, or a captured `PhysicsQuerySnapshot` for absolute coordinates. Each result corresponds to its input, including misses. Shape casts pair proxies and inputs up to the shorter span. Batches of 128 or more can use CPU workers when parallel execution is enabled and the world has no custom, triangle, or sub-shape filter callback. A query snapshot keeps its original poses and origin after the live world moves.
 
@@ -159,10 +159,10 @@ Vehicle wheel springs use `suspension_rest_length` as their unloaded length. The
 
 For standalone vehicle controllers, call `VehicleController.step` once before advancing the physics world with the same frame duration. The controller solves the loads on all wheels together, including wheels sharing a moving support. It accumulates suspension forces and torques for the world to integrate across its substeps. The ECS handles this sequence automatically.
 
-Use `rod_chain` in a `soft_body` or `soft_body_component` asset to connect a sequence of local points. The CPU solver models stretch, shear, bending, and twist. Give it at least two points with nonzero separation between neighbors. The indices in `fixed_particles` start at zero. The following example pins the first end.
+Use `rod_chain` in a `physics_soft_body` or `soft_body_component` asset to connect a sequence of local points. The CPU solver models stretch, shear, bending, and twist. Use at least two points with adjacent squared distances of at least `1e-8`. The indices in `fixed_particles` start at zero. The following example pins the first end.
 
 ```text
-soft_body asset;
+physics_soft_body asset;
 asset.particle_radius = 0.02;
 asset.rod_chain = {
     "points": [[0, 2, 0], [0.5, 2, 0], [1, 2, 0]],
@@ -186,7 +186,7 @@ The physics cooker reads inline NWB data and `.nwb` files. Use `source_mesh` for
 
 ### Testing physics in Testbed
 
-The **Spawn** tab can add a vehicle or a controller to any scene. **Rod** creates a 13-particle chain pinned at one end. Use a `dbg` or `opt` build to see physics outlines. Spawning an item without a model turns on its outline automatically in these builds. Enable **SoftNorm** on the **Debug** tab to see the two transverse axes on each rod segment.
+The **Spawn** tab can add a vehicle or a controller to any scene. **Rod** creates a 13-particle chain pinned at one end. Use a `dbg` or `opt` build to see physics outlines. Spawning an item without a model turns on its outline automatically in these builds. With physics outlines and **Subsystems** enabled, select **SoftNorm** on the **Debug** tab to see the two transverse axes on each rod segment.
 
 Select an actor in the viewport and open **Inspect** to control that character or drive that car. **Return to camera** releases its inputs. **Focus** orbits the selection. Chase and Orbit require a target.
 
@@ -203,11 +203,11 @@ The **Params** tab exposes the contact switches above. Enable **XPBD contacts** 
 | F5, F9 | Save or load one in-memory physics snapshot for the current scene. |
 | R | Reset the current scene. |
 
-Loading a snapshot restores simulation settings and control targets and removes objects spawned since the save. Switching scenes, resetting, or deleting an entity from the saved scene clears the snapshot. A physics snapshot cannot recreate a deleted scene entity.
+Loading a snapshot restores simulation settings and control targets and removes tracked entities spawned since the save. Switching scenes, resetting, or deleting an entity from the saved scene clears the snapshot. A physics snapshot cannot recreate a deleted scene entity.
 
 In the default Testbed scene the character moves as one dynamic rigid body. The [compound hull](CoolStuff/Testbed/assets/characters/female_collision.nwb) is cooked from the same mesh in its bind pose. The pieces move together and do not follow individual bones. In camera mode, press `Space` to pause, `R` to reset, and `.` to advance one physics step. Press `F` to launch a sphere toward the center of the view. In `opt` and `dbg`, press `F1` to inspect the collision shapes.
 
-For a `compound_hull` built from triangles, `vhacd_voxel_resolution` sets the number of cells along the longest mesh dimension. The cooker accepts 8–256, defaults to 64 and caps the total grid size. Finer grids help distinguish narrow gaps between nearby surfaces and increase cooking cost. Testbed uses 128 for the character.
+For a `compound_hull` built from triangles, `vhacd_voxel_resolution` sets the target cell count along the longest mesh dimension. The cooker accepts 8–256 and defaults to 64. It can reduce the resolution to fit the total grid limit. Finer grids help distinguish narrow gaps between nearby surfaces and increase cooking cost. Testbed uses 128 for the character.
 
 ## Macro and namespace ownership
 

@@ -113,7 +113,7 @@ If the Windows installer omitted the C++ development files, extract the matching
 [LLVM releases](https://github.com/llvm/llvm-project/releases) into `__cmake/toolchains`. Keep its top-level directory.
 The pass uses `CMAKE_MSVC_RUNTIME_LIBRARY` and can build its compression dependencies from the vendored sources.
 
-For example, these commands install the verified ARM64 SDK locally for Clang 23.1.7. Run them from the repository root.
+This example installs the pinned Clang 23.1.7 ARM64 SDK locally and checks the archive hash before extraction. Run the commands from the repository root.
 
 ```powershell
 $tools = "__cmake/toolchains"

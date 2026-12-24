@@ -41,7 +41,7 @@ Drawable records hold group/channel, pixel rectangle, baseline-relative plane bo
 
 The atlas carries the original `kern`, `GPOS`, and `GDEF` table bytes with hashes. That preserves OpenType `kern` pairs, class matrices, script/language/feature selection, lookup order, contextual structures, and device data without expanding all glyph pairs. The admission validator checks bounded roots and supported pair/class structures; other positioning families retain their original bytes after bounded root checks. It is not a general OpenType sanitizer.
 
-In the fixed internal FreeType scalar SDF encoding, byte 128 represents zero distance and positive distance is inside the glyph. The shader chooses one channel and reconstructs `(sample * 255 - 128) * spread / 128`, using derivatives to adjust coverage. The supported SDF interval is **0.75..1.5 times the bake ppem** in physical pixels; outside it, the same selected face uses native grayscale coverage. The default 32-ppem Latin and Korean atlases therefore serve 24..48 physical pixels per em. Below that interval, native coverage preserves the antialiased bottom row of small descenders. The quality gate for representative glyphs across the intended scale interval requires at most one pixel of edge displacement and mean coverage error no greater than 0.04 relative to supersampled native outlines; scalar SDF does not preserve arbitrary zoom or sharp corners outside that interval.
+In the fixed internal FreeType scalar SDF encoding, byte 128 represents zero distance and positive distance is inside the glyph. The shader chooses one channel and reconstructs `(sample * 255 - 128) * spread / 128`, using derivatives to adjust coverage. The supported SDF interval is **0.75..1.5 times the bake ppem** in physical pixels; outside it, the same selected face uses native grayscale coverage. The default 32-ppem Latin and Korean atlases therefore serve 24..48 physical pixels per em. Below that interval, native coverage preserves the antialiased bottom row of small descenders. For manual comparisons across the intended scale interval, compare representative glyphs to supersampled native outlines using an edge-displacement target of at most one pixel and mean coverage error no greater than 0.04.
 
 Installed font versions copy SFNT bytes and immutable compact atlas image records. Existing layouts and paint snapshots retain their versions across asset release, font replacement, and display-scale changes. The GPU path uploads each group in its selected linear format, selects a single channel per glyph draw, imports readiness into the frame graph, and retains resources through the final compositor consumer. The independently prepared UI layer and premultiplied SDR/HDR composition retain their existing behavior.
 
@@ -49,7 +49,7 @@ The shipped faces bake at 32 ppem with spread 8. Latin stores 1024 × 1024 RGBA8
 
 ### Lossless distance representation
 
-The format preserves exact uncompressed SDF bytes without lossy compression so bilinear SDF sampling preserves small descenders, sharp corners, and thin Latin/Korean strokes within the native-outline edge-displacement and coverage-error bounds.
+The prepared and cooked formats store the baked SDF samples byte for byte. The manual comparisons above evaluate outline fidelity.
 
 ## Verification
 

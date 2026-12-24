@@ -86,14 +86,14 @@ Expected<AudioVoiceHandle, AudioError::Enum> AudioMixer::play(const AudioClip& c
         slot.generation = handle.generation;
         slot.cancelled.store(false, MemoryOrder::relaxed);
         slot.snapshot.store({ AudioVoiceState::Pending, params.startFrame }, MemoryOrder::release);
-        publish({ .handle = handle, .operation = Operation::Play, .params = params, .step = step });
+        publish({ .handle = handle, .operation = AudioMixerOperation::Play, .params = params, .step = step });
         return handle;
     }
     return MakeUnexpected(AudioError::VoiceLimitReached);
 }
 
 Expected<void, AudioError::Enum> AudioMixer::stop(const AudioVoiceHandle handle)noexcept{
-    return enqueue({ .handle = handle, .operation = Operation::Stop });
+    return enqueue({ .handle = handle, .operation = AudioMixerOperation::Stop });
 }
 
 Expected<void, AudioError::Enum> AudioMixer::cancel(const AudioVoiceHandle handle)noexcept{
@@ -106,31 +106,31 @@ Expected<void, AudioError::Enum> AudioMixer::cancel(const AudioVoiceHandle handl
 }
 
 Expected<void, AudioError::Enum> AudioMixer::pause(const AudioVoiceHandle handle)noexcept{
-    return enqueue({ .handle = handle, .operation = Operation::Pause });
+    return enqueue({ .handle = handle, .operation = AudioMixerOperation::Pause });
 }
 
 Expected<void, AudioError::Enum> AudioMixer::resume(const AudioVoiceHandle handle)noexcept{
-    return enqueue({ .handle = handle, .operation = Operation::Resume });
+    return enqueue({ .handle = handle, .operation = AudioMixerOperation::Resume });
 }
 
 Expected<void, AudioError::Enum> AudioMixer::setVolume(const AudioVoiceHandle handle, const f32 volume)noexcept{
-    return enqueue({ .handle = handle, .operation = Operation::Volume, .params = { .volume = volume } });
+    return enqueue({ .handle = handle, .operation = AudioMixerOperation::Volume, .params = { .volume = volume } });
 }
 
 Expected<void, AudioError::Enum> AudioMixer::setPan(const AudioVoiceHandle handle, const f32 pan)noexcept{
-    return enqueue({ .handle = handle, .operation = Operation::Pan, .params = { .pan = pan } });
+    return enqueue({ .handle = handle, .operation = AudioMixerOperation::Pan, .params = { .pan = pan } });
 }
 
 Expected<void, AudioError::Enum> AudioMixer::setPitch(const AudioVoiceHandle handle, const f32 pitch)noexcept{
-    return enqueue({ .handle = handle, .operation = Operation::Pitch, .params = { .pitch = pitch } });
+    return enqueue({ .handle = handle, .operation = AudioMixerOperation::Pitch, .params = { .pitch = pitch } });
 }
 
 Expected<void, AudioError::Enum> AudioMixer::setLooping(const AudioVoiceHandle handle, const b8 looping)noexcept{
-    return enqueue({ .handle = handle, .operation = Operation::Looping, .params = { .looping = looping } });
+    return enqueue({ .handle = handle, .operation = AudioMixerOperation::Looping, .params = { .looping = looping } });
 }
 
 Expected<void, AudioError::Enum> AudioMixer::setBus(const AudioVoiceHandle handle, const u32 bus)noexcept{
-    return enqueue({ .handle = handle, .operation = Operation::Route, .params = { .bus = bus } });
+    return enqueue({ .handle = handle, .operation = AudioMixerOperation::Route, .params = { .bus = bus } });
 }
 
 
@@ -145,16 +145,16 @@ Expected<void, AudioError::Enum> AudioMixer::setGraph(const AudioDspGraph& graph
     if(const auto result = m_dsp.stage(graph); !result)
         return MakeUnexpected(result.error());
 
-    publish({ .operation = Operation::Graph });
+    publish({ .operation = AudioMixerOperation::Graph });
     return {};
 }
 
 Expected<void, AudioError::Enum> AudioMixer::setBusGain(const u32 bus, const f32 gain)noexcept{
-    return enqueueBus(Operation::BusGain, bus, gain);
+    return enqueueBus(AudioMixerOperation::BusGain, bus, gain);
 }
 
 Expected<void, AudioError::Enum> AudioMixer::setBusMuted(const u32 bus, const b8 muted)noexcept{
-    return enqueueBus(muted ? Operation::MuteBus : Operation::UnmuteBus, bus, 1.0f);
+    return enqueueBus(muted ? AudioMixerOperation::MuteBus : AudioMixerOperation::UnmuteBus, bus, 1.0f);
 }
 
 
@@ -251,9 +251,9 @@ Expected<void, AudioError::Enum> AudioMixer::enqueue(Command command)noexcept{
     if(current->state == AudioVoiceState::Stopped || m_slots[command.handle.index].cancelled.load(MemoryOrder::relaxed))
         return MakeUnexpected(AudioError::InvalidVoice);
 
-    if(command.operation == Operation::Route && !m_dsp.validBus(command.params.bus))
+    if(command.operation == AudioMixerOperation::Route && !m_dsp.validBus(command.params.bus))
         return MakeUnexpected(AudioError::InvalidBus);
-    if(command.operation == Operation::Pitch){
+    if(command.operation == AudioMixerOperation::Pitch){
         command.step = AudioVoice::PlaybackStep(m_slots[command.handle.index].clip.sampleRate(), command.params.pitch);
         if(command.step == 0u)
             return MakeUnexpected(AudioError::InvalidVoiceParameters);
@@ -267,7 +267,7 @@ Expected<void, AudioError::Enum> AudioMixer::enqueue(Command command)noexcept{
     return {};
 }
 
-Expected<void, AudioError::Enum> AudioMixer::enqueueBus(const Operation operation, const u32 bus, const f32 gain)noexcept{
+Expected<void, AudioError::Enum> AudioMixer::enqueueBus(const AudioMixerOperation::Enum operation, const u32 bus, const f32 gain)noexcept{
     if(const auto owner = checkProducer(); !owner)
         return MakeUnexpected(owner.error());
     if(!m_dsp.validBus(bus))

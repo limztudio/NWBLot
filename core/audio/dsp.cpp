@@ -30,6 +30,10 @@ inline constexpr u32 s_MaxDelayFrames = 60u * s_AudioSampleRate;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+[[nodiscard]] constexpr u32 HistoryWords(const u32 samples)noexcept{
+    return (samples + 63u) / 64u;
+}
+
 template<typename T>
 [[nodiscard]] usize ArrayBytes(const usize count){
     return count == 0u ? 0u : Alloc::PersistentArena::StructureAlignedSize(sizeof(T) * count, alignof(T));
@@ -54,7 +58,8 @@ usize AudioDsp::RequiredBytes(const AudioMixerConfig& config){
     const usize effects = __hidden_audio_dsp::ArrayBytes<Effect>(config.effectCapacity);
     const usize buffers = __hidden_audio_dsp::ArrayBytes<Buffer>(config.busCount - 1u);
     const usize history = __hidden_audio_dsp::ArrayBytes<f32>(config.delayFrameCapacity * s_AudioChannels);
-    return 2u * (buses + sends + effects) + buffers + history;
+    const usize written = __hidden_audio_dsp::ArrayBytes<u64>(__hidden_audio_dsp::HistoryWords(config.delayFrameCapacity * s_AudioChannels));
+    return 2u * (buses + sends + effects + written) + buffers + history;
 }
 
 b8 AudioDsp::ValidGain(const f32 gain)noexcept{
@@ -70,6 +75,11 @@ Expected<void, AudioError::Enum> AudioDsp::prepare(Alloc::PersistentArena& arena
             plan.sends = MakePersistentUnique<AudioBusSend[]>(arena, config.sendCapacity);
         if(config.effectCapacity != 0u)
             plan.effects = MakePersistentUnique<Effect[]>(arena, config.effectCapacity);
+        if(config.delayFrameCapacity != 0u){
+            plan.written = MakePersistentUnique<u64[]>(arena, __hidden_audio_dsp::HistoryWords(config.delayFrameCapacity * s_AudioChannels));
+            if(!plan.written)
+                return MakeUnexpected(AudioError::OutOfMemory);
+        }
         if(!plan.buses || (config.sendCapacity != 0u && !plan.sends) || (config.effectCapacity != 0u && !plan.effects))
             return MakeUnexpected(AudioError::OutOfMemory);
     }
@@ -96,10 +106,8 @@ Expected<void, AudioError::Enum> AudioDsp::prepare(Alloc::PersistentArena& arena
 void AudioDsp::reset()noexcept{
     m_pending.store(false, MemoryOrder::relaxed);
     m_touched = 0u;
-    Plan& plan = m_plans[m_active];
-    plan.limiterGain = 1.0;
-    for(u32 i = 0u; i < plan.effectCount; ++i)
-        plan.effects[i].reset();
+    m_plans[1u - m_active].clearEffects();
+    m_plans[m_active].reset();
 }
 
 void AudioDsp::release()noexcept{
@@ -133,6 +141,19 @@ void AudioDsp::activate()noexcept NWB_AUDIO_NONBLOCKING{
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+void AudioDsp::Plan::clearEffects()noexcept{
+    while(effectCount != 0u)
+        effects[--effectCount].release();
+    historyWords = 0u;
+}
+
+void AudioDsp::Plan::reset()noexcept{
+    if(historyWords != 0u)
+        FOUNDATION_MEMSET(written.get(), 0, historyWords * sizeof(u64));
+    for(u32 i = 0u; i < effectCount; ++i)
+        effects[i].processor->reset();
+}
 
 b8 AudioDsp::Plan::sort(const u32 busCount)noexcept{
     Array<u32, s_AudioMaxBuses> incoming{};
@@ -195,8 +216,6 @@ Expected<void, AudioError::Enum> AudioDsp::Plan::compile(const AudioDspGraph& gr
     }
 
     u32 sendCount = 0u;
-    u32 usedSamples = 0u;
-    effectCount = 0u;
     for(u32 i = 0u; i < config.busCount; ++i){
         Bus& bus = buses[i];
         bus.firstSend = sendCount;
@@ -210,28 +229,35 @@ Expected<void, AudioError::Enum> AudioDsp::Plan::compile(const AudioDspGraph& gr
             sends[sendCount++] = send;
         }
         bus.sendCount = sendCount - bus.firstSend;
+    }
+    if(!sort(config.busCount))
+        return MakeUnexpected(AudioError::InvalidDspGraph);
 
+    clearEffects();
+    ScopeExit rollback([this]()noexcept{ clearEffects(); });
+
+    u32 usedSamples = 0u;
+    for(u32 i = 0u; i < config.busCount; ++i){
+        Bus& bus = buses[i];
         bus.firstEffect = effectCount;
-        for(const AudioEffectDesc& desc : graph.effects){
-            if(desc.bus != i || desc.bypass)
-                continue;
-            if(const auto result = effects[effectCount].compile(desc, config.delayFrameCapacity * s_AudioChannels, usedSamples); !result)
-                return MakeUnexpected(result.error());
-            ++effectCount;
+        for(u32 stage = 0u; stage < 2u; ++stage){
+            for(const AudioEffectDesc& desc : graph.effects){
+                if(desc.bus != i || desc.bypass || desc.postFader != (stage != 0u))
+                    continue;
+
+                Effect& effect = effects[effectCount++];
+                if(const auto result = effect.compile(desc, config.delayFrameCapacity * s_AudioChannels, usedSamples); !result)
+                    return MakeUnexpected(result.error());
+            }
+            if(stage == 0u)
+                bus.preFaderCount = effectCount - bus.firstEffect;
         }
         bus.effectCount = effectCount - bus.firstEffect;
     }
 
-    const AudioLimiterParams& limiter = graph.limiter;
-    if(!IsFinite(limiter.ceiling) || limiter.ceiling <= 0.0f || limiter.ceiling > 1.0f || !IsFinite(limiter.releaseMs) || limiter.releaseMs < 0.0f || limiter.releaseMs > 10000.0f)
-        return MakeUnexpected(AudioError::InvalidDspGraph);
-    if(!sort(config.busCount))
-        return MakeUnexpected(AudioError::InvalidDspGraph);
-
-    limiting = limiter.enabled;
-    ceiling = limiter.ceiling;
-    release = limiter.releaseMs == 0.0f ? 1.0 : 1.0 - Exp(-1000.0 / (s_AudioSampleRate * static_cast<f64>(limiter.releaseMs)));
-    limiterGain = 1.0;
+    historyWords = __hidden_audio_dsp::HistoryWords(usedSamples);
+    reset();
+    rollback.release();
     return {};
 }
 
@@ -239,54 +265,32 @@ Expected<void, AudioError::Enum> AudioDsp::Plan::compile(const AudioDspGraph& gr
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+AudioDsp::Effect::~Effect()noexcept{
+    release();
+}
+
 Expected<void, AudioError::Enum> AudioDsp::Effect::compile(const AudioEffectDesc& desc, const u32 capacity, u32& usedSamples)noexcept{
-    *this = {};
-    type = desc.type;
-    if(!IsFinite(desc.wet) || desc.wet < 0.0f || desc.wet > 1.0f)
+    if(!desc.m_create)
         return MakeUnexpected(AudioError::InvalidDspGraph);
-    wet = desc.wet;
 
-    switch(type){
-    case AudioEffectType::LowPass:
-    case AudioEffectType::HighPass:{
-        if(!IsFinite(desc.cutoffHz) || desc.cutoffHz < 1.0f || desc.cutoffHz >= s_AudioSampleRate * 0.5f)
-            return MakeUnexpected(AudioError::InvalidDspGraph);
-        const f64 tangent = Tan(s_DoublePi * desc.cutoffHz / s_AudioSampleRate);
-        coefficient = static_cast<f32>(tangent / (1.0 + tangent));
-        return {};
-    }
-    case AudioEffectType::Delay:
-        if(desc.delayFrames == 0u)
-            return MakeUnexpected(AudioError::InvalidDspGraph);
-        if(desc.delayFrames > (capacity - usedSamples) / s_AudioChannels)
-            return MakeUnexpected(AudioError::DspCapacityExceeded);
-        delayFrames = desc.delayFrames;
-        offset = usedSamples;
-        usedSamples += delayFrames * s_AudioChannels;
-        break;
-    case AudioEffectType::Reverb:
-        if(!IsFinite(desc.damping) || desc.damping < 0.0f || desc.damping > 1.0f)
-            return MakeUnexpected(AudioError::InvalidDspGraph);
-        if(s_ReverbSamples > capacity - usedSamples)
-            return MakeUnexpected(AudioError::DspCapacityExceeded);
-        coefficient = desc.damping;
-        offset = usedSamples;
-        usedSamples += s_ReverbSamples;
-        break;
-    default:
-        return MakeUnexpected(AudioError::InvalidDspGraph);
-    }
+    processor = AddressOf(desc.m_create(storage));
+    const auto required = processor->prepare();
+    if(!required)
+        return MakeUnexpected(required.error());
+    if(*required > capacity - usedSamples)
+        return MakeUnexpected(AudioError::DspCapacityExceeded);
 
-    if(!IsFinite(desc.feedback) || desc.feedback < 0.0f || desc.feedback > 0.99f)
-        return MakeUnexpected(AudioError::InvalidDspGraph);
-    feedback = desc.feedback;
+    offset = usedSamples;
+    samples = *required;
+    usedSamples += samples;
     return {};
 }
 
-void AudioDsp::Effect::reset()noexcept{
-    cursors = {};
-    filled = 0u;
-    state = VectorZero();
+void AudioDsp::Effect::release()noexcept{
+    if(processor){
+        DestroyAt(processor);
+        processor = nullptr;
+    }
 }
 
 

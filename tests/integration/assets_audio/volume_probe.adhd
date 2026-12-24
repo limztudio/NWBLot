@@ -26,6 +26,27 @@ class AudioVolumeSource : IAssetBinarySource{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+class MonitorCrossfeed : IAudioEffect{
+    private f32 m_amount;
+
+
+    public MonitorCrossfeed(const f32 amount){ this.m_amount = amount; }
+
+    public void process(mut Span<f32> samples, mut AudioEffectHistory history)override{
+        const VectorSingle amount = VectorSingle(this.m_amount);
+        for(usize i = 0u; i < samples.size(); i += s_AudioChannels){
+            const VectorSingle pair = VectorSingle(samples[i], samples[i + 1u], 0.0f, 0.0f);
+            const VectorSingle mixed = VectorMultiplyAdd(VectorSingle(pair.yxwz), amount, pair);
+            samples[i] = mixed.x;
+            samples[i + 1u] = mixed.y;
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 b8 CheckAudioScene(const Path directory){
     HeapStorage storage(Name("tests/audio/volume"));
     VolumeMountDesc desc(storage);
@@ -47,7 +68,11 @@ b8 CheckAudioScene(const Path directory){
     Array<AudioBusDesc, 1u> buses;
     buses[0u].bus = 2u;
     buses[0u].gain = 0.5f;
+    Array<AudioEffectDesc, 1u> effects;
+    effects[0u].bus = 2u;
+    effects[0u].set<MonitorCrossfeed>(0.25f);
     AudioDspGraph graph;
+    graph.effects = Span<AudioEffectDesc>(effects);
     graph.buses = Span<AudioBusDesc>(buses);
     if(!renderer.mixer().setGraph(graph).has_value())
         return false;
@@ -66,7 +91,7 @@ b8 CheckAudioScene(const Path directory){
         return false;
     const Array<f32, 8u> right = Array<f32, 8u>(0.0f, 0.03125f, 0.0625f, -0.03125f, -0.125f, -0.046875f, 0.03125f, 0.015625f);
     for(usize i = 0u; i < right.size(); ++i){
-        if(output[2u * i] != 0.0f || output[2u * i + 1u] != right[i])
+        if(output[2u * i] != 0.25f * right[i] || output[2u * i + 1u] != right[i])
             return false;
     }
     scene.destroyStartupEntities(world);

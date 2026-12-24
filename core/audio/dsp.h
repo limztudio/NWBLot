@@ -5,7 +5,7 @@
 #pragma once
 
 
-#include "types.h"
+#include "effect.h"
 
 #include <core/alloc/persistent.h>
 
@@ -17,19 +17,6 @@
 
 
 NWB_CORE_BEGIN
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-namespace AudioEffectType{
-    enum Enum : u8{
-        LowPass,
-        HighPass,
-        Delay,
-        Reverb,
-    };
-};
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -48,28 +35,10 @@ struct AudioBusSend{
     f32 gain = 1.0f;
 };
 
-struct AudioEffectDesc{
-    u32 bus = s_AudioMasterBus;
-    AudioEffectType::Enum type = AudioEffectType::LowPass;
-    f32 cutoffHz = 1000.0f;
-    u32 delayFrames = 1024u;
-    f32 feedback = 0.5f;
-    f32 damping = 0.25f;
-    f32 wet = 1.0f;
-    b8 bypass = false;
-};
-
-struct AudioLimiterParams{
-    b8 enabled = false;
-    f32 ceiling = 1.0f;
-    f32 releaseMs = 50.0f;
-};
-
 struct AudioDspGraph{
     Span<const AudioBusDesc> buses{};
     Span<const AudioBusSend> sends{};
     Span<const AudioEffectDesc> effects{};
-    AudioLimiterParams limiter{};
 };
 
 
@@ -95,47 +64,39 @@ private:
         u32 sendCount = 0u;
         u32 firstEffect = 0u;
         u32 effectCount = 0u;
+        u32 preFaderCount = 0u;
         f32 gain = 1.0f;
         b8 muted = false;
     };
 
-    struct Effect{
-        static constexpr Array<u32, 4u> s_ReverbLengths = { 701u, 809u, 947u, 1151u };
-        static constexpr u32 s_ReverbSamples = s_ReverbLengths[0] + s_ReverbLengths[1] + s_ReverbLengths[2] + s_ReverbLengths[3];
-
-        AudioEffectType::Enum type = AudioEffectType::LowPass;
-        f32 wet = 1.0f;
-        f32 coefficient = 0.0f;
-        f32 feedback = 0.0f;
+    struct Effect : NoCopy{
+        AudioEffectDesc::Storage storage;
+        IAudioEffect* processor = nullptr;
         u32 offset = 0u;
-        u32 delayFrames = 0u;
-        u32 filled = 0u;
-        Array<u32, 4u> cursors{};
-        SIMDVectorSingle state = VectorZero();
+        u32 samples = 0u;
 
+
+        ~Effect()noexcept;
 
         [[nodiscard]] Expected<void, AudioError::Enum> compile(const AudioEffectDesc& desc, u32 capacity, u32& usedSamples)noexcept;
-        void reset()noexcept;
-        void filter(Span<f32> samples)noexcept NWB_AUDIO_NONBLOCKING;
-        void delay(Span<f32> samples, Span<f32> history)noexcept NWB_AUDIO_NONBLOCKING;
-        void reverb(Span<f32> samples, Span<f32> history)noexcept NWB_AUDIO_NONBLOCKING;
+        void release()noexcept;
     };
 
     struct Plan{
         PersistentUniquePtr<Bus[]> buses;
         PersistentUniquePtr<AudioBusSend[]> sends;
         PersistentUniquePtr<Effect[]> effects;
+        PersistentUniquePtr<u64[]> written;
         Array<u32, s_AudioMaxBuses> order{};
         u32 effectCount = 0u;
-        b8 limiting = false;
-        f32 ceiling = 1.0f;
-        f64 release = 1.0;
-        f64 limiterGain = 1.0;
+        u32 historyWords = 0u;
 
 
+        void clearEffects()noexcept;
+        void reset()noexcept;
         [[nodiscard]] b8 sort(u32 busCount)noexcept;
         [[nodiscard]] Expected<void, AudioError::Enum> compile(const AudioDspGraph& graph, const AudioMixerConfig& config)noexcept;
-        void master(Span<f32> output)noexcept;
+        void process(u32 first, u32 count, Span<f32> samples, Span<f32> history)noexcept;
     };
 
 

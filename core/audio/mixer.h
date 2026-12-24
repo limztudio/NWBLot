@@ -24,18 +24,36 @@ NWB_CORE_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+namespace AudioMixerOperation{
+    enum Enum : u8{
+        Play,
+        Stop,
+        Pause,
+        Resume,
+        Volume,
+        Pan,
+        Pitch,
+        Looping,
+        Route,
+        Graph,
+        BusGain,
+        MuteBus,
+        UnmuteBus,
+    };
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 class AudioMixer final : NoCopy{
     friend class AudioRenderer;
 
 
 private:
-    enum class Operation : u8{
-        Play, Stop, Pause, Resume, Volume, Pan, Pitch, Looping, Route, Graph, BusGain, MuteBus, UnmuteBus
-    };
-
     struct Command{
         AudioVoiceHandle handle{};
-        Operation operation = Operation::Play;
+        AudioMixerOperation::Enum operation = AudioMixerOperation::Play;
         AudioVoiceParams params{};
         u64 step = 0u;
     };
@@ -82,7 +100,7 @@ private:
     void release()noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> checkProducer()const noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> enqueue(Command command)noexcept;
-    [[nodiscard]] Expected<void, AudioError::Enum> enqueueBus(Operation operation, u32 bus, f32 gain)noexcept;
+    [[nodiscard]] Expected<void, AudioError::Enum> enqueueBus(AudioMixerOperation::Enum operation, u32 bus, f32 gain)noexcept;
     [[nodiscard]] b8 queueFull()const noexcept;
     void publish(const Command& command)noexcept;
 

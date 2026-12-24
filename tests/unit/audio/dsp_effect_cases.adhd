@@ -4,6 +4,10 @@
 
 #include "stream_support.adhd"
 #include <tests/common/gtest_macros.adhd>
+#include <impl/audio/filter.adhd>
+#include <impl/audio/delay.adhd>
+#include <impl/audio/reverb.adhd>
+#include <impl/audio/limiter.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -13,8 +17,9 @@ void VerifyAudioDspEffects_FilteringContinuesAfterVoiceRetirement(){
     AudioRenderer renderer;
     ASSERT_TRUE(renderer.start().has_value());
     Array<AudioEffectDesc, 1u> effects;
-    effects[0u].type = AudioEffectType::LowPass;
-    effects[0u].cutoffHz = 12000.0f;
+    AudioFilterParams filter;
+    filter.cutoffHz = 12000.0f;
+    effects[0u].set<AudioLowPass>(filter);
     AudioDspGraph graph;
     graph.effects = Span<AudioEffectDesc>(effects);
     ASSERT_TRUE(renderer.mixer().setGraph(graph).has_value());
@@ -42,13 +47,14 @@ void VerifyAudioDspEffects_HighPassAndLowPassUseIndependentStereoStateAndWetMix(
     AudioRenderer renderer;
     ASSERT_TRUE(renderer.start().has_value());
     Array<AudioEffectDesc, 3u> effects;
-    effects[0u].type = AudioEffectType::HighPass;
-    effects[0u].cutoffHz = 12000.0f;
-    effects[0u].wet = 0.5f;
-    effects[1u].type = AudioEffectType::Delay;
+    AudioFilterParams filter;
+    filter.cutoffHz = 12000.0f;
+    filter.wet = 0.5f;
+    effects[0u].set<AudioHighPass>(filter);
+    effects[1u].set<AudioDelay>(AudioDelayParams());
     effects[1u].bypass = true;
-    effects[2u].type = AudioEffectType::LowPass;
-    effects[2u].cutoffHz = 12000.0f;
+    filter.wet = 1.0f;
+    effects[2u].set<AudioLowPass>(filter);
     AudioDspGraph graph;
     graph.effects = Span<AudioEffectDesc>(effects);
     ASSERT_TRUE(renderer.mixer().setGraph(graph).has_value());
@@ -77,9 +83,10 @@ void VerifyAudioDspEffects_DelaySendAndFeedbackAdvanceThroughMuteWithoutActiveVo
     sends[0u].gain = 0.5f;
     Array<AudioEffectDesc, 1u> effects;
     effects[0u].bus = 2u;
-    effects[0u].type = AudioEffectType::Delay;
-    effects[0u].delayFrames = 2u;
-    effects[0u].feedback = 0.5f;
+    AudioDelayParams delay;
+    delay.delayFrames = 2u;
+    delay.feedback = 0.5f;
+    effects[0u].set<AudioDelay>(delay);
     AudioDspGraph graph;
     graph.sends = Span<AudioBusSend>(sends);
     graph.effects = Span<AudioEffectDesc>(effects);
@@ -129,9 +136,10 @@ void VerifyAudioDspEffects_ReverbUsesDampedFeedbackAndFreshHistoryAcrossBlockBou
     ASSERT_TRUE(renderer.start().has_value());
     const ArenaMemoryStats pool = OwnerStats(s_MixerArenaName);
     Array<AudioEffectDesc, 1u> effects;
-    effects[0u].type = AudioEffectType::Reverb;
-    effects[0u].feedback = 0.5f;
-    effects[0u].damping = 0.5f;
+    AudioReverbParams reverb;
+    reverb.feedback = 0.5f;
+    reverb.damping = 0.5f;
+    effects[0u].set<AudioReverb>(reverb);
     AudioDspGraph graph;
     graph.effects = Span<AudioEffectDesc>(effects);
     ASSERT_TRUE(renderer.mixer().setGraph(graph).has_value());
@@ -167,9 +175,13 @@ void VerifyAudioDspEffects_LimiterLinksChannelsAndReleasesAcrossRenderCalls(){
     ASSERT_TRUE(renderer.start().has_value());
     mut AudioMixer mixer = renderer.mixer();
     AudioDspGraph graph;
-    graph.limiter.enabled = true;
-    graph.limiter.ceiling = 0.5f;
-    graph.limiter.releaseMs = 100.0f;
+    AudioLimiterParams limiter;
+    limiter.ceiling = 0.5f;
+    limiter.releaseMs = 100.0f;
+    Array<AudioEffectDesc, 1u> effects;
+    effects[0u].postFader = true;
+    effects[0u].set<AudioLimiter>(limiter);
+    graph.effects = Span<AudioEffectDesc>(effects);
     ASSERT_TRUE(mixer.setGraph(graph).has_value());
     ASSERT_TRUE(mixer.setBusGain(s_AudioMasterBus, 2.0f).has_value());
     const Array<f32, 4u> pcm = Array<f32, 4u>(1.0f, -0.5f, 0.25f, -0.125f);
@@ -193,7 +205,8 @@ void VerifyAudioDspEffects_LimiterLinksChannelsAndReleasesAcrossRenderCalls(){
     EXPECT_EQ(output[0u], 0.5f);
     EXPECT_EQ(output[1u], -0.25f);
 
-    graph.limiter.releaseMs = 0.0f;
+    limiter.releaseMs = 0.0f;
+    effects[0u].set<AudioLimiter>(limiter);
     ASSERT_TRUE(mixer.setGraph(graph).has_value());
     ASSERT_TRUE(mixer.play(clip.value()).has_value());
     ASSERT_TRUE(renderer.render(view).has_value());
@@ -212,24 +225,29 @@ void VerifyAudioDspEffects_IrregularPartitionsMatchOneRenderWithAFullHistoryPool
     sends[0u].source = 1u;
     sends[0u].destination = 2u;
     sends[0u].gain = 0.75f;
-    Array<AudioEffectDesc, 4u> effects;
+    Array<AudioEffectDesc, 5u> effects;
+    AudioDelayParams delay;
+    delay.delayFrames = 244u;
+    delay.feedback = 0.375f;
     effects[0u].bus = 2u;
-    effects[0u].type = AudioEffectType::Delay;
-    effects[0u].delayFrames = 244u;
-    effects[0u].feedback = 0.375f;
+    effects[0u].set<AudioDelay>(delay);
+    AudioFilterParams filter;
+    filter.cutoffHz = 4600.0f;
     effects[1u].bus = 1u;
-    effects[1u].type = AudioEffectType::LowPass;
-    effects[1u].cutoffHz = 4600.0f;
+    effects[1u].set<AudioLowPass>(filter);
+    AudioReverbParams reverb;
+    reverb.wet = 0.375f;
     effects[2u].bus = 2u;
-    effects[2u].type = AudioEffectType::Reverb;
-    effects[2u].wet = 0.375f;
-    effects[3u].type = AudioEffectType::HighPass;
-    effects[3u].cutoffHz = 180.0f;
+    effects[2u].set<AudioReverb>(reverb);
+    filter.cutoffHz = 180.0f;
+    effects[3u].set<AudioHighPass>(filter);
+    AudioLimiterParams limiter;
+    limiter.ceiling = 0.125f;
+    effects[4u].postFader = true;
+    effects[4u].set<AudioLimiter>(limiter);
     AudioDspGraph graph;
     graph.sends = Span<AudioBusSend>(sends);
     graph.effects = Span<AudioEffectDesc>(effects);
-    graph.limiter.enabled = true;
-    graph.limiter.ceiling = 0.125f;
     ASSERT_TRUE(mixer.setGraph(graph).has_value());
 
     const Array<f32, 6u> pcm = Array<f32, 6u>(1.0f, -0.25f, 0.5f, -0.5f, 0.0f, 0.25f);

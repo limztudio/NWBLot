@@ -23,20 +23,20 @@ void AudioMixer::retire(const u32 index)noexcept{
 
 void AudioMixer::apply(const Command& command)noexcept{
     switch(command.operation){
-    case Operation::Graph: m_dsp.activate(); return;
-    case Operation::BusGain: m_dsp.activeBus(command.params.bus).gain = command.params.volume; return;
-    case Operation::MuteBus: m_dsp.activeBus(command.params.bus).muted = true; return;
-    case Operation::UnmuteBus: m_dsp.activeBus(command.params.bus).muted = false; return;
+    case AudioMixerOperation::Graph: m_dsp.activate(); return;
+    case AudioMixerOperation::BusGain: m_dsp.activeBus(command.params.bus).gain = command.params.volume; return;
+    case AudioMixerOperation::MuteBus: m_dsp.activeBus(command.params.bus).muted = true; return;
+    case AudioMixerOperation::UnmuteBus: m_dsp.activeBus(command.params.bus).muted = false; return;
     default: break;
     }
 
     const u32 index = command.handle.index;
     AudioVoice& voice = m_voices[index];
-    if(command.operation != Operation::Play && voice.generation != command.handle.generation)
+    if(command.operation != AudioMixerOperation::Play && voice.generation != command.handle.generation)
         return;
 
     switch(command.operation){
-    case Operation::Play:{
+    case AudioMixerOperation::Play:{
         const AudioClip& clip = m_slots[index].clip;
         voice = {
             .samples = clip.samples(),
@@ -53,14 +53,14 @@ void AudioMixer::apply(const Command& command)noexcept{
         };
         break;
     }
-    case Operation::Stop: retire(index); break;
-    case Operation::Pause: voice.paused = true; break;
-    case Operation::Resume: voice.paused = false; break;
-    case Operation::Volume: voice.volume = command.params.volume; break;
-    case Operation::Pan: voice.pan = command.params.pan; break;
-    case Operation::Pitch: voice.step = command.step; break;
-    case Operation::Looping: voice.looping = command.params.looping; break;
-    case Operation::Route: voice.bus = command.params.bus; break;
+    case AudioMixerOperation::Stop: retire(index); break;
+    case AudioMixerOperation::Pause: voice.paused = true; break;
+    case AudioMixerOperation::Resume: voice.paused = false; break;
+    case AudioMixerOperation::Volume: voice.volume = command.params.volume; break;
+    case AudioMixerOperation::Pan: voice.pan = command.params.pan; break;
+    case AudioMixerOperation::Pitch: voice.step = command.step; break;
+    case AudioMixerOperation::Looping: voice.looping = command.params.looping; break;
+    case AudioMixerOperation::Route: voice.bus = command.params.bus; break;
     default: break;
     }
 }

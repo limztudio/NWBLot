@@ -3,6 +3,8 @@
 
 
 #include <tests/common/gtest_macros.adhd>
+#include <impl/audio/filter.adhd>
+#include <impl/audio/limiter.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -41,15 +43,18 @@ void VerifyAudioDevice_ContinuesWithoutGameUpdatesAndReopensAfterShutdown(){
     buses[0u].muted = !playTone.value();
     buses[1u].bus = 1u;
     buses[1u].gain = 0.5f;
-    Array<AudioEffectDesc, 1u> effects;
+    Array<AudioEffectDesc, 2u> effects;
+    AudioFilterParams filter;
+    filter.cutoffHz = 12000.0f;
     effects[0u].bus = 1u;
-    effects[0u].type = AudioEffectType::LowPass;
-    effects[0u].cutoffHz = 12000.0f;
+    effects[0u].set<AudioLowPass>(filter);
+    AudioLimiterParams limiter;
+    limiter.ceiling = 0.02f;
+    effects[1u].postFader = true;
+    effects[1u].set<AudioLimiter>(limiter);
     AudioDspGraph graph;
     graph.buses = Span<AudioBusDesc>(buses);
     graph.effects = Span<AudioEffectDesc>(effects);
-    graph.limiter.enabled = true;
-    graph.limiter.ceiling = 0.02f;
     ASSERT_TRUE(audio.mixer().setGraph(graph).has_value());
 
     AudioVoiceParams params;

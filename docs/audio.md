@@ -1,12 +1,13 @@
 # Audio
 
-Link `nwb_audio` for the C++ APIs in `core/audio/`. The core ADHD prelude exposes the same types. Output is 48 kHz interleaved stereo `f32`. A frame contains one left sample and one right sample.
+Link `nwb_audio` for the C++ APIs in `core/audio/`. The core ADHD prelude exposes the same types, including `IAudioEffect` for project processors. Link `nwb_audio_effects` to use the built-in ADHD effects in `impl/audio/`. Output is 48 kHz interleaved stereo `f32`. A frame contains one left sample and one right sample.
 
 | Type | Responsibility |
 |---|---|
 | `AudioClip` | Owns immutable mono or stereo PCM. Copies share the same sample storage. |
 | `AudioMixer` | Accepts voice and bus controls, compiles DSP graphs and publishes voice snapshots. Access it through `mixer()` on a renderer, stream or runtime. |
-| `AudioDspGraph` | Describes bus parents, post-fader sends, ordered effects and the master limiter. |
+| `AudioDspGraph` | Describes bus parents, post-fader sends and ordered effects. |
+| `IAudioEffect` | Processes one stereo block. The mixer owns a separate instance for each active insert. |
 | `AudioRenderer` | Renders into a caller-owned span. Offline use needs no device, worker or game loop. |
 | `AudioStream` | Runs the renderer on an NWBLot thread and feeds one output consumer from a ring buffer. |
 | `AudioRuntime` | Owns the playback device. `Frame::audio()` and `RuntimeContext::audio` refer to the same instance. |
@@ -128,11 +129,15 @@ The mixer uses a single-producer, single-consumer command queue. Submit commands
 
 Every mixer has `busCount` fixed bus IDs. Bus 0 (`s_AudioMasterBus`) is the master. The other buses initially feed the master at unity gain. An emitter can target any configured bus before a graph is installed. Set `AudioVoiceParams.bus` for manual playback or `bus` in emitter metadata.
 
-Call `mixer.setGraph(graph)` on the control thread. The mixer borrows the descriptor spans only during this call. It validates the routes, orders sources before their destinations, calculates filter and limiter coefficients and queues the compiled plan. Discard the descriptor arrays after the call. A rejected graph leaves playback unchanged.
+Call `mixer.setGraph(graph)` on the control thread. The mixer borrows the descriptor spans only during this call. It validates the routes, orders sources before their destinations, prepares the processors and queues the compiled plan. A rejected graph leaves playback unchanged.
 
-This ADHD example sends bus 1 to the master and adds a quieter, fully wet reverb return on bus 2. It fits the default mixer budget. Set `impact.bus = 1;` in the entity above to use it.
+This ADHD example filters bus 1 and sends a quieter copy to a fully wet reverb on bus 2. The limiter goes after the master gain. All three processors fit the default mixer budget.
 
 ```cpp
+#include <impl/audio/filter.adhd>
+#include <impl/audio/reverb.adhd>
+#include <impl/audio/limiter.adhd>
+
 Expected<void, AudioError> ConfigureRoom(mut AudioMixer mixer){
     Array<AudioBusDesc, 1u> buses;
     buses[0u].bus = 1u;
@@ -143,21 +148,26 @@ Expected<void, AudioError> ConfigureRoom(mut AudioMixer mixer){
     sends[0u].destination = 2u;
     sends[0u].gain = 0.25f;
 
-    Array<AudioEffectDesc, 2u> effects;
+    Array<AudioEffectDesc, 3u> effects;
+    AudioFilterParams filter;
+    filter.cutoffHz = 8000.0f;
     effects[0u].bus = 1u;
-    effects[0u].type = AudioEffectType::LowPass;
-    effects[0u].cutoffHz = 8000.0f;
+    effects[0u].set<AudioLowPass>(filter);
+
+    AudioReverbParams room;
+    room.feedback = 0.65f;
     effects[1u].bus = 2u;
-    effects[1u].type = AudioEffectType::Reverb;
-    effects[1u].wet = 1.0f;
-    effects[1u].feedback = 0.65f;
+    effects[1u].set<AudioReverb>(room);
+
+    AudioLimiterParams limiter;
+    limiter.ceiling = 0.95f;
+    effects[2u].postFader = true;
+    effects[2u].set<AudioLimiter>(limiter);
 
     AudioDspGraph graph;
     graph.buses = Span<AudioBusDesc>(buses);
     graph.sends = Span<AudioBusSend>(sends);
     graph.effects = Span<AudioEffectDesc>(effects);
-    graph.limiter.enabled = true;
-    graph.limiter.ceiling = 0.95f;
     return mixer.setGraph(graph);
 }
 ```
@@ -165,25 +175,73 @@ Expected<void, AudioError> ConfigureRoom(mut AudioMixer mixer){
 ### Signal flow
 
 1. Voice gain, balance and resampling feed the assigned bus. The diagnostic tone feeds the master directly.
-2. Each bus sums its voices, child buses and incoming sends. It applies its inserts in declaration order, then its gain and mute. Muting silences both the parent route and sends. Cursors and effect histories keep advancing.
+2. Each bus sums its voices, child buses and incoming sends. It applies the default inserts, its gain, the inserts with `postFader = true`, then mute. Within each stage the processors run in declaration order. Muting silences both the parent route and sends. Cursors and effect histories keep advancing.
 3. Each non-master bus adds its output to its `parent` and independently to each post-fader send destination, scaled by the send gain. Intermediate buses retain headroom above full scale.
-4. The master runs its inserts and fader last. An optional stereo-linked peak limiter reduces both channels together. A final per-channel clamp keeps samples in `[-1, 1]`.
+4. The master runs last. Place a stereo-linked limiter at the end of its post-fader chain to reduce both channels together. A final per-channel clamp keeps samples in `[-1, 1]`.
 
 `AudioBusDesc` overrides one bus. Omitted buses use the initial routing. The master's parent must remain 0 and the master cannot send. A destination can receive from many sources. A single source cannot route to the same destination twice, including its parent. Self routes and cycles are rejected. Bus and send gains are linear from 0 to 4.
 
 Use `setBus(handle, bus)`, `setBusGain(bus, gain)` and `setBusMuted(bus, muted)` for live changes. All controls share the playback queue. They apply at block boundaries without a ramp. A graph replacement keeps voice positions and bus IDs, restores the faders and mutes from the new description and starts with empty effect histories. For example, a gain command submitted after a graph overrides that graph's gain. A gain command submitted before it is superseded. An empty graph restores the initial mix.
 
-### Inserts and limiting
+### Built-in effects
 
-Each `AudioEffectDesc` selects a bus and `AudioEffectType`. The `wet` fraction ranges from 0 for dry through 1 for fully processed. `bypass` skips an insert and its history allocation. Bypassed descriptors still count toward `effectCapacity`. Inserts continue to process silence when a voice finishes, so tails can outlive clips.
+Set the destination `bus` on each `AudioEffectDesc`. Calling `set<Processor>(settings)` captures the settings by value. `bypass` skips construction, processing and history allocation. Bypassed descriptors still count toward `effectCapacity`. A bus continues to process silence after a voice finishes so tails can outlive clips.
 
-| Type | Parameters | Stereo history frames |
-|---|---|---:|
-| `LowPass` or `HighPass` | First-order filter with independent channel state. `cutoffHz` ranges from 1 Hz up to, but excluding, 24 kHz. | 0 |
-| `Delay` | `delayFrames` is a positive integer at the output rate. `feedback` ranges from 0 to 0.99. | `delayFrames` |
-| `Reverb` | Four unequal delay lines with an orthogonal feedback matrix. `feedback` ranges from 0 to 0.99. Higher `damping` from 0 to 1 smooths the feedback more. | 1,804 |
+| ADHD source | Processor and settings | Parameters | History in stereo frames |
+|---|---|---|---:|
+| [filter.adhd](../impl/audio/filter.adhd) | `AudioLowPass` or `AudioHighPass` with `AudioFilterParams` | First-order filter with independent channel state. `cutoffHz` ranges from 1 Hz up to, but excluding, 24 kHz. | 0 |
+| [delay.adhd](../impl/audio/delay.adhd) | `AudioDelay` with `AudioDelayParams` | `delayFrames` is a positive integer at the output rate. | `delayFrames` |
+| [reverb.adhd](../impl/audio/reverb.adhd) | `AudioReverb` with `AudioReverbParams` | Four unequal delay lines with an orthogonal feedback matrix. Increasing `damping` from 0 to 1 smooths the feedback. | 1,804 |
+| [limiter.adhd](../impl/audio/limiter.adhd) | `AudioLimiter` with `AudioLimiterParams` | The louder channel sets the gain for both channels. `ceiling` is a linear peak in `(0, 1]`. | 0 |
 
-`graph.limiter.enabled` defaults to false. When enabled, the louder channel sets the gain for both channels each frame. The limiter attacks immediately, adds no lookahead latency and releases exponentially toward unity. `ceiling` is a linear peak in `(0, 1]`. `releaseMs` is the time constant from 0 to 10,000 ms, default 50 ms. Zero releases immediately.
+The filters, delay and reverb accept `wet` from 0 for dry to 1 for fully processed. Delay and reverb accept `feedback` from 0 to 0.99. The limiter attacks immediately, adds no lookahead latency and releases exponentially toward unity. `releaseMs` is its time constant from 0 to 10,000 ms, default 50 ms. Zero releases immediately.
+
+### Write a project effect
+
+Add a normal `.adhd` file to your project's `nwb_target_adhd_sources` and link `nwb_audio`. Implement `IAudioEffect` and use the class as the type argument to `set`. The class can live entirely in the project. This example feeds a fraction of each channel into the other.
+
+```cpp
+class Crossfeed : IAudioEffect{
+    private f32 m_amount;
+
+
+    public Crossfeed(const f32 amount){ this.m_amount = amount; }
+
+    public Expected<u32, AudioError> prepare()override{
+        if(!IsFinite(VectorSingle(this.m_amount)) || this.m_amount < 0.0f || this.m_amount > 1.0f)
+            return MakeUnexpected(AudioError::InvalidDspGraph);
+        return 0u;
+    }
+
+    public void process(mut Span<f32> samples, mut AudioEffectHistory history)override{
+        const VectorSingle amount = VectorSingle(this.m_amount);
+        for(usize i = 0u; i < samples.size(); i += s_AudioChannels){
+            const VectorSingle pair = VectorSingle(samples[i], samples[i + 1u], 0.0f, 0.0f);
+            const VectorSingle mixed = VectorMultiplyAdd(VectorSingle(pair.yxwz), amount, pair);
+            samples[i] = mixed.x;
+            samples[i + 1u] = mixed.y;
+        }
+    }
+}
+
+Expected<void, AudioError> ConfigureMonitor(mut AudioMixer mixer){
+    Array<AudioEffectDesc, 1u> effects;
+    effects[0u].set<Crossfeed>(0.25f);
+    AudioDspGraph graph;
+    graph.effects = Span<AudioEffectDesc>(effects);
+    return mixer.setGraph(graph);
+}
+```
+
+The same descriptor accepts `set<MyProcessor>()` for a default constructor or a small settings class such as `set<AudioDelay>(delay)`. Each processor has a 128-byte slot with 16-byte alignment, including its virtual table pointer and fields. Its constructor must be non-throwing. Use self-contained, trivially copyable settings that fit the descriptor's 128-byte capture. Copy values into the processor. Never retain references to settings, caller buffers or the history view.
+
+| Method | Thread and contract |
+|---|---|
+| `prepare()` | Optional. The control thread validates settings and computes coefficients. Return the number of individual `f32` history samples needed, or an error to reject the graph. The default is zero. |
+| `reset()` | Optional. Runs on the control thread after successful preparation and on offline reset. Rewind cursors and clear local state. History starts empty automatically. |
+| `process(samples, history)` | Required. Runs in place on the rendering thread with 1 to 256 interleaved stereo frames. Process the entire span, including short blocks. No allocation, locks, waits, task submission, logging or I/O. Clang checks the inherited nonblocking contract where supported. |
+
+Use `history.size()`, `history.read(index)` and `history.write(index, value)` for state larger than the processor slot. Indexing is local to the insert. Unwritten or out-of-range reads return zero and out-of-range writes are ignored. Processors on the same bus see the preceding processor's output with nonfinite samples silenced. The control thread destroys retired instances when it reuses their plan, resets the renderer or shuts down.
 
 ## Offline rendering
 
@@ -226,12 +284,12 @@ For a diagnostic sine wave, `setTestTone(frequencyHz, amplitude)` accepts a fini
 | `busCount` | 8 | 1 to 32, including the master |
 | `sendCapacity` | 16 | 0 to 128 |
 | `effectCapacity` | 8 | 0 to 64 |
-| `delayFrameCapacity` | 2,048 | 0 to 2,880,000 stereo frames shared by all delays and reverbs |
+| `delayFrameCapacity` | 2,048 | 0 to 2,880,000 stereo frames shared by all processors |
 | `memoryBudgetBytes` | 64 KiB | Per-mixer ceiling including arena overhead and padding |
 
-The control thread creates one `Alloc::PersistentArena` named `core/audio/mixer` at startup. It reserves the configured voice pool, clip references, command queue, two compiled plans, a block buffer per non-master bus and a shared delay pool. The inactive plan can be compiled while the worker renders the active plan. The worker switches plans at a block boundary and ignores old history until the new delays have filled. No full history clear runs on the worker.
+The control thread creates one `Alloc::PersistentArena` named `core/audio/mixer` at startup. It reserves the configured voice pool, clip references, command queue, two compiled plans, a block buffer per non-master bus and a shared delay pool. The inactive plan can be compiled while the worker renders the active plan. The worker switches plans at a block boundary. Each plan has its own bit per history sample to track which values are valid. The control thread clears these bits when preparing a plan, so the worker can reuse the same sample storage immediately.
 
-Each non-master bus needs 2 KiB of sample storage. The history pool costs eight bytes per stereo frame. A 250 ms delay and one reverb need `12000 + 1804` frames. Set `delayFrameCapacity` to at least that sum and recalculate the budget. For a master-only mixer without inserts, set `busCount` to 1 and the send, effect and delay capacities to zero.
+Each non-master bus needs 2 KiB of sample storage. The history pool costs eight bytes per stereo frame plus two validity bitmaps rounded up to whole 64-bit words. Each processor requests individual samples, so the total request must fit twice the frame capacity. A 250 ms delay and one reverb need `12000 + 1804` frames. Set `delayFrameCapacity` to at least that sum and recalculate the budget. For a master-only mixer without inserts, set `busCount` to 1 and the send, effect and delay capacities to zero.
 
 Live playback also reserves a 64-byte-aligned output ring holding 1,024 frames (8 KiB). Offline playback omits the ring. Miniaudio device allocations use the separate `core/audio/device` global arena. PCM storage is tracked under `core/audio/clip` outside the mixer budget.
 
@@ -266,7 +324,7 @@ python -m launcher build nwb_pipeline nwb_audio_tests nwb_ecs_audio_tests nwb_as
 ctest --preset linux-clang-dbg -R '^nwb_(audio_(tests|device_smoke|pipeline_integration)|(ecs|assets)_audio_tests)$' --output-on-failure
 ```
 
-The unit suites and the pipeline integration test need no device. They check graph validation, block-boundary changes, effect impulse responses, limiter gain, pool sizing and emitter routing. The integration test builds a project, packs its assets into a volume and checks rendered stereo samples through a bus after scene instantiation and teardown. The smoke test routes a looping PCM clip through a filter to a muted master, stops the voice and reopens the default device. It skips when no device is available. To hear the test clip for about a second, opt in for that invocation.
+The unit suites and the pipeline integration test need no device. They check graph validation, block-boundary changes, effect impulse responses, limiter gain, pool sizing, independent project processors and emitter routing. The integration test builds a project, packs its assets into a volume and checks rendered stereo samples through a project-defined crossfeed processor after scene instantiation and teardown. The smoke test routes a looping PCM clip through a filter to a muted master, stops the voice and reopens the default device. It skips when no device is available. To hear the test clip for about a second, opt in for that invocation.
 
 ```bash
 NWB_AUDIO_SMOKE_TONE=1 ctest --preset linux-clang-dbg -R '^nwb_audio_device_smoke$' --output-on-failure

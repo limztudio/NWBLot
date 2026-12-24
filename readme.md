@@ -121,7 +121,7 @@ Obfuscation requires host LLVM development headers and CMake package files match
 
 ## Audio
 
-`core/audio/` mixes mono and stereo float PCM into 48 kHz stereo output. The same mixer runs offline or on a dedicated NWBLot processing thread. Route voices through buses, sends, filters, delay and reverb, with optional stereo-linked master limiting. Pair an `audio_clip` metadata file with a WAV and add the `audio` subsystem to a scene to play ECS emitters. The [audio guide](docs/audio.md) covers authoring, playback controls, resampling, memory budgets and device checks.
+`core/audio/` mixes mono and stereo float PCM into 48 kHz stereo output. The same mixer runs offline or on a dedicated NWBLot processing thread. Route voices through buses and sends. Use the filters, delay, reverb and limiter in `impl/audio/` or [write a project effect](docs/audio.md#write-a-project-effect) in ADHD. Pair an `audio_clip` metadata file with a WAV and add the `audio` subsystem to a scene to play ECS emitters. The [audio guide](docs/audio.md) covers authoring, playback controls, resampling, memory budgets and device checks.
 
 ## Rendering portability
 

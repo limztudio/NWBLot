@@ -1,0 +1,50 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class AudioLimiterParams{
+    public f32 ceiling = 1.0f;
+    public f32 releaseMs = 50.0f;
+}
+
+class AudioLimiter : IAudioEffect{
+    private AudioLimiterParams m_params;
+    private f64 m_release = 1.0;
+    private f64 m_gain = 1.0;
+
+
+    public AudioLimiter(const AudioLimiterParams params){ this.m_params = params; }
+
+    public Expected<u32, AudioError> prepare()override{
+        const f32 ceiling = this.m_params.ceiling;
+        const f32 releaseMs = this.m_params.releaseMs;
+        if(!IsFinite(VectorSingle(ceiling, releaseMs, 0.0f, 0.0f)) || ceiling <= 0.0f || ceiling > 1.0f || releaseMs < 0.0f || releaseMs > 10000.0f)
+            return MakeUnexpected(AudioError::InvalidDspGraph);
+        if(releaseMs > 0.0f)
+            this.m_release = 1.0 - Exp(-1000.0 / (cast<f64>(s_AudioSampleRate) * cast<f64>(releaseMs)));
+        return 0u;
+    }
+
+    public void reset()override{ this.m_gain = 1.0; }
+
+    public void process(mut Span<f32> samples, mut AudioEffectHistory history)override{
+        const VectorSingle ceiling = VectorSingle(this.m_params.ceiling);
+        for(usize i = 0u; i < samples.size(); i += s_AudioChannels){
+            const VectorSingle input = VectorSingle(samples[i], samples[i + 1u], 0.0f, 0.0f);
+            const VectorSingle levels = Abs(input);
+            const f32 peak = Max(levels.x, levels.y);
+            f64 target = 1.0;
+            if(peak > this.m_params.ceiling)
+                target = cast<f64>(this.m_params.ceiling) / cast<f64>(peak);
+            this.m_gain = Min(target, this.m_gain + (1.0 - this.m_gain) * this.m_release);
+
+            const VectorSingle limited = Min(ceiling, Max(-ceiling, input * VectorSingle(cast<f32>(this.m_gain))));
+            samples[i] = limited.x;
+            samples[i + 1u] = limited.y;
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -17,6 +17,41 @@ const Name s_ClipArenaName = "core/audio/clip";
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+class ProjectEchoParams{
+    public u32 samples = 2u;
+    public f32 gain = 1.0f;
+}
+
+class ProjectEcho : IAudioEffect{
+    private ProjectEchoParams m_params;
+
+
+    public ProjectEcho(const ProjectEchoParams params){ this.m_params = params; }
+
+    public Expected<u32, AudioError> prepare()override{
+        if(this.m_params.samples < 2u)
+            return MakeUnexpected(AudioError::InvalidDspGraph);
+        return this.m_params.samples;
+    }
+
+    public void process(mut Span<f32> samples, mut AudioEffectHistory history)override{
+        const u32 last = history.size() - 1u;
+        const VectorSingle gain = VectorSingle(this.m_params.gain);
+        for(usize i = 0u; i < samples.size(); i += s_AudioChannels){
+            const VectorSingle previous = VectorSingle(history.read(0u), history.read(last), 0.0f, 0.0f);
+            history.write(0u, samples[i]);
+            history.write(last, samples[i + 1u]);
+            const VectorSingle echo = previous * gain;
+            samples[i] = echo.x;
+            samples[i + 1u] = echo.y;
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 b8 WaitForAudioFrames(const AudioStream stream, const u64 target){
     const Timer begin = TimerNow();
     while(stream.sampleClock() < target){

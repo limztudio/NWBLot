@@ -1,0 +1,58 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "samples.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class AudioDelayParams{
+    public u32 delayFrames = 1024u;
+    public f32 feedback = 0.5f;
+    public f32 wet = 1.0f;
+}
+
+class AudioDelay : IAudioEffect{
+    private AudioDelayParams m_params;
+    private u32 m_cursor = 0u;
+
+
+    public AudioDelay(const AudioDelayParams params){ this.m_params = params; }
+
+    public Expected<u32, AudioError> prepare()override{
+        if(this.m_params.delayFrames == 0u || !ValidAudioFeedback(this.m_params.feedback) || !ValidAudioWetMix(this.m_params.wet))
+            return MakeUnexpected(AudioError::InvalidDspGraph);
+        if(this.m_params.delayFrames > u32.max / s_AudioChannels)
+            return MakeUnexpected(AudioError::DspCapacityExceeded);
+        return this.m_params.delayFrames * s_AudioChannels;
+    }
+
+    public void reset()override{ this.m_cursor = 0u; }
+
+    public void process(mut Span<f32> samples, mut AudioEffectHistory history)override{
+        const VectorSingle gain = VectorSingle(this.m_params.feedback);
+        const VectorSingle wet = VectorSingle(this.m_params.wet);
+        const VectorSingle dry = VectorSingle(1.0f) - wet;
+        const VectorSingle limit = VectorSingle(s_AudioHistoryLimit);
+        for(usize i = 0u; i < samples.size(); i += s_AudioChannels){
+            const VectorSingle input = VectorSingle(samples[i], samples[i + 1u], 0.0f, 0.0f);
+            const VectorSingle echo = VectorSingle(history.read(this.m_cursor), history.read(this.m_cursor + 1u), 0.0f, 0.0f);
+            const VectorSingle next = Min(limit, Max(-limit, VectorMultiplyAdd(echo, gain, input)));
+            const VectorSingle stored = VectorSelect(VectorSingle(0.0f), next, VectorGreater(Abs(next), VectorSingle(s_AudioHistoryFloor)));
+            history.write(this.m_cursor, stored.x);
+            history.write(this.m_cursor + 1u, stored.y);
+            const VectorSingle mixed = VectorMultiplyAdd(echo, wet, input * dry);
+            samples[i] = mixed.x;
+            samples[i + 1u] = mixed.y;
+            this.m_cursor += s_AudioChannels;
+            if(this.m_cursor == history.size())
+                this.m_cursor = 0u;
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

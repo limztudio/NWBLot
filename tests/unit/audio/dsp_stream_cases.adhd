@@ -68,8 +68,11 @@ void VerifyAudioDspStream_RapidPlanChangesRenderWholeBlocksInPublicationOrder(){
     AudioDspGraph graph;
     graph.buses = Span<AudioBusDesc>(buses);
     graph.sends = Span<AudioBusSend>(sends);
+    Array<AudioEffectDesc, 1u> effects;
+    effects[0u].bus = 1u;
+    graph.effects = Span<AudioEffectDesc>(effects);
     const Array<f32, 2u> gains = Array<f32, 2u>(0.5f, 0.25f);
-    const Array<f32, 2u> levels = Array<f32, 2u>(0.3125f, 0.25f);
+    const Array<f32, 2u> levels = Array<f32, 2u>(0.15625f, 0.0625f);
     Array<f32, s_AudioBlockFrames * s_AudioChannels> output;
     mut Span<f32> buffer(output.data(), output.size());
     u32 submitted = 0u;
@@ -80,6 +83,10 @@ void VerifyAudioDspStream_RapidPlanChangesRenderWholeBlocksInPublicationOrder(){
         if(submitted < 32u){
             buses[1u].gain = gains[submitted % 2u];
             buses[2u].gain = gains[1u - submitted % 2u];
+            ProjectEchoParams echo;
+            echo.gain = gains[submitted % 2u];
+            echo.samples = 2u + submitted * 3u;
+            effects[0u].set<ProjectEcho>(echo);
             const auto result = mixer.setGraph(graph);
             if(result.has_value())
                 ++submitted;
@@ -93,12 +100,16 @@ void VerifyAudioDspStream_RapidPlanChangesRenderWholeBlocksInPublicationOrder(){
             continue;
         }
         ASSERT_EQ(read.value(), s_AudioBlockFrames);
-        if(previous != output[0u]){
-            ASSERT_EQ(output[0u], levels[observed % 2u]);
-            previous = output[0u];
+        usize first = 0u;
+        if(previous != output[2u]){
+            ASSERT_EQ(output[0u], 0.0f);
+            ASSERT_EQ(output[1u], 0.0f);
+            ASSERT_EQ(output[2u], levels[observed % 2u]);
+            previous = output[2u];
+            first = 1u;
             ++observed;
         }
-        for(usize frame = 0u; frame < s_AudioBlockFrames; ++frame){
+        for(usize frame = first; frame < s_AudioBlockFrames; ++frame){
             ASSERT_EQ(output[2u * frame], previous);
             ASSERT_EQ(output[2u * frame + 1u], -0.5f * previous);
         }

@@ -1,0 +1,109 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "samples.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const Array<u32, 4u> s_AudioReverbLengths = Array<u32, 4u>(701u, 809u, 947u, 1151u);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class AudioReverbParams{
+    public f32 feedback = 0.5f;
+    public f32 damping = 0.25f;
+    public f32 wet = 1.0f;
+}
+
+class AudioReverb : IAudioEffect{
+    private AudioReverbParams m_params;
+    private Array<u32, 4u> m_cursors = Array<u32, 4u>();
+    private f32x4 m_state = f32x4(VectorSingle(0.0f));
+
+
+    public AudioReverb(const AudioReverbParams params){ this.m_params = params; }
+
+    public Expected<u32, AudioError> prepare()override{
+        if(!ValidAudioFeedback(this.m_params.feedback) || !ValidAudioWetMix(this.m_params.wet) || !IsFinite(VectorSingle(this.m_params.damping)) || this.m_params.damping < 0.0f || this.m_params.damping > 1.0f)
+            return MakeUnexpected(AudioError::InvalidDspGraph);
+        u32 samples = 0u;
+        for(const u32 length : s_AudioReverbLengths)
+            samples += length;
+        return samples;
+    }
+
+    public void reset()override{
+        this.m_cursors = Array<u32, 4u>();
+        this.m_state = f32x4(VectorSingle(0.0f));
+    }
+
+    public void process(mut Span<f32> samples, mut AudioEffectHistory history)override{
+        const VectorSingle gain = VectorSingle(this.m_params.feedback);
+        const VectorSingle wet = VectorSingle(this.m_params.wet);
+        const VectorSingle dry = VectorSingle(1.0f) - wet;
+        const VectorSingle damping = VectorSingle(this.m_params.damping);
+        const VectorSingle direct = VectorSingle(1.0f) - damping;
+        const VectorSingle halfGain = VectorSingle(0.5f);
+        VectorSingle state = VectorSingle(this.m_state);
+        for(usize i = 0u; i < samples.size(); i += s_AudioChannels){
+            const VectorSingle input = VectorSingle(samples[i], samples[i + 1u], 0.0f, 0.0f);
+            const VectorSingle delayed = this.readTaps(history);
+            state = StableReverbState(VectorMultiplyAdd(state, damping, delayed * direct));
+            const VectorSingle injection = VectorSingle(input.xyyx) * halfGain;
+            this.writeTaps(StableReverbState(VectorMultiplyAdd(ReverbHadamard(state), gain, injection)), history);
+
+            const VectorSingle reflected = (delayed + VectorSingle(delayed.zwxy)) * halfGain;
+            const VectorSingle mixed = VectorMultiplyAdd(reflected, wet, input * dry);
+            samples[i] = mixed.x;
+            samples[i + 1u] = mixed.y;
+        }
+        this.m_state = f32x4(state);
+    }
+
+
+    private VectorSingle readTaps(const AudioEffectHistory history)const{
+        Array<f32, 4u> taps;
+        u32 base = 0u;
+        for(usize line = 0u; line < s_AudioReverbLengths.size(); ++line){
+            taps[line] = history.read(base + this.m_cursors[line]);
+            base += s_AudioReverbLengths[line];
+        }
+        return VectorSingle(taps[0u], taps[1u], taps[2u], taps[3u]);
+    }
+
+    private void writeTaps(const VectorSingle values, mut AudioEffectHistory history){
+        const Array<f32, 4u> taps = Array<f32, 4u>(values.x, values.y, values.z, values.w);
+        u32 base = 0u;
+        for(usize line = 0u; line < s_AudioReverbLengths.size(); ++line){
+            history.write(base + this.m_cursors[line], taps[line]);
+            ++this.m_cursors[line];
+            if(this.m_cursors[line] == s_AudioReverbLengths[line])
+                this.m_cursors[line] = 0u;
+            base += s_AudioReverbLengths[line];
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+VectorSingle StableReverbState(const VectorSingle values){
+    const VectorSingle limit = VectorSingle(s_AudioHistoryLimit);
+    return VectorSelect(VectorSingle(0.0f), Min(limit, Max(-limit, values)), VectorGreater(Abs(values), VectorSingle(s_AudioHistoryFloor)));
+}
+
+VectorSingle ReverbHadamard(const VectorSingle taps){
+    const VectorSingle pairs = VectorMultiplyAdd(VectorSingle(taps.yyww), VectorSingle(1.0f, -1.0f, 1.0f, -1.0f), VectorSingle(taps.xxzz));
+    const VectorSingle sums = VectorMultiplyAdd(VectorSingle(pairs.zwzw), VectorSingle(1.0f, 1.0f, -1.0f, -1.0f), VectorSingle(pairs.xyxy));
+    return sums * VectorSingle(0.5f);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -3,7 +3,6 @@
 
 
 #include "dsp.h"
-#include "dsp_samples.h"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -22,10 +21,28 @@ namespace __hidden_audio_bus{
 
 
 template<usize Samples>
+[[nodiscard]] FOUNDATION_INLINE SIMDVectorSingle Load(const Span<const f32> samples)noexcept{
+    constexpr usize s_Bytes = Samples * sizeof(f32);
+    SIMDVectorSingle values = VectorZero();
+    FOUNDATION_MEMCPY(&values, sizeof(values), samples.data(), s_Bytes);
+    return values;
+}
+
+template<usize Samples>
+FOUNDATION_INLINE void Store(const Span<f32> samples, const SIMDVectorSingle values)noexcept{
+    constexpr usize s_Bytes = Samples * sizeof(f32);
+    FOUNDATION_MEMCPY(samples.data(), samples.size_bytes(), &values, s_Bytes);
+}
+
+[[nodiscard]] FOUNDATION_INLINE SIMDVectorSingle Bound(const SIMDVectorSingle values)noexcept{
+    return VectorMin(VectorReplicate(0x1p32f), VectorMax(VectorReplicate(-0x1p32f), values));
+}
+
+template<usize Samples>
 FOUNDATION_INLINE void Add(const Span<const f32> source, const SIMDVectorSingle gain, const Span<f32> destination)noexcept{
-    const SIMDVectorSingle values = __hidden_audio_samples::Load<Samples>(source);
-    const SIMDVectorSingle sum = __hidden_audio_samples::Load<Samples>(destination);
-    __hidden_audio_samples::Store<Samples>(destination, __hidden_audio_samples::Bound(VectorMultiplyAdd(values, gain, sum)));
+    const SIMDVectorSingle values = Load<Samples>(source);
+    const SIMDVectorSingle sum = Load<Samples>(destination);
+    Store<Samples>(destination, Bound(VectorMultiplyAdd(values, gain, sum)));
 }
 
 void Route(const Span<const f32> source, const f32 gain, const Span<f32> destination)noexcept{
@@ -37,10 +54,25 @@ void Route(const Span<const f32> source, const f32 gain, const Span<f32> destina
         Add<2u>(source.subspan(i), scale, destination.subspan(i));
 }
 
-template<usize Samples>
-FOUNDATION_INLINE void Output(const Span<f32> samples, const SIMDVectorSingle gain)noexcept{
-    const SIMDVectorSingle values = VectorMultiply(__hidden_audio_samples::Load<Samples>(samples), gain);
-    __hidden_audio_samples::Store<Samples>(samples, VectorMin(s_SIMDOne, VectorMax(s_SIMDNegativeOne, values)));
+template<usize Samples, b8 Final>
+FOUNDATION_INLINE void Scale(const Span<f32> samples, const SIMDVectorSingle gain)noexcept{
+    const SIMDVectorSingle values = VectorMultiply(Load<Samples>(samples), gain);
+    if constexpr(Final)
+        Store<Samples>(samples, VectorMin(s_SIMDOne, VectorMax(s_SIMDNegativeOne, values)));
+    else{
+        const SIMDVectorSingle finite = VectorLessOrEqual(VectorAbs(values), VectorReplicate(Limit<f32>::s_Max));
+        Store<Samples>(samples, VectorSelect(VectorZero(), Bound(values), finite));
+    }
+}
+
+template<b8 Final>
+void Scale(const Span<f32> samples, const f32 gain)noexcept{
+    const SIMDVectorSingle scale = VectorReplicate(gain);
+    usize i = 0u;
+    for(; i + 4u <= samples.size(); i += 4u)
+        Scale<4u, Final>(samples.subspan(i), scale);
+    if(i < samples.size())
+        Scale<2u, Final>(samples.subspan(i), scale);
 }
 
 
@@ -53,29 +85,13 @@ FOUNDATION_INLINE void Output(const Span<f32> samples, const SIMDVectorSingle ga
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void AudioDsp::Plan::master(const Span<f32> output)noexcept{
-    const Bus& bus = buses[s_AudioMasterBus];
-    const SIMDVectorSingle gain = VectorReplicate(bus.muted ? 0.0f : bus.gain);
-    if(!limiting){
-        usize i = 0u;
-        for(; i + 4u <= output.size(); i += 4u)
-            __hidden_audio_bus::Output<4u>(output.subspan(i), gain);
-        if(i < output.size())
-            __hidden_audio_bus::Output<2u>(output.subspan(i), gain);
-        return;
-    }
-
-    const SIMDVectorSingle positive = VectorReplicate(ceiling);
-    const SIMDVectorSingle negative = VectorReplicate(-ceiling);
-    for(usize i = 0u; i < output.size(); i += s_AudioChannels){
-        const SIMDVectorSingle frame = VectorMultiply(__hidden_audio_samples::Load<2u>(output.subspan(i)), gain);
-        const SIMDVectorSingle levels = VectorAbs(frame);
-        const f32 peak = Max(VectorGetX(levels), VectorGetY(levels));
-        const f64 target = peak > ceiling ? static_cast<f64>(ceiling) / peak : 1.0;
-        limiterGain = Min(target, limiterGain + (1.0 - limiterGain) * release);
-
-        const SIMDVectorSingle limited = VectorMultiply(frame, VectorReplicate(static_cast<f32>(limiterGain)));
-        __hidden_audio_samples::Store<2u>(output.subspan(i), VectorMin(positive, VectorMax(negative, limited)));
+void AudioDsp::Plan::process(const u32 first, const u32 count, const Span<f32> samples, const Span<f32> history)noexcept{
+    const Span<u64> bits(written.get(), historyWords);
+    for(u32 i = 0u; i < count; ++i){
+        Effect& effect = effects[first + i];
+        AudioEffectHistory data(history.subspan(effect.offset, effect.samples), bits, effect.offset);
+        effect.processor->process(samples, data);
+        __hidden_audio_bus::Scale<false>(samples, 1.0f);
     }
 }
 
@@ -100,36 +116,37 @@ Span<f32> AudioDsp::input(const u32 bus, const Span<f32> output)noexcept NWB_AUD
 
 void AudioDsp::process(const Span<f32> output)noexcept NWB_AUDIO_NONBLOCKING{
     Plan& plan = m_plans[m_active];
+    const Span<f32> history(m_history.get(), m_config.delayFrameCapacity * s_AudioChannels);
     for(u32 step = 0u; step < m_config.busCount; ++step){
         const u32 index = plan.order[step];
         const Bus& bus = plan.buses[index];
         if((m_touched & (1u << index)) == 0u && bus.effectCount == 0u){
-            if(index != s_AudioMasterBus || (!plan.limiting && !bus.muted && bus.gain == 1.0f))
+            if(index != s_AudioMasterBus || (!bus.muted && bus.gain == 1.0f))
                 continue;
         }
 
         const Span<f32> samples = input(index, output);
-        for(u32 i = 0u; i < bus.effectCount; ++i){
-            Effect& effect = plan.effects[bus.firstEffect + i];
-            switch(effect.type){
-            case AudioEffectType::LowPass:
-            case AudioEffectType::HighPass: effect.filter(samples); break;
-            case AudioEffectType::Delay: effect.delay(samples, { m_history.get() + effect.offset, effect.delayFrames * s_AudioChannels }); break;
-            case AudioEffectType::Reverb: effect.reverb(samples, { m_history.get() + effect.offset, Effect::s_ReverbSamples }); break;
-            }
+        if(bus.preFaderCount != 0u)
+            plan.process(bus.firstEffect, bus.preFaderCount, samples, history);
+
+        f32 gain = bus.gain;
+        if(bus.effectCount > bus.preFaderCount){
+            __hidden_audio_bus::Scale<false>(samples, gain);
+            gain = 1.0f;
+            plan.process(bus.firstEffect + bus.preFaderCount, bus.effectCount - bus.preFaderCount, samples, history);
         }
 
         if(index == s_AudioMasterBus){
-            plan.master(output);
+            __hidden_audio_bus::Scale<true>(samples, bus.muted ? 0.0f : gain);
             break;
         }
-        if(bus.muted || bus.gain == 0.0f)
+        if(bus.muted || gain == 0.0f)
             continue;
 
-        __hidden_audio_bus::Route(samples, bus.gain, input(bus.parent, output));
+        __hidden_audio_bus::Route(samples, gain, input(bus.parent, output));
         for(u32 i = 0u; i < bus.sendCount; ++i){
             const AudioBusSend& send = plan.sends[bus.firstSend + i];
-            __hidden_audio_bus::Route(samples, bus.gain * send.gain, input(send.destination, output));
+            __hidden_audio_bus::Route(samples, gain * send.gain, input(send.destination, output));
         }
     }
     m_touched = 0u;

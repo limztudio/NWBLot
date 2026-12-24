@@ -4,6 +4,10 @@
 
 #include "stream_support.adhd"
 #include <tests/common/gtest_macros.adhd>
+#include <impl/audio/filter.adhd>
+#include <impl/audio/delay.adhd>
+#include <impl/audio/reverb.adhd>
+#include <impl/audio/limiter.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -254,14 +258,21 @@ void VerifyAudioDspGraph_EffectParametersAndPoolLimitsFailBeforePublication(){
     const ArenaMemoryStats pool = OwnerStats(s_MixerArenaName);
     AudioDspGraph graph;
     const f32 invalid = bit_cast<f32>(0x7fc00000u);
-    graph.limiter.ceiling = 0.0f;
+    Array<AudioEffectDesc, 3u> effects;
+    graph.effects = Span<AudioEffectDesc>(effects.data(), 1u);
     ExpectDspError(mixer.setGraph(graph), AudioError::InvalidDspGraph);
-    graph.limiter.ceiling = invalid;
+    AudioLimiterParams limiter;
+    limiter.ceiling = 0.0f;
+    effects[0u].set<AudioLimiter>(limiter);
     ExpectDspError(mixer.setGraph(graph), AudioError::InvalidDspGraph);
-    graph.limiter.ceiling = 1.0f;
-    graph.limiter.releaseMs = -1.0f;
+    limiter.ceiling = invalid;
+    effects[0u].set<AudioLimiter>(limiter);
     ExpectDspError(mixer.setGraph(graph), AudioError::InvalidDspGraph);
-    graph.limiter.releaseMs = 10.0f;
+    limiter.ceiling = 1.0f;
+    limiter.releaseMs = -1.0f;
+    effects[0u].set<AudioLimiter>(limiter);
+    ExpectDspError(mixer.setGraph(graph), AudioError::InvalidDspGraph);
+    graph.effects = Span<AudioEffectDesc>();
 
     Array<AudioBusSend, 1u> sends;
     sends[0u].source = 1u;
@@ -269,38 +280,48 @@ void VerifyAudioDspGraph_EffectParametersAndPoolLimitsFailBeforePublication(){
     graph.sends = Span<AudioBusSend>(sends);
     ExpectDspError(mixer.setGraph(graph), AudioError::DspCapacityExceeded);
     graph.sends = Span<AudioBusSend>();
-    Array<AudioEffectDesc, 3u> effects;
     graph.effects = Span<AudioEffectDesc>(effects);
     ExpectDspError(mixer.setGraph(graph), AudioError::DspCapacityExceeded);
     graph.effects = Span<AudioEffectDesc>(effects.data(), 2u);
     effects[0u].bus = config.busCount;
     ExpectDspError(mixer.setGraph(graph), AudioError::InvalidBus);
     effects[0u].bus = 0u;
-    effects[0u].cutoffHz = 24000.0f;
+    AudioFilterParams filter;
+    effects[1u].set<AudioLowPass>(filter);
+    filter.cutoffHz = 24000.0f;
+    effects[0u].set<AudioLowPass>(filter);
     ExpectDspError(mixer.setGraph(graph), AudioError::InvalidDspGraph);
-    effects[0u].cutoffHz = invalid;
+    filter.cutoffHz = invalid;
+    effects[0u].set<AudioHighPass>(filter);
     ExpectDspError(mixer.setGraph(graph), AudioError::InvalidDspGraph);
-    effects[0u].type = AudioEffectType::Reverb;
-    effects[0u].damping = -0.5f;
+    AudioReverbParams reverb;
+    reverb.damping = -0.5f;
+    effects[0u].set<AudioReverb>(reverb);
     ExpectDspError(mixer.setGraph(graph), AudioError::InvalidDspGraph);
-    effects[0u].damping = 0.5f;
+    reverb.damping = 0.5f;
+    effects[0u].set<AudioReverb>(reverb);
     ExpectDspError(mixer.setGraph(graph), AudioError::DspCapacityExceeded);
-    effects[0u].type = AudioEffectType::Delay;
-    effects[0u].delayFrames = 0u;
+    AudioDelayParams delay;
+    delay.delayFrames = 0u;
+    effects[0u].set<AudioDelay>(delay);
     ExpectDspError(mixer.setGraph(graph), AudioError::InvalidDspGraph);
-    effects[0u].delayFrames = u32.max;
+    delay.delayFrames = u32.max;
+    effects[0u].set<AudioDelay>(delay);
     ExpectDspError(mixer.setGraph(graph), AudioError::DspCapacityExceeded);
-    effects[0u].delayFrames = 3u;
-    effects[0u].feedback = 1.0f;
+    delay.delayFrames = 3u;
+    delay.feedback = 1.0f;
+    effects[0u].set<AudioDelay>(delay);
     ExpectDspError(mixer.setGraph(graph), AudioError::InvalidDspGraph);
-    effects[0u].feedback = 0.5f;
-    effects[0u].wet = invalid;
+    delay.feedback = 0.5f;
+    delay.wet = invalid;
+    effects[0u].set<AudioDelay>(delay);
     ExpectDspError(mixer.setGraph(graph), AudioError::InvalidDspGraph);
-    effects[0u].wet = 1.0f;
-    effects[1u].type = AudioEffectType::Delay;
-    effects[1u].delayFrames = 3u;
+    delay.wet = 1.0f;
+    effects[0u].set<AudioDelay>(delay);
+    effects[1u].set<AudioDelay>(delay);
     ExpectDspError(mixer.setGraph(graph), AudioError::DspCapacityExceeded);
-    effects[1u].delayFrames = 2u;
+    delay.delayFrames = 2u;
+    effects[1u].set<AudioDelay>(delay);
     ASSERT_TRUE(mixer.setGraph(graph).has_value());
     ExpectMemoryStatsEqual(pool, OwnerStats(s_MixerArenaName));
 }
@@ -327,7 +348,6 @@ void VerifyAudioDspGraph_PoolSizingCoversMasterOnlyAndHighestBusIndex(){
     ASSERT_GT(config.memoryBudgetBytes, 0u);
     ASSERT_TRUE(renderer.start(config).has_value());
     AudioDspGraph graph;
-    graph.limiter.enabled = true;
     ASSERT_TRUE(renderer.mixer().setGraph(graph).has_value());
     Array<f32, 2u> output;
     mut Span<f32> view(output.data(), output.size());

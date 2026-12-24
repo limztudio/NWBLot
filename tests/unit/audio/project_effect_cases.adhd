@@ -1,0 +1,187 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "stream_support.adhd"
+#include <tests/common/gtest_macros.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class ProjectOffset : IAudioEffect{
+    private f32 m_offset;
+
+
+    public ProjectOffset(const f32 offset){ this.m_offset = offset; }
+
+    public void process(mut Span<f32> samples, mut AudioEffectHistory history)override{
+        const VectorSingle offset = VectorSingle(this.m_offset);
+        for(usize i = 0u; i < samples.size(); i += s_AudioChannels){
+            const VectorSingle shifted = VectorSingle(samples[i], samples[i + 1u], 0.0f, 0.0f) + offset;
+            samples[i] = shifted.x;
+            samples[i + 1u] = shifted.y;
+        }
+    }
+}
+
+class NonFiniteProcessor : IAudioEffect{
+    public void process(mut Span<f32> samples, mut AudioEffectHistory history)override{
+        for(usize i = 0u; i < samples.size(); i += s_AudioChannels){
+            samples[i] = bit_cast<f32>(0x7fc00000u);
+            samples[i + 1u] = bit_cast<f32>(0x7f800000u);
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyAudioProjectEffect_InstancesOwnTheirSettingsAndSeparateUnalignedHistories(){
+    AudioRenderer renderer;
+    AudioMixerConfig config;
+    config.delayFrameCapacity = 34u;
+    config.memoryBudgetBytes = AudioRendererRequiredMixerBytes(config);
+    ASSERT_TRUE(renderer.start(config).has_value());
+    const ArenaMemoryStats pool = OwnerStats(s_MixerArenaName);
+    mut AudioMixer mixer = renderer.mixer();
+    {
+        Array<AudioEffectDesc, 2u> effects;
+        ProjectEchoParams params;
+        params.gain = 0.5f;
+        params.samples = 65u;
+        effects[0u].bus = 1u;
+        effects[0u].set<ProjectEcho>(params);
+        params.gain = 0.25f;
+        params.samples = 3u;
+        effects[1u].bus = 2u;
+        effects[1u].set<ProjectEcho>(params);
+        params.samples = 0u;
+        AudioDspGraph graph;
+        graph.effects = Span<AudioEffectDesc>(effects);
+        ASSERT_TRUE(mixer.setGraph(graph).has_value());
+    }
+    const Array<f32, 2u> pcm = Array<f32, 2u>(0.5f, -0.25f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 2u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams voice;
+    voice.bus = 1u;
+    ASSERT_TRUE(mixer.play(clip.value(), voice).has_value());
+    voice.bus = 2u;
+    voice.pan = 1.0f;
+    ASSERT_TRUE(mixer.play(clip.value(), voice).has_value());
+    Array<f32, 2u> output;
+    mut Span<f32> view(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.0f);
+    EXPECT_EQ(output[1u], 0.0f);
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.25f);
+    EXPECT_EQ(output[1u], -0.1875f);
+    ASSERT_TRUE(mixer.play(clip.value(), voice).has_value());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    renderer.reset();
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.0f);
+    EXPECT_EQ(output[1u], 0.0f);
+    ExpectMemoryStatsEqual(pool, OwnerStats(s_MixerArenaName));
+}
+
+void VerifyAudioProjectEffect_PostFaderProcessorsFollowTheGainEvenIfDeclaredFirst(){
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    Array<AudioEffectDesc, 2u> effects;
+    effects[0u].bus = 1u;
+    effects[0u].postFader = true;
+    effects[0u].set<ProjectOffset>(0.25f);
+    effects[1u].bus = 1u;
+    effects[1u].set<ProjectOffset>(0.125f);
+    AudioDspGraph graph;
+    graph.effects = Span<AudioEffectDesc>(effects);
+    ASSERT_TRUE(mixer.setGraph(graph).has_value());
+    ASSERT_TRUE(mixer.setBusGain(1u, 0.5f).has_value());
+    Array<f32, 6u> output;
+    mut Span<f32> view(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    for(const f32 value : output)
+        EXPECT_EQ(value, 0.3125f);
+    ASSERT_TRUE(mixer.setBusMuted(1u, true).has_value());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    for(const f32 value : output)
+        EXPECT_EQ(value, 0.0f);
+}
+
+void VerifyAudioProjectEffect_NonFiniteProcessorOutputCannotSilenceOtherBuses(){
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    Array<AudioEffectDesc, 2u> effects;
+    effects[0u].bus = 1u;
+    effects[0u].set<NonFiniteProcessor>();
+    effects[1u].bus = 1u;
+    effects[1u].set<ProjectOffset>(0.125f);
+    AudioDspGraph graph;
+    graph.effects = Span<AudioEffectDesc>(effects);
+    ASSERT_TRUE(mixer.setGraph(graph).has_value());
+    const Array<f32, 2u> pcm = Array<f32, 2u>(0.25f, -0.5f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 2u);
+    ASSERT_TRUE(clip.has_value());
+    ASSERT_TRUE(mixer.play(clip.value()).has_value());
+    Array<f32, 6u> output;
+    mut Span<f32> view(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.375f);
+    EXPECT_EQ(output[1u], -0.375f);
+    EXPECT_EQ(output[4u], 0.125f);
+    EXPECT_EQ(output[5u], 0.125f);
+}
+
+void VerifyAudioProjectEffect_FailedPreparationAndAlternatingPlansNeverLeakSharedHistory(){
+    AudioRenderer renderer;
+    AudioMixerConfig config;
+    config.delayFrameCapacity = 1u;
+    ASSERT_TRUE(renderer.start(config).has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    const Array<f32, 1u> pcm = Array<f32, 1u>(0.75f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    Array<AudioEffectDesc, 1u> effects;
+    ProjectEchoParams params;
+    effects[0u].set<ProjectEcho>(params);
+    AudioDspGraph graph;
+    graph.effects = Span<AudioEffectDesc>(effects);
+    Array<f32, 2u> output;
+    mut Span<f32> view(output.data(), output.size());
+    for(u32 i = 0u; i < 8u; ++i){
+        params.samples = 2u;
+        effects[0u].set<ProjectEcho>(params);
+        ASSERT_TRUE(mixer.setGraph(graph).has_value());
+        ASSERT_TRUE(mixer.play(clip.value()).has_value());
+        ASSERT_TRUE(renderer.render(view).has_value());
+        EXPECT_EQ(output[0u], 0.0f);
+        EXPECT_EQ(output[1u], 0.0f);
+        params.samples = 1u;
+        effects[0u].set<ProjectEcho>(params);
+        const auto invalid = mixer.setGraph(graph);
+        ASSERT_FALSE(invalid.has_value());
+        EXPECT_EQ(invalid.error(), AudioError::InvalidDspGraph);
+    }
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.75f);
+    EXPECT_EQ(output[1u], 0.75f);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(AudioProjectEffect, InstancesOwnTheirSettingsAndSeparateUnalignedHistories, VerifyAudioProjectEffect_InstancesOwnTheirSettingsAndSeparateUnalignedHistories)
+NWB_ADHD_GTEST(AudioProjectEffect, PostFaderProcessorsFollowTheGainEvenIfDeclaredFirst, VerifyAudioProjectEffect_PostFaderProcessorsFollowTheGainEvenIfDeclaredFirst)
+NWB_ADHD_GTEST(AudioProjectEffect, NonFiniteProcessorOutputCannotSilenceOtherBuses, VerifyAudioProjectEffect_NonFiniteProcessorOutputCannotSilenceOtherBuses)
+NWB_ADHD_GTEST(AudioProjectEffect, FailedPreparationAndAlternatingPlansNeverLeakSharedHistory, VerifyAudioProjectEffect_FailedPreparationAndAlternatingPlansNeverLeakSharedHistory)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

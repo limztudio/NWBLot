@@ -1,0 +1,29 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_name("::NWB::Core::AudioEffectHistory")]
+extern class AudioEffectHistory{
+    u32 size()const;
+    f32 read(const u32 index)const;
+    void write(const u32 index, const f32 value);
+};
+
+[cpp_name("::NWB::Core::IAudioEffect")]
+extern class IAudioEffect{
+    Expected<u32, AudioError> prepare();
+    void reset();
+    void process(mut Span<f32> samples, mut AudioEffectHistory history);
+};
+
+[cpp_name("::NWB::Core::AudioEffectDesc")]
+extern class AudioEffectDesc{
+    u32 bus;
+    b8 postFader;
+    b8 bypass;
+    void set<T>(...);
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

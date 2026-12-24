@@ -10,7 +10,7 @@ endif()
 
 nwb_declare_gtest_executable(nwb_audio_device_smoke)
 nwb_target_adhd_sources(nwb_audio_device_smoke NAMESPACE "NWB::Tests::AudioSmoke" SOURCES "${CMAKE_CURRENT_LIST_DIR}/audio_device.adhd")
-target_link_libraries(nwb_audio_device_smoke PRIVATE nwb_audio)
+target_link_libraries(nwb_audio_device_smoke PRIVATE nwb_audio_effects)
 set_tests_properties(nwb_audio_device_smoke PROPERTIES TIMEOUT 30 SKIP_REGULAR_EXPRESSION "No playback device available")
 
 nwb_declare_static_library(nwb_presentation_smoke_types)

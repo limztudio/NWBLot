@@ -1,0 +1,87 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "samples.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class AudioFilterParams{
+    public f32 cutoffHz = 1000.0f;
+    public f32 wet = 1.0f;
+}
+
+class AudioFilterKernel{
+    private AudioFilterParams m_params;
+    private f32 m_coefficient = 0.0f;
+    private f32x4 m_state = f32x4(VectorSingle(0.0f));
+
+
+    public AudioFilterKernel(const AudioFilterParams params){ this.m_params = params; }
+
+    public Expected<u32, AudioError> prepare(){
+        const f32 hz = this.m_params.cutoffHz;
+        if(!IsFinite(VectorSingle(hz)) || hz < 1.0f || hz >= 0.5f * cast<f32>(s_AudioSampleRate) || !ValidAudioWetMix(this.m_params.wet))
+            return MakeUnexpected(AudioError::InvalidDspGraph);
+        const f64 tangent = Tan(s_DoublePi * cast<f64>(hz) / cast<f64>(s_AudioSampleRate));
+        this.m_coefficient = cast<f32>(tangent / (1.0 + tangent));
+        return 0u;
+    }
+
+    public void reset(){ this.m_state = f32x4(VectorSingle(0.0f)); }
+
+    public void process(const b8 highPass, mut Span<f32> samples){
+        const VectorSingle scale = VectorSingle(this.m_coefficient);
+        const VectorSingle wet = VectorSingle(this.m_params.wet);
+        const VectorSingle dry = VectorSingle(1.0f) - wet;
+        const VectorSingle limit = VectorSingle(s_AudioHistoryLimit);
+        VectorSingle state = VectorSingle(this.m_state);
+        for(usize i = 0u; i < samples.size(); i += s_AudioChannels){
+            const VectorSingle input = VectorSingle(samples[i], samples[i + 1u], 0.0f, 0.0f);
+            const VectorSingle delta = (input - state) * scale;
+            const VectorSingle low = state + delta;
+            const VectorSingle next = Min(limit, Max(-limit, low + delta));
+            state = VectorSelect(VectorSingle(0.0f), next, VectorGreater(Abs(next), VectorSingle(s_AudioHistoryFloor)));
+
+            VectorSingle filtered = low;
+            if(highPass)
+                filtered = input - low;
+            const VectorSingle mixed = VectorMultiplyAdd(filtered, wet, input * dry);
+            samples[i] = mixed.x;
+            samples[i + 1u] = mixed.y;
+        }
+        this.m_state = f32x4(state);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class AudioLowPass : IAudioEffect{
+    private AudioFilterKernel m_filter;
+
+
+    public AudioLowPass(const AudioFilterParams params){ this.m_filter = AudioFilterKernel(params); }
+
+    public Expected<u32, AudioError> prepare()override{ return this.m_filter.prepare(); }
+    public void reset()override{ this.m_filter.reset(); }
+    public void process(mut Span<f32> samples, mut AudioEffectHistory history)override{ this.m_filter.process(false, samples); }
+}
+
+class AudioHighPass : IAudioEffect{
+    private AudioFilterKernel m_filter;
+
+
+    public AudioHighPass(const AudioFilterParams params){ this.m_filter = AudioFilterKernel(params); }
+
+    public Expected<u32, AudioError> prepare()override{ return this.m_filter.prepare(); }
+    public void reset()override{ this.m_filter.reset(); }
+    public void process(mut Span<f32> samples, mut AudioEffectHistory history)override{ this.m_filter.process(true, samples); }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

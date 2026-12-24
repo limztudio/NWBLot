@@ -81,9 +81,10 @@ selected build and configuration's CMake File API reply, unless `--executable` s
 metadata or artifacts fail before launch. Dry runs can preview the repository naming convention; `--executable-name` and
 `--profile-logserver-name` only change that preview. `python -m launcher profiles` lists the discovered project and utility commands.
 
-A custom `--profile-logserver-executable` must accept `--readiness-token <token>` and return that exact ASCII token from
-`GET /ready` on its selected loopback port. The launcher uses a fresh token to reject an unrelated listener before starting
-the application. This check identifies the startup listener; it does not authenticate later connections.
+A custom `--profile-logserver-executable` accepts `--readiness-token <token>` and `--readiness-notify-port <port>`.
+After binding its HTTP listener, the server sends `<bound-port> <token>\n` to the launcher's loopback notification port.
+The launcher then verifies that `GET /ready` on the reported port returns HTTP 200 and the exact ASCII token before
+starting the application. This check identifies the startup listener.
 
 Specialized workflows such as `pipeline`, `smoke`, and the A/B runners have their own options; use their `--help` output.
 To build their CMake targets without running the workflow, use the generic `build` command. The Python `ui-skin` generator

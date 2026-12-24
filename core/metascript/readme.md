@@ -52,7 +52,7 @@ Lists and maps allow trailing commas. Duplicate dictionary keys replace earlier 
 
 String contents retain backslashes verbatim. For example, `"a\nb"` contains a backslash and `n`, rather than a newline. A backslash escapes the following character for quote scanning, but the parser does not decode the stored text. The lexer requires at least one hexadecimal digit after `\x` and validates `\u`/`\U` escapes as four/eight hex digits forming a Unicode scalar; malformed forms are rejected. Use forward slashes for asset paths.
 
-There is no boolean value type or boolean literal. Indexing, function calls, comparisons, logical operators, conditionals, and loops are outside the language.
+There is no boolean value type or boolean literal. Metadata expressions do not support indexing, function calls, comparisons or logical operators. Conditional directives are handled separately by preprocessing.
 
 ### Expressions and assignment
 
@@ -121,8 +121,8 @@ Expected<i64> ReadExampleWidth(Meta::MetaArena& arena){
 
 | API | Contract |
 | --- | --- |
-| `parse(MStringView)` | Parses a complete source buffer. Empty sources are valid. |
-| `parse(IMetaReader&)` | Reads the complete source, then applies the same parsing rules. |
+| `parse(MStringView, IIncludeResolver* = nullptr)` | Parses a complete source buffer. Empty sources are valid. |
+| `parse(IMetaReader&, IIncludeResolver* = nullptr)` | Reads the complete source, then applies the same parsing rules. |
 | `findVariable(name)` | Returns a borrowed pointer to a top-level variable, or `nullptr` when absent. Const and mutable overloads are available; lookup never creates a variable. |
 | `findDeclaration(name)` | Returns a borrowed pointer to a variable's declaration (`type`, `variable`), or `nullptr` when absent. |
 | `declarations()` | Returns every variable declaration in source order. |
@@ -169,7 +169,7 @@ MetaScript handles syntax and generic value operations. File access, UTF-8 BOM r
 | `adhd/clang/` | Vendored static `libclang` C++ header importer (`cpp_header_importer.*`, `cpp_header_importer_internal.h`, `cpp_header_importer_formatter.cpp`, `cpp_header_importer_record_builder.cpp`, `cpp_header_importer_type_mapper.cpp`, `cpp_extern_trait_resolver.*`) and `CppImporterSemantics` rules/filters in `cpp_header_importer_internal.h`. |
 | `adhd/slang/` | Vendored static `nwb::slang` Slang header importer & extern resolver (`slang_runtime.*`, `slang_header_importer.*`, `slang_extern_resolver.*`, `slang_type_mapper.*`) supporting `extern "*.slang"` / `*.slangi` and `--emit-slang-externs`. |
 | `adhd/codegen/cpp/` | C++ codegen backend (`cpp_backend.*`, `cpp_portability_checker.*`, `codegen_symbols.h`, `header_emitter*`, `source_emitter*`, SIMD/reflection/serialization emitters). Works with `GpuPartitionAnalyzer` to emit `.adhd.h`/`.adhd.cpp` (including `<Kernel>GpuKernel` / `<Pipeline>` dispatch wrappers and `gpu_for` lowering) while rejecting shader-only constructs leaked into CPU paths. |
-| `adhd/codegen/slang/` | GPU shader & portable Slang backend (`slang_backend.*`, `slang_semantics.h`, `slang_portability_checker.*`, `slang_type_emitter.*`, `slang_expr_emitter.*`, `slang_stmt_emitter.*`, `slang_decl_emitter.*`). Automatically emits self-contained `.adhd.slangi` modules from GPU-reachable declarations (`[gpu_kernel]`, `gpu_for`, pipeline classes) while rejecting CPU-only constructs in GPU paths. |
+| `adhd/codegen/slang/` | GPU shader & portable Slang backend (`slang_backend.*`, `slang_semantics.h`, `slang_portability_checker.*`, `slang_type_emitter.*`, `slang_expr_emitter.*`, `slang_stmt_emitter.*`, `slang_decl_emitter.*`). Emits self-contained `.adhd.slangi` modules when Slang output is enabled for GPU-reachable declarations (`[gpu_kernel]`, `gpu_for`, pipeline classes) while rejecting CPU-only constructs in GPU paths. |
 | `*.adhd`, `adhd/**/*.adhd` | Per-header `.adhd` `extern` mirror declarations collected by `export_core_prelude.adhd`. |
 
 ## Build and tests

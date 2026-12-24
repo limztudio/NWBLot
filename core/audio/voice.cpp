@@ -3,6 +3,7 @@
 
 
 #include "voice.h"
+#include "streaming.h"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -130,6 +131,62 @@ void AudioVoice::mix(const Span<f32> output)noexcept NWB_AUDIO_NONBLOCKING{
         else
             __hidden_audio_voice::Accumulate<1u>(output.subspan(i), stereo, gains);
     }
+}
+
+AudioVoiceState::Enum AudioVoice::mix(AudioStreamLane& stream, const Span<f32> output)noexcept NWB_AUDIO_NONBLOCKING{
+    if(stream.m_error.load(MemoryOrder::acquire) != AudioError::None)
+        return AudioVoiceState::Stopped;
+    if(!stream.m_ready.load(MemoryOrder::acquire))
+        return AudioVoiceState::Pending;
+
+    if(length == 0u){
+        channels = stream.m_info.channels;
+        length = stream.m_info.frameCount * s_FrameUnits;
+    }
+    if(step == 0u){
+        step = PlaybackStep(stream.m_info.sampleRate, stream.m_pitch);
+        if(step == 0u){
+            stream.m_error.store(AudioError::InvalidVoiceParameters, MemoryOrder::release);
+            return AudioVoiceState::Stopped;
+        }
+    }
+    if(paused)
+        return AudioVoiceState::Paused;
+
+    const SIMDVectorSingle balance = VectorMin(s_SIMDOne, VectorSubtract(s_SIMDOne, VectorSet(pan, -pan, pan, -pan)));
+    const SIMDVectorSingle gains = VectorMultiply(balance, VectorReplicate(volume));
+    constexpr f32 s_InverseFrameUnits = 1.0f / static_cast<f32>(s_FrameUnits);
+    const u64 end = stream.m_published.load(MemoryOrder::acquire);
+    u64 read = stream.m_consumed.load(MemoryOrder::relaxed);
+    const Span<const f32> samples = stream.m_samples;
+    for(usize i = 0u; i < output.size(); i += s_AudioChannels){
+        const u64 fraction = position % s_FrameUnits;
+        const b8 interpolate = fraction != 0u && (looping || length - position > s_FrameUnits);
+        if(read >= end || (interpolate && end - read < 2u)){
+            stream.m_starved.fetch_add((output.size() - i) / s_AudioChannels, MemoryOrder::relaxed);
+            break;
+        }
+
+        const usize first = read % stream.m_capacity * channels;
+        SIMDVectorSingle stereo = VectorSet(samples[first], samples[first + channels - 1u], 0.0f, 0.0f);
+        if(interpolate){
+            const usize second = (read + 1u) % stream.m_capacity * channels;
+            const SIMDVectorSingle next = VectorSet(samples[second], samples[second + channels - 1u], 0.0f, 0.0f);
+            stereo = VectorMultiplyAdd(VectorSubtract(next, stereo), VectorReplicate(static_cast<f32>(fraction) * s_InverseFrameUnits), stereo);
+        }
+        __hidden_audio_voice::Accumulate<1u>(output.subspan(i), stereo, gains);
+
+        const u64 remaining = length - position;
+        if(!looping && step >= remaining){
+            read += (remaining + fraction) / s_FrameUnits;
+            position = length;
+            break;
+        }
+        read += step / s_FrameUnits + (fraction + step % s_FrameUnits) / s_FrameUnits;
+        advance();
+    }
+    stream.m_consumed.store(read, MemoryOrder::release);
+    return position == length ? AudioVoiceState::Stopped : AudioVoiceState::Playing;
 }
 
 

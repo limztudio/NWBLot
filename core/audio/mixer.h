@@ -7,6 +7,7 @@
 
 #include "clip.h"
 #include "dsp.h"
+#include "streaming.h"
 #include "voice.h"
 
 #include <core/alloc/persistent.h>
@@ -51,6 +52,10 @@ class AudioMixer final : NoCopy{
 
 
 private:
+    static constexpr u32 s_NoStream = Limit<u32>::s_Max;
+
+
+private:
     struct Command{
         AudioVoiceHandle handle{};
         AudioMixerOperation::Enum operation = AudioMixerOperation::Play;
@@ -63,6 +68,7 @@ private:
         u64 generation = 0u;
         Atomic<AudioVoiceSnapshot> snapshot{ AudioVoiceSnapshot{} };
         Atomic<b8> cancelled{ false };
+        u32 stream = s_NoStream;
     };
 
     static_assert(Atomic<AudioVoiceSnapshot>::is_always_lock_free && Atomic<u64>::is_always_lock_free && Atomic<b8>::is_always_lock_free);
@@ -72,12 +78,22 @@ private:
     [[nodiscard]] static usize RequiredBytes(const AudioMixerConfig& config);
 
 
+public:
+    [[nodiscard]] static usize RequiredStreamingBytes(const AudioStreamingConfig& config = {});
+
+
 private:
     AudioMixer()noexcept = default;
 
 
 public:
     [[nodiscard]] Expected<AudioVoiceHandle, AudioError::Enum> play(const AudioClip& clip, const AudioVoiceParams& params = {})noexcept;
+    [[nodiscard]] Expected<void, AudioError::Enum> prepareStreaming(const AudioStreamingConfig& config = {});
+    [[nodiscard]] Expected<AudioVoiceHandle, AudioError::Enum> playStream(const IAudioStreamSource& source, const Name& path, const AudioVoiceParams& params = {});
+    Expected<AudioVoiceHandle, AudioError::Enum> playStream(const IAudioStreamSource&&, const Name&, const AudioVoiceParams& = {}) = delete;
+    [[nodiscard]] Expected<usize, AudioError::Enum> serviceStreams(CpuTaskScheduler& scheduler);
+    [[nodiscard]] Expected<AudioStreamSnapshot, AudioError::Enum> streamSnapshot(AudioVoiceHandle handle)const noexcept;
+    [[nodiscard]] Expected<void, AudioError::Enum> detachStreamSource(const IAudioStreamSource& source)noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> stop(AudioVoiceHandle handle)noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> cancel(AudioVoiceHandle handle)noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> pause(AudioVoiceHandle handle)noexcept;
@@ -98,10 +114,12 @@ private:
     [[nodiscard]] Expected<void, AudioError::Enum> prepare(Alloc::PersistentArena& arena, const AudioMixerConfig& config);
     void reset()noexcept;
     void release()noexcept;
+    void releaseStream(Slot& slot)noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> checkProducer()const noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> enqueue(Command command)noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> enqueueBus(AudioMixerOperation::Enum operation, u32 bus, f32 gain)noexcept;
     [[nodiscard]] b8 queueFull()const noexcept;
+    [[nodiscard]] AudioVoiceHandle publishVoice(u32 index, const AudioVoiceParams& params, u64 step)noexcept;
     void publish(const Command& command)noexcept;
 
     void retire(u32 index)noexcept;
@@ -111,6 +129,7 @@ private:
 
 private:
     AudioDsp m_dsp;
+    AudioStreamingPool m_streams;
     PersistentUniquePtr<Slot[]> m_slots;
     PersistentUniquePtr<AudioVoice[]> m_voices;
     PersistentUniquePtr<Command[]> m_commands;

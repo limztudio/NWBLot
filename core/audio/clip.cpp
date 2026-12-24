@@ -44,6 +44,23 @@ AudioClip::Data::Data(const u32 rate, const u32 channelCount, const u32 frameCou
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+b8 AudioClip::ValidSamples(const Span<const u8> interleaved)noexcept{
+    usize offset = 0u;
+    for(; interleaved.size() - offset >= sizeof(SIMDVectorSingle); offset += sizeof(SIMDVectorSingle)){
+        SIMDVectorSingle samples;
+        FOUNDATION_MEMCPY(&samples, sizeof(samples), interleaved.data() + offset, sizeof(samples));
+        if(VectorMoveMask(VectorInBounds(samples, s_SIMDOne)) != VectorComponentMask::s_XYZW)
+            return false;
+    }
+    if(offset < interleaved.size()){
+        SIMDVectorSingle samples = VectorZero();
+        FOUNDATION_MEMCPY(&samples, sizeof(samples), interleaved.data() + offset, interleaved.size() - offset);
+        if(VectorMoveMask(VectorInBounds(samples, s_SIMDOne)) != VectorComponentMask::s_XYZW)
+            return false;
+    }
+    return true;
+}
+
 Expected<AudioClip, AudioError::Enum> AudioClip::Allocate(const u32 sampleRate, const u32 channels, const u32 frames){
     AudioClip result;
     result.m_data = MakeRefCount<RefCounter<Data>>(sampleRate, channels, frames);
@@ -59,19 +76,8 @@ Expected<AudioClip, AudioError::Enum> AudioClip::FromFloatBytes(const Span<const
     if(interleaved.size() % stride != 0u || interleaved.size() / stride > Limit<u32>::s_Max)
         return MakeUnexpected(AudioError::InvalidClip);
 
-    usize offset = 0u;
-    for(; interleaved.size() - offset >= sizeof(SIMDVectorSingle); offset += sizeof(SIMDVectorSingle)){
-        SIMDVectorSingle samples;
-        FOUNDATION_MEMCPY(&samples, sizeof(samples), interleaved.data() + offset, sizeof(samples));
-        if(VectorMoveMask(VectorInBounds(samples, s_SIMDOne)) != VectorComponentMask::s_XYZW)
-            return MakeUnexpected(AudioError::InvalidClip);
-    }
-    if(offset < interleaved.size()){
-        SIMDVectorSingle samples = VectorZero();
-        FOUNDATION_MEMCPY(&samples, sizeof(samples), interleaved.data() + offset, interleaved.size() - offset);
-        if(VectorMoveMask(VectorInBounds(samples, s_SIMDOne)) != VectorComponentMask::s_XYZW)
-            return MakeUnexpected(AudioError::InvalidClip);
-    }
+    if(!ValidSamples(interleaved))
+        return MakeUnexpected(AudioError::InvalidClip);
 
     auto result = Allocate(sampleRate, channels, static_cast<u32>(interleaved.size() / stride));
     if(!result)

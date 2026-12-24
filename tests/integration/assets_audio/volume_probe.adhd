@@ -14,10 +14,17 @@
 
 class AudioVolumeSource : IAssetBinarySource{
     private mut IFilesystem m_filesystem;
+    private mut u32 m_clipReads;
 
-    public AudioVolumeSource(mut IFilesystem filesystem){ this.m_filesystem = filesystem; }
+
+    public AudioVolumeSource(mut IFilesystem filesystem, mut u32 clipReads){
+        this.m_filesystem = filesystem;
+        this.m_clipReads = clipReads;
+    }
 
     public b8 readAssetBinary(const Name path, mut AssetByteBuffer bytes)const override{
+        if(path == Name("project/audio/clip"))
+            ++this.m_clipReads;
         return this.m_filesystem.readFile(path, bytes);
     }
 }
@@ -58,12 +65,19 @@ b8 CheckAudioScene(const Path directory){
     const auto mounted = CreateFilesystem(storage, desc, VolumeFilesystemFactory());
     if(!mounted.has_value())
         return false;
-    AudioVolumeSource source(mounted.value().deref());
+    u32 clipReads = 0u;
+    AudioVolumeSource source(mounted.value().deref(), clipReads);
     AssetRegistry registry(storage);
     RegisterAutoCollectedAssetCodecs(registry);
     AssetManager assets(storage, registry, source);
     AudioRenderer renderer;
     if(!renderer.start().has_value())
+        return false;
+    AudioStreamingConfig streaming;
+    streaming.maxStreams = 1u;
+    streaming.bufferFrames = 2u;
+    streaming.memoryBudgetBytes = AudioMixerRequiredStreamingBytes(streaming);
+    if(!renderer.mixer().prepareStreaming(streaming).has_value())
         return false;
     Array<AudioBusDesc, 1u> buses;
     buses[0u].bus = 2u;
@@ -76,20 +90,38 @@ b8 CheckAudioScene(const Path directory){
     graph.buses = Span<AudioBusDesc>(buses);
     if(!renderer.mixer().setGraph(graph).has_value())
         return false;
-    CpuTaskScheduler tasks(0u);
+    CpuTaskScheduler tasks(1u);
     World world(storage, tasks);
     ActiveSceneSubsystems scene;
     if(!scene.loadProjectStartScene(assets) || scene.subsystemCount() != 1u || !scene.initializeSubsystems(world, assets))
         return false;
 
-    world.addSystem<AudioSystem>(assets, renderer.mixer());
+    mut AudioSystem audioSystem = world.addSystem<AudioSystem>(assets, renderer.mixer());
+    audioSystem.enableStreaming(mounted.value().deref());
     if(!scene.instantiateStartupEntities(world) || !world.tick(0.016f).has_value())
         return false;
     Array<f32, 16u> output;
     mut Span<f32> samples(output.data(), output.size());
-    if(!renderer.render(samples).has_value())
-        return false;
+    for(usize i = 0u; i < output.size(); i += 4u){
+        if(i != 0u && !renderer.mixer().serviceStreams(tasks).has_value())
+            return false;
+        tasks.wait();
+        mut Span<f32> part = samples.subspan(i, 4u);
+        if(!renderer.render(part).has_value())
+            return false;
+    }
     const Array<f32, 8u> right = Array<f32, 8u>(0.0f, 0.03125f, 0.0625f, -0.03125f, -0.125f, -0.046875f, 0.03125f, 0.015625f);
+    for(usize i = 0u; i < right.size(); ++i){
+        if(output[2u * i] != 0.25f * right[i] || output[2u * i + 1u] != right[i])
+            return false;
+    }
+    if(clipReads != 0u)
+        return false;
+    world.view<AudioEmitterComponent>().each(lambda[](const EntityID entity, mut AudioEmitterComponent emitter) -> void{
+        emitter.streaming = false;
+    });
+    if(!world.tick(0.016f).has_value() || !renderer.render(samples).has_value() || clipReads != 1u)
+        return false;
     for(usize i = 0u; i < right.size(); ++i){
         if(output[2u * i] != 0.25f * right[i] || output[2u * i + 1u] != right[i])
             return false;

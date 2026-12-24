@@ -58,7 +58,11 @@ void AudioMixer::apply(const Command& command)noexcept{
     case AudioMixerOperation::Resume: voice.paused = false; break;
     case AudioMixerOperation::Volume: voice.volume = command.params.volume; break;
     case AudioMixerOperation::Pan: voice.pan = command.params.pan; break;
-    case AudioMixerOperation::Pitch: voice.step = command.step; break;
+    case AudioMixerOperation::Pitch:
+        voice.step = command.step;
+        if(m_slots[index].stream != s_NoStream)
+            m_streams.m_lanes[m_slots[index].stream].m_pitch = command.params.pitch;
+        break;
     case AudioMixerOperation::Looping: voice.looping = command.params.looping; break;
     case AudioMixerOperation::Route: voice.bus = command.params.bus; break;
     default: break;
@@ -81,14 +85,18 @@ void AudioMixer::mix(const Span<f32> interleaved)noexcept NWB_AUDIO_NONBLOCKING{
             retire(index);
             continue;
         }
-        if(!voice.paused){
+        AudioVoiceState::Enum state = AudioVoiceState::Paused;
+        const u32 stream = m_slots[index].stream;
+        if(stream != s_NoStream)
+            state = voice.mix(m_streams.m_lanes[stream], m_dsp.input(voice.bus, interleaved));
+        else if(!voice.paused){
             voice.mix(m_dsp.input(voice.bus, interleaved));
-            if(voice.position == voice.length){
-                retire(index);
-                continue;
-            }
+            state = voice.position == voice.length ? AudioVoiceState::Stopped : AudioVoiceState::Playing;
         }
-        const auto state = voice.paused ? AudioVoiceState::Paused : AudioVoiceState::Playing;
+        if(state == AudioVoiceState::Stopped){
+            retire(index);
+            continue;
+        }
         m_slots[index].snapshot.store({ state, voice.sourceFrame() }, MemoryOrder::release);
     }
 

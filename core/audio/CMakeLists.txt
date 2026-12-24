@@ -4,6 +4,8 @@ nwb_target_sources(nwb_audio PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/clip.h"
     "${CMAKE_CURRENT_LIST_DIR}/clip.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/wave.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/streaming.h"
+    "${CMAKE_CURRENT_LIST_DIR}/streaming.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/voice.h"
     "${CMAKE_CURRENT_LIST_DIR}/voice.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/effect.h"
@@ -21,4 +23,4 @@ nwb_target_sources(nwb_audio PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/runtime.h"
     "${CMAKE_CURRENT_LIST_DIR}/runtime.cpp"
 )
-target_link_libraries(nwb_audio PUBLIC nwb_alloc PRIVATE nwb::miniaudio)
+target_link_libraries(nwb_audio PUBLIC nwb_alloc PRIVATE nwb_cpu_task nwb::miniaudio)

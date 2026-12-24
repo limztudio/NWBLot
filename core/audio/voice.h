@@ -19,6 +19,12 @@ NWB_CORE_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+class AudioStreamLane;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 struct AudioVoice{
     static constexpr u64 s_FrameUnits = static_cast<u64>(s_AudioSampleRate) << 16u;
 
@@ -39,6 +45,7 @@ struct AudioVoice{
     [[nodiscard]] static u64 PlaybackStep(u32 sampleRate, f32 pitch)noexcept;
     [[nodiscard]] u32 sourceFrame()const noexcept{ return static_cast<u32>(position / s_FrameUnits); }
     void mix(Span<f32> output)noexcept NWB_AUDIO_NONBLOCKING;
+    [[nodiscard]] AudioVoiceState::Enum mix(AudioStreamLane& stream, Span<f32> output)noexcept NWB_AUDIO_NONBLOCKING;
 
 
 private:

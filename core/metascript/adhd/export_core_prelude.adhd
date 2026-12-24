@@ -37,6 +37,7 @@
 #include <core/audio/clip.adhd>
 #include <core/audio/effect.adhd>
 #include <core/audio/dsp.adhd>
+#include <core/audio/streaming.adhd>
 #include <core/audio/mixer.adhd>
 #include <core/audio/renderer.adhd>
 #include <core/audio/stream.adhd>

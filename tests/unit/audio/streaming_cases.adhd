@@ -1,0 +1,644 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "stream_support.adhd"
+#include <tests/common/gtest_macros.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const Name s_StreamingArenaName = "core/audio/streaming";
+const Name s_StreamPath = "project/audio/stream";
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class StreamingFixture : IAudioStreamSource{
+    private AudioClip m_clip;
+
+
+    public StreamingFixture(const AudioClip clip){ this.m_clip = clip; }
+
+    public Expected<AudioStreamInfo, AudioError> open(const Name path)const override{
+        AudioStreamInfo format;
+        format.sampleRate = this.m_clip.sampleRate();
+        format.channels = this.m_clip.channels();
+        format.frameCount = this.m_clip.frameCount();
+        return format;
+    }
+
+    public Expected<usize, AudioError> readPcm(const Name path, const u64 byteOffset, mut Span<u8> destination)const override{
+        const Span<u8> bytes = PodArrayBytes<f32>(this.m_clip.samples());
+        if(byteOffset > bytes.size() || destination.size() > bytes.size() - byteOffset)
+            return MakeUnexpected(AudioError::StreamReadFailed);
+        WritableBytes(destination).copyFrom(bytes.subspan(cast<usize>(byteOffset), destination.size()));
+        return destination.size();
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class WideOffsetStream : IAudioStreamSource{
+    public Expected<AudioStreamInfo, AudioError> open(const Name path)const override{
+        AudioStreamInfo format;
+        format.sampleRate = s_AudioSampleRate;
+        format.channels = 2u;
+        format.frameCount = u32.max;
+        return format;
+    }
+
+    public Expected<usize, AudioError> readPcm(const Name path, const u64 byteOffset, mut Span<u8> destination)const override{
+        if(destination.size() != 2u * size_of<f32>())
+            return MakeUnexpected(AudioError::StreamReadFailed);
+
+        Array<f32, 2u> pair;
+        if(byteOffset == cast<u64>(u32.max - 1u) * 2u * size_of<f32>())
+            pair = Array<f32, 2u>(0.25f, -0.5f);
+        else if(byteOffset == 0ul)
+            pair = Array<f32, 2u>(-0.125f, 0.75f);
+        else
+            return MakeUnexpected(AudioError::InvalidStream);
+        WritableBytes(destination).copyFrom(PodArrayBytes<f32>(Span<f32>(pair)));
+        return destination.size();
+    }
+}
+
+class FaultingStream : IAudioStreamSource{
+    public Expected<AudioStreamInfo, AudioError> open(const Name path)const override{
+        if(path == Name("missing"))
+            return MakeUnexpected(AudioError::StreamReadFailed);
+        AudioStreamInfo format;
+        format.sampleRate = s_AudioSampleRate;
+        format.channels = 1u;
+        format.frameCount = 1u;
+        if(path == Name("bad_channels"))
+            format.channels = 3u;
+        return format;
+    }
+
+    public Expected<usize, AudioError> readPcm(const Name path, const u64 byteOffset, mut Span<u8> destination)const override{
+        if(path == Name("short"))
+            return destination.size() - 1u;
+        if(path == Name("failure"))
+            return MakeUnexpected(AudioError::StreamReadFailed);
+        Array<f32, 1u> sample;
+        sample[0u] = 1.25f;
+        if(path == Name("nan"))
+            sample[0u] = bit_cast<f32>(0x7fc00000u);
+        WritableBytes(destination).copyFrom(PodArrayBytes<f32>(Span<f32>(sample)));
+        return destination.size();
+    }
+}
+
+class DelayedStream : IAudioStreamSource{
+    private mut Atomic<u32> m_reads;
+    private mut Atomic<b8> m_release;
+
+
+    public DelayedStream(mut Atomic<u32> reads, mut Atomic<b8> release){
+        this.m_reads = reads;
+        this.m_release = release;
+    }
+
+    public Expected<AudioStreamInfo, AudioError> open(const Name path)const override{
+        AudioStreamInfo format;
+        format.sampleRate = s_AudioSampleRate;
+        format.channels = 1u;
+        format.frameCount = 1u;
+        return format;
+    }
+
+    public Expected<usize, AudioError> readPcm(const Name path, const u64 byteOffset, mut Span<u8> destination)const override{
+        this.m_reads.fetch_add(1u, MemoryOrder::release);
+        const Timer begin = TimerNow();
+        while(!this.m_release.load(MemoryOrder::acquire)){
+            if(DurationInMS<u64>(TimerNow(), begin) >= s_AudioWaitTimeoutMs)
+                return MakeUnexpected(AudioError::StreamReadFailed);
+            SleepMS(1u);
+        }
+        const Array<f32, 1u> sample = Array<f32, 1u>(0.5f);
+        WritableBytes(destination).copyFrom(PodArrayBytes<f32>(Span<f32>(sample)));
+        return destination.size();
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyAudioStreaming_LoopingAndResamplingMatchResidentPlaybackAcrossRingWraps(){
+    CpuTaskScheduler tasks(0u);
+    Array<f32, 26u> pcm;
+    for(usize i = 0u; i < pcm.size(); ++i)
+        pcm[i] = cast<f32>(i) / 16.0f - 0.75f;
+    const auto clip = CreateAudioClip(Span<f32>(pcm), 24000u, 2u);
+    ASSERT_TRUE(clip.has_value());
+    StreamingFixture source(clip.value());
+    AudioRenderer renderer;
+    AudioRenderer resident;
+    ASSERT_TRUE(renderer.start().has_value());
+    ASSERT_TRUE(resident.start().has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    AudioStreamingConfig config;
+    config.bufferFrames = 9u;
+    config.maxStreams = 1u;
+    config.memoryBudgetBytes = AudioMixerRequiredStreamingBytes(config);
+    ASSERT_TRUE(mixer.prepareStreaming(config).has_value());
+    const ArenaMemoryStats pool = OwnerStats(s_StreamingArenaName);
+    AudioVoiceParams params;
+    params.startFrame = 11u;
+    params.pitch = 1.25f;
+    params.pan = -0.25f;
+    params.volume = 0.5f;
+    params.looping = true;
+    params.bus = 2u;
+    ASSERT_TRUE(mixer.setBusGain(2u, 0.5f).has_value());
+    ASSERT_TRUE(resident.mixer().setBusGain(2u, 0.5f).has_value());
+    const auto voice = mixer.playStream(source, s_StreamPath, params);
+    const auto reference = resident.mixer().play(clip.value(), params);
+    ASSERT_TRUE(voice.has_value());
+    ASSERT_TRUE(reference.has_value());
+    Array<f32, 10u> output;
+    Array<f32, 10u> expected;
+    mut Span<f32> view(output.data(), output.size());
+    mut Span<f32> comparison(expected.data(), expected.size());
+    for(u32 round = 0u; round < 100u; ++round){
+        ASSERT_TRUE(mixer.serviceStreams(tasks).has_value());
+        ASSERT_TRUE(renderer.render(view).has_value());
+        ASSERT_TRUE(resident.render(comparison).has_value());
+        for(usize i = 0u; i < output.size(); ++i)
+            ASSERT_EQ(output[i], expected[i]);
+    }
+    const auto stats = mixer.streamSnapshot(voice.value());
+    ASSERT_TRUE(stats.has_value());
+    EXPECT_TRUE(stats.value().ready);
+    EXPECT_EQ(stats.value().starvedFrames, 0u);
+    EXPECT_EQ(stats.value().error, AudioError::None);
+    ExpectMemoryStatsEqual(pool, OwnerStats(s_StreamingArenaName));
+}
+
+void VerifyAudioStreaming_EmptySourceRingFreezesOnlyTheStreamedCursor(){
+    CpuTaskScheduler tasks(0u);
+    const Array<f32, 6u> pcm = Array<f32, 6u>(0.125f, 0.25f, 0.375f, 0.5f, 0.625f, 0.75f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    StreamingFixture source(clip.value());
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    AudioStreamingConfig config;
+    config.bufferFrames = 3u;
+    ASSERT_TRUE(mixer.prepareStreaming(config).has_value());
+    AudioVoiceParams params;
+    params.pan = -1.0f;
+    const auto stream = mixer.playStream(source, s_StreamPath, params);
+    ASSERT_TRUE(stream.has_value());
+    params.pan = 1.0f;
+    params.looping = true;
+    ASSERT_TRUE(mixer.play(clip.value(), params).has_value());
+    Array<f32, 10u> output;
+    mut Span<f32> view(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    const auto pending = mixer.snapshot(stream.value());
+    ASSERT_TRUE(pending.has_value());
+    EXPECT_EQ(pending.value().state, AudioVoiceState::Pending);
+    EXPECT_EQ(output[0u], 0.0f);
+    EXPECT_EQ(output[1u], 0.125f);
+    const auto primed = mixer.serviceStreams(tasks);
+    ASSERT_TRUE(primed.has_value());
+    EXPECT_EQ(primed.value(), 1u);
+    const auto full = mixer.serviceStreams(tasks);
+    ASSERT_TRUE(full.has_value());
+    EXPECT_EQ(full.value(), 0u);
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.125f);
+    EXPECT_EQ(output[4u], 0.375f);
+    EXPECT_EQ(output[6u], 0.0f);
+    EXPECT_EQ(output[8u], 0.0f);
+    EXPECT_EQ(output[9u], 0.5f);
+    const auto stalled = mixer.snapshot(stream.value());
+    ASSERT_TRUE(stalled.has_value());
+    EXPECT_EQ(stalled.value().sourceFrame, 3u);
+    const auto status = mixer.streamSnapshot(stream.value());
+    ASSERT_TRUE(status.has_value());
+    EXPECT_EQ(status.value().starvedFrames, 2u);
+    EXPECT_EQ(status.value().bufferedFrames, 0u);
+
+    ASSERT_TRUE(mixer.serviceStreams(tasks).has_value());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.5f);
+    EXPECT_EQ(output[4u], 0.75f);
+    EXPECT_EQ(output[6u], 0.0f);
+    const auto ended = mixer.snapshot(stream.value());
+    ASSERT_TRUE(ended.has_value());
+    EXPECT_EQ(ended.value().sourceFrame, 6u);
+    EXPECT_EQ(ended.value().state, AudioVoiceState::Stopped);
+    const auto finalStats = mixer.streamSnapshot(stream.value());
+    ASSERT_TRUE(finalStats.has_value());
+    EXPECT_EQ(finalStats.value().starvedFrames, 2u);
+    const auto collected = mixer.collectFinished();
+    ASSERT_TRUE(collected.has_value());
+    EXPECT_EQ(collected.value(), 1u);
+    EXPECT_FALSE(mixer.streamSnapshot(stream.value()).has_value());
+}
+
+void VerifyAudioStreaming_PausedStreamUsesQueuedControlsAndStopsAtTheFirstLoopEnd(){
+    CpuTaskScheduler tasks(0u);
+    const Array<f32, 3u> pcm = Array<f32, 3u>(1.0f, 0.25f, -0.5f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    StreamingFixture source(clip.value());
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    AudioVoiceParams params;
+    params.startFrame = 1u;
+    params.paused = true;
+    params.looping = true;
+    const auto admitted = mixer.playStream(source, s_StreamPath, params);
+    ASSERT_TRUE(admitted.has_value());
+    const AudioVoiceHandle voice = admitted.value();
+    ASSERT_TRUE(mixer.setPitch(voice, 0.5f).has_value());
+    ASSERT_TRUE(mixer.setPan(voice, -1.0f).has_value());
+    ASSERT_TRUE(mixer.setBus(voice, 2u).has_value());
+    ASSERT_TRUE(mixer.setBusGain(2u, 0.5f).has_value());
+    ASSERT_TRUE(mixer.serviceStreams(tasks).has_value());
+    Array<f32, 10u> output;
+    mut Span<f32> view(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    const auto paused = mixer.snapshot(voice);
+    ASSERT_TRUE(paused.has_value());
+    EXPECT_EQ(paused.value().sourceFrame, 1u);
+    EXPECT_EQ(paused.value().state, AudioVoiceState::Paused);
+    for(const f32 sample : output)
+        EXPECT_EQ(sample, 0.0f);
+    ASSERT_TRUE(mixer.setLooping(voice, false).has_value());
+    ASSERT_TRUE(mixer.resume(voice).has_value());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.125f);
+    EXPECT_EQ(output[1u], 0.0f);
+    EXPECT_EQ(output[2u], -0.0625f);
+    EXPECT_EQ(output[4u], -0.25f);
+    EXPECT_EQ(output[6u], -0.25f);
+    EXPECT_EQ(output[8u], 0.0f);
+    const auto ended = mixer.snapshot(voice);
+    ASSERT_TRUE(ended.has_value());
+    EXPECT_EQ(ended.value().state, AudioVoiceState::Stopped);
+    EXPECT_EQ(ended.value().sourceFrame, 3u);
+}
+
+void VerifyAudioStreaming_CapacityAndBudgetFailuresDoNotLeakReservations(){
+    const ArenaMemoryStats before = OwnerStats(s_StreamingArenaName);
+    const Array<f32, 1u> pcm = Array<f32, 1u>(0.25f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    StreamingFixture source(clip.value());
+    AudioRenderer renderer;
+    mut AudioMixer mixer = renderer.mixer();
+    EXPECT_FALSE(mixer.prepareStreaming().has_value());
+    ASSERT_TRUE(renderer.start().has_value());
+    const ArenaMemoryStats fixed = OwnerStats(s_MixerArenaName);
+    AudioStreamingConfig config;
+    config.maxStreams = 0u;
+    EXPECT_EQ(AudioMixerRequiredStreamingBytes(config), 0u);
+    EXPECT_FALSE(mixer.prepareStreaming(config).has_value());
+    config.maxStreams = u32.max;
+    EXPECT_EQ(AudioMixerRequiredStreamingBytes(config), 0u);
+    config.maxStreams = 1u;
+    config.bufferFrames = 1u;
+    EXPECT_EQ(AudioMixerRequiredStreamingBytes(config), 0u);
+    config.bufferFrames = u32.max;
+    EXPECT_EQ(AudioMixerRequiredStreamingBytes(config), 0u);
+    config.bufferFrames = 257u;
+    config.memoryBudgetBytes = AudioMixerRequiredStreamingBytes(config) - 1u;
+    const auto rejected = mixer.prepareStreaming(config);
+    ASSERT_FALSE(rejected.has_value());
+    EXPECT_EQ(rejected.error(), AudioError::StreamingBudgetExceeded);
+    ExpectMemoryStatsEqual(before, OwnerStats(s_StreamingArenaName));
+    ++config.memoryBudgetBytes;
+    ASSERT_TRUE(mixer.prepareStreaming(config).has_value());
+    EXPECT_FALSE(mixer.prepareStreaming(config).has_value());
+    const ArenaMemoryStats reserved = OwnerStats(s_StreamingArenaName);
+    EXPECT_EQ(reserved.reservedBytes, before.reservedBytes + config.memoryBudgetBytes);
+    EXPECT_FALSE(mixer.playStream(source, s_NameNone).has_value());
+    const auto first = mixer.playStream(source, s_StreamPath);
+    ASSERT_TRUE(first.has_value());
+    const auto exhausted = mixer.playStream(source, s_StreamPath);
+    ASSERT_FALSE(exhausted.has_value());
+    EXPECT_EQ(exhausted.error(), AudioError::StreamLimitReached);
+    ASSERT_TRUE(mixer.stop(first.value()).has_value());
+    Array<f32, 2u> output;
+    mut Span<f32> view(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    ASSERT_TRUE(mixer.playStream(source, s_StreamPath).has_value());
+    EXPECT_FALSE(mixer.snapshot(first.value()).has_value());
+    renderer.reset();
+    ASSERT_TRUE(mixer.playStream(source, s_StreamPath).has_value());
+    ExpectMemoryStatsEqual(reserved, OwnerStats(s_StreamingArenaName));
+    ExpectMemoryStatsEqual(fixed, OwnerStats(s_MixerArenaName));
+    renderer.stop();
+    EXPECT_EQ(OwnerStats(s_StreamingArenaName).reservedBytes, before.reservedBytes);
+}
+
+void VerifyAudioStreaming_InvalidMetadataShortReadsAndCorruptSamplesAreNeverPublished(){
+    CpuTaskScheduler tasks(0u);
+    FaultingStream source;
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    const Array<Name, 7u> paths = Array<Name, 7u>(Name("missing"), Name("bad_channels"), Name("short"), Name("failure"), Name("nan"), Name("range"), Name("past_end"));
+    Array<f32, 2u> output;
+    mut Span<f32> view(output.data(), output.size());
+    for(const Name path : paths){
+        AudioVoiceParams params;
+        AudioError reason = AudioError::InvalidClip;
+        if(path == Name("missing") || path == Name("short") || path == Name("failure"))
+            reason = AudioError::StreamReadFailed;
+        if(path == Name("past_end")){
+            params.startFrame = 1u;
+            reason = AudioError::InvalidVoiceParameters;
+        }
+        const auto admitted = mixer.playStream(source, path, params);
+        ASSERT_TRUE(admitted.has_value());
+        ASSERT_TRUE(mixer.serviceStreams(tasks).has_value());
+        ASSERT_TRUE(renderer.render(view).has_value());
+        const auto status = mixer.streamSnapshot(admitted.value());
+        ASSERT_TRUE(status.has_value());
+        EXPECT_EQ(status.value().error, reason);
+        EXPECT_FALSE(status.value().ready);
+        EXPECT_EQ(status.value().bufferedFrames, 0u);
+        const auto stopped = mixer.snapshot(admitted.value());
+        ASSERT_TRUE(stopped.has_value());
+        EXPECT_EQ(stopped.value().state, AudioVoiceState::Stopped);
+        EXPECT_EQ(output[0u], 0.0f);
+        EXPECT_EQ(output[1u], 0.0f);
+    }
+}
+
+void VerifyAudioStreaming_QueuedReadsAreRevokedWithoutWaitingForAnUnrelatedBlockedSource(){
+    CpuTaskScheduler tasks(1u);
+    Atomic<u32> reads(0u);
+    Atomic<u32> canceledReads(0u);
+    Atomic<u32> replacementReads(0u);
+    Atomic<b8> release(false);
+    DelayedStream blocker(reads, release);
+    DelayedStream canceled(canceledReads, release);
+    DelayedStream replacement(replacementReads, release);
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    AudioStreamingConfig config;
+    config.maxStreams = 2u;
+    config.bufferFrames = 7u;
+    ASSERT_TRUE(mixer.prepareStreaming(config).has_value());
+    AudioVoiceParams params;
+    params.looping = true;
+    const auto playing = mixer.playStream(blocker, s_StreamPath, params);
+    ASSERT_TRUE(playing.has_value());
+    ASSERT_TRUE(mixer.serviceStreams(tasks).has_value());
+    const Timer begin = TimerNow();
+    while(reads.load(MemoryOrder::acquire) == 0u && DurationInMS<u64>(TimerNow(), begin) < s_AudioWaitTimeoutMs)
+        SleepMS(1u);
+    ASSERT_EQ(reads.load(MemoryOrder::acquire), 1u);
+    const auto waiting = mixer.playStream(canceled, s_StreamPath, params);
+    ASSERT_TRUE(waiting.has_value());
+    const auto submitted = mixer.serviceStreams(tasks);
+    ASSERT_TRUE(submitted.has_value());
+    EXPECT_EQ(submitted.value(), 1u);
+    const auto busy = mixer.serviceStreams(tasks);
+    ASSERT_TRUE(busy.has_value());
+    EXPECT_EQ(busy.value(), 0u);
+    ASSERT_TRUE(mixer.detachStreamSource(canceled).has_value());
+
+    Array<f32, 4u> output;
+    mut Span<f32> view(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.0f);
+    const auto pending = mixer.snapshot(playing.value());
+    ASSERT_TRUE(pending.has_value());
+    EXPECT_EQ(pending.value().state, AudioVoiceState::Pending);
+    const auto stopped = mixer.snapshot(waiting.value());
+    ASSERT_TRUE(stopped.has_value());
+    EXPECT_EQ(stopped.value().state, AudioVoiceState::Stopped);
+    params.volume = 0.5f;
+    const auto restarted = mixer.playStream(replacement, s_StreamPath, params);
+    ASSERT_TRUE(restarted.has_value());
+    ASSERT_TRUE(mixer.serviceStreams(tasks).has_value());
+    release.store(true, MemoryOrder::release);
+    tasks.wait();
+    EXPECT_EQ(canceledReads.load(MemoryOrder::acquire), 0u);
+    EXPECT_EQ(replacementReads.load(MemoryOrder::acquire), 1u);
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.75f);
+    EXPECT_EQ(output[3u], 0.75f);
+    ASSERT_TRUE(mixer.detachStreamSource(blocker).has_value());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.25f);
+    ASSERT_TRUE(mixer.detachStreamSource(replacement).has_value());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.0f);
+}
+
+void VerifyAudioStreaming_LiveStreamsPreserveQueuedOutputAndReleaseStorageOnRestart(){
+    CpuTaskScheduler tasks(1u);
+    const ArenaMemoryStats before = OwnerStats(s_StreamingArenaName);
+    const Array<f32, 2u> pcm = Array<f32, 2u>(0.25f, -0.5f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 2u);
+    ASSERT_TRUE(clip.has_value());
+    StreamingFixture source(clip.value());
+    AudioStream stream;
+    ASSERT_TRUE(stream.start().has_value());
+    mut AudioMixer mixer = stream.mixer();
+    AudioStreamingConfig config;
+    config.maxStreams = 1u;
+    config.bufferFrames = 1537u;
+    ASSERT_TRUE(mixer.prepareStreaming(config).has_value());
+    const ArenaMemoryStats pool = OwnerStats(s_StreamingArenaName);
+    AudioVoiceParams params;
+    params.looping = true;
+    const auto playing = mixer.playStream(source, s_StreamPath, params);
+    ASSERT_TRUE(playing.has_value());
+    Array<f32, s_AudioBufferFrames * s_AudioChannels> output;
+    mut Span<f32> view(output.data(), output.size());
+    for(u32 block = 0u; block < 20u; ++block){
+        ASSERT_TRUE(mixer.serviceStreams(tasks).has_value());
+        tasks.wait();
+        const auto read = stream.read(view);
+        ASSERT_TRUE(read.has_value());
+        ASSERT_EQ(read.value(), s_AudioBufferFrames);
+        if(block == 0u){
+            for(const f32 sample : output)
+                ASSERT_EQ(sample, 0.0f);
+        }
+        else{
+            for(usize i = 0u; i < output.size(); ++i)
+                ASSERT_EQ(output[i], pcm[i % 2u]);
+        }
+        ASSERT_TRUE(WaitForAudioFrames(stream, (block + 2u) * s_AudioBufferFrames));
+    }
+    const auto status = mixer.streamSnapshot(playing.value());
+    ASSERT_TRUE(status.has_value());
+    EXPECT_EQ(status.value().starvedFrames, 0u);
+    ExpectMemoryStatsEqual(pool, OwnerStats(s_StreamingArenaName));
+    stream.stop();
+    EXPECT_EQ(OwnerStats(s_StreamingArenaName).reservedBytes, before.reservedBytes);
+    ASSERT_TRUE(stream.start().has_value());
+    EXPECT_FALSE(mixer.snapshot(playing.value()).has_value());
+    EXPECT_EQ(OwnerStats(s_StreamingArenaName).reservedBytes, before.reservedBytes);
+}
+
+void VerifyAudioStreaming_ARunningReadReservesItsBufferUntilCompletion(){
+    CpuTaskScheduler tasks(1u);
+    Atomic<u32> reads(0u);
+    Atomic<b8> release(false);
+    DelayedStream source(reads, release);
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    AudioStreamingConfig config;
+    config.maxStreams = 1u;
+    ASSERT_TRUE(mixer.prepareStreaming(config).has_value());
+    const auto original = mixer.playStream(source, s_StreamPath);
+    ASSERT_TRUE(original.has_value());
+    ASSERT_TRUE(mixer.serviceStreams(tasks).has_value());
+    const Timer begin = TimerNow();
+    while(reads.load(MemoryOrder::acquire) == 0u && DurationInMS<u64>(TimerNow(), begin) < s_AudioWaitTimeoutMs)
+        SleepMS(1u);
+    ASSERT_EQ(reads.load(MemoryOrder::acquire), 1u);
+
+    ASSERT_TRUE(mixer.cancel(original.value()).has_value());
+    Array<f32, 2u> output;
+    mut Span<f32> view(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    const auto busy = mixer.playStream(source, s_StreamPath);
+    ASSERT_FALSE(busy.has_value());
+    EXPECT_EQ(busy.error(), AudioError::StreamLimitReached);
+    EXPECT_TRUE(mixer.streamSnapshot(original.value()).has_value());
+    release.store(true, MemoryOrder::release);
+    tasks.wait();
+    const auto replacement = mixer.playStream(source, s_StreamPath);
+    ASSERT_TRUE(replacement.has_value());
+    EXPECT_FALSE(mixer.snapshot(original.value()).has_value());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.0f);
+    ASSERT_TRUE(mixer.serviceStreams(tasks).has_value());
+    tasks.wait();
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.5f);
+    EXPECT_EQ(reads.load(MemoryOrder::acquire), 2u);
+}
+
+void VerifyAudioStreaming_RejectedCommandsLeaveTheLazyPoolAndOtherVoicesUntouched(){
+    const ArenaMemoryStats before = OwnerStats(s_StreamingArenaName);
+    const Array<f32, 1u> pcm = Array<f32, 1u>(0.25f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    StreamingFixture source(clip.value());
+    AudioRenderer renderer;
+    AudioMixerConfig config;
+    config.commandCapacity = 1u;
+    config.maxVoices = 1u;
+    ASSERT_TRUE(renderer.start(config).has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    AudioVoiceParams params;
+    params.looping = true;
+    const auto other = mixer.play(clip.value(), params);
+    ASSERT_TRUE(other.has_value());
+    const auto full = mixer.playStream(source, s_StreamPath);
+    ASSERT_FALSE(full.has_value());
+    EXPECT_EQ(full.error(), AudioError::CommandQueueFull);
+    Array<f32, 2u> output;
+    mut Span<f32> view(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    const auto limit = mixer.playStream(source, s_StreamPath);
+    ASSERT_FALSE(limit.has_value());
+    EXPECT_EQ(limit.error(), AudioError::VoiceLimitReached);
+    EXPECT_FALSE(mixer.streamSnapshot(other.value()).has_value());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.25f);
+    ExpectMemoryStatsEqual(before, OwnerStats(s_StreamingArenaName));
+}
+
+void VerifyAudioStreaming_SkippedSourceFramesCanExceedTheEntireRing(){
+    CpuTaskScheduler tasks(0u);
+    const Array<f32, 5u> pcm = Array<f32, 5u>(0.25f, 0.5f, 0.75f, 1.0f, -1.0f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    StreamingFixture source(clip.value());
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    AudioStreamingConfig config;
+    config.bufferFrames = 2u;
+    ASSERT_TRUE(mixer.prepareStreaming(config).has_value());
+    AudioVoiceParams params;
+    params.looping = true;
+    params.pitch = 11.5f;
+    const auto voice = mixer.playStream(source, s_StreamPath, params);
+    ASSERT_TRUE(voice.has_value());
+    Array<f32, 2u> output;
+    mut Span<f32> view(output.data(), output.size());
+    const Array<f32, 4u> expected = Array<f32, 4u>(0.25f, 0.625f, 1.0f, -0.375f);
+    for(const f32 value : expected){
+        ASSERT_TRUE(mixer.serviceStreams(tasks).has_value());
+        ASSERT_TRUE(renderer.render(view).has_value());
+        EXPECT_EQ(output[0u], value);
+        EXPECT_EQ(output[1u], value);
+    }
+}
+
+void VerifyAudioStreaming_TwoFrameBufferWrapsAcrossTheMaximumSourceLength(){
+    CpuTaskScheduler tasks(0u);
+    WideOffsetStream source;
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    AudioStreamingConfig config;
+    config.bufferFrames = 2u;
+    config.maxStreams = 1u;
+    config.memoryBudgetBytes = AudioMixerRequiredStreamingBytes(config);
+    ASSERT_TRUE(mixer.prepareStreaming(config).has_value());
+    const ArenaMemoryStats before = OwnerStats(s_StreamingArenaName);
+    AudioVoiceParams params;
+    params.startFrame = u32.max - 1u;
+    params.looping = true;
+    const auto play = mixer.playStream(source, s_StreamPath, params);
+    ASSERT_TRUE(play.has_value());
+    ASSERT_TRUE(mixer.serviceStreams(tasks).has_value());
+    Array<f32, 4u> output;
+    mut Span<f32> view(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.25f);
+    EXPECT_EQ(output[1u], -0.5f);
+    EXPECT_EQ(output[2u], -0.125f);
+    EXPECT_EQ(output[3u], 0.75f);
+    const auto status = mixer.snapshot(play.value());
+    ASSERT_TRUE(status.has_value());
+    EXPECT_EQ(status.value().sourceFrame, 1u);
+    ExpectMemoryStatsEqual(before, OwnerStats(s_StreamingArenaName));
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(AudioStreaming, LoopingAndResamplingMatchResidentPlaybackAcrossRingWraps, VerifyAudioStreaming_LoopingAndResamplingMatchResidentPlaybackAcrossRingWraps)
+NWB_ADHD_GTEST(AudioStreaming, EmptySourceRingFreezesOnlyTheStreamedCursor, VerifyAudioStreaming_EmptySourceRingFreezesOnlyTheStreamedCursor)
+NWB_ADHD_GTEST(AudioStreaming, PausedStreamUsesQueuedControlsAndStopsAtTheFirstLoopEnd, VerifyAudioStreaming_PausedStreamUsesQueuedControlsAndStopsAtTheFirstLoopEnd)
+NWB_ADHD_GTEST(AudioStreaming, CapacityAndBudgetFailuresDoNotLeakReservations, VerifyAudioStreaming_CapacityAndBudgetFailuresDoNotLeakReservations)
+NWB_ADHD_GTEST(AudioStreaming, InvalidMetadataShortReadsAndCorruptSamplesAreNeverPublished, VerifyAudioStreaming_InvalidMetadataShortReadsAndCorruptSamplesAreNeverPublished)
+NWB_ADHD_GTEST(AudioStreaming, QueuedReadsAreRevokedWithoutWaitingForAnUnrelatedBlockedSource, VerifyAudioStreaming_QueuedReadsAreRevokedWithoutWaitingForAnUnrelatedBlockedSource)
+NWB_ADHD_GTEST(AudioStreaming, LiveStreamsPreserveQueuedOutputAndReleaseStorageOnRestart, VerifyAudioStreaming_LiveStreamsPreserveQueuedOutputAndReleaseStorageOnRestart)
+NWB_ADHD_GTEST(AudioStreaming, ARunningReadReservesItsBufferUntilCompletion, VerifyAudioStreaming_ARunningReadReservesItsBufferUntilCompletion)
+NWB_ADHD_GTEST(AudioStreaming, RejectedCommandsLeaveTheLazyPoolAndOtherVoicesUntouched, VerifyAudioStreaming_RejectedCommandsLeaveTheLazyPoolAndOtherVoicesUntouched)
+NWB_ADHD_GTEST(AudioStreaming, SkippedSourceFramesCanExceedTheEntireRing, VerifyAudioStreaming_SkippedSourceFramesCanExceedTheEntireRing)
+NWB_ADHD_GTEST(AudioStreaming, TwoFrameBufferWrapsAcrossTheMaximumSourceLength, VerifyAudioStreaming_TwoFrameBufferWrapsAcrossTheMaximumSourceLength)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

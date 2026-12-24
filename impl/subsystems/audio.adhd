@@ -33,10 +33,14 @@ class AudioSubsystem : ISubsystem{
             }
             this.m_startedDevice = true;
         }
-        if(existing.has_value())
+        if(existing.has_value()){
             existing.value().attach(context.assetManager(), runtime.audio.mixer());
-        else
-            world.addSystem<AudioSystem>(context.assetManager(), runtime.audio.mixer());
+            existing.value().enableStreaming(runtime.filesystem);
+        }
+        else{
+            mut AudioSystem system = world.addSystem<AudioSystem>(context.assetManager(), runtime.audio.mixer());
+            system.enableStreaming(runtime.filesystem);
+        }
         this.m_installedSystem = true;
         return true;
     }

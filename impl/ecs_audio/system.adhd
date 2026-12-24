@@ -3,6 +3,7 @@
 
 
 #include <impl/ecs_audio/components.adhd>
+#include <impl/audio/pcm_stream.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -13,6 +14,7 @@ class EmitterPlayback{
     public ComponentInstanceId instance = s_InvalidComponentInstanceId;
     public AssetRef<AudioClipAsset> clip;
     public u64 revision = 0u;
+    public b8 streaming = false;
     public AudioVoiceHandle voice;
     public AudioVoiceParams applied;
 }
@@ -96,6 +98,7 @@ Expected<void, AudioError> UpdateEmitterVoice(mut AudioMixer mixer, mut EmitterP
 class AudioSystem{
     private Optional<mut AssetManager> m_assets;
     private Optional<mut AudioMixer> m_mixer;
+    private Optional<AudioPcmStreamSource> m_streamSource;
     private HashMap<Name, AudioClip> m_clips;
     private HashMap<u32, EmitterPlayback> m_active;
     private Vector<u32> m_removed;
@@ -115,6 +118,11 @@ class AudioSystem{
             this.shutdown();
         this.m_assets = Optional<mut AssetManager>(assets);
         this.m_mixer = Optional<mut AudioMixer>(mixer);
+    }
+
+    public void enableStreaming(mut IFilesystem filesystem){
+        if(this.attached() && !this.m_streamSource.has_value())
+            this.m_streamSource.emplace(filesystem);
     }
 
     public CpuTaskOptions taskOptions()const override{
@@ -150,6 +158,12 @@ class AudioSystem{
     public void shutdown(){
         for(const auto active : this.m_active)
             this.cancelVoice(active.second.voice);
+        if(this.m_streamSource.has_value()){
+            const auto detached = this.m_mixer.value().detachStreamSource(this.m_streamSource.value());
+            if(!detached.has_value() && detached.error() != AudioError::NotRunning)
+                error("AudioSystem failed to drain streamed voices on the mixer control thread");
+            this.m_streamSource.reset();
+        }
         this.m_active.clear();
         this.m_clips.clear();
         this.m_removed.clear();
@@ -170,6 +184,19 @@ class AudioSystem{
             this.m_active.erase(slot);
     }
 
+    private Expected<AudioVoiceHandle, AudioError> startVoice(const EmitterPlayback playback){
+        if(playback.streaming){
+            if(!this.m_streamSource.has_value())
+                return MakeUnexpected(AudioError::InvalidStream);
+            return this.m_mixer.value().playStream(this.m_streamSource.value(), playback.clip.name(), playback.applied);
+        }
+
+        const auto clip = this.loadClip(playback.clip);
+        if(!clip.has_value())
+            return MakeUnexpected(AudioError::InvalidClip);
+        return this.m_mixer.value().play(clip.value(), playback.applied);
+    }
+
     private void syncEmitter(const EntityID entity, const ComponentInstanceId instance, mut AudioEmitterComponent emitter, const f32 gain){
         if(emitter.playing && !ValidAudioEmitter(emitter)){
             warning("AudioSystem disabled invalid emitter on entity {}", entity.id);
@@ -179,7 +206,7 @@ class AudioSystem{
         auto current = this.m_active.find(slot);
         if(current != this.m_active.end()){
             mut EmitterPlayback active = current.value();
-            if(!emitter.playing || active.clip.name() != emitter.clip.name() || active.revision != emitter.playRevision()){
+            if(!emitter.playing || active.clip.name() != emitter.clip.name() || active.revision != emitter.playRevision() || active.streaming != emitter.streaming){
                 this.cancelVoice(active.voice);
                 this.m_active.erase(slot);
             }
@@ -202,20 +229,16 @@ class AudioSystem{
         if(!emitter.playing)
             return;
 
-        const auto clip = this.loadClip(emitter.clip);
-        if(!clip.has_value()){
-            emitter.playing = false;
-            return;
-        }
         EmitterPlayback playback;
         playback.entity = entity;
         playback.instance = instance;
         playback.clip = emitter.clip;
         playback.revision = emitter.playRevision();
+        playback.streaming = emitter.streaming;
         playback.applied = EmitterParameters(emitter, gain);
-        const auto admitted = this.m_mixer.value().play(clip.value(), playback.applied);
+        const auto admitted = this.startVoice(playback);
         if(!admitted.has_value()){
-            if(admitted.error() != AudioError::VoiceLimitReached && admitted.error() != AudioError::CommandQueueFull){
+            if(admitted.error() != AudioError::VoiceLimitReached && admitted.error() != AudioError::StreamLimitReached && admitted.error() != AudioError::CommandQueueFull){
                 warning("AudioSystem failed to start emitter on entity {}", entity.id);
                 emitter.playing = false;
             }
@@ -237,6 +260,11 @@ class AudioSystem{
         world.view<AudioEmitterComponent>().eachWithId(lambda[mut system, const gain](const EntityID entity, const ComponentInstanceId instance, mut AudioEmitterComponent emitter) -> void{
             system.syncEmitter(entity, instance, emitter, gain);
         });
+        if(this.m_streamSource.has_value()){
+            const auto serviced = this.m_mixer.value().serviceStreams(world.taskScheduler());
+            if(!serviced.has_value() && serviced.error() != AudioError::NotRunning)
+                warning("AudioSystem failed to schedule stream refills");
+        }
         return Expected<void, CpuTaskAdmissionError>();
     }
 }

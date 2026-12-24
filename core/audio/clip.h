@@ -23,6 +23,9 @@ NWB_CORE_BEGIN
 
 
 class AudioClip final{
+    friend class AudioStreamLane;
+
+
 private:
     struct Data{
         Alloc::GlobalArena arena;
@@ -37,6 +40,7 @@ private:
 
 
 private:
+    [[nodiscard]] static b8 ValidSamples(Span<const u8> interleaved)noexcept;
     [[nodiscard]] static Expected<AudioClip, AudioError::Enum> Allocate(u32 sampleRate, u32 channels, u32 frames);
 
 

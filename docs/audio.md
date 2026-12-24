@@ -5,6 +5,8 @@ Link `nwb_audio` for the C++ APIs in `core/audio/`. The core ADHD prelude expose
 | Type | Responsibility |
 |---|---|
 | `AudioClip` | Owns immutable mono or stereo PCM. Copies share the same sample storage. |
+| `IAudioStreamSource` | Supplies metadata and ranges of interleaved float PCM for streamed voices. |
+| `AudioPcmStreamSource` | Reads cooked PCM from a mounted filesystem using `readRange`. |
 | `AudioMixer` | Accepts voice and bus controls, compiles DSP graphs and publishes voice snapshots. Access it through `mixer()` on a renderer, stream or runtime. |
 | `AudioDspGraph` | Describes bus parents, post-fader sends and ordered effects. |
 | `IAudioEffect` | Processes one stereo block. The mixer owns a separate instance for each active insert. |
@@ -37,6 +39,7 @@ impact.volume = 0.7;
 impact.pan = 0.0;
 impact.pitch = 1.0;
 impact.bus = 1;
+impact.streaming = 0;
 impact.looping = 0;
 impact.play_on_start = 1;
 impact.paused = 0;
@@ -49,7 +52,7 @@ listener.muted = 0;
 asset.components = [impact, listener];
 ```
 
-The emitter requires `clip`. Other fields are optional. Defaults are volume 1, pan 0, pitch 1, bus 0, playback on startup, no looping and no pause. The cooker accepts integer bus IDs from 0 to 31. At runtime the ID must be below the configured `busCount`. An invalid route stops the emitter. The cooked emitter payload is 88 bytes at version 2. An entity can hold multiple emitters. Use `ComponentInstanceId` to address each one independently. A listener can live on a different entity. Its volume multiplies emitter volume. With no enabled listener, the gain is 1. If several listeners are enabled, the lowest entity ID wins. Muting preserves cursor movement. Pan is explicit and independent of world position.
+The emitter requires `clip`. Other fields are optional. Defaults are volume 1, pan 0, pitch 1, bus 0, resident playback on startup, no looping and no pause. The cooker accepts integer bus IDs from 0 to 31. At runtime the ID must be below the configured `busCount`. An invalid route stops the emitter. The cooked emitter payload is 88 bytes at version 3. An entity can hold multiple emitters. Use `ComponentInstanceId` to address each one independently. A listener can live on a different entity. Its volume multiplies emitter volume. With no enabled listener, the gain is 1. If several listeners are enabled, the lowest entity ID wins. Muting preserves cursor movement. Pan is explicit and independent of world position.
 
 ### Enable playback
 
@@ -63,11 +66,63 @@ asset.entities = ["project/entities/door"];
 
 Testbed links the audio registrations. Other projects should link `nwb_assets_audio` and `nwb_subsystem_audio` with `nwb_target_link_libraries_whole_archive` alongside the scene assets, and include `impl/subsystems` in the pipeline subsystem roots. A scene without the audio subsystem does not open a device. The subsystem borrows an existing runtime if it is already running. It closes only a device it started. If there is no playback device, the scene can still load and run silently.
 
-The ECS system publishes on the main thread. It loads a clip synchronously on first use and caches it by virtual path until shutdown. To prepare a clip in advance, call `AudioSystem::loadClip` with a typed reference from the control thread. The resident clip cache uses `core/audio/clip` memory outside the mixer budget. Plan for four bytes per sample per channel.
+The ECS system publishes on the main thread. For resident playback it loads the entire clip synchronously on first use and caches it by virtual path until shutdown. To prepare a clip in advance, call `AudioSystem::loadClip` with a typed reference from the control thread. The resident clip cache uses `core/audio/clip` memory outside the mixer budget. Plan for four bytes per sample per channel.
 
-Use `play()` on an emitter to start or restart it. `pause()` holds its cursor, `resume()` releases the pause and `stop()` cancels the voice. The system reflects natural completion in `playing` on the next tick. Volume, pan, pitch, bus, looping and clip changes are applied on subsequent ticks. If the command queue fills, remaining changes retry without duplicating accepted commands. When the voice pool fills, pending starts retry as slots become available.
+Use `play()` on an emitter to start or restart it. `pause()` holds its cursor, `resume()` releases the pause and `stop()` cancels the voice. The system reflects natural completion in `playing` on the next tick. Volume, pan, pitch, bus and looping changes take effect on subsequent ticks. Changing the clip or `streaming` mode restarts a playing emitter. If the command queue fills, remaining changes retry without duplicating accepted commands. When the voice or streaming pool fills, pending starts retry as slots become available.
 
 Removing an emitter, destroying an entity or detaching the system cancels its voices even when the command queue is full. An independent mixer voice continues playing. Shutdown also clears the scene's clip cache. For offline ECS use, start an `AudioRenderer`, add `AudioSystem` to the world with its asset manager and `renderer.mixer()`, then tick the world and render into your output span. Keep both services alive until the system has shut down.
+
+## Stream cooked PCM
+
+Set `impact.streaming = 1;` to stream an emitter. The cooker uses the same WAV sidecar, typed clip reference and 24-byte clip header for both playback modes. Streaming reads a window of source frames from the mounted volume and bypasses the resident clip cache. It saves playback memory while retaining the full PCM payload on disk. Each simultaneous play has its own cursor and buffer.
+
+The scene audio subsystem supplies the runtime filesystem. When creating an `AudioSystem` manually, call `system.enableStreaming(filesystem)` before its first tick. An emitter requesting streaming without a filesystem stops with a warning. Keep the filesystem mounted until the system shuts down.
+
+### Manual playback
+
+Link `nwb_audio_pcm` and include [pcm_stream.adhd](../impl/audio/pcm_stream.adhd). Construct `AudioPcmStreamSource source(filesystem);` in a long-lived owner. This ADHD example accepts an existing provider and starts a looping voice.
+
+```cpp
+#include <impl/audio/pcm_stream.adhd>
+
+Expected<AudioVoiceHandle, AudioError> PlayStream(mut AudioMixer mixer, const borrow AudioPcmStreamSource source, const AssetRef<AudioClipAsset> clip){
+    AudioVoiceParams params;
+    params.looping = true;
+    params.bus = 1u;
+    return mixer.playStream(source, clip.name(), params);
+}
+```
+
+The mixer borrows the provider. Call `mixer.detachStreamSource(source)` on the control thread before destroying it or unmounting its filesystem. Detachment cancels all voices using that provider, revokes queued reads and waits only for reads already executing for that provider. Renderer reset and shutdown also drain reads. Stopping a voice or collecting its handle alone does not join outstanding reads.
+
+### Refills and timing
+
+1. `playStream` reserves a voice and a source ring. The voice stays `Pending` until its first successful refill. Invalid metadata or a start frame beyond the clip can be detected only after opening the stream.
+2. `Frame` and the ECS audio system service streams on the control thread. For standalone playback call `mixer.serviceStreams(tasks)` after starting voices and regularly during playback. It returns the number of refills started. Each stream has at most one read in flight. At half capacity or below, a background task fills available space. These tasks run independently of the frame task scope.
+3. A scheduler configured with zero workers fills buffers synchronously during `serviceStreams`. This is useful for deterministic offline rendering. With workers, wait for the refill to finish before rendering an offline block if exact sample placement matters.
+4. The dedicated audio thread consumes published frames through the voice's normal resampling, pan, volume and DSP route. File access, range validation and task submission stay off the rendering thread. On starvation, the affected voice contributes silence and holds its source position. Other voices, effects and the output clock keep advancing.
+
+Inspect `mixer.streamSnapshot(handle)` before collection or slot reuse. `ready` reports successful initial buffering, `bufferedFrames` counts available source frames, and `starvedFrames` counts missing output frames after initial buffering. `error` is `AudioError::None` until a terminal failure. A failed stream stops at the next render boundary. `AudioStream::underrunFrames()` measures shortages in the separate device output ring.
+
+### Streaming budget
+
+The first streamed play lazily prepares the pool. To choose its size, call `mixer.prepareStreaming(config)` once after startup and before the first stream. Query `AudioMixerRequiredStreamingBytes(config)` in ADHD or `AudioMixer::RequiredStreamingBytes(config)` in C++. A zero result means the capacities are invalid.
+
+| `AudioStreamingConfig` field | Default | Limit |
+|---|---:|---|
+| `maxStreams` | 4 | 1 to 64, also subject to `maxVoices` |
+| `bufferFrames` | 8,192 | 2 to 1,048,576 source frames per voice |
+| `memoryBudgetBytes` | 272 KiB | Ceiling for the separate `core/audio/streaming` persistent arena |
+
+The pool reserves eight bytes per frame per stream for stereo-capable rings plus slot storage and arena overhead. A small reference-counted cancellation token per slot can outlive the arena while a canceled task remains queued. No new token is allocated on refill. Reset keeps the reservation. Shutdown releases it.
+
+At 48 kHz and pitch 1 the default ring holds about 171 ms of audio. The half-full threshold leaves about 85 ms for control updates, task scheduling and I/O. Higher source rates and pitches consume that margin faster. Size buffers for the longest expected interval between refills.
+
+### Project stream sources
+
+Implement `IAudioStreamSource` in ADHD or C++. `open(path)` returns `AudioStreamInfo` with a positive `sampleRate`, one or two channels, and a positive `frameCount`. `readPcm(path, byteOffset, destination)` fills the supplied span and returns its byte count. The offset is relative to the start of interleaved `f32` samples. Read exactly the requested range. Samples must be finite and within `[-1, 1]`. A short read or corrupt sample rejects the refill before publication. Requests can wrap to the start of a looping clip or skip ahead at high pitch.
+
+The same provider may be called concurrently for different voices. Keep it thread-safe and keep the payload immutable while voices use it. Do not retain the destination span or call mixer controls from a read.
 
 ## Play a clip from memory
 
@@ -114,6 +169,12 @@ The mixer uses a single-producer, single-consumer command queue. Submit commands
 
 | Error | How to handle it |
 |---|---|
+| `InvalidStreamingConfig` | Check the stream pool capacities. |
+| `StreamingBudgetExceeded` | Increase the separate streaming budget or reduce the ring count or length. |
+| `StreamLimitReached` | Wait for a voice to stop and its outstanding read to finish. |
+| `InvalidStream` | Use a valid path, a configured source or an uncollected streaming handle. |
+| `StreamReadFailed` | Check the mounted volume and the requested byte range. |
+| `StreamTaskRejected` | Check scheduler availability and retry service on the control thread. |
 | `VoiceLimitReached` | All slots are reserved. Wait for a voice to finish or request a stop and let the renderer process it. |
 | `CommandQueueFull` | Retry after the next block. The rejected command consumes no slot and changes no playback state. |
 | `InvalidVoiceParameters` | Check the parameter ranges and initial frame. |
@@ -305,7 +366,7 @@ Expected<void, AudioError> StartAudio(mut RuntimeContext runtime){
 }
 ```
 
-The worker marks a completed voice as stopped after its last sample access. The control thread releases the retained clip on collection, slot reuse, reset or shutdown. `Frame` collects finished voices automatically when it owns the control thread. For standalone playback or an independent control thread, call `mixer().collectFinished()` periodically to release unused references. It returns the number collected. Rendered samples in the output ring remain valid after collection.
+The worker marks a completed voice as stopped after its last sample access. The control thread releases the retained clip on collection, slot reuse, reset or shutdown. `Frame` collects finished voices automatically when it owns the control thread. For standalone playback or an independent control thread, call `mixer().collectFinished()` periodically to release unused references. It also reclaims stopped stream slots and returns the total number collected. Rendered samples in the output ring remain valid after collection.
 
 ## Timing and shutdown
 
@@ -324,7 +385,7 @@ python -m launcher build nwb_pipeline nwb_audio_tests nwb_ecs_audio_tests nwb_as
 ctest --preset linux-clang-dbg -R '^nwb_(audio_(tests|device_smoke|pipeline_integration)|(ecs|assets)_audio_tests)$' --output-on-failure
 ```
 
-The unit suites and the pipeline integration test need no device. They check graph validation, block-boundary changes, effect impulse responses, limiter gain, pool sizing, independent project processors and emitter routing. The integration test builds a project, packs its assets into a volume and checks rendered stereo samples through a project-defined crossfeed processor after scene instantiation and teardown. The smoke test routes a looping PCM clip through a filter to a muted master, stops the voice and reopens the default device. It skips when no device is available. To hear the test clip for about a second, opt in for that invocation.
+The unit suites and the pipeline integration test need no device. They check graph validation, block-boundary changes, effect impulse responses, limiter gain, pool sizing, independent project processors and emitter routing. The integration test cooks and packs a scene, streams a clip through a two-frame input buffer, then switches to resident playback. It checks whole-clip reads and stereo output through a project-defined crossfeed processor. Streaming tests also exercise stalled reads, cancellation, short reads, ring wrap, resampling, starvation recovery and exact budgets. The smoke test routes a looping PCM clip through a filter to a muted master, stops the voice and reopens the default device. It skips when no device is available. To hear the test clip for about a second, opt in for that invocation.
 
 ```bash
 NWB_AUDIO_SMOKE_TONE=1 ctest --preset linux-clang-dbg -R '^nwb_audio_device_smoke$' --output-on-failure

@@ -62,6 +62,13 @@ namespace AudioError{
         InvalidDspGraph,
         DspCapacityExceeded,
         GraphPending,
+        InvalidStreamingConfig,
+        StreamingBudgetExceeded,
+        StreamLimitReached,
+        StreamReadFailed,
+        StreamTaskRejected,
+        InvalidStream,
+        None,
     };
 };
 

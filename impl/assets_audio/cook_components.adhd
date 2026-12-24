@@ -23,7 +23,7 @@ Expected<AudioEmitterCookEntry> ParseAudioEmitterMetadata(const Name virtualPath
     if(!AssignCookEntryVirtualPath(virtualPath, file, s_AudioEmitterDiagnostic, entry) || !CheckMetadataAssetMap(file, value, s_AudioEmitterDiagnostic))
         return MakeUnexpected(Failure());
     if(!ValidateMetadataAssetFields(file, value, s_AudioEmitterDiagnostic, lambda[](const StringView key) -> b8{
-        return key == "clip" || key == "volume" || key == "pan" || key == "pitch" || key == "bus" || key == "looping" || key == "play_on_start" || key == "paused";
+        return key == "clip" || key == "volume" || key == "pan" || key == "pitch" || key == "bus" || key == "streaming" || key == "looping" || key == "play_on_start" || key == "paused";
     }))
         return MakeUnexpected(Failure());
     const auto field = ReadMetadataStringField(file, value, s_AudioEmitterDiagnostic, "clip", true);
@@ -39,6 +39,7 @@ Expected<AudioEmitterCookEntry> ParseAudioEmitterMetadata(const Name virtualPath
         || !ReadOptionalFiniteF32Field(file, value, s_AudioEmitterDiagnostic, "pan", entry.component.pan)
         || !ReadOptionalFiniteF32Field(file, value, s_AudioEmitterDiagnostic, "pitch", entry.component.pitch)
         || !ReadOptionalI32Field(file, value, s_AudioEmitterDiagnostic, "bus", bus)
+        || !ReadOptionalMetadataBoolField(file, value, s_AudioEmitterDiagnostic, "streaming", entry.component.streaming)
         || !ReadOptionalMetadataBoolField(file, value, s_AudioEmitterDiagnostic, "looping", entry.component.looping)
         || !ReadOptionalMetadataBoolField(file, value, s_AudioEmitterDiagnostic, "play_on_start", entry.component.playing)
         || !ReadOptionalMetadataBoolField(file, value, s_AudioEmitterDiagnostic, "paused", entry.component.paused)

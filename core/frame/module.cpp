@@ -283,7 +283,11 @@ b8 Frame::updateFrame(f32 delta){
     }
     if(m_audio.running()){
         const auto collected = m_audio.mixer().collectFinished();
-        if(!collected && collected.error() != AudioError::WrongThread)
+        if(collected){
+            if(!m_audio.mixer().serviceStreams(m_cpuTasks))
+                NWB_LOGGER_WARNING(FOUNDATION_TEXT("Frame: failed to schedule audio stream refills"));
+        }
+        else if(collected.error() != AudioError::WrongThread)
             NWB_LOGGER_WARNING(FOUNDATION_TEXT("Frame: failed to release finished audio voices"));
     }
     m_cpuTasks.pumpMainThread();

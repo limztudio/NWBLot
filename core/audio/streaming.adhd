@@ -1,0 +1,39 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_name("::NWB::Core::AudioStreamingConfig")]
+extern class AudioStreamingConfig{
+    usize memoryBudgetBytes;
+    u32 maxStreams;
+    u32 bufferFrames;
+};
+
+[cpp_name("::NWB::Core::AudioStreamInfo")]
+extern class AudioStreamInfo{
+    u32 sampleRate;
+    u32 channels;
+    u32 frameCount;
+};
+
+[cpp_name("::NWB::Core::AudioStreamSnapshot")]
+extern class AudioStreamSnapshot{
+    u64 starvedFrames;
+    u32 bufferedFrames;
+    b8 ready;
+    AudioError error;
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_name("::NWB::Core::IAudioStreamSource")]
+extern class IAudioStreamSource{
+    Expected<AudioStreamInfo, AudioError> open(const Name path)const;
+    Expected<usize, AudioError> readPcm(const Name path, const u64 byteOffset, mut Span<u8> destination)const;
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

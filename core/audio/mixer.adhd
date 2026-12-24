@@ -2,10 +2,24 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+[cpp_name("::NWB::Core::AudioMixer::RequiredStreamingBytes")]
+extern usize AudioMixerRequiredStreamingBytes(const AudioStreamingConfig config = {});
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 [cpp_name("::NWB::Core::AudioMixer")]
 extern class AudioMixer{
     Expected<AudioVoiceHandle, AudioError> play(const AudioClip clip);
     Expected<AudioVoiceHandle, AudioError> play(const AudioClip clip, const AudioVoiceParams params);
+    Expected<void, AudioError> prepareStreaming();
+    Expected<void, AudioError> prepareStreaming(const AudioStreamingConfig config);
+    Expected<AudioVoiceHandle, AudioError> playStream(const borrow IAudioStreamSource source, const Name path);
+    Expected<AudioVoiceHandle, AudioError> playStream(const borrow IAudioStreamSource source, const Name path, const AudioVoiceParams params);
+    Expected<usize, AudioError> serviceStreams(mut CpuTaskScheduler scheduler);
+    Expected<AudioStreamSnapshot, AudioError> streamSnapshot(const AudioVoiceHandle handle)const;
+    Expected<void, AudioError> detachStreamSource(const IAudioStreamSource source);
     Expected<void, AudioError> stop(const AudioVoiceHandle handle);
     Expected<void, AudioError> cancel(const AudioVoiceHandle handle);
     Expected<void, AudioError> pause(const AudioVoiceHandle handle);

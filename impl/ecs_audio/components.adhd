@@ -15,6 +15,7 @@ class AudioEmitterComponent{
     public f32 pan = 0.0f;
     public f32 pitch = 1.0f;
     public u32 bus = s_AudioMasterBus;
+    public b8 streaming = false;
     public b8 looping = false;
     public b8 playing = true;
     public b8 paused = false;

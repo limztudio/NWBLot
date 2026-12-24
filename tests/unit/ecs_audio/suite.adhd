@@ -343,6 +343,30 @@ void VerifyAudioEcs_ReroutingRetriesWithoutRestartingTheEmitter(){
     EXPECT_EQ(test.output[0u], 0.0f);
 }
 
+void VerifyAudioEcs_StreamingWithoutAFilesystemDoesNotLoadAResidentClip(){
+    CapturingLogger logger;
+    LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::ReportOnly);
+    AudioWorld test;
+    ASSERT_TRUE(test.renderer.start().has_value());
+    test.install();
+    Entity entity = test.world.createEntity();
+    const ComponentInstanceId id = AddEmitter(entity, 0.0f);
+    const Optional<mut AudioEmitterComponent> found = entity.borrowComponentById<AudioEmitterComponent>(id);
+    ASSERT_TRUE(found.has_value());
+    mut AudioEmitterComponent emitter = found.value();
+    emitter.streaming = true;
+    ASSERT_TRUE(test.tick());
+    EXPECT_FALSE(emitter.playing);
+    EXPECT_EQ(test.reads, 0u);
+    EXPECT_EQ(test.output[0u], 0.0f);
+    emitter.streaming = false;
+    emitter.play();
+    ASSERT_TRUE(test.tick());
+    EXPECT_TRUE(emitter.playing);
+    EXPECT_EQ(test.reads, 1u);
+    EXPECT_EQ(test.output[0u], 0.25f);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -355,6 +379,7 @@ NWB_ADHD_GTEST(AudioEcs, ControlChangesRetryOnlyUnsubmittedValues, VerifyAudioEc
 NWB_ADHD_GTEST(AudioEcs, ShutdownDetachesEmittersAndPreservesUnrelatedVoices, VerifyAudioEcs_ShutdownDetachesEmittersAndPreservesUnrelatedVoices)
 NWB_ADHD_GTEST(AudioEcs, MissingClipStopsOnceAndAChangedReferenceCanRecover, VerifyAudioEcs_MissingClipStopsOnceAndAChangedReferenceCanRecover)
 NWB_ADHD_GTEST(AudioEcs, ReroutingRetriesWithoutRestartingTheEmitter, VerifyAudioEcs_ReroutingRetriesWithoutRestartingTheEmitter)
+NWB_ADHD_GTEST(AudioEcs, StreamingWithoutAFilesystemDoesNotLoadAResidentClip, VerifyAudioEcs_StreamingWithoutAFilesystemDoesNotLoadAResidentClip)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

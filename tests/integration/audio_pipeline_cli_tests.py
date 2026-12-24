@@ -18,6 +18,7 @@ right.clip = "project/audio/clip";
 right.volume = 0.5;
 right.pan = 1.0;
 right.bus = 2;
+right.streaming = 1;
 right.looping = 1;
 audio_emitter_component idle;
 idle.clip = "project/audio/clip";
@@ -41,7 +42,7 @@ def write_wave(path: pathlib.Path, second: int) -> None:
 
 
 def check_pipeline(root: pathlib.Path, dependencies: str, builder: str, gatherer: str, repository: str, probe: str) -> None:
-    for relative in ("impl/global.adhd", "impl/assets_audio/asset.adhd", "impl/ecs_audio/components.adhd", "impl/ecs_audio/system.adhd", "impl/subsystems/audio.adhd"):
+    for relative in ("impl/global.adhd", "impl/assets_audio/asset.adhd", "impl/assets_audio/runtime.adhd", "impl/audio/pcm_stream.adhd", "impl/ecs_audio/components.adhd", "impl/ecs_audio/system.adhd", "impl/subsystems/audio.adhd"):
         target = root / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(pathlib.Path(repository) / relative, target)
@@ -103,6 +104,9 @@ def check_pipeline(root: pathlib.Path, dependencies: str, builder: str, gatherer
     clip.unlink()
     run_command(discover, root, failure=True)
     metadata(clip, "audio_clip asset;\n")
+    for streaming in ("-1", "2", "0.5"):
+        metadata(entity, EMITTER.replace("right.streaming = 1;", f"right.streaming = {streaming};"))
+        run_command(discover, root, failure=True)
     for bus in ("-1", "32", "0.5"):
         metadata(entity, EMITTER.replace("right.bus = 2;", f"right.bus = {bus};"))
         run_command(discover, root, failure=True)

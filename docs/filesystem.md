@@ -2,7 +2,7 @@
 
 The standard `asset_gatherer` supports engine and project filesystems in the same build.
 Run `python -m launcher pipeline --list-filesystems` to see the available names. Select a writer
-with `--filesystem <name>` and choose its matching reader in the project entry point.
+with `--filesystem <name>` and link its matching runtime provider into the project executable.
 Testbed and the smoke applications use `volume`.
 
 ## Implement a project filesystem in ADHD
@@ -40,70 +40,34 @@ Use that file to [customize registration or publication](#customize-registration
 
 ## Select a runtime filesystem
 
-The gatherer chooses the writer for a cook. Select a matching reader in your project's entry
-point before device initialization. Project executables declared with `nwb_declare_executable`
-in `CoolStuff/<project>/` automatically link that project's runtime filesystems and the engine
-filesystems. The loader only receives a factory.
+The loader obtains its runtime filesystem factory from `FilesystemProviderRegistry` before
+device initialization. A runtime backend supplies an asset factory, an optional pipeline-cache
+factory, and an optional resource probe. Register the callbacks in the runtime package
+and make sure the selected registration is linked into the executable. `nwb_declare_executable`
+links discovered engine and project filesystem libraries for projects under `CoolStuff/`.
+The runtime registry stores one provider, so link one provider registration per executable.
 
-For example, define the following function in `fs_patch/factory.adhd` if `PatchFilesystem`
-supports both assets and pipeline caches.
-
-```adhd
-#include "filesystem.adhd"
-
-Expected<UniquePtr<IFilesystem>> MakePatchFilesystem(mut GlobalAllocator storage, const VolumeMountDesc desc){
-    UniquePtr<IFilesystem> owner = MakeUnique<PatchFilesystem>(storage);
-    return owner;
-}
-```
-
-The factory receives the requested mount so it can choose a different implementation for each
-namespace. Return a fresh, unmounted owner. Use the provided storage for persistent fields.
+The [volume provider](../impl/fs_volume/factory.adhd) shows the registration:
 
 ```adhd
-#include <loader/project_entry.adhd>
-#include "fs_patch/factory.adhd"
-
-b8 ConfigureProjectRuntime(mut ProjectStartupContext context){
-    context.filesystemFactory = FilesystemFactory(MakePatchFilesystem);
-    return true;
-}
+registration FilesystemProvider(VolumeFilesystemFactory, PipelineCacheFilesystemFactory, VolumeFilesystemProbe);
 ```
 
-The loader checks `ProjectStartupContext::filesystemFactory` before device initialization.
-An empty factory stops startup. The graphics device uses the same factory for its pipeline cache
-unless the project supplies `pipelineCacheFilesystemFactory`. The graphics device copies that
-factory, so any captured services must live until graphics shutdown.
+Asset and cache factories receive a `VolumeMountDesc` and persistent storage. Return a fresh,
+unmounted filesystem owner. The loader uses the asset factory for caches when no cache factory
+is supplied. `PipelineCacheFilesystemFactory()` can replace damaged segments on writable,
+disposable cache mounts. `VolumeFilesystemFactory()` serves ordinary volumes.
 
-For the built-in volume backend, use the
-[project entry point in Testbed](../CoolStuff/Testbed/project_entry.adhd) as a reference.
+The loader checks `res` under the working directory, executable directory and its parent, in
+that order. Without a registered probe it checks whether the directories exist. The volume
+probe checks for segment zero. An explicit probe returns `Expected<b8, ErrorCode>` for the
+directory and logical name. An error from an explicit probe stops startup. If none match, the
+mount hint is `res`.
 
-```adhd
-#include <loader/project_entry.adhd>
-#include <impl/fs_volume/factory.adhd>
-
-b8 ConfigureProjectRuntime(mut ProjectStartupContext context){
-    context.filesystemFactory = VolumeFilesystemFactory();
-    context.pipelineCacheFilesystemFactory = PipelineCacheFilesystemFactory();
-    context.filesystemExists = VolumeFilesystemProbe();
-    return true;
-}
-```
-
-`PipelineCacheFilesystemFactory()` can replace damaged segments on a writable cache mount.
-Use it only for disposable caches. Use `VolumeFilesystemFactory()` for ordinary volumes.
-
-The loader checks `res` under the working directory, the executable directory, then its parent.
-Without a probe it checks whether the directory exists. The volume probe checks for segment zero.
-For another layout, set `ProjectStartupContext::filesystemExists` to a captureless function returning
-`Expected<b8, ErrorCode>` for a candidate directory and logical name. Errors from an explicit
-probe stop startup. With no match, the mount hint is `res`. A project may ignore the hint.
-
-`CreateFilesystem(arena, desc, factory)` requires an explicit factory and returns
-`Expected<UniquePtr<IFilesystem>>`. An empty factory, an error, a null owner or a failed mount
-stops creation. There is no retry with a different backend. The loader exposes the mounted asset
-filesystem as `ProjectRuntimeContext::filesystem` until project callbacks, asset loading and the
-project world have shut down.
+`CreateFilesystem(arena, desc, factory)` returns `Expected<UniquePtr<IFilesystem>>`. An empty
+factory, an error, a null owner or a failed mount stops creation. The loader makes the
+mounted asset filesystem available through `RuntimeContext::filesystem` and unmounts it
+after the scene and its runtime borrowers shut down.
 
 ## Select a gatherer filesystem
 

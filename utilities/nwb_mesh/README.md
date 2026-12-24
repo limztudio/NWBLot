@@ -125,14 +125,13 @@ two. Raw data defaults to little-endian. Floating-point NaNs are stored as
 | `.i16`, `.i32` | Signed 16- or 32-bit |
 | `.f16`, `.f32`, `.r32` | Half or single precision |
 
-### Migrating existing physics metadata
+### Prepare collider sources
 
-Move raw submesh selection to `--mesh` and FBX unit conversion to the
-converter. Use `--preserve-space` to keep source axes and units. Include
-`--include-hidden` when hidden FBX nodes contribute to a collider.
-Remove `source_normalize_units` from the physics asset. Move heightmap channel,
-range, byte order, sample format and hole-mask settings to the conversion
-command. Replace the raw path with the output `.nwb` path.
+Select an FBX submesh with `--mesh`, use `--preserve-space` to keep its source
+axes and units, and pass `--include-hidden` when hidden FBX nodes contribute
+to a collider. Set heightmap channel, range, byte order, sample format and
+hole-mask options during conversion. Reference the generated `.nwb` mesh
+from the physics asset.
 
 ## Finding and selecting FBX meshes
 

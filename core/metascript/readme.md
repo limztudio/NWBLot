@@ -8,9 +8,7 @@ The public API lives in `NWB::Core::Metascript`. Include [parser.h](parser.h) fo
 target_link_libraries(your_target PRIVATE nwb_metascript)
 ```
 
-Targets that compile ADHD or invoke its compiler APIs link `nwb_metascript_adhd`. This keeps the Clang and Slang compiler dependencies out of metadata readers such as the physics cooker.
-
-The target publicly depends on `nwb_alloc` and `nwb::tbb`, and privately links vendored static `nwb::libclang` (`../../3rd_parties/libclang`, consuming `../../3rd_parties/llvm`) for C++ header ingestion and vendored `nwb::slang` (`../../3rd_parties/slang`) for Slang shader header ingestion in the `.adhd` compiler.
+The metadata library publicly links `nwb_alloc` and `nwb::tbb`. Targets that invoke the ADHD compiler APIs link `nwb_metascript_adhd`, which publicly links `nwb_metascript` and privately links vendored `nwb::libclang` and `nwb::slang` for C++ and Slang header import. Metadata-only readers such as the physics cooker can link `nwb_metascript` directly.
 
 ## Authoring metadata
 

@@ -66,7 +66,7 @@ Application code under [logger/](../logger/) is written in ADHD. The client uses
 [Radeon GPU Detective](../3rd_parties/radeon_gpu_detective/adhd/rgd.adhd) and
 [Aftermath](../3rd_parties/aftermath/adhd/aftermath_decoder.adhd) where available.
 A Git LFS pointer alone leaves Aftermath disabled. On supported x64 systems,
-run `git lfs pull --include="3rd_parties/aftermath/**"` and rebuild to enable the decoder.
+run `git lfs pull origin --include="3rd_parties/aftermath/**"` and rebuild to enable the decoder.
 The [Windows desktop list](../logger/server/windows/list_window.h) and
 [Windows symbol lookup](../core/crash/windows_symbols.h) provide the native platform handles. The [application entry template](../utilities/cli/application_entry.cpp.in)
 adapts the native command line for the [server entry point](../logger/server/main.adhd).

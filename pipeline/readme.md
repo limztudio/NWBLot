@@ -4,7 +4,7 @@ The repository's `nwb_pipeline` CMake target builds `adhd_compiler`, `dependency
 `asset_builder`, `asset_gatherer` and, when available, `slangc` (`nwb_vendor_slangc`).
 CMake uses `adhd_compiler` to compile `.adhd` sources. The Python launcher runs the three
 asset stages in order. Use `--filesystem <name>` to choose the output format for the final stage.
-The launcher requires Python 3.8 or newer (for `argparse` `action="extend"` on `--asset-root`, `--logic-root`, `--subsystem-root`, `--shader-root`, `--input`, and `--shader-list`).
+The launcher requires Python 3.8 or newer. Pass multiple paths after `--asset-root`, `--logic-root`, `--subsystem-root`, `--shader-root`, `--input`, or `--shader-list`, or repeat the option.
 `NWB_BUILD_PIPELINE` controls the asset tools and cook libraries. Runtime targets still build
 `adhd_compiler` when the pipeline is disabled. The build uses a private bootstrap executable to
 compile the [standalone logger](../docs/logger.md#compiler-startup) that the public compiler uses.
@@ -12,7 +12,7 @@ compile the [standalone logger](../docs/logger.md#compiler-startup) that the pub
 Run the complete pipeline through the repository launcher:
 
 ```console
-python -m launcher pipeline --config dbg --filesystem volume --asset-root impl/assets project/assets --output runtime/res
+python -m launcher pipeline --config dbg --filesystem volume --asset-root impl/assets CoolStuff/Testbed/assets --logic-root CoolStuff/Testbed/logics --subsystem-root impl/subsystems CoolStuff/Testbed/subsystems --shader-root impl/shaders CoolStuff/Testbed/shaders --output runtime/res
 ```
 
 To prepare the tools without running asset stages, use:
@@ -43,10 +43,10 @@ Paired encoded texture payloads stay with the texture cooker and are not added a
 separate inputs. Its `--output` is a UTF-8 file containing one input path per line. Explicit seed paths
 are retained in order, and discovered dependencies (starting from `project.nwb` when unseeded, or transitive dependencies for seeded runs) are searched in parallel and appended in sorted order.
 
-Entity metadata may provide a `name` alongside its required component references. A supplied name must be nonempty and unpadded; scene loading rejects duplicate resolved entity names. `ActiveSceneSubsystems::instantiateEntitiesWithResult()` returns the created entity IDs and a name lookup, and rolls back entities created by that call if instantiation fails. Call `destroyEntities()` when the owning code removes those instantiated entities; `unloadScene()` clears loaded scene contents but does not destroy them.
+Scenes select startup entities through `asset.entities` and subsystem nicknames or configured declarations through `asset.subsystems`. Declare dynamic spawn inputs as typed asset-reference fields on the subsystem so dependency discovery includes them. An entity can supply a nonempty, unpadded `name`. Scene loading rejects duplicate resolved entity names. A `prefab` supplies a component list for spawning outside the scene's startup entity list. Static entities and prefabs reject logic components, and prefabs reject scene-parent components. [Testbed's scene](../CoolStuff/Testbed/assets/scenes/main.nwb) shows configured subsystem fields selecting its physics prefabs. `ActiveSceneSubsystems::instantiateEntities(world, outInstantiated)` fills `InstantiatedSceneEntities` with created IDs and a name lookup, and rolls back entities created by that call if instantiation fails. Call `destroyEntities()` when the owning code removes those instantiated entities; `unloadScene()` clears loaded scene contents but does not destroy them.
 
 ```console
-python -m launcher run nwb_dependency_computer --config dbg --working-directory . -- --repo-root . --asset-root impl/assets project/assets --output dependencies.list
+python -m launcher run nwb_dependency_computer --config dbg --working-directory . -- --repo-root . --asset-root impl/assets CoolStuff/Testbed/assets --logic-root CoolStuff/Testbed/logics --subsystem-root impl/subsystems CoolStuff/Testbed/subsystems --shader-root impl/shaders CoolStuff/Testbed/shaders --output dependencies.list
 ```
 
 `asset_builder` compiles selected `.nwb` assets and code-owned ADHD shaders into standalone runtime binary
@@ -59,7 +59,7 @@ The builder only parses selected inputs; it does not expand their dependencies.
 Related assets required by metadata validation must be included in the inputs.
 
 ```console
-python -m launcher run nwb_asset_builder --config dbg --working-directory . -- --input-list dependencies.list --shader-list __cmake/build/linux-clang-x64/adhd_shaders.list --repo-root . --asset-root impl/assets project/assets --output built --configuration dbg
+python -m launcher run nwb_asset_builder --config dbg --working-directory . -- --input-list dependencies.list --shader-list __cmake/build/linux-clang-x64/adhd_shaders.list --repo-root . --asset-root impl/assets CoolStuff/Testbed/assets --logic-root CoolStuff/Testbed/logics --subsystem-root impl/subsystems CoolStuff/Testbed/subsystems --shader-root impl/shaders CoolStuff/Testbed/shaders --output built --configuration dbg
 ```
 
 Standalone `.nwb` cooked assets are published directly under `__asset_cache/` as `<sha1(lower(absolute path))>.nwba` so projects share cached cooked assets. `assets.list` in the output directory references those shared `__asset_cache/*.nwba` paths alongside relative filenames for project-scoped `.nwba` files built in the output directory. `asset_builder` reports cache-hit totals via `[essential] info(...)` (`AssetBuilder: built <N> assets (<M> cached) ...`), while verbose per-asset and per-variant cache-hit notifications are emitted via `info(...)` in non-`fin` diagnostic builds (such as `tooldbg` or `dbg` library tests).
@@ -103,7 +103,7 @@ The launcher can write a Makefile depfile using `--depfile` and `--depfile-targe
 errors and failed stages stop the pipeline. The launcher forwards `--filesystem` only to `asset_gatherer`.
 
 ```console
-python -m launcher pipeline --config dbg --filesystem volume --asset-root impl/assets project/assets --output runtime/res
+python -m launcher pipeline --config dbg --filesystem volume --asset-root impl/assets CoolStuff/Testbed/assets --logic-root CoolStuff/Testbed/logics --subsystem-root impl/subsystems CoolStuff/Testbed/subsystems --shader-root impl/shaders CoolStuff/Testbed/shaders --output runtime/res
 ```
 
 Build and asset options share one argument list. Use the root entry point for
@@ -117,7 +117,7 @@ The launcher reuses the repository's `--config`, `--arch`, `--domain`,
 `--configure-preset`, `--build-dir`, `--jobs`, and other build options. The repository
 root defaults to the repository containing the script. Asset arguments
 `--repo-root`, `--asset-root`, `--logic-root`, `--subsystem-root`, `--shader-root`, `--output`,
-`--configuration`, and `--asset-type graphics` remain available. `--logic-root <directory>` specifies a directory containing compiled `[logic("nickname")]` `.adhd` files (for example, `impl/logics` and `CoolStuff/Testbed/logics`) outside `assets/`. `--subsystem-root <directory>` specifies a directory containing compiled `[subsystem("nickname")]` `.adhd` files (for example, `impl/subsystems` and `CoolStuff/Testbed/subsystems`) outside `assets/`. `--shader-root <directory>` specifies a directory containing attributed shader `.adhd` files (`[csg_shape("nickname")]`, `[surface_param("nickname")]`, `[surface("nickname")]`, `[bxdf("nickname")]`, for example, `impl/shaders` and `CoolStuff/Testbed/shaders`) outside `assets/`. `--configuration`
+`--configuration`, and `--asset-type graphics` remain available. `--logic-root <directory>` specifies a directory containing compiled `[logic("nickname")]` `.adhd` files (for example, `CoolStuff/Testbed/logics`) outside `assets/`. `--subsystem-root <directory>` specifies a directory containing compiled `[subsystem("nickname")]` `.adhd` files (for example, `impl/subsystems` and `CoolStuff/Testbed/subsystems`) outside `assets/`. `--shader-root <directory>` specifies a directory containing attributed shader `.adhd` files (`[csg_shape("nickname")]`, `[surface_param("nickname")]`, `[surface("nickname")]`, `[bxdf("nickname")]`, for example, `impl/shaders` and `CoolStuff/Testbed/shaders`) outside `assets/`. `--configuration`
 overrides the asset configuration label; otherwise it follows `--config`. Omitting `--asset-type` selects `graphics`;
 explicitly empty or unsupported values are rejected by the builder, including internal build requests.
 
@@ -131,7 +131,7 @@ takes precedence over the tool directory. CMake asset commands use `--skip-build
 both configuration and compilation and avoid starting a nested build.
 
 ```console
-python -m launcher pipeline --skip-build --tool-directory __exec/windows/arm64/full/fin --filesystem volume --asset-root impl/assets project/assets --output runtime/res
+python -m launcher pipeline --skip-build --tool-directory __exec/windows/arm64/full/fin --filesystem volume --asset-root impl/assets CoolStuff/Testbed/assets --logic-root CoolStuff/Testbed/logics --subsystem-root impl/subsystems CoolStuff/Testbed/subsystems --shader-root impl/shaders CoolStuff/Testbed/shaders --output runtime/res
 ```
 
 `--dry-run` prints planned build and pipeline commands without writing manifests,

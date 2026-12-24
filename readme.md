@@ -76,7 +76,7 @@ python -m launcher pipeline --help
 python -m launcher nwb-mesh -- --help
 python -m launcher ui-skin --help
 python -m launcher pipeline --list-filesystems
-python -m launcher pipeline --config dbg --filesystem volume --asset-root impl/assets CoolStuff/Testbed/assets --output runtime/res
+python -m launcher pipeline --config dbg --filesystem volume --asset-root impl/assets CoolStuff/Testbed/assets --logic-root CoolStuff/Testbed/logics --subsystem-root impl/subsystems CoolStuff/Testbed/subsystems --shader-root impl/shaders CoolStuff/Testbed/shaders --output runtime/res
 python -m launcher smoke --profiles
 python -m launcher profiles
 ```

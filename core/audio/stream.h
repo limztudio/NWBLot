@@ -7,10 +7,7 @@
 
 #include "renderer.h"
 
-#include <core/alloc/persistent.h>
-
 #include <global/array.h>
-#include <global/optional.h>
 #include <global/sync.h>
 #include <global/thread.h>
 #include <global/timer.h>
@@ -25,27 +22,10 @@ NWB_CORE_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-inline constexpr u32 s_AudioBufferFrames = 4u * s_AudioBlockFrames;
-
-struct AudioMixerConfig{
-    usize memoryBudgetBytes = 64u * 1024u;
-};
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 class AudioStream final : NoCopy{
 private:
     struct alignas(64) OutputBuffer{
         Array<f32, s_AudioBufferFrames * s_AudioChannels> samples;
-    };
-
-    struct MixerStorage{
-        Alloc::PersistentArena arena;
-        PersistentUniquePtr<OutputBuffer> output;
-
-        explicit MixerStorage(usize arenaBytes);
     };
 
 
@@ -58,7 +38,7 @@ private:
 
 
 public:
-    [[nodiscard]] static usize RequiredMixerBytes();
+    [[nodiscard]] static usize RequiredMixerBytes(const AudioMixerConfig& config = {});
 
 
 public:
@@ -68,6 +48,7 @@ public:
 public:
     [[nodiscard]] Expected<void, AudioError::Enum> start(const AudioMixerConfig& config = {});
     void stop()noexcept;
+    [[nodiscard]] AudioMixer& mixer()noexcept{ return m_renderer.mixer(); }
     [[nodiscard]] Expected<void, AudioError::Enum> setTestTone(f32 frequencyHz, f32 amplitude)noexcept{
         return m_renderer.setTestTone(frequencyHz, amplitude);
     }
@@ -83,8 +64,8 @@ private:
 
 
 private:
-    Optional<MixerStorage> m_mixer;
     AudioRenderer m_renderer;
+    PersistentUniquePtr<OutputBuffer> m_output;
     Thread m_worker;
     Semaphore<1> m_stop{ 0 };
     Atomic<u32> m_readState{ 0u };

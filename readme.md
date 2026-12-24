@@ -121,7 +121,7 @@ Obfuscation requires host LLVM development headers and CMake package files match
 
 ## Audio
 
-`core/audio/` provides a 48 kHz stereo renderer, offline output and an NWBLot processing thread. Projects opt into playback through `RuntimeContext::audio`. The [audio guide](docs/audio.md) covers device startup, the sample clock, buffering and the optional sine-wave check.
+`core/audio/` mixes mono and stereo float PCM into 48 kHz stereo output. The same voice mixer runs offline or on a dedicated NWBLot processing thread. Projects opt into playback through `RuntimeContext::audio`. The [audio guide](docs/audio.md) covers clip ownership, playback controls, resampling, memory budgets and device checks.
 
 ## Rendering portability
 

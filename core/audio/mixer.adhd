@@ -1,0 +1,22 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_name("::NWB::Core::AudioMixer")]
+extern class AudioMixer{
+    Expected<AudioVoiceHandle, AudioError> play(const AudioClip clip);
+    Expected<AudioVoiceHandle, AudioError> play(const AudioClip clip, const AudioVoiceParams params);
+    Expected<void, AudioError> stop(const AudioVoiceHandle handle);
+    Expected<void, AudioError> pause(const AudioVoiceHandle handle);
+    Expected<void, AudioError> resume(const AudioVoiceHandle handle);
+    Expected<void, AudioError> setVolume(const AudioVoiceHandle handle, const f32 volume);
+    Expected<void, AudioError> setPan(const AudioVoiceHandle handle, const f32 pan);
+    Expected<void, AudioError> setPitch(const AudioVoiceHandle handle, const f32 pitch);
+    Expected<void, AudioError> setLooping(const AudioVoiceHandle handle, const b8 looping);
+    Expected<AudioVoiceSnapshot, AudioError> snapshot(const AudioVoiceHandle handle)const;
+    Expected<usize, AudioError> collectFinished();
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

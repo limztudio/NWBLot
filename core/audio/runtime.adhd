@@ -7,6 +7,7 @@ extern class AudioRuntime{
     Expected<void, AudioError> start();
     Expected<void, AudioError> start(const AudioMixerConfig config);
     void stop();
+    mut AudioMixer mixer();
     b8 running()const;
     Expected<void, AudioError> setTestTone(const f32 frequencyHz, const f32 amplitude);
     u64 sampleClock()const;

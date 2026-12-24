@@ -33,6 +33,9 @@
 #include <core/assets/reserved_asset_ref_parser.adhd>
 #include <core/assets/volume/arena_names.adhd>
 
+#include <core/audio/types.adhd>
+#include <core/audio/clip.adhd>
+#include <core/audio/mixer.adhd>
 #include <core/audio/renderer.adhd>
 #include <core/audio/stream.adhd>
 #include <core/audio/runtime.adhd>

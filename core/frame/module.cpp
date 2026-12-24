@@ -281,6 +281,11 @@ b8 Frame::updateFrame(f32 delta){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Frame: clipboard service could not pump on the event thread"));
         return false;
     }
+    if(m_audio.running()){
+        const auto collected = m_audio.mixer().collectFinished();
+        if(!collected && collected.error() != AudioError::WrongThread)
+            NWB_LOGGER_WARNING(FOUNDATION_TEXT("Frame: failed to release finished audio voices"));
+    }
     m_cpuTasks.pumpMainThread();
     Perf::TimingSink& cpuTiming = m_perfSession.cpuTimingSink();
     f64 projectUpdateSeconds;
@@ -338,3 +343,4 @@ NWB_CORE_END
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

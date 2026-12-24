@@ -1,0 +1,82 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_name("::NWB::Core::s_AudioSampleRate")]
+extern const u32 s_AudioSampleRate;
+[cpp_name("::NWB::Core::s_AudioChannels")]
+extern const u32 s_AudioChannels;
+[cpp_name("::NWB::Core::s_AudioBlockFrames")]
+extern const u32 s_AudioBlockFrames;
+[cpp_name("::NWB::Core::s_AudioBufferFrames")]
+extern const u32 s_AudioBufferFrames;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_name("::NWB::Core::AudioError::Enum")]
+extern enum AudioError : u8{
+    InvalidTone,
+    IncompleteFrame,
+    AlreadyRunning,
+    NotRunning,
+    ConcurrentRead,
+    MixerBudgetExceeded,
+    OutOfMemory,
+    DeviceUnavailable,
+    DeviceStartFailed,
+    InvalidClip,
+    InvalidMixerConfig,
+    InvalidVoiceParameters,
+    InvalidVoice,
+    VoiceLimitReached,
+    CommandQueueFull,
+    WrongThread,
+};
+
+[cpp_name("::NWB::Core::AudioVoiceState::Enum")]
+extern enum AudioVoiceState : u32{
+    Stopped,
+    Pending,
+    Playing,
+    Paused,
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_name("::NWB::Core::AudioMixerConfig")]
+extern class AudioMixerConfig{
+    usize memoryBudgetBytes;
+    u32 maxVoices;
+    u32 commandCapacity;
+};
+
+[cpp_name("::NWB::Core::AudioVoiceParams")]
+extern class AudioVoiceParams{
+    f32 volume;
+    f32 pan;
+    f32 pitch;
+    u32 startFrame;
+    b8 looping;
+    b8 paused;
+};
+
+[cpp_name("::NWB::Core::AudioVoiceHandle")]
+extern class AudioVoiceHandle{
+    u64 generation;
+    u32 index;
+    b8 valid()const;
+};
+
+[cpp_name("::NWB::Core::AudioVoiceSnapshot")]
+extern class AudioVoiceSnapshot{
+    AudioVoiceState state;
+    u32 sourceFrame;
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

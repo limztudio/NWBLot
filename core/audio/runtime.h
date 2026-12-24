@@ -32,6 +32,7 @@ public:
 public:
     [[nodiscard]] Expected<void, AudioError::Enum> start(const AudioMixerConfig& config = {});
     void stop()noexcept;
+    [[nodiscard]] AudioMixer& mixer()noexcept{ return m_stream.mixer(); }
     [[nodiscard]] b8 running()const noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> setTestTone(f32 frequencyHz, f32 amplitude)noexcept{
         return m_stream.setTestTone(frequencyHz, amplitude);

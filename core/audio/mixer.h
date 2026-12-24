@@ -1,0 +1,102 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#pragma once
+
+
+#include "clip.h"
+#include "voice.h"
+
+#include <core/alloc/persistent.h>
+
+#include <global/atomic.h>
+#include <global/thread.h>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_CORE_BEGIN
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class AudioMixer final : NoCopy{
+    friend class AudioRenderer;
+
+
+private:
+    enum class Operation : u8{
+        Play, Stop, Pause, Resume, Volume, Pan, Pitch, Looping
+    };
+
+    struct Command{
+        AudioVoiceHandle handle;
+        Operation operation = Operation::Play;
+        AudioVoiceParams params{};
+        u64 step = 0u;
+    };
+
+    struct Slot{
+        AudioClip clip;
+        u64 generation = 0u;
+        Atomic<AudioVoiceSnapshot> snapshot{ AudioVoiceSnapshot{} };
+    };
+
+    static_assert(Atomic<AudioVoiceSnapshot>::is_always_lock_free && Atomic<u64>::is_always_lock_free);
+
+
+private:
+    AudioMixer()noexcept = default;
+
+
+public:
+    [[nodiscard]] Expected<AudioVoiceHandle, AudioError::Enum> play(const AudioClip& clip, const AudioVoiceParams& params = {})noexcept;
+    [[nodiscard]] Expected<void, AudioError::Enum> stop(AudioVoiceHandle handle)noexcept;
+    [[nodiscard]] Expected<void, AudioError::Enum> pause(AudioVoiceHandle handle)noexcept;
+    [[nodiscard]] Expected<void, AudioError::Enum> resume(AudioVoiceHandle handle)noexcept;
+    [[nodiscard]] Expected<void, AudioError::Enum> setVolume(AudioVoiceHandle handle, f32 volume)noexcept;
+    [[nodiscard]] Expected<void, AudioError::Enum> setPan(AudioVoiceHandle handle, f32 pan)noexcept;
+    [[nodiscard]] Expected<void, AudioError::Enum> setPitch(AudioVoiceHandle handle, f32 pitch)noexcept;
+    [[nodiscard]] Expected<void, AudioError::Enum> setLooping(AudioVoiceHandle handle, b8 looping)noexcept;
+    [[nodiscard]] Expected<AudioVoiceSnapshot, AudioError::Enum> snapshot(AudioVoiceHandle handle)const noexcept;
+    [[nodiscard]] Expected<usize, AudioError::Enum> collectFinished()noexcept;
+
+
+private:
+    [[nodiscard]] static usize RequiredBytes(const AudioMixerConfig& config);
+    [[nodiscard]] Expected<void, AudioError::Enum> prepare(Alloc::PersistentArena& arena, const AudioMixerConfig& config);
+    void reset()noexcept;
+    void release()noexcept;
+    [[nodiscard]] Expected<void, AudioError::Enum> checkProducer()const noexcept;
+    [[nodiscard]] Expected<void, AudioError::Enum> enqueue(Command command)noexcept;
+    [[nodiscard]] b8 queueFull()const noexcept;
+    void publish(const Command& command)noexcept;
+
+    void apply(const Command& command)noexcept;
+    void retire(u32 index)noexcept;
+    void mix(Span<f32> interleaved)noexcept NWB_AUDIO_NONBLOCKING;
+
+
+private:
+    PersistentUniquePtr<Slot[]> m_slots;
+    PersistentUniquePtr<AudioVoice[]> m_voices;
+    PersistentUniquePtr<Command[]> m_commands;
+    ThreadId m_producer;
+    u32 m_capacity = 0u;
+    u32 m_commandCapacity = 0u;
+    alignas(64) Atomic<u64> m_published{ 0u };
+    alignas(64) Atomic<u64> m_consumed{ 0u };
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_CORE_END
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

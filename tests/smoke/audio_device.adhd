@@ -23,8 +23,6 @@ void VerifyAudioDevice_ContinuesWithoutGameUpdatesAndReopensAfterShutdown(){
     const auto playTone = EnvironmentVariableEquals("NWB_AUDIO_SMOKE_TONE", "1");
     ASSERT_TRUE(playTone.has_value());
     AudioRuntime audio;
-    if(playTone.value())
-        ASSERT_TRUE(audio.setTestTone(440.0f, 0.05f).has_value());
     const auto opened = audio.start();
     if(!opened.has_value() && opened.error() == AudioError::DeviceUnavailable && !playTone.value())
         SkipTest("No playback device available");
@@ -32,7 +30,25 @@ void VerifyAudioDevice_ContinuesWithoutGameUpdatesAndReopensAfterShutdown(){
     const auto duplicate = audio.start();
     ASSERT_FALSE(duplicate.has_value());
     EXPECT_EQ(duplicate.error(), AudioError::AlreadyRunning);
+    AudioRenderer tone;
+    ASSERT_TRUE(tone.setTestTone(440.0f, 0.05f).has_value());
+    Array<f32, 1200u * s_AudioChannels> raw;
+    mut Span<f32> toneBuffer(raw.data(), raw.size());
+    ASSERT_TRUE(tone.render(toneBuffer).has_value());
+    const auto clip = CreateAudioClip(Span<f32>(raw), s_AudioSampleRate, s_AudioChannels);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    if(!playTone.value())
+        params.volume = 0.0f;
+    params.looping = true;
+    const auto voice = audio.mixer().play(clip.value(), params);
+    ASSERT_TRUE(voice.has_value());
     ASSERT_TRUE(WaitForPlayback(audio, s_AudioSampleRate));
+    EXPECT_EQ(audio.mixer().snapshot(voice.value()).value().state, AudioVoiceState::Playing);
+    ASSERT_TRUE(audio.mixer().stop(voice.value()).has_value());
+    ASSERT_TRUE(WaitForPlayback(audio, 2u * s_AudioBlockFrames));
+    EXPECT_EQ(audio.mixer().snapshot(voice.value()).value().state, AudioVoiceState::Stopped);
+    EXPECT_EQ(audio.mixer().collectFinished().value(), 1u);
     audio.stop();
     EXPECT_FALSE(audio.running());
     const u64 stoppedAt = audio.sampleClock();
@@ -40,10 +56,10 @@ void VerifyAudioDevice_ContinuesWithoutGameUpdatesAndReopensAfterShutdown(){
     EXPECT_EQ(audio.sampleClock(), stoppedAt);
     audio.stop();
 
-    ASSERT_TRUE(audio.setTestTone(440.0f, 0.0f).has_value());
     AudioMixerConfig exact;
     exact.memoryBudgetBytes = AudioStreamRequiredMixerBytes();
     ASSERT_TRUE(audio.start(exact).has_value());
+    EXPECT_FALSE(audio.mixer().snapshot(voice.value()).has_value());
     EXPECT_TRUE(WaitForPlayback(audio, 2u * s_AudioBufferFrames));
 }
 

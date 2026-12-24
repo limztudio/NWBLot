@@ -65,7 +65,10 @@ Expected<void, AudioError::Enum> AudioRuntime::start(const AudioMixerConfig& mix
     if(m_device)
         return MakeUnexpected(AudioError::AlreadyRunning);
 
-    if(mixerConfig.memoryBudgetBytes < AudioStream::RequiredMixerBytes())
+    const usize required = AudioStream::RequiredMixerBytes(mixerConfig);
+    if(required == 0u)
+        return MakeUnexpected(AudioError::InvalidMixerConfig);
+    if(mixerConfig.memoryBudgetBytes < required)
         return MakeUnexpected(AudioError::MixerBudgetExceeded);
 
     auto device = MakeGlobalUnique<Device>(m_deviceArena);

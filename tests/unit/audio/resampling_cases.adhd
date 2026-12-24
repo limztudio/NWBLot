@@ -1,0 +1,145 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <tests/common/gtest_macros.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyAudioResampling_FractionalEndHoldsTheLastFrameAndLeavesTheRestSilent(){
+    const Array<f32, 3u> samples = Array<f32, 3u>(0.0f, 1.0f, 0.5f);
+    const auto clip = CreateAudioClip(Span<f32>(samples), 24000u, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    const auto voice = renderer.mixer().play(clip.value());
+    ASSERT_TRUE(voice.has_value());
+    Array<f32, 16u> output;
+    output.fill(-1.0f);
+    mut Span<f32> view(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    const Array<f32, 8u> expected = Array<f32, 8u>(0.0f, 0.5f, 1.0f, 0.75f, 0.5f, 0.5f, 0.0f, 0.0f);
+    for(usize i = 0u; i < expected.size(); ++i){
+        EXPECT_EQ(output[2u * i], expected[i]);
+        EXPECT_EQ(output[2u * i + 1u], expected[i]);
+    }
+    const auto end = renderer.mixer().snapshot(voice.value());
+    ASSERT_TRUE(end.has_value());
+    EXPECT_EQ(end.value().state, AudioVoiceState::Stopped);
+    EXPECT_EQ(end.value().sourceFrame, 3u);
+}
+
+void VerifyAudioResampling_StereoInterpolationCrossesTheLoopSeamAndCanBeDisabledMidCycle(){
+    const Array<f32, 4u> samples = Array<f32, 4u>(-1.0f, 0.5f, 0.5f, -0.5f);
+    const auto clip = CreateAudioClip(Span<f32>(samples), 48000u, 2u);
+    ASSERT_TRUE(clip.has_value());
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    AudioVoiceParams params;
+    params.pitch = 0.5f;
+    params.looping = true;
+    const auto voice = renderer.mixer().play(clip.value(), params);
+    ASSERT_TRUE(voice.has_value());
+    Array<f32, 14u> output;
+    mut Span<f32> view(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    const Array<f32, 8u> expected = Array<f32, 8u>(-1.0f, 0.5f, -0.25f, 0.0f, 0.5f, -0.5f, -0.25f, 0.0f);
+    for(usize i = 0u; i < output.size(); ++i)
+        EXPECT_EQ(output[i], expected[i % 8u]);
+
+    ASSERT_TRUE(renderer.mixer().setLooping(voice.value(), false).has_value());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.5f);
+    EXPECT_EQ(output[1u], -0.5f);
+    for(usize i = 2u; i < output.size(); ++i)
+        EXPECT_EQ(output[i], 0.0f);
+    EXPECT_EQ(renderer.mixer().snapshot(voice.value()).value().state, AudioVoiceState::Stopped);
+}
+
+void VerifyAudioResampling_PitchChangeCanSkipMultipleWrapsAndPreservesTheCursor(){
+    const Array<f32, 3u> samples = Array<f32, 3u>(0.125f, 0.25f, 0.5f);
+    const auto clip = CreateAudioClip(Span<f32>(samples), 48000u, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    AudioVoiceParams params;
+    params.looping = true;
+    params.startFrame = 1u;
+    params.paused = true;
+    const auto voice = renderer.mixer().play(clip.value(), params);
+    ASSERT_TRUE(voice.has_value());
+    Array<f32, 8u> output;
+    mut Span<f32> view(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.0f);
+    EXPECT_EQ(renderer.mixer().snapshot(voice.value()).value().sourceFrame, 1u);
+    ASSERT_TRUE(renderer.mixer().setPitch(voice.value(), 8.0f).has_value());
+    ASSERT_TRUE(renderer.mixer().resume(voice.value()).has_value());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.25f);
+    EXPECT_EQ(output[2u], 0.125f);
+    EXPECT_EQ(output[4u], 0.5f);
+    EXPECT_EQ(output[6u], 0.25f);
+    ASSERT_TRUE(renderer.mixer().setPitch(voice.value(), 1.0f).has_value());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.125f);
+    EXPECT_EQ(output[2u], 0.25f);
+    EXPECT_EQ(output[4u], 0.5f);
+    EXPECT_EQ(output[6u], 0.125f);
+}
+
+void VerifyAudioResampling_FortyFourPointOneEndsExactlyAfterFourHundredEightyFramesAcrossSlices(){
+    Array<f32, 441u> samples;
+    for(usize frame = 0u; frame < samples.size(); ++frame)
+        samples[frame] = cast<f32>(frame % 11u) / 16.0f;
+    const auto clip = CreateAudioClip(Span<f32>(samples), 44100u, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioRenderer whole;
+    AudioRenderer sliced;
+    ASSERT_TRUE(whole.start().has_value());
+    ASSERT_TRUE(sliced.start().has_value());
+    ASSERT_TRUE(whole.mixer().play(clip.value()).has_value());
+    const auto voice = sliced.mixer().play(clip.value());
+    ASSERT_TRUE(voice.has_value());
+    Array<f32, 962u> reference;
+    Array<f32, 962u> output;
+    mut Span<f32> expected(reference.data(), reference.size());
+    mut Span<f32> view(output.data(), output.size());
+    mut Span<f32> lead = view.subspan(0u, 2u);
+    mut Span<f32> body = view.subspan(2u, 956u);
+    mut Span<f32> last = view.subspan(958u, 2u);
+    mut Span<f32> silence = view.subspan(960u, 2u);
+    ASSERT_TRUE(whole.render(expected).has_value());
+    ASSERT_TRUE(sliced.render(lead).has_value());
+    ASSERT_TRUE(sliced.render(body).has_value());
+    EXPECT_EQ(sliced.mixer().snapshot(voice.value()).value().state, AudioVoiceState::Playing);
+    ASSERT_TRUE(sliced.render(last).has_value());
+    EXPECT_EQ(sliced.mixer().snapshot(voice.value()).value().state, AudioVoiceState::Stopped);
+    EXPECT_EQ(sliced.mixer().snapshot(voice.value()).value().sourceFrame, 441u);
+    ASSERT_TRUE(sliced.render(silence).has_value());
+    EXPECT_EQ(output[960u], 0.0f);
+    for(usize frame = 0u; frame < 480u; ++frame){
+        const usize index = frame * 147u / 160u;
+        const usize next = Min(index + 1u, 440u);
+        const f64 fraction = cast<f64>(frame * 147u % 160u) / 160.0;
+        const f64 sample = cast<f64>(samples[index]) + fraction * cast<f64>(samples[next] - samples[index]);
+        EXPECT_NEAR(output[2u * frame], sample, 0.000001);
+        EXPECT_EQ(output[2u * frame], reference[2u * frame]);
+        EXPECT_EQ(output[2u * frame + 1u], reference[2u * frame + 1u]);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(AudioResampling, FractionalEndHoldsTheLastFrameAndLeavesTheRestSilent, VerifyAudioResampling_FractionalEndHoldsTheLastFrameAndLeavesTheRestSilent)
+NWB_ADHD_GTEST(AudioResampling, StereoInterpolationCrossesTheLoopSeamAndCanBeDisabledMidCycle, VerifyAudioResampling_StereoInterpolationCrossesTheLoopSeamAndCanBeDisabledMidCycle)
+NWB_ADHD_GTEST(AudioResampling, PitchChangeCanSkipMultipleWrapsAndPreservesTheCursor, VerifyAudioResampling_PitchChangeCanSkipMultipleWrapsAndPreservesTheCursor)
+NWB_ADHD_GTEST(AudioResampling, FortyFourPointOneEndsExactlyAfterFourHundredEightyFramesAcrossSlices, VerifyAudioResampling_FortyFourPointOneEndsExactlyAfterFourHundredEightyFramesAcrossSlices)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

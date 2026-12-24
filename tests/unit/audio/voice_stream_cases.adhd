@@ -1,0 +1,148 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "stream_support.adhd"
+#include <tests/common/gtest_macros.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyAudioVoiceStream_LiveCommandsChangeOnlyNewlyRenderedBlocksAndCanRetireBeforeOutput(){
+    const ArenaMemoryStats before = OwnerStats(s_ClipArenaName);
+    AudioStream stream;
+    AudioMixerConfig config;
+    config.maxVoices = 1u;
+    config.commandCapacity = 3u;
+    config.memoryBudgetBytes = AudioStreamRequiredMixerBytes(config);
+    ASSERT_TRUE(stream.start(config).has_value());
+    const ArenaMemoryStats pool = OwnerStats(s_MixerArenaName);
+    mut AudioMixer mixer = stream.mixer();
+    AudioVoiceHandle handle;
+    {
+        const Array<f32, 1u> pcm = Array<f32, 1u>(0.5f);
+        const auto clip = CreateAudioClip(Span<f32>(pcm), 48000u, 1u);
+        ASSERT_TRUE(clip.has_value());
+        AudioVoiceParams params;
+        params.looping = true;
+        const auto play = mixer.play(clip.value(), params);
+        ASSERT_TRUE(play.has_value());
+        handle = play.value();
+    }
+    ASSERT_TRUE(mixer.setVolume(handle, 0.5f).has_value());
+    ASSERT_TRUE(mixer.setPan(handle, -1.0f).has_value());
+    EXPECT_EQ(mixer.snapshot(handle).value().state, AudioVoiceState::Pending);
+    Array<f32, s_AudioBufferFrames * s_AudioChannels> output;
+    mut Span<f32> buffer(output.data(), output.size());
+    ASSERT_EQ(stream.read(buffer).value(), s_AudioBufferFrames);
+    EXPECT_EQ(output[0u], 0.0f);
+    ASSERT_TRUE(WaitForAudioFrames(stream, 2u * s_AudioBufferFrames));
+    EXPECT_EQ(mixer.snapshot(handle).value().state, AudioVoiceState::Playing);
+
+    ASSERT_TRUE(mixer.pause(handle).has_value());
+    ASSERT_EQ(stream.read(buffer).value(), s_AudioBufferFrames);
+    for(usize frame = 0u; frame < s_AudioBufferFrames; ++frame){
+        ASSERT_EQ(output[2u * frame], 0.25f);
+        ASSERT_EQ(output[2u * frame + 1u], 0.0f);
+    }
+    ASSERT_TRUE(WaitForAudioFrames(stream, 3u * s_AudioBufferFrames));
+    EXPECT_EQ(mixer.snapshot(handle).value().state, AudioVoiceState::Paused);
+    ASSERT_TRUE(mixer.resume(handle).has_value());
+    ASSERT_TRUE(mixer.setPan(handle, 1.0f).has_value());
+    ASSERT_TRUE(mixer.setLooping(handle, false).has_value());
+    ASSERT_EQ(stream.read(buffer).value(), s_AudioBufferFrames);
+    for(const f32 sample : output)
+        ASSERT_EQ(sample, 0.0f);
+    ASSERT_TRUE(WaitForAudioFrames(stream, 4u * s_AudioBufferFrames));
+    EXPECT_EQ(mixer.snapshot(handle).value().state, AudioVoiceState::Stopped);
+    EXPECT_EQ(mixer.collectFinished().value(), 1u);
+    EXPECT_EQ(OwnerStats(s_ClipArenaName).usedBytes, before.usedBytes);
+    ASSERT_EQ(stream.read(buffer).value(), s_AudioBufferFrames);
+    EXPECT_EQ(output[0u], 0.0f);
+    EXPECT_EQ(output[1u], 0.25f);
+    for(usize sample = 2u; sample < output.size(); ++sample)
+        ASSERT_EQ(output[sample], 0.0f);
+    ExpectMemoryStatsEqual(pool, OwnerStats(s_MixerArenaName));
+    stream.stop();
+    ASSERT_TRUE(stream.start(config).has_value());
+    EXPECT_FALSE(stream.mixer().snapshot(handle).has_value());
+}
+
+void VerifyAudioVoiceStream_MixerBudgetIncludesTheConfiguredPoolAndQueueBeforeAllocation(){
+    AudioMixerConfig config;
+    const usize offline = AudioRendererRequiredMixerBytes(config);
+    const usize live = AudioStreamRequiredMixerBytes(config);
+    ASSERT_GT(live, offline);
+    ASSERT_LE(live, config.memoryBudgetBytes);
+    const ArenaMemoryStats before = OwnerStats(s_MixerArenaName);
+    AudioStream stream;
+    AudioRenderer renderer;
+    config.maxVoices = 0u;
+    const auto invalid = stream.start(config);
+    ASSERT_FALSE(invalid.has_value());
+    EXPECT_EQ(invalid.error(), AudioError::InvalidMixerConfig);
+    config.maxVoices = 128u;
+    config.commandCapacity = 0u;
+    EXPECT_FALSE(renderer.start(config).has_value());
+    config.commandCapacity = 256u;
+    const usize extraVoices = AudioRendererRequiredMixerBytes(config);
+    ASSERT_GT(extraVoices, offline);
+    config.commandCapacity = 512u;
+    const usize expanded = AudioRendererRequiredMixerBytes(config);
+    ASSERT_GT(expanded, extraVoices);
+    config.memoryBudgetBytes = expanded - 1u;
+    const auto rejected = renderer.start(config);
+    ASSERT_FALSE(rejected.has_value());
+    EXPECT_EQ(rejected.error(), AudioError::MixerBudgetExceeded);
+    ExpectMemoryStatsEqual(before, OwnerStats(s_MixerArenaName));
+
+    config.memoryBudgetBytes = expanded;
+    ASSERT_TRUE(renderer.start(config).has_value());
+    EXPECT_EQ(OwnerStats(s_MixerArenaName).reservedBytes, before.reservedBytes + expanded);
+    renderer.stop();
+    EXPECT_EQ(OwnerStats(s_MixerArenaName).reservedBytes, before.reservedBytes);
+    EXPECT_FALSE(stream.start(config).has_value());
+}
+
+void VerifyAudioVoiceStream_DefaultPolyphonyIsBoundedAndEachVoiceKeepsItsOwnGain(){
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    const Array<f32, 1u> pcm = Array<f32, 1u>(0.25f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), 48000u, 1u);
+    ASSERT_TRUE(clip.has_value());
+    const ArenaMemoryStats pool = OwnerStats(s_MixerArenaName);
+    AudioVoiceParams params;
+    params.volume = 0.03125f;
+    params.looping = true;
+    mut AudioMixer mixer = renderer.mixer();
+    for(u32 i = 0u; i < 64u; ++i){
+        ASSERT_TRUE(mixer.play(clip.value(), params).has_value());
+    }
+    const auto full = mixer.play(clip.value());
+    ASSERT_FALSE(full.has_value());
+    EXPECT_EQ(full.error(), AudioError::VoiceLimitReached);
+
+    Array<f32, 514u> output;
+    mut Span<f32> view(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    for(const f32 sample : output)
+        ASSERT_EQ(sample, 0.5f);
+    ExpectMemoryStatsEqual(pool, OwnerStats(s_MixerArenaName));
+    renderer.reset();
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.0f);
+    EXPECT_EQ(output[513u], 0.0f);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(AudioVoiceStream, LiveCommandsChangeOnlyNewlyRenderedBlocksAndCanRetireBeforeOutput, VerifyAudioVoiceStream_LiveCommandsChangeOnlyNewlyRenderedBlocksAndCanRetireBeforeOutput)
+NWB_ADHD_GTEST(AudioVoiceStream, MixerBudgetIncludesTheConfiguredPoolAndQueueBeforeAllocation, VerifyAudioVoiceStream_MixerBudgetIncludesTheConfiguredPoolAndQueueBeforeAllocation)
+NWB_ADHD_GTEST(AudioVoiceStream, DefaultPolyphonyIsBoundedAndEachVoiceKeepsItsOwnGain, VerifyAudioVoiceStream_DefaultPolyphonyIsBoundedAndEachVoiceKeepsItsOwnGain)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

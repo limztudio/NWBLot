@@ -1,0 +1,174 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <tests/common/gtest_macros.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyAudioVoiceControls_FullQueueRejectsPlayAndParameterChangesWithoutReservingASlot(){
+    const Array<f32, 1u> pcm = Array<f32, 1u>(0.5f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), 48000u, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioRenderer renderer;
+    AudioMixerConfig config;
+    config.maxVoices = 2u;
+    config.commandCapacity = 1u;
+    ASSERT_TRUE(renderer.start(config).has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    AudioVoiceParams params;
+    params.looping = true;
+    const auto voice = mixer.play(clip.value(), params);
+    ASSERT_TRUE(voice.has_value());
+
+    const auto overflow = mixer.play(clip.value());
+    ASSERT_FALSE(overflow.has_value());
+    EXPECT_EQ(overflow.error(), AudioError::CommandQueueFull);
+    Array<f32, 2u> output;
+    mut Span<f32> frame(output.data(), output.size());
+    mut Span<f32> empty(output.data(), 0u);
+    mut Span<f32> partial(output.data(), 1u);
+    ASSERT_TRUE(renderer.render(empty).has_value());
+    EXPECT_FALSE(renderer.render(partial).has_value());
+    EXPECT_EQ(mixer.snapshot(voice.value()).value().state, AudioVoiceState::Pending);
+    const auto rejectedGain = mixer.setVolume(voice.value(), 0.0f);
+    ASSERT_FALSE(rejectedGain.has_value());
+    EXPECT_EQ(rejectedGain.error(), AudioError::CommandQueueFull);
+    ASSERT_TRUE(renderer.render(frame).has_value());
+    EXPECT_EQ(output[0u], 0.5f);
+
+    const auto second = mixer.play(clip.value(), params);
+    ASSERT_TRUE(second.has_value());
+    ASSERT_TRUE(renderer.render(frame).has_value());
+    EXPECT_EQ(output[0u], 1.0f);
+    ASSERT_TRUE(mixer.stop(second.value()).has_value());
+    ASSERT_TRUE(renderer.render(frame).has_value());
+    for(u32 i = 0u; i < 100u; ++i){
+        const f32 gain = cast<f32>(i % 5u) / 4.0f;
+        ASSERT_TRUE(mixer.setVolume(voice.value(), gain).has_value());
+        EXPECT_FALSE(mixer.stop(voice.value()).has_value());
+        ASSERT_TRUE(renderer.render(frame).has_value());
+        EXPECT_EQ(output[0u], gain * 0.5f);
+        EXPECT_EQ(output[1u], gain * 0.5f);
+    }
+}
+
+void VerifyAudioVoiceControls_SlotReuseAndRestartInvalidateOldAndForeignHandles(){
+    AudioRenderer first;
+    AudioRenderer other;
+    AudioMixerConfig config;
+    config.maxVoices = 1u;
+    config.commandCapacity = 3u;
+    const Array<f32, 2u> pcm = Array<f32, 2u>(0.25f, 0.75f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), 48000u, 1u);
+    ASSERT_TRUE(clip.has_value());
+    mut AudioMixer mixer = first.mixer();
+    const auto closed = mixer.play(clip.value());
+    ASSERT_FALSE(closed.has_value());
+    EXPECT_EQ(closed.error(), AudioError::NotRunning);
+    ASSERT_TRUE(first.start(config).has_value());
+    ASSERT_TRUE(other.start(config).has_value());
+    const auto a = mixer.play(clip.value());
+    const auto foreign = other.mixer().play(clip.value());
+    ASSERT_TRUE(a.has_value());
+    ASSERT_TRUE(foreign.has_value());
+    EXPECT_FALSE(mixer.stop(foreign.value()).has_value());
+    EXPECT_FALSE(mixer.pause(AudioVoiceHandle()).has_value());
+    const auto full = mixer.play(clip.value());
+    ASSERT_FALSE(full.has_value());
+    EXPECT_EQ(full.error(), AudioError::VoiceLimitReached);
+    ASSERT_TRUE(mixer.stop(a.value()).has_value());
+    ASSERT_TRUE(mixer.resume(a.value()).has_value());
+
+    Array<f32, 2u> output;
+    mut Span<f32> view(output.data(), output.size());
+    ASSERT_TRUE(first.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.0f);
+    EXPECT_EQ(mixer.snapshot(a.value()).value().state, AudioVoiceState::Stopped);
+    EXPECT_FALSE(mixer.resume(a.value()).has_value());
+
+    const auto b = mixer.play(clip.value());
+    ASSERT_TRUE(b.has_value());
+    EXPECT_EQ(b.value().index, a.value().index);
+    EXPECT_NE(b.value().generation, a.value().generation);
+    const auto stale = mixer.stop(a.value());
+    ASSERT_FALSE(stale.has_value());
+    EXPECT_EQ(stale.error(), AudioError::InvalidVoice);
+    EXPECT_FALSE(mixer.snapshot(a.value()).has_value());
+    ASSERT_TRUE(first.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.25f);
+
+    first.reset();
+    const auto c = mixer.play(clip.value());
+    ASSERT_TRUE(c.has_value());
+    EXPECT_FALSE(mixer.setVolume(b.value(), 0.0f).has_value());
+    first.stop();
+    ASSERT_TRUE(first.start(config).has_value());
+    const auto d = mixer.play(clip.value());
+    ASSERT_TRUE(d.has_value());
+    EXPECT_FALSE(mixer.pause(c.value()).has_value());
+    ASSERT_TRUE(first.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.25f);
+    EXPECT_EQ(mixer.snapshot(d.value()).value().state, AudioVoiceState::Playing);
+}
+
+void VerifyAudioVoiceControls_RejectedParametersAndOtherProducersCannotConsumeCommandSpace(){
+    AudioRenderer renderer;
+    AudioMixerConfig config;
+    config.maxVoices = 1u;
+    config.commandCapacity = 3u;
+    ASSERT_TRUE(renderer.start(config).has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    const Array<f32, 1u> sample = Array<f32, 1u>(0.5f);
+    const auto clip = CreateAudioClip(Span<f32>(sample), 48000u, 1u);
+    ASSERT_TRUE(clip.has_value());
+    EXPECT_FALSE(mixer.play(AudioClip()).has_value());
+    AudioVoiceParams params;
+    params.startFrame = 1u;
+    EXPECT_FALSE(mixer.play(clip.value(), params).has_value());
+    params.startFrame = 0u;
+    params.pitch = 0.0f;
+    EXPECT_FALSE(mixer.play(clip.value(), params).has_value());
+    params.pitch = 1.0f;
+    params.looping = true;
+    const auto admitted = mixer.play(clip.value(), params);
+    ASSERT_TRUE(admitted.has_value());
+    const AudioVoiceHandle voice = admitted.value();
+    const f32 nanValue = bit_cast<f32>(0x7fc00000u);
+    EXPECT_FALSE(mixer.setPitch(voice, nanValue).has_value());
+    EXPECT_FALSE(mixer.setPitch(voice, -1.0f).has_value());
+    EXPECT_FALSE(mixer.setPitch(voice, bit_cast<f32>(0x7f800000u)).has_value());
+    EXPECT_FALSE(mixer.setVolume(voice, 1.5f).has_value());
+    EXPECT_FALSE(mixer.setVolume(voice, -0.25f).has_value());
+    EXPECT_FALSE(mixer.setPan(voice, nanValue).has_value());
+    EXPECT_FALSE(mixer.setPan(voice, -1.1f).has_value());
+
+    Thread producer(lambda[mut mixer, const voice]() -> void{
+        const auto rejected = mixer.stop(voice);
+        ASSERT_FALSE(rejected.has_value());
+        EXPECT_EQ(rejected.error(), AudioError::WrongThread);
+        EXPECT_FALSE(mixer.collectFinished().has_value());
+    });
+    producer.join();
+    ASSERT_TRUE(mixer.setPan(voice, -1.0f).has_value());
+    ASSERT_TRUE(mixer.setVolume(voice, 0.5f).has_value());
+    Array<f32, 2u> output;
+    mut Span<f32> view(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.25f);
+    EXPECT_EQ(output[1u], 0.0f);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(AudioVoiceControls, FullQueueRejectsPlayAndParameterChangesWithoutReservingASlot, VerifyAudioVoiceControls_FullQueueRejectsPlayAndParameterChangesWithoutReservingASlot)
+NWB_ADHD_GTEST(AudioVoiceControls, SlotReuseAndRestartInvalidateOldAndForeignHandles, VerifyAudioVoiceControls_SlotReuseAndRestartInvalidateOldAndForeignHandles)
+NWB_ADHD_GTEST(AudioVoiceControls, RejectedParametersAndOtherProducersCannotConsumeCommandSpace, VerifyAudioVoiceControls_RejectedParametersAndOtherProducersCannotConsumeCommandSpace)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

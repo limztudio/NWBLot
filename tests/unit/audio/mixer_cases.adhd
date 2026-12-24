@@ -1,0 +1,141 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "stream_support.adhd"
+#include <tests/common/gtest_macros.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyAudioMixer_InvalidPcmDoesNotAllocateOrChangeTheMixer(){
+    const ArenaMemoryStats before = OwnerStats(s_ClipArenaName);
+    Array<f32, 3u> raw = Array<f32, 3u>(0.25f, 0.0f, 0.5f);
+    EXPECT_FALSE(CreateAudioClip(Span<f32>(), 48000u, 1u).has_value());
+    EXPECT_FALSE(CreateAudioClip(Span<f32>(raw), 0u, 1u).has_value());
+    EXPECT_FALSE(CreateAudioClip(Span<f32>(raw), 48000u, 0u).has_value());
+    EXPECT_FALSE(CreateAudioClip(Span<f32>(raw), 48000u, 3u).has_value());
+    const auto incomplete = CreateAudioClip(Span<f32>(raw), 48000u, 2u);
+    ASSERT_FALSE(incomplete.has_value());
+    EXPECT_EQ(incomplete.error(), AudioError::InvalidClip);
+    raw[2u] = bit_cast<f32>(0x7fc00000u);
+    EXPECT_FALSE(CreateAudioClip(Span<f32>(raw), 48000u, 1u).has_value());
+    raw[2u] = bit_cast<f32>(0x7f800000u);
+    EXPECT_FALSE(CreateAudioClip(Span<f32>(raw), 48000u, 1u).has_value());
+    raw[2u] = -1.01f;
+    EXPECT_FALSE(CreateAudioClip(Span<f32>(raw), 48000u, 1u).has_value());
+    ExpectMemoryStatsEqual(before, OwnerStats(s_ClipArenaName));
+}
+
+void VerifyAudioMixer_TwoVoicesRetainOneImmutableCopyUntilCollectedOffTheRenderer(){
+    const ArenaMemoryStats before = OwnerStats(s_ClipArenaName);
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    AudioVoiceHandle left;
+    AudioVoiceHandle right;
+    ArenaMemoryStats loaded;
+    {
+        Array<f32, 4u> source = Array<f32, 4u>(0.25f, -0.5f, 0.75f, 1.0f);
+        const auto clip = CreateAudioClip(Span<f32>(source), 48000u, 1u);
+        ASSERT_TRUE(clip.has_value());
+        source.fill(0.0f);
+        loaded = OwnerStats(s_ClipArenaName);
+        ASSERT_GT(loaded.usedBytes, before.usedBytes);
+        AudioVoiceParams params;
+        params.volume = 0.5f;
+        params.pan = -1.0f;
+        const auto first = mixer.play(clip.value(), params);
+        ASSERT_TRUE(first.has_value());
+        left = first.value();
+        params.startFrame = 1u;
+        params.pan = 1.0f;
+        params.volume = 0.25f;
+        const auto second = mixer.play(clip.value(), params);
+        ASSERT_TRUE(second.has_value());
+        right = second.value();
+    }
+    ExpectMemoryStatsEqual(loaded, OwnerStats(s_ClipArenaName));
+    ASSERT_TRUE(mixer.snapshot(left).has_value());
+    EXPECT_EQ(mixer.snapshot(left).value().state, AudioVoiceState::Pending);
+    Array<f32, 4u> output;
+    mut Span<f32> view(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.125f);
+    EXPECT_EQ(output[1u], -0.125f);
+    EXPECT_EQ(output[2u], -0.25f);
+    EXPECT_EQ(output[3u], 0.1875f);
+    EXPECT_EQ(mixer.snapshot(left).value().sourceFrame, 2u);
+    EXPECT_EQ(mixer.snapshot(right).value().sourceFrame, 3u);
+    ASSERT_TRUE(mixer.pause(left).has_value());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.0f);
+    EXPECT_EQ(output[1u], 0.25f);
+    EXPECT_EQ(output[3u], 0.0f);
+    EXPECT_EQ(mixer.snapshot(left).value().state, AudioVoiceState::Paused);
+    EXPECT_EQ(mixer.snapshot(left).value().sourceFrame, 2u);
+    EXPECT_EQ(mixer.snapshot(right).value().state, AudioVoiceState::Stopped);
+    EXPECT_EQ(mixer.collectFinished().value(), 1u);
+    ExpectMemoryStatsEqual(loaded, OwnerStats(s_ClipArenaName));
+
+    ASSERT_TRUE(mixer.resume(left).has_value());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.375f);
+    EXPECT_EQ(output[2u], 0.5f);
+    EXPECT_EQ(mixer.snapshot(left).value().state, AudioVoiceState::Stopped);
+    ExpectMemoryStatsEqual(loaded, OwnerStats(s_ClipArenaName));
+    EXPECT_EQ(mixer.collectFinished().value(), 1u);
+    EXPECT_EQ(OwnerStats(s_ClipArenaName).usedBytes, before.usedBytes);
+    EXPECT_EQ(mixer.collectFinished().value(), 0u);
+}
+
+void VerifyAudioMixer_StereoBalanceAndFinalClampingRespectCancellationAndOddTails(){
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    const Array<f32, 6u> raw = Array<f32, 6u>(1.0f, -1.0f, 0.75f, -0.75f, 0.5f, -0.25f);
+    const Array<f32, 6u> subtract = Array<f32, 6u>(-0.25f, 0.25f, -1.0f, 1.0f, -0.75f, 0.125f);
+    const auto clip = CreateAudioClip(Span<f32>(raw), 48000u, 2u);
+    const auto other = CreateAudioClip(Span<f32>(subtract), 48000u, 2u);
+    ASSERT_TRUE(clip.has_value());
+    ASSERT_TRUE(other.has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    ASSERT_TRUE(mixer.play(clip.value()).has_value());
+    ASSERT_TRUE(mixer.play(clip.value()).has_value());
+    ASSERT_TRUE(mixer.play(other.value()).has_value());
+    Array<f32, 8u> output;
+    output.fill(5.0f);
+    mut Span<f32> all(output.data(), output.size());
+    mut Span<f32> view = all.subspan(1u, 6u);
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 5.0f);
+    EXPECT_EQ(output[1u], 1.0f);
+    EXPECT_EQ(output[2u], -1.0f);
+    EXPECT_EQ(output[3u], 0.5f);
+    EXPECT_EQ(output[4u], -0.5f);
+    EXPECT_EQ(output[5u], 0.25f);
+    EXPECT_EQ(output[6u], -0.375f);
+    EXPECT_EQ(output[7u], 5.0f);
+
+    AudioVoiceParams params;
+    params.pan = 0.5f;
+    params.volume = 0.5f;
+    ASSERT_TRUE(mixer.play(clip.value(), params).has_value());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[1u], 0.25f);
+    EXPECT_EQ(output[2u], -0.5f);
+    EXPECT_EQ(output[5u], 0.125f);
+    EXPECT_EQ(output[6u], -0.125f);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(AudioMixer, InvalidPcmDoesNotAllocateOrChangeTheMixer, VerifyAudioMixer_InvalidPcmDoesNotAllocateOrChangeTheMixer)
+NWB_ADHD_GTEST(AudioMixer, TwoVoicesRetainOneImmutableCopyUntilCollectedOffTheRenderer, VerifyAudioMixer_TwoVoicesRetainOneImmutableCopyUntilCollectedOffTheRenderer)
+NWB_ADHD_GTEST(AudioMixer, StereoBalanceAndFinalClampingRespectCancellationAndOddTails, VerifyAudioMixer_StereoBalanceAndFinalClampingRespectCancellationAndOddTails)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

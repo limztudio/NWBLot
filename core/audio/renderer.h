@@ -5,21 +5,9 @@
 #pragma once
 
 
-#include <core/global.h>
+#include "mixer.h"
 
-#include <global/atomic.h>
-#include <global/generic.h>
-#include <global/span.h>
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-#if __has_cpp_attribute(clang::nonblocking)
-#define NWB_AUDIO_NONBLOCKING [[clang::nonblocking]]
-#else
-#define NWB_AUDIO_NONBLOCKING
-#endif
+#include <global/optional.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -31,26 +19,10 @@ NWB_CORE_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-inline constexpr u32 s_AudioSampleRate = 48000u;
-inline constexpr u32 s_AudioChannels = 2u;
-inline constexpr u32 s_AudioBlockFrames = 256u;
-
-namespace AudioError{
-    enum Enum : u8{
-        InvalidTone,
-        IncompleteFrame,
-        AlreadyRunning,
-        NotRunning,
-        ConcurrentRead,
-        MixerBudgetExceeded,
-        OutOfMemory,
-        DeviceUnavailable,
-        DeviceStartFailed,
-    };
-};
-
-
 class AudioRenderer final : NoCopy{
+    friend class AudioStream;
+
+
 private:
     struct Tone{
         f32 frequencyHz = 440.0f;
@@ -60,6 +32,13 @@ private:
 
 
 public:
+    [[nodiscard]] static usize RequiredMixerBytes(const AudioMixerConfig& config = {});
+
+
+public:
+    [[nodiscard]] Expected<void, AudioError::Enum> start(const AudioMixerConfig& config = {});
+    void stop()noexcept;
+    [[nodiscard]] AudioMixer& mixer()noexcept{ return m_mixer; }
     [[nodiscard]] Expected<void, AudioError::Enum> setTestTone(f32 frequencyHz, f32 amplitude)noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> render(Span<f32> interleaved)noexcept NWB_AUDIO_NONBLOCKING;
     [[nodiscard]] u64 sampleClock()const noexcept{ return m_sampleClock; }
@@ -67,6 +46,12 @@ public:
 
 
 private:
+    [[nodiscard]] Expected<void, AudioError::Enum> prepare(const AudioMixerConfig& config, usize required);
+
+
+private:
+    Optional<Alloc::PersistentArena> m_arena;
+    AudioMixer m_mixer;
     Atomic<Tone> m_tone{ Tone{} };
     u64 m_sampleClock = 0u;
     u64 m_phase = 0u;

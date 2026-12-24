@@ -4,6 +4,8 @@
 
 #include "renderer.h"
 
+#include <global/scope_exit.h>
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -14,6 +16,45 @@ NWB_CORE_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+namespace __hidden_audio_renderer{
+    inline constexpr Name s_MixerArena("core/audio/mixer");
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+usize AudioRenderer::RequiredMixerBytes(const AudioMixerConfig& config){
+    return AudioMixer::RequiredBytes(config);
+}
+
+Expected<void, AudioError::Enum> AudioRenderer::start(const AudioMixerConfig& config){
+    return prepare(config, RequiredMixerBytes(config));
+}
+
+Expected<void, AudioError::Enum> AudioRenderer::prepare(const AudioMixerConfig& config, const usize required){
+    if(m_arena)
+        return MakeUnexpected(AudioError::AlreadyRunning);
+    if(required == 0u)
+        return MakeUnexpected(AudioError::InvalidMixerConfig);
+    if(config.memoryBudgetBytes < required)
+        return MakeUnexpected(AudioError::MixerBudgetExceeded);
+
+    m_arena.emplace(__hidden_audio_renderer::s_MixerArena, required);
+    ScopeExit rollback([this]()noexcept{ m_arena.reset(); });
+    if(const auto result = m_mixer.prepare(*m_arena, config); !result)
+        return MakeUnexpected(result.error());
+    m_phase = 0u;
+    m_sampleClock = 0u;
+    rollback.release();
+    return {};
+}
+
+void AudioRenderer::stop()noexcept{
+    m_mixer.release();
+    m_arena.reset();
+}
+
 Expected<void, AudioError::Enum> AudioRenderer::setTestTone(const f32 frequencyHz, const f32 amplitude)noexcept{
     if(!IsFinite(frequencyHz) || frequencyHz <= 0.0f || frequencyHz >= s_AudioSampleRate * 0.5f || !IsFinite(amplitude) || amplitude < 0.0f || amplitude > 1.0f)
         return MakeUnexpected(AudioError::InvalidTone);
@@ -23,6 +64,7 @@ Expected<void, AudioError::Enum> AudioRenderer::setTestTone(const f32 frequencyH
 }
 
 void AudioRenderer::reset()noexcept{
+    m_mixer.reset();
     m_sampleClock = 0u;
     m_phase = 0u;
 }
@@ -63,6 +105,11 @@ Expected<void, AudioError::Enum> AudioRenderer::render(const Span<f32> interleav
         }
     }
 
+    if(m_arena){
+        constexpr usize s_BlockSamples = s_AudioBlockFrames * s_AudioChannels;
+        for(usize i = 0u; i < interleaved.size(); i += s_BlockSamples)
+            m_mixer.mix(interleaved.subspan(i, Min(s_BlockSamples, interleaved.size() - i)));
+    }
     m_sampleClock += frames;
     return {};
 }

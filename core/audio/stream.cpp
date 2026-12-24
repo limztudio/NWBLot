@@ -17,25 +17,9 @@ NWB_CORE_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-namespace __hidden_audio_stream{
-    inline constexpr Name s_MixerArena("core/audio/mixer");
-};
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-AudioStream::MixerStorage::MixerStorage(const usize arenaBytes)
-    : arena(__hidden_audio_stream::s_MixerArena, arenaBytes)
-    , output(MakePersistentUnique<OutputBuffer>(arena))
-{}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-usize AudioStream::RequiredMixerBytes(){
-    return Alloc::PersistentArena::StructureAlignedSize(sizeof(OutputBuffer), alignof(OutputBuffer));
+usize AudioStream::RequiredMixerBytes(const AudioMixerConfig& config){
+    const usize mixer = AudioRenderer::RequiredMixerBytes(config);
+    return mixer == 0u ? 0u : mixer + Alloc::PersistentArena::StructureAlignedSize(sizeof(OutputBuffer), alignof(OutputBuffer));
 }
 
 AudioStream::~AudioStream()noexcept{
@@ -46,16 +30,17 @@ Expected<void, AudioError::Enum> AudioStream::start(const AudioMixerConfig& conf
     if(m_worker.joinable())
         return MakeUnexpected(AudioError::AlreadyRunning);
 
-    const usize required = RequiredMixerBytes();
-    if(config.memoryBudgetBytes < required)
-        return MakeUnexpected(AudioError::MixerBudgetExceeded);
+    if(const auto result = m_renderer.prepare(config, RequiredMixerBytes(config)); !result)
+        return MakeUnexpected(result.error());
+    ScopeExit rollback([this]()noexcept{
+        m_output.reset();
+        m_renderer.stop();
+    });
 
-    m_mixer.emplace(required);
-    ScopeExit rollback([this]()noexcept{ m_mixer.reset(); });
-    if(!m_mixer->output)
+    m_output = MakePersistentUnique<OutputBuffer>(*m_renderer.m_arena);
+    if(!m_output)
         return MakeUnexpected(AudioError::OutOfMemory);
 
-    m_renderer.reset();
     m_read.store(0u, MemoryOrder::relaxed);
     m_written.store(0u, MemoryOrder::relaxed);
     m_underruns.store(0u, MemoryOrder::relaxed);
@@ -75,7 +60,8 @@ void AudioStream::stop()noexcept{
     m_worker.join();
     while((m_readState.load(MemoryOrder::acquire) & s_Reading) != 0u)
         YieldThread();
-    m_mixer.reset();
+    m_output.reset();
+    m_renderer.stop();
 }
 
 void AudioStream::process()noexcept{
@@ -91,7 +77,7 @@ void AudioStream::renderAhead()noexcept NWB_AUDIO_NONBLOCKING{
     if(blocks == 0u)
         return;
 
-    auto& buffer = m_mixer->output->samples;
+    auto& buffer = m_output->samples;
     for(u64 i = 0u; i < blocks; ++i){
         const usize offset = (m_renderer.sampleClock() % s_AudioBufferFrames) * s_AudioChannels;
         const Span<f32> block(buffer.data() + offset, s_AudioBlockFrames * s_AudioChannels);
@@ -115,7 +101,7 @@ Expected<usize, AudioError::Enum> AudioStream::read(const Span<f32> interleaved)
     const usize frames = Min(requested, available);
     if(frames != 0u){
         constexpr usize s_FrameBytes = sizeof(f32) * s_AudioChannels;
-        const auto& buffer = m_mixer->output->samples;
+        const auto& buffer = m_output->samples;
         const usize offset = consumed % s_AudioBufferFrames;
         const usize first = Min(frames, s_AudioBufferFrames - offset);
         FOUNDATION_MEMCPY(interleaved.data(), interleaved.size_bytes(), buffer.data() + offset * s_AudioChannels, first * s_FrameBytes);

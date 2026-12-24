@@ -5,8 +5,9 @@ Link `nwb_audio` for the C++ APIs in `core/audio/`. The core ADHD prelude expose
 | Type | Responsibility |
 |---|---|
 | `AudioClip` | Owns immutable mono or stereo PCM. Copies share the same sample storage. |
-| `IAudioStreamSource` | Supplies metadata and ranges of interleaved float PCM for streamed voices. |
-| `AudioPcmStreamSource` | Reads cooked PCM from a mounted filesystem using `readRange`. |
+| `IAudioStreamSource` | Opens a separate decoder in each voice's `AudioDecoderSlot`. |
+| `IAudioDecoder` | Reports the decoded format and reads a requested range of source frames. |
+| `AudioClipStreamSource` | Opens cooked PCM or compressed clips from a mounted filesystem using `readRange`. |
 | `AudioMixer` | Accepts voice and bus controls, compiles DSP graphs and publishes voice snapshots. Access it through `mixer()` on a renderer, stream or runtime. |
 | `AudioDspGraph` | Describes bus parents, post-fader sends and ordered effects. |
 | `IAudioEffect` | Processes one stereo block. The mixer owns a separate instance for each active insert. |
@@ -14,17 +15,30 @@ Link `nwb_audio` for the C++ APIs in `core/audio/`. The core ADHD prelude expose
 | `AudioStream` | Runs the renderer on an NWBLot thread and feeds one output consumer from a ring buffer. |
 | `AudioRuntime` | Owns the playback device. `Frame::audio()` and `RuntimeContext::audio` refer to the same instance. |
 
-## WAV assets and scenes
+## Audio assets and scenes
 
-Pair `assets/audio/impact.nwb` with `assets/audio/impact.wav`. The metadata file contains one declaration.
+Pair `assets/audio/impact.nwb` with exactly one same-stem source, such as `assets/audio/impact.flac`. The metadata file contains one declaration.
 
 ```text
 audio_clip asset;
 ```
 
-The cooker reads the matching WAV next to the metadata. It reads little-endian [RIFF/WAVE](https://learn.microsoft.com/en-us/windows/win32/xaudio2/resource-interchange-file-format--riff-) with one or two channels. Supported encodings are 8-bit unsigned PCM, 16/24/32-bit signed PCM and normalized 32-bit IEEE float. For [WAVE_FORMAT_EXTENSIBLE](https://learn.microsoft.com/en-us/windows/win32/api/mmreg/ns-mmreg-waveformatextensible), the channel mask can be unspecified, front center for mono, or front left and right for stereo. Integer samples with fewer valid bits must have zero padding in their low bits. Integer samples convert to float during cooking. The original sample rate and interleaving are preserved. File decoding and asset loading stay off the audio processing thread.
+Use one of these mono or stereo source formats.
 
-The asset pipeline tracks the WAV as a paired source. An emitter's typed `AssetRef<AudioClipAsset>` pulls its clip into the dependency list. Replacing the WAV invalidates the cooked clip even if the metadata stays unchanged. Cooked payloads contain a 24-byte versioned header and interleaved float PCM. The runtime checks the header, exact payload size and sample range before replacing any existing clip.
+| Extension | Encoded content | Cooked payload | Source-frame rate |
+|---|---|---|---|
+| `.wav` | RIFF/WAVE | Interleaved `f32` PCM | WAV sample rate |
+| `.flac` | Native FLAC with a known frame count | Original FLAC bytes | FLAC sample rate |
+| `.ogg` | Ogg Vorbis or Ogg Opus | Original Ogg bytes | Vorbis sample rate or 48 kHz for Opus |
+| `.opus` | Ogg Opus | Original Ogg bytes | 48 kHz |
+
+The cooker validates compressed clips by decoding bounded batches. Ogg files must contain a single complete logical stream with valid page order, checksums and an end marker. The cooker rejects ambiguous sidecars, unsupported channel counts and missing or empty sources.
+
+For WAV files, the cooker reads little-endian [RIFF/WAVE](https://learn.microsoft.com/en-us/windows/win32/xaudio2/resource-interchange-file-format--riff-) with one or two channels. Supported encodings are 8-bit unsigned PCM, 16/24/32-bit signed PCM and normalized 32-bit IEEE float. For [WAVE_FORMAT_EXTENSIBLE](https://learn.microsoft.com/en-us/windows/win32/api/mmreg/ns-mmreg-waveformatextensible), the channel mask can be unspecified, front center for mono, or front left and right for stereo. Integer samples with fewer valid bits must have zero padding in their low bits. Integer samples convert to float during cooking. The original sample rate and interleaving are preserved. File decoding and asset loading stay off the audio processing thread.
+
+The asset pipeline tracks all four extensions. Replacing or removing a paired source invalidates the cache even when its metadata stays unchanged. A typed `AssetRef<AudioClipAsset>` pulls the clip into the dependency list.
+
+A version 2 clip contains a 32-byte header followed by its payload. The header stores the magic, version, sample rate, channel count, source frame count, encoding and 64-bit payload size. The runtime checks the exact payload length and compares decoder metadata with the header. A failed resident load leaves the previously loaded clip intact.
 
 ### Author an entity
 
@@ -68,24 +82,24 @@ Testbed links the audio registrations. Other projects should link `nwb_assets_au
 
 The ECS system publishes on the main thread. For resident playback it loads the entire clip synchronously on first use and caches it by virtual path until shutdown. To prepare a clip in advance, call `AudioSystem::loadClip` with a typed reference from the control thread. The resident clip cache uses `core/audio/clip` memory outside the mixer budget. Plan for four bytes per sample per channel.
 
-Use `play()` on an emitter to start or restart it. `pause()` holds its cursor, `resume()` releases the pause and `stop()` cancels the voice. The system reflects natural completion in `playing` on the next tick. Volume, pan, pitch, bus and looping changes take effect on subsequent ticks. Changing the clip or `streaming` mode restarts a playing emitter. If the command queue fills, remaining changes retry without duplicating accepted commands. When the voice or streaming pool fills, pending starts retry as slots become available.
+Use `play()` on an emitter to start or restart from frame zero. Call `seek(sourceFrame)` to move its cursor while keeping its pause state. The ECS system retries a seek if the command queue is full or the stream is still opening. `pause()` holds its cursor, `resume()` releases the pause and `stop()` cancels the voice. The system reflects natural completion in `playing` on the next tick. Volume, pan, pitch, bus and looping changes take effect on subsequent ticks. Changing the clip or `streaming` mode restarts a playing emitter. If the command queue fills, remaining changes retry without duplicating accepted commands. When the voice or streaming pool fills, pending starts retry as slots become available.
 
 Removing an emitter, destroying an entity or detaching the system cancels its voices even when the command queue is full. An independent mixer voice continues playing. Shutdown also clears the scene's clip cache. For offline ECS use, start an `AudioRenderer`, add `AudioSystem` to the world with its asset manager and `renderer.mixer()`, then tick the world and render into your output span. Keep both services alive until the system has shut down.
 
-## Stream cooked PCM
+## Stream cooked audio
 
-Set `impact.streaming = 1;` to stream an emitter. The cooker uses the same WAV sidecar, typed clip reference and 24-byte clip header for both playback modes. Streaming reads a window of source frames from the mounted volume and bypasses the resident clip cache. It saves playback memory while retaining the full PCM payload on disk. Each simultaneous play has its own cursor and buffer.
+Set `impact.streaming = 1;` to stream an emitter. The same cooked asset works in both playback modes. Resident playback decodes the whole clip into shared PCM. Streaming opens one decoder per voice and fills a window of source frames through filesystem range reads. Two voices can loop and seek through the same file independently.
 
 The scene audio subsystem supplies the runtime filesystem. When creating an `AudioSystem` manually, call `system.enableStreaming(filesystem)` before its first tick. An emitter requesting streaming without a filesystem stops with a warning. Keep the filesystem mounted until the system shuts down.
 
 ### Manual playback
 
-Link `nwb_audio_pcm` and include [pcm_stream.adhd](../impl/audio/pcm_stream.adhd). Construct `AudioPcmStreamSource source(filesystem);` in a long-lived owner. This ADHD example accepts an existing provider and starts a looping voice.
+Link `nwb_audio_streams` and include [clip_stream.adhd](../impl/audio/clip_stream.adhd). Construct `AudioClipStreamSource source(filesystem);` in a long-lived owner. This ADHD example accepts an existing provider and starts a looping voice.
 
 ```cpp
-#include <impl/audio/pcm_stream.adhd>
+#include <impl/audio/clip_stream.adhd>
 
-Expected<AudioVoiceHandle, AudioError> PlayStream(mut AudioMixer mixer, const borrow AudioPcmStreamSource source, const AssetRef<AudioClipAsset> clip){
+Expected<AudioVoiceHandle, AudioError> PlayStream(mut AudioMixer mixer, const borrow AudioClipStreamSource source, const AssetRef<AudioClipAsset> clip){
     AudioVoiceParams params;
     params.looping = true;
     params.bus = 1u;
@@ -100,7 +114,7 @@ The mixer borrows the provider. Call `mixer.detachStreamSource(source)` on the c
 1. `playStream` reserves a voice and a source ring. The voice stays `Pending` until its first successful refill. Invalid metadata or a start frame beyond the clip can be detected only after opening the stream.
 2. `Frame` and the ECS audio system service streams on the control thread. For standalone playback call `mixer.serviceStreams(tasks)` after starting voices and regularly during playback. It returns the number of refills started. Each stream has at most one read in flight. At half capacity or below, a background task fills available space. These tasks run independently of the frame task scope.
 3. A scheduler configured with zero workers fills buffers synchronously during `serviceStreams`. This is useful for deterministic offline rendering. With workers, wait for the refill to finish before rendering an offline block if exact sample placement matters.
-4. The dedicated audio thread consumes published frames through the voice's normal resampling, pan, volume and DSP route. File access, range validation and task submission stay off the rendering thread. On starvation, the affected voice contributes silence and holds its source position. Other voices, effects and the output clock keep advancing.
+4. Decoding and codec seeks run inside the refill task. The dedicated audio thread consumes published frames through the voice's normal resampling, pan, volume and DSP route. File access, range validation and task submission stay off the rendering thread. On starvation, the affected voice contributes silence and holds its source position. Other voices, effects and the output clock keep advancing.
 
 Inspect `mixer.streamSnapshot(handle)` before collection or slot reuse. `ready` reports successful initial buffering, `bufferedFrames` counts available source frames, and `starvedFrames` counts missing output frames after initial buffering. `error` is `AudioError::None` until a terminal failure. A failed stream stops at the next render boundary. `AudioStream::underrunFrames()` measures shortages in the separate device output ring.
 
@@ -112,17 +126,64 @@ The first streamed play lazily prepares the pool. To choose its size, call `mixe
 |---|---:|---|
 | `maxStreams` | 4 | 1 to 64, also subject to `maxVoices` |
 | `bufferFrames` | 8,192 | 2 to 1,048,576 source frames per voice |
+| `prebufferFrames` | 0 | Initial and post-seek fill size in source frames. Zero requests the full ring. A positive value must fit `bufferFrames`. |
 | `memoryBudgetBytes` | 272 KiB | Ceiling for the separate `core/audio/streaming` persistent arena |
 
-The pool reserves eight bytes per frame per stream for stereo-capable rings plus slot storage and arena overhead. A small reference-counted cancellation token per slot can outlive the arena while a canceled task remains queued. No new token is allocated on refill. Reset keeps the reservation. Shutdown releases it.
+The pool reserves eight bytes per frame per stream for stereo-capable rings plus per-voice decoder slots and arena overhead. The decoder object has 2,048 bytes of inline storage with 16-byte alignment. Native codec workspaces and packet buffers are separate from this budget. A small reference-counted cancellation token per slot can outlive the arena while a canceled task remains queued. No new token is allocated on refill. Reset keeps the reservation. Shutdown releases it.
 
 At 48 kHz and pitch 1 the default ring holds about 171 ms of audio. The half-full threshold leaves about 85 ms for control updates, task scheduling and I/O. Higher source rates and pitches consume that margin faster. Size buffers for the longest expected interval between refills.
 
+### Seeking and prebuffering
+
+Call `mixer.seek(handle, sourceFrame)` on the control thread. Frames are zero-based and strictly below the decoded frame count. Use the source rate for time conversion. For example, one second is frame 44,100 on a 44.1 kHz FLAC clip. Playback pitch does not change this unit.
+
+A seek takes effect at a render boundary. It preserves pause, volume, pitch, looping and bus routing, and clears the fractional resampling position. Already queued device output and existing bus effect tails remain intact. Resident playback and seeks within unread buffered samples can continue immediately. An unbuffered seek sets the voice to `Pending` until a refill publishes the new position. The audio thread ignores obsolete refills. The newest queued seek wins.
+
+Use `AudioVoiceParams.startFrame` for an initial offset. A seek submitted before a stream opens returns `StreamNotReady`. For offline streaming, render to apply a queued seek, call `serviceStreams` and wait for the requested data before consuming subsequent output. A smaller `prebufferFrames` reduces the first read at the cost of less protection against early starvation.
+
 ### Project stream sources
 
-Implement `IAudioStreamSource` in ADHD or C++. `open(path)` returns `AudioStreamInfo` with a positive `sampleRate`, one or two channels, and a positive `frameCount`. `readPcm(path, byteOffset, destination)` fills the supplied span and returns its byte count. The offset is relative to the start of interleaved `f32` samples. Read exactly the requested range. Samples must be finite and within `[-1, 1]`. A short read or corrupt sample rejects the refill before publication. Requests can wrap to the start of a looping clip or skip ahead at high pitch.
+Implement `IAudioStreamSource.open(path, decoder)` and call `decoder.open<MyDecoder>(settings)`. The source can be shared across voices. Each `IAudioDecoder` owns one independent cursor. The following ADHD example streams a window from a resident clip to illustrate the source and decoder contracts.
 
-The same provider may be called concurrently for different voices. Keep it thread-safe and keep the payload immutable while voices use it. Do not retain the destination span or call mixer controls from a read.
+```cpp
+class ProjectDecoder : IAudioDecoder{
+    private AudioClip m_clip;
+
+
+    public ProjectDecoder(const AudioClip clip){ this.m_clip = clip; }
+
+    public Expected<AudioStreamInfo, AudioError> open()override{
+        AudioStreamInfo format;
+        format.sampleRate = this.m_clip.sampleRate();
+        format.channels = this.m_clip.channels();
+        format.frameCount = this.m_clip.frameCount();
+        return format;
+    }
+
+    public Expected<usize, AudioError> readFrames(const u32 firstFrame, mut Span<f32> output)override{
+        const usize offset = cast<usize>(firstFrame) * this.m_clip.channels();
+        const Span<f32> samples = this.m_clip.samples();
+        for(usize i = 0u; i < output.size(); ++i)
+            output[i] = samples[offset + i];
+        return output.size() / this.m_clip.channels();
+    }
+}
+
+class ProjectSource : IAudioStreamSource{
+    private AudioClip m_clip;
+
+
+    public ProjectSource(const AudioClip clip){ this.m_clip = clip; }
+
+    public Expected<void, AudioError> open(const Name path, mut AudioDecoderSlot decoder)const override{
+        return decoder.open<ProjectDecoder>(this.m_clip);
+    }
+}
+```
+
+`open()` reports a positive sample rate and frame count with one or two channels. `readFrames` receives an absolute frame index and an interleaved `f32` destination. Return the number of complete frames written. The slot checks the range and destination shape before the call, then checks the returned count and sample values. Samples must be finite and within `[-1, 1]`. A short read or corrupt sample rejects the refill. Requests can move backward, wrap or skip ahead.
+
+`AudioDecoderInput` provides bounded reads and seeks over borrowed memory or a filesystem subrange. Keep its backing data alive and immutable until the decoder closes. On an open slot, `format()` returns the source format, `validate()` decodes in batches, and `decodeClip()` returns a resident `AudioClip`. Keep decoding off the rendering thread. Never retain a destination span or call mixer controls from a decoder.
 
 ## Play a clip from memory
 
@@ -161,7 +222,7 @@ To decode a WAV already in memory, use `AudioClip::DecodeWave(fileBytes)` in C++
 | `looping` | false | Wraps to the beginning of the clip, including fractional positions across the seam. |
 | `paused` | false | Starts with the source cursor held at `startFrame`. |
 
-Call `pause(handle)`, `resume(handle)`, `stop(handle)`, `setVolume(handle, value)`, `setPan(handle, value)`, `setPitch(handle, ratio)`, `setLooping(handle, enabled)` or `setBus(handle, bus)` on the mixer. Check each result. Commands take effect in FIFO order at the next render boundary. Already queued output remains unchanged. A paused voice keeps its slot. Stopping a voice frees the slot once the renderer processes the command. For ownership teardown, `cancel(handle)` marks the voice for retirement at the next block independently of the command queue. Further commands on that voice are rejected.
+Call `pause(handle)`, `resume(handle)`, `stop(handle)`, `seek(handle, sourceFrame)`, `setVolume(handle, value)`, `setPan(handle, value)`, `setPitch(handle, ratio)`, `setLooping(handle, enabled)` or `setBus(handle, bus)` on the mixer. Check each result. Commands take effect in FIFO order at the next render boundary. Already queued output remains unchanged. A paused voice keeps its slot. Stopping a voice frees the slot once the renderer processes the command. For ownership teardown, `cancel(handle)` marks the voice for retirement at the next block independently of the command queue. Further commands on that voice are rejected.
 
 `snapshot(handle)` returns a coherent state and the whole source frame at the next playback position. The state transitions from `Pending` to `Playing` or `Paused`, then to `Stopped`. Natural completion reports the clip length. A stopped snapshot remains readable until slot reuse, reset or shutdown. Every play receives a unique generation. Stale or foreign handles cannot control another voice.
 
@@ -169,6 +230,9 @@ The mixer uses a single-producer, single-consumer command queue. Submit commands
 
 | Error | How to handle it |
 |---|---|
+| `InvalidSeek` | Choose a source frame within the clip. |
+| `StreamNotReady` | Wait for the decoder to open or supply `startFrame` on play. |
+| `DecodeFailed` | Check that the compressed bitstream is intact and supported. |
 | `InvalidStreamingConfig` | Check the stream pool capacities. |
 | `StreamingBudgetExceeded` | Increase the separate streaming budget or reduce the ring count or length. |
 | `StreamLimitReached` | Wait for a voice to stop and its outstanding read to finish. |
@@ -385,7 +449,7 @@ python -m launcher build nwb_pipeline nwb_audio_tests nwb_ecs_audio_tests nwb_as
 ctest --preset linux-clang-dbg -R '^nwb_(audio_(tests|device_smoke|pipeline_integration)|(ecs|assets)_audio_tests)$' --output-on-failure
 ```
 
-The unit suites and the pipeline integration test need no device. They check graph validation, block-boundary changes, effect impulse responses, limiter gain, pool sizing, independent project processors and emitter routing. The integration test cooks and packs a scene, streams a clip through a two-frame input buffer, then switches to resident playback. It checks whole-clip reads and stereo output through a project-defined crossfeed processor. Streaming tests also exercise stalled reads, cancellation, short reads, ring wrap, resampling, starvation recovery and exact budgets. The smoke test routes a looping PCM clip through a filter to a muted master, stops the voice and reopens the default device. It skips when no device is available. To hear the test clip for about a second, opt in for that invocation.
+The unit suites and the pipeline integration test need no device. They check graph validation, block-boundary changes, effect impulse responses, limiter gain, pool sizing, independent project processors and emitter routing. The integration test cooks and packs a scene, streams WAV-derived PCM through a two-frame buffer, then switches to resident playback. It checks byte preservation and compares two simultaneous streamed plays with resident playback for FLAC, Vorbis and Opus across loops and seeks. It checks whole-clip reads and stereo output through a project-defined crossfeed processor. Streaming tests also exercise stalled reads, cancellation, short reads, ring wrap, resampling, starvation recovery and exact budgets. The smoke test routes a looping PCM clip through a filter to a muted master, stops the voice and reopens the default device. It skips when no device is available. To hear the test clip for about a second, opt in for that invocation.
 
 ```bash
 NWB_AUDIO_SMOKE_TONE=1 ctest --preset linux-clang-dbg -R '^nwb_audio_device_smoke$' --output-on-failure

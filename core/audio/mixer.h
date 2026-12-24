@@ -34,6 +34,7 @@ namespace AudioMixerOperation{
         Volume,
         Pan,
         Pitch,
+        Seek,
         Looping,
         Route,
         Graph,
@@ -101,6 +102,7 @@ public:
     [[nodiscard]] Expected<void, AudioError::Enum> setVolume(AudioVoiceHandle handle, f32 volume)noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> setPan(AudioVoiceHandle handle, f32 pan)noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> setPitch(AudioVoiceHandle handle, f32 pitch)noexcept;
+    [[nodiscard]] Expected<void, AudioError::Enum> seek(AudioVoiceHandle handle, u32 sourceFrame)noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> setLooping(AudioVoiceHandle handle, b8 looping)noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> setBus(AudioVoiceHandle handle, u32 bus)noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> setGraph(const AudioDspGraph& graph)noexcept;

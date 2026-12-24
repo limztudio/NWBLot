@@ -42,7 +42,7 @@ void VerifyAudioAsset_CookedFloatPayloadRejectsCorruptionWithoutReplacingTheLoad
     for(usize n = 0u; n < bytes.size(); ++n)
         EXPECT_FALSE(decoded.loadBinary(Span<u8>(bytes.data(), n)));
 
-    const Array<usize, 5u> fields = Array<usize, 5u>(0u, 4u, 12u, 16u, 20u);
+    const Array<usize, 6u> fields = Array<usize, 6u>(0u, 4u, 12u, 16u, 20u, 24u);
     for(const usize offset : fields){
         const u8 original = bytes[offset];
         bytes[offset] = 11u;
@@ -52,8 +52,8 @@ void VerifyAudioAsset_CookedFloatPayloadRejectsCorruptionWithoutReplacingTheLoad
     bytes.push_back(0u);
     EXPECT_FALSE(decoded.loadBinary(Span<u8>(bytes)));
     bytes.pop_back();
-    bytes[26u] = 0xc0u;
-    bytes[27u] = 0x7fu;
+    bytes[s_AudioClipHeaderBytes + 2u] = 0xc0u;
+    bytes[s_AudioClipHeaderBytes + 3u] = 0x7fu;
     EXPECT_FALSE(decoded.loadBinary(Span<u8>(bytes)));
     EXPECT_EQ(decoded.clip().samples()[0u], -0.25f);
     EXPECT_EQ(decoded.clip().frameCount(), 2u);

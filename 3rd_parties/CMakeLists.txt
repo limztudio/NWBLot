@@ -53,6 +53,11 @@ add_subdirectory(cxxopts)
 add_subdirectory(tsl)
 add_subdirectory(miniz)
 add_subdirectory(miniaudio)
+add_subdirectory(dr_libs)
+add_subdirectory(ogg)
+add_subdirectory(vorbis)
+add_subdirectory(opus)
+add_subdirectory(opusfile)
 add_subdirectory(qoi)
 add_subdirectory(tinyexr)
 add_subdirectory(tinydds)
@@ -98,6 +103,11 @@ foreach(_nwb_engine_static_vendor_target
     nwb_vendor_microhttpd
     nwb_vendor_miniz
     nwb_vendor_miniaudio
+    nwb_vendor_dr_flac
+    nwb_vendor_ogg
+    nwb_vendor_vorbis
+    nwb_vendor_opus
+    nwb_vendor_opusfile
     nwb_vendor_zlib
     nwb_vendor_freetype
     nwb_vendor_harfbuzz

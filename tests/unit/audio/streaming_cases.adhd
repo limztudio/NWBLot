@@ -16,13 +16,13 @@ const Name s_StreamPath = "project/audio/stream";
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class StreamingFixture : IAudioStreamSource{
+class FixtureDecoder : IAudioDecoder{
     private AudioClip m_clip;
 
 
-    public StreamingFixture(const AudioClip clip){ this.m_clip = clip; }
+    public FixtureDecoder(const AudioClip clip){ this.m_clip = clip; }
 
-    public Expected<AudioStreamInfo, AudioError> open(const Name path)const override{
+    public Expected<AudioStreamInfo, AudioError> open()override{
         AudioStreamInfo format;
         format.sampleRate = this.m_clip.sampleRate();
         format.channels = this.m_clip.channels();
@@ -30,12 +30,23 @@ class StreamingFixture : IAudioStreamSource{
         return format;
     }
 
-    public Expected<usize, AudioError> readPcm(const Name path, const u64 byteOffset, mut Span<u8> destination)const override{
-        const Span<u8> bytes = PodArrayBytes<f32>(this.m_clip.samples());
-        if(byteOffset > bytes.size() || destination.size() > bytes.size() - byteOffset)
-            return MakeUnexpected(AudioError::StreamReadFailed);
-        WritableBytes(destination).copyFrom(bytes.subspan(cast<usize>(byteOffset), destination.size()));
-        return destination.size();
+    public Expected<usize, AudioError> readFrames(const u32 firstFrame, mut Span<f32> destination)override{
+        const Span<f32> samples = this.m_clip.samples();
+        const usize first = cast<usize>(firstFrame) * this.m_clip.channels();
+        for(usize i = 0u; i < destination.size(); ++i)
+            destination[i] = samples[first + i];
+        return destination.size() / this.m_clip.channels();
+    }
+}
+
+class StreamingFixture : IAudioStreamSource{
+    private AudioClip m_clip;
+
+
+    public StreamingFixture(const AudioClip clip){ this.m_clip = clip; }
+
+    public Expected<void, AudioError> open(const Name path, mut AudioDecoderSlot decoder)const override{
+        return decoder.open<FixtureDecoder>(this.m_clip);
     }
 }
 
@@ -43,8 +54,8 @@ class StreamingFixture : IAudioStreamSource{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class WideOffsetStream : IAudioStreamSource{
-    public Expected<AudioStreamInfo, AudioError> open(const Name path)const override{
+class WideOffsetDecoder : IAudioDecoder{
+    public Expected<AudioStreamInfo, AudioError> open()override{
         AudioStreamInfo format;
         format.sampleRate = s_AudioSampleRate;
         format.channels = 2u;
@@ -52,45 +63,111 @@ class WideOffsetStream : IAudioStreamSource{
         return format;
     }
 
-    public Expected<usize, AudioError> readPcm(const Name path, const u64 byteOffset, mut Span<u8> destination)const override{
-        if(destination.size() != 2u * size_of<f32>())
+    public Expected<usize, AudioError> readFrames(const u32 firstFrame, mut Span<f32> destination)override{
+        if(destination.size() != 2u)
             return MakeUnexpected(AudioError::StreamReadFailed);
 
         Array<f32, 2u> pair;
-        if(byteOffset == cast<u64>(u32.max - 1u) * 2u * size_of<f32>())
+        if(firstFrame == u32.max - 1u)
             pair = Array<f32, 2u>(0.25f, -0.5f);
-        else if(byteOffset == 0ul)
+        else if(firstFrame == 0u)
             pair = Array<f32, 2u>(-0.125f, 0.75f);
         else
             return MakeUnexpected(AudioError::InvalidStream);
-        WritableBytes(destination).copyFrom(PodArrayBytes<f32>(Span<f32>(pair)));
-        return destination.size();
+        destination[0u] = pair[0u];
+        destination[1u] = pair[1u];
+        return 1u;
     }
 }
 
-class FaultingStream : IAudioStreamSource{
-    public Expected<AudioStreamInfo, AudioError> open(const Name path)const override{
-        if(path == Name("missing"))
+class WideOffsetStream : IAudioStreamSource{
+    public Expected<void, AudioError> open(const Name path, mut AudioDecoderSlot decoder)const override{
+        return decoder.open<WideOffsetDecoder>();
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class FaultingDecoder : IAudioDecoder{
+    private Name m_path;
+
+
+    public FaultingDecoder(const Name path){ this.m_path = path; }
+
+    public Expected<AudioStreamInfo, AudioError> open()override{
+        if(this.m_path == Name("missing"))
             return MakeUnexpected(AudioError::StreamReadFailed);
         AudioStreamInfo format;
         format.sampleRate = s_AudioSampleRate;
         format.channels = 1u;
         format.frameCount = 1u;
-        if(path == Name("bad_channels"))
+        if(this.m_path == Name("bad_channels"))
             format.channels = 3u;
         return format;
     }
 
-    public Expected<usize, AudioError> readPcm(const Name path, const u64 byteOffset, mut Span<u8> destination)const override{
-        if(path == Name("short"))
+    public Expected<usize, AudioError> readFrames(const u32 firstFrame, mut Span<f32> destination)override{
+        if(this.m_path == Name("short"))
             return destination.size() - 1u;
-        if(path == Name("failure"))
+        if(this.m_path == Name("failure"))
             return MakeUnexpected(AudioError::StreamReadFailed);
-        Array<f32, 1u> sample;
-        sample[0u] = 1.25f;
-        if(path == Name("nan"))
-            sample[0u] = bit_cast<f32>(0x7fc00000u);
-        WritableBytes(destination).copyFrom(PodArrayBytes<f32>(Span<f32>(sample)));
+        destination[0u] = 1.25f;
+        if(this.m_path == Name("nan"))
+            destination[0u] = bit_cast<f32>(0x7fc00000u);
+        return destination.size();
+    }
+}
+
+class FaultingStream : IAudioStreamSource{
+    public Expected<void, AudioError> open(const Name path, mut AudioDecoderSlot decoder)const override{
+        return decoder.open<FaultingDecoder>(path);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class DelayedDecoder : IAudioDecoder{
+    private mut Atomic<u32> m_reads;
+    private mut Atomic<b8> m_release;
+    private b8 m_failInitial;
+
+
+    public DelayedDecoder(mut Atomic<u32> reads, mut Atomic<b8> release, const b8 failInitial){
+        this.m_reads = reads;
+        this.m_release = release;
+        this.m_failInitial = failInitial;
+    }
+
+    public Expected<AudioStreamInfo, AudioError> open()override{
+        AudioStreamInfo format;
+        format.sampleRate = s_AudioSampleRate;
+        format.channels = 1u;
+        format.frameCount = 1u;
+        if(this.m_failInitial)
+            format.frameCount = 16u;
+        return format;
+    }
+
+    public Expected<usize, AudioError> readFrames(const u32 firstFrame, mut Span<f32> destination)override{
+        this.m_reads.fetch_add(1u, MemoryOrder::release);
+        const Timer begin = TimerNow();
+        while(!this.m_release.load(MemoryOrder::acquire)){
+            if(DurationInMS<u64>(TimerNow(), begin) >= s_AudioWaitTimeoutMs)
+                return MakeUnexpected(AudioError::StreamReadFailed);
+            SleepMS(1u);
+        }
+        if(this.m_failInitial){
+            if(firstFrame == 0u)
+                return MakeUnexpected(AudioError::StreamReadFailed);
+            for(usize i = 0u; i < destination.size(); ++i)
+                destination[i] = cast<f32>(firstFrame + i) / 16.0f;
+        }
+        else
+            destination[0u] = 0.5f;
         return destination.size();
     }
 }
@@ -105,25 +182,8 @@ class DelayedStream : IAudioStreamSource{
         this.m_release = release;
     }
 
-    public Expected<AudioStreamInfo, AudioError> open(const Name path)const override{
-        AudioStreamInfo format;
-        format.sampleRate = s_AudioSampleRate;
-        format.channels = 1u;
-        format.frameCount = 1u;
-        return format;
-    }
-
-    public Expected<usize, AudioError> readPcm(const Name path, const u64 byteOffset, mut Span<u8> destination)const override{
-        this.m_reads.fetch_add(1u, MemoryOrder::release);
-        const Timer begin = TimerNow();
-        while(!this.m_release.load(MemoryOrder::acquire)){
-            if(DurationInMS<u64>(TimerNow(), begin) >= s_AudioWaitTimeoutMs)
-                return MakeUnexpected(AudioError::StreamReadFailed);
-            SleepMS(1u);
-        }
-        const Array<f32, 1u> sample = Array<f32, 1u>(0.5f);
-        WritableBytes(destination).copyFrom(PodArrayBytes<f32>(Span<f32>(sample)));
-        return destination.size();
+    public Expected<void, AudioError> open(const Name path, mut AudioDecoderSlot decoder)const override{
+        return decoder.open<DelayedDecoder>(this.m_reads, this.m_release, path == Name("seek_target"));
     }
 }
 
@@ -623,6 +683,193 @@ void VerifyAudioStreaming_TwoFrameBufferWrapsAcrossTheMaximumSourceLength(){
     ExpectMemoryStatsEqual(before, OwnerStats(s_StreamingArenaName));
 }
 
+void VerifyAudioStreaming_ResidentSeekPreservesPauseAndRewindsFractionalPitch(){
+    const Array<f32, 4u> pcm = Array<f32, 4u>(0.0f, 0.5f, 0.25f, -0.25f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), 24000u, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    const auto started = mixer.play(clip.value());
+    ASSERT_TRUE(started.has_value());
+    Array<f32, 2u> output;
+    mut Span<f32> view(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    ASSERT_TRUE(mixer.pause(started.value()).has_value());
+    ASSERT_TRUE(mixer.seek(started.value(), 2u).has_value());
+    const auto invalid = mixer.seek(started.value(), 4u);
+    ASSERT_FALSE(invalid.has_value());
+    EXPECT_EQ(invalid.error(), AudioError::InvalidSeek);
+    ASSERT_TRUE(renderer.render(view).has_value());
+    const auto paused = mixer.snapshot(started.value());
+    ASSERT_TRUE(paused.has_value());
+    EXPECT_EQ(paused.value().state, AudioVoiceState::Paused);
+    EXPECT_EQ(paused.value().sourceFrame, 2u);
+    EXPECT_EQ(output[0u], 0.0f);
+    ASSERT_TRUE(mixer.resume(started.value()).has_value());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.25f);
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.0f);
+    ASSERT_TRUE(mixer.seek(started.value(), 1u).has_value());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.5f);
+    ASSERT_TRUE(mixer.cancel(started.value()).has_value());
+    EXPECT_FALSE(mixer.seek(started.value(), 0u).has_value());
+}
+
+void VerifyAudioStreaming_BufferedSeekIsImmediateAndBackwardSeekPrimesOnlyTheNewPosition(){
+    CpuTaskScheduler tasks(0u);
+    const Array<f32, 8u> pcm = Array<f32, 8u>(0.5f, 0.625f, -0.5f, 0.75f, 0.25f, 0.125f, -0.25f, -1.0f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    StreamingFixture source(clip.value());
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    AudioStreamingConfig config;
+    config.bufferFrames = 6u;
+    config.prebufferFrames = 7u;
+    EXPECT_EQ(AudioMixerRequiredStreamingBytes(config), 0u);
+    config.prebufferFrames = 3u;
+    ASSERT_TRUE(mixer.prepareStreaming(config).has_value());
+    const auto admitted = mixer.playStream(source, s_StreamPath);
+    ASSERT_TRUE(admitted.has_value());
+    const AudioVoiceHandle voice = admitted.value();
+    const auto early = mixer.seek(voice, 1u);
+    ASSERT_FALSE(early.has_value());
+    EXPECT_EQ(early.error(), AudioError::StreamNotReady);
+    ASSERT_TRUE(mixer.serviceStreams(tasks).has_value());
+    const auto initial = mixer.streamSnapshot(voice);
+    ASSERT_TRUE(initial.has_value());
+    EXPECT_EQ(initial.value().bufferedFrames, 3u);
+    const auto invalid = mixer.seek(voice, 8u);
+    ASSERT_FALSE(invalid.has_value());
+    EXPECT_EQ(invalid.error(), AudioError::InvalidSeek);
+    ASSERT_TRUE(mixer.seek(voice, 2u).has_value());
+    Array<f32, 2u> output;
+    mut Span<f32> view(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], pcm[2u]);
+
+    ASSERT_TRUE(mixer.seek(voice, 7u).has_value());
+    ASSERT_TRUE(mixer.seek(voice, 1u).has_value());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.0f);
+    const auto cursor = mixer.snapshot(voice);
+    ASSERT_TRUE(cursor.has_value());
+    EXPECT_EQ(cursor.value().state, AudioVoiceState::Pending);
+    EXPECT_EQ(cursor.value().sourceFrame, 1u);
+    const auto pending = mixer.streamSnapshot(voice);
+    ASSERT_TRUE(pending.has_value());
+    EXPECT_FALSE(pending.value().ready);
+    EXPECT_EQ(pending.value().bufferedFrames, 0u);
+    EXPECT_EQ(pending.value().starvedFrames, 0u);
+    ASSERT_TRUE(mixer.serviceStreams(tasks).has_value());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], pcm[1u]);
+    ASSERT_TRUE(mixer.pause(voice).has_value());
+    ASSERT_TRUE(mixer.seek(voice, 7u).has_value());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    ASSERT_TRUE(mixer.serviceStreams(tasks).has_value());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    const auto paused = mixer.snapshot(voice);
+    ASSERT_TRUE(paused.has_value());
+    EXPECT_EQ(paused.value().state, AudioVoiceState::Paused);
+    EXPECT_EQ(paused.value().sourceFrame, 7u);
+    ASSERT_TRUE(mixer.resume(voice).has_value());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], pcm[7u]);
+}
+
+void VerifyAudioStreaming_StaleFailedRefillCannotStopANewerSeek(){
+    CpuTaskScheduler tasks(1u);
+    Atomic<u32> reads(0u);
+    Atomic<b8> release(false);
+    DelayedStream source(reads, release);
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    AudioStreamingConfig config;
+    config.bufferFrames = 4u;
+    ASSERT_TRUE(mixer.prepareStreaming(config).has_value());
+    const auto admitted = mixer.playStream(source, Name("seek_target"));
+    ASSERT_TRUE(admitted.has_value());
+    const AudioVoiceHandle voice = admitted.value();
+    ASSERT_TRUE(mixer.serviceStreams(tasks).has_value());
+    const Timer begin = TimerNow();
+    while(reads.load(MemoryOrder::acquire) == 0u && DurationInMS<u64>(TimerNow(), begin) < s_AudioWaitTimeoutMs)
+        SleepMS(1u);
+    ASSERT_EQ(reads.load(MemoryOrder::acquire), 1u);
+    ASSERT_TRUE(mixer.seek(voice, 8u).has_value());
+    Array<f32, 2u> output;
+    mut Span<f32> view(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.0f);
+    release.store(true, MemoryOrder::release);
+    tasks.wait();
+    ASSERT_TRUE(renderer.render(view).has_value());
+    const auto pending = mixer.streamSnapshot(voice);
+    ASSERT_TRUE(pending.has_value());
+    EXPECT_FALSE(pending.value().ready);
+    EXPECT_EQ(pending.value().error, AudioError::None);
+    ASSERT_TRUE(mixer.serviceStreams(tasks).has_value());
+    tasks.wait();
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.5f);
+    const auto resumed = mixer.snapshot(voice);
+    ASSERT_TRUE(resumed.has_value());
+    EXPECT_EQ(resumed.value().sourceFrame, 9u);
+}
+
+void VerifyAudioStreaming_DecoderInputBoundsRelativeAndEndSeeksWithoutChangingPositionOnFailure(){
+    const Array<u8, 6u> bytes = Array<u8, 6u>(1u, 2u, 3u, 4u, 5u, 6u);
+    AudioDecoderInput input(Span<u8>(bytes));
+    EXPECT_EQ(input.tell(), 0u);
+    ASSERT_TRUE(input.seek(-2, FileSeekOrigin::End));
+    EXPECT_EQ(input.tell(), 4u);
+    EXPECT_FALSE(input.seek(i64.min, FileSeekOrigin::Current));
+    EXPECT_FALSE(input.seek(i64.max, FileSeekOrigin::Current));
+    EXPECT_FALSE(input.seek(1, FileSeekOrigin::End));
+    EXPECT_EQ(input.tell(), 4u);
+    Array<u8, 4u> result;
+    result[2u] = 42u;
+    mut Span<u8> view(result.data(), result.size());
+    EXPECT_EQ(input.read(view), 2u);
+    EXPECT_EQ(result[0u], 5u);
+    EXPECT_EQ(result[1u], 6u);
+    EXPECT_EQ(result[2u], 42u);
+    EXPECT_EQ(input.read(view), 0u);
+    ASSERT_TRUE(input.seek(-5, FileSeekOrigin::Current));
+    EXPECT_EQ(input.read(view), 4u);
+    EXPECT_EQ(result[0u], 2u);
+    EXPECT_EQ(result[3u], 5u);
+    EXPECT_FALSE(input.failed());
+}
+
+void VerifyAudioStreaming_IndependentDecoderSlotsRejectIncompleteOrOutOfRangeFrames(){
+    const Array<f32, 4u> pcm = Array<f32, 4u>(0.25f, -0.125f, 0.5f, -0.25f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), 44100u, 2u);
+    ASSERT_TRUE(clip.has_value());
+    AudioDecoderSlot decoder;
+    ASSERT_TRUE(decoder.open<FixtureDecoder>(clip.value()).has_value());
+    ASSERT_TRUE(decoder.validate().has_value());
+    Array<f32, 4u> output;
+    output[0u] = 42.0f;
+    mut Span<f32> view(output.data(), output.size());
+    mut Span<f32> odd = view.subspan(0u, 3u);
+    EXPECT_FALSE(decoder.readFrames(0u, odd).has_value());
+    EXPECT_FALSE(decoder.readFrames(1u, view).has_value());
+    EXPECT_EQ(output[0u], 42.0f);
+    ASSERT_TRUE(decoder.readFrames(0u, view).has_value());
+    for(usize i = 0u; i < pcm.size(); ++i)
+        EXPECT_EQ(output[i], pcm[i]);
+    ASSERT_FALSE(decoder.open<FaultingDecoder>(Name("bad_channels")).has_value());
+    EXPECT_EQ(decoder.format().frameCount, 0u);
+    EXPECT_FALSE(decoder.readFrames(0u, view).has_value());
+    EXPECT_FALSE(decoder.decodeClip().has_value());
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -638,6 +885,11 @@ NWB_ADHD_GTEST(AudioStreaming, ARunningReadReservesItsBufferUntilCompletion, Ver
 NWB_ADHD_GTEST(AudioStreaming, RejectedCommandsLeaveTheLazyPoolAndOtherVoicesUntouched, VerifyAudioStreaming_RejectedCommandsLeaveTheLazyPoolAndOtherVoicesUntouched)
 NWB_ADHD_GTEST(AudioStreaming, SkippedSourceFramesCanExceedTheEntireRing, VerifyAudioStreaming_SkippedSourceFramesCanExceedTheEntireRing)
 NWB_ADHD_GTEST(AudioStreaming, TwoFrameBufferWrapsAcrossTheMaximumSourceLength, VerifyAudioStreaming_TwoFrameBufferWrapsAcrossTheMaximumSourceLength)
+NWB_ADHD_GTEST(AudioStreaming, ResidentSeekPreservesPauseAndRewindsFractionalPitch, VerifyAudioStreaming_ResidentSeekPreservesPauseAndRewindsFractionalPitch)
+NWB_ADHD_GTEST(AudioStreaming, BufferedSeekIsImmediateAndBackwardSeekPrimesOnlyTheNewPosition, VerifyAudioStreaming_BufferedSeekIsImmediateAndBackwardSeekPrimesOnlyTheNewPosition)
+NWB_ADHD_GTEST(AudioStreaming, StaleFailedRefillCannotStopANewerSeek, VerifyAudioStreaming_StaleFailedRefillCannotStopANewerSeek)
+NWB_ADHD_GTEST(AudioStreaming, DecoderInputBoundsRelativeAndEndSeeksWithoutChangingPositionOnFailure, VerifyAudioStreaming_DecoderInputBoundsRelativeAndEndSeeksWithoutChangingPositionOnFailure)
+NWB_ADHD_GTEST(AudioStreaming, IndependentDecoderSlotsRejectIncompleteOrOutOfRangeFrames, VerifyAudioStreaming_IndependentDecoderSlotsRejectIncompleteOrOutOfRangeFrames)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

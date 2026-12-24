@@ -3,7 +3,6 @@
 
 
 #include "streaming.h"
-#include "clip.h"
 
 #include <core/task/cpu/scheduler.h>
 
@@ -67,6 +66,7 @@ void AudioStreamLane::Request::operator()(){
 
 
 void AudioStreamLane::assign(const IAudioStreamSource& source, const Name& path, const AudioVoiceParams& params)noexcept{
+    m_decoder.reset();
     m_gate->lane = this;
     m_source = AddressOf(source);
     m_path = path;
@@ -74,7 +74,9 @@ void AudioStreamLane::assign(const IAudioStreamSource& source, const Name& path,
     m_info = {};
     m_pitch = params.pitch;
     m_looping.store(params.looping, MemoryOrder::relaxed);
-    m_ready.store(false, MemoryOrder::relaxed);
+    m_opened.store(false, MemoryOrder::relaxed);
+    m_seekGeneration.store(1u, MemoryOrder::relaxed);
+    m_bufferGeneration.store(0u, MemoryOrder::relaxed);
     m_error.store(AudioError::None, MemoryOrder::relaxed);
     m_published.store(params.startFrame, MemoryOrder::relaxed);
     m_consumed.store(params.startFrame, MemoryOrder::relaxed);
@@ -93,6 +95,7 @@ void AudioStreamLane::cancelRead(const b8 wait)noexcept{
         else if(m_gate->ticket.compare_exchange_strong(ticket, 0u, MemoryOrder::acq_rel, MemoryOrder::acquire))
             break;
     }
+    m_decoder.reset();
     m_gate->lane = nullptr;
     m_source = nullptr;
 }
@@ -102,22 +105,27 @@ b8 AudioStreamLane::idle()const noexcept{
 }
 
 AudioStreamSnapshot AudioStreamLane::snapshot()const noexcept{
-    const b8 ready = m_ready.load(MemoryOrder::acquire);
+    const u64 buffered = m_bufferGeneration.load(MemoryOrder::acquire);
     const u64 end = m_published.load(MemoryOrder::acquire);
     const u64 begin = m_consumed.load(MemoryOrder::acquire);
+    const auto error = m_error.load(MemoryOrder::acquire);
+    const b8 current = buffered == m_seekGeneration.load(MemoryOrder::acquire);
+    const b8 ready = current && error == AudioError::None;
     return {
         .starvedFrames = m_starved.load(MemoryOrder::relaxed),
-        .bufferedFrames = end > begin ? static_cast<u32>(end - begin) : 0u,
+        .bufferedFrames = ready && end > begin && end - begin <= m_capacity ? static_cast<u32>(end - begin) : 0u,
         .ready = ready,
-        .error = m_error.load(MemoryOrder::acquire),
+        .error = current ? error : AudioError::None,
     };
 }
 
 Expected<b8, AudioError::Enum> AudioStreamLane::service(CpuTaskScheduler& scheduler){
-    if(!m_source || !idle() || m_error.load(MemoryOrder::acquire) != AudioError::None)
+    if(!m_source || !idle())
         return false;
 
-    if(m_ready.load(MemoryOrder::acquire)){
+    if(m_seekGeneration.load(MemoryOrder::acquire) == m_bufferGeneration.load(MemoryOrder::acquire)){
+        if(m_error.load(MemoryOrder::acquire) != AudioError::None)
+            return false;
         const u64 begin = m_consumed.load(MemoryOrder::acquire);
         const u64 end = m_published.load(MemoryOrder::relaxed);
         if(end > begin + m_capacity / 2u)
@@ -141,29 +149,45 @@ Expected<b8, AudioError::Enum> AudioStreamLane::service(CpuTaskScheduler& schedu
 }
 
 void AudioStreamLane::refill(){
-    const u64 begin = m_consumed.load(MemoryOrder::acquire);
-    if(!m_ready.load(MemoryOrder::relaxed)){
-        const auto opened = m_source->open(m_path);
-        if(!opened){
-            m_error.store(opened.error() == AudioError::None ? AudioError::StreamReadFailed : opened.error(), MemoryOrder::release);
-            return;
+    const u64 request = m_seekGeneration.load(MemoryOrder::acquire);
+    const auto result = fill(request);
+    if(!result){
+        m_decoder.reset();
+        m_error.store(result.error() == AudioError::None ? AudioError::StreamReadFailed : result.error(), MemoryOrder::release);
+    }
+    else if(request != m_bufferGeneration.load(MemoryOrder::relaxed))
+        m_error.store(AudioError::None, MemoryOrder::release);
+    m_bufferGeneration.store(request, MemoryOrder::release);
+}
+
+Expected<void, AudioError::Enum> AudioStreamLane::fill(const u64 request){
+    if(m_decoder.format().frameCount == 0u){
+        if(const auto opened = m_source->open(m_path, m_decoder); !opened)
+            return MakeUnexpected(opened.error());
+        const AudioStreamInfo format = m_decoder.format();
+        if(format.frameCount == 0u)
+            return MakeUnexpected(AudioError::InvalidStream);
+        if(!m_opened.load(MemoryOrder::relaxed)){
+            m_info = format;
+            m_opened.store(true, MemoryOrder::release);
         }
-        if(opened->sampleRate == 0u || opened->frameCount == 0u || (opened->channels != 1u && opened->channels != s_AudioChannels)){
-            m_error.store(AudioError::InvalidClip, MemoryOrder::release);
-            return;
-        }
-        if(begin >= opened->frameCount){
-            m_error.store(AudioError::InvalidVoiceParameters, MemoryOrder::release);
-            return;
-        }
-        m_info = *opened;
+        else if(format.frameCount != m_info.frameCount || format.sampleRate != m_info.sampleRate || format.channels != m_info.channels)
+            return MakeUnexpected(AudioError::InvalidStream);
     }
 
-    const u64 first = Max(begin, m_published.load(MemoryOrder::relaxed));
+    const u64 begin = m_consumed.load(MemoryOrder::acquire);
+    const b8 prime = request != m_bufferGeneration.load(MemoryOrder::relaxed);
     const u64 frames = m_info.frameCount;
-    const u64 end = m_looping.load(MemoryOrder::acquire) ? begin + m_capacity : begin + Min<u64>(m_capacity, frames - begin % frames);
+    if(prime && begin >= frames)
+        return MakeUnexpected(AudioError::InvalidVoiceParameters);
+
+    const u64 first = prime ? begin : Max(begin, m_published.load(MemoryOrder::relaxed));
+    const u64 capacity = prime ? m_prebuffer : m_capacity;
+    const u64 end = m_looping.load(MemoryOrder::acquire) ? begin + capacity : begin + Min(capacity, frames - begin % frames);
     u64 write = first;
     while(write < end){
+        if(m_seekGeneration.load(MemoryOrder::acquire) != request)
+            return {};
         const u64 filled = write - first;
         const u64 target = write % m_capacity;
         const u64 contiguous = Min(end - write, m_capacity - target);
@@ -178,29 +202,30 @@ void AudioStreamLane::refill(){
         }
 
         const u32 count = static_cast<u32>(Min(contiguous, Min(frames - filled, frames - write % frames)));
-        if(const auto read = readFrames(write, count); !read){
-            m_error.store(read.error() == AudioError::None ? AudioError::StreamReadFailed : read.error(), MemoryOrder::release);
-            return;
-        }
+        const Span<f32> destination = m_samples.subspan(target * m_info.channels, static_cast<usize>(count) * m_info.channels);
+        if(const auto read = m_decoder.readFrames(static_cast<u32>(write % frames), destination); !read)
+            return MakeUnexpected(read.error());
         write += count;
     }
     m_published.store(write, MemoryOrder::release);
-    m_ready.store(true, MemoryOrder::release);
+    return {};
 }
 
-Expected<void, AudioError::Enum> AudioStreamLane::readFrames(const u64 first, const u32 count){
-    const u32 channels = m_info.channels;
-    const u64 offset = first % m_info.frameCount * channels * sizeof(f32);
-    const Span<f32> frames = m_samples.subspan(first % m_capacity * channels, static_cast<usize>(count) * channels);
-    const Span<u8> bytes(reinterpret_cast<u8*>(frames.data()), frames.size_bytes());
-    const auto read = m_source->readPcm(m_path, offset, bytes);
-    if(!read)
-        return MakeUnexpected(read.error());
-    if(*read != bytes.size())
-        return MakeUnexpected(AudioError::StreamReadFailed);
-    if(!AudioClip::ValidSamples(bytes))
-        return MakeUnexpected(AudioError::InvalidClip);
-    return {};
+void AudioStreamLane::seek(const u32 frame)noexcept NWB_AUDIO_NONBLOCKING{
+    const u64 request = m_seekGeneration.load(MemoryOrder::relaxed);
+    if(m_bufferGeneration.load(MemoryOrder::acquire) == request && m_error.load(MemoryOrder::acquire) == AudioError::None){
+        const u64 begin = m_consumed.load(MemoryOrder::relaxed);
+        const u64 end = m_published.load(MemoryOrder::acquire);
+        const u64 frames = m_info.frameCount;
+        const u64 distance = (frame + frames - begin % frames) % frames;
+        if(begin < end && distance < end - begin){
+            m_consumed.store(begin + distance, MemoryOrder::release);
+            return;
+        }
+    }
+
+    m_consumed.store(frame, MemoryOrder::release);
+    m_seekGeneration.store(request + 1u, MemoryOrder::release);
 }
 
 
@@ -208,7 +233,9 @@ Expected<void, AudioError::Enum> AudioStreamLane::readFrames(const u64 first, co
 
 
 usize AudioStreamingPool::RequiredBytes(const AudioStreamingConfig& config){
-    if(config.maxStreams == 0u || config.maxStreams > __hidden_audio_streaming::s_MaxStreams || config.bufferFrames < 2u || config.bufferFrames > __hidden_audio_streaming::s_MaxBufferFrames)
+    if(config.maxStreams == 0u || config.maxStreams > __hidden_audio_streaming::s_MaxStreams)
+        return 0u;
+    if(config.bufferFrames < 2u || config.bufferFrames > __hidden_audio_streaming::s_MaxBufferFrames || config.prebufferFrames > config.bufferFrames)
         return 0u;
 
     const usize lanes = Alloc::PersistentArena::StructureAlignedSize(sizeof(AudioStreamLane) * config.maxStreams, alignof(AudioStreamLane));
@@ -243,6 +270,7 @@ Expected<void, AudioError::Enum> AudioStreamingPool::prepare(const AudioStreamin
         if(!lane.m_gate)
             return MakeUnexpected(AudioError::OutOfMemory);
         lane.m_capacity = config.bufferFrames;
+        lane.m_prebuffer = config.prebufferFrames == 0u ? config.bufferFrames : config.prebufferFrames;
         lane.m_samples = { m_samples.get() + i * stride, stride };
     }
     m_capacity = config.maxStreams;

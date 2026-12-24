@@ -239,6 +239,10 @@ Expected<void, AudioError::Enum> AudioMixer::setPitch(const AudioVoiceHandle han
     return enqueue({ .handle = handle, .operation = AudioMixerOperation::Pitch, .params = { .pitch = pitch } });
 }
 
+Expected<void, AudioError::Enum> AudioMixer::seek(const AudioVoiceHandle handle, const u32 sourceFrame)noexcept{
+    return enqueue({ .handle = handle, .operation = AudioMixerOperation::Seek, .params = { .startFrame = sourceFrame } });
+}
+
 Expected<void, AudioError::Enum> AudioMixer::setLooping(const AudioVoiceHandle handle, const b8 looping)noexcept{
     return enqueue({ .handle = handle, .operation = AudioMixerOperation::Looping, .params = { .looping = looping } });
 }
@@ -381,11 +385,22 @@ Expected<void, AudioError::Enum> AudioMixer::enqueue(Command command)noexcept{
     if(command.operation == AudioMixerOperation::Route && !m_dsp.validBus(command.params.bus))
         return MakeUnexpected(AudioError::InvalidBus);
     const Slot& slot = m_slots[command.handle.index];
+    if(command.operation == AudioMixerOperation::Seek){
+        u32 frames = slot.clip.frameCount();
+        if(slot.stream != s_NoStream){
+            const AudioStreamLane& stream = m_streams.m_lanes[slot.stream];
+            if(!stream.m_opened.load(MemoryOrder::acquire))
+                return MakeUnexpected(AudioError::StreamNotReady);
+            frames = stream.m_info.frameCount;
+        }
+        if(command.params.startFrame >= frames)
+            return MakeUnexpected(AudioError::InvalidSeek);
+    }
     if(command.operation == AudioMixerOperation::Pitch){
         u32 rate = slot.clip.sampleRate();
         if(slot.stream != s_NoStream){
             const AudioStreamLane& stream = m_streams.m_lanes[slot.stream];
-            if(stream.m_ready.load(MemoryOrder::acquire))
+            if(stream.m_opened.load(MemoryOrder::acquire))
                 rate = stream.m_info.sampleRate;
         }
         command.step = AudioVoice::PlaybackStep(rate, command.params.pitch);

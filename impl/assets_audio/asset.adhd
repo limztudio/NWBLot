@@ -9,9 +9,23 @@
 
 
 const u32 s_AudioClipMagic = 0x4341574eu;
-const u32 s_AudioClipVersion = 1u;
+const u32 s_AudioClipVersion = 2u;
 const StringView s_AudioClipDiagnostic = "Audio clip";
 const StringView s_WaveExtension = ".wav";
+const StringView s_FlacExtension = ".flac";
+const StringView s_OggExtension = ".ogg";
+const StringView s_OpusExtension = ".opus";
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+enum<u32> AudioEncoding{
+    Pcm,
+    Flac,
+    Vorbis,
+    Opus,
+}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -24,11 +38,12 @@ class AudioClipHeader{
     public u32 sampleRate = 0u;
     public u32 channels = 0u;
     public u32 frameCount = 0u;
-    public u32 reserved = 0u;
+    public u32 encoding = cast<u32>(AudioEncoding::Pcm);
+    public u64 payloadBytes = 0ul;
 }
 
 const usize s_AudioClipHeaderBytes = size_of<AudioClipHeader>();
-static_assert(s_AudioClipHeaderBytes == 24u && align_of<AudioClipHeader>() == 1u, "Audio clip payload layout mismatch");
+static_assert(s_AudioClipHeaderBytes == 32u && align_of<AudioClipHeader>() == 1u, "Audio clip payload layout mismatch");
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -37,15 +52,33 @@ static_assert(s_AudioClipHeaderBytes == 24u && align_of<AudioClipHeader>() == 1u
 [asset("audio_clip")]
 class AudioClipAsset{
     private AudioClip m_clip;
+    private AudioClipHeader m_header;
+    private Vector<u8> m_encoded;
+
 
     public const AudioClip clip()const{ return this.m_clip; }
-    public void setClip(const AudioClip clip){ this.m_clip = clip; }
+    public AudioClipHeader header()const{ return this.m_header; }
+    public Span<u8> encoded()const{ return Span<u8>(this.m_encoded); }
+
+    public void setClip(const AudioClip clip){
+        this.m_encoded.clear();
+        this.m_clip = clip;
+        this.m_header = AudioClipHeader();
+        this.m_header.sampleRate = clip.sampleRate();
+        this.m_header.channels = clip.channels();
+        this.m_header.frameCount = clip.frameCount();
+        this.m_header.payloadBytes = cast<u64>(clip.samples().size()) * size_of<f32>();
+    }
+
+    public void setEncoded(const AudioClipHeader header, const Span<u8> data){
+        this.m_clip = AudioClip();
+        this.m_header = header;
+        this.m_encoded.assign(data.begin(), data.end());
+    }
+
     public b8 validatePayload()const;
     public b8 loadBinary(const Span<u8> binary);
 }
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -38,6 +38,9 @@ b8 RegisterAudioCookDependencies(mut CookDependencyRegistry registry){
 
 
 registration AssetPairedSidecar(s_WaveExtension);
+registration AssetPairedSidecar(s_FlacExtension);
+registration AssetPairedSidecar(s_OggExtension);
+registration AssetPairedSidecar(s_OpusExtension);
 registration CookEntry(AudioClipCookEntry, AudioClipAsset, AudioClipAssetCodec, s_AudioClipDiagnostic, true, "audio_clip", false, ParseAudioClipCookMetadata, BuildAudioClipAsset);
 registration CookEntry(AudioEmitterCookEntry, AudioEmitterComponentAsset, AudioEmitterCodec, s_AudioEmitterDiagnostic, true, "component", true, ParseAudioEmitterMetadata, CookAudioEmitter);
 registration CookEntry(AudioListenerCookEntry, AudioListenerComponentAsset, AudioListenerCodec, s_AudioListenerDiagnostic, true, "component", true, ParseAudioListenerMetadata, CookAudioListener);

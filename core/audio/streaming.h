@@ -5,7 +5,7 @@
 #pragma once
 
 
-#include "types.h"
+#include "decoder.h"
 
 #include <core/alloc/persistent.h>
 
@@ -34,12 +34,7 @@ struct AudioStreamingConfig{
     usize memoryBudgetBytes = 272u * 1024u;
     u32 maxStreams = 4u;
     u32 bufferFrames = 8192u;
-};
-
-struct AudioStreamInfo{
-    u32 sampleRate = 0u;
-    u32 channels = 0u;
-    u32 frameCount = 0u;
+    u32 prebufferFrames = 0u;
 };
 
 struct AudioStreamSnapshot{
@@ -59,8 +54,7 @@ public:
 
 
 public:
-    [[nodiscard]] virtual Expected<AudioStreamInfo, AudioError::Enum> open(const Name& path)const = 0;
-    [[nodiscard]] virtual Expected<usize, AudioError::Enum> readPcm(const Name& path, u64 byteOffset, Span<u8> destination)const = 0;
+    [[nodiscard]] virtual Expected<void, AudioError::Enum> open(const Name& path, AudioDecoderSlot& decoder)const = 0;
 };
 
 
@@ -116,7 +110,8 @@ private:
     [[nodiscard]] AudioStreamSnapshot snapshot()const noexcept;
     [[nodiscard]] Expected<b8, AudioError::Enum> service(CpuTaskScheduler& scheduler);
     void refill();
-    [[nodiscard]] Expected<void, AudioError::Enum> readFrames(u64 first, u32 count);
+    [[nodiscard]] Expected<void, AudioError::Enum> fill(u64 request);
+    void seek(u32 frame)noexcept NWB_AUDIO_NONBLOCKING;
 
 
 private:
@@ -126,11 +121,15 @@ private:
     Name m_path;
     b8 m_assigned = false;
     u32 m_capacity = 0u;
+    u32 m_prebuffer = 0u;
     Span<f32> m_samples;
+    AudioDecoderSlot m_decoder;
     AudioStreamInfo m_info;
     f32 m_pitch = 1.0f;
     Atomic<b8> m_looping{ false };
-    Atomic<b8> m_ready{ false };
+    Atomic<b8> m_opened{ false };
+    Atomic<u64> m_seekGeneration{ 1u };
+    Atomic<u64> m_bufferGeneration{ 0u };
     Atomic<AudioError::Enum> m_error{ AudioError::None };
     Atomic<u64> m_published{ 0u };
     Atomic<u64> m_consumed{ 0u };

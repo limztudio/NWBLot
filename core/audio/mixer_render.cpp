@@ -63,6 +63,11 @@ void AudioMixer::apply(const Command& command)noexcept{
         if(m_slots[index].stream != s_NoStream)
             m_streams.m_lanes[m_slots[index].stream].m_pitch = command.params.pitch;
         break;
+    case AudioMixerOperation::Seek:
+        voice.position = command.params.startFrame * AudioVoice::s_FrameUnits;
+        if(m_slots[index].stream != s_NoStream)
+            m_streams.m_lanes[m_slots[index].stream].seek(command.params.startFrame);
+        break;
     case AudioMixerOperation::Looping: voice.looping = command.params.looping; break;
     case AudioMixerOperation::Route: voice.bus = command.params.bus; break;
     default: break;

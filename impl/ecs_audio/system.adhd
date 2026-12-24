@@ -3,7 +3,7 @@
 
 
 #include <impl/ecs_audio/components.adhd>
-#include <impl/audio/pcm_stream.adhd>
+#include <impl/audio/clip_stream.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -14,6 +14,7 @@ class EmitterPlayback{
     public ComponentInstanceId instance = s_InvalidComponentInstanceId;
     public AssetRef<AudioClipAsset> clip;
     public u64 revision = 0u;
+    public u64 seekRevision = 0u;
     public b8 streaming = false;
     public AudioVoiceHandle voice;
     public AudioVoiceParams applied;
@@ -38,13 +39,14 @@ AudioVoiceParams EmitterParameters(const AudioEmitterComponent emitter, const f3
     params.volume = (VectorSingle(emitter.volume) * VectorSingle(gain)).x;
     params.pan = emitter.pan;
     params.pitch = emitter.pitch;
+    params.startFrame = emitter.seekFrame();
     params.bus = emitter.bus;
     params.looping = emitter.looping;
     params.paused = emitter.paused;
     return params;
 }
 
-Expected<void, AudioError> UpdateEmitterVoice(mut AudioMixer mixer, mut EmitterPlayback active, const AudioVoiceParams desired){
+Expected<void, AudioError> UpdateEmitterVoice(mut AudioMixer mixer, mut EmitterPlayback active, const AudioVoiceParams desired, const u64 seekRevision){
     if(desired.paused && !active.applied.paused){
         const auto result = mixer.pause(active.voice);
         if(!result.has_value())
@@ -81,6 +83,12 @@ Expected<void, AudioError> UpdateEmitterVoice(mut AudioMixer mixer, mut EmitterP
             return MakeUnexpected(result.error());
         active.applied.looping = desired.looping;
     }
+    if(active.seekRevision != seekRevision){
+        const auto result = mixer.seek(active.voice, desired.startFrame);
+        if(!result.has_value() && result.error() != AudioError::InvalidSeek)
+            return MakeUnexpected(result.error());
+        active.seekRevision = seekRevision;
+    }
     if(!desired.paused && active.applied.paused){
         const auto result = mixer.resume(active.voice);
         if(!result.has_value())
@@ -98,7 +106,7 @@ Expected<void, AudioError> UpdateEmitterVoice(mut AudioMixer mixer, mut EmitterP
 class AudioSystem{
     private Optional<mut AssetManager> m_assets;
     private Optional<mut AudioMixer> m_mixer;
-    private Optional<AudioPcmStreamSource> m_streamSource;
+    private Optional<AudioClipStreamSource> m_streamSource;
     private HashMap<Name, AudioClip> m_clips;
     private HashMap<u32, EmitterPlayback> m_active;
     private Vector<u32> m_removed;
@@ -217,8 +225,8 @@ class AudioSystem{
                     this.m_active.erase(slot);
                     return;
                 }
-                const auto synced = UpdateEmitterVoice(this.m_mixer.value(), active, EmitterParameters(emitter, gain));
-                if(!synced.has_value() && synced.error() != AudioError::CommandQueueFull){
+                const auto synced = UpdateEmitterVoice(this.m_mixer.value(), active, EmitterParameters(emitter, gain), emitter.seekRevision());
+                if(!synced.has_value() && synced.error() != AudioError::CommandQueueFull && synced.error() != AudioError::StreamNotReady){
                     this.cancelVoice(active.voice);
                     emitter.playing = false;
                     this.m_active.erase(slot);
@@ -234,6 +242,7 @@ class AudioSystem{
         playback.instance = instance;
         playback.clip = emitter.clip;
         playback.revision = emitter.playRevision();
+        playback.seekRevision = emitter.seekRevision();
         playback.streaming = emitter.streaming;
         playback.applied = EmitterParameters(emitter, gain);
         const auto admitted = this.startVoice(playback);

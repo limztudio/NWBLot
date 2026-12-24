@@ -134,10 +134,10 @@ void AudioVoice::mix(const Span<f32> output)noexcept NWB_AUDIO_NONBLOCKING{
 }
 
 AudioVoiceState::Enum AudioVoice::mix(AudioStreamLane& stream, const Span<f32> output)noexcept NWB_AUDIO_NONBLOCKING{
+    if(stream.m_bufferGeneration.load(MemoryOrder::acquire) != stream.m_seekGeneration.load(MemoryOrder::relaxed))
+        return AudioVoiceState::Pending;
     if(stream.m_error.load(MemoryOrder::acquire) != AudioError::None)
         return AudioVoiceState::Stopped;
-    if(!stream.m_ready.load(MemoryOrder::acquire))
-        return AudioVoiceState::Pending;
 
     if(length == 0u){
         channels = stream.m_info.channels;

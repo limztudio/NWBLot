@@ -1,0 +1,5 @@
+package: vorbis
+version: c2aa86b05e981c96bf381fc6aa11cdd03eccc2fb
+updated_utc: 2026-12-24
+source: https://github.com/xiph/vorbis/tree/c2aa86b05e981c96bf381fc6aa11cdd03eccc2fb
+notes: Vorbis decoder and vorbisfile callback API. Includes upstream signed shift fixes bb4047de and c2aa86b0. Use the shared ogg package. Omit the vorbisenc library, encoder books, utilities and sample media. Keep the source list in CMakeLists.txt, the headers it needs, and the upstream license. Strip trailing whitespace in C sources and headers. Build offline with the NWB runtime. Retain adhd/vorbis_decoder for the per-voice callback reader. Resident, streaming, looping and seek comparisons passed for packed mono Vorbis. Verified with Linux x64 Clang in dbg, opt and fin.

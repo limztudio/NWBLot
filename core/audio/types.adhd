@@ -49,6 +49,9 @@ extern enum AudioError : u8{
     StreamReadFailed,
     StreamTaskRejected,
     InvalidStream,
+    InvalidSeek,
+    StreamNotReady,
+    DecodeFailed,
     None,
 };
 

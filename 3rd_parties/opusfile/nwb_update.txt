@@ -1,0 +1,5 @@
+package: opusfile
+version: v0.12 (commit a55c164e9891a9326188b7d4d216ec9a88373739)
+updated_utc: 2026-12-24
+source: https://github.com/xiph/opusfile/tree/v0.12
+notes: Ogg Opus callback reader. Use shared ogg and opus packages. Omit URL transport, examples and tests. Keep the source list in CMakeLists.txt, the headers it needs, and the upstream license. Strip trailing whitespace in C sources and headers. Build offline with the NWB runtime. Retain adhd/opus_decoder for the per-voice callback reader. Resident, streaming, looping and seek comparisons passed for packed stereo Opus. Verified with Linux x64 Clang in dbg, opt and fin.

@@ -1,0 +1,5 @@
+package: ogg
+version: v1.3.6 (commit be05b13e98b048f0b5a0f5fa8ce514d56db5f822)
+updated_utc: 2026-12-24
+source: https://github.com/xiph/ogg/tree/v1.3.6
+notes: Ogg bitstream framing for Vorbis and Opus. Generate config_types.h from config_types.h.in using stdint.h types. Keep the source list in CMakeLists.txt, the headers it needs, and the upstream license. Strip trailing whitespace in C sources and headers. Build offline with the NWB runtime. Retain adhd/ogg_container for cook-time checks of page order, checksums and termination. The audio pipeline integration test passed with valid, corrupt, incomplete and concatenated streams. Verified with Linux x64 Clang in dbg, opt and fin.

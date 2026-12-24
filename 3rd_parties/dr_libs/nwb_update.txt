@@ -1,0 +1,5 @@
+package: dr_libs
+version: flac-0.13.4 (commit 806ee9ada8ca9827b22f76827f739c290f37ba48)
+updated_utc: 2026-12-24
+source: https://github.com/mackron/dr_libs/tree/flac-0.13.4
+notes: Only dr_flac.h from dr_libs. The local dr_flac.c instantiates the single-header decoder with stdio and Ogg FLAC disabled. Keep the source list in CMakeLists.txt, the headers it needs, and the upstream license. Strip trailing whitespace in C sources and headers. Build offline with the NWB runtime. Retain adhd/flac_decoder for the per-voice callback reader and the check for excess frames after the declared end. Resident, streaming, looping and seek comparisons passed for packed stereo FLAC. Verified with Linux x64 Clang in dbg, opt and fin.

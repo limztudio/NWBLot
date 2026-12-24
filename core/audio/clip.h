@@ -23,7 +23,7 @@ NWB_CORE_BEGIN
 
 
 class AudioClip final{
-    friend class AudioStreamLane;
+    friend class AudioDecoderSlot;
 
 
 private:

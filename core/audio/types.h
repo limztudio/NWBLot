@@ -68,6 +68,9 @@ namespace AudioError{
         StreamReadFailed,
         StreamTaskRejected,
         InvalidStream,
+        InvalidSeek,
+        StreamNotReady,
+        DecodeFailed,
         None,
     };
 };

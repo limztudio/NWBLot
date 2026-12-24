@@ -2,7 +2,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/assets_audio/asset.adhd>
+#include <impl/assets_audio/runtime.adhd>
+
+#include <3rd_parties/ogg/adhd/ogg_container.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -11,33 +13,66 @@
 class AudioClipCookEntry{
     public Name virtualPath = s_NameNone;
     public AudioClip clip;
+    public AudioClipHeader header;
+    public Vector<u8> encoded;
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<AudioClip, StringView> ReadWaveClipSource(const Path path){
-    BinaryInputStream stream(path);
-    if(!stream.isOpen())
-        return MakeUnexpected(StringView("could not open the paired .wav file"));
-    const i64 fileBytes = stream.seekEnd();
-    if(fileBytes < 12 || fileBytes > cast<i64>(u32.max) + 8 || !stream.seekBegin())
-        return MakeUnexpected(StringView("invalid RIFF file size"));
-
-    Vector<u8> bytes;
-    bytes.resize(cast<usize>(fileBytes));
-    if(!stream.readBytes(bytes) || !stream.verifyEnd())
-        return MakeUnexpected(StringView("file changed or could not be read"));
-    const auto decoded = DecodeWaveClip(Span<u8>(bytes));
-    if(!decoded.has_value()){
-        if(decoded.error() == AudioError::UnsupportedWaveFormat)
-            return MakeUnexpected(StringView("expected mono or stereo PCM8/16/24/32 or float32 WAV"));
-        if(decoded.error() == AudioError::OutOfMemory)
-            return MakeUnexpected(StringView("insufficient memory for decoded PCM"));
-        return MakeUnexpected(StringView("malformed RIFF/WAVE data or invalid PCM samples"));
+Expected<StringView> FindAudioSidecar(const Path file){
+    const Array<StringView, 4u> extensions = Array<StringView, 4u>(s_WaveExtension, s_FlacExtension, s_OggExtension, s_OpusExtension);
+    StringView selected = StringView();
+    Path path = file;
+    for(const StringView extension : extensions){
+        path.replaceExtension(extension);
+        const auto exists = FileExists(path);
+        if(!exists.has_value())
+            return MakeUnexpected(Failure());
+        if(!exists.value())
+            continue;
+        if(!selected.empty()){
+            error("Audio clip '{}' has multiple source files", file);
+            return MakeUnexpected(Failure());
+        }
+        selected = extension;
     }
-    return decoded.value();
+    if(selected.empty()){
+        error("Audio clip '{}' requires a .wav, .flac, .ogg or .opus sidecar", file);
+        return MakeUnexpected(Failure());
+    }
+    return selected;
+}
+
+Expected<void> ImportCompressedAudio(const StringView extension, mut AudioClipCookEntry entry){
+    if(extension != s_FlacExtension && !IsCompleteOggStream(Span<u8>(entry.encoded)))
+        return MakeUnexpected(Failure());
+    AudioDecoderInput input(Span<u8>(entry.encoded));
+    AudioDecoderSlot decoder;
+    u32 encoding = cast<u32>(AudioEncoding::Flac);
+    if(extension == s_OggExtension)
+        encoding = cast<u32>(AudioEncoding::Vorbis);
+    else if(extension == s_OpusExtension)
+        encoding = cast<u32>(AudioEncoding::Opus);
+
+    if(!OpenCompressedAudio(encoding, input, decoder).has_value()){
+        if(extension != s_OggExtension)
+            return MakeUnexpected(Failure());
+        encoding = cast<u32>(AudioEncoding::Opus);
+        if(!OpenCompressedAudio(encoding, input, decoder).has_value())
+            return MakeUnexpected(Failure());
+    }
+    if(!decoder.validate().has_value())
+        return MakeUnexpected(Failure());
+
+    const AudioStreamInfo format = decoder.format();
+    entry.header.encoding = encoding;
+    entry.header.sampleRate = format.sampleRate;
+    entry.header.channels = format.channels;
+    entry.header.frameCount = format.frameCount;
+    entry.header.payloadBytes = entry.encoded.size();
+    return Expected<void>();
 }
 
 Expected<AudioClipCookEntry> ParseAudioClipCookMetadata(const Name virtualPath, const Path file, const MetascriptValue value){
@@ -46,20 +81,44 @@ Expected<AudioClipCookEntry> ParseAudioClipCookMetadata(const Name virtualPath, 
         return MakeUnexpected(Failure());
     if(!value.isNull() && (!CheckMetadataAssetMap(file, value, s_AudioClipDiagnostic) || !ValidateMetadataAssetFields(file, value, s_AudioClipDiagnostic)))
         return MakeUnexpected(Failure());
+
+    const auto sidecar = FindAudioSidecar(file);
+    if(!sidecar.has_value())
+        return MakeUnexpected(Failure());
     Path path = file;
-    path.replaceExtension(s_WaveExtension);
-    const auto decoded = ReadWaveClipSource(path);
-    if(!decoded.has_value()){
-        error("Audio clip '{}' failed to import '{}': {}", virtualPath.resolvedText(), path, decoded.error());
+    path.replaceExtension(sidecar.value());
+    BinaryInputStream stream(path);
+    if(!stream.isOpen())
+        return MakeUnexpected(Failure());
+    const i64 fileBytes = stream.seekEnd();
+    if(fileBytes < 12 || fileBytes > cast<i64>(u32.max) + 8 || !stream.seekBegin())
+        return MakeUnexpected(Failure());
+    entry.encoded.resize(cast<usize>(fileBytes));
+    if(!stream.readBytes(entry.encoded) || !stream.verifyEnd())
+        return MakeUnexpected(Failure());
+
+    if(sidecar.value() == s_WaveExtension){
+        const auto decoded = DecodeWaveClip(Span<u8>(entry.encoded));
+        if(!decoded.has_value()){
+            error("Audio clip '{}' failed to import WAV '{}'", virtualPath.resolvedText(), path);
+            return MakeUnexpected(Failure());
+        }
+        entry.clip = decoded.value();
+        entry.encoded.clear();
+    }
+    else if(!ImportCompressedAudio(sidecar.value(), entry).has_value()){
+        error("Audio clip '{}' failed to decode compressed source '{}'", virtualPath.resolvedText(), path);
         return MakeUnexpected(Failure());
     }
-    entry.clip = decoded.value();
     return entry;
 }
 
 Expected<AudioClipAsset> BuildAudioClipAsset(const AudioClipCookEntry entry){
     AudioClipAsset asset(entry.virtualPath);
-    asset.setClip(entry.clip);
+    if(entry.encoded.empty())
+        asset.setClip(entry.clip);
+    else
+        asset.setEncoded(entry.header, Span<u8>(entry.encoded));
     if(!asset.validatePayload())
         return MakeUnexpected(Failure());
     return asset;
@@ -69,19 +128,25 @@ b8 SerializeAudioClipAsset(const AudioClipAsset asset, mut Vector<u8> binary){
     binary.clear();
     if(!asset.validatePayload())
         return false;
-    const borrow AudioClip clip = asset.clip();
-    AudioClipHeader header;
-    header.sampleRate = clip.sampleRate();
-    header.channels = clip.channels();
-    header.frameCount = clip.frameCount();
-    binary.reserve(size_of<AudioClipHeader>() + clip.samples().size() * size_of<f32>());
+    const AudioClipHeader header = asset.header();
+    binary.reserve(s_AudioClipHeaderBytes + cast<usize>(header.payloadBytes));
     AppendPOD(binary, header);
-    if(!AppendBinaryVectorPayload(binary, clip.samples()).has_value()){
+    if(header.encoding != cast<u32>(AudioEncoding::Pcm)){
+        if(!AppendBinaryVectorPayload(binary, asset.encoded()).has_value()){
+            binary.clear();
+            return false;
+        }
+    }
+    else if(!AppendBinaryVectorPayload(binary, asset.clip().samples()).has_value()){
         binary.clear();
         return false;
     }
     return true;
 }
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
 
 registration AssetCodecSerialize(AudioClipAssetCodec, AudioClipAsset, SerializeAudioClipAsset);
 

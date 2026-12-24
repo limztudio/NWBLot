@@ -10,8 +10,14 @@ import wave
 from pipeline_cli_tests import read_artifacts, read_volume, run_command
 
 
-CLIP = struct.Struct("<6I4f")
+CLIP = struct.Struct("<6IQ4f")
 CLIP_MAGIC = 0x4341574E
+COMPRESSED_HEADER = struct.Struct("<6IQ")
+CODEC_CASES = (
+    ("flac", 1, 44100, 2, 65539),
+    ("ogg", 2, 32000, 1, 65539),
+    ("opus", 3, 48000, 2, 98309),
+)
 EMITTER = """entity asset;
 audio_emitter_component right;
 right.clip = "project/audio/clip";
@@ -42,7 +48,18 @@ def write_wave(path: pathlib.Path, second: int) -> None:
 
 
 def check_pipeline(root: pathlib.Path, dependencies: str, builder: str, gatherer: str, repository: str, probe: str) -> None:
-    for relative in ("impl/global.adhd", "impl/assets_audio/asset.adhd", "impl/assets_audio/runtime.adhd", "impl/audio/pcm_stream.adhd", "impl/ecs_audio/components.adhd", "impl/ecs_audio/system.adhd", "impl/subsystems/audio.adhd"):
+    for relative in (
+        "impl/global.adhd",
+        "impl/assets_audio/asset.adhd",
+        "impl/assets_audio/runtime.adhd",
+        "3rd_parties/opusfile/adhd/opus_decoder.adhd",
+        "3rd_parties/vorbis/adhd/vorbis_decoder.adhd",
+        "3rd_parties/dr_libs/adhd/flac_decoder.adhd",
+        "impl/audio/clip_stream.adhd",
+        "impl/ecs_audio/components.adhd",
+        "impl/ecs_audio/system.adhd",
+        "impl/subsystems/audio.adhd",
+    ):
         target = root / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(pathlib.Path(repository) / relative, target)
@@ -75,7 +92,7 @@ def check_pipeline(root: pathlib.Path, dependencies: str, builder: str, gatherer
         raise AssertionError(f"Audio dependency closure was {paths}")
     run_command(cook, root)
     payloads = read_artifacts(built)
-    expected = CLIP.pack(CLIP_MAGIC, 1, 24000, 1, 4, 0, 0.0, 0.5, -1.0, 0.25)
+    expected = CLIP.pack(CLIP_MAGIC, 2, 24000, 1, 4, 0, 16, 0.0, 0.5, -1.0, 0.25)
     if len(payloads) != 7 or expected not in payloads.values():
         raise AssertionError("Cooked scene did not contain the normalized clip, both emitters and the listener")
     run_command(gather, root)
@@ -89,9 +106,41 @@ def check_pipeline(root: pathlib.Path, dependencies: str, builder: str, gatherer
     write_wave(sidecar, 8192)
     run_command(cook, root)
     changed = read_artifacts(built)
-    new_clip = CLIP.pack(CLIP_MAGIC, 1, 24000, 1, 4, 0, 0.0, 0.25, -1.0, 0.25)
+    new_clip = CLIP.pack(CLIP_MAGIC, 2, 24000, 1, 4, 0, 16, 0.0, 0.25, -1.0, 0.25)
     if new_clip not in changed.values() or expected in changed.values():
         raise AssertionError("Editing just the WAV did not invalidate its cached clip")
+    fixtures = pathlib.Path(__file__).resolve().parent / "assets_audio" / "fixtures"
+    conflict = sidecar.with_suffix(".flac")
+    shutil.copyfile(fixtures / "impulses.flac", conflict)
+    run_command(cook, root, failure=True)
+    conflict.unlink()
+    sidecar.unlink()
+    for extension, encoding, rate, channels, frames in CODEC_CASES:
+        compressed = clip.with_suffix(f".{extension}")
+        source = (fixtures / f"impulses.{extension}").read_bytes()
+        compressed.write_bytes(source)
+        run_command(cook, root)
+        artifacts = read_artifacts(built)
+        header = COMPRESSED_HEADER.pack(CLIP_MAGIC, 2, rate, channels, frames, encoding, len(source))
+        if header + source not in artifacts.values():
+            raise AssertionError(f"The {extension} payload or decoded format did not survive cooking")
+        run_command(gather, root)
+        if read_volume(volume) != artifacts:
+            raise AssertionError(f"The packed {extension} payload differs from its cooked bytes")
+        run_command([probe, str(volume), "compressed"], root)
+        damaged = bytearray(source)
+        damaged[-80] ^= 1
+        for invalid_data in (source[:64], source[:-1], damaged, source + source):
+            compressed.write_bytes(invalid_data)
+            run_command(cook, root, failure=True)
+        compressed.unlink()
+        if extension == "opus":
+            alias = clip.with_suffix(".ogg")
+            alias.write_bytes(source)
+            run_command(cook, root)
+            if header + source not in read_artifacts(built).values():
+                raise AssertionError("Ogg Opus was not identified by its stream data")
+            alias.unlink()
     sidecar.write_bytes(b"RIFF")
     run_command(cook, root, failure=True)
     sidecar.unlink()

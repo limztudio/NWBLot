@@ -4,28 +4,84 @@
 
 #include <impl/assets_audio/asset.adhd>
 
+#include <3rd_parties/dr_libs/adhd/flac_decoder.adhd>
+#include <3rd_parties/vorbis/adhd/vorbis_decoder.adhd>
+#include <3rd_parties/opusfile/adhd/opus_decoder.adhd>
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<AudioStreamInfo, AudioError> ParseAudioClipHeader(const Span<u8> binary, const u64 fileBytes){
-    if(binary.size() < s_AudioClipHeaderBytes)
+class CookedPcmDecoder : IAudioDecoder{
+    private AudioDecoderInput m_input;
+    private AudioClipHeader m_header;
+
+
+    public CookedPcmDecoder(const AudioDecoderInput input, const AudioClipHeader header){
+        this.m_input = input;
+        this.m_header = header;
+    }
+
+    public Expected<AudioStreamInfo, AudioError> open()override{
+        AudioStreamInfo format;
+        format.sampleRate = this.m_header.sampleRate;
+        format.channels = this.m_header.channels;
+        format.frameCount = this.m_header.frameCount;
+        return format;
+    }
+
+    public Expected<usize, AudioError> readFrames(const u32 firstFrame, mut Span<f32> destination)override{
+        return this.m_input.readPcm(firstFrame, this.m_header.channels, destination);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 ValidAudioClipHeader(const AudioClipHeader header, const u64 payloadBytes){
+    if(header.magic != s_AudioClipMagic || header.version != s_AudioClipVersion || header.encoding > cast<u32>(AudioEncoding::Opus))
+        return false;
+    if(header.sampleRate == 0u || header.frameCount == 0u || (header.channels != 1u && header.channels != 2u))
+        return false;
+    if(header.payloadBytes == 0ul || header.payloadBytes != payloadBytes)
+        return false;
+    return header.encoding != cast<u32>(AudioEncoding::Pcm) || header.payloadBytes == cast<u64>(header.frameCount) * header.channels * size_of<f32>();
+}
+
+Expected<AudioClipHeader, AudioError> ParseAudioClipHeader(const Span<u8> binary, const u64 fileBytes){
+    if(binary.size() < s_AudioClipHeaderBytes || fileBytes < s_AudioClipHeaderBytes)
         return MakeUnexpected(AudioError::InvalidClip);
     usize cursor = 0u;
     const auto header = ReadPOD<AudioClipHeader>(binary, cursor);
-    if(!header.has_value())
+    if(!header.has_value() || !ValidAudioClipHeader(header.value(), fileBytes - s_AudioClipHeaderBytes))
         return MakeUnexpected(AudioError::InvalidClip);
-    const AudioClipHeader h = header.value();
-    if(h.magic != s_AudioClipMagic || h.version != s_AudioClipVersion || h.reserved != 0u || h.sampleRate == 0u || h.frameCount == 0u || (h.channels != 1u && h.channels != 2u))
+    return header.value();
+}
+
+Expected<void, AudioError> OpenCompressedAudio(const u32 encoding, const AudioDecoderInput input, mut AudioDecoderSlot decoder){
+    if(encoding == cast<u32>(AudioEncoding::Flac))
+        return decoder.open<FlacDecoder>(input);
+    if(encoding == cast<u32>(AudioEncoding::Vorbis))
+        return decoder.open<VorbisDecoder>(input);
+    if(encoding == cast<u32>(AudioEncoding::Opus))
+        return decoder.open<OggOpusDecoder>(input);
+    return MakeUnexpected(AudioError::InvalidClip);
+}
+
+Expected<void, AudioError> OpenCookedAudio(const AudioClipHeader header, const AudioDecoderInput input, mut AudioDecoderSlot decoder){
+    if(header.encoding == cast<u32>(AudioEncoding::Pcm))
+        return decoder.open<CookedPcmDecoder>(input, header);
+
+    const auto opened = OpenCompressedAudio(header.encoding, input, decoder);
+    if(!opened.has_value())
+        return MakeUnexpected(opened.error());
+    const AudioStreamInfo format = decoder.format();
+    if(format.sampleRate != header.sampleRate || format.channels != header.channels || format.frameCount != header.frameCount){
+        decoder.reset();
         return MakeUnexpected(AudioError::InvalidClip);
-    const u64 expectedBytes = cast<u64>(h.frameCount) * h.channels * size_of<f32>();
-    if(fileBytes != s_AudioClipHeaderBytes + expectedBytes)
-        return MakeUnexpected(AudioError::InvalidClip);
-    AudioStreamInfo format;
-    format.sampleRate = h.sampleRate;
-    format.channels = h.channels;
-    format.frameCount = h.frameCount;
-    return format;
+    }
+    return Expected<void, AudioError>();
 }
 
 
@@ -33,7 +89,11 @@ Expected<AudioStreamInfo, AudioError> ParseAudioClipHeader(const Span<u8> binary
 
 
 b8 AudioClipAsset::validatePayload()const{
-    return this.checkVirtualPath(s_AudioClipDiagnostic) && this.m_clip.valid();
+    if(!this.checkVirtualPath(s_AudioClipDiagnostic))
+        return false;
+    if(this.m_header.encoding == cast<u32>(AudioEncoding::Pcm))
+        return this.m_clip.valid();
+    return ValidAudioClipHeader(this.m_header, this.m_encoded.size());
 }
 
 b8 AudioClipAsset::loadBinary(const Span<u8> binary){
@@ -42,10 +102,15 @@ b8 AudioClipAsset::loadBinary(const Span<u8> binary){
     const auto header = ParseAudioClipHeader(binary, cast<u64>(binary.size()));
     if(!header.has_value())
         return false;
-    const auto decoded = AudioClipFromFloatBytes(binary.subspan(s_AudioClipHeaderBytes, binary.size() - s_AudioClipHeaderBytes), header.value().sampleRate, header.value().channels);
+    const Span<u8> payload = binary.subspan(s_AudioClipHeaderBytes, binary.size() - s_AudioClipHeaderBytes);
+    AudioDecoderInput input(payload);
+    AudioDecoderSlot decoder;
+    if(!OpenCookedAudio(header.value(), input, decoder).has_value())
+        return false;
+    const auto decoded = decoder.decodeClip();
     if(!decoded.has_value())
         return false;
-    this.m_clip = decoded.value();
+    this.setClip(decoded.value());
     return true;
 }
 

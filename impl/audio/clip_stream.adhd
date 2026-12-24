@@ -8,13 +8,13 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class AudioPcmStreamSource : IAudioStreamSource{
+class AudioClipStreamSource : IAudioStreamSource{
     private mut IFilesystem m_filesystem;
 
 
-    public AudioPcmStreamSource(mut IFilesystem filesystem){ this.m_filesystem = filesystem; }
+    public AudioClipStreamSource(mut IFilesystem filesystem){ this.m_filesystem = filesystem; }
 
-    public Expected<AudioStreamInfo, AudioError> open(const Name path)const override{
+    public Expected<void, AudioError> open(const Name path, mut AudioDecoderSlot decoder)const override{
         const auto size = this.m_filesystem.fileSize(path);
         if(!size.has_value())
             return MakeUnexpected(AudioError::StreamReadFailed);
@@ -25,16 +25,11 @@ class AudioPcmStreamSource : IAudioStreamSource{
         const auto result = this.m_filesystem.readRange(path, 0ul, WritableBytes(bytes));
         if(!result.has_value() || result.value() != bytes.size())
             return MakeUnexpected(AudioError::StreamReadFailed);
-        return ParseAudioClipHeader(Span<u8>(bytes), size.value());
-    }
-
-    public Expected<usize, AudioError> readPcm(const Name path, const u64 byteOffset, mut Span<u8> destination)const override{
-        if(byteOffset > u64.max - s_AudioClipHeaderBytes)
-            return MakeUnexpected(AudioError::InvalidStream);
-        const auto result = this.m_filesystem.readRange(path, s_AudioClipHeaderBytes + byteOffset, WritableBytes(destination));
-        if(!result.has_value())
-            return MakeUnexpected(AudioError::StreamReadFailed);
-        return result.value();
+        const auto header = ParseAudioClipHeader(Span<u8>(bytes), size.value());
+        if(!header.has_value())
+            return MakeUnexpected(header.error());
+        AudioDecoderInput input(this.m_filesystem, path, s_AudioClipHeaderBytes, size.value() - s_AudioClipHeaderBytes);
+        return OpenCookedAudio(header.value(), input, decoder);
     }
 }
 

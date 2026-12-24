@@ -1,0 +1,5 @@
+package: opus
+version: v1.6.1 (commit 22244de5a79bd1d6d623c32e72bf1954b56235be)
+updated_utc: 2026-12-24
+source: https://github.com/xiph/opus/tree/v1.6.1
+notes: Portable floating-point Opus decoder including CELT, SILK and multistream. Retain the decoder dependency closure of the portable source lists in the upstream makefiles. Omit tools, test vectors, training data, DNN features and architecture-specific dispatch. Keep the source list in CMakeLists.txt, the headers it needs, and the upstream license. Strip trailing whitespace in C sources and headers. Build offline with the NWB runtime. The opusfile ADHD binding consumes this library. The packed Opus playback and seeking checks passed. Verified with Linux x64 Clang in dbg, opt and fin.

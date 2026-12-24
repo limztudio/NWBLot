@@ -8,6 +8,6 @@ nwb_target_adhd_sources(nwb_audio_effects NAMESPACE "NWB::Impl" SOURCES
 )
 target_link_libraries(nwb_audio_effects PUBLIC nwb_audio)
 
-nwb_declare_static_library(nwb_audio_pcm)
-nwb_target_adhd_sources(nwb_audio_pcm NAMESPACE "NWB::Impl" SOURCES "${CMAKE_CURRENT_LIST_DIR}/pcm_stream.adhd")
-target_link_libraries(nwb_audio_pcm PUBLIC nwb_assets_audio nwb_filesystem)
+nwb_declare_static_library(nwb_audio_streams)
+nwb_target_adhd_sources(nwb_audio_streams NAMESPACE "NWB::Impl" SOURCES "${CMAKE_CURRENT_LIST_DIR}/clip_stream.adhd")
+target_link_libraries(nwb_audio_streams PUBLIC nwb_assets_audio nwb_filesystem)

@@ -7,6 +7,7 @@
 #include <impl/fs_volume/factory.adhd>
 #include <impl/assets_scene/asset.adhd>
 #include <impl/ecs_audio/system.adhd>
+#include <impl/audio/clip_stream.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -54,7 +55,98 @@ class MonitorCrossfeed : IAudioEffect{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 CheckAudioScene(const Path directory){
+b8 CheckCompressedAudio(mut IFilesystem filesystem){
+    const Name path = "project/audio/clip";
+    Vector<u8> binary;
+    if(!filesystem.readFile(path, binary))
+        return false;
+    AudioClipAsset asset(path);
+    if(!asset.loadBinary(Span<u8>(binary)))
+        return false;
+    const AudioClip clip = asset.clip();
+    if(!clip.valid() || clip.frameCount() < 60000u || Abs(clip.samples()[0u]) < 0.125f)
+        return false;
+    const Span<u8> data = Span<u8>(binary);
+    const auto parsed = ParseAudioClipHeader(data, cast<u64>(data.size()));
+    if(!parsed.has_value() || parsed.value().encoding == cast<u32>(AudioEncoding::Pcm))
+        return false;
+    if(asset.loadBinary(data.subspan(0u, data.size() - 1u)))
+        return false;
+    binary[8u] = binary[8u] ^ 1u;
+    if(asset.loadBinary(Span<u8>(binary)) || asset.clip().frameCount() != clip.frameCount())
+        return false;
+
+    AudioClipStreamSource source(filesystem);
+    CpuTaskScheduler tasks(2u);
+    AudioRenderer streamed;
+    AudioRenderer resident;
+    if(!streamed.start().has_value() || !resident.start().has_value())
+        return false;
+    AudioStreamingConfig config;
+    config.maxStreams = 2u;
+    config.bufferFrames = 1025u;
+    config.prebufferFrames = 513u;
+    config.memoryBudgetBytes = AudioMixerRequiredStreamingBytes(config);
+    mut AudioMixer mixer = streamed.mixer();
+    mut AudioMixer reference = resident.mixer();
+    if(!mixer.prepareStreaming(config).has_value())
+        return false;
+
+    AudioVoiceParams params;
+    params.looping = true;
+    params.pan = -1.0f;
+    const auto left = mixer.playStream(source, path, params);
+    const auto expectedLeft = reference.play(clip, params);
+    params.pan = 1.0f;
+    params.startFrame = clip.frameCount() - 3u;
+    const auto right = mixer.playStream(source, path, params);
+    const auto expectedRight = reference.play(clip, params);
+    if(!left.has_value() || !right.has_value() || !expectedLeft.has_value() || !expectedRight.has_value())
+        return false;
+
+    f32 tolerance = 0.000001f;
+    if(parsed.value().encoding == cast<u32>(AudioEncoding::Opus))
+        tolerance = 0.001f;
+    Array<f32, 514u> output;
+    Array<f32, 514u> expected;
+    mut Span<f32> samples(output.data(), output.size());
+    mut Span<f32> comparison(expected.data(), expected.size());
+    for(u32 block = 0u; block < 20u; ++block){
+        if(block == 6u || block == 15u){
+            u32 target = 32768u;
+            if(block == 15u)
+                target = 0u;
+            if(!mixer.seek(left.value(), target).has_value() || !reference.seek(expectedLeft.value(), target).has_value())
+                return false;
+            if(!mixer.seek(right.value(), target + 1u).has_value() || !reference.seek(expectedRight.value(), target + 1u).has_value())
+                return false;
+            mut Span<f32> boundary = samples.subspan(0u, 2u);
+            if(!streamed.render(boundary).has_value() || output[0u] != 0.0f || output[1u] != 0.0f)
+                return false;
+        }
+        if(!mixer.serviceStreams(tasks).has_value())
+            return false;
+        tasks.wait();
+        if(!streamed.render(samples).has_value() || !resident.render(comparison).has_value())
+            return false;
+        for(usize i = 0u; i < output.size(); ++i){
+            if(!IsFinite(VectorSingle(output[i])) || Abs(output[i] - expected[i]) > tolerance){
+                error("Compressed audio mismatch in block {} at sample {} with {} against {}", block, i, output[i], expected[i]);
+                return false;
+            }
+        }
+    }
+    const auto status = mixer.streamSnapshot(left.value());
+    if(!status.has_value() || status.value().starvedFrames != 0u || status.value().error != AudioError::None)
+        return false;
+    return mixer.detachStreamSource(source).has_value();
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 CheckAudioScene(const Path directory, const b8 compressed){
     HeapStorage storage(Name("tests/audio/volume"));
     VolumeMountDesc desc(storage);
     if(!desc.volumeName.assign("graphics"))
@@ -64,6 +156,8 @@ b8 CheckAudioScene(const Path directory){
     desc.createIfMissing = false;
     const auto mounted = CreateFilesystem(storage, desc, VolumeFilesystemFactory());
     if(!mounted.has_value())
+        return false;
+    if(compressed && !CheckCompressedAudio(mounted.value().deref()))
         return false;
     u32 clipReads = 0u;
     AudioVolumeSource source(mounted.value().deref(), clipReads);
@@ -76,6 +170,8 @@ b8 CheckAudioScene(const Path directory){
     AudioStreamingConfig streaming;
     streaming.maxStreams = 1u;
     streaming.bufferFrames = 2u;
+    if(compressed)
+        streaming.bufferFrames = 32u;
     streaming.memoryBudgetBytes = AudioMixerRequiredStreamingBytes(streaming);
     if(!renderer.mixer().prepareStreaming(streaming).has_value())
         return false;
@@ -110,20 +206,43 @@ b8 CheckAudioScene(const Path directory){
         if(!renderer.render(part).has_value())
             return false;
     }
-    const Array<f32, 8u> right = Array<f32, 8u>(0.0f, 0.03125f, 0.0625f, -0.03125f, -0.125f, -0.046875f, 0.03125f, 0.015625f);
-    for(usize i = 0u; i < right.size(); ++i){
-        if(output[2u * i] != 0.25f * right[i] || output[2u * i + 1u] != right[i])
+    if(compressed){
+        if(Abs(output[1u]) < 0.001f)
             return false;
+        world.view<AudioEmitterComponent>().each(lambda[](const EntityID entity, mut AudioEmitterComponent emitter) -> void{
+            if(emitter.playing)
+                emitter.seek(32768u);
+        });
+        if(!world.tick(0.016f).has_value() || !renderer.render(samples).has_value())
+            return false;
+        for(const f32 value : output){
+            if(value != 0.0f)
+                return false;
+        }
+        if(!world.tick(0.016f).has_value())
+            return false;
+        tasks.wait();
+        if(!renderer.render(samples).has_value() || Abs(output[1u]) < 0.001f)
+            return false;
+    }
+    else{
+        const Array<f32, 8u> right = Array<f32, 8u>(0.0f, 0.03125f, 0.0625f, -0.03125f, -0.125f, -0.046875f, 0.03125f, 0.015625f);
+        for(usize i = 0u; i < right.size(); ++i){
+            if(output[2u * i] != 0.25f * right[i] || output[2u * i + 1u] != right[i])
+                return false;
+        }
     }
     if(clipReads != 0u)
         return false;
     world.view<AudioEmitterComponent>().each(lambda[](const EntityID entity, mut AudioEmitterComponent emitter) -> void{
         emitter.streaming = false;
     });
-    if(!world.tick(0.016f).has_value() || !renderer.render(samples).has_value() || clipReads != 1u)
+    Array<f32, 16u> resident;
+    mut Span<f32> comparison(resident.data(), resident.size());
+    if(!world.tick(0.016f).has_value() || !renderer.render(comparison).has_value() || clipReads != 1u)
         return false;
-    for(usize i = 0u; i < right.size(); ++i){
-        if(output[2u * i] != 0.25f * right[i] || output[2u * i + 1u] != right[i])
+    for(usize i = 0u; i < output.size(); ++i){
+        if(Abs(output[i] - resident[i]) > 0.000125f)
             return false;
     }
     scene.destroyStartupEntities(world);
@@ -140,7 +259,7 @@ b8 CheckAudioScene(const Path directory){
 }
 
 i32 RunConsole(const ConsoleArguments args){
-    if(args.count != 2 || !CheckAudioScene(Path(args.text(1)))){
+    if((args.count != 2 && args.count != 3) || !CheckAudioScene(Path(args.text(1)), args.count == 3)){
         error("Could not verify playback of the cooked audio scene");
         return 1;
     }

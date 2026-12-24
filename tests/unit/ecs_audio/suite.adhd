@@ -34,6 +34,7 @@ class AudioBinarySource : IAssetBinarySource{
         header.sampleRate = 48000u;
         header.channels = 1u;
         header.frameCount = 2u;
+        header.payloadBytes = 2u * size_of<f32>();
         AppendPOD(bytes, header);
         if(alternate){
             AppendF32LittleEndian(bytes, 0.75f);
@@ -367,6 +368,36 @@ void VerifyAudioEcs_StreamingWithoutAFilesystemDoesNotLoadAResidentClip(){
     EXPECT_EQ(test.output[0u], 0.25f);
 }
 
+void VerifyAudioEcs_PausedEmitterRetriesItsSeekAndResumesWithoutRetriggering(){
+    AudioWorld test;
+    AudioMixerConfig config;
+    config.commandCapacity = 1u;
+    ASSERT_TRUE(test.renderer.start(config).has_value());
+    test.install();
+    Entity entity = test.world.createEntity();
+    const ComponentInstanceId id = AddEmitter(entity, 0.0f);
+    const Optional<mut AudioEmitterComponent> found = entity.borrowComponentById<AudioEmitterComponent>(id);
+    ASSERT_TRUE(found.has_value());
+    mut AudioEmitterComponent emitter = found.value();
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[0u], 0.25f);
+    emitter.pause();
+    emitter.seek(1u);
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[0u], 0.0f);
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[0u], 0.0f);
+    emitter.resume();
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[0u], -0.5f);
+    EXPECT_EQ(test.output[2u], 0.25f);
+    emitter.seek(0u);
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[0u], 0.25f);
+    EXPECT_TRUE(emitter.playing);
+    EXPECT_EQ(test.reads, 1u);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -380,6 +411,7 @@ NWB_ADHD_GTEST(AudioEcs, ShutdownDetachesEmittersAndPreservesUnrelatedVoices, Ve
 NWB_ADHD_GTEST(AudioEcs, MissingClipStopsOnceAndAChangedReferenceCanRecover, VerifyAudioEcs_MissingClipStopsOnceAndAChangedReferenceCanRecover)
 NWB_ADHD_GTEST(AudioEcs, ReroutingRetriesWithoutRestartingTheEmitter, VerifyAudioEcs_ReroutingRetriesWithoutRestartingTheEmitter)
 NWB_ADHD_GTEST(AudioEcs, StreamingWithoutAFilesystemDoesNotLoadAResidentClip, VerifyAudioEcs_StreamingWithoutAFilesystemDoesNotLoadAResidentClip)
+NWB_ADHD_GTEST(AudioEcs, PausedEmitterRetriesItsSeekAndResumesWithoutRetriggering, VerifyAudioEcs_PausedEmitterRetriesItsSeekAndResumesWithoutRetriggering)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

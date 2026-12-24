@@ -1,0 +1,46 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_name("::NWB::Core::AudioStreamInfo")]
+extern class AudioStreamInfo{
+    u32 sampleRate;
+    u32 channels;
+    u32 frameCount;
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_name("::NWB::Core::AudioDecoderInput")]
+extern class AudioDecoderInput{
+    AudioDecoderInput(const Span<u8> bytes);
+    AudioDecoderInput(const borrow IFilesystem filesystem, const Name path, const u64 offset, const u64 bytes);
+    u64 size()const;
+    u64 tell()const;
+    b8 failed()const;
+    b8 seek(const i64 offset, const FileSeekOrigin origin);
+    usize read(mut Span<u8> destination);
+    Expected<usize, AudioError> readPcm(const u32 firstFrame, const u32 channels, mut Span<f32> destination);
+};
+
+[cpp_name("::NWB::Core::IAudioDecoder")]
+extern class IAudioDecoder{
+    Expected<AudioStreamInfo, AudioError> open();
+    Expected<usize, AudioError> readFrames(const u32 firstFrame, mut Span<f32> destination);
+};
+
+[cpp_name("::NWB::Core::AudioDecoderSlot")]
+extern class AudioDecoderSlot{
+    Expected<void, AudioError> open<T>(...);
+    void reset();
+    AudioStreamInfo format()const;
+    Expected<void, AudioError> readFrames(const u32 firstFrame, mut Span<f32> destination);
+    Expected<void, AudioError> validate();
+    Expected<AudioClip, AudioError> decodeClip();
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

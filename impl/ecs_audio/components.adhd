@@ -20,16 +20,28 @@ class AudioEmitterComponent{
     public b8 playing = true;
     public b8 paused = false;
     private u64 m_playRevision = 0u;
+    private u64 m_seekRevision = 0u;
+    private u32 m_seekFrame = 0u;
+
 
     public void play(){
         ++this.m_playRevision;
+        this.m_seekFrame = 0u;
         this.playing = true;
         this.paused = false;
     }
     public void stop(){ this.playing = false; }
     public void pause(){ this.paused = true; }
     public void resume(){ this.paused = false; }
+
+    public void seek(const u32 sourceFrame){
+        this.m_seekFrame = sourceFrame;
+        ++this.m_seekRevision;
+    }
+
     public u64 playRevision()const{ return this.m_playRevision; }
+    public u64 seekRevision()const{ return this.m_seekRevision; }
+    public u32 seekFrame()const{ return this.m_seekFrame; }
 }
 
 [component("audio_listener")]

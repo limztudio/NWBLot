@@ -374,35 +374,26 @@ Expected<RefractionCaptureCapReceivers> BuildRefractionCaptureCapDraws(
     if(!anyCutReceiver)
         return MakeUnexpected(Failure());
     if(receivers.draws.size() > 1u){
-        b8 sameMaterial = true;
-        b8 anyOverlap = false;
-        const u32 refSurfaceId = frame.receiverRanges[cast<usize>(receivers.draws[0u].receiverIndex)].materialContext.x;
-        Rect unionRect = receivers.draws[0u].scissorRect;
-        for(usize d = 0u; d < receivers.draws.size(); ++d){
-            const CsgRefractionCapDraw cur = receivers.draws[d];
-            if(frame.receiverRanges[cast<usize>(cur.receiverIndex)].materialContext.x != refSurfaceId)
-                sameMaterial = false;
-            unionRect.minX = Min(unionRect.minX, cur.scissorRect.minX);
-            unionRect.maxX = Max(unionRect.maxX, cur.scissorRect.maxX);
-            unionRect.minY = Min(unionRect.minY, cur.scissorRect.minY);
-            unionRect.maxY = Max(unionRect.maxY, cur.scissorRect.maxY);
-            if(!sameMaterial){
-                for(usize prev = 0u; prev < d; ++prev){
-                    const Rect prevRect = receivers.draws[prev].scissorRect;
-                    if(cur.scissorRect.minX < prevRect.maxX && prevRect.minX < cur.scissorRect.maxX
-                        && cur.scissorRect.minY < prevRect.maxY && prevRect.minY < cur.scissorRect.maxY){
-                        anyOverlap = true;
-                        break;
+        b8 mergedAny = true;
+        while(mergedAny){
+            mergedAny = false;
+            for(usize i = 0u; i < receivers.draws.size(); ++i){
+                usize j = i + 1u;
+                while(j < receivers.draws.size()){
+                    const Rect a = receivers.draws[i].scissorRect;
+                    const Rect b = receivers.draws[j].scissorRect;
+                    if(a.minX <= b.maxX + 8 && b.minX <= a.maxX + 8 && a.minY <= b.maxY + 4 && b.minY <= a.maxY + 4){
+                        receivers.draws[i].scissorRect = Rect(Min(a.minX, b.minX), Max(a.maxX, b.maxX), Min(a.minY, b.minY), Max(a.maxY, b.maxY));
+                        receivers.draws[i].receiverIndex = s_ShaderCsgInvalidReceiverIndex;
+                        receivers.draws[j] = receivers.draws[receivers.draws.size() - 1u];
+                        receivers.draws.pop_back();
+                        mergedAny = true;
+                    }
+                    else{
+                        ++j;
                     }
                 }
             }
-        }
-        if(sameMaterial || !anyOverlap){
-            CsgRefractionCapDraw unified;
-            unified.receiverIndex = s_ShaderCsgInvalidReceiverIndex;
-            unified.scissorRect = unionRect;
-            receivers.draws.clear();
-            receivers.draws.push_back(unified);
         }
     }
     return receivers;
@@ -522,7 +513,9 @@ Expected<GpuTaskId> DeclareAvboitRefractionCapture(
         }
         const i32 targetW = cast<i32>(targets.width);
         const i32 targetH = cast<i32>(targets.height);
-        auto filterList = lambda[const itemBounds, const clipRect, const targetW, const targetH](mut Vector<MaterialPassDrawItem> items) -> void{
+        const MatrixSingle captureWorldToClip = MatrixSingle(meshViewState.worldToClip);
+        const Span<NwbMeshInstanceData> captureInstances(instances.data(), instances.size());
+        auto filterList = lambda[const itemBounds, const clipRect, const targetW, const targetH, const captureWorldToClip, const captureInstances](const b8 cullSubranges, mut Vector<MaterialPassDrawItem> items) -> void{
             usize writeIdx = 0u;
             for(usize i = 0u; i < items.size(); ++i){
                 MaterialPassDrawItem item = items[i];
@@ -551,18 +544,25 @@ Expected<GpuTaskId> DeclareAvboitRefractionCapture(
                 }
                 if(!keep)
                     continue;
+                if(cullSubranges && item.hasScissorRect && cast<usize>(item.instanceIndex) < captureInstances.size()){
+                    MatrixSingle localToClip = MatrixSingle(0.0f);
+                    if(BuildLocalToClipFromInstance(captureInstances[item.instanceIndex], captureWorldToClip, localToClip)){
+                        if(!CullIndexedDrawItemSubranges(localToClip, cast<u32>(targetW), cast<u32>(targetH), item))
+                            continue;
+                    }
+                }
                 items[writeIdx] = item;
                 ++writeIdx;
             }
             items.resize(writeIdx);
         };
         if(!itemBounds.empty()){
-            filterList(drawItems.regular.meshDrawItems);
-            filterList(drawItems.regular.indexedDrawItems);
-            filterList(drawItems.regular.computeDrawItems);
-            filterList(drawItems.csg.meshDrawItems);
-            filterList(drawItems.csg.indexedDrawItems);
-            filterList(drawItems.csg.computeDrawItems);
+            filterList(false, drawItems.regular.meshDrawItems);
+            filterList(true, drawItems.regular.indexedDrawItems);
+            filterList(false, drawItems.regular.computeDrawItems);
+            filterList(false, drawItems.csg.meshDrawItems);
+            filterList(true, drawItems.csg.indexedDrawItems);
+            filterList(false, drawItems.csg.computeDrawItems);
         }
     }
     const u64 streamToken = materialSystem.lastGatheredStreamToken();

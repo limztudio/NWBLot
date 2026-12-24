@@ -102,10 +102,20 @@ Expected<AvboitPassUploadResult> GatherAvboitPassUpload(
     return result;
 }
 
-void FilterAvboitDrawItemList(const MaterialPipelinePass pass, const borrow AvboitItemOverlapPlan plan, mut Vector<MaterialPassDrawItem> items){
+void FilterAvboitDrawItemList(
+    const MaterialPipelinePass pass,
+    const borrow AvboitItemOverlapPlan plan,
+    const Span<NwbMeshInstanceData> instanceData,
+    const NwbMeshViewBuffer meshView,
+    const u32 targetW,
+    const u32 targetH,
+    const b8 cullSubranges,
+    mut Vector<MaterialPassDrawItem> items
+){
     if(items.empty())
         return;
     const b8 isLow = pass == MaterialPipelinePass::AvboitOccupancy;
+    const MatrixSingle worldToClip = MatrixSingle(meshView.worldToClip);
     usize writeIndex = 0u;
     for(usize i = 0u; i < items.size(); ++i){
         MaterialPassDrawItem item = items[i];
@@ -119,21 +129,36 @@ void FilterAvboitDrawItemList(const MaterialPipelinePass pass, const borrow Avbo
             else
                 item.scissorRect = found.value().fullScissor;
         }
+        if(cullSubranges && item.hasScissorRect && cast<usize>(item.instanceIndex) < instanceData.size()){
+            MatrixSingle localToClip = MatrixSingle(0.0f);
+            if(BuildLocalToClipFromInstance(instanceData[item.instanceIndex], worldToClip, localToClip)){
+                if(!CullIndexedDrawItemSubranges(localToClip, targetW, targetH, item))
+                    continue;
+            }
+        }
         items[writeIndex] = item;
         ++writeIndex;
     }
     items.resize(writeIndex);
 }
 
-void FilterAvboitDrawItems(const MaterialPipelinePass pass, const borrow AvboitItemOverlapPlan plan, mut MaterialPassDrawItemPartitions drawItems){
+void FilterAvboitDrawItems(
+    const MaterialPipelinePass pass,
+    const borrow AvboitItemOverlapPlan plan,
+    const Span<NwbMeshInstanceData> instanceData,
+    const NwbMeshViewBuffer meshView,
+    const u32 targetW,
+    const u32 targetH,
+    mut MaterialPassDrawItemPartitions drawItems
+){
     if(!plan.enabled)
         return;
-    FilterAvboitDrawItemList(pass, plan, drawItems.regular.meshDrawItems);
-    FilterAvboitDrawItemList(pass, plan, drawItems.regular.indexedDrawItems);
-    FilterAvboitDrawItemList(pass, plan, drawItems.regular.computeDrawItems);
-    FilterAvboitDrawItemList(pass, plan, drawItems.csg.meshDrawItems);
-    FilterAvboitDrawItemList(pass, plan, drawItems.csg.indexedDrawItems);
-    FilterAvboitDrawItemList(pass, plan, drawItems.csg.computeDrawItems);
+    FilterAvboitDrawItemList(pass, plan, instanceData, meshView, targetW, targetH, false, drawItems.regular.meshDrawItems);
+    FilterAvboitDrawItemList(pass, plan, instanceData, meshView, targetW, targetH, true, drawItems.regular.indexedDrawItems);
+    FilterAvboitDrawItemList(pass, plan, instanceData, meshView, targetW, targetH, false, drawItems.regular.computeDrawItems);
+    FilterAvboitDrawItemList(pass, plan, instanceData, meshView, targetW, targetH, false, drawItems.csg.meshDrawItems);
+    FilterAvboitDrawItemList(pass, plan, instanceData, meshView, targetW, targetH, true, drawItems.csg.indexedDrawItems);
+    FilterAvboitDrawItemList(pass, plan, instanceData, meshView, targetW, targetH, false, drawItems.csg.computeDrawItems);
 }
 
 Expected<FrameGraphAvboitMaterialUploadResult> FrameGraphAvboitPassUploadChain::declare(
@@ -174,8 +199,15 @@ Expected<FrameGraphAvboitMaterialUploadResult> FrameGraphAvboitPassUploadChain::
         return MakeUnexpected(Failure());
     }
 
-    if(overlapPlan.enabled && (pass == MaterialPipelinePass::AvboitOccupancy || pass == MaterialPipelinePass::AvboitAccumulate))
-        FilterAvboitDrawItems(pass, overlapPlan, drawItems);
+    if(overlapPlan.enabled && (pass == MaterialPipelinePass::AvboitOccupancy || pass == MaterialPipelinePass::AvboitAccumulate)){
+        u32 cullW = inputs.targets.avboit.fullWidth;
+        u32 cullH = inputs.targets.avboit.fullHeight;
+        if(pass == MaterialPipelinePass::AvboitOccupancy){
+            cullW = inputs.targets.avboit.lowWidth;
+            cullH = inputs.targets.avboit.lowHeight;
+        }
+        FilterAvboitDrawItems(pass, overlapPlan, Span<NwbMeshInstanceData>(instanceData.data(), instanceData.size()), inputs.meshViewState, cullW, cullH, drawItems);
+    }
     const b8 hasDrawItems = !drawItems.empty();
     const b8 hasCsgDrawItems = !drawItems.csg.empty();
     if(hasCsgDrawItems && !intervalOutputsGraphOwned){

@@ -78,6 +78,7 @@ class MaterialPassMeshResourceSnapshot{
     public u32 emulationIndexByteOffset = 0u;
     public u32 meshletCount = 0u;
     public u32 meshletPrimitiveIndexCount = 0u;
+    public Shared<MeshletConservativeSubrangeList> cpuMeshletSubranges;
     public b8 runtimeMesh = false;
     public b8 dynamicMeshletBoundsFresh = false;
     public b8 dynamicMeshletConesFresh = false;
@@ -111,6 +112,9 @@ class MaterialPassDrawItem{
     public u32 materialConstantByteOffset = 0u;
     public u32 shadingModelId = 0u;
     public Rect scissorRect = Rect(0, 0, 0, 0);
+    public u32 indexedSubrangeCount = 0u;
+    public Array<u32, 4u> indexedSubrangeFirst;
+    public Array<u32, 4u> indexedSubrangeIndexCount;
     public b8 hasScissorRect = false;
     public b8 meshletConeCullScaleSafe = false;
 
@@ -253,6 +257,155 @@ class MaterialPassDrawItemPartitionsView{
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+b8 BuildLocalToClipFromTransform(
+    const VectorSingle scale,
+    const VectorSingle rotation,
+    const VectorSingle position,
+    const MatrixSingle worldToClip,
+    out MatrixSingle outLocalToClip
+){
+    if(!IsFiniteCsgMatrix(worldToClip)){
+        outLocalToClip = MatrixSingle(0.0f);
+        return false;
+    }
+    const MatrixSingle localToWorld = MatrixAffineTransformation(scale, VectorSingle(0.0f, 0.0f, 0.0f, 0.0f), rotation, position);
+    if(MatrixIsNaN(localToWorld) || MatrixIsInfinite(localToWorld)){
+        outLocalToClip = MatrixSingle(0.0f);
+        return false;
+    }
+    outLocalToClip = Mul(worldToClip, localToWorld);
+    return IsFiniteCsgMatrix(outLocalToClip);
+}
+
+b8 BuildLocalToClipFromInstance(const NwbMeshInstanceData inst, const MatrixSingle worldToClip, out MatrixSingle outLocalToClip){
+    return BuildLocalToClipFromTransform(
+        VectorSingle(inst.scale, 0.0f),
+        VectorSingle(inst.rotation),
+        VectorSingle(inst.translation, 0.0f),
+        worldToClip,
+        outLocalToClip
+    );
+}
+
+b8 CullIndexedDrawItemSubranges(const MatrixSingle localToClip, const u32 frameWidth, const u32 frameHeight, mut MaterialPassDrawItem item){
+    item.indexedSubrangeCount = 0u;
+    if(!item.hasScissorRect || frameWidth == 0u || frameHeight == 0u)
+        return true;
+    const MaterialPassMeshResourceSnapshot meshSnap = item.meshResources.deref();
+    if(!meshSnap.cpuMeshletSubranges.valid())
+        return true;
+    const u32 maxIndices = meshSnap.objectGeometryCache.indexCount;
+    if(maxIndices == 0u)
+        return true;
+    const Span<MeshletConservativeSubrange> subranges(meshSnap.cpuMeshletSubranges.deref().items);
+    if(subranges.empty())
+        return true;
+    const f32 widthFloat = cast<f32>(frameWidth);
+    const f32 heightFloat = cast<f32>(frameHeight);
+    const VectorSingle frameSize(widthFloat, heightFloat, widthFloat, heightFloat);
+    const f32 sMinX = cast<f32>(item.scissorRect.minX - 1);
+    const f32 sMinY = cast<f32>(item.scissorRect.minY - 1);
+    const f32 sMaxX = cast<f32>(item.scissorRect.maxX + 1);
+    const f32 sMaxY = cast<f32>(item.scissorRect.maxY + 1);
+    Array<u32, 5u> spanFirst;
+    Array<u32, 5u> spanCount;
+    u32 spanNum = 0u;
+    for(usize i = 0u; i < subranges.size(); ++i){
+        const MeshletConservativeSubrange sr = subranges[i];
+        if(sr.indexCount == 0u)
+            continue;
+        if(sr.firstIndex >= maxIndices || sr.indexCount > maxIndices - sr.firstIndex){
+            item.indexedSubrangeCount = 0u;
+            return true;
+        }
+        const VectorSingle minB = VectorSingle(sr.minBounds);
+        const VectorSingle maxB = VectorSingle(sr.maxBounds);
+        b8 keep = false;
+        if(!IsFinite(minB.xyz) || !IsFinite(maxB.xyz) || !Vector3LessOrEqual(minB, maxB)){
+            keep = true;
+        }
+        else{
+            VectorSingle minPixel(f32.max, f32.max, f32.max, f32.max);
+            VectorSingle maxPixel(-f32.max, -f32.max, -f32.max, -f32.max);
+            b8 forceKeep = false;
+            for(u32 corner = 0u; corner < 8u; ++corner){
+                const VectorSingle cornerSelect = VectorSelectControl(
+                    cast<isize>(corner & 1u),
+                    cast<isize>((corner >> 1u) & 1u),
+                    cast<isize>((corner >> 2u) & 1u),
+                    0
+                );
+                const VectorSingle cornerPos = VectorSelect(minB, maxB, cornerSelect);
+                const VectorSingle localPos = VectorSelect(cornerPos, VectorSingle(1.0f), VectorSelectControl(0, 0, 0, 1));
+                const VectorSingle clip = Mul(localPos, localToClip);
+                const f32 clipW = clip.w;
+                if(!IsFinite(clip.wwww) || clipW <= s_MinClipWForWorkRegion){
+                    forceKeep = true;
+                    break;
+                }
+                const VectorSingle ndc = VectorSingle(clip.x, clip.y, clip.x, clip.y) / VectorSingle(clipW);
+                if(!IsFinite(ndc.xy)){
+                    forceKeep = true;
+                    break;
+                }
+                const VectorSingle halfNdc = ndc * 0.5f + VectorSingle(0.5f);
+                const VectorSingle norm(halfNdc.x, 1.0f - halfNdc.y, halfNdc.x, 1.0f - halfNdc.y);
+                const VectorSingle pixel = norm * frameSize;
+                if(!IsFinite(pixel.xy)){
+                    forceKeep = true;
+                    break;
+                }
+                minPixel = Min(minPixel, pixel);
+                maxPixel = Max(maxPixel, pixel);
+            }
+            if(forceKeep || !(maxPixel.x < sMinX || maxPixel.y < sMinY || minPixel.x > sMaxX || minPixel.y > sMaxY))
+                keep = true;
+        }
+        if(!keep)
+            continue;
+        if(spanNum > 0u && sr.firstIndex == spanFirst[spanNum - 1u] + spanCount[spanNum - 1u]){
+            spanCount[spanNum - 1u] += sr.indexCount;
+        }
+        else if(spanNum < 4u){
+            spanFirst[spanNum] = sr.firstIndex;
+            spanCount[spanNum] = sr.indexCount;
+            ++spanNum;
+        }
+        else{
+            spanFirst[4u] = sr.firstIndex;
+            spanCount[4u] = sr.indexCount;
+            u32 bestPair = 0u;
+            u32 bestGap = u32.max;
+            for(u32 k = 0u; k < 4u; ++k){
+                const u32 curEnd = spanFirst[k] + spanCount[k];
+                u32 gap = 0u;
+                if(spanFirst[k + 1u] > curEnd)
+                    gap = spanFirst[k + 1u] - curEnd;
+                if(gap < bestGap){
+                    bestGap = gap;
+                    bestPair = k;
+                }
+            }
+            const u32 mergedEnd = Max(spanFirst[bestPair] + spanCount[bestPair], spanFirst[bestPair + 1u] + spanCount[bestPair + 1u]);
+            if(spanFirst[bestPair + 1u] < spanFirst[bestPair])
+                spanFirst[bestPair] = spanFirst[bestPair + 1u];
+            spanCount[bestPair] = mergedEnd - spanFirst[bestPair];
+            for(u32 k = bestPair + 1u; k < 4u; ++k){
+                spanFirst[k] = spanFirst[k + 1u];
+                spanCount[k] = spanCount[k + 1u];
+            }
+        }
+    }
+    if(spanNum == 0u)
+        return false;
+    for(u32 s = 0u; s < spanNum; ++s){
+        item.indexedSubrangeFirst[s] = spanFirst[s];
+        item.indexedSubrangeIndexCount[s] = spanCount[s];
+    }
+    item.indexedSubrangeCount = spanNum;
+    return true;
+}
 
 void ForEachMaterialPassMeshSourceBuffer(const MaterialPassMeshResourceSnapshot mesh, const MaterialPassMeshBufferVisitor handler){
     handler(mesh.sourceBuffers.positionBuffer);

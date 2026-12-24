@@ -13,6 +13,12 @@
 #define NWB_CSG_STREAM_CAP_CLEAR_TRACKING 1
 #endif
 
+#if NWB_CSG_RAY_USE_LDS_HEADER
+#define NWB_CSG_STREAM_HDR g_NwbCsgRayLdsHeader
+#else
+#define NWB_CSG_STREAM_HDR csgHeader
+#endif
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -46,8 +52,8 @@ u32 NwbCsgRayTryOpaqueOccludedStreamingHwFromHeader(
     const f32 maximum,
     mut RayQuery<RAY_FLAG_NONE> sharedQuery
 ){
-    const u32x4u range = NwbCsgRayReceiverRangeFromHeader(contextSlot, csgHeader, instanceIndex);
-    const NwbCsgRayInstance instance = NwbCsgRayLoadInstanceFromHeader(contextSlot, csgHeader, instanceIndex);
+    const u32x4u range = NwbCsgRayReceiverRangeFromHeader(contextSlot, NWB_CSG_STREAM_HDR, instanceIndex);
+    const NwbCsgRayInstance instance = NwbCsgRayLoadInstanceFromHeader(contextSlot, NWB_CSG_STREAM_HDR, instanceIndex);
     const NwbBvhNode root = NwbCsgRayReceiverRoot(instance);
     const VectorSingle localOrigin = NwbCsgRayTransformPoint(instance, origin);
     if(NwbCsgRayValidateReceiverOrigin(localOrigin, root) != 0u)
@@ -55,7 +61,7 @@ u32 NwbCsgRayTryOpaqueOccludedStreamingHwFromHeader(
 
     f32x2u segment = f32x2u(0.0f);
     NwbCsgRayTwoCuts cuts;
-    const u32 cutStatus = NwbCsgRayLoadTwoAnalyticCutsFromHeader(contextSlot, csgHeader, range, instance, root, origin, direction, minimum, maximum, segment, cuts);
+    const u32 cutStatus = NwbCsgRayLoadTwoAnalyticCutsFromHeader(contextSlot, NWB_CSG_STREAM_HDR, range, instance, root, origin, direction, minimum, maximum, segment, cuts);
     if(cutStatus == 0u || cutStatus == 3u)
         return 0u;
     if(cutStatus == 2u)
@@ -120,7 +126,7 @@ u32 NwbCsgRayTryOpaqueOccludedStreamingHwFromHeader(
 
     if(noCutsFast)
         return 0u;
-    if(outsideRoot && state.totalWinding != 0)
+    if(outsideRoot && (state.packedWindings0 & 0xffu) != 0x40u)
         return 2u;
     if((state.stateFlags & (s_CsgStreamFlagNearCut0Near | s_CsgStreamFlagNearCut0Far)) != 0u)
         return 2u;
@@ -166,9 +172,9 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
     outCapBoundaryClear = false;
     outRangeFlags = 0u;
 
-    const u32x4u range = NwbCsgRayReceiverRangeFromHeader(contextSlot, csgHeader, instanceIndex);
+    const u32x4u range = NwbCsgRayReceiverRangeFromHeader(contextSlot, NWB_CSG_STREAM_HDR, instanceIndex);
     outRangeFlags = range.z;
-    const NwbCsgRayInstance instance = NwbCsgRayLoadInstanceFromHeader(contextSlot, csgHeader, instanceIndex);
+    const NwbCsgRayInstance instance = NwbCsgRayLoadInstanceFromHeader(contextSlot, NWB_CSG_STREAM_HDR, instanceIndex);
     const NwbBvhNode root = NwbCsgRayReceiverRoot(instance);
     const VectorSingle localOrigin = NwbCsgRayTransformPoint(instance, origin);
     if(NwbCsgRayValidateReceiverOrigin(localOrigin, root) != 0u)
@@ -179,7 +185,7 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
     const b8 outsideRoot = Any(localOrigin.xyz < boxMin.xyz) || Any(localOrigin.xyz > boxMax.xyz);
     f32x2u segment = f32x2u(0.0f);
     NwbCsgRayTwoCuts cuts;
-    const u32 cutStatus = NwbCsgRayLoadTwoAnalyticCutsFromHeader(contextSlot, csgHeader, range, instance, root, origin, direction, minimum, maximum, segment, cuts);
+    const u32 cutStatus = NwbCsgRayLoadTwoAnalyticCutsFromHeader(contextSlot, NWB_CSG_STREAM_HDR, range, instance, root, origin, direction, minimum, maximum, segment, cuts);
     if(cutStatus == 0u || cutStatus == 1u || cutStatus == 3u){
         if(segment.y <= segment.x || segment.x >= maximum)
             outSegmentEnd = 0.0f;
@@ -415,7 +421,7 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
                 outCapBoundaryClear = true;
         }
     }
-    else if(isTransparent && finStatus == 0u && outBoundary.hit && outBoundary.cutter == s_ShaderCsgRayInvalidIndex && state.hitCount <= s_CsgRayStreamingSeenCapacity){
+    else if(isTransparent && finStatus == 0u && outBoundary.hit && outBoundary.cutter == s_ShaderCsgRayInvalidIndex && ((state.stateFlags >> s_CsgStreamFlagHitCountShift) & s_CsgStreamFlagHitCountMask) <= s_CsgRayStreamingSeenCapacity){
         const f32 tBest = outBoundary.distance;
         const b8 minCovers = ray.TMin <= segment.x || tBest - ray.TMin > capNearTol;
         const b8 maxCovers = ray.TMax >= segment.y || ray.TMax - tBest > capNearTol;
@@ -428,7 +434,7 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
 #endif
         if(minCovers && maxCovers && clearOfCuts){
             u32 nearCount = 0u;
-            const u32 n = state.hitCount;
+            const u32 n = (state.stateFlags >> s_CsgStreamFlagHitCountShift) & s_CsgStreamFlagHitCountMask;
             if(n > 0u && Abs(Abs(state.seenT0.x) - tBest) <= capNearTol) ++nearCount;
             if(n > 1u && Abs(Abs(state.seenT0.y) - tBest) <= capNearTol) ++nearCount;
             if(n > 2u && Abs(Abs(state.seenT0.z) - tBest) <= capNearTol) ++nearCount;
@@ -587,26 +593,26 @@ void NwbCsgRayResolveStreamingWithBehindHw(
             f32 transSegEn = 0.0f;
             f32 transSegEx = 0.0f;
             if((phaseBehindMask & (s_ShaderRtCsgTransparentInstanceMask | s_ShaderRtOpticalTransparentInstanceMask)) != 0u
-                && !NwbCsgRayHitsTransparentReceiversSegment(csgHeader, o3, d3, behindTMin, behindMax, transSegEn, transSegEx)){
+                && !NwbCsgRayHitsTransparentReceiversSegment(NWB_CSG_STREAM_HDR, o3, d3, behindTMin, behindMax, transSegEn, transSegEx)){
                 phaseBehindMask &= ~s_ShaderRtCsgTransparentInstanceMask;
-                if((csgHeader.headerFlags & s_ShaderCsgRayHeaderNoOrdinaryTransparent) != 0u)
+                if((NWB_CSG_STREAM_HDR.headerFlags & s_ShaderCsgRayHeaderNoOrdinaryTransparent) != 0u)
                     phaseBehindMask &= ~s_ShaderRtOpticalTransparentInstanceMask;
             }
             f32 opqSegEn = 0.0f;
             f32 opqSegEx = 0.0f;
             if((phaseBehindMask & s_ShaderRtCsgOpaqueInstanceMask) != 0u
-                && !NwbCsgRayHitsOpaqueReceiversSegment(csgHeader, o3, d3, behindTMin, behindMax, opqSegEn, opqSegEx))
+                && !NwbCsgRayHitsOpaqueReceiversSegment(NWB_CSG_STREAM_HDR, o3, d3, behindTMin, behindMax, opqSegEn, opqSegEx))
                 phaseBehindMask &= ~s_ShaderRtCsgOpaqueInstanceMask;
 #ifndef NWB_GI_CSG_STREAM
-            if((phaseBehindMask & skippedClassMask) != 0u && NwbCsgRaySupportsActiveReceiverBounds(csgHeader)){
-                const u32 opqActiveCount = NwbCsgRayOpaqueActiveReceiverCount(csgContextSlot, csgHeader);
+            if((phaseBehindMask & skippedClassMask) != 0u && NwbCsgRaySupportsActiveReceiverBounds(NWB_CSG_STREAM_HDR)){
+                const u32 opqActiveCount = NwbCsgRayOpaqueActiveReceiverCount(csgContextSlot, NWB_CSG_STREAM_HDR);
                 if((phaseBehindMask & s_ShaderRtCsgOpaqueInstanceMask) != 0u && (skippedClassMask & s_ShaderRtCsgOpaqueInstanceMask) != 0u){
                     b8 hasSharedOpqCut = false;
                     VectorSingle sharedOpqCut = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-                    if((csgHeader.headerFlags & s_ShaderCsgRayHeaderSingleSharedOpaqueCutter) != 0u){
-                        const u32 sharedOpqIdx = (csgHeader.headerFlags >> s_ShaderCsgRayHeaderSharedOpaqueCutterShift) & s_ShaderCsgRayHeaderSharedOpaqueCutterMask;
-                        if(sharedOpqIdx < csgHeader.cutterCount){
-                            const NwbCsgCutter sharedOpqCutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, csgHeader, sharedOpqIdx);
+                    if((NWB_CSG_STREAM_HDR.headerFlags & s_ShaderCsgRayHeaderSingleSharedOpaqueCutter) != 0u){
+                        const u32 sharedOpqIdx = (NWB_CSG_STREAM_HDR.headerFlags >> s_ShaderCsgRayHeaderSharedOpaqueCutterShift) & s_ShaderCsgRayHeaderSharedOpaqueCutterMask;
+                        if(sharedOpqIdx < NWB_CSG_STREAM_HDR.cutterCount){
+                            const NwbCsgCutter sharedOpqCutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, NWB_CSG_STREAM_HDR, sharedOpqIdx);
                             hasSharedOpqCut = NwbCsgTryExactBoxInterval(o3, d3, sharedOpqCutter, sharedOpqCut) == s_CsgIntervalResultOk && sharedOpqCut.y > sharedOpqCut.x;
                         }
                     }
@@ -616,17 +622,17 @@ void NwbCsgRayResolveStreamingWithBehindHw(
                     else{
                         b8 anyUnskippedOpaque = false;
                         [loop] for(u32 ai = 0u; ai < opqActiveCount; ++ai){
-                            const u32 candId = NwbCsgRayActiveInstance(csgContextSlot, csgHeader, ai);
+                            const u32 candId = NwbCsgRayActiveInstance(csgContextSlot, NWB_CSG_STREAM_HDR, ai);
                             const b8 alreadySkipped = (candId < 32u && (skippedMask & (1u << candId)) != 0u) || (candId >= 32u && (candId == skip0 || candId == skip1 || candId == skip2));
                             if(alreadySkipped)
                                 continue;
                             VectorSingle rMin = VectorSingle(0.0f);
                             VectorSingle rMax = VectorSingle(0.0f);
-                            NwbCsgRayLoadActiveReceiverBounds(csgContextSlot, csgHeader, ai, rMin, rMax);
+                            NwbCsgRayLoadActiveReceiverBounds(csgContextSlot, NWB_CSG_STREAM_HDR, ai, rMin, rMax);
                             f32 rEntry = 0.0f;
                             if(!NwbBvhRayConservativeAabb(o3, d3, behindTMin, behindMax, rMin, rMax, rEntry))
                                 continue;
-                            const NwbCsgRayInstance candInst = NwbCsgRayLoadInstanceFromHeader(csgContextSlot, csgHeader, candId);
+                            const NwbCsgRayInstance candInst = NwbCsgRayLoadInstanceFromHeader(csgContextSlot, NWB_CSG_STREAM_HDR, candId);
                             const VectorSingle candSeg = NwbCsgRayReceiverSegment(candInst, NwbCsgRayReceiverRoot(candInst), o3, d3);
                             const f32 segLo = Max(behindTMin, candSeg.x);
                             const f32 segHi = Min(behindMax, candSeg.y);
@@ -645,32 +651,32 @@ void NwbCsgRayResolveStreamingWithBehindHw(
                 if((phaseBehindMask & transClassBits) != 0u && (skippedClassMask & transClassBits) != 0u){
                     b8 hasSharedTransCut = false;
                     VectorSingle sharedTransCut = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-                    if((csgHeader.headerFlags & s_ShaderCsgRayHeaderSingleSharedTransparentCutter) != 0u && opqActiveCount < csgHeader.activeReceiverCount){
-                        const u32x4u tRange = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgHeader, NwbCsgRayActiveInstance(csgContextSlot, csgHeader, opqActiveCount));
-                        if(tRange.y == 1u && tRange.x < csgHeader.cutterCount){
-                            const NwbCsgCutter sharedTransCutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, csgHeader, tRange.x);
+                    if((NWB_CSG_STREAM_HDR.headerFlags & s_ShaderCsgRayHeaderSingleSharedTransparentCutter) != 0u && opqActiveCount < NWB_CSG_STREAM_HDR.activeReceiverCount){
+                        const u32x4u tRange = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, NWB_CSG_STREAM_HDR, NwbCsgRayActiveInstance(csgContextSlot, NWB_CSG_STREAM_HDR, opqActiveCount));
+                        if(tRange.y == 1u && tRange.x < NWB_CSG_STREAM_HDR.cutterCount){
+                            const NwbCsgCutter sharedTransCutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, NWB_CSG_STREAM_HDR, tRange.x);
                             hasSharedTransCut = NwbCsgTryExactBoxInterval(o3, d3, sharedTransCutter, sharedTransCut) == s_CsgIntervalResultOk && sharedTransCut.y > sharedTransCut.x;
                         }
                     }
                     if(hasSharedTransCut && NwbCsgRayCutCoversSegment(sharedTransCut, VectorSingle(Max(behindTMin, transSegEn), Min(behindMax, transSegEx), 0.0f, 0.0f), behindCutoffMargin)){
                         phaseBehindMask &= ~s_ShaderRtCsgTransparentInstanceMask;
-                        if((csgHeader.headerFlags & s_ShaderCsgRayHeaderNoOrdinaryTransparent) != 0u)
+                        if((NWB_CSG_STREAM_HDR.headerFlags & s_ShaderCsgRayHeaderNoOrdinaryTransparent) != 0u)
                             phaseBehindMask &= ~s_ShaderRtOpticalTransparentInstanceMask;
                     }
                     else{
                         b8 anyUnskippedTrans = false;
-                        [loop] for(u32 ai = opqActiveCount; ai < csgHeader.activeReceiverCount; ++ai){
-                            const u32 candId = NwbCsgRayActiveInstance(csgContextSlot, csgHeader, ai);
+                        [loop] for(u32 ai = opqActiveCount; ai < NWB_CSG_STREAM_HDR.activeReceiverCount; ++ai){
+                            const u32 candId = NwbCsgRayActiveInstance(csgContextSlot, NWB_CSG_STREAM_HDR, ai);
                             const b8 alreadySkipped = (candId < 32u && (skippedMask & (1u << candId)) != 0u) || (candId >= 32u && (candId == skip0 || candId == skip1 || candId == skip2));
                             if(alreadySkipped)
                                 continue;
                             VectorSingle rMin = VectorSingle(0.0f);
                             VectorSingle rMax = VectorSingle(0.0f);
-                            NwbCsgRayLoadActiveReceiverBounds(csgContextSlot, csgHeader, ai, rMin, rMax);
+                            NwbCsgRayLoadActiveReceiverBounds(csgContextSlot, NWB_CSG_STREAM_HDR, ai, rMin, rMax);
                             f32 rEntry = 0.0f;
                             if(!NwbBvhRayConservativeAabb(o3, d3, behindTMin, behindMax, rMin, rMax, rEntry))
                                 continue;
-                            const NwbCsgRayInstance candInst = NwbCsgRayLoadInstanceFromHeader(csgContextSlot, csgHeader, candId);
+                            const NwbCsgRayInstance candInst = NwbCsgRayLoadInstanceFromHeader(csgContextSlot, NWB_CSG_STREAM_HDR, candId);
                             const VectorSingle candSeg = NwbCsgRayReceiverSegment(candInst, NwbCsgRayReceiverRoot(candInst), o3, d3);
                             const f32 segLo = Max(behindTMin, candSeg.x);
                             const f32 segHi = Min(behindMax, candSeg.y);
@@ -683,7 +689,7 @@ void NwbCsgRayResolveStreamingWithBehindHw(
                         }
                         if(!anyUnskippedTrans){
                             phaseBehindMask &= ~s_ShaderRtCsgTransparentInstanceMask;
-                            if((csgHeader.headerFlags & s_ShaderCsgRayHeaderNoOrdinaryTransparent) != 0u)
+                            if((NWB_CSG_STREAM_HDR.headerFlags & s_ShaderCsgRayHeaderNoOrdinaryTransparent) != 0u)
                                 phaseBehindMask &= ~s_ShaderRtOpticalTransparentInstanceMask;
                         }
                     }
@@ -766,9 +772,9 @@ void NwbCsgRayResolveStreamingWithBehindHw(
             if(!bIsCsg)
                 hitOutsideCutter = true;
             else if((bFlags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u)
-                hitOutsideCutter = NwbCsgRayPointOutsideTransparentCutter(csgHeader, bPos, bTol);
+                hitOutsideCutter = NwbCsgRayPointOutsideTransparentCutter(NWB_CSG_STREAM_HDR, bPos, bTol);
             else
-                hitOutsideCutter = NwbCsgRayPointOutsideOpaqueCutter(csgHeader, bPos, bTol);
+                hitOutsideCutter = NwbCsgRayPointOutsideOpaqueCutter(NWB_CSG_STREAM_HDR, bPos, bTol);
             if(hitOutsideCutter){
                 outCertified = true;
                 outBehindHit = true;
@@ -823,7 +829,7 @@ void NwbCsgRayResolveStreamingWithBehindHw(
         f32 candSegEnd = 0.0f;
         b8 candCapClear = false;
         u32 candRangeFlags = 0u;
-        const u32 st = NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(tlas, csgContextSlot, csgHeader, materialSlot, testInst, origin, direction, testMin, testMax, strictNormals, canKeepFast, keepFastT, keepFastTol, keepFastHasFace, keepFastFrontFace, keepFastBary, originOutsideUncutTransparent, remainingQueries, sharedQuery, cand, candSegEnd, candCapClear, candRangeFlags);
+        const u32 st = NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(tlas, csgContextSlot, NWB_CSG_STREAM_HDR, materialSlot, testInst, origin, direction, testMin, testMax, strictNormals, canKeepFast, keepFastT, keepFastTol, keepFastHasFace, keepFastFrontFace, keepFastBary, originOutsideUncutTransparent, remainingQueries, sharedQuery, cand, candSegEnd, candCapClear, candRangeFlags);
         if(st == 2u){
             if(phase == 0u){
                 phase = 1u;
@@ -923,13 +929,13 @@ void NwbCsgRayResolveStreamingWithBehindHw(
                 if(mergedInst == streamInst && fastHit && fastHitMatchesStream){
                     if((candRangeFlags & s_ShaderCsgRayReceiverIsolated) != 0u){
                         effectiveBehindMask = behindInstanceMask & ~s_ShaderRtCsgInstanceMask;
-                        if((csgHeader.headerFlags & s_ShaderCsgRayHeaderNoOrdinaryTransparent) != 0u)
+                        if((NWB_CSG_STREAM_HDR.headerFlags & s_ShaderCsgRayHeaderNoOrdinaryTransparent) != 0u)
                             effectiveBehindMask &= ~s_ShaderRtOpticalTransparentInstanceMask;
                     }
                     else if((candRangeFlags & s_ShaderCsgRayReceiverClassIsolated) != 0u){
                         if((candRangeFlags & s_ShaderCsgRayReceiverTransparent) != 0u){
                             effectiveBehindMask = behindInstanceMask & ~s_ShaderRtCsgTransparentInstanceMask;
-                            if((csgHeader.headerFlags & s_ShaderCsgRayHeaderNoOrdinaryTransparent) != 0u)
+                            if((NWB_CSG_STREAM_HDR.headerFlags & s_ShaderCsgRayHeaderNoOrdinaryTransparent) != 0u)
                                 effectiveBehindMask &= ~s_ShaderRtOpticalTransparentInstanceMask;
                         }
                         else{
@@ -979,6 +985,9 @@ void NwbCsgRayResolveStreamingWithBehindHw(
         }
     }
 }
+
+
+#undef NWB_CSG_STREAM_HDR
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

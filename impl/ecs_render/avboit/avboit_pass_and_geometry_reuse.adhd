@@ -195,14 +195,25 @@ void RendererAvboitSystem::dispatchAvboitDepthWarp(const GpuTimingSampleAttribut
     GpuDispatchGroups(ctx, AvboitDepthWarpPipeline, s_AvboitDepthWarpDispatchGroupCountX, 1u, 1u, BuildRendererAvboitPushConstants(targets));
 }
 
-void RendererAvboitSystem::dispatchAvboitIntegration(const GpuTimingSampleAttribution timingAttribution, mut CommandList commandList, mut AvboitFrameTargets targets, mut b8 timingRecorded){
-    const u32 groupCountX = DivideUpWrappingU32(targets.lowWidth * targets.lowHeight, s_AvboitIntegrateGroupSizeX);
+void RendererAvboitSystem::dispatchAvboitIntegration(const GpuTimingSampleAttribution timingAttribution, mut CommandList commandList, mut AvboitFrameTargets targets, const b8 hasLowDirtyRect, const Rect lowDirtyRect, mut b8 timingRecorded){
+    NwbAvboitPushHeader pushHeader = BuildRendererAvboitPushConstants(targets);
+    u32 pixelCount = targets.lowWidth * targets.lowHeight;
+    if(hasLowDirtyRect){
+        const u32 minX = cast<u32>(lowDirtyRect.minX);
+        const u32 minY = cast<u32>(lowDirtyRect.minY);
+        const u32 dirtyW = cast<u32>(lowDirtyRect.maxX - lowDirtyRect.minX);
+        const u32 dirtyH = cast<u32>(lowDirtyRect.maxY - lowDirtyRect.minY);
+        pushHeader.nwbAvboitVolume[s_ShaderAvboitPushVolumeIntegrateDirtyMinXY] = minX | (minY << 16u);
+        pushHeader.nwbAvboitHeapSlots[s_ShaderAvboitPushHeapSlotIntegrateDirtyExtentXY] = dirtyW | (dirtyH << 16u);
+        pixelCount = dirtyW * dirtyH;
+    }
+    const u32 groupCountX = DivideUpWrappingU32(pixelCount, s_AvboitIntegrateGroupSizeX);
     GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeAvboitIntegration, this.m_graphics.getDevice(), commandList, timingAttribution);
 
     timingRecorded = timing.valid();
 
     GpuKernelCommandContext ctx(this.m_graphics, this.m_kernelPipelineCache, commandList);
-    GpuDispatchGroups(ctx, AvboitIntegratePipeline, groupCountX, 1u, 1u, BuildRendererAvboitPushConstants(targets));
+    GpuDispatchGroups(ctx, AvboitIntegratePipeline, groupCountX, 1u, 1u, pushHeader);
 }
 
 void RendererAvboitSystem::renderAvboitMaterialPass(

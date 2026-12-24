@@ -12,6 +12,7 @@
 
 class RendererMeshState : NoCopy{
     public HashMap<Name, MeshResources> m_meshes;
+    public SharedPool m_subrangePool = SharedPool();
     public BufferHandle m_meshViewBuffer;
     public MeshFrameBindings m_frameBindings;
     public NwbMeshViewBuffer m_meshViewGpuData;

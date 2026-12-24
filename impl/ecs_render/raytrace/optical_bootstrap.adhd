@@ -427,8 +427,7 @@ b8 NwbOpticalBootstrap(
                 event.entering = 1u;
             else
                 event.entering = 0u;
-            events[eventCount] = event;
-            ++eventCount;
+            NwbOpticalInsertBootstrapEvent(events, eventCount, event);
 #else
             sharedQuery.Abort();
             result.termination = s_ShaderOpticalTerminationUnsupported;
@@ -530,8 +529,7 @@ b8 NwbOpticalBootstrap(
                 event.entering = 1u;
             else
                 event.entering = 0u;
-            events[eventCount] = event;
-            ++eventCount;
+            NwbOpticalInsertBootstrapEvent(events, eventCount, event);
 #else
             result.termination = s_ShaderOpticalTerminationUnsupported;
             return false;
@@ -551,7 +549,7 @@ b8 NwbOpticalBootstrap(
     }
     return NwbOpticalReplayBootstrap(config, o3, direction, tolerance, events, eventCount, media, result);
 #else
-    result.transparentPath = media.count != 0u;
+    result.transparentPath = NwbOpticalMediaCount(media) != 0u;
     return true;
 #endif
 }

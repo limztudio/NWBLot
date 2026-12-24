@@ -268,20 +268,37 @@ b8 CasterOverlapsPointCubeFace(const LightSpaceShadowCaster caster, const Vector
     return !(allBehindFwd || allLeft || allRight || allBelow || allAbove);
 }
 
-u64 ComputeLightSpaceTransparentActiveViewMask(const LightSpacePlan plan, const Span<NwbSceneLight> lights, const Span<LightSpaceShadowCaster> casters, const u32 csgFlags){
+u64 ComputeLightSpaceTransparentActiveViewMask(
+    const LightSpacePlan plan,
+    const Span<NwbSceneLight> lights,
+    const Span<LightSpaceShadowCaster> casters,
+    const u32 csgFlags,
+    mut Array<u64, s_LightSpaceFramebufferCount> outViewCasterMasks
+){
+    for(u32 m = 0u; m < s_LightSpaceFramebufferCount; ++m)
+        outViewCasterMasks[m] = u64.max;
     u64 activeMask = 0u;
+    const b8 trackPerCaster = casters.size() <= 64u;
     for(u32 viewIndex = 0u; viewIndex < plan.viewCount; ++viewIndex){
         if(viewIndex >= 64u)
             break;
         const LightSpaceViewGpu view = plan.views[viewIndex];
         const b8 point = (view.light[3] & s_ShaderLightSpaceFlagPoint) != 0u;
         if(!point){
-            for(const LightSpaceShadowCaster caster : casters){
+            u64 viewCasterMask = 0u;
+            b8 anyEligible = false;
+            for(usize ci = 0u; ci < casters.size(); ++ci){
+                const LightSpaceShadowCaster caster = casters[ci];
                 if(LightSpaceCasterEligibleForCapturePass(caster.transparent, caster.csg, true, caster.indexCount, csgFlags)){
-                    activeMask |= 1ull << viewIndex;
-                    break;
+                    anyEligible = true;
+                    if(trackPerCaster)
+                        viewCasterMask |= 1ull << cast<u32>(ci);
                 }
             }
+            if(anyEligible)
+                activeMask |= 1ull << viewIndex;
+            if(viewIndex < s_LightSpaceFramebufferCount && trackPerCaster)
+                outViewCasterMasks[viewIndex] = viewCasterMask;
             continue;
         }
         const u32 lightIdx = view.light[0];
@@ -312,14 +329,24 @@ u64 ComputeLightSpaceTransparentActiveViewMask(const LightSpacePlan plan, const 
             helper = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
         const VectorSingle right = VectorSingle(Normalize(Cross(helper.xyz, forward.xyz).xyz).xyz, 0.0f);
         const VectorSingle up = VectorSingle(Cross(forward.xyz, right.xyz).xyz, 0.0f);
-        for(const LightSpaceShadowCaster caster : casters){
+        u64 viewCasterMask = 0u;
+        b8 anyOverlap = false;
+        for(usize ci = 0u; ci < casters.size(); ++ci){
+            const LightSpaceShadowCaster caster = casters[ci];
             if(!LightSpaceCasterEligibleForCapturePass(caster.transparent, caster.csg, true, caster.indexCount, csgFlags))
                 continue;
             if(CasterOverlapsPointCubeFace(caster, lightPos, lightRange, forward, right, up)){
-                activeMask |= 1ull << viewIndex;
-                break;
+                anyOverlap = true;
+                if(trackPerCaster)
+                    viewCasterMask |= 1ull << cast<u32>(ci);
+                else
+                    break;
             }
         }
+        if(anyOverlap)
+            activeMask |= 1ull << viewIndex;
+        if(viewIndex < s_LightSpaceFramebufferCount && trackPerCaster)
+            outViewCasterMasks[viewIndex] = viewCasterMask;
     }
     return activeMask;
 }
@@ -739,10 +766,9 @@ void RendererRayTracingSystem::prepareLightSpaceShadows(const Span<NwbSceneLight
         && !snapshot.captureTicket.reuse;
     if(snapshot.directSwOpaqueCsg)
         snapshot.csgFlags |= s_ShaderCsgShadowFlagDirectSwOpaque;
-    if(!snapshot.captureTicket.reuse)
-        snapshot.transparentActiveViewMask = ComputeLightSpaceTransparentActiveViewMask(snapshot.plan, lights, state.m_casters, snapshot.csgFlags);
-    else
-        snapshot.transparentActiveViewMask = u64.max;
+    snapshot.transparentActiveViewMask = u64.max;
+    for(u32 m = 0u; m < s_LightSpaceFramebufferCount; ++m)
+        snapshot.transparentViewCasterMasks[m] = u64.max;
     snapshot.ready = true;
     mut FrozenLightSpaceShadowSnapshot target = frozen.deref();
     target.casters.clear();
@@ -771,6 +797,8 @@ void RendererRayTracingSystem::prepareLightSpaceShadows(const Span<NwbSceneLight
     }
     target.snapshot = snapshot;
     target.snapshot.casters = Span<LightSpaceShadowCaster>(target.casters);
+    if(!target.snapshot.captureTicket.reuse)
+        target.snapshot.transparentActiveViewMask = ComputeLightSpaceTransparentActiveViewMask(target.snapshot.plan, lights, target.snapshot.casters, target.snapshot.csgFlags, target.snapshot.transparentViewCasterMasks);
     target.snapshot.csgContextBytes = state.m_csg.bytes;
     target.snapshot.csgDynamicBounds = state.m_csg.dynamicBounds;
     const b8 shareTraceContext = state.m_csg.snapshot.hasCsg

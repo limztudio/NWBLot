@@ -59,6 +59,8 @@ class AvboitIntegrationStageInputs{
     public mut GpuTimingSubmissionTicket integrationTimingTicket;
     public mut RendererTaskTimingFeedback timingFeedback;
     public b8 skipDispatch = false;
+    public b8 hasLowDirtyRect = false;
+    public Rect lowDirtyRect = Rect(0, 0, 0, 0);
 
     public AvboitIntegrationStageInputs(
         const GpuGraphResourceId coverage,

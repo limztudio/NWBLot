@@ -223,6 +223,17 @@ class RuntimeMeshDynamicCpuBuffers{
     }
 }
 
+class MeshletConservativeSubrange{
+    public u32 firstIndex = 0u;
+    public u32 indexCount = 0u;
+    public f32x4 minBounds = f32x4(0.0f);
+    public f32x4 maxBounds = f32x4(0.0f);
+}
+
+class MeshletConservativeSubrangeList{
+    public Vector<MeshletConservativeSubrange> items;
+}
+
 const u32 s_RuntimeMeshBandBoundsCount = 4u;
 
 class RuntimeMeshDesc{
@@ -232,6 +243,7 @@ class RuntimeMeshDesc{
     public Array<f32x4, s_RuntimeMeshBandBoundsCount> conservativeBandMin;
     public Array<f32x4, s_RuntimeMeshBandBoundsCount> conservativeBandMax;
     public u32 conservativeBandMask = 0u;
+    public Span<MeshletConservativeSubrange> conservativeMeshletSubranges;
     public u64 version = 0u;
     public u64 geometryContentRevision = 0u;
     public Name meshKey = s_NameNone;

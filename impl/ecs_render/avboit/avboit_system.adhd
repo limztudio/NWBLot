@@ -30,14 +30,18 @@ class AvboitDirtyRectSnapshot{
     public Rect prevRefractionRenderRect = Rect(0, 0, 0, 0);
     public b8 avboitAccumNeedsFullClear = true;
     public b8 avboitForegroundNeedsFullClear = true;
+    public b8 avboitIntegrateNeedsFullClear = true;
     public Rect prevAvboitAccumRenderRect = Rect(0, 0, 0, 0);
+    public Rect prevAvboitIntegrateRect = Rect(0, 0, 0, 0);
     public Rect currentRefractionRect = Rect(0, 0, 0, 0);
     public Rect currentAvboitAccumRect = Rect(0, 0, 0, 0);
+    public Rect currentAvboitIntegrateRect = Rect(0, 0, 0, 0);
     public b8 currentAvboitForegroundEmpty = false;
     public b8 currentAvboitAccumEmpty = false;
     public b8 pendingRefractionDepthNeedsFullClear = true;
     public b8 pendingAvboitAccumNeedsFullClear = true;
     public b8 pendingAvboitForegroundNeedsFullClear = true;
+    public b8 pendingAvboitIntegrateNeedsFullClear = true;
 }
 
 class RendererAvboitTaskGraphTimingTickets{
@@ -126,9 +130,11 @@ class RendererAvboitSystem : NoCopy{
         this.m_avboitState.m_extinctionBuffersNeedClear = false;
         this.m_avboitState.m_prevRefractionRenderRect = this.m_avboitState.m_currentRefractionRect;
         this.m_avboitState.m_prevAvboitAccumRenderRect = this.m_avboitState.m_currentAvboitAccumRect;
+        this.m_avboitState.m_prevAvboitIntegrateRect = this.m_avboitState.m_currentAvboitIntegrateRect;
         this.m_avboitState.m_refractionDepthNeedsFullClear = this.m_avboitState.m_pendingRefractionDepthNeedsFullClear;
         this.m_avboitState.m_avboitAccumNeedsFullClear = this.m_avboitState.m_pendingAvboitAccumNeedsFullClear;
         this.m_avboitState.m_avboitForegroundNeedsFullClear = this.m_avboitState.m_pendingAvboitForegroundNeedsFullClear;
+        this.m_avboitState.m_avboitIntegrateNeedsFullClear = this.m_avboitState.m_pendingAvboitIntegrateNeedsFullClear;
     }
 
     public AvboitDirtyRectSnapshot captureDirtyRectSnapshot()const{
@@ -137,14 +143,18 @@ class RendererAvboitSystem : NoCopy{
         snapshot.prevRefractionRenderRect = this.m_avboitState.m_prevRefractionRenderRect;
         snapshot.avboitAccumNeedsFullClear = this.m_avboitState.m_avboitAccumNeedsFullClear;
         snapshot.avboitForegroundNeedsFullClear = this.m_avboitState.m_avboitForegroundNeedsFullClear;
+        snapshot.avboitIntegrateNeedsFullClear = this.m_avboitState.m_avboitIntegrateNeedsFullClear;
         snapshot.prevAvboitAccumRenderRect = this.m_avboitState.m_prevAvboitAccumRenderRect;
+        snapshot.prevAvboitIntegrateRect = this.m_avboitState.m_prevAvboitIntegrateRect;
         snapshot.currentRefractionRect = this.m_avboitState.m_currentRefractionRect;
         snapshot.currentAvboitAccumRect = this.m_avboitState.m_currentAvboitAccumRect;
+        snapshot.currentAvboitIntegrateRect = this.m_avboitState.m_currentAvboitIntegrateRect;
         snapshot.currentAvboitForegroundEmpty = this.m_avboitState.m_currentAvboitForegroundEmpty;
         snapshot.currentAvboitAccumEmpty = this.m_avboitState.m_currentAvboitAccumEmpty;
         snapshot.pendingRefractionDepthNeedsFullClear = this.m_avboitState.m_pendingRefractionDepthNeedsFullClear;
         snapshot.pendingAvboitAccumNeedsFullClear = this.m_avboitState.m_pendingAvboitAccumNeedsFullClear;
         snapshot.pendingAvboitForegroundNeedsFullClear = this.m_avboitState.m_pendingAvboitForegroundNeedsFullClear;
+        snapshot.pendingAvboitIntegrateNeedsFullClear = this.m_avboitState.m_pendingAvboitIntegrateNeedsFullClear;
         return snapshot;
     }
 
@@ -153,40 +163,51 @@ class RendererAvboitSystem : NoCopy{
         this.m_avboitState.m_prevRefractionRenderRect = snapshot.prevRefractionRenderRect;
         this.m_avboitState.m_avboitAccumNeedsFullClear = snapshot.avboitAccumNeedsFullClear;
         this.m_avboitState.m_avboitForegroundNeedsFullClear = snapshot.avboitForegroundNeedsFullClear;
+        this.m_avboitState.m_avboitIntegrateNeedsFullClear = snapshot.avboitIntegrateNeedsFullClear;
         this.m_avboitState.m_prevAvboitAccumRenderRect = snapshot.prevAvboitAccumRenderRect;
+        this.m_avboitState.m_prevAvboitIntegrateRect = snapshot.prevAvboitIntegrateRect;
         this.m_avboitState.m_currentRefractionRect = snapshot.currentRefractionRect;
         this.m_avboitState.m_currentAvboitAccumRect = snapshot.currentAvboitAccumRect;
+        this.m_avboitState.m_currentAvboitIntegrateRect = snapshot.currentAvboitIntegrateRect;
         this.m_avboitState.m_currentAvboitForegroundEmpty = snapshot.currentAvboitForegroundEmpty;
         this.m_avboitState.m_currentAvboitAccumEmpty = snapshot.currentAvboitAccumEmpty;
         this.m_avboitState.m_pendingRefractionDepthNeedsFullClear = snapshot.pendingRefractionDepthNeedsFullClear;
         this.m_avboitState.m_pendingAvboitAccumNeedsFullClear = snapshot.pendingAvboitAccumNeedsFullClear;
         this.m_avboitState.m_pendingAvboitForegroundNeedsFullClear = snapshot.pendingAvboitForegroundNeedsFullClear;
+        this.m_avboitState.m_pendingAvboitIntegrateNeedsFullClear = snapshot.pendingAvboitIntegrateNeedsFullClear;
     }
 
     public b8 refractionDepthNeedsFullClear()const{ return this.m_avboitState.m_refractionDepthNeedsFullClear; }
     public Rect prevRefractionRenderRect()const{ return this.m_avboitState.m_prevRefractionRenderRect; }
     public b8 avboitAccumNeedsFullClear()const{ return this.m_avboitState.m_avboitAccumNeedsFullClear; }
     public b8 avboitForegroundNeedsFullClear()const{ return this.m_avboitState.m_avboitForegroundNeedsFullClear; }
+    public b8 avboitIntegrateNeedsFullClear()const{ return this.m_avboitState.m_avboitIntegrateNeedsFullClear; }
     public Rect prevAvboitAccumRenderRect()const{ return this.m_avboitState.m_prevAvboitAccumRenderRect; }
+    public Rect prevAvboitIntegrateRect()const{ return this.m_avboitState.m_prevAvboitIntegrateRect; }
     public Rect currentRefractionRect()const{ return this.m_avboitState.m_currentRefractionRect; }
     public Rect currentAvboitAccumRect()const{ return this.m_avboitState.m_currentAvboitAccumRect; }
+    public Rect currentAvboitIntegrateRect()const{ return this.m_avboitState.m_currentAvboitIntegrateRect; }
     public b8 currentAvboitForegroundEmpty()const{ return this.m_avboitState.m_currentAvboitForegroundEmpty; }
     public b8 currentAvboitAccumEmpty()const{ return this.m_avboitState.m_currentAvboitAccumEmpty; }
 
     public void recordDirtyRectState(
         const Rect currentRefractionRect,
         const Rect currentAvboitAccumRect,
+        const Rect currentAvboitIntegrateRect,
         const b8 pendingRefractionNeedsFullClear,
         const b8 pendingAccumNeedsFullClear,
         const b8 pendingForegroundNeedsFullClear,
+        const b8 pendingIntegrateNeedsFullClear,
         const b8 foregroundEmpty,
         const b8 accumEmpty
     ){
         this.m_avboitState.m_currentRefractionRect = currentRefractionRect;
         this.m_avboitState.m_currentAvboitAccumRect = currentAvboitAccumRect;
+        this.m_avboitState.m_currentAvboitIntegrateRect = currentAvboitIntegrateRect;
         this.m_avboitState.m_pendingRefractionDepthNeedsFullClear = pendingRefractionNeedsFullClear;
         this.m_avboitState.m_pendingAvboitAccumNeedsFullClear = pendingAccumNeedsFullClear;
         this.m_avboitState.m_pendingAvboitForegroundNeedsFullClear = pendingForegroundNeedsFullClear;
+        this.m_avboitState.m_pendingAvboitIntegrateNeedsFullClear = pendingIntegrateNeedsFullClear;
         this.m_avboitState.m_currentAvboitForegroundEmpty = foregroundEmpty;
         this.m_avboitState.m_currentAvboitAccumEmpty = accumEmpty;
     }
@@ -267,7 +288,7 @@ class RendererAvboitSystem : NoCopy{
             avboitAccumRenderArea, avboitAccumHasRenderArea, avboitForegroundEmpty, avboitSkipEmptyRenderPass, commands, targets.avboit);
     }
     public void dispatchAvboitDepthWarp(const GpuTimingSampleAttribution timingAttribution, mut CommandList commandList, mut AvboitFrameTargets targets, mut b8 timingRecorded);
-    public void dispatchAvboitIntegration(const GpuTimingSampleAttribution timingAttribution, mut CommandList commandList, mut AvboitFrameTargets targets, mut b8 timingRecorded);
+    public void dispatchAvboitIntegration(const GpuTimingSampleAttribution timingAttribution, mut CommandList commandList, mut AvboitFrameTargets targets, const b8 hasLowDirtyRect, const Rect lowDirtyRect, mut b8 timingRecorded);
 
     private void renderAvboitMaterialPass(
         const FramebufferHandle framebuffer,

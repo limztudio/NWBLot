@@ -18,6 +18,8 @@ class TransparentItemScreenBounds{
     public u32 instanceIndex = 0u;
     public u32 entityId = 0u;
     public CsgWorkRect fullScreenRect;
+    public Array<CsgWorkRect, s_RuntimeMeshBandBoundsCount> bandScreenRects;
+    public u32 bandMask = 0u;
     public b8 bounded = false;
     public b8 refractive = false;
 }

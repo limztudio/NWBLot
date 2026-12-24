@@ -153,25 +153,101 @@ class NwbOpticalMedium{
     public f16x4 absorption = f16x4(0.0h);
 }
 
+#if NWB_OPTICAL_CLOSED_MEDIA
+#if NWB_OPTICAL_CSG_FAST && !defined(NWB_CAUSTIC_PHOTON_TRANSPORT)
+#define NWB_OPTICAL_SINGLE_MEDIUM 1
+#else
+#define NWB_OPTICAL_SINGLE_MEDIUM 0
+#endif
+#else
+#define NWB_OPTICAL_SINGLE_MEDIUM 0
+#endif
+
 class NwbOpticalMedia{
 #if NWB_OPTICAL_CLOSED_MEDIA
-#if defined(NWB_CAUSTIC_PHOTON_TRANSPORT)
+#if NWB_OPTICAL_SINGLE_MEDIUM
+    public u32 packedState = 0u;
+    public f32 ior = 1.0f;
+    public f16x4 absorption = f16x4(0.0h);
+#elif defined(NWB_CAUSTIC_PHOTON_TRANSPORT)
     public Array<NwbOpticalMedium, s_ShaderOpticalMaxMedia> entries;
+    public u32 count = 0u;
 #else
     public NwbOpticalMedium entry0;
     public NwbOpticalMedium entry1;
     public NwbOpticalMedium entry2;
     public NwbOpticalMedium entry3;
-#endif
-#endif
     public u32 count = 0u;
+#endif
+#else
+    public u32 count = 0u;
+#endif
+}
+
+u32 NwbOpticalMediaCount(const NwbOpticalMedia media){
+#if NWB_OPTICAL_SINGLE_MEDIUM
+    return (media.packedState >> 30u) & 1u;
+#else
+    return media.count;
+#endif
+}
+
+NwbOpticalMedium NwbOpticalMediaFirstEntry(const NwbOpticalMedia media){
+    NwbOpticalMedium result;
+    result.ior = 1.0f;
+#if NWB_OPTICAL_CLOSED_MEDIA
+#if NWB_OPTICAL_SINGLE_MEDIUM
+    if(((media.packedState >> 30u) & 1u) != 0u){
+        result.instance = media.packedState & 0x3fffffu;
+        result.mode = (media.packedState >> 22u) & 0x7u;
+        result.winding = (media.packedState >> 25u) & 0x1fu;
+        result.ior = media.ior;
+        result.absorption = media.absorption;
+    }
+#elif defined(NWB_CAUSTIC_PHOTON_TRANSPORT)
+    if(media.count != 0u)
+        result = media.entries[0u];
+#else
+    if(media.count != 0u)
+        result = media.entry0;
+#endif
+#endif
+    return result;
+}
+
+u32 NwbOpticalMediaFirstInstance(const NwbOpticalMedia media){
+#if NWB_OPTICAL_SINGLE_MEDIUM
+    return media.packedState & 0x3fffffu;
+#elif NWB_OPTICAL_CLOSED_MEDIA && defined(NWB_CAUSTIC_PHOTON_TRANSPORT)
+    return media.entries[0u].instance;
+#elif NWB_OPTICAL_CLOSED_MEDIA
+    return media.entry0.instance;
+#else
+    return 0xffffffffu;
+#endif
+}
+
+void NwbOpticalMediaSetSingle(mut NwbOpticalMedia media, const NwbOpticalMedium value){
+#if NWB_OPTICAL_CLOSED_MEDIA
+#if NWB_OPTICAL_SINGLE_MEDIUM
+    media.packedState = (value.instance & 0x3fffffu) | ((value.mode & 0x7u) << 22u) | ((value.winding & 0x1fu) << 25u) | (1u << 30u);
+    media.ior = value.ior;
+    media.absorption = value.absorption;
+#elif defined(NWB_CAUSTIC_PHOTON_TRANSPORT)
+    media.count = 1u;
+    media.entries[0u] = value;
+#else
+    media.count = 1u;
+    media.entry0 = value;
+#endif
+#endif
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#if NWB_OPTICAL_CLOSED_MEDIA && !defined(NWB_CAUSTIC_PHOTON_TRANSPORT)
+#if NWB_OPTICAL_CLOSED_MEDIA && !defined(NWB_CAUSTIC_PHOTON_TRANSPORT) && !NWB_OPTICAL_SINGLE_MEDIUM
 static_assert(s_ShaderOpticalMaxMedia == 4u, "Scalarized optical media requires 4 entries");
 
 NwbOpticalMedium NwbOpticalGetMediumEntry(const NwbOpticalMedia media, const u32 index){
@@ -199,6 +275,9 @@ void NwbOpticalSetMediumEntry(mut NwbOpticalMedia media, const u32 index, const 
 NwbOpticalMedium NwbOpticalDominantMedium(const NwbOpticalMedia media){
     NwbOpticalMedium result;
     result.ior = 1.0f;
+#if NWB_OPTICAL_SINGLE_MEDIUM
+    return NwbOpticalMediaFirstEntry(media);
+#else
     if(media.count == 0u)
         return result;
 #if NWB_OPTICAL_CLOSED_MEDIA
@@ -240,10 +319,50 @@ NwbOpticalMedium NwbOpticalDominantMedium(const NwbOpticalMedia media){
 #endif
 #endif
     return result;
+#endif
 }
 
 #if NWB_OPTICAL_CLOSED_MEDIA
 b8 NwbOpticalApplyBoundary(const NwbOpticalMedium medium, const b8 entering, mut NwbOpticalMedia media, mut NwbOpticalTraceResult result){
+#if NWB_OPTICAL_SINGLE_MEDIUM
+    result.termination = s_ShaderOpticalTerminationAmbiguous;
+    const u32 count = (media.packedState >> 30u) & 1u;
+    const u32 curInst = media.packedState & 0x3fffffu;
+    const u32 curMode = (media.packedState >> 22u) & 0x7u;
+    const u32 curWinding = (media.packedState >> 25u) & 0x1fu;
+    if(entering){
+        if(medium.instance > 0x3fffffu || medium.mode > 0x7u){
+            result.csgDeferred = true;
+            return false;
+        }
+        if(count != 0u){
+            if(curInst == medium.instance){
+                if(curWinding >= s_ShaderOpticalMaxWinding || curWinding >= 31u){
+                    result.termination = s_ShaderOpticalTerminationMediumLimit;
+                    return false;
+                }
+                media.packedState = (media.packedState & ~(0x1fu << 25u)) | ((curWinding + 1u) << 25u);
+                return true;
+            }
+            result.csgDeferred = true;
+            return false;
+        }
+        NwbOpticalMedium inserted = medium;
+        inserted.winding = 1u;
+        NwbOpticalMediaSetSingle(media, inserted);
+        return true;
+    }
+    if(count == 0u || curInst != medium.instance || curMode != medium.mode)
+        return false;
+    if(curWinding > 1u){
+        media.packedState = (media.packedState & ~(0x1fu << 25u)) | ((curWinding - 1u) << 25u);
+        return true;
+    }
+    media.packedState = 0u;
+    media.ior = 1.0f;
+    media.absorption = f16x4(0.0h);
+    return true;
+#else
     u32 existing = s_ShaderOpticalMaxMedia;
     u32 existingWinding = 0u;
 #if defined(NWB_CAUSTIC_PHOTON_TRANSPORT)
@@ -372,6 +491,7 @@ b8 NwbOpticalApplyBoundary(const NwbOpticalMedium medium, const b8 entering, mut
         media.entry2 = media.entry3;
     --media.count;
     return true;
+#endif
 #endif
 }
 #endif

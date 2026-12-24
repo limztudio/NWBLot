@@ -87,12 +87,6 @@ class ShadowResolveWaveletCombinedPipeline{
         VectorSingle centerNormal = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
         b8 tileGeomLoaded = false;
 
-        const i32 kernelSide = s_ShadowResolveKernelSide;
-        b8 geomPrepared = false;
-        Array<f16, s_ShadowResolveKernelCount> geoWeights;
-        [unroll] for(u32 kInit = 0u; kInit < s_ShadowResolveKernelCount; ++kInit)
-            geoWeights[kInit] = 0.0h;
-
         for(u32 slot = slotStart; slot < slotEnd; ++slot){
             if(!singleWaveTile){
                 if(lane == 0u)
@@ -242,36 +236,6 @@ class ShadowResolveWaveletCombinedPipeline{
                         this.combinedShadowWaveletStore(outputStorage, pixel, slot, center.x, centerRgb);
                     }
                     else{
-                        if(!geomPrepared){
-                            [unroll] for(i32 ky = -s_ShadowResolveKernelRadius; ky <= s_ShadowResolveKernelRadius; ++ky){
-                                const f16 kyWeight = NwbShadowResolveKernelWeight(ky);
-                                [unroll] for(i32 kx = -s_ShadowResolveKernelRadius; kx <= s_ShadowResolveKernelRadius; ++kx){
-                                    const u32 kIdx = cast<u32>((ky + s_ShadowResolveKernelRadius) * kernelSide + (kx + s_ShadowResolveKernelRadius));
-                                    if(ky == 0 && kx == 0){
-                                        geoWeights[kIdx] = 0.140625h;
-                                        continue;
-                                    }
-                                    const u32 index = cast<u32>((cast<i32>(groupThreadID.y) + (ky + s_ShadowResolveKernelRadius) * step) * tileWidth + (cast<i32>(groupThreadID.x) + (kx + s_ShadowResolveKernelRadius) * step));
-                                    const VectorHalf tapGeom = VectorHalf(g_NwbCombinedShadowWaveletGeom[index]);
-                                    if(tapGeom.w < 0.0h)
-                                        continue;
-                                    const VectorSingle tapNormal = VectorSingle(cast<f32>(tapGeom.x), cast<f32>(tapGeom.y), cast<f32>(tapGeom.z), 0.0f);
-                                    const f16 c = cast<f16>(Max(Dot(centerNormal.xyz, tapNormal.xyz), 0.0f));
-                                    const f16 c2 = c * c;
-                                    const f16 c4 = c2 * c2;
-                                    const f16 normalWeight = c4 * c4;
-                                    if(normalWeight <= 0.0h)
-                                        continue;
-                                    const f32 deltaDistance = cast<f32>(tapGeom.w) - centerDistance;
-                                    f16 distWeight = 1.0h;
-                                    if(deltaDistance != 0.0f)
-                                        distWeight = cast<f16>(Exp2(-deltaDistance * deltaDistance * invTwoSigmaDistanceSq));
-                                    const f16 kxWeight = NwbShadowResolveKernelWeight(kx);
-                                    geoWeights[kIdx] = kxWeight * kyWeight * normalWeight * distWeight;
-                                }
-                            }
-                            geomPrepared = true;
-                        }
                         f16 centerRgbLum = 1.0h;
                         if(localRgbVary)
                             centerRgbLum = g_NwbCombinedShadowWaveletLuma[centerIndex];
@@ -347,11 +311,32 @@ class ShadowResolveWaveletCombinedPipeline{
                         f16 opaqueWeightSum = 0.0h;
                         f16 rgbWeightSum = 0.0h;
                         [unroll] for(i32 ky = -s_ShadowResolveKernelRadius; ky <= s_ShadowResolveKernelRadius; ++ky){
+                            const f16 kyWeight = NwbShadowResolveKernelWeight(ky);
                             [unroll] for(i32 kx = -s_ShadowResolveKernelRadius; kx <= s_ShadowResolveKernelRadius; ++kx){
-                                const f16 baseWeight = geoWeights[(ky + s_ShadowResolveKernelRadius) * kernelSide + (kx + s_ShadowResolveKernelRadius)];
+                                const u32 index = cast<u32>((cast<i32>(groupThreadID.y) + (ky + s_ShadowResolveKernelRadius) * step) * tileWidth + (cast<i32>(groupThreadID.x) + (kx + s_ShadowResolveKernelRadius) * step));
+                                f16 baseWeight = 0.0h;
+                                if(ky == 0 && kx == 0){
+                                    baseWeight = 0.140625h;
+                                }
+                                else{
+                                    const VectorHalf tapGeom = VectorHalf(g_NwbCombinedShadowWaveletGeom[index]);
+                                    if(tapGeom.w >= 0.0h){
+                                        const VectorSingle tapNormal = VectorSingle(cast<f32>(tapGeom.x), cast<f32>(tapGeom.y), cast<f32>(tapGeom.z), 0.0f);
+                                        const f16 c = cast<f16>(Max(Dot(centerNormal.xyz, tapNormal.xyz), 0.0f));
+                                        const f16 c2 = c * c;
+                                        const f16 c4 = c2 * c2;
+                                        const f16 normalWeight = c4 * c4;
+                                        if(normalWeight > 0.0h){
+                                            const f32 deltaDistance = cast<f32>(tapGeom.w) - centerDistance;
+                                            f16 distWeight = 1.0h;
+                                            if(deltaDistance != 0.0f)
+                                                distWeight = cast<f16>(Exp2(-deltaDistance * deltaDistance * invTwoSigmaDistanceSq));
+                                            baseWeight = NwbShadowResolveKernelWeight(kx) * kyWeight * normalWeight * distWeight;
+                                        }
+                                    }
+                                }
                                 if(baseWeight <= 0.0h)
                                     continue;
-                                const u32 index = cast<u32>((cast<i32>(groupThreadID.y) + (ky + s_ShadowResolveKernelRadius) * step) * tileWidth + (cast<i32>(groupThreadID.x) + (kx + s_ShadowResolveKernelRadius) * step));
                                 const VectorHalf tap = VectorHalf(g_NwbCombinedShadowWaveletVis[index]);
                                 if(localOpaqueVary){
                                     f16 opaqueWeight = baseWeight;

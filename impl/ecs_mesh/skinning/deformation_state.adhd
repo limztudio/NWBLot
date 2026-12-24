@@ -89,6 +89,10 @@ class MeshSkinningDeformationState{
     public u64 contentRevision()const{
         return ResolveMeshSkinningDeformationContentRevision(this.m_current, this.m_acceptedRevision, this.m_pendingCandidate);
     }
+
+    public b8 isCurrent()const{
+        return this.m_current;
+    }
 }
 
 

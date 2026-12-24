@@ -643,7 +643,6 @@ class CsgIntervalCombineFastPipeline{
             pixel = u32x2u(dispatchThreadID.x + workOffset.x, dispatchThreadID.y + workOffset.y);
             if(pixel.x < frameWidth && pixel.y < frameHeight){
                 const CsgClipContextSlots csgSlots = NwbCsgClipContextSlotsCurrent(csgContextHeapSlot);
-                const DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(csgSlots.deferredBindlessResources);
                 GpuRWTexture2DArray<u32x2u> removedIntervalCountTex = csgSlots.removedIntervalCount;
                 u32 spanFlags = 0u;
                 const u32 eventCount = NwbCsgReceiverSpanBuildLoadEventCount(csgContextHeapSlot, pixel, s_ShaderCsgReceiverEventLayerCount, spanFlags);
@@ -653,6 +652,7 @@ class CsgIntervalCombineFastPipeline{
                         removedIntervalCountTex.storeUniform(u32x3u(pixel.x, pixel.y, 0u), u32x2u(0u, flags));
                 }
                 else if(eventCount == s_CsgReceiverSpanBuildPairEventCount || eventCount == 4u){
+                    const DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(csgSlots.deferredBindlessResources);
                     u32 spanCount = 0u;
                     u32 r0 = 0u;
                     f32 spanD0 = 0.0f;
@@ -769,11 +769,10 @@ class CsgIntervalCombineFastPipeline{
                         }
                         else{
                             const NwbMeshViewBuffer viewBuffer = NwbHeapMeshViewBuffer(push.meshView.slot);
-                            const MatrixSingle worldToClip = MatrixSingle(viewBuffer.worldToClip);
                             const VectorSingle cameraPosition = VectorSingle(viewBuffer.cameraPosition);
                             VectorSingle rayBegin = VectorSingle(0.0f);
                             VectorSingle rayEnd = VectorSingle(0.0f);
-                            NwbCsgBuildPixelRay(viewBuffer, worldToClip, pixel, u32x2u(frameWidth, frameHeight), rayBegin, rayEnd);
+                            NwbCsgBuildPixelRay(viewBuffer, MatrixSingle(0.0f), pixel, u32x2u(frameWidth, frameHeight), rayBegin, rayEnd);
                             const VectorSingle rayVector = rayEnd - rayBegin;
                             f32 beginT = 0.0f;
                             f32 endT = 0.0f;
@@ -790,6 +789,7 @@ class CsgIntervalCombineFastPipeline{
                                     const f32 cutterBackT = analyticInterval.y;
                                     const f32 backT = Min(endT, cutterBackT);
                                     if(backT > frontT && NwbCsgIntervalPeelLayerCount(push) > 0u){
+                                        const MatrixSingle worldToClip = MatrixSingle(viewBuffer.worldToClip);
                                         NwbCsgIntervalPeelEntry entry;
                                         if(NwbCsgBuildIntervalPeelEntry(worldToClip, cameraPosition, rayBegin, rayVector, frontT, backT, cutterBackT < endT, cutter, r0, entry)){
                                             const f16x4 capNormal = entry.backCapNormal;

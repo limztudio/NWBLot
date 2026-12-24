@@ -240,7 +240,47 @@ Expected<FrameGraphAvboitStageResult> FrameGraphAvboitStage::declare(const Frame
                     Rect otherRect = fullScreenRect;
                     if(bounds[j].bounded)
                         otherRect = Rect(bounds[j].fullScreenRect.minX, bounds[j].fullScreenRect.maxX, bounds[j].fullScreenRect.minY, bounds[j].fullScreenRect.maxY);
-                    overlap = UnionNonEmptyRects(overlap, IntersectNonEmptyRects(itemRect, otherRect));
+                    if(item.bandMask == 0u && bounds[j].bandMask == 0u){
+                        overlap = UnionNonEmptyRects(overlap, IntersectNonEmptyRects(itemRect, otherRect));
+                    }
+                    else if(item.bandMask != 0u && bounds[j].bandMask != 0u){
+                        for(u32 bi = 0u; bi < s_RuntimeMeshBandBoundsCount; ++bi){
+                            if((item.bandMask & (1u << bi)) == 0u)
+                                continue;
+                            const CsgWorkRect ri = item.bandScreenRects[bi];
+                            if(ri.minX >= ri.maxX || ri.minY >= ri.maxY)
+                                continue;
+                            const Rect rectI(ri.minX, ri.maxX, ri.minY, ri.maxY);
+                            for(u32 bj = 0u; bj < s_RuntimeMeshBandBoundsCount; ++bj){
+                                if((bounds[j].bandMask & (1u << bj)) == 0u)
+                                    continue;
+                                const CsgWorkRect rj = bounds[j].bandScreenRects[bj];
+                                if(rj.minX >= rj.maxX || rj.minY >= rj.maxY)
+                                    continue;
+                                overlap = UnionNonEmptyRects(overlap, IntersectNonEmptyRects(rectI, Rect(rj.minX, rj.maxX, rj.minY, rj.maxY)));
+                            }
+                        }
+                    }
+                    else if(item.bandMask != 0u){
+                        for(u32 bi = 0u; bi < s_RuntimeMeshBandBoundsCount; ++bi){
+                            if((item.bandMask & (1u << bi)) == 0u)
+                                continue;
+                            const CsgWorkRect ri = item.bandScreenRects[bi];
+                            if(ri.minX >= ri.maxX || ri.minY >= ri.maxY)
+                                continue;
+                            overlap = UnionNonEmptyRects(overlap, IntersectNonEmptyRects(Rect(ri.minX, ri.maxX, ri.minY, ri.maxY), otherRect));
+                        }
+                    }
+                    else{
+                        for(u32 bj = 0u; bj < s_RuntimeMeshBandBoundsCount; ++bj){
+                            if((bounds[j].bandMask & (1u << bj)) == 0u)
+                                continue;
+                            const CsgWorkRect rj = bounds[j].bandScreenRects[bj];
+                            if(rj.minX >= rj.maxX || rj.minY >= rj.maxY)
+                                continue;
+                            overlap = UnionNonEmptyRects(overlap, IntersectNonEmptyRects(itemRect, Rect(rj.minX, rj.maxX, rj.minY, rj.maxY)));
+                        }
+                    }
                 }
                 if(!IsNonEmptyRect(overlap))
                     entry.keep = false;
@@ -280,14 +320,32 @@ Expected<FrameGraphAvboitStageResult> FrameGraphAvboitStage::declare(const Frame
     const b8 avboitAccumHasRenderArea = !accumFullClearRequired && IsNonEmptyRect(avboitAccumRenderArea) && !RectIsFullScreen(avboitAccumRenderArea, targetW, targetH);
     const b8 avboitSkipEmpty = !accumFullClearRequired && !IsNonEmptyRect(avboitAccumRenderArea);
 
+    const b8 integrateFullClearRequired = !canCull || this.m_avboitSystem.avboitIntegrateNeedsFullClear();
+    const Rect curLowAvboitRect = ComputeLowScissorFromFullRect(curAvboitRect, targetW, targetH, lowW, lowH);
+    Rect integrateDirtyRect(0, 0, 0, 0);
+    if(!integrateFullClearRequired)
+        integrateDirtyRect = UnionNonEmptyRects(curLowAvboitRect, this.m_avboitSystem.prevAvboitIntegrateRect());
+    const b8 hasLowDirtyRect = !integrateFullClearRequired
+        && IsNonEmptyRect(integrateDirtyRect)
+        && !RectIsFullScreen(integrateDirtyRect, lowW, lowH)
+        && integrateDirtyRect.minX >= 0 && integrateDirtyRect.minY >= 0
+        && integrateDirtyRect.minX <= 65535 && integrateDirtyRect.minY <= 65535
+        && integrateDirtyRect.width() <= 65535 && integrateDirtyRect.height() <= 65535;
+
     if(!inputs.hasTransparentRenderers){
         const b8 keepAccumClear = !inputs.clearTargets && this.m_avboitSystem.avboitAccumNeedsFullClear();
         const b8 keepFgClear = !inputs.clearTargets && this.m_avboitSystem.avboitForegroundNeedsFullClear();
-        this.m_avboitSystem.recordDirtyRectState(Rect(0, 0, 0, 0), Rect(0, 0, 0, 0), false, keepAccumClear, keepFgClear, true, true);
+        this.m_avboitSystem.recordDirtyRectState(Rect(0, 0, 0, 0), Rect(0, 0, 0, 0), this.m_avboitSystem.prevAvboitIntegrateRect(), false, keepAccumClear, keepFgClear, this.m_avboitSystem.avboitIntegrateNeedsFullClear(), true, true);
     }
     else{
         const b8 pendingFgClear = avboitForegroundEmpty;
-        this.m_avboitSystem.recordDirtyRectState(curRefractionRect, curAvboitRect, false, false, pendingFgClear, avboitForegroundEmpty, avboitAccumEmpty);
+        Rect nextIntegrateRect = curLowAvboitRect;
+        b8 pendingIntegrateClear = false;
+        if(avboitAccumEmpty){
+            nextIntegrateRect = this.m_avboitSystem.prevAvboitIntegrateRect();
+            pendingIntegrateClear = this.m_avboitSystem.avboitIntegrateNeedsFullClear();
+        }
+        this.m_avboitSystem.recordDirtyRectState(curRefractionRect, curAvboitRect, nextIntegrateRect, false, false, pendingFgClear, pendingIntegrateClear, avboitForegroundEmpty, avboitAccumEmpty);
     }
 
     const auto refractionCaptureTaskResult = DeclareAvboitRefractionCapture(
@@ -405,6 +463,8 @@ Expected<FrameGraphAvboitStageResult> FrameGraphAvboitStage::declare(const Frame
             this.m_timingFeedback
         );
         integrationInputs.skipDispatch = avboitAccumEmpty;
+        integrationInputs.hasLowDirtyRect = hasLowDirtyRect;
+        integrationInputs.lowDirtyRect = integrateDirtyRect;
         if(!avboitComputeEffectChainBuilder.declareIntegration(integrationInputs)){
             warning("RendererSystem: could not declare deferred AVBOIT integration graph task");
             this.m_avboitSystem.taskGraphStage().reset();

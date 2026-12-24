@@ -20,6 +20,22 @@ class NwbOpticalBootstrapEvent{
 
 
 #if NWB_OPTICAL_CLOSED_MEDIA
+void NwbOpticalInsertBootstrapEvent(
+    mut Array<NwbOpticalBootstrapEvent, s_ShaderOpticalMaxCandidateEvents> events,
+    mut u32 eventCount,
+    const NwbOpticalBootstrapEvent event
+){
+    u32 insertion = eventCount;
+    [loop] while(insertion != 0u){
+        if(events[insertion - 1u].distance <= event.distance)
+            break;
+        events[insertion] = events[insertion - 1u];
+        --insertion;
+    }
+    events[insertion] = event;
+    ++eventCount;
+}
+
 b8 NwbOpticalReplayBootstrap(
     const NwbOpticalTraceConfig config,
     const VectorSingle origin,
@@ -31,25 +47,11 @@ b8 NwbOpticalReplayBootstrap(
     mut NwbOpticalTraceResult result
 ){
     media = NwbOpticalMedia();
-    Array<u32, s_ShaderOpticalMaxCandidateEvents> eventOrder;
-    [unroll] for(u32 initIndex = 0u; initIndex < s_ShaderOpticalMaxCandidateEvents; ++initIndex)
-        eventOrder[initIndex] = initIndex;
-
-    [loop] for(u32 index = 1u; index < eventCount; ++index){
-        u32 insertion = index;
-        [loop] while(insertion != 0u){
-            if(events[eventOrder[insertion - 1u]].distance <= events[index].distance)
-                break;
-            eventOrder[insertion] = eventOrder[insertion - 1u];
-            --insertion;
-        }
-        eventOrder[insertion] = index;
-    }
 
     u32 duplicateEvents = 0u;
     [loop] for(u32 index = 1u; index < eventCount; ++index){
-        const NwbOpticalBootstrapEvent event = events[eventOrder[index]];
-        const NwbOpticalBootstrapEvent previous = events[eventOrder[index - 1u]];
+        const NwbOpticalBootstrapEvent event = events[index];
+        const NwbOpticalBootstrapEvent previous = events[index - 1u];
         if(event.distance - previous.distance <= tolerance){
             if(
                 event.instance != previous.instance || event.entering != previous.entering
@@ -79,14 +81,15 @@ b8 NwbOpticalReplayBootstrap(
         activeWindings[initMediaIndex] = 0u;
     }
 
+    u32 mediaCount = 0u;
     u32 activeMode = s_ShaderRtOpticalBoundaryUnspecified;
     [loop] for(u32 index = 0u; index < eventCount; ++index){
-        const NwbOpticalBootstrapEvent event = events[eventOrder[index]];
+        const NwbOpticalBootstrapEvent event = events[index];
         if((duplicateEvents & (1u << index)) != 0u)
             continue;
         b8 firstOccurrence = true;
         [loop] for(u32 previous = 0u; previous < index; ++previous){
-            if(events[eventOrder[previous]].instance == event.instance)
+            if(events[previous].instance == event.instance)
                 firstOccurrence = false;
         }
         if(!firstOccurrence)
@@ -94,7 +97,7 @@ b8 NwbOpticalReplayBootstrap(
         i32 winding = 0;
         u32 activeEntry = index;
         [loop] for(u32 crossing = index; crossing < eventCount; ++crossing){
-            const NwbOpticalBootstrapEvent candidate = events[eventOrder[crossing]];
+            const NwbOpticalBootstrapEvent candidate = events[crossing];
             if(candidate.instance != event.instance || (duplicateEvents & (1u << crossing)) != 0u)
                 continue;
             if(candidate.entering == 1u){
@@ -112,19 +115,31 @@ b8 NwbOpticalReplayBootstrap(
         }
         if(winding == 0)
             continue;
-        if(media.count == s_ShaderOpticalMaxMedia || cast<u32>(winding) > s_ShaderOpticalMaxWinding){
+        if(mediaCount == s_ShaderOpticalMaxMedia || cast<u32>(winding) > s_ShaderOpticalMaxWinding){
             result.termination = s_ShaderOpticalTerminationMediumLimit;
             return false;
         }
+#if NWB_OPTICAL_SINGLE_MEDIUM
+        if(mediaCount != 0u || event.instance > 0x3fffffu || cast<u32>(winding) > 31u){
+            result.csgDeferred = true;
+            return false;
+        }
+#endif
         NwbOpticalInstance optical;
         if(!NwbOpticalReadInstance(config, event.instance, optical, result))
             return false;
-        if(media.count != 0u && activeMode != optical.mode){
+#if NWB_OPTICAL_SINGLE_MEDIUM
+        if(optical.mode > 0x7u){
+            result.csgDeferred = true;
+            return false;
+        }
+#endif
+        if(mediaCount != 0u && activeMode != optical.mode){
             result.termination = s_ShaderOpticalTerminationAmbiguous;
             return false;
         }
         activeMode = optical.mode;
-        u32 insertEvent = eventOrder[index];
+        u32 insertEvent = index;
         u32 insertEntry = activeEntry;
         u32 insertWinding = cast<u32>(winding);
 #if defined(NWB_CAUSTIC_PHOTON_TRANSPORT)
@@ -133,7 +148,7 @@ b8 NwbOpticalReplayBootstrap(
         [force_unroll]
 #endif
         for(u32 slot = 0u; slot < s_ShaderOpticalMaxMedia; ++slot){
-            if(slot < media.count && activeEntryIndices[slot] >= insertEntry){
+            if(slot < mediaCount && activeEntryIndices[slot] >= insertEntry){
                 const u32 prevEvent = activeEventIndices[slot];
                 const u32 prevEntry = activeEntryIndices[slot];
                 const u32 prevWinding = activeWindings[slot];
@@ -144,16 +159,19 @@ b8 NwbOpticalReplayBootstrap(
                 insertEntry = prevEntry;
                 insertWinding = prevWinding;
             }
-            else if(slot == media.count){
+            else if(slot == mediaCount){
                 activeEventIndices[slot] = insertEvent;
                 activeEntryIndices[slot] = insertEntry;
                 activeWindings[slot] = insertWinding;
             }
         }
-        ++media.count;
+        ++mediaCount;
     }
 
-    [loop] for(u32 index = 0u; index < media.count; ++index){
+#if !NWB_OPTICAL_SINGLE_MEDIUM
+    media.count = mediaCount;
+#endif
+    [loop] for(u32 index = 0u; index < mediaCount; ++index){
         u32 eventIndex = 0u;
         u32 mediaWinding = 0u;
 #if defined(NWB_CAUSTIC_PHOTON_TRANSPORT)
@@ -180,7 +198,9 @@ b8 NwbOpticalReplayBootstrap(
         medium.ior = 1.0f;
         if(!NwbOpticalLoadHomogeneousMedium(config, origin, direction, medium, result))
             return false;
-#if defined(NWB_CAUSTIC_PHOTON_TRANSPORT)
+#if NWB_OPTICAL_SINGLE_MEDIUM
+        NwbOpticalMediaSetSingle(media, medium);
+#elif defined(NWB_CAUSTIC_PHOTON_TRANSPORT)
         [unroll]
         for(u32 slot = 0u; slot < s_ShaderOpticalMaxMedia; ++slot){
             if(slot == index)
@@ -190,7 +210,7 @@ b8 NwbOpticalReplayBootstrap(
         NwbOpticalSetMediumEntry(media, index, medium);
 #endif
     }
-    result.transparentPath = media.count != 0u;
+    result.transparentPath = mediaCount != 0u;
     return true;
 }
 #endif

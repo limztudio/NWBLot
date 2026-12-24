@@ -379,18 +379,135 @@ NwbRuntimeMeshBounds ComputeConservativeSkinningLocalBounds(
         const VectorSingle curMin = VectorSingle(bandMin[b]);
         const VectorSingle curMax = VectorSingle(bandMax[b]);
         const VectorSingle bPad = Max(
-            VectorSingle(1.0e-3f, 1.0e-3f, 1.0e-3f, 0.0f),
-            (Abs(curMin) + Abs(curMax)) * VectorSingle(1.0e-3f, 1.0e-3f, 1.0e-3f, 0.0f)
+            VectorSingle(2.5e-3f, 2.5e-3f, 2.5e-3f, 0.0f),
+            (Abs(curMin) + Abs(curMax)) * VectorSingle(2.5e-3f, 2.5e-3f, 2.5e-3f, 0.0f)
         );
         outBandMin[b] = f32x4(curMin - bPad);
         outBandMax[b] = f32x4(curMax + bPad);
     }
     outBandMask = bandMask;
     const VectorSingle pad = Max(
-        VectorSingle(1.0e-3f, 1.0e-3f, 1.0e-3f, 0.0f),
-        (Abs(animMin) + Abs(animMax)) * VectorSingle(1.0e-3f, 1.0e-3f, 1.0e-3f, 0.0f)
+        VectorSingle(2.5e-3f, 2.5e-3f, 2.5e-3f, 0.0f),
+        (Abs(animMin) + Abs(animMax)) * VectorSingle(2.5e-3f, 2.5e-3f, 2.5e-3f, 0.0f)
     );
     return MakeRuntimeMeshLocalBounds(animMin - pad, animMax + pad);
+}
+
+void BuildConservativeSkinningMeshletSubranges(
+    const MeshSkinningRuntimeInstance instance,
+    const b8 hasActiveSkin,
+    const u32 skinningMode,
+    const Span<SkeletonJointMatrix> jointPalette,
+    mut Vector<MeshletConservativeSubrange> outSubranges
+){
+    outSubranges.clear();
+    if(instance.meshlets.empty() || instance.restPositions.empty())
+        return;
+    if(hasActiveSkin && skinningMode != cast<u32>(SkeletonSkinningMode::LinearBlend))
+        return;
+    const usize jointCount = jointPalette.size();
+    Vector<u8> jointInvertible;
+    if(hasActiveSkin){
+        jointInvertible.resize(jointCount);
+        for(usize j = 0u; j < jointCount; ++j){
+            const SkeletonJointMatrix mat = jointPalette[j];
+            const VectorSingle r0 = VectorSingle(mat[0u]);
+            const VectorSingle r1 = VectorSingle(mat[1u]);
+            const VectorSingle r2 = VectorSingle(mat[2u]);
+            if(IsFinite(r0) && IsFinite(r1) && IsFinite(r2) && MatrixIsInvertibleAffine(LoadFloat(mat), s_SkinnedMeshEpsilon, s_SkinnedMeshEpsilon))
+                jointInvertible[j] = 1u;
+            else
+                jointInvertible[j] = 0u;
+        }
+    }
+    const f16 eps = cast<f16>(s_SkinnedMeshEpsilon);
+    const Span<u8> posRefDeltas(instance.meshletPositionRefDeltas.data(), instance.meshletPositionRefDeltas.size());
+    const usize posCount = instance.restPositions.size();
+    const usize skinCount = instance.skin.size();
+    const usize meshletCount = instance.meshlets.size();
+    outSubranges.reserve(meshletCount);
+    for(usize m = 0u; m < meshletCount; ++m){
+        const MeshletDesc ml = instance.meshlets[m];
+        const u32 primCount = MeshletPrimitiveCount(ml);
+        const u32 idxCount = primCount * s_MeshletTriangleIndexCount;
+        if(idxCount == 0u)
+            continue;
+        const b8 skinRequired = ml.skinBase != s_MeshMissingStreamIndex;
+        const Expected<MeshletPositionRefEncodingLayout> layoutRes = TryBuildMeshletPositionRefEncodingLayout(ml, skinRequired);
+        if(!layoutRes.has_value()){
+            outSubranges.clear();
+            return;
+        }
+        const u32 mlPosCount = MeshletPositionCount(ml);
+        if(mlPosCount == 0u){
+            outSubranges.clear();
+            return;
+        }
+        VectorSingle boxMin(f32.max, f32.max, f32.max, 0.0f);
+        VectorSingle boxMax(-f32.max, -f32.max, -f32.max, 0.0f);
+        b8 anyPos = false;
+        for(u32 lp = 0u; lp < mlPosCount; ++lp){
+            const Expected<MeshletPositionStreamRef> refRes = TryDecodeMeshletPositionRefWithLayout(posRefDeltas, ml, layoutRes.value(), lp, skinRequired);
+            if(!refRes.has_value() || cast<usize>(refRes.value().position) >= posCount){
+                outSubranges.clear();
+                return;
+            }
+            const u32 posIdx = refRes.value().position;
+            VectorSingle p = VectorSingle(instance.restPositions[posIdx], 0.0f);
+            if(hasActiveSkin && skinRequired && cast<usize>(refRes.value().skin) < skinCount && jointCount > 0u){
+                const SkinInfluence4 inf = instance.skin[refRes.value().skin];
+                const VectorSingle wVec = VectorSingle(inf.weight);
+                VectorSingle skinned(0.0f);
+                f16 totalWeight = 0.0h;
+                const VectorSingle pos4 = VectorSingle(p.xyz, 1.0f);
+                for(u32 ii = 0u; ii < s_SkinInfluenceJointCount; ++ii){
+                    f32 wf = wVec.x;
+                    if(ii == 1u)
+                        wf = wVec.y;
+                    else if(ii == 2u)
+                        wf = wVec.z;
+                    else if(ii == 3u)
+                        wf = wVec.w;
+                    const f16 w = cast<f16>(wf);
+                    const usize jid = cast<usize>(inf.joint[ii]);
+                    if((w >= -eps && w <= eps) || jid >= jointCount || jointInvertible[jid] == 0u)
+                        continue;
+                    const SkeletonJointMatrix mat = jointPalette[jid];
+                    const VectorSingle xf(
+                        Dot(VectorSingle(mat[0u]), pos4),
+                        Dot(VectorSingle(mat[1u]), pos4),
+                        Dot(VectorSingle(mat[2u]), pos4),
+                        0.0f
+                    );
+                    skinned = skinned + cast<f32>(w) * xf;
+                    totalWeight = totalWeight + w;
+                }
+                if(!(totalWeight >= -eps && totalWeight <= eps))
+                    p = VectorSingle((skinned * (1.0f / cast<f32>(totalWeight))).xyz, 0.0f);
+            }
+            if(!IsFinite(p.xyz)){
+                outSubranges.clear();
+                return;
+            }
+            boxMin = Min(boxMin, p);
+            boxMax = Max(boxMax, p);
+            anyPos = true;
+        }
+        if(!anyPos){
+            outSubranges.clear();
+            return;
+        }
+        const VectorSingle pad = Max(
+            VectorSingle(2.0e-3f, 2.0e-3f, 2.0e-3f, 0.0f),
+            (Abs(boxMin) + Abs(boxMax)) * VectorSingle(2.0e-3f, 2.0e-3f, 2.0e-3f, 0.0f)
+        );
+        MeshletConservativeSubrange sr;
+        sr.firstIndex = ml.primitiveOffset;
+        sr.indexCount = idxCount;
+        sr.minBounds = f32x4(boxMin - pad);
+        sr.maxBounds = f32x4(boxMax + pad);
+        outSubranges.push_back(sr);
+    }
 }
 
 b8 MeshSkinningSystem::collectFrameSkinningPlan(const EntityID entity, const SkinnedMeshBindingComponent binding){
@@ -443,16 +560,55 @@ b8 MeshSkinningSystem::collectFrameSkinningPlan(const EntityID entity, const Ski
     }
     const MeshSkinningDeformationInputs deformationInputs(instance.skinnedPositionBuffer, instance.editRevision, payload.resolvedSkinningMode);
     instance.deformationState.refreshCurrent(deformationInputs, payload.jointMatrices, skinningInputDirty || meshletBoundsDirty);
-    instance.conservativeAnimatedBounds = ComputeConservativeSkinningLocalBounds(
-        instance,
-        hasActiveSkin,
-        payload.resolvedSkinningMode,
-        jointPaletteUpload,
-        instance.conservativeAnimatedBandMin,
-        instance.conservativeAnimatedBandMax,
-        instance.conservativeAnimatedBandMask
-    );
-    const SkinningFramePlanFlags planFlags = BuildSkinningFramePlanFlags(hasActiveSkin, instance.deformationState.contentRevision(), hasAttributeBuffer);
+    const u64 currentDeformRevision = instance.deformationState.contentRevision();
+    if(!instance.deformationState.isCurrent() || instance.conservativeBoundsRevision != currentDeformRevision || (hasActiveSkin && currentDeformRevision == 0u)){
+        instance.conservativeAnimatedBounds = ComputeConservativeSkinningLocalBounds(
+            instance,
+            hasActiveSkin,
+            payload.resolvedSkinningMode,
+            jointPaletteUpload,
+            instance.conservativeAnimatedBandMin,
+            instance.conservativeAnimatedBandMax,
+            instance.conservativeAnimatedBandMask
+        );
+        BuildConservativeSkinningMeshletSubranges(
+            instance,
+            hasActiveSkin,
+            payload.resolvedSkinningMode,
+            jointPaletteUpload,
+            instance.conservativeMeshletSubranges
+        );
+        if(!instance.conservativeMeshletSubranges.empty() && instance.conservativeAnimatedBounds.valid()){
+            const f32 animMinY = instance.conservativeAnimatedBounds.minBounds.y;
+            const f32 invAnimBandSpanY = cast<f32>(s_RuntimeMeshBandBoundsCount) / Max(instance.conservativeAnimatedBounds.maxBounds.y - animMinY, 1.0e-3f);
+            Array<f32x4, s_RuntimeMeshBandBoundsCount> bMin;
+            Array<f32x4, s_RuntimeMeshBandBoundsCount> bMax;
+            for(u32 b = 0u; b < s_RuntimeMeshBandBoundsCount; ++b){
+                bMin[b] = f32x4(f32.max, f32.max, f32.max, 0.0f);
+                bMax[b] = f32x4(-f32.max, -f32.max, -f32.max, 0.0f);
+            }
+            u32 bandMask = 0u;
+            for(usize sri = 0u; sri < instance.conservativeMeshletSubranges.size(); ++sri){
+                const MeshletConservativeSubrange sr = instance.conservativeMeshletSubranges[sri];
+                const f32 centerY = (sr.minBounds.y + sr.maxBounds.y) * 0.5f;
+                const u32 b = cast<u32>(Clamp((centerY - animMinY) * invAnimBandSpanY, 0.0f, cast<f32>(s_RuntimeMeshBandBoundsCount - 1u)));
+                bMin[b] = f32x4(Min(VectorSingle(bMin[b]), VectorSingle(sr.minBounds)));
+                bMax[b] = f32x4(Max(VectorSingle(bMax[b]), VectorSingle(sr.maxBounds)));
+                bandMask |= 1u << b;
+            }
+            if(bandMask != 0u){
+                for(u32 b = 0u; b < s_RuntimeMeshBandBoundsCount; ++b){
+                    if((bandMask & (1u << b)) == 0u)
+                        continue;
+                    instance.conservativeAnimatedBandMin[b] = bMin[b];
+                    instance.conservativeAnimatedBandMax[b] = bMax[b];
+                }
+                instance.conservativeAnimatedBandMask = bandMask;
+            }
+        }
+        instance.conservativeBoundsRevision = currentDeformRevision;
+    }
+    const SkinningFramePlanFlags planFlags = BuildSkinningFramePlanFlags(hasActiveSkin, currentDeformRevision, hasAttributeBuffer);
     if(!planFlags.updatesMeshletBounds){
         RegisterSkinningPoseLeader(this, entity, instance, payload.resolvedSkinningMode, hasActiveSkin, poseHash, payload.jointMatrices);
         return true;
@@ -490,6 +646,7 @@ b8 MeshSkinningSystem::collectFrameSkinningPlan(const EntityID entity, const Ski
     const auto deformationCandidate = instance.deformationState.stage(deformationInputs, payload.jointMatrices);
     if(!deformationCandidate.has_value())
         return false;
+    instance.conservativeBoundsRevision = deformationCandidate.value();
     plan.deformationCandidate = deformationCandidate.value();
     this.m_frameDispatchPlans.push_back(plan);
     RegisterSkinningPoseLeader(this, entity, instance, payload.resolvedSkinningMode, hasActiveSkin, poseHash, payload.jointMatrices);

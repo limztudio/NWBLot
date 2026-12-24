@@ -81,6 +81,7 @@ class LightSpaceShadowSnapshot{
     public u32 receiverFactor = s_ShaderShadowReceiverFactorHalf;
     public u32 csgFlags = 0u;
     public u64 transparentActiveViewMask = u64.max;
+    public Array<u64, s_LightSpaceFramebufferCount> transparentViewCasterMasks;
     public Span<LightSpaceShadowCaster> casters;
     public LightSpaceCaptureTicket captureTicket;
     public Optional<mut LightSpaceCaptureHistory> captureHistory;

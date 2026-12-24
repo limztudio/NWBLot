@@ -39,6 +39,7 @@ const u32 s_ShaderAvboitPushFrameLowHeight = 3u;
 const u32 s_ShaderAvboitPushVolumeVirtualSliceCount = 0u;
 const u32 s_ShaderAvboitPushVolumePhysicalSliceCount = 1u;
 const u32 s_ShaderAvboitPushVolumeExtinctionWordCount = 2u;
+const u32 s_ShaderAvboitPushVolumeIntegrateDirtyMinXY = 3u;
 const u32 s_ShaderAvboitPushParamsExtinctionFixedScale = 1u;
 const u32 s_ShaderAvboitPushParamsSelfOcclusionSliceBias = 2u;
 const u32 s_ShaderAvboitRefractionDisabled = 0u;
@@ -46,6 +47,7 @@ const u32 s_ShaderAvboitRefractionAccumulate = 1u;
 const u32 s_ShaderAvboitPushHeapSlotDeferredBindlessResources = 0u;
 const u32 s_ShaderAvboitPushHeapSlotCsgContext = 1u;
 const u32 s_ShaderAvboitPushHeapSlotRefractionMode = 2u;
+const u32 s_ShaderAvboitPushHeapSlotIntegrateDirtyExtentXY = 3u;
 const u32 s_ShaderAvboitPushConstantByteSize = 64u;
 const u32 s_ShaderAvboitDrawPushConstantByteSize = 128u;
 

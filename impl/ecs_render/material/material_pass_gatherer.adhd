@@ -28,6 +28,7 @@ class MaterialPassMeshSnapshotKey{
     public usize objectCacheIdentity = 0u;
     public u64 runtimeVersion = 0u;
     public u64 sourceRevision = 0u;
+    public u64 cpuMeshletSubrangesRevision = 0u;
     public u32 emulationIndexByteOffset = 0u;
     public u32 objectCacheIndexByteOffset = 0u;
     public b8 runtimeMesh = false;
@@ -43,6 +44,7 @@ class MaterialPassMeshSnapshotKey{
         seed = HashCombineValue(seed, this.objectCacheIdentity);
         seed = HashCombineValue(seed, this.runtimeVersion);
         seed = HashCombineValue(seed, this.sourceRevision);
+        seed = HashCombineValue(seed, this.cpuMeshletSubrangesRevision);
         seed = HashCombineValue(seed, this.emulationIndexByteOffset);
         seed = HashCombineValue(seed, this.objectCacheIndexByteOffset);
         return HashCombineValue(seed,
@@ -61,6 +63,7 @@ class MaterialPassMeshSnapshotKey{
             && this.objectCacheIdentity == rhs.objectCacheIdentity
             && this.runtimeVersion == rhs.runtimeVersion
             && this.sourceRevision == rhs.sourceRevision
+            && this.cpuMeshletSubrangesRevision == rhs.cpuMeshletSubrangesRevision
             && this.emulationIndexByteOffset == rhs.emulationIndexByteOffset
             && this.objectCacheIndexByteOffset == rhs.objectCacheIndexByteOffset
             && this.runtimeMesh == rhs.runtimeMesh
@@ -83,7 +86,7 @@ class MaterialPassDrawSnapshotCache : NoCopy{
             return found.value();
 
         MaterialPassMeshResourceSnapshot snapshot = CaptureMaterialMeshResourceSnapshot(meshResources);
-        const auto created = pool.makePrepared<MaterialPassMeshResourceSnapshot>(snapshot);
+        const auto created = pool.make<MaterialPassMeshResourceSnapshot>(snapshot);
         if(!created.has_value())
             return MakeUnexpected(Failure());
         const auto inserted = this.m_meshes.try_emplace(key, created.value());
@@ -102,6 +105,12 @@ class MaterialPassDrawSnapshotCache : NoCopy{
         const auto inserted = this.m_pipelines.try_emplace(key, created.value());
         return inserted.first.value();
     }
+}
+
+NwbCsgBounds ResolveEffectiveMeshCullBounds(const MeshResources mesh){
+    if(mesh.runtimeMesh && CsgReceiverBoundsCanCull(mesh.conservativeLocalBounds))
+        return mesh.conservativeLocalBounds;
+    return mesh.csgLocalBounds;
 }
 
 class MaterialDrawGather{
@@ -195,12 +204,13 @@ class MaterialDrawGather{
 
         const b8 clipRequested = lookup.has_value() && receiver.active && MaterialPipelinePassUsesRendererCsgClip(this.m_pass, this.m_transparent);
         LogCsgCapSurfaceDispatchUnavailableIfNeeded(clipRequested, material.csgCapSurfaceDispatchAvailable, material.materialName, material.csgCapSurfaceDispatchUnavailableLogged);
+        const NwbCsgBounds cullBounds = ResolveEffectiveMeshCullBounds(mesh);
         Expected<CsgReceiverClipDrawInfo> clip = MakeUnexpected(Failure());
         if(clipRequested && material.csgCapSurfaceDispatchAvailable){
             if(transform.has_value())
-                clip = this.m_csg.resolveCsgReceiverClipDrawInfo(lookup.value(), receiver, mesh.csgLocalBounds, transform.value());
+                clip = this.m_csg.resolveCsgReceiverClipDrawInfo(lookup.value(), receiver, cullBounds, transform.value());
             else
-                clip = this.m_csg.resolveCsgReceiverClipDrawInfo(lookup.value(), receiver, mesh.csgLocalBounds);
+                clip = this.m_csg.resolveCsgReceiverClipDrawInfo(lookup.value(), receiver, cullBounds);
         }
         const b8 clipActive = clip.has_value() && clip.value().cutterCount > 0u;
         if(this.m_pass == MaterialPipelinePass::CsgReceiverSurface && !clipActive)
@@ -253,13 +263,13 @@ class MaterialDrawGather{
         if(clipActive){
             Expected<NwbCsgReceiverRange> range = MakeUnexpected(Failure());
             if(transform.has_value() && this.m_meshView.has_value())
-                range = this.m_csg.appendCsgReceiverClipData(lookup.value(), receiver, mesh.csgLocalBounds, transform.value(), framebufferInfo.width, framebufferInfo.height, this.m_meshView.value(), this.m_outputs.csgFrameData);
+                range = this.m_csg.appendCsgReceiverClipData(lookup.value(), receiver, cullBounds, transform.value(), framebufferInfo.width, framebufferInfo.height, this.m_meshView.value(), this.m_outputs.csgFrameData);
             else if(transform.has_value())
-                range = this.m_csg.appendCsgReceiverClipData(lookup.value(), receiver, mesh.csgLocalBounds, transform.value(), framebufferInfo.width, framebufferInfo.height, this.m_outputs.csgFrameData);
+                range = this.m_csg.appendCsgReceiverClipData(lookup.value(), receiver, cullBounds, transform.value(), framebufferInfo.width, framebufferInfo.height, this.m_outputs.csgFrameData);
             else if(this.m_meshView.has_value())
-                range = this.m_csg.appendCsgReceiverClipData(lookup.value(), receiver, mesh.csgLocalBounds, framebufferInfo.width, framebufferInfo.height, this.m_meshView.value(), this.m_outputs.csgFrameData);
+                range = this.m_csg.appendCsgReceiverClipData(lookup.value(), receiver, cullBounds, framebufferInfo.width, framebufferInfo.height, this.m_meshView.value(), this.m_outputs.csgFrameData);
             else
-                range = this.m_csg.appendCsgReceiverClipData(lookup.value(), receiver, mesh.csgLocalBounds, framebufferInfo.width, framebufferInfo.height, this.m_outputs.csgFrameData);
+                range = this.m_csg.appendCsgReceiverClipData(lookup.value(), receiver, cullBounds, framebufferInfo.width, framebufferInfo.height, this.m_outputs.csgFrameData);
             if(!range.has_value())
                 return false;
             range.value().rangeInfo.w = material.shadingModelId;
@@ -309,6 +319,26 @@ class MaterialDrawGather{
             item.pipelineResources = surfaceSnapshot;
             item.hasScissorRect = hasReceiverScissor;
             item.scissorRect = receiverScissor;
+            if(surfacePath == RenderPath::VertexIndexed && hasReceiverScissor && this.m_meshView.has_value()){
+                MatrixSingle localToClip = MatrixSingle(0.0f);
+                const MatrixSingle worldToClip = MatrixSingle(this.m_meshView.value().worldToClip);
+                if(transform.has_value()){
+                    if(BuildLocalToClipFromTransform(VectorSingle(transform.value().scale), VectorSingle(transform.value().rotation), VectorSingle(transform.value().position), worldToClip, localToClip)){
+                        if(!CullIndexedDrawItemSubranges(localToClip, framebufferInfo.width, framebufferInfo.height, item)){
+                            item.indexedSubrangeCount = 1u;
+                            item.indexedSubrangeFirst[0u] = 0u;
+                            item.indexedSubrangeIndexCount[0u] = 0u;
+                        }
+                    }
+                }
+                else if(IsFiniteCsgMatrix(worldToClip)){
+                    if(!CullIndexedDrawItemSubranges(worldToClip, framebufferInfo.width, framebufferInfo.height, item)){
+                        item.indexedSubrangeCount = 1u;
+                        item.indexedSubrangeFirst[0u] = 0u;
+                        item.indexedSubrangeIndexCount[0u] = 0u;
+                    }
+                }
+            }
             AppendMaterialDrawItem(surfacePath, item, this.m_outputs.drawItems.csgReceiverSurface);
         }
         return true;
@@ -455,12 +485,13 @@ class TransparentBatchGatherState : NoCopy{
         }
         const b8 clipRequested = lookup.has_value() && receiver.active;
         LogCsgCapSurfaceDispatchUnavailableIfNeeded(clipRequested, material.csgCapSurfaceDispatchAvailable, material.materialName, material.csgCapSurfaceDispatchUnavailableLogged);
+        const NwbCsgBounds cullBounds = ResolveEffectiveMeshCullBounds(mesh);
         Expected<CsgReceiverClipDrawInfo> clip = MakeUnexpected(Failure());
         if(clipRequested && material.csgCapSurfaceDispatchAvailable){
             if(transform.has_value())
-                clip = this.csg.resolveCsgReceiverClipDrawInfo(lookup.value(), receiver, mesh.csgLocalBounds, transform.value());
+                clip = this.csg.resolveCsgReceiverClipDrawInfo(lookup.value(), receiver, cullBounds, transform.value());
             else
-                clip = this.csg.resolveCsgReceiverClipDrawInfo(lookup.value(), receiver, mesh.csgLocalBounds);
+                clip = this.csg.resolveCsgReceiverClipDrawInfo(lookup.value(), receiver, cullBounds);
         }
         const b8 clipActive = clip.has_value() && clip.value().cutterCount > 0u;
 
@@ -540,11 +571,11 @@ class TransparentBatchGatherState : NoCopy{
             boundsEntry.instanceIndex = index;
             boundsEntry.entityId = entity.id;
             boundsEntry.refractive = material.refractive;
-            if(this.meshView.has_value() && mesh.csgLocalBounds.valid()){
+            if(this.meshView.has_value() && cullBounds.valid()){
                 const MatrixSingle worldToClip = MatrixSingle(this.meshView.value().worldToClip);
-                if(IsFiniteCsgMatrix(worldToClip) && CsgReceiverBoundsCanCull(mesh.csgLocalBounds)){
-                    const VectorSingle localMin = VectorSingle(mesh.csgLocalBounds.minBounds);
-                    const VectorSingle localMax = VectorSingle(mesh.csgLocalBounds.maxBounds);
+                if(IsFiniteCsgMatrix(worldToClip) && CsgReceiverBoundsCanCull(cullBounds)){
+                    const VectorSingle localMin = VectorSingle(cullBounds.minBounds);
+                    const VectorSingle localMax = VectorSingle(cullBounds.maxBounds);
                     if(AabbValid(localMin, localMax)){
                         b8 projected = false;
                         CsgFrameWorkRegion region;
@@ -566,6 +597,55 @@ class TransparentBatchGatherState : NoCopy{
                             else
                                 boundsEntry.fullScreenRect = CsgWorkRect(0, 0, 0, 0);
                         }
+                        if(mesh.conservativeBandMask != 0u){
+                            b8 allBandsBounded = true;
+                            u32 projectedBandMask = 0u;
+                            Array<CsgWorkRect, s_RuntimeMeshBandBoundsCount> projectedBands;
+                            if(transform.has_value()){
+                                const MatrixSingle localToWorld = MatrixAffineTransformation(VectorSingle(transform.value().scale), VectorSingle(0.0f, 0.0f, 0.0f, 0.0f), VectorSingle(transform.value().rotation), VectorSingle(transform.value().position));
+                                if(MatrixIsNaN(localToWorld) || MatrixIsInfinite(localToWorld)){
+                                    allBandsBounded = false;
+                                }
+                                else{
+                                    for(u32 b = 0u; b < s_RuntimeMeshBandBoundsCount; ++b){
+                                        if((mesh.conservativeBandMask & (1u << b)) == 0u)
+                                            continue;
+                                        CsgFrameWorkRegion bandRegion;
+                                        bandRegion.expandLocalBounds(localToWorld, worldToClip, VectorSingle(mesh.conservativeBandMin[b]), VectorSingle(mesh.conservativeBandMax[b]), this.streams.transparentScreenWidth, this.streams.transparentScreenHeight);
+                                        if(bandRegion.fullFrame){
+                                            allBandsBounded = false;
+                                            break;
+                                        }
+                                        if(bandRegion.bounded())
+                                            projectedBands[b] = bandRegion.resolveRect(this.streams.transparentScreenWidth, this.streams.transparentScreenHeight);
+                                        else
+                                            projectedBands[b] = CsgWorkRect(0, 0, 0, 0);
+                                        projectedBandMask |= 1u << b;
+                                    }
+                                }
+                            }
+                            else{
+                                for(u32 b = 0u; b < s_RuntimeMeshBandBoundsCount; ++b){
+                                    if((mesh.conservativeBandMask & (1u << b)) == 0u)
+                                        continue;
+                                    CsgFrameWorkRegion bandRegion;
+                                    bandRegion.expandWorldBounds(worldToClip, VectorSingle(mesh.conservativeBandMin[b]), VectorSingle(mesh.conservativeBandMax[b]), this.streams.transparentScreenWidth, this.streams.transparentScreenHeight);
+                                    if(bandRegion.fullFrame){
+                                        allBandsBounded = false;
+                                        break;
+                                    }
+                                    if(bandRegion.bounded())
+                                        projectedBands[b] = bandRegion.resolveRect(this.streams.transparentScreenWidth, this.streams.transparentScreenHeight);
+                                    else
+                                        projectedBands[b] = CsgWorkRect(0, 0, 0, 0);
+                                    projectedBandMask |= 1u << b;
+                                }
+                            }
+                            if(allBandsBounded && projectedBandMask != 0u){
+                                boundsEntry.bandScreenRects = projectedBands;
+                                boundsEntry.bandMask = projectedBandMask;
+                            }
+                        }
                     }
                 }
             }
@@ -582,13 +662,13 @@ class TransparentBatchGatherState : NoCopy{
                     continue;
                 Expected<NwbCsgReceiverRange> range = MakeUnexpected(Failure());
                 if(transform.has_value() && this.meshView.has_value())
-                    range = this.csg.appendCsgReceiverClipData(lookup.value(), receiver, mesh.csgLocalBounds, transform.value(), this.dimWidths[d], this.dimHeights[d], this.meshView.value(), this.dimFrames[d]);
+                    range = this.csg.appendCsgReceiverClipData(lookup.value(), receiver, cullBounds, transform.value(), this.dimWidths[d], this.dimHeights[d], this.meshView.value(), this.dimFrames[d]);
                 else if(transform.has_value())
-                    range = this.csg.appendCsgReceiverClipData(lookup.value(), receiver, mesh.csgLocalBounds, transform.value(), this.dimWidths[d], this.dimHeights[d], this.dimFrames[d]);
+                    range = this.csg.appendCsgReceiverClipData(lookup.value(), receiver, cullBounds, transform.value(), this.dimWidths[d], this.dimHeights[d], this.dimFrames[d]);
                 else if(this.meshView.has_value())
-                    range = this.csg.appendCsgReceiverClipData(lookup.value(), receiver, mesh.csgLocalBounds, this.dimWidths[d], this.dimHeights[d], this.meshView.value(), this.dimFrames[d]);
+                    range = this.csg.appendCsgReceiverClipData(lookup.value(), receiver, cullBounds, this.dimWidths[d], this.dimHeights[d], this.meshView.value(), this.dimFrames[d]);
                 else
-                    range = this.csg.appendCsgReceiverClipData(lookup.value(), receiver, mesh.csgLocalBounds, this.dimWidths[d], this.dimHeights[d], this.dimFrames[d]);
+                    range = this.csg.appendCsgReceiverClipData(lookup.value(), receiver, cullBounds, this.dimWidths[d], this.dimHeights[d], this.dimFrames[d]);
                 if(!range.has_value()){
                     for(usize p = 0u; p < passCount; ++p){
                         if(this.dimIndexPerPass[p] == d && emitDraw[p]){
@@ -638,6 +718,26 @@ class TransparentBatchGatherState : NoCopy{
                         continue;
                     item.hasScissorRect = true;
                     item.scissorRect = Rect(minX, maxX, minY, maxY);
+                    if(paths[p] == RenderPath::VertexIndexed && this.meshView.has_value()){
+                        MatrixSingle localToClip = MatrixSingle(0.0f);
+                        const MatrixSingle worldToClip = MatrixSingle(this.meshView.value().worldToClip);
+                        if(transform.has_value()){
+                            if(BuildLocalToClipFromTransform(VectorSingle(transform.value().scale), VectorSingle(transform.value().rotation), VectorSingle(transform.value().position), worldToClip, localToClip)){
+                                if(!CullIndexedDrawItemSubranges(localToClip, this.dimWidths[dimIdx], this.dimHeights[dimIdx], item)){
+                                    item.indexedSubrangeCount = 1u;
+                                    item.indexedSubrangeFirst[0u] = 0u;
+                                    item.indexedSubrangeIndexCount[0u] = 0u;
+                                }
+                            }
+                        }
+                        else if(IsFiniteCsgMatrix(worldToClip)){
+                            if(!CullIndexedDrawItemSubranges(worldToClip, this.dimWidths[dimIdx], this.dimHeights[dimIdx], item)){
+                                item.indexedSubrangeCount = 1u;
+                                item.indexedSubrangeFirst[0u] = 0u;
+                                item.indexedSubrangeIndexCount[0u] = 0u;
+                            }
+                        }
+                    }
                 }
                 AppendMaterialDrawItem(paths[p], item, partitions.csgReceiverSurface);
             }
@@ -729,6 +829,7 @@ MaterialPassMeshResourceSnapshot CaptureMaterialMeshResourceSnapshot(const MeshR
     snapshot.runtimeMesh = mesh.runtimeMesh;
     snapshot.dynamicMeshletBoundsFresh = mesh.dynamicMeshletBoundsFresh;
     snapshot.dynamicMeshletConesFresh = mesh.dynamicMeshletConesFresh;
+    snapshot.cpuMeshletSubranges = mesh.cpuMeshletSubranges;
     return snapshot;
 }
 
@@ -739,6 +840,7 @@ MaterialPassMeshSnapshotKey MakeMaterialPassMeshSnapshotKey(const MeshResources 
     key.objectCacheIdentity = mesh.objectGeometryCache.buffer.identity();
     key.runtimeVersion = mesh.runtimeMeshVersion;
     key.sourceRevision = mesh.runtimeGeometryContentRevision;
+    key.cpuMeshletSubrangesRevision = mesh.cpuMeshletSubrangesRevision;
     key.emulationIndexByteOffset = mesh.emulationIndexByteOffset;
     key.objectCacheIndexByteOffset = mesh.objectGeometryCache.indexByteOffset;
     key.runtimeMesh = mesh.runtimeMesh;

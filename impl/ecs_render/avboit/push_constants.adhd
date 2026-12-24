@@ -54,6 +54,14 @@ u32 NwbAvboitPushExtinctionWordCount(const NwbAvboitPushHeader push){
     return push.nwbAvboitVolume[s_ShaderAvboitPushVolumeExtinctionWordCount];
 }
 
+u32 NwbAvboitPushIntegrateDirtyMinXY(const NwbAvboitPushHeader push){
+    return push.nwbAvboitVolume[s_ShaderAvboitPushVolumeIntegrateDirtyMinXY];
+}
+
+u32 NwbAvboitPushIntegrateDirtyExtentXY(const NwbAvboitPushHeader push){
+    return push.nwbAvboitHeapSlots[s_ShaderAvboitPushHeapSlotIntegrateDirtyExtentXY];
+}
+
 f32 NwbAvboitPushExtinctionFixedScale(const NwbAvboitPushHeader push){
     return Max(push.nwbAvboitParams[s_ShaderAvboitPushParamsExtinctionFixedScale], 1.0f);
 }

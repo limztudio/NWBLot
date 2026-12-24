@@ -382,6 +382,13 @@ class ReflectionClassifyPipeline{
             g_NwbReflectionCandMask[1u] = 0u;
             g_NwbReflectionCandBase = 0u;
         }
+        if(groupIndex == s_ShaderReflectionScreenMipLutSize + 2u){
+            const NwbMeshViewBuffer view = frameParameters.loadUniform().view.loadUniform();
+            g_NwbReflectionWorldToClip[0u] = view.worldToClip[0u];
+            g_NwbReflectionWorldToClip[1u] = view.worldToClip[1u];
+            g_NwbReflectionWorldToClip[2u] = view.worldToClip[2u];
+            g_NwbReflectionWorldToClip[3u] = view.worldToClip[3u];
+        }
         if(groupIndex < s_ShaderReflectionScreenMipLutSize)
             g_NwbReflectionMipLut[groupIndex] = frameParameters.loadUniform().depthMipDimAndInv[groupIndex];
         if(groupIndex == s_ShaderReflectionScreenMipLutSize){
@@ -875,6 +882,13 @@ class ReflectionClassifyDensePipeline{
             g_NwbReflectionCandMask[0u] = 0u;
             g_NwbReflectionCandMask[1u] = 0u;
             g_NwbReflectionCandBase = 0u;
+        }
+        if(groupIndex == s_ShaderReflectionScreenMipLutSize + 2u){
+            const NwbMeshViewBuffer view = frameParameters.loadUniform().view.loadUniform();
+            g_NwbReflectionWorldToClip[0u] = view.worldToClip[0u];
+            g_NwbReflectionWorldToClip[1u] = view.worldToClip[1u];
+            g_NwbReflectionWorldToClip[2u] = view.worldToClip[2u];
+            g_NwbReflectionWorldToClip[3u] = view.worldToClip[3u];
         }
         GroupMemoryBarrierWithGroupSync();
 #if NWB_REFLECTION_DIAGNOSTICS

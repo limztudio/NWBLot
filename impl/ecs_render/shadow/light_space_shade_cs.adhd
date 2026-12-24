@@ -467,8 +467,32 @@ class LightSpaceShadePipeline{
                     const f32 evMaxDepth = rawMaxDepth + s_ShaderCsgBoundsEpsilon;
                     f32 evCutEntryT = evMinDepth;
                     b8 cutsPossible = true;
-                    if(NwbCsgShadowPixelRay(view, pixel, rayOrigin, rayDirection) && NwbCsgRaySupportsGlobalFastPath(csgHeader))
+                    b8 exactFullCut = false;
+                    const b8 hasPixelRay = NwbCsgShadowPixelRay(view, pixel, rayOrigin, rayDirection) && NwbCsgRaySupportsGlobalFastPath(csgHeader);
+                    if(hasPixelRay)
                         cutsPossible = NwbCsgRayTransparentCutterEntryT(csgHeader, rayOrigin, rayDirection, evMinDepth, evMaxDepth, evCutEntryT);
+                    if(hasPixelRay && cutsPossible && (csgHeader.headerFlags & s_ShaderCsgRayHeaderSingleSharedTransparentCutter) != 0u){
+                        const u32 opqCount = NwbCsgRayOpaqueActiveReceiverCount(csgContext.slot, csgHeader);
+                        if(opqCount < csgHeader.activeReceiverCount){
+                            const u32x4u sharedRange = NwbCsgRayReceiverRangeFromHeader(csgContext.slot, csgHeader, NwbCsgRayActiveInstance(csgContext.slot, csgHeader, opqCount));
+                            if(sharedRange.y == 1u && sharedRange.x < csgHeader.cutterCount){
+                                const NwbCsgCutter sharedCutter = NwbCsgRayLoadCutterFromHeader(csgContext.slot, csgHeader, sharedRange.x);
+                                if(((sharedCutter.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) != 0u){
+                                    VectorSingle exactCut = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+                                    if(NwbCsgTryExactBoxInterval(rayOrigin, rayDirection, sharedCutter, exactCut) == s_CsgIntervalResultOk){
+                                        const f32 searchMargin = Max((rawMaxDepth - rawMinDepth) * 0.01f, s_ShaderCsgBoundsEpsilon);
+                                        if(exactCut.y <= exactCut.x || exactCut.y <= rawMinDepth - searchMargin || exactCut.x >= rawMaxDepth + searchMargin){
+                                            cutsPossible = false;
+                                        }
+                                        else if(exactCut.x <= rawMinDepth - searchMargin && exactCut.y >= rawMaxDepth + searchMargin){
+                                            cutsPossible = false;
+                                            exactFullCut = true;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     if(cutsPossible){
                         needsCut = true;
                     }
@@ -476,8 +500,10 @@ class LightSpaceShadePipeline{
                         const u32 cutterCount = csgHeader.cutterCount;
                         u32 curInst = 0xffffffffu;
                         b8 curActive = false;
+                        b8 anyNonCsgActive = false;
                         u32 runIndex = 0u;
                         f32 prevFarDepth = 0.0f;
+                        f32 prevNearDepth = AsFloat(s_FloatMaxBits);
                         [loop] for(u32 k = 0u; k < count; ++k){
                             f32 evDepth = 0.0f;
                             u32 evInstAndFacing = 0u;
@@ -490,6 +516,7 @@ class LightSpaceShadePipeline{
                                 }
                                 curInst = inst;
                                 runIndex = 0u;
+                                prevNearDepth = AsFloat(s_FloatMaxBits);
                                 u32x4u range = cachedCsgRange;
                                 if(inst != cachedInstanceIndex)
                                     range = NwbCsgRayReceiverRangeFromHeader(csgContext.slot, csgHeader, inst);
@@ -505,6 +532,9 @@ class LightSpaceShadePipeline{
                                         break;
                                     }
                                 }
+                                else{
+                                    anyNonCsgActive = true;
+                                }
                             }
                             if(curActive){
                                 const b8 entering = (evInstAndFacing & s_ShaderLightSpaceEventEntering) != 0u;
@@ -514,17 +544,30 @@ class LightSpaceShadePipeline{
                                     break;
                                 }
                                 if(evenIndex){
+                                    if(runIndex >= 2u && (!(prevNearDepth > evDepth) || NwbShadowCrossingMatchesEndpoint(prevNearDepth, evDepth))){
+                                        needsCut = true;
+                                        break;
+                                    }
                                     prevFarDepth = evDepth;
                                 }
-                                else if(!(prevFarDepth > evDepth) || NwbShadowCrossingMatchesEndpoint(prevFarDepth, evDepth)){
-                                    needsCut = true;
-                                    break;
+                                else{
+                                    if(!(prevFarDepth > evDepth) || NwbShadowCrossingMatchesEndpoint(prevFarDepth, evDepth)){
+                                        needsCut = true;
+                                        break;
+                                    }
+                                    prevNearDepth = evDepth;
                                 }
                             }
                             ++runIndex;
                         }
                         if(!needsCut && curActive && (runIndex & 1u) != 0u)
                             needsCut = true;
+                        if(!needsCut && exactFullCut){
+                            if(anyNonCsgActive)
+                                needsCut = true;
+                            else
+                                counts.storeUniform(pixelIndex, 0u);
+                        }
                     }
                 }
             }

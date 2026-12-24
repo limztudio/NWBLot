@@ -203,6 +203,8 @@ b8 RecordLightSpaceCaptureMdiPass(
         const u32 casterDrawOffset = drawOffset;
         const u32 argumentOffset = casterDrawOffset * s_ShaderLightSpaceDrawArgumentBytes;
         drawOffset += drawCount;
+        if(wantTransparent && viewIndex < s_LightSpaceFramebufferCount && i < 64u && (snapshot.transparentViewCasterMasks[viewIndex] & (1ull << cast<u32>(i))) == 0u)
+            continue;
         if(!LightSpaceCasterEligibleForCapturePass(caster.transparent, caster.csg, useStream1, caster.indexCount, snapshot.csgFlags))
             continue;
         if(caster.transparent != wantTransparent)
@@ -313,16 +315,56 @@ b8 LightSpaceShadowRecorder::captureAllViews(const LightSpaceShadowSnapshot snap
     }
     if(!ValidateLightSpaceCaptureCasters(snapshot, transparent))
         return false;
-    for(u32 view = 0u; view < snapshot.plan.viewCount; ++view){
-        if(transparent && view < 64u && (snapshot.transparentActiveViewMask & (1ull << view)) == 0u)
-            continue;
-        FramebufferHandle framebuffer = snapshot.opaqueFramebuffers[view];
-        if(transparent){
-            framebuffer = snapshot.transparentFramebuffer;
+    if(transparent){
+        b8 passOpen = false;
+        FramebufferHandle activeFramebuffer;
+        u32 activeResolution = 0u;
+        BufferHandle boundIndexBuffer;
+        for(u32 view = 0u; view < snapshot.plan.viewCount; ++view){
+            if(view < 64u && (snapshot.transparentActiveViewMask & (1ull << view)) == 0u)
+                continue;
+            FramebufferHandle framebuffer = snapshot.transparentFramebuffer;
             if((snapshot.plan.views[view].light[3] & cast<u32>(LightSpaceFlag::Point)) != 0u && snapshot.pointTransparentFramebuffer.valid())
                 framebuffer = snapshot.pointTransparentFramebuffer;
+            const u32 resolution = snapshot.plan.views[view].map[0];
+            if(!passOpen || framebuffer.get() != activeFramebuffer.get() || resolution != activeResolution){
+                if(passOpen)
+                    ctx.endRenderPass();
+                RenderPassParameters parameters;
+                parameters.depthClearValue = 1.0f;
+                parameters.depthAttachmentActions.loadAction = RenderPassLoadAction::Discard;
+                parameters.depthAttachmentActions.storeAction = RenderPassStoreAction::None;
+                parameters.renderArea = Rect(0, cast<i32>(resolution), 0, cast<i32>(resolution));
+                ctx.commandList().beginRenderPass(framebuffer.deref(), parameters);
+                ViewportState viewport;
+                viewport.addViewport(Viewport(cast<f32>(resolution), cast<f32>(resolution)));
+                viewport.addScissorRect(Rect(0, cast<i32>(resolution), 0, cast<i32>(resolution)));
+                ctx.setFramebuffer(framebuffer);
+                ctx.setViewport(viewport);
+                ctx.clearStateKey();
+                ctx.clearIndexBuffer();
+                boundIndexBuffer = BufferHandle();
+                activeFramebuffer = framebuffer;
+                activeResolution = resolution;
+                passOpen = true;
+            }
+            NwbLightSpaceCaptureParams captureParams;
+            captureParams.viewIndex = view;
+            captureParams.instanceCount = snapshot.instanceCount;
+            captureParams.csgFlags = snapshot.csgFlags;
+            captureParams.mapWidth = snapshot.plan.views[view].map[0];
+            captureParams.mapHeight = snapshot.plan.views[view].map[1];
+            captureParams.mapOffset = snapshot.plan.views[view].map[2];
+            if(!RecordLightSpaceCaptureMdiPass(snapshot, view, true, true, false, s_LightSpaceCaptureModeTransparentPs, captureParams, boundIndexBuffer, ctx))
+                return false;
         }
-        if(!RecordLightSpaceCaptureView(snapshot, view, transparent, framebuffer, ctx))
+        if(passOpen)
+            ctx.endRenderPass();
+        return !ctx.hasCommandRecordingFailed();
+    }
+    for(u32 view = 0u; view < snapshot.plan.viewCount; ++view){
+        FramebufferHandle framebuffer = snapshot.opaqueFramebuffers[view];
+        if(!RecordLightSpaceCaptureView(snapshot, view, false, framebuffer, ctx))
             return false;
     }
     return true;

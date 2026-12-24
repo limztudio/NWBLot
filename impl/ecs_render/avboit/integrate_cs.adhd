@@ -14,12 +14,26 @@ class AvboitIntegratePipeline{
         const NwbAvboitPushHeader pushHeader
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
-        const u32 lowPixelIndex = dispatchThreadID.x;
         const u32 lowWidth = NwbAvboitPushLowWidth(pushHeader);
         const u32 lowHeight = NwbAvboitPushLowHeight(pushHeader);
         const u32 lowPixelCount = lowWidth * lowHeight;
-        if(lowPixelIndex >= lowPixelCount)
-            return;
+        const u32 packedExtent = NwbAvboitPushIntegrateDirtyExtentXY(pushHeader);
+        u32 lowPixelIndex = dispatchThreadID.x;
+        u32x2u lowPixel = u32x2u(0u, 0u);
+        if(packedExtent != 0u){
+            const u32 dirtyW = packedExtent & 0xffffu;
+            const u32 dirtyH = packedExtent >> 16u;
+            if(dispatchThreadID.x >= dirtyW * dirtyH)
+                return;
+            const u32 packedMin = NwbAvboitPushIntegrateDirtyMinXY(pushHeader);
+            lowPixel = u32x2u((packedMin & 0xffffu) + (dispatchThreadID.x % dirtyW), (packedMin >> 16u) + (dispatchThreadID.x / dirtyW));
+            lowPixelIndex = lowPixel.y * lowWidth + lowPixel.x;
+        }
+        else{
+            if(lowPixelIndex >= lowPixelCount)
+                return;
+            lowPixel = u32x2u(lowPixelIndex % lowWidth, lowPixelIndex / lowWidth);
+        }
 
         GpuRWTexture3D<f32> transmittance = NwbAvboitTransmittanceUav(pushHeader);
         const GpuBuffer<u32> coverageWords = NwbAvboitCoverageWords(pushHeader);
@@ -36,7 +50,6 @@ class AvboitIntegratePipeline{
         if(trackDirtyStart)
             prevDirtyStart = Min(transmittanceDirtyStart[lowPixelIndex], physicalSliceCount);
         const u32 activePhysicalSlices = Clamp(control[s_ShaderAvboitControlActivePhysicalSlices], 1u, physicalSliceCount);
-        const u32x2u lowPixel = u32x2u(lowPixelIndex % lowWidth, lowPixelIndex / lowWidth);
         const u32 overflowVirtualSlice = extinctionOverflowDepth[lowPixelIndex];
         u32 overflowPhysicalSlice = s_ShaderAvboitOverflowInvalid;
         if(overflowVirtualSlice < virtualSliceCount)

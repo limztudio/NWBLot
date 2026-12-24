@@ -27,6 +27,8 @@ class MeshResources : MoveOnly{
     public Array<f32x4, s_RuntimeMeshBandBoundsCount> conservativeBandMin;
     public Array<f32x4, s_RuntimeMeshBandBoundsCount> conservativeBandMax;
     public u32 conservativeBandMask = 0u;
+    public Shared<MeshletConservativeSubrangeList> cpuMeshletSubranges;
+    public u64 cpuMeshletSubrangesRevision = 0u;
     public Name meshName = s_NameNone;
     public BufferHandle emulationVertexBuffer;
     public ObjectGeometryCacheState objectGeometryCache;

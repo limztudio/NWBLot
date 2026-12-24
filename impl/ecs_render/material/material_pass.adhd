@@ -472,6 +472,8 @@ void MaterialPassDrawRecorder::renderIndexedMaterialPassDrawItems(mut MaterialPa
 
     GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeRaster, this.m_graphics.getDevice(), context.commandList);
     for(const MaterialPassDrawItem drawItem : drawItems){
+        if(drawItem.indexedSubrangeCount == 1u && drawItem.indexedSubrangeIndexCount[0u] == 0u)
+            continue;
         const MaterialPassMeshResourceSnapshot mesh = drawItem.mesh();
         const ObjectGeometryCacheSnapshot cache = mesh.objectGeometryCache;
         const GraphicsPipelineHandle pipeline = drawItem.pipeline().indexedPipeline;
@@ -510,9 +512,18 @@ void MaterialPassDrawRecorder::renderIndexedMaterialPassDrawItems(mut MaterialPa
         }
         if(!this.setMaterialPassDrawPushConstantsPrepared(context, drawItem, mesh, baseFrameHeapSlots, usesAvboit, clipContextHeapSlot))
             continue;
-        DrawArguments arguments;
-        arguments.setVertexCount(cache.indexCount);
-        context.commandList.drawIndexed(arguments);
+        if(drawItem.indexedSubrangeCount > 0u){
+            for(u32 s = 0u; s < drawItem.indexedSubrangeCount; ++s){
+                DrawArguments arguments;
+                arguments.setStartIndexLocation(drawItem.indexedSubrangeFirst[s]).setVertexCount(drawItem.indexedSubrangeIndexCount[s]);
+                context.commandList.drawIndexed(arguments);
+            }
+        }
+        else{
+            DrawArguments arguments;
+            arguments.setVertexCount(cache.indexCount);
+            context.commandList.drawIndexed(arguments);
+        }
     }
 }
 

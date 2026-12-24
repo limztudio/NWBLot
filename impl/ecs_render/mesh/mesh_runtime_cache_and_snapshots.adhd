@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_mesh/meshlet_ref_decoding.adhd>
 #include <impl/assets_mesh/meshlet_triangle_indices.adhd>
 #include <impl/assets_mesh/meshlet_vertex_attributes.adhd>
 #include <impl/ecs_mesh/runtime/buffer_upload.adhd>
@@ -107,7 +108,7 @@ b8 RuntimeMeshSourceMatches(const MeshResources mesh, const RuntimeMeshDesc desc
     ;
 }
 
-void RefreshRuntimeMeshContent(mut MeshResources mesh, const RuntimeMeshDesc desc){
+void RefreshRuntimeMeshContent(const SharedPool subrangePool, mut MeshResources mesh, const RuntimeMeshDesc desc){
     mesh.runtimeGeometryContentRevision = desc.geometryContentRevision;
     mesh.dynamicMeshletBoundsFresh = desc.dynamicMeshletBoundsFresh;
     mesh.dynamicMeshletConesFresh = desc.dynamicMeshletConesFresh;
@@ -117,10 +118,31 @@ void RefreshRuntimeMeshContent(mut MeshResources mesh, const RuntimeMeshDesc des
         mesh.conservativeBandMin = desc.conservativeBandMin;
         mesh.conservativeBandMax = desc.conservativeBandMax;
         mesh.conservativeBandMask = desc.conservativeBandMask;
+        usize currentSubrangeCount = 0u;
+        if(mesh.cpuMeshletSubranges.valid())
+            currentSubrangeCount = mesh.cpuMeshletSubranges.deref().items.size();
+        if(
+            desc.geometryContentRevision == 0u
+            || mesh.cpuMeshletSubrangesRevision != desc.geometryContentRevision
+            || currentSubrangeCount != desc.conservativeMeshletSubranges.size()
+        ){
+            mesh.cpuMeshletSubranges.reset();
+            if(!desc.conservativeMeshletSubranges.empty()){
+                const auto listRes = subrangePool.make<MeshletConservativeSubrangeList>();
+                if(listRes.has_value()){
+                    mut Vector<MeshletConservativeSubrange> dstItems = listRes.value().deref().items;
+                    if(TryCopyVector<MeshletConservativeSubrange>(dstItems, desc.conservativeMeshletSubranges))
+                        mesh.cpuMeshletSubranges = listRes.value();
+                }
+            }
+            mesh.cpuMeshletSubrangesRevision = desc.geometryContentRevision;
+        }
     }
     else{
         mesh.conservativeLocalBounds = NwbCsgBounds();
         mesh.conservativeBandMask = 0u;
+        mesh.cpuMeshletSubranges.reset();
+        mesh.cpuMeshletSubrangesRevision = 0u;
     }
 }
 
@@ -161,6 +183,107 @@ Expected<mut MeshResources> RendererMeshSystem::createMeshResources(const AssetR
     }
     createdMesh.csgLocalBounds = csgLocalBounds.value();
     createdMesh.conservativeLocalBounds = createdMesh.csgLocalBounds;
+    if(createdMesh.csgLocalBounds.valid() && !mesh.meshlets().empty() && !mesh.positionStream().empty()){
+        const f32 minY = createdMesh.csgLocalBounds.minBounds.y;
+        const f32 spanY = Max(createdMesh.csgLocalBounds.maxBounds.y - minY, 1.0e-3f);
+        const f32 invBandSpanY = cast<f32>(s_RuntimeMeshBandBoundsCount) / spanY;
+        Array<f32x4, s_RuntimeMeshBandBoundsCount> bMin;
+        Array<f32x4, s_RuntimeMeshBandBoundsCount> bMax;
+        for(u32 b = 0u; b < s_RuntimeMeshBandBoundsCount; ++b){
+            bMin[b] = f32x4(f32.max, f32.max, f32.max, 0.0f);
+            bMax[b] = f32x4(-f32.max, -f32.max, -f32.max, 0.0f);
+        }
+        u32 bandMask = 0u;
+        const Span<f32x3u> positions = mesh.positionStream();
+        const Span<MeshletDesc> meshlets = mesh.meshlets();
+        const Span<u8> posRefDeltas = mesh.meshletPositionRefDeltas();
+        Shared<MeshletConservativeSubrangeList> subrangeList;
+        b8 storeCpuSubranges = false;
+        if(!this.m_graphics.queryFeatureSupport(Feature::Meshlets)){
+            const auto subrangeListRes = this.m_meshState.m_subrangePool.make<MeshletConservativeSubrangeList>();
+            if(subrangeListRes.has_value()){
+                subrangeList = subrangeListRes.value();
+                mut Vector<MeshletConservativeSubrange> dstReserve = subrangeList.deref().items;
+                dstReserve.reserve(meshlets.size());
+                storeCpuSubranges = true;
+            }
+        }
+        b8 subrangesOk = true;
+        for(usize m = 0u; m < meshlets.size(); ++m){
+            const MeshletDesc ml = meshlets[m];
+            const u32 idxCount = MeshletPrimitiveCount(ml) * s_MeshletTriangleIndexCount;
+            if(idxCount == 0u)
+                continue;
+            const b8 skinRequired = ml.skinBase != s_MeshMissingStreamIndex;
+            const Expected<MeshletPositionRefEncodingLayout> layoutRes = TryBuildMeshletPositionRefEncodingLayout(ml, skinRequired);
+            if(!layoutRes.has_value()){
+                subrangesOk = false;
+                break;
+            }
+            const u32 mlPosCount = MeshletPositionCount(ml);
+            if(mlPosCount == 0u){
+                subrangesOk = false;
+                break;
+            }
+            VectorSingle boxMin(f32.max, f32.max, f32.max, 0.0f);
+            VectorSingle boxMax(-f32.max, -f32.max, -f32.max, 0.0f);
+            for(u32 lp = 0u; lp < mlPosCount; ++lp){
+                const Expected<MeshletPositionStreamRef> refRes = TryDecodeMeshletPositionRefWithLayout(posRefDeltas, ml, layoutRes.value(), lp, skinRequired);
+                if(!refRes.has_value() || cast<usize>(refRes.value().position) >= positions.size()){
+                    subrangesOk = false;
+                    break;
+                }
+                const VectorSingle p = VectorSingle(positions[refRes.value().position], 0.0f);
+                if(!IsFinite(p.xyz)){
+                    subrangesOk = false;
+                    break;
+                }
+                boxMin = Min(boxMin, p);
+                boxMax = Max(boxMax, p);
+            }
+            if(!subrangesOk)
+                break;
+            const VectorSingle pad = Max(
+                VectorSingle(1.0e-3f, 1.0e-3f, 1.0e-3f, 0.0f),
+                (Abs(boxMin) + Abs(boxMax)) * VectorSingle(1.0e-3f, 1.0e-3f, 1.0e-3f, 0.0f)
+            );
+            const VectorSingle paddedMin = boxMin - pad;
+            const VectorSingle paddedMax = boxMax + pad;
+            const f32 centerY = (paddedMin.y + paddedMax.y) * 0.5f;
+            const u32 b = cast<u32>(Clamp((centerY - minY) * invBandSpanY, 0.0f, cast<f32>(s_RuntimeMeshBandBoundsCount - 1u)));
+            bMin[b] = f32x4(Min(VectorSingle(bMin[b]), paddedMin));
+            bMax[b] = f32x4(Max(VectorSingle(bMax[b]), paddedMax));
+            bandMask |= 1u << b;
+            if(storeCpuSubranges){
+                MeshletConservativeSubrange sr;
+                sr.firstIndex = ml.primitiveOffset;
+                sr.indexCount = idxCount;
+                sr.minBounds = f32x4(paddedMin);
+                sr.maxBounds = f32x4(paddedMax);
+                mut Vector<MeshletConservativeSubrange> dstSubranges = subrangeList.deref().items;
+                dstSubranges.push_back(sr);
+            }
+        }
+        if(subrangesOk){
+            if(bandMask != 0u){
+                for(u32 b = 0u; b < s_RuntimeMeshBandBoundsCount; ++b){
+                    if((bandMask & (1u << b)) == 0u)
+                        continue;
+                    createdMesh.conservativeBandMin[b] = bMin[b];
+                    createdMesh.conservativeBandMax[b] = bMax[b];
+                }
+                createdMesh.conservativeBandMask = bandMask;
+            }
+            if(storeCpuSubranges && !subrangeList.deref().items.empty()){
+                createdMesh.cpuMeshletSubranges = subrangeList;
+                createdMesh.cpuMeshletSubrangesRevision = 1u;
+            }
+        }
+        else if(storeCpuSubranges){
+            mut Vector<MeshletConservativeSubrange> dstSubranges = subrangeList.deref().items;
+            dstSubranges.clear();
+        }
+    }
 
     const b8 rayQuerySupported = this.m_graphics.queryFeatureSupport(Feature::RayQuery);
 
@@ -284,7 +407,7 @@ Expected<mut MeshResources> RendererMeshSystem::createRuntimeMeshResources(const
         else{
             mut MeshResources mesh = this.m_meshState.m_meshes.at(desc.meshKey);
             assert(this.meshRenderBindingsReady(mesh));
-            RefreshRuntimeMeshContent(mesh, desc);
+            RefreshRuntimeMeshContent(this.m_meshState.m_subrangePool, mesh, desc);
             assert(mesh.valid());
             return Expected<mut MeshResources>(mesh);
         }
@@ -305,7 +428,7 @@ Expected<mut MeshResources> RendererMeshSystem::createRuntimeMeshResources(const
     createdMesh.runtimeMesh = true;
     createdMesh.runtimeMeshVersion = desc.version;
     assert(desc.localBounds.valid());
-    RefreshRuntimeMeshContent(createdMesh, desc);
+    RefreshRuntimeMeshContent(this.m_meshState.m_subrangePool, createdMesh, desc);
     if(!ValidateRuntimeMeshPrimitiveIndexCount(createdMesh.meshName, createdMesh.meshletPrimitiveIndexCount, s_MeshletTriangleIndexCount))
         return MakeUnexpected(Failure());
     if(!ValidateRawBufferLogicalByteCount(createdMesh.buffers.meshletPrimitiveIndexBuffer, createdMesh.meshletPrimitiveIndexCount, createdMesh.meshName, s_MeshletPrimitiveIndexBufferLabel))
@@ -338,7 +461,7 @@ Expected<mut MeshResources> RendererMeshSystem::findRuntimeMeshResources(const R
         return MakeUnexpected(Failure());
 
     assert(this.meshRenderBindingsReady(mesh));
-    RefreshRuntimeMeshContent(mesh, desc);
+    RefreshRuntimeMeshContent(this.m_meshState.m_subrangePool, mesh, desc);
     assert(mesh.valid());
     return Expected<mut MeshResources>(mesh);
 }

@@ -561,6 +561,8 @@ Expected<GpuTaskId> DeclareAvboitComputeEffectTask(
     const GpuTimingScopeDefinition scope,
     const b8 integration,
     const b8 skipDispatch,
+    const b8 hasLowDirtyRect,
+    const Rect lowDirtyRect,
     mut GpuTaskGraph graph,
     mut RendererAvboitSystem avboitSystem,
     mut AvboitFrameTargets targets,
@@ -589,7 +591,7 @@ Expected<GpuTaskId> DeclareAvboitComputeEffectTask(
     mut AvboitFrameTargets targetsRef = targets;
     const borrow GpuTimingScopeDefinition scopeRef = scope;
     return effectPass.submitBatch(
-        lambda[mut avboitSystemRef, mut targetsRef, mut feedbackRef, const scopeRef, const sample, const integration, const skipDispatch](mut GpuKernelCommandContext cmdContext, const GpuTaskRecordContext context) -> b8{
+        lambda[mut avboitSystemRef, mut targetsRef, mut feedbackRef, const scopeRef, const sample, const integration, const skipDispatch, const hasLowDirtyRect, const lowDirtyRect](mut GpuKernelCommandContext cmdContext, const GpuTaskRecordContext context) -> b8{
             if(skipDispatch)
                 return true;
             GpuTimingSampleAttribution attribution = s_NoGpuTimingSampleAttribution;
@@ -602,7 +604,7 @@ Expected<GpuTaskId> DeclareAvboitComputeEffectTask(
             sample.deref().record(attribution);
             b8 timingRecorded = false;
             if(integration)
-                avboitSystemRef.dispatchAvboitIntegration(attribution, cmdContext.commandList(), targetsRef, timingRecorded);
+                avboitSystemRef.dispatchAvboitIntegration(attribution, cmdContext.commandList(), targetsRef, hasLowDirtyRect, lowDirtyRect, timingRecorded);
             else
                 avboitSystemRef.dispatchAvboitDepthWarp(attribution, cmdContext.commandList(), targetsRef, timingRecorded);
             if(!timingRecorded){
@@ -633,7 +635,7 @@ Expected<AvboitDepthWarpStageResult> AvboitComputeEffectChainBuilder::declareDep
     desc.setIdentity(Name(s_AvboitDepthWarpName)).setMarkerLabel(s_AvboitDepthWarpLabel)
         .setScheduling(BuildAvboitComputeEffectSchedulingHint()).setTiming(BuildAvboitComputeStageTimingMetadata(inputs.targets))
         .setDependency(inputs.occupancyTask).setResourceUses(uses);
-    const auto task = DeclareAvboitComputeEffectTask(desc, s_TimingScopeAvboitDepthWarp, false, inputs.skipDispatch, this.m_graph, this.m_avboitSystem, inputs.targets, inputs.depthWarpTimingTicket, inputs.timingFeedback);
+    const auto task = DeclareAvboitComputeEffectTask(desc, s_TimingScopeAvboitDepthWarp, false, inputs.skipDispatch, false, Rect(0, 0, 0, 0), this.m_graph, this.m_avboitSystem, inputs.targets, inputs.depthWarpTimingTicket, inputs.timingFeedback);
     if(!task.has_value()){
         this.m_avboitSystem.taskGraphStage().m_depthWarpTask = GpuTaskId();
         warning("RendererSystem: could not declare deferred AVBOIT depth-warp graph task");
@@ -657,7 +659,7 @@ b8 AvboitComputeEffectChainBuilder::declareIntegration(mut AvboitIntegrationStag
     desc.setIdentity(Name(s_RenderIdentityRenderAvboitIntegration)).setMarkerLabel(s_AvboitIntegrationLabel)
         .setScheduling(BuildAvboitComputeEffectSchedulingHint()).setTiming(BuildAvboitComputeStageTimingMetadata(inputs.targets))
         .setDependency(inputs.depthWarpTask).setResourceUses(uses);
-    const auto task = DeclareAvboitComputeEffectTask(desc, s_TimingScopeAvboitIntegration, true, inputs.skipDispatch, this.m_graph, this.m_avboitSystem, inputs.targets, inputs.integrationTimingTicket, inputs.timingFeedback);
+    const auto task = DeclareAvboitComputeEffectTask(desc, s_TimingScopeAvboitIntegration, true, inputs.skipDispatch, inputs.hasLowDirtyRect, inputs.lowDirtyRect, this.m_graph, this.m_avboitSystem, inputs.targets, inputs.integrationTimingTicket, inputs.timingFeedback);
     if(!task.has_value()){
         this.m_avboitSystem.taskGraphStage().m_integrationTask = GpuTaskId();
         warning("RendererSystem: could not declare deferred AVBOIT integration graph task");

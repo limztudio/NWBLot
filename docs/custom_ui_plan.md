@@ -2,7 +2,7 @@
 
 The engine-owned UI toolkit lives under `impl/ecs_ui/toolkit/`, with its ECS/runtime adapter under `impl/ecs_ui/`, reusable native services under `core/os/`, and typed skin/font assets in their own asset domains. Application callbacks declare controls over retained state. CPU preparation freezes immutable paint snapshots, independent GPU tasks rasterize one transparent UI layer, and final scene or standalone output consumes that layer through the shared task graph.
 
-The stock controls include windows, panels, scroll areas, collapsible headers, tab bars, splitters, labels, hyperlinks, rich text, separators, buttons, checkboxes, selectable items, keyed virtualized lists, tree views, data tables, combo/searchable combo boxes, edit boxes, numeric editors, integer/float spin boxes, text areas, popups, modal dialogs, menu bars, toolbars, status bars, tooltips, toast stacks, context menus, radio groups, sliders, progress bars, color pickers, drag sources and drop targets, plots, custom canvases, dock spaces, and images. Text layout offers opt-in paragraph direction (`TextBidiMode`) and wrapping (`TextWrapMode`), while cursor navigation and editing operate in logical character order. `ICursorService` / `IAccessibilityService` and `AccessibleTree` are wired through `ProjectRuntimeContext`, `UiLayerSystem`, and `Builder` within the single native window runtime; semantic roles, labels, values, and keyboard actions live in the widget model, and platform capability reporting determines which OS behavior is available.
+The stock controls include windows, panels, scroll areas, collapsible headers, tab bars, splitters, labels, hyperlinks, rich text, separators, buttons, checkboxes, selectable items, keyed virtualized lists, tree views, data tables, combo/searchable combo boxes, edit boxes, numeric editors, integer/float spin boxes, text areas, popups, modal dialogs, menu bars, toolbars, status bars, tooltips, toast stacks, context menus, radio groups, sliders, progress bars, color pickers, drag sources and drop targets, plots, custom canvases, dock spaces, and images. Text layout offers opt-in paragraph direction (`TextBidiMode`) and wrapping (`TextWrapMode`), while cursor navigation and editing operate in logical character order. `ICursorService` / `IAccessibilityService` and `AccessibleTree` are wired through `RuntimeContext`, `UiLayerSystem`, and `Builder` within the single native window runtime; semantic roles, labels, values, and keyboard actions live in the widget model, and platform capability reporting determines which OS behavior is available.
 
 Current domain READMEs define detailed public APIs: [CPU toolkit](../impl/ecs_ui/toolkit/README.md), [ECS UI](../impl/ecs_ui/README.md), [OS services](../core/os/README.md), and [skin assets](../impl/assets_ui_skin/README.md). Recorded measurement and qualification evidence lives in the separate performance workloads under [tests/performance/ui_input](../tests/performance/ui_input/README.md), not in this document.
 
@@ -11,17 +11,12 @@ Current domain READMEs define detailed public APIs: [CPU toolkit](../impl/ecs_ui
 ```text
 core/
   os/                         nwb_os: reusable OS services, no UI/ECS dependency
-    text_input.h              composition sessions/events and caret geometry
-    clipboard.h, clipboard_text.h clipboard data types and canonical text normalization
-    clipboard_service.h       clipboard/native selection exchange
-    cursor.h, cursor_service.h cursor shapes and cursor visibility service
-    accessibility.h, accessibility_service.h accessible tree and announcements
-    text_input.h, text_input_text.h text-input session/event types and text helpers
-    text_input_service.h      platform IME service interface
-    win32/                    native implementations
-    linux/x11/                native X11 implementations
-    linux/wayland/            native Wayland implementations
-  frame/                      native window/event-loop owner; hosts OS services
+    window/                   native windows and system event pumps
+    clipboard/                clipboard and native selection
+    cursor/                   cursor shapes and visibility
+    accessibility/            native accessible tree and announcements
+  input/text/                 nwb_input: text-input sessions, events and platform IME
+  frame/                      native window/event-loop owner hosting the services
 impl/
   ecs_ui/                     nwb_ecs_ui: world callbacks and runtime adapter
     toolkit/                  nwb_ui: CPU toolkit core (no ECS or GPU dependency)
@@ -51,7 +46,7 @@ tests/
 
 `nwb_ecs_ui` links `nwb_ui_edit`, `nwb_ui_gpu`, `nwb_ui_text`, and `nwb_ui_widgets` (`nwb_ui` and `nwb_ui_images` are linked transitively), plus the OS service interfaces and the existing ECS/input/runtime modules. `nwb_ui_gpu` depends on the CPU paint contract and existing graphics, asset, and task modules. The renderer consumes a generic prepared presentation layer, never widget classes. `nwb_os` has no dependency on `impl/`, ECS, or graphics. Widget/layout policy stays in `impl/`.
 
-`core/os/` provides clipboard/native-selection, text-input/IME, cursor, and accessibility services. `Frame` owns native windows and event pumping, constructs the OS service implementations using borrowed native window/display handles, and forwards required native messages. Native window handles stay private to platform adapters. Required service references flow through `ProjectRuntimeContext` (`loader/project_entry.{h,adhd}`) and are borrowed by `UiLayerSystem` and `UiPaintContext`, avoiding global lookups and any reverse dependency from `nwb_os` to `nwb_frame`. Native resources outlive their service objects, and service objects outlive borrowers.
+`core/os/` provides windows, clipboard/native selection, cursor and accessibility services. `core/input/text/` owns text-input and IME services. `Frame` owns native windows and event pumping, constructs the OS service implementations using borrowed native window/display handles, and forwards required native messages. Native window handles stay private to platform adapters. Required service references flow through [`RuntimeContext`](../core/frame/runtime_context.adhd). The scene's UI subsystem borrows the services to set up `UiLayerSystem`, which passes them to `UiPaintContext`, avoiding global lookups and any reverse dependency from `nwb_os` to `nwb_frame`. Native resources outlive their service objects, and service objects outlive borrowers.
 
 Use an immediate/declarative builder over retained state. Application callbacks describe the current UI; stable IDs retain focus, selection, window placement, scroll offsets, and edit history. This preserves the convenient callback workflow while allowing independent layout, painting, and rendering. Avoid an entity or GPU task per widget.
 
@@ -67,7 +62,7 @@ Core contracts:
 
 Input, application callbacks, layout, and snapshot publication run on the main thread. Font-cache mutation has an explicit owner. Independent GPU scheduling does not require multithreaded widget callbacks; move pure shaping or tessellation of frozen data to CPU tasks only when representative measurements justify it.
 
-Frame owns native windows, event pumping, and the borrowed clipboard, text-input, cursor, and accessibility service lifetimes. Required service references flow through `ProjectRuntimeContext` to `UiLayerSystem` and `UiPaintContext`; native handles stay private to platform adapters. Native resources outlive services, and services outlive borrowers. The ECS adapter never destroys the shared native services.
+Frame owns native windows, event pumping, and the borrowed clipboard, text-input, cursor, and accessibility service lifetimes. Required service references flow through `RuntimeContext` to `UiLayerSystem` and `UiPaintContext`; native handles stay private to platform adapters. Native resources outlive services, and services outlive borrowers. The ECS adapter never destroys the shared native services.
 
 Engine declarations follow root `engine_namespace.h`; Testbed configures its project `.adhd` namespace as `NWB::Testbed` in CMake. Loader entry functions live in `NWB` and create or configure the project runtime. Neutral `global/` utility macros use `FOUNDATION_`, engine namespace and shader macros use `NWB_`, and Testbed macros use `TESTBED_`. Project-owned interfaces retain the lowercase `interface` annotation. Build configurations are `dbg`, `opt`, `fin`, and `tooldbg` (in `dbg`, `opt`, and `fin`, pipeline tools and utilities build and run as `fin`; `tooldbg` is strictly for tool debugging only), with utility and build commands routed through `python -m launcher`. Graphics callers use the selected public backend contracts.
 

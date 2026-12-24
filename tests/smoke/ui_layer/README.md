@@ -1,10 +1,10 @@
 # Standalone custom UI smoke
 
-`nwb_ui_layer_smoke` creates an ECS world with only `UiLayerSystem` and one `UiPaintComponent`, loads `engine/ui/skins/default/atlas`, and selects `UiLayerPresentation::Standalone`. It renders through the custom GPU layer and acquired backbuffer. The project has no scene renderer or ImGui system.
+The `nwb_ui_layer_smoke` scene configures the UI subsystem for `UiLayerPresentation::Standalone` with the default `engine/ui/skins/default/atlas`. Its fixture subsystem installs the paint entity and configures capture. It renders through the custom GPU layer and acquired backbuffer. The project has no scene renderer or ImGui system.
 
 The first two submitted snapshots are empty, exercising the cleared transparent layer before geometry appears. The deterministic scene then includes opaque solids, half-alpha overlap, a quarter-intensity linear gray, a tinted white atlas sprite, three named nine-slice regions, a transparent arrow sprite, and nested clipping. Geometry uses normalized logical coordinates so both initial and resized extents are observable with the same interior probes.
 
-The CMake target cooks the engine asset root and this fixture's isolated `assets` root into `Testing/ui_layer_runtime/<configuration>/res`. The fixture root uses the existing `project/` virtual asset namespace; the Testbed cooker and the engine default skin are unchanged. The source files separate startup configuration, callback lifecycle, ECS world ownership, and paint scene construction. Capture orchestration and pixel acceptance remain separate Python files.
+The CMake target cooks the engine asset root and this fixture's isolated `assets` root into `Testing/ui_layer_runtime/<configuration>/res`. The fixture root uses the existing `project/` virtual asset namespace; the Testbed cooker and the engine default skin are unchanged. The shared loader owns the world, and the fixture subsystem configures and tears down the paint and capture work. Capture orchestration and pixel acceptance remain separate Python files.
 
 Build and run the UI tests from the repository root, selecting the matching preset for another platform or architecture:
 
@@ -15,7 +15,7 @@ ctest --preset windows-clang-arm64-dbg -R '^nwb_ui_layer_' --output-on-failure
 
 All standalone tests hold the shared `nwb_display` lock. Their CTest commands request GPU validation outside `fin`,
 and explicitly disable the request in `fin`. The Python wrappers default validation on for manual captures; pass
-`--no-gpu-validation` with a `fin` executable, which rejects the native `--gpudbg` option. `InitUiLayerSmokeSystem` (`smoke_world.adhd`) also binds `context.cursor` and `context.accessibility` into `UiLayerSystem` and runs startup sanity calls on `dispatchPointerInput` (synthetic touch device 77), `cancelPointerDevice(77)`, and `dispatchInputEvent` (`KeyUp` `F12` on device 77); no standalone smoke workflow currently drives gamepad, cursor-shape, accessibility UIA, or multi-pass effect-layer captures.
+`--no-gpu-validation` with a `fin` executable, which rejects the native `--gpudbg` option. The engine UI subsystem passes the runtime cursor and accessibility services into `UiLayerSystem`. `ConfigureUiLayerSmokeSystem` (`smoke_world.adhd`) runs startup sanity calls on `dispatchPointerInput` (synthetic touch device 77), `cancelPointerDevice(77)`, and `dispatchInputEvent` (`KeyUp` `F12` on device 77); no standalone smoke workflow currently drives gamepad, cursor-shape, accessibility UIA, or multi-pass effect-layer captures.
 
 ## Additional registered workflows
 

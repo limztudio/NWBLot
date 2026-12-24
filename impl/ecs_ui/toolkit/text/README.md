@@ -221,7 +221,7 @@ Ui::DrawSnapshot snapshot = paint.freeze();
 The [offline font-atlas contract](../../../../docs/font_atlas_plan.md) and
 [font atlas asset guide](../../../assets_font_atlas/README.md) describe generation,
 lossless payloads, positioning-table export, qualified scale, and GPU ownership.
-`UiLayerSystem` resolves the `UiSubsystem::basicFonts` (in `impl/subsystems/ui.adhd`) `FontAtlas` stack from `UiSubsystem` and
-loads each paired `Font` from `FontAtlasPayload::font`;
-the text service itself consumes already loaded CPU assets and owns no loader,
+`UiSubsystem` passes its configured `basicFonts` atlas stack to `UiLayerSystem::configureDefaults`.
+`UiLayerSystem` loads each atlas and its paired `Font` from `FontAtlasPayload::font`.
+The text service consumes already loaded CPU assets and owns no loader,
 clipboard, or IME service.

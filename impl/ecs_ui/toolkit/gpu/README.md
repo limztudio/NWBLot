@@ -11,7 +11,7 @@ transitively.
 
 Call `setSceneContext(...)` and ensure the graphics swap-chain framebuffers
 exist before calling `validateResources(width, height)` (resource creation fails if
-`UiSubsystem` is absent), then call `setSkin(identity, loadedSkin, skinGeneration)`.
+the scene's `ui` subsystem is absent), then call `setSkin(identity, loadedSkin, skinGeneration)`.
 Resource validation creates the presentation pipeline from that framebuffer compatibility
 and retains four CPU frame owners for the three GPU slots plus a pending generation.
 `setSkin` can also rebind a later skin generation without a GPU idle wait. It loads and
@@ -38,7 +38,7 @@ with no declared layer and keeps the pending snapshot. No frame waits for GPU id
 
 `prepareTaskGraphOutputLayer(acquired)` captures the exact acquired frame.
 `declareTaskGraphOutputLayer(graph)` declares graph-owned geometry uploads (vertex/index buffers plus individual typed structured effect buffer uploads `ui.effect_gradient_upload`, `ui.effect_drop_shadow_upload`, `ui.effect_analytic_clip_upload`, `ui.effect_blur_upload` via `DeclareUiTypedBufferUpload` when each corresponding snapshot vector is nonempty),
-a transparent target clear, and `ui.raster` (`GpuGraphGraphicsPass` + `GpuGraphicsPipelineCache` using `GpuShaderId(UiPaintPipeline, ...)` / `GpuShaderId(UiOutputPipeline, ...)`) for a painted frame. When `!snapshot.effectLayers().empty()`, it allocates `ui.scratch_a` and `ui.scratch_b` (`RGBA16_FLOAT`) scratch targets and splits rendering across indexed main raster passes (`ui.raster/<n>`), offscreen effect-layer captures (`ui.effect_clear/<n>`, `ui.effect_capture/<n>`), and two-pass separable Gaussian blur passes (`ui.effect_clear_b/<n>`, `ui.effect_blur_h/<n>`, `ui.effect_clear_a2/<n>`, `ui.effect_blur_v/<n>`) composited via `PaintMaterial::EffectLayerComposite`. The raster produces
+a transparent target clear, and `ui.raster` (`GpuGraphGraphicsPass` + `GpuGraphicsPipelineCache` using `GpuShaderId(UiPaintPipeline, ...)` / `GpuShaderId(UiOutputPipeline, ...)`) for a painted frame. When `!snapshot.effectLayers().empty()`, it uses the prepared `ui.scratch_a` and `ui.scratch_b` (`RGBA16_FLOAT`) targets and splits rendering across indexed main raster passes (`ui.raster/<n>`), offscreen effect-layer captures (`ui.effect_clear/<n>`, `ui.effect_capture/<n>`), and two-pass separable Gaussian blur passes (`ui.effect_clear_b/<n>`, `ui.effect_blur_h/<n>`, `ui.effect_clear_a2/<n>`, `ui.effect_blur_v/<n>`) composited via `PaintMaterial::EffectLayerComposite`. The raster produces
 an explicit color resource version. It has no scene dependency, so the graph can
 schedule it alongside scene work. The final output consumer depends on `readyTask`,
 reads `colorVersion`, and samples `sampledImage` before output transfer encoding.

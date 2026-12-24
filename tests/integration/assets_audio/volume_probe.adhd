@@ -146,6 +146,31 @@ b8 CheckCompressedAudio(mut IFilesystem filesystem){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+b8 RenderStreamedBlock(mut AudioRenderer renderer, mut CpuTaskScheduler tasks, mut Span<f32> samples){
+    for(usize i = 0u; i < samples.size(); i += 4u){
+        if(i != 0u && !renderer.mixer().serviceStreams(tasks).has_value())
+            return false;
+        tasks.wait();
+        mut Span<f32> part = samples.subspan(i, 4u);
+        if(!renderer.render(part).has_value())
+            return false;
+    }
+    return true;
+}
+
+b8 CompareResidentPlayback(mut World world, mut AudioRenderer renderer, const Span<f32> output, mut Span<f32> comparison){
+    world.view<AudioEmitterComponent>().each(lambda[](const EntityID entity, mut AudioEmitterComponent emitter) -> void{
+        emitter.streaming = false;
+    });
+    if(!world.tick(0.016f).has_value() || !renderer.render(comparison).has_value())
+        return false;
+    for(usize i = 0u; i < output.size(); ++i){
+        if(!IsFinite(VectorSingle(output[i])) || Abs(output[i] - comparison[i]) > 0.000125f)
+            return false;
+    }
+    return true;
+}
+
 b8 CheckAudioScene(const Path directory, const b8 compressed){
     HeapStorage storage(Name("tests/audio/volume"));
     VolumeMountDesc desc(storage);
@@ -198,14 +223,8 @@ b8 CheckAudioScene(const Path directory, const b8 compressed){
         return false;
     Array<f32, 16u> output;
     mut Span<f32> samples(output.data(), output.size());
-    for(usize i = 0u; i < output.size(); i += 4u){
-        if(i != 0u && !renderer.mixer().serviceStreams(tasks).has_value())
-            return false;
-        tasks.wait();
-        mut Span<f32> part = samples.subspan(i, 4u);
-        if(!renderer.render(part).has_value())
-            return false;
-    }
+    if(!RenderStreamedBlock(renderer, tasks, samples))
+        return false;
     if(compressed){
         if(Abs(output[1u]) < 0.001f)
             return false;
@@ -234,17 +253,41 @@ b8 CheckAudioScene(const Path directory, const b8 compressed){
     }
     if(clipReads != 0u)
         return false;
-    world.view<AudioEmitterComponent>().each(lambda[](const EntityID entity, mut AudioEmitterComponent emitter) -> void{
-        emitter.streaming = false;
-    });
     Array<f32, 16u> resident;
     mut Span<f32> comparison(resident.data(), resident.size());
-    if(!world.tick(0.016f).has_value() || !renderer.render(comparison).has_value() || clipReads != 1u)
+    if(!CompareResidentPlayback(world, renderer, samples, comparison) || clipReads != 1u)
         return false;
-    for(usize i = 0u; i < output.size(); ++i){
-        if(Abs(output[i] - resident[i]) > 0.000125f)
+    b8 spatial = false;
+    world.view<AudioEmitterComponent>().each(lambda[mut spatial](const EntityID entity, mut AudioEmitterComponent emitter) -> void{
+        if(emitter.spatial){
+            spatial = emitter.minDistance == 2.0f && emitter.maxDistance == 6.0f && emitter.dopplerScale == 0.25f;
+            emitter.streaming = true;
+            emitter.play();
+        }
+        else
+            emitter.stop();
+    });
+    b8 listenerFound = false;
+    world.view<AudioListenerComponent>().each(lambda[mut listenerFound](const EntityID entity, const AudioListenerComponent listener) -> void{
+        listenerFound = listener.speedOfSound == 125.0f;
+    });
+    if(!spatial || !listenerFound || !world.tick(0.016f).has_value())
+        return false;
+    if(!RenderStreamedBlock(renderer, tasks, samples))
+        return false;
+    const auto cached = audioSystem.loadClip(AssetRef<AudioClipAsset>("project/audio/clip"));
+    if(!cached.has_value())
+        return false;
+    const Span<f32> pcm = cached.value().samples();
+    const f32 firstMono = 0.5f * (pcm[0u] + pcm[cached.value().channels() - 1u]);
+    if(Abs(output[1u] - 0.125f * firstMono) > 0.000125f)
+        return false;
+    for(usize i = 0u; i < output.size(); i += 2u){
+        if(output[i] != 0.0f || (!compressed && output[i + 1u] != resident[i + 1u]))
             return false;
     }
+    if(!CompareResidentPlayback(world, renderer, samples, comparison) || clipReads != 1u)
+        return false;
     scene.destroyStartupEntities(world);
     if(!world.tick(0.016f).has_value() || !renderer.render(samples).has_value())
         return false;

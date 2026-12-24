@@ -77,6 +77,12 @@ class AudioWorld{
         return this.renderer.render(view).has_value();
     }
 
+    public b8 tickThroughRamp(){
+        Array<f32, s_AudioSpatialRampFrames * s_AudioChannels> ramp;
+        mut Span<f32> samples(ramp.data(), ramp.size());
+        return this.world.tick(0.016f).has_value() && this.renderer.render(samples).has_value() && this.render();
+    }
+
     public b8 tick(){
         return this.world.tick(0.016f).has_value() && this.render();
     }
@@ -398,6 +404,154 @@ void VerifyAudioEcs_PausedEmitterRetriesItsSeekAndResumesWithoutRetriggering(){
     EXPECT_EQ(test.reads, 1u);
 }
 
+void VerifyAudioEcs_SpatialVoicesFollowTheSelectedListenerAndKeepPlayingBeyondRange(){
+    AudioWorld test;
+    ASSERT_TRUE(test.renderer.start().has_value());
+    test.install();
+    Entity camera = test.world.createEntity();
+    camera.addComponent<AudioListenerComponent>().volume = 0.5f;
+    camera.addComponent<TransformComponent>().position = f32x4(2.0f, 0.0f, 0.0f, 0.0f);
+    Entity other = test.world.createEntity();
+    other.addComponent<AudioListenerComponent>();
+    other.addComponent<TransformComponent>().position = f32x4(7.0f, 0.0f, 0.0f, 0.0f);
+    Entity source = test.world.createEntity();
+    source.addComponent<TransformComponent>().position = f32x4(6.0f, 0.0f, 0.0f, 0.0f);
+    const ComponentInstanceId id = AddEmitter(source, 0.0f);
+    const Optional<mut AudioEmitterComponent> emitter = source.borrowComponentById<AudioEmitterComponent>(id);
+    ASSERT_TRUE(emitter.has_value());
+    emitter.value().spatial = true;
+    emitter.value().minDistance = 2.0f;
+    emitter.value().maxDistance = 6.0f;
+    emitter.value().dopplerScale = 0.0f;
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[0u], 0.0f);
+    EXPECT_EQ(test.output[1u], 0.03125f);
+
+    camera.getComponent<TransformComponent>().rotation = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
+    ASSERT_TRUE(test.tickThroughRamp());
+    EXPECT_EQ(test.output[0u], 0.03125f);
+    EXPECT_EQ(test.output[1u], 0.0f);
+    camera.getComponent<AudioListenerComponent>().enabled = false;
+    ASSERT_TRUE(test.tickThroughRamp());
+    EXPECT_EQ(test.output[0u], 0.25f);
+    EXPECT_EQ(test.output[1u], 0.0f);
+
+    other.destroy();
+    ASSERT_TRUE(test.tickThroughRamp());
+    EXPECT_EQ(test.output[0u], 0.0f);
+    EXPECT_EQ(test.output[1u], 0.0f);
+    EXPECT_TRUE(emitter.value().playing);
+    source.getComponent<TransformComponent>().position = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
+    ASSERT_TRUE(test.tickThroughRamp());
+    EXPECT_EQ(test.output[0u], 0.0f);
+    EXPECT_EQ(test.output[1u], 0.25f);
+    EXPECT_EQ(test.reads, 1u);
+}
+
+void VerifyAudioEcs_DopplerResetsOnListenerHandoffAndUsesBothWorldVelocities(){
+    AudioWorld test;
+    ASSERT_TRUE(test.renderer.start().has_value());
+    test.install();
+    Entity camera = test.world.createEntity();
+    camera.addComponent<AudioListenerComponent>().speedOfSound = 125.0f;
+    camera.addComponent<TransformComponent>();
+    Entity other = test.world.createEntity();
+    other.addComponent<AudioListenerComponent>().speedOfSound = 125.0f;
+    other.addComponent<TransformComponent>().position = f32x4(-5.0f, 0.0f, 0.0f, 0.0f);
+    Entity source = test.world.createEntity();
+    source.addComponent<TransformComponent>().position = f32x4(10.0f, 0.0f, 0.0f, 0.0f);
+    const ComponentInstanceId id = AddEmitter(source, 0.0f);
+    const Optional<mut AudioEmitterComponent> emitter = source.borrowComponentById<AudioEmitterComponent>(id);
+    ASSERT_TRUE(emitter.has_value());
+    emitter.value().spatial = true;
+    emitter.value().minDistance = 20.0f;
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[1u], 0.25f);
+    EXPECT_EQ(test.output[3u], -0.5f);
+
+    source.getComponent<TransformComponent>().position = f32x4(9.0f, 0.0f, 0.0f, 0.0f);
+    ASSERT_TRUE(test.tick());
+    EXPECT_NEAR(test.output[1u], 0.25f, 0.000001f);
+    EXPECT_NEAR(test.output[3u], 0.25f, 0.000001f);
+    camera.getComponent<AudioListenerComponent>().enabled = false;
+    source.getComponent<TransformComponent>().position = f32x4(8.0f, 0.0f, 0.0f, 0.0f);
+    ASSERT_TRUE(test.tick());
+    EXPECT_NEAR(test.output[1u], 0.25f, 0.000001f);
+    EXPECT_NEAR(test.output[3u], -0.5f, 0.000001f);
+    other.getComponent<TransformComponent>().position = f32x4(-4.0f, 0.0f, 0.0f, 0.0f);
+    ASSERT_TRUE(test.tick());
+    EXPECT_NEAR(test.output[3u], -0.125f, 0.000001f);
+    source.getComponent<TransformComponent>().position = f32x4(6.0f, 0.0f, 0.0f, 0.0f);
+    ASSERT_TRUE(test.world.tick(0.0f).has_value());
+    ASSERT_TRUE(test.render());
+    EXPECT_NEAR(test.output[1u], -0.5f, 0.000001f);
+    EXPECT_NEAR(test.output[3u], 0.25f, 0.000001f);
+}
+
+void VerifyAudioEcs_SpatialUpdatesRetryAndRecoverFromMissingAndInvalidTransforms(){
+    AudioWorld test;
+    AudioMixerConfig config;
+    config.commandCapacity = 1u;
+    ASSERT_TRUE(test.renderer.start(config).has_value());
+    test.install();
+    Entity source = test.world.createEntity();
+    const ComponentInstanceId id = AddEmitter(source, 0.0f);
+    const Optional<mut AudioEmitterComponent> emitter = source.borrowComponentById<AudioEmitterComponent>(id);
+    ASSERT_TRUE(emitter.has_value());
+    emitter.value().spatial = true;
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[0u], 0.0f);
+    EXPECT_EQ(test.output[1u], 0.0f);
+    source.addComponent<TransformComponent>().position = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
+    ASSERT_TRUE(test.renderer.mixer().setBusGain(0u, 1.0f).has_value());
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[1u], 0.0f);
+    ASSERT_TRUE(test.tickThroughRamp());
+    EXPECT_EQ(test.output[0u], 0.0f);
+    EXPECT_EQ(test.output[1u], 0.25f);
+    source.getComponent<TransformComponent>().position = f32x4(bit_cast<f32>(0x7fc00000u), 0.0f, 0.0f, 0.0f);
+    ASSERT_TRUE(test.tickThroughRamp());
+    EXPECT_EQ(test.output[0u], 0.0f);
+    EXPECT_EQ(test.output[1u], 0.0f);
+    source.getComponent<TransformComponent>().position = f32x4(-1.0f, 0.0f, 0.0f, 0.0f);
+    ASSERT_TRUE(test.tickThroughRamp());
+    EXPECT_EQ(test.output[0u], 0.25f);
+    EXPECT_EQ(test.output[1u], 0.0f);
+    emitter.value().spatial = false;
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[0u], 0.25f);
+    EXPECT_EQ(test.output[1u], 0.25f);
+    EXPECT_EQ(test.reads, 1u);
+}
+
+void VerifyAudioEcs_ContinuousMovementDoesNotStarveLaterEmittersOnASmallQueue(){
+    AudioWorld test;
+    AudioMixerConfig config;
+    config.commandCapacity = 1u;
+    ASSERT_TRUE(test.renderer.start(config).has_value());
+    test.install();
+    Entity source = test.world.createEntity();
+    source.addComponent<TransformComponent>();
+    const ComponentInstanceId first = AddEmitter(source, 0.0f);
+    const ComponentInstanceId second = AddEmitter(source, 1.0f);
+    const ComponentInstanceId third = AddEmitter(source, 1.0f);
+    const Optional<mut AudioEmitterComponent> moving = source.borrowComponentById<AudioEmitterComponent>(first);
+    const Optional<mut AudioEmitterComponent> half = source.borrowComponentById<AudioEmitterComponent>(second);
+    const Optional<mut AudioEmitterComponent> quarter = source.borrowComponentById<AudioEmitterComponent>(third);
+    ASSERT_TRUE(moving.has_value() && half.has_value() && quarter.has_value());
+    moving.value().spatial = true;
+    moving.value().dopplerScale = 0.0f;
+    half.value().volume = 0.5f;
+    quarter.value().volume = 0.25f;
+    for(u32 tick = 1u; tick <= 4u; ++tick){
+        source.getComponent<TransformComponent>().position = f32x4(-cast<f32>(tick), 0.0f, 0.0f, 0.0f);
+        ASSERT_TRUE(test.tickThroughRamp());
+    }
+    EXPECT_EQ(test.output[1u], 0.1875f);
+    EXPECT_NEAR(test.output[0u], 0.25f * 0.25f * (96.0f / 99.0f), 0.000001f);
+    EXPECT_EQ(test.reads, 1u);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -412,6 +566,10 @@ NWB_ADHD_GTEST(AudioEcs, MissingClipStopsOnceAndAChangedReferenceCanRecover, Ver
 NWB_ADHD_GTEST(AudioEcs, ReroutingRetriesWithoutRestartingTheEmitter, VerifyAudioEcs_ReroutingRetriesWithoutRestartingTheEmitter)
 NWB_ADHD_GTEST(AudioEcs, StreamingWithoutAFilesystemDoesNotLoadAResidentClip, VerifyAudioEcs_StreamingWithoutAFilesystemDoesNotLoadAResidentClip)
 NWB_ADHD_GTEST(AudioEcs, PausedEmitterRetriesItsSeekAndResumesWithoutRetriggering, VerifyAudioEcs_PausedEmitterRetriesItsSeekAndResumesWithoutRetriggering)
+NWB_ADHD_GTEST(AudioEcs, SpatialVoicesFollowTheSelectedListenerAndKeepPlayingBeyondRange, VerifyAudioEcs_SpatialVoicesFollowTheSelectedListenerAndKeepPlayingBeyondRange)
+NWB_ADHD_GTEST(AudioEcs, DopplerResetsOnListenerHandoffAndUsesBothWorldVelocities, VerifyAudioEcs_DopplerResetsOnListenerHandoffAndUsesBothWorldVelocities)
+NWB_ADHD_GTEST(AudioEcs, SpatialUpdatesRetryAndRecoverFromMissingAndInvalidTransforms, VerifyAudioEcs_SpatialUpdatesRetryAndRecoverFromMissingAndInvalidTransforms)
+NWB_ADHD_GTEST(AudioEcs, ContinuousMovementDoesNotStarveLaterEmittersOnASmallQueue, VerifyAudioEcs_ContinuousMovementDoesNotStarveLaterEmittersOnASmallQueue)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -11,8 +11,8 @@
 
 const StringView s_AudioEmitterDiagnostic = "Audio emitter";
 const StringView s_AudioListenerDiagnostic = "Audio listener";
-const u32 s_AudioEmitterVersion = 3u;
-const u32 s_AudioListenerVersion = 1u;
+const u32 s_AudioEmitterVersion = 4u;
+const u32 s_AudioListenerVersion = 2u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -60,6 +60,12 @@ class AudioEmitterSettings{
     public f32 volume = 0.0f;
     public f32 pan = 0.0f;
     public f32 pitch = 0.0f;
+    public f32 minDistance = 0.0f;
+    public f32 maxDistance = 0.0f;
+    public f32 dopplerScale = 0.0f;
+    public u8 spatial = 0u;
+    public u8 reserved8 = 0u;
+    public u16 reserved16 = 0u;
     public u32 bus = 0u;
     public u8 looping = 0u;
     public u8 playing = 0u;
@@ -71,14 +77,15 @@ class AudioEmitterSettings{
 class AudioListenerPayload{
     public u32 version = s_AudioListenerVersion;
     public f32 volume = 0.0f;
+    public f32 speedOfSound = 0.0f;
     public u8 enabled = 0u;
     public u8 muted = 0u;
     public u16 reserved = 0u;
 }
 
 const usize s_AudioEmitterPayloadBytes = size_of<u32>() + size_of<NameHash>() + size_of<AudioEmitterSettings>();
-static_assert(s_AudioEmitterPayloadBytes == 88u, "Audio emitter layout mismatch");
-static_assert(size_of<AudioListenerPayload>() == 12u, "Audio listener layout mismatch");
+static_assert(s_AudioEmitterPayloadBytes == 104u, "Audio emitter layout mismatch");
+static_assert(size_of<AudioListenerPayload>() == 16u, "Audio listener layout mismatch");
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

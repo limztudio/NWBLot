@@ -1,0 +1,79 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const f32 s_AudioSpeedOfSound = 343.0f;
+const f32 s_AudioMinDistance = 1.0f;
+const f32 s_AudioMaxDistance = 100.0f;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class AudioListenerPose{
+    public f32x4 position(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 rotation(0.0f, 0.0f, 0.0f, 1.0f);
+    public f32x4 velocity(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32 speedOfSound = s_AudioSpeedOfSound;
+}
+
+class AudioEmitterPose{
+    public f32x4 position(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 velocity(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32 minDistance = s_AudioMinDistance;
+    public f32 maxDistance = s_AudioMaxDistance;
+    public f32 dopplerScale = 1.0f;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 ValidAudioSpatialSettings(const f32 minDistance, const f32 maxDistance, const f32 dopplerScale){
+    return IsFinite(VectorSingle(minDistance, maxDistance, dopplerScale, 0.0f)) && minDistance > 0.0f && maxDistance > minDistance && dopplerScale >= 0.0f;
+}
+
+Expected<AudioSpatialMix, AudioError> ResolveAudioSpatialMix(const AudioListenerPose listener, const AudioEmitterPose emitter){
+    const VectorSingle orientation = VectorSingle(listener.rotation);
+    const VectorSingle listenerVelocity = VectorSingle(listener.velocity);
+    const VectorSingle emitterVelocity = VectorSingle(emitter.velocity);
+    const VectorSingle offset = VectorSingle(emitter.position) - VectorSingle(listener.position);
+    const f32 rotationSquared = LengthSq(orientation);
+    const f32 distanceSquared = LengthSq(offset.xyz);
+    if(
+        !ValidAudioSpatialSettings(emitter.minDistance, emitter.maxDistance, emitter.dopplerScale)
+        || !IsFinite(VectorSingle(rotationSquared, distanceSquared, listener.speedOfSound, 0.0f))
+        || !IsFinite(listenerVelocity) || !IsFinite(emitterVelocity)
+        || rotationSquared <= 1.0e-12f || listener.speedOfSound <= 0.0f
+    )
+        return MakeUnexpected(AudioError::InvalidVoiceParameters);
+
+    AudioSpatialMix mix;
+    mix.enabled = true;
+    if(distanceSquared == 0.0f)
+        return mix;
+
+    const VectorSingle lengths = Sqrt(VectorSingle(distanceSquared, rotationSquared, 0.0f, 0.0f));
+    const f32 distance = lengths.x;
+    const VectorSingle direction = offset / VectorSingle(distance);
+    const VectorSingle right = Vector3Rotate(VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), orientation / VectorSingle(lengths.y));
+    mix.pan = Clamp(Dot(direction.xyz, right.xyz), -1.0f, 1.0f);
+    if(distance >= emitter.maxDistance)
+        mix.gain = 0.0f;
+    else if(distance > emitter.minDistance)
+        mix.gain = (emitter.minDistance / distance) * ((emitter.maxDistance - distance) / (emitter.maxDistance - emitter.minDistance));
+
+    if(emitter.dopplerScale > 0.0f){
+        const VectorSingle radial = VectorSingle(Dot(direction.xyz, listenerVelocity.xyz), Dot(direction.xyz, emitterVelocity.xyz), 0.0f, 0.0f);
+        if(!IsFinite(radial))
+            return MakeUnexpected(AudioError::InvalidVoiceParameters);
+        const VectorSingle ratio = radial * VectorSingle(emitter.dopplerScale) / VectorSingle(listener.speedOfSound);
+        const VectorSingle shifted = VectorSingle(1.0f) + Clamp(ratio, VectorSingle(-0.9f), VectorSingle(0.9f));
+        mix.doppler = Clamp(shifted.x / shifted.y, 0.5f, 2.0f);
+    }
+    return mix;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -1,0 +1,311 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "stream_support.adhd"
+
+#include <impl/audio/spatial.adhd>
+#include <tests/common/gtest_macros.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyAudioSpatial_DistanceAndOrientationUseWorldSpaceAndNormalizeTheListener(){
+    AudioListenerPose listener;
+    AudioEmitterPose emitter;
+    emitter.minDistance = 2.0f;
+    emitter.maxDistance = 6.0f;
+    listener.position = f32x4(3.0f, 4.0f, -5.0f, 0.0f);
+    emitter.position = listener.position;
+    const auto center = ResolveAudioSpatialMix(listener, emitter);
+    ASSERT_TRUE(center.has_value());
+    EXPECT_TRUE(center.value().enabled);
+    EXPECT_EQ(center.value().gain, 1.0f);
+    EXPECT_EQ(center.value().pan, 0.0f);
+    EXPECT_EQ(center.value().doppler, 1.0f);
+
+    emitter.position = f32x4(5.0f, 4.0f, -5.0f, 0.0f);
+    const auto right = ResolveAudioSpatialMix(listener, emitter);
+    ASSERT_TRUE(right.has_value());
+    EXPECT_EQ(right.value().gain, 1.0f);
+    EXPECT_EQ(right.value().pan, 1.0f);
+    listener.rotation = f32x4(0.0f, 2.0f, 0.0f, 0.0f);
+    emitter.position = f32x4(7.0f, 4.0f, -5.0f, 0.0f);
+    const auto left = ResolveAudioSpatialMix(listener, emitter);
+    ASSERT_TRUE(left.has_value());
+    EXPECT_EQ(left.value().gain, 0.25f);
+    EXPECT_EQ(left.value().pan, -1.0f);
+
+    emitter.position = f32x4(3.0f, 10.0f, -5.0f, 0.0f);
+    const auto above = ResolveAudioSpatialMix(listener, emitter);
+    ASSERT_TRUE(above.has_value());
+    EXPECT_EQ(above.value().gain, 0.0f);
+    EXPECT_EQ(above.value().pan, 0.0f);
+    listener.rotation = f32x4(0.0f, 0.0f, 1.0f, 1.0f);
+    emitter.position = f32x4(3.0f, 11.0f, -5.0f, 0.0f);
+    const auto rolled = ResolveAudioSpatialMix(listener, emitter);
+    ASSERT_TRUE(rolled.has_value());
+    EXPECT_EQ(rolled.value().gain, 0.0f);
+    EXPECT_NEAR(rolled.value().pan, 1.0f, 0.000001f);
+}
+
+void VerifyAudioSpatial_DopplerUsesOnlyRadialVelocityAndBoundsSupersonicMotion(){
+    AudioListenerPose listener;
+    AudioEmitterPose emitter;
+    listener.speedOfSound = 100.0f;
+    emitter.position = f32x4(0.0f, 0.0f, 1.0f, 0.0f);
+    emitter.velocity = f32x4(0.0f, 80.0f, 0.0f, 0.0f);
+    EXPECT_EQ(ResolveAudioSpatialMix(listener, emitter).value().doppler, 1.0f);
+    emitter.velocity = f32x4(0.0f, 0.0f, -20.0f, 0.0f);
+    EXPECT_NEAR(ResolveAudioSpatialMix(listener, emitter).value().doppler, 1.25f, 0.000001f);
+    listener.velocity = emitter.velocity;
+    EXPECT_EQ(ResolveAudioSpatialMix(listener, emitter).value().doppler, 1.0f);
+    listener.velocity = f32x4(0.0f, 0.0f, 20.0f, 0.0f);
+    EXPECT_NEAR(ResolveAudioSpatialMix(listener, emitter).value().doppler, 1.5f, 0.000001f);
+    emitter.velocity = f32x4(0.0f, 0.0f, -500.0f, 0.0f);
+    EXPECT_EQ(ResolveAudioSpatialMix(listener, emitter).value().doppler, 2.0f);
+    listener.velocity = emitter.velocity;
+    emitter.velocity = f32x4(0.0f, 0.0f, 500.0f, 0.0f);
+    EXPECT_EQ(ResolveAudioSpatialMix(listener, emitter).value().doppler, 0.5f);
+    emitter.dopplerScale = 0.0f;
+    EXPECT_EQ(ResolveAudioSpatialMix(listener, emitter).value().doppler, 1.0f);
+    emitter.dopplerScale = 1.0f;
+    emitter.position = listener.position;
+    EXPECT_EQ(ResolveAudioSpatialMix(listener, emitter).value().doppler, 1.0f);
+}
+
+void VerifyAudioSpatial_InvalidPosesAndRangesNeverProduceAMix(){
+    AudioListenerPose listener;
+    AudioEmitterPose emitter;
+    const f32 nanValue = bit_cast<f32>(0x7fc00000u);
+    emitter.minDistance = -1.0f;
+    EXPECT_FALSE(ResolveAudioSpatialMix(listener, emitter).has_value());
+    emitter.minDistance = 1.0f;
+    emitter.maxDistance = emitter.minDistance;
+    EXPECT_FALSE(ResolveAudioSpatialMix(listener, emitter).has_value());
+    emitter.maxDistance = 10.0f;
+    emitter.dopplerScale = nanValue;
+    EXPECT_FALSE(ResolveAudioSpatialMix(listener, emitter).has_value());
+    emitter = AudioEmitterPose();
+    emitter.position = f32x4(0.0f, nanValue, 0.0f, 0.0f);
+    EXPECT_FALSE(ResolveAudioSpatialMix(listener, emitter).has_value());
+    emitter = AudioEmitterPose();
+    listener.speedOfSound = 0.0f;
+    EXPECT_FALSE(ResolveAudioSpatialMix(listener, emitter).has_value());
+    listener = AudioListenerPose();
+    listener.velocity = f32x4(nanValue, 0.0f, 0.0f, 0.0f);
+    EXPECT_FALSE(ResolveAudioSpatialMix(listener, emitter).has_value());
+    listener = AudioListenerPose();
+    listener.rotation = f32x4(VectorSingle(0.0f));
+    EXPECT_FALSE(ResolveAudioSpatialMix(listener, emitter).has_value());
+}
+
+void VerifyAudioSpatial_PointSourcesFoldStereoAndPreserveIndependentVoiceControls(){
+    const Array<f32, 8u> pcm = Array<f32, 8u>(0.75f, 0.25f, -0.5f, 1.0f, 0.5f, 0.5f, 0.0f, 0.0f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 2u);
+    ASSERT_TRUE(clip.has_value());
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    AudioVoiceParams params;
+    params.volume = 0.5f;
+    params.pan = -0.25f;
+    params.pitch = 0.5f;
+    params.looping = true;
+    params.spatial.enabled = true;
+    params.spatial.gain = 0.5f;
+    params.spatial.pan = 0.25f;
+    params.spatial.doppler = 2.0f;
+    const auto admitted = mixer.play(clip.value(), params);
+    ASSERT_TRUE(admitted.has_value());
+    const AudioVoiceHandle voice = admitted.value();
+    Array<f32, 4u> output;
+    mut Span<f32> samples(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_NEAR(output[0u], 0.08838835f, 0.000001f);
+    EXPECT_EQ(output[0u], output[1u]);
+    EXPECT_EQ(output[2u], output[0u] * 0.5f);
+    EXPECT_EQ(output[2u], output[3u]);
+    EXPECT_EQ(mixer.snapshot(voice).value().sourceFrame, 2u);
+
+    ASSERT_TRUE(mixer.setVolume(voice, 1.0f).has_value());
+    ASSERT_TRUE(mixer.setPan(voice, 0.875f).has_value());
+    ASSERT_TRUE(mixer.setPitch(voice, 1.0f).has_value());
+    ASSERT_TRUE(mixer.setSpatial(voice, AudioSpatialMix()).has_value());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(output[0u], 0.0625f);
+    EXPECT_EQ(output[1u], 0.5f);
+    EXPECT_EQ(mixer.snapshot(voice).value().sourceFrame, 0u);
+    ASSERT_TRUE(mixer.setSpatial(voice, params.spatial).has_value());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(output[0u], 0.0f);
+    EXPECT_EQ(output[1u], 0.25f);
+    EXPECT_EQ(output[2u], 0.0f);
+    EXPECT_EQ(output[3u], 0.25f);
+    EXPECT_EQ(mixer.snapshot(voice).value().sourceFrame, 0u);
+}
+
+void VerifyAudioSpatial_RejectedUpdatesCannotChangeFutureCommandsOrReusedSlots(){
+    const Array<f32, 2u> pcm = Array<f32, 2u>(0.25f, 0.5f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioRenderer renderer;
+    AudioMixerConfig config;
+    config.commandCapacity = 1u;
+    config.maxVoices = 1u;
+    ASSERT_TRUE(renderer.start(config).has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    AudioVoiceParams params;
+    params.looping = true;
+    params.spatial.enabled = true;
+    params.spatial.gain = bit_cast<f32>(0x7fc00000u);
+    EXPECT_FALSE(mixer.play(clip.value(), params).has_value());
+    params.spatial.gain = 1.0f;
+    params.spatial.pan = -1.0f;
+    const auto admitted = mixer.play(clip.value(), params);
+    ASSERT_TRUE(admitted.has_value());
+    const AudioVoiceHandle voice = admitted.value();
+    AudioSpatialMix spatial = params.spatial;
+    spatial.pan = 1.0f;
+    spatial.doppler = 2.0f;
+    const auto full = mixer.setSpatial(voice, spatial);
+    ASSERT_FALSE(full.has_value());
+    EXPECT_EQ(full.error(), AudioError::CommandQueueFull);
+    Array<f32, 2u> frame;
+    mut Span<f32> samples(frame.data(), frame.size());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(frame[0u], 0.25f);
+    spatial.pan = -1.1f;
+    EXPECT_FALSE(mixer.setSpatial(voice, spatial).has_value());
+    spatial.pan = 0.0f;
+    spatial.doppler = 0.0f;
+    EXPECT_FALSE(mixer.setSpatial(voice, spatial).has_value());
+    spatial.doppler = bit_cast<f32>(0x7f800000u);
+    EXPECT_FALSE(mixer.setSpatial(voice, spatial).has_value());
+    ASSERT_TRUE(mixer.setVolume(voice, 1.0f).has_value());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(frame[0u], 0.5f);
+    EXPECT_EQ(frame[1u], 0.0f);
+    EXPECT_EQ(mixer.snapshot(voice).value().sourceFrame, 0u);
+    ASSERT_TRUE(mixer.cancel(voice).has_value());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    ASSERT_TRUE(mixer.play(clip.value()).has_value());
+    EXPECT_FALSE(mixer.setSpatial(voice, params.spatial).has_value());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(frame[0u], 0.25f);
+    EXPECT_EQ(frame[1u], 0.25f);
+}
+
+void VerifyAudioSpatial_SpatialRampsAreIndependentOfBlockSizeAndRetargetFromTheCurrentGain(){
+    Array<f32, 7u> pcm;
+    pcm.fill(1.0f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioRenderer renderer;
+    AudioRenderer reference;
+    ASSERT_TRUE(renderer.start().has_value());
+    ASSERT_TRUE(reference.start().has_value());
+    const ArenaMemoryStats pool = OwnerStats(s_MixerArenaName);
+    AudioVoiceParams params;
+    params.looping = true;
+    params.spatial.enabled = true;
+    params.spatial.pan = -1.0f;
+    const auto first = renderer.mixer().play(clip.value(), params);
+    const auto second = reference.mixer().play(clip.value(), params);
+    ASSERT_TRUE(first.has_value());
+    ASSERT_TRUE(second.has_value());
+    params.spatial.pan = 1.0f;
+    ASSERT_TRUE(renderer.mixer().setSpatial(first.value(), params.spatial).has_value());
+    ASSERT_TRUE(reference.mixer().setSpatial(second.value(), params.spatial).has_value());
+    Array<f32, (s_AudioSpatialRampFrames + 3u) * s_AudioChannels> output;
+    Array<f32, (s_AudioSpatialRampFrames + 3u) * s_AudioChannels> expected;
+    mut Span<f32> samples(output.data(), output.size());
+    mut Span<f32> comparison(expected.data(), expected.size());
+    ASSERT_TRUE(reference.render(comparison).has_value());
+    for(usize i = 0u; i < samples.size(); i += 6u){
+        mut Span<f32> part = samples.subspan(i, Min<usize>(6u, samples.size() - i));
+        ASSERT_TRUE(renderer.render(part).has_value());
+    }
+    const f32 step = 1.0f / cast<f32>(s_AudioSpatialRampFrames);
+    for(usize i = 0u; i < samples.size(); i += 2u){
+        const f32 progress = Min(1.0f, cast<f32>(i / 2u + 1u) * step);
+        ASSERT_EQ(samples[i], 1.0f - progress);
+        ASSERT_EQ(samples[i + 1u], progress);
+        ASSERT_EQ(samples[i], comparison[i]);
+        ASSERT_EQ(samples[i + 1u], comparison[i + 1u]);
+    }
+
+    params.spatial.pan = -1.0f;
+    ASSERT_TRUE(renderer.mixer().setSpatial(first.value(), params.spatial).has_value());
+    mut Span<f32> half = samples.subspan(0u, s_AudioSpatialRampFrames);
+    ASSERT_TRUE(renderer.render(half).has_value());
+    EXPECT_EQ(half[half.size() - 1u], 0.5f);
+    ASSERT_TRUE(renderer.mixer().pause(first.value()).has_value());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(samples[0u], 0.0f);
+    ASSERT_TRUE(renderer.mixer().resume(first.value()).has_value());
+    params.spatial.pan = 1.0f;
+    ASSERT_TRUE(renderer.mixer().setSpatial(first.value(), params.spatial).has_value());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(samples[0u], 0.5f - 0.5f * step);
+    EXPECT_EQ(samples[1u], 0.5f + 0.5f * step);
+    EXPECT_EQ(samples[samples.size() - 1u], 1.0f);
+    ExpectMemoryStatsEqual(pool, OwnerStats(s_MixerArenaName));
+}
+
+void VerifyAudioSpatial_LiveWorkerAppliesSpatialMovementWithinTheDefaultArena(){
+    const Array<f32, 1u> pcm = Array<f32, 1u>(0.5f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    const AudioMixerConfig config = AudioMixerConfig();
+    AudioStream stream;
+    ASSERT_TRUE(stream.start(config).has_value());
+    const ArenaMemoryStats pool = OwnerStats(s_MixerArenaName);
+    AudioVoiceParams params;
+    params.volume = 1.0f / cast<f32>(config.maxVoices);
+    params.looping = true;
+    params.spatial.enabled = true;
+    params.spatial.pan = -1.0f;
+    Vector<AudioVoiceHandle> voices;
+    for(u32 i = 0u; i < config.maxVoices; ++i){
+        const auto voice = stream.mixer().play(clip.value(), params);
+        ASSERT_TRUE(voice.has_value());
+        voices.push_back(voice.value());
+    }
+    Array<f32, s_AudioBufferFrames * s_AudioChannels> output;
+    mut Span<f32> buffer(output.data(), output.size());
+    for(u32 i = 0u; i < 12u; ++i){
+        ASSERT_EQ(stream.read(buffer).value(), s_AudioBufferFrames);
+        ASSERT_TRUE(WaitForAudioFrames(stream, (i + 2u) * s_AudioBufferFrames));
+        if(i != 0u){
+            const usize last = output.size() - 2u;
+            const usize channel = (i - 1u) % 2u;
+            EXPECT_EQ(output[last + channel], 0.5f);
+            EXPECT_EQ(output[last + 1u - channel], 0.0f);
+        }
+        params.spatial.pan = -params.spatial.pan;
+        params.spatial.doppler = 0.5f + 0.125f * cast<f32>(i);
+        for(const AudioVoiceHandle voice : voices)
+            ASSERT_TRUE(stream.mixer().setSpatial(voice, params.spatial).has_value());
+    }
+    for(const AudioVoiceHandle voice : voices)
+        ASSERT_TRUE(stream.mixer().cancel(voice).has_value());
+    ExpectMemoryStatsEqual(pool, OwnerStats(s_MixerArenaName));
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(AudioSpatial, DistanceAndOrientationUseWorldSpaceAndNormalizeTheListener, VerifyAudioSpatial_DistanceAndOrientationUseWorldSpaceAndNormalizeTheListener)
+NWB_ADHD_GTEST(AudioSpatial, DopplerUsesOnlyRadialVelocityAndBoundsSupersonicMotion, VerifyAudioSpatial_DopplerUsesOnlyRadialVelocityAndBoundsSupersonicMotion)
+NWB_ADHD_GTEST(AudioSpatial, InvalidPosesAndRangesNeverProduceAMix, VerifyAudioSpatial_InvalidPosesAndRangesNeverProduceAMix)
+NWB_ADHD_GTEST(AudioSpatial, PointSourcesFoldStereoAndPreserveIndependentVoiceControls, VerifyAudioSpatial_PointSourcesFoldStereoAndPreserveIndependentVoiceControls)
+NWB_ADHD_GTEST(AudioSpatial, RejectedUpdatesCannotChangeFutureCommandsOrReusedSlots, VerifyAudioSpatial_RejectedUpdatesCannotChangeFutureCommandsOrReusedSlots)
+NWB_ADHD_GTEST(AudioSpatial, SpatialRampsAreIndependentOfBlockSizeAndRetargetFromTheCurrentGain, VerifyAudioSpatial_SpatialRampsAreIndependentOfBlockSizeAndRetargetFromTheCurrentGain)
+NWB_ADHD_GTEST(AudioSpatial, LiveWorkerAppliesSpatialMovementWithinTheDefaultArena, VerifyAudioSpatial_LiveWorkerAppliesSpatialMovementWithinTheDefaultArena)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

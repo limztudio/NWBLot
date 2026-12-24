@@ -205,7 +205,7 @@ void VerifyAudioStreaming_LoopingAndResamplingMatchResidentPlaybackAcrossRingWra
     ASSERT_TRUE(resident.start().has_value());
     mut AudioMixer mixer = renderer.mixer();
     AudioStreamingConfig config;
-    config.bufferFrames = 9u;
+    config.bufferFrames = 11u;
     config.maxStreams = 1u;
     config.memoryBudgetBytes = AudioMixerRequiredStreamingBytes(config);
     ASSERT_TRUE(mixer.prepareStreaming(config).has_value());
@@ -227,7 +227,19 @@ void VerifyAudioStreaming_LoopingAndResamplingMatchResidentPlaybackAcrossRingWra
     Array<f32, 10u> expected;
     mut Span<f32> view(output.data(), output.size());
     mut Span<f32> comparison(expected.data(), expected.size());
-    for(u32 round = 0u; round < 100u; ++round){
+    for(u32 round = 0u; round < 150u; ++round){
+        if(round == 100u || round == 110u){
+            params.spatial.enabled = true;
+            params.spatial.pan = 1.0f;
+            params.spatial.gain = 0.75f;
+            params.spatial.doppler = 1.5f;
+            if(round == 110u){
+                params.spatial.pan = -0.5f;
+                params.spatial.doppler = 0.75f;
+            }
+            ASSERT_TRUE(mixer.setSpatial(voice.value(), params.spatial).has_value());
+            ASSERT_TRUE(resident.mixer().setSpatial(reference.value(), params.spatial).has_value());
+        }
         ASSERT_TRUE(mixer.serviceStreams(tasks).has_value());
         ASSERT_TRUE(renderer.render(view).has_value());
         ASSERT_TRUE(resident.render(comparison).has_value());
@@ -870,6 +882,50 @@ void VerifyAudioStreaming_IndependentDecoderSlotsRejectIncompleteOrOutOfRangeFra
     EXPECT_FALSE(decoder.decodeClip().has_value());
 }
 
+void VerifyAudioStreaming_SpatialGainsAdvanceOnlyWithPublishedFrames(){
+    CpuTaskScheduler tasks(0u);
+    const Array<f32, 2u> pcm = Array<f32, 2u>(0.75f, 0.25f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 2u);
+    ASSERT_TRUE(clip.has_value());
+    StreamingFixture source(clip.value());
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    AudioStreamingConfig config;
+    config.bufferFrames = 4u;
+    config.maxStreams = 1u;
+    ASSERT_TRUE(mixer.prepareStreaming(config).has_value());
+    AudioVoiceParams params;
+    params.looping = true;
+    params.spatial.enabled = true;
+    params.spatial.pan = -1.0f;
+    const auto voice = mixer.playStream(source, s_StreamPath, params);
+    ASSERT_TRUE(voice.has_value());
+    params.spatial.pan = 1.0f;
+    ASSERT_TRUE(mixer.setSpatial(voice.value(), params.spatial).has_value());
+    Array<f32, 16u> output;
+    mut Span<f32> samples(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(mixer.snapshot(voice.value()).value().state, AudioVoiceState::Pending);
+    ASSERT_TRUE(mixer.serviceStreams(tasks).has_value());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    const f32 step = 0.5f / cast<f32>(s_AudioSpatialRampFrames);
+    EXPECT_EQ(output[1u], step);
+    EXPECT_EQ(output[7u], 4.0f * step);
+    for(usize i = 8u; i < output.size(); ++i)
+        EXPECT_EQ(output[i], 0.0f);
+    EXPECT_EQ(mixer.streamSnapshot(voice.value()).value().starvedFrames, 4u);
+
+    params.spatial.doppler = 2.0f;
+    ASSERT_TRUE(mixer.setSpatial(voice.value(), params.spatial).has_value());
+    ASSERT_TRUE(mixer.serviceStreams(tasks).has_value());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(output[1u], 5.0f * step);
+    EXPECT_EQ(output[3u], 6.0f * step);
+    EXPECT_EQ(output[5u], 0.0f);
+    EXPECT_EQ(mixer.streamSnapshot(voice.value()).value().starvedFrames, 10u);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -890,6 +946,7 @@ NWB_ADHD_GTEST(AudioStreaming, BufferedSeekIsImmediateAndBackwardSeekPrimesOnlyT
 NWB_ADHD_GTEST(AudioStreaming, StaleFailedRefillCannotStopANewerSeek, VerifyAudioStreaming_StaleFailedRefillCannotStopANewerSeek)
 NWB_ADHD_GTEST(AudioStreaming, DecoderInputBoundsRelativeAndEndSeeksWithoutChangingPositionOnFailure, VerifyAudioStreaming_DecoderInputBoundsRelativeAndEndSeeksWithoutChangingPositionOnFailure)
 NWB_ADHD_GTEST(AudioStreaming, IndependentDecoderSlotsRejectIncompleteOrOutOfRangeFrames, VerifyAudioStreaming_IndependentDecoderSlotsRejectIncompleteOrOutOfRangeFrames)
+NWB_ADHD_GTEST(AudioStreaming, SpatialGainsAdvanceOnlyWithPublishedFrames, VerifyAudioStreaming_SpatialGainsAdvanceOnlyWithPublishedFrames)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -4,6 +4,7 @@
 
 #include <impl/ecs_audio/components.adhd>
 #include <impl/audio/clip_stream.adhd>
+#include <impl/ecs_scene/component_types.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -18,25 +19,91 @@ class EmitterPlayback{
     public b8 streaming = false;
     public AudioVoiceHandle voice;
     public AudioVoiceParams applied;
+    public f32x4 previousPosition(0.0f, 0.0f, 0.0f, 0.0f);
+    public b8 hasPosition = false;
 }
 
-f32 AudioListenerGain(mut World world){
-    f32 gain = 1.0f;
-    u32 selected = u32.max;
-    world.view<AudioListenerComponent>().each(lambda[mut gain, mut selected](const EntityID entity, const AudioListenerComponent listener) -> void{
-        if(!listener.enabled || entity.id >= selected || !ValidAudioListener(listener))
+class AudioListenerFrame{
+    public EntityID entity = s_InvalidEntityId;
+    public AudioListenerPose pose;
+    public f32 gain = 1.0f;
+    public b8 hasTransform = false;
+    public b8 continuous = false;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+VectorSingle AudioVelocity(const VectorSingle current, const VectorSingle previous, const f32 delta){
+    if(delta > 0.0f && IsFinite(VectorSingle(delta))){
+        const VectorSingle velocity = VectorSingle(current - previous, 0.0f) / VectorSingle(delta);
+        if(IsFinite(velocity))
+            return velocity;
+    }
+    return VectorSingle(0.0f);
+}
+
+AudioListenerFrame ReadAudioListener(mut World world, const AudioListenerFrame previous, const f32 delta){
+    AudioListenerFrame frame;
+    world.view<AudioListenerComponent>().each(lambda[mut frame](const EntityID entity, const AudioListenerComponent listener) -> void{
+        if(!listener.enabled || (frame.entity.valid() && entity.id >= frame.entity.id) || !ValidAudioListener(listener))
             return;
-        selected = entity.id;
-        gain = listener.volume;
+        frame.entity = entity;
+        frame.pose.speedOfSound = listener.speedOfSound;
+        frame.gain = listener.volume;
         if(listener.muted)
-            gain = 0.0f;
+            frame.gain = 0.0f;
     });
-    return gain;
+    if(frame.entity.valid()){
+        const Optional<mut TransformComponent> transform = world.borrowComponent<TransformComponent>(frame.entity);
+        if(transform.has_value()){
+            frame.pose.position = transform.value().position;
+            frame.pose.rotation = transform.value().rotation;
+            frame.hasTransform = true;
+        }
+    }
+    frame.continuous = previous.entity == frame.entity && previous.hasTransform == frame.hasTransform;
+    if(frame.continuous && frame.hasTransform)
+        frame.pose.velocity = f32x4(AudioVelocity(VectorSingle(frame.pose.position), VectorSingle(previous.pose.position), delta));
+    return frame;
 }
 
-AudioVoiceParams EmitterParameters(const AudioEmitterComponent emitter, const f32 gain){
+AudioSpatialMix EmitterSpatialMix(mut World world, const AudioEmitterComponent emitter, mut EmitterPlayback playback, const AudioListenerFrame listener, const f32 delta){
+    AudioSpatialMix mix;
+    const b8 continuous = listener.continuous && playback.hasPosition;
+    playback.hasPosition = false;
+    if(!emitter.spatial)
+        return mix;
+
+    const Optional<mut TransformComponent> transform = world.borrowComponent<TransformComponent>(playback.entity);
+    if(transform.has_value()){
+        AudioEmitterPose pose;
+        pose.position = transform.value().position;
+        if(continuous){
+            pose.velocity = f32x4(AudioVelocity(VectorSingle(pose.position), VectorSingle(playback.previousPosition), delta));
+            pose.dopplerScale = emitter.dopplerScale;
+        }
+        else
+            pose.dopplerScale = 0.0f;
+        pose.minDistance = emitter.minDistance;
+        pose.maxDistance = emitter.maxDistance;
+        const auto resolved = ResolveAudioSpatialMix(listener.pose, pose);
+        if(resolved.has_value()){
+            playback.previousPosition = pose.position;
+            playback.hasPosition = true;
+            return resolved.value();
+        }
+    }
+    mix.enabled = true;
+    mix.gain = 0.0f;
+    return mix;
+}
+
+AudioVoiceParams EmitterParameters(mut World world, const AudioEmitterComponent emitter, mut EmitterPlayback playback, const AudioListenerFrame listener, const f32 delta){
     AudioVoiceParams params;
-    params.volume = (VectorSingle(emitter.volume) * VectorSingle(gain)).x;
+    params.volume = (VectorSingle(emitter.volume) * VectorSingle(listener.gain)).x;
+    params.spatial = EmitterSpatialMix(world, emitter, playback, listener, delta);
     params.pan = emitter.pan;
     params.pitch = emitter.pitch;
     params.startFrame = emitter.seekFrame();
@@ -95,6 +162,14 @@ Expected<void, AudioError> UpdateEmitterVoice(mut AudioMixer mixer, mut EmitterP
             return MakeUnexpected(result.error());
         active.applied.paused = false;
     }
+    const AudioSpatialMix applied = active.applied.spatial;
+    const AudioSpatialMix spatial = desired.spatial;
+    if(applied.enabled != spatial.enabled || applied.gain != spatial.gain || applied.pan != spatial.pan || applied.doppler != spatial.doppler){
+        const auto result = mixer.setSpatial(active.voice, spatial);
+        if(!result.has_value())
+            return MakeUnexpected(result.error());
+        active.applied.spatial = spatial;
+    }
     return Expected<void, AudioError>();
 }
 
@@ -110,10 +185,13 @@ class AudioSystem{
     private HashMap<Name, AudioClip> m_clips;
     private HashMap<u32, EmitterPlayback> m_active;
     private Vector<u32> m_removed;
+    private AudioListenerFrame m_listener;
+    private Optional<usize> m_retryEmitter;
 
     public AudioSystem(mut AssetManager assets, mut AudioMixer mixer){
         this.attach(assets, mixer);
         this.readAccess<AudioListenerComponent>();
+        this.readAccess<TransformComponent>();
         this.writeAccess<AudioEmitterComponent>();
     }
 
@@ -175,6 +253,8 @@ class AudioSystem{
         this.m_active.clear();
         this.m_clips.clear();
         this.m_removed.clear();
+        this.m_listener = AudioListenerFrame();
+        this.m_retryEmitter.reset();
         this.m_assets.reset();
         this.m_mixer.reset();
     }
@@ -205,7 +285,12 @@ class AudioSystem{
         return this.m_mixer.value().play(clip.value(), playback.applied);
     }
 
-    private void syncEmitter(const EntityID entity, const ComponentInstanceId instance, mut AudioEmitterComponent emitter, const f32 gain){
+    private void retryEmitter(const usize index){
+        if(!this.m_retryEmitter.has_value())
+            this.m_retryEmitter.emplace(index);
+    }
+
+    private void syncEmitter(mut World world, const EntityID entity, const ComponentInstanceId instance, mut AudioEmitterComponent emitter, const f32 delta, const usize index){
         if(emitter.playing && !ValidAudioEmitter(emitter)){
             warning("AudioSystem disabled invalid emitter on entity {}", entity.id);
             emitter.playing = false;
@@ -225,8 +310,13 @@ class AudioSystem{
                     this.m_active.erase(slot);
                     return;
                 }
-                const auto synced = UpdateEmitterVoice(this.m_mixer.value(), active, EmitterParameters(emitter, gain), emitter.seekRevision());
-                if(!synced.has_value() && synced.error() != AudioError::CommandQueueFull && synced.error() != AudioError::StreamNotReady){
+                const AudioVoiceParams desired = EmitterParameters(world, emitter, active, this.m_listener, delta);
+                const auto synced = UpdateEmitterVoice(this.m_mixer.value(), active, desired, emitter.seekRevision());
+                if(synced.has_value() || synced.error() == AudioError::StreamNotReady)
+                    return;
+                if(synced.error() == AudioError::CommandQueueFull)
+                    this.retryEmitter(index);
+                else{
                     this.cancelVoice(active.voice);
                     emitter.playing = false;
                     this.m_active.erase(slot);
@@ -244,10 +334,12 @@ class AudioSystem{
         playback.revision = emitter.playRevision();
         playback.seekRevision = emitter.seekRevision();
         playback.streaming = emitter.streaming;
-        playback.applied = EmitterParameters(emitter, gain);
+        playback.applied = EmitterParameters(world, emitter, playback, this.m_listener, delta);
         const auto admitted = this.startVoice(playback);
         if(!admitted.has_value()){
-            if(admitted.error() != AudioError::VoiceLimitReached && admitted.error() != AudioError::StreamLimitReached && admitted.error() != AudioError::CommandQueueFull){
+            if(admitted.error() == AudioError::CommandQueueFull)
+                this.retryEmitter(index);
+            else if(admitted.error() != AudioError::VoiceLimitReached && admitted.error() != AudioError::StreamLimitReached){
                 warning("AudioSystem failed to start emitter on entity {}", entity.id);
                 emitter.playing = false;
             }
@@ -260,15 +352,26 @@ class AudioSystem{
         }
     }
 
+    private void syncEmitterRange(mut World world, const f32 delta, const usize first, const usize end){
+        mut AudioSystem system = this;
+        usize index = 0u;
+        world.view<AudioEmitterComponent>().eachWithId(lambda[mut system, mut world, const delta, const first, const end, mut index](const EntityID entity, const ComponentInstanceId instance, mut AudioEmitterComponent emitter) -> void{
+            if(index >= first && index < end)
+                system.syncEmitter(world, entity, instance, emitter, delta, index);
+            ++index;
+        });
+    }
+
     public Expected<void, CpuTaskAdmissionError> update(mut World world, const f32 delta)override{
         if(!this.attached())
             return Expected<void, CpuTaskAdmissionError>();
         this.removeDetached(world);
-        const f32 gain = AudioListenerGain(world);
-        mut AudioSystem system = this;
-        world.view<AudioEmitterComponent>().eachWithId(lambda[mut system, const gain](const EntityID entity, const ComponentInstanceId instance, mut AudioEmitterComponent emitter) -> void{
-            system.syncEmitter(entity, instance, emitter, gain);
-        });
+        this.m_listener = ReadAudioListener(world, this.m_listener, delta);
+        const usize first = this.m_retryEmitter.value_or(0u);
+        this.m_retryEmitter.reset();
+        this.syncEmitterRange(world, delta, first, usize.max);
+        if(first > 0u)
+            this.syncEmitterRange(world, delta, 0u, first);
         if(this.m_streamSource.has_value()){
             const auto serviced = this.m_mixer.value().serviceStreams(world.taskScheduler());
             if(!serviced.has_value() && serviced.error() != AudioError::NotRunning)

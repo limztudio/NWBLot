@@ -24,9 +24,9 @@ void AudioMixer::retire(const u32 index)noexcept{
 void AudioMixer::apply(const Command& command)noexcept{
     switch(command.operation){
     case AudioMixerOperation::Graph: m_dsp.activate(); return;
-    case AudioMixerOperation::BusGain: m_dsp.activeBus(command.params.bus).gain = command.params.volume; return;
-    case AudioMixerOperation::MuteBus: m_dsp.activeBus(command.params.bus).muted = true; return;
-    case AudioMixerOperation::UnmuteBus: m_dsp.activeBus(command.params.bus).muted = false; return;
+    case AudioMixerOperation::BusGain: m_dsp.activeBus(command.bus).gain = command.volume; return;
+    case AudioMixerOperation::MuteBus: m_dsp.activeBus(command.bus).muted = true; return;
+    case AudioMixerOperation::UnmuteBus: m_dsp.activeBus(command.bus).muted = false; return;
     default: break;
     }
 
@@ -41,35 +41,32 @@ void AudioMixer::apply(const Command& command)noexcept{
         voice = {
             .samples = clip.samples(),
             .generation = command.handle.generation,
-            .position = command.params.startFrame * AudioVoice::s_FrameUnits,
-            .step = command.step,
+            .position = command.startFrame * AudioVoice::s_FrameUnits,
             .length = clip.frameCount() * AudioVoice::s_FrameUnits,
             .channels = clip.channels(),
-            .bus = command.params.bus,
-            .volume = command.params.volume,
-            .pan = command.params.pan,
-            .looping = command.params.looping,
-            .paused = command.params.paused,
+            .bus = command.bus,
+            .looping = command.looping,
+            .paused = command.paused,
         };
-        break;
+        [[fallthrough]];
     }
+    case AudioMixerOperation::Mix:
+        voice.setGains(command.volume, command.pan, command.spatial);
+        if(voice.step == 0u || voice.pitch != command.pitch){
+            voice.pitch = command.pitch;
+            voice.step = AudioVoice::PlaybackStep(m_slots[index].clip.sampleRate(), voice.pitch);
+        }
+        break;
     case AudioMixerOperation::Stop: retire(index); break;
     case AudioMixerOperation::Pause: voice.paused = true; break;
     case AudioMixerOperation::Resume: voice.paused = false; break;
-    case AudioMixerOperation::Volume: voice.volume = command.params.volume; break;
-    case AudioMixerOperation::Pan: voice.pan = command.params.pan; break;
-    case AudioMixerOperation::Pitch:
-        voice.step = command.step;
-        if(m_slots[index].stream != s_NoStream)
-            m_streams.m_lanes[m_slots[index].stream].m_pitch = command.params.pitch;
-        break;
     case AudioMixerOperation::Seek:
-        voice.position = command.params.startFrame * AudioVoice::s_FrameUnits;
+        voice.position = command.startFrame * AudioVoice::s_FrameUnits;
         if(m_slots[index].stream != s_NoStream)
-            m_streams.m_lanes[m_slots[index].stream].seek(command.params.startFrame);
+            m_streams.m_lanes[m_slots[index].stream].seek(command.startFrame);
         break;
-    case AudioMixerOperation::Looping: voice.looping = command.params.looping; break;
-    case AudioMixerOperation::Route: voice.bus = command.params.bus; break;
+    case AudioMixerOperation::Looping: voice.looping = command.looping; break;
+    case AudioMixerOperation::Route: voice.bus = command.bus; break;
     default: break;
     }
 }

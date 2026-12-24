@@ -72,7 +72,6 @@ void AudioStreamLane::assign(const IAudioStreamSource& source, const Name& path,
     m_path = path;
     m_assigned = true;
     m_info = {};
-    m_pitch = params.pitch;
     m_looping.store(params.looping, MemoryOrder::relaxed);
     m_opened.store(false, MemoryOrder::relaxed);
     m_seekGeneration.store(1u, MemoryOrder::relaxed);

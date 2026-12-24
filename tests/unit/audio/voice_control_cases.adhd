@@ -182,6 +182,9 @@ void VerifyAudioVoiceControls_RejectedParametersAndOtherProducersCannotConsumeCo
         const auto rejected = mixer.stop(voice);
         ASSERT_FALSE(rejected.has_value());
         EXPECT_EQ(rejected.error(), AudioError::WrongThread);
+        const auto spatial = mixer.setSpatial(voice, AudioSpatialMix());
+        ASSERT_FALSE(spatial.has_value());
+        EXPECT_EQ(spatial.error(), AudioError::WrongThread);
         EXPECT_FALSE(mixer.collectFinished().has_value());
     });
     producer.join();

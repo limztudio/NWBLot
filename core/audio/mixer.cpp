@@ -62,6 +62,32 @@ usize AudioMixer::RequiredBytes(const AudioMixerConfig& config){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+Expected<AudioMixer::Command, AudioError::Enum> AudioMixer::ResolveMix(const MixSettings& settings, const u32 sampleRate)noexcept{
+    if(!__hidden_audio_mixer::ValidVolume(settings.volume) || !__hidden_audio_mixer::ValidPan(settings.pan) || !IsFinite(settings.pitch) || settings.pitch <= 0.0f)
+        return MakeUnexpected(AudioError::InvalidVoiceParameters);
+
+    Command result;
+    result.volume = settings.volume;
+    result.pan = settings.pan;
+    result.pitch = settings.pitch;
+    result.spatial = settings.spatial.enabled;
+    if(result.spatial){
+        const AudioSpatialMix& spatial = settings.spatial;
+        if(!__hidden_audio_mixer::ValidVolume(spatial.gain) || !__hidden_audio_mixer::ValidPan(spatial.pan) || !IsFinite(spatial.doppler) || spatial.doppler <= 0.0f)
+            return MakeUnexpected(AudioError::InvalidVoiceParameters);
+        result.volume *= spatial.gain;
+        result.pan = Min(1.0f, Max(-1.0f, settings.pan + spatial.pan));
+        result.pitch *= spatial.doppler;
+    }
+    if(!IsFinite(result.pitch) || result.pitch <= 0.0f || (sampleRate && AudioVoice::PlaybackStep(sampleRate, result.pitch) == 0u))
+        return MakeUnexpected(AudioError::InvalidVoiceParameters);
+    return result;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 usize AudioMixer::RequiredStreamingBytes(const AudioStreamingConfig& config){
     return AudioStreamingPool::RequiredBytes(config);
 }
@@ -78,9 +104,12 @@ Expected<AudioVoiceHandle, AudioError::Enum> AudioMixer::play(const AudioClip& c
     if(!m_dsp.validBus(params.bus))
         return MakeUnexpected(AudioError::InvalidBus);
 
-    const u64 step = AudioVoice::PlaybackStep(clip.sampleRate(), params.pitch);
-    if(!__hidden_audio_mixer::ValidVolume(params.volume) || !__hidden_audio_mixer::ValidPan(params.pan) || step == 0u || params.startFrame >= clip.frameCount())
+    if(params.startFrame >= clip.frameCount())
         return MakeUnexpected(AudioError::InvalidVoiceParameters);
+
+    const auto mix = ResolveMix({ params.volume, params.pan, params.pitch, params.spatial }, clip.sampleRate());
+    if(!mix)
+        return MakeUnexpected(mix.error());
     if(queueFull())
         return MakeUnexpected(AudioError::CommandQueueFull);
 
@@ -91,7 +120,7 @@ Expected<AudioVoiceHandle, AudioError::Enum> AudioMixer::play(const AudioClip& c
 
         releaseStream(slot);
         slot.clip = clip;
-        return publishVoice(index, params, step);
+        return publishVoice(index, params, *mix);
     }
     return MakeUnexpected(AudioError::VoiceLimitReached);
 }
@@ -109,8 +138,10 @@ Expected<AudioVoiceHandle, AudioError::Enum> AudioMixer::playStream(const IAudio
         return MakeUnexpected(AudioError::InvalidStream);
     if(!m_dsp.validBus(params.bus))
         return MakeUnexpected(AudioError::InvalidBus);
-    if(!__hidden_audio_mixer::ValidVolume(params.volume) || !__hidden_audio_mixer::ValidPan(params.pan) || !IsFinite(params.pitch) || params.pitch <= 0.0f)
-        return MakeUnexpected(AudioError::InvalidVoiceParameters);
+
+    const auto mix = ResolveMix({ params.volume, params.pan, params.pitch, params.spatial }, 0u);
+    if(!mix)
+        return MakeUnexpected(mix.error());
     if(queueFull())
         return MakeUnexpected(AudioError::CommandQueueFull);
 
@@ -152,7 +183,7 @@ Expected<AudioVoiceHandle, AudioError::Enum> AudioMixer::playStream(const IAudio
     slot.clip = {};
     slot.stream = lane;
     m_streams.m_lanes[lane].assign(source, path, params);
-    return publishVoice(index, params, 0u);
+    return publishVoice(index, params, *mix);
 }
 
 Expected<usize, AudioError::Enum> AudioMixer::serviceStreams(CpuTaskScheduler& scheduler){
@@ -228,27 +259,31 @@ Expected<void, AudioError::Enum> AudioMixer::resume(const AudioVoiceHandle handl
 }
 
 Expected<void, AudioError::Enum> AudioMixer::setVolume(const AudioVoiceHandle handle, const f32 volume)noexcept{
-    return enqueue({ .handle = handle, .operation = AudioMixerOperation::Volume, .params = { .volume = volume } });
+    return updateMix(handle, &MixSettings::volume, volume);
 }
 
 Expected<void, AudioError::Enum> AudioMixer::setPan(const AudioVoiceHandle handle, const f32 pan)noexcept{
-    return enqueue({ .handle = handle, .operation = AudioMixerOperation::Pan, .params = { .pan = pan } });
+    return updateMix(handle, &MixSettings::pan, pan);
 }
 
 Expected<void, AudioError::Enum> AudioMixer::setPitch(const AudioVoiceHandle handle, const f32 pitch)noexcept{
-    return enqueue({ .handle = handle, .operation = AudioMixerOperation::Pitch, .params = { .pitch = pitch } });
+    return updateMix(handle, &MixSettings::pitch, pitch);
+}
+
+Expected<void, AudioError::Enum> AudioMixer::setSpatial(const AudioVoiceHandle handle, const AudioSpatialMix& spatial)noexcept{
+    return updateMix(handle, &MixSettings::spatial, spatial);
 }
 
 Expected<void, AudioError::Enum> AudioMixer::seek(const AudioVoiceHandle handle, const u32 sourceFrame)noexcept{
-    return enqueue({ .handle = handle, .operation = AudioMixerOperation::Seek, .params = { .startFrame = sourceFrame } });
+    return enqueue({ .handle = handle, .startFrame = sourceFrame, .operation = AudioMixerOperation::Seek });
 }
 
 Expected<void, AudioError::Enum> AudioMixer::setLooping(const AudioVoiceHandle handle, const b8 looping)noexcept{
-    return enqueue({ .handle = handle, .operation = AudioMixerOperation::Looping, .params = { .looping = looping } });
+    return enqueue({ .handle = handle, .operation = AudioMixerOperation::Looping, .looping = looping });
 }
 
 Expected<void, AudioError::Enum> AudioMixer::setBus(const AudioVoiceHandle handle, const u32 bus)noexcept{
-    return enqueue({ .handle = handle, .operation = AudioMixerOperation::Route, .params = { .bus = bus } });
+    return enqueue({ .handle = handle, .bus = bus, .operation = AudioMixerOperation::Route });
 }
 
 
@@ -334,6 +369,7 @@ void AudioMixer::reset()noexcept{
         m_slots[index].clip = {};
         m_slots[index].generation = 0u;
         m_slots[index].stream = s_NoStream;
+        m_slots[index].settings = {};
         m_slots[index].cancelled.store(false, MemoryOrder::relaxed);
         m_slots[index].snapshot.store({}, MemoryOrder::relaxed);
     }
@@ -375,14 +411,47 @@ Expected<void, AudioError::Enum> AudioMixer::checkProducer()const noexcept{
     return {};
 }
 
-Expected<void, AudioError::Enum> AudioMixer::enqueue(Command command)noexcept{
-    const auto current = snapshot(command.handle);
+Expected<void, AudioError::Enum> AudioMixer::checkVoice(const AudioVoiceHandle handle)const noexcept{
+    const auto current = snapshot(handle);
     if(!current)
         return MakeUnexpected(current.error());
-    if(current->state == AudioVoiceState::Stopped || m_slots[command.handle.index].cancelled.load(MemoryOrder::relaxed))
+    if(current->state == AudioVoiceState::Stopped || m_slots[handle.index].cancelled.load(MemoryOrder::relaxed))
         return MakeUnexpected(AudioError::InvalidVoice);
+    return {};
+}
 
-    if(command.operation == AudioMixerOperation::Route && !m_dsp.validBus(command.params.bus))
+template<typename T>
+Expected<void, AudioError::Enum> AudioMixer::updateMix(const AudioVoiceHandle handle, T MixSettings::*field, const T& value)noexcept{
+    if(const auto result = checkVoice(handle); !result)
+        return MakeUnexpected(result.error());
+
+    Slot& slot = m_slots[handle.index];
+    u32 rate = slot.clip.sampleRate();
+    if(slot.stream != s_NoStream){
+        const AudioStreamLane& stream = m_streams.m_lanes[slot.stream];
+        if(stream.m_opened.load(MemoryOrder::acquire))
+            rate = stream.m_info.sampleRate;
+    }
+
+    MixSettings settings = slot.settings;
+    settings.*field = value;
+    auto command = ResolveMix(settings, rate);
+    if(!command)
+        return MakeUnexpected(command.error());
+    if(queueFull())
+        return MakeUnexpected(AudioError::CommandQueueFull);
+
+    command->handle = handle;
+    command->operation = AudioMixerOperation::Mix;
+    slot.settings = settings;
+    publish(*command);
+    return {};
+}
+
+Expected<void, AudioError::Enum> AudioMixer::enqueue(const Command& command)noexcept{
+    if(const auto result = checkVoice(command.handle); !result)
+        return MakeUnexpected(result.error());
+    if(command.operation == AudioMixerOperation::Route && !m_dsp.validBus(command.bus))
         return MakeUnexpected(AudioError::InvalidBus);
     const Slot& slot = m_slots[command.handle.index];
     if(command.operation == AudioMixerOperation::Seek){
@@ -393,27 +462,14 @@ Expected<void, AudioError::Enum> AudioMixer::enqueue(Command command)noexcept{
                 return MakeUnexpected(AudioError::StreamNotReady);
             frames = stream.m_info.frameCount;
         }
-        if(command.params.startFrame >= frames)
+        if(command.startFrame >= frames)
             return MakeUnexpected(AudioError::InvalidSeek);
     }
-    if(command.operation == AudioMixerOperation::Pitch){
-        u32 rate = slot.clip.sampleRate();
-        if(slot.stream != s_NoStream){
-            const AudioStreamLane& stream = m_streams.m_lanes[slot.stream];
-            if(stream.m_opened.load(MemoryOrder::acquire))
-                rate = stream.m_info.sampleRate;
-        }
-        command.step = AudioVoice::PlaybackStep(rate, command.params.pitch);
-        if(!IsFinite(command.params.pitch) || command.params.pitch <= 0.0f || (rate != 0u && command.step == 0u))
-            return MakeUnexpected(AudioError::InvalidVoiceParameters);
-    }
-    if(!__hidden_audio_mixer::ValidVolume(command.params.volume) || !__hidden_audio_mixer::ValidPan(command.params.pan))
-        return MakeUnexpected(AudioError::InvalidVoiceParameters);
     if(queueFull())
         return MakeUnexpected(AudioError::CommandQueueFull);
 
     if(command.operation == AudioMixerOperation::Looping && slot.stream != s_NoStream)
-        m_streams.m_lanes[slot.stream].m_looping.store(command.params.looping, MemoryOrder::release);
+        m_streams.m_lanes[slot.stream].m_looping.store(command.looping, MemoryOrder::release);
     publish(command);
     return {};
 }
@@ -428,7 +484,7 @@ Expected<void, AudioError::Enum> AudioMixer::enqueueBus(const AudioMixerOperatio
     if(queueFull())
         return MakeUnexpected(AudioError::CommandQueueFull);
 
-    publish({ .operation = operation, .params = { .volume = gain, .bus = bus } });
+    publish({ .bus = bus, .volume = gain, .operation = operation });
     return {};
 }
 
@@ -436,13 +492,19 @@ b8 AudioMixer::queueFull()const noexcept{
     return m_published.load(MemoryOrder::relaxed) - m_consumed.load(MemoryOrder::acquire) >= m_commandCapacity;
 }
 
-AudioVoiceHandle AudioMixer::publishVoice(const u32 index, const AudioVoiceParams& params, const u64 step)noexcept{
+AudioVoiceHandle AudioMixer::publishVoice(const u32 index, const AudioVoiceParams& params, Command command)noexcept{
     const AudioVoiceHandle handle{ AllocateServiceIdentity(), index };
     Slot& slot = m_slots[index];
+    slot.settings = { params.volume, params.pan, params.pitch, params.spatial };
     slot.generation = handle.generation;
     slot.cancelled.store(false, MemoryOrder::relaxed);
     slot.snapshot.store({ AudioVoiceState::Pending, params.startFrame }, MemoryOrder::release);
-    publish({ .handle = handle, .operation = AudioMixerOperation::Play, .params = params, .step = step });
+    command.handle = handle;
+    command.startFrame = params.startFrame;
+    command.bus = params.bus;
+    command.looping = params.looping;
+    command.paused = params.paused;
+    publish(command);
     return handle;
 }
 

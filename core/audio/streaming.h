@@ -125,7 +125,6 @@ private:
     Span<f32> m_samples;
     AudioDecoderSlot m_decoder;
     AudioStreamInfo m_info;
-    f32 m_pitch = 1.0f;
     Atomic<b8> m_looping{ false };
     Atomic<b8> m_opened{ false };
     Atomic<u64> m_seekGeneration{ 1u };

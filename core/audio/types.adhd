@@ -14,6 +14,8 @@ extern const u32 s_AudioBufferFrames;
 extern const u32 s_AudioMasterBus;
 [cpp_name("::NWB::Core::s_AudioMaxBuses")]
 extern const u32 s_AudioMaxBuses;
+[cpp_name("::NWB::Core::s_AudioSpatialRampFrames")]
+extern const u32 s_AudioSpatialRampFrames;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -78,6 +80,14 @@ extern class AudioMixerConfig{
     u32 delayFrameCapacity;
 };
 
+[cpp_name("::NWB::Core::AudioSpatialMix")]
+extern class AudioSpatialMix{
+    f32 gain;
+    f32 pan;
+    f32 doppler;
+    b8 enabled;
+};
+
 [cpp_name("::NWB::Core::AudioVoiceParams")]
 extern class AudioVoiceParams{
     f32 volume;
@@ -87,6 +97,7 @@ extern class AudioVoiceParams{
     u32 bus;
     b8 looping;
     b8 paused;
+    AudioSpatialMix spatial;
 };
 
 [cpp_name("::NWB::Core::AudioVoiceHandle")]

@@ -3,6 +3,7 @@
 
 
 #include <impl/assets_audio/asset.adhd>
+#include <impl/audio/spatial.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -14,7 +15,11 @@ class AudioEmitterComponent{
     public f32 volume = 1.0f;
     public f32 pan = 0.0f;
     public f32 pitch = 1.0f;
+    public f32 minDistance = s_AudioMinDistance;
+    public f32 maxDistance = s_AudioMaxDistance;
+    public f32 dopplerScale = 1.0f;
     public u32 bus = s_AudioMasterBus;
+    public b8 spatial = false;
     public b8 streaming = false;
     public b8 looping = false;
     public b8 playing = true;
@@ -47,6 +52,7 @@ class AudioEmitterComponent{
 [component("audio_listener")]
 class AudioListenerComponent{
     public f32 volume = 1.0f;
+    public f32 speedOfSound = s_AudioSpeedOfSound;
     public b8 enabled = true;
     public b8 muted = false;
 }
@@ -63,11 +69,12 @@ b8 ValidAudioEmitter(const AudioEmitterComponent emitter){
         && emitter.pan >= -1.0f && emitter.pan <= 1.0f
         && emitter.pitch > 0.0f
         && emitter.bus < s_AudioMaxBuses
+        && ValidAudioSpatialSettings(emitter.minDistance, emitter.maxDistance, emitter.dopplerScale)
     ;
 }
 
 b8 ValidAudioListener(const AudioListenerComponent listener){
-    return IsFinite(VectorSingle(listener.volume)) && listener.volume >= 0.0f && listener.volume <= 1.0f;
+    return IsFinite(VectorSingle(listener.volume, listener.speedOfSound, 0.0f, 0.0f)) && listener.volume >= 0.0f && listener.volume <= 1.0f && listener.speedOfSound > 0.0f;
 }
 
 

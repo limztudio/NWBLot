@@ -33,6 +33,7 @@ inline constexpr u32 s_AudioBlockFrames = 256u;
 inline constexpr u32 s_AudioBufferFrames = 4u * s_AudioBlockFrames;
 inline constexpr u32 s_AudioMasterBus = 0u;
 inline constexpr u32 s_AudioMaxBuses = 32u;
+inline constexpr u32 s_AudioSpatialRampFrames = 64u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -98,6 +99,13 @@ struct AudioMixerConfig{
     u32 delayFrameCapacity = 2048u;
 };
 
+struct AudioSpatialMix{
+    f32 gain = 1.0f;
+    f32 pan = 0.0f;
+    f32 doppler = 1.0f;
+    b8 enabled = false;
+};
+
 struct AudioVoiceParams{
     f32 volume = 1.0f;
     f32 pan = 0.0f;
@@ -106,6 +114,7 @@ struct AudioVoiceParams{
     u32 bus = s_AudioMasterBus;
     b8 looping = false;
     b8 paused = false;
+    AudioSpatialMix spatial{};
 };
 
 struct AudioVoiceHandle{

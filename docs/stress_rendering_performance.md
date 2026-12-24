@@ -38,7 +38,7 @@ When hardware shadows and CSG are both active, hardware rays handle ordinary cas
 
 Software shadow fallback tests ordinary geometry against the scene BVH. Where a cut can change the answer, it checks the active receivers using the streaming CSG solver. Unresolved cases go to the full solver. During shadow map reuse, receiver intersections use the transforms saved with that map, including uncut rays against moving receivers.
 
-The CSG interval clear records one `CsgIntervalRectClearPipeline` task over the active rectangle to clear the admitted opaque and transparent interval counts.
+Each admitted CSG interval stage records one `CsgIntervalRectClearPipeline` task over its active rectangle to clear receiver-event and removed-interval counts.
 
 The ray-tracing and reflection pipeline caches prefer 32-lane compute waves when the device supports this width and stage. Explicit shader wave sizes take precedence. The compiler integration test checks that Slang retains the nonuniform decoration on lane-selected record-member access at `-O2` and `-O3`. Rays in one wave can select different meshes.
 
@@ -88,7 +88,7 @@ The direct Stress scene uses the same performance settings during interactive pl
 | Minimum hybrid reflection weight for hardware fallback | 0 | 0.20 | Inherited from scene |
 | Optical queries per reflection path | 16 | 8 | Inherited from scene |
 
-The first GI trace visits live surfels up to the current bump-top count. Subsequent trace batches rotate through quarters of the pool, so a steady-state surfel is revisited every 12 frames in Stress. The trace index advances per batch to cover all four quarters even with an even frame interval. The cache and GI resolve still run every frame. Mature surfels retain the 12-ray guided budget. Lower initial sampling and less frequent tracing can delay the response to changes in indirect lighting.
+The first GI trace visits live surfels up to the current bump-top count. Subsequent trace batches rotate through quarters of the pool, so a steady-state surfel is revisited every 12 frames in Stress. The trace index advances per batch to cover all four quarters even with an even frame interval. The cache and GI resolve still run every frame. Converged surfels use up to 12 rays per update, split between uniform and guide-based samples. Lower initial sampling and less frequent tracing can delay the response to changes in indirect lighting.
 
 Hybrid reflections keep the screen-space path and the environment fallback. The hardware route spends ray queries on unresolved reflections with a maximum color-channel weight of at least 0.20. Weaker reflections can miss off-screen detail, and paths through many glass layers can reach the optical limit earlier. These GI and reflection settings belong to the direct Stress scene. The separate continuous benchmark projects retain their original ray budgets.
 

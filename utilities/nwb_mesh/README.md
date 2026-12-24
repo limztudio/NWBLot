@@ -160,8 +160,8 @@ python -m launcher nwb-mesh --working-directory . -- \
 
 Selected instances are merged into one output. Render mesh conversion triangulates
 polygon faces and discards degenerate triangles. Increase
-`--triangle-area-length-squared-epsilon` from its `1e-20` default to discard
-smaller triangles.
+`--triangle-area-length-squared-epsilon` above its `1e-20` default to discard
+triangles with larger squared cross-product lengths.
 
 ## FBX coordinate, vertex, and tangent handling
 

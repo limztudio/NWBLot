@@ -18,7 +18,7 @@ Common tools:
 - CMake 3.25 or newer
 - Ninja
 - LLVM/Clang, including the LLVM linker and archive tools, with a C++23-or-newer standard library providing `std::expected`
-- Python 3.8 or newer for the repository and asset pipeline launchers
+- Python 3.10 or newer for the repository and asset pipeline launchers
 - The host LLVM development headers and CMake package matching the C and C++ Clang version exactly for the default string obfuscation pass
 - Slang shader compilation support for the asset pipeline, which is enabled by default and provided by the vendored `nwb::slang` library under `3rd_parties/slang/`
 - A Vulkan loader and a compatible Vulkan driver for rendering
@@ -31,7 +31,7 @@ Configuration selects a supported C++23-or-newer frontend mode and compiles a re
 
 The Vulkan SDK is optional. The repository vendors Vulkan headers, Volk, and Slang (`3rd_parties/slang/`); the SDK is a convenient source for validation layers and Vulkan diagnostics.
 
-Linux builds require X11, zlib, libcurl, and oneTBB development packages. The `NWB_ENABLE_WAYLAND` option defaults to on for Linux; Wayland support is enabled when that option is on and the Wayland client, scanner, protocols, and xkbcommon development files are available.
+Linux builds require the X11 development packages. CMake links the repository's vendored zlib, curl, and oneTBB targets. The `NWB_ENABLE_WAYLAND` option defaults to on for Linux; Wayland support is enabled when that option is on and the Wayland client, scanner, protocols, and xkbcommon development files are available.
 
 See [Build and Verification](https://github.com/limztudio/NWBLot/wiki/Build-and-Verification) for installation details, tool discovery, every preset, output locations, and focused test commands.
 
@@ -111,7 +111,7 @@ Configure trees are written below `__cmake/build/<configure-preset>/`. Runtime a
 
 Building `testbed` also cooks its required assets into the matching runtime `res` directory.
 
-Shader metadata declares its physical type, such as `compute_shader asset;` or `pixel_shader asset;`, alongside its Slang source. Runtime code uses concrete shader references and typed loaders; the shared `IShader` interface retains entry-point text and bytecode. See [the shader asset guide](impl/assets_shader/README.md) for all stage types, authored fields, and archive roles.
+Shader stages are authored in ADHD and collected in the generated shader list. Cooking assigns each stage its concrete asset type, such as `ComputeShader` or `PixelShader`. Runtime code uses typed references and loaders through the shared `IShader` entry-point and bytecode contract. See [the shader asset guide](impl/assets_shader/README.md) for all stage types, authored fields, and archive roles.
 
 GPU payload packing preserves live numerical values and uses actual compiled sizes and shared CPU/shader contracts. See [GPU payload packing](docs/gpu_payload_packing.md) for the current compact layouts, recooking requirements, and verification procedures.
 
@@ -213,7 +213,7 @@ For a `compound_hull` built from triangles, `vhacd_voxel_resolution` sets the nu
 
 Neutral `global/` utility, configuration, and diagnostic macros use `FOUNDATION_`, while engine-domain and shader feature macros use `NWB_`. Application-owned macro APIs use an application prefix, such as `TESTBED_`. External/compiler interoperability spellings and existing `g_*` shader resource aliases retain their current contracts. Utility types and functions retain their existing scopes.
 
-Root `engine_namespace.h` owns the engine namespace wrappers. Engine domains reach them through their own umbrella headers. Testbed sets its generated namespace to `NWB::Testbed` in `CoolStuff/Testbed/CMakeLists.txt`; its classes and helpers belong there, while the required loader entry adapter functions remain in `NWB`. Projects include the engine APIs they use and receive engine namespace definitions transitively. See [Architecture](https://github.com/limztudio/NWBLot/wiki/Architecture#namespace-ownership) and [Project API](https://github.com/limztudio/NWBLot/wiki/Project-API#namespace-ownership) for the ownership boundaries.
+Root `engine_namespace.h` owns the engine namespace wrappers. Engine domains reach them through their own umbrella headers. Testbed sets its generated namespace to `NWB::Testbed` in `CoolStuff/Testbed/CMakeLists.txt`; its classes and helpers belong there. The shared loader starts the project and scene selected by cooked assets. Projects include the engine APIs they use and receive engine namespace definitions transitively. See [Architecture](https://github.com/limztudio/NWBLot/wiki/Architecture#namespace-ownership) and [Project API](https://github.com/limztudio/NWBLot/wiki/Project-API#namespace-ownership) for the ownership boundaries.
 
 Project-owned abstract interfaces retain the lowercase `interface` annotation supplied by `global/compile.h`, which expands portably to `struct` when an external SDK has not defined it. Their virtual methods retain the declared ownership, lifetime, and exception contracts.
 

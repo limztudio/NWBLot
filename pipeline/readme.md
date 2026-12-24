@@ -4,7 +4,7 @@ The repository's `nwb_pipeline` CMake target builds `adhd_compiler`, `dependency
 `asset_builder`, `asset_gatherer` and, when available, `slangc` (`nwb_vendor_slangc`).
 CMake uses `adhd_compiler` to compile `.adhd` sources. The Python launcher runs the three
 asset stages in order. Use `--filesystem <name>` to choose the output format for the final stage.
-The launcher requires Python 3.8 or newer. Pass multiple paths after `--asset-root`, `--logic-root`, `--subsystem-root`, `--shader-root`, `--input`, or `--shader-list`, or repeat the option.
+The launcher requires Python 3.10 or newer. Pass multiple paths after `--asset-root`, `--logic-root`, `--subsystem-root`, `--shader-root`, `--input`, or `--shader-list`, or repeat the option.
 `NWB_BUILD_PIPELINE` controls the asset tools and cook libraries. Runtime targets still build
 `adhd_compiler` when the pipeline is disabled. The build uses a private bootstrap executable to
 compile the [standalone logger](../docs/logger.md#compiler-startup) that the public compiler uses.

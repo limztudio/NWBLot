@@ -28,7 +28,7 @@ explicit ordered image lists:
 `--cube` takes six square faces in `+X, -X, +Y, -Y, +Z, -Z` order.
 `--volume` takes one or more same-sized slices in ascending Z order.
 The converter writes `foobar.nwb` and `foobar.tex` beside the first input unless
-`--output` selects a different base name. `--force` is required to replace either
+`--output` supplies an output base path or a `.nwb` filename. `--force` is required to replace either
 existing output file.
 
 ## Source interpretation and filtering
@@ -67,7 +67,7 @@ Use `--alpha` to choose alpha independently of RGB:
     python -m launcher tex-conv --working-directory . -- rgb.hdr --alpha white
 
 `--alpha path` takes the mask image's red channel, clamped to `[0, 1]`.
-The mask must match the source width and height; the same mask applies to every
+Each mask sample must be finite. The mask must match the source width and height; the same mask applies to every
 cube face or volume slice. `--alpha white` and `--alpha black` select constant
 1.0 and 0.0. Without `--alpha`, source alpha is retained or defaults to opaque
 when the image has no alpha channel.

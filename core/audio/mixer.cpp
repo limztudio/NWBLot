@@ -17,17 +17,27 @@ NWB_CORE_BEGIN
 
 
 namespace __hidden_audio_mixer{
-    inline constexpr u32 s_MaxVoices = 4096u;
-    inline constexpr u32 s_MaxCommands = 65536u;
 
 
-    [[nodiscard]] b8 ValidVolume(const f32 volume)noexcept{
-        return IsFinite(volume) && volume >= 0.0f && volume <= 1.0f;
-    }
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-    [[nodiscard]] b8 ValidPan(const f32 pan)noexcept{
-        return IsFinite(pan) && pan >= -1.0f && pan <= 1.0f;
-    }
+
+inline constexpr u32 s_MaxVoices = 4096u;
+inline constexpr u32 s_MaxCommands = 65536u;
+
+
+[[nodiscard]] b8 ValidVolume(const f32 volume)noexcept{
+    return IsFinite(volume) && volume >= 0.0f && volume <= 1.0f;
+}
+
+[[nodiscard]] b8 ValidPan(const f32 pan)noexcept{
+    return IsFinite(pan) && pan >= -1.0f && pan <= 1.0f;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 };
 
 

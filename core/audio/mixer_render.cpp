@@ -92,6 +92,10 @@ void AudioMixer::mix(const Span<f32> interleaved)noexcept NWB_AUDIO_NONBLOCKING{
         AudioVoice& voice = m_voices[index];
         if(voice.generation == 0u)
             continue;
+        if(m_slots[index].cancelled.load(MemoryOrder::acquire)){
+            retire(index);
+            continue;
+        }
         if(!voice.paused){
             voice.mix(interleaved);
             mixed = true;

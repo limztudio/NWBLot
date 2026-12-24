@@ -1,0 +1,75 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_audio/components.adhd>
+#include <impl/assets_scene/cook.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+type AudioEmitterCookEntry = TypedComponentCookEntry<AudioEmitterComponent>;
+type AudioListenerCookEntry = TypedComponentCookEntry<AudioListenerComponent>;
+type AudioEmitterCodec = TypedComponentAssetCodec<AudioEmitterComponentAsset>;
+type AudioListenerCodec = TypedComponentAssetCodec<AudioListenerComponentAsset>;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<AudioEmitterCookEntry> ParseAudioEmitterMetadata(const Name virtualPath, const Path file, const MetascriptValue value){
+    AudioEmitterCookEntry entry;
+    if(!AssignCookEntryVirtualPath(virtualPath, file, s_AudioEmitterDiagnostic, entry) || !CheckMetadataAssetMap(file, value, s_AudioEmitterDiagnostic))
+        return MakeUnexpected(Failure());
+    if(!ValidateMetadataAssetFields(file, value, s_AudioEmitterDiagnostic, lambda[](const StringView key) -> b8{
+        return key == "clip" || key == "volume" || key == "pan" || key == "pitch" || key == "looping" || key == "play_on_start" || key == "paused";
+    }))
+        return MakeUnexpected(Failure());
+    const auto field = ReadMetadataStringField(file, value, s_AudioEmitterDiagnostic, "clip", true);
+    if(!field.has_value())
+        return MakeUnexpected(Failure());
+    const auto clip = ParseReservedAssetRefText<AudioClipAsset>(file, s_AudioEmitterDiagnostic, "clip", field.value().text);
+    if(!clip.has_value())
+        return MakeUnexpected(Failure());
+    entry.component.clip = clip.value();
+    if(!ReadOptionalFiniteF32Field(file, value, s_AudioEmitterDiagnostic, "volume", entry.component.volume)
+        || !ReadOptionalFiniteF32Field(file, value, s_AudioEmitterDiagnostic, "pan", entry.component.pan)
+        || !ReadOptionalFiniteF32Field(file, value, s_AudioEmitterDiagnostic, "pitch", entry.component.pitch)
+        || !ReadOptionalMetadataBoolField(file, value, s_AudioEmitterDiagnostic, "looping", entry.component.looping)
+        || !ReadOptionalMetadataBoolField(file, value, s_AudioEmitterDiagnostic, "play_on_start", entry.component.playing)
+        || !ReadOptionalMetadataBoolField(file, value, s_AudioEmitterDiagnostic, "paused", entry.component.paused))
+        return MakeUnexpected(Failure());
+    if(!ValidAudioEmitter(entry.component)){
+        error("Invalid audio emitter settings in '{}'", file);
+        return MakeUnexpected(Failure());
+    }
+    return entry;
+}
+
+Expected<AudioListenerCookEntry> ParseAudioListenerMetadata(const Name virtualPath, const Path file, const MetascriptValue value){
+    AudioListenerCookEntry entry;
+    if(!AssignCookEntryVirtualPath(virtualPath, file, s_AudioListenerDiagnostic, entry))
+        return MakeUnexpected(Failure());
+    if(value.isNull())
+        return entry;
+    if(!CheckMetadataAssetMap(file, value, s_AudioListenerDiagnostic))
+        return MakeUnexpected(Failure());
+    if(!ValidateMetadataAssetFields(file, value, s_AudioListenerDiagnostic, lambda[](const StringView key) -> b8{
+        return key == "volume" || key == "enabled" || key == "muted";
+    }))
+        return MakeUnexpected(Failure());
+    if(!ReadOptionalFiniteF32Field(file, value, s_AudioListenerDiagnostic, "volume", entry.component.volume)
+        || !ReadOptionalMetadataBoolField(file, value, s_AudioListenerDiagnostic, "enabled", entry.component.enabled)
+        || !ReadOptionalMetadataBoolField(file, value, s_AudioListenerDiagnostic, "muted", entry.component.muted))
+        return MakeUnexpected(Failure());
+    if(!ValidAudioListener(entry.component)){
+        error("Invalid audio listener settings in '{}'", file);
+        return MakeUnexpected(Failure());
+    }
+    return entry;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

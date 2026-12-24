@@ -75,6 +75,7 @@ void AudioMixer::reset()noexcept{
         m_voices[index] = {};
         m_slots[index].clip = {};
         m_slots[index].generation = 0u;
+        m_slots[index].cancelled.store(false, MemoryOrder::relaxed);
         m_slots[index].snapshot.store({}, MemoryOrder::relaxed);
     }
     m_published.store(0u, MemoryOrder::relaxed);
@@ -156,6 +157,7 @@ Expected<AudioVoiceHandle, AudioError::Enum> AudioMixer::play(const AudioClip& c
         const AudioVoiceHandle handle{ AllocateServiceIdentity(), index };
         slot.clip = clip;
         slot.generation = handle.generation;
+        slot.cancelled.store(false, MemoryOrder::relaxed);
         slot.snapshot.store({ AudioVoiceState::Pending, params.startFrame }, MemoryOrder::release);
         publish({ .handle = handle, .operation = Operation::Play, .params = params, .step = step });
         return handle;
@@ -167,7 +169,7 @@ Expected<void, AudioError::Enum> AudioMixer::enqueue(Command command)noexcept{
     const auto current = snapshot(command.handle);
     if(!current)
         return MakeUnexpected(current.error());
-    if(current->state == AudioVoiceState::Stopped)
+    if(current->state == AudioVoiceState::Stopped || m_slots[command.handle.index].cancelled.load(MemoryOrder::relaxed))
         return MakeUnexpected(AudioError::InvalidVoice);
 
     if(command.operation == Operation::Pitch){
@@ -186,6 +188,15 @@ Expected<void, AudioError::Enum> AudioMixer::enqueue(Command command)noexcept{
 
 Expected<void, AudioError::Enum> AudioMixer::stop(const AudioVoiceHandle handle)noexcept{
     return enqueue({ .handle = handle, .operation = Operation::Stop });
+}
+
+Expected<void, AudioError::Enum> AudioMixer::cancel(const AudioVoiceHandle handle)noexcept{
+    const auto current = snapshot(handle);
+    if(!current)
+        return MakeUnexpected(current.error());
+    if(current->state != AudioVoiceState::Stopped)
+        m_slots[handle.index].cancelled.store(true, MemoryOrder::release);
+    return {};
 }
 
 Expected<void, AudioError::Enum> AudioMixer::pause(const AudioVoiceHandle handle)noexcept{

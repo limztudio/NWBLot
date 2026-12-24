@@ -44,22 +44,44 @@ AudioClip::Data::Data(const u32 rate, const u32 channelCount, const u32 frameCou
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<AudioClip, AudioError::Enum> AudioClip::Create(const Span<const f32> interleaved, const u32 sampleRate, const u32 channels){
-    if(sampleRate == 0u || (channels != 1u && channels != 2u) || interleaved.empty() || interleaved.size() % channels != 0u || interleaved.size() / channels > Limit<u32>::s_Max)
+Expected<AudioClip, AudioError::Enum> AudioClip::Allocate(const u32 sampleRate, const u32 channels, const u32 frames){
+    AudioClip result;
+    result.m_data = MakeRefCount<RefCounter<Data>>(sampleRate, channels, frames);
+    if(!result.m_data || !result.m_data->samples)
+        return MakeUnexpected(AudioError::OutOfMemory);
+    return result;
+}
+
+Expected<AudioClip, AudioError::Enum> AudioClip::FromFloatBytes(const Span<const u8> interleaved, const u32 sampleRate, const u32 channels){
+    if(sampleRate == 0u || (channels != 1u && channels != 2u) || interleaved.empty())
+        return MakeUnexpected(AudioError::InvalidClip);
+    const usize stride = channels * sizeof(f32);
+    if(interleaved.size() % stride != 0u || interleaved.size() / stride > Limit<u32>::s_Max)
         return MakeUnexpected(AudioError::InvalidClip);
 
-    for(const f32 sample : interleaved){
-        if(!IsFinite(sample) || sample < -1.0f || sample > 1.0f)
+    usize offset = 0u;
+    for(; interleaved.size() - offset >= sizeof(SIMDVectorSingle); offset += sizeof(SIMDVectorSingle)){
+        SIMDVectorSingle samples;
+        FOUNDATION_MEMCPY(&samples, sizeof(samples), interleaved.data() + offset, sizeof(samples));
+        if(VectorMoveMask(VectorInBounds(samples, s_SIMDOne)) != VectorComponentMask::s_XYZW)
+            return MakeUnexpected(AudioError::InvalidClip);
+    }
+    if(offset < interleaved.size()){
+        SIMDVectorSingle samples = VectorZero();
+        FOUNDATION_MEMCPY(&samples, sizeof(samples), interleaved.data() + offset, interleaved.size() - offset);
+        if(VectorMoveMask(VectorInBounds(samples, s_SIMDOne)) != VectorComponentMask::s_XYZW)
             return MakeUnexpected(AudioError::InvalidClip);
     }
 
-    AudioClip result;
-    result.m_data = MakeRefCount<RefCounter<Data>>(sampleRate, channels, static_cast<u32>(interleaved.size() / channels));
-    if(!result.m_data || !result.m_data->samples)
-        return MakeUnexpected(AudioError::OutOfMemory);
-
-    FOUNDATION_MEMCPY(result.m_data->samples.get(), interleaved.size_bytes(), interleaved.data(), interleaved.size_bytes());
+    auto result = Allocate(sampleRate, channels, static_cast<u32>(interleaved.size() / stride));
+    if(!result)
+        return MakeUnexpected(result.error());
+    FOUNDATION_MEMCPY(result->m_data->samples.get(), interleaved.size(), interleaved.data(), interleaved.size());
     return result;
+}
+
+Expected<AudioClip, AudioError::Enum> AudioClip::Create(const Span<const f32> interleaved, const u32 sampleRate, const u32 channels){
+    return FromFloatBytes(PodArrayBytes(interleaved), sampleRate, channels);
 }
 
 

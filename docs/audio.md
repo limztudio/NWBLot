@@ -10,9 +10,65 @@ Link `nwb_audio` for the C++ APIs in `core/audio/`. The core ADHD prelude expose
 | `AudioStream` | Runs the renderer on an NWBLot thread and feeds one output consumer from a ring buffer. |
 | `AudioRuntime` | Owns the playback device. `Frame::audio()` and `RuntimeContext::audio` refer to the same instance. |
 
-## Play a clip
+## WAV assets and scenes
 
-Creating a frame leaves playback closed. Call `runtime.audio.start()` once on the frame thread and check the result. The initial output is silent. The following ADHD example copies a mono buffer into a clip and plays it on a running device.
+Pair `assets/audio/impact.nwb` with `assets/audio/impact.wav`. The metadata file contains one declaration.
+
+```text
+audio_clip asset;
+```
+
+The cooker reads the matching WAV next to the metadata. It reads little-endian [RIFF/WAVE](https://learn.microsoft.com/en-us/windows/win32/xaudio2/resource-interchange-file-format--riff-) with one or two channels. Supported encodings are 8-bit unsigned PCM, 16/24/32-bit signed PCM and normalized 32-bit IEEE float. For [WAVE_FORMAT_EXTENSIBLE](https://learn.microsoft.com/en-us/windows/win32/api/mmreg/ns-mmreg-waveformatextensible), the channel mask can be unspecified, front center for mono, or front left and right for stereo. Integer samples with fewer valid bits must have zero padding in their low bits. Integer samples convert to float during cooking. The original sample rate and interleaving are preserved. File decoding and asset loading stay off the audio processing thread.
+
+The asset pipeline tracks the WAV as a paired source. An emitter's typed `AssetRef<AudioClipAsset>` pulls its clip into the dependency list. Replacing the WAV invalidates the cooked clip even if the metadata stays unchanged. Cooked payloads contain a 24-byte versioned header and interleaved float PCM. The runtime checks the header, exact payload size and sample range before replacing any existing clip.
+
+### Author an entity
+
+For example, save this entity as `assets/entities/door.nwb`.
+
+```text
+entity asset;
+
+audio_emitter_component impact;
+impact.clip = "project/audio/impact";
+impact.volume = 0.7;
+impact.pan = 0.0;
+impact.pitch = 1.0;
+impact.looping = 0;
+impact.play_on_start = 1;
+impact.paused = 0;
+
+audio_listener_component listener;
+listener.volume = 1.0;
+listener.enabled = 1;
+listener.muted = 0;
+
+asset.components = [impact, listener];
+```
+
+The emitter requires `clip`. Other fields are optional. Defaults are volume 1, pan 0, pitch 1, playback on startup, no looping and no pause. An entity can hold multiple emitters. Use `ComponentInstanceId` to address each one independently. A listener can live on a different entity. Its volume multiplies emitter volume. With no enabled listener, the gain is 1. If several listeners are enabled, the lowest entity ID wins. Muting preserves cursor movement. Pan is explicit and independent of world position.
+
+### Enable playback
+
+Include `"audio"` in the scene's subsystem list. For a minimal scene using the entity above, use the following metadata.
+
+```text
+scene asset;
+asset.subsystems = ["audio"];
+asset.entities = ["project/entities/door"];
+```
+
+Testbed links the audio registrations. Other projects should link `nwb_assets_audio` and `nwb_subsystem_audio` with `nwb_target_link_libraries_whole_archive` alongside the scene assets, and include `impl/subsystems` in the pipeline subsystem roots. A scene without the audio subsystem does not open a device. The subsystem borrows an existing runtime if it is already running. It closes only a device it started. If there is no playback device, the scene can still load and run silently.
+
+The ECS system publishes on the main thread. It loads a clip synchronously on first use and caches it by virtual path until shutdown. To prepare a clip in advance, call `AudioSystem::loadClip` with a typed reference from the control thread. The resident clip cache uses `core/audio/clip` memory outside the mixer budget. Plan for four bytes per sample per channel.
+
+Use `play()` on an emitter to start or restart it. `pause()` holds its cursor, `resume()` releases the pause and `stop()` cancels the voice. The system reflects natural completion in `playing` on the next tick. Volume, pan, pitch, looping and clip changes are applied on subsequent ticks. If the command queue fills, remaining changes retry without duplicating accepted commands. When the voice pool fills, pending starts retry as slots become available.
+
+Removing an emitter, destroying an entity or detaching the system cancels its voices even when the command queue is full. An independent mixer voice continues playing. Shutdown also clears the scene's clip cache. For offline ECS use, start an `AudioRenderer`, add `AudioSystem` to the world with its asset manager and `renderer.mixer()`, then tick the world and render into your output span. Keep both services alive until the system has shut down.
+
+## Play a clip from memory
+
+For manual playback without the scene subsystem, call `runtime.audio.start()` once on the frame thread and check the result. The initial output is silent. The following ADHD example copies a mono buffer into a clip and plays it on a running device.
 
 ```cpp
 Expected<AudioVoiceHandle, AudioError> PlayMono(mut RuntimeContext runtime, const Span<f32> samples, const u32 rate){
@@ -31,6 +87,8 @@ Use `AudioClip::Create(samples, rate, channels)` in C++. The source must contain
 
 Create each clip once on a loading or control thread, then reuse it for repeated playback. The input span can be discarded after creation. The read-only view returned by `clip.samples()` borrows the clip's storage. Each successful `play` retains its own reference, so the original clip can go out of scope while voices are active.
 
+To decode a WAV already in memory, use `AudioClip::DecodeWave(fileBytes)` in C++ or `DecodeWaveClip(fileBytes)` in ADHD. The input span can be discarded when decoding completes.
+
 ## Control a voice
 
 `play(clip)` uses the defaults below. `play(clip, params)` selects initial values. Keep the returned handle to change an individual voice.
@@ -44,7 +102,7 @@ Create each clip once on a loading or control thread, then reuse it for repeated
 | `looping` | false | Wraps to the beginning of the clip, including fractional positions across the seam. |
 | `paused` | false | Starts with the source cursor held at `startFrame`. |
 
-Call `pause(handle)`, `resume(handle)`, `stop(handle)`, `setVolume(handle, value)`, `setPan(handle, value)`, `setPitch(handle, ratio)` or `setLooping(handle, enabled)` on the mixer. Check each result. Commands take effect in FIFO order at the next render boundary. Already queued output remains unchanged. A paused voice keeps its slot. Stopping a voice frees the slot once the renderer processes the command.
+Call `pause(handle)`, `resume(handle)`, `stop(handle)`, `setVolume(handle, value)`, `setPan(handle, value)`, `setPitch(handle, ratio)` or `setLooping(handle, enabled)` on the mixer. Check each result. Commands take effect in FIFO order at the next render boundary. Already queued output remains unchanged. A paused voice keeps its slot. Stopping a voice frees the slot once the renderer processes the command. For ownership teardown, `cancel(handle)` marks the voice for retirement at the next block independently of the command queue. Further commands on that voice are rejected.
 
 `snapshot(handle)` returns a coherent state and the whole source frame at the next playback position. The state transitions from `Pending` to `Playing` or `Paused`, then to `Stopped`. Natural completion reports the clip length. A stopped snapshot remains readable until slot reuse, reset or shutdown. Every play receives a unique generation. Stale or foreign handles cannot control another voice.
 
@@ -128,11 +186,11 @@ Call `runtime.audio.stop()` to close the device. Repeated stops are safe. Stop b
 On Linux x64, run the focused tests from the repository root.
 
 ```bash
-python -m launcher build nwb_audio_tests nwb_audio_device_smoke --config dbg
-ctest --preset linux-clang-dbg -R '^nwb_audio_(tests|device_smoke)$' --output-on-failure
+python -m launcher build nwb_pipeline nwb_audio_tests nwb_ecs_audio_tests nwb_assets_audio_tests nwb_audio_volume_probe nwb_audio_device_smoke --config dbg
+ctest --preset linux-clang-dbg -R '^nwb_(audio_(tests|device_smoke|pipeline_integration)|(ecs|assets)_audio_tests)$' --output-on-failure
 ```
 
-The unit suite needs no device. The smoke test plays a muted looping PCM clip, stops the voice and reopens the default device. It skips when no device is available. To hear the test clip for about a second, opt in for that invocation.
+The unit suites and the pipeline integration test need no device. The integration test builds a project, packs its assets into a volume and checks the rendered stereo samples after scene instantiation and teardown. The smoke test plays a muted looping PCM clip, stops the voice and reopens the default device. It skips when no device is available. To hear the test clip for about a second, opt in for that invocation.
 
 ```bash
 NWB_AUDIO_SMOKE_TONE=1 ctest --preset linux-clang-dbg -R '^nwb_audio_device_smoke$' --output-on-failure

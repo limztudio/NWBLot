@@ -1,0 +1,88 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <utilities/cli/tool_cli.adhd>
+#include <tests/common/memory.adhd>
+#include <impl/fs_volume/factory.adhd>
+#include <impl/assets_scene/asset.adhd>
+#include <impl/ecs_audio/system.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class AudioVolumeSource : IAssetBinarySource{
+    private mut IFilesystem m_filesystem;
+
+    public AudioVolumeSource(mut IFilesystem filesystem){ this.m_filesystem = filesystem; }
+
+    public b8 readAssetBinary(const Name path, mut AssetByteBuffer bytes)const override{
+        return this.m_filesystem.readFile(path, bytes);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 CheckAudioScene(const Path directory){
+    HeapStorage storage(Name("tests/audio/volume"));
+    VolumeMountDesc desc(storage);
+    if(!desc.volumeName.assign("graphics"))
+        return false;
+    desc.mountDirectory = directory;
+    desc.usage = VolumeUsage::RuntimeReadOnly;
+    desc.createIfMissing = false;
+    const auto mounted = CreateFilesystem(storage, desc, VolumeFilesystemFactory());
+    if(!mounted.has_value())
+        return false;
+    AudioVolumeSource source(mounted.value().deref());
+    AssetRegistry registry(storage);
+    RegisterAutoCollectedAssetCodecs(registry);
+    AssetManager assets(storage, registry, source);
+    AudioRenderer renderer;
+    if(!renderer.start().has_value())
+        return false;
+    CpuTaskScheduler tasks(0u);
+    World world(storage, tasks);
+    ActiveSceneSubsystems scene;
+    if(!scene.loadProjectStartScene(assets) || scene.subsystemCount() != 1u || !scene.initializeSubsystems(world, assets))
+        return false;
+
+    world.addSystem<AudioSystem>(assets, renderer.mixer());
+    if(!scene.instantiateStartupEntities(world) || !world.tick(0.016f).has_value())
+        return false;
+    Array<f32, 16u> output;
+    mut Span<f32> samples(output.data(), output.size());
+    if(!renderer.render(samples).has_value())
+        return false;
+    const Array<f32, 8u> right = Array<f32, 8u>(0.0f, 0.0625f, 0.125f, -0.0625f, -0.25f, -0.09375f, 0.0625f, 0.03125f);
+    for(usize i = 0u; i < right.size(); ++i){
+        if(output[2u * i] != 0.0f || output[2u * i + 1u] != right[i])
+            return false;
+    }
+    scene.destroyStartupEntities(world);
+    if(!world.tick(0.016f).has_value() || !renderer.render(samples).has_value())
+        return false;
+    for(const f32 value : output){
+        if(value != 0.0f)
+            return false;
+    }
+    scene.deinitializeSubsystems(world, assets);
+    world.clear();
+    scene.unloadScene();
+    return true;
+}
+
+i32 RunConsole(const ConsoleArguments args){
+    if(args.count != 2 || !CheckAudioScene(Path(args.text(1)))){
+        error("Could not verify playback of the cooked audio scene");
+        return 1;
+    }
+    return 0;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -7,6 +7,7 @@ extern class AudioMixer{
     Expected<AudioVoiceHandle, AudioError> play(const AudioClip clip);
     Expected<AudioVoiceHandle, AudioError> play(const AudioClip clip, const AudioVoiceParams params);
     Expected<void, AudioError> stop(const AudioVoiceHandle handle);
+    Expected<void, AudioError> cancel(const AudioVoiceHandle handle);
     Expected<void, AudioError> pause(const AudioVoiceHandle handle);
     Expected<void, AudioError> resume(const AudioVoiceHandle handle);
     Expected<void, AudioError> setVolume(const AudioVoiceHandle handle, const f32 volume);

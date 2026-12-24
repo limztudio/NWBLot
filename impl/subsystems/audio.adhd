@@ -1,0 +1,60 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_audio/system.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[subsystem("audio")]
+class AudioSubsystem : ISubsystem{
+    private b8 m_startedDevice = false;
+    private b8 m_installedSystem = false;
+
+    public b8 initialize(mut SubsystemContext context)override{
+        if(!context.hasRuntime())
+            return true;
+        mut RuntimeContext runtime = context.runtime().value();
+        mut World world = context.world();
+        const Optional<mut AudioSystem> existing = world.borrowSystem<AudioSystem>();
+        if(existing.has_value() && existing.value().attached())
+            return true;
+        if(!runtime.audio.running()){
+            const auto started = runtime.audio.start();
+            if(!started.has_value()){
+                if(started.error() == AudioError::DeviceUnavailable){
+                    warning("Audio playback disabled because no output device is available");
+                    return true;
+                }
+                error("Audio playback device failed to start");
+                return false;
+            }
+            this.m_startedDevice = true;
+        }
+        if(existing.has_value())
+            existing.value().attach(context.assetManager(), runtime.audio.mixer());
+        else
+            world.addSystem<AudioSystem>(context.assetManager(), runtime.audio.mixer());
+        this.m_installedSystem = true;
+        return true;
+    }
+
+    public void deinitialize(mut SubsystemContext context)override{
+        if(this.m_installedSystem){
+            const Optional<mut AudioSystem> system = context.world().borrowSystem<AudioSystem>();
+            if(system.has_value())
+                system.value().shutdown();
+            this.m_installedSystem = false;
+        }
+        if(this.m_startedDevice && context.hasRuntime()){
+            context.runtime().value().audio.stop();
+            this.m_startedDevice = false;
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

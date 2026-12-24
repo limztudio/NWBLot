@@ -1,0 +1,37 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_audio/asset.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 AudioClipAsset::validatePayload()const{
+    return this.checkVirtualPath(s_AudioClipDiagnostic) && this.m_clip.valid();
+}
+
+b8 AudioClipAsset::loadBinary(const Span<u8> binary){
+    if(!this.checkVirtualPath(s_AudioClipDiagnostic))
+        return false;
+    usize cursor = 0u;
+    const auto header = ReadPOD<AudioClipHeader>(binary, cursor);
+    if(!header.has_value())
+        return false;
+    const AudioClipHeader h = header.value();
+    if(h.magic != s_AudioClipMagic || h.version != s_AudioClipVersion || h.reserved != 0u || h.sampleRate == 0u || h.frameCount == 0u || (h.channels != 1u && h.channels != 2u))
+        return false;
+    const u64 expectedBytes = cast<u64>(h.frameCount) * h.channels * size_of<f32>();
+    if(expectedBytes != binary.size() - cursor)
+        return false;
+    const auto decoded = AudioClipFromFloatBytes(binary.subspan(cursor, binary.size() - cursor), h.sampleRate, h.channels);
+    if(!decoded.has_value())
+        return false;
+    this.m_clip = decoded.value();
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -1,0 +1,239 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_audio/components.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class EmitterPlayback{
+    public EntityID entity = s_InvalidEntityId;
+    public ComponentInstanceId instance = s_InvalidComponentInstanceId;
+    public AssetRef<AudioClipAsset> clip;
+    public u64 revision = 0u;
+    public AudioVoiceHandle voice;
+    public AudioVoiceParams applied;
+}
+
+f32 AudioListenerGain(mut World world){
+    f32 gain = 1.0f;
+    u32 selected = u32.max;
+    world.view<AudioListenerComponent>().each(lambda[mut gain, mut selected](const EntityID entity, const AudioListenerComponent listener) -> void{
+        if(!listener.enabled || entity.id >= selected || !ValidAudioListener(listener))
+            return;
+        selected = entity.id;
+        gain = listener.volume;
+        if(listener.muted)
+            gain = 0.0f;
+    });
+    return gain;
+}
+
+AudioVoiceParams EmitterParameters(const AudioEmitterComponent emitter, const f32 gain){
+    AudioVoiceParams params;
+    params.volume = (VectorSingle(emitter.volume) * VectorSingle(gain)).x;
+    params.pan = emitter.pan;
+    params.pitch = emitter.pitch;
+    params.looping = emitter.looping;
+    params.paused = emitter.paused;
+    return params;
+}
+
+Expected<void, AudioError> UpdateEmitterVoice(mut AudioMixer mixer, mut EmitterPlayback active, const AudioVoiceParams desired){
+    if(desired.paused && !active.applied.paused){
+        const auto result = mixer.pause(active.voice);
+        if(!result.has_value())
+            return MakeUnexpected(result.error());
+        active.applied.paused = true;
+    }
+    if(active.applied.volume != desired.volume){
+        const auto result = mixer.setVolume(active.voice, desired.volume);
+        if(!result.has_value())
+            return MakeUnexpected(result.error());
+        active.applied.volume = desired.volume;
+    }
+    if(active.applied.pan != desired.pan){
+        const auto result = mixer.setPan(active.voice, desired.pan);
+        if(!result.has_value())
+            return MakeUnexpected(result.error());
+        active.applied.pan = desired.pan;
+    }
+    if(active.applied.pitch != desired.pitch){
+        const auto result = mixer.setPitch(active.voice, desired.pitch);
+        if(!result.has_value())
+            return MakeUnexpected(result.error());
+        active.applied.pitch = desired.pitch;
+    }
+    if(active.applied.looping != desired.looping){
+        const auto result = mixer.setLooping(active.voice, desired.looping);
+        if(!result.has_value())
+            return MakeUnexpected(result.error());
+        active.applied.looping = desired.looping;
+    }
+    if(!desired.paused && active.applied.paused){
+        const auto result = mixer.resume(active.voice);
+        if(!result.has_value())
+            return MakeUnexpected(result.error());
+        active.applied.paused = false;
+    }
+    return Expected<void, AudioError>();
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[system("audio")]
+class AudioSystem{
+    private Optional<mut AssetManager> m_assets;
+    private Optional<mut AudioMixer> m_mixer;
+    private HashMap<Name, AudioClip> m_clips;
+    private HashMap<u32, EmitterPlayback> m_active;
+    private Vector<u32> m_removed;
+
+    public AudioSystem(mut AssetManager assets, mut AudioMixer mixer){
+        this.attach(assets, mixer);
+        this.readAccess<AudioListenerComponent>();
+        this.writeAccess<AudioEmitterComponent>();
+    }
+
+    public ~AudioSystem(){ this.shutdown(); }
+
+    public b8 attached()const{ return this.m_mixer.has_value(); }
+
+    public void attach(mut AssetManager assets, mut AudioMixer mixer){
+        if(this.attached())
+            this.shutdown();
+        this.m_assets = Optional<mut AssetManager>(assets);
+        this.m_mixer = Optional<mut AudioMixer>(mixer);
+    }
+
+    public CpuTaskOptions taskOptions()const override{
+        CpuTaskOptions options;
+        options.target = CpuTaskTarget::MainThread;
+        options.cost = CpuTaskCost::Light;
+        return options;
+    }
+
+    public Expected<AudioClip> loadClip(const AssetRef<AudioClipAsset> reference){
+        if(!this.attached() || !reference.valid())
+            return MakeUnexpected(Failure());
+        const Name name = reference.name();
+        const auto cached = this.m_clips.find(name);
+        if(cached != this.m_clips.end())
+            return cached.value();
+
+        const auto loaded = LoadTypedAssetSync<AudioClipAsset>(this.m_assets.value(), name, "AudioSystem");
+        if(!loaded.has_value() || !loaded.value().valid())
+            return MakeUnexpected(Failure());
+        const AudioClip clip = loaded.value().deref().clip();
+        if(!clip.valid() || !this.m_clips.try_emplace(name, clip).second)
+            return MakeUnexpected(Failure());
+        return clip;
+    }
+
+    private void cancelVoice(const AudioVoiceHandle voice){
+        const auto result = this.m_mixer.value().cancel(voice);
+        if(!result.has_value() && result.error() != AudioError::InvalidVoice && result.error() != AudioError::NotRunning)
+            error("AudioSystem failed to cancel a voice on the mixer control thread");
+    }
+
+    public void shutdown(){
+        for(const auto active : this.m_active)
+            this.cancelVoice(active.second.voice);
+        this.m_active.clear();
+        this.m_clips.clear();
+        this.m_removed.clear();
+        this.m_assets.reset();
+        this.m_mixer.reset();
+    }
+
+    private void removeDetached(mut World world){
+        this.m_removed.clear();
+        for(const auto pair : this.m_active){
+            const EmitterPlayback active = pair.second;
+            if(world.alive(active.entity) && world.borrowComponentById<AudioEmitterComponent>(active.entity, active.instance).has_value())
+                continue;
+            this.cancelVoice(active.voice);
+            this.m_removed.push_back(pair.first);
+        }
+        for(const u32 slot : this.m_removed)
+            this.m_active.erase(slot);
+    }
+
+    private void syncEmitter(const EntityID entity, const ComponentInstanceId instance, mut AudioEmitterComponent emitter, const f32 gain){
+        if(emitter.playing && !ValidAudioEmitter(emitter)){
+            warning("AudioSystem disabled invalid emitter on entity {}", entity.id);
+            emitter.playing = false;
+        }
+        const u32 slot = instance.slotIndex;
+        auto current = this.m_active.find(slot);
+        if(current != this.m_active.end()){
+            mut EmitterPlayback active = current.value();
+            if(!emitter.playing || active.clip.name() != emitter.clip.name() || active.revision != emitter.playRevision()){
+                this.cancelVoice(active.voice);
+                this.m_active.erase(slot);
+            }
+            else{
+                const auto snapshot = this.m_mixer.value().snapshot(active.voice);
+                if(!snapshot.has_value() || snapshot.value().state == AudioVoiceState::Stopped){
+                    emitter.playing = false;
+                    this.m_active.erase(slot);
+                    return;
+                }
+                const auto synced = UpdateEmitterVoice(this.m_mixer.value(), active, EmitterParameters(emitter, gain));
+                if(!synced.has_value() && synced.error() != AudioError::CommandQueueFull){
+                    this.cancelVoice(active.voice);
+                    emitter.playing = false;
+                    this.m_active.erase(slot);
+                }
+                return;
+            }
+        }
+        if(!emitter.playing)
+            return;
+
+        const auto clip = this.loadClip(emitter.clip);
+        if(!clip.has_value()){
+            emitter.playing = false;
+            return;
+        }
+        EmitterPlayback playback;
+        playback.entity = entity;
+        playback.instance = instance;
+        playback.clip = emitter.clip;
+        playback.revision = emitter.playRevision();
+        playback.applied = EmitterParameters(emitter, gain);
+        const auto admitted = this.m_mixer.value().play(clip.value(), playback.applied);
+        if(!admitted.has_value()){
+            if(admitted.error() != AudioError::VoiceLimitReached && admitted.error() != AudioError::CommandQueueFull){
+                warning("AudioSystem failed to start emitter on entity {}", entity.id);
+                emitter.playing = false;
+            }
+            return;
+        }
+        playback.voice = admitted.value();
+        if(!this.m_active.try_emplace(slot, playback).second){
+            this.cancelVoice(admitted.value());
+            emitter.playing = false;
+        }
+    }
+
+    public Expected<void, CpuTaskAdmissionError> update(mut World world, const f32 delta)override{
+        if(!this.attached())
+            return Expected<void, CpuTaskAdmissionError>();
+        this.removeDetached(world);
+        const f32 gain = AudioListenerGain(world);
+        mut AudioSystem system = this;
+        world.view<AudioEmitterComponent>().eachWithId(lambda[mut system, const gain](const EntityID entity, const ComponentInstanceId instance, mut AudioEmitterComponent emitter) -> void{
+            system.syncEmitter(entity, instance, emitter, gain);
+        });
+        return Expected<void, CpuTaskAdmissionError>();
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

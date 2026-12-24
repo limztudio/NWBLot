@@ -43,9 +43,10 @@ private:
         AudioClip clip;
         u64 generation = 0u;
         Atomic<AudioVoiceSnapshot> snapshot{ AudioVoiceSnapshot{} };
+        Atomic<b8> cancelled{ false };
     };
 
-    static_assert(Atomic<AudioVoiceSnapshot>::is_always_lock_free && Atomic<u64>::is_always_lock_free);
+    static_assert(Atomic<AudioVoiceSnapshot>::is_always_lock_free && Atomic<u64>::is_always_lock_free && Atomic<b8>::is_always_lock_free);
 
 
 private:
@@ -55,6 +56,7 @@ private:
 public:
     [[nodiscard]] Expected<AudioVoiceHandle, AudioError::Enum> play(const AudioClip& clip, const AudioVoiceParams& params = {})noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> stop(AudioVoiceHandle handle)noexcept;
+    [[nodiscard]] Expected<void, AudioError::Enum> cancel(AudioVoiceHandle handle)noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> pause(AudioVoiceHandle handle)noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> resume(AudioVoiceHandle handle)noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> setVolume(AudioVoiceHandle handle, f32 volume)noexcept;

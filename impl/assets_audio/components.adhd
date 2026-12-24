@@ -1,0 +1,83 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_scene/components.adhd>
+#include <impl/ecs_audio/components.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const StringView s_AudioEmitterDiagnostic = "Audio emitter";
+const StringView s_AudioListenerDiagnostic = "Audio listener";
+const u32 s_AudioComponentVersion = 1u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[asset("audio_emitter_component")]
+class AudioEmitterComponentAsset : IComponent{
+    public AudioEmitterComponent component;
+
+    public b8 allowsMultipleInstances()const override{ return true; }
+    public b8 loadBinary(const Span<u8> binary)override;
+    public b8 loadComponentPayload(const Span<u8> payload)override;
+    public b8 validatePayload()const override;
+    public void applyToEntity(mut Entity entity)const override{
+        const ComponentInstanceId id = entity.addComponentWithId<AudioEmitterComponent>();
+        const Optional<mut AudioEmitterComponent> emitter = entity.borrowComponentById<AudioEmitterComponent>(id);
+        if(emitter.has_value())
+            emitter.value() = this.component;
+    }
+    public b8 serializeComponentPayload(mut Vector<u8> outPayload)const override;
+    public b8 appendValidatedComponentPayload(mut Vector<u8> outBinary)const override;
+}
+
+[asset("audio_listener_component")]
+class AudioListenerComponentAsset : IComponent{
+    public AudioListenerComponent component;
+
+    public b8 allowsMultipleInstances()const override{ return false; }
+    public b8 loadBinary(const Span<u8> binary)override;
+    public b8 loadComponentPayload(const Span<u8> payload)override;
+    public b8 validatePayload()const override;
+    public void applyToEntity(mut Entity entity)const override{
+        entity.addComponent<AudioListenerComponent>() = this.component;
+    }
+    public b8 serializeComponentPayload(mut Vector<u8> outPayload)const override;
+    public b8 appendValidatedComponentPayload(mut Vector<u8> outBinary)const override;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[serialize]
+class AudioEmitterSettings{
+    public f32 volume = 0.0f;
+    public f32 pan = 0.0f;
+    public f32 pitch = 0.0f;
+    public u8 looping = 0u;
+    public u8 playing = 0u;
+    public u8 paused = 0u;
+    public u8 reserved = 0u;
+}
+
+[serialize]
+class AudioListenerPayload{
+    public u32 version = s_AudioComponentVersion;
+    public f32 volume = 0.0f;
+    public u8 enabled = 0u;
+    public u8 muted = 0u;
+    public u16 reserved = 0u;
+}
+
+const usize s_AudioEmitterPayloadBytes = size_of<u32>() + size_of<NameHash>() + size_of<AudioEmitterSettings>();
+static_assert(s_AudioEmitterPayloadBytes == 84u, "Audio emitter layout mismatch");
+static_assert(size_of<AudioListenerPayload>() == 12u, "Audio listener layout mismatch");
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

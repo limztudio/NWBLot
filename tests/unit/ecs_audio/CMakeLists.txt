@@ -1,0 +1,5 @@
+nwb_declare_gtest_executable(nwb_ecs_audio_tests)
+nwb_target_adhd_sources(nwb_ecs_audio_tests NAMESPACE "NWB::Tests::EcsAudioCases" SOURCES "${CMAKE_CURRENT_LIST_DIR}/*.adhd")
+nwb_target_link_libraries_whole_archive(nwb_ecs_audio_tests nwb_assets_audio nwb_assets_scene nwb_subsystem_audio)
+target_link_libraries(nwb_ecs_audio_tests PRIVATE nwb_ecs_audio)
+set_tests_properties(nwb_ecs_audio_tests PROPERTIES TIMEOUT 30)

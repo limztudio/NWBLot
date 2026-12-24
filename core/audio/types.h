@@ -48,6 +48,8 @@ namespace AudioError{
         DeviceUnavailable,
         DeviceStartFailed,
         InvalidClip,
+        InvalidWave,
+        UnsupportedWaveFormat,
         InvalidMixerConfig,
         InvalidVoiceParameters,
         InvalidVoice,

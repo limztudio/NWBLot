@@ -11,6 +11,12 @@ extern class AudioClip{
     Span<f32> samples()const;
 };
 
+[cpp_name("::NWB::Core::AudioClip::DecodeWave")]
+extern Expected<AudioClip, AudioError> DecodeWaveClip(const Span<u8> file);
+
+[cpp_name("::NWB::Core::AudioClip::FromFloatBytes")]
+extern Expected<AudioClip, AudioError> AudioClipFromFloatBytes(const Span<u8> interleaved, const u32 sampleRate, const u32 channels);
+
 [cpp_name("::NWB::Core::AudioClip::Create")]
 extern Expected<AudioClip, AudioError> CreateAudioClip(const Span<f32> interleaved, const u32 sampleRate, const u32 channels);
 

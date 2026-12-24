@@ -1,0 +1,55 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_audio/asset.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[component("audio_emitter", multiple)]
+class AudioEmitterComponent{
+    public AssetRef<AudioClipAsset> clip;
+    public f32 volume = 1.0f;
+    public f32 pan = 0.0f;
+    public f32 pitch = 1.0f;
+    public b8 looping = false;
+    public b8 playing = true;
+    public b8 paused = false;
+    private u64 m_playRevision = 0u;
+
+    public void play(){
+        ++this.m_playRevision;
+        this.playing = true;
+        this.paused = false;
+    }
+    public void stop(){ this.playing = false; }
+    public void pause(){ this.paused = true; }
+    public void resume(){ this.paused = false; }
+    public u64 playRevision()const{ return this.m_playRevision; }
+}
+
+[component("audio_listener")]
+class AudioListenerComponent{
+    public f32 volume = 1.0f;
+    public b8 enabled = true;
+    public b8 muted = false;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 ValidAudioEmitter(const AudioEmitterComponent emitter){
+    return emitter.clip.valid() && IsFinite(VectorSingle(emitter.volume, emitter.pan, emitter.pitch, 0.0f))
+        && emitter.volume >= 0.0f && emitter.volume <= 1.0f && emitter.pan >= -1.0f && emitter.pan <= 1.0f && emitter.pitch > 0.0f;
+}
+
+b8 ValidAudioListener(const AudioListenerComponent listener){
+    return IsFinite(VectorSingle(listener.volume)) && listener.volume >= 0.0f && listener.volume <= 1.0f;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

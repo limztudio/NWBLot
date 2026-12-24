@@ -1,0 +1,48 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_audio/cook.adhd>
+#include <impl/assets_audio/cook_components.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<AudioEmitterComponentAsset> CookAudioEmitter(const AudioEmitterCookEntry entry){
+    return BuildComponentAssetFromEntry<AudioEmitterComponentAsset, AudioEmitterCookEntry>(entry);
+}
+
+Expected<AudioListenerComponentAsset> CookAudioListener(const AudioListenerCookEntry entry){
+    return BuildComponentAssetFromEntry<AudioListenerComponentAsset, AudioListenerCookEntry>(entry);
+}
+
+b8 ExtractAudioEmitterDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
+    const auto entry = ReadCookDependencyEntry<AudioEmitterCookEntry>(context, s_AudioEmitterDiagnostic, ParseAudioEmitterMetadata);
+    if(!entry.has_value())
+        return false;
+    return collector.addAssetDependency(entry.value().component.clip.name(), AudioClipAsset::AssetTypeName());
+}
+
+b8 ExtractAudioListenerDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
+    return ReadCookDependencyEntry<AudioListenerCookEntry>(context, s_AudioListenerDiagnostic, ParseAudioListenerMetadata).has_value();
+}
+
+b8 RegisterAudioCookDependencies(mut CookDependencyRegistry registry){
+    return registry.registerType(AudioEmitterComponentAsset::AssetTypeName(), ExtractAudioEmitterDependencies, IComponent::AssetTypeName())
+        && registry.registerType(AudioListenerComponentAsset::AssetTypeName(), ExtractAudioListenerDependencies, IComponent::AssetTypeName());
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+registration AssetPairedSidecar(s_WaveExtension);
+registration CookEntry(AudioClipCookEntry, AudioClipAsset, AudioClipAssetCodec, s_AudioClipDiagnostic, true, "audio_clip", false, ParseAudioClipCookMetadata, BuildAudioClipAsset);
+registration CookEntry(AudioEmitterCookEntry, AudioEmitterComponentAsset, AudioEmitterCodec, s_AudioEmitterDiagnostic, true, "component", true, ParseAudioEmitterMetadata, CookAudioEmitter);
+registration CookEntry(AudioListenerCookEntry, AudioListenerComponentAsset, AudioListenerCodec, s_AudioListenerDiagnostic, true, "component", true, ParseAudioListenerMetadata, CookAudioListener);
+registration CookDependency(RegisterAudioCookDependencies);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

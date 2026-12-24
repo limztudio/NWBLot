@@ -1,0 +1,125 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_audio/components.adhd>
+#include <impl/assets_scene/component_asset_binary_codec.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 AudioEmitterComponentAsset::loadBinary(const Span<u8> binary){
+    AudioEmitterComponentAsset candidate(this.virtualPath());
+    if(!ComponentAssetBinaryCodec().loadBinary(binary, candidate))
+        return false;
+    this.component = candidate.component;
+    return true;
+}
+
+b8 AudioEmitterComponentAsset::loadComponentPayload(const Span<u8> payload){
+    if(payload.size() != s_AudioEmitterPayloadBytes)
+        return false;
+    usize cursor = 0u;
+    const auto version = ReadPOD<u32>(payload, cursor);
+    const auto hash = ReadPOD<NameHash>(payload, cursor);
+    const auto decoded = ReadPOD<AudioEmitterSettings>(payload, cursor);
+    if(!version.has_value() || version.value() != s_AudioComponentVersion || !hash.has_value() || !decoded.has_value())
+        return false;
+    const AudioEmitterSettings p = decoded.value();
+    if(p.reserved != 0u || p.looping > 1u || p.playing > 1u || p.paused > 1u)
+        return false;
+    AudioEmitterComponent candidate;
+    candidate.clip.virtualPath = Name(hash.value());
+    candidate.volume = p.volume;
+    candidate.pan = p.pan;
+    candidate.pitch = p.pitch;
+    candidate.looping = p.looping != 0u;
+    candidate.playing = p.playing != 0u;
+    candidate.paused = p.paused != 0u;
+    if(!ValidAudioEmitter(candidate))
+        return false;
+    this.component = candidate;
+    return true;
+}
+
+b8 AudioEmitterComponentAsset::validatePayload()const{
+    return this.checkVirtualPath(s_AudioEmitterDiagnostic) && ValidAudioEmitter(this.component);
+}
+
+b8 AudioEmitterComponentAsset::serializeComponentPayload(mut Vector<u8> outPayload)const{
+    outPayload.clear();
+    return this.validatePayload() && this.appendValidatedComponentPayload(outPayload);
+}
+
+b8 AudioEmitterComponentAsset::appendValidatedComponentPayload(mut Vector<u8> outBinary)const{
+    if(!CanAppendBytes(outBinary, s_AudioEmitterPayloadBytes))
+        return false;
+    AppendPOD(outBinary, s_AudioComponentVersion);
+    AppendPOD(outBinary, this.component.clip.name().hash());
+    AudioEmitterSettings payload;
+    payload.volume = this.component.volume;
+    payload.pan = this.component.pan;
+    payload.pitch = this.component.pitch;
+    payload.looping = cast<u8>(this.component.looping);
+    payload.playing = cast<u8>(this.component.playing);
+    payload.paused = cast<u8>(this.component.paused);
+    return AppendFixedPodPayload(payload, outBinary);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 AudioListenerComponentAsset::loadBinary(const Span<u8> binary){
+    AudioListenerComponentAsset candidate(this.virtualPath());
+    if(!ComponentAssetBinaryCodec().loadBinary(binary, candidate))
+        return false;
+    this.component = candidate.component;
+    return true;
+}
+
+b8 AudioListenerComponentAsset::loadComponentPayload(const Span<u8> payload){
+    const auto decoded = ReadExactPodPayload<AudioListenerPayload>(payload, s_AudioListenerDiagnostic);
+    if(!decoded.has_value())
+        return false;
+    const AudioListenerPayload p = decoded.value();
+    if(p.version != s_AudioComponentVersion || p.reserved != 0u || p.enabled > 1u || p.muted > 1u)
+        return false;
+    AudioListenerComponent candidate;
+    candidate.volume = p.volume;
+    candidate.enabled = p.enabled != 0u;
+    candidate.muted = p.muted != 0u;
+    if(!ValidAudioListener(candidate))
+        return false;
+    this.component = candidate;
+    return true;
+}
+
+b8 AudioListenerComponentAsset::validatePayload()const{
+    return this.checkVirtualPath(s_AudioListenerDiagnostic) && ValidAudioListener(this.component);
+}
+
+b8 AudioListenerComponentAsset::serializeComponentPayload(mut Vector<u8> outPayload)const{
+    outPayload.clear();
+    return this.validatePayload() && this.appendValidatedComponentPayload(outPayload);
+}
+
+b8 AudioListenerComponentAsset::appendValidatedComponentPayload(mut Vector<u8> outBinary)const{
+    AudioListenerPayload payload;
+    payload.volume = this.component.volume;
+    payload.enabled = cast<u8>(this.component.enabled);
+    payload.muted = cast<u8>(this.component.muted);
+    return AppendFixedPodPayload(payload, outBinary);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+register_asset AudioEmitterComponentAsset using TypedComponentAutoRegistrar<AudioEmitterComponentAsset>;
+register_asset AudioListenerComponentAsset using TypedComponentAutoRegistrar<AudioListenerComponentAsset>;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

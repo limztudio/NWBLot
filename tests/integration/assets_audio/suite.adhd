@@ -1,0 +1,117 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <tests/common/gtest_macros.adhd>
+#include <tests/common/capturing_logger.adhd>
+#include <impl/assets_audio/cook.adhd>
+#include <impl/assets_audio/cook_components.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const Name s_ClipAssetPath = "project/audio/clip";
+const Name s_EmitterAssetPath = "project/audio/emitter";
+const Name s_ListenerAssetPath = "project/audio/listener";
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyAudioAsset_CookedFloatPayloadRejectsCorruptionWithoutReplacingTheLoadedClip(){
+    CapturingLogger logger;
+    LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::ReportOnly);
+    const Array<f32, 4u> input = Array<f32, 4u>(-0.25f, 0.5f, 0.75f, -1.0f);
+    const auto clip = CreateAudioClip(Span<f32>(input), 22050u, 2u);
+    ASSERT_TRUE(clip.has_value());
+    AudioClipCookEntry entry;
+    entry.virtualPath = s_ClipAssetPath;
+    entry.clip = clip.value();
+    const auto asset = BuildAudioClipAsset(entry);
+    ASSERT_TRUE(asset.has_value());
+    Vector<u8> bytes;
+    ASSERT_TRUE(SerializeAudioClipAsset(asset.value(), bytes));
+    AudioClipAsset decoded(s_ClipAssetPath);
+    ASSERT_TRUE(decoded.loadBinary(Span<u8>(bytes)));
+    EXPECT_EQ(decoded.clip().frameCount(), 2u);
+    EXPECT_EQ(decoded.clip().channels(), 2u);
+    EXPECT_EQ(decoded.clip().sampleRate(), 22050u);
+    for(usize i = 0u; i < input.size(); ++i)
+        EXPECT_EQ(decoded.clip().samples()[i], input[i]);
+    for(usize n = 0u; n < bytes.size(); ++n)
+        EXPECT_FALSE(decoded.loadBinary(Span<u8>(bytes.data(), n)));
+
+    const Array<usize, 5u> fields = Array<usize, 5u>(0u, 4u, 12u, 16u, 20u);
+    for(const usize offset : fields){
+        const u8 original = bytes[offset];
+        bytes[offset] = 11u;
+        EXPECT_FALSE(decoded.loadBinary(Span<u8>(bytes)));
+        bytes[offset] = original;
+    }
+    bytes.push_back(0u);
+    EXPECT_FALSE(decoded.loadBinary(Span<u8>(bytes)));
+    bytes.pop_back();
+    bytes[26u] = 0xc0u;
+    bytes[27u] = 0x7fu;
+    EXPECT_FALSE(decoded.loadBinary(Span<u8>(bytes)));
+    EXPECT_EQ(decoded.clip().samples()[0u], -0.25f);
+    EXPECT_EQ(decoded.clip().frameCount(), 2u);
+}
+
+void VerifyAudioAsset_ComponentEnvelopesValidateTypesFlagsAndParameterRanges(){
+    CapturingLogger logger;
+    LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::ReportOnly);
+    AudioEmitterComponentAsset emitter(s_EmitterAssetPath);
+    emitter.component.clip = AssetRef<AudioClipAsset>("project/audio/clip");
+    emitter.component.pitch = 0.5f;
+    emitter.component.volume = 0.75f;
+    emitter.component.pan = -1.0f;
+    emitter.component.looping = true;
+    emitter.component.playing = false;
+    Vector<u8> binary;
+    ASSERT_TRUE(SerializeComponentAsset(emitter, binary));
+    AudioEmitterComponentAsset loaded(s_EmitterAssetPath);
+    ASSERT_TRUE(loaded.loadBinary(Span<u8>(binary)));
+    EXPECT_EQ(loaded.component.clip.name(), s_ClipAssetPath);
+    Vector<u8> unaligned;
+    unaligned.push_back(0u);
+    ASSERT_TRUE(AppendBinaryVectorPayload(unaligned, binary).has_value());
+    const Span<u8> buffer = Span<u8>(unaligned);
+    ASSERT_TRUE(loaded.loadBinary(buffer.subspan(1u, binary.size())));
+    EXPECT_EQ(loaded.component.clip.name(), s_ClipAssetPath);
+    EXPECT_EQ(loaded.component.pan, -1.0f);
+    EXPECT_EQ(loaded.component.pitch, 0.5f);
+    EXPECT_FALSE(loaded.component.playing);
+    EXPECT_TRUE(loaded.component.looping);
+
+    AudioListenerComponentAsset listener(s_ListenerAssetPath);
+    EXPECT_FALSE(listener.loadBinary(Span<u8>(binary)));
+    binary[binary.size() - 2u] = 2u;
+    EXPECT_FALSE(loaded.loadBinary(Span<u8>(binary)));
+    EXPECT_FALSE(loaded.component.paused);
+    emitter.component.volume = 1.1f;
+    EXPECT_FALSE(SerializeComponentAsset(emitter, binary));
+    listener.component.muted = true;
+    listener.component.volume = 0.25f;
+    ASSERT_TRUE(SerializeComponentAsset(listener, binary));
+    AudioListenerComponentAsset restored(s_ListenerAssetPath);
+    ASSERT_TRUE(restored.loadBinary(Span<u8>(binary)));
+    EXPECT_TRUE(restored.component.muted);
+    EXPECT_EQ(restored.component.volume, 0.25f);
+    binary.back() = 1u;
+    EXPECT_FALSE(restored.loadBinary(Span<u8>(binary)));
+    listener.component.volume = bit_cast<f32>(0x7fc00000u);
+    EXPECT_FALSE(SerializeComponentAsset(listener, binary));
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(AudioAsset, CookedFloatPayloadRejectsCorruptionWithoutReplacingTheLoadedClip, VerifyAudioAsset_CookedFloatPayloadRejectsCorruptionWithoutReplacingTheLoadedClip)
+NWB_ADHD_GTEST(AudioAsset, ComponentEnvelopesValidateTypesFlagsAndParameterRanges, VerifyAudioAsset_ComponentEnvelopesValidateTypesFlagsAndParameterRanges)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

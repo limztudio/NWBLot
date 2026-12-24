@@ -121,7 +121,7 @@ Obfuscation requires host LLVM development headers and CMake package files match
 
 ## Audio
 
-`core/audio/` mixes mono and stereo float PCM into 48 kHz stereo output. The same voice mixer runs offline or on a dedicated NWBLot processing thread. Projects opt into playback through `RuntimeContext::audio`. The [audio guide](docs/audio.md) covers clip ownership, playback controls, resampling, memory budgets and device checks.
+`core/audio/` mixes mono and stereo float PCM into 48 kHz stereo output. The same voice mixer runs offline or on a dedicated NWBLot processing thread. Pair an `audio_clip` metadata file with a WAV and add the `audio` subsystem to a scene to play ECS emitters. The [audio guide](docs/audio.md) covers authoring, playback controls, resampling, memory budgets and device checks.
 
 ## Rendering portability
 

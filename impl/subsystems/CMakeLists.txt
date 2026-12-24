@@ -1,3 +1,7 @@
+nwb_declare_static_library(nwb_subsystem_audio)
+nwb_target_adhd_sources(nwb_subsystem_audio NAMESPACE "NWB::Impl" SOURCES "${CMAKE_CURRENT_LIST_DIR}/audio.adhd")
+target_link_libraries(nwb_subsystem_audio PUBLIC nwb_ecs_audio nwb_frame)
+
 nwb_declare_static_library(nwb_subsystem_mesh)
 nwb_target_adhd_sources(nwb_subsystem_mesh
     NAMESPACE "NWB::Impl"

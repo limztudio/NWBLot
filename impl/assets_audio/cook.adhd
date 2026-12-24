@@ -1,0 +1,90 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_audio/asset.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class AudioClipCookEntry{
+    public Name virtualPath = s_NameNone;
+    public AudioClip clip;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<AudioClip, StringView> ReadWaveClipSource(const Path path){
+    BinaryInputStream stream(path);
+    if(!stream.isOpen())
+        return MakeUnexpected(StringView("could not open the paired .wav file"));
+    const i64 fileBytes = stream.seekEnd();
+    if(fileBytes < 12 || fileBytes > cast<i64>(u32.max) + 8 || !stream.seekBegin())
+        return MakeUnexpected(StringView("invalid RIFF file size"));
+
+    Vector<u8> bytes;
+    bytes.resize(cast<usize>(fileBytes));
+    if(!stream.readBytes(bytes) || !stream.verifyEnd())
+        return MakeUnexpected(StringView("file changed or could not be read"));
+    const auto decoded = DecodeWaveClip(Span<u8>(bytes));
+    if(!decoded.has_value()){
+        if(decoded.error() == AudioError::UnsupportedWaveFormat)
+            return MakeUnexpected(StringView("expected mono or stereo PCM8/16/24/32 or float32 WAV"));
+        if(decoded.error() == AudioError::OutOfMemory)
+            return MakeUnexpected(StringView("insufficient memory for decoded PCM"));
+        return MakeUnexpected(StringView("malformed RIFF/WAVE data or invalid PCM samples"));
+    }
+    return decoded.value();
+}
+
+Expected<AudioClipCookEntry> ParseAudioClipCookMetadata(const Name virtualPath, const Path file, const MetascriptValue value){
+    AudioClipCookEntry entry;
+    if(!AssignCookEntryVirtualPath(virtualPath, file, s_AudioClipDiagnostic, entry))
+        return MakeUnexpected(Failure());
+    if(!value.isNull() && (!CheckMetadataAssetMap(file, value, s_AudioClipDiagnostic) || !ValidateMetadataAssetFields(file, value, s_AudioClipDiagnostic)))
+        return MakeUnexpected(Failure());
+    Path path = file;
+    path.replaceExtension(s_WaveExtension);
+    const auto decoded = ReadWaveClipSource(path);
+    if(!decoded.has_value()){
+        error("Audio clip '{}' failed to import '{}': {}", virtualPath.resolvedText(), path, decoded.error());
+        return MakeUnexpected(Failure());
+    }
+    entry.clip = decoded.value();
+    return entry;
+}
+
+Expected<AudioClipAsset> BuildAudioClipAsset(const AudioClipCookEntry entry){
+    AudioClipAsset asset(entry.virtualPath);
+    asset.setClip(entry.clip);
+    if(!asset.validatePayload())
+        return MakeUnexpected(Failure());
+    return asset;
+}
+
+b8 SerializeAudioClipAsset(const AudioClipAsset asset, mut Vector<u8> binary){
+    binary.clear();
+    if(!asset.validatePayload())
+        return false;
+    const borrow AudioClip clip = asset.clip();
+    AudioClipHeader header;
+    header.sampleRate = clip.sampleRate();
+    header.channels = clip.channels();
+    header.frameCount = clip.frameCount();
+    binary.reserve(size_of<AudioClipHeader>() + clip.samples().size() * size_of<f32>());
+    AppendPOD(binary, header);
+    if(!AppendBinaryVectorPayload(binary, clip.samples()).has_value()){
+        binary.clear();
+        return false;
+    }
+    return true;
+}
+
+registration AssetCodecSerialize(AudioClipAssetCodec, AudioClipAsset, SerializeAudioClipAsset);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

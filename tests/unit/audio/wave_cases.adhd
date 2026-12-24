@@ -1,0 +1,165 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <tests/common/gtest_macros.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void WaveU16(mut Vector<u8> bytes, const u32 value){
+    bytes.push_back(cast<u8>(value & 255u));
+    bytes.push_back(cast<u8>((value >> 8u) & 255u));
+}
+
+Vector<u8> WaveBytes(const u32 tag, const u32 channels, const u32 bits, const Span<u8> pcm, const b8 extended){
+    Vector<u8> bytes;
+    u32 formatBytes = 16u;
+    if(extended)
+        formatBytes = 40u;
+    const u32 stride = channels * (bits / 8u);
+    AppendU32LittleEndian(bytes, 0x46464952u);
+    AppendU32LittleEndian(bytes, 30u + formatBytes + cast<u32>(pcm.size()) + cast<u32>(pcm.size() % 2u));
+    AppendU32LittleEndian(bytes, 0x45564157u);
+    AppendU32LittleEndian(bytes, 0x4b4e554au);
+    AppendU32LittleEndian(bytes, 1u);
+    WaveU16(bytes, 9u);
+    AppendU32LittleEndian(bytes, 0x20746d66u);
+    AppendU32LittleEndian(bytes, formatBytes);
+    if(extended)
+        WaveU16(bytes, 0xfffeu);
+    else
+        WaveU16(bytes, tag);
+    WaveU16(bytes, channels);
+    AppendU32LittleEndian(bytes, 24000u);
+    AppendU32LittleEndian(bytes, 24000u * stride);
+    WaveU16(bytes, stride);
+    WaveU16(bytes, bits);
+    if(extended){
+        WaveU16(bytes, 22u);
+        WaveU16(bytes, bits);
+        AppendU32LittleEndian(bytes, 0u);
+        AppendU32LittleEndian(bytes, tag);
+        AppendU32LittleEndian(bytes, 0x00100000u);
+        AppendU32LittleEndian(bytes, 0xaa000080u);
+        AppendU32LittleEndian(bytes, 0x719b3800u);
+    }
+    AppendU32LittleEndian(bytes, 0x61746164u);
+    AppendU32LittleEndian(bytes, pcm.size());
+    for(const u8 sample : pcm)
+        bytes.push_back(sample);
+    if(pcm.size() % 2u != 0u)
+        bytes.push_back(0u);
+    return bytes;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyAudioWave_ConvertsIntegerWidthsAndSkipsPaddedMetadata(){
+    const Array<u8, 3u> pcm8 = Array<u8, 3u>(0u, 128u, 255u);
+    const auto a = DecodeWaveClip(WaveBytes(1u, 1u, 8u, pcm8, false));
+    ASSERT_TRUE(a.has_value());
+    EXPECT_EQ(a.value().sampleRate(), 24000u);
+    EXPECT_EQ(a.value().frameCount(), 3u);
+    EXPECT_EQ(a.value().samples()[0u], -1.0f);
+    EXPECT_EQ(a.value().samples()[1u], 0.0f);
+    EXPECT_EQ(a.value().samples()[2u], 0.9921875f);
+
+    const Array<u8, 8u> pcm16 = Array<u8, 8u>(0u, 128u, 0u, 64u, 0u, 192u, 255u, 127u);
+    const auto b = DecodeWaveClip(WaveBytes(1u, 2u, 16u, pcm16, false));
+    ASSERT_TRUE(b.has_value());
+    EXPECT_EQ(b.value().channels(), 2u);
+    EXPECT_EQ(b.value().frameCount(), 2u);
+    EXPECT_EQ(b.value().samples()[0u], -1.0f);
+    EXPECT_EQ(b.value().samples()[1u], 0.5f);
+    EXPECT_EQ(b.value().samples()[2u], -0.5f);
+    EXPECT_NEAR(b.value().samples()[3u], 0.999969482421875f, 0.0000001f);
+
+    const Array<u8, 9u> pcm24 = Array<u8, 9u>(0u, 0u, 128u, 1u, 0u, 0u, 255u, 255u, 255u);
+    const auto c = DecodeWaveClip(WaveBytes(1u, 1u, 24u, pcm24, false));
+    ASSERT_TRUE(c.has_value());
+    EXPECT_EQ(c.value().samples()[0u], -1.0f);
+    EXPECT_EQ(c.value().samples()[1u], 1.0f / 8388608.0f);
+    EXPECT_EQ(c.value().samples()[2u], -1.0f / 8388608.0f);
+
+    const Array<u8, 8u> pcm32 = Array<u8, 8u>(0u, 0u, 0u, 128u, 0u, 0u, 0u, 32u);
+    const auto d = DecodeWaveClip(WaveBytes(1u, 1u, 32u, pcm32, true));
+    ASSERT_TRUE(d.has_value());
+    EXPECT_EQ(d.value().samples()[0u], -1.0f);
+    EXPECT_EQ(d.value().samples()[1u], 0.25f);
+}
+
+void VerifyAudioWave_AdmitsExtensibleFloatAndRejectsNonFiniteAndOutOfRangeData(){
+    Vector<u8> payload;
+    AppendF32LittleEndian(payload, -0.75f);
+    AppendF32LittleEndian(payload, 0.25f);
+    const auto decoded = DecodeWaveClip(WaveBytes(3u, 2u, 32u, payload, true));
+    ASSERT_TRUE(decoded.has_value());
+    EXPECT_EQ(decoded.value().samples()[0u], -0.75f);
+    EXPECT_EQ(decoded.value().samples()[1u], 0.25f);
+    AppendU32LittleEndian(payload, 0x7fc00000u);
+    EXPECT_FALSE(DecodeWaveClip(WaveBytes(3u, 1u, 32u, payload, false)).has_value());
+    payload.clear();
+    AppendF32LittleEndian(payload, -1.01f);
+    EXPECT_FALSE(DecodeWaveClip(WaveBytes(3u, 1u, 32u, payload, false)).has_value());
+}
+
+void VerifyAudioWave_FinalOddChunkUsesOnlyDeclaredSamples(){
+    const Array<u8, 1u> pcm = Array<u8, 1u>(192u);
+    Vector<u8> bytes = WaveBytes(1u, 1u, 8u, pcm, false);
+    bytes.pop_back();
+    EXPECT_FALSE(DecodeWaveClip(bytes).has_value());
+    bytes[4u] = cast<u8>(bytes.size() - 8u);
+    const auto unpadded = DecodeWaveClip(bytes);
+    ASSERT_TRUE(unpadded.has_value());
+    EXPECT_EQ(unpadded.value().frameCount(), 1u);
+    EXPECT_EQ(unpadded.value().samples()[0u], 0.5f);
+    bytes.push_back(0u);
+    AppendU32LittleEndian(bytes, 0x61746164u);
+    AppendU32LittleEndian(bytes, 1u);
+    WaveU16(bytes, 192u);
+    bytes[4u] = cast<u8>(bytes.size() - 8u);
+    EXPECT_FALSE(DecodeWaveClip(bytes).has_value());
+}
+
+void VerifyAudioWave_RejectsTruncationFormatMismatchAndUnalignedFrames(){
+    const Array<u8, 4u> pcm = Array<u8, 4u>(1u, 0u, 0u, 64u);
+    Vector<u8> bytes = WaveBytes(1u, 2u, 16u, pcm, false);
+    const Span<u8> whole = Span<u8>(bytes);
+    for(usize count = 0u; count < bytes.size(); ++count)
+        EXPECT_FALSE(DecodeWaveClip(whole.subspan(0u, count)).has_value());
+    bytes[42u] = 0u;
+    EXPECT_FALSE(DecodeWaveClip(bytes).has_value());
+    bytes = WaveBytes(1u, 2u, 16u, pcm, false);
+    bytes[38u] = 1u;
+    EXPECT_FALSE(DecodeWaveClip(bytes).has_value());
+    bytes = WaveBytes(1u, 2u, 16u, pcm, false);
+    bytes[50u] = 0xffu;
+    EXPECT_FALSE(DecodeWaveClip(bytes).has_value());
+    EXPECT_FALSE(DecodeWaveClip(WaveBytes(6u, 1u, 8u, pcm, false)).has_value());
+    EXPECT_FALSE(DecodeWaveClip(WaveBytes(1u, 3u, 8u, pcm, false)).has_value());
+    EXPECT_FALSE(DecodeWaveClip(WaveBytes(1u, 2u, 24u, pcm, false)).has_value());
+    EXPECT_FALSE(DecodeWaveClip(WaveBytes(1u, 1u, 16u, Span<u8>(), false)).has_value());
+    bytes = WaveBytes(1u, 2u, 16u, pcm, true);
+    bytes[60u] = 9u;
+    EXPECT_FALSE(DecodeWaveClip(bytes).has_value());
+    bytes = WaveBytes(1u, 2u, 16u, pcm, true);
+    bytes[48u] = 12u;
+    EXPECT_FALSE(DecodeWaveClip(bytes).has_value());
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(AudioWave, ConvertsIntegerWidthsAndSkipsPaddedMetadata, VerifyAudioWave_ConvertsIntegerWidthsAndSkipsPaddedMetadata)
+NWB_ADHD_GTEST(AudioWave, AdmitsExtensibleFloatAndRejectsNonFiniteAndOutOfRangeData, VerifyAudioWave_AdmitsExtensibleFloatAndRejectsNonFiniteAndOutOfRangeData)
+NWB_ADHD_GTEST(AudioWave, FinalOddChunkUsesOnlyDeclaredSamples, VerifyAudioWave_FinalOddChunkUsesOnlyDeclaredSamples)
+NWB_ADHD_GTEST(AudioWave, RejectsTruncationFormatMismatchAndUnalignedFrames, VerifyAudioWave_RejectsTruncationFormatMismatchAndUnalignedFrames)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

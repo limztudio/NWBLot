@@ -8,6 +8,39 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+void VerifyAudioVoiceControls_CancelBypassesSaturationAndNeverCancelsReusedSlots(){
+    AudioRenderer renderer;
+    AudioMixerConfig config;
+    config.maxVoices = 1u;
+    config.commandCapacity = 1u;
+    ASSERT_TRUE(renderer.start(config).has_value());
+    const Array<f32, 1u> pcm = Array<f32, 1u>(0.5f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), 48000u, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.looping = true;
+    mut AudioMixer mixer = renderer.mixer();
+    const auto queued = mixer.play(clip.value(), params);
+    ASSERT_TRUE(queued.has_value());
+    EXPECT_FALSE(mixer.stop(queued.value()).has_value());
+    ASSERT_TRUE(mixer.cancel(queued.value()).has_value());
+    EXPECT_FALSE(mixer.resume(queued.value()).has_value());
+    Array<f32, 2u> output;
+    mut Span<f32> samples(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(output[0u], 0.0f);
+    const auto replacement = mixer.play(clip.value(), params);
+    ASSERT_TRUE(replacement.has_value());
+    EXPECT_FALSE(mixer.cancel(queued.value()).has_value());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(output[0u], 0.5f);
+    ASSERT_TRUE(mixer.pause(replacement.value()).has_value());
+    ASSERT_TRUE(mixer.cancel(replacement.value()).has_value());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(mixer.snapshot(replacement.value()).value().state, AudioVoiceState::Stopped);
+    EXPECT_EQ(mixer.collectFinished().value(), 1u);
+}
+
 void VerifyAudioVoiceControls_FullQueueRejectsPlayAndParameterChangesWithoutReservingASlot(){
     const Array<f32, 1u> pcm = Array<f32, 1u>(0.5f);
     const auto clip = CreateAudioClip(Span<f32>(pcm), 48000u, 1u);
@@ -165,6 +198,7 @@ void VerifyAudioVoiceControls_RejectedParametersAndOtherProducersCannotConsumeCo
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+NWB_ADHD_GTEST(AudioVoiceControls, CancelBypassesSaturationAndNeverCancelsReusedSlots, VerifyAudioVoiceControls_CancelBypassesSaturationAndNeverCancelsReusedSlots)
 NWB_ADHD_GTEST(AudioVoiceControls, FullQueueRejectsPlayAndParameterChangesWithoutReservingASlot, VerifyAudioVoiceControls_FullQueueRejectsPlayAndParameterChangesWithoutReservingASlot)
 NWB_ADHD_GTEST(AudioVoiceControls, SlotReuseAndRestartInvalidateOldAndForeignHandles, VerifyAudioVoiceControls_SlotReuseAndRestartInvalidateOldAndForeignHandles)
 NWB_ADHD_GTEST(AudioVoiceControls, RejectedParametersAndOtherProducersCannotConsumeCommandSpace, VerifyAudioVoiceControls_RejectedParametersAndOtherProducersCannotConsumeCommandSpace)

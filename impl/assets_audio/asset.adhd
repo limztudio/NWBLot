@@ -1,0 +1,48 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/global.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_AudioClipMagic = 0x4341574eu;
+const u32 s_AudioClipVersion = 1u;
+const StringView s_AudioClipDiagnostic = "Audio clip";
+const StringView s_WaveExtension = ".wav";
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[serialize]
+class AudioClipHeader{
+    public u32 magic = s_AudioClipMagic;
+    public u32 version = s_AudioClipVersion;
+    public u32 sampleRate = 0u;
+    public u32 channels = 0u;
+    public u32 frameCount = 0u;
+    public u32 reserved = 0u;
+}
+
+static_assert(size_of<AudioClipHeader>() == 24u && align_of<AudioClipHeader>() == 1u, "Audio clip payload layout mismatch");
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[asset("audio_clip")]
+class AudioClipAsset{
+    private AudioClip m_clip;
+
+    public const AudioClip clip()const{ return this.m_clip; }
+    public void setClip(const AudioClip clip){ this.m_clip = clip; }
+    public b8 validatePayload()const;
+    public b8 loadBinary(const Span<u8> binary);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

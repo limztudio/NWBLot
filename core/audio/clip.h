@@ -36,7 +36,13 @@ private:
     };
 
 
+private:
+    [[nodiscard]] static Expected<AudioClip, AudioError::Enum> Allocate(u32 sampleRate, u32 channels, u32 frames);
+
+
 public:
+    [[nodiscard]] static Expected<AudioClip, AudioError::Enum> DecodeWave(Span<const u8> file);
+    [[nodiscard]] static Expected<AudioClip, AudioError::Enum> FromFloatBytes(Span<const u8> interleaved, u32 sampleRate, u32 channels);
     [[nodiscard]] static Expected<AudioClip, AudioError::Enum> Create(Span<const f32> interleaved, u32 sampleRate, u32 channels);
 
 

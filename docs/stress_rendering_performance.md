@@ -1,6 +1,6 @@
 # Stress rendering performance
 
-This guide covers the rotating 20-body workload and the settings used to measure it on a selected host. The general benchmark uses a 60 FPS threshold. The animated CSG test with all effects uses a 120 FPS threshold. Both check the average rate of accepted native presentations.
+This guide covers the rotating 20-body workload and the settings used to measure it on a selected host. The examples set a 60 FPS threshold for the general benchmark and a 120 FPS threshold for animated CSG with all effects. Both checks use the average rate of accepted native presentations.
 
 ## Workload and measurement
 
@@ -50,10 +50,11 @@ groups. The group count grows monotonically as rays are appended, so
 parallel continuation writers can publish it with an atomic maximum.
 
 The renderer records each hardware reflection resolve chain in one task.
-The hardware CSG refraction path resets indirect arguments and classifies
-pixels in separate tasks before the resolve. The resolve records fast
-tracing, total-internal-reflection continuation, analytic and streaming
-intersection work, deferred tracing, and final shading with screen fallback.
+Hardware CSG refraction reuses the compatible reflection compaction list when
+available. Otherwise its own tasks initialize indirect arguments and classify
+pixels. The resolve records fast tracing, total-internal-reflection
+continuation, analytic and streaming intersection work, deferred tracing,
+and final shading with screen fallback.
 Barriers between dispatches make counters, indirect arguments, and results
 visible to the next stage. When effects need shared hardware optical scene
 reads, their bounds follow the G-buffer and feed dependent effects.

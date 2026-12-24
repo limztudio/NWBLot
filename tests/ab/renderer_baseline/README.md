@@ -50,7 +50,7 @@ python -m launcher renderer-baseline surfel-gi-complex --no-gpu-validation -- --
 
 Run this from a clean source revision to create an immutable reference. Comparison with `--reference-dir` currently
 rejects this profile: its manifest records `settled-readback`, but the reference loader expects `frame-locked` for
-its nonzero freeze-frame value. Update the loader before using these captures for comparisons. The formal
+its nonzero freeze-frame value. The formal
 `current-renderer-v1` corpus contains the open-box `surfel-gi` profile; the complex A/B profile is separate.
 Its fixture-only GI materials are cooked only into `Testing/gi_smoke_runtime/<config>`, so `surfel-gi-complex` runs from
 that runtime while `surfel-gi` uses the shared `skinning_culling_benchmark_runtime` cook.
@@ -94,7 +94,7 @@ Do not edit or overwrite a corpus reference in place. Replacing it requires a ne
 for every profile, a documented same-revision noise re-capture, a new checksummed registry, and an acceptance-audit
 update explaining why the approved current output changed.
 
-The `transparent-avboit` profile is frame-locked at 96 `onUpdate` world-update callbacks (counted by `tests/smoke/transparent_multi_runtime.adhd`). Its smoke project sets the
+The `transparent-avboit` profile is frame-locked at 96 completed world updates, counted in `onPostUpdate` in `tests/smoke/subsystems/transparent_multi_subsystem.adhd`. Its smoke project sets the
 test-only `NWB_RENDERER_BASELINE_CAPTURE_FREEZE_FRAME` control, suspends further submission, logs the ready marker,
 then allows a fixed 0.75-second present settle while the native event loop remains alive before it captures the
 pinned temporal phase. `transparent-avboit` and `skinned-csg` also set the test-only

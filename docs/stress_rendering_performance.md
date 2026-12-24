@@ -70,7 +70,7 @@ full search.
 
 The direct Stress scene uses the same performance settings during interactive play and measurement. The shared renderer defaults stay unchanged. Explicit smoke environment values override the corresponding base settings. The timing harness supplies explicit map, receiver, photon grid and screen trace settings. Its CLI defaults select `quarter` for `--shadow-receiver-resolution` and `--surfel-gi-resolve-resolution`. Both renderer defaults are `Half`.
 
-| Setting | Renderer default | Direct Stress base (`stress_test_runtime.adhd`) | Explicit performance CLI example |
+| Setting | Renderer default | Direct Stress base (`subsystems/stress_test_subsystem.adhd`) | Explicit performance CLI example |
 | --- | --- | --- | --- |
 | Software shadow backend | Automatic | Automatic; hardware route remains hardware | Automatic |
 | Directional / point map size; budget | 512 / 256; 256 MiB | Unchanged | Unchanged |

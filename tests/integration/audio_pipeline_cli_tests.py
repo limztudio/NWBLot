@@ -17,6 +17,7 @@ audio_emitter_component right;
 right.clip = "project/audio/clip";
 right.volume = 0.5;
 right.pan = 1.0;
+right.bus = 2;
 right.looping = 1;
 audio_emitter_component idle;
 idle.clip = "project/audio/clip";
@@ -102,6 +103,9 @@ def check_pipeline(root: pathlib.Path, dependencies: str, builder: str, gatherer
     clip.unlink()
     run_command(discover, root, failure=True)
     metadata(clip, "audio_clip asset;\n")
+    for bus in ("-1", "32", "0.5"):
+        metadata(entity, EMITTER.replace("right.bus = 2;", f"right.bus = {bus};"))
+        run_command(discover, root, failure=True)
     for invalid in ("right.pan = 2.0;", "right.pitch = 0.0;", "right.unknown = 1;", "main.volume = -1.0;"):
         metadata(entity, EMITTER.replace("asset.components =", invalid + "\nasset.components ="))
         run_command(discover, root, failure=True)

@@ -14,6 +14,7 @@ class AudioEmitterComponent{
     public f32 volume = 1.0f;
     public f32 pan = 0.0f;
     public f32 pitch = 1.0f;
+    public u32 bus = s_AudioMasterBus;
     public b8 looping = false;
     public b8 playing = true;
     public b8 paused = false;
@@ -42,8 +43,14 @@ class AudioListenerComponent{
 
 
 b8 ValidAudioEmitter(const AudioEmitterComponent emitter){
-    return emitter.clip.valid() && IsFinite(VectorSingle(emitter.volume, emitter.pan, emitter.pitch, 0.0f))
-        && emitter.volume >= 0.0f && emitter.volume <= 1.0f && emitter.pan >= -1.0f && emitter.pan <= 1.0f && emitter.pitch > 0.0f;
+    return
+        emitter.clip.valid()
+        && IsFinite(VectorSingle(emitter.volume, emitter.pan, emitter.pitch, 0.0f))
+        && emitter.volume >= 0.0f && emitter.volume <= 1.0f
+        && emitter.pan >= -1.0f && emitter.pan <= 1.0f
+        && emitter.pitch > 0.0f
+        && emitter.bus < s_AudioMaxBuses
+    ;
 }
 
 b8 ValidAudioListener(const AudioListenerComponent listener){

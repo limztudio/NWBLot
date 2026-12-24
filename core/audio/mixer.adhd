@@ -14,6 +14,10 @@ extern class AudioMixer{
     Expected<void, AudioError> setPan(const AudioVoiceHandle handle, const f32 pan);
     Expected<void, AudioError> setPitch(const AudioVoiceHandle handle, const f32 pitch);
     Expected<void, AudioError> setLooping(const AudioVoiceHandle handle, const b8 looping);
+    Expected<void, AudioError> setBus(const AudioVoiceHandle handle, const u32 bus);
+    Expected<void, AudioError> setGraph(const AudioDspGraph graph);
+    Expected<void, AudioError> setBusGain(const u32 bus, const f32 gain);
+    Expected<void, AudioError> setBusMuted(const u32 bus, const b8 muted);
     Expected<AudioVoiceSnapshot, AudioError> snapshot(const AudioVoiceHandle handle)const;
     Expected<usize, AudioError> collectFinished();
 };

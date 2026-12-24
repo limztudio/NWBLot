@@ -10,6 +10,10 @@ extern const u32 s_AudioChannels;
 extern const u32 s_AudioBlockFrames;
 [cpp_name("::NWB::Core::s_AudioBufferFrames")]
 extern const u32 s_AudioBufferFrames;
+[cpp_name("::NWB::Core::s_AudioMasterBus")]
+extern const u32 s_AudioMasterBus;
+[cpp_name("::NWB::Core::s_AudioMaxBuses")]
+extern const u32 s_AudioMaxBuses;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -35,6 +39,10 @@ extern enum AudioError : u8{
     VoiceLimitReached,
     CommandQueueFull,
     WrongThread,
+    InvalidBus,
+    InvalidDspGraph,
+    DspCapacityExceeded,
+    GraphPending,
 };
 
 [cpp_name("::NWB::Core::AudioVoiceState::Enum")]
@@ -54,6 +62,10 @@ extern class AudioMixerConfig{
     usize memoryBudgetBytes;
     u32 maxVoices;
     u32 commandCapacity;
+    u32 busCount;
+    u32 sendCapacity;
+    u32 effectCapacity;
+    u32 delayFrameCapacity;
 };
 
 [cpp_name("::NWB::Core::AudioVoiceParams")]
@@ -62,6 +74,7 @@ extern class AudioVoiceParams{
     f32 pan;
     f32 pitch;
     u32 startFrame;
+    u32 bus;
     b8 looping;
     b8 paused;
 };

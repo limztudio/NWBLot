@@ -1,0 +1,120 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "stream_support.adhd"
+#include <tests/common/gtest_macros.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyAudioDspStream_LiveGraphChangesLeaveQueuedFramesIntact(){
+    AudioStream stream;
+    ASSERT_TRUE(stream.start().has_value());
+    const ArenaMemoryStats pool = OwnerStats(s_MixerArenaName);
+    mut AudioMixer mixer = stream.mixer();
+    const Array<f32, 1u> pcm = Array<f32, 1u>(0.5f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.bus = 1u;
+    params.looping = true;
+    ASSERT_TRUE(mixer.play(clip.value(), params).has_value());
+
+    Array<AudioBusDesc, 1u> buses;
+    buses[0u].bus = 1u;
+    AudioDspGraph graph;
+    graph.buses = Span<AudioBusDesc>(buses);
+    Array<f32, s_AudioBufferFrames * s_AudioChannels> output;
+    mut Span<f32> buffer(output.data(), output.size());
+    f32 previous = 0.0f;
+    for(u32 i = 0u; i < 8u; ++i){
+        buses[0u].gain = cast<f32>(i + 1u) * 0.125f;
+        ASSERT_TRUE(mixer.setGraph(graph).has_value());
+        const auto read = stream.read(buffer);
+        ASSERT_TRUE(read.has_value());
+        ASSERT_EQ(read.value(), s_AudioBufferFrames);
+        for(const f32 sample : output)
+            ASSERT_EQ(sample, previous);
+        ASSERT_TRUE(WaitForAudioFrames(stream, (i + 2u) * s_AudioBufferFrames));
+        previous = buses[0u].gain * 0.5f;
+    }
+    ExpectMemoryStatsEqual(pool, OwnerStats(s_MixerArenaName));
+}
+
+void VerifyAudioDspStream_RapidPlanChangesRenderWholeBlocksInPublicationOrder(){
+    AudioStream stream;
+    ASSERT_TRUE(stream.start().has_value());
+    const ArenaMemoryStats pool = OwnerStats(s_MixerArenaName);
+    mut AudioMixer mixer = stream.mixer();
+    const Array<f32, 2u> pcm = Array<f32, 2u>(0.5f, -0.25f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 2u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.bus = 1u;
+    params.looping = true;
+    ASSERT_TRUE(mixer.play(clip.value(), params).has_value());
+
+    Array<AudioBusDesc, 3u> buses;
+    buses[0u].bus = 1u;
+    buses[0u].parent = 2u;
+    buses[1u].bus = 2u;
+    buses[2u].bus = 3u;
+    Array<AudioBusSend, 1u> sends;
+    sends[0u].source = 1u;
+    sends[0u].destination = 3u;
+    sends[0u].gain = 0.5f;
+    AudioDspGraph graph;
+    graph.buses = Span<AudioBusDesc>(buses);
+    graph.sends = Span<AudioBusSend>(sends);
+    const Array<f32, 2u> gains = Array<f32, 2u>(0.5f, 0.25f);
+    const Array<f32, 2u> levels = Array<f32, 2u>(0.3125f, 0.25f);
+    Array<f32, s_AudioBlockFrames * s_AudioChannels> output;
+    mut Span<f32> buffer(output.data(), output.size());
+    u32 submitted = 0u;
+    u32 observed = 0u;
+    f32 previous = 0.0f;
+    const Timer begin = TimerNow();
+    while(observed < 32u && DurationInMS<u64>(TimerNow(), begin) < s_AudioWaitTimeoutMs){
+        if(submitted < 32u){
+            buses[1u].gain = gains[submitted % 2u];
+            buses[2u].gain = gains[1u - submitted % 2u];
+            const auto result = mixer.setGraph(graph);
+            if(result.has_value())
+                ++submitted;
+            else
+                ASSERT_EQ(result.error(), AudioError::GraphPending);
+        }
+        const auto read = stream.read(buffer);
+        ASSERT_TRUE(read.has_value());
+        if(read.value() == 0u){
+            YieldThread();
+            continue;
+        }
+        ASSERT_EQ(read.value(), s_AudioBlockFrames);
+        if(previous != output[0u]){
+            ASSERT_EQ(output[0u], levels[observed % 2u]);
+            previous = output[0u];
+            ++observed;
+        }
+        for(usize frame = 0u; frame < s_AudioBlockFrames; ++frame){
+            ASSERT_EQ(output[2u * frame], previous);
+            ASSERT_EQ(output[2u * frame + 1u], -0.5f * previous);
+        }
+    }
+    EXPECT_EQ(submitted, 32u);
+    EXPECT_EQ(observed, submitted);
+    ExpectMemoryStatsEqual(pool, OwnerStats(s_MixerArenaName));
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(AudioDspStream, LiveGraphChangesLeaveQueuedFramesIntact, VerifyAudioDspStream_LiveGraphChangesLeaveQueuedFramesIntact)
+NWB_ADHD_GTEST(AudioDspStream, RapidPlanChangesRenderWholeBlocksInPublicationOrder, VerifyAudioDspStream_RapidPlanChangesRenderWholeBlocksInPublicationOrder)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -44,6 +44,13 @@ b8 CheckAudioScene(const Path directory){
     AudioRenderer renderer;
     if(!renderer.start().has_value())
         return false;
+    Array<AudioBusDesc, 1u> buses;
+    buses[0u].bus = 2u;
+    buses[0u].gain = 0.5f;
+    AudioDspGraph graph;
+    graph.buses = Span<AudioBusDesc>(buses);
+    if(!renderer.mixer().setGraph(graph).has_value())
+        return false;
     CpuTaskScheduler tasks(0u);
     World world(storage, tasks);
     ActiveSceneSubsystems scene;
@@ -57,7 +64,7 @@ b8 CheckAudioScene(const Path directory){
     mut Span<f32> samples(output.data(), output.size());
     if(!renderer.render(samples).has_value())
         return false;
-    const Array<f32, 8u> right = Array<f32, 8u>(0.0f, 0.0625f, 0.125f, -0.0625f, -0.25f, -0.09375f, 0.0625f, 0.03125f);
+    const Array<f32, 8u> right = Array<f32, 8u>(0.0f, 0.03125f, 0.0625f, -0.03125f, -0.125f, -0.046875f, 0.03125f, 0.015625f);
     for(usize i = 0u; i < right.size(); ++i){
         if(output[2u * i] != 0.0f || output[2u * i + 1u] != right[i])
             return false;

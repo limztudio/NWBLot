@@ -48,101 +48,28 @@ usize AudioMixer::RequiredBytes(const AudioMixerConfig& config){
     if(config.maxVoices == 0u || config.maxVoices > __hidden_audio_mixer::s_MaxVoices || config.commandCapacity == 0u || config.commandCapacity > __hidden_audio_mixer::s_MaxCommands)
         return 0u;
 
+    const usize dsp = AudioDsp::RequiredBytes(config);
+    if(dsp == 0u)
+        return 0u;
+
     const usize slots = Alloc::PersistentArena::StructureAlignedSize(sizeof(Slot) * config.maxVoices, alignof(Slot));
     const usize voices = Alloc::PersistentArena::StructureAlignedSize(sizeof(AudioVoice) * config.maxVoices, alignof(AudioVoice));
     const usize commands = Alloc::PersistentArena::StructureAlignedSize(sizeof(Command) * config.commandCapacity, alignof(Command));
-    return slots + voices + commands;
-}
-
-Expected<void, AudioError::Enum> AudioMixer::prepare(Alloc::PersistentArena& arena, const AudioMixerConfig& config){
-    auto slots = MakePersistentUnique<Slot[]>(arena, config.maxVoices);
-    auto voices = MakePersistentUnique<AudioVoice[]>(arena, config.maxVoices);
-    auto commands = MakePersistentUnique<Command[]>(arena, config.commandCapacity);
-    if(!slots || !voices || !commands)
-        return MakeUnexpected(AudioError::OutOfMemory);
-
-    m_slots = Move(slots);
-    m_voices = Move(voices);
-    m_commands = Move(commands);
-    m_capacity = config.maxVoices;
-    m_commandCapacity = config.commandCapacity;
-    m_producer = QueryCurrentThreadId();
-    return {};
-}
-
-void AudioMixer::reset()noexcept{
-    for(u32 index = 0u; index < m_capacity; ++index){
-        m_voices[index] = {};
-        m_slots[index].clip = {};
-        m_slots[index].generation = 0u;
-        m_slots[index].cancelled.store(false, MemoryOrder::relaxed);
-        m_slots[index].snapshot.store({}, MemoryOrder::relaxed);
-    }
-    m_published.store(0u, MemoryOrder::relaxed);
-    m_consumed.store(0u, MemoryOrder::relaxed);
-}
-
-void AudioMixer::release()noexcept{
-    m_commands.reset();
-    m_voices.reset();
-    m_slots.reset();
-    m_capacity = 0u;
-    m_commandCapacity = 0u;
-    m_producer = {};
-    m_published.store(0u, MemoryOrder::relaxed);
-    m_consumed.store(0u, MemoryOrder::relaxed);
+    return slots + voices + commands + dsp;
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<void, AudioError::Enum> AudioMixer::checkProducer()const noexcept{
-    if(m_capacity == 0u)
-        return MakeUnexpected(AudioError::NotRunning);
-    if(QueryCurrentThreadId() != m_producer)
-        return MakeUnexpected(AudioError::WrongThread);
-    return {};
-}
-
-Expected<AudioVoiceSnapshot, AudioError::Enum> AudioMixer::snapshot(const AudioVoiceHandle handle)const noexcept{
-    if(const auto owner = checkProducer(); !owner)
-        return MakeUnexpected(owner.error());
-    if(!handle.valid() || handle.index >= m_capacity || m_slots[handle.index].generation != handle.generation)
-        return MakeUnexpected(AudioError::InvalidVoice);
-    return m_slots[handle.index].snapshot.load(MemoryOrder::acquire);
-}
-
-Expected<usize, AudioError::Enum> AudioMixer::collectFinished()noexcept{
-    if(const auto owner = checkProducer(); !owner)
-        return MakeUnexpected(owner.error());
-
-    usize collected = 0u;
-    for(u32 index = 0u; index < m_capacity; ++index){
-        Slot& slot = m_slots[index];
-        if(slot.clip.valid() && slot.snapshot.load(MemoryOrder::acquire).state == AudioVoiceState::Stopped){
-            slot.clip = {};
-            ++collected;
-        }
-    }
-    return collected;
-}
-
-b8 AudioMixer::queueFull()const noexcept{
-    return m_published.load(MemoryOrder::relaxed) - m_consumed.load(MemoryOrder::acquire) >= m_commandCapacity;
-}
-
-void AudioMixer::publish(const Command& command)noexcept{
-    const u64 write = m_published.load(MemoryOrder::relaxed);
-    m_commands[write % m_commandCapacity] = command;
-    m_published.store(write + 1u, MemoryOrder::release);
-}
-
 Expected<AudioVoiceHandle, AudioError::Enum> AudioMixer::play(const AudioClip& clip, const AudioVoiceParams& params)noexcept{
     if(const auto owner = checkProducer(); !owner)
         return MakeUnexpected(owner.error());
     if(!clip.valid())
         return MakeUnexpected(AudioError::InvalidClip);
+    if(!m_dsp.validBus(params.bus))
+        return MakeUnexpected(AudioError::InvalidBus);
+
     const u64 step = AudioVoice::PlaybackStep(clip.sampleRate(), params.pitch);
     if(!__hidden_audio_mixer::ValidVolume(params.volume) || !__hidden_audio_mixer::ValidPan(params.pan) || step == 0u || params.startFrame >= clip.frameCount())
         return MakeUnexpected(AudioError::InvalidVoiceParameters);
@@ -163,27 +90,6 @@ Expected<AudioVoiceHandle, AudioError::Enum> AudioMixer::play(const AudioClip& c
         return handle;
     }
     return MakeUnexpected(AudioError::VoiceLimitReached);
-}
-
-Expected<void, AudioError::Enum> AudioMixer::enqueue(Command command)noexcept{
-    const auto current = snapshot(command.handle);
-    if(!current)
-        return MakeUnexpected(current.error());
-    if(current->state == AudioVoiceState::Stopped || m_slots[command.handle.index].cancelled.load(MemoryOrder::relaxed))
-        return MakeUnexpected(AudioError::InvalidVoice);
-
-    if(command.operation == Operation::Pitch){
-        command.step = AudioVoice::PlaybackStep(m_slots[command.handle.index].clip.sampleRate(), command.params.pitch);
-        if(command.step == 0u)
-            return MakeUnexpected(AudioError::InvalidVoiceParameters);
-    }
-    if(!__hidden_audio_mixer::ValidVolume(command.params.volume) || !__hidden_audio_mixer::ValidPan(command.params.pan))
-        return MakeUnexpected(AudioError::InvalidVoiceParameters);
-    if(queueFull())
-        return MakeUnexpected(AudioError::CommandQueueFull);
-
-    publish(command);
-    return {};
 }
 
 Expected<void, AudioError::Enum> AudioMixer::stop(const AudioVoiceHandle handle)noexcept{
@@ -221,6 +127,168 @@ Expected<void, AudioError::Enum> AudioMixer::setPitch(const AudioVoiceHandle han
 
 Expected<void, AudioError::Enum> AudioMixer::setLooping(const AudioVoiceHandle handle, const b8 looping)noexcept{
     return enqueue({ .handle = handle, .operation = Operation::Looping, .params = { .looping = looping } });
+}
+
+Expected<void, AudioError::Enum> AudioMixer::setBus(const AudioVoiceHandle handle, const u32 bus)noexcept{
+    return enqueue({ .handle = handle, .operation = Operation::Route, .params = { .bus = bus } });
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<void, AudioError::Enum> AudioMixer::setGraph(const AudioDspGraph& graph)noexcept{
+    if(const auto owner = checkProducer(); !owner)
+        return MakeUnexpected(owner.error());
+    if(queueFull())
+        return MakeUnexpected(AudioError::CommandQueueFull);
+    if(const auto result = m_dsp.stage(graph); !result)
+        return MakeUnexpected(result.error());
+
+    publish({ .operation = Operation::Graph });
+    return {};
+}
+
+Expected<void, AudioError::Enum> AudioMixer::setBusGain(const u32 bus, const f32 gain)noexcept{
+    return enqueueBus(Operation::BusGain, bus, gain);
+}
+
+Expected<void, AudioError::Enum> AudioMixer::setBusMuted(const u32 bus, const b8 muted)noexcept{
+    return enqueueBus(muted ? Operation::MuteBus : Operation::UnmuteBus, bus, 1.0f);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<AudioVoiceSnapshot, AudioError::Enum> AudioMixer::snapshot(const AudioVoiceHandle handle)const noexcept{
+    if(const auto owner = checkProducer(); !owner)
+        return MakeUnexpected(owner.error());
+    if(!handle.valid() || handle.index >= m_capacity || m_slots[handle.index].generation != handle.generation)
+        return MakeUnexpected(AudioError::InvalidVoice);
+    return m_slots[handle.index].snapshot.load(MemoryOrder::acquire);
+}
+
+Expected<usize, AudioError::Enum> AudioMixer::collectFinished()noexcept{
+    if(const auto owner = checkProducer(); !owner)
+        return MakeUnexpected(owner.error());
+
+    usize collected = 0u;
+    for(u32 index = 0u; index < m_capacity; ++index){
+        Slot& slot = m_slots[index];
+        if(slot.clip.valid() && slot.snapshot.load(MemoryOrder::acquire).state == AudioVoiceState::Stopped){
+            slot.clip = {};
+            ++collected;
+        }
+    }
+    return collected;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<void, AudioError::Enum> AudioMixer::prepare(Alloc::PersistentArena& arena, const AudioMixerConfig& config){
+    auto slots = MakePersistentUnique<Slot[]>(arena, config.maxVoices);
+    auto voices = MakePersistentUnique<AudioVoice[]>(arena, config.maxVoices);
+    auto commands = MakePersistentUnique<Command[]>(arena, config.commandCapacity);
+    if(!slots || !voices || !commands)
+        return MakeUnexpected(AudioError::OutOfMemory);
+
+    if(const auto result = m_dsp.prepare(arena, config); !result)
+        return MakeUnexpected(result.error());
+
+    m_slots = Move(slots);
+    m_voices = Move(voices);
+    m_commands = Move(commands);
+    m_capacity = config.maxVoices;
+    m_commandCapacity = config.commandCapacity;
+    m_producer = QueryCurrentThreadId();
+    return {};
+}
+
+void AudioMixer::reset()noexcept{
+    m_dsp.reset();
+    for(u32 index = 0u; index < m_capacity; ++index){
+        m_voices[index] = {};
+        m_slots[index].clip = {};
+        m_slots[index].generation = 0u;
+        m_slots[index].cancelled.store(false, MemoryOrder::relaxed);
+        m_slots[index].snapshot.store({}, MemoryOrder::relaxed);
+    }
+    m_published.store(0u, MemoryOrder::relaxed);
+    m_consumed.store(0u, MemoryOrder::relaxed);
+}
+
+void AudioMixer::release()noexcept{
+    m_dsp.release();
+    m_commands.reset();
+    m_voices.reset();
+    m_slots.reset();
+    m_capacity = 0u;
+    m_commandCapacity = 0u;
+    m_producer = {};
+    m_published.store(0u, MemoryOrder::relaxed);
+    m_consumed.store(0u, MemoryOrder::relaxed);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<void, AudioError::Enum> AudioMixer::checkProducer()const noexcept{
+    if(m_capacity == 0u)
+        return MakeUnexpected(AudioError::NotRunning);
+    if(QueryCurrentThreadId() != m_producer)
+        return MakeUnexpected(AudioError::WrongThread);
+    return {};
+}
+
+Expected<void, AudioError::Enum> AudioMixer::enqueue(Command command)noexcept{
+    const auto current = snapshot(command.handle);
+    if(!current)
+        return MakeUnexpected(current.error());
+    if(current->state == AudioVoiceState::Stopped || m_slots[command.handle.index].cancelled.load(MemoryOrder::relaxed))
+        return MakeUnexpected(AudioError::InvalidVoice);
+
+    if(command.operation == Operation::Route && !m_dsp.validBus(command.params.bus))
+        return MakeUnexpected(AudioError::InvalidBus);
+    if(command.operation == Operation::Pitch){
+        command.step = AudioVoice::PlaybackStep(m_slots[command.handle.index].clip.sampleRate(), command.params.pitch);
+        if(command.step == 0u)
+            return MakeUnexpected(AudioError::InvalidVoiceParameters);
+    }
+    if(!__hidden_audio_mixer::ValidVolume(command.params.volume) || !__hidden_audio_mixer::ValidPan(command.params.pan))
+        return MakeUnexpected(AudioError::InvalidVoiceParameters);
+    if(queueFull())
+        return MakeUnexpected(AudioError::CommandQueueFull);
+
+    publish(command);
+    return {};
+}
+
+Expected<void, AudioError::Enum> AudioMixer::enqueueBus(const Operation operation, const u32 bus, const f32 gain)noexcept{
+    if(const auto owner = checkProducer(); !owner)
+        return MakeUnexpected(owner.error());
+    if(!m_dsp.validBus(bus))
+        return MakeUnexpected(AudioError::InvalidBus);
+    if(!AudioDsp::ValidGain(gain))
+        return MakeUnexpected(AudioError::InvalidDspGraph);
+    if(queueFull())
+        return MakeUnexpected(AudioError::CommandQueueFull);
+
+    publish({ .operation = operation, .params = { .volume = gain, .bus = bus } });
+    return {};
+}
+
+b8 AudioMixer::queueFull()const noexcept{
+    return m_published.load(MemoryOrder::relaxed) - m_consumed.load(MemoryOrder::acquire) >= m_commandCapacity;
+}
+
+void AudioMixer::publish(const Command& command)noexcept{
+    const u64 write = m_published.load(MemoryOrder::relaxed);
+    m_commands[write % m_commandCapacity] = command;
+    m_published.store(write + 1u, MemoryOrder::release);
 }
 
 

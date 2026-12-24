@@ -29,6 +29,7 @@ struct AudioVoice{
     u64 step = 0u;
     u64 length = 0u;
     u32 channels = 0u;
+    u32 bus = s_AudioMasterBus;
     f32 volume = 1.0f;
     f32 pan = 0.0f;
     b8 looping = false;

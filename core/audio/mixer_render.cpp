@@ -14,31 +14,6 @@ NWB_CORE_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-namespace __hidden_audio_mix_output{
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-template<usize Samples>
-FOUNDATION_INLINE void Clamp(const Span<f32> output)noexcept{
-    constexpr usize s_Bytes = Samples * sizeof(f32);
-    SIMDVectorSingle sum = VectorZero();
-    FOUNDATION_MEMCPY(&sum, sizeof(sum), output.data(), s_Bytes);
-    sum = VectorMin(s_SIMDOne, VectorMax(s_SIMDNegativeOne, sum));
-    FOUNDATION_MEMCPY(output.data(), output.size_bytes(), &sum, s_Bytes);
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-};
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 void AudioMixer::retire(const u32 index)noexcept{
     AudioVoice& voice = m_voices[index];
     const u32 frame = voice.sourceFrame();
@@ -47,6 +22,14 @@ void AudioMixer::retire(const u32 index)noexcept{
 }
 
 void AudioMixer::apply(const Command& command)noexcept{
+    switch(command.operation){
+    case Operation::Graph: m_dsp.activate(); return;
+    case Operation::BusGain: m_dsp.activeBus(command.params.bus).gain = command.params.volume; return;
+    case Operation::MuteBus: m_dsp.activeBus(command.params.bus).muted = true; return;
+    case Operation::UnmuteBus: m_dsp.activeBus(command.params.bus).muted = false; return;
+    default: break;
+    }
+
     const u32 index = command.handle.index;
     AudioVoice& voice = m_voices[index];
     if(command.operation != Operation::Play && voice.generation != command.handle.generation)
@@ -62,6 +45,7 @@ void AudioMixer::apply(const Command& command)noexcept{
             .step = command.step,
             .length = clip.frameCount() * AudioVoice::s_FrameUnits,
             .channels = clip.channels(),
+            .bus = command.params.bus,
             .volume = command.params.volume,
             .pan = command.params.pan,
             .looping = command.params.looping,
@@ -76,6 +60,8 @@ void AudioMixer::apply(const Command& command)noexcept{
     case Operation::Pan: voice.pan = command.params.pan; break;
     case Operation::Pitch: voice.step = command.step; break;
     case Operation::Looping: voice.looping = command.params.looping; break;
+    case Operation::Route: voice.bus = command.params.bus; break;
+    default: break;
     }
 }
 
@@ -87,7 +73,6 @@ void AudioMixer::mix(const Span<f32> interleaved)noexcept NWB_AUDIO_NONBLOCKING{
     if(begin != end)
         m_consumed.store(end, MemoryOrder::release);
 
-    b8 mixed = false;
     for(u32 index = 0u; index < m_capacity; ++index){
         AudioVoice& voice = m_voices[index];
         if(voice.generation == 0u)
@@ -97,8 +82,7 @@ void AudioMixer::mix(const Span<f32> interleaved)noexcept NWB_AUDIO_NONBLOCKING{
             continue;
         }
         if(!voice.paused){
-            voice.mix(interleaved);
-            mixed = true;
+            voice.mix(m_dsp.input(voice.bus, interleaved));
             if(voice.position == voice.length){
                 retire(index);
                 continue;
@@ -108,13 +92,7 @@ void AudioMixer::mix(const Span<f32> interleaved)noexcept NWB_AUDIO_NONBLOCKING{
         m_slots[index].snapshot.store({ state, voice.sourceFrame() }, MemoryOrder::release);
     }
 
-    if(!mixed)
-        return;
-    usize i = 0u;
-    for(; i + 4u <= interleaved.size(); i += 4u)
-        __hidden_audio_mix_output::Clamp<4u>(interleaved.subspan(i));
-    if(i < interleaved.size())
-        __hidden_audio_mix_output::Clamp<2u>(interleaved.subspan(i));
+    m_dsp.process(interleaved);
 }
 
 

@@ -1,0 +1,280 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "stream_support.adhd"
+#include <tests/common/gtest_macros.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyAudioDspEffects_FilteringContinuesAfterVoiceRetirement(){
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    Array<AudioEffectDesc, 1u> effects;
+    effects[0u].type = AudioEffectType::LowPass;
+    effects[0u].cutoffHz = 12000.0f;
+    AudioDspGraph graph;
+    graph.effects = Span<AudioEffectDesc>(effects);
+    ASSERT_TRUE(renderer.mixer().setGraph(graph).has_value());
+    const Array<f32, 2u> pcm = Array<f32, 2u>(1.0f, -0.5f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 2u);
+    ASSERT_TRUE(clip.has_value());
+    ASSERT_TRUE(renderer.mixer().play(clip.value()).has_value());
+    Array<f32, 2u> output;
+    mut Span<f32> view(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.5f);
+    EXPECT_EQ(output[1u], -0.25f);
+    const auto collected = renderer.mixer().collectFinished();
+    ASSERT_TRUE(collected.has_value());
+    ASSERT_EQ(collected.value(), 1u);
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.5f);
+    EXPECT_EQ(output[1u], -0.25f);
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.0f);
+    EXPECT_EQ(output[1u], 0.0f);
+}
+
+void VerifyAudioDspEffects_HighPassAndLowPassUseIndependentStereoStateAndWetMix(){
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    Array<AudioEffectDesc, 3u> effects;
+    effects[0u].type = AudioEffectType::HighPass;
+    effects[0u].cutoffHz = 12000.0f;
+    effects[0u].wet = 0.5f;
+    effects[1u].type = AudioEffectType::Delay;
+    effects[1u].bypass = true;
+    effects[2u].type = AudioEffectType::LowPass;
+    effects[2u].cutoffHz = 12000.0f;
+    AudioDspGraph graph;
+    graph.effects = Span<AudioEffectDesc>(effects);
+    ASSERT_TRUE(renderer.mixer().setGraph(graph).has_value());
+    const Array<f32, 2u> pcm = Array<f32, 2u>(1.0f, 0.0f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 2u);
+    ASSERT_TRUE(clip.has_value());
+    ASSERT_TRUE(renderer.mixer().play(clip.value()).has_value());
+    Array<f32, 6u> output;
+    mut Span<f32> view(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.375f);
+    EXPECT_EQ(output[2u], 0.25f);
+    EXPECT_EQ(output[4u], -0.125f);
+    EXPECT_EQ(output[1u], 0.0f);
+    EXPECT_EQ(output[3u], 0.0f);
+    EXPECT_EQ(output[5u], 0.0f);
+}
+
+void VerifyAudioDspEffects_DelaySendAndFeedbackAdvanceThroughMuteWithoutActiveVoices(){
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    Array<AudioBusSend, 1u> sends;
+    sends[0u].source = 1u;
+    sends[0u].destination = 2u;
+    sends[0u].gain = 0.5f;
+    Array<AudioEffectDesc, 1u> effects;
+    effects[0u].bus = 2u;
+    effects[0u].type = AudioEffectType::Delay;
+    effects[0u].delayFrames = 2u;
+    effects[0u].feedback = 0.5f;
+    AudioDspGraph graph;
+    graph.sends = Span<AudioBusSend>(sends);
+    graph.effects = Span<AudioEffectDesc>(effects);
+    ASSERT_TRUE(mixer.setGraph(graph).has_value());
+    const Array<f32, 2u> pcm = Array<f32, 2u>(0.75f, -0.5f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 2u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.bus = 1u;
+    ASSERT_TRUE(mixer.play(clip.value(), params).has_value());
+    Array<f32, 4u> output;
+    mut Span<f32> view(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.75f);
+    EXPECT_EQ(output[1u], -0.5f);
+    EXPECT_EQ(output[2u], 0.0f);
+    const auto collected = mixer.collectFinished();
+    ASSERT_TRUE(collected.has_value());
+    ASSERT_EQ(collected.value(), 1u);
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.375f);
+    EXPECT_EQ(output[1u], -0.25f);
+    ASSERT_TRUE(mixer.setBusMuted(2u, true).has_value());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.0f);
+    ASSERT_TRUE(mixer.setBusMuted(2u, false).has_value());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.09375f);
+    EXPECT_EQ(output[1u], -0.0625f);
+
+    renderer.reset();
+    ASSERT_TRUE(renderer.render(view).has_value());
+    for(const f32 sample : output)
+        EXPECT_EQ(sample, 0.0f);
+    ASSERT_TRUE(mixer.play(clip.value(), params).has_value());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.375f);
+    ASSERT_TRUE(mixer.setGraph(graph).has_value());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    for(const f32 sample : output)
+        EXPECT_EQ(sample, 0.0f);
+}
+
+void VerifyAudioDspEffects_ReverbUsesDampedFeedbackAndFreshHistoryAcrossBlockBoundaries(){
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    const ArenaMemoryStats pool = OwnerStats(s_MixerArenaName);
+    Array<AudioEffectDesc, 1u> effects;
+    effects[0u].type = AudioEffectType::Reverb;
+    effects[0u].feedback = 0.5f;
+    effects[0u].damping = 0.5f;
+    AudioDspGraph graph;
+    graph.effects = Span<AudioEffectDesc>(effects);
+    ASSERT_TRUE(renderer.mixer().setGraph(graph).has_value());
+    const Array<f32, 2u> pcm = Array<f32, 2u>(0.5f, 0.0f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 2u);
+    ASSERT_TRUE(clip.has_value());
+    ASSERT_TRUE(renderer.mixer().play(clip.value()).has_value());
+    Array<f32, 2812u> output;
+    output[0u] = -1.0f;
+    output[2811u] = 1.0f;
+    mut Span<f32> all(output.data(), output.size());
+    mut Span<f32> view = all.subspan(1u, output.size() - 2u);
+    ASSERT_TRUE(renderer.render(view).has_value());
+    for(usize i = 0u; i < 701u * 2u; ++i)
+        ASSERT_EQ(view[i], 0.0f);
+    EXPECT_EQ(view[701u * 2u], 0.125f);
+    EXPECT_EQ(view[701u * 2u + 1u], 0.0f);
+    EXPECT_EQ(view[1151u * 2u + 1u], 0.125f);
+    EXPECT_EQ(view[1402u * 2u], 0.015625f);
+    EXPECT_EQ(view[1403u * 2u], 0.0078125f);
+    EXPECT_EQ(output[0u], -1.0f);
+    EXPECT_EQ(output[2811u], 1.0f);
+
+    renderer.reset();
+    ASSERT_TRUE(renderer.render(view).has_value());
+    for(const f32 sample : view)
+        ASSERT_EQ(sample, 0.0f);
+    ExpectMemoryStatsEqual(pool, OwnerStats(s_MixerArenaName));
+}
+
+void VerifyAudioDspEffects_LimiterLinksChannelsAndReleasesAcrossRenderCalls(){
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    AudioDspGraph graph;
+    graph.limiter.enabled = true;
+    graph.limiter.ceiling = 0.5f;
+    graph.limiter.releaseMs = 100.0f;
+    ASSERT_TRUE(mixer.setGraph(graph).has_value());
+    ASSERT_TRUE(mixer.setBusGain(s_AudioMasterBus, 2.0f).has_value());
+    const Array<f32, 4u> pcm = Array<f32, 4u>(1.0f, -0.5f, 0.25f, -0.125f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 2u);
+    ASSERT_TRUE(clip.has_value());
+    ASSERT_TRUE(mixer.play(clip.value()).has_value());
+    Array<f32, 2u> output;
+    mut Span<f32> view(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.5f);
+    EXPECT_EQ(output[1u], -0.25f);
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_NEAR(output[0u], 0.12507812f, 0.0000001f);
+    EXPECT_EQ(output[1u], -0.5f * output[0u]);
+
+    renderer.reset();
+    AudioVoiceParams params;
+    params.startFrame = 1u;
+    ASSERT_TRUE(mixer.play(clip.value(), params).has_value());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.5f);
+    EXPECT_EQ(output[1u], -0.25f);
+
+    graph.limiter.releaseMs = 0.0f;
+    ASSERT_TRUE(mixer.setGraph(graph).has_value());
+    ASSERT_TRUE(mixer.play(clip.value()).has_value());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.5f);
+    EXPECT_EQ(output[1u], -0.25f);
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.25f);
+    EXPECT_EQ(output[1u], -0.125f);
+}
+
+void VerifyAudioDspEffects_IrregularPartitionsMatchOneRenderWithAFullHistoryPool(){
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    Array<AudioBusSend, 1u> sends;
+    sends[0u].source = 1u;
+    sends[0u].destination = 2u;
+    sends[0u].gain = 0.75f;
+    Array<AudioEffectDesc, 4u> effects;
+    effects[0u].bus = 2u;
+    effects[0u].type = AudioEffectType::Delay;
+    effects[0u].delayFrames = 244u;
+    effects[0u].feedback = 0.375f;
+    effects[1u].bus = 1u;
+    effects[1u].type = AudioEffectType::LowPass;
+    effects[1u].cutoffHz = 4600.0f;
+    effects[2u].bus = 2u;
+    effects[2u].type = AudioEffectType::Reverb;
+    effects[2u].wet = 0.375f;
+    effects[3u].type = AudioEffectType::HighPass;
+    effects[3u].cutoffHz = 180.0f;
+    AudioDspGraph graph;
+    graph.sends = Span<AudioBusSend>(sends);
+    graph.effects = Span<AudioEffectDesc>(effects);
+    graph.limiter.enabled = true;
+    graph.limiter.ceiling = 0.125f;
+    ASSERT_TRUE(mixer.setGraph(graph).has_value());
+
+    const Array<f32, 6u> pcm = Array<f32, 6u>(1.0f, -0.25f, 0.5f, -0.5f, 0.0f, 0.25f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), 32000u, 2u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.bus = 1u;
+    params.looping = true;
+    Array<f32, 8194u> single;
+    Array<f32, 8194u> split;
+    mut Span<f32> whole(single.data(), single.size());
+    mut Span<f32> parts(split.data(), split.size());
+    ASSERT_TRUE(mixer.play(clip.value(), params).has_value());
+    ASSERT_TRUE(renderer.render(whole).has_value());
+    EXPECT_EQ(single[0u], 0.125f);
+
+    renderer.reset();
+    ASSERT_TRUE(mixer.play(clip.value(), params).has_value());
+    const Array<usize, 5u> lengths = Array<usize, 5u>(2u, 126u, 514u, 14u, 1000u);
+    usize offset = 0u;
+    usize part = 0u;
+    while(offset < split.size()){
+        const usize count = Min(lengths[part % lengths.size()], split.size() - offset);
+        mut Span<f32> view = parts.subspan(offset, count);
+        ASSERT_TRUE(renderer.render(view).has_value());
+        offset += count;
+        ++part;
+    }
+    for(usize i = 0u; i < split.size(); ++i){
+        ASSERT_EQ(split[i], single[i]);
+        ASSERT_LE(Abs(split[i]), 0.125f);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(AudioDspEffects, FilteringContinuesAfterVoiceRetirement, VerifyAudioDspEffects_FilteringContinuesAfterVoiceRetirement)
+NWB_ADHD_GTEST(AudioDspEffects, HighPassAndLowPassUseIndependentStereoStateAndWetMix, VerifyAudioDspEffects_HighPassAndLowPassUseIndependentStereoStateAndWetMix)
+NWB_ADHD_GTEST(AudioDspEffects, DelaySendAndFeedbackAdvanceThroughMuteWithoutActiveVoices, VerifyAudioDspEffects_DelaySendAndFeedbackAdvanceThroughMuteWithoutActiveVoices)
+NWB_ADHD_GTEST(AudioDspEffects, ReverbUsesDampedFeedbackAndFreshHistoryAcrossBlockBoundaries, VerifyAudioDspEffects_ReverbUsesDampedFeedbackAndFreshHistoryAcrossBlockBoundaries)
+NWB_ADHD_GTEST(AudioDspEffects, LimiterLinksChannelsAndReleasesAcrossRenderCalls, VerifyAudioDspEffects_LimiterLinksChannelsAndReleasesAcrossRenderCalls)
+NWB_ADHD_GTEST(AudioDspEffects, IrregularPartitionsMatchOneRenderWithAFullHistoryPool, VerifyAudioDspEffects_IrregularPartitionsMatchOneRenderWithAFullHistoryPool)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

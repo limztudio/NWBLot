@@ -24,7 +24,7 @@ b8 AudioEmitterComponentAsset::loadComponentPayload(const Span<u8> payload){
     const auto version = ReadPOD<u32>(payload, cursor);
     const auto hash = ReadPOD<NameHash>(payload, cursor);
     const auto decoded = ReadPOD<AudioEmitterSettings>(payload, cursor);
-    if(!version.has_value() || version.value() != s_AudioComponentVersion || !hash.has_value() || !decoded.has_value())
+    if(!version.has_value() || version.value() != s_AudioEmitterVersion || !hash.has_value() || !decoded.has_value())
         return false;
     const AudioEmitterSettings p = decoded.value();
     if(p.reserved != 0u || p.looping > 1u || p.playing > 1u || p.paused > 1u)
@@ -34,6 +34,7 @@ b8 AudioEmitterComponentAsset::loadComponentPayload(const Span<u8> payload){
     candidate.volume = p.volume;
     candidate.pan = p.pan;
     candidate.pitch = p.pitch;
+    candidate.bus = p.bus;
     candidate.looping = p.looping != 0u;
     candidate.playing = p.playing != 0u;
     candidate.paused = p.paused != 0u;
@@ -55,12 +56,13 @@ b8 AudioEmitterComponentAsset::serializeComponentPayload(mut Vector<u8> outPaylo
 b8 AudioEmitterComponentAsset::appendValidatedComponentPayload(mut Vector<u8> outBinary)const{
     if(!CanAppendBytes(outBinary, s_AudioEmitterPayloadBytes))
         return false;
-    AppendPOD(outBinary, s_AudioComponentVersion);
+    AppendPOD(outBinary, s_AudioEmitterVersion);
     AppendPOD(outBinary, this.component.clip.name().hash());
     AudioEmitterSettings payload;
     payload.volume = this.component.volume;
     payload.pan = this.component.pan;
     payload.pitch = this.component.pitch;
+    payload.bus = this.component.bus;
     payload.looping = cast<u8>(this.component.looping);
     payload.playing = cast<u8>(this.component.playing);
     payload.paused = cast<u8>(this.component.paused);
@@ -84,7 +86,7 @@ b8 AudioListenerComponentAsset::loadComponentPayload(const Span<u8> payload){
     if(!decoded.has_value())
         return false;
     const AudioListenerPayload p = decoded.value();
-    if(p.version != s_AudioComponentVersion || p.reserved != 0u || p.enabled > 1u || p.muted > 1u)
+    if(p.version != s_AudioListenerVersion || p.reserved != 0u || p.enabled > 1u || p.muted > 1u)
         return false;
     AudioListenerComponent candidate;
     candidate.volume = p.volume;

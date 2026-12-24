@@ -1,0 +1,374 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "stream_support.adhd"
+#include <tests/common/gtest_macros.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void ExpectDspError(const Expected<void, AudioError> result, const AudioError expected){
+    ASSERT_FALSE(result.has_value());
+    EXPECT_EQ(result.error(), expected);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyAudioDspGraph_BranchesSumPostFaderBeforeTheMaster(){
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    Array<AudioBusDesc, 3u> buses;
+    buses[0u].bus = 1u;
+    buses[0u].gain = 0.5f;
+    buses[1u].bus = 3u;
+    buses[1u].parent = 1u;
+    buses[1u].gain = 0.5f;
+    buses[2u].bus = 2u;
+    buses[2u].parent = 1u;
+    Array<AudioBusSend, 1u> sends;
+    sends[0u].source = 3u;
+    sends[0u].destination = 2u;
+    sends[0u].gain = 0.5f;
+    AudioDspGraph graph;
+    graph.buses = Span<AudioBusDesc>(buses);
+    graph.sends = Span<AudioBusSend>(sends);
+    ASSERT_TRUE(mixer.setGraph(graph).has_value());
+    buses[0u].gain = 0.0f;
+    sends[0u].gain = 0.0f;
+
+    const Array<f32, 2u> pcm = Array<f32, 2u>(1.0f, -0.5f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 2u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.bus = 3u;
+    params.looping = true;
+    const auto voice = mixer.play(clip.value(), params);
+    ASSERT_TRUE(voice.has_value());
+    Array<f32, 6u> output;
+    mut Span<f32> view(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.375f);
+    EXPECT_EQ(output[5u], -0.1875f);
+    ASSERT_TRUE(mixer.setBusMuted(3u, true).has_value());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    for(const f32 sample : output)
+        EXPECT_EQ(sample, 0.0f);
+    ASSERT_TRUE(mixer.setBus(voice.value(), 1u).has_value());
+    ASSERT_TRUE(mixer.setBusGain(1u, 0.25f).has_value());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[4u], 0.25f);
+    EXPECT_EQ(output[5u], -0.125f);
+}
+
+void VerifyAudioDspGraph_CyclesAndDuplicateRoutesNeverReplaceTheActivePlan(){
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    const Array<f32, 1u> pcm = Array<f32, 1u>(1.0f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.bus = 1u;
+    params.looping = true;
+    ASSERT_TRUE(mixer.play(clip.value(), params).has_value());
+    ASSERT_TRUE(mixer.setBusGain(1u, 0.25f).has_value());
+
+    AudioDspGraph graph;
+    Array<AudioBusDesc, 2u> buses;
+    graph.buses = Span<AudioBusDesc>(buses);
+    buses[0u].bus = 1u;
+    buses[1u].bus = 1u;
+    ExpectDspError(mixer.setGraph(graph), AudioError::InvalidDspGraph);
+    buses[1u].bus = 2u;
+    buses[0u].parent = 2u;
+    buses[1u].parent = 1u;
+    ExpectDspError(mixer.setGraph(graph), AudioError::InvalidDspGraph);
+    buses[1u].parent = 0u;
+    Array<AudioBusSend, 2u> sends;
+    sends[0u].source = 2u;
+    sends[0u].destination = 1u;
+    graph.sends = Span<AudioBusSend>(sends.data(), 1u);
+    ExpectDspError(mixer.setGraph(graph), AudioError::InvalidDspGraph);
+    sends[0u].source = 1u;
+    sends[0u].destination = 2u;
+    ExpectDspError(mixer.setGraph(graph), AudioError::InvalidDspGraph);
+    sends[0u].destination = 3u;
+    sends[1u] = sends[0u];
+    graph.sends = Span<AudioBusSend>(sends);
+    ExpectDspError(mixer.setGraph(graph), AudioError::InvalidDspGraph);
+    sends[1u].source = 0u;
+    ExpectDspError(mixer.setGraph(graph), AudioError::InvalidDspGraph);
+    sends[1u].source = 3u;
+    sends[1u].destination = 3u;
+    ExpectDspError(mixer.setGraph(graph), AudioError::InvalidDspGraph);
+    sends[1u].destination = s_AudioMaxBuses;
+    ExpectDspError(mixer.setGraph(graph), AudioError::InvalidBus);
+
+    Array<f32, 2u> output;
+    mut Span<f32> view(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.25f);
+    graph.sends = Span<AudioBusSend>();
+    ASSERT_TRUE(mixer.setGraph(graph).has_value());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 1.0f);
+}
+
+void VerifyAudioDspGraph_QueueOrderAndResetSeparateActiveAndStagedPlans(){
+    AudioRenderer renderer;
+    AudioMixerConfig config;
+    config.commandCapacity = 3u;
+    ASSERT_TRUE(renderer.start(config).has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    const Array<f32, 3u> pcm = Array<f32, 3u>(1.0f, 0.5f, -0.5f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.bus = 1u;
+    params.looping = true;
+    const auto voice = mixer.play(clip.value(), params);
+    ASSERT_TRUE(voice.has_value());
+    Array<AudioBusDesc, 1u> buses;
+    buses[0u].bus = 1u;
+    buses[0u].gain = 0.5f;
+    AudioDspGraph graph;
+    graph.buses = Span<AudioBusDesc>(buses);
+    ASSERT_TRUE(mixer.setGraph(graph).has_value());
+    ExpectDspError(mixer.setGraph(graph), AudioError::GraphPending);
+    ASSERT_TRUE(mixer.setBusGain(1u, 0.25f).has_value());
+    ExpectDspError(mixer.setBusMuted(1u, true), AudioError::CommandQueueFull);
+    ExpectDspError(mixer.setBus(voice.value(), 0u), AudioError::CommandQueueFull);
+    Array<f32, 2u> output;
+    mut Span<f32> view(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.25f);
+
+    ASSERT_TRUE(mixer.setBusGain(1u, 0.0f).has_value());
+    ASSERT_TRUE(mixer.setGraph(graph).has_value());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.25f);
+    const auto snapshot = mixer.snapshot(voice.value());
+    ASSERT_TRUE(snapshot.has_value());
+    EXPECT_EQ(snapshot.value().sourceFrame, 2u);
+
+    ASSERT_TRUE(mixer.setBus(voice.value(), 0u).has_value());
+    ASSERT_TRUE(mixer.setBusGain(0u, 0.5f).has_value());
+    ASSERT_TRUE(mixer.setBusMuted(1u, true).has_value());
+    ExpectDspError(mixer.setGraph(graph), AudioError::CommandQueueFull);
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], -0.25f);
+    ASSERT_TRUE(mixer.setGraph(graph).has_value());
+    renderer.reset();
+    ASSERT_TRUE(mixer.play(clip.value(), params).has_value());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.0f);
+    ASSERT_TRUE(mixer.setGraph(graph).has_value());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.25f);
+}
+
+void VerifyAudioDspGraph_BadParametersAndForeignProducersCannotConsumeQueueSlots(){
+    AudioRenderer renderer;
+    mut AudioMixer mixer = renderer.mixer();
+    AudioDspGraph graph;
+    ExpectDspError(mixer.setGraph(graph), AudioError::NotRunning);
+    AudioMixerConfig config;
+    config.commandCapacity = 2u;
+    config.busCount = 2u;
+    ASSERT_TRUE(renderer.start(config).has_value());
+    const f32 invalid = bit_cast<f32>(0x7fc00000u);
+    Array<AudioBusDesc, 1u> buses;
+    graph.buses = Span<AudioBusDesc>(buses);
+    buses[0u].parent = 1u;
+    ExpectDspError(mixer.setGraph(graph), AudioError::InvalidDspGraph);
+    buses[0u].bus = 2u;
+    ExpectDspError(mixer.setGraph(graph), AudioError::InvalidBus);
+    buses[0u].bus = 1u;
+    buses[0u].parent = 0u;
+    buses[0u].gain = invalid;
+    ExpectDspError(mixer.setGraph(graph), AudioError::InvalidDspGraph);
+    buses[0u].gain = 1.0f;
+    ExpectDspError(mixer.setBusGain(0u, -1.0f), AudioError::InvalidDspGraph);
+    ExpectDspError(mixer.setBusGain(0u, 4.1f), AudioError::InvalidDspGraph);
+    ExpectDspError(mixer.setBusGain(0u, invalid), AudioError::InvalidDspGraph);
+    ExpectDspError(mixer.setBusMuted(2u, true), AudioError::InvalidBus);
+
+    const Array<f32, 1u> pcm = Array<f32, 1u>(1.0f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.bus = 2u;
+    const auto invalidPlay = mixer.play(clip.value(), params);
+    ASSERT_FALSE(invalidPlay.has_value());
+    EXPECT_EQ(invalidPlay.error(), AudioError::InvalidBus);
+    const auto admitted = mixer.play(clip.value());
+    ASSERT_TRUE(admitted.has_value());
+    const AudioVoiceHandle voice = admitted.value();
+    ExpectDspError(mixer.setBus(voice, 2u), AudioError::InvalidBus);
+
+    Thread other(lambda[mut mixer, const voice]() -> void{
+        AudioDspGraph foreign;
+        ExpectDspError(mixer.setGraph(foreign), AudioError::WrongThread);
+        ExpectDspError(mixer.setBusGain(0u, 0.0f), AudioError::WrongThread);
+        ExpectDspError(mixer.setBusMuted(1u, true), AudioError::WrongThread);
+        ExpectDspError(mixer.setBus(voice, 1u), AudioError::WrongThread);
+    });
+    other.join();
+    ASSERT_TRUE(mixer.setGraph(graph).has_value());
+}
+
+void VerifyAudioDspGraph_SubmixHeadroomSurvivesUntilFinalOutput(){
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    const Array<f32, 1u> pcm = Array<f32, 1u>(1.0f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.bus = 1u;
+    ASSERT_TRUE(mixer.play(clip.value(), params).has_value());
+    ASSERT_TRUE(mixer.play(clip.value(), params).has_value());
+    ASSERT_TRUE(mixer.setBusGain(1u, 2.0f).has_value());
+    ASSERT_TRUE(mixer.setBusGain(s_AudioMasterBus, 0.125f).has_value());
+    Array<f32, 2u> output;
+    mut Span<f32> view(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.5f);
+    EXPECT_EQ(output[1u], 0.5f);
+}
+
+void VerifyAudioDspGraph_EffectParametersAndPoolLimitsFailBeforePublication(){
+    AudioRenderer renderer;
+    AudioMixerConfig config;
+    config.commandCapacity = 1u;
+    config.effectCapacity = 2u;
+    config.sendCapacity = 0u;
+    config.delayFrameCapacity = 5u;
+    ASSERT_TRUE(renderer.start(config).has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    const ArenaMemoryStats pool = OwnerStats(s_MixerArenaName);
+    AudioDspGraph graph;
+    const f32 invalid = bit_cast<f32>(0x7fc00000u);
+    graph.limiter.ceiling = 0.0f;
+    ExpectDspError(mixer.setGraph(graph), AudioError::InvalidDspGraph);
+    graph.limiter.ceiling = invalid;
+    ExpectDspError(mixer.setGraph(graph), AudioError::InvalidDspGraph);
+    graph.limiter.ceiling = 1.0f;
+    graph.limiter.releaseMs = -1.0f;
+    ExpectDspError(mixer.setGraph(graph), AudioError::InvalidDspGraph);
+    graph.limiter.releaseMs = 10.0f;
+
+    Array<AudioBusSend, 1u> sends;
+    sends[0u].source = 1u;
+    sends[0u].destination = 2u;
+    graph.sends = Span<AudioBusSend>(sends);
+    ExpectDspError(mixer.setGraph(graph), AudioError::DspCapacityExceeded);
+    graph.sends = Span<AudioBusSend>();
+    Array<AudioEffectDesc, 3u> effects;
+    graph.effects = Span<AudioEffectDesc>(effects);
+    ExpectDspError(mixer.setGraph(graph), AudioError::DspCapacityExceeded);
+    graph.effects = Span<AudioEffectDesc>(effects.data(), 2u);
+    effects[0u].bus = config.busCount;
+    ExpectDspError(mixer.setGraph(graph), AudioError::InvalidBus);
+    effects[0u].bus = 0u;
+    effects[0u].cutoffHz = 24000.0f;
+    ExpectDspError(mixer.setGraph(graph), AudioError::InvalidDspGraph);
+    effects[0u].cutoffHz = invalid;
+    ExpectDspError(mixer.setGraph(graph), AudioError::InvalidDspGraph);
+    effects[0u].type = AudioEffectType::Reverb;
+    effects[0u].damping = -0.5f;
+    ExpectDspError(mixer.setGraph(graph), AudioError::InvalidDspGraph);
+    effects[0u].damping = 0.5f;
+    ExpectDspError(mixer.setGraph(graph), AudioError::DspCapacityExceeded);
+    effects[0u].type = AudioEffectType::Delay;
+    effects[0u].delayFrames = 0u;
+    ExpectDspError(mixer.setGraph(graph), AudioError::InvalidDspGraph);
+    effects[0u].delayFrames = u32.max;
+    ExpectDspError(mixer.setGraph(graph), AudioError::DspCapacityExceeded);
+    effects[0u].delayFrames = 3u;
+    effects[0u].feedback = 1.0f;
+    ExpectDspError(mixer.setGraph(graph), AudioError::InvalidDspGraph);
+    effects[0u].feedback = 0.5f;
+    effects[0u].wet = invalid;
+    ExpectDspError(mixer.setGraph(graph), AudioError::InvalidDspGraph);
+    effects[0u].wet = 1.0f;
+    effects[1u].type = AudioEffectType::Delay;
+    effects[1u].delayFrames = 3u;
+    ExpectDspError(mixer.setGraph(graph), AudioError::DspCapacityExceeded);
+    effects[1u].delayFrames = 2u;
+    ASSERT_TRUE(mixer.setGraph(graph).has_value());
+    ExpectMemoryStatsEqual(pool, OwnerStats(s_MixerArenaName));
+}
+
+void VerifyAudioDspGraph_PoolSizingCoversMasterOnlyAndHighestBusIndex(){
+    AudioMixerConfig config;
+    config.busCount = 0u;
+    EXPECT_EQ(AudioStreamRequiredMixerBytes(config), 0u);
+    config.busCount = s_AudioMaxBuses + 1u;
+    EXPECT_EQ(AudioRendererRequiredMixerBytes(config), 0u);
+    config.busCount = 1u;
+    config.sendCapacity = u32.max;
+    EXPECT_EQ(AudioRendererRequiredMixerBytes(config), 0u);
+    config.sendCapacity = 0u;
+    config.effectCapacity = u32.max;
+    EXPECT_EQ(AudioRendererRequiredMixerBytes(config), 0u);
+    config.effectCapacity = 0u;
+    config.delayFrameCapacity = u32.max;
+    EXPECT_EQ(AudioRendererRequiredMixerBytes(config), 0u);
+    config.delayFrameCapacity = 0u;
+
+    AudioRenderer renderer;
+    config.memoryBudgetBytes = AudioRendererRequiredMixerBytes(config);
+    ASSERT_GT(config.memoryBudgetBytes, 0u);
+    ASSERT_TRUE(renderer.start(config).has_value());
+    AudioDspGraph graph;
+    graph.limiter.enabled = true;
+    ASSERT_TRUE(renderer.mixer().setGraph(graph).has_value());
+    Array<f32, 2u> output;
+    mut Span<f32> view(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.0f);
+    renderer.stop();
+
+    config.busCount = s_AudioMaxBuses;
+    config.memoryBudgetBytes = AudioRendererRequiredMixerBytes(config) - 1u;
+    const auto rejected = renderer.start(config);
+    ASSERT_FALSE(rejected.has_value());
+    EXPECT_EQ(rejected.error(), AudioError::MixerBudgetExceeded);
+    ++config.memoryBudgetBytes;
+    ASSERT_TRUE(renderer.start(config).has_value());
+    Array<AudioBusDesc, 1u> buses;
+    buses[0u].bus = s_AudioMaxBuses - 1u;
+    buses[0u].gain = 0.25f;
+    graph.buses = Span<AudioBusDesc>(buses);
+    ASSERT_TRUE(renderer.mixer().setGraph(graph).has_value());
+    const Array<f32, 1u> pcm = Array<f32, 1u>(1.0f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.bus = buses[0u].bus;
+    ASSERT_TRUE(renderer.mixer().play(clip.value(), params).has_value());
+    ASSERT_TRUE(renderer.render(view).has_value());
+    EXPECT_EQ(output[0u], 0.25f);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(AudioDspGraph, BranchesSumPostFaderBeforeTheMaster, VerifyAudioDspGraph_BranchesSumPostFaderBeforeTheMaster)
+NWB_ADHD_GTEST(AudioDspGraph, CyclesAndDuplicateRoutesNeverReplaceTheActivePlan, VerifyAudioDspGraph_CyclesAndDuplicateRoutesNeverReplaceTheActivePlan)
+NWB_ADHD_GTEST(AudioDspGraph, QueueOrderAndResetSeparateActiveAndStagedPlans, VerifyAudioDspGraph_QueueOrderAndResetSeparateActiveAndStagedPlans)
+NWB_ADHD_GTEST(AudioDspGraph, BadParametersAndForeignProducersCannotConsumeQueueSlots, VerifyAudioDspGraph_BadParametersAndForeignProducersCannotConsumeQueueSlots)
+NWB_ADHD_GTEST(AudioDspGraph, SubmixHeadroomSurvivesUntilFinalOutput, VerifyAudioDspGraph_SubmixHeadroomSurvivesUntilFinalOutput)
+NWB_ADHD_GTEST(AudioDspGraph, EffectParametersAndPoolLimitsFailBeforePublication, VerifyAudioDspGraph_EffectParametersAndPoolLimitsFailBeforePublication)
+NWB_ADHD_GTEST(AudioDspGraph, PoolSizingCoversMasterOnlyAndHighestBusIndex, VerifyAudioDspGraph_PoolSizingCoversMasterOnlyAndHighestBusIndex)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

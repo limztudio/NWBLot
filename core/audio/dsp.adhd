@@ -1,0 +1,61 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_name("::NWB::Core::AudioEffectType::Enum")]
+extern enum AudioEffectType : u8{
+    LowPass,
+    HighPass,
+    Delay,
+    Reverb,
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_name("::NWB::Core::AudioBusDesc")]
+extern class AudioBusDesc{
+    u32 bus;
+    u32 parent;
+    f32 gain;
+    b8 muted;
+};
+
+[cpp_name("::NWB::Core::AudioBusSend")]
+extern class AudioBusSend{
+    u32 source;
+    u32 destination;
+    f32 gain;
+};
+
+[cpp_name("::NWB::Core::AudioEffectDesc")]
+extern class AudioEffectDesc{
+    u32 bus;
+    AudioEffectType type;
+    f32 cutoffHz;
+    u32 delayFrames;
+    f32 feedback;
+    f32 damping;
+    f32 wet;
+    b8 bypass;
+};
+
+[cpp_name("::NWB::Core::AudioLimiterParams")]
+extern class AudioLimiterParams{
+    b8 enabled;
+    f32 ceiling;
+    f32 releaseMs;
+};
+
+[cpp_name("::NWB::Core::AudioDspGraph")]
+extern class AudioDspGraph{
+    Span<AudioBusDesc> buses;
+    Span<AudioBusSend> sends;
+    Span<AudioEffectDesc> effects;
+    AudioLimiterParams limiter;
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

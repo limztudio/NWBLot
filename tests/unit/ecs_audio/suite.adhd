@@ -305,6 +305,44 @@ void VerifyAudioEcs_MissingClipStopsOnceAndAChangedReferenceCanRecover(){
     EXPECT_EQ(test.output[0u], 0.0f);
 }
 
+void VerifyAudioEcs_ReroutingRetriesWithoutRestartingTheEmitter(){
+    AudioWorld test;
+    AudioMixerConfig config;
+    config.commandCapacity = 1u;
+    config.maxVoices = 1u;
+    ASSERT_TRUE(test.renderer.start(config).has_value());
+    test.install();
+    mut AudioMixer mixer = test.renderer.mixer();
+    ASSERT_TRUE(mixer.setBusGain(2u, 0.5f).has_value());
+    ASSERT_TRUE(test.render());
+    Entity entity = test.world.createEntity();
+    const ComponentInstanceId id = AddEmitter(entity, 0.0f);
+    const Optional<mut AudioEmitterComponent> found = entity.borrowComponentById<AudioEmitterComponent>(id);
+    ASSERT_TRUE(found.has_value());
+    mut AudioEmitterComponent emitter = found.value();
+    emitter.bus = 2u;
+    emitter.pitch = 0.5f;
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[0u], 0.125f);
+    EXPECT_EQ(test.output[2u], -0.0625f);
+
+    emitter.bus = 1u;
+    emitter.volume = 0.5f;
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[0u], -0.125f);
+    EXPECT_EQ(test.output[2u], -0.03125f);
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[0u], 0.125f);
+    EXPECT_EQ(test.output[2u], -0.0625f);
+    EXPECT_TRUE(emitter.playing);
+    EXPECT_EQ(test.reads, 1u);
+
+    emitter.bus = config.busCount;
+    ASSERT_TRUE(test.tick());
+    EXPECT_FALSE(emitter.playing);
+    EXPECT_EQ(test.output[0u], 0.0f);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -316,6 +354,7 @@ NWB_ADHD_GTEST(AudioEcs, ReplacingClipsAndRestartingInvalidateThePreviousCursor,
 NWB_ADHD_GTEST(AudioEcs, ControlChangesRetryOnlyUnsubmittedValues, VerifyAudioEcs_ControlChangesRetryOnlyUnsubmittedValues)
 NWB_ADHD_GTEST(AudioEcs, ShutdownDetachesEmittersAndPreservesUnrelatedVoices, VerifyAudioEcs_ShutdownDetachesEmittersAndPreservesUnrelatedVoices)
 NWB_ADHD_GTEST(AudioEcs, MissingClipStopsOnceAndAChangedReferenceCanRecover, VerifyAudioEcs_MissingClipStopsOnceAndAChangedReferenceCanRecover)
+NWB_ADHD_GTEST(AudioEcs, ReroutingRetriesWithoutRestartingTheEmitter, VerifyAudioEcs_ReroutingRetriesWithoutRestartingTheEmitter)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

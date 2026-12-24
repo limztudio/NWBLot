@@ -6,6 +6,7 @@
 
 
 #include "clip.h"
+#include "dsp.h"
 #include "voice.h"
 
 #include <core/alloc/persistent.h>
@@ -29,11 +30,11 @@ class AudioMixer final : NoCopy{
 
 private:
     enum class Operation : u8{
-        Play, Stop, Pause, Resume, Volume, Pan, Pitch, Looping
+        Play, Stop, Pause, Resume, Volume, Pan, Pitch, Looping, Route, Graph, BusGain, MuteBus, UnmuteBus
     };
 
     struct Command{
-        AudioVoiceHandle handle;
+        AudioVoiceHandle handle{};
         Operation operation = Operation::Play;
         AudioVoiceParams params{};
         u64 step = 0u;
@@ -50,6 +51,10 @@ private:
 
 
 private:
+    [[nodiscard]] static usize RequiredBytes(const AudioMixerConfig& config);
+
+
+private:
     AudioMixer()noexcept = default;
 
 
@@ -63,26 +68,31 @@ public:
     [[nodiscard]] Expected<void, AudioError::Enum> setPan(AudioVoiceHandle handle, f32 pan)noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> setPitch(AudioVoiceHandle handle, f32 pitch)noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> setLooping(AudioVoiceHandle handle, b8 looping)noexcept;
+    [[nodiscard]] Expected<void, AudioError::Enum> setBus(AudioVoiceHandle handle, u32 bus)noexcept;
+    [[nodiscard]] Expected<void, AudioError::Enum> setGraph(const AudioDspGraph& graph)noexcept;
+    [[nodiscard]] Expected<void, AudioError::Enum> setBusGain(u32 bus, f32 gain)noexcept;
+    [[nodiscard]] Expected<void, AudioError::Enum> setBusMuted(u32 bus, b8 muted)noexcept;
     [[nodiscard]] Expected<AudioVoiceSnapshot, AudioError::Enum> snapshot(AudioVoiceHandle handle)const noexcept;
     [[nodiscard]] Expected<usize, AudioError::Enum> collectFinished()noexcept;
 
 
 private:
-    [[nodiscard]] static usize RequiredBytes(const AudioMixerConfig& config);
     [[nodiscard]] Expected<void, AudioError::Enum> prepare(Alloc::PersistentArena& arena, const AudioMixerConfig& config);
     void reset()noexcept;
     void release()noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> checkProducer()const noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> enqueue(Command command)noexcept;
+    [[nodiscard]] Expected<void, AudioError::Enum> enqueueBus(Operation operation, u32 bus, f32 gain)noexcept;
     [[nodiscard]] b8 queueFull()const noexcept;
     void publish(const Command& command)noexcept;
 
-    void apply(const Command& command)noexcept;
     void retire(u32 index)noexcept;
+    void apply(const Command& command)noexcept;
     void mix(Span<f32> interleaved)noexcept NWB_AUDIO_NONBLOCKING;
 
 
 private:
+    AudioDsp m_dsp;
     PersistentUniquePtr<Slot[]> m_slots;
     PersistentUniquePtr<AudioVoice[]> m_voices;
     PersistentUniquePtr<Command[]> m_commands;

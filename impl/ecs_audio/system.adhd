@@ -36,6 +36,7 @@ AudioVoiceParams EmitterParameters(const AudioEmitterComponent emitter, const f3
     params.volume = (VectorSingle(emitter.volume) * VectorSingle(gain)).x;
     params.pan = emitter.pan;
     params.pitch = emitter.pitch;
+    params.bus = emitter.bus;
     params.looping = emitter.looping;
     params.paused = emitter.paused;
     return params;
@@ -65,6 +66,12 @@ Expected<void, AudioError> UpdateEmitterVoice(mut AudioMixer mixer, mut EmitterP
         if(!result.has_value())
             return MakeUnexpected(result.error());
         active.applied.pitch = desired.pitch;
+    }
+    if(active.applied.bus != desired.bus){
+        const auto result = mixer.setBus(active.voice, desired.bus);
+        if(!result.has_value())
+            return MakeUnexpected(result.error());
+        active.applied.bus = desired.bus;
     }
     if(active.applied.looping != desired.looping){
         const auto result = mixer.setLooping(active.voice, desired.looping);

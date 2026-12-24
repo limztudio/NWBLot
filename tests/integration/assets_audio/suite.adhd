@@ -65,6 +65,7 @@ void VerifyAudioAsset_ComponentEnvelopesValidateTypesFlagsAndParameterRanges(){
     AudioEmitterComponentAsset emitter(s_EmitterAssetPath);
     emitter.component.clip = AssetRef<AudioClipAsset>("project/audio/clip");
     emitter.component.pitch = 0.5f;
+    emitter.component.bus = 3u;
     emitter.component.volume = 0.75f;
     emitter.component.pan = -1.0f;
     emitter.component.looping = true;
@@ -82,14 +83,25 @@ void VerifyAudioAsset_ComponentEnvelopesValidateTypesFlagsAndParameterRanges(){
     EXPECT_EQ(loaded.component.clip.name(), s_ClipAssetPath);
     EXPECT_EQ(loaded.component.pan, -1.0f);
     EXPECT_EQ(loaded.component.pitch, 0.5f);
+    EXPECT_EQ(loaded.component.bus, 3u);
     EXPECT_FALSE(loaded.component.playing);
     EXPECT_TRUE(loaded.component.looping);
 
     AudioListenerComponentAsset listener(s_ListenerAssetPath);
     EXPECT_FALSE(listener.loadBinary(Span<u8>(binary)));
+    binary[binary.size() - s_AudioEmitterPayloadBytes] = 1u;
+    EXPECT_FALSE(loaded.loadBinary(Span<u8>(binary)));
+    binary[binary.size() - s_AudioEmitterPayloadBytes] = cast<u8>(s_AudioEmitterVersion);
+    binary[binary.size() - 8u] = cast<u8>(s_AudioMaxBuses);
+    EXPECT_FALSE(loaded.loadBinary(Span<u8>(binary)));
+    EXPECT_EQ(loaded.component.bus, 3u);
+    binary[binary.size() - 8u] = 3u;
     binary[binary.size() - 2u] = 2u;
     EXPECT_FALSE(loaded.loadBinary(Span<u8>(binary)));
     EXPECT_FALSE(loaded.component.paused);
+    emitter.component.bus = s_AudioMaxBuses;
+    EXPECT_FALSE(SerializeComponentAsset(emitter, binary));
+    emitter.component.bus = 0u;
     emitter.component.volume = 1.1f;
     EXPECT_FALSE(SerializeComponentAsset(emitter, binary));
     listener.component.muted = true;

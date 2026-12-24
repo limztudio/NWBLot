@@ -15,14 +15,24 @@ NWB_CORE_BEGIN
 
 
 namespace __hidden_audio_mix_output{
-    template<usize Samples>
-    FOUNDATION_INLINE void Clamp(const Span<f32> output)noexcept{
-        constexpr usize s_Bytes = Samples * sizeof(f32);
-        SIMDVectorSingle sum = VectorZero();
-        FOUNDATION_MEMCPY(&sum, sizeof(sum), output.data(), s_Bytes);
-        sum = VectorMin(s_SIMDOne, VectorMax(s_SIMDNegativeOne, sum));
-        FOUNDATION_MEMCPY(output.data(), output.size_bytes(), &sum, s_Bytes);
-    }
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+template<usize Samples>
+FOUNDATION_INLINE void Clamp(const Span<f32> output)noexcept{
+    constexpr usize s_Bytes = Samples * sizeof(f32);
+    SIMDVectorSingle sum = VectorZero();
+    FOUNDATION_MEMCPY(&sum, sizeof(sum), output.data(), s_Bytes);
+    sum = VectorMin(s_SIMDOne, VectorMax(s_SIMDNegativeOne, sum));
+    FOUNDATION_MEMCPY(output.data(), output.size_bytes(), &sum, s_Bytes);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 };
 
 

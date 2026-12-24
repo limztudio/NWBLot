@@ -74,9 +74,9 @@ unbounded loop.
 
 Capture and resolve use full resolution for sharp glass. On default hardware formats
 (`RGBA16_FLOAT` foreground color, `R16_FLOAT` foreground extinction, `RGBA16_FLOAT`
-normal/IOR, `RGBA16_FLOAT` tint/coverage, `RG32_FLOAT` instance identity,
+normal/IOR, `RGBA8_UNORM` tint/coverage, `RG32_FLOAT` instance identity,
 `D32` refraction depth, and `RGBA16_FLOAT` resolved radiance), the seven
-capture/resolve targets total 46 bytes per pixel in
+capture/resolve targets total 42 bytes per pixel in
 addition to existing AVBOIT resources. The capture depth gates the final
 composite. Empty pixels may retain old data because composition reads
 resolved radiance only at current glass pixels. Clear zero-coverage glass

@@ -33,24 +33,20 @@ to black, preventing environment color from passing as a reflected marker.
 Its ray budget is 1,382,400, enough for both
 960x720 layers; default budget quality is not established by this test.
 
-The depth hierarchy stores minimum and maximum visible depth in `RG32_FLOAT`.
-Resource setup selects `RGBA32_FLOAT` if the required texture/UAV-store support
-query rejects RG32, and fails if neither format supports the required uses.
-Mip zero conservatively bounds a 3x3 neighborhood of camera depth samples;
-coarser levels reduce both bounds and preserve odd-sized edge coverage. A ray can
-skip a cell when its depth interval is disjoint from the cell's visible-depth
-interval, including when tracing back toward the camera. Finest-level candidates
-still require a world-space tangent-plane intersection consistent with the exact
-camera depth/source pixel. These bounds describe visible samples, not hidden
-surface entry/exit depths.
+The depth hierarchy stores conservative bounds in inverted normalized depth
+(`1 - depth`). Resource setup prefers `RG16_FLOAT`, then tries `RG32_FLOAT`
+and `RGBA32_FLOAT` when texture and UAV-store support require a fallback.
+Mip zero bounds a 3×3 neighborhood of camera depth samples with a shared halo.
+Coarser levels reduce both bounds and include odd-sized edges. A ray can skip
+a cell whose bounds are disjoint from its depth interval, including when it
+traces back toward the camera. A finest-level hit requires a world-space
+tangent-plane intersection consistent with the original camera depth and source
+pixel. The bounds describe visible samples.
 
-At 960x720 the ten native mip levels contain 921,567 texels. The pyramid alone
-therefore stores 7,372,536 bytes (about 7.03 MiB) with RG32, or about 14.06 MiB with
-RGBA32, excluding driver alignment and metadata. Building mip zero reads nine
-neighboring depth samples per pixel. The additional maximum-depth channel costs
-more storage and reduction bandwidth than a minimum-only hierarchy, while
-allowing empty intervals behind visible surfaces to be skipped so backward-camera
-rays stay within the 96-step limit without relying on unbounded iteration.
+At 960×720 the ten native mip levels contain 921,567 texels. The pyramid
+uses 3,686,268 bytes (about 3.52 MiB) in RG16, 7,372,536 bytes (about 7.03 MiB)
+in RG32, or 14,745,072 bytes (about 14.06 MiB) in RGBA32, excluding driver
+alignment and metadata. The traversal remains bounded by its screen-step cap.
 
 The dedicated `nwb_reflection_smoke` target compiles `reflection_optical_scenes.adhd`,
 `reflection_suite_scenes.adhd`, and `reflection_probes_and_runtime.adhd` and links

@@ -141,7 +141,7 @@ metadata publication until `flush` or `unmount`. Callers may reuse their buffer 
 write returns. Both operations call `writeBytes`. The `writeFilesDeferred(items)` operation takes a
 span of `DeferredWriteItem` records containing a virtual path and borrowed byte span. An empty span
 succeeds. Failure can leave earlier items deferred. The volume backend holds its exclusive lock across
-the batch. `flush` persists pending writes and the volume backend compacts and trims its segments.
+the batch. On a writable volume, `flush` persists pending writes, compacts the volume, and trims its segments.
 `unmount` persists pending metadata before releasing the mount and reports failure; a failed unmount keeps
 the mounted state and pending metadata available for an explicit retry. The volume backend also flushes
 pending metadata before a remount. Writable owners must check `flush` or `unmount` before reporting success
@@ -172,8 +172,8 @@ read failure. A caller must not retain the borrowed span after the callback.
 `openFile(path)` returns `Expected<FileCursor>` bound to that filesystem without owning backend resources. Cursor reads return `Expected<usize>` and advance by
 the number of bytes actually read. `seekFile(cursor, offset, origin)` supports `Begin`, `Current`, and `End`,
 permits positions from zero through EOF, and rejects invalid origins, overflow, and out-of-range positions
-without changing the cursor. `closeFile` clears the cursor. Cursors do not retain their filesystem; discard
-all cursors when unmounting, remounting, or destroying it.
+without changing the cursor. `closeFile` clears a cursor that belongs to the receiving filesystem.
+Cursors do not retain their filesystem; discard all cursors when unmounting, remounting, or destroying it.
 
 The default backend uses a reader/writer lock for mutable volume state: reads can share the lock and writes take it exclusively. Some read paths omit the lock for an immutable read-only mount. A cursor is caller-owned
 and requires caller synchronization when shared between threads. On mutable volume mounts, the volume

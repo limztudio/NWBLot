@@ -1,6 +1,6 @@
 # Texture assets
 
-Textures use a basename pair: `image.nwb` describes the texture and `image.tex` contains its raw linear UASTC blocks. Offline preparation converts input RGB to linear light, generates the complete mip chain, and writes both files. The cooker derives checked mip records from the metadata, validates the raw byte layout, and packages it into the current runtime texture binary. It performs no image conversion or texture encoding.
+Textures use a basename pair: `image.nwb` describes the texture and `image.tex` contains its raw linear UASTC blocks. Offline preparation converts sRGB LDR input to linear light and treats HDR and `--linear` input as linear. It generates the complete mip chain and writes both files. The cooker derives checked mip records from the metadata, validates the raw byte layout, and packages it into the current runtime texture binary. It performs no image conversion or texture encoding.
 
 A 7 by 5 LDR texture with embedded alpha uses:
 
@@ -23,7 +23,7 @@ The metadata file implicitly selects the same-directory `.tex` file with the sam
 
 LDR blocks use `opaque` or `embedded_ldr`. HDR color blocks use `opaque`, `constant_unorm8`, or `separate_uastc_ldr_4x4`. Only `constant_unorm8` requires and permits `alpha_constant_unorm8`, an integer from 0 through 254; opaque alpha uses 255 internally. The cooker derives the complete mip count from the resolution. Metadata does not contain file references, source color spaces, individual width/height/depth fields, block geometry, mip counts or offsets, or version fields. Unknown fields are rejected.
 
-The raw `.tex` file contains no header or mip table. Each primary mip stores its independently addressed planes followed by their row-major 4 by 4, 16-byte UASTC blocks. Plane count is one for 2D, six in `+X, -X, +Y, -Y, +Z, -Z` order for a cube, or the reduced depth for a volume. Mips run from the base resolution through the complete chain. Separate HDR alpha is a second LDR UASTC stream after the entire primary stream, with identical mip and plane layout. Opaque, embedded, and constant modes have only the primary stream.
+The raw `.tex` file contains no header or mip table. For each primary mip, the file stores the planes consecutively, with each plane represented by its row-major 4 by 4, 16-byte UASTC blocks. Plane count is one for 2D, six in `+X, -X, +Y, -Y, +Z, -Z` order for a cube, or the reduced depth for a volume. Mips run from the base resolution through the complete chain. Separate HDR alpha is a second LDR UASTC stream after the entire primary stream, with identical mip and plane layout. Opaque, embedded, and constant modes have only the primary stream.
 
 The cooker derives the complete mip chain through 1 by 1, and depth 1 for volumes, from the semantic dimensions. It derives block grids, slice counts, contiguous offsets, and total byte count using checked arithmetic. It rejects incomplete mip chains, invalid dimensions or alpha combinations, overflow, truncated payloads, and extra raw bytes before publishing the asset. It then applies the normal `Texture::validatePayload` admission rules and serializes the internal runtime header and mip table.
 

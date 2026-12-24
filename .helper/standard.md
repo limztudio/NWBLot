@@ -22,8 +22,7 @@ Engineering standard for first-party source files, modules, shaders, assets, and
   - Preserve only the required file banner (`// limztudio@gmail.com`, or `# limztudio@gmail.com` where used), exact 128-slash file-scope separators, required third-party/upstream license and copyright notices, and machine-readable tooling directives (e.g., `#!` shebangs, `# noqa`, `#requires`). In Python, keep module-level docstrings only when referenced at runtime via `__doc__` (such as CLI `argparse` descriptions); do not leave unused module, class, or function docstrings.
 - String literals that embed the file separator for bounds searches must use exactly the same 128-slash run; do not lengthen or shorten the literal.
 - Designated initializers must follow struct declaration order (e.g. `GpuTimingSample`: `sourceFrameIndex`, `durationSeconds`, `scopeName`, `attribution`, `comparableRange`, `physicalQueue`, `published`).
-- Source files must end with `////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////` followed by exactly two blank lines.
-- Exact EOF rule for source files: after the final separator line, keep exactly two newline terminators (`\n\n`, or `\r\n\r\n` on Windows). Do not keep one or three.
+- End source files with `////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////` followed by exactly two newline terminators (`\n\n`, or `\r\n\r\n` on Windows). Do not keep one or three.
 - Use UTF-8 encoding for source files.
 - Use Windows-style newlines (`CRLF`) for all C++ source files, `.adhd` files, and authored asset text files (`.nwb`, as well as external `.slang` and `.slangi` shader headers). Follow `.helper/adhd.md` for `.adhd` file shape, syntax, compiler-managed inlining/layout rules, and authoring conventions.
 - Do not commit LF-only or mixed line endings in those files. Keep repository Markdown and wiki pages in LF.
@@ -555,8 +554,7 @@ Engineering standard for first-party source files, modules, shaders, assets, and
 - Each top-level package must carry an ASCII `nwb_update.txt` with `package`, `version`, `updated_utc`, and `source`. Use `notes` for pruned files, lifted dependencies, rewritten CMake, template-generated config headers, or other steps that a future re-vendor must repeat.
 
 ## 18. Source Architecture Hygiene
-- `global` and `core` are separate architectural domains. Keep `core/` as a top-level sibling of `global/`; never create, restore, or move source back under `global/core/`.
-- Keep `core/` as a top-level sibling of `global/`, and never place `core` files under `global/core/`. Preserve the `core/` paths across file moves and refactors.
+- `global` and `core` are separate architectural domains. Keep `core/` as a top-level sibling of `global/`; never create, restore, or move source back under `global/core/`. Preserve `core/` paths across file moves and refactors.
 - Keep render-feature code physically sliced by ownership (`kernel`, `raytrace`, `deferred`, `material`, `mesh`, `avboit`, `csg`, etc.) instead of letting new behavior pile into shared god files.
 - Do not add new declarations to mega-header umbrellas such as graphics API, backend, math, or global aggregate headers when a narrow per-concern header exists or can be introduced.
 - A `.cpp` that mixes unrelated concern owners or grows past roughly 800 lines is a review smell. Split by concrete owner and concern instead of adding another section to the same file.

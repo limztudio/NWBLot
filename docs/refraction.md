@@ -33,7 +33,7 @@ The shader also checks front-boundary status, entity identity, bounds and the en
 tolerance before starting exit traversal directly from the captured depth.
 An uncertified entry issues a nearest-hit query in the entry distance window and
 requires a front-facing, nonopaque hit on the captured entity. Ordinary variants use
-the instance's refractive flag. The diagnostic variant also tests the surface IOR.
+the instance's refractive flag. The diagnostic variant tests the reconstructed surface IOR.
 Exit candidates reconstruct the normal from barycentrically interpolated
 `NwbRayTracePackedVertexAttrib.packedNormal` data or the CSG cutter geometry.
 The route determines whether the vertex-attribute handle is carried from entry or

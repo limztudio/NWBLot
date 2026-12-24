@@ -206,7 +206,7 @@ lighting and GPU validation are opt-in:
 | `--check-geometry` | Check four analytical cap probes in every frame; requires static normal or position view |
 | `--check-cap-state` | Require produced, visible caps that own completed depth at 16 probes in every frame; requires static cap_state view |
 | `--check-spans` | Check two independent overlapping receiver spans and three controls in every frame; requires static span_state view and --overlapping |
-| `--overwrite` | Replace only this sequence's known capture files, partial files, manifest, and log |
+| `--overwrite` | Replace this sequence's known captures, partial files, manifest, and log. Also remove the file selected by `--gpu-timing-output`, which can be outside the capture directory. |
 
 The direct view omits the displayed GI contribution while retaining the same GI
 computation and direct lighting, so it controls for fluctuations from the direct

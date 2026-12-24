@@ -1,7 +1,7 @@
 # AVBOIT refraction
 
 Transparent materials with a finite surface IOR above 1.0 participate in camera-visible
-refraction (`NwbRefractionIorEligible` in `impl/ecs_render/refraction/ior.adhd`). `RendererSystem::setRefractionEnabled(false)` restores ordinary AVBOIT;
+refraction (`NwbRefractionIorEligible` in `impl/ecs_render/refraction/ior.adhd`). `RendererSystem::setRefractionEnabled(false)` disables camera-ray bending;
 `setRefractionHardwareTracingEnabled(false)` selects the screen-space route without
 changing device capability reporting. Both settings default to enabled. `RendererSystem::setRefractionDiagnosticsEnabled(...)` and `tryGetLatestRefractionStatistics()` toggle and read completed per-frame refraction query diagnostics.
 
@@ -28,17 +28,16 @@ particles and panels at their camera pixels.
 On ray-query hardware, the resolve shares the existing scene TLAS, material
 context, and retained geometry. It associates the raster entry with a TLAS
 instance, finds the volume exit, and traces the transmitted background. When the
-scene contains a single unclipped non-CSG refractive instance
-(`s_ShaderRtInstanceMaterialFlagRefractionEntryCertified`) and the captured pixel is a
-front boundary, the resolve reconstructs the exact camera entry position from
-captured depth and starts exit traversal directly without an entry ray query.
-Uncertified, back-facing, or CSG-clipped entries issue a nearest-hit entry query
-that rejects opaque instances from material flags before fetching intersection
-attributes, validates the optical entry surface (within the entry ray-distance window, front-facing boundary, non-opaque flags, entity identity, and `refractionIor`), and retains the primary vertex-attribute slot; exit
-candidates then load `attributeBuffer[triangleBase + 0..2].packedNormal` from typed structured `GpuBuffer<NwbRayTracePackedVertexAttrib>` (decoded via
-`NwbRayTraceDecodeVertexNormal` and barycentrically interpolated) or CSG cutter geometric normal to evaluate the
-world-space exit position and surface normal without reloading instance material
-records, UV attributes, or material surface dispatch. The usual path issues two nearest-hit queries for a
+scene has one isolated, static, unclipped refractor, it can certify a raster entry.
+The shader also checks front-boundary status, entity identity, bounds and the entry
+tolerance before starting exit traversal directly from the captured depth.
+An uncertified entry issues a nearest-hit query in the entry distance window and
+requires a front-facing, nonopaque hit on the captured entity. Ordinary variants use
+the instance's refractive flag. The diagnostic variant also tests the surface IOR.
+Exit candidates reconstruct the normal from barycentrically interpolated
+`NwbRayTracePackedVertexAttrib.packedNormal` data or the CSG cutter geometry.
+The route determines whether the vertex-attribute handle is carried from entry or
+reloaded for the exit. The usual path issues two nearest-hit queries for a
 certified single refractor or three when entry tracing is required; the bounded
 loop permits at most six or seven respectively, including two internal
 reflections and two additional ordinary transparent background layers. Residual
@@ -83,17 +82,18 @@ resolved radiance only at current glass pixels. Clear zero-coverage glass
 and partial edge tiles remain eligible.
 
 The split hardware CSG path compacts captured pixels at full resolution.
-Separate graph tasks reset indirect arguments and classify captured pixels.
-The resolve task records fast tracing, the fast total-internal-reflection
+If the reflection compaction pass supplies a compatible refraction list, the resolve
+reuses it. Otherwise refraction schedules its own argument initialization and
+classification. The resolve task records fast tracing, the fast total-internal-reflection
 continuation, analytic intersections, streaming intersections, deferred
 tracing, and a finish pass for direct lighting and screen fallback.
 Barriers order the writes and indirect reads. The stages share the entry
 association, bounce limits, and background-layer limits. Compare the
 nested GPU timing scopes separately from the overall resolve time.
 
-Other paths classify 8×8 tiles and use a one-group finalizer to select
-the dense or sparse dispatch. Failed hardware preparation uses the tile
-classifier and screen resolve. The list allocates four bytes per pixel
+Other paths operate on 8×8 tiles and use a one-group finalizer to select the
+dense or sparse dispatch. If hardware preparation fails with a CSG pixel list,
+the screen route can rebuild the tile list before resolving. The list allocates four bytes per pixel
 of the padded tile extent so it can also hold individual CSG pixels.
 The 32-byte argument buffer holds the sparse and dense dispatch records.
 CSG work uses additional stream and deferred argument buffers and space
@@ -110,8 +110,10 @@ when packed additions wrap a word to zero.
 
 The frame graph declares all capture uploads, emulated mesh generation/raster
 boundaries, attachment transitions, trace inputs, and the resolve/composite
-dependency. Resizing replaces the complete target generation; disabling refraction
-clears captured identity/depth and resolved validity to prevent stale glass.
+dependency. Resizing replaces the complete target generation. Without optical
+capture consumers the graph clears inactive refraction results. If reflections
+still need optical capture while camera refraction is disabled, screen composition
+keeps the background at its original pixel and applies glass attenuation.
 
 See [the dedicated smoke test](../tests/smoke/REFRACTION.md) for the automated
 off/hardware/screen comparison, Vulkan validation run, and saved image metrics.

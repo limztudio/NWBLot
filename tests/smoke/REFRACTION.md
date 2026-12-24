@@ -91,7 +91,7 @@ Run `nwb_refraction_lifecycle_capture_smoke` after building the same target;
 Both run automatic and explicitly selected screen-space tracing. Captures include
 the source graphics-frame identity for each phase and are retained under
 `Testing/smoke/<config>/refraction_lifecycle`. The test-only fixture controls are
-`NWB_REFRACTION_SMOKE_LIFECYCLE=1` and `NWB_REFRACTION_SMOKE_EXTENT=npot`.
+`NWB_REFRACTION_SMOKE_LIFECYCLE=1` and the loader options `--width 967 --height 727` for the NPOT run.
 `refraction_lifecycle_smoke.py --require-hardware` additionally requires a hardware
 resolve in its automatic run.
 
@@ -127,8 +127,8 @@ time, and unaffected control passes. It keeps rendering unfocused through the
 existing render-pass policy. Keep timing runs separate from serialized framebuffer
 lifecycle captures and compare classification plus resolve and whole-frame cost
 with matched binaries, packed assets, extent, trace route, and acquisition
-conditions. The normal fixture uses 960x720; `NWB_REFRACTION_SMOKE_EXTENT=npot`
-selects 967x727 for either capture or timing.
+conditions. The normal fixture uses 960x720. Pass the loader options `--width 967 --height 727`
+for manual NPOT capture or timing.
 
 The density fixture is opt-in through `NWB_REFRACTION_SMOKE_DENSITY`, which accepts
 exactly `0`, `1`, `10`, `50`, or `100`. It requires an explicit
@@ -137,8 +137,10 @@ with a gallery case or lifecycle capture. Empty or unknown density/extent values
 are errors. Refraction stays enabled; `NWB_REFRACTION_SMOKE_ENABLED` must be absent
 or exactly `1`. Hardware preference must be absent, `0`, or `1`, with the existing
 `NWB_REFRACTION_SMOKE_HARDWARE=0` selecting screen-space tracing. The ordinary
-sphere and lifecycle fixtures retain their existing defaults when density is not
-selected; `native` and `npot` remain extent options for those fixtures.
+sphere and lifecycle fixtures use their project dimensions unless the loader receives
+an override. For a manual density run, pass the matching loader `--width` and `--height`
+values as well as the density extent label. The capture and timing drivers forward
+these dimensions automatically.
 
 Each density uses one closed, hard-edge clear glass slab with IOR 1.5, zero AVBOIT
 coverage, and thickness 0.2. The eye is at `(0, 1.4, -6)`, the vertical FOV is
@@ -230,8 +232,8 @@ attenuated output, and a corrupted zero reference.
 
 For a separate frame-graph diagnostic, set
 `NWB_REFRACTION_FRAME_GRAPH_SNAPSHOT_PATH` to a nonempty output JSON path whose
-parent directory already exists. This mode rejects simultaneous timing,
-lifecycle, framebuffer readback, or frame freeze. It waits until the runtime has
+parent directory already exists. This mode rejects simultaneous timing, lifecycle,
+framebuffer readback, frame freeze, or shader query diagnostics. It waits until the runtime has
 held the requested extent for at least 360 completed graphics frames, resetting
 that interval if the extent changes. On the next update it snapshots the public
 registry's preceding accepted frame before submitting more scene work, writes
@@ -579,7 +581,8 @@ against `nwb_caustic_sphere_smoke`, capturing all four optical toggle variants
 (`combined`, `reflection_disabled`, `caustics_disabled`, and `refraction_disabled`)
 after 360 graphics presentation frames with a fixed 1/60-second simulation delta into
 `Testing/smoke/<config>/software_optical`. Each variant requires completed GPU readback,
-software shadow and photon-producer dispatches, screen-space refraction resolve, clean
-runtime logs, nonempty images, and orderly shutdown. The existing renderer-baseline
+software shadow dispatches, screen-space refraction resolve, clean runtime logs,
+nonempty images, and orderly shutdown. Software photon dispatch is required
+when caustics are enabled and must be absent when they are disabled. The existing renderer-baseline
 freeze remains available for interactive/reference captures; an active framebuffer
 observer takes precedence so a stale freeze setting cannot stop readback.

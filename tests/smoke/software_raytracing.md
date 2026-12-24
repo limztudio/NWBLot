@@ -97,8 +97,9 @@ Build `nwb_gi_test_smoke` through the launcher, then run:
 ctest --test-dir <build-directory> -C opt -L csg_gi --output-on-failure
 ```
 
-The GI fixture owns its diagnostic materials, BXDF families, and scene manifest under
-`tests/smoke/gi_assets`. Building `nwb_gi_test_smoke` also runs
+The GI fixture owns its diagnostic materials and scene manifest under
+`tests/smoke/gi_assets`. The material nicknames select BXDF implementations from
+`tests/smoke/shaders/`. Building `nwb_gi_test_smoke` also runs
 `nwb_gi_smoke_assets`, which cooks `tests/smoke/gi_assets` alongside
 `tests/smoke/assets` and `impl/assets` into
 `<build-directory>/Testing/gi_smoke_runtime/<config>/res`. These
@@ -165,12 +166,13 @@ source-frame sequence, and all accepted readbacks. Missing, partial,
 stale-directory, or wrong-size captures fail. This settled GI acquisition
 protocol is not a renderer convergence guarantee or a rule for every smoke test.
 
-The fixture owns its diagnostic materials, nine BXDF families, and scene manifest under
-`tests/smoke/csg_visible_assets`; ordinary smoke/performance cooks use
-`tests/smoke/shared_assets` with `tests/smoke/assets`. The executable's asset
-dependency passes `impl/assets`, `tests/smoke/assets`, and
-`tests/smoke/csg_visible_assets` directly to the asset pipeline, cooking only the
-assets reachable from `tests/smoke/csg_visible_assets/scenes/main.nwb` into
+The fixture owns its diagnostic materials and project and scene manifests under
+`tests/smoke/csg_visible_assets`. Its material nicknames select nine diagnostic
+BXDF families from `tests/smoke/shaders/`. Ordinary smoke and performance cooks
+do not reach those materials. The executable's asset dependency passes
+`impl/assets`, `tests/smoke/assets`, and `tests/smoke/csg_visible_assets`
+to the asset pipeline. Discovery starts with the fixture's `project.nwb`,
+which selects `scenes/main.nwb`, and cooks reachable assets into
 `<build-directory>/Testing/csg_visible_smoke_runtime/<config>/res`.
 
 Build the scene and its matching assets through the launcher, then acquire one
@@ -257,8 +259,8 @@ from enclosing faces; they do not verify every cap pixel or replace direct and
 indirect lighting comparisons. Failed checks remain in `manifest.json` and make
 the driver fail.
 
-The six state views are authored only under `tests/smoke/csg_visible_assets/`; the smoke
-fixture selects their materials without adding production diagnostic switches.
+The fixture's six state-view materials select their BXDF nicknames from
+`tests/smoke/shaders/` through the normal material cook.
 They display the existing current-frame CSG textures through the normal deferred
 material path:
 

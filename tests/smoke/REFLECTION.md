@@ -49,7 +49,7 @@ in RG32, or 14,745,072 bytes (about 14.06 MiB) in RGBA32, excluding driver
 alignment and metadata. The traversal remains bounded by its screen-step cap.
 
 The dedicated `nwb_reflection_smoke` target compiles `reflection_optical_scenes.adhd`,
-`reflection_suite_scenes.adhd`, and `reflection_probes_and_runtime.adhd` and links
+`reflection_suite_scenes.adhd`, `reflection_probes_and_runtime.adhd`, and `subsystems/reflection_smoke_subsystem.adhd`. It links
 `nwb_smoke_runtime_helpers` (including `framebuffer_capture.adhd`). It reads back
 the actual 960x720 framebuffer after 16 graphics presentation frames, then exits
 through normal application shutdown. Run from `Testing/smoke_runtime/<configuration>`
@@ -104,8 +104,8 @@ The cases are:
   fixture for confident SSR. Image agreement establishes visible behavior;
   the completed GPU counters below separately establish hardware ray savings.
 
-The eight `--suite baseline` captures cover all seven scenes above plus hybrid
-`offscreen`. The twelve captures in
+The eight `--suite baseline` captures cover all four `offscreen` routes and
+the disabled and hardware routes for `moved` and `opaque_glass`. The twelve captures in
 `--suite screen` are all four routes for `onscreen` and `floor`, screen
 `onscreen_moved`, and disabled/screen/hybrid `boundary`. The two additional
 `--suite budget` captures use the same floor geometry in hybrid mode with zero
@@ -205,7 +205,7 @@ Use `opt` with matching cooked assets for optical counter and frame-graph
 checks. A split CSG optical resolve dispatches five stages in order.
 The first trace handles initial hits, then optical certification and streaming
 process eligible paths. Deferred tracing and shading complete the chain.
-Ordinary optical work uses the initial and deferred trace stages.
+Ordinary optical work uses the initial trace, deferred trace and shading stages.
 
 The graph builds the initial arguments, then records each resolve chain
 in one task. Barriers make queues and counters visible to the next
@@ -282,7 +282,7 @@ work instead of treating asynchronous publication cadence as a frame rate. A
 sample average for a multi-dispatch pass is still not the full pass cost per
 frame; the benchmark must account for that pass's dispatch structure.
 
-`render.reflection_depth_pyramid` records each mip dispatch under the same scope.
+`render.reflection_depth_pyramid` records each depth-pyramid dispatch batch under the same scope.
 The accumulator sums those dispatch GPU durations per published collection
 window; the probe averages nonempty published-window sums. Asynchronous
 collection can combine several source frames or publish only part of a frame's
@@ -511,8 +511,8 @@ working directory, output directory and logserver arguments as the other
 suites. `--feedback-cases offscreen_baseline,offscreen_feedback` selects a bounded
 pilot. Feedback cases cover `feedback_boundary`, `feedback_mutation` and
 `feedback_long_miss`; interactive launch accepts `--reflection-feedback on|off`,
-`--reflection-screen-steps 8..256` and `--reflection-extent native|npot`. The
-ordinary framebuffer is 960x720; the fixed NPOT preset is 953x713.
+`--reflection-screen-steps 8..256`. The ordinary framebuffer is 960x720.
+Pass the loader options `-- --width 953 --height 713` for a manual NPOT run.
 
 The suite verifies byte-identical off/on smooth image pairs (across opaque plus
 primary glass, provisional results, zero/64-ray budgets, `ScreenSpace` routing,

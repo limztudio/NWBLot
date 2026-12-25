@@ -731,7 +731,9 @@ b8 CommandList::beginDynamicRendering(Framebuffer& framebuffer, const RenderPass
             cachedInfo.renderArea.extent = { framebuffer.m_framebufferInfo.width, framebuffer.m_framebufferInfo.height };
             cachedInfo.layerCount = framebuffer.m_framebufferInfo.arraySize;
             cachedInfo.colorAttachmentCount = numColorAttachments;
-            cachedInfo.pColorAttachments = framebuffer.m_cachedDefaultColorAttachments.data();
+            cachedInfo.pColorAttachments = nullptr;
+            if(numColorAttachments != 0u)
+                cachedInfo.pColorAttachments = framebuffer.m_cachedDefaultColorAttachments.data();
             cachedInfo.pDepthAttachment = hasDepth ? &framebuffer.m_cachedDefaultDepthAttachment : nullptr;
             cachedInfo.pStencilAttachment = hasStencil ? &framebuffer.m_cachedDefaultStencilAttachment : nullptr;
             framebuffer.m_defaultRenderingCacheState.store(2u, MemoryOrder::release);
@@ -753,7 +755,9 @@ b8 CommandList::beginDynamicRendering(Framebuffer& framebuffer, const RenderPass
     }
     renderingInfo.layerCount = framebuffer.m_framebufferInfo.arraySize;
     renderingInfo.colorAttachmentCount = numColorAttachments;
-    renderingInfo.pColorAttachments = colorAttachments.data();
+    renderingInfo.pColorAttachments = nullptr;
+    if(numColorAttachments != 0u)
+        renderingInfo.pColorAttachments = colorAttachments.data();
     if(hasDepth)
         renderingInfo.pDepthAttachment = &depthAttachment;
     if(hasStencil)

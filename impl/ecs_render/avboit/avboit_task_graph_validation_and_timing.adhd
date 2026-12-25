@@ -133,6 +133,30 @@ RendererAvboitTaskGraphValidation ValidateAvboitTaskGraphStage(
     const b8 avboitPrePacketContainsOccupancy = compiledGraph.tasksSharePacket(taskGraphStage.m_preTask, taskGraphStage.m_occupancyTask) && compiledGraph.taskPrecedesInSamePacket(taskGraphStage.m_preTask, taskGraphStage.m_occupancyTask);
     const b8 avboitPrePacketContainsCsgIntervalCombine = !taskGraphStage.m_csgIntervalCombineTask.valid() || compiledGraph.tasksSharePacket(taskGraphStage.m_preTask, taskGraphStage.m_csgIntervalCombineTask);
     const Optional<GpuPhysicalQueueInfo> avboitPreQueue = compiledGraph.findQueueInfoForTask(taskGraphStage.m_preTask);
+    if(taskGraphStage.m_emptyChainSkipped){
+        const RendererTaskGraphTransparencyStage skippedStage = taskGraphStage.transparencyStage();
+        return RendererAvboitTaskGraphValidation(
+            skippedStage,
+            compiledGraph.valid()
+                && skippedStage.valid()
+                && hasTransparentRenderers
+                && !clearTargets
+                && taskGraphStage.m_preTask.valid()
+                && taskGraphStage.m_refractionCaptureTask.valid()
+                && !taskGraphStage.m_occupancyTask.valid()
+                && !taskGraphStage.m_depthWarpTask.valid()
+                && !taskGraphStage.m_integrationTask.valid()
+                && !taskGraphStage.m_accumulationTask.valid()
+                && !taskGraphStage.m_accumulationFinalizeTask.valid()
+                && !skippedStage.hasTransparentTasks
+                && avboitPrePacketContainsTransparentCsgClear
+                && avboitPrePacketContainsCsgIntervalCombine
+                && IsAvboitCompiledTaskValid(compiledGraph, skippedStage.firstTask)
+                && IsAvboitCompiledTaskValid(compiledGraph, skippedStage.completionTask)
+                && IsAvboitQueueOnClass(avboitPreQueue, CommandQueue::Graphics)
+                && compiledGraph.taskPrecedesOrSharesPacket(skippedStage.firstTask, skippedStage.completionTask)
+        );
+    }
     const Optional<GpuPhysicalQueueInfo> avboitOccupancyQueue = compiledGraph.findQueueInfoForTask(taskGraphStage.m_occupancyTask);
     const Optional<GpuPhysicalQueueInfo> avboitOccupancyComputeEmulationQueue = compiledGraph.findQueueInfoForTask(taskGraphStage.m_occupancyComputeEmulationTask);
     const Optional<GpuPhysicalQueueInfo> avboitOccupancySharedComputeEmulationQueue = FindFirstAvboitSharedComputeEmulationQueue(

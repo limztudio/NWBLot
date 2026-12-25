@@ -45,6 +45,9 @@ public:
 struct FramebufferDesc{
     FixedVector<FramebufferAttachment, s_MaxRenderTargets> colorAttachments;
     FramebufferAttachment depthAttachment;
+    u32 defaultWidth = 0;
+    u32 defaultHeight = 0;
+    u32 defaultArraySize = 1;
 
 
 public:
@@ -63,6 +66,8 @@ public:
 
     constexpr FramebufferDesc& setDepthAttachment(Texture* texture, TextureSubresourceSet subresources)noexcept{ depthAttachment = FramebufferAttachment().setTexture(texture).setSubresources(subresources); return *this; }
     constexpr FramebufferDesc& setDepthAttachment(Texture& texture, TextureSubresourceSet subresources)noexcept{ depthAttachment = FramebufferAttachment().setTexture(texture).setSubresources(subresources); return *this; }
+
+    constexpr FramebufferDesc& setExtent(u32 w, u32 h, u32 layers = 1)noexcept{ defaultWidth = w; defaultHeight = h; defaultArraySize = layers; return *this; }
 
 };
 

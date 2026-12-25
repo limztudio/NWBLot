@@ -76,8 +76,6 @@ void Framebuffer::cacheStaticValidationState(const VulkanAllocator& allocator)no
         return;
     if(m_desc.colorAttachments.size() > s_MaxRenderTargets || m_desc.colorAttachments.size() > limits.maxColorAttachments)
         return;
-    if(m_desc.colorAttachments.empty() && !m_desc.depthAttachment.valid())
-        return;
 
     b8 allManagedNonVirtual = true;
     b8 allExclusiveSharing = true;

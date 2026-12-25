@@ -79,8 +79,12 @@ FramebufferInfoEx::FramebufferInfoEx(const FramebufferDesc& desc)noexcept
         attachment = &desc.depthAttachment;
     else if(!desc.colorAttachments.empty() && desc.colorAttachments[0].valid())
         attachment = &desc.colorAttachments[0];
-    if(!attachment)
+    if(!attachment){
+        width = desc.defaultWidth;
+        height = desc.defaultHeight;
+        arraySize = desc.defaultArraySize;
         return;
+    }
     const auto extent = __hidden_graphics_framebuffer::ResolveFramebufferAttachmentExtent(*attachment);
     if(!extent){
         width = 0u;

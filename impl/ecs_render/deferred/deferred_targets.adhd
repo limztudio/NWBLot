@@ -272,10 +272,8 @@ Expected<DeferredFrameTargets> RendererDeferredSystem::createDeferredFrameTarget
     }
     createdTargets.depthReadOnlyFramebuffer = depthReadOnlyFramebufferResult.value();
 
-    FramebufferAttachment depthOnlyAttachment;
-    depthOnlyAttachment.setTexture(createdTargets.depth.deref()).setSubresources(s_FramebufferSubresources);
     FramebufferDesc depthOnlyFramebufferDesc;
-    depthOnlyFramebufferDesc.setDepthAttachment(depthOnlyAttachment);
+    depthOnlyFramebufferDesc.setExtent(createdTargets.width, createdTargets.height);
     const Expected<FramebufferHandle> depthOnlyFramebufferResult = device.createFramebuffer(depthOnlyFramebufferDesc);
     if(!depthOnlyFramebufferResult.has_value()){
         createdTargets.depthOnlyFramebuffer.reset();

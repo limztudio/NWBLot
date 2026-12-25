@@ -363,6 +363,21 @@ Expected<FrameGraphAvboitStageResult> FrameGraphAvboitStage::declare(const Frame
         return MakeUnexpected(Failure());
     }
     const GpuTaskId refractionCaptureTask = refractionCaptureTaskResult.value();
+    this.m_avboitSystem.taskGraphStage().m_emptyChainSkipped = false;
+    this.m_avboitSystem.taskGraphStage().m_refractionCaptureTask = GpuTaskId();
+    const b8 skipEmptyAvboitChain = inputs.hasTransparentRenderers
+        && !inputs.clearTargets
+        && avboitAccumEmpty
+        && avboitSkipEmpty
+        && avboitForegroundEmpty
+        && !this.m_avboitSystem.extinctionBuffersNeedClear();
+    if(skipEmptyAvboitChain){
+        this.m_avboitSystem.taskGraphStage().markEmptyChainSkipped(refractionCaptureTask);
+        FrameGraphAvboitStageResult skippedResult;
+        skippedResult.refractionCaptureTask = refractionCaptureTask;
+        skippedResult.finalTask = refractionCaptureTask;
+        return skippedResult;
+    }
     FrameGraphAvboitPassUploadChain occupancyUploadChain(this.m_graph, this.m_materialSystem, this.m_csgSystem);
     const auto occupancyUploadChainResult = occupancyUploadChain.declare(
         inputs,

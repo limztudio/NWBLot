@@ -32,6 +32,8 @@ class RendererAvboitTaskGraphStageState{
     public usize m_accumulationSharedComputeEmulationTaskCount = 0u;
     public GpuTaskId m_accumulationTask = GpuTaskId();
     public GpuTaskId m_accumulationFinalizeTask = GpuTaskId();
+    public GpuTaskId m_refractionCaptureTask = GpuTaskId();
+    public b8 m_emptyChainSkipped = false;
 
     public void reset(){
         this.m_clearFirstTask = GpuTaskId();
@@ -57,9 +59,37 @@ class RendererAvboitTaskGraphStageState{
         this.m_accumulationSharedComputeEmulationTaskCount = 0u;
         this.m_accumulationTask = GpuTaskId();
         this.m_accumulationFinalizeTask = GpuTaskId();
+        this.m_refractionCaptureTask = GpuTaskId();
+        this.m_emptyChainSkipped = false;
+    }
+
+    public void markEmptyChainSkipped(const GpuTaskId refractionCaptureTask){
+        this.m_clearFirstTask = GpuTaskId();
+        this.m_clearTask = GpuTaskId();
+        this.m_occupancyStreamTask = GpuTaskId();
+        this.m_occupancyComputeEmulationTask = GpuTaskId();
+        this.m_occupancyReusedGeometryProducer = GpuTaskId();
+        for(usize i = 0u; i < s_SharedComputeEmulationMaximumPhaseCount; ++i)
+            this.m_occupancySharedComputeEmulationTasks[i] = GpuTaskId();
+        this.m_occupancySharedComputeEmulationTaskCount = 0u;
+        this.m_occupancyTask = GpuTaskId();
+        this.m_depthWarpTask = GpuTaskId();
+        this.m_integrationTask = GpuTaskId();
+        this.m_accumulationStreamTask = GpuTaskId();
+        this.m_accumulationComputeEmulationTask = GpuTaskId();
+        this.m_accumulationReusedGeometryProducer = GpuTaskId();
+        for(usize i = 0u; i < s_SharedComputeEmulationMaximumPhaseCount; ++i)
+            this.m_accumulationSharedComputeEmulationTasks[i] = GpuTaskId();
+        this.m_accumulationSharedComputeEmulationTaskCount = 0u;
+        this.m_accumulationTask = GpuTaskId();
+        this.m_accumulationFinalizeTask = GpuTaskId();
+        this.m_refractionCaptureTask = refractionCaptureTask;
+        this.m_emptyChainSkipped = true;
     }
 
     public RendererTaskGraphTransparencyStage transparencyStage()const{
+        if(this.m_emptyChainSkipped)
+            return RendererTaskGraphTransparencyStage(this.m_preTask, this.m_refractionCaptureTask, false);
         return RendererTaskGraphTransparencyStage(
             this.m_preTask,
             SelectAvboitTransparencyCompletionTask(this.m_accumulationFinalizeTask, this.m_occupancyTask),

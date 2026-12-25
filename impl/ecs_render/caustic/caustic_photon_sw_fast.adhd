@@ -265,28 +265,28 @@ void NwbCausticSwFastTraceInstance(
             const VectorSingle v0 = VectorSingle(positionBuffer[i0], 0.0f);
             const VectorSingle v1 = VectorSingle(positionBuffer[i1], 0.0f);
             const VectorSingle v2 = VectorSingle(positionBuffer[i2], 0.0f);
-            const NwbRayTriangleHit triangleHit = NwbSwShadowRayTriangleWoop(woopRay, tMin, searchMax, v0, v1, v2);
-            if(triangleHit.hit){
+            f32 hitT = 0.0f;
+            if(NwbSwShadowRayTriangleWoopHitT(woopRay, tMin, searchMax, v0, v1, v2, hitT)){
                 if(instTransparent && !instRefractive){
                     outDefer = true;
                     return;
                 }
                 if(instRefractive){
-                    const f32 triTol = NwbCausticSwFastBoundaryTolerance(worldOrigin, worldDirection, triangleHit.t);
+                    const f32 triTol = NwbCausticSwFastBoundaryTolerance(worldOrigin, worldDirection, hitT);
                     if(hasRefractiveHit){
-                        if(Abs(triangleHit.t - minRefractiveT) <= Max(triTol, minRefractiveTol)){
+                        if(Abs(hitT - minRefractiveT) <= Max(triTol, minRefractiveTol)){
                             outDefer = true;
                             return;
                         }
                     }
-                    if(!hasRefractiveHit || triangleHit.t < minRefractiveT){
+                    if(!hasRefractiveHit || hitT < minRefractiveT){
                         hasRefractiveHit = true;
-                        minRefractiveT = triangleHit.t;
+                        minRefractiveT = hitT;
                         minRefractiveTol = triTol;
                     }
-                    if(!best.hit || triangleHit.t < best.t){
+                    if(!best.hit || hitT < best.t){
                         best.hit = true;
-                        best.t = triangleHit.t;
+                        best.t = hitT;
                         best.instance = instanceIndex;
                         best.primitive = triangle;
                         best.isRefractive = instRefractive;
@@ -295,9 +295,9 @@ void NwbCausticSwFastTraceInstance(
                         searchMax = Min(tMax, best.t + triTol);
                     }
                 }
-                else if(!best.hit || triangleHit.t < best.t){
+                else if(!best.hit || hitT < best.t){
                     best.hit = true;
-                    best.t = triangleHit.t;
+                    best.t = hitT;
                     best.instance = instanceIndex;
                     best.primitive = triangle;
                     best.isRefractive = instRefractive;

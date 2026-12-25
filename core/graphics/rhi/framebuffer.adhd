@@ -23,6 +23,7 @@ extern class FramebufferDesc{
     FixedVector<FramebufferAttachment, 8> colorAttachments;
     FramebufferDesc addColorAttachment(...);
     FramebufferDesc setDepthAttachment(...);
+    FramebufferDesc setExtent(...);
 };
 
 [cpp_name("::NWB::Core::FramebufferHandle")]

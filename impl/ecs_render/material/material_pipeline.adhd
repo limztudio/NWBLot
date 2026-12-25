@@ -113,7 +113,9 @@ Expected<mut MaterialPipelineResources> RendererMaterialSystem::createRendererPi
     }
 
     mut Device device = this.m_graphics.getDevice();
-    const RenderState renderState = BuildRenderStateForPass(pass, pipelineKey.twoSided);
+    RenderState renderState = BuildRenderStateForPass(pass, pipelineKey.twoSided);
+    if(pass == MaterialPipelinePass::CsgReceiverSurface && framebuffer.getFramebufferInfo().depthFormat == Format::UNKNOWN)
+        renderState.depthStencilState.disableDepthTest().disableDepthWrite();
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
     if(!heap.isInitialized()){
         error("RendererSystem: material geometry pipeline requires the global descriptor heap");

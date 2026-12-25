@@ -135,21 +135,48 @@ class LightSpaceShadePipeline{
     ){
         const u32 itemIndex = GpuIndex3().x;
         const u32 localIndex = GpuGroupIndex();
+        [groupshared] Array<LightSpaceViewGpu, 16u> g_NwbShadeViews;
+        [groupshared] u32 g_NwbShadeViewCount;
 #if NWB_LIGHT_SPACE_CSG_SHADE
         [groupshared] Array<u32, 2u> g_NwbShadeCutMask;
         [groupshared] u32 g_NwbShadeCutBase;
         [groupshared] NwbCsgRayContextHeader g_NwbShadeCsgHeader;
+        [groupshared] NwbCsgCutter g_NwbShadeSharedCutter;
+        [groupshared] u32 g_NwbShadeHasSharedExactBox;
+#endif
+        const u32 ldsViewCount = Min(params.viewCount, 16u);
+        if(localIndex == 0u)
+            g_NwbShadeViewCount = ldsViewCount;
+        if(localIndex < ldsViewCount)
+            g_NwbShadeViews[localIndex] = views.loadUniform(localIndex);
+#if NWB_LIGHT_SPACE_CSG_SHADE
         if(localIndex == 0u){
             g_NwbShadeCutMask[0u] = 0u;
             g_NwbShadeCutMask[1u] = 0u;
             g_NwbShadeCutBase = 0u;
             NwbCsgRayContextHeader initHeader = NwbCsgRayContextHeader();
-            if(NwbCsgShadowEnabled(params.csgFlags))
+            u32 hasSharedExactBox = 0u;
+            if(NwbCsgShadowEnabled(params.csgFlags)){
                 initHeader = NwbCsgRayLoadHeader(csgContext.slot);
+                if(NwbCsgRaySupportsGlobalFastPath(initHeader) && (initHeader.headerFlags & s_ShaderCsgRayHeaderSingleSharedTransparentCutter) != 0u){
+                    const u32 opqCount = NwbCsgRayOpaqueActiveReceiverCount(csgContext.slot, initHeader);
+                    if(opqCount < initHeader.activeReceiverCount){
+                        const u32x4u sharedRange = NwbCsgRayReceiverRangeFromHeader(csgContext.slot, initHeader, NwbCsgRayActiveInstance(csgContext.slot, initHeader, opqCount));
+                        if(sharedRange.y == 1u && sharedRange.x < initHeader.cutterCount){
+                            const NwbCsgCutter sharedCutter = NwbCsgRayLoadCutterFromHeader(csgContext.slot, initHeader, sharedRange.x);
+                            if(((sharedCutter.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) != 0u){
+                                g_NwbShadeSharedCutter = sharedCutter;
+                                hasSharedExactBox = 1u;
+                            }
+                        }
+                    }
+                }
+            }
             g_NwbShadeCsgHeader = initHeader;
+            g_NwbShadeHasSharedExactBox = hasSharedExactBox;
         }
-        GroupMemoryBarrierWithGroupSync();
 #endif
+        GroupMemoryBarrierWithGroupSync();
         const u32 activeCount = activeShadeArgs.loadUniform(3u);
         b8 active = itemIndex < activeCount;
         u32 packedTexel = 0u;
@@ -166,7 +193,10 @@ class LightSpaceShadePipeline{
                 active = false;
             }
             else{
-                view = views.loadUniform(viewIndex);
+                if(viewIndex < g_NwbShadeViewCount)
+                    view = g_NwbShadeViews[viewIndex];
+                else
+                    view = views.loadUniform(viewIndex);
                 if(pixel.x >= view.map.x || pixel.y >= view.map.y){
                     active = false;
                 }
@@ -205,7 +235,6 @@ class LightSpaceShadePipeline{
             const NwbRayTraceMaterialContextSlots contextSlots = materialContextSlots.loadUniform();
 #if NWB_LIGHT_SPACE_CSG_SHADE
             const b8 csgEnabled = NwbCsgShadowEnabled(params.csgFlags);
-            const NwbCsgRayContextHeader csgHeader = g_NwbShadeCsgHeader;
             b8 anyInvalid = false;
             b8 hasOpaqueCsg = false;
             b8 hasTransparentCsg = false;
@@ -246,7 +275,7 @@ class LightSpaceShadePipeline{
                         material = GpuBuffer<NwbLightSpaceShadeMaterialView>(contextSlots.instanceMaterial.slot).loadUniform(instanceIndex);
 #if NWB_LIGHT_SPACE_CSG_SHADE
                         if(csgEnabled){
-                            const NwbCsgRayInstance csgInstance = NwbCsgRayLoadInstanceFromHeader(csgContext.slot, csgHeader, instanceIndex);
+                            const NwbCsgRayInstance csgInstance = NwbCsgRayLoadInstanceFromHeader(csgContext.slot, g_NwbShadeCsgHeader, instanceIndex);
                             instance.worldToObjectRow0 = csgInstance.worldToObjectRow0;
                             instance.worldToObjectRow1 = csgInstance.worldToObjectRow1;
                             instance.worldToObjectRow2 = csgInstance.worldToObjectRow2;
@@ -262,7 +291,7 @@ class LightSpaceShadePipeline{
                         cachedXformLoaded = false;
 #if NWB_LIGHT_SPACE_CSG_SHADE
                         if(csgEnabled){
-                            cachedCsgRange = NwbCsgRayReceiverRangeFromHeader(csgContext.slot, csgHeader, instanceIndex);
+                            cachedCsgRange = NwbCsgRayReceiverRangeFromHeader(csgContext.slot, g_NwbShadeCsgHeader, instanceIndex);
                             cachedInstIsCsg = (cachedCsgRange.z & s_ShaderCsgRayReceiverActive) != 0u;
                         }
                         else{
@@ -274,7 +303,7 @@ class LightSpaceShadePipeline{
                     if(primitive < instance.primitiveCount){
                         u32 closedFlag = 0u;
 #if NWB_LIGHT_SPACE_CSG_SHADE
-                        if(cachedInstIsCsg && NwbCsgShadowEventClosedFromHeader(csgContext, csgHeader, cachedCsgRange, primitive))
+                        if(cachedInstIsCsg && NwbCsgShadowEventClosedFromHeader(csgContext, g_NwbShadeCsgHeader, cachedCsgRange, primitive))
                             closedFlag = s_ShaderLightSpaceEventClosed;
 #endif
                         const u32 indexBase = primitive * s_RaytraceTriangleCornerCount;
@@ -468,28 +497,19 @@ class LightSpaceShadePipeline{
                     f32 evCutEntryT = evMinDepth;
                     b8 cutsPossible = true;
                     b8 exactFullCut = false;
-                    const b8 hasPixelRay = NwbCsgShadowPixelRay(view, pixel, rayOrigin, rayDirection) && NwbCsgRaySupportsGlobalFastPath(csgHeader);
+                    const b8 hasPixelRay = NwbCsgShadowPixelRay(view, pixel, rayOrigin, rayDirection) && NwbCsgRaySupportsGlobalFastPath(g_NwbShadeCsgHeader);
                     if(hasPixelRay)
-                        cutsPossible = NwbCsgRayTransparentCutterEntryT(csgHeader, rayOrigin, rayDirection, evMinDepth, evMaxDepth, evCutEntryT);
-                    if(hasPixelRay && cutsPossible && (csgHeader.headerFlags & s_ShaderCsgRayHeaderSingleSharedTransparentCutter) != 0u){
-                        const u32 opqCount = NwbCsgRayOpaqueActiveReceiverCount(csgContext.slot, csgHeader);
-                        if(opqCount < csgHeader.activeReceiverCount){
-                            const u32x4u sharedRange = NwbCsgRayReceiverRangeFromHeader(csgContext.slot, csgHeader, NwbCsgRayActiveInstance(csgContext.slot, csgHeader, opqCount));
-                            if(sharedRange.y == 1u && sharedRange.x < csgHeader.cutterCount){
-                                const NwbCsgCutter sharedCutter = NwbCsgRayLoadCutterFromHeader(csgContext.slot, csgHeader, sharedRange.x);
-                                if(((sharedCutter.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) != 0u){
-                                    VectorSingle exactCut = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-                                    if(NwbCsgTryExactBoxInterval(rayOrigin, rayDirection, sharedCutter, exactCut) == s_CsgIntervalResultOk){
-                                        const f32 searchMargin = Max((rawMaxDepth - rawMinDepth) * 0.01f, s_ShaderCsgBoundsEpsilon);
-                                        if(exactCut.y <= exactCut.x || exactCut.y <= rawMinDepth - searchMargin || exactCut.x >= rawMaxDepth + searchMargin){
-                                            cutsPossible = false;
-                                        }
-                                        else if(exactCut.x <= rawMinDepth - searchMargin && exactCut.y >= rawMaxDepth + searchMargin){
-                                            cutsPossible = false;
-                                            exactFullCut = true;
-                                        }
-                                    }
-                                }
+                        cutsPossible = NwbCsgRayTransparentCutterEntryT(g_NwbShadeCsgHeader, rayOrigin, rayDirection, evMinDepth, evMaxDepth, evCutEntryT);
+                    if(hasPixelRay && cutsPossible && g_NwbShadeHasSharedExactBox != 0u){
+                        VectorSingle exactCut = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+                        if(NwbCsgTryExactBoxInterval(rayOrigin, rayDirection, g_NwbShadeSharedCutter, exactCut) == s_CsgIntervalResultOk){
+                            const f32 searchMargin = Max((rawMaxDepth - rawMinDepth) * 0.01f, s_ShaderCsgBoundsEpsilon);
+                            if(exactCut.y <= exactCut.x || exactCut.y <= rawMinDepth - searchMargin || exactCut.x >= rawMaxDepth + searchMargin){
+                                cutsPossible = false;
+                            }
+                            else if(exactCut.x <= rawMinDepth - searchMargin && exactCut.y >= rawMaxDepth + searchMargin){
+                                cutsPossible = false;
+                                exactFullCut = true;
                             }
                         }
                     }
@@ -497,7 +517,7 @@ class LightSpaceShadePipeline{
                         needsCut = true;
                     }
                     else{
-                        const u32 cutterCount = csgHeader.cutterCount;
+                        const u32 cutterCount = g_NwbShadeCsgHeader.cutterCount;
                         u32 curInst = 0xffffffffu;
                         b8 curActive = false;
                         b8 anyNonCsgActive = false;
@@ -519,7 +539,7 @@ class LightSpaceShadePipeline{
                                 prevNearDepth = AsFloat(s_FloatMaxBits);
                                 u32x4u range = cachedCsgRange;
                                 if(inst != cachedInstanceIndex)
-                                    range = NwbCsgRayReceiverRangeFromHeader(csgContext.slot, csgHeader, inst);
+                                    range = NwbCsgRayReceiverRangeFromHeader(csgContext.slot, g_NwbShadeCsgHeader, inst);
                                 curActive = (range.z & s_ShaderCsgRayReceiverActive) != 0u;
                                 if(curActive){
                                     const b8 supported = range.x <= cutterCount

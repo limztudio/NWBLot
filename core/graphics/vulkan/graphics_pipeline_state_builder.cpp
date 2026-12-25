@@ -91,7 +91,9 @@ VkPipelineColorBlendStateCreateInfo GraphicsPipelineStateBuilder::BuildPipelineC
     auto colorBlending = MakeVkStruct<VkPipelineColorBlendStateCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO);
     colorBlending.logicOpEnable = VK_FALSE;
     colorBlending.attachmentCount = static_cast<u32>(outBlendAttachments.size());
-    colorBlending.pAttachments = outBlendAttachments.data();
+    colorBlending.pAttachments = nullptr;
+    if(!outBlendAttachments.empty())
+        colorBlending.pAttachments = outBlendAttachments.data();
     return colorBlending;
 }
 
@@ -136,7 +138,9 @@ Expected<PipelineRenderingInfo> GraphicsPipelineStateBuilder::BuildPipelineRende
 
     rendering.info = MakeVkStruct<VkPipelineRenderingCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO);
     rendering.info.colorAttachmentCount = static_cast<u32>(rendering.colorFormats.size());
-    rendering.info.pColorAttachmentFormats = rendering.colorFormats.data();
+    rendering.info.pColorAttachmentFormats = nullptr;
+    if(!rendering.colorFormats.empty())
+        rendering.info.pColorAttachmentFormats = rendering.colorFormats.data();
     if(fbinfo.depthFormat != Format::UNKNOWN){
         const VkFormat vkDepthFormat = ConvertFormat(fbinfo.depthFormat);
         if(vkDepthFormat == VK_FORMAT_UNDEFINED){

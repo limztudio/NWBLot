@@ -32,9 +32,6 @@ b8 GbufferGraphTask::record(mut CommandList commands)const{
         const b8 csgReceiverSurfaceDrawResourcesReady = csgResourcesReady && (opaqueDrawItems.csgReceiverSurface.empty() || this.materialSystem.drawRecorder().materialPassDrawResourcesReady(opaqueDrawItems.csgReceiverSurface, this.frameBindings));
 
         RenderPassParameters renderPassParameters;
-        renderPassParameters.depthClearValue = 1.0f;
-        renderPassParameters.depthAttachmentActions.loadAction = RenderPassLoadAction::Clear;
-        renderPassParameters.depthAttachmentActions.storeAction = RenderPassStoreAction::None;
         if(csgResourcesReady && csgReceiverSurfaceDrawResourcesReady && !opaqueDrawItems.csgReceiverSurface.empty() && csgFrameData.hasWork())
             renderPassParameters.renderArea = ToCoreRect(csgFrameData.workRegion.resolveRect(this.targets.width, this.targets.height));
         Optional<GpuTimingMeasure> timing;

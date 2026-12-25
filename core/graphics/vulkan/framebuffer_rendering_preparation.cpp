@@ -76,10 +76,6 @@ b8 FramebufferRenderingPreparation::validateFramebuffer(Framebuffer* const frame
         m_commandList.rejectCommandRecording(operationName, FOUNDATION_TEXT("framebuffer color count exceeds the render-target limit"));
         return false;
     }
-    if(framebufferDesc.colorAttachments.empty() && !framebufferDesc.depthAttachment.valid()){
-        m_commandList.rejectCommandRecording(operationName, FOUNDATION_TEXT("framebuffer has no color or depth/stencil attachment"));
-        return false;
-    }
 
     const auto validateAttachment = [this, operationName, &framebufferInfo](
         const FramebufferAttachment& attachment,

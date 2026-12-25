@@ -59,8 +59,9 @@ nwb_mesh raw/hills.r16 --cols 257 --rows 257 --height-max 80 --hole-mask raw/hol
 ```
 
 The physics cooker reads inline NWB geometry and NWB references. It rejects
-raw files in `source_mesh`, `source_tet_mesh` and `source_heightmap`. Paths
-resolve relative to the referencing document. The cook cache tracks the
+raw files in `source_mesh`, `source_tet_mesh` and `source_heightmap`. Relative
+paths resolve from the referencing document's directory. The cooker also
+accepts absolute paths. The cook cache tracks the
 converted file. References must point directly to a file containing the
 converted geometry. If a file only supplies geometry, keep it outside the scanned
 asset roots and reference it by relative path to avoid packaging it twice.

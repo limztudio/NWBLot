@@ -85,8 +85,9 @@ flowchart LR
     A[UI input and model actions] --> B[Build, layout, paint snapshot]
     B --> C[UI geometry and glyph uploads]
     C --> D[UI raster into transparent layer]
-    E[Scene rendering and effects] --> F[Linear scene composite]
-    F --> G[Final scene display mapping, UI composition, output encoding]
+    E[Scene rendering and effects] -->|Direct present| G[Final output pass and UI composition]
+    E -->|Separate composite| F[Linear scene composite and post-composite work]
+    F --> G
     D --> G
     H[Acquired backbuffer availability] --> G
     G --> I[Final timing and presentation endpoint]
@@ -98,7 +99,7 @@ UI raster executes as separate tasks in the shared task graph using Graphics cap
 
 `Core::IGpuTaskGraphOutputLayerContributor` is a generic pre-output layer contract beside the existing presentation contributor. Its `declareTaskGraphOutputLayer(graph)` returns `Expected<Core::GpuTaskGraphOutputLayer>`; callers check admission before consuming the aggregate. Successful empty layers accept no work, while an unexpected result rejects graph construction. The prepared resource generations retain their existing lifetime through final-consumer acceptance. Preparation freezes CPU data and resolves resource readiness; declaration adds UI upload/raster tasks and returns a typed layer texture import, readiness task, extent, and an explicit linear/premultiplied color contract without exposing `impl/ecs_ui/toolkit/` types to `core/`.
 
-`UiLayerSystem` declares this branch without depending on scene presentation or swapchain acquisition. `DeferredGraphSuffixBuilder` (`impl/ecs_render/deferred/task_graph_suffix_builder.adhd`) gives the final output task dependencies on both scene composite readiness and UI layer readiness, and declares the UI texture read. The separate presentation contributor is a generic post-output extension. The suffix builder validates the explicit layer/endpoint shape, and renderer execution preserves the final timing endpoint, presentation signal and accepted-queue recovery behavior after all contributors.
+`UiLayerSystem` declares this branch independently of scene presentation and swapchain acquisition. `DeferredGraphSuffixBuilder::declare()` in `impl/ecs_render/deferred/deferred_suffix_stages.adhd` makes the final output task wait for scene and UI readiness and declares the UI texture read. When the back buffer matches the deferred target extent and no debug lines or post-composite features are active, that task also composites the scene. Otherwise it consumes the separate scene composite after its post-composite work. The separate presentation contributor is a generic post-output extension. The suffix builder validates the layer and declares the presentation endpoint. Renderer execution preserves the final timing endpoint, presentation signal and accepted-queue recovery behavior after all contributors.
 
 The frame timer begins in `Core::FrameTimingBeginGraphTask::Record()`, declared in `core/task/gpu/frame_timing_begin_task.h`. The normal-execution prelude precedes both scene and independent UI branches; the frame ends after their final join. Standalone UI uses the same shared task contract. Timing recovery retains accepted work without making UI depend on shadow preparation to inherit its timing start.
 

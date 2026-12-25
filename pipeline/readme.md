@@ -43,7 +43,7 @@ Paired encoded texture payloads stay with the texture cooker and are not added a
 separate inputs. Its `--output` is a UTF-8 file containing one input path per line. Explicit seed paths
 are retained in order, and discovered dependencies (starting from `project.nwb` when unseeded, or transitive dependencies for seeded runs) are searched in parallel and appended in sorted order.
 
-Scenes select startup entities through `asset.entities` and subsystem nicknames or configured declarations through `asset.subsystems`. Declare dynamic spawn inputs as typed asset-reference fields on the subsystem so dependency discovery includes them. An entity can supply a nonempty, unpadded `name`. Scene loading rejects duplicate resolved entity names. A `prefab` supplies a component list for spawning outside the scene's startup entity list. Static entities and prefabs reject logic components, and prefabs reject scene-parent components. [Testbed's scene](../CoolStuff/Testbed/assets/scenes/main.nwb) shows configured subsystem fields selecting its physics prefabs. `ActiveSceneSubsystems::instantiateEntities(world, outInstantiated)` fills `InstantiatedSceneEntities` with created IDs and a name lookup, and rolls back entities created by that call if instantiation fails. Call `destroyEntities()` when the owning code removes those instantiated entities; `unloadScene()` clears loaded scene contents but does not destroy them.
+Scenes select startup entities through `asset.entities` and subsystem nicknames or configured declarations through `asset.subsystems`. Declare dynamic spawn inputs as typed asset-reference fields on the subsystem so dependency discovery includes them. An entity can supply a nonempty, unpadded `name`. Scene loading rejects duplicate resolved entity names. A `prefab` supplies a component list for spawning outside the scene's startup entity list. Static entities and prefabs reject logic components, and prefabs reject scene-parent components. During cooking, a static entity's named parent must resolve to a static entity in the same scene. [Testbed's scene](../CoolStuff/Testbed/assets/scenes/main.nwb) shows configured subsystem fields selecting its physics prefabs. `ActiveSceneSubsystems::instantiateEntities(world, outInstantiated)` fills `InstantiatedSceneEntities` with created IDs and a name lookup, and rolls back entities created by that call if instantiation fails. Call `destroyEntities()` to remove those ECS entities. `unloadScene()` only clears the loaded scene contents and the startup-entity records.
 
 ```console
 python -m launcher run nwb_dependency_computer --config dbg --working-directory . -- --repo-root . --asset-root impl/assets CoolStuff/Testbed/assets --logic-root CoolStuff/Testbed/logics --subsystem-root impl/subsystems CoolStuff/Testbed/subsystems --shader-root impl/shaders CoolStuff/Testbed/shaders --output dependencies.list
@@ -51,10 +51,12 @@ python -m launcher run nwb_dependency_computer --config dbg --working-directory 
 
 `asset_builder` compiles selected `.nwb` assets and code-owned ADHD shaders into standalone runtime binary
 artifacts. It accepts `.nwb` files or directories as `--input`/`--input-list` inputs alongside code-owned shader `.adhd` sources supplied via newline-separated `--shader-list` (can be used even when no `.nwb` inputs are provided). `--asset-root` supplies
-the roots used to resolve references and shader includes; roots under `impl`
-use the `engine/` virtual namespace, and other roots use `project/`. When omitted,
-the builder finds the nearest `assets` ancestor of each input, or uses the input's
-parent directory. Inputs must belong to one of the supplied or inferred roots.
+the roots used to resolve references and shader includes. A root whose immediate
+parent is named `impl` uses the `engine/` virtual namespace. Other roots use
+`project/`. When `--asset-root` is omitted, inference starts in each input
+directory or the parent directory of each input file. The builder uses the
+nearest directory named `assets` at or above that starting directory, or the
+starting directory itself. Inputs must belong to a supplied or inferred root.
 The builder only parses selected inputs; it does not expand their dependencies.
 Related assets required by metadata validation must be included in the inputs.
 
@@ -62,7 +64,7 @@ Related assets required by metadata validation must be included in the inputs.
 python -m launcher run nwb_asset_builder --config dbg --working-directory . -- --input-list dependencies.list --shader-list __cmake/build/linux-clang-x64/adhd_shaders.list --repo-root . --asset-root impl/assets CoolStuff/Testbed/assets --logic-root CoolStuff/Testbed/logics --subsystem-root impl/subsystems CoolStuff/Testbed/subsystems --shader-root impl/shaders CoolStuff/Testbed/shaders --output built --configuration dbg
 ```
 
-Standalone `.nwb` cooked assets are published directly under `__asset_cache/` as `<sha1(lower(absolute path))>.nwba` so projects share cached cooked assets. `assets.list` in the output directory references those shared `__asset_cache/*.nwba` paths alongside relative filenames for project-scoped `.nwba` files built in the output directory. `asset_builder` reports cache-hit totals via `[essential] info(...)` (`AssetBuilder: built <N> assets (<M> cached) ...`), while verbose per-asset and per-variant cache-hit notifications are emitted via `info(...)` in non-`fin` diagnostic builds (such as `tooldbg` or `dbg` library tests).
+Cacheable standalone `.nwb` cooked assets are published under `__asset_cache/` as `<sha1(canonical absolute path)>.nwba`. The canonical path is lexically normalized before text canonicalization. When a payload cannot use the standalone cache, the builder writes it to the project output directory. Its `assets.list` references the shared cache paths alongside relative filenames for project-scoped `.nwba` files. `asset_builder` reports cache-hit totals via `[essential] info(...)` (`AssetBuilder: built <N> assets (<M> cached) ...`), while verbose per-asset and per-variant cache-hit notifications are emitted via `info(...)` in non-`fin` diagnostic builds (such as `tooldbg` or `dbg` library tests).
 
 Each `.nwba` file uses the unified version-2 binary format (`NWBA`): a 64-byte `BuiltAssetFileHeader` (`magic = 0x4142574e`, `version = 2`, `headerSize = 64`, flags, entry count, SHA-256 input fingerprint, payload section byte size, and 64-bit FNV payload-section checksum) followed by the source path string and `entryCount` validated asset entries. The gatherer validates the header, section checksum, per-entry payload FNV-64 checksums, and virtual identities before packaging payloads.
 
@@ -117,7 +119,7 @@ The launcher reuses the repository's `--config`, `--arch`, `--domain`,
 `--configure-preset`, `--build-dir`, `--jobs`, and other build options. The repository
 root defaults to the repository containing the script. Asset arguments
 `--repo-root`, `--asset-root`, `--logic-root`, `--subsystem-root`, `--shader-root`, `--output`,
-`--configuration`, and `--asset-type graphics` remain available. `--logic-root <directory>` specifies a directory containing compiled `[logic("nickname")]` `.adhd` files (for example, `CoolStuff/Testbed/logics`) outside `assets/`. `--subsystem-root <directory>` specifies a directory containing compiled `[subsystem("nickname")]` `.adhd` files (for example, `impl/subsystems` and `CoolStuff/Testbed/subsystems`) outside `assets/`. `--shader-root <directory>` specifies a directory containing attributed shader `.adhd` files (`[csg_shape("nickname")]`, `[surface_param("nickname")]`, `[surface("nickname")]`, `[bxdf("nickname")]`, for example, `impl/shaders` and `CoolStuff/Testbed/shaders`) outside `assets/`. `--configuration`
+`--configuration`, and `--asset-type graphics` remain available. The pipeline scans `.adhd` source files under `--logic-root <directory>` for `[logic("nickname")]` and under `--subsystem-root <directory>` for `[subsystem("nickname")]`. Keep these source roots outside `assets/`, as in `CoolStuff/Testbed/logics`, `impl/subsystems`, and `CoolStuff/Testbed/subsystems`. `--shader-root <directory>` specifies a directory containing attributed shader `.adhd` files (`[csg_shape("nickname")]`, `[surface_param("nickname")]`, `[surface("nickname")]`, `[bxdf("nickname")]`, for example, `impl/shaders` and `CoolStuff/Testbed/shaders`) outside `assets/`. `--configuration`
 overrides the asset configuration label; otherwise it follows `--config`. Omitting `--asset-type` selects `graphics`;
 explicitly empty or unsupported values are rejected by the builder, including internal build requests.
 

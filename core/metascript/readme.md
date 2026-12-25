@@ -151,7 +151,7 @@ MetaScript handles syntax and generic value operations. File access, UTF-8 BOM r
 | `global.h`, `arena_names.h` | Arena/container aliases, source reader interface, and allocation/diagnostic names. |
 | `value.h`, `value.cpp` | Tagged value storage, arithmetic, construction, and arena ownership. |
 | `lexer.h`, `lexer.cpp` | Tokenization and source positions. Token text views borrow the lexer source. |
-| `preprocessor.h`, `preprocessor.cpp`, `preprocessor_eval.cpp` | Shared `#include`, `#define`, `#undef`, and `#if`/`#elif`/`#else`/`#endif` directive processor. |
+| `preprocessor.h`, `preprocessor.cpp`, `preprocessor_eval.cpp` | Shared include, macro, and conditional directive processor. An active `#error` reports a diagnostic during ordinary preprocessing. |
 | `preprocessor_semantics.h` | Shared preprocessor directive names, literal tokens, and include extension rules. |
 | `preprocessor_macro_expander.h`, `preprocessor_macro_expander.cpp` | Macro expansion and defined-operand handling. |
 | `preprocessor_includes.h`, `preprocessor_includes.cpp` | Include resolution, deduplication, and source-range tracking. |
@@ -161,7 +161,7 @@ MetaScript handles syntax and generic value operations. File access, UTF-8 BOM r
 | `parser_cursor.*` | Shared token cursor and diagnostics. |
 | `expression_parser.*`, `operation_validator.*` | Literal/reference expressions and operand validation. |
 | `statement_parser.*` | Variable declarations and assignments. |
-| `adhd/` | `adhd` language AST (`ast/`), parser (`parser/`), semantic analyzer (`sema/`, including `gpu_partition_analyzer.*` and `exception_spec_analyzer.*`), C++ header importer (`clang/`), Slang header importer (`slang/`), shared codegen infrastructure (`codegen/codegen_common.*`) with C++ (`codegen/cpp/`, including `cpp_portability_checker.*`, `simd_builtin_tables.h`) and Slang (`codegen/slang/`) backends, shader cook metadata extraction (`shader_metadata.*`), C++23 `constexpr` compiler-contract tables (`ast/{contract,keyword,operator,builtin_type}_semantics.h`, `sema/builtin_{type,function}_tables.h`), built-in extern umbrella preludes (`export_global_prelude.adhd` collecting `global/**/*.adhd` and `export_core_prelude.adhd` collecting `core/**/*.adhd`), and `Compiler` pipeline (`compiler.*`). |
+| `adhd/` | `adhd` language AST (`ast/`), parser (`parser/`), semantic analyzer (`sema/`, including `gpu_partition_analyzer.*` and `exception_spec_analyzer.*`), C++ header importer (`clang/`), Slang header importer (`slang/`), shared codegen infrastructure (`codegen/codegen_common.*`) with C++ (`codegen/cpp/`, including `cpp_portability_checker.*`, `simd_builtin_tables.h`) and Slang (`codegen/slang/`) backends, shader cook metadata extraction (`shader_metadata.*`), C++23 `constexpr` compiler-contract tables (`ast/{contract,keyword,operator,builtin_type}_semantics.h`, `sema/builtin_{type,function}_tables.h`), built-in extern umbrella preludes (`export_global_prelude.adhd` and `export_core_prelude.adhd` explicitly including selected declaration modules), and `Compiler` pipeline (`compiler.*`). |
 | `adhd/ast/contract_semantics.h` | Class role contracts (`asset`/`system`/`component`/`subsystem`), asset codec/subsystem contracts, and preamble/naming conventions. |
 | `adhd/ast/operator_semantics.h` | Operator tokens, precedence, overload rules, and symbol mappings used by the compiler. |
 | `adhd/ast/builtin_type_semantics.h` | Builtin scalar properties, type names, and scalar limit rules. |
@@ -170,7 +170,7 @@ MetaScript handles syntax and generic value operations. File access, UTF-8 BOM r
 | `adhd/slang/` | Vendored static `nwb::slang` Slang header importer & extern resolver (`slang_runtime.*`, `slang_header_importer.*`, `slang_extern_resolver.*`, `slang_type_mapper.*`) supporting `extern "*.slang"` / `*.slangi` and `--emit-slang-externs`. |
 | `adhd/codegen/cpp/` | C++ codegen backend (`cpp_backend.*`, `cpp_portability_checker.*`, `codegen_symbols.h`, `header_emitter*`, `source_emitter*`, SIMD/reflection/serialization emitters). Works with `GpuPartitionAnalyzer` to emit `.adhd.h`/`.adhd.cpp` (including `<Kernel>GpuKernel` / `<Pipeline>` dispatch wrappers and `gpu_for` lowering) while rejecting shader-only constructs leaked into CPU paths. |
 | `adhd/codegen/slang/` | GPU shader & portable Slang backend (`slang_backend.*`, `slang_semantics.h`, `slang_portability_checker.*`, `slang_type_emitter.*`, `slang_expr_emitter.*`, `slang_stmt_emitter.*`, `slang_decl_emitter.*`). Emits self-contained `.adhd.slangi` modules when Slang output is enabled for GPU-reachable declarations (`[gpu_kernel]`, `gpu_for`, pipeline classes) while rejecting CPU-only constructs in GPU paths. |
-| `*.adhd`, `adhd/**/*.adhd` | Per-header `.adhd` `extern` mirror declarations collected by `export_core_prelude.adhd`. |
+| `*.adhd`, `adhd/**/*.adhd` | Per-header `.adhd` `extern` mirrors. The core prelude includes the modules that provide built-in declarations. |
 
 ## Build and tests
 

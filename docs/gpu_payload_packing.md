@@ -11,6 +11,7 @@ Preserve live FP32 values, integer widths, required alignment, resource lifetime
 | `NwbSurfelConstants` | 80 | 20 scalar 32-bit fields (`hashCellCount`, `poolCapacity`, `frameIndex`, `updateDivisor`, `f32 cellSize`, `defaultRadius`, `normalBias`, `u32 maxAccum`, `maxAge`, `raysPerSurfel`, `spawnTile`, `screenWidth`, `screenHeight`, `resolveFactor`, `traceIndex`, `traceScheduled`, `touchedClearSlot`, `touchedWriteSlot`, `touchedPad0`, `touchedPad1`) |
 | Reflection temporal push constants | 48 | 3 bindless texture handles, 2 classification buffer handles, and 7 `u32` scalars |
 | Main skinning push constants (`SkinningDeformPipeline`) | 64 | 12 bindless buffer handles and 4 `u32` counts/mode (`meshletCount`, `skinCount`, `jointCount`, `skinningMode`) |
+| Skinning influences (`MeshSkinningInfluenceGpu`) | 24 | Four `u16` joint IDs packed into two `u32` words, followed by four FP32 weights at byte 8 |
 | Meshlet bounds push constants (`RuntimeMeshMeshletBoundsPipeline`) | 32 | 7 bindless buffer handles and `meshletCount` |
 | Local bounds push constants (`RuntimeMeshLocalBoundsPipeline`) | 16 | 2 bindless buffer handles and 2 `u32` fields (`meshletCount`, `modeFlags`) |
 | Normal repack push constants (`RuntimeMeshRepackNormalsPipeline`) | 28 | 6 bindless buffer handles and `meshletCount` |
@@ -18,7 +19,7 @@ Preserve live FP32 values, integer widths, required alignment, resource lifetime
 
 `BuildSurfelFrameConstants` initializes the frame settings of `NwbSurfelConstants`. `cellSize` stays at byte offset 16. The upload owner sets the touched-bucket selectors before copying the block. The live and snapshot surfel buffers use 64-byte records with FP32 positions, octahedral SNORM16 normals, half-precision spherical-harmonic coefficients, and exact signed cell ownership.
 
-The skinning and runtime-mesh shaders take direct bindless handles and live attribute counts directly in their pipeline `Params`.
+The skinning and runtime-mesh shaders take bindless handles and live attribute counts in their pipeline `Params`. The skinning upload preserves the FP32 weight bits. The shader converts each loaded weight to `f16` for influence filtering and the weight sum, and accumulates the weighted transforms in FP32.
 
 Meshlet bounds use typed structured buffers `GpuBuffer<MeshletBounds>` with a 20-byte `MeshletBounds` stride. CPU types, cooker serialization, static and posed buffer uploads, culling readers, and the posed bounds writer share `size_of<MeshletBounds>()`. The mesh payload admits `MSH8` at its existing header boundary. Skin payloads reference the separate mesh asset cleanly.
 

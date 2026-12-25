@@ -8,7 +8,7 @@ With `DeviceCreationParameters::adapterIndex == -1` and automatic hardware ray t
 
 Every candidate must satisfy the same required extensions, mandatory features, and graphics/compute queue requirements. Windowed candidates must also provide presentation support and the requested swapchain capabilities. An incompatible hardware candidate does not prevent a compatible software candidate from being selected. An explicitly requested adapter index restricts selection to that adapter; it is never silently replaced with another device.
 
-Selecting a CPU device emits an informational startup message identifying it and explaining that rendering runs on the CPU. Missing or incompatible drivers fail initialization with diagnostics. Software rendering can be substantially slower, and optional capabilities remain governed by the selected device's support.
+Selecting a CPU device emits an informational startup message identifying it and explaining that rendering runs on the CPU. Missing or incompatible drivers fail initialization with diagnostics. Software rendering can be substantially slower. Optional capabilities depend on device support and backend policy. The backend disables `VK_EXT_mesh_shader` on CPU devices.
 
 ## Descriptor storage
 

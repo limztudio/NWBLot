@@ -44,7 +44,7 @@ b8 RequiresRefractionSceneReadsImport(const b8 sceneReadsValid, const b8 usesHar
 Expected<BufferHandle> CreateRefractionTileBuffer(mut GraphicsRuntime graphics, const u64 byteSize, const Name name, const b8 indirect){
     BufferDesc desc = BufferDesc();
     desc.setByteSize(byteSize).setStructStride(s_AvboitU32WordByteSize).setCanHaveUAVs(true).setCanHaveRawViews(true).setIsDrawIndirectArgs(indirect)
-        .setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer).setDebugName(name).enableAutomaticStateTracking(ResourceStates::Common);
+        .setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer).setDebugName(name).enableAutomaticStateTracking(ResourceStates::UnorderedAccess);
     return graphics.createBuffer(desc);
 }
 
@@ -215,19 +215,19 @@ b8 RecordCsgRefractionResolve(
     ctx.endRenderPass();
     if(!resources.usesHardwareTrace){
         if(preClassifiedForHardware){
+            commands.beginBarrierBatch();
             commands.setBufferState(tileList.deref(), ResourceStates::UnorderedAccess);
             commands.setBufferState(tileArgs.deref(), ResourceStates::UnorderedAccess);
-            commands.commitBarriers();
+            commands.endBarrierBatch();
             if(!renderer.recordRefractionTileClassification(ctx, targets, resources))
                 return false;
         }
+        commands.beginBarrierBatch();
         commands.setBufferState(tileList.deref(), ResourceStates::ShaderResource);
         commands.setBufferState(tileArgs.deref(), ResourceStates::ShaderResource | ResourceStates::IndirectArgument);
-        commands.commitBarriers();
+        commands.endBarrierBatch();
         return renderer.recordRefractionResolve(ctx, targets, resources);
     }
-    commands.setBufferState(tileList.deref(), ResourceStates::ShaderResource);
-    commands.setBufferState(tileArgs.deref(), ResourceStates::ShaderResource | ResourceStates::IndirectArgument);
     if(
         !commands.tryWriteBuffer(streamArgs.deref(), emptyStream, 0u)
         || !commands.tryWriteBuffer(deferredArgs.deref(), emptyDeferred, 0u)
@@ -235,67 +235,75 @@ b8 RecordCsgRefractionResolve(
         || !commands.tryWriteBuffer(streamDispatchArgs.deref(), emptyStreamDispatch, 0u)
     )
         return false;
+    commands.beginBarrierBatch();
+    commands.setBufferState(tileList.deref(), ResourceStates::ShaderResource);
+    commands.setBufferState(tileArgs.deref(), ResourceStates::ShaderResource | ResourceStates::IndirectArgument);
     commands.setBufferState(streamArgs.deref(), ResourceStates::UnorderedAccess);
     commands.setBufferState(tirArgs.deref(), ResourceStates::UnorderedAccess);
     commands.setBufferState(streamDispatchArgs.deref(), ResourceStates::UnorderedAccess);
     commands.setBufferState(deferredArgs.deref(), ResourceStates::UnorderedAccess);
     commands.setBufferState(pixels.deref(), ResourceStates::UnorderedAccess);
-    commands.commitBarriers();
+    commands.endBarrierBatch();
     {
         GpuTimingMeasure timing(graphics.gpuTiming(), s_TimingScopeRefractionResolveFast, graphics.getDevice(), commands);
         if(!renderer.recordRefractionResolveFastCsg(ctx, targets, resources))
             return false;
     }
 
+    commands.beginBarrierBatch();
     commands.setBufferState(tirArgs.deref(), ResourceStates::ShaderResource | ResourceStates::IndirectArgument);
     commands.setBufferState(streamArgs.deref(), ResourceStates::UnorderedAccess);
     commands.setBufferState(streamDispatchArgs.deref(), ResourceStates::UnorderedAccess);
     commands.setBufferState(pixels.deref(), ResourceStates::UnorderedAccess);
     commands.setBufferState(deferredArgs.deref(), ResourceStates::UnorderedAccess);
-    commands.commitBarriers();
+    commands.endBarrierBatch();
     {
         GpuTimingMeasure timing(graphics.gpuTiming(), s_TimingScopeRefractionResolveFastTir, graphics.getDevice(), commands);
         if(!renderer.recordRefractionResolveFastTirCsg(ctx, targets, resources))
             return false;
     }
 
+    commands.beginBarrierBatch();
     commands.setBufferState(streamArgs.deref(), ResourceStates::ShaderResource | ResourceStates::IndirectArgument);
     commands.setBufferState(tileList.deref(), ResourceStates::UnorderedAccess);
     commands.setBufferState(streamDispatchArgs.deref(), ResourceStates::UnorderedAccess);
     commands.setBufferState(pixels.deref(), ResourceStates::UnorderedAccess);
     commands.setBufferState(deferredArgs.deref(), ResourceStates::UnorderedAccess);
-    commands.commitBarriers();
+    commands.endBarrierBatch();
     {
         GpuTimingMeasure timing(graphics.gpuTiming(), s_TimingScopeRefractionResolveAnalytic, graphics.getDevice(), commands);
         if(!renderer.recordRefractionResolveAnalyticCsg(ctx, targets, resources))
             return false;
     }
 
+    commands.beginBarrierBatch();
     commands.setBufferState(tileList.deref(), ResourceStates::ShaderResource);
     commands.setBufferState(streamDispatchArgs.deref(), ResourceStates::ShaderResource | ResourceStates::IndirectArgument);
     commands.setBufferState(streamArgs.deref(), ResourceStates::UnorderedAccess);
     commands.setBufferState(pixels.deref(), ResourceStates::UnorderedAccess);
     commands.setBufferState(deferredArgs.deref(), ResourceStates::UnorderedAccess);
-    commands.commitBarriers();
+    commands.endBarrierBatch();
     {
         GpuTimingMeasure timing(graphics.gpuTiming(), s_TimingScopeRefractionResolveStream, graphics.getDevice(), commands);
         if(!renderer.recordRefractionResolveStreamCsg(ctx, targets, resources))
             return false;
     }
 
+    commands.beginBarrierBatch();
     commands.setBufferState(streamArgs.deref(), ResourceStates::ShaderResource | ResourceStates::IndirectArgument);
     commands.setBufferState(pixels.deref(), ResourceStates::UnorderedAccess);
     commands.setBufferState(deferredArgs.deref(), ResourceStates::UnorderedAccess);
-    commands.commitBarriers();
+    commands.endBarrierBatch();
     {
         GpuTimingMeasure timing(graphics.gpuTiming(), s_TimingScopeRefractionResolveDeferred, graphics.getDevice(), commands);
         if(!renderer.recordRefractionResolveDeferredCsg(ctx, targets, resources))
             return false;
     }
 
+    commands.beginBarrierBatch();
     commands.setBufferState(deferredArgs.deref(), ResourceStates::ShaderResource | ResourceStates::IndirectArgument);
     commands.setBufferState(pixels.deref(), ResourceStates::ShaderResource);
-    commands.commitBarriers();
+    commands.endBarrierBatch();
     GpuTimingMeasure timing(graphics.gpuTiming(), s_TimingScopeRefractionResolveFinish, graphics.getDevice(), commands);
     return renderer.recordRefractionResolveFinishCsg(ctx, targets, resources);
 }
@@ -403,7 +411,7 @@ Expected<GpuTaskId> FrameGraphRefractionResolve::declare(const FrameGraphRefract
         GpuUploadBufferTaskDesc uploadTileArgs;
         uploadTileArgs.source = initialTileArgsBlob.value();
         uploadTileArgs.destination = tileArguments;
-        uploadTileArgs.finalState = ResourceStates::Common;
+        uploadTileArgs.finalState = ResourceStates::UnorderedAccess;
         const auto tileClearTask = this.m_graph.addUploadBufferTask(tileClearDesc, uploadTileArgs);
         if(!tileClearTask.has_value())
             return MakeUnexpected(Failure());

@@ -143,8 +143,6 @@ b8 BackendContext::createVulkanDevice(Alloc::ScratchArena& scratchArena){
     if(aftermathRequested && !aftermathActive)
         NWB_LOGGER_INFO(FOUNDATION_TEXT("Vulkan: NVIDIA Aftermath GPU crash dumps unavailable; using vendor-neutral GPU diagnostics only."));
 
-    m_swapChainMutableFormatSupported = isDeviceExtensionEnabled(VK_KHR_SWAPCHAIN_MUTABLE_FORMAT_EXTENSION_NAME);
-
     constexpr usize s_OptionalDeviceFeatureCount = static_cast<usize>(DeviceExtensionFeature::kCount);
 
     const VulkanDetail::PhysicalDeviceFeatureQueryOptions featureQueryOptions{

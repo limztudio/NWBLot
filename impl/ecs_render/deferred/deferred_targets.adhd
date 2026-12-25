@@ -427,7 +427,7 @@ b8 RendererDeferredSystem::createLaggedLightingHistoryResources(mut DeferredFram
         .setIsConstantBuffer(true)
         .setDebugName("ECSRender_DeferredLaggedLightingResourceSlots")
         .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
-        .enableAutomaticStateTracking(ResourceStates::Common)
+        .enableAutomaticStateTracking(ResourceStates::ConstantBuffer)
     ;
     auto slotsBufferResult = this.m_graphics.createBuffer(slotsBufferDesc);
     if(!slotsBufferResult.has_value()){

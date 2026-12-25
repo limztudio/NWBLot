@@ -214,7 +214,7 @@ b8 RayTraceMaterialResources::ensureShadowMaterialTypedBuffer(const usize byteCo
         .setStructStride(sizeof(u32))
         .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
         .setDebugName(s_ShadowResourceMaterialTyped)
-        .enableAutomaticStateTracking(ResourceStates::Common)
+        .enableAutomaticStateTracking(ResourceStates::ShaderResource)
     ;
     const Expected<BufferHandle> materialTypedBufferResult = this.m_graphics.createBuffer(materialTypedBufferDesc);
     if(!materialTypedBufferResult.has_value()){

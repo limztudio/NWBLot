@@ -57,6 +57,7 @@ class PreparedMaterialPassCacheSlot{
     public b8 usesSharedTransparentStreams = false;
     public b8 hasMeshView = false;
     public b8 transparent = false;
+    public b8 hasOpaqueSpecular = false;
     public b8 valid = false;
 
     public void clear(){
@@ -74,6 +75,7 @@ class PreparedMaterialPassCacheSlot{
         this.usesSharedTransparentStreams = false;
         this.hasMeshView = false;
         this.transparent = false;
+        this.hasOpaqueSpecular = false;
         this.valid = false;
     }
 }
@@ -102,6 +104,7 @@ class RendererMaterialState : NoCopy{
     public usize m_visibleRefractiveSurfaceCount = 0u;
     public b8 m_hasVisibleRefractiveRenderers = false;
     public b8 m_visibleRefractiveRenderersValid = false;
+    public b8 m_lastOpaqueHasSpecular = true;
 
     [owner_result]
     public MaterialSurfaceInfo emptySurface()const{ return MaterialSurfaceInfo(); }

@@ -163,7 +163,7 @@ b8 EnsureHwCausticScratchBuffer(
             .setIsDrawIndirectArgs(isIndirectArgs)
             .setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer)
             .setDebugName(debugName)
-            .enableAutomaticStateTracking(ResourceStates::Common)
+            .enableAutomaticStateTracking(ResourceStates::UnorderedAccess)
         ;
         const Expected<BufferHandle> bufferResult = graphics.createBuffer(desc);
         if(!bufferResult.has_value())
@@ -296,7 +296,7 @@ b8 CausticActivityResources::prepareCausticResolveActivity(const u32 halfWidth, 
             .setCanHaveRawViews(true)
             .setCanHaveUAVs(true)
             .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
-            .enableAutomaticStateTracking(ResourceStates::Common)
+            .enableAutomaticStateTracking(ResourceStates::UnorderedAccess)
             .setDebugName(CausticResolveActivityBufferName(index));
         const Expected<BufferHandle> bufferResult = this.m_graphics.createBuffer(desc);
         if(!bufferResult.has_value()){

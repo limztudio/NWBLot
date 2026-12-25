@@ -295,7 +295,7 @@ VectorHalf NwbRefractionBackgroundForEntry(
 ){
     const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
     const VectorHalf opaque = NwbRefractionOpaqueBackground(opaqueColor, opaqueReflection, opaqueSpecular, reflectionClassifyArgs, flags, pixel);
-    if(!includeTransparency)
+    if(!includeTransparency || (flags & s_ShaderRefractionFlagHasAvboitAccum) == 0u)
         return opaque;
     const f16 behindExtinction = cast<f16>(avboitAccumExtinction.loadUniform(texel).x);
     if(behindExtinction <= 0.0h)
@@ -328,7 +328,7 @@ VectorHalf NwbRefractionBackgroundForPixel(
 ){
     const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
     const VectorHalf opaque = NwbRefractionOpaqueBackground(opaqueColor, opaqueReflection, opaqueSpecular, reflectionClassifyArgs, flags, pixel);
-    if(!includeTransparency)
+    if(!includeTransparency || (flags & s_ShaderRefractionFlagHasAvboitAccum) == 0u)
         return opaque;
     const f16 behindExtinction = cast<f16>(avboitAccumExtinction.loadUniform(texel).x);
     if(behindExtinction <= 0.0h)

@@ -491,7 +491,7 @@ b8 EnsureSurfelBuffer(const BufferDesc desc, const StringView errorMessage, cons
 
 BufferDesc MakeSurfelStructuredDesc(const u64 byteSize, const u32 stride, const b8 canHaveUavs, const b8 indirectArgs, const ResourceQueueSharing queueSharing, const Name debugName){
     BufferDesc desc;
-    desc.setByteSize(byteSize).setStructStride(stride).setCanHaveUAVs(canHaveUavs).setIsDrawIndirectArgs(indirectArgs).setQueueSharing(queueSharing).setDebugName(debugName).enableAutomaticStateTracking(ResourceStates::Common);
+    desc.setByteSize(byteSize).setStructStride(stride).setCanHaveUAVs(canHaveUavs).setIsDrawIndirectArgs(indirectArgs).setQueueSharing(queueSharing).setDebugName(debugName).enableAutomaticStateTracking(ResourceStates::UnorderedAccess);
     return desc;
 }
 
@@ -682,7 +682,7 @@ b8 RendererRayTracingSystem::ensureSurfelResources(){
     }
 
     BufferDesc constantsDesc;
-    constantsDesc.setByteSize(size_of<NwbSurfelConstants>()).setIsConstantBuffer(true).setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setDebugName(Name(s_SurfelResourceConstants)).enableAutomaticStateTracking(ResourceStates::Common);
+    constantsDesc.setByteSize(size_of<NwbSurfelConstants>()).setIsConstantBuffer(true).setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setDebugName(Name(s_SurfelResourceConstants)).enableAutomaticStateTracking(ResourceStates::ConstantBuffer);
 
     const u32 maxStreamRays = poolCapacity * s_ShaderSurfelMaxDeferredRaysPerSurfel;
     const u64 guidePoolStride = cast<u64>(s_ShaderSurfelGuideFloat4Stride) * s_ShaderSurfelGuideFloat4sPerSurfel;

@@ -25,6 +25,8 @@ class FrameGraphReflectionResolveInputs{
     public b8 reflectionSceneAvailable = false;
     public b8 useLaggedLightingHistory = false;
     public b8 allowAsyncCompute = false;
+    public b8 hasDedicatedAsyncCompute = false;
+    public b8 hasAnyOpaqueSpecular = true;
     public b8 preClassifyRefractionPixels = false;
     public b8 preClassifyRefractionTiles = false;
     public BufferHandle refractionTileList;

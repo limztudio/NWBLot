@@ -37,6 +37,10 @@ class MaterialSurfaceInfo{
     public b8 transparent = false;
     public b8 twoSided = false;
     public b8 refractive = false;
+    public b8 hasKnownSpecularF0Field = false;
+    public b8 specularF0FieldInMutable = false;
+    public u32 specularF0FieldByteOffset = 0u;
+    public MaterialLayoutFieldType specularF0FieldType = MaterialLayoutFieldType::None;
 }
 
 

@@ -1048,7 +1048,7 @@ b8 LightSpaceResourceSet::ensureLightSpaceShadowStorage(const LightSpacePlan pla
                     .setByteSize(csgSizes[index]).setStructStride(sizeof(u32)).setCanHaveRawViews(true).setCanHaveUAVs(true)
                     .setIsDrawIndirectArgs(index == 3u)
                     .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setDebugName(csgNames[index])
-                    .enableAutomaticStateTracking(ResourceStates::Common)
+                    .enableAutomaticStateTracking(ResourceStates::UnorderedAccess)
                 ;
                 const Expected<BufferHandle> csgBuffersResult = this.m_graphics.createBuffer(desc);
                 if(csgBuffersResult.has_value())
@@ -1130,7 +1130,7 @@ b8 LightSpaceResourceSet::ensureLightSpaceShadowStorage(const LightSpacePlan pla
         castersDesc
             .setByteSize(casterBytes).setStructStride(cast<u32>(size_of<LightSpaceCullCasterGpu>()))
             .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setDebugName(s_LightSpaceResourceCullCasters)
-            .enableAutomaticStateTracking(ResourceStates::Common)
+            .enableAutomaticStateTracking(ResourceStates::ShaderResource)
         ;
         const Expected<BufferHandle> castersResult = this.m_graphics.createBuffer(castersDesc);
         if(!castersResult.has_value())
@@ -1145,7 +1145,7 @@ b8 LightSpaceResourceSet::ensureLightSpaceShadowStorage(const LightSpacePlan pla
             .setByteSize(transformBytes).setStructStride(cast<u32>(size_of<LightSpaceCaptureTransformGpu>()))
             .setCanHaveRawViews(true).setCanHaveUAVs(true)
             .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setDebugName(s_LightSpaceResourceCaptureTransforms)
-            .enableAutomaticStateTracking(ResourceStates::Common)
+            .enableAutomaticStateTracking(ResourceStates::UnorderedAccess)
         ;
         const Expected<BufferHandle> transformsResult = this.m_graphics.createBuffer(transformsDesc);
         if(!transformsResult.has_value()){
@@ -1205,7 +1205,7 @@ b8 LightSpaceResourceSet::ensureLightSpaceShadowStorage(const LightSpacePlan pla
             .setByteSize(sizes[index]).setStructStride(stride).setCanHaveRawViews(true).setCanHaveUAVs(true)
             .setIsDrawIndirectArgs(index == s_LightSpaceDrawArgumentsBufferIndex || index == s_LightSpaceActiveShadeArgsBufferIndex)
             .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setDebugName(names[index])
-            .enableAutomaticStateTracking(ResourceStates::Common)
+            .enableAutomaticStateTracking(ResourceStates::UnorderedAccess)
         ;
         const Expected<BufferHandle> buffersResult = this.m_graphics.createBuffer(desc);
         if(buffersResult.has_value())

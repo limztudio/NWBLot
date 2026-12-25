@@ -76,7 +76,6 @@ inline constexpr u32 s_SecondaryGraphicsQueueIndex = s_GraphicsQueueIndex + 1u;
 inline constexpr u32 s_ComputeQueueIndex = 0;
 inline constexpr u32 s_TransferQueueIndex = 0;
 inline constexpr u32 s_PresentQueueIndex = 0;
-inline constexpr u32 s_MaxMutableSwapChainFormats = 2;
 
 inline constexpr u32 s_TimerQueryTimestampCount = 2;
 inline constexpr u32 s_TimerQueryBeginIndex = 0;

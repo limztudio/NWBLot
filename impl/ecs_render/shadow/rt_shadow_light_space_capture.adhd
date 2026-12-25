@@ -464,13 +464,14 @@ b8 LightSpaceShadowRecorder::resolve(
             error("RendererSystem: failed to reset direct HW CSG shadow fallback arguments");
             return false;
         }
+        commandList.beginBarrierBatch();
         commandList.setBufferState(snapshot.fallbackArgs[slotIndex].deref(), ResourceStates::UnorderedAccess);
         commandList.setBufferState(snapshot.fallbackLists[slotIndex].deref(), ResourceStates::UnorderedAccess);
         commandList.setBufferState(snapshot.fallbackArgs[deferredSlotIndex].deref(), ResourceStates::UnorderedAccess);
         commandList.setBufferState(snapshot.fallbackLists[deferredSlotIndex].deref(), ResourceStates::UnorderedAccess);
         if(outputTexture.valid())
             commandList.setTextureState(outputTexture.deref(), s_AllSubresources, ResourceStates::UnorderedAccess);
-        commandList.commitBarriers();
+        commandList.endBarrierBatch();
 
         const GpuBuffer<u32> deferredListDescriptor = snapshot.fallbackListDescriptors[deferredSlotIndex];
         const GpuBuffer<u32> deferredArgsDescriptor = snapshot.fallbackArgsDescriptors[deferredSlotIndex];
@@ -502,11 +503,12 @@ b8 LightSpaceShadowRecorder::resolve(
                 ))
                     return false;
             }
+            commandList.beginBarrierBatch();
             commandList.setBufferState(snapshot.fallbackLists[slotIndex].deref(), ResourceStates::ShaderResource);
             commandList.setBufferState(snapshot.fallbackArgs[slotIndex].deref(), ResourceStates::IndirectArgument | ResourceStates::ShaderResource);
             if(outputTexture.valid())
                 commandList.setTextureState(outputTexture.deref(), s_AllSubresources, ResourceStates::UnorderedAccess);
-            commandList.commitBarriers();
+            commandList.endBarrierBatch();
             {
                 GpuTimingMeasure streamMeasure(timing, s_TimingScopeLightSpaceShadowFallbackOpaqueStream, commandList.getDevice(), commandList);
                 LightSpaceDirectHwStreamPipeline::NwbLightSpaceAllOpaqueClosed allOpaqueClosedAxis = LightSpaceDirectHwStreamPipeline::NwbLightSpaceAllOpaqueClosed::V0;
@@ -533,11 +535,12 @@ b8 LightSpaceShadowRecorder::resolve(
                 ))
                     return false;
             }
+            commandList.beginBarrierBatch();
             commandList.setBufferState(snapshot.fallbackLists[deferredSlotIndex].deref(), ResourceStates::ShaderResource);
             commandList.setBufferState(snapshot.fallbackArgs[deferredSlotIndex].deref(), ResourceStates::IndirectArgument | ResourceStates::ShaderResource);
             if(outputTexture.valid())
                 commandList.setTextureState(outputTexture.deref(), s_AllSubresources, ResourceStates::UnorderedAccess);
-            commandList.commitBarriers();
+            commandList.endBarrierBatch();
             {
                 GpuTimingMeasure deferredMeasure(timing, s_TimingScopeLightSpaceShadowFallbackOpaqueDeferred, commandList.getDevice(), commandList);
                 if(!GpuDispatchIndirectVariant(
@@ -572,13 +575,14 @@ b8 LightSpaceShadowRecorder::resolve(
             error("RendererSystem: failed to reset direct SW CSG shadow fallback arguments");
             return false;
         }
+        commandList.beginBarrierBatch();
         commandList.setBufferState(snapshot.fallbackArgs[slotIndex].deref(), ResourceStates::UnorderedAccess);
         commandList.setBufferState(snapshot.fallbackLists[slotIndex].deref(), ResourceStates::UnorderedAccess);
         commandList.setBufferState(snapshot.fallbackArgs[deferredSlotIndex].deref(), ResourceStates::UnorderedAccess);
         commandList.setBufferState(snapshot.fallbackLists[deferredSlotIndex].deref(), ResourceStates::UnorderedAccess);
         if(outputTexture.valid())
             commandList.setTextureState(outputTexture.deref(), s_AllSubresources, ResourceStates::UnorderedAccess);
-        commandList.commitBarriers();
+        commandList.endBarrierBatch();
 
         const GpuBuffer<u32> deferredListDescriptor = snapshot.fallbackListDescriptors[deferredSlotIndex];
         const GpuBuffer<u32> deferredArgsDescriptor = snapshot.fallbackArgsDescriptors[deferredSlotIndex];
@@ -605,11 +609,12 @@ b8 LightSpaceShadowRecorder::resolve(
                 ))
                     return false;
             }
+            commandList.beginBarrierBatch();
             commandList.setBufferState(snapshot.fallbackLists[slotIndex].deref(), ResourceStates::ShaderResource);
             commandList.setBufferState(snapshot.fallbackArgs[slotIndex].deref(), ResourceStates::IndirectArgument | ResourceStates::ShaderResource);
             if(outputTexture.valid())
                 commandList.setTextureState(outputTexture.deref(), s_AllSubresources, ResourceStates::UnorderedAccess);
-            commandList.commitBarriers();
+            commandList.endBarrierBatch();
             {
                 GpuTimingMeasure streamMeasure(timing, s_TimingScopeLightSpaceShadowFallbackOpaqueStream, commandList.getDevice(), commandList);
                 if(!GpuDispatchIndirect(
@@ -631,11 +636,12 @@ b8 LightSpaceShadowRecorder::resolve(
                 ))
                     return false;
             }
+            commandList.beginBarrierBatch();
             commandList.setBufferState(snapshot.fallbackLists[deferredSlotIndex].deref(), ResourceStates::ShaderResource);
             commandList.setBufferState(snapshot.fallbackArgs[deferredSlotIndex].deref(), ResourceStates::IndirectArgument | ResourceStates::ShaderResource);
             if(outputTexture.valid())
                 commandList.setTextureState(outputTexture.deref(), s_AllSubresources, ResourceStates::UnorderedAccess);
-            commandList.commitBarriers();
+            commandList.endBarrierBatch();
             {
                 GpuTimingMeasure deferredMeasure(timing, s_TimingScopeLightSpaceShadowFallbackOpaqueDeferred, commandList.getDevice(), commandList);
                 if(!GpuDispatchIndirectVariant(
@@ -679,6 +685,7 @@ b8 LightSpaceShadowRecorder::resolve(
         error("RendererSystem: failed to reset light-space shadow deferred fallback arguments");
         return false;
     }
+    commandList.beginBarrierBatch();
     commandList.setBufferState(snapshot.fallbackArgs[slotIndex].deref(), ResourceStates::UnorderedAccess);
     commandList.setBufferState(snapshot.fallbackLists[slotIndex].deref(), ResourceStates::UnorderedAccess);
     if(csg){
@@ -687,7 +694,7 @@ b8 LightSpaceShadowRecorder::resolve(
     }
     if(outputTexture.valid())
         commandList.setTextureState(outputTexture.deref(), s_AllSubresources, ResourceStates::UnorderedAccess);
-    commandList.commitBarriers();
+    commandList.endBarrierBatch();
     const u32 groupsX = resolveGroups.x;
     const u32 groupsY = resolveGroups.y;
     LightSpaceResolvePipeline::NwbLightSpaceCsgEnabled swCsgAxis = LightSpaceResolvePipeline::NwbLightSpaceCsgEnabled::V0;
@@ -725,11 +732,12 @@ b8 LightSpaceShadowRecorder::resolve(
         ))
             return false;
     }
+    commandList.beginBarrierBatch();
     commandList.setBufferState(snapshot.fallbackLists[slotIndex].deref(), ResourceStates::ShaderResource);
     commandList.setBufferState(snapshot.fallbackArgs[slotIndex].deref(), ResourceStates::IndirectArgument | ResourceStates::ShaderResource);
     if(outputTexture.valid())
         commandList.setTextureState(outputTexture.deref(), s_AllSubresources, ResourceStates::UnorderedAccess);
-    commandList.commitBarriers();
+    commandList.endBarrierBatch();
     LightSpaceFallbackPipeline::NwbLightSpaceCsgEnabled fbCsgAxis = LightSpaceFallbackPipeline::NwbLightSpaceCsgEnabled::V0;
     if(csg)
         fbCsgAxis = LightSpaceFallbackPipeline::NwbLightSpaceCsgEnabled::V1;
@@ -809,13 +817,14 @@ b8 LightSpaceShadowRecorder::resolve(
                     error("RendererSystem: failed to reset light-space shadow stream fallback arguments");
                     return false;
                 }
+                commandList.beginBarrierBatch();
                 commandList.setBufferState(snapshot.fallbackLists[deferredSlotIndex].deref(), ResourceStates::ShaderResource);
                 commandList.setBufferState(snapshot.fallbackArgs[deferredSlotIndex].deref(), ResourceStates::IndirectArgument | ResourceStates::ShaderResource);
                 commandList.setBufferState(snapshot.fallbackLists[slotIndex].deref(), ResourceStates::UnorderedAccess);
                 commandList.setBufferState(snapshot.fallbackArgs[slotIndex].deref(), ResourceStates::UnorderedAccess);
                 if(outputTexture.valid())
                     commandList.setTextureState(outputTexture.deref(), s_AllSubresources, ResourceStates::UnorderedAccess);
-                commandList.commitBarriers();
+                commandList.endBarrierBatch();
                 {
                     GpuTimingMeasure streamMeasure(timing, s_TimingScopeLightSpaceShadowFallbackOpaqueStream, commandList.getDevice(), commandList);
 
@@ -846,11 +855,12 @@ b8 LightSpaceShadowRecorder::resolve(
             }
             const GpuBuffer<u32> finalDeferredListDescriptor = snapshot.fallbackListDescriptors[finalDeferredSlotIndex];
             const GpuBuffer<u32> finalDeferredArgsDescriptor = snapshot.fallbackArgsDescriptors[finalDeferredSlotIndex];
+            commandList.beginBarrierBatch();
             commandList.setBufferState(snapshot.fallbackLists[finalDeferredSlotIndex].deref(), ResourceStates::ShaderResource);
             commandList.setBufferState(snapshot.fallbackArgs[finalDeferredSlotIndex].deref(), ResourceStates::IndirectArgument | ResourceStates::ShaderResource);
             if(outputTexture.valid())
                 commandList.setTextureState(outputTexture.deref(), s_AllSubresources, ResourceStates::UnorderedAccess);
-            commandList.commitBarriers();
+            commandList.endBarrierBatch();
             {
                 GpuTimingScopeDefinition deferredScope = s_TimingScopeLightSpaceShadowFallbackOpaqueDeferred;
                 if(transparent)

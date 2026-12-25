@@ -211,6 +211,38 @@ Expected<mut MaterialSurfaceInfo> RendererMaterialSystem::createMaterialSurfaceI
         createdInfo.refractive
     ))
         return MakeUnexpected(Failure());
+    {
+        const Name specularFieldName = Name("specular_f0");
+        u32 constBlockOffset = 0u;
+        u32 mutBlockOffset = 0u;
+        for(const MaterialTypedLayoutBlock block : createdInfo.typedLayoutBlocks){
+            const b8 isConstant = block.blockClass == MaterialBlockClass::MaterialConstant;
+            u32 blockBase = mutBlockOffset;
+            if(isConstant)
+                blockBase = constBlockOffset;
+            for(u32 fieldIdx = 0u; fieldIdx < block.fieldCount; ++fieldIdx){
+                const MaterialTypedLayoutField field = createdInfo.typedLayoutFields[cast<usize>(block.fieldBegin) + cast<usize>(fieldIdx)];
+                if(
+                    field.fieldName == specularFieldName
+                    && (
+                        field.fieldType == MaterialLayoutFieldType::f16x3
+                        || field.fieldType == MaterialLayoutFieldType::f16x4
+                        || field.fieldType == MaterialLayoutFieldType::f32x3
+                        || field.fieldType == MaterialLayoutFieldType::f32x4
+                    )
+                ){
+                    createdInfo.hasKnownSpecularF0Field = true;
+                    createdInfo.specularF0FieldInMutable = !isConstant;
+                    createdInfo.specularF0FieldByteOffset = blockBase + field.offset;
+                    createdInfo.specularF0FieldType = field.fieldType;
+                }
+            }
+            if(isConstant)
+                constBlockOffset += block.byteSize;
+            else
+                mutBlockOffset += block.byteSize;
+        }
+    }
     if(!ResolveMaterialResourceReferences(createdInfo, this.m_materialState.m_resourceState, this.m_graphics, this.m_assetManager))
         return MakeUnexpected(Failure());
 

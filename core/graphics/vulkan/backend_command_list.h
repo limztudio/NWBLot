@@ -313,6 +313,8 @@ public:
 
     void setResourceStatesForFramebuffer(Framebuffer& framebuffer);
     void commitBarriers();
+    void beginBarrierBatch()noexcept;
+    void endBarrierBatch()noexcept;
 
     void setTextureState(Texture* textureResource, TextureSubresourceSet subresources, ResourceStates::Mask stateBits, b8 forceMemoryDependency = false);
     void setTextureState(Texture& textureResource, TextureSubresourceSet subresources, ResourceStates::Mask stateBits, b8 forceMemoryDependency = false){
@@ -636,8 +638,6 @@ private:
     void setCopyDestBufferState(Buffer& buffer, const BufferRange& resolvedRange, ResourceStates::Mask stateBits = ResourceStates::CopyDest);
     void setCopyDestTextureState(Texture& texture, const TextureSubresourceSet& resolvedSubresources);
     void ensureReadOnlyBufferState(Buffer& buffer, ResourceStates::Mask requiredReadBit, const BufferRange& range = s_EntireBuffer);
-    void beginBarrierBatch()noexcept;
-    void endBarrierBatch()noexcept;
     void flushPendingBufferCopies()noexcept;
     void resetPendingBufferCopies()noexcept{
         m_pendingBufferCopyCount = 0u;

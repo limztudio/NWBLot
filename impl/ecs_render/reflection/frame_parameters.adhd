@@ -73,7 +73,7 @@ void PopulateReflectionPreparedFrameParameters(
     const GpuBuffer<u32> shadeRecords,
     const GpuRWRawBuffer counter,
     const GpuRWRawBuffer args,
-    const Array<GpuBuffer<u32>, s_ReflectionContinuationStageCount> stageArgs,
+    const GpuBuffer<u32> stageArgs,
     const GpuTexture2D<f32x4> depthPyramid,
     const u32 depthMipCount,
     mut ReflectionFrameParameters outParameters
@@ -91,10 +91,7 @@ void PopulateReflectionPreparedFrameParameters(
     outParameters.shadeRecords = shadeRecords;
     outParameters.counter = counter;
     outParameters.args = args;
-    outParameters.argsStage1 = stageArgs[0u];
-    outParameters.argsStage2 = stageArgs[1u];
-    outParameters.argsStage3 = stageArgs[2u];
-    outParameters.argsStage4 = stageArgs[3u];
+    outParameters.argsStage = stageArgs;
     outParameters.depthPyramid = depthPyramid;
     outParameters.depthMipCount = depthMipCount;
     for(u32 mip = 0u; mip < s_ShaderReflectionScreenMipLutSize; ++mip){

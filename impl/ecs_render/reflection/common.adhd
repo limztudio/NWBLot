@@ -45,7 +45,7 @@ u32 NwbReflectionCountBits(const u32 value){
     return CountSetBits(value);
 }
 
-void NwbReflectionPublishStageArgs(const u32 argsSlot, const u32 endCount, const u32 rayBudget, const u32 sparseGroups){
+void NwbReflectionPublishStageArgs(const u32 argsSlot, const u32 wordOffset, const u32 endCount, const u32 rayBudget, const u32 sparseGroups){
     const u32 rayCount = Min(endCount, rayBudget);
     if(rayCount == 0u)
         return;
@@ -53,9 +53,9 @@ void NwbReflectionPublishStageArgs(const u32 argsSlot, const u32 endCount, const
     const u32 groupCountX = Min(groupCount, s_ShaderReflectionMaxGroupCountX);
     const u32 groupCountY = (groupCount + groupCountX - 1u) / groupCountX;
     GpuBuffer<u32> argsBuffer(argsSlot);
-    argsBuffer.atomicMax(0u, groupCountX);
+    argsBuffer.atomicMax(wordOffset, groupCountX);
     if(groupCountY > 1u)
-        argsBuffer.atomicMax(1u, groupCountY);
+        argsBuffer.atomicMax(wordOffset + 1u, groupCountY);
 }
 
 

@@ -170,6 +170,7 @@ b8 EnsureCachedSurfelComputePipeline(
 }
 
 b8 SurfelGiPipelineSet::ensureSurfelSpawnPipeline(){
+    this.m_kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(SurfelSpawnPipeline, "compute"), 0u);
     return EnsureCachedSurfelComputePipeline(
         GpuShaderId(SurfelSpawnPipeline, "compute"),
         s_SurfelSpawnPassLabel,
@@ -181,6 +182,7 @@ b8 SurfelGiPipelineSet::ensureSurfelSpawnPipeline(){
 }
 
 b8 SurfelGiPipelineSet::ensureSurfelAgeFreePipeline(){
+    this.m_kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(SurfelAgeFreePipeline, "compute"), 0u);
     return EnsureCachedSurfelComputePipeline(
         GpuShaderId(SurfelAgeFreePipeline, "compute"),
         s_SurfelAgeFreePassLabel,
@@ -192,6 +194,7 @@ b8 SurfelGiPipelineSet::ensureSurfelAgeFreePipeline(){
 }
 
 b8 SurfelGiPipelineSet::ensureSurfelHashBuildPipeline(){
+    this.m_kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(SurfelHashBuildPipeline, "compute"), 0u);
     return EnsureCachedSurfelComputePipeline(
         GpuShaderId(SurfelHashBuildPipeline, "compute"),
         s_SurfelHashBuildPassLabel,
@@ -308,6 +311,7 @@ b8 SurfelGiPipelineSet::ensureSurfelTraceHwPipeline(){
 b8 SurfelGiPipelineSet::ensureSurfelTraceFinalizeCsgPipeline(){
     if(!this.m_rayTracingState.m_surfelUseCsgTrace)
         return true;
+    this.m_kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(SurfelTraceFinalizeCsgPipeline, "compute"), 0u);
     return EnsureCachedSurfelComputePipelineVariant(
         GpuShaderId(SurfelTraceFinalizeCsgPipeline, "compute"),
         s_ShaderArchiveDefaultVariant,
@@ -321,6 +325,7 @@ b8 SurfelGiPipelineSet::ensureSurfelTraceFinalizeCsgPipeline(){
 }
 
 b8 SurfelGiPipelineSet::ensureSurfelResolvePipeline(){
+    this.m_kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(SurfelResolvePipeline, "compute"), 64u);
     return EnsureCachedSurfelComputePipeline(
         GpuShaderId(SurfelResolvePipeline, "compute"),
         s_SurfelResolvePassLabel,
@@ -332,6 +337,7 @@ b8 SurfelGiPipelineSet::ensureSurfelResolvePipeline(){
 }
 
 b8 SurfelGiPipelineSet::ensureSurfelUpsamplePipeline(){
+    this.m_kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(SurfelUpsamplePipeline, "compute"), 0u);
     return EnsureCachedSurfelComputePipeline(
         GpuShaderId(SurfelUpsamplePipeline, "compute"),
         s_SurfelUpsamplePassLabel,
@@ -343,6 +349,7 @@ b8 SurfelGiPipelineSet::ensureSurfelUpsamplePipeline(){
 }
 
 b8 SurfelGiPipelineSet::ensureSurfelTraceBuildArgsPipeline(){
+    this.m_kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(SurfelTraceBuildArgsPipeline, "compute"), 0u);
     return EnsureCachedSurfelComputePipeline(
         GpuShaderId(SurfelTraceBuildArgsPipeline, "compute"),
         s_SurfelTraceBuildArgsPassLabel,

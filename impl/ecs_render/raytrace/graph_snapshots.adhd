@@ -131,6 +131,7 @@ class RayTracingRefractionGraphResources{
     public b8 csgAllTransparentRefractive = false;
     public b8 refractionEnabled = true;
     public b8 usesHardwareTrace = false;
+    public b8 avboitAccumEmpty = false;
 
     public b8 usesCsgPixelList()const{
         return this.refractionEnabled && this.usesHardwareTrace && this.csgEnabled && !this.diagnosticsEnabled && this.fastCsgPipelinesReady;

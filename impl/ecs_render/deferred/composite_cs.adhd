@@ -99,7 +99,9 @@ VectorHalf NwbEvaluateDeferredCompositeColor(
             reflectionSource = opaqueReflection.w;
         const VectorSingle opaqueSample = VectorSingle(resources.opaqueColor.loadUniform(texel));
         const VectorHalf opaqueColor = VectorHalf(cast<f16>(opaqueSample.x), cast<f16>(opaqueSample.y), cast<f16>(opaqueSample.z), 0.0h) + VectorHalf(opaqueReflection.xyz, 0.0h);
-        const f16 transparentExtinction = cast<f16>(resources.avboitAccumExtinction.loadUniform(texel).x);
+        f16 transparentExtinction = 0.0h;
+        if((flags & 4u) == 0u)
+            transparentExtinction = cast<f16>(resources.avboitAccumExtinction.loadUniform(texel).x);
         if(transparentExtinction > 0.0h){
             const VectorSingle transparentSample = VectorSingle(resources.avboitAccumColor.loadUniform(texel));
             const VectorHalf transparentColorAccum = VectorHalf(cast<f16>(transparentSample.x), cast<f16>(transparentSample.y), cast<f16>(transparentSample.z), 0.0h);

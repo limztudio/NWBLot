@@ -277,7 +277,7 @@ Expected<GpuTaskId> DeclareSplitCausticPhotonTasks(
     GpuUploadBufferTaskDesc argsUploadTaskDesc;
     argsUploadTaskDesc.source = argsBlob.value();
     argsUploadTaskDesc.destination = deferredArgsRes;
-    argsUploadTaskDesc.finalState = ResourceStates::Common;
+    argsUploadTaskDesc.finalState = ResourceStates::UnorderedAccess;
     argsUploadTaskDesc.setCommands(argsUploadCmds);
     const auto argsUploadTaskResult = graph.addUploadBufferTask(argsUploadDesc, argsUploadTaskDesc);
     if(!argsUploadTaskResult.has_value())

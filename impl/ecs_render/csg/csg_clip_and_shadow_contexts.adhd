@@ -429,7 +429,7 @@ b8 RendererRayTracingSystem::ensureCsgTraceContextResources(){
         return true;
 
     BufferDesc desc;
-    desc.setByteSize(capacity).setStructStride(size_of<u32>()).setCanHaveRawViews(true).setCanHaveUAVs(true).setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setDebugName(Name(s_CsgContextDebug)).enableAutomaticStateTracking(ResourceStates::Common);
+    desc.setByteSize(capacity).setStructStride(size_of<u32>()).setCanHaveRawViews(true).setCanHaveUAVs(true).setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setDebugName(Name(s_CsgContextDebug)).enableAutomaticStateTracking(ResourceStates::UnorderedAccess);
     const Expected<GpuOwnedRwBuffer<GpuBuffer<u32>, GpuBuffer<u32>>> created = CreateOwnedGpuRwBuffer<u32>(device, desc);
     if(!created.has_value())
         return false;

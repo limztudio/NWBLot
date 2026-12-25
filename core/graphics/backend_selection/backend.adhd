@@ -37,6 +37,8 @@ extern class CommandList{
     void endRenderPass(...);
     void setResourceStatesForFramebuffer(...);
     void commitBarriers(...);
+    void beginBarrierBatch(...);
+    void endBarrierBatch(...);
     void setTextureState(...);
     void setBufferState(...);
     void setAccelStructState(...);

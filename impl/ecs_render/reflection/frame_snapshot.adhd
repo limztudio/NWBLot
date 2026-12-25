@@ -25,7 +25,7 @@ class ReflectionFrameSnapshot{
     public BufferHandle shadeRecords;
     public BufferHandle counters;
     public BufferHandle indirectArgs;
-    public Array<BufferHandle, s_ReflectionContinuationStageCount> stageIndirectArgs;
+    public BufferHandle stageIndirectArgs;
     public BufferHandle frameParameters;
     public BufferHandle glassQueue;
     public BufferHandle glassDeferredQueue;
@@ -33,7 +33,7 @@ class ReflectionFrameSnapshot{
     public BufferHandle glassShadeRecords;
     public BufferHandle glassCounters;
     public BufferHandle glassIndirectArgs;
-    public Array<BufferHandle, s_ReflectionContinuationStageCount> glassStageIndirectArgs;
+    public BufferHandle glassStageIndirectArgs;
     public BufferHandle glassFrameParameters;
     public BufferHandle classifyPixels;
     public BufferHandle classifyArgs;
@@ -50,6 +50,8 @@ class ReflectionFrameSnapshot{
     public ReflectionFeedbackSnapshot feedback = ReflectionFeedbackSnapshot();
     public GpuConstant<ReflectionFrameParameters> frameParametersDescriptor;
     public GpuConstant<ReflectionFrameParameters> glassFrameParametersDescriptor;
+    public GpuBuffer<u32> stageIndirectArgsDescriptor;
+    public GpuBuffer<u32> glassStageIndirectArgsDescriptor;
     public GpuBuffer<u32> classifyPixelsDescriptor;
     public GpuBuffer<u32> classifyArgsDescriptor;
     public b8 classifyPipelineReady = false;
@@ -80,16 +82,13 @@ class ReflectionFrameSnapshot{
         glass.counters = this.glassCounters;
         glass.indirectArgs = this.glassIndirectArgs;
         glass.stageIndirectArgs = this.glassStageIndirectArgs;
+        glass.stageIndirectArgsDescriptor = this.glassStageIndirectArgsDescriptor;
         glass.frameParameters = this.glassFrameParameters;
         glass.frameParametersDescriptor = this.glassFrameParametersDescriptor;
         return glass;
     }
 
     public b8 valid()const{
-        for(usize stage = 0u; stage < s_ReflectionContinuationStageCount; ++stage){
-            if(!this.stageIndirectArgs[stage].valid() || !this.glassStageIndirectArgs[stage].valid())
-                return false;
-        }
         return this.parameters.width > 0u
             && this.parameters.height > 0u
             && this.opaqueRadiance.valid()
@@ -100,6 +99,8 @@ class ReflectionFrameSnapshot{
             && this.shadeRecords.valid()
             && this.counters.valid()
             && this.indirectArgs.valid()
+            && this.stageIndirectArgs.valid()
+            && this.stageIndirectArgsDescriptor.valid()
             && this.frameParameters.valid()
             && this.glassQueue.valid()
             && this.glassDeferredQueue.valid()
@@ -107,6 +108,8 @@ class ReflectionFrameSnapshot{
             && this.glassShadeRecords.valid()
             && this.glassCounters.valid()
             && this.glassIndirectArgs.valid()
+            && this.glassStageIndirectArgs.valid()
+            && this.glassStageIndirectArgsDescriptor.valid()
             && this.glassFrameParameters.valid()
             && this.classifyPixels.valid()
             && this.classifyArgs.valid()

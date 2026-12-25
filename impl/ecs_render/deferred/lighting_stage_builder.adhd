@@ -104,7 +104,7 @@ class DeferredLightingStageBuilder : NoCopy{
             GpuUploadBufferTaskDesc upload;
             upload.source = blob.value();
             upload.destination = inputs.bindlessSlots;
-            upload.finalState = ResourceStates::Common;
+            upload.finalState = ResourceStates::ConstantBuffer;
             const auto added = this.m_graph.addUploadBufferTask(uploadDesc, upload);
             if(!added.has_value())
                 return MakeUnexpected(Failure());

@@ -6,6 +6,10 @@
 #define NWB_REFLECTION_HW_VARIANT 0
 #endif
 
+#ifndef NWB_REFLECTION_DIAGNOSTICS
+#define NWB_REFLECTION_DIAGNOSTICS 1
+#endif
+
 #define NWB_REFLECTION_OPTICAL_CSG_FAST 0
 #define NWB_REFLECTION_DEFERRED_SHADE 0
 
@@ -117,6 +121,61 @@
 #undef NWB_REFLECTION_DEFERRED_SHADE
 #define NWB_REFLECTION_DEFERRED_SHADE 1
 #define NWB_RT_NO_GEOMETRY_MATRIX 1
+#elif NWB_REFLECTION_HW_VARIANT == 14
+#define NWB_REFLECTION_OPTICAL_TRANSPORT 3
+#define NWB_RT_CSG_ENABLED 1
+#undef NWB_REFLECTION_DEFERRED_SHADE
+#define NWB_REFLECTION_DEFERRED_SHADE 1
+#define NWB_CSG_EXACT_BOX_ONLY 1
+#undef NWB_REFLECTION_DIAGNOSTICS
+#define NWB_REFLECTION_DIAGNOSTICS 0
+#elif NWB_REFLECTION_HW_VARIANT == 15
+#define NWB_REFLECTION_OPTICAL_TRANSPORT 1
+#define NWB_RT_CSG_ENABLED 0
+#undef NWB_REFLECTION_OPTICAL_CSG_FAST
+#define NWB_REFLECTION_OPTICAL_CSG_FAST 1
+#define NWB_OPTICAL_CSG_FAST 1
+#define NWB_OPTICAL_CSG_CERT_ONLY 1
+#define NWB_OPTICAL_DEFERRED_SHADE 1
+#define NWB_OPTICAL_NO_UNSPECIFIED 1
+#undef NWB_REFLECTION_DEFERRED_SHADE
+#define NWB_REFLECTION_DEFERRED_SHADE 1
+#define NWB_CSG_EXACT_BOX_ONLY 1
+#define NWB_RT_NO_GEOMETRY_MATRIX 1
+#undef NWB_REFLECTION_DIAGNOSTICS
+#define NWB_REFLECTION_DIAGNOSTICS 0
+#elif NWB_REFLECTION_HW_VARIANT == 16
+#define NWB_REFLECTION_OPTICAL_TRANSPORT 1
+#define NWB_RT_CSG_ENABLED 0
+#undef NWB_REFLECTION_OPTICAL_CSG_FAST
+#define NWB_REFLECTION_OPTICAL_CSG_FAST 1
+#define NWB_OPTICAL_CSG_FAST 1
+#define NWB_OPTICAL_CSG_CERT_ONLY 0
+#define NWB_OPTICAL_DEFERRED_SHADE 1
+#define NWB_OPTICAL_NO_UNSPECIFIED 1
+#undef NWB_REFLECTION_DEFERRED_SHADE
+#define NWB_REFLECTION_DEFERRED_SHADE 1
+#define NWB_CSG_EXACT_BOX_ONLY 1
+#define NWB_CSG_STREAM_SHARED_EDGE_DEDUP 1
+#define NWB_CSG_STREAM_SINGLE_CUTTER 1
+#define NWB_CSG_STREAM_SEEN_CAPACITY 16u
+#define NWB_RT_NO_GEOMETRY_MATRIX 1
+#undef NWB_REFLECTION_DIAGNOSTICS
+#define NWB_REFLECTION_DIAGNOSTICS 0
+#elif NWB_REFLECTION_HW_VARIANT == 17
+#define NWB_REFLECTION_OPTICAL_TRANSPORT 1
+#define NWB_RT_CSG_ENABLED 1
+#define NWB_CSG_RAY_HARDWARE 1
+#define NWB_CSG_RAY_STRICT_NORMALS 1
+#define NWB_CSG_EXACT_BOX_ONLY 1
+#define NWB_CSG_SINGLE_CUTTER 1
+#define NWB_OPTICAL_DEFERRED_SHADE 1
+#define NWB_OPTICAL_NO_UNSPECIFIED 1
+#undef NWB_REFLECTION_DEFERRED_SHADE
+#define NWB_REFLECTION_DEFERRED_SHADE 1
+#define NWB_RT_NO_GEOMETRY_MATRIX 1
+#undef NWB_REFLECTION_DIAGNOSTICS
+#define NWB_REFLECTION_DIAGNOSTICS 0
 #else
 #error "Unsupported NWB_REFLECTION_HW_VARIANT"
 #endif
@@ -127,7 +186,7 @@
 
 #define NWB_REFLECTION_OPTICAL_TRANSPORT_UNSPECIFIED 2
 #define NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS 1
-#if NWB_REFLECTION_HW_VARIANT == 7 || NWB_REFLECTION_HW_VARIANT == 8 || NWB_REFLECTION_HW_VARIANT == 11
+#if NWB_REFLECTION_HW_VARIANT == 7 || NWB_REFLECTION_HW_VARIANT == 8 || NWB_REFLECTION_HW_VARIANT == 11 || NWB_REFLECTION_HW_VARIANT == 14 || NWB_REFLECTION_HW_VARIANT == 15 || NWB_REFLECTION_HW_VARIANT == 16
 #define NWB_CSG_RAY_USE_LDS_HEADER 1
 #define NWB_OPTICAL_USE_LDS_HEADER 1
 #endif
@@ -278,6 +337,7 @@ class NwbReflectionOpticalRadianceProvider : INwbOpticalRadianceProvider{
 #endif
 
 void NwbReflectionRecordOpticalDiagnostics(const GpuConstant<ReflectionFrameParameters> frameParameters, const NwbOpticalTraceResult result){
+#if NWB_REFLECTION_DIAGNOSTICS
     NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterQueryBudgetUnits, result.queryBudgetUnits);
 #if NWB_RT_CSG_ENABLED || NWB_REFLECTION_OPTICAL_CSG_FAST
     NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterPhysicalQueries, result.physicalQueries);
@@ -300,6 +360,7 @@ void NwbReflectionRecordOpticalDiagnostics(const GpuConstant<ReflectionFramePara
         || result.termination == s_ShaderOpticalTerminationRange
     )
         NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterLimitedPaths, 1u);
+#endif
 }
 
 
@@ -331,7 +392,7 @@ f32 NwbReflectionEscapeAabbDistance(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[shader_define("NWB_REFLECTION_HW_VARIANT", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13")]
+[shader_define("NWB_REFLECTION_HW_VARIANT", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17")]
 class ReflectionResolveHwPipeline{
     [numthreads(s_ShaderReflectionTraceGroupSize)]
     public void compute(
@@ -345,6 +406,7 @@ class ReflectionResolveHwPipeline{
 #if !NWB_REFLECTION_DEFERRED_SHADE
     const DeferredBindlessResourceSlots resources = NwbReflectionResources(frameParameters);
 #endif
+#if NWB_REFLECTION_DIAGNOSTICS
     if(params.diagnosticsEnabled != 0u && groupThreadId.x == 0u){
 #if NWB_REFLECTION_OPTICAL_CSG_FAST
 #if NWB_OPTICAL_CSG_CERT_ONLY
@@ -363,6 +425,7 @@ class ReflectionResolveHwPipeline{
         NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterPrimaryGroups, 1u);
 #endif
     }
+#endif
     const NwbRayTraceMaterialContextSlots materialContext = params.materialContext.loadUniform();
 #if !NWB_REFLECTION_DEFERRED_SHADE || NWB_REFLECTION_OPTICAL_FAST
     const NwbMeshViewBuffer view = NwbReflectionViewBuffer(frameParameters);
@@ -552,7 +615,9 @@ class ReflectionResolveHwPipeline{
                             }
                         }
                     }
+#if NWB_REFLECTION_DIAGNOSTICS
                     const b8 exterior = params.diagnosticsEnabled != 0u && (transparentCount == 0u || NwbOpticalSegmentOutsideBounds(traceOrigin, direction, maxDistance, boundsMin, boundsMax));
+#endif
                     u32 requiredQueries = 1u;
                     if(maxQueries < 1u || (!originOutsideBounds && maxQueries < 2u)){
                         deferToCsgOptical = true;
@@ -715,6 +780,7 @@ class ReflectionResolveHwPipeline{
                                 else{
                                     const VectorHalf radiance = NwbReflectionEnvironment(frameParameters, direction);
                                     NwbReflectionStore(frameParameters, pixel, glass, radiance * surfaceWeight, cast<f16>(s_ShaderReflectionSourceFallback));
+#if NWB_REFLECTION_DIAGNOSTICS
                                     NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterHardwareRays, 1u);
                                     if(params.diagnosticsEnabled != 0u){
                                         u32 exteriorCount = 0u;
@@ -723,6 +789,7 @@ class ReflectionResolveHwPipeline{
                                         NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterExteriorEligibleRays, exteriorCount);
                                     }
                                     NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterQueryBudgetUnits, requiredQueries);
+#endif
                                 }
                             }
                             else{
@@ -803,6 +870,7 @@ class ReflectionResolveHwPipeline{
                                             shadeRecord.barycentrics = hitBary;
                                             shadeRecord.weight = surface.weight;
                                             shadeRecord.distance = segmentDistance;
+#if NWB_REFLECTION_DIAGNOSTICS
                                             NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterHardwareRays, 1u);
                                             if(params.diagnosticsEnabled != 0u){
                                                 u32 exteriorCount = 0u;
@@ -813,6 +881,7 @@ class ReflectionResolveHwPipeline{
                                             NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterQueryBudgetUnits, requiredQueries);
                                             NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterHardwareHits, 1u);
                                             NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterFallbackPixels, s_ShaderReflectionCounterSubtractOne);
+#endif
                                         }
                                     }
                                 }
@@ -854,22 +923,22 @@ class ReflectionResolveHwPipeline{
             if(certCount != 0u){
                 const u32 certBase = counters.atomicAdd(s_ShaderReflectionCounterOpticalCandidates >> 2u, certCount);
                 g_NwbReflFastBases[0u] = certBase;
-                NwbReflectionPublishStageArgs(params.argsStage1.slot, certBase + certCount, rayBudget, s_ReflectionSparseGroups);
+                NwbReflectionPublishStageArgs(params.argsStage.slot, 0u, certBase + certCount, rayBudget, s_ReflectionSparseGroups);
             }
             if(streamCount != 0u){
                 const u32 streamBase = counters.atomicAdd(s_ShaderReflectionCounterStreamOpticalCandidates >> 2u, streamCount);
                 g_NwbReflFastBases[1u] = streamBase;
-                NwbReflectionPublishStageArgs(params.argsStage2.slot, streamBase + streamCount, rayBudget, s_ReflectionSparseGroups);
+                NwbReflectionPublishStageArgs(params.argsStage.slot, 4u, streamBase + streamCount, rayBudget, s_ReflectionSparseGroups);
             }
             if(csgOpticalCount != 0u){
                 const u32 csgOpticalBase = counters.atomicAdd(s_ShaderReflectionCounterCsgOpticalCandidates >> 2u, csgOpticalCount);
                 g_NwbReflFastBases[2u] = csgOpticalBase;
-                NwbReflectionPublishStageArgs(params.argsStage3.slot, csgOpticalBase + csgOpticalCount, rayBudget, s_ReflectionDeferredSparseGroups);
+                NwbReflectionPublishStageArgs(params.argsStage.slot, 8u, csgOpticalBase + csgOpticalCount, rayBudget, s_ReflectionDeferredSparseGroups);
             }
             if(shadeCount != 0u){
                 const u32 shadeBase = counters.atomicAdd(s_ShaderReflectionCounterShadeCandidates >> 2u, shadeCount);
                 g_NwbReflFastBases[3u] = shadeBase;
-                NwbReflectionPublishStageArgs(params.argsStage4.slot, shadeBase + shadeCount, rayBudget, 1u);
+                NwbReflectionPublishStageArgs(params.argsStage.slot, 12u, shadeBase + shadeCount, rayBudget, 1u);
             }
         }
         GroupMemoryBarrierWithGroupSync();
@@ -1006,7 +1075,9 @@ class ReflectionResolveHwPipeline{
                     )
                         originOutsideBounds = true;
 #endif
+#if NWB_REFLECTION_DIAGNOSTICS
                     const b8 exterior = params.diagnosticsEnabled != 0u && (transparentCount == 0u || NwbOpticalSegmentOutsideBounds(traceOrigin, direction, maxDistance, boundsMin, boundsMax));
+#endif
                     u32 requiredQueries = 1u;
                     if(maxQueries < 1u || (!originOutsideBounds && maxQueries < 2u)){
                         deferToOptical = true;
@@ -1159,6 +1230,7 @@ class ReflectionResolveHwPipeline{
                                 else{
                                     const VectorHalf radiance = NwbReflectionEnvironment(frameParameters, direction);
                                     NwbReflectionStore(frameParameters, pixel, glass, radiance * surfaceWeight, cast<f16>(s_ShaderReflectionSourceFallback));
+#if NWB_REFLECTION_DIAGNOSTICS
                                     NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterHardwareRays, 1u);
                                     if(params.diagnosticsEnabled != 0u){
                                         u32 exteriorCount = 0u;
@@ -1169,6 +1241,7 @@ class ReflectionResolveHwPipeline{
                                     NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterQueryBudgetUnits, requiredQueries);
 #if NWB_RT_CSG_ENABLED
                                     NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterPhysicalQueries, requiredQueries);
+#endif
 #endif
                                 }
                             }
@@ -1223,6 +1296,7 @@ class ReflectionResolveHwPipeline{
                                             shadeRecord.barycentrics = query.CommittedTriangleBarycentrics();
                                             shadeRecord.weight = surface.weight;
                                             shadeRecord.distance = segmentDistance;
+#if NWB_REFLECTION_DIAGNOSTICS
                                             NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterHardwareRays, 1u);
                                             if(params.diagnosticsEnabled != 0u){
                                                 u32 exteriorCount = 0u;
@@ -1236,6 +1310,7 @@ class ReflectionResolveHwPipeline{
 #endif
                                             NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterHardwareHits, 1u);
                                             NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterFallbackPixels, s_ShaderReflectionCounterSubtractOne);
+#endif
                                         }
                                     }
                                 }
@@ -1268,12 +1343,12 @@ class ReflectionResolveHwPipeline{
         const u32 deferCount = NwbReflectionCountBits(g_NwbOpticalDeferMaskLow) + NwbReflectionCountBits(g_NwbOpticalDeferMaskHigh);
         if(deferCount != 0u){
             g_NwbOpticalDeferBaseIndex = counters.atomicAdd(s_ShaderReflectionCounterOpticalCandidates >> 2u, deferCount);
-            NwbReflectionPublishStageArgs(params.argsStage1.slot, g_NwbOpticalDeferBaseIndex + deferCount, rayBudget, s_ReflectionSparseGroups);
+            NwbReflectionPublishStageArgs(params.argsStage.slot, 0u, g_NwbOpticalDeferBaseIndex + deferCount, rayBudget, s_ReflectionSparseGroups);
         }
         const u32 shadeCount = NwbReflectionCountBits(g_NwbOpticalShadeMaskLow) + NwbReflectionCountBits(g_NwbOpticalShadeMaskHigh);
         if(shadeCount != 0u){
             g_NwbOpticalShadeBaseIndex = counters.atomicAdd(s_ShaderReflectionCounterShadeCandidates >> 2u, shadeCount);
-            NwbReflectionPublishStageArgs(params.argsStage4.slot, g_NwbOpticalShadeBaseIndex + shadeCount, rayBudget, 1u);
+            NwbReflectionPublishStageArgs(params.argsStage.slot, 12u, g_NwbOpticalShadeBaseIndex + shadeCount, rayBudget, 1u);
         }
     }
     GroupMemoryBarrierWithGroupSync();
@@ -1505,8 +1580,10 @@ class ReflectionResolveHwPipeline{
                 deferToNextOptical = true;
 #if NWB_OPTICAL_CSG_CERT_ONLY
                 const b8 allowResume = result.resumeValid;
-#else
+#elif NWB_REFLECTION_DIAGNOSTICS
                 const b8 allowResume = params.diagnosticsEnabled == 0u && result.resumeValid;
+#else
+                const b8 allowResume = result.resumeValid;
 #endif
                 if(allowResume){
                     deferHasResume = true;
@@ -1536,10 +1613,12 @@ class ReflectionResolveHwPipeline{
                 }
             }
             else{
+#if NWB_REFLECTION_DIAGNOSTICS
                 NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterHardwareRays, 1u);
                 if(exterior)
                     NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterExteriorEligibleRays, 1u);
                 NwbReflectionRecordOpticalDiagnostics(frameParameters, result);
+#endif
                 if(result.shadeDeferred){
                     emitShade = true;
                     const VectorHalf shadeWeight = surfaceWeight * VectorHalf(result.shadeThroughput);
@@ -1555,8 +1634,10 @@ class ReflectionResolveHwPipeline{
                     shadeRecord.capNormal = result.shadeCapNormal;
                     shadeRecord.weight = f16x4(shadeWeight.x, shadeWeight.y, shadeWeight.z, 0.0h);
                     shadeRecord.distance = result.distance;
+#if NWB_REFLECTION_DIAGNOSTICS
                     NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterHardwareHits, 1u);
                     NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterFallbackPixels, s_ShaderReflectionCounterSubtractOne);
+#endif
                 }
                 else{
                     const VectorHalf radiance = VectorHalf(result.radiance);
@@ -1564,10 +1645,12 @@ class ReflectionResolveHwPipeline{
                     if(result.surfaceHit)
                         source = cast<f16>(s_ShaderReflectionSourceHardware);
                     NwbReflectionStore(frameParameters, pixel, glass, radiance * surfaceWeight, source);
+#if NWB_REFLECTION_DIAGNOSTICS
                     if(result.surfaceHit){
                         NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterHardwareHits, 1u);
                         NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterFallbackPixels, s_ShaderReflectionCounterSubtractOne);
                     }
+#endif
                 }
             }
         }
@@ -1586,11 +1669,11 @@ class ReflectionResolveHwPipeline{
         const u32 rayBudget = Min(params.maxHardwareRays, params.queueCapacity);
         if(deferCount != 0u){
             deferBase = counters.atomicAdd(s_ShaderReflectionCounterStreamOpticalCandidates >> 2u, deferCount);
-            NwbReflectionPublishStageArgs(params.argsStage2.slot, deferBase + deferCount, rayBudget, s_ReflectionSparseGroups);
+            NwbReflectionPublishStageArgs(params.argsStage.slot, 4u, deferBase + deferCount, rayBudget, s_ReflectionSparseGroups);
         }
         if(shadeCount != 0u){
             shadeBase = counters.atomicAdd(s_ShaderReflectionCounterShadeCandidates >> 2u, shadeCount);
-            NwbReflectionPublishStageArgs(params.argsStage4.slot, shadeBase + shadeCount, rayBudget, 1u);
+            NwbReflectionPublishStageArgs(params.argsStage.slot, 12u, shadeBase + shadeCount, rayBudget, 1u);
         }
     }
     deferBase = WaveReadLaneFirst(deferBase);
@@ -1646,12 +1729,12 @@ class ReflectionResolveHwPipeline{
         const u32 totalDeferred = NwbReflectionCountBits(g_NwbOpticalDeferMaskLow) + NwbReflectionCountBits(g_NwbOpticalDeferMaskHigh);
         if(totalDeferred != 0u){
             g_NwbOpticalDeferBaseIndex = counters.atomicAdd(s_ShaderReflectionCounterCsgOpticalCandidates >> 2u, totalDeferred);
-            NwbReflectionPublishStageArgs(params.argsStage3.slot, g_NwbOpticalDeferBaseIndex + totalDeferred, rayBudget, s_ReflectionDeferredSparseGroups);
+            NwbReflectionPublishStageArgs(params.argsStage.slot, 8u, g_NwbOpticalDeferBaseIndex + totalDeferred, rayBudget, s_ReflectionDeferredSparseGroups);
         }
         const u32 totalShaded = NwbReflectionCountBits(g_NwbOpticalShadeMaskLow) + NwbReflectionCountBits(g_NwbOpticalShadeMaskHigh);
         if(totalShaded != 0u){
             g_NwbOpticalShadeBaseIndex = counters.atomicAdd(s_ShaderReflectionCounterShadeCandidates >> 2u, totalShaded);
-            NwbReflectionPublishStageArgs(params.argsStage4.slot, g_NwbOpticalShadeBaseIndex + totalShaded, rayBudget, 1u);
+            NwbReflectionPublishStageArgs(params.argsStage.slot, 12u, g_NwbOpticalShadeBaseIndex + totalShaded, rayBudget, 1u);
         }
     }
     GroupMemoryBarrierWithGroupSync();
@@ -1775,7 +1858,9 @@ class ReflectionResolveHwPipeline{
             }
         }
         if(surfaceValid && Max(surfaceWeight.x, Max(surfaceWeight.y, surfaceWeight.z)) > 0.0h && surfaceBias < params.maxRayDistance){
+#if NWB_REFLECTION_DIAGNOSTICS
             NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterHardwareRays, 1u);
+#endif
 
             NwbOpticalTraceConfig config;
             config.instanceMaterials = materialContext.instanceMaterial;
@@ -1791,8 +1876,10 @@ class ReflectionResolveHwPipeline{
 
             if(!hasResumeState){
                 exterior = NwbOpticalSegmentProvenExterior(config.opticalScene.slot, traceOrigin, surfaceDirection, config.minDistance, config.maxDistance, config.maxQueries);
+#if NWB_REFLECTION_DIAGNOSTICS
                 if(exterior)
                     NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterExteriorEligibleRays, 1u);
+#endif
             }
 
 #if NWB_OPTICAL_NO_UNSPECIFIED
@@ -1812,7 +1899,9 @@ class ReflectionResolveHwPipeline{
 #else
             const NwbOpticalTraceResult result = NwbOpticalTrace(tlas, provider, config, traceOrigin, surfaceDirection, exterior, originInAir);
 #endif
+#if NWB_REFLECTION_DIAGNOSTICS
             NwbReflectionRecordOpticalDiagnostics(frameParameters, result);
+#endif
             if(result.shadeDeferred){
                 emitShade = true;
 #if !NWB_OPTICAL_NO_UNSPECIFIED
@@ -1859,8 +1948,10 @@ class ReflectionResolveHwPipeline{
                 shadeRecord.weight = f16x4(shadeWeight.x, shadeWeight.y, shadeWeight.z, 0.0h);
                 shadeRecord.distance = result.distance;
 #endif
+#if NWB_REFLECTION_DIAGNOSTICS
                 NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterHardwareHits, 1u);
                 NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterFallbackPixels, s_ShaderReflectionCounterSubtractOne);
+#endif
             }
             else{
                 const VectorHalf radiance = VectorHalf(result.radiance);
@@ -1868,10 +1959,12 @@ class ReflectionResolveHwPipeline{
                 if(result.surfaceHit)
                     source = cast<f16>(s_ShaderReflectionSourceHardware);
                 NwbReflectionStore(frameParameters, pixel, glass, radiance * surfaceWeight, source);
+#if NWB_REFLECTION_DIAGNOSTICS
                 if(result.surfaceHit){
                     NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterHardwareHits, 1u);
                     NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterFallbackPixels, s_ShaderReflectionCounterSubtractOne);
                 }
+#endif
             }
         }
     }
@@ -1890,7 +1983,7 @@ class ReflectionResolveHwPipeline{
         if(shadeCount != 0u){
             const u32 rayBudget = Min(params.maxHardwareRays, params.queueCapacity);
             g_NwbOpticalShadeBaseIndex = counters.atomicAdd(s_ShaderReflectionCounterShadeCandidates >> 2u, shadeCount);
-            NwbReflectionPublishStageArgs(params.argsStage4.slot, g_NwbOpticalShadeBaseIndex + shadeCount, rayBudget, 1u);
+            NwbReflectionPublishStageArgs(params.argsStage.slot, 12u, g_NwbOpticalShadeBaseIndex + shadeCount, rayBudget, 1u);
         }
     }
     GroupMemoryBarrierWithGroupSync();
@@ -2085,6 +2178,7 @@ class ReflectionResolveHwPipeline{
 #undef NWB_REFLECTION_USE_LDS_FAST_MASK
 #undef NWB_REFLECTION_OPTICAL_TRANSPORT
 #undef NWB_RT_CSG_ENABLED
+#undef NWB_REFLECTION_DIAGNOSTICS
 #undef NWB_REFLECTION_HW_VARIANT
 
 

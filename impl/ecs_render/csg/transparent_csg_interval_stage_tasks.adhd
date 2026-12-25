@@ -427,6 +427,7 @@ Expected<TransparentCsgIntervalProducerResult> TransparentCsgIntervalBuilder::de
                 s_RenderNameRenderAvboitTransparentCsgClipContextSlotsUpload,
                 "Transparent CSG Clip Context Slots Upload",
                 true,
+                ResourceStates::ConstantBuffer,
                 this.m_graph,
                 result.uploadTask
             )){
@@ -439,6 +440,7 @@ Expected<TransparentCsgIntervalProducerResult> TransparentCsgIntervalBuilder::de
                 s_RenderNameRenderAvboitTransparentCsgIntervalSampleStateUpload,
                 "Transparent CSG Interval State Upload",
                 true,
+                ResourceStates::ConstantBuffer,
                 this.m_graph,
                 result.uploadTask
             )){

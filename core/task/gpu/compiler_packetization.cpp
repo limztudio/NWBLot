@@ -46,14 +46,22 @@ struct PacketMergeSummary{
     return false;
 }
 
-[[nodiscard]] b8 TaskIntroducesExternalDependency(const GpuTaskGraph::DeclarationReadView& graph, const GpuTaskGraphDetail::GpuTaskNode& task, const Span<const u8> seenInitialAvailability)noexcept{
-    if(task.externalDependencyCount != 0u)
-        return true;
+[[nodiscard]] b8 TaskIntroducesExternalDependency(const GpuTaskGraph::DeclarationReadView& graph, const GpuTaskGraphDetail::GpuTaskNode& task, const GpuPhysicalQueueId& packetQueue, const Span<const u8> seenInitialAvailability)noexcept{
+    const auto isBlockingExternalCompletion = [&](const GpuExternalCompletionId id)noexcept -> b8{
+        const GpuTaskGraphExternalCompletionView ext = graph.externalCompletionAt(id.index);
+        return !ext.hasToken() || !ext.token.valid() || !ext.token.matchesPhysicalQueue(packetQueue.index, packetQueue.deviceGeneration);
+    };
+    for(const GpuExternalCompletionId id : GpuTaskGraphCompilerDetail::CompilerGraphAccess::TaskExternalDependencies(graph, task)){
+        if(isBlockingExternalCompletion(id))
+            return true;
+    }
     for(const GpuTaskResourceUse& use : GpuTaskGraphCompilerDetail::CompilerGraphAccess::TaskResourceUses(graph, task)){
+        const GpuExternalCompletionId initialCompletion = GpuTaskGraphCompilerDetail::CompilerGraphAccess::ResourceNode(graph, use.resource.index).initialAvailabilityCompletion;
         if(
-            GpuTaskGraphCompilerDetail::CompilerGraphAccess::ResourceNode(graph, use.resource.index).initialAvailabilityCompletion.valid()
+            initialCompletion.valid()
             && use.resource.index < seenInitialAvailability.size()
             && seenInitialAvailability[use.resource.index] == 0u
+            && isBlockingExternalCompletion(initialCompletion)
         )
             return true;
     }
@@ -208,7 +216,7 @@ namespace GpuTaskGraphCompilerDetail{
         GpuTaskPacketizationDecision::Enum packetizationDecision = GpuTaskPacketizationDecision::MergeNotRequested;
         if(compiledPlan.packets.empty())
             packetizationDecision = GpuTaskPacketizationDecision::FirstTask;
-        const b8 taskHasExternalDependency = __hidden_gpu_task_graph_compiler_packetization::TaskIntroducesExternalDependency(graph, task, Span<const u8>(seenInitialAvailability.data(), seenInitialAvailability.size()));
+        const b8 taskHasExternalDependency = __hidden_gpu_task_graph_compiler_packetization::TaskIntroducesExternalDependency(graph, task, assignment.queue, Span<const u8>(seenInitialAvailability.data(), seenInitialAvailability.size()));
         const b8 coalesceMergeRequested = singleQueueCoalesce && !taskHasExternalDependency;
         const b8 scoredMergeRequested = policy == GpuTaskGraphPacketizationPolicy::FrontierScored && !task.scheduling.mergeWithPrevious && !coalesceMergeRequested;
         const b8 taskAllowsMerge = TaskNodeAllowsPacketMerge(task);

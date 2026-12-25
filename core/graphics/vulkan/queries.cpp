@@ -104,7 +104,7 @@ Expected<TimerQueryRecordingToken> CommandList::beginTimerQuery(TimerQuery& quer
     }
     if(!validateCommandRecordingScope(FOUNDATION_TEXT("begin timer query")))
         return MakeUnexpected(Failure{});
-    const b8 recordsInlineReset = canResetTimerQueryHereUnchecked();
+    const b8 canInlineReset = canResetTimerQueryHereUnchecked();
 
     const GpuPhysicalQueueInfo* const queueInfo = cachedPhysicalQueueInfo();
     if(!queueInfo || queueInfo->timestampValidBits == 0u || queueInfo->timestampValidBits > Device::s_CompleteTimestampValidBits){
@@ -114,9 +114,11 @@ Expected<TimerQueryRecordingToken> CommandList::beginTimerQuery(TimerQuery& quer
     }
 
     QueueSubmissionToken priorSubmission;
+    b8 recordsInlineReset = false;
     {
         ScopedLock queryLock(query.m_mutex);
         const b8 resetOwnedByCurrentCommandBuffer = query.m_resetRecordingOwner.commandBuffer == m_currentCmdBuf.get() && query.m_resetRecordingOwner.recordingID == m_currentCmdBuf->m_recordingID && query.m_resetRecordingAuthorizationGeneration != 0u;
+        recordsInlineReset = canInlineReset && !resetOwnedByCurrentCommandBuffer && !query.m_resetAuthorizationAvailable;
         if(query.m_recordingActive || query.m_cycleGeneration != 0u || (query.m_resetRecordingOwner.commandBuffer && !resetOwnedByCurrentCommandBuffer) || (!recordsInlineReset && !resetOwnedByCurrentCommandBuffer && !query.m_resetAuthorizationAvailable)){
             NWB_LOGGER_CRITICAL_WARNING(FOUNDATION_TEXT("Vulkan: Refusing a timer-query begin without an exclusive cycle and ordered reset"));
             invalidateCommandRecording();
@@ -137,12 +139,18 @@ Expected<TimerQueryRecordingToken> CommandList::beginTimerQuery(TimerQuery& quer
     {
         ScopedLock queryLock(query.m_mutex);
         const b8 resetOwnedByCurrentCommandBuffer = query.m_resetRecordingOwner.commandBuffer == m_currentCmdBuf.get() && query.m_resetRecordingOwner.recordingID == m_currentCmdBuf->m_recordingID && query.m_resetRecordingAuthorizationGeneration != 0u;
-        const QueueSubmissionToken currentPriorSubmission = !recordsInlineReset && !resetOwnedByCurrentCommandBuffer ? query.m_resetAuthorizationSubmission : query.prerequisiteSubmissionWithinLock();
+        const b8 currentRecordsInlineReset = canInlineReset && !resetOwnedByCurrentCommandBuffer && !query.m_resetAuthorizationAvailable;
+        QueueSubmissionToken currentPriorSubmission;
+        if(!currentRecordsInlineReset && !resetOwnedByCurrentCommandBuffer)
+            currentPriorSubmission = query.m_resetAuthorizationSubmission;
+        else
+            currentPriorSubmission = query.prerequisiteSubmissionWithinLock();
         if(
             !query.m_recordingActive
             && query.m_cycleGeneration == 0u
             && (!query.m_resetRecordingOwner.commandBuffer || resetOwnedByCurrentCommandBuffer)
-            && (recordsInlineReset || resetOwnedByCurrentCommandBuffer || query.m_resetAuthorizationAvailable)
+            && (currentRecordsInlineReset || resetOwnedByCurrentCommandBuffer || query.m_resetAuthorizationAvailable)
+            && currentRecordsInlineReset == recordsInlineReset
             && currentPriorSubmission == priorSubmission
             && query.m_nextRecordingGeneration != Limit<u64>::s_Max
         ){
@@ -310,7 +318,8 @@ b8 CommandList::endTimerQueryFromExistingClaim(TimerQuery& query, const TimerQue
 b8 CommandList::canRecordTimerQueryHereUnchecked()const noexcept{
     const GpuPhysicalQueueInfo* const queueInfo = cachedPhysicalQueueInfo();
     return
-        !m_commandRecordingFailed
+        !m_renderPassActive
+        && !m_commandRecordingFailed
         && matchesActiveNativeLeaseIdentity()
         && m_creationDesc.physicalQueue.valid()
         && queueInfo

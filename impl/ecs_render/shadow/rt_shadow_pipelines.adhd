@@ -195,7 +195,7 @@ b8 ShadowPipelineSet::ensureSwShadowPipeline(){
             .setCanHaveUAVs(true)
             .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
             .setDebugName(s_SoftwareShadowEdgeCounter)
-            .enableAutomaticStateTracking(ResourceStates::Common)
+            .enableAutomaticStateTracking(ResourceStates::UnorderedAccess)
         ;
         const Expected<BufferHandle> swShadowEdgeCounterBufferResult = this.m_graphics.createBuffer(edgeCounterDesc);
         if(swShadowEdgeCounterBufferResult.has_value())
@@ -218,7 +218,7 @@ b8 ShadowPipelineSet::ensureSwShadowPipeline(){
             .setIsDrawIndirectArgs(true)
             .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
             .setDebugName(s_SoftwareShadowIndirectArgs)
-            .enableAutomaticStateTracking(ResourceStates::Common)
+            .enableAutomaticStateTracking(ResourceStates::UnorderedAccess)
         ;
         const Expected<BufferHandle> swShadowIndirectArgsBufferResult = this.m_graphics.createBuffer(indirectArgsDesc);
         if(swShadowIndirectArgsBufferResult.has_value())

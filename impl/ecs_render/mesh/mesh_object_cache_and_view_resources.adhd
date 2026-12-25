@@ -103,7 +103,7 @@ b8 RendererMeshSystem::createMeshViewBuffer(){
         .setByteSize(size_of<NwbMeshViewBuffer>())
         .setIsConstantBuffer(true)
         .setDebugName(s_MeshViewBufferName)
-        .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).enableAutomaticStateTracking(ResourceStates::Common)
+        .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).enableAutomaticStateTracking(ResourceStates::ConstantBuffer)
     ;
     auto meshViewBufferResult = this.m_graphics.createBuffer(meshViewBufferDesc);
     if(!meshViewBufferResult.has_value()){

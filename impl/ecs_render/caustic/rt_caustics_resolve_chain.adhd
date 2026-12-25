@@ -447,7 +447,7 @@ Expected<CausticsResolveChainResult> CausticsResolveChainBuilder::declare(const 
     if(activity.valid()){
         for(u32 index = 0u; index < s_CausticResolveActivityBufferCount; ++index){
             GpuGraphResourceDesc desc = BufferResourceDesc(CausticResolveActivityBufferName(index), "caustic resolve activity");
-            desc.setInitialState(ResourceStates::Common).setExternalFinalState(ResourceStates::Common);
+            desc.setInitialState(ResourceStates::UnorderedAccess).setExternalFinalState(ResourceStates::UnorderedAccess);
             const auto activityResourceResult = this.m_graph.importBuffer(activity.buffers[index], desc);
             if(!activityResourceResult.has_value())
                 return MakeUnexpected(Failure());

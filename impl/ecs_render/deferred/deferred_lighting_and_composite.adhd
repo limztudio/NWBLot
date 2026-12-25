@@ -111,7 +111,7 @@ b8 RendererDeferredSystem::createDeferredLightingResources(){
         .setIsConstantBuffer(true)
         .setDebugName(s_SceneShadingBufferName)
         .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
-        .enableAutomaticStateTracking(ResourceStates::Common)
+        .enableAutomaticStateTracking(ResourceStates::ConstantBuffer)
     ;
     if(!EnsureDeferredBuffer(sceneShadingBufferDesc, "RendererSystem: failed to create scene shading buffer", this.m_graphics, this.m_deferredState.m_sceneShadingBuffer))
         return false;
@@ -122,7 +122,7 @@ b8 RendererDeferredSystem::createDeferredLightingResources(){
         .setStructStride(sizeof(NwbSceneLight))
         .setDebugName(s_SceneLightBufferName)
         .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
-        .enableAutomaticStateTracking(ResourceStates::Common)
+        .enableAutomaticStateTracking(ResourceStates::ShaderResource)
     ;
     if(!EnsureDeferredBuffer(lightBufferDesc, "RendererSystem: failed to create scene light buffer", this.m_graphics, this.m_deferredState.m_lightBuffer))
         return false;

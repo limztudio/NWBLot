@@ -298,7 +298,7 @@ b8 RayTraceMaterialResources::ensureRayTraceMaterialContextSlotsBuffer(){
 
     BufferDesc slotsBufferDesc;
     slotsBufferDesc.setByteSize(size_of<NwbRayTraceMaterialContextSlots>()).setIsConstantBuffer(true)
-        .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setDebugName(Name(s_RenderNameRaytraceMaterialContextSlots)).enableAutomaticStateTracking(ResourceStates::Common);
+        .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setDebugName(Name(s_RenderNameRaytraceMaterialContextSlots)).enableAutomaticStateTracking(ResourceStates::ConstantBuffer);
     auto rayTraceMaterialContextSlotsBufferResult = this.m_graphics.createBuffer(slotsBufferDesc);
     if(rayTraceMaterialContextSlotsBufferResult.has_value()){
         this.m_scene.m_rayTraceMaterialContextSlotsBuffer = rayTraceMaterialContextSlotsBufferResult.value();

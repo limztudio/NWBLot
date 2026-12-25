@@ -87,7 +87,7 @@ b8 ReserveCsgStructuredBuffer(
         .setStructStride(cast<u32>(elementByteSize))
         .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
         .setDebugName(debugName)
-        .enableAutomaticStateTracking(ResourceStates::Common)
+        .enableAutomaticStateTracking(ResourceStates::ShaderResource)
     ;
 
     const Expected<BufferHandle> createdBufferResult = graphics.createBuffer(bufferDesc);
@@ -143,7 +143,7 @@ b8 RendererCsgSystem::createCsgClipResources(){
         return false;
     if(!this.m_csgState.m_clipContextSlotsBuffer.valid()){
         BufferDesc bufferDesc;
-        bufferDesc.setByteSize(sizeof(CsgClipContextSlots)).setIsConstantBuffer(true).setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setDebugName(s_CsgClipContextSlotsBufferName).enableAutomaticStateTracking(ResourceStates::Common);
+        bufferDesc.setByteSize(sizeof(CsgClipContextSlots)).setIsConstantBuffer(true).setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setDebugName(s_CsgClipContextSlotsBufferName).enableAutomaticStateTracking(ResourceStates::ConstantBuffer);
         const Expected<BufferHandle> clipContextSlotsBufferResult = this.m_graphics.createBuffer(bufferDesc);
         if(clipContextSlotsBufferResult.has_value()){
             this.m_csgState.m_clipContextSlotsBuffer = clipContextSlotsBufferResult.value();
@@ -174,7 +174,7 @@ b8 RendererCsgSystem::createCsgIntervalSampleStateBuffer(){
             .setIsConstantBuffer(true)
             .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
             .setDebugName(s_CsgIntervalSampleStateBufferName)
-            .enableAutomaticStateTracking(ResourceStates::Common)
+            .enableAutomaticStateTracking(ResourceStates::ConstantBuffer)
         ;
         const Expected<BufferHandle> intervalSampleStateBufferResult = this.m_graphics.createBuffer(bufferDesc);
         if(!intervalSampleStateBufferResult.has_value()){
@@ -191,7 +191,7 @@ b8 RendererCsgSystem::createCsgIntervalSampleStateBuffer(){
             .setIsConstantBuffer(true)
             .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
             .setDebugName(s_CsgTransparentIntervalSampleStateBufferName)
-            .enableAutomaticStateTracking(ResourceStates::Common)
+            .enableAutomaticStateTracking(ResourceStates::ConstantBuffer)
         ;
         const Expected<BufferHandle> transparentIntervalSampleStateBufferResult = this.m_graphics.createBuffer(transparentBufferDesc);
         if(!transparentIntervalSampleStateBufferResult.has_value()){

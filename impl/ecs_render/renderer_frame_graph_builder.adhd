@@ -655,6 +655,8 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     reflectionInputs.reflectionSceneAvailable = this.m_preparedReflectionSceneAvailable;
     reflectionInputs.useLaggedLightingHistory = useLaggedLightingHistory;
     reflectionInputs.allowAsyncCompute = features.frameLaggedAsyncLightingEnabled;
+    reflectionInputs.hasDedicatedAsyncCompute = dedicatedAsyncCompute;
+    reflectionInputs.hasAnyOpaqueSpecular = this.m_materialSystem.lastOpaqueHasSpecular();
     const b8 canPreClassifyRefraction = refractionActive
         && refractionResources.valid()
         && deferredTargets.avboit.refractionTileList.valid()
@@ -715,6 +717,7 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     }
     refractionResources.opaqueReflection = reflectionResolveResult.value().reflectionCompositeInputs.opaqueRadiance;
     refractionResources.reflectionClassifyArgs = reflectionResolveResult.value().reflectionCompositeInputs.classifyArgs;
+    refractionResources.avboitAccumEmpty = this.m_avboitSystem.currentAvboitAccumEmpty();
 
     FrameGraphRefractionResolve refractionResolveBuilder(this.m_deferredLightingTaskGraph, this.m_graphics, this.m_raytracingSystem);
     FrameGraphRefractionResolveInputs refractionInputs(sceneResources, refractionResources, this.m_shadowPrepareGraph.m_shadowPreparationOutcome.ready, deferredTargets, this.m_refractionHardwareLogged, this.m_refractionScreenLogged);

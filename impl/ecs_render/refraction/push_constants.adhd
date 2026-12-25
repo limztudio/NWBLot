@@ -12,6 +12,7 @@ const u32 s_ShaderRefractionDenseArgumentWordOffset = 4u;
 const u32 s_ShaderRefractionTileArgumentBytes = 32u;
 const u32 s_ShaderRefractionFlagEnabled = 1u;
 const u32 s_ShaderRefractionFlagOpaqueReflection = 2u;
+const u32 s_ShaderRefractionFlagHasAvboitAccum = 4u;
 const u32 s_ShaderRefractionStreamArgumentBytes = 32u;
 const u32 s_ShaderRefractionTirArgumentBytes = 16u;
 const u32 s_ShaderRefractionStreamDispatchArgumentBytes = 32u;

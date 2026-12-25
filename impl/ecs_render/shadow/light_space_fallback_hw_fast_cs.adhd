@@ -360,7 +360,9 @@ b8 NwbLightSpaceHwDirectTraceRay<const b8 directHwOpaque>(
     const RayDesc csgRay,
     const u32 contextSlot,
     const b8 skipCsg,
-    const b8 pixelOutsideOpaqueReceivers,
+    const VectorSingle receiverPosition,
+    mut b8 pixelOutsideChecked,
+    mut b8 pixelOutsideOpaqueReceivers,
     mut VectorHalf outVisibility,
     mut b8 outCutSlabOnly
 ){
@@ -446,10 +448,15 @@ b8 NwbLightSpaceHwDirectTraceRay<const b8 directHwOpaque>(
                         entrySafe = true;
                     }
                     else if(minimum < c0 - eps0){
-                        if(pixelOutsideOpaqueReceivers && minimum <= s_ShadowRayMinDistance){
-                            entrySafe = true;
+                        if(minimum <= s_ShadowRayMinDistance){
+                            if(!pixelOutsideChecked){
+                                pixelOutsideOpaqueReceivers = NwbLightSpaceHwPointOutsideOpaqueReceivers(receiverPosition, 2.0f * s_ShadowRayMinDistance);
+                                pixelOutsideChecked = true;
+                            }
+                            if(pixelOutsideOpaqueReceivers)
+                                entrySafe = true;
                         }
-                        else{
+                        if(!entrySafe){
                             const VectorSingle p0 = VectorSingle(origin.xyz, 0.0f) + VectorSingle(direction.xyz, 0.0f) * minimum;
                             if(directHwOpaque)
                                 entrySafe = NwbLightSpaceHwEntrySafeBeforeCut(origin, direction, minimum, maximum, p0, c0 - eps0);
@@ -472,7 +479,7 @@ b8 NwbLightSpaceHwDirectTraceRay<const b8 directHwOpaque>(
                             RayDesc rayAfter = csgRay;
                             rayAfter.TMin = afterMin;
                             rayAfter.TMax = maximum;
-                            csgQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, traceMask, rayAfter);
+                            csgQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, traceMask, rayAfter);
                             while(csgQuery.Proceed()){}
                             if(csgQuery.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
                                 if(!NwbLightSpaceHwIsOpaqueCsgInstance(contextSlot, csgQuery.CommittedInstanceID(), instanceCount) || csgQuery.CommittedRayT() > c1 + eps1){
@@ -698,9 +705,8 @@ b8 NwbLightSpaceHwFastTracePixel<const b8 directMode, const b8 directHwOpaque>(
         && NwbCsgShadowHardwareCompose(params.csgFlags);
     const u32 allSampleMask = (1u << sampleCount) - 1u;
 #if NWB_LIGHT_SPACE_OCCLUDER == 0
+    b8 pixelOutsideChecked = false;
     b8 pixelOutsideOpaqueReceivers = false;
-    if(directMode && receiverValid && fastCapable)
-        pixelOutsideOpaqueReceivers = NwbLightSpaceHwPointOutsideOpaqueReceivers(position, 2.0f * s_ShadowRayMinDistance);
 #endif
 
     b8 anyDeferred = false;
@@ -834,7 +840,7 @@ b8 NwbLightSpaceHwFastTracePixel<const b8 directMode, const b8 directHwOpaque>(
                 b8 cutSlabOnly = false;
 #if NWB_LIGHT_SPACE_OCCLUDER == 0
                 if(directMode)
-                    traceOk = NwbLightSpaceHwDirectTraceRay<directHwOpaque>(contextSlots, params.instanceCount, params.csgFlags, tlas, origin, direction, minimum, maximum, csgRay, csgContext.slot, skipCsg, pixelOutsideOpaqueReceivers, visibility, cutSlabOnly);
+                    traceOk = NwbLightSpaceHwDirectTraceRay<directHwOpaque>(contextSlots, params.instanceCount, params.csgFlags, tlas, origin, direction, minimum, maximum, csgRay, csgContext.slot, skipCsg, position, pixelOutsideChecked, pixelOutsideOpaqueReceivers, visibility, cutSlabOnly);
                 else
                     traceOk = NwbLightSpaceHwStreamTraceRay(contextSlots, params.instanceCount, params.csgFlags, tlas, origin, direction, minimum, maximum, csgRay, csgContext.slot, visibility);
 #else

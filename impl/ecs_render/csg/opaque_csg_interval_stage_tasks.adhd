@@ -444,8 +444,6 @@ b8 OpaqueCsgIntervalSampleGraphTask::record(mut CommandList commands)const{
         renderPassParameters.colorAttachmentActions[attachmentIndex].loadAction = RenderPassLoadAction::Clear;
     renderPassParameters.depthClearValue = 1.0f;
     renderPassParameters.depthAttachmentActions.loadAction = RenderPassLoadAction::Clear;
-    commands.beginRenderPass(this.inputs.targets.framebuffer.deref(), renderPassParameters);
-
     const b8 frameSetupReady = FrameSetupReady(this.inputs.meshViewSetupReady, this.inputs.sceneShadingSetupReady);
     MaterialPassDrawItemsView regularDrawItems;
     MaterialPassDrawItemsView csgDrawItems;
@@ -454,14 +452,20 @@ b8 OpaqueCsgIntervalSampleGraphTask::record(mut CommandList commands)const{
         csgDrawItems = MaterialPassDrawItemsView(this.csgDrawItems);
     }
 
-    ViewportState deferredViewportState;
-    deferredViewportState.addViewportAndScissorRect(this.inputs.targets.framebuffer.deref().getFramebufferInfo().getViewport());
     const b8 regularDrawResourcesReady = frameSetupReady
         && this.inputs.materialDrawBuffersUploaded
         && this.inputs.csgIntervalSnapshot.hasDeferredDrawItems
         && this.inputs.frameBindings.frameReady(this.inputs.csgIntervalSnapshot.instanceCount, this.inputs.csgIntervalSnapshot.materialTypedByteCount)
         && this.inputs.materialSystem.drawRecorder().materialPassDrawResourcesReady(regularDrawItems, this.inputs.frameBindings)
     ;
+    Optional<GpuTimingMeasure> regularTiming;
+    if(regularDrawResourcesReady && !regularDrawItems.empty())
+        regularTiming.emplace(this.graphics.gpuTiming(), s_TimingScopeOpaqueRegular, this.graphics.getDevice(), commands);
+
+    commands.beginRenderPass(this.inputs.targets.framebuffer.deref(), renderPassParameters);
+
+    ViewportState deferredViewportState;
+    deferredViewportState.addViewportAndScissorRect(this.inputs.targets.framebuffer.deref().getFramebufferInfo().getViewport());
     if(regularDrawResourcesReady && !regularDrawItems.empty()){
         MaterialPassDrawContext opaqueDrawContext(
             commands,
@@ -471,7 +475,6 @@ b8 OpaqueCsgIntervalSampleGraphTask::record(mut CommandList commands)const{
             this.regularComputeEmulationOutputStatesGraphOwned
         );
         opaqueDrawContext.setFramebuffer(this.inputs.targets.framebuffer);
-        GpuTimingMeasure timing(this.graphics.gpuTiming(), s_TimingScopeOpaqueRegular, this.graphics.getDevice(), commands);
 
         this.inputs.materialSystem.drawRecorder().renderMaterialPassDrawItems(opaqueDrawContext, regularDrawItems);
     }
@@ -480,10 +483,11 @@ b8 OpaqueCsgIntervalSampleGraphTask::record(mut CommandList commands)const{
     const CsgFrameGpuDataView csgFrameData = readiness.csgFrameData;
     const b8 csgDrawResourcesReady = readiness.state.csgResourcesReady && (csgDrawItems.empty() || this.inputs.materialSystem.drawRecorder().materialPassDrawResourcesReady(csgDrawItems, this.inputs.frameBindings));
     const b8 csgReceiverSurfaceDrawResourcesReady = readiness.state.csgReceiverSurfaceDrawResourcesReady;
+    b8 finishOpaqueCsgEmulationTiming = false;
     if(this.csgComputeEmulationOutputStatesGraphOwned && this.opaqueCsgComputeEmulationTiming.value().has_value() && !csgDrawResourcesReady){
+        commands.endRenderPass();
         this.opaqueCsgComputeEmulationTiming.value().value().discardTiming();
         this.opaqueCsgComputeEmulationTiming.value().reset();
-        commands.endRenderPass();
         return true;
     }
     const b8 csgComputeEmulationReady = !this.csgComputeEmulationOutputStatesGraphOwned || this.opaqueCsgComputeEmulationTiming.value().has_value();
@@ -499,23 +503,28 @@ b8 OpaqueCsgIntervalSampleGraphTask::record(mut CommandList commands)const{
         if(!csgDrawItems.empty()){
             if(this.csgComputeEmulationOutputStatesGraphOwned){
                 this.inputs.materialSystem.drawRecorder().renderMaterialPassDrawItems(csgDrawContext, csgDrawItems);
-                this.opaqueCsgComputeEmulationTiming.value().value().finishTiming(commands);
-                this.opaqueCsgComputeEmulationTiming.value().reset();
+                finishOpaqueCsgEmulationTiming = true;
             }
             else{
-                GpuTimingMeasure timing(this.graphics.gpuTiming(), s_TimingScopeOpaqueCsg, this.graphics.getDevice(), commands);
-
                 this.inputs.materialSystem.drawRecorder().renderMaterialPassDrawItems(csgDrawContext, csgDrawItems);
             }
         }
         if(csgFrameData.hasWork() && csgReceiverSurfaceDrawResourcesReady){
             if(!this.inputs.csgSystem.renderCsgIntervalCaps(commands, this.inputs.targets, csgFrameData, this.inputs.csgResources)){
                 commands.endRenderPass();
+                if(finishOpaqueCsgEmulationTiming){
+                    this.opaqueCsgComputeEmulationTiming.value().value().finishTiming(commands);
+                    this.opaqueCsgComputeEmulationTiming.value().reset();
+                }
                 return false;
             }
         }
     }
     commands.endRenderPass();
+    if(finishOpaqueCsgEmulationTiming){
+        this.opaqueCsgComputeEmulationTiming.value().value().finishTiming(commands);
+        this.opaqueCsgComputeEmulationTiming.value().reset();
+    }
     return true;
 }
 

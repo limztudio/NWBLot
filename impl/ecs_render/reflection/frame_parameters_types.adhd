@@ -57,13 +57,13 @@ class ReflectionFrameParameters{
     public f32 minHybridHardwareWeight = 0.0f;
     public GpuBuffer<u32> opticalInitialHits;
     public GpuBuffer<u32> shadeRecords;
-    public GpuBuffer<u32> argsStage1;
-    public GpuBuffer<u32> argsStage2;
-    public GpuBuffer<u32> argsStage3;
-    public GpuBuffer<u32> argsStage4;
+    public GpuBuffer<u32> argsStage;
     public GpuBuffer<u32> deferredQueue;
     public u32 refractionRectMinXY = 0u;
     public u32 refractionRectMaxXY = 0xffffffffu;
+    public u32 reserved0 = 0u;
+    public u32 reserved1 = 0u;
+    public u32 reserved2 = 0u;
     public Array<f32x4, s_ShaderReflectionScreenMipLutSize> depthMipDimAndInv;
 }
 

@@ -292,6 +292,8 @@ concept CommandListApi = requires(
     commandList.releaseTextureOwnership(&texture, subresources, GpuPhysicalQueueId{});
     commandList.releaseBufferOwnership(&buffer, GpuPhysicalQueueId{});
     commandList.commitBarriers();
+    commandList.beginBarrierBatch();
+    commandList.endBarrierBatch();
     { commandList.getTextureSubresourceState(&texture, ArraySlice{}, MipLevel{}) }->SameAs<ResourceStates::Mask>;
     { commandList.getBufferState(&buffer) }->SameAs<ResourceStates::Mask>;
     { commandList.getPermanentTextureState(&texture) }->SameAs<ResourceStates::Mask>;

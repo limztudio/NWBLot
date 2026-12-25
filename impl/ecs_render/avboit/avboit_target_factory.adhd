@@ -56,7 +56,7 @@ Expected<BufferHandle> CreateAvboitU32Buffer(mut GraphicsRuntime graphics, const
         .setCanHaveUAVs(true)
         .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
         .setDebugName(debugName)
-        .enableAutomaticStateTracking(ResourceStates::Common)
+        .enableAutomaticStateTracking(ResourceStates::UnorderedAccess)
     ;
     return graphics.createBuffer(desc);
 }

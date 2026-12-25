@@ -173,7 +173,7 @@ Expected<GpuTaskId> DeclareLightSpaceCsgUploadTasks(
     GpuUploadBufferTaskDesc csgUploadResultDesc;
     csgUploadResultDesc.source = csgBytesResult.value();
     csgUploadResultDesc.destination = csgContext;
-    csgUploadResultDesc.finalState = ResourceStates::Common;
+    csgUploadResultDesc.finalState = ResourceStates::UnorderedAccess;
     if(initialize)
         csgUploadResultDesc.publishAcceptedToken(snapshot.diagnostics.value().contextInitialized);
     const auto csgUploadResult = graph.addUploadBufferTask(uploadDesc, csgUploadResultDesc);
@@ -197,7 +197,7 @@ Expected<GpuTaskId> DeclareLightSpaceCsgUploadTasks(
         payloadUploadDesc.source = payloadResult.value();
         payloadUploadDesc.destination = csgContext;
         payloadUploadDesc.destinationOffsetBytes = payloadOffset;
-        payloadUploadDesc.finalState = ResourceStates::Common;
+        payloadUploadDesc.finalState = ResourceStates::UnorderedAccess;
         const auto payloadUploadResult = graph.addUploadBufferTask(uploadDesc, payloadUploadDesc);
         if(!payloadUploadResult.has_value())
             return MakeUnexpected(Failure());
@@ -275,15 +275,15 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(const LightSpaceShad
             result.csgContext = existingCsgContext;
         }
         else{
-            const auto csgContextResult = ImportExternalBuffer(graph, snapshot.csgContext, Name(s_LightSpaceGraphCsgContext), "CSG Shadow Context", ResourceStates::Common, ResourceStates::Common);
+            const auto csgContextResult = ImportExternalBuffer(graph, snapshot.csgContext, Name(s_LightSpaceGraphCsgContext), "CSG Shadow Context", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess);
             if(!csgContextResult.has_value())
                 return MakeUnexpected(Failure());
             result.csgContext = csgContextResult.value();
         }
     }
-    const auto countsResult = ImportExternalBuffer(graph, snapshot.counts, Name(s_LightSpaceGraphCounts), "Light-Space Crossing Counts", ResourceStates::Common, ResourceStates::Common);
-    const auto eventsResult = ImportExternalBuffer(graph, snapshot.events, Name(s_LightSpaceGraphEvents), "Light-Space Crossings", ResourceStates::Common, ResourceStates::Common);
-    const auto viewsResult = ImportExternalBuffer(graph, snapshot.views, Name(s_LightSpaceGraphViews), "Light-Space Views", ResourceStates::Common, ResourceStates::Common);
+    const auto countsResult = ImportExternalBuffer(graph, snapshot.counts, Name(s_LightSpaceGraphCounts), "Light-Space Crossing Counts", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess);
+    const auto eventsResult = ImportExternalBuffer(graph, snapshot.events, Name(s_LightSpaceGraphEvents), "Light-Space Crossings", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess);
+    const auto viewsResult = ImportExternalBuffer(graph, snapshot.views, Name(s_LightSpaceGraphViews), "Light-Space Views", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess);
     ResourceStates depthInitialState = ResourceStates::Unknown;
     if(directOpaqueCsg)
         depthInitialState = ResourceStates::Common;
@@ -295,7 +295,7 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(const LightSpaceShad
     result.views = viewsResult.value();
     result.depth = depthResult.value();
     if(csg){
-        const auto csgOpaqueDepthResult = ImportExternalBuffer(graph, snapshot.csgOpaqueDepth, Name(s_LightSpaceGraphCsgDepth), "CSG Shadow Depth", ResourceStates::Common, ResourceStates::Common);
+        const auto csgOpaqueDepthResult = ImportExternalBuffer(graph, snapshot.csgOpaqueDepth, Name(s_LightSpaceGraphCsgDepth), "CSG Shadow Depth", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess);
         if(!csgOpaqueDepthResult.has_value())
             return MakeUnexpected(Failure());
         result.csgOpaqueDepth = csgOpaqueDepthResult.value();
@@ -304,16 +304,16 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(const LightSpaceShad
         result.ready = inputs.dependency;
         return result;
     }
-    const auto drawArgumentsResult = ImportExternalBuffer(graph, snapshot.drawArguments, Name(s_LightSpaceGraphDrawArguments), "Light-Space Draw Arguments", ResourceStates::Common, ResourceStates::Common);
-    const auto cullCastersResult = ImportExternalBuffer(graph, snapshot.cullCasters, Name(s_LightSpaceGraphCullCasters), "Light-Space Cull Casters", ResourceStates::Common, ResourceStates::Common);
-    const auto captureTransformsResult = ImportExternalBuffer(graph, snapshot.captureTransforms, Name(s_LightSpaceGraphCaptureTransforms), "Light-Space Capture Transforms", ResourceStates::Common, ResourceStates::Common);
+    const auto drawArgumentsResult = ImportExternalBuffer(graph, snapshot.drawArguments, Name(s_LightSpaceGraphDrawArguments), "Light-Space Draw Arguments", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess);
+    const auto cullCastersResult = ImportExternalBuffer(graph, snapshot.cullCasters, Name(s_LightSpaceGraphCullCasters), "Light-Space Cull Casters", ResourceStates::ShaderResource, ResourceStates::ShaderResource);
+    const auto captureTransformsResult = ImportExternalBuffer(graph, snapshot.captureTransforms, Name(s_LightSpaceGraphCaptureTransforms), "Light-Space Capture Transforms", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess);
     if(!drawArgumentsResult.has_value() || !cullCastersResult.has_value() || !captureTransformsResult.has_value())
         return MakeUnexpected(Failure());
     result.drawArguments = drawArgumentsResult.value();
     const GpuGraphResourceId cullCastersRes = cullCastersResult.value();
     const GpuGraphResourceId captureTransformsRes = captureTransformsResult.value();
-    const auto activeTexelsResult = ImportExternalBuffer(graph, snapshot.activeTexels, Name(s_LightSpaceGraphActiveTexels), "Light-Space Active Texels", ResourceStates::Common, ResourceStates::Common);
-    const auto activeShadeArgsResult = ImportExternalBuffer(graph, snapshot.activeShadeArgs, Name(s_LightSpaceGraphActiveShadeArgs), "Light-Space Active Shade Args", ResourceStates::Common, ResourceStates::Common);
+    const auto activeTexelsResult = ImportExternalBuffer(graph, snapshot.activeTexels, Name(s_LightSpaceGraphActiveTexels), "Light-Space Active Texels", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess);
+    const auto activeShadeArgsResult = ImportExternalBuffer(graph, snapshot.activeShadeArgs, Name(s_LightSpaceGraphActiveShadeArgs), "Light-Space Active Shade Args", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess);
     if(!activeTexelsResult.has_value() || !activeShadeArgsResult.has_value())
         return MakeUnexpected(Failure());
     result.activeTexels = activeTexelsResult.value();
@@ -410,7 +410,7 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(const LightSpaceShad
     GpuUploadBufferTaskDesc viewUploadResultDesc;
     viewUploadResultDesc.source = upload;
     viewUploadResultDesc.destination = result.views;
-    viewUploadResultDesc.finalState = ResourceStates::Common;
+    viewUploadResultDesc.finalState = ResourceStates::UnorderedAccess;
     const auto viewUploadResult = graph.addUploadBufferTask(uploadDesc, viewUploadResultDesc);
     if(!viewUploadResult.has_value()){
         result.viewUpload = GpuTaskId();
@@ -452,7 +452,7 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(const LightSpaceShad
     GpuUploadBufferTaskDesc cullCastersUploadTask;
     cullCastersUploadTask.source = cullCastersBlob.value();
     cullCastersUploadTask.destination = cullCastersRes;
-    cullCastersUploadTask.finalState = ResourceStates::Common;
+    cullCastersUploadTask.finalState = ResourceStates::ShaderResource;
     const auto cullCastersUploadResult = graph.addUploadBufferTask(cullCastersUploadDesc, cullCastersUploadTask);
     if(!cullCastersUploadResult.has_value())
         return MakeUnexpected(Failure());
@@ -475,8 +475,8 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(const LightSpaceShad
     GpuGraphResourceId cutShadeTexelsRes;
     GpuGraphResourceId cutShadeArgsRes;
     if(csg){
-        const auto cutTexelsResult = ImportExternalBuffer(graph, snapshot.cutShadeTexels, Name(s_LightSpaceGraphCutShadeTexels), "Light-Space Cut Shade Texels", ResourceStates::Common, ResourceStates::Common);
-        const auto cutArgsResult = ImportExternalBuffer(graph, snapshot.cutShadeArgs, Name(s_LightSpaceGraphCutShadeArgs), "Light-Space Cut Shade Args", ResourceStates::Common, ResourceStates::Common);
+        const auto cutTexelsResult = ImportExternalBuffer(graph, snapshot.cutShadeTexels, Name(s_LightSpaceGraphCutShadeTexels), "Light-Space Cut Shade Texels", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess);
+        const auto cutArgsResult = ImportExternalBuffer(graph, snapshot.cutShadeArgs, Name(s_LightSpaceGraphCutShadeArgs), "Light-Space Cut Shade Args", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess);
         if(!cutTexelsResult.has_value() || !cutArgsResult.has_value())
             return MakeUnexpected(Failure());
         cutShadeTexelsRes = cutTexelsResult.value();

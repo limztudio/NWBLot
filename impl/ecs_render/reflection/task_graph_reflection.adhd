@@ -22,6 +22,8 @@ class ReflectionGraphInputs{
     public GpuTaskId postGbufferTask;
     public GpuTaskId refractionCaptureTask;
     public b8 allowAsyncCompute = false;
+    public b8 hasDedicatedAsyncCompute = false;
+    public b8 hasAnyOpaqueSpecular = true;
     public b8 fullGlassClearRequired = false;
     public b8 preClassifyRefractionPixels = false;
     public b8 preClassifyRefractionTiles = false;

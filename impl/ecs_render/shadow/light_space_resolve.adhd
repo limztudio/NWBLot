@@ -584,6 +584,10 @@ b8 NwbLightSpaceBlockerDistance(
 
     if(found == 0u){
         distance = 0.0f;
+#if NWB_LIGHT_SPACE_OCCLUDER == 1
+        outHasCenterVisibility = true;
+        outCenterVisibility = VectorHalf(1.0h);
+#endif
     }
     else{
 #if NWB_LIGHT_SPACE_OCCLUDER == 0

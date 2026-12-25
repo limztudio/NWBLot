@@ -23,7 +23,7 @@ class SharedComputeEmulationPhaseTable{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 AppendImmutableBufferUpload(const GpuUploadBlobId blob, const GpuGraphResourceId destination, const Name identity, const StringView label, const b8 mergeWithPrevious, mut GpuTaskGraph graph, mut GpuTaskId dependency){
+b8 AppendImmutableBufferUpload(const GpuUploadBlobId blob, const GpuGraphResourceId destination, const Name identity, const StringView label, const b8 mergeWithPrevious, const ResourceStates finalState, mut GpuTaskGraph graph, mut GpuTaskId dependency){
     GpuTaskSchedulingHint scheduling;
     scheduling.cost = GpuTaskCostHint::Tiny;
     scheduling.forceSubmissionBoundary = false;
@@ -36,7 +36,7 @@ b8 AppendImmutableBufferUpload(const GpuUploadBlobId blob, const GpuGraphResourc
     GpuUploadBufferTaskDesc upload;
     upload.source = blob;
     upload.destination = destination;
-    upload.finalState = ResourceStates::Common;
+    upload.finalState = finalState;
     const auto result = graph.addUploadBufferTask(task, upload);
     if(!result.has_value()){
         dependency = GpuTaskId();
@@ -46,8 +46,16 @@ b8 AppendImmutableBufferUpload(const GpuUploadBlobId blob, const GpuGraphResourc
     return true;
 }
 
+b8 AppendImmutableBufferUpload(const GpuUploadBlobId blob, const GpuGraphResourceId destination, const Name identity, const StringView label, const b8 mergeWithPrevious, mut GpuTaskGraph graph, mut GpuTaskId dependency){
+    return AppendImmutableBufferUpload(blob, destination, identity, label, mergeWithPrevious, ResourceStates::ShaderResource, graph, dependency);
+}
+
+b8 AppendImmutableBufferUpload(const GpuUploadBlobId blob, const GpuGraphResourceId destination, const Name identity, const StringView label, const ResourceStates finalState, mut GpuTaskGraph graph, mut GpuTaskId dependency){
+    return AppendImmutableBufferUpload(blob, destination, identity, label, true, finalState, graph, dependency);
+}
+
 b8 AppendImmutableBufferUpload(const GpuUploadBlobId blob, const GpuGraphResourceId destination, const Name identity, const StringView label, mut GpuTaskGraph graph, mut GpuTaskId dependency){
-    return AppendImmutableBufferUpload(blob, destination, identity, label, true, graph, dependency);
+    return AppendImmutableBufferUpload(blob, destination, identity, label, true, ResourceStates::ShaderResource, graph, dependency);
 }
 
 SharedComputeEmulationPhaseTable OpaqueSharedComputeEmulationPhases(){

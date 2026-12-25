@@ -266,7 +266,6 @@ private:
     FramePresentationCoordinator m_framePresentation;
     b8 m_frameAcquired = false;
     b8 m_frameAbandonmentComplete = false;
-    b8 m_swapChainMutableFormatSupported = false;
     b8 m_hdr10ColorSpaceExtensionEnabled = false;
     b8 m_bufferDeviceAddressSupported = false;
     b8 m_hostQueryResetFeatureEnabled = false;

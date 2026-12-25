@@ -138,7 +138,7 @@ Expected<ReflectionFeedbackBinding> RendererReflectionFeedback::prepareBank(mut 
         return MakeUnexpected(Failure());
     }
     BufferDesc desc;
-    desc.setByteSize(byteCount).setCanHaveRawViews(true).setCanHaveUAVs(true).setDebugName(name).enableAutomaticStateTracking(ResourceStates::Common);
+    desc.setByteSize(byteCount).setCanHaveRawViews(true).setCanHaveUAVs(true).setDebugName(name).enableAutomaticStateTracking(ResourceStates::UnorderedAccess);
     auto bufferResult = this.m_graphics.createBuffer(desc);
     if(!bufferResult.has_value()){
         error("Reflection feedback: failed to create {}-byte buffer", byteCount);
@@ -299,6 +299,10 @@ b8 AreReflectionHardwareVariantsReady(const GpuKernelPipelineCache cache, const 
                 && cache.findPipeline(resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V10)).has_value()
                 && cache.findPipeline(resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V11)).has_value()
                 && cache.findPipeline(resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V12)).has_value()
+                && cache.findPipeline(resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V14)).has_value()
+                && cache.findPipeline(resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V15)).has_value()
+                && cache.findPipeline(resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V16)).has_value()
+                && cache.findPipeline(resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V17)).has_value()
                 && cache.findPipeline(shadeId, s_ShaderArchiveDefaultVariant).has_value();
         }
         if(csgOpticalMode == 2u)
@@ -312,6 +316,10 @@ b8 AreReflectionHardwareVariantsReady(const GpuKernelPipelineCache cache, const 
             && cache.findPipeline(resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V10)).has_value()
             && cache.findPipeline(resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V11)).has_value()
             && cache.findPipeline(resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V12)).has_value()
+            && cache.findPipeline(resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V14)).has_value()
+            && cache.findPipeline(resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V15)).has_value()
+            && cache.findPipeline(resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V16)).has_value()
+            && cache.findPipeline(resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V17)).has_value()
             && cache.findPipeline(shadeId, s_ShaderArchiveDefaultVariant).has_value();
     }
     return cache.findPipeline(resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V1)).has_value()
@@ -368,27 +376,29 @@ b8 RendererReflectionPipelines::prepare(const b8 prepareHardware, const b8 prepa
         false
     );
     const Name compactId = GpuShaderId(ReflectionCompactPixelsPipeline, "compute");
-    const b8 compactReady = RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache,
-        device,
-        this.m_shaders,
-        compactId,
-        GpuVariantName(ReflectionCompactPixelsPipeline, ReflectionCompactPixelsPipeline::NwbReflectionCompactRefraction::V0),
-        false
-    ) && RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache,
-        device,
-        this.m_shaders,
-        compactId,
-        GpuVariantName(ReflectionCompactPixelsPipeline, ReflectionCompactPixelsPipeline::NwbReflectionCompactRefraction::V1),
-        false
-    ) && RegisterRendererComputePipeline(
-        s_SubsystemNameReflection,
-        kernelPipelineCache,
-        device,
-        this.m_shaders,
-        compactId,
-        GpuVariantName(ReflectionCompactPixelsPipeline, ReflectionCompactPixelsPipeline::NwbReflectionCompactRefraction::V2),
-        false
+    const Array<ReflectionCompactPixelsPipeline::NwbReflectionCompactRefraction, 3u> compactRefrAxes(
+        ReflectionCompactPixelsPipeline::NwbReflectionCompactRefraction::V0,
+        ReflectionCompactPixelsPipeline::NwbReflectionCompactRefraction::V1,
+        ReflectionCompactPixelsPipeline::NwbReflectionCompactRefraction::V2
     );
+    const Array<ReflectionCompactPixelsPipeline::NwbReflectionCompactOpaque, 2u> compactOpqAxes(
+        ReflectionCompactPixelsPipeline::NwbReflectionCompactOpaque::V0,
+        ReflectionCompactPixelsPipeline::NwbReflectionCompactOpaque::V1
+    );
+    b8 compactReady = true;
+    for(const ReflectionCompactPixelsPipeline::NwbReflectionCompactRefraction refrAxis : compactRefrAxes){
+        for(const ReflectionCompactPixelsPipeline::NwbReflectionCompactOpaque opqAxis : compactOpqAxes){
+            compactReady = compactReady && RegisterRendererComputePipeline(
+                s_SubsystemNameReflection,
+                kernelPipelineCache,
+                device,
+                this.m_shaders,
+                compactId,
+                GpuVariantName(ReflectionCompactPixelsPipeline, opqAxis, refrAxis),
+                false
+            );
+        }
+    }
     const Name classifyDenseId = GpuShaderId(ReflectionClassifyDensePipeline, "compute");
     const b8 classifyDenseOpaqueReady = RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache,
         device,
@@ -460,6 +470,10 @@ b8 RendererReflectionPipelines::prepare(const b8 prepareHardware, const b8 prepa
             || !RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache, device, this.m_shaders, resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V10), true)
             || !RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache, device, this.m_shaders, resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V11), true)
             || !RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache, device, this.m_shaders, resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V12), true)
+            || !RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache, device, this.m_shaders, resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V14), true)
+            || !RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache, device, this.m_shaders, resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V15), true)
+            || !RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache, device, this.m_shaders, resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V16), true)
+            || !RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache, device, this.m_shaders, resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V17), true)
             || !RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache, device, this.m_shaders, shadeId, s_ShaderArchiveDefaultVariant, false)
         ))
             return false;

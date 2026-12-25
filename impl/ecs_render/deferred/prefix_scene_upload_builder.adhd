@@ -126,7 +126,7 @@ class PrefixSceneUploadBuilder : NoCopy{
             const auto blob = this.m_graph.copyUploadValue(inputs.meshViewState);
             if(!blob.has_value())
                 return MakeUnexpected(blob.error());
-            if(!AppendImmutableBufferUpload(blob.value(), inputs.meshView, s_RenderNameRenderGraphicsPrefixMeshViewUpload, "Mesh View Upload", this.m_graph, dependency))
+            if(!AppendImmutableBufferUpload(blob.value(), inputs.meshView, s_RenderNameRenderGraphicsPrefixMeshViewUpload, "Mesh View Upload", ResourceStates::ConstantBuffer, this.m_graph, dependency))
                 return MakeUnexpected(Failure());
         }
 
@@ -174,7 +174,7 @@ class PrefixSceneUploadBuilder : NoCopy{
             const auto blob = this.m_graph.copyUploadValue(uploads.sceneShadingState);
             if(!blob.has_value())
                 return MakeUnexpected(blob.error());
-            if(!AppendImmutableBufferUpload(blob.value(), inputs.sceneShading, s_RenderNameRenderGraphicsPrefixSceneShadingUpload, "Scene Shading Upload", this.m_graph, dependency))
+            if(!AppendImmutableBufferUpload(blob.value(), inputs.sceneShading, s_RenderNameRenderGraphicsPrefixSceneShadingUpload, "Scene Shading Upload", ResourceStates::ConstantBuffer, this.m_graph, dependency))
                 return MakeUnexpected(Failure());
         }
 

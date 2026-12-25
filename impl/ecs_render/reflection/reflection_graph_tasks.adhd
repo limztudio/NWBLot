@@ -274,7 +274,8 @@ class ReflectionOpticalBatch{
     public BufferHandle shadeRecords;
     public BufferHandle counters;
     public BufferHandle indirectArgs;
-    public Array<BufferHandle, s_ReflectionContinuationStageCount> stageArgs;
+    public BufferHandle stageArgs;
+    public GpuBuffer<u32> stageArgsDescriptor;
     public GpuConstant<ReflectionFrameParameters> frameParametersDescriptor;
     public GpuAccelStruct tlas;
     public ReflectionResolveHwPipeline::NwbReflectionHwVariant fastHardwareVariant;
@@ -296,6 +297,7 @@ class ReflectionOpticalBatch{
         this.counters = frame.counters;
         this.indirectArgs = frame.indirectArgs;
         this.stageArgs = frame.stageIndirectArgs;
+        this.stageArgsDescriptor = frame.stageIndirectArgsDescriptor;
         this.frameParametersDescriptor = frame.frameParametersDescriptor;
         this.tlas = frame.scene.tlas;
         this.fastHardwareVariant = frame.fastHardwareVariant.value();
@@ -315,11 +317,36 @@ b8 RecordReflectionOpticalStage(
     mut GpuKernelCommandContext ctx,
     const ReflectionOpticalBatch resources,
     const ReflectionResolveHwPipeline::NwbReflectionHwVariant variant,
-    const BufferHandle stageArgsBuffer,
+    const b8 useStageArgs,
     const u32 indirectOffset,
     const u32 rayOffset,
     const GpuTimingScopeDefinition stageScope
 ){
+    if(useStageArgs){
+        const GpuSpan<u32> stageSpan(resources.stageArgsDescriptor.slot, 3u, indirectOffset);
+        if(resources.recordStageTiming){
+            mut GraphicsRuntime graphics = ctx.graphics();
+            GpuTimingMeasure timing(graphics.gpuTiming(), stageScope, graphics.getDevice(), ctx.commandList());
+            return GpuDispatchIndirectVariant(
+                ctx,
+                ReflectionResolveHwPipeline,
+                variant,
+                stageSpan,
+                0u,
+                MakeReflectionCsgDispatchPushConstants(resources.frameParametersDescriptor, rayOffset),
+                resources.tlas
+            );
+        }
+        return GpuDispatchIndirectVariant(
+            ctx,
+            ReflectionResolveHwPipeline,
+            variant,
+            stageSpan,
+            0u,
+            MakeReflectionCsgDispatchPushConstants(resources.frameParametersDescriptor, rayOffset),
+            resources.tlas
+        );
+    }
     if(resources.recordStageTiming){
         mut GraphicsRuntime graphics = ctx.graphics();
         GpuTimingMeasure timing(graphics.gpuTiming(), stageScope, graphics.getDevice(), ctx.commandList());
@@ -327,7 +354,7 @@ b8 RecordReflectionOpticalStage(
             ctx,
             ReflectionResolveHwPipeline,
             variant,
-            stageArgsBuffer,
+            resources.indirectArgs,
             indirectOffset,
             MakeReflectionCsgDispatchPushConstants(resources.frameParametersDescriptor, rayOffset),
             resources.tlas
@@ -337,7 +364,7 @@ b8 RecordReflectionOpticalStage(
         ctx,
         ReflectionResolveHwPipeline,
         variant,
-        stageArgsBuffer,
+        resources.indirectArgs,
         indirectOffset,
         MakeReflectionCsgDispatchPushConstants(resources.frameParametersDescriptor, rayOffset),
         resources.tlas
@@ -345,13 +372,15 @@ b8 RecordReflectionOpticalStage(
 }
 
 b8 RecordReflectionShadeStage(mut GpuKernelCommandContext ctx, const ReflectionOpticalBatch resources){
+    const u32 shadeIndirectOffset = s_ReflectionStageIndirectArgumentStrideBytes * 3u;
+    const GpuSpan<u32> shadeSpan(resources.stageArgsDescriptor.slot, 3u, shadeIndirectOffset);
     if(resources.recordStageTiming){
         mut GraphicsRuntime graphics = ctx.graphics();
         GpuTimingMeasure timing(graphics.gpuTiming(), s_TimingScopeReflectionHardwareShade, graphics.getDevice(), ctx.commandList());
         return GpuDispatchIndirect(
             ctx,
             ReflectionResolveHwShadePipeline,
-            resources.stageArgs[3u],
+            shadeSpan,
             0u,
             resources.frameParametersDescriptor
         );
@@ -359,7 +388,7 @@ b8 RecordReflectionShadeStage(mut GpuKernelCommandContext ctx, const ReflectionO
     return GpuDispatchIndirect(
         ctx,
         ReflectionResolveHwShadePipeline,
-        resources.stageArgs[3u],
+        shadeSpan,
         0u,
         resources.frameParametersDescriptor
     );
@@ -368,19 +397,28 @@ b8 RecordReflectionShadeStage(mut GpuKernelCommandContext ctx, const ReflectionO
 void TransitionReflectionOpticalStage(
     mut CommandList commands,
     const ReflectionOpticalBatch resources,
-    const BufferHandle nextArgs,
+    const u32 nextIndirectOffset,
+    const u32 remainingUavOffset,
     const b8 transitionQueueRead,
     const b8 initialHitsWrite,
     const b8 initialHitsRead,
     const b8 shadeRecordsWrite,
-    const b8 shadeRecordsRead
+    const b8 shadeRecordsRead,
+    const b8 transitionQueue
 ){
+    commands.beginBarrierBatch();
     commands.setBufferState(resources.counters.deref(), ResourceStates::UnorderedAccess);
-    commands.setBufferState(nextArgs.deref(), ResourceStates::IndirectArgument);
-    ResourceStates deferredQueueState = ResourceStates::UnorderedAccess;
-    if(transitionQueueRead)
-        deferredQueueState = ResourceStates::ShaderResource;
-    commands.setBufferState(resources.deferredQueue.deref(), deferredQueueState);
+    commands.setBufferState(resources.stageArgs.deref(), ResourceStates::IndirectArgument, false, BufferRange(cast<u64>(nextIndirectOffset), cast<u64>(s_ReflectionIndirectArgumentBytes)));
+    if(remainingUavOffset != 0u){
+        const u64 remainingBytes = cast<u64>(s_ReflectionStageIndirectArgumentStrideBytes * cast<u32>(s_ReflectionContinuationStageCount) - remainingUavOffset);
+        commands.setBufferState(resources.stageArgs.deref(), ResourceStates::UnorderedAccess, false, BufferRange(cast<u64>(remainingUavOffset), remainingBytes));
+    }
+    if(transitionQueue){
+        ResourceStates deferredQueueState = ResourceStates::UnorderedAccess;
+        if(transitionQueueRead)
+            deferredQueueState = ResourceStates::ShaderResource;
+        commands.setBufferState(resources.deferredQueue.deref(), deferredQueueState);
+    }
     if(initialHitsRead)
         commands.setBufferState(resources.opticalInitialHits.deref(), ResourceStates::ShaderResource);
     else if(initialHitsWrite)
@@ -389,54 +427,48 @@ void TransitionReflectionOpticalStage(
         commands.setBufferState(resources.shadeRecords.deref(), ResourceStates::ShaderResource);
     else if(shadeRecordsWrite)
         commands.setBufferState(resources.shadeRecords.deref(), ResourceStates::UnorderedAccess);
-    commands.commitBarriers();
+    commands.endBarrierBatch();
 }
 
 b8 RecordReflectionOpticalTrace(mut GpuKernelCommandContext ctx, const ReflectionOpticalBatch resources){
     mut CommandList commands = ctx.commandList();
     ctx.endRenderPass();
-    const Array<u32, 3u> emptyArgs(0u, 1u, 1u);
-    if(!commands.tryWriteBuffer(resources.stageArgs[0u].deref(), emptyArgs, 0u) || !commands.tryWriteBuffer(resources.stageArgs[3u].deref(), emptyArgs, 0u))
-        return false;
-    if(resources.splitCsg){
-        if(
-            !commands.tryWriteBuffer(resources.stageArgs[1u].deref(), emptyArgs, 0u)
-            || !commands.tryWriteBuffer(resources.stageArgs[2u].deref(), emptyArgs, 0u)
-        )
-            return false;
+    Array<u32, 16u> emptyStageArgs;
+    for(usize stage = 0u; stage < s_ReflectionContinuationStageCount; ++stage){
+        emptyStageArgs[stage * 4u + 0u] = 0u;
+        emptyStageArgs[stage * 4u + 1u] = 1u;
+        emptyStageArgs[stage * 4u + 2u] = 1u;
+        emptyStageArgs[stage * 4u + 3u] = 0u;
     }
+    if(!commands.tryWriteBuffer(resources.stageArgs.deref(), emptyStageArgs, 0u))
+        return false;
+    commands.beginBarrierBatch();
     commands.setBufferState(resources.indirectArgs.deref(), ResourceStates::IndirectArgument);
     commands.setBufferState(resources.queue.deref(), ResourceStates::ShaderResource);
     commands.setBufferState(resources.deferredQueue.deref(), ResourceStates::UnorderedAccess);
     commands.setBufferState(resources.shadeRecords.deref(), ResourceStates::UnorderedAccess);
-    commands.setBufferState(resources.stageArgs[0u].deref(), ResourceStates::UnorderedAccess);
-    commands.setBufferState(resources.stageArgs[3u].deref(), ResourceStates::UnorderedAccess);
-    if(resources.splitCsg){
-        commands.setBufferState(resources.stageArgs[1u].deref(), ResourceStates::UnorderedAccess);
-        commands.setBufferState(resources.stageArgs[2u].deref(), ResourceStates::UnorderedAccess);
-    }
-    commands.commitBarriers();
-    if(!RecordReflectionOpticalStage(ctx, resources, resources.fastHardwareVariant, resources.indirectArgs, 0u, 0u, s_TimingScopeReflectionHardwareFast))
+    commands.setBufferState(resources.stageArgs.deref(), ResourceStates::UnorderedAccess);
+    commands.endBarrierBatch();
+    if(!RecordReflectionOpticalStage(ctx, resources, resources.fastHardwareVariant, false, 0u, 0u, s_TimingScopeReflectionHardwareFast))
         return false;
     if(!resources.splitCsg){
-        commands.setBufferState(resources.stageArgs[3u].deref(), ResourceStates::UnorderedAccess);
-        TransitionReflectionOpticalStage(commands, resources, resources.stageArgs[0u], true, false, false, true, false);
-        if(!RecordReflectionOpticalStage(ctx, resources, resources.hardwareVariant, resources.stageArgs[0u], 0u, 0u, s_TimingScopeReflectionHardwareDeferred))
+        TransitionReflectionOpticalStage(commands, resources, 0u, s_ReflectionStageIndirectArgumentStrideBytes * 3u, true, false, false, true, false, true);
+        if(!RecordReflectionOpticalStage(ctx, resources, resources.hardwareVariant, true, 0u, 0u, s_TimingScopeReflectionHardwareDeferred))
             return false;
-        TransitionReflectionOpticalStage(commands, resources, resources.stageArgs[3u], true, false, false, false, true);
+        TransitionReflectionOpticalStage(commands, resources, s_ReflectionStageIndirectArgumentStrideBytes * 3u, 0u, true, false, false, false, true, false);
         return RecordReflectionShadeStage(ctx, resources);
     }
 
-    TransitionReflectionOpticalStage(commands, resources, resources.stageArgs[0u], false, true, false, false, false);
-    if(!RecordReflectionOpticalStage(ctx, resources, resources.opticalFastHardwareVariant.value(), resources.stageArgs[0u], 0u, 0u, s_TimingScopeReflectionHardwareOpticalFast))
+    TransitionReflectionOpticalStage(commands, resources, 0u, s_ReflectionStageIndirectArgumentStrideBytes, false, true, false, false, false, true);
+    if(!RecordReflectionOpticalStage(ctx, resources, resources.opticalFastHardwareVariant.value(), true, 0u, 0u, s_TimingScopeReflectionHardwareOpticalFast))
         return false;
-    TransitionReflectionOpticalStage(commands, resources, resources.stageArgs[1u], false, true, false, false, false);
-    if(!RecordReflectionOpticalStage(ctx, resources, resources.opticalStreamHardwareVariant.value(), resources.stageArgs[1u], 0u, 0u, s_TimingScopeReflectionHardwareOpticalStream))
+    TransitionReflectionOpticalStage(commands, resources, s_ReflectionStageIndirectArgumentStrideBytes, s_ReflectionStageIndirectArgumentStrideBytes * 2u, false, true, false, false, false, true);
+    if(!RecordReflectionOpticalStage(ctx, resources, resources.opticalStreamHardwareVariant.value(), true, s_ReflectionStageIndirectArgumentStrideBytes, 0u, s_TimingScopeReflectionHardwareOpticalStream))
         return false;
-    TransitionReflectionOpticalStage(commands, resources, resources.stageArgs[2u], true, false, true, false, false);
-    if(!RecordReflectionOpticalStage(ctx, resources, resources.hardwareVariant, resources.stageArgs[2u], 0u, 1u, s_TimingScopeReflectionHardwareDeferred))
+    TransitionReflectionOpticalStage(commands, resources, s_ReflectionStageIndirectArgumentStrideBytes * 2u, s_ReflectionStageIndirectArgumentStrideBytes * 3u, true, false, true, false, false, true);
+    if(!RecordReflectionOpticalStage(ctx, resources, resources.hardwareVariant, true, s_ReflectionStageIndirectArgumentStrideBytes * 2u, 1u, s_TimingScopeReflectionHardwareDeferred))
         return false;
-    TransitionReflectionOpticalStage(commands, resources, resources.stageArgs[3u], false, false, false, false, true);
+    TransitionReflectionOpticalStage(commands, resources, s_ReflectionStageIndirectArgumentStrideBytes * 3u, 0u, false, false, false, false, true, false);
     return RecordReflectionShadeStage(ctx, resources);
 }
 
@@ -449,7 +481,7 @@ b8 DeclareReflectionHardwareResolveChain(
     const GpuGraphResourceId initialHits,
     const GpuGraphResourceId shadeRecords,
     const GpuGraphResourceId args,
-    const Array<GpuGraphResourceId, s_ReflectionContinuationStageCount> stageArgs,
+    const GpuGraphResourceId stageArgs,
     const GpuGraphResourceId feedbackCurrent,
     const b8 feedbackWrites,
     const b8 publishFeedback,
@@ -493,14 +525,10 @@ b8 DeclareReflectionHardwareResolveChain(
     SetReflectionHardwareResolveUses(uses, inputs, result, queue, args, splitOptical, writeOpaque, writeGlass);
     if(splitOptical){
         uses.push_back(ReadWriteUse(deferredQueue, ResourceStates::UnorderedAccess));
-        uses.push_back(WriteUse(stageArgs[0u], ResourceStates::UnorderedAccess));
-        uses.push_back(WriteUse(stageArgs[3u], ResourceStates::UnorderedAccess));
+        uses.push_back(WriteUse(stageArgs, ResourceStates::UnorderedAccess));
         uses.push_back(ReadWriteUse(shadeRecords, ResourceStates::UnorderedAccess));
-        if(splitCsg){
-            uses.push_back(WriteUse(stageArgs[1u], ResourceStates::UnorderedAccess));
-            uses.push_back(WriteUse(stageArgs[2u], ResourceStates::UnorderedAccess));
+        if(splitCsg)
             uses.push_back(ReadWriteUse(initialHits, ResourceStates::UnorderedAccess));
-        }
     }
     GpuTaskDesc hwDesc = TaskDesc(names.hardware, s_ReflectionHardwareResolveTaskLabel, dependency);
     hwDesc.setScheduling(stageScheduling).setResourceUses(uses).setResourceSetUses(inputs.hardwareSetReads).setTiming(ReflectionPacketTiming());
@@ -583,7 +611,8 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
     const b8 feedbackWrites = ShouldWriteReflectionFeedback(feedbackReserved, resources.feedback.plan.eligible, resources.parameters.hardwareEnabled);
     const b8 buildArguments = resources.hasHardwareWork();
     const ReflectionDispatchStage feedbackPublicationStage = ResolveReflectionFeedbackPublicationStage(buildArguments);
-    const b8 splitOpaqueAndGlass = !feedbackWrites && resources.parameters.diagnosticsEnabled == 0u;
+    const b8 splitOpaqueAndGlass = !feedbackWrites && resources.parameters.diagnosticsEnabled == 0u && inputs.hasDedicatedAsyncCompute && inputs.allowAsyncCompute && inputs.hasAnyOpaqueSpecular;
+    const b8 unifiedDirectStage0Args = !splitOpaqueAndGlass && buildArguments && !feedbackWrites && resources.parameters.diagnosticsEnabled == 0u;
     GpuGraphResourceId feedbackCurrent;
     GpuGraphResourceId feedbackPrevious;
     if(feedbackWrites){
@@ -618,13 +647,10 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
     const GpuGraphResourceId initialHits = initialHitsResult.value();
     const GpuGraphResourceId shadeRecords = shadeRecordsResult.value();
     const GpuGraphResourceId args = argsResult.value();
-    Array<GpuGraphResourceId, s_ReflectionContinuationStageCount> stageArgsRes;
-    for(usize stage = 0u; stage < s_ReflectionContinuationStageCount; ++stage){
-        const auto stageArgResult = FindOrImportBuffer(graph, resources.stageIndirectArgs[stage], s_ReflectionBufferLabel);
-        if(!stageArgResult.has_value())
-            return MakeUnexpected(Failure());
-        stageArgsRes[stage] = stageArgResult.value();
-    }
+    const auto stageArgResult = FindOrImportBuffer(graph, resources.stageIndirectArgs, s_ReflectionBufferLabel);
+    if(!stageArgResult.has_value())
+        return MakeUnexpected(Failure());
+    const GpuGraphResourceId stageArgsRes = stageArgResult.value();
     GpuGraphResourceId glassFrameParametersRes;
     GpuGraphResourceId glassCountersRes;
     GpuGraphResourceId glassQueueRes;
@@ -632,7 +658,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
     GpuGraphResourceId glassInitialHitsRes;
     GpuGraphResourceId glassShadeRecordsRes;
     GpuGraphResourceId glassArgsRes;
-    Array<GpuGraphResourceId, s_ReflectionContinuationStageCount> glassStageArgsRes;
+    GpuGraphResourceId glassStageArgsRes;
     if(splitOpaqueAndGlass){
         const auto glassFrameParametersResult = FindOrImportBuffer(graph, resources.glassFrameParameters, s_ReflectionBufferLabel);
         const auto glassCountersResult = FindOrImportBuffer(graph, resources.glassCounters, s_ReflectionBufferLabel);
@@ -641,6 +667,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
         const auto glassInitialHitsResult = FindOrImportBuffer(graph, resources.glassOpticalInitialHits, s_ReflectionBufferLabel);
         const auto glassShadeRecordsResult = FindOrImportBuffer(graph, resources.glassShadeRecords, s_ReflectionBufferLabel);
         const auto glassArgsResult = FindOrImportBuffer(graph, resources.glassIndirectArgs, s_ReflectionBufferLabel);
+        const auto glassStageArgResult = FindOrImportBuffer(graph, resources.glassStageIndirectArgs, s_ReflectionBufferLabel);
         if(
             !glassFrameParametersResult.has_value()
             || !glassCountersResult.has_value()
@@ -649,6 +676,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
             || !glassInitialHitsResult.has_value()
             || !glassShadeRecordsResult.has_value()
             || !glassArgsResult.has_value()
+            || !glassStageArgResult.has_value()
         )
             return MakeUnexpected(Failure());
         glassFrameParametersRes = glassFrameParametersResult.value();
@@ -658,12 +686,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
         glassInitialHitsRes = glassInitialHitsResult.value();
         glassShadeRecordsRes = glassShadeRecordsResult.value();
         glassArgsRes = glassArgsResult.value();
-        for(usize stage = 0u; stage < s_ReflectionContinuationStageCount; ++stage){
-            const auto glassStageArgResult = FindOrImportBuffer(graph, resources.glassStageIndirectArgs[stage], s_ReflectionBufferLabel);
-            if(!glassStageArgResult.has_value())
-                return MakeUnexpected(Failure());
-            glassStageArgsRes[stage] = glassStageArgResult.value();
-        }
+        glassStageArgsRes = glassStageArgResult.value();
     }
 
     GpuGraphResourceId depthPyramid;
@@ -675,8 +698,9 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
         depthPyramidTask = depthPyramidTaskResult.value();
     }
 
-    GpuTaskDesc desc = TaskDesc(s_ReflectionParametersUploadTaskName, s_ReflectionParametersUploadTaskLabel, dependency);
+    GpuTaskDesc desc = TaskDesc(s_ReflectionParametersUploadTaskName, s_ReflectionParametersUploadTaskLabel, setupDependency);
     desc.setScheduling(ReflectionGraphicsComputeScheduling(GpuTaskCostHint::Small, true));
+    GpuTaskId paramsUploadTask;
     if(resources.parameters.hardwareEnabled == 0u){
         const ReflectionFrameParameters uploadParams = ResolveReflectionUploadFrameParameters(resources.parameters, resources.postprocess.history, resources.feedback.plan, feedbackReserved, false);
         const auto paramsBlob = graph.copyUploadValue(uploadParams);
@@ -685,11 +709,11 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
         GpuUploadBufferTaskDesc uploadDesc;
         uploadDesc.source = paramsBlob.value();
         uploadDesc.destination = result.frameParameters;
-        uploadDesc.finalState = ResourceStates::Common;
+        uploadDesc.finalState = ResourceStates::ConstantBuffer;
         const auto dependencyResult = graph.addUploadBufferTask(desc, uploadDesc);
         if(!dependencyResult.has_value())
             return MakeUnexpected(Failure());
-        dependency = dependencyResult.value();
+        paramsUploadTask = dependencyResult.value();
     }
     else{
         const Array<GpuTaskResourceUse, 1u> parameterWrite(WriteUse(result.frameParameters, ResourceStates::CopyDest));
@@ -704,10 +728,11 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
         const auto dependencyResult = graph.addPayloadTask(desc, ReflectionParametersUploadTask(paramsState, inputs.hardwarePreparationReady));
         if(!dependencyResult.has_value())
             return MakeUnexpected(Failure());
-        dependency = dependencyResult.value();
+        paramsUploadTask = dependencyResult.value();
     }
+    GpuTaskId glassParamsUploadTask;
     if(splitOpaqueAndGlass){
-        GpuTaskDesc glassParamsDesc = TaskDesc(s_ReflectionGlassParametersUploadTaskName, s_ReflectionParametersUploadTaskLabel, dependency);
+        GpuTaskDesc glassParamsDesc = TaskDesc(s_ReflectionGlassParametersUploadTaskName, s_ReflectionParametersUploadTaskLabel, setupDependency);
         glassParamsDesc.setScheduling(ReflectionGraphicsComputeScheduling(GpuTaskCostHint::Small, true));
         if(resources.parameters.hardwareEnabled == 0u){
             const ReflectionFrameParameters uploadGlassParams = ResolveReflectionUploadFrameParameters(resources.glassParameters, resources.postprocess.history, resources.feedback.plan, feedbackReserved, false);
@@ -717,11 +742,11 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
             GpuUploadBufferTaskDesc uploadGlassDesc;
             uploadGlassDesc.source = glassParamsBlob.value();
             uploadGlassDesc.destination = glassFrameParametersRes;
-            uploadGlassDesc.finalState = ResourceStates::Common;
+            uploadGlassDesc.finalState = ResourceStates::ConstantBuffer;
             const auto glassParamsResult = graph.addUploadBufferTask(glassParamsDesc, uploadGlassDesc);
             if(!glassParamsResult.has_value())
                 return MakeUnexpected(Failure());
-            dependency = glassParamsResult.value();
+            glassParamsUploadTask = glassParamsResult.value();
         }
         else{
             const Array<GpuTaskResourceUse, 1u> glassParameterWrite(WriteUse(glassFrameParametersRes, ResourceStates::CopyDest));
@@ -735,11 +760,11 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
             const auto glassParamsResult = graph.addPayloadTask(glassParamsDesc, ReflectionParametersUploadTask(glassParamsStateResult.value(), inputs.hardwarePreparationReady));
             if(!glassParamsResult.has_value())
                 return MakeUnexpected(Failure());
-            dependency = glassParamsResult.value();
+            glassParamsUploadTask = glassParamsResult.value();
         }
     }
 
-    desc = TaskDesc(s_ReflectionClearCountersTaskName, s_ReflectionClearCountersTaskLabel, dependency);
+    desc = TaskDesc(s_ReflectionClearCountersTaskName, s_ReflectionClearCountersTaskLabel, setupDependency);
     desc.setScheduling(ReflectionGraphicsComputeScheduling(GpuTaskCostHint::Small, true));
     GpuClearBufferTaskDesc clear;
     clear.destination = result.counters;
@@ -747,9 +772,13 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
     const auto dependencyResult2 = graph.addClearBufferTask(desc, clear);
     if(!dependencyResult2.has_value())
         return MakeUnexpected(Failure());
-    dependency = dependencyResult2.value();
+    const GpuTaskId clearCountersTask = dependencyResult2.value();
+    GpuTaskId clearGlassCountersTask;
+    GpuTaskId clearOpaqueArgsTask;
+    GpuTaskId clearGlassArgsTask;
+    GpuTaskId clearUnifiedArgsTask;
     if(splitOpaqueAndGlass){
-        GpuTaskDesc clearGlassCountersDesc = TaskDesc(s_ReflectionClearGlassCountersTaskName, s_ReflectionClearCountersTaskLabel, dependency);
+        GpuTaskDesc clearGlassCountersDesc = TaskDesc(s_ReflectionClearGlassCountersTaskName, s_ReflectionClearCountersTaskLabel, setupDependency);
         clearGlassCountersDesc.setScheduling(ReflectionGraphicsComputeScheduling(GpuTaskCostHint::Small, true));
         GpuClearBufferTaskDesc clearGlassCounters;
         clearGlassCounters.destination = glassCountersRes;
@@ -757,42 +786,59 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
         const auto clearGlassCountersResult = graph.addClearBufferTask(clearGlassCountersDesc, clearGlassCounters);
         if(!clearGlassCountersResult.has_value())
             return MakeUnexpected(Failure());
-        dependency = clearGlassCountersResult.value();
+        clearGlassCountersTask = clearGlassCountersResult.value();
         if(buildArguments){
             const Array<u32, 3u> emptyOpaqueArgs(0u, 1u, 1u);
             const auto opaqueArgsBlob = graph.copyUploadElements<u32>(Span<u32>(emptyOpaqueArgs));
             if(!opaqueArgsBlob.has_value())
                 return MakeUnexpected(Failure());
-            GpuTaskDesc clearOpaqueArgsDesc = TaskDesc(Name("render.reflection.opaque.clear_args"), s_ReflectionClearCountersTaskLabel, dependency);
+            GpuTaskDesc clearOpaqueArgsDesc = TaskDesc(Name("render.reflection.opaque.clear_args"), s_ReflectionClearCountersTaskLabel, setupDependency);
             clearOpaqueArgsDesc.setScheduling(ReflectionGraphicsComputeScheduling(GpuTaskCostHint::Tiny, true)).setTiming(ReflectionPacketTiming());
             GpuUploadBufferTaskDesc uploadOpaqueArgs;
             uploadOpaqueArgs.source = opaqueArgsBlob.value();
             uploadOpaqueArgs.destination = args;
-            uploadOpaqueArgs.finalState = ResourceStates::Common;
+            uploadOpaqueArgs.finalState = ResourceStates::UnorderedAccess;
             const auto clearOpaqueArgsResult = graph.addUploadBufferTask(clearOpaqueArgsDesc, uploadOpaqueArgs);
             if(!clearOpaqueArgsResult.has_value())
                 return MakeUnexpected(Failure());
-            dependency = clearOpaqueArgsResult.value();
+            clearOpaqueArgsTask = clearOpaqueArgsResult.value();
             const auto glassArgsBlob = graph.copyUploadElements<u32>(Span<u32>(emptyOpaqueArgs));
             if(!glassArgsBlob.has_value())
                 return MakeUnexpected(Failure());
-            GpuTaskDesc clearGlassArgsDesc = TaskDesc(Name("render.reflection.glass.clear_args"), s_ReflectionClearCountersTaskLabel, dependency);
+            GpuTaskDesc clearGlassArgsDesc = TaskDesc(Name("render.reflection.glass.clear_args"), s_ReflectionClearCountersTaskLabel, setupDependency);
             clearGlassArgsDesc.setScheduling(ReflectionGraphicsComputeScheduling(GpuTaskCostHint::Tiny, true)).setTiming(ReflectionPacketTiming());
             GpuUploadBufferTaskDesc uploadGlassArgs;
             uploadGlassArgs.source = glassArgsBlob.value();
             uploadGlassArgs.destination = glassArgsRes;
-            uploadGlassArgs.finalState = ResourceStates::Common;
+            uploadGlassArgs.finalState = ResourceStates::UnorderedAccess;
             const auto clearGlassArgsResult = graph.addUploadBufferTask(clearGlassArgsDesc, uploadGlassArgs);
             if(!clearGlassArgsResult.has_value())
                 return MakeUnexpected(Failure());
-            dependency = clearGlassArgsResult.value();
+            clearGlassArgsTask = clearGlassArgsResult.value();
         }
+    }
+    else if(unifiedDirectStage0Args){
+        const Array<u32, 3u> emptyUnifiedArgs(0u, 1u, 1u);
+        const auto unifiedArgsBlob = graph.copyUploadElements<u32>(Span<u32>(emptyUnifiedArgs));
+        if(!unifiedArgsBlob.has_value())
+            return MakeUnexpected(Failure());
+        GpuTaskDesc clearUnifiedArgsDesc = TaskDesc(Name("render.reflection.clear_args"), s_ReflectionClearCountersTaskLabel, setupDependency);
+        clearUnifiedArgsDesc.setScheduling(ReflectionGraphicsComputeScheduling(GpuTaskCostHint::Tiny, true)).setTiming(ReflectionPacketTiming());
+        GpuUploadBufferTaskDesc uploadUnifiedArgs;
+        uploadUnifiedArgs.source = unifiedArgsBlob.value();
+        uploadUnifiedArgs.destination = args;
+        uploadUnifiedArgs.finalState = ResourceStates::UnorderedAccess;
+        const auto clearUnifiedArgsResult = graph.addUploadBufferTask(clearUnifiedArgsDesc, uploadUnifiedArgs);
+        if(!clearUnifiedArgsResult.has_value())
+            return MakeUnexpected(Failure());
+        clearUnifiedArgsTask = clearUnifiedArgsResult.value();
     }
 
     const b8 needFullOpaqueClear = feedbackWrites || resources.parameters.traceMode == s_ShaderReflectionModeDisabled;
     const b8 needFullGlassClear = needFullOpaqueClear || inputs.fullGlassClearRequired;
+    GpuTaskId clearOpaqueRadianceTask;
     if(needFullOpaqueClear){
-        GpuTaskDesc clearOpaqueDesc = TaskDesc(s_ReflectionClearOpaqueRadianceTaskName, s_ReflectionClearCountersTaskLabel, dependency);
+        GpuTaskDesc clearOpaqueDesc = TaskDesc(s_ReflectionClearOpaqueRadianceTaskName, s_ReflectionClearCountersTaskLabel, setupDependency);
         clearOpaqueDesc.setScheduling(ReflectionGraphicsComputeScheduling(GpuTaskCostHint::Small, true));
         GpuClearTextureTaskDesc clearOpaqueTex;
         clearOpaqueTex.destination = result.opaqueRadiance;
@@ -802,11 +848,12 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
         const auto clearOpaqueResult = graph.addClearTextureTask(clearOpaqueDesc, clearOpaqueTex);
         if(!clearOpaqueResult.has_value())
             return MakeUnexpected(Failure());
-        dependency = clearOpaqueResult.value();
+        clearOpaqueRadianceTask = clearOpaqueResult.value();
     }
 
+    GpuTaskId clearGlassRadianceTask;
     if(needFullGlassClear){
-        GpuTaskDesc clearGlassDesc = TaskDesc(s_ReflectionClearGlassRadianceTaskName, s_ReflectionClearCountersTaskLabel, dependency);
+        GpuTaskDesc clearGlassDesc = TaskDesc(s_ReflectionClearGlassRadianceTaskName, s_ReflectionClearCountersTaskLabel, setupDependency);
         clearGlassDesc.setScheduling(ReflectionGraphicsComputeScheduling(GpuTaskCostHint::Small, true));
         GpuClearTextureTaskDesc clearGlassTex;
         clearGlassTex.destination = result.glassRadiance;
@@ -816,7 +863,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
         const auto clearGlassResult = graph.addClearTextureTask(clearGlassDesc, clearGlassTex);
         if(!clearGlassResult.has_value())
             return MakeUnexpected(Failure());
-        dependency = clearGlassResult.value();
+        clearGlassRadianceTask = clearGlassResult.value();
     }
 
     GpuGraphResourceId classifyPixels;
@@ -852,12 +899,12 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
         const auto classifyArgsBlob = graph.copyUploadElements<u32>(Span<u32>(initialClassifyArgs));
         if(!classifyArgsBlob.has_value())
             return MakeUnexpected(Failure());
-        GpuTaskDesc clearClassifyArgsDesc = TaskDesc(s_ReflectionClearClassifyArgsTaskName, s_ReflectionClearCountersTaskLabel, dependency);
+        GpuTaskDesc clearClassifyArgsDesc = TaskDesc(s_ReflectionClearClassifyArgsTaskName, s_ReflectionClearCountersTaskLabel, setupDependency);
         clearClassifyArgsDesc.setScheduling(ReflectionGraphicsComputeScheduling(GpuTaskCostHint::Tiny, true)).setTiming(ReflectionPacketTiming());
         GpuUploadBufferTaskDesc uploadClassifyArgs;
         uploadClassifyArgs.source = classifyArgsBlob.value();
         uploadClassifyArgs.destination = classifyArgs;
-        uploadClassifyArgs.finalState = ResourceStates::Common;
+        uploadClassifyArgs.finalState = ResourceStates::UnorderedAccess;
         const auto clearClassifyArgsTaskResult = graph.addUploadBufferTask(clearClassifyArgsDesc, uploadClassifyArgs);
         if(!clearClassifyArgsTaskResult.has_value())
             return MakeUnexpected(Failure());
@@ -874,7 +921,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
     GpuGraphResourceId refractionTileListRes;
     GpuGraphResourceId refractionTileArgsRes;
     if(!feedbackWrites){
-        GpuTaskId preCompactUploadTask = clearClassifyArgsTask;
+        GpuTaskId clearRefrArgsTask;
         if(fuseRefractionCompact){
             const auto refrListResult = graph.importBuffer(inputs.refractionTileList, BufferResourceDesc(s_RenderNameRenderRefractionTileList, "Refraction Tile List"));
             const auto refrArgsResult = graph.importBuffer(inputs.refractionTileArguments, BufferResourceDesc(s_RenderNameRenderRefractionTileArguments, "Refraction Tile Arguments"));
@@ -886,20 +933,26 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
             const auto refrArgsBlob = graph.copyUploadElements<u32>(Span<u32>(emptyRefrArgs));
             if(!refrArgsBlob.has_value())
                 return MakeUnexpected(Failure());
-            GpuTaskDesc clearRefrArgsDesc = TaskDesc(s_RenderNameRenderAvboitRefractionTileArgumentsClear, "Refraction Tile Arguments Clear", preCompactUploadTask);
+            GpuTaskDesc clearRefrArgsDesc = TaskDesc(s_RenderNameRenderAvboitRefractionTileArgumentsClear, "Refraction Tile Arguments Clear", setupDependency);
             clearRefrArgsDesc.setScheduling(ReflectionGraphicsComputeScheduling(GpuTaskCostHint::Tiny, true)).setTiming(ReflectionPacketTiming());
             GpuUploadBufferTaskDesc uploadRefrArgs;
             uploadRefrArgs.source = refrArgsBlob.value();
             uploadRefrArgs.destination = refractionTileArgsRes;
-            uploadRefrArgs.finalState = ResourceStates::Common;
+            uploadRefrArgs.finalState = ResourceStates::UnorderedAccess;
             const auto clearRefrArgsTaskResult = graph.addUploadBufferTask(clearRefrArgsDesc, uploadRefrArgs);
             if(!clearRefrArgsTaskResult.has_value())
                 return MakeUnexpected(Failure());
-            preCompactUploadTask = clearRefrArgsTaskResult.value();
+            clearRefrArgsTask = clearRefrArgsTaskResult.value();
         }
-        FixedVector<GpuTaskId, 2u> compactDependencies;
-        compactDependencies.push_back(preCompactUploadTask);
-        if(captureDependency != clearClassifyArgsTask && captureDependency != preCompactUploadTask)
+        FixedVector<GpuTaskId, 6u> compactDependencies;
+        compactDependencies.push_back(paramsUploadTask);
+        if(clearClassifyArgsTask.valid() && clearClassifyArgsTask != paramsUploadTask)
+            compactDependencies.push_back(clearClassifyArgsTask);
+        if(clearRefrArgsTask.valid() && clearRefrArgsTask != paramsUploadTask && clearRefrArgsTask != clearClassifyArgsTask)
+            compactDependencies.push_back(clearRefrArgsTask);
+        if(clearGlassRadianceTask.valid() && clearGlassRadianceTask != paramsUploadTask && clearGlassRadianceTask != clearClassifyArgsTask && clearGlassRadianceTask != clearRefrArgsTask)
+            compactDependencies.push_back(clearGlassRadianceTask);
+        if(captureDependency.valid() && captureDependency != paramsUploadTask && captureDependency != clearClassifyArgsTask && captureDependency != clearRefrArgsTask && captureDependency != clearGlassRadianceTask)
             compactDependencies.push_back(captureDependency);
 
         Vector<GpuTaskResourceUse> compactUses;
@@ -927,21 +980,43 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
         const GpuConstant<ReflectionFrameParameters> compactFrameParams = resources.frameParametersDescriptor;
         const GpuBuffer<u32> compactPixelsDesc = resources.classifyPixelsDescriptor;
         const GpuBuffer<u32> compactArgsDesc = resources.classifyArgsDescriptor;
-        const u32 compactGroupsX = DivideUpWrapping(resources.parameters.width, s_ShaderReflectionCompactGroupSizeX);
-        const u32 compactGroupsY = DivideUpWrapping(resources.parameters.height, s_ShaderReflectionCompactGroupSizeY);
+        const b8 compactOpaque = inputs.hasAnyOpaqueSpecular;
+        u32 compactGroupsX = DivideUpWrapping(resources.parameters.width, s_ShaderReflectionCompactGroupSizeX);
+        u32 compactGroupsY = DivideUpWrapping(resources.parameters.height, s_ShaderReflectionCompactGroupSizeY);
+        if(!compactOpaque){
+            const u32 refrMinX = resources.parameters.refractionRectMinXY & 0xffffu;
+            const u32 refrMinY = resources.parameters.refractionRectMinXY >> 16u;
+            const u32 refrMaxX = Min(resources.parameters.refractionRectMaxXY & 0xffffu, resources.parameters.width);
+            const u32 refrMaxY = Min(resources.parameters.refractionRectMaxXY >> 16u, resources.parameters.height);
+            const u32 alignedMinX = refrMinX & ~15u;
+            const u32 alignedMinY = refrMinY & ~7u;
+            if(alignedMinX >= refrMaxX || alignedMinY >= refrMaxY){
+                compactGroupsX = 0u;
+                compactGroupsY = 0u;
+            }
+            else{
+                compactGroupsX = DivideUpWrapping(refrMaxX - alignedMinX, s_ShaderReflectionCompactGroupSizeX);
+                compactGroupsY = DivideUpWrapping(refrMaxY - alignedMinY, s_ShaderReflectionCompactGroupSizeY);
+            }
+        }
         const borrow b8 compactHardwareReady = inputs.hardwarePreparationReady;
         const b8 compactPreClassifyPixels = inputs.preClassifyRefractionPixels;
         const u32 compactRefrCap = inputs.refractionPixelCapacity;
         const GpuBuffer<u32> compactRefrListDesc = inputs.refractionTileListDescriptor;
         const GpuBuffer<u32> compactRefrArgsDesc = inputs.refractionTileArgumentsDescriptor;
         const auto compactTaskResult = compactPass.submitBatch(
-            lambda[const compactFrameParams, const compactPixelsDesc, const compactArgsDesc, const compactGroupsX, const compactGroupsY, const fuseRefractionCompact, const compactHardwareReady, const compactPreClassifyPixels, const compactRefrCap, const compactRefrListDesc, const compactRefrArgsDesc](mut GpuKernelCommandContext ctx, const GpuTaskRecordContext context) -> b8{
+            lambda[const compactFrameParams, const compactPixelsDesc, const compactArgsDesc, const compactGroupsX, const compactGroupsY, const compactOpaque, const fuseRefractionCompact, const compactHardwareReady, const compactPreClassifyPixels, const compactRefrCap, const compactRefrListDesc, const compactRefrArgsDesc](mut GpuKernelCommandContext ctx, const GpuTaskRecordContext context) -> b8{
+                if(compactGroupsX == 0u || compactGroupsY == 0u)
+                    return true;
+                ReflectionCompactPixelsPipeline::NwbReflectionCompactOpaque opqAxis = ReflectionCompactPixelsPipeline::NwbReflectionCompactOpaque::V0;
+                if(compactOpaque)
+                    opqAxis = ReflectionCompactPixelsPipeline::NwbReflectionCompactOpaque::V1;
                 if(fuseRefractionCompact){
                     if(compactHardwareReady && compactPreClassifyPixels)
-                        return GpuDispatchGroupsVariant(ctx, ReflectionCompactPixelsPipeline, ReflectionCompactPixelsPipeline::NwbReflectionCompactRefraction::V1, compactGroupsX, compactGroupsY, 1u, compactFrameParams, compactPixelsDesc, compactArgsDesc, compactRefrCap, compactRefrListDesc, compactRefrArgsDesc);
-                    return GpuDispatchGroupsVariant(ctx, ReflectionCompactPixelsPipeline, ReflectionCompactPixelsPipeline::NwbReflectionCompactRefraction::V2, compactGroupsX, compactGroupsY, 1u, compactFrameParams, compactPixelsDesc, compactArgsDesc, compactRefrCap, compactRefrListDesc, compactRefrArgsDesc);
+                        return GpuDispatchGroupsVariant(ctx, ReflectionCompactPixelsPipeline, opqAxis, ReflectionCompactPixelsPipeline::NwbReflectionCompactRefraction::V1, compactGroupsX, compactGroupsY, 1u, compactFrameParams, compactPixelsDesc, compactArgsDesc, compactRefrCap, compactRefrListDesc, compactRefrArgsDesc);
+                    return GpuDispatchGroupsVariant(ctx, ReflectionCompactPixelsPipeline, opqAxis, ReflectionCompactPixelsPipeline::NwbReflectionCompactRefraction::V2, compactGroupsX, compactGroupsY, 1u, compactFrameParams, compactPixelsDesc, compactArgsDesc, compactRefrCap, compactRefrListDesc, compactRefrArgsDesc);
                 }
-                return GpuDispatchGroupsVariant(ctx, ReflectionCompactPixelsPipeline, ReflectionCompactPixelsPipeline::NwbReflectionCompactRefraction::V0, compactGroupsX, compactGroupsY, 1u, compactFrameParams, compactPixelsDesc, compactArgsDesc, 0u, GpuBuffer<u32>(), GpuBuffer<u32>());
+                return GpuDispatchGroupsVariant(ctx, ReflectionCompactPixelsPipeline, opqAxis, ReflectionCompactPixelsPipeline::NwbReflectionCompactRefraction::V0, compactGroupsX, compactGroupsY, 1u, compactFrameParams, compactPixelsDesc, compactArgsDesc, 0u, GpuBuffer<u32>(), GpuBuffer<u32>());
             });
         if(!compactTaskResult.has_value())
             return MakeUnexpected(Failure());
@@ -973,12 +1048,18 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
             glassFinalizeScheduling = ReflectionAsyncComputeScheduling(GpuTaskCostHint::Small, true);
         }
 
-        FixedVector<GpuTaskId, 3u> opaqueClassifyDeps;
+        FixedVector<GpuTaskId, 8u> opaqueClassifyDeps;
         opaqueClassifyDeps.push_back(initialDependency);
         if(compactTask != initialDependency)
             opaqueClassifyDeps.push_back(compactTask);
         if(screen && depthPyramidTask.valid() && depthPyramidTask != initialDependency && depthPyramidTask != compactTask)
             opaqueClassifyDeps.push_back(depthPyramidTask);
+        if(clearCountersTask.valid() && clearCountersTask != initialDependency && clearCountersTask != compactTask && clearCountersTask != depthPyramidTask)
+            opaqueClassifyDeps.push_back(clearCountersTask);
+        if(clearOpaqueArgsTask.valid() && clearOpaqueArgsTask != initialDependency && clearOpaqueArgsTask != compactTask && clearOpaqueArgsTask != depthPyramidTask && clearOpaqueArgsTask != clearCountersTask)
+            opaqueClassifyDeps.push_back(clearOpaqueArgsTask);
+        if(clearOpaqueRadianceTask.valid() && clearOpaqueRadianceTask != initialDependency && clearOpaqueRadianceTask != compactTask && clearOpaqueRadianceTask != depthPyramidTask && clearOpaqueRadianceTask != clearCountersTask && clearOpaqueRadianceTask != clearOpaqueArgsTask)
+            opaqueClassifyDeps.push_back(clearOpaqueRadianceTask);
 
         SetReflectionSurfaceReads(uses, inputs, result.frameParameters);
         if(screen){
@@ -1051,7 +1132,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
                 return MakeUnexpected(Failure());
         }
         const GpuTaskId opaqueHwDone = opaqueDep;
-        const auto postprocessResult = DeclareReflectionPostprocessTasks(resources, inputs, opaqueHwDone, classifyPixels, classifyArgs, true, graph, graphics, reflectionSystem.kernelPipelineCache(), true, result);
+        const auto postprocessResult = DeclareReflectionPostprocessTasks(resources, inputs, opaqueHwDone, classifyPixels, classifyArgs, true, graph, graphics, reflectionSystem.kernelPipelineCache(), true, false, result);
         if(!postprocessResult.has_value())
             return MakeUnexpected(Failure());
         result.opaqueCompletion = postprocessResult.value();
@@ -1074,9 +1155,21 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
         uses.push_back(ReadWriteUse(glassCountersRes, ResourceStates::UnorderedAccess));
         if(buildArguments)
             uses.push_back(ReadWriteUse(glassArgsRes, ResourceStates::UnorderedAccess));
+        FixedVector<GpuTaskId, 8u> glassClassifyDeps;
+        glassClassifyDeps.push_back(initialDependency);
+        if(compactTask != initialDependency)
+            glassClassifyDeps.push_back(compactTask);
+        if(screen && depthPyramidTask.valid() && depthPyramidTask != initialDependency && depthPyramidTask != compactTask)
+            glassClassifyDeps.push_back(depthPyramidTask);
+        if(glassParamsUploadTask.valid() && glassParamsUploadTask != initialDependency && glassParamsUploadTask != compactTask && glassParamsUploadTask != depthPyramidTask)
+            glassClassifyDeps.push_back(glassParamsUploadTask);
+        if(clearGlassCountersTask.valid() && clearGlassCountersTask != initialDependency && clearGlassCountersTask != compactTask && clearGlassCountersTask != depthPyramidTask && clearGlassCountersTask != glassParamsUploadTask)
+            glassClassifyDeps.push_back(clearGlassCountersTask);
+        if(clearGlassArgsTask.valid() && clearGlassArgsTask != initialDependency && clearGlassArgsTask != compactTask && clearGlassArgsTask != depthPyramidTask && clearGlassArgsTask != glassParamsUploadTask && clearGlassArgsTask != clearGlassCountersTask)
+            glassClassifyDeps.push_back(clearGlassArgsTask);
         GpuTaskDesc glassClassifyDesc = TaskDesc(s_ReflectionClassifyTaskName, s_ReflectionClassifyTaskLabel);
         glassClassifyDesc
-            .setDependencies(opaqueClassifyDeps)
+            .setDependencies(glassClassifyDeps)
             .setScheduling(glassChainScheduling)
             .setResourceUses(uses)
             .setTiming(ReflectionPacketTiming())
@@ -1161,15 +1254,23 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
     const GpuTaskSchedulingHint unifiedClassifyScheduling = ReflectionGraphicsComputeScheduling(GpuTaskCostHint::Large, true);
     const GpuTaskSchedulingHint unifiedHwScheduling = ReflectionGraphicsComputeScheduling(GpuTaskCostHint::Large, true);
     const GpuTaskSchedulingHint unifiedFinalizeScheduling = ReflectionGraphicsComputeScheduling(GpuTaskCostHint::Small, true);
-    FixedVector<GpuTaskId, 3u> unifiedDeps;
+    FixedVector<GpuTaskId, 8u> unifiedDeps;
     unifiedDeps.push_back(initialDependency);
     GpuTaskId readyDep = compactTask;
     if(feedbackWrites)
-        readyDep = dependency;
+        readyDep = paramsUploadTask;
     if(readyDep.valid() && readyDep != initialDependency)
         unifiedDeps.push_back(readyDep);
     if(screen && depthPyramidTask.valid() && depthPyramidTask != initialDependency && depthPyramidTask != readyDep)
         unifiedDeps.push_back(depthPyramidTask);
+    if(clearCountersTask.valid() && clearCountersTask != initialDependency && clearCountersTask != readyDep && clearCountersTask != depthPyramidTask)
+        unifiedDeps.push_back(clearCountersTask);
+    if(clearUnifiedArgsTask.valid() && clearUnifiedArgsTask != initialDependency && clearUnifiedArgsTask != readyDep && clearUnifiedArgsTask != depthPyramidTask && clearUnifiedArgsTask != clearCountersTask)
+        unifiedDeps.push_back(clearUnifiedArgsTask);
+    if(clearOpaqueRadianceTask.valid() && clearOpaqueRadianceTask != initialDependency && clearOpaqueRadianceTask != readyDep && clearOpaqueRadianceTask != depthPyramidTask && clearOpaqueRadianceTask != clearCountersTask && clearOpaqueRadianceTask != clearUnifiedArgsTask)
+        unifiedDeps.push_back(clearOpaqueRadianceTask);
+    if(clearGlassRadianceTask.valid() && clearGlassRadianceTask != initialDependency && clearGlassRadianceTask != readyDep && clearGlassRadianceTask != depthPyramidTask && clearGlassRadianceTask != clearCountersTask && clearGlassRadianceTask != clearUnifiedArgsTask && clearGlassRadianceTask != clearOpaqueRadianceTask)
+        unifiedDeps.push_back(clearGlassRadianceTask);
 
     SetReflectionSurfaceReads(uses, inputs, result.frameParameters);
     if(screen){
@@ -1197,6 +1298,8 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
     else{
         uses.push_back(ReadUse(classifyPixels));
         uses.push_back(ReadUse(classifyArgs, ResourceStates::ShaderResource | ResourceStates::IndirectArgument));
+        if(unifiedDirectStage0Args)
+            uses.push_back(ReadWriteUse(args, ResourceStates::UnorderedAccess));
         GpuTaskDesc classifyDesc = TaskDesc(s_ReflectionClassifyTaskName, s_ReflectionClassifyTaskLabel);
         classifyDesc.setDependencies(unifiedDeps).setScheduling(unifiedClassifyScheduling).setResourceUses(uses).setTiming(ReflectionPacketTiming());
         GpuGraphComputePass classifyPass(classifyDesc, graph, graphics, reflectionSystem.kernelPipelineCache());
@@ -1213,9 +1316,10 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
                 if(!hardware)
                     LogFallbackReflectionResolveIfNeeded(traceMode, fallbackDispatchLogged);
             });
+        const b8 dispatchOpaqueClassify = inputs.hasAnyOpaqueSpecular;
         const auto classifyTask = classifyPass.submitBatch(
-            lambda[const denseFrameParams, const classifyArgsBuffer, const densePixelsDesc, const denseArgsDesc, const denseDiagnosticsVariant](mut GpuKernelCommandContext ctx, const GpuTaskRecordContext context) -> b8{
-                if(!GpuDispatchIndirectVariant(
+            lambda[const denseFrameParams, const classifyArgsBuffer, const densePixelsDesc, const denseArgsDesc, const denseDiagnosticsVariant, const dispatchOpaqueClassify](mut GpuKernelCommandContext ctx, const GpuTaskRecordContext context) -> b8{
+                if(dispatchOpaqueClassify && !GpuDispatchIndirectVariant(
                     ctx,
                     ReflectionClassifyDensePipeline,
                     ReflectionClassifyDensePipeline::NwbReflectionClassifySurface::V0,
@@ -1258,8 +1362,8 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
             feedbackCurrent,
             feedbackWrites,
             feedbackWrites && feedbackPublicationStage == ReflectionDispatchStage::BuildArgs,
-            false,
-            true,
+            unifiedDirectStage0Args,
+            inputs.hasAnyOpaqueSpecular || feedbackWrites,
             true,
             true,
             unifiedHwScheduling,
@@ -1273,7 +1377,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
             return MakeUnexpected(Failure());
     }
 
-    const auto postprocess = DeclareReflectionPostprocessTasks(resources, inputs, dependency, classifyPixels, classifyArgs, !feedbackWrites, graph, graphics, reflectionSystem.kernelPipelineCache(), keepUnifiedOnGraphics || !inputs.allowAsyncCompute, result);
+    const auto postprocess = DeclareReflectionPostprocessTasks(resources, inputs, dependency, classifyPixels, classifyArgs, !feedbackWrites, graph, graphics, reflectionSystem.kernelPipelineCache(), keepUnifiedOnGraphics || !inputs.allowAsyncCompute, !inputs.hasAnyOpaqueSpecular && !feedbackWrites, result);
     if(!postprocess.has_value())
         return MakeUnexpected(Failure());
     dependency = postprocess.value();
@@ -1366,6 +1470,8 @@ Expected<FrameGraphReflectionResolveResult> FrameGraphReflectionResolve::declare
     reflectionInputs.postGbufferTask = inputs.postGbufferTask;
     reflectionInputs.refractionCaptureTask = inputs.refractionCaptureTask;
     reflectionInputs.allowAsyncCompute = inputs.allowAsyncCompute;
+    reflectionInputs.hasDedicatedAsyncCompute = inputs.hasDedicatedAsyncCompute;
+    reflectionInputs.hasAnyOpaqueSpecular = inputs.hasAnyOpaqueSpecular;
     reflectionInputs.preClassifyRefractionPixels = inputs.preClassifyRefractionPixels;
     reflectionInputs.preClassifyRefractionTiles = inputs.preClassifyRefractionTiles;
     reflectionInputs.refractionTileList = inputs.refractionTileList;

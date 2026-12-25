@@ -113,6 +113,36 @@ NwbCsgBounds ResolveEffectiveMeshCullBounds(const MeshResources mesh){
     return mesh.csgLocalBounds;
 }
 
+b8 MaterialInstanceMayHaveSpecularF0(
+    const MaterialSurfaceInfo material,
+    const MaterialTypedInstanceRanges typedRanges,
+    const Span<u8> materialTypedBytes
+){
+    if(!material.hasKnownSpecularF0Field)
+        return true;
+    MaterialTypedByteRange range = typedRanges.constantRange;
+    if(material.specularF0FieldInMutable)
+        range = typedRanges.mutableRange;
+    const usize off = cast<usize>(range.byteOffset) + cast<usize>(material.specularF0FieldByteOffset);
+    if(material.specularF0FieldType == MaterialLayoutFieldType::f16x3 || material.specularF0FieldType == MaterialLayoutFieldType::f16x4){
+        if(off > materialTypedBytes.size() || materialTypedBytes.size() - off < 6u)
+            return true;
+        const u32 b0 = cast<u32>(materialTypedBytes[off]) | (cast<u32>(materialTypedBytes[off + 1u]) << 8u);
+        const u32 b1 = cast<u32>(materialTypedBytes[off + 2u]) | (cast<u32>(materialTypedBytes[off + 3u]) << 8u);
+        const u32 b2 = cast<u32>(materialTypedBytes[off + 4u]) | (cast<u32>(materialTypedBytes[off + 5u]) << 8u);
+        return ((b0 | b1 | b2) & 0x7fffu) != 0u;
+    }
+    if(material.specularF0FieldType == MaterialLayoutFieldType::f32x3 || material.specularF0FieldType == MaterialLayoutFieldType::f32x4){
+        if(off > materialTypedBytes.size() || materialTypedBytes.size() - off < 12u)
+            return true;
+        const u32 w0 = cast<u32>(materialTypedBytes[off]) | (cast<u32>(materialTypedBytes[off + 1u]) << 8u) | (cast<u32>(materialTypedBytes[off + 2u]) << 16u) | (cast<u32>(materialTypedBytes[off + 3u]) << 24u);
+        const u32 w1 = cast<u32>(materialTypedBytes[off + 4u]) | (cast<u32>(materialTypedBytes[off + 5u]) << 8u) | (cast<u32>(materialTypedBytes[off + 6u]) << 16u) | (cast<u32>(materialTypedBytes[off + 7u]) << 24u);
+        const u32 w2 = cast<u32>(materialTypedBytes[off + 8u]) | (cast<u32>(materialTypedBytes[off + 9u]) << 8u) | (cast<u32>(materialTypedBytes[off + 10u]) << 16u) | (cast<u32>(materialTypedBytes[off + 11u]) << 24u);
+        return ((w0 | w1 | w2) & 0x7fffffffu) != 0u;
+    }
+    return true;
+}
+
 class MaterialDrawGather{
     private mut RendererMaterialSystem m_system;
     private mut World m_world;
@@ -129,6 +159,7 @@ class MaterialDrawGather{
     private const MaterialPassGatherOutputs m_outputs;
     private mut MaterialTypedStager m_typedStager;
     private MaterialPassDrawSnapshotCache m_snapshotCache;
+    private b8 m_hasOpaqueSpecular = false;
 
     public MaterialDrawGather(
         const CsgShapeRegistry registry,
@@ -175,10 +206,14 @@ class MaterialDrawGather{
         );
         if(!appended.has_value())
             return MakeUnexpected(Failure());
+        if(!this.m_transparent && !this.m_hasOpaqueSpecular && MaterialInstanceMayHaveSpecularF0(material, appended.value().typedRanges, Span<u8>(this.m_outputs.materialTypedBytes)))
+            this.m_hasOpaqueSpecular = true;
         if(hasReceiverLookup)
             this.m_outputs.csgFrameData.receiverRanges.push_back(NwbCsgReceiverRange());
         return appended;
     }
+
+    public b8 hasOpaqueSpecular()const{ return this.m_hasOpaqueSpecular; }
 
     private b8 prepareGeometry(mut MeshResources mesh, const MaterialPipelineResources resources){
         return PrepareMaterialPassGeometry(this.m_lookupMode, resources, this.m_meshes, mesh);
@@ -1039,6 +1074,8 @@ void RendererMaterialSystem::gatherDraws(
     if(lookupMode == RendererResourceLookupMode::PreparedOnly){
         const PreparedMaterialPassCacheSlot slot = this.m_materialState.m_preparedPassCache[cast<usize>(pass)];
         if(MatchesPreparedPassCacheSlot(slot, framebuffer.deref(), effectiveSurfaceFramebuffer.deref(), transparent, csgFrameState, csgActiveForPass, csgWorkRegionMeshViewState)){
+            if(pass == MaterialPipelinePass::Opaque && !transparent)
+                this.m_materialState.m_lastOpaqueHasSpecular = slot.hasOpaqueSpecular;
             if(slot.usesSharedTransparentStreams){
                 const PreparedMaterialStreamCache streams = this.m_materialState.m_preparedTransparentStreams;
                 AssignPreparedPassCacheOutputs(slot, streams, outputs);
@@ -1082,12 +1119,16 @@ void RendererMaterialSystem::gatherDraws(
             outputs.drawItems.reserveForPath(meshSupported, regularCapacity, csgCapacity, receiverCapacity);
             outputs.csgFrameData.reserve(capacity, lookup.cutterCount());
             gather.gather(meshes.value(), receiverPass, Optional<const CsgFrameReceiverLookup>(lookup));
+            if(pass == MaterialPipelinePass::Opaque && !transparent)
+                this.m_materialState.m_lastOpaqueHasSpecular = gather.hasOpaqueSpecular();
             SortMaterialPassDrawItemPartitions(outputs.drawItems);
             return;
         }
     }
     outputs.drawItems.reserveForPath(meshSupported, regularCapacity, 0u, 0u);
     gather.gather(meshes.value(), receiverPass, Optional<const CsgFrameReceiverLookup>());
+    if(pass == MaterialPipelinePass::Opaque && !transparent)
+        this.m_materialState.m_lastOpaqueHasSpecular = gather.hasOpaqueSpecular();
     SortMaterialPassDrawItemPartitions(outputs.drawItems);
 }
 
@@ -1146,6 +1187,8 @@ b8 RendererMaterialSystem::prepareMaterialPassResourcesImpl(
     );
     ++this.m_materialState.m_preparedStreamGeneration;
     slot.ownedStreams.streamToken = this.m_materialState.m_preparedStreamGeneration;
+    if(pass == MaterialPipelinePass::Opaque && !transparent)
+        slot.hasOpaqueSpecular = this.m_materialState.m_lastOpaqueHasSpecular;
     StampPreparedPassCacheSlot(slot, framebuffer.deref(), effectiveSurfaceFramebuffer.deref(), transparent, csgFrameState, csgWorkRegionMeshViewState, false);
 
     if(slot.drawItems.empty())
@@ -1385,7 +1428,7 @@ b8 RendererMaterialSystem::reserveInstanceBufferCapacity(const usize instanceCou
         .setCanHaveUAVs(true)
         .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
         .setDebugName(s_InstanceBufferName)
-        .enableAutomaticStateTracking(ResourceStates::Common)
+        .enableAutomaticStateTracking(ResourceStates::ShaderResource)
     ;
     auto instanceBufferResult = this.m_graphics.createBuffer(instanceBufferDesc);
     if(!instanceBufferResult.has_value()){
@@ -1419,7 +1462,7 @@ b8 RendererMaterialSystem::reserveMaterialTypedBufferCapacity(const usize byteCo
         .setStructStride(sizeof(u32))
         .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
         .setDebugName(s_MaterialTypedBufferName)
-        .enableAutomaticStateTracking(ResourceStates::Common)
+        .enableAutomaticStateTracking(ResourceStates::ShaderResource)
     ;
     auto materialTypedBufferResult = this.m_graphics.createBuffer(materialTypedBufferDesc);
     if(!materialTypedBufferResult.has_value()){

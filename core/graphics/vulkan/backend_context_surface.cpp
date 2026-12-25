@@ -276,27 +276,6 @@ b8 BackendContext::createVulkanSwapChain(Alloc::ScratchArena& scratchArena){
     desc.clipped = VK_TRUE;
     desc.oldSwapchain = VK_NULL_HANDLE;
 
-    if(m_swapChainMutableFormatSupported)
-        desc.flags |= VK_SWAPCHAIN_CREATE_MUTABLE_FORMAT_BIT_KHR;
-
-    Array<VkFormat, s_MaxMutableSwapChainFormats> imageFormats = {{ m_swapChainFormat.format, VK_FORMAT_UNDEFINED }};
-    uint32_t imageFormatCount = 1;
-    switch(m_swapChainFormat.format){
-    case VK_FORMAT_R8G8B8A8_UNORM: imageFormats[1] = VK_FORMAT_R8G8B8A8_SRGB; imageFormatCount = s_MaxMutableSwapChainFormats; break;
-    case VK_FORMAT_R8G8B8A8_SRGB:  imageFormats[1] = VK_FORMAT_R8G8B8A8_UNORM; imageFormatCount = s_MaxMutableSwapChainFormats; break;
-    case VK_FORMAT_B8G8R8A8_UNORM: imageFormats[1] = VK_FORMAT_B8G8R8A8_SRGB; imageFormatCount = s_MaxMutableSwapChainFormats; break;
-    case VK_FORMAT_B8G8R8A8_SRGB:  imageFormats[1] = VK_FORMAT_B8G8R8A8_UNORM; imageFormatCount = s_MaxMutableSwapChainFormats; break;
-    default: break;
-    }
-
-    VkImageFormatListCreateInfo imageFormatListCreateInfo = {};
-    imageFormatListCreateInfo.sType = VK_STRUCTURE_TYPE_IMAGE_FORMAT_LIST_CREATE_INFO;
-    imageFormatListCreateInfo.viewFormatCount = imageFormatCount;
-    imageFormatListCreateInfo.pViewFormats = imageFormats.data();
-
-    if(m_swapChainMutableFormatSupported)
-        desc.pNext = &imageFormatListCreateInfo;
-
     res = m_deviceDispatch.vkCreateSwapchainKHR(m_vulkanDevice, &desc, nullptr, &m_swapChain);
     if(res != VK_SUCCESS){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to create swap chain. {}"), ResultToString(res));
@@ -331,7 +310,7 @@ b8 BackendContext::createVulkanSwapChain(Alloc::ScratchArena& scratchArena){
         return false;
     }
 
-    const VkImageCreateFlags swapChainImageFlags = (desc.flags & VK_SWAPCHAIN_CREATE_MUTABLE_FORMAT_BIT_KHR) != 0u ? VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT | VK_IMAGE_CREATE_EXTENDED_USAGE_BIT : 0u;
+    const VkImageCreateFlags swapChainImageFlags = 0u;
     m_swapChainImages.reserve(imageCount);
     for(uint32_t imageIndex = 0; imageIndex < imageCount; ++imageIndex){
         const VkImage image = images[imageIndex];
@@ -384,7 +363,6 @@ b8 BackendContext::createVulkanSwapChain(Alloc::ScratchArena& scratchArena){
            << " (" << static_cast<i32>(*selectedPresentMode) << ")"
            << "\n    requested images: " << m_deviceParams.swapChainBufferCount
            << "\n    created images: " << imageCount
-           << "\n    mutable format: " << BoolToYesNoText(m_swapChainMutableFormatSupported)
            << "\n    readback: " << BoolToYesNoText(m_swapChainState.swapChainReadbackAvailable)
            << "\n    queue sharing: " << (enableSwapChainSharing ? "concurrent" : "exclusive")
         ;

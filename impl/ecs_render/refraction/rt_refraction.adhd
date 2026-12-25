@@ -555,6 +555,8 @@ b8 RefractionRenderer::recordRefractionResolve(mut GpuKernelCommandContext ctx, 
         flags |= s_ShaderRefractionFlagEnabled;
     if(resources.opaqueReflection.valid())
         flags |= s_ShaderRefractionFlagOpaqueReflection;
+    if(!resources.avboitAccumEmpty)
+        flags |= s_ShaderRefractionFlagHasAvboitAccum;
 
     const GpuTexture2D<f32x4> refractionDepth = targets.bindless.slots.refractionDepth;
     const GpuTexture2D<f32x4> refractionNormalIor = targets.bindless.slots.refractionNormalIor;
@@ -727,6 +729,8 @@ b8 RefractionRenderer::recordRefractionResolveFastCsg(mut GpuKernelCommandContex
         flags |= s_ShaderRefractionFlagEnabled;
     if(resources.opaqueReflection.valid())
         flags |= s_ShaderRefractionFlagOpaqueReflection;
+    if(!resources.avboitAccumEmpty)
+        flags |= s_ShaderRefractionFlagHasAvboitAccum;
 
     const GpuBuffer<u32> pixelList(targets.avboit.refractionTileListDescriptor.slot);
     const GpuBuffer<u32> pixelArguments(targets.avboit.refractionTileArgumentsDescriptor.slot);
@@ -833,6 +837,8 @@ b8 RefractionRenderer::recordRefractionResolveAnalyticCsg(mut GpuKernelCommandCo
         flags |= s_ShaderRefractionFlagEnabled;
     if(resources.opaqueReflection.valid())
         flags |= s_ShaderRefractionFlagOpaqueReflection;
+    if(!resources.avboitAccumEmpty)
+        flags |= s_ShaderRefractionFlagHasAvboitAccum;
 
     const GpuBuffer<u32> streamArgs(targets.avboit.refractionCsgStreamArgsDescriptor.slot);
     const GpuBuffer<u32> deferredArgs(targets.avboit.refractionCsgDeferredArgsDescriptor.slot);
@@ -890,6 +896,8 @@ b8 RefractionRenderer::recordRefractionResolveStreamCsg(mut GpuKernelCommandCont
         flags |= s_ShaderRefractionFlagEnabled;
     if(resources.opaqueReflection.valid())
         flags |= s_ShaderRefractionFlagOpaqueReflection;
+    if(!resources.avboitAccumEmpty)
+        flags |= s_ShaderRefractionFlagHasAvboitAccum;
 
     const GpuBuffer<u32> streamItemList(targets.avboit.refractionTileListDescriptor.slot);
     const GpuBuffer<u32> streamItemArgs(targets.avboit.refractionCsgStreamDispatchArgsDescriptor.slot);
@@ -937,6 +945,8 @@ b8 RefractionRenderer::recordRefractionResolveFinishCsg(mut GpuKernelCommandCont
         flags |= s_ShaderRefractionFlagEnabled;
     if(resources.opaqueReflection.valid())
         flags |= s_ShaderRefractionFlagOpaqueReflection;
+    if(!resources.avboitAccumEmpty)
+        flags |= s_ShaderRefractionFlagHasAvboitAccum;
 
     const GpuBuffer<u32> deferredArgs(targets.avboit.refractionCsgDeferredArgsDescriptor.slot);
     const GpuBuffer<u32> deferredPixels(targets.avboit.refractionCsgDeferredPixelsDescriptor.slot);
@@ -1015,6 +1025,8 @@ b8 RefractionRenderer::recordRefractionResolveDeferredCsg(mut GpuKernelCommandCo
         flags |= s_ShaderRefractionFlagEnabled;
     if(resources.opaqueReflection.valid())
         flags |= s_ShaderRefractionFlagOpaqueReflection;
+    if(!resources.avboitAccumEmpty)
+        flags |= s_ShaderRefractionFlagHasAvboitAccum;
 
     const GpuBuffer<u32> deferredItemArgs(targets.avboit.refractionCsgStreamArgsDescriptor.slot);
     const GpuBuffer<u32> deferredArgs(targets.avboit.refractionCsgDeferredArgsDescriptor.slot);

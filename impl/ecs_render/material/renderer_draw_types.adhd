@@ -311,6 +311,8 @@ b8 CullIndexedDrawItemSubranges(const MatrixSingle localToClip, const u32 frameW
     Array<u32, 5u> spanFirst;
     Array<u32, 5u> spanCount;
     u32 spanNum = 0u;
+    u32 validSubranges = 0u;
+    u32 keptSubranges = 0u;
     for(usize i = 0u; i < subranges.size(); ++i){
         const MeshletConservativeSubrange sr = subranges[i];
         if(sr.indexCount == 0u)
@@ -319,6 +321,7 @@ b8 CullIndexedDrawItemSubranges(const MatrixSingle localToClip, const u32 frameW
             item.indexedSubrangeCount = 0u;
             return true;
         }
+        ++validSubranges;
         const VectorSingle minB = VectorSingle(sr.minBounds);
         const VectorSingle maxB = VectorSingle(sr.maxBounds);
         b8 keep = false;
@@ -364,6 +367,7 @@ b8 CullIndexedDrawItemSubranges(const MatrixSingle localToClip, const u32 frameW
         }
         if(!keep)
             continue;
+        ++keptSubranges;
         if(spanNum > 0u && sr.firstIndex == spanFirst[spanNum - 1u] + spanCount[spanNum - 1u]){
             spanCount[spanNum - 1u] += sr.indexCount;
         }
@@ -399,6 +403,8 @@ b8 CullIndexedDrawItemSubranges(const MatrixSingle localToClip, const u32 frameW
     }
     if(spanNum == 0u)
         return false;
+    if(keptSubranges == validSubranges)
+        return true;
     for(u32 s = 0u; s < spanNum; ++s){
         item.indexedSubrangeFirst[s] = spanFirst[s];
         item.indexedSubrangeIndexCount[s] = spanCount[s];

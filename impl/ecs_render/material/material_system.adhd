@@ -145,6 +145,7 @@ class RendererMaterialSystem : IPreparedMaterialLookup, MoveOnly{
     public void beginPreparedFrameCache(){ this.m_materialState.clearPreparedFrameCache(); }
     public void clearPreparedFrameCache(){ this.m_materialState.clearPreparedFrameCache(); }
     public u64 lastGatheredStreamToken()const{ return this.m_materialState.m_lastGatheredStreamToken; }
+    public b8 lastOpaqueHasSpecular()const{ return this.m_materialState.m_lastOpaqueHasSpecular; }
     public Span<TransparentItemScreenBounds> preparedTransparentItemBounds()const{ return this.m_materialState.m_preparedTransparentStreams.transparentItemBounds; }
     public u32 preparedTransparentScreenWidth()const{ return this.m_materialState.m_preparedTransparentStreams.transparentScreenWidth; }
     public u32 preparedTransparentScreenHeight()const{ return this.m_materialState.m_preparedTransparentStreams.transparentScreenHeight; }

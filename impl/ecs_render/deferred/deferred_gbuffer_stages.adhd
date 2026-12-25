@@ -37,6 +37,9 @@ b8 GbufferGraphTask::record(mut CommandList commands)const{
         renderPassParameters.depthAttachmentActions.storeAction = RenderPassStoreAction::None;
         if(csgResourcesReady && csgReceiverSurfaceDrawResourcesReady && !opaqueDrawItems.csgReceiverSurface.empty() && csgFrameData.hasWork())
             renderPassParameters.renderArea = ToCoreRect(csgFrameData.workRegion.resolveRect(this.targets.width, this.targets.height));
+        Optional<GpuTimingMeasure> timing;
+        if(csgResourcesReady && csgReceiverSurfaceDrawResourcesReady && !opaqueDrawItems.csgReceiverSurface.empty())
+            timing.emplace(this.graphics.gpuTiming(), s_TimingScopeOpaqueCsgReceiverSurface, this.graphics.getDevice(), commands);
         commands.beginRenderPass(this.targets.depthOnlyFramebuffer.deref(), renderPassParameters);
 
         if(csgResourcesReady && csgReceiverSurfaceDrawResourcesReady && !opaqueDrawItems.csgReceiverSurface.empty()){
@@ -50,7 +53,6 @@ b8 GbufferGraphTask::record(mut CommandList commands)const{
                 this.csgReceiverComputeEmulationOutputStatesGraphOwned
             );
             csgReceiverSurfaceDrawContext.setFramebuffer(this.targets.depthOnlyFramebuffer).setCsgResources(this.csgResources);
-            GpuTimingMeasure timing(this.graphics.gpuTiming(), s_TimingScopeOpaqueCsgReceiverSurface, this.graphics.getDevice(), commands);
 
             this.materialSystem.drawRecorder().renderMaterialPassDrawItems(csgReceiverSurfaceDrawContext, opaqueDrawItems.csgReceiverSurface);
         }
@@ -76,6 +78,17 @@ b8 GbufferGraphTask::record(mut CommandList commands)const{
     for(u32 attachmentIndex = 0u; attachmentIndex < s_ShaderMeshGbufferTargetCount; ++attachmentIndex)
         renderPassParameters.colorAttachmentActions[attachmentIndex].loadAction = RenderPassLoadAction::Clear;
     renderPassParameters.depthAttachmentActions.loadAction = RenderPassLoadAction::Clear;
+    Optional<GpuTimingMeasure> regularTiming;
+    if(deferredResourcesReady && regularDrawResourcesReady){
+        if(this.regularSharedComputeEmulationDrawsGraphOwned){
+            this.regularSharedComputeEmulationTiming.value().emplace(this.graphics.gpuTiming(), s_TimingScopeOpaqueRegular, this.graphics.getDevice(), commands);
+            if(!FinishSplitGpuTimingMarker(this.regularSharedComputeEmulationTiming.value()))
+                return false;
+        }
+        else if(!regularDrawItemsForGbuffer.empty()){
+            regularTiming.emplace(this.graphics.gpuTiming(), s_TimingScopeOpaqueRegular, this.graphics.getDevice(), commands);
+        }
+    }
     commands.beginRenderPass(this.targets.framebuffer.deref(), renderPassParameters);
 
     if(deferredResourcesReady){
@@ -87,20 +100,8 @@ b8 GbufferGraphTask::record(mut CommandList commands)const{
             this.regularComputeEmulationOutputStatesGraphOwned
         );
         opaqueDrawContext.setFramebuffer(this.targets.framebuffer);
-        if(regularDrawResourcesReady && (this.regularSharedComputeEmulationDrawsGraphOwned || !regularDrawItemsForGbuffer.empty())){
-            if(this.regularSharedComputeEmulationDrawsGraphOwned){
-                this.regularSharedComputeEmulationTiming.value().emplace(this.graphics.gpuTiming(), s_TimingScopeOpaqueRegular, this.graphics.getDevice(), commands);
-                if(!FinishSplitGpuTimingMarker(this.regularSharedComputeEmulationTiming.value()))
-                    return false;
-                if(!regularDrawItemsForGbuffer.empty())
-                    this.materialSystem.drawRecorder().renderMaterialPassDrawItems(opaqueDrawContext, regularDrawItemsForGbuffer);
-            }
-            else{
-                GpuTimingMeasure timing(this.graphics.gpuTiming(), s_TimingScopeOpaqueRegular, this.graphics.getDevice(), commands);
-
-                this.materialSystem.drawRecorder().renderMaterialPassDrawItems(opaqueDrawContext, regularDrawItemsForGbuffer);
-            }
-        }
+        if(regularDrawResourcesReady && !regularDrawItemsForGbuffer.empty())
+            this.materialSystem.drawRecorder().renderMaterialPassDrawItems(opaqueDrawContext, regularDrawItemsForGbuffer);
     }
     commands.endRenderPass();
     return true;

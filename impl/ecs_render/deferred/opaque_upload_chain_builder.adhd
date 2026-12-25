@@ -136,8 +136,8 @@ b8 DeclareOpaqueCsgUploads(
         return false;
     return AppendImmutableBufferUpload(receiverBlob.value(), receivers, s_RenderNameRenderGraphicsPrefixCsgReceiverRangesUpload, "CSG Receiver Ranges Upload", graph, dependency)
         && AppendImmutableBufferUpload(cutterBlob.value(), cutters, s_RenderNameRenderGraphicsPrefixCsgCuttersUpload, "CSG Cutters Upload", graph, dependency)
-        && AppendImmutableBufferUpload(clipBlob.value(), slots, s_RenderNameRenderGraphicsPrefixCsgClipContextSlotsUpload, "CSG Clip Context Slots Upload", graph, dependency)
-        && AppendImmutableBufferUpload(intervalBlob.value(), samples, s_RenderNameRenderGraphicsPrefixCsgIntervalSampleStateUpload, "CSG Interval Sample State Upload", graph, dependency);
+        && AppendImmutableBufferUpload(clipBlob.value(), slots, s_RenderNameRenderGraphicsPrefixCsgClipContextSlotsUpload, "CSG Clip Context Slots Upload", ResourceStates::ConstantBuffer, graph, dependency)
+        && AppendImmutableBufferUpload(intervalBlob.value(), samples, s_RenderNameRenderGraphicsPrefixCsgIntervalSampleStateUpload, "CSG Interval Sample State Upload", ResourceStates::ConstantBuffer, graph, dependency);
 }
 
 b8 ValidateAddressableUploadElementCount(const usize count, const usize elementStride){

@@ -319,7 +319,7 @@ b8 ShadowVisibilityTargetBuilder::build(mut DeferredFrameTargets targets){
         .setCanHaveUAVs(true)
         .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
         .setDebugName(s_SoftwareShadowEdgeList)
-        .enableAutomaticStateTracking(ResourceStates::Common)
+        .enableAutomaticStateTracking(ResourceStates::UnorderedAccess)
     ;
     const Expected<BufferHandle> edgeListBufferResult = this.m_graphics.createBuffer(edgeListDesc);
     if(!edgeListBufferResult.has_value()){

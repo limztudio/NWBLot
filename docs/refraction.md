@@ -99,12 +99,16 @@ The 32-byte argument buffer holds the sparse and dense dispatch records.
 CSG work uses additional stream and deferred argument buffers and space
 for 53 words per padded pixel for continuation and shading records, including
 the fast total-internal-reflection continuation.
-Resizing replaces the queues along with the capture targets.
+Frame preparation allocates the CSG queues when the split hardware path first
+needs them. The queues stay with that capture-target generation across
+visibility changes and are retired when resizing replaces the targets.
 
 AVBOIT integration walks active slices from the coverage mask for each
-low-resolution XY cell and skips zero packed extinction bytes. The
-transmittance clear leaves empty cells and leading slices at neutral one.
-Integration clears the packed words and overflow entries it consumes.
+low-resolution XY cell in the dispatch and skips zero packed extinction bytes.
+A full extinction reset clears transmittance to one. During reuse, integration
+tracks each cell's first written slice and restores previously written slices
+that become empty or precede the new active range to one. Integration clears
+the packed words and overflow entries it consumes.
 A finite overflow slice independently saturates the remaining depth, even
 when packed additions wrap a word to zero.
 

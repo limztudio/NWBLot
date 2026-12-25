@@ -303,8 +303,11 @@ not establish simultaneous confidence across the whole density matrix.
 
 Each trial confirms the native client and final deferred-target extent, discards
 startup and unsealed GPU reports, then requires at least two target-only warmup
-intervals and 100 completed GPU frames. It retains at least twelve positive,
-sealed report intervals. It uses fixed simulation delta and continuous
+intervals. The default warmup and measurement minima are 100 completed GPU
+frames each. `--warmup-minimum-frames` and `--minimum-frames` set those minima, and
+`--warmup-minimum-seconds` optionally adds an elapsed-time requirement over sealed
+target-only warmup intervals. Measurement retains at least twelve positive, sealed
+report intervals. It uses fixed simulation delta and continuous
 render-unfocused behavior, with framebuffer readback, frame-graph snapshots,
 and GPU validation absent during measurement. Runtime warnings, an incorrect
 actual trace route, or missing scope coverage reject acquisition.

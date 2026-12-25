@@ -182,7 +182,7 @@ Convert raw meshes and heightmaps with [`nwb_mesh`](utilities/nwb_mesh/README.md
 python -m launcher nwb-mesh --working-directory . -- raw/bridge.obj --output assets/bridge.nwb --yes
 ```
 
-The physics cooker reads inline NWB data and `.nwb` files. Use `source_mesh` for render meshes or collision meshes, `source_tet_mesh` for tetrahedral soft bodies, and `source_heightmap` for heightfields. A reference resolves relative to its owning file. To import an FBX directly as a collision mesh, pass `--asset-type collision_mesh`.
+The physics cooker reads inline NWB data and `.nwb` files. Use `source_mesh` for render meshes or collision meshes, `source_tet_mesh` for tetrahedral soft bodies, and `source_heightmap` for heightfields. Relative source paths resolve from the owning file's directory. Absolute source paths are accepted as well. To import an FBX directly as a collision mesh, pass `--asset-type collision_mesh`.
 
 ### Testing physics in Testbed
 

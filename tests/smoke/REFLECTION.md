@@ -277,20 +277,19 @@ Timing-file records expose `window_avg_ms`, `window_min_ms`, and `window_max_ms`
 `published_windows` for publication-window totals and their count. Both parsers require
 those fields per row. Records also expose `total_ms`
 (summed GPU duration), `gpu_samples` (actual timed samples), and `sample_avg_ms`
-(`total_ms / gpu_samples`). These raw fields allow normalization by known timed
-work instead of treating asynchronous publication cadence as a frame rate. A
-sample average for a multi-dispatch pass is still not the full pass cost per
-frame; the benchmark must account for that pass's dispatch structure.
+(`total_ms / gpu_samples`). Use the count of completed timing ranges to interpret
+each scope. Publication-window statistics can aggregate ranges from several
+source frames.
 
-`render.reflection_depth_pyramid` records each depth-pyramid dispatch batch under the same scope.
-The accumulator sums those dispatch GPU durations per published collection
-window; the probe averages nonempty published-window sums. Asynchronous
-collection can combine several source frames or publish only part of a frame's
-dispatches in one window. This value is not automatically one complete pyramid
-per frame, and it excludes barriers and gaps between dispatches. Do not divide
-by mip count or multiply by mip count. A valid benchmark must normalize against
-completed source-frame coverage and use frame critical-path timing for the
-end-to-end comparison.
+`render.reflection_depth_pyramid` measures one graph pass that records all
+depth-pyramid dispatch batches and the barriers between them.
+`total_ms / gpu_samples` gives the mean measured pyramid-pass duration. Use
+`render.frame` critical-path timing for the end-to-end comparison.
+
+`reflection_benchmark.py` expects one depth-pyramid timing sample per native mip
+and multiplies the sample mean by the mip count. This coverage check and work
+estimate are incompatible with the single timed pass used by current multi-mip
+screen-space and hybrid reflection.
 
 Collect repeated, interleaved route runs after shader/history warm-up. Compare the
 `render.frame` critical path and affected reflection scopes alongside unaffected

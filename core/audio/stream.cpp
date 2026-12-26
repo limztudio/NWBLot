@@ -43,6 +43,12 @@ Expected<void, AudioError::Enum> AudioStream::start(const AudioMixerConfig& conf
 
     m_read.store(0u, MemoryOrder::relaxed);
     m_written.store(0u, MemoryOrder::relaxed);
+    m_refills.store(0u, MemoryOrder::relaxed);
+    m_busyNs.store(0u, MemoryOrder::relaxed);
+    m_lastRefillNs.store(0u, MemoryOrder::relaxed);
+    m_peakRefillNs.store(0u, MemoryOrder::relaxed);
+    m_missedDeadlines.store(0u, MemoryOrder::relaxed);
+    m_underrunFrames.store(0u, MemoryOrder::relaxed);
     m_underruns.store(0u, MemoryOrder::relaxed);
     m_worker = Thread([this]()noexcept{ process(); });
     m_written.wait(0u, MemoryOrder::acquire);
@@ -62,29 +68,6 @@ void AudioStream::stop()noexcept{
         YieldThread();
     m_output.reset();
     m_renderer.stop();
-}
-
-void AudioStream::process()noexcept{
-    renderAhead();
-    m_written.notify_one();
-    while(!m_stop.try_acquire_until(TimerAddMS(TimerNow(), s_RefillIntervalMS)))
-        renderAhead();
-}
-
-void AudioStream::renderAhead()noexcept NWB_AUDIO_NONBLOCKING{
-    const u64 queued = m_renderer.sampleClock() - m_read.load(MemoryOrder::acquire);
-    const u64 blocks = (s_AudioBufferFrames - queued) / s_AudioBlockFrames;
-    if(blocks == 0u)
-        return;
-
-    auto& buffer = m_output->samples;
-    for(u64 i = 0u; i < blocks; ++i){
-        const usize offset = (m_renderer.sampleClock() % s_AudioBufferFrames) * s_AudioChannels;
-        const Span<f32> block(buffer.data() + offset, s_AudioBlockFrames * s_AudioChannels);
-        if(!m_renderer.render(block))
-            TerminateInvariant();
-    }
-    m_written.store(m_renderer.sampleClock(), MemoryOrder::release);
 }
 
 Expected<usize, AudioError::Enum> AudioStream::read(const Span<f32> interleaved)noexcept NWB_AUDIO_NONBLOCKING{
@@ -113,9 +96,67 @@ Expected<usize, AudioError::Enum> AudioStream::read(const Span<f32> interleaved)
     if(frames < requested){
         const Span<f32> tail = interleaved.subspan(frames * s_AudioChannels);
         FOUNDATION_MEMSET(tail.data(), 0, tail.size_bytes());
-        m_underruns.fetch_add(requested - frames, MemoryOrder::relaxed);
+        m_underrunFrames.fetch_add(requested - frames, MemoryOrder::relaxed);
+        m_underruns.fetch_add(1u, MemoryOrder::relaxed);
     }
     return frames;
+}
+
+AudioOutputStats AudioStream::outputStats()const noexcept{
+    AudioOutputStats result;
+    result.consumedFrames = m_read.load(MemoryOrder::acquire);
+    result.writtenFrames = m_written.load(MemoryOrder::acquire);
+    if(result.writtenFrames >= result.consumedFrames)
+        result.queuedFrames = static_cast<u32>(Min<u64>(s_AudioBufferFrames, result.writtenFrames - result.consumedFrames));
+    result.underrunFrames = m_underrunFrames.load(MemoryOrder::relaxed);
+    result.underruns = m_underruns.load(MemoryOrder::relaxed);
+    result.refills = m_refills.load(MemoryOrder::relaxed);
+    result.busyNs = m_busyNs.load(MemoryOrder::relaxed);
+    result.lastRefillNs = m_lastRefillNs.load(MemoryOrder::relaxed);
+    result.peakRefillNs = m_peakRefillNs.load(MemoryOrder::relaxed);
+    result.missedDeadlines = m_missedDeadlines.load(MemoryOrder::relaxed);
+    return result;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void AudioStream::process()noexcept{
+    refill();
+    m_written.notify_one();
+    while(!m_stop.try_acquire_until(TimerAddMS(TimerNow(), s_RefillIntervalMS)))
+        refill();
+}
+
+void AudioStream::refill()noexcept{
+    const u64 queued = m_renderer.sampleClock() - m_read.load(MemoryOrder::acquire);
+    const u64 blocks = (s_AudioBufferFrames - queued) / s_AudioBlockFrames;
+    if(blocks == 0u)
+        return;
+
+    const Timer begin = TimerNow();
+    renderAhead(blocks);
+    const u64 elapsed = DurationInNS<u64>(TimerNow(), begin);
+    const u64 deadline = blocks * s_AudioBlockFrames * 1000000000u / s_AudioSampleRate;
+    m_refills.store(m_refills.load(MemoryOrder::relaxed) + 1u, MemoryOrder::relaxed);
+    m_busyNs.store(m_busyNs.load(MemoryOrder::relaxed) + elapsed, MemoryOrder::relaxed);
+    m_lastRefillNs.store(elapsed, MemoryOrder::relaxed);
+    if(elapsed > m_peakRefillNs.load(MemoryOrder::relaxed))
+        m_peakRefillNs.store(elapsed, MemoryOrder::relaxed);
+    if(elapsed > deadline)
+        m_missedDeadlines.store(m_missedDeadlines.load(MemoryOrder::relaxed) + 1u, MemoryOrder::relaxed);
+    m_written.store(m_renderer.sampleClock(), MemoryOrder::release);
+}
+
+void AudioStream::renderAhead(const u64 blocks)noexcept NWB_AUDIO_NONBLOCKING{
+    auto& buffer = m_output->samples;
+    for(u64 i = 0u; i < blocks; ++i){
+        const usize offset = (m_renderer.sampleClock() % s_AudioBufferFrames) * s_AudioChannels;
+        const Span<f32> block(buffer.data() + offset, s_AudioBlockFrames * s_AudioChannels);
+        if(!m_renderer.render(block))
+            TerminateInvariant();
+    }
 }
 
 

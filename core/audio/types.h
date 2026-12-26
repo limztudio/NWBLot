@@ -6,6 +6,8 @@
 
 
 #include <core/global.h>
+#include <global/array.h>
+#include <global/expected.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -69,6 +71,8 @@ namespace AudioError{
         DspCapacityExceeded,
         InvalidAcoustics,
         AcousticsBudgetExceeded,
+        DiagnosticsBudgetExceeded,
+        DiagnosticsDisabled,
         GraphPending,
         SnapshotPending,
         InvalidSnapshot,
@@ -141,6 +145,58 @@ struct AudioMixerStats{
     u32 paused = 0u;
     u32 virtualized = 0u;
     u64 replacements = 0u;
+};
+
+struct AudioBusMeter{
+    f32 peakLeft = 0.0f;
+    f32 peakRight = 0.0f;
+    f32 rmsLeft = 0.0f;
+    f32 rmsRight = 0.0f;
+    f32 heldLeft = 0.0f;
+    f32 heldRight = 0.0f;
+    f32 integratedRmsLeft = 0.0f;
+    f32 integratedRmsRight = 0.0f;
+    u64 overFrames = 0u;
+};
+
+struct AudioMixerReport{
+    u64 firstFrame = 0u;
+    u64 measuredFrames = 0u;
+    u64 blocks = 0u;
+    u64 commands = 0u;
+    u64 lateActions = 0u;
+    u64 starvedFrames = 0u;
+    u64 streamErrors = 0u;
+    u64 commandOverflows = 0u;
+    u64 timelineOverflows = 0u;
+    u32 blockFrames = 0u;
+    u32 peakCommands = 0u;
+    u32 peakTimeline = 0u;
+    u32 queuedCommands = 0u;
+    u32 busCount = 0u;
+    AudioMixerStats voices{};
+
+    Array<AudioBusMeter, s_AudioMaxBuses> buses{};
+
+
+    [[nodiscard]] Expected<AudioBusMeter, AudioError::Enum> meter(const u32 bus)const noexcept{
+        if(bus >= busCount)
+            return MakeUnexpected(AudioError::InvalidBus);
+        return buses[bus];
+    }
+};
+
+struct AudioOutputStats{
+    u64 writtenFrames = 0u;
+    u64 consumedFrames = 0u;
+    u64 underrunFrames = 0u;
+    u64 underruns = 0u;
+    u64 refills = 0u;
+    u64 busyNs = 0u;
+    u64 lastRefillNs = 0u;
+    u64 peakRefillNs = 0u;
+    u64 missedDeadlines = 0u;
+    u32 queuedFrames = 0u;
 };
 
 struct AudioVoiceMix{

@@ -19,6 +19,7 @@ extern class AudioStream{
     Expected<usize, AudioError> read(mut Span<f32> interleaved);
     u64 sampleClock()const;
     u64 underrunFrames()const;
+    AudioOutputStats outputStats()const;
 };
 
 

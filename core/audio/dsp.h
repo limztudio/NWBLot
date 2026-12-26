@@ -5,6 +5,7 @@
 #pragma once
 
 
+#include "diagnostics.h"
 #include "effect.h"
 
 #include <core/alloc/persistent.h>
@@ -142,7 +143,7 @@ private:
     void fade(const SnapshotLevel& level, Span<f32> samples, f32 gain)const noexcept;
     [[nodiscard]] Bus& activeBus(const u32 bus)noexcept{ return m_plans[m_active].buses[bus]; }
     [[nodiscard]] Span<f32> input(u32 bus, Span<f32> output)noexcept NWB_AUDIO_NONBLOCKING;
-    void process(Span<f32> output)noexcept NWB_AUDIO_NONBLOCKING;
+    void process(Span<f32> output, AudioDiagnostics& diagnostics)noexcept NWB_AUDIO_NONBLOCKING;
 
 
 private:

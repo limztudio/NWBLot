@@ -780,6 +780,41 @@ The same descriptor accepts `set<MyProcessor>()` for a default constructor or a 
 
 Use `history.size()`, `history.read(index)` and `history.write(index, value)` for state larger than the processor slot. Indexing is local to the insert. Unwritten or out-of-range reads return zero and out-of-range writes are ignored. Processors on the same bus see the preceding processor's output with nonfinite samples silenced. The control thread destroys retired instances when it reuses their plan, resets the renderer or shuts down.
 
+## Profiling and diagnostics
+
+Call `mixer.enableDiagnostics()` on the control thread. It allocates `core/audio/diagnostics` once, with a default ceiling of 16 KiB. Use `AudioMixerRequiredDiagnosticsBytes()` in ADHD or `AudioMixer::RequiredDiagnosticsBytes()` in C++ for the exact reservation. Pass a byte budget to the enable call to enforce your own limit. The audio thread publishes complete readings through three fixed buffers. The control thread reads the most recent completed block and can skip intermediate reports.
+
+```cpp
+Expected<AudioBusMeter, AudioError> ReadMasterMeter(mut AudioMixer mixer){
+    const auto report = mixer.diagnostics();
+    if(!report.has_value())
+        return MakeUnexpected(report.error());
+    return report.value().meter(s_AudioMasterBus);
+}
+```
+
+Check `report.measuredFrames` before using the first reading. `resetDiagnostics()` starts a new measurement session without changing any playback. `disableDiagnostics()` turns off metering and retains the reservation until shutdown. Re-enabling starts with empty meters. Renderer reset clears the readings.
+
+### Reading a bus
+
+`report.meter(bus)` validates the bus index. Levels are linear full-scale amplitudes, measured after effects, fades and mute, before routing to parents or clamping the master. A silent bus contributes zero for every frame. Time boundaries inside a block contribute to the same reading.
+
+| Reading | Interpretation |
+|---|---|
+| `peakLeft`, `peakRight` | Maximum absolute sample on each channel during the latest block |
+| `rmsLeft`, `rmsRight` | Root mean square of the latest block |
+| `heldLeft`, `heldRight` | Maximum peaks since the start of the session |
+| `integratedRmsLeft`, `integratedRmsRight` | RMS over all measured frames, weighted by frame count |
+| `overFrames` | Count of stereo frames with either channel above 1 in magnitude. On the master these frames require clamping. On other buses they may still be attenuated downstream. |
+
+### Finding dropouts
+
+* `firstFrame`, `measuredFrames`, `blockFrames` and `blocks` describe the measurement interval. `commands` and `peakCommands` track total commands and the largest batch consumed in one render block. `peakTimeline` records peak scheduled occupancy. `lateActions` counts nonzero timestamps received after their target.
+* `voices` returns live mixer statistics. `queuedCommands`, `commandOverflows` and `timelineOverflows` are sampled on the control thread when reading the report. Overflows count rejected submissions. Increasing a pool can help if the corresponding counter rises.
+* `starvedFrames` sums missing decoded audio across active stream voices. `streamErrors` counts voices retired because a stream failed. Inspect `mixer.streamSnapshot(handle)` before collection to identify a failing decoder. Check the refill schedule and stream buffer size if starvation rises.
+* `audio.outputStats()` is available on `AudioRuntime` and `AudioStream` independently of mixer metering. The counters restart with the stream. `writtenFrames`, `consumedFrames` and `queuedFrames` describe the output ring. `underruns` counts reads that needed silence and `underrunFrames` counts the frames padded.
+* `refills`, `busyNs`, `lastRefillNs` and `peakRefillNs` measure worker refills, including the initial priming operation. One refill can render several blocks. `missedDeadlines` counts refills that took longer than the duration of their rendered frames. The worker measures elapsed wall time around rendering. Scheduling delays before a refill can still cause an underrun even when the processing times look healthy.
+
 ## Offline rendering
 
 This C++ example renders two simultaneous plays of a clip with independent gains and cursors. Pass a stereo output span with an even number of samples.

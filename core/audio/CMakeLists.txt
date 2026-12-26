@@ -12,6 +12,8 @@ nwb_target_sources(nwb_audio PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/voice.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/effect.h"
     "${CMAKE_CURRENT_LIST_DIR}/effect.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/diagnostics.h"
+    "${CMAKE_CURRENT_LIST_DIR}/diagnostics.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/dsp.h"
     "${CMAKE_CURRENT_LIST_DIR}/dsp.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/dsp_render.cpp"

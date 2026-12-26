@@ -201,7 +201,7 @@ void AudioVoice::mix(const Span<f32> output, AudioGainRamp envelope)noexcept NWB
     }
 }
 
-AudioVoiceState::Enum AudioVoice::mix(AudioStreamLane& stream, const Span<f32> output, AudioGainRamp envelope)noexcept NWB_AUDIO_NONBLOCKING{
+AudioVoiceState::Enum AudioVoice::mix(AudioStreamLane& stream, const Span<f32> output, AudioGainRamp envelope, AudioMixerReport* const report)noexcept NWB_AUDIO_NONBLOCKING{
     if(streamFrames == AudioStreamLane::s_PendingBuffer)
         return AudioVoiceState::Pending;
     if(stream.m_error.load(MemoryOrder::acquire) != AudioError::None)
@@ -231,7 +231,10 @@ AudioVoiceState::Enum AudioVoice::mix(AudioStreamLane& stream, const Span<f32> o
         const u64 fraction = position % s_FrameUnits;
         const b8 interpolate = fraction != 0u && (looping || length - position > s_FrameUnits);
         if(read >= end || (interpolate && end - read < 2u)){
-            stream.m_starved.fetch_add((output.size() - i) / s_AudioChannels, MemoryOrder::relaxed);
+            const usize missing = (output.size() - i) / s_AudioChannels;
+            stream.m_starved.fetch_add(missing, MemoryOrder::relaxed);
+            if(report)
+                report->starvedFrames += missing;
             break;
         }
 

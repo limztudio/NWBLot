@@ -145,12 +145,18 @@ void VerifyAudioStream_UnderrunPadsOnlyMissingFramesAndRestartDropsStaleAudio(){
         EXPECT_EQ(samples[i], 0.0f);
     }
     EXPECT_EQ(stream.underrunFrames(), s_ExtraFrames);
+    const AudioOutputStats shortRead = stream.outputStats();
+    EXPECT_EQ(shortRead.underruns, 1ul);
+    EXPECT_EQ(shortRead.underrunFrames, s_ExtraFrames);
+    EXPECT_EQ(shortRead.consumedFrames, s_AudioBufferFrames);
     stream.stop();
     stream.stop();
 
     ASSERT_TRUE(stream.setTestTone(440.0f, 0.0f).has_value());
     ASSERT_TRUE(stream.start().has_value());
     EXPECT_EQ(stream.underrunFrames(), 0u);
+    EXPECT_EQ(stream.outputStats().underruns, 0ul);
+    EXPECT_EQ(stream.outputStats().refills, 1ul);
     EXPECT_EQ(stream.sampleClock(), s_AudioBufferFrames);
     mut Span<f32> first = view.subspan(0u, s_AudioBufferFrames * s_AudioChannels);
     const auto restarted = stream.read(first);

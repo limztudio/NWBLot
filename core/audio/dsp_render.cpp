@@ -132,7 +132,7 @@ Span<f32> AudioDsp::input(const u32 bus, const Span<f32> output)noexcept NWB_AUD
     return samples;
 }
 
-void AudioDsp::process(const Span<f32> output)noexcept NWB_AUDIO_NONBLOCKING{
+void AudioDsp::process(const Span<f32> output, AudioDiagnostics& diagnostics)noexcept NWB_AUDIO_NONBLOCKING{
     if(m_snapshotCancelled.load(MemoryOrder::acquire)){
         m_fadeRemaining = 0u;
         for(u32 i = 0u; i < m_config.busCount; ++i)
@@ -149,7 +149,7 @@ void AudioDsp::process(const Span<f32> output)noexcept NWB_AUDIO_NONBLOCKING{
         const SnapshotLevel& level = m_levels[index];
         const b8 fading = m_fadeRemaining && level.start != level.target;
         if((m_touched & (1u << index)) == 0u && bus.effectCount == 0u){
-            if(index != s_AudioMasterBus || (!bus.muted && !fading && bus.gain == 1.0f && level.target == 1.0f))
+            if(index != s_AudioMasterBus || (!diagnostics.m_active && !bus.muted && !fading && bus.gain == 1.0f && level.target == 1.0f))
                 continue;
         }
 
@@ -169,6 +169,8 @@ void AudioDsp::process(const Span<f32> output)noexcept NWB_AUDIO_NONBLOCKING{
             plan.process(bus.firstEffect + bus.preFaderCount, bus.effectCount - bus.preFaderCount, samples, history);
         }
 
+        if(diagnostics.m_active)
+            diagnostics.measure(index, samples, bus.muted ? 0.0f : gain);
         if(index == s_AudioMasterBus){
             __hidden_audio_bus::Scale<true>(samples, bus.muted ? 0.0f : gain);
             break;

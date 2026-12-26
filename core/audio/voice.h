@@ -75,7 +75,7 @@ struct AudioVoice{
     [[nodiscard]] u32 sourceFrame()const noexcept{ return static_cast<u32>(position / s_FrameUnits); }
     void setMix(f32 volume, f32 pan, f32 nextPitch, b8 pointSource, b8 automate, u32 frames, b8 scheduled)noexcept NWB_AUDIO_NONBLOCKING;
     void mix(Span<f32> output, AudioGainRamp envelope)noexcept NWB_AUDIO_NONBLOCKING;
-    [[nodiscard]] AudioVoiceState::Enum mix(AudioStreamLane& stream, Span<f32> output, AudioGainRamp envelope)noexcept NWB_AUDIO_NONBLOCKING;
+    [[nodiscard]] AudioVoiceState::Enum mix(AudioStreamLane& stream, Span<f32> output, AudioGainRamp envelope, AudioMixerReport* report)noexcept NWB_AUDIO_NONBLOCKING;
 
 
 private:

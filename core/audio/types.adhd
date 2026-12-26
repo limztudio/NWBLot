@@ -55,6 +55,8 @@ extern enum AudioError : u8{
     DspCapacityExceeded,
     InvalidAcoustics,
     AcousticsBudgetExceeded,
+    DiagnosticsBudgetExceeded,
+    DiagnosticsDisabled,
     GraphPending,
     SnapshotPending,
     InvalidSnapshot,
@@ -127,6 +129,53 @@ extern class AudioMixerStats{
     u32 paused;
     u32 virtualized;
     u64 replacements;
+};
+
+[cpp_name("::NWB::Core::AudioBusMeter")]
+extern class AudioBusMeter{
+    f32 peakLeft;
+    f32 peakRight;
+    f32 rmsLeft;
+    f32 rmsRight;
+    f32 heldLeft;
+    f32 heldRight;
+    f32 integratedRmsLeft;
+    f32 integratedRmsRight;
+    u64 overFrames;
+};
+
+[cpp_name("::NWB::Core::AudioMixerReport")]
+extern class AudioMixerReport{
+    u64 firstFrame;
+    u64 measuredFrames;
+    u64 blocks;
+    u64 commands;
+    u64 lateActions;
+    u64 starvedFrames;
+    u64 streamErrors;
+    u64 commandOverflows;
+    u64 timelineOverflows;
+    u32 blockFrames;
+    u32 peakCommands;
+    u32 peakTimeline;
+    u32 queuedCommands;
+    u32 busCount;
+    AudioMixerStats voices;
+    Expected<AudioBusMeter, AudioError> meter(const u32 bus)const;
+};
+
+[cpp_name("::NWB::Core::AudioOutputStats")]
+extern class AudioOutputStats{
+    u64 writtenFrames;
+    u64 consumedFrames;
+    u64 underrunFrames;
+    u64 underruns;
+    u64 refills;
+    u64 busyNs;
+    u64 lastRefillNs;
+    u64 peakRefillNs;
+    u64 missedDeadlines;
+    u32 queuedFrames;
 };
 
 [cpp_name("::NWB::Core::AudioVoiceMix")]

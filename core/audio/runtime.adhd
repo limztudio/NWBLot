@@ -12,6 +12,7 @@ extern class AudioRuntime{
     Expected<void, AudioError> setTestTone(const f32 frequencyHz, const f32 amplitude);
     u64 sampleClock()const;
     u64 underrunFrames()const;
+    AudioOutputStats outputStats()const;
 };
 
 

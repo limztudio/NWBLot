@@ -55,12 +55,14 @@ public:
 
     [[nodiscard]] Expected<usize, AudioError::Enum> read(Span<f32> interleaved)noexcept NWB_AUDIO_NONBLOCKING;
     [[nodiscard]] u64 sampleClock()const noexcept{ return m_written.load(MemoryOrder::acquire); }
-    [[nodiscard]] u64 underrunFrames()const noexcept{ return m_underruns.load(MemoryOrder::relaxed); }
+    [[nodiscard]] u64 underrunFrames()const noexcept{ return m_underrunFrames.load(MemoryOrder::relaxed); }
+    [[nodiscard]] AudioOutputStats outputStats()const noexcept;
 
 
 private:
     void process()noexcept;
-    void renderAhead()noexcept NWB_AUDIO_NONBLOCKING;
+    void refill()noexcept;
+    void renderAhead(u64 blocks)noexcept NWB_AUDIO_NONBLOCKING;
 
 
 private:
@@ -70,7 +72,13 @@ private:
     Semaphore<1> m_stop{ 0 };
     Atomic<u32> m_readState{ 0u };
     alignas(64) Atomic<u64> m_written{ 0u };
+    Atomic<u64> m_refills{ 0u };
+    Atomic<u64> m_busyNs{ 0u };
+    Atomic<u64> m_lastRefillNs{ 0u };
+    Atomic<u64> m_peakRefillNs{ 0u };
+    Atomic<u64> m_missedDeadlines{ 0u };
     alignas(64) Atomic<u64> m_read{ 0u };
+    Atomic<u64> m_underrunFrames{ 0u };
     Atomic<u64> m_underruns{ 0u };
 };
 

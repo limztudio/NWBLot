@@ -6,6 +6,7 @@
 
 
 #include "clip.h"
+#include "diagnostics.h"
 #include "dsp.h"
 #include "streaming.h"
 #include "voice.h"
@@ -195,6 +196,7 @@ private:
 
 public:
     [[nodiscard]] static usize RequiredTimelineBytes(const AudioTimelineConfig& config = {});
+    [[nodiscard]] static usize RequiredDiagnosticsBytes();
     [[nodiscard]] static usize RequiredStreamingBytes(const AudioStreamingConfig& config = {});
 
 
@@ -211,6 +213,10 @@ public:
     [[nodiscard]] b8 acousticsPrepared()const noexcept{ return m_acoustics.arena.has_value(); }
     [[nodiscard]] Expected<void, AudioError::Enum> prepareAcoustics(const AudioEffectDesc& occlusion, const AudioEffectDesc& reverb, const AudioAcousticsConfig& config);
     [[nodiscard]] Expected<void, AudioError::Enum> setAcoustics(AudioVoiceHandle handle, const AudioAcousticMix& mix)noexcept;
+    [[nodiscard]] Expected<void, AudioError::Enum> enableDiagnostics(usize memoryBudgetBytes = 16u * 1024u);
+    [[nodiscard]] Expected<void, AudioError::Enum> resetDiagnostics()noexcept;
+    [[nodiscard]] Expected<void, AudioError::Enum> disableDiagnostics()noexcept;
+    [[nodiscard]] Expected<AudioMixerReport, AudioError::Enum> diagnostics()noexcept;
     [[nodiscard]] Expected<AudioVoiceHandle, AudioError::Enum> play(const AudioClip& clip, const AudioVoiceParams& params = {})noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> prepareStreaming(const AudioStreamingConfig& config = {});
     [[nodiscard]] Expected<AudioVoiceHandle, AudioError::Enum> playStream(const IAudioStreamSource& source, const Name& path, const AudioVoiceParams& params = {});
@@ -263,7 +269,7 @@ private:
     [[nodiscard]] Expected<void, AudioError::Enum> enqueueMix(AudioVoiceHandle handle, const MixSettings& settings, AudioMixerOperation::Enum operation, u32 frames)noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> enqueue(AudioVoiceHandle handle, AudioMixerOperation::Enum operation, u32 argument = 0u, u64 time = 0u)noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> enqueueBus(AudioMixerOperation::Enum operation, u32 bus, f32 gain, u64 time = 0u)noexcept;
-    [[nodiscard]] b8 queueFull()const noexcept;
+    [[nodiscard]] b8 queueFull(u32 count = 1u)noexcept;
     [[nodiscard]] AudioVoiceHandle publishVoice(const Admission& admission, const AudioVoiceParams& params, Command command)noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> submit(const Command& command, u64 time)noexcept;
     void schedule(u16 index, const Command& command, u64 frame, u64 stopTime)noexcept;
@@ -283,6 +289,7 @@ private:
 
 private:
     AudioDsp m_dsp;
+    AudioDiagnostics m_diagnostics;
     AudioStreamingPool m_streams;
     Timeline m_timeline;
     Acoustics m_acoustics;

@@ -1,0 +1,182 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "stream_support.adhd"
+#include <tests/common/gtest_macros.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyAudioDiagnostics_MetersAccumulateAcrossSplitPointsBeforeMasterClamping(){
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    ASSERT_TRUE(mixer.enableDiagnostics().has_value());
+    const Array<f32, 2u> pcm = Array<f32, 2u>(0.75f, -0.5f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 2u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.looping = true;
+    params.bus = 2u;
+    ASSERT_TRUE(mixer.play(clip.value(), params).has_value());
+    ASSERT_TRUE(mixer.setBusGain(2u, 2.0f).has_value());
+    ASSERT_TRUE(mixer.setBusGainAt(2u, 0.5f, 3ul).has_value());
+    Array<f32, 10u> samples;
+    mut Span<f32> output(samples.data(), samples.size());
+    ASSERT_TRUE(renderer.render(output).has_value());
+    EXPECT_EQ(samples[0u], 1.0f);
+    EXPECT_EQ(samples[6u], 0.375f);
+    const auto report = mixer.diagnostics();
+    ASSERT_TRUE(report.has_value());
+    EXPECT_EQ(report.value().firstFrame, 0ul);
+    EXPECT_EQ(report.value().measuredFrames, 5ul);
+    EXPECT_EQ(report.value().blockFrames, 5u);
+    EXPECT_EQ(report.value().commands, 3ul);
+    EXPECT_EQ(report.value().peakCommands, 3u);
+    EXPECT_EQ(report.value().peakTimeline, 1u);
+    EXPECT_EQ(report.value().voices.playing, 1u);
+    EXPECT_FALSE(report.value().meter(report.value().busCount).has_value());
+    const auto master = report.value().meter(s_AudioMasterBus);
+    ASSERT_TRUE(master.has_value());
+    EXPECT_EQ(master.value().peakLeft, 1.5f);
+    EXPECT_EQ(master.value().peakRight, 1.0f);
+    EXPECT_NEAR(master.value().rmsLeft, Sqrt(VectorSingle(1.40625f)).x, 0.000001f);
+    EXPECT_NEAR(master.value().rmsRight, Sqrt(VectorSingle(0.625f)).x, 0.000001f);
+    EXPECT_EQ(master.value().overFrames, 3ul);
+    EXPECT_EQ(report.value().meter(1u).value().peakLeft, 0.0f);
+    EXPECT_EQ(report.value().meter(2u).value().overFrames, 3ul);
+
+    ASSERT_TRUE(mixer.setBusMuted(2u, true).has_value());
+    ASSERT_TRUE(renderer.render(output).has_value());
+    const auto muted = mixer.diagnostics();
+    ASSERT_TRUE(muted.has_value());
+    const auto bus = muted.value().meter(2u);
+    ASSERT_TRUE(bus.has_value());
+    EXPECT_EQ(bus.value().peakLeft, 0.0f);
+    EXPECT_EQ(bus.value().rmsRight, 0.0f);
+    EXPECT_EQ(bus.value().heldLeft, 1.5f);
+    EXPECT_EQ(bus.value().heldRight, 1.0f);
+    EXPECT_NEAR(bus.value().integratedRmsLeft, Sqrt(VectorSingle(0.703125f)).x, 0.000001f);
+    EXPECT_EQ(bus.value().overFrames, 3ul);
+    EXPECT_EQ(muted.value().meter(s_AudioMasterBus).value().peakLeft, 0.0f);
+    EXPECT_EQ(muted.value().blocks, 2ul);
+    EXPECT_EQ(muted.value().measuredFrames, 10ul);
+}
+
+void VerifyAudioDiagnostics_DisabledSessionsIgnoreOldReportsAndReuseTheirReservation(){
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    const Name arena = "core/audio/diagnostics";
+    const ArenaMemoryStats before = OwnerStats(arena);
+    const usize size = AudioMixerRequiredDiagnosticsBytes();
+    ASSERT_GT(size, 0u);
+    EXPECT_FALSE(mixer.diagnostics().has_value());
+    EXPECT_FALSE(mixer.resetDiagnostics().has_value());
+    const auto tooSmall = mixer.enableDiagnostics(size - 1u);
+    ASSERT_FALSE(tooSmall.has_value());
+    EXPECT_EQ(tooSmall.error(), AudioError::DiagnosticsBudgetExceeded);
+    ASSERT_TRUE(mixer.enableDiagnostics(size).has_value());
+    EXPECT_FALSE(mixer.enableDiagnostics().has_value());
+    const ArenaMemoryStats allocated = OwnerStats(arena);
+    EXPECT_EQ(allocated.reservedBytes, before.reservedBytes + size);
+
+    Array<f32, 2u * (s_AudioBlockFrames + 1u)> samples;
+    mut Span<f32> output(samples.data(), samples.size());
+    ASSERT_TRUE(renderer.render(output).has_value());
+    const auto report = mixer.diagnostics();
+    ASSERT_TRUE(report.has_value());
+    EXPECT_EQ(report.value().blockFrames, 1u);
+    EXPECT_EQ(report.value().blocks, 2ul);
+    EXPECT_EQ(report.value().measuredFrames, s_AudioBlockFrames + 1u);
+    ASSERT_TRUE(mixer.resetDiagnostics().has_value());
+    EXPECT_EQ(mixer.diagnostics().value().blocks, 0ul);
+    ASSERT_TRUE(renderer.render(output).has_value());
+    EXPECT_EQ(mixer.diagnostics().value().firstFrame, s_AudioBlockFrames + 1u);
+    ASSERT_TRUE(mixer.disableDiagnostics().has_value());
+    EXPECT_FALSE(mixer.diagnostics().has_value());
+    ASSERT_TRUE(renderer.render(output).has_value());
+    ASSERT_TRUE(mixer.enableDiagnostics().has_value());
+    EXPECT_EQ(mixer.diagnostics().value().blocks, 0ul);
+    ASSERT_TRUE(renderer.render(output).has_value());
+    renderer.reset();
+    EXPECT_EQ(mixer.diagnostics().value().blocks, 0ul);
+    ExpectMemoryStatsEqual(allocated, OwnerStats(arena));
+    renderer.stop();
+    EXPECT_EQ(OwnerStats(arena).reservedBytes, before.reservedBytes);
+}
+
+void VerifyAudioDiagnostics_RejectedCommandsAndTimelineRequestsAreCountedSeparately(){
+    AudioRenderer renderer;
+    AudioMixerConfig config;
+    config.commandCapacity = 2u;
+    ASSERT_TRUE(renderer.start(config).has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    AudioTimelineConfig timeline;
+    timeline.capacity = 1u;
+    ASSERT_TRUE(mixer.prepareTimeline(timeline).has_value());
+    ASSERT_TRUE(mixer.enableDiagnostics().has_value());
+    ASSERT_TRUE(mixer.setBusGainAt(1u, 0.5f, 64ul).has_value());
+    EXPECT_FALSE(mixer.setBusGainAt(1u, 0.25f, 128ul).has_value());
+    ASSERT_TRUE(mixer.setBusMuted(2u, true).has_value());
+    EXPECT_FALSE(mixer.setBusMuted(2u, false).has_value());
+    const auto report = mixer.diagnostics();
+    ASSERT_TRUE(report.has_value());
+    EXPECT_EQ(report.value().queuedCommands, 2u);
+    EXPECT_EQ(report.value().commandOverflows, 1ul);
+    EXPECT_EQ(report.value().timelineOverflows, 1ul);
+    ASSERT_TRUE(mixer.resetDiagnostics().has_value());
+    EXPECT_EQ(mixer.diagnostics().value().commandOverflows, 0ul);
+    EXPECT_EQ(mixer.diagnostics().value().timelineOverflows, 0ul);
+}
+
+void VerifyAudioDiagnostics_ReadingAndResettingLiveMetersNeverStallsTheWorker(){
+    AudioStream stream;
+    ASSERT_TRUE(stream.start().has_value());
+    mut AudioMixer mixer = stream.mixer();
+    ASSERT_TRUE(mixer.enableDiagnostics().has_value());
+    const Array<f32, 2u> pcm = Array<f32, 2u>(0.25f, -0.5f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 2u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.looping = true;
+    ASSERT_TRUE(mixer.play(clip.value(), params).has_value());
+    Array<f32, s_AudioBufferFrames * s_AudioChannels> samples;
+    mut Span<f32> output(samples.data(), samples.size());
+    for(u32 i = 0u; i < 16u; ++i){
+        const u64 target = stream.sampleClock() + s_AudioBufferFrames;
+        ASSERT_EQ(stream.read(output).value(), s_AudioBufferFrames);
+        for(u32 j = 0u; j < 32u; ++j){
+            const auto reading = mixer.diagnostics();
+            ASSERT_TRUE(reading.has_value());
+            EXPECT_EQ(reading.value().blocks * s_AudioBlockFrames, reading.value().measuredFrames);
+        }
+        ASSERT_TRUE(WaitForAudioFrames(stream, target));
+        const auto report = mixer.diagnostics();
+        ASSERT_TRUE(report.has_value());
+        EXPECT_EQ(report.value().meter(0u).value().peakLeft, 0.25f);
+        EXPECT_EQ(report.value().meter(0u).value().rmsRight, 0.5f);
+        ASSERT_TRUE(mixer.resetDiagnostics().has_value());
+    }
+    const AudioOutputStats stats = stream.outputStats();
+    EXPECT_EQ(stats.writtenFrames, 17ul * s_AudioBufferFrames);
+    EXPECT_EQ(stats.queuedFrames, s_AudioBufferFrames);
+    EXPECT_EQ(stats.underrunFrames, 0ul);
+    EXPECT_EQ(stats.refills, 17ul);
+    EXPECT_TRUE(stats.busyNs >= stats.peakRefillNs && stats.peakRefillNs >= stats.lastRefillNs);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(AudioDiagnostics, MetersAccumulateAcrossSplitPointsBeforeMasterClamping, VerifyAudioDiagnostics_MetersAccumulateAcrossSplitPointsBeforeMasterClamping)
+NWB_ADHD_GTEST(AudioDiagnostics, DisabledSessionsIgnoreOldReportsAndReuseTheirReservation, VerifyAudioDiagnostics_DisabledSessionsIgnoreOldReportsAndReuseTheirReservation)
+NWB_ADHD_GTEST(AudioDiagnostics, RejectedCommandsAndTimelineRequestsAreCountedSeparately, VerifyAudioDiagnostics_RejectedCommandsAndTimelineRequestsAreCountedSeparately)
+NWB_ADHD_GTEST(AudioDiagnostics, ReadingAndResettingLiveMetersNeverStallsTheWorker, VerifyAudioDiagnostics_ReadingAndResettingLiveMetersNeverStallsTheWorker)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

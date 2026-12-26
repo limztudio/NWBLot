@@ -176,7 +176,7 @@ Expected<void, AudioError::Enum> AudioMixer::scheduleGains(const Span<const Audi
         return MakeUnexpected(AudioError::InvalidGainBatch);
 
     const u64 write = m_published.load(MemoryOrder::relaxed);
-    if(write - m_consumed.load(MemoryOrder::acquire) + changes.size() > m_commandCapacity)
+    if(queueFull(static_cast<u32>(changes.size())))
         return MakeUnexpected(AudioError::CommandQueueFull);
 
     u64 deadline = Limit<u64>::s_Max;
@@ -218,8 +218,10 @@ Expected<void, AudioError::Enum> AudioMixer::scheduleGains(const Span<const Audi
             ++count;
         }
     }
-    if(count != changes.size())
+    if(count != changes.size()){
+        ++m_diagnostics.m_timelineOverflows;
         return MakeUnexpected(AudioError::TimelineFull);
+    }
     if(deadline < sampleClock())
         return MakeUnexpected(AudioError::InvalidSchedule);
 
@@ -257,6 +259,7 @@ Expected<u16, AudioError::Enum> AudioMixer::reserveAction()noexcept{
         if(!m_timeline.actions[index].order.load(MemoryOrder::acquire))
             return static_cast<u16>(index);
     }
+    ++m_diagnostics.m_timelineOverflows;
     return MakeUnexpected(AudioError::TimelineFull);
 }
 

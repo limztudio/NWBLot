@@ -127,6 +127,12 @@ void AudioMixer::receive(const Command& command, const u64 frame)noexcept{
         return;
     }
     m_timeline.push(index);
+    if(m_diagnostics.m_active){
+        AudioMixerReport& report = *m_diagnostics.m_active;
+        report.peakTimeline = Max(report.peakTimeline, m_timeline.count);
+        if(action.frame && action.frame < frame)
+            ++report.lateActions;
+    }
     if(action.frame <= frame)
         dispatch(frame);
 }
@@ -301,7 +307,9 @@ void AudioMixer::mixRange(const Span<f32> interleaved, const u64 frame)noexcept 
             AudioStreamLane& lane = m_streams.m_lanes[stream];
             if(!m_selection)
                 voice.streamFrames = m_slots[index].streamReady.load(MemoryOrder::acquire) ? lane.availableFrames() : AudioStreamLane::s_PendingBuffer;
-            state = voice.mix(lane, samples, envelope);
+            state = voice.mix(lane, samples, envelope, m_diagnostics.m_active);
+            if(m_diagnostics.m_active && state == AudioVoiceState::Stopped && lane.m_error.load(MemoryOrder::acquire) != AudioError::None)
+                ++m_diagnostics.m_active->streamErrors;
         }
         else if(!voice.paused){
             voice.mix(samples, envelope);
@@ -324,7 +332,7 @@ void AudioMixer::mixRange(const Span<f32> interleaved, const u64 frame)noexcept 
 
     if(m_acousticsActive && m_acoustics.tail)
         m_acoustics.process(m_dsp.input(m_acoustics.bus, interleaved));
-    m_dsp.process(interleaved);
+    m_dsp.process(interleaved, m_diagnostics);
 }
 
 void AudioMixer::mix(const Span<f32> interleaved, const u64 firstFrame)noexcept NWB_AUDIO_NONBLOCKING{
@@ -332,6 +340,9 @@ void AudioMixer::mix(const Span<f32> interleaved, const u64 firstFrame)noexcept 
     const u64 end = m_published.load(MemoryOrder::acquire);
     m_renderHead.store(lastFrame, MemoryOrder::release);
     const u64 begin = m_consumed.load(MemoryOrder::relaxed);
+    m_diagnostics.begin(firstFrame, static_cast<u32>(lastFrame - firstFrame), m_dsp.m_config.busCount, static_cast<u32>(end - begin));
+    if(m_diagnostics.m_active)
+        m_diagnostics.m_active->peakTimeline = Max(m_diagnostics.m_active->peakTimeline, m_timeline.count);
     for(u64 i = begin; i != end; ++i)
         receive(m_commands[i % m_commandCapacity], firstFrame);
     if(begin != end)
@@ -351,6 +362,7 @@ void AudioMixer::mix(const Span<f32> interleaved, const u64 firstFrame)noexcept 
         dispatch(cursor);
         m_timeline.prune(voices, { m_slots.get(), m_capacity });
     }
+    m_diagnostics.finish();
 }
 
 

@@ -282,6 +282,7 @@ void VerifyAudioStreaming_EmptySourceRingFreezesOnlyTheStreamedCursor(){
     ASSERT_TRUE(mixer.prepareStreaming(config).has_value());
     AudioVoiceParams params;
     params.pan = -1.0f;
+    ASSERT_TRUE(mixer.enableDiagnostics().has_value());
     const auto stream = mixer.playStream(source, s_StreamPath, params);
     ASSERT_TRUE(stream.has_value());
     params.pan = 1.0f;
@@ -327,6 +328,7 @@ void VerifyAudioStreaming_EmptySourceRingFreezesOnlyTheStreamedCursor(){
     const auto finalStats = mixer.streamSnapshot(stream.value());
     ASSERT_TRUE(finalStats.has_value());
     EXPECT_EQ(finalStats.value().starvedFrames, 2u);
+    EXPECT_EQ(mixer.diagnostics().value().starvedFrames, 2ul);
     const auto collected = mixer.collectFinished();
     ASSERT_TRUE(collected.has_value());
     EXPECT_EQ(collected.value(), 1u);

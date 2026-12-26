@@ -445,6 +445,8 @@ Expected<void, AudioError::Enum> AudioMixer::prepare(Alloc::PersistentArena& are
 
 void AudioMixer::reset()noexcept{
     m_dsp.reset();
+    if(m_diagnostics.m_session.load(MemoryOrder::relaxed))
+        m_diagnostics.reset();
     m_streams.reset();
     m_timeline.reset();
     m_acousticsActive = false;
@@ -477,6 +479,7 @@ void AudioMixer::release()noexcept{
     m_timeline.release();
     m_renderHead.store(0u, MemoryOrder::relaxed);
     m_streams.release();
+    m_diagnostics.release();
     m_dsp.release();
     m_selection.reset();
     m_commands.reset();
@@ -601,8 +604,11 @@ Expected<void, AudioError::Enum> AudioMixer::enqueueBus(const AudioMixerOperatio
     return submit({ .bus = static_cast<u8>(bus), .operation = operation, .volume = gain }, time && time > sampleClock() ? time : 0u);
 }
 
-b8 AudioMixer::queueFull()const noexcept{
-    return m_published.load(MemoryOrder::relaxed) - m_consumed.load(MemoryOrder::acquire) >= m_commandCapacity;
+b8 AudioMixer::queueFull(const u32 count)noexcept{
+    if(m_published.load(MemoryOrder::relaxed) - m_consumed.load(MemoryOrder::acquire) + count <= m_commandCapacity)
+        return false;
+    ++m_diagnostics.m_commandOverflows;
+    return true;
 }
 
 AudioVoiceHandle AudioMixer::publishVoice(const Admission& admission, const AudioVoiceParams& params, Command command)noexcept{

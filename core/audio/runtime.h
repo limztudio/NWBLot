@@ -40,6 +40,7 @@ public:
 
     [[nodiscard]] u64 sampleClock()const noexcept{ return m_stream.sampleClock(); }
     [[nodiscard]] u64 underrunFrames()const noexcept{ return m_stream.underrunFrames(); }
+    [[nodiscard]] AudioOutputStats outputStats()const noexcept{ return m_stream.outputStats(); }
 
 
 private:

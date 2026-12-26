@@ -19,8 +19,8 @@ DISABLE_HARDWARE = "--application-arg=--disable-hardware-ray-tracing"
 CSG_ARGS = ("--csg-profile", "waist_bands")
 DEVICE = "StressTestSmokeProject: device capability meshlets=0 rayquery=1 raypipeline=0 accelstruct=1 wavelanes=32 renderer=Test GPU"
 SHADOW = "RendererSystem: dispatched hardware transparent shadow traversal (1280x900, 25 instances)"
-CSG_PROFILE = "StressTestSmokeProject: CSG profile=waist_bands receivers=20 transparent=10 opaque=10 cutters=2 half_x=4.5 half_y=0.08 half_z=0.65 center_y=0.9 amplitude_y=0.1 front_z=-0.55 back_z=0.55 motion=crowd_yaw"
-CSG_SHADOW = "RendererSystem: dispatched CSG light-space shadows (hardware_compose=1, 25 instances)"
+CSG_PROFILE = "StressTestSmokeProject: CSG profile=waist_bands receivers=22 transparent=11 opaque=11 cutters=8 half_x=4.5 half_y=0.08 half_z=0.65 center_y=0.9 amplitude_y=0.1 front_z=-0.55 back_z=0.55 motion=crowd_yaw_physics_bounce"
+CSG_SHADOW = "RendererSystem: dispatched CSG light-space shadows (hardware_compose=1, 27 instances)"
 CAUSTICS = "RendererSystem: dispatched hardware caustic producer (131072 photons/frame, 2 temporal phases, 262144 full-grid budget, 1 caustic lights, 10 refractive instances)"
 INTERVAL = "StressTestSmokeProject: presentation fps avg=10 presentations=300 seconds=30 first=20 last=320"
 LOG = "\n".join((
@@ -75,7 +75,7 @@ class StressTimingTests(unittest.TestCase):
         self.assertEqual("hardware", result["hardware_ray_tracing"]["shadows"])
 
     def test_all_csg_glass_uses_hardware_composition_without_ordinary_glass_dispatch(self):
-        text = LOG.replace(SHADOW, CSG_PROFILE + "\n" + CSG_SHADOW)
+        text = LOG.replace(SHADOW, CSG_PROFILE + "\n" + CSG_SHADOW).replace("10 refractive instances", "11 refractive instances")
         result = self.acquire(text, REQUIRE_HARDWARE)
         self.assertEqual("hardware_compose", result["hardware_ray_tracing"]["shadows"])
         for altered in (text.replace(CSG_SHADOW, ""), text.replace("hardware_compose=1", "hardware_compose=0")):
@@ -123,9 +123,9 @@ class StressTimingTests(unittest.TestCase):
             with self.subTest(marker=marker), self.assertRaises(smoke.SmokeFailure):
                 self.acquire(text.replace(INTERVAL, INTERVAL + "\n" + marker), *options)
 
-        csg = text.replace(shadow, CSG_PROFILE + "\n" + CSG_SHADOW.replace("hardware_compose=1", "hardware_compose=0"))
+        csg = text.replace(shadow, CSG_PROFILE + "\n" + CSG_SHADOW.replace("hardware_compose=1", "hardware_compose=0")).replace("10 refractive instances", "11 refractive instances")
         self.assertEqual("software_compose", self.acquire(csg, DISABLE_HARDWARE)["software_ray_tracing"]["shadows"])
-        for bad in (csg.replace("software caustic producer", "hardware caustic producer"), csg.replace("10 refractive instances", "9 refractive instances")):
+        for bad in (csg.replace("software caustic producer", "hardware caustic producer"), csg.replace("11 refractive instances", "10 refractive instances")):
             with self.assertRaises(smoke.SmokeFailure):
                 self.acquire(bad, DISABLE_HARDWARE)
 
@@ -139,7 +139,7 @@ class StressTimingTests(unittest.TestCase):
             self.acquire(text.replace("physical_queries=1", "physical_queries=0"), *options)
 
     def test_both_lights_must_have_the_stress_soft_shadow_radii(self):
-        text = LOG.replace(SHADOW, CSG_PROFILE + "\n" + CSG_SHADOW)
+        text = LOG.replace(SHADOW, CSG_PROFILE + "\n" + CSG_SHADOW).replace("10 refractive instances", "11 refractive instances")
         for field, value in (("directional_angular_radius", "0.03"), ("point_source_radius", "0.15")):
             for invalid in ("0", "-1", "nan", "0.01"):
                 with self.subTest(field=field, invalid=invalid), self.assertRaises(smoke.SmokeFailure):

@@ -496,7 +496,7 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
         )
         nwb_configure_runtime_smoke_target(nwb_stress_test_smoke "${_nwb_skinning_culling_runtime_root}" "project/projects/stress_test"
             SUBSYSTEM_LIBS nwb_subsystem_renderer nwb_subsystem_mesh nwb_subsystem_skinning nwb_subsystem_csg
-            EXTRA_LIBS nwb_ecs_model nwb_ecs_mesh_skinning)
+            EXTRA_LIBS nwb_ecs_model nwb_ecs_mesh_skinning nwb_ecs_physics)
         add_dependencies(nwb_stress_test_smoke nwb_skinning_culling_benchmark_assets)
 
         if(TARGET nwb_logserver)
@@ -513,7 +513,7 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
         )
         nwb_configure_runtime_smoke_target(nwb_hardware_shadow_boundary_healthy_benchmark "${_nwb_skinning_culling_runtime_root}" "project/projects/hardware_shadow_boundary_healthy"
             SUBSYSTEM_LIBS nwb_subsystem_renderer nwb_subsystem_mesh nwb_subsystem_skinning nwb_subsystem_csg
-            EXTRA_LIBS nwb_ecs_model nwb_ecs_mesh_skinning)
+            EXTRA_LIBS nwb_ecs_model nwb_ecs_mesh_skinning nwb_ecs_physics)
         add_dependencies(nwb_hardware_shadow_boundary_healthy_benchmark nwb_skinning_culling_benchmark_assets)
 
         nwb_declare_executable(nwb_async_shadow_m4_sync_benchmark)
@@ -524,7 +524,7 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
         )
         nwb_configure_runtime_smoke_target(nwb_async_shadow_m4_sync_benchmark "${_nwb_skinning_culling_runtime_root}" "project/projects/async_shadow_m4_sync"
             SUBSYSTEM_LIBS nwb_subsystem_renderer nwb_subsystem_mesh nwb_subsystem_skinning nwb_subsystem_csg
-            EXTRA_LIBS nwb_ecs_model nwb_ecs_mesh_skinning)
+            EXTRA_LIBS nwb_ecs_model nwb_ecs_mesh_skinning nwb_ecs_physics)
         target_link_libraries(nwb_async_shadow_m4_sync_benchmark PRIVATE nwb_telemetry)
         add_dependencies(nwb_async_shadow_m4_sync_benchmark nwb_skinning_culling_benchmark_assets)
 
@@ -536,7 +536,7 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
         )
         nwb_configure_runtime_smoke_target(nwb_async_shadow_m4_async_benchmark "${_nwb_skinning_culling_runtime_root}" "project/projects/async_shadow_m4_async"
             SUBSYSTEM_LIBS nwb_subsystem_renderer nwb_subsystem_mesh nwb_subsystem_skinning nwb_subsystem_csg
-            EXTRA_LIBS nwb_ecs_model nwb_ecs_mesh_skinning)
+            EXTRA_LIBS nwb_ecs_model nwb_ecs_mesh_skinning nwb_ecs_physics)
         target_link_libraries(nwb_async_shadow_m4_async_benchmark PRIVATE nwb_telemetry)
         add_dependencies(nwb_async_shadow_m4_async_benchmark nwb_skinning_culling_benchmark_assets)
 

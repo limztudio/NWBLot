@@ -80,7 +80,8 @@ def verify_ray_tracing(text, result, *, hardware):
     producers = result["caustic_quality_settings"]["producers"]
     if any(producer["backend"] != backend for producer in producers):
         raise SmokeFailure(f"{other} caustic dispatch conflicts with required {backend} ray tracing")
-    if not any((match := PRODUCER_PATTERN.fullmatch(line)) and int(match[6]) == workload["transparent"] for line in startup):
+    expected_refractive = csg["observed"]["transparent"] if csg["enabled"] else workload["transparent"]
+    if not any((match := PRODUCER_PATTERN.fullmatch(line)) and int(match[6]) == expected_refractive for line in startup):
         raise SmokeFailure(f"{backend} caustics must include all refractive characters before the first interval")
     trace, conflicting_trace = (HARDWARE_GI_TRACE, SOFTWARE_GI_TRACE) if hardware else (SOFTWARE_GI_TRACE, HARDWARE_GI_TRACE)
     if trace not in startup or conflicting_trace in lines:

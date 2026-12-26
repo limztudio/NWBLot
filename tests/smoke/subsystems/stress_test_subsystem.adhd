@@ -213,6 +213,7 @@ class StressTestSubsystem : ISubsystem{
         if(!context.hasRuntime() || context.skipWorldTick())
             return true;
         this.reportReflectionStatistics(SmokeRendererSystemRef(context.world()));
+        this.m_scene.postUpdate(context.world());
         ++this.m_m4RenderedFrameCount;
         return true;
     }

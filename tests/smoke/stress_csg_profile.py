@@ -46,7 +46,7 @@ class CsgProfileEvidence:
         if not match:
             raise SmokeFailure("malformed CSG stress profile signature")
         observed = dict(zip(fields, match.groups()))
-        expected = dict(profile=LIT_WAIST_BANDS, receivers=20, transparent=10, opaque=10, cutters=2, half_x=4.5, half_y=.08, half_z=.65, center_y=.9, amplitude_y=.1, front_z=-.55, back_z=.55, motion="crowd_yaw")
+        expected = dict(profile=LIT_WAIST_BANDS, receivers=22, transparent=11, opaque=11, cutters=8, half_x=4.5, half_y=.08, half_z=.65, center_y=.9, amplitude_y=.1, front_z=-.55, back_z=.55, motion="crowd_yaw_physics_bounce")
         for field, value in expected.items():
             if isinstance(value, str):
                 matches = observed[field] == value

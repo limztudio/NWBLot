@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_physics/system.adhd>
 #include "scene_types.adhd"
 #include "presentation_types.adhd"
 #include "csg_smoke_helpers.adhd"
@@ -20,6 +21,8 @@
 
 const usize s_StressCsgBodyCount = 20u;
 const usize s_StressCsgCutterCount = 2u;
+const usize s_StressMultiCsgObjectCount = 2u;
+const usize s_StressPhysicsCutterCount = 6u;
 const f32 s_StressCutterHeight = 0.9f;
 const f32 s_StressCutterAmplitude = 0.1f;
 const f32 s_StressCutterHalfX = 4.5f;
@@ -42,6 +45,7 @@ const SmokeMaterialRef s_StressTransparentMaterial = "project/smoke/transparent_
 const SmokeMaterialRef s_StressOpaqueMaterial = "project/smoke/transparent_multi/materials/ground";
 const SmokeMaterialRef s_StressGroundMaterial = "project/smoke/transparent_multi/materials/ground";
 const SmokeMeshRef s_StressGroundMesh = "project/meshes/shadow_plane";
+const SmokeMeshRef s_StressMultiCsgCubeMesh = "project/meshes/cube_hard_edges";
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -97,16 +101,86 @@ class StressCsgScene{
                 world
             );
         }
+
+        const VectorSingle standaloneScale(0.92f, 1.15f, 0.92f, 0.0f);
+        this.m_multiCsgObjects[0u] = CreateTintedStaticMeshEntity(
+            s_StressMultiCsgCubeMesh,
+            s_StressTransparentMaterial,
+            NameTextAscii(s_SmokeSurfaceMaterialInterface),
+            VectorSingle(0.58f, 0.92f, 1.00f, 0.44f),
+            VectorSingle(-1.75f, 0.62f, -1.70f, 0.0f),
+            standaloneScale,
+            world
+        );
+        this.m_multiCsgObjects[1u] = CreateTintedStaticMeshEntity(
+            s_StressMultiCsgCubeMesh,
+            s_StressOpaqueMaterial,
+            NameTextAscii(s_SmokeSurfaceMaterialInterface),
+            VectorSingle(0.94f, 0.62f, 0.28f, 1.0f),
+            VectorSingle(1.75f, 0.62f, -1.70f, 0.0f),
+            standaloneScale,
+            world
+        );
+        if(!this.m_multiCsgObjects[0u].valid() || !this.m_multiCsgObjects[1u].valid()){
+            error("StressTestSmokeProject: standalone multi-CSG object creation failed");
+            return false;
+        }
+        if(
+            !SetSmokeOpticalBoundaryMode(this.m_multiCsgObjects[0u], OpticalBoundaryMode::ClosedNested, world)
+            || !world.hasComponent<RendererComponent>(this.m_multiCsgObjects[0u])
+            || world.getComponent<RendererComponent>(this.m_multiCsgObjects[0u]).opticalBoundaryMode != OpticalBoundaryMode::ClosedNested
+        ){
+            error("StressTestSmokeProject: standalone multi-CSG glass optical boundary setup failed");
+            return false;
+        }
+        AddStaticCsgMeshReceiver(this.m_multiCsgObjects[0u], s_SmokeNameStressCsgTransparent, false, true, world);
+        AddStaticCsgMeshReceiver(this.m_multiCsgObjects[1u], s_SmokeNameStressCsgOpaque, true, false, world);
+
+        if(!world.borrowSystem<PhysicsSystem>().has_value())
+            world.addSystem<PhysicsSystem>(world);
+        Entity configEntity = world.createEntity();
+        mut PhysicsWorldConfigComponent config = configEntity.addComponent<PhysicsWorldConfigComponent>();
+        config.gravity = f32x4(0.0f, -9.81f, 0.0f, 0.0f);
+        config.restitutionThreshold = 0.0f;
+        config.backendMode = PhysicsBackendMode::CpuOnly;
+        config.enableGpuCollision = false;
+        config.gpuResidentMode = false;
+        config.enableSleep = false;
+        config.enableContinuous = true;
+        config.interpolateTransforms = true;
+
+        this.createArenaWall(VectorSingle(0.0f, -0.5f, -0.55f, 0.0f), VectorSingle(4.5f, 0.5f, 3.0f, 0.0f), world);
+        this.createArenaWall(VectorSingle(0.0f, 2.8f, -0.55f, 0.0f), VectorSingle(4.5f, 0.5f, 3.0f, 0.0f), world);
+        this.createArenaWall(VectorSingle(-3.9f, 1.15f, -0.55f, 0.0f), VectorSingle(0.5f, 2.0f, 3.0f, 0.0f), world);
+        this.createArenaWall(VectorSingle(3.9f, 1.15f, -0.55f, 0.0f), VectorSingle(0.5f, 2.0f, 3.0f, 0.0f), world);
+        this.createArenaWall(VectorSingle(0.0f, 1.15f, -2.85f, 0.0f), VectorSingle(4.5f, 2.0f, 0.5f, 0.0f), world);
+        this.createArenaWall(VectorSingle(0.0f, 1.15f, 1.70f, 0.0f), VectorSingle(4.5f, 2.0f, 0.5f, 0.0f), world);
+
+        this.m_physicsCutters[0u] = this.createPhysicsCutter(s_SmokeNameStressCsgTransparent, 0u, VectorSingle(-1.75f, 0.95f, -1.70f, 0.0f), VectorSingle(2.35f, 2.85f, 1.55f, 0.0f), VectorSingle(1.6f, 2.1f, -1.2f, 0.0f), world);
+        this.m_physicsCutters[1u] = this.createPhysicsCutter(s_SmokeNameStressCsgTransparent, 1u, VectorSingle(-0.72f, 1.25f, -0.55f, 0.0f), VectorSingle(2.75f, -2.40f, -1.65f, 0.0f), VectorSingle(-1.4f, 1.8f, 1.5f, 0.0f), world);
+        this.m_physicsCutters[2u] = this.createPhysicsCutter(s_SmokeNameStressCsgTransparent, 2u, VectorSingle(1.08f, 1.35f, -0.55f, 0.0f), VectorSingle(-2.55f, 2.60f, -1.45f, 0.0f), VectorSingle(1.9f, -1.5f, 1.3f, 0.0f), world);
+        this.m_physicsCutters[3u] = this.createPhysicsCutter(s_SmokeNameStressCsgOpaque, 0u, VectorSingle(1.75f, 0.95f, -1.70f, 0.0f), VectorSingle(-2.40f, 2.95f, 1.60f, 0.0f), VectorSingle(-1.7f, -2.0f, 1.3f, 0.0f), world);
+        this.m_physicsCutters[4u] = this.createPhysicsCutter(s_SmokeNameStressCsgOpaque, 1u, VectorSingle(-1.08f, 1.30f, 0.55f, 0.0f), VectorSingle(2.65f, -2.50f, -1.50f, 0.0f), VectorSingle(1.3f, -1.9f, -1.4f, 0.0f), world);
+        this.m_physicsCutters[5u] = this.createPhysicsCutter(s_SmokeNameStressCsgOpaque, 2u, VectorSingle(0.72f, 1.20f, 0.55f, 0.0f), VectorSingle(-2.70f, 2.55f, -1.70f, 0.0f), VectorSingle(-1.8f, 1.6f, -1.2f, 0.0f), world);
+        for(usize idx = 0u; idx < s_StressPhysicsCutterCount; ++idx){
+            if(!this.m_physicsCutters[idx].valid()){
+                error("StressTestSmokeProject: physics CSG cutter creation failed (index {})", idx);
+                return false;
+            }
+        }
+
         this.m_enabled = true;
         if(!this.update(0.0f, world))
             return false;
-        const usize perClass = ownerCount / s_StressCsgCutterCount;
+        const usize totalReceivers = ownerCount + s_StressMultiCsgObjectCount;
+        const usize perClass = totalReceivers / s_StressCsgCutterCount;
+        const usize totalCutters = s_StressCsgCutterCount + s_StressPhysicsCutterCount;
         [essential] info(
-            "StressTestSmokeProject: CSG profile=waist_bands receivers={} transparent={} opaque={} cutters={} half_x={} half_y={} half_z={} center_y={} amplitude_y={} front_z={} back_z={} motion=crowd_yaw"
-            , ownerCount
+            "StressTestSmokeProject: CSG profile=waist_bands receivers={} transparent={} opaque={} cutters={} half_x={} half_y={} half_z={} center_y={} amplitude_y={} front_z={} back_z={} motion=crowd_yaw_physics_bounce"
+            , totalReceivers
             , perClass
             , perClass
-            , s_StressCsgCutterCount
+            , totalCutters
             , s_StressCutterHalfX
             , s_StressCutterHalfY
             , s_StressCutterHalfZ
@@ -141,10 +215,161 @@ class StressCsgScene{
                 return false;
             }
         }
+        for(usize index = 0u; index < s_StressMultiCsgObjectCount; ++index){
+            const VectorSingle rot = BuildCsgVisibleCubeRotation(yaw, cast<f32>(index) * 0.85f);
+            if(!SetSmokeEntityRotation(this.m_multiCsgObjects[index], rot, world)){
+                error("StressTestSmokeProject: standalone multi-CSG object disappeared");
+                return false;
+            }
+        }
         return true;
     }
 
+    public void postUpdate(mut World world){
+        if(!this.m_enabled)
+            return;
+        const Optional<mut PhysicsSystem> physicsOpt = world.borrowSystem<PhysicsSystem>();
+        if(!physicsOpt.has_value())
+            return;
+        mut PhysicsSystem physics = physicsOpt.value();
+        for(usize idx = 0u; idx < s_StressPhysicsCutterCount; ++idx){
+            const EntityID entity = this.m_physicsCutters[idx];
+            const Expected<f32x4> velRes = physics.tryGetLinearVelocity(entity);
+            if(!velRes.has_value() || !world.hasComponent<TransformComponent>(entity))
+                continue;
+            const VectorSingle vel(velRes.value());
+            f32 vx = vel.x;
+            f32 vy = vel.y;
+            f32 vz = vel.z;
+            b8 adjusted = false;
+            const f32 hSq = vx * vx + vz * vz;
+            if(hSq < 2.25f){
+                if(hSq > 1.0e-4f){
+                    const f32 hScale = 2.0f / Sqrt(VectorSingle(hSq)).x;
+                    vx *= hScale;
+                    vz *= hScale;
+                }
+                else{
+                    vx = 2.0f;
+                    if((idx & 1u) != 0u)
+                        vx = -2.0f;
+                    vz = 1.4f;
+                    if((idx % 3u) == 0u)
+                        vz = -1.4f;
+                }
+                adjusted = true;
+            }
+            const f32 posY = world.getComponent<TransformComponent>(entity).position.y;
+            if(posY < 0.45f && Abs(VectorSingle(vy)).x < 1.6f){
+                vy = 3.8f;
+                adjusted = true;
+            }
+            const f32 speedSq = vx * vx + vy * vy + vz * vz;
+            if(speedSq < 10.24f){
+                const f32 scale = 3.2f / Max(Sqrt(VectorSingle(speedSq)).x, 1.0e-3f);
+                vx *= scale;
+                vy *= scale;
+                vz *= scale;
+                adjusted = true;
+            }
+            else if(speedSq > 46.24f){
+                const f32 scale = 6.8f / Sqrt(VectorSingle(speedSq)).x;
+                vx *= scale;
+                vy *= scale;
+                vz *= scale;
+                adjusted = true;
+            }
+            if(adjusted)
+                physics.setLinearVelocity(entity, VectorSingle(vx, vy, vz, 0.0f));
+        }
+    }
+
+    private void createArenaWall(const VectorSingle position, const VectorSingle halfExtents, mut World world){
+        Entity wall = world.createEntity();
+        mut TransformComponent xf = wall.addComponent<TransformComponent>();
+        xf.position = f32x4(position);
+        xf.rotation = f32x4(QuaternionIdentity());
+        xf.scale = f32x4(1.0f, 1.0f, 1.0f, 0.0f);
+        mut RigidBodyComponent rb = wall.addComponent<RigidBodyComponent>();
+        rb.type = BodyType::Static;
+        mut ColliderComponent col = wall.addComponent<ColliderComponent>();
+        col.primaryShape.shapeType = ShapeType::Hull;
+        col.primaryShape.isBox = true;
+        col.primaryShape.halfExtents = f32x4(halfExtents);
+        col.primaryShape.density = 0.0f;
+        col.primaryShape.friction = 0.0f;
+        col.primaryShape.restitution = 1.0f;
+        col.primaryShape.restitutionCombineMode = MaterialCombineMode::Max;
+    }
+
+    private EntityID createPhysicsCutter(
+        const Name receiverGroup,
+        const u32 shapeKind,
+        const VectorSingle startPos,
+        const VectorSingle initialVel,
+        const VectorSingle initialAngVel,
+        mut World world
+    ){
+        const VectorSingle startRot = QuaternionIdentity();
+        Entity entity = world.createEntity();
+        mut TransformComponent xf = entity.addComponent<TransformComponent>();
+        xf.position = f32x4(startPos);
+        xf.rotation = f32x4(startRot);
+        xf.scale = f32x4(1.0f, 1.0f, 1.0f, 0.0f);
+        mut CsgCutterComponent cutter = entity.addComponent<CsgCutterComponent>();
+        cutter.receiverGroup = receiverGroup;
+        cutter.active = true;
+        cutter.syncFromTransform = true;
+        cutter.parameterBytes.clear();
+        AssignCsgCutterTransform(startPos, startRot, cutter);
+        mut RigidBodyComponent rb = entity.addComponent<RigidBodyComponent>();
+        rb.type = BodyType::Dynamic;
+        rb.linearVelocity = f32x4(initialVel);
+        rb.angularVelocity = f32x4(initialAngVel);
+        rb.linearDamping = 0.0f;
+        rb.angularDamping = 0.0f;
+        rb.enableSleep = false;
+        rb.isAwake = true;
+        mut ColliderComponent col = entity.addComponent<ColliderComponent>();
+        col.primaryShape.density = 1.0f;
+        col.primaryShape.friction = 0.0f;
+        col.primaryShape.restitution = 1.0f;
+        col.primaryShape.restitutionCombineMode = MaterialCombineMode::Max;
+        if(shapeKind == 0u){
+            cutter.shapeType = s_CsgBoxShapeName;
+            CsgBoxShapeParameters params = CsgBoxShapeParameters();
+            params.halfExtents = f32x4(0.34f, 0.34f, 0.34f, 0.0f);
+            AppendPOD(cutter.parameterBytes, params);
+            col.primaryShape.shapeType = ShapeType::Hull;
+            col.primaryShape.isBox = true;
+            col.primaryShape.halfExtents = f32x4(0.34f, 0.34f, 0.34f, 0.0f);
+        }
+        else if(shapeKind == 1u){
+            cutter.shapeType = s_CsgSphereShapeName;
+            CsgSphereShapeParameters params = CsgSphereShapeParameters();
+            params.radius = f32x4(0.38f, 0.0f, 0.0f, 0.0f);
+            AppendPOD(cutter.parameterBytes, params);
+            col.primaryShape.shapeType = ShapeType::Sphere;
+            col.primaryShape.isBox = false;
+            col.primaryShape.radius = 0.38f;
+        }
+        else{
+            cutter.shapeType = s_CsgCapsuleShapeName;
+            CsgCapsuleShapeParameters params = CsgCapsuleShapeParameters();
+            params.radiusHalfHeight = f32x4(0.24f, 0.32f, 0.0f, 0.0f);
+            AppendPOD(cutter.parameterBytes, params);
+            col.primaryShape.shapeType = ShapeType::Capsule;
+            col.primaryShape.isBox = false;
+            col.primaryShape.radius = 0.24f;
+            col.primaryShape.center = f32x4(0.0f, -0.32f, 0.0f, 0.0f);
+            col.primaryShape.center2 = f32x4(0.0f, 0.32f, 0.0f, 0.0f);
+        }
+        return entity.id();
+    }
+
     private Array<EntityID, s_StressCsgCutterCount> m_cutters;
+    private Array<EntityID, s_StressMultiCsgObjectCount> m_multiCsgObjects;
+    private Array<EntityID, s_StressPhysicsCutterCount> m_physicsCutters;
     private b8 m_enabled = false;
 }
 
@@ -316,6 +541,10 @@ class StressCrowdScene{
     public b8 update(const f32 yaw, mut World world){
         this.spinCharacters(yaw, world);
         return this.m_csgScene.update(yaw, world);
+    }
+
+    public void postUpdate(mut World world){
+        this.m_csgScene.postUpdate(world);
     }
 
     private EntityID createCharacter(const u32 index, mut World world){

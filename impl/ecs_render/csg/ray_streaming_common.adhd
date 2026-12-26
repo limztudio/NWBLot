@@ -1254,7 +1254,7 @@ b8 NwbCsgRayPointOutsideOtherActiveReceivers(
     return true;
 }
 
-b8 NwbCsgRayTryExactBoxInteriorCap<const b8 requireCapPosClear>(
+b8 NwbCsgRayTryExactBoxInteriorCap<const b8 requireCapPosClear, const b8 allowFrontFaceUncut>(
     const u32 contextSlot,
     const NwbCsgRayContextHeader header,
     const u32 primaryInstance,
@@ -1276,7 +1276,7 @@ b8 NwbCsgRayTryExactBoxInteriorCap<const b8 requireCapPosClear>(
     outCapT = hitDistance;
     outCapCutter = s_ShaderCsgRayInvalidIndex;
     outCapNormal = VectorSingle(0.0f);
-    if(!hasHit || hitInstance != primaryInstance || hitFrontFace || primaryInstance >= header.instanceCount)
+    if(!hasHit || hitInstance != primaryInstance || (!allowFrontFaceUncut && hitFrontFace) || primaryInstance >= header.instanceCount)
         return false;
 
     const u32x4u range = NwbCsgRayReceiverRangeFromHeader(contextSlot, header, primaryInstance);
@@ -1420,10 +1420,10 @@ b8 NwbCsgRayTryExactBoxInteriorCap<const b8 requireCapPosClear>(
     }
 
 #if NWB_CSG_STREAM_SINGLE_CUTTER
-    if(originNearOrInCut || !hasBestCut || !(bestCutT > minimum))
+    if((allowFrontFaceUncut && hitFrontFace) || originNearOrInCut || !hasBestCut || !(bestCutT > minimum))
         return false;
 #else
-    if(originNearOrInCut || seamTie || !hasBestCut || !(bestCutT > minimum))
+    if((allowFrontFaceUncut && hitFrontFace) || originNearOrInCut || seamTie || !hasBestCut || !(bestCutT > minimum))
         return false;
 #endif
 

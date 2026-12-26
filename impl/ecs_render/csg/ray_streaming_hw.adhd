@@ -211,7 +211,7 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
     const b8 isTransparent = (range.z & s_ShaderCsgRayReceiverTransparent) != 0u;
     if(
         allClosed
-        && cuts.cutCount == 1u
+        && cuts.cutCount >= 1u
 #if !NWB_CSG_STREAM_SINGLE_CUTTER
         && !cuts.hasCutterSeamTie
 #endif
@@ -245,7 +245,13 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
 #endif
                 return 0u;
             }
-            if(cuts.cut0.x < minimum - capWinEps && cuts.cut0.y > minBound && cuts.cut0.y < maxBound){
+            const b8 cut0FarSeparated =
+#if NWB_CSG_STREAM_SINGLE_CUTTER
+                true;
+#else
+                cuts.cutCount == 1u || cuts.cut1.x > cuts.cut0.y + capWinEps;
+#endif
+            if(cut0FarSeparated && cuts.cut0.x < minimum - capWinEps && cuts.cut0.y > minBound && cuts.cut0.y < maxBound){
                 outBoundary.hit = true;
                 outBoundary.primitive = s_ShaderCsgRayInvalidIndex;
 #if NWB_CSG_STREAM_SINGLE_CUTTER
@@ -256,11 +262,45 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
                 outBoundary.distance = cuts.cut0.y;
                 outBoundary.frontFace = true;
 #if NWB_CSG_STREAM_CAP_CLEAR_TRACKING
-                if(isTransparent && cuts.cut0.y - cuts.cut0.x > capNearTolFast && cuts.cut0.y - minimum > capNearTolFast && fastHitT - cuts.cut0.y > capNearTolFast)
+                const b8 cut0FarClearNext =
+#if NWB_CSG_STREAM_SINGLE_CUTTER
+                    true;
+#else
+                    cuts.cutCount == 1u || cuts.cut1.x - cuts.cut0.y > capNearTolFast;
+#endif
+                if(isTransparent && cut0FarClearNext && cuts.cut0.y - cuts.cut0.x > capNearTolFast && cuts.cut0.y - minimum > capNearTolFast && fastHitT - cuts.cut0.y > capNearTolFast)
                     outCapBoundaryClear = true;
 #endif
                 return 0u;
             }
+#if !NWB_CSG_STREAM_SINGLE_CUTTER
+            if(cuts.cutCount == 2u && cuts.cut0.y < minimum - capWinEps){
+                if(cuts.cut1.x > minBound && cuts.cut1.x < maxBound){
+                    outBoundary.hit = true;
+                    outBoundary.primitive = s_ShaderCsgRayInvalidIndex;
+                    outBoundary.cutter = cuts.cut1Near;
+                    outBoundary.distance = cuts.cut1.x;
+                    outBoundary.frontFace = false;
+#if NWB_CSG_STREAM_CAP_CLEAR_TRACKING
+                    if(isTransparent && cuts.cut1.x - cuts.cut0.y > capNearTolFast && cuts.cut1.y - cuts.cut1.x > capNearTolFast && cuts.cut1.x - minimum > capNearTolFast && fastHitT - cuts.cut1.x > capNearTolFast)
+                        outCapBoundaryClear = true;
+#endif
+                    return 0u;
+                }
+                if(cuts.cut1.x < minimum - capWinEps && cuts.cut1.y > minBound && cuts.cut1.y < maxBound){
+                    outBoundary.hit = true;
+                    outBoundary.primitive = s_ShaderCsgRayInvalidIndex;
+                    outBoundary.cutter = cuts.cut1Far;
+                    outBoundary.distance = cuts.cut1.y;
+                    outBoundary.frontFace = true;
+#if NWB_CSG_STREAM_CAP_CLEAR_TRACKING
+                    if(isTransparent && cuts.cut1.y - cuts.cut1.x > capNearTolFast && cuts.cut1.y - minimum > capNearTolFast && fastHitT - cuts.cut1.y > capNearTolFast)
+                        outCapBoundaryClear = true;
+#endif
+                    return 0u;
+                }
+            }
+#endif
         }
     }
 
@@ -776,6 +816,28 @@ void NwbCsgRayResolveStreamingWithBehindHw(
                 hitOutsideCutter = NwbCsgRayPointOutsideTransparentCutter(NWB_CSG_STREAM_HDR, bPos, bTol);
             else
                 hitOutsideCutter = NwbCsgRayPointOutsideOpaqueCutter(NWB_CSG_STREAM_HDR, bPos, bTol);
+            if(!hitOutsideCutter && bIsCsg && bInst < NWB_CSG_STREAM_HDR.instanceCount){
+                const u32x4u bRange = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, NWB_CSG_STREAM_HDR, bInst);
+                if(
+                    (bRange.z & s_ShaderCsgRayReceiverUnsupported) == 0u
+                    && bRange.x <= NWB_CSG_STREAM_HDR.cutterCount
+                    && bRange.y <= NWB_CSG_STREAM_HDR.cutterCount - bRange.x
+                    && bRange.y <= s_ShaderCsgRayMaxCutters
+                ){
+                    hitOutsideCutter = true;
+                    if((bRange.z & s_ShaderCsgRayReceiverActive) != 0u && bRange.y != 0u){
+                        const f32 bWinEps = bTol + s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Max(Abs(behindTMin), Abs(bT)), s_CsgRayDistanceMagnitudeMin);
+                        [loop] for(u32 bi = 0u; bi < bRange.y; ++bi){
+                            const NwbCsgCutter bCutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, NWB_CSG_STREAM_HDR, bRange.x + bi);
+                            VectorSingle bInt = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+                            if(NwbCsgTryFastCutterObbInterval(o3, d3, bCutter, bInt) != s_CsgIntervalResultOk || (bInt.y > bInt.x && bInt.y > behindTMin - bWinEps && bInt.x < bT + bWinEps)){
+                                hitOutsideCutter = false;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
             if(hitOutsideCutter){
                 outCertified = true;
                 outBehindHit = true;

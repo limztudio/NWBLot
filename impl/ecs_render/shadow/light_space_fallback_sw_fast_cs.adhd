@@ -33,7 +33,7 @@
 
 
 const u32 s_LightSpaceSwFastFlatEntryWords = 8u;
-const u32 s_LightSpaceSwFastMeshStackSize = 20u;
+const u32 s_LightSpaceSwFastMeshStackSize = 19u;
 const u32 s_LightSpaceSwFastMaxFlatInstances = 32u;
 
 [groupshared] NwbCsgRayContextHeader g_NwbSwFastCsgHeader;
@@ -240,6 +240,10 @@ b8 NwbSwShadowRayAabbIntervalPaddedFma(
 
 u32 NwbSwShadowTestOpaqueMeshFast(
     const NwbSwShadowMaterialPtrView materialPtrs,
+    const NwbBvhNode rootNode,
+    const VectorSingle meshInvDir,
+    const VectorSingle meshMinBias,
+    const VectorSingle meshMaxBias,
     const u32 localIndex,
     const u32 csgContextSlot,
     const u32 instanceIndex,
@@ -254,15 +258,10 @@ u32 NwbSwShadowTestOpaqueMeshFast(
     const f32x2u instCut1,
     mut b8 needsDeferred
 ){
-    VectorSingle meshInvDir = VectorSingle(0.0f);
-    VectorSingle meshMinBias = VectorSingle(0.0f);
-    VectorSingle meshMaxBias = VectorSingle(0.0f);
-    NwbSwShadowRayBiases(localOrigin, localDir, meshInvDir, meshMinBias, meshMaxBias);
-
     const Ptr<NwbBvhNode> meshNodes = materialPtrs.nodesPtr;
     const Ptr<u32> indexBuffer = materialPtrs.indicesPtr;
     const Ptr<f32x3u> positionBuffer = materialPtrs.positionsPtr;
-    NwbBvhNode meshNode = meshNodes[0u];
+    NwbBvhNode meshNode = rootNode;
     const VectorSingle localBoxMin = VectorSingle(meshNode.aabbMin, 0.0f);
     const VectorSingle localBoxMax = VectorSingle(meshNode.aabbMax, 0.0f);
     f32 effTMin = tMin;
@@ -322,8 +321,9 @@ u32 NwbSwShadowTestOpaqueMeshFast(
         const VectorSingle invDir3 = VectorSingle(meshInvDir.xyz, 0.0f);
         const VectorSingle minBias3 = VectorSingle(meshMinBias.xyz, 0.0f);
         const VectorSingle maxBias3 = VectorSingle(meshMaxBias.xyz, 0.0f);
-        g_NwbSwFastMeshStack[localIndex] = 0u;
         u32 meshSp = 0u;
+        u32 tos = 0u;
+        b8 hasTos = false;
         [loop] while(true){
             if(NwbBvhNodeIsLeaf(meshNode)){
                 VectorSingle v0 = VectorSingle(0.0f);
@@ -384,10 +384,17 @@ u32 NwbSwShadowTestOpaqueMeshFast(
                         }
                     }
                 }
-                if(meshSp == 0u)
+                if(hasTos){
+                    hasTos = false;
+                    meshNode = meshNodes[tos];
+                }
+                else if(meshSp == 0u){
                     break;
-                --meshSp;
-                meshNode = meshNodes[g_NwbSwFastMeshStack[meshSp * s_ShaderLightSpaceFallbackGroupSize + localIndex]];
+                }
+                else{
+                    --meshSp;
+                    meshNode = meshNodes[g_NwbSwFastMeshStack[meshSp * s_ShaderLightSpaceFallbackGroupSize + localIndex]];
+                }
             }
             else{
                 const u32 left = meshNode.leftChild;
@@ -425,6 +432,11 @@ u32 NwbSwShadowTestOpaqueMeshFast(
                     }
                 }
                 if(!hasNearChild){
+                    if(hasTos){
+                        hasTos = false;
+                        meshNode = meshNodes[tos];
+                        continue;
+                    }
                     if(meshSp == 0u)
                         break;
                     --meshSp;
@@ -433,12 +445,19 @@ u32 NwbSwShadowTestOpaqueMeshFast(
                 }
                 if(!hasFarChild)
                     continue;
-                if((meshSp + 1u) >= s_LightSpaceSwFastMeshStackSize){
-                    fastOverflow = true;
-                    break;
+                if(!hasTos){
+                    tos = farChild;
+                    hasTos = true;
                 }
-                g_NwbSwFastMeshStack[meshSp * s_ShaderLightSpaceFallbackGroupSize + localIndex] = farChild;
-                ++meshSp;
+                else{
+                    if(meshSp >= s_LightSpaceSwFastMeshStackSize){
+                        fastOverflow = true;
+                        break;
+                    }
+                    g_NwbSwFastMeshStack[meshSp * s_ShaderLightSpaceFallbackGroupSize + localIndex] = tos;
+                    ++meshSp;
+                    tos = farChild;
+                }
             }
         }
     }
@@ -543,12 +562,21 @@ u32 NwbSwShadowOpaqueBlockedCsgFast(
         const VectorSingle localOrigin = NwbSwBvhTransformPoint(swInstance, origin);
         const VectorSingle localDir = NwbSwBvhTransformVector(swInstance, direction);
         const NwbSwShadowMaterialPtrView materialPtrs = NwbSwShadowLoadMaterialPtrs(contextSlots.instanceMaterial.slot, instanceIndex);
+        VectorSingle meshInvDir = VectorSingle(0.0f);
+        VectorSingle meshMinBias = VectorSingle(0.0f);
+        VectorSingle meshMaxBias = VectorSingle(0.0f);
+        NwbSwShadowRayBiases(localOrigin, localDir, meshInvDir, meshMinBias, meshMaxBias);
+        const NwbBvhNode rootNode = materialPtrs.nodesPtr[0u];
+        f32 fastRootEntryT = tMin;
+        f32 fastRootExitT = tMax;
+        if(!NwbSwShadowRayAabbIntervalPaddedFma(meshInvDir, meshMinBias, meshMaxBias, tMin, tMax, VectorSingle(rootNode.aabbMin, 0.0f), VectorSingle(rootNode.aabbMax, 0.0f), fastRootEntryT, fastRootExitT))
+            continue;
         b8 instOverlapsCuts = false;
         u32 instCutCount = 0u;
         f32x2u instCut0 = f32x2u(0.0f);
         f32x2u instCut1 = f32x2u(0.0f);
         b8 instCutFallback = false;
-        if(isCsg && cutsPossible && !(instExitT < effCutEntryT - s_ShaderCsgBoundsEpsilon || instEntryT > effCutExitT + s_ShaderCsgBoundsEpsilon)){
+        if(isCsg && cutsPossible && !(fastRootExitT < effCutEntryT - s_ShaderCsgBoundsEpsilon || fastRootEntryT > effCutExitT + s_ShaderCsgBoundsEpsilon)){
             if(isSingleSharedOpaqueCutter && sharedCutEvaluated){
                 if(sharedCutFallback){
                     instCutFallback = true;
@@ -563,14 +591,9 @@ u32 NwbSwShadowOpaqueBlockedCsgFast(
                 const u32 packedRange = g_NwbSwFastSceneStack[base + 7u];
                 const u32x4u instRange = NwbSwShadowResolveRange(csgContextSlot, instanceIndex, packedRange);
                 if((instRange.z & s_ShaderCsgRayReceiverActive) != 0u && instRange.y != 0u){
-                    const NwbBvhNode rootNode = materialPtrs.nodesPtr[0u];
-                    f32 rootEntryT = tMin;
-                    f32 rootExitT = tMax;
-                    if(!NwbBvhRayConservativeAabbInterval(localOrigin, localDir, tMin, tMax, VectorSingle(rootNode.aabbMin, 0.0f), VectorSingle(rootNode.aabbMax, 0.0f), rootEntryT, rootExitT))
-                        continue;
-                    const f32 segEps = s_ShaderCsgBoundsEpsilon + 2.0f * s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Max(Abs(rootEntryT), Abs(rootExitT)), s_CsgRayDistanceMagnitudeMin);
-                    const f32 clipMin = Max(tMin, rootEntryT - segEps);
-                    const f32 clipMax = Min(tMax, rootExitT + segEps);
+                    const f32 segEps = s_SwShadowAabbPadding + s_ShaderCsgBoundsEpsilon + 2.0f * s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Max(Abs(fastRootEntryT), Abs(fastRootExitT)), s_CsgRayDistanceMagnitudeMin);
+                    const f32 clipMin = Max(tMin, fastRootEntryT - segEps);
+                    const f32 clipMax = Min(tMax, fastRootExitT + segEps);
                     instOverlapsCuts = true;
                     NwbSwShadowEvalInstanceCuts(csgContextSlot, instRange, origin, direction, clipMin, clipMax, isSingleSharedOpaqueCutter, sharedCutEvaluated, sharedCutOverlaps, sharedCut0, sharedCutFallback, instOverlapsCuts, instCutCount, instCut0, instCut1, instCutFallback);
                 }
@@ -581,7 +604,8 @@ u32 NwbSwShadowOpaqueBlockedCsgFast(
             }
         }
         const u32 hitRes = NwbSwShadowTestOpaqueMeshFast(
-            materialPtrs, localIndex, csgContextSlot, instanceIndex,
+            materialPtrs, rootNode, meshInvDir, meshMinBias, meshMaxBias,
+            localIndex, csgContextSlot, instanceIndex,
             localOrigin, localDir,
             tMin, tMax, isCsg, instOverlapsCuts,
             instCutCount, instCut0, instCut1, needsDeferred

@@ -99,16 +99,44 @@ u32 NwbLightSpaceHwDirectStreamTraceRay(
     const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
     const VectorSingle d3 = VectorSingle(direction.xyz, 0.0f);
     if(g_NwbHwFastHasSharedCutter == 0u){
-        f32 cutEntryT = minimum;
-        const b8 cutsPossible = NwbCsgRayOpaqueCutterEntryT(g_NwbHwFastCsgHeader, o3, d3, minimum, maximum, cutEntryT);
+        const u32 opaqueActiveCount = g_NwbHwFastOpaqueActiveCount;
+        if(opaqueActiveCount == 0u)
+            return 0u;
+        const VectorSingle invDir3 = VectorSingle(NwbBvhSafeInvDir(d3).xyz, 0.0f);
+        const f32 aabbPad = 1.0e-4f;
+        const VectorSingle minBias3 = (VectorSingle(-aabbPad, -aabbPad, -aabbPad, 0.0f) - o3) * invDir3;
+        const VectorSingle maxBias3 = (VectorSingle(aabbPad, aabbPad, aabbPad, 0.0f) - o3) * invDir3;
+        u32 candMask = 0u;
+        f32 candMinT = maximum;
+        f32 candMaxT = minimum;
+        [loop] for(u32 ci = 0u; ci < opaqueActiveCount; ++ci){
+            const VectorSingle rMin = VectorSingle(g_NwbHwFastReceiverMin[ci]);
+            const VectorSingle rMax = VectorSingle(g_NwbHwFastReceiverMax[ci]);
+            const VectorSingle t0 = Fma(VectorSingle(rMin.xyz, 0.0f), invDir3, minBias3);
+            const VectorSingle t1 = Fma(VectorSingle(rMax.xyz, 0.0f), invDir3, maxBias3);
+            const VectorSingle tSmall = Min(t0, t1);
+            const VectorSingle tLarge = Max(t0, t1);
+            const f32 tEntry = Max(Max(tSmall.x, tSmall.y), Max(tSmall.z, minimum));
+            const f32 tExit = Min(Min(tLarge.x, tLarge.y), Min(tLarge.z, maximum));
+            if(tEntry <= tExit){
+                candMask |= (1u << ci);
+                candMinT = Min(candMinT, tEntry);
+                candMaxT = Max(candMaxT, tExit);
+            }
+        }
+        if(candMask == 0u)
+            return 0u;
+
+        f32 cutEntryT = candMinT;
+        const b8 cutsPossible = NwbCsgRayOpaqueCutterEntryT(g_NwbHwFastCsgHeader, o3, d3, candMinT, candMaxT, cutEntryT);
         u32 rayFlags = 0u;
         if(!cutsPossible)
             rayFlags = RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH;
         RayDesc ray;
         ray.Origin = o3.xyz;
         ray.Direction = d3.xyz;
-        ray.TMin = minimum;
-        ray.TMax = maximum;
+        ray.TMin = Max(minimum, candMinT);
+        ray.TMax = Min(maximum, candMaxT);
         RayQuery<RAY_FLAG_NONE> csgQuery;
         csgQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE | rayFlags, s_ShaderRtCsgOpaqueInstanceMask, ray);
         while(csgQuery.Proceed()){}
@@ -132,32 +160,26 @@ u32 NwbLightSpaceHwDirectStreamTraceRay(
         }
         const VectorSingle p0 = o3 + d3 * minimum;
         const VectorSingle p1 = o3 + d3 * maximum;
-        const u32 opaqueActiveCount = g_NwbHwFastOpaqueActiveCount;
         b8 anyAmbiguous = false;
         b8 firstPass = hasHit;
-        u32 ai = 0u;
         [loop] while(true){
             u32 testInst = hitInstance;
             if(firstPass){
                 firstPass = false;
             }
             else{
-                if(ai >= opaqueActiveCount)
+                if(candMask == 0u)
                     break;
-                const u32 curAi = ai;
-                ++ai;
+                const u32 curAi = cast<u32>(CountTrailingZeros(candMask));
+                candMask &= candMask - 1u;
                 testInst = g_NwbHwFastReceiverInst[curAi];
                 if(hasHit && testInst == hitInstance)
                     continue;
-                const VectorSingle rMin = VectorSingle(g_NwbHwFastReceiverMin[curAi]);
-                const VectorSingle rMax = VectorSingle(g_NwbHwFastReceiverMax[curAi]);
-                if(hasHit){
-                    f32 rEntry = 0.0f;
-                    if(!NwbBvhRayConservativeAabb(o3, d3, minimum, maximum, rMin, rMax, rEntry))
+                if(!hasHit){
+                    const VectorSingle rMin = VectorSingle(g_NwbHwFastReceiverMin[curAi]);
+                    const VectorSingle rMax = VectorSingle(g_NwbHwFastReceiverMax[curAi]);
+                    if(NwbCsgRayPointOutsideAabb(p0, rMin, rMax, 0.0f) || NwbCsgRayPointOutsideAabb(p1, rMin, rMax, 0.0f))
                         continue;
-                }
-                else if(NwbCsgRayPointOutsideAabb(p0, rMin, rMax, 0.0f) || NwbCsgRayPointOutsideAabb(p1, rMin, rMax, 0.0f)){
-                    continue;
                 }
             }
             const u32 st = NwbCsgRayTryOpaqueOccludedStreamingHwFromHeader(tlas, contextSlot, g_NwbHwFastCsgHeader, materialSlot, testInst, o3, d3, minimum, maximum, csgQuery);

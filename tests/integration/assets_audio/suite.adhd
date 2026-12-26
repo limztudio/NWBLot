@@ -7,6 +7,7 @@
 #include <impl/assets_audio/cook.adhd>
 #include <impl/assets_audio/cook_components.adhd>
 #include <impl/assets_audio/cook_controls.adhd>
+#include <impl/assets_audio/cook_music.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -285,6 +286,60 @@ void VerifyAudioAsset_SnapshotRejectsUnknownBusesNonfiniteGainsAndWrongPayloadTy
     EXPECT_EQ(restored.data.fadeFrames, 100u);
 }
 
+void VerifyAudioAsset_MusicPayloadRejectsCorruptMeterAndLayerCountsWithoutReplacingTheTrack(){
+    CapturingLogger logger;
+    LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::ReportOnly);
+    const Name path = "project/audio/score";
+    AudioMusicAsset music(path);
+    AudioMusicLayer layer;
+    layer.loop = AssetRef<AudioClipAsset>("project/audio/one");
+    layer.outro = AssetRef<AudioClipAsset>("project/audio/end");
+    layer.lowGain = 0.0f;
+    music.data.layers.push_back(layer);
+    layer.loop = AssetRef<AudioClipAsset>("project/audio/two");
+    layer.outro = AssetRef<AudioClipAsset>();
+    music.data.layers.push_back(layer);
+    Vector<u8> binary;
+    EXPECT_FALSE(SerializeAudioMusicAsset(music, binary));
+    music.data.layers[1u].outro = music.data.layers[0u].outro;
+    music.data.transport.beatUnit = 3u;
+    EXPECT_FALSE(SerializeAudioMusicAsset(music, binary));
+    music.data.transport.beatUnit = 8u;
+    music.data.transport.milliBpm = 123456u;
+    ASSERT_TRUE(SerializeAudioMusicAsset(music, binary));
+    Vector<u8> unaligned;
+    unaligned.push_back(0u);
+    ASSERT_TRUE(AppendBinaryVectorPayload(unaligned, binary).has_value());
+    const Span<u8> view(unaligned);
+    AudioMusicAsset restored(path);
+    ASSERT_TRUE(restored.loadBinary(view.subspan(1u, binary.size())));
+    EXPECT_FALSE(restored.loadBinary(view.subspan(1u, binary.size() - 1u)));
+    const Array<usize, 6u> offsets = Array<usize, 6u>(0u, 4u, 16u, 20u, 21u, 24u);
+    for(const usize offset : offsets){
+        const u8 old = binary[offset];
+        binary[offset] = 255u;
+        EXPECT_FALSE(restored.loadBinary(Span<u8>(binary)));
+        binary[offset] = old;
+    }
+    binary.back() = 255u;
+    EXPECT_FALSE(restored.loadBinary(Span<u8>(binary)));
+    EXPECT_EQ(restored.data.transport.milliBpm, 123456u);
+    EXPECT_EQ(restored.data.layers[1u].loop.name(), Name("project/audio/two"));
+
+    AudioMusicPlayerComponentAsset component(Name("project/music/player"));
+    component.component.track = AssetRef<AudioMusicAsset>("project/audio/score");
+    component.component.intensity = 1.25f;
+    EXPECT_FALSE(SerializeComponentAsset(component, binary));
+    component.component.intensity = 0.75f;
+    ASSERT_TRUE(SerializeComponentAsset(component, binary));
+    AudioMusicPlayerComponentAsset loaded(Name("project/music/player"));
+    ASSERT_TRUE(loaded.loadBinary(Span<u8>(binary)));
+    binary[binary.size() - 4u] = 255u;
+    EXPECT_FALSE(loaded.loadBinary(Span<u8>(binary)));
+    EXPECT_EQ(loaded.component.track.name(), path);
+    EXPECT_EQ(loaded.component.intensity, 0.75f);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -293,6 +348,7 @@ NWB_ADHD_GTEST(AudioAsset, CookedFloatPayloadRejectsCorruptionWithoutReplacingTh
 NWB_ADHD_GTEST(AudioAsset, ComponentEnvelopesValidateTypesFlagsAndParameterRanges, VerifyAudioAsset_ComponentEnvelopesValidateTypesFlagsAndParameterRanges)
 NWB_ADHD_GTEST(AudioAsset, EventRejectsAmbiguousSourcesAndCorruptBindingsWithoutReplacingLoadedData, VerifyAudioAsset_EventRejectsAmbiguousSourcesAndCorruptBindingsWithoutReplacingLoadedData)
 NWB_ADHD_GTEST(AudioAsset, SnapshotRejectsUnknownBusesNonfiniteGainsAndWrongPayloadTypes, VerifyAudioAsset_SnapshotRejectsUnknownBusesNonfiniteGainsAndWrongPayloadTypes)
+NWB_ADHD_GTEST(AudioAsset, MusicPayloadRejectsCorruptMeterAndLayerCountsWithoutReplacingTheTrack, VerifyAudioAsset_MusicPayloadRejectsCorruptMeterAndLayerCountsWithoutReplacingTheTrack)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

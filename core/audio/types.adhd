@@ -57,11 +57,14 @@ extern enum AudioError : u8{
     SnapshotPending,
     InvalidSnapshot,
     InvalidEvent,
+    InvalidMusic,
+    TransitionPending,
     InvalidParameter,
     InvalidTimelineConfig,
     TimelineBudgetExceeded,
     InvalidSchedule,
     TimelineFull,
+    InvalidGainBatch,
     InvalidStreamingConfig,
     StreamingBudgetExceeded,
     StreamLimitReached,
@@ -150,6 +153,7 @@ extern class AudioVoiceParams{
     u32 bus;
     b8 looping;
     b8 paused;
+    b8 allowReplacement;
     AudioSpatialMix spatial;
     u32 priority;
     u64 group;
@@ -162,6 +166,16 @@ extern class AudioVoiceHandle{
     u64 generation;
     u32 index;
     b8 valid()const;
+};
+
+[cpp_name("::NWB::Core::AudioGainChange")]
+extern class AudioGainChange{
+    AudioVoiceHandle voice;
+    u64 time;
+    u32 frames;
+    f32 gain;
+    b8 fadeIn;
+    b8 stopAfter;
 };
 
 [cpp_name("::NWB::Core::AudioVoiceSnapshot")]

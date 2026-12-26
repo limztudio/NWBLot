@@ -1,0 +1,90 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_MaxMusicLayers = 8u;
+const u64 s_MusicClockUnits = 240000ul * cast<u64>(s_AudioSampleRate);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+enum<u8> AudioMusicQuantization{
+    Immediate,
+    Beat,
+    Bar,
+}
+
+enum<u8> AudioMusicSection{
+    Stopped,
+    Intro,
+    Loop,
+    Outro,
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class AudioMusicTransport{
+    public u32 milliBpm = 120000u;
+    public u32 beatsPerBar = 4u;
+    public u32 beatUnit = 4u;
+
+    public b8 valid()const{
+        return this.milliBpm >= 1000u && this.milliBpm <= 1000000u && this.beatsPerBar >= 1u && this.beatsPerBar <= 32u && this.beatUnit >= 1u && this.beatUnit <= 32u && (this.beatUnit & (this.beatUnit - 1u)) == 0u;
+    }
+
+    public Expected<u64, AudioError> beatFrame(const u64 origin, const u64 beat)const{
+        if(!this.valid())
+            return MakeUnexpected(AudioError::InvalidMusic);
+        const u64 rate = cast<u64>(this.milliBpm) * this.beatUnit;
+        const u64 cycles = beat / rate;
+        const u64 fraction = ((beat % rate) * s_MusicClockUnits + rate - 1ul) / rate;
+        if(fraction > u64.max - origin || cycles > (u64.max - origin - fraction) / s_MusicClockUnits)
+            return MakeUnexpected(AudioError::InvalidSchedule);
+        return origin + cycles * s_MusicClockUnits + fraction;
+    }
+
+    public Expected<u64, AudioError> boundary(const u64 origin, const u64 earliest, const AudioMusicQuantization quantize)const{
+        if(!this.valid() || cast<u8>(quantize) > cast<u8>(AudioMusicQuantization::Bar))
+            return MakeUnexpected(AudioError::InvalidMusic);
+        if(quantize == AudioMusicQuantization::Immediate)
+            return earliest;
+        if(earliest <= origin)
+            return origin;
+
+        const u64 rate = cast<u64>(this.milliBpm) * this.beatUnit;
+        const u64 elapsed = earliest - origin - 1ul;
+        u64 beat = (elapsed / s_MusicClockUnits) * rate + (elapsed % s_MusicClockUnits) * rate / s_MusicClockUnits + 1ul;
+        if(quantize == AudioMusicQuantization::Bar)
+            beat = ((beat + this.beatsPerBar - 1ul) / this.beatsPerBar) * this.beatsPerBar;
+        return this.beatFrame(origin, beat);
+    }
+}
+
+class AudioMusicOptions{
+    public AudioMusicQuantization quantize = AudioMusicQuantization::Bar;
+    public u32 fadeFrames = 0u;
+    public u32 leadFrames = s_AudioBlockFrames;
+    public f32 intensity = 0.0f;
+
+    public b8 valid()const{
+        return cast<u8>(this.quantize) <= cast<u8>(AudioMusicQuantization::Bar) && IsFinite(VectorSingle(this.intensity)) && this.intensity >= 0.0f && this.intensity <= 1.0f;
+    }
+}
+
+class AudioMusicStatus{
+    public AudioMusicSection section = AudioMusicSection::Stopped;
+    public b8 preparing = false;
+    public b8 transitioning = false;
+    public u64 origin = 0ul;
+    public u64 nextBoundary = 0ul;
+    public u64 loopStart = 0ul;
+    public f32 intensity = 0.0f;
+    public AudioError error = AudioError::None;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

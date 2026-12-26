@@ -40,6 +40,8 @@ struct AudioStreamingConfig{
 struct AudioStreamSnapshot{
     u64 starvedFrames = 0u;
     u32 bufferedFrames = 0u;
+    u32 sampleRate = 0u;
+    u32 frameCount = 0u;
     b8 ready = false;
     AudioError::Enum error = AudioError::None;
 };

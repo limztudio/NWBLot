@@ -114,6 +114,8 @@ AudioStreamSnapshot AudioStreamLane::snapshot()const noexcept{
     return {
         .starvedFrames = m_starved.load(MemoryOrder::relaxed),
         .bufferedFrames = ready && end > begin && end - begin <= m_capacity ? static_cast<u32>(end - begin) : 0u,
+        .sampleRate = ready ? m_info.sampleRate : 0u,
+        .frameCount = ready ? m_info.frameCount : 0u,
         .ready = ready,
         .error = current ? error : AudioError::None,
     };

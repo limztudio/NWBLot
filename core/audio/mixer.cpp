@@ -458,6 +458,7 @@ void AudioMixer::reset()noexcept{
         m_slots[index].superseded = false;
         m_slots[index].stopping = false;
         m_slots[index].scheduled = false;
+        m_slots[index].gainAction = s_NoAction;
         m_slots[index].streamReady.store(true, MemoryOrder::relaxed);
         m_slots[index].stream = s_NoStream;
         m_slots[index].settings = {};

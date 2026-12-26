@@ -9,6 +9,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+const StringView s_AudioMusicPlayerDiagnostic = "Music player";
+const u32 s_AudioMusicPlayerVersion = 1u;
 const StringView s_AudioEmitterDiagnostic = "Audio emitter";
 const StringView s_AudioListenerDiagnostic = "Audio listener";
 const u32 s_AudioEmitterVersion = 7u;
@@ -51,6 +53,21 @@ class AudioListenerComponentAsset : IComponent{
     public b8 appendValidatedComponentPayload(mut Vector<u8> outBinary)const override;
 }
 
+[asset("audio_music_player_component")]
+class AudioMusicPlayerComponentAsset : IComponent{
+    public AudioMusicPlayerComponent component;
+
+    public b8 allowsMultipleInstances()const override{ return false; }
+    public b8 loadBinary(const Span<u8> binary)override;
+    public b8 loadComponentPayload(const Span<u8> payload)override;
+    public b8 validatePayload()const override;
+    public void applyToEntity(mut Entity entity)const override{
+        entity.addComponent<AudioMusicPlayerComponent>() = this.component;
+    }
+    public b8 serializeComponentPayload(mut Vector<u8> outPayload)const override;
+    public b8 appendValidatedComponentPayload(mut Vector<u8> outBinary)const override;
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -88,6 +105,23 @@ const usize s_AudioEmitterPayloadBytes = size_of<u32>() + size_of<NameHash>() + 
 const usize s_AudioListenerPayloadBytes = size_of<u32>() + size_of<NameHash>() + size_of<AudioListenerSettings>();
 static_assert(s_AudioEmitterPayloadBytes == 112u, "Audio emitter layout mismatch");
 static_assert(s_AudioListenerPayloadBytes == 80u, "Audio listener layout mismatch");
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[serialize]
+class AudioMusicPlayerSettings{
+    public u32 fadeFrames = 0u;
+    public u32 leadFrames = 0u;
+    public f32 intensity = 0.0f;
+    public u8 quantize = 0u;
+    public u8 playing = 0u;
+    public u16 reserved = 0u;
+}
+
+const usize s_AudioMusicPlayerPayloadBytes = size_of<u32>() + size_of<NameHash>() + size_of<AudioMusicPlayerSettings>();
+static_assert(size_of<AudioMusicPlayerSettings>() == 16u, "Music player settings layout mismatch");
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

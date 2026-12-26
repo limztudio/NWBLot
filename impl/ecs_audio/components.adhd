@@ -3,6 +3,7 @@
 
 
 #include <impl/assets_audio/control_assets.adhd>
+#include <impl/assets_audio/music.adhd>
 #include <impl/audio/spatial.adhd>
 
 
@@ -90,6 +91,35 @@ class AudioEmitterComponent{
     public u32 seekFrame()const{ return this.m_seekFrame; }
 }
 
+[component("audio_music_player")]
+class AudioMusicPlayerComponent{
+    public AssetRef<AudioMusicAsset> track;
+    public AudioMusicQuantization quantize = AudioMusicQuantization::Bar;
+    public u32 fadeFrames = 0u;
+    public u32 leadFrames = s_AudioBlockFrames;
+    public f32 intensity = 0.0f;
+    public b8 playing = true;
+    private u64 m_revision = 0ul;
+
+    public void play(const AssetRef<AudioMusicAsset> track){
+        this.track = track;
+        this.playing = true;
+        ++this.m_revision;
+    }
+
+    public void finish(){ this.playing = false; }
+    public u64 revision()const{ return this.m_revision; }
+
+    public AudioMusicOptions options()const{
+        AudioMusicOptions result;
+        result.quantize = this.quantize;
+        result.fadeFrames = this.fadeFrames;
+        result.leadFrames = this.leadFrames;
+        result.intensity = this.intensity;
+        return result;
+    }
+}
+
 [component("audio_listener")]
 class AudioListenerComponent{
     public AssetRef<AudioSnapshotAsset> snapshot;
@@ -115,6 +145,10 @@ b8 ValidAudioEmitter(const AudioEmitterComponent emitter){
         && (emitter.priority == s_AudioInheritPriority || emitter.priority <= s_AudioMaxPriority)
         && ValidAudioSpatialSettings(emitter.minDistance, emitter.maxDistance, emitter.dopplerScale)
     ;
+}
+
+b8 ValidAudioMusicPlayer(const AudioMusicPlayerComponent player){
+    return player.track.valid() && player.options().valid();
 }
 
 b8 ValidAudioListener(const AudioListenerComponent listener){

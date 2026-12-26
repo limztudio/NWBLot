@@ -25,6 +25,20 @@ class AudioStreamLane;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+struct AudioGainRamp{
+    f32 start = 1.0f;
+    f32 target = 1.0f;
+    u32 frames = 0u;
+    u32 remaining = 0u;
+
+    [[nodiscard]] f32 current()const noexcept{
+        if(!remaining)
+            return target;
+        const f32 weight = static_cast<f32>(remaining) / static_cast<f32>(frames);
+        return start * weight + target * (1.0f - weight);
+    }
+};
+
 struct AudioVoice{
     static constexpr u64 s_FrameUnits = static_cast<u64>(s_AudioSampleRate) << 16u;
 
@@ -38,7 +52,12 @@ struct AudioVoice{
     u8 channels = 0u;
     u8 bus = s_AudioMasterBus;
     u8 priority = s_AudioDefaultPriority;
-    b8 virtualized = false;
+    b8 virtualized : 1 = false;
+    b8 automatedGains : 1 = false;
+    b8 spatial : 1 = false;
+    b8 looping : 1 = false;
+    b8 paused : 1 = false;
+    f32 gain = 1.0f;
     f32 pitch = 1.0f;
     f32 left = 1.0f;
     f32 right = 1.0f;
@@ -49,18 +68,14 @@ struct AudioVoice{
     f32 startPitch = 1.0f;
     u32 pitchFrames = 0u;
     u32 pitchRemaining = 0u;
-    b8 automatedGains = false;
-    b8 spatial = false;
-    b8 looping = false;
-    b8 paused = false;
     u32 streamFrames = 0u;
 
 
     [[nodiscard]] static u64 PlaybackStep(u32 sampleRate, f32 pitch)noexcept NWB_AUDIO_NONBLOCKING;
     [[nodiscard]] u32 sourceFrame()const noexcept{ return static_cast<u32>(position / s_FrameUnits); }
     void setMix(f32 volume, f32 pan, f32 nextPitch, b8 pointSource, b8 automate, u32 frames, b8 scheduled)noexcept NWB_AUDIO_NONBLOCKING;
-    void mix(Span<f32> output)noexcept NWB_AUDIO_NONBLOCKING;
-    [[nodiscard]] AudioVoiceState::Enum mix(AudioStreamLane& stream, Span<f32> output)noexcept NWB_AUDIO_NONBLOCKING;
+    void mix(Span<f32> output, AudioGainRamp envelope)noexcept NWB_AUDIO_NONBLOCKING;
+    [[nodiscard]] AudioVoiceState::Enum mix(AudioStreamLane& stream, Span<f32> output, AudioGainRamp envelope)noexcept NWB_AUDIO_NONBLOCKING;
 
 
 private:

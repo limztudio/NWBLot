@@ -5,6 +5,7 @@
 #include <impl/assets_audio/cook.adhd>
 #include <impl/assets_audio/cook_components.adhd>
 #include <impl/assets_audio/cook_controls.adhd>
+#include <impl/assets_audio/cook_music.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -14,8 +15,27 @@ Expected<AudioEmitterComponentAsset> CookAudioEmitter(const AudioEmitterCookEntr
     return BuildComponentAssetFromEntry<AudioEmitterComponentAsset, AudioEmitterCookEntry>(entry);
 }
 
+Expected<AudioMusicPlayerComponentAsset> CookAudioMusicPlayer(const AudioMusicPlayerCookEntry entry){
+    return BuildComponentAssetFromEntry<AudioMusicPlayerComponentAsset, AudioMusicPlayerCookEntry>(entry);
+}
+
 Expected<AudioListenerComponentAsset> CookAudioListener(const AudioListenerCookEntry entry){
     return BuildComponentAssetFromEntry<AudioListenerComponentAsset, AudioListenerCookEntry>(entry);
+}
+
+b8 ExtractAudioMusicDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
+    const auto entry = ReadCookDependencyEntry<AudioMusicCookEntry>(context, s_AudioMusicDiagnostic, ParseAudioMusicMetadata);
+    if(!entry.has_value())
+        return false;
+    for(const AudioMusicLayer layer : entry.value().data.layers){
+        if(layer.intro.valid() && !collector.addAssetDependency(layer.intro.name(), AudioClipAsset::AssetTypeName()))
+            return false;
+        if(!collector.addAssetDependency(layer.loop.name(), AudioClipAsset::AssetTypeName()))
+            return false;
+        if(layer.outro.valid() && !collector.addAssetDependency(layer.outro.name(), AudioClipAsset::AssetTypeName()))
+            return false;
+    }
+    return true;
 }
 
 b8 ExtractAudioEventDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
@@ -50,11 +70,18 @@ b8 ExtractAudioListenerDependencies(const CookDependencyItemContext context, mut
     return !snapshot.valid() || collector.addAssetDependency(snapshot.name(), AudioSnapshotAsset::AssetTypeName());
 }
 
+b8 ExtractAudioMusicPlayerDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
+    const auto entry = ReadCookDependencyEntry<AudioMusicPlayerCookEntry>(context, s_AudioMusicPlayerDiagnostic, ParseAudioMusicPlayerMetadata);
+    return entry.has_value() && collector.addAssetDependency(entry.value().component.track.name(), AudioMusicAsset::AssetTypeName());
+}
+
 b8 RegisterAudioCookDependencies(mut CookDependencyRegistry registry){
     return
-        registry.registerType(AudioEventAsset::AssetTypeName(), ExtractAudioEventDependencies)
+        registry.registerType(AudioMusicAsset::AssetTypeName(), ExtractAudioMusicDependencies)
+        && registry.registerType(AudioEventAsset::AssetTypeName(), ExtractAudioEventDependencies)
         && registry.registerType(AudioSnapshotAsset::AssetTypeName(), ExtractAudioSnapshotDependencies)
         && registry.registerType(AudioEmitterComponentAsset::AssetTypeName(), ExtractAudioEmitterDependencies, IComponent::AssetTypeName())
+        && registry.registerType(AudioMusicPlayerComponentAsset::AssetTypeName(), ExtractAudioMusicPlayerDependencies, IComponent::AssetTypeName())
         && registry.registerType(AudioListenerComponentAsset::AssetTypeName(), ExtractAudioListenerDependencies, IComponent::AssetTypeName())
     ;
 }
@@ -68,10 +95,12 @@ registration AssetPairedSidecar(s_FlacExtension);
 registration AssetPairedSidecar(s_OggExtension);
 registration AssetPairedSidecar(s_OpusExtension);
 registration CookEntry(AudioClipCookEntry, AudioClipAsset, AudioClipAssetCodec, s_AudioClipDiagnostic, true, "audio_clip", false, ParseAudioClipCookMetadata, BuildAudioClipAsset);
+registration CookEntry(AudioMusicCookEntry, AudioMusicAsset, AudioMusicAssetCodec, s_AudioMusicDiagnostic, true, "audio_music", false, ParseAudioMusicMetadata, BuildAudioMusicAsset);
 registration CookEntry(AudioEventCookEntry, AudioEventAsset, AudioEventAssetCodec, s_AudioEventDiagnostic, true, "audio_event", false, ParseAudioEventMetadata, BuildAudioEventAsset);
 registration CookEntry(AudioSnapshotCookEntry, AudioSnapshotAsset, AudioSnapshotAssetCodec, s_AudioSnapshotDiagnostic, true, "audio_snapshot", false, ParseAudioSnapshotMetadata, BuildAudioSnapshotAsset);
 registration CookEntry(AudioEmitterCookEntry, AudioEmitterComponentAsset, AudioEmitterCodec, s_AudioEmitterDiagnostic, true, "component", true, ParseAudioEmitterMetadata, CookAudioEmitter);
 registration CookEntry(AudioListenerCookEntry, AudioListenerComponentAsset, AudioListenerCodec, s_AudioListenerDiagnostic, true, "component", true, ParseAudioListenerMetadata, CookAudioListener);
+registration CookEntry(AudioMusicPlayerCookEntry, AudioMusicPlayerComponentAsset, AudioMusicPlayerCodec, s_AudioMusicPlayerDiagnostic, true, "component", true, ParseAudioMusicPlayerMetadata, CookAudioMusicPlayer);
 registration CookDependency(RegisterAudioCookDependencies);
 
 

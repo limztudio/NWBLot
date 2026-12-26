@@ -1,0 +1,67 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_audio/music.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 AudioMusicData::valid()const{
+    if(!this.transport.valid() || this.layers.empty() || this.layers.size() > s_MaxMusicLayers || this.bus >= s_AudioMaxBuses || this.priority > s_AudioMaxPriority)
+        return false;
+    const b8 outro = this.layers[0u].outro.valid();
+    for(const AudioMusicLayer layer : this.layers){
+        if(!layer.loop.valid() || layer.intro.valid() != (this.introBars != 0u) || layer.outro.valid() != outro)
+            return false;
+        if(!IsFinite(VectorSingle(layer.lowGain, layer.highGain, 0.0f, 0.0f)) || Min(layer.lowGain, layer.highGain) < 0.0f || Max(layer.lowGain, layer.highGain) > 1.0f)
+            return false;
+    }
+    return true;
+}
+
+b8 AudioMusicAsset::loadBinary(const Span<u8> binary){
+    if(!this.checkVirtualPath(s_AudioMusicDiagnostic))
+        return false;
+    usize cursor = 0u;
+    const auto decoded = ReadPOD<AudioMusicHeader>(binary, cursor);
+    if(!decoded.has_value())
+        return false;
+    const AudioMusicHeader header = decoded.value();
+    if(header.magic != s_AudioMusicMagic || header.version != s_AudioMusicVersion || header.count == 0u || header.count > s_MaxMusicLayers || header.streaming > 1u || binary.size() != cursor + header.count * s_AudioLayerBytes)
+        return false;
+    AudioMusicData candidate;
+    candidate.transport.milliBpm = header.milliBpm;
+    candidate.transport.beatsPerBar = header.beatsPerBar;
+    candidate.transport.beatUnit = header.beatUnit;
+    candidate.introBars = header.introBars;
+    candidate.bus = header.bus;
+    candidate.priority = header.priority;
+    candidate.streaming = header.streaming != 0u;
+    candidate.layers.reserve(header.count);
+    for(u32 i = 0u; i < header.count; ++i){
+        const auto intro = ReadPOD<NameHash>(binary, cursor);
+        const auto loop = ReadPOD<NameHash>(binary, cursor);
+        const auto outro = ReadPOD<NameHash>(binary, cursor);
+        const auto lowGain = ReadPOD<f32>(binary, cursor);
+        const auto highGain = ReadPOD<f32>(binary, cursor);
+        if(!intro.has_value() || !loop.has_value() || !outro.has_value() || !lowGain.has_value() || !highGain.has_value())
+            return false;
+        AudioMusicLayer layer;
+        layer.intro.virtualPath = Name(intro.value());
+        layer.loop.virtualPath = Name(loop.value());
+        layer.outro.virtualPath = Name(outro.value());
+        layer.lowGain = lowGain.value();
+        layer.highGain = highGain.value();
+        candidate.layers.push_back(layer);
+    }
+    if(!candidate.valid())
+        return false;
+    this.data = candidate;
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -71,11 +71,14 @@ namespace AudioError{
         SnapshotPending,
         InvalidSnapshot,
         InvalidEvent,
+        InvalidMusic,
+        TransitionPending,
         InvalidParameter,
         InvalidTimelineConfig,
         TimelineBudgetExceeded,
         InvalidSchedule,
         TimelineFull,
+        InvalidGainBatch,
         InvalidStreamingConfig,
         StreamingBudgetExceeded,
         StreamLimitReached,
@@ -161,6 +164,7 @@ struct AudioVoiceParams{
     u32 bus = s_AudioMasterBus;
     b8 looping = false;
     b8 paused = false;
+    b8 allowReplacement = true;
     AudioSpatialMix spatial{};
     u32 priority = s_AudioInheritPriority;
     u64 group = 0u;
@@ -175,6 +179,15 @@ struct AudioVoiceHandle{
 
     [[nodiscard]] b8 valid()const noexcept{ return generation != 0u && index != Limit<u32>::s_Max; }
     [[nodiscard]] b8 operator==(const AudioVoiceHandle&)const noexcept = default;
+};
+
+struct AudioGainChange{
+    AudioVoiceHandle voice{};
+    u64 time = 0u;
+    u32 frames = 0u;
+    f32 gain = 1.0f;
+    b8 fadeIn = false;
+    b8 stopAfter = false;
 };
 
 struct AudioVoiceSnapshot{

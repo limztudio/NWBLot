@@ -32,6 +32,11 @@ namespace AudioMixerOperation{
         Schedule,
         Start,
         ClearTimeline,
+        Gain,
+        FadeIn,
+        FadeOut,
+        EndGain,
+        EndFadeOut,
         Stop,
         Pause,
         Resume,
@@ -90,6 +95,8 @@ private:
 
     static_assert(sizeof(Command) == 32u);
 
+    struct Slot;
+
     struct TimedAction{
         Atomic<u64> order{ 0u };
         u64 frame = 0u;
@@ -113,7 +120,7 @@ private:
         void push(u16 index)noexcept NWB_AUDIO_NONBLOCKING;
         void siftDown(u32 position)noexcept;
         [[nodiscard]] u16 pop()noexcept NWB_AUDIO_NONBLOCKING;
-        void prune(Span<const AudioVoice> voices)noexcept NWB_AUDIO_NONBLOCKING;
+        void prune(Span<const AudioVoice> voices, Span<const Slot> slots)noexcept NWB_AUDIO_NONBLOCKING;
     };
 
     struct Admission{
@@ -132,6 +139,7 @@ private:
         MixSettings settings;
         u16 stream = s_NoStream;
         u16 replaces = s_NoSlot;
+        u16 gainAction = s_NoAction;
         u8 priority = s_AudioDefaultPriority;
         b8 superseded = false;
         b8 stopping = false;
@@ -165,6 +173,7 @@ public:
     [[nodiscard]] u64 sampleClock()const noexcept{ return m_renderHead.load(MemoryOrder::acquire); }
     [[nodiscard]] Expected<void, AudioError::Enum> prepareTimeline(const AudioTimelineConfig& config = {});
     [[nodiscard]] Expected<void, AudioError::Enum> clearTimeline()noexcept;
+    [[nodiscard]] Expected<void, AudioError::Enum> scheduleGains(Span<const AudioGainChange> changes)noexcept;
     [[nodiscard]] Expected<AudioVoiceHandle, AudioError::Enum> play(const AudioClip& clip, const AudioVoiceParams& params = {})noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> prepareStreaming(const AudioStreamingConfig& config = {});
     [[nodiscard]] Expected<AudioVoiceHandle, AudioError::Enum> playStream(const IAudioStreamSource& source, const Name& path, const AudioVoiceParams& params = {});
@@ -225,10 +234,12 @@ private:
     void retire(u32 index)noexcept;
     void apply(const Command& command)noexcept;
     void receive(const Command& command, u64 frame)noexcept;
+    [[nodiscard]] AudioGainRamp gainRamp(u32 index, u64 frame)const noexcept;
+    [[nodiscard]] b8 applyGain(u16 action, u64 frame)noexcept;
     void dispatch(u64 frame)noexcept;
     [[nodiscard]] b8 outranks(u16 a, u16 b)const noexcept;
     void selectVoices()noexcept NWB_AUDIO_NONBLOCKING;
-    void mixRange(Span<f32> interleaved)noexcept NWB_AUDIO_NONBLOCKING;
+    void mixRange(Span<f32> interleaved, u64 frame)noexcept NWB_AUDIO_NONBLOCKING;
     void mix(Span<f32> interleaved, u64 firstFrame)noexcept NWB_AUDIO_NONBLOCKING;
 
 

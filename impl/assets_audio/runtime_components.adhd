@@ -157,7 +157,68 @@ b8 AudioListenerComponentAsset::appendValidatedComponentPayload(mut Vector<u8> o
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+b8 AudioMusicPlayerComponentAsset::loadBinary(const Span<u8> binary){
+    AudioMusicPlayerComponentAsset candidate(this.virtualPath());
+    if(!ComponentAssetBinaryCodec().loadBinary(binary, candidate))
+        return false;
+    this.component = candidate.component;
+    return true;
+}
+
+b8 AudioMusicPlayerComponentAsset::loadComponentPayload(const Span<u8> payload){
+    if(payload.size() != s_AudioMusicPlayerPayloadBytes)
+        return false;
+    usize cursor = 0u;
+    const auto version = ReadPOD<u32>(payload, cursor);
+    const auto hash = ReadPOD<NameHash>(payload, cursor);
+    const auto decoded = ReadPOD<AudioMusicPlayerSettings>(payload, cursor);
+    if(!version.has_value() || version.value() != s_AudioMusicPlayerVersion || !hash.has_value() || !decoded.has_value())
+        return false;
+    const AudioMusicPlayerSettings p = decoded.value();
+    if(p.quantize > cast<u8>(AudioMusicQuantization::Bar) || p.playing > 1u || p.reserved != 0u)
+        return false;
+    AudioMusicPlayerComponent candidate;
+    candidate.track.virtualPath = Name(hash.value());
+    candidate.fadeFrames = p.fadeFrames;
+    candidate.leadFrames = p.leadFrames;
+    candidate.intensity = p.intensity;
+    candidate.quantize = cast<AudioMusicQuantization>(p.quantize);
+    candidate.playing = p.playing != 0u;
+    if(!ValidAudioMusicPlayer(candidate))
+        return false;
+    this.component = candidate;
+    return true;
+}
+
+b8 AudioMusicPlayerComponentAsset::validatePayload()const{
+    return this.checkVirtualPath(s_AudioMusicPlayerDiagnostic) && ValidAudioMusicPlayer(this.component);
+}
+
+b8 AudioMusicPlayerComponentAsset::serializeComponentPayload(mut Vector<u8> outPayload)const{
+    outPayload.clear();
+    return this.validatePayload() && this.appendValidatedComponentPayload(outPayload);
+}
+
+b8 AudioMusicPlayerComponentAsset::appendValidatedComponentPayload(mut Vector<u8> outBinary)const{
+    if(!CanAppendBytes(outBinary, s_AudioMusicPlayerPayloadBytes))
+        return false;
+    AppendPOD(outBinary, s_AudioMusicPlayerVersion);
+    AppendPOD(outBinary, this.component.track.name().hash());
+    AudioMusicPlayerSettings payload;
+    payload.fadeFrames = this.component.fadeFrames;
+    payload.leadFrames = this.component.leadFrames;
+    payload.intensity = this.component.intensity;
+    payload.quantize = cast<u8>(this.component.quantize);
+    payload.playing = cast<u8>(this.component.playing);
+    return AppendFixedPodPayload(payload, outBinary);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 register_asset AudioEmitterComponentAsset using TypedComponentAutoRegistrar<AudioEmitterComponentAsset>;
+register_asset AudioMusicPlayerComponentAsset using TypedComponentAutoRegistrar<AudioMusicPlayerComponentAsset>;
 register_asset AudioListenerComponentAsset using TypedComponentAutoRegistrar<AudioListenerComponentAsset>;
 
 

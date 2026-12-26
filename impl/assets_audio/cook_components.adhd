@@ -10,6 +10,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+type AudioMusicPlayerCookEntry = TypedComponentCookEntry<AudioMusicPlayerComponent>;
+type AudioMusicPlayerCodec = TypedComponentAssetCodec<AudioMusicPlayerComponentAsset>;
 type AudioEmitterCookEntry = TypedComponentCookEntry<AudioEmitterComponent>;
 type AudioListenerCookEntry = TypedComponentCookEntry<AudioListenerComponent>;
 type AudioEmitterCodec = TypedComponentAssetCodec<AudioEmitterComponentAsset>;
@@ -118,6 +120,55 @@ Expected<AudioListenerCookEntry> ParseAudioListenerMetadata(const Name virtualPa
         return MakeUnexpected(Failure());
     if(!ValidAudioListener(entry.component)){
         error("Invalid audio listener settings in '{}'", file);
+        return MakeUnexpected(Failure());
+    }
+    return entry;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<AudioMusicPlayerCookEntry> ParseAudioMusicPlayerMetadata(const Name virtualPath, const Path file, const MetascriptValue value){
+    AudioMusicPlayerCookEntry entry;
+    if(!AssignCookEntryVirtualPath(virtualPath, file, s_AudioMusicPlayerDiagnostic, entry) || !CheckMetadataAssetMap(file, value, s_AudioMusicPlayerDiagnostic))
+        return MakeUnexpected(Failure());
+    if(!ValidateMetadataAssetFields(file, value, s_AudioMusicPlayerDiagnostic, lambda[](const StringView key) -> b8{
+        return key == "track" || key == "intensity" || key == "lead_frames" || key == "fade_frames" || key == "quantize" || key == "play_on_start";
+    }))
+        return MakeUnexpected(Failure());
+    const auto text = ReadMetadataStringField(file, value, s_AudioMusicPlayerDiagnostic, "track", true);
+    if(!text.has_value())
+        return MakeUnexpected(Failure());
+    const auto track = ParseReservedAssetRefText<AudioMusicAsset>(file, s_AudioMusicPlayerDiagnostic, "track", text.value().text);
+    if(!track.has_value())
+        return MakeUnexpected(Failure());
+    entry.component.track = track.value();
+    i32 fade = 0;
+    i32 lead = cast<i32>(s_AudioBlockFrames);
+    if(
+        !ReadOptionalI32Field(file, value, s_AudioMusicPlayerDiagnostic, "fade_frames", fade)
+        || !ReadOptionalI32Field(file, value, s_AudioMusicPlayerDiagnostic, "lead_frames", lead)
+        || !ReadOptionalFiniteF32Field(file, value, s_AudioMusicPlayerDiagnostic, "intensity", entry.component.intensity)
+        || !ReadOptionalMetadataBoolField(file, value, s_AudioMusicPlayerDiagnostic, "play_on_start", entry.component.playing)
+        || fade < 0 || lead < 0
+    )
+        return MakeUnexpected(Failure());
+    entry.component.fadeFrames = cast<u32>(fade);
+    entry.component.leadFrames = cast<u32>(lead);
+    const auto quantize = ReadMetadataStringField(file, value, s_AudioMusicPlayerDiagnostic, "quantize", false);
+    if(!quantize.has_value())
+        return MakeUnexpected(Failure());
+    if(quantize.value().present){
+        if(quantize.value().text == "immediate")
+            entry.component.quantize = AudioMusicQuantization::Immediate;
+        else if(quantize.value().text == "beat")
+            entry.component.quantize = AudioMusicQuantization::Beat;
+        else if(quantize.value().text != "bar")
+            return MakeUnexpected(Failure());
+    }
+    if(!ValidAudioMusicPlayer(entry.component)){
+        error("Invalid music player settings in '{}'", file);
         return MakeUnexpected(Failure());
     }
     return entry;

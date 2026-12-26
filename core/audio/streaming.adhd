@@ -14,6 +14,8 @@ extern class AudioStreamingConfig{
 extern class AudioStreamSnapshot{
     u64 starvedFrames;
     u32 bufferedFrames;
+    u32 sampleRate;
+    u32 frameCount;
     b8 ready;
     AudioError error;
 };

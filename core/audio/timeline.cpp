@@ -99,7 +99,7 @@ u16 AudioMixer::Timeline::pop()noexcept NWB_AUDIO_NONBLOCKING{
     return result;
 }
 
-void AudioMixer::Timeline::prune(const Span<const AudioVoice> voices)noexcept NWB_AUDIO_NONBLOCKING{
+void AudioMixer::Timeline::prune(const Span<const AudioVoice> voices, const Span<const Slot> slots)noexcept NWB_AUDIO_NONBLOCKING{
     if(!stale)
         return;
     stale = false;
@@ -108,7 +108,8 @@ void AudioMixer::Timeline::prune(const Span<const AudioVoice> voices)noexcept NW
         const u16 index = heap[i];
         TimedAction& action = actions[index];
         const Command& command = action.command;
-        if(command.index != s_NoSlot && voices[command.index].generation != command.generation)
+        const b8 ending = command.operation == AudioMixerOperation::EndGain || command.operation == AudioMixerOperation::EndFadeOut;
+        if(command.index != s_NoSlot && (voices[command.index].generation != command.generation || (ending && slots[command.index].gainAction != index)))
             action.order.store(0u, MemoryOrder::release);
         else{
             heap[live] = index;
@@ -164,6 +165,81 @@ Expected<void, AudioError::Enum> AudioMixer::clearTimeline()noexcept{
     if(queueFull())
         return MakeUnexpected(AudioError::CommandQueueFull);
     publish({ .operation = AudioMixerOperation::ClearTimeline });
+    return {};
+}
+
+Expected<void, AudioError::Enum> AudioMixer::scheduleGains(const Span<const AudioGainChange> changes)noexcept{
+    if(const auto owner = checkProducer(); !owner)
+        return MakeUnexpected(owner.error());
+    constexpr usize s_MaxChanges = 64u;
+    if(changes.empty() || changes.size() > s_MaxChanges || changes.size() > m_commandCapacity)
+        return MakeUnexpected(AudioError::InvalidGainBatch);
+
+    const u64 write = m_published.load(MemoryOrder::relaxed);
+    if(write - m_consumed.load(MemoryOrder::acquire) + changes.size() > m_commandCapacity)
+        return MakeUnexpected(AudioError::CommandQueueFull);
+
+    u64 deadline = Limit<u64>::s_Max;
+    for(const AudioGainChange& change : changes){
+        if(const auto valid = checkVoice(change.voice); !valid)
+            return MakeUnexpected(valid.error());
+        const Slot& slot = m_slots[change.voice.index];
+        if(slot.stopping)
+            return MakeUnexpected(AudioError::InvalidVoice);
+        if(!IsFinite(change.gain) || change.gain < 0.0f || change.gain > 1.0f || (change.stopAfter && (change.fadeIn || change.gain != 0.0f)))
+            return MakeUnexpected(AudioError::InvalidGainBatch);
+        if(change.time > Limit<u64>::s_Max - change.frames)
+            return MakeUnexpected(AudioError::InvalidSchedule);
+        if(change.time)
+            deadline = Min(deadline, change.time);
+        if(change.fadeIn && slot.stream != s_NoStream){
+            if(!slot.streamReady.load(MemoryOrder::relaxed))
+                return MakeUnexpected(AudioError::StreamNotReady);
+            const AudioStreamSnapshot state = m_streams.m_lanes[slot.stream].snapshot();
+            if(state.error != AudioError::None)
+                return MakeUnexpected(state.error);
+            if(!state.ready || !state.bufferedFrames)
+                return MakeUnexpected(AudioError::StreamNotReady);
+        }
+    }
+
+    if(!m_timeline.capacity){
+        if(const auto result = prepareTimeline(); !result)
+            return MakeUnexpected(result.error());
+    }
+    if(changes.size() > m_timeline.capacity)
+        return MakeUnexpected(AudioError::InvalidGainBatch);
+    Array<u16, s_MaxChanges> free{};
+    usize count = 0u;
+    for(u32 i = 0u; i < m_timeline.capacity && count < changes.size(); ++i){
+        const u32 index = (m_timeline.next + i) % m_timeline.capacity;
+        if(!m_timeline.actions[index].order.load(MemoryOrder::acquire)){
+            free[count] = static_cast<u16>(index);
+            ++count;
+        }
+    }
+    if(count != changes.size())
+        return MakeUnexpected(AudioError::TimelineFull);
+    if(deadline < sampleClock())
+        return MakeUnexpected(AudioError::InvalidSchedule);
+
+    for(usize i = 0u; i < count; ++i){
+        const AudioGainChange& change = changes[i];
+        TimedAction& action = m_timeline.actions[free[i]];
+        action.frame = change.time;
+        action.stopTime = 0u;
+        action.command = {
+            .generation = change.voice.generation,
+            .argument = change.frames,
+            .index = static_cast<u16>(change.voice.index),
+            .operation = change.fadeIn ? AudioMixerOperation::FadeIn : (change.stopAfter ? AudioMixerOperation::FadeOut : AudioMixerOperation::Gain),
+            .volume = change.gain,
+        };
+        action.order.store(AllocateServiceIdentity(), MemoryOrder::relaxed);
+        m_commands[(write + i) % m_commandCapacity] = { .argument = free[i], .operation = AudioMixerOperation::Schedule };
+    }
+    m_timeline.next = (free[count - 1u] + 1u) % m_timeline.capacity;
+    m_published.store(write + count, MemoryOrder::release);
     return {};
 }
 

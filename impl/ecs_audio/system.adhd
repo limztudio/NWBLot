@@ -3,6 +3,7 @@
 
 
 #include <impl/ecs_audio/components.adhd>
+#include <impl/audio/music_player.adhd>
 #include <impl/audio/clip_stream.adhd>
 #include <impl/ecs_scene/component_types.adhd>
 
@@ -53,6 +54,10 @@ VectorSingle AudioVelocity(const VectorSingle current, const VectorSingle previo
             return velocity;
     }
     return VectorSingle(0.0f);
+}
+
+b8 RetryMusicAdmission(const AudioError reason){
+    return reason == AudioError::CommandQueueFull || reason == AudioError::VoiceLimitReached || reason == AudioError::StreamLimitReached;
 }
 
 AudioListenerFrame ReadAudioListener(mut World world, const AudioListenerFrame previous, const f32 delta){
@@ -234,6 +239,12 @@ class AudioSystem{
     private Optional<mut AudioMixer> m_mixer;
     private Optional<AudioClipStreamSource> m_streamSource;
     private HashMap<Name, AudioClip> m_clips;
+    private HashMap<Name, UniquePtr<AudioMusicAsset>> m_tracks;
+    private AudioMusicPlayer m_music;
+    private EntityID m_musicOwner = s_InvalidEntityId;
+    private AssetRef<AudioMusicAsset> m_requestedTrack;
+    private u64 m_musicRevision = 0ul;
+    private f32 m_requestedIntensity = 0.0f;
     private HashMap<Name, AudioEventSequence> m_events;
     private HashMap<Name, UniquePtr<AudioSnapshotAsset>> m_snapshots;
     private AssetRef<AudioSnapshotAsset> m_appliedSnapshot;
@@ -247,6 +258,7 @@ class AudioSystem{
     public AudioSystem(mut AssetManager assets, mut AudioMixer mixer){
         this.attach(assets, mixer);
         this.readAccess<AudioListenerComponent>();
+        this.readAccess<AudioMusicPlayerComponent>();
         this.readAccess<TransformComponent>();
         this.writeAccess<AudioEmitterComponent>();
     }
@@ -289,6 +301,129 @@ class AudioSystem{
         if(!clip.valid() || !this.m_clips.try_emplace(name, clip).second)
             return MakeUnexpected(Failure());
         return clip;
+    }
+
+    private Expected<void, AudioError> prepareMusicVoice(mut MusicDeck deck, const AudioMusicLayer layer, const AudioMusicSection section, const u32 bus, const u32 priority){
+        AssetRef<AudioClipAsset> reference = layer.loop;
+        if(section == AudioMusicSection::Intro)
+            reference = layer.intro;
+        else if(section == AudioMusicSection::Outro)
+            reference = layer.outro;
+
+        AudioVoiceParams params;
+        params.bus = bus;
+        params.priority = priority;
+        params.paused = true;
+        params.allowReplacement = false;
+        params.looping = section == AudioMusicSection::Loop;
+        MusicVoice voice;
+        voice.section = section;
+        voice.lowGain = layer.lowGain;
+        voice.highGain = layer.highGain;
+        if(deck.streaming){
+            if(!this.m_streamSource.has_value())
+                return MakeUnexpected(AudioError::InvalidStream);
+            const auto streamed = this.m_mixer.value().playStream(this.m_streamSource.value(), reference.name(), params);
+            if(!streamed.has_value())
+                return MakeUnexpected(streamed.error());
+            voice.handle = streamed.value();
+        }
+        else{
+            const auto clip = this.loadClip(reference);
+            if(!clip.has_value())
+                return MakeUnexpected(AudioError::InvalidClip);
+            voice.sampleRate = clip.value().sampleRate();
+            voice.frameCount = clip.value().frameCount();
+            const auto resident = this.m_mixer.value().play(clip.value(), params);
+            if(!resident.has_value())
+                return MakeUnexpected(resident.error());
+            voice.handle = resident.value();
+        }
+        deck.voices[deck.count] = voice;
+        ++deck.count;
+        return Expected<void, AudioError>();
+    }
+
+    private Expected<void, AudioError> prepareMusicDeck(mut MusicDeck deck, const AudioMusicData data){
+        deck.transport = data.transport;
+        deck.streaming = data.streaming;
+        if(!deck.outro)
+            deck.introBars = data.introBars;
+        for(const AudioMusicLayer layer : data.layers){
+            if(deck.outro){
+                if(layer.outro.valid()){
+                    const auto outro = this.prepareMusicVoice(deck, layer, AudioMusicSection::Outro, data.bus, data.priority);
+                    if(!outro.has_value())
+                        return MakeUnexpected(outro.error());
+                }
+                continue;
+            }
+            if(layer.intro.valid()){
+                const auto intro = this.prepareMusicVoice(deck, layer, AudioMusicSection::Intro, data.bus, data.priority);
+                if(!intro.has_value())
+                    return MakeUnexpected(intro.error());
+            }
+            const auto loop = this.prepareMusicVoice(deck, layer, AudioMusicSection::Loop, data.bus, data.priority);
+            if(!loop.has_value())
+                return MakeUnexpected(loop.error());
+        }
+        return Expected<void, AudioError>();
+    }
+
+    private Expected<void, AudioError> requestMusic(const AssetRef<AudioMusicAsset> track, const AudioMusicOptions options, const b8 outro){
+        if(!this.attached())
+            return MakeUnexpected(AudioError::NotRunning);
+        this.m_music.update(this.m_mixer.value());
+        if(this.m_music.busy())
+            return MakeUnexpected(AudioError::TransitionPending);
+        if(!track.valid() || !options.valid())
+            return MakeUnexpected(AudioError::InvalidMusic);
+
+        const Name path = track.name();
+        if(this.m_tracks.find(path) == this.m_tracks.end()){
+            auto loaded = LoadTypedAssetSync<AudioMusicAsset>(this.m_assets.value(), path, "AudioSystem");
+            if(!loaded.has_value() || !loaded.value().valid() || !loaded.value().deref().validatePayload())
+                return MakeUnexpected(AudioError::InvalidMusic);
+            if(!TryEmplaceOwned<UniquePtr<AudioMusicAsset>>(path, this.m_tracks, loaded.value()))
+                return MakeUnexpected(AudioError::InvalidMusic);
+        }
+        MusicDeck deck;
+        deck.track = track;
+        deck.outro = outro;
+        const auto prepared = this.prepareMusicDeck(deck, this.m_tracks.at(path).deref().data);
+        if(!prepared.has_value()){
+            deck.cancel(this.m_mixer.value());
+            return MakeUnexpected(prepared.error());
+        }
+        return this.m_music.queue(this.m_mixer.value(), deck, options);
+    }
+
+    public Expected<void, AudioError> playMusic(const AssetRef<AudioMusicAsset> track, const AudioMusicOptions options){
+        return this.requestMusic(track, options, false);
+    }
+
+    public Expected<void, AudioError> finishMusic(const AudioMusicOptions options){
+        if(!this.attached())
+            return MakeUnexpected(AudioError::NotRunning);
+        this.m_music.update(this.m_mixer.value());
+        return this.requestMusic(this.m_music.activeTrack(), options, true);
+    }
+
+    public Expected<void, AudioError> setMusicIntensity(const f32 value, const u32 frames){
+        if(!this.attached())
+            return MakeUnexpected(AudioError::NotRunning);
+        return this.m_music.setIntensity(this.m_mixer.value(), value, frames);
+    }
+
+    public AudioMusicStatus musicStatus()const{
+        if(!this.attached())
+            return AudioMusicStatus();
+        return this.m_music.status(this.m_mixer.value().sampleClock());
+    }
+
+    public void stopMusic(){
+        if(this.attached())
+            this.m_music.stop(this.m_mixer.value());
     }
 
     private b8 selectEvent(const AssetRef<AudioEventAsset> reference, mut EmitterPlayback playback){
@@ -380,6 +515,10 @@ class AudioSystem{
     }
 
     public void shutdown(){
+        this.stopMusic();
+        this.m_tracks.clear();
+        this.m_musicOwner = s_InvalidEntityId;
+        this.m_requestedTrack = AssetRef<AudioMusicAsset>();
         for(const auto active : this.m_active)
             this.cancelVoice(active.second.voice);
         if(this.m_streamSource.has_value()){
@@ -542,6 +681,53 @@ class AudioSystem{
         });
     }
 
+    private void syncMusic(mut World world){
+        this.m_music.update(this.m_mixer.value());
+        EntityID selected = s_InvalidEntityId;
+        world.view<AudioMusicPlayerComponent>().each(lambda[mut selected](const EntityID entity, const AudioMusicPlayerComponent player) -> void{
+            if(!selected.valid() || entity.id < selected.id)
+                selected = entity;
+        });
+        if(selected != this.m_musicOwner){
+            if(this.m_musicOwner.valid())
+                this.stopMusic();
+            this.m_musicOwner = selected;
+            this.m_requestedTrack = AssetRef<AudioMusicAsset>();
+        }
+        if(!selected.valid())
+            return;
+        const Optional<mut AudioMusicPlayerComponent> found = world.borrowComponent<AudioMusicPlayerComponent>(selected);
+        if(!found.has_value() || !ValidAudioMusicPlayer(found.value()))
+            return;
+        const AudioMusicPlayerComponent player = found.value();
+        if(!player.playing){
+            if(!this.m_requestedTrack.valid() || this.m_music.busy())
+                return;
+            const auto result = this.finishMusic(player.options());
+            if(result.has_value() || !RetryMusicAdmission(result.error()))
+                this.m_requestedTrack = AssetRef<AudioMusicAsset>();
+            return;
+        }
+        if(player.track.name() != this.m_requestedTrack.name() || player.revision() != this.m_musicRevision){
+            if(this.m_music.busy())
+                return;
+            const auto result = this.playMusic(player.track, player.options());
+            if(!result.has_value()){
+                if(RetryMusicAdmission(result.error()))
+                    return;
+                warning("AudioSystem failed to prepare music on entity {}", selected.id);
+            }
+            this.m_requestedTrack = player.track;
+            this.m_musicRevision = player.revision();
+            this.m_requestedIntensity = player.intensity;
+        }
+        else if(this.m_requestedIntensity != player.intensity){
+            const auto result = this.setMusicIntensity(player.intensity, player.fadeFrames);
+            if(result.has_value())
+                this.m_requestedIntensity = player.intensity;
+        }
+    }
+
     public Expected<void, CpuTaskAdmissionError> update(mut World world, const f32 delta)override{
         if(!this.attached())
             return Expected<void, CpuTaskAdmissionError>();
@@ -549,6 +735,7 @@ class AudioSystem{
         this.m_tickFrame = this.m_mixer.value().sampleClock();
         this.m_listener = ReadAudioListener(world, this.m_listener, delta);
         this.syncSnapshot(this.m_listener.snapshot);
+        this.syncMusic(world);
         const usize first = this.m_retryEmitter.value_or(0u);
         this.m_retryEmitter.reset();
         this.syncEmitterRange(world, delta, first, usize.max);

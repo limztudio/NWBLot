@@ -1,0 +1,70 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_audio/asset.adhd>
+#include <impl/audio/music.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const StringView s_AudioMusicDiagnostic = "Audio music";
+const u32 s_AudioMusicMagic = 0x554d574eu;
+const u32 s_AudioMusicVersion = 1u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class AudioMusicLayer{
+    public AssetRef<AudioClipAsset> intro;
+    public AssetRef<AudioClipAsset> loop;
+    public AssetRef<AudioClipAsset> outro;
+    public f32 lowGain = 1.0f;
+    public f32 highGain = 1.0f;
+}
+
+class AudioMusicData{
+    public AudioMusicTransport transport;
+    public Vector<AudioMusicLayer> layers;
+    public u32 introBars = 0u;
+    public u32 bus = s_AudioMasterBus;
+    public u32 priority = 200u;
+    public b8 streaming = false;
+
+    public b8 valid()const;
+}
+
+[asset("audio_music")]
+class AudioMusicAsset{
+    public AudioMusicData data;
+
+    public b8 validatePayload()const{ return this.checkVirtualPath(s_AudioMusicDiagnostic) && this.data.valid(); }
+    public b8 loadBinary(const Span<u8> binary);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[serialize]
+class AudioMusicHeader{
+    public u32 magic = s_AudioMusicMagic;
+    public u32 version = s_AudioMusicVersion;
+    public u32 milliBpm = 0u;
+    public u32 introBars = 0u;
+    public u32 count = 0u;
+    public u8 beatsPerBar = 0u;
+    public u8 beatUnit = 0u;
+    public u8 bus = 0u;
+    public u8 priority = 0u;
+    public u32 streaming = 0u;
+}
+
+const usize s_AudioLayerBytes = 3u * size_of<NameHash>() + 2u * size_of<f32>();
+static_assert(size_of<AudioMusicHeader>() == 28u && s_AudioLayerBytes == 200u, "Audio music layout mismatch");
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

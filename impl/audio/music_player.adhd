@@ -1,0 +1,387 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_audio/music.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_MaxMusicVoices = s_MaxMusicLayers * 2u;
+const u32 s_MaxMusicChanges = s_MaxMusicLayers * 4u;
+
+enum<u8> MusicTransition{
+    Idle,
+    Preparing,
+    Armed,
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class MusicVoice{
+    public AudioVoiceHandle handle;
+    public AudioMusicSection section = AudioMusicSection::Loop;
+    public u32 sampleRate = 0u;
+    public u32 frameCount = 0u;
+    public f32 lowGain = 1.0f;
+    public f32 highGain = 1.0f;
+
+    public f32 gain(const f32 intensity)const{
+        const VectorSingle levels(this.lowGain, this.highGain, 0.0f, 0.0f);
+        return Dot(levels.xy, VectorSingle(1.0f - intensity, intensity, 0.0f, 0.0f).xy);
+    }
+}
+
+class MusicDeck{
+    public AssetRef<AudioMusicAsset> track;
+    public AudioMusicTransport transport;
+    public Array<MusicVoice, s_MaxMusicVoices> voices;
+    public u32 count = 0u;
+    public u32 introBars = 0u;
+    public b8 streaming = false;
+    public b8 outro = false;
+    public u64 origin = 0ul;
+    public u64 loopStart = 0ul;
+    public f32 intensity = 0.0f;
+
+    public void cancel(mut AudioMixer mixer){
+        for(u32 i = 0u; i < this.count; ++i){
+            const auto result = mixer.cancel(this.voices[i].handle);
+            if(!result.has_value() && result.error() != AudioError::InvalidVoice && result.error() != AudioError::NotRunning)
+                error("Music cancellation failed on the control thread");
+        }
+        this.count = 0u;
+    }
+
+    public AudioMusicSection section(const u64 now)const{
+        if(this.count == 0u || now < this.origin)
+            return AudioMusicSection::Stopped;
+        if(this.outro)
+            return AudioMusicSection::Outro;
+        if(now < this.loopStart)
+            return AudioMusicSection::Intro;
+        return AudioMusicSection::Loop;
+    }
+
+    public Expected<void, AudioError> place(const u64 frame){
+        const auto loop = this.transport.beatFrame(frame, cast<u64>(this.introBars) * this.transport.beatsPerBar);
+        if(!loop.has_value())
+            return MakeUnexpected(loop.error());
+        this.origin = frame;
+        this.loopStart = loop.value();
+        return Expected<void, AudioError>();
+    }
+
+    public Expected<b8, AudioError> ready(mut AudioMixer mixer){
+        for(u32 i = 0u; i < this.count; ++i){
+            mut MusicVoice voice = this.voices[i];
+            const auto state = mixer.snapshot(voice.handle);
+            if(!state.has_value())
+                return MakeUnexpected(state.error());
+            if(this.streaming){
+                const auto stream = mixer.streamSnapshot(voice.handle);
+                if(!stream.has_value())
+                    return MakeUnexpected(stream.error());
+                if(stream.value().error != AudioError::None)
+                    return MakeUnexpected(stream.value().error);
+                if(state.value().state == AudioVoiceState::Stopped)
+                    return MakeUnexpected(AudioError::InvalidVoice);
+                if(!stream.value().ready || stream.value().bufferedFrames == 0u)
+                    return false;
+                voice.sampleRate = stream.value().sampleRate;
+                voice.frameCount = stream.value().frameCount;
+            }
+            if(state.value().state == AudioVoiceState::Stopped || voice.frameCount == 0u || voice.sampleRate == 0u)
+                return MakeUnexpected(AudioError::InvalidMusic);
+            for(u32 j = 0u; j < i; ++j){
+                const MusicVoice previous = this.voices[j];
+                if(voice.section == previous.section && (voice.frameCount != previous.frameCount || voice.sampleRate != previous.sampleRate))
+                    return MakeUnexpected(AudioError::InvalidMusic);
+            }
+            if(voice.section == AudioMusicSection::Intro){
+                const u64 frames = (cast<u64>(voice.frameCount) * s_AudioSampleRate + voice.sampleRate - 1ul) / voice.sampleRate;
+                if(frames < this.loopStart - this.origin)
+                    return MakeUnexpected(AudioError::InvalidMusic);
+            }
+        }
+        return true;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class MusicChanges{
+    private Array<AudioGainChange, s_MaxMusicChanges> m_changes;
+    private u32 m_count = 0u;
+    private b8 m_overflow = false;
+
+    public void add(const AudioVoiceHandle voice, const u64 time, const u32 frames, const f32 gain, const b8 start, const b8 stop){
+        if(this.m_count == s_MaxMusicChanges){
+            this.m_overflow = true;
+            return;
+        }
+        AudioGainChange change;
+        change.voice = voice;
+        change.time = time;
+        change.frames = frames;
+        change.gain = gain;
+        change.fadeIn = start;
+        change.stopAfter = stop;
+        this.m_changes[this.m_count] = change;
+        ++this.m_count;
+    }
+
+    public Expected<void, AudioError> submit(mut AudioMixer mixer)const{
+        if(this.m_overflow)
+            return MakeUnexpected(AudioError::InvalidGainBatch);
+        if(this.m_count == 0u)
+            return Expected<void, AudioError>();
+        return mixer.scheduleGains(Span<AudioGainChange>(this.m_changes.data(), this.m_count));
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class AudioMusicPlayer{
+    private MusicDeck m_active;
+    private MusicDeck m_incoming;
+    private MusicTransition m_transition = MusicTransition::Idle;
+    private AudioMusicOptions m_options;
+    private u64 m_complete = 0ul;
+    private f32 m_intensity = 0.0f;
+    private u32 m_intensityFrames = 0u;
+    private AudioError m_error = AudioError::None;
+
+    public b8 busy()const{ return this.m_transition != MusicTransition::Idle; }
+
+    public AssetRef<AudioMusicAsset> activeTrack()const{ return this.m_active.track; }
+
+    public AudioMusicStatus status(const u64 now)const{
+        AudioMusicStatus result;
+        result.preparing = this.m_transition == MusicTransition::Preparing;
+        result.transitioning = this.m_transition == MusicTransition::Armed && now < this.m_complete;
+        result.intensity = this.m_intensity;
+        result.error = this.m_error;
+        if(this.busy())
+            result.nextBoundary = this.m_incoming.origin;
+        if(this.m_transition == MusicTransition::Armed && now >= this.m_incoming.origin){
+            result.section = this.m_incoming.section(now);
+            result.origin = this.m_incoming.origin;
+            result.loopStart = this.m_incoming.loopStart;
+        }
+        else{
+            result.section = this.m_active.section(now);
+            result.origin = this.m_active.origin;
+            result.loopStart = this.m_active.loopStart;
+        }
+        return result;
+    }
+
+    public void stop(mut AudioMixer mixer){
+        this.m_active.cancel(mixer);
+        this.m_incoming.cancel(mixer);
+        this.m_active = MusicDeck();
+        this.m_incoming = MusicDeck();
+        this.m_transition = MusicTransition::Idle;
+        this.m_intensity = 0.0f;
+        this.m_error = AudioError::None;
+    }
+
+    private Expected<void, AudioError> place(const u64 now){
+        if(now > u64.max - this.m_options.leadFrames)
+            return MakeUnexpected(AudioError::InvalidSchedule);
+        u64 earliest = now + this.m_options.leadFrames;
+        if(this.m_active.count != 0u){
+            earliest = Max(earliest, this.m_active.loopStart);
+            const auto boundary = this.m_active.transport.boundary(this.m_active.origin, earliest, this.m_options.quantize);
+            if(!boundary.has_value())
+                return MakeUnexpected(boundary.error());
+            earliest = boundary.value();
+        }
+        if(earliest > u64.max - this.m_options.fadeFrames)
+            return MakeUnexpected(AudioError::InvalidSchedule);
+        this.m_complete = earliest + this.m_options.fadeFrames;
+        const auto placed = this.m_incoming.place(earliest);
+        if(!placed.has_value())
+            return MakeUnexpected(placed.error());
+        if(this.m_incoming.introBars != 0u && this.m_complete > this.m_incoming.loopStart)
+            return MakeUnexpected(AudioError::InvalidMusic);
+        return Expected<void, AudioError>();
+    }
+
+    private Expected<void, AudioError> commit(mut AudioMixer mixer){
+        MusicChanges changes;
+        const u64 at = this.m_incoming.origin;
+        for(u32 i = 0u; i < this.m_active.count; ++i){
+            const MusicVoice voice = this.m_active.voices[i];
+            if(voice.section == AudioMusicSection::Intro)
+                continue;
+            const auto state = mixer.snapshot(voice.handle);
+            if(state.has_value() && state.value().state != AudioVoiceState::Stopped)
+                changes.add(voice.handle, at, this.m_options.fadeFrames, 0.0f, false, true);
+        }
+        for(u32 i = 0u; i < this.m_incoming.count; ++i){
+            const MusicVoice voice = this.m_incoming.voices[i];
+            const f32 gain = voice.gain(this.m_intensity);
+            if(voice.section == AudioMusicSection::Loop && this.m_incoming.introBars != 0u)
+                changes.add(voice.handle, this.m_incoming.loopStart, 0u, gain, true, false);
+            else
+                changes.add(voice.handle, at, this.m_options.fadeFrames, gain, true, false);
+            if(voice.section == AudioMusicSection::Intro)
+                changes.add(voice.handle, this.m_incoming.loopStart, 0u, 0.0f, false, true);
+        }
+        const auto result = changes.submit(mixer);
+        if(!result.has_value())
+            return MakeUnexpected(result.error());
+        this.m_incoming.intensity = this.m_intensity;
+        this.m_transition = MusicTransition::Armed;
+        return Expected<void, AudioError>();
+    }
+
+    private void fail(mut AudioMixer mixer, const AudioError reason){
+        this.m_incoming.cancel(mixer);
+        this.m_incoming = MusicDeck();
+        this.m_transition = MusicTransition::Idle;
+        this.m_intensity = this.m_active.intensity;
+        this.m_error = reason;
+    }
+
+    private void prepare(mut AudioMixer mixer, const u64 now){
+        if(now > this.m_incoming.origin){
+            const auto placed = this.place(now);
+            if(!placed.has_value()){
+                this.fail(mixer, placed.error());
+                return;
+            }
+        }
+        const auto ready = this.m_incoming.ready(mixer);
+        if(!ready.has_value()){
+            this.fail(mixer, ready.error());
+            return;
+        }
+        if(!ready.value())
+            return;
+        const auto submitted = this.commit(mixer);
+        if(submitted.has_value())
+            return;
+        const AudioError reason = submitted.error();
+        if(reason == AudioError::InvalidSchedule || reason == AudioError::StreamNotReady || reason == AudioError::TimelineFull || reason == AudioError::CommandQueueFull)
+            return;
+        this.fail(mixer, reason);
+    }
+
+    private Expected<void, AudioError> applyIntensity(mut AudioMixer mixer, const u64 now){
+        MusicChanges changes;
+        for(u32 i = 0u; i < this.m_active.count; ++i){
+            const MusicVoice voice = this.m_active.voices[i];
+            if(voice.section == AudioMusicSection::Intro && now >= this.m_active.loopStart)
+                continue;
+            const auto state = mixer.snapshot(voice.handle);
+            if(!state.has_value() || state.value().state == AudioVoiceState::Stopped)
+                continue;
+            if(voice.section == AudioMusicSection::Loop && now < this.m_active.loopStart)
+                changes.add(voice.handle, this.m_active.loopStart, 0u, voice.gain(this.m_intensity), false, false);
+            else
+                changes.add(voice.handle, 0ul, this.m_intensityFrames, voice.gain(this.m_intensity), false, false);
+        }
+        const auto result = changes.submit(mixer);
+        if(!result.has_value())
+            return MakeUnexpected(result.error());
+        this.m_active.intensity = this.m_intensity;
+        return Expected<void, AudioError>();
+    }
+
+    public void update(mut AudioMixer mixer){
+        const u64 now = mixer.sampleClock();
+        if(this.m_transition == MusicTransition::Preparing)
+            this.prepare(mixer, now);
+        if(this.m_transition == MusicTransition::Armed && now >= this.m_complete){
+            if(!this.m_incoming.outro){
+                for(u32 i = 0u; i < this.m_incoming.count; ++i){
+                    const MusicVoice next = this.m_incoming.voices[i];
+                    if(next.section == AudioMusicSection::Loop){
+                        const auto state = mixer.snapshot(next.handle);
+                        if(!state.has_value() || state.value().state == AudioVoiceState::Stopped){
+                            this.fail(mixer, AudioError::InvalidVoice);
+                            return;
+                        }
+                    }
+                }
+            }
+            this.m_active = this.m_incoming;
+            if(this.m_active.count == 0u)
+                this.m_active = MusicDeck();
+            this.m_incoming = MusicDeck();
+            this.m_transition = MusicTransition::Idle;
+        }
+        if(this.busy() || this.m_active.count == 0u)
+            return;
+
+        b8 live = false;
+        for(u32 i = 0u; i < this.m_active.count; ++i){
+            const MusicVoice voice = this.m_active.voices[i];
+            if(voice.section == AudioMusicSection::Intro)
+                continue;
+            const auto state = mixer.snapshot(voice.handle);
+            if(state.has_value() && state.value().state != AudioVoiceState::Stopped)
+                live = true;
+            else if(!this.m_active.outro){
+                this.stop(mixer);
+                this.m_error = AudioError::InvalidVoice;
+                return;
+            }
+        }
+        if(!live){
+            this.m_active = MusicDeck();
+            return;
+        }
+        if(this.m_active.intensity != this.m_intensity){
+            const auto changed = this.applyIntensity(mixer, now);
+            if(!changed.has_value() && changed.error() != AudioError::CommandQueueFull && changed.error() != AudioError::TimelineFull && changed.error() != AudioError::InvalidSchedule)
+                this.m_error = changed.error();
+        }
+    }
+
+    public Expected<void, AudioError> queue(mut AudioMixer mixer, const MusicDeck incoming, const AudioMusicOptions options){
+        if(this.busy())
+            return MakeUnexpected(AudioError::TransitionPending);
+        if(!options.valid() || incoming.count > s_MaxMusicVoices || (!incoming.outro && incoming.count == 0u))
+            return MakeUnexpected(AudioError::InvalidMusic);
+        this.m_incoming = incoming;
+        this.m_options = options;
+        this.m_intensity = options.intensity;
+        this.m_error = AudioError::None;
+        this.m_transition = MusicTransition::Preparing;
+        const auto placed = this.place(mixer.sampleClock());
+        if(!placed.has_value()){
+            this.fail(mixer, placed.error());
+            return MakeUnexpected(placed.error());
+        }
+        this.update(mixer);
+        if(this.m_error != AudioError::None)
+            return MakeUnexpected(this.m_error);
+        return Expected<void, AudioError>();
+    }
+
+    public Expected<void, AudioError> setIntensity(mut AudioMixer mixer, const f32 value, const u32 frames){
+        if(!IsFinite(VectorSingle(value)) || value < 0.0f || value > 1.0f)
+            return MakeUnexpected(AudioError::InvalidParameter);
+        if(!this.busy() && this.m_active.count == 0u)
+            return MakeUnexpected(AudioError::InvalidMusic);
+        this.m_intensity = value;
+        this.m_intensityFrames = frames;
+        this.update(mixer);
+        return Expected<void, AudioError>();
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

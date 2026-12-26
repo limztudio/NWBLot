@@ -16,6 +16,14 @@ nwb_declare_static_library(nwb_audio_events)
 nwb_target_adhd_sources(nwb_audio_events NAMESPACE "NWB::Impl" SOURCES "${CMAKE_CURRENT_LIST_DIR}/events.adhd")
 target_link_libraries(nwb_audio_events PUBLIC nwb_audio)
 
+nwb_declare_static_library(nwb_audio_music)
+nwb_target_adhd_sources(nwb_audio_music NAMESPACE "NWB::Impl" SOURCES "${CMAKE_CURRENT_LIST_DIR}/music.adhd")
+target_link_libraries(nwb_audio_music PUBLIC nwb_audio)
+
+nwb_declare_static_library(nwb_audio_music_player)
+nwb_target_adhd_sources(nwb_audio_music_player NAMESPACE "NWB::Impl" SOURCES "${CMAKE_CURRENT_LIST_DIR}/music_player.adhd")
+target_link_libraries(nwb_audio_music_player PUBLIC nwb_audio_music nwb_assets_audio)
+
 nwb_declare_static_library(nwb_audio_streams)
 nwb_target_adhd_sources(nwb_audio_streams NAMESPACE "NWB::Impl" SOURCES "${CMAKE_CURRENT_LIST_DIR}/clip_stream.adhd")
 target_link_libraries(nwb_audio_streams PUBLIC nwb_assets_audio nwb_filesystem)

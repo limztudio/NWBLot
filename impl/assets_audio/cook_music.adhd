@@ -1,0 +1,139 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_audio/music.adhd>
+#include <impl/assets_audio/cook_controls.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class AudioMusicCookEntry{
+    public Name virtualPath = s_NameNone;
+    public AudioMusicData data;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 ReadMusicClip(const Path file, const MetascriptValue value, const StringView field, const b8 required, mut AssetRef<AudioClipAsset> clip){
+    const auto text = ReadMetadataStringField(file, value, s_AudioMusicDiagnostic, field, required);
+    if(!text.has_value())
+        return false;
+    if(!text.value().present)
+        return !required;
+    const auto parsed = ParseReservedAssetRefText<AudioClipAsset>(file, s_AudioMusicDiagnostic, field, text.value().text);
+    if(!parsed.has_value())
+        return false;
+    clip = parsed.value();
+    return true;
+}
+
+Expected<AudioMusicCookEntry> ParseAudioMusicMetadata(const Name virtualPath, const Path file, const MetascriptValue value){
+    AudioMusicCookEntry entry;
+    if(!AssignCookEntryVirtualPath(virtualPath, file, s_AudioMusicDiagnostic, entry) || !CheckMetadataAssetMap(file, value, s_AudioMusicDiagnostic))
+        return MakeUnexpected(Failure());
+    if(!ValidateMetadataAssetFields(file, value, s_AudioMusicDiagnostic, lambda[](const StringView key) -> b8{
+        return key == "bpm" || key == "beats_per_bar" || key == "beat_unit" || key == "intro_bars" || key == "layers" || key == "bus" || key == "priority" || key == "streaming";
+    }))
+        return MakeUnexpected(Failure());
+
+    const auto bpm = ReadMetadataFiniteF32Field(file, value, s_AudioMusicDiagnostic, "bpm", true);
+    if(!bpm.has_value() || bpm.value() < 1.0f || bpm.value() > 1000.0f){
+        error("Music BPM in '{}' must be between 1 and 1000", file);
+        return MakeUnexpected(Failure());
+    }
+    i32 beats = 4;
+    i32 unit = 4;
+    i32 bars = 0;
+    i32 bus = 0;
+    if(
+        !ReadOptionalI32Field(file, value, s_AudioMusicDiagnostic, "beats_per_bar", beats)
+        || !ReadOptionalI32Field(file, value, s_AudioMusicDiagnostic, "beat_unit", unit)
+        || !ReadOptionalI32Field(file, value, s_AudioMusicDiagnostic, "intro_bars", bars)
+        || !ReadOptionalI32Field(file, value, s_AudioMusicDiagnostic, "bus", bus)
+        || !ReadAudioPriority(file, value, s_AudioMusicDiagnostic, entry.data.priority)
+        || !ReadOptionalMetadataBoolField(file, value, s_AudioMusicDiagnostic, "streaming", entry.data.streaming)
+    )
+        return MakeUnexpected(Failure());
+    if(beats <= 0 || unit <= 0 || bars < 0 || bus < 0)
+        return MakeUnexpected(Failure());
+    entry.data.transport.milliBpm = cast<u32>(bpm.value() * 1000.0f + 0.5f);
+    entry.data.transport.beatsPerBar = cast<u32>(beats);
+    entry.data.transport.beatUnit = cast<u32>(unit);
+    entry.data.introBars = cast<u32>(bars);
+    entry.data.bus = cast<u32>(bus);
+
+    const auto layers = ReadMetadataListField(file, value, s_AudioMusicDiagnostic, "layers");
+    if(!layers.has_value() || layers.value().empty() || layers.value().size() > s_MaxMusicLayers){
+        error("Music in '{}' requires 1 to {} layers", file, s_MaxMusicLayers);
+        return MakeUnexpected(Failure());
+    }
+    for(const MetascriptValue item : layers.value()){
+        if(!CheckMetadataAssetMap(file, item, s_AudioMusicDiagnostic))
+            return MakeUnexpected(Failure());
+        if(!ValidateMetadataAssetFields(file, item, s_AudioMusicDiagnostic, lambda[](const StringView key) -> b8{
+            return key == "intro" || key == "loop" || key == "outro" || key == "low_gain" || key == "high_gain";
+        }))
+            return MakeUnexpected(Failure());
+        AudioMusicLayer layer;
+        if(
+            !ReadMusicClip(file, item, "intro", bars != 0, layer.intro)
+            || !ReadMusicClip(file, item, "loop", true, layer.loop)
+            || !ReadMusicClip(file, item, "outro", false, layer.outro)
+            || !ReadOptionalFiniteF32Field(file, item, s_AudioMusicDiagnostic, "low_gain", layer.lowGain)
+            || !ReadOptionalFiniteF32Field(file, item, s_AudioMusicDiagnostic, "high_gain", layer.highGain)
+        )
+            return MakeUnexpected(Failure());
+        entry.data.layers.push_back(layer);
+    }
+    if(!entry.data.valid()){
+        error("Invalid music meter, route, section references or layer gains in '{}'", file);
+        return MakeUnexpected(Failure());
+    }
+    return entry;
+}
+
+Expected<AudioMusicAsset> BuildAudioMusicAsset(const AudioMusicCookEntry entry){
+    AudioMusicAsset asset(entry.virtualPath);
+    asset.data = entry.data;
+    if(!asset.validatePayload())
+        return MakeUnexpected(Failure());
+    return asset;
+}
+
+b8 SerializeAudioMusicAsset(const AudioMusicAsset asset, mut Vector<u8> binary){
+    binary.clear();
+    if(!asset.validatePayload())
+        return false;
+    AudioMusicHeader header;
+    header.milliBpm = asset.data.transport.milliBpm;
+    header.introBars = asset.data.introBars;
+    header.count = cast<u32>(asset.data.layers.size());
+    header.beatsPerBar = cast<u8>(asset.data.transport.beatsPerBar);
+    header.beatUnit = cast<u8>(asset.data.transport.beatUnit);
+    header.bus = cast<u8>(asset.data.bus);
+    header.priority = cast<u8>(asset.data.priority);
+    header.streaming = cast<u32>(asset.data.streaming);
+    AppendPOD(binary, header);
+    for(const AudioMusicLayer layer : asset.data.layers){
+        AppendPOD(binary, layer.intro.name().hash());
+        AppendPOD(binary, layer.loop.name().hash());
+        AppendPOD(binary, layer.outro.name().hash());
+        AppendPOD(binary, layer.lowGain);
+        AppendPOD(binary, layer.highGain);
+    }
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+registration AssetCodecSerialize(AudioMusicAssetCodec, AudioMusicAsset, SerializeAudioMusicAsset);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

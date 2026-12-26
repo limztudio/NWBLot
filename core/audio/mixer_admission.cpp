@@ -129,7 +129,7 @@ Expected<AudioMixer::Admission, AudioError::Enum> AudioMixer::admit(const AudioV
         const b8 sameGroup = params.group && slot.group == params.group;
         if(sameGroup)
             ++instances;
-        if(future || slot.priority > priority || (result.transfer && slot.stream == s_NoStream))
+        if(future || !params.allowReplacement || slot.priority > priority || (result.transfer && slot.stream == s_NoStream))
             continue;
         if(slot.priority < priority && prefer(i, global, false))
             global = i;

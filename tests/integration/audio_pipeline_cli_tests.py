@@ -53,7 +53,22 @@ main.snapshot = "project/audio/duck";
 main.speed_of_sound = 125.0;
 transform_component listener_pose;
 listener_pose.position = [2.0, 0.0, 0.0];
-asset.components = [main, listener_pose];
+audio_music_player_component player;
+player.track = "project/audio/score";
+player.quantize = "beat";
+player.lead_frames = 0;
+player.play_on_start = 0;
+asset.components = [main, listener_pose, player];
+"""
+MUSIC = """audio_music asset;
+asset.bpm = 123.456;
+asset.beats_per_bar = 7;
+asset.beat_unit = 8;
+asset.streaming = 1;
+asset.layers = [
+    {"loop": "project/audio/base", "outro": "project/audio/exit", "low_gain": 1.0, "high_gain": 0.0},
+    {"loop": "project/audio/top", "outro": "project/audio/exit", "low_gain": 0.0, "high_gain": 1.0},
+];
 """
 EVENT = """audio_event asset;
 asset.clips = ["project/audio/soft", "project/audio/loud"];
@@ -92,6 +107,10 @@ def check_pipeline(root: pathlib.Path, dependencies: str, builder: str, gatherer
         "impl/assets_audio/control_assets.adhd",
         "impl/assets_audio/runtime_controls.adhd",
         "impl/audio/events.adhd",
+        "impl/audio/music.adhd",
+        "impl/assets_audio/music.adhd",
+        "impl/assets_audio/runtime_music.adhd",
+        "impl/audio/music_player.adhd",
         "impl/assets_audio/runtime.adhd",
         "3rd_parties/opusfile/adhd/opus_decoder.adhd",
         "3rd_parties/vorbis/adhd/vorbis_decoder.adhd",
@@ -122,6 +141,10 @@ def check_pipeline(root: pathlib.Path, dependencies: str, builder: str, gatherer
     snapshot = assets / "audio" / "duck.nwb"
     soft = assets / "audio" / "soft.nwb"
     loud = assets / "audio" / "loud.nwb"
+    music = assets / "audio" / "score.nwb"
+    base = assets / "audio" / "base.nwb"
+    top = assets / "audio" / "top.nwb"
+    outro = assets / "audio" / "exit.nwb"
     sidecar = clip.with_suffix(".wav")
     metadata(project, 'project asset;\nasset.start_scene = "project/stage";\n')
     metadata(scene, 'scene asset;\nasset.subsystems = ["audio"];\nasset.entities = ["project/actor", "project/listener"];\n')
@@ -130,7 +153,8 @@ def check_pipeline(root: pathlib.Path, dependencies: str, builder: str, gatherer
     metadata(clip, "audio_clip asset;\n")
     metadata(event, EVENT)
     metadata(snapshot, SNAPSHOT)
-    for variant, sample in ((soft, 8192), (loud, 24576)):
+    metadata(music, MUSIC)
+    for variant, sample in ((soft, 8192), (loud, 24576), (base, 8192), (top, 24576), (outro, 4096)):
         metadata(variant, "audio_clip asset;\n")
         with wave.open(str(variant.with_suffix(".wav")), "wb") as output:
             output.setnchannels(1)
@@ -150,13 +174,13 @@ def check_pipeline(root: pathlib.Path, dependencies: str, builder: str, gatherer
 
     run_command(discover, root)
     paths = {pathlib.Path(line).resolve() for line in listing.read_text(encoding="utf-8").splitlines()}
-    if paths != {project, scene, entity, listener, clip, event, snapshot, soft, loud}:
+    if paths != {project, scene, entity, listener, clip, event, snapshot, soft, loud, music, base, top, outro}:
         raise AssertionError(f"Audio dependency closure was {paths}")
     run_command(cook, root)
     payloads = read_artifacts(built)
     expected = CLIP.pack(CLIP_MAGIC, 2, 24000, 1, 4, 0, 16, 0.0, 0.5, -1.0, 0.25)
-    if len(payloads) != 15 or expected not in payloads.values():
-        raise AssertionError("Cooked scene did not contain the expected event, snapshot, clip variants and scene components")
+    if len(payloads) != 20 or expected not in payloads.values():
+        raise AssertionError("Cooked scene did not contain the expected event, snapshot, music, clips and scene components")
     run_command(gather, root)
     if read_volume(volume) != payloads:
         raise AssertionError("The gathered audio scene differs from its cooked payloads")
@@ -276,6 +300,27 @@ def check_pipeline(root: pathlib.Path, dependencies: str, builder: str, gatherer
         metadata(snapshot, invalid)
         run_command(discover, root, failure=True)
     metadata(snapshot, SNAPSHOT)
+    for invalid in (
+        MUSIC.replace("123.456", "0"),
+        MUSIC.replace("beat_unit = 8", "beat_unit = 3"),
+        MUSIC.replace("beats_per_bar = 7", "beats_per_bar = 0"),
+        MUSIC.replace("project/audio/base", "project/audio/missing"),
+        MUSIC.replace("project/audio/top", "project/audio/duck"),
+        MUSIC.replace('"outro": "project/audio/exit", "low_gain": 1.0', '"low_gain": 1.0'),
+        MUSIC.replace('"high_gain": 1.0', '"high_gain": 1.5'),
+        MUSIC.replace("asset.streaming = 1;", "asset.intro_bars = 1;"),
+        MUSIC.replace('"loop":', '"unknown":'),
+    ):
+        metadata(music, invalid)
+        run_command(discover, root, failure=True)
+    metadata(music, MUSIC)
+    for invalid in (
+        LISTENER.replace('"beat"', '"unknown"'),
+        LISTENER.replace("project/audio/score", "project/audio/clip"),
+        LISTENER.replace("lead_frames = 0", "lead_frames = -1"),
+    ):
+        metadata(listener, invalid)
+        run_command(discover, root, failure=True)
     metadata(listener, LISTENER.replace("project/audio/duck", "project/audio/engine"))
     run_command(discover, root, failure=True)
     for valid, invalid in (("main.volume = 0.5;", "main.volume = -1.0;"), ("main.speed_of_sound = 125.0;", "main.speed_of_sound = 0.0;")):

@@ -257,6 +257,48 @@ b8 CheckEventPlayback(mut World world, mut AudioSystem system, mut AudioRenderer
     return renderer.mixer().cancel(direct.value().voice()).has_value();
 }
 
+b8 CheckMusicPlayback(mut World world, mut AudioSystem system, mut AudioRenderer renderer, mut CpuTaskScheduler tasks){
+    b8 found = false;
+    world.view<AudioMusicPlayerComponent>().each(lambda[mut found](const EntityID entity, mut AudioMusicPlayerComponent player) -> void{
+        found = player.track.name() == Name("project/audio/score") && !player.playing && player.quantize == AudioMusicQuantization::Beat;
+        player.playing = true;
+    });
+    Array<f32, 16u> output;
+    mut Span<f32> samples(output.data(), output.size());
+    if(!found || !world.tick(0.016f).has_value() || !system.musicStatus().preparing)
+        return false;
+    tasks.wait();
+    if(!world.tick(0.016f).has_value() || !RenderStreamedBlock(renderer, tasks, samples) || system.musicStatus().section != AudioMusicSection::Loop)
+        return false;
+    for(const f32 sample : output){
+        if(sample != 0.25f)
+            return false;
+    }
+    world.view<AudioMusicPlayerComponent>().each(lambda[](const EntityID entity, mut AudioMusicPlayerComponent player) -> void{
+        player.fadeFrames = 4u;
+        player.intensity = 1.0f;
+    });
+    if(!world.tick(0.016f).has_value() || !RenderStreamedBlock(renderer, tasks, samples))
+        return false;
+    if(output[0u] != 0.375f || output[2u] != 0.5f || output[4u] != 0.625f || output[6u] != 0.75f)
+        return false;
+    world.view<AudioMusicPlayerComponent>().each(lambda[](const EntityID entity, mut AudioMusicPlayerComponent player) -> void{
+        player.fadeFrames = 0u;
+        player.quantize = AudioMusicQuantization::Immediate;
+        player.finish();
+    });
+    if(!world.tick(0.016f).has_value())
+        return false;
+    tasks.wait();
+    if(!world.tick(0.016f).has_value() || !RenderStreamedBlock(renderer, tasks, samples))
+        return false;
+    for(const f32 sample : output){
+        if(sample != 0.125f)
+            return false;
+    }
+    return world.tick(0.016f).has_value() && system.musicStatus().section == AudioMusicSection::Stopped;
+}
+
 b8 CheckAudioScene(const Path directory, const b8 compressed){
     HeapStorage storage(Name("tests/audio/volume"));
     VolumeMountDesc desc(storage);
@@ -279,7 +321,7 @@ b8 CheckAudioScene(const Path directory, const b8 compressed){
     if(!renderer.start().has_value())
         return false;
     AudioStreamingConfig streaming;
-    streaming.maxStreams = 1u;
+    streaming.maxStreams = 4u;
     streaming.bufferFrames = 2u;
     if(compressed)
         streaming.bufferFrames = 32u;
@@ -376,6 +418,10 @@ b8 CheckAudioScene(const Path directory, const b8 compressed){
         return false;
     if(!CheckEventPlayback(world, audioSystem, renderer, tasks)){
         error("Event variations, parameter automation or listener snapshot failed in the packed scene");
+        return false;
+    }
+    if(!CheckMusicPlayback(world, audioSystem, renderer, tasks)){
+        error("Streamed music layers, intensity or outro failed in the packed scene");
         return false;
     }
     scene.destroyStartupEntities(world);

@@ -22,6 +22,97 @@ const StringView s_SnapshotPath = "project/audio/listener_mix";
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+void AppendMusicLayer(mut AssetByteBuffer bytes, const Name intro, const Name loop, const Name outro, const f32 low, const f32 high){
+    AppendPOD(bytes, intro.hash());
+    AppendPOD(bytes, loop.hash());
+    AppendPOD(bytes, outro.hash());
+    AppendPOD(bytes, low);
+    AppendPOD(bytes, high);
+}
+
+b8 ReadMusicFixture(const Name path, mut AssetByteBuffer bytes){
+    const Name intro = "project/music/intro";
+    const Name soft = "project/music/soft";
+    const Name loud = "project/music/loud";
+    const Name outro = "project/music/outro";
+    if(path == Name("project/music/full") || path == Name("project/music/bed") || path == Name("project/music/short") || path == Name("project/music/mismatch")){
+        AudioMusicHeader music;
+        music.milliBpm = 1000000u;
+        music.beatsPerBar = 1u;
+        music.beatUnit = 32u;
+        music.count = 1u;
+        if(path == Name("project/music/full")){
+            music.introBars = 1u;
+            music.count = 2u;
+        }
+        if(path == Name("project/music/mismatch"))
+            music.count = 2u;
+        AppendPOD(bytes, music);
+        if(music.introBars != 0u){
+            AppendMusicLayer(bytes, intro, soft, outro, 1.0f, 0.0f);
+            AppendMusicLayer(bytes, intro, loud, outro, 0.0f, 1.0f);
+        }
+        else if(path == Name("project/music/short"))
+            AppendMusicLayer(bytes, s_NameNone, loud, s_NameNone, 1.0f, 1.0f);
+        else{
+            AppendMusicLayer(bytes, s_NameNone, soft, s_NameNone, 1.0f, 1.0f);
+            if(music.count == 2u)
+                AppendMusicLayer(bytes, s_NameNone, intro, s_NameNone, 1.0f, 1.0f);
+        }
+        return true;
+    }
+    if(path != intro && path != soft && path != loud && path != outro)
+        return false;
+    AudioClipHeader header;
+    header.sampleRate = s_AudioSampleRate;
+    header.channels = 1u;
+    header.frameCount = 4u;
+    f32 sample = 0.25f;
+    if(path == intro){
+        header.frameCount = 360u;
+        sample = 0.125f;
+    }
+    else if(path == loud)
+        sample = 0.75f;
+    else if(path == outro)
+        sample = 0.5f;
+    header.payloadBytes = cast<u64>(header.frameCount) * size_of<f32>();
+    AppendPOD(bytes, header);
+    for(u32 i = 0u; i < header.frameCount; ++i)
+        AppendF32LittleEndian(bytes, sample);
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class MusicLoopDecoder : IAudioDecoder{
+    public Expected<AudioStreamInfo, AudioError> open()override{
+        AudioStreamInfo format;
+        format.sampleRate = s_AudioSampleRate;
+        format.channels = 1u;
+        format.frameCount = 4u;
+        return format;
+    }
+
+    public Expected<usize, AudioError> readFrames(const u32 firstFrame, mut Span<f32> output)override{
+        for(usize i = 0u; i < output.size(); ++i)
+            output[i] = 0.75f;
+        return output.size();
+    }
+}
+
+class MusicLoopSource : IAudioStreamSource{
+    public Expected<void, AudioError> open(const Name path, mut AudioDecoderSlot decoder)const override{
+        return decoder.open<MusicLoopDecoder>();
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 class AudioBinarySource : IAssetBinarySource{
     public mut usize reads;
 
@@ -30,6 +121,8 @@ class AudioBinarySource : IAssetBinarySource{
     public b8 readAssetBinary(const Name path, mut AssetByteBuffer bytes)const override{
         ++this.reads;
         bytes.clear();
+        if(ReadMusicFixture(path, bytes))
+            return true;
         if(path == Name(s_EventPath) || path == Name(s_CappedEventPath)){
             AudioControlHeader event;
             event.magic = s_AudioEventMagic;
@@ -942,6 +1035,200 @@ void VerifyAudioEcs_DirectEventsReserveTheirGroupAndHoldParameterRampsUntilOnset
     EXPECT_EQ(test.output[0u], 0.75f);
 }
 
+void VerifyAudioEcs_MusicSectionsAndIntensityStaySampleAlignedAcrossTheLoopAndOutro(){
+    AudioWorld test;
+    ASSERT_TRUE(test.renderer.start().has_value());
+    test.install();
+    const Optional<mut AudioSystem> installed = test.world.borrowSystem<AudioSystem>();
+    ASSERT_TRUE(installed.has_value());
+    mut AudioSystem system = installed.value();
+    AudioMusicOptions options;
+    options.quantize = AudioMusicQuantization::Immediate;
+    options.leadFrames = 0u;
+    ASSERT_TRUE(system.playMusic(AssetRef<AudioMusicAsset>("project/music/full"), options).has_value());
+    EXPECT_EQ(system.musicStatus().section, AudioMusicSection::Intro);
+    EXPECT_EQ(system.musicStatus().loopStart, 360ul);
+    Array<f32, 728u> output;
+    mut Span<f32> samples(output.data(), output.size());
+    ASSERT_TRUE(test.renderer.render(samples).has_value());
+    for(usize i = 0u; i < 720u; ++i)
+        ASSERT_EQ(output[i], 0.125f);
+    for(usize i = 720u; i < output.size(); ++i)
+        ASSERT_EQ(output[i], 0.25f);
+    EXPECT_EQ(system.musicStatus().section, AudioMusicSection::Loop);
+    EXPECT_FALSE(system.setMusicIntensity(2.0f, 0u).has_value());
+    ASSERT_TRUE(system.setMusicIntensity(1.0f, 4u).has_value());
+    ASSERT_TRUE(test.render());
+    EXPECT_EQ(test.output[0u], 0.375f);
+    EXPECT_EQ(test.output[2u], 0.5f);
+    ASSERT_TRUE(test.render());
+    EXPECT_EQ(test.output[0u], 0.625f);
+    EXPECT_EQ(test.output[2u], 0.75f);
+    options.fadeFrames = 2u;
+    options.intensity = 1.0f;
+    ASSERT_TRUE(system.finishMusic(options).has_value());
+    ASSERT_TRUE(test.render());
+    EXPECT_EQ(test.output[0u], 0.625f);
+    EXPECT_EQ(test.output[2u], 0.5f);
+    EXPECT_EQ(system.musicStatus().section, AudioMusicSection::Outro);
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[0u], 0.5f);
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(system.musicStatus().section, AudioMusicSection::Stopped);
+    EXPECT_EQ(test.output[0u], 0.0f);
+    EXPECT_EQ(test.renderer.mixer().stats().value().timelineEntries, 0u);
+}
+
+void VerifyAudioEcs_InvalidIncomingLayersLeaveThePlayingTrackAndBeatOriginIntact(){
+    AudioWorld test;
+    ASSERT_TRUE(test.renderer.start().has_value());
+    test.install();
+    const Optional<mut AudioSystem> installed = test.world.borrowSystem<AudioSystem>();
+    ASSERT_TRUE(installed.has_value());
+    mut AudioSystem system = installed.value();
+    AudioMusicOptions options;
+    options.leadFrames = 0u;
+    ASSERT_TRUE(system.playMusic(AssetRef<AudioMusicAsset>("project/music/bed"), options).has_value());
+    ASSERT_TRUE(test.tick());
+    const auto rejected = system.playMusic(AssetRef<AudioMusicAsset>("project/music/mismatch"), options);
+    ASSERT_FALSE(rejected.has_value());
+    EXPECT_EQ(rejected.error(), AudioError::InvalidMusic);
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[0u], 0.25f);
+    EXPECT_EQ(test.renderer.mixer().stats().value().playing, 1u);
+    options.fadeFrames = 4u;
+    ASSERT_TRUE(system.playMusic(AssetRef<AudioMusicAsset>("project/music/short"), options).has_value());
+    EXPECT_EQ(system.musicStatus().nextBoundary, 360ul);
+    Array<f32, 720u> output;
+    mut Span<f32> samples(output.data(), output.size());
+    ASSERT_TRUE(test.renderer.render(samples).has_value());
+    EXPECT_EQ(output[710u], 0.25f);
+    EXPECT_EQ(output[712u], 0.375f);
+    EXPECT_EQ(output[714u], 0.5f);
+    EXPECT_EQ(output[716u], 0.625f);
+    EXPECT_EQ(output[718u], 0.75f);
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(system.musicStatus().origin, 360ul);
+    system.stopMusic();
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[0u], 0.0f);
+}
+
+void VerifyAudioEcs_AStreamThatMissesTheBarLeavesTheOldLoopPlayingUntilTheNextBar(){
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    MusicLoopSource provider;
+    CpuTaskScheduler tasks(0u);
+    AudioStreamingConfig streaming;
+    streaming.maxStreams = 1u;
+    streaming.bufferFrames = 16u;
+    ASSERT_TRUE(mixer.prepareStreaming(streaming).has_value());
+    const Array<f32, 1u> pcm = Array<f32, 1u>(0.25f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.looping = true;
+    params.paused = true;
+    params.allowReplacement = false;
+    const auto bed = mixer.play(clip.value(), params);
+    ASSERT_TRUE(bed.has_value());
+    MusicDeck active;
+    active.transport.milliBpm = 1000000u;
+    active.transport.beatsPerBar = 1u;
+    active.transport.beatUnit = 32u;
+    active.count = 1u;
+    active.voices[0u].handle = bed.value();
+    active.voices[0u].frameCount = 1u;
+    active.voices[0u].sampleRate = s_AudioSampleRate;
+    AudioMusicOptions options;
+    options.leadFrames = 0u;
+    AudioMusicPlayer player;
+    ASSERT_TRUE(player.queue(mixer, active, options).has_value());
+    Array<f32, 720u> output;
+    mut Span<f32> frame(output.data(), 2u);
+    mut Span<f32> block(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(frame).has_value());
+    const auto incoming = mixer.playStream(provider, Name("test/music/new"), params);
+    ASSERT_TRUE(incoming.has_value());
+    MusicDeck next;
+    next.streaming = true;
+    next.count = 1u;
+    next.voices[0u].handle = incoming.value();
+    ASSERT_TRUE(player.queue(mixer, next, options).has_value());
+    EXPECT_TRUE(player.status(mixer.sampleClock()).preparing);
+    EXPECT_EQ(player.status(mixer.sampleClock()).nextBoundary, 360ul);
+    ASSERT_TRUE(renderer.render(block).has_value());
+    for(const f32 sample : output)
+        ASSERT_EQ(sample, 0.25f);
+    ASSERT_EQ(mixer.serviceStreams(tasks).value(), 1u);
+    player.update(mixer);
+    EXPECT_EQ(player.status(mixer.sampleClock()).nextBoundary, 720ul);
+    ASSERT_TRUE(renderer.render(block).has_value());
+    EXPECT_EQ(output[716u], 0.25f);
+    EXPECT_EQ(output[718u], 0.75f);
+    EXPECT_EQ(mixer.streamSnapshot(incoming.value()).value().starvedFrames, 0u);
+    player.update(mixer);
+    player.stop(mixer);
+    ASSERT_TRUE(mixer.detachStreamSource(provider).has_value());
+}
+
+void VerifyAudioEcs_FailedMusicPreparationCannotStealTheOutgoingVoice(){
+    AudioWorld test;
+    AudioMixerConfig config;
+    config.maxVoices = 1u;
+    ASSERT_TRUE(test.renderer.start(config).has_value());
+    test.install();
+    const Optional<mut AudioSystem> installed = test.world.borrowSystem<AudioSystem>();
+    ASSERT_TRUE(installed.has_value());
+    mut AudioSystem system = installed.value();
+    AudioMusicOptions options;
+    options.leadFrames = 0u;
+    ASSERT_TRUE(system.playMusic(AssetRef<AudioMusicAsset>("project/music/bed"), options).has_value());
+    ASSERT_TRUE(test.tick());
+    const auto rejected = system.playMusic(AssetRef<AudioMusicAsset>("project/music/full"), options);
+    ASSERT_FALSE(rejected.has_value());
+    EXPECT_EQ(rejected.error(), AudioError::VoiceLimitReached);
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[0u], 0.25f);
+    EXPECT_EQ(test.renderer.mixer().stats().value().replacements, 0u);
+}
+
+void VerifyAudioEcs_SceneMusicRetriesAnOutroWhenTheIntroReleasesItsVoices(){
+    AudioWorld test;
+    AudioMixerConfig config;
+    config.maxVoices = 4u;
+    ASSERT_TRUE(test.renderer.start(config).has_value());
+    test.install();
+    Entity entity = test.world.createEntity();
+    mut AudioMusicPlayerComponent player = entity.addComponent<AudioMusicPlayerComponent>();
+    player.track = AssetRef<AudioMusicAsset>("project/music/full");
+    player.leadFrames = 0u;
+    player.quantize = AudioMusicQuantization::Immediate;
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[0u], 0.125f);
+    player.finish();
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[0u], 0.125f);
+
+    Array<f32, 712u> rest;
+    mut Span<f32> samples(rest.data(), rest.size());
+    ASSERT_TRUE(test.renderer.render(samples).has_value());
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[0u], 0.5f);
+    ASSERT_TRUE(test.tick());
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[0u], 0.0f);
+
+    player.play(AssetRef<AudioMusicAsset>("project/music/bed"));
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[0u], 0.25f);
+    entity.destroy();
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[0u], 0.0f);
+    EXPECT_EQ(test.renderer.mixer().stats().value().playing, 0u);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -969,6 +1256,11 @@ NWB_ADHD_GTEST(AudioEcs, QueueRetriesKeepTheOriginalDelayAndExplicitStartsOverri
 NWB_ADHD_GTEST(AudioEcs, AnExpiredEventCannotStartLateOrConsumeTheNextVariant, VerifyAudioEcs_AnExpiredEventCannotStartLateOrConsumeTheNextVariant)
 NWB_ADHD_GTEST(AudioEcs, DestroyedEmittersDoNotFireAfterASharedDeadline, VerifyAudioEcs_DestroyedEmittersDoNotFireAfterASharedDeadline)
 NWB_ADHD_GTEST(AudioEcs, DirectEventsReserveTheirGroupAndHoldParameterRampsUntilOnset, VerifyAudioEcs_DirectEventsReserveTheirGroupAndHoldParameterRampsUntilOnset)
+NWB_ADHD_GTEST(AudioEcs, MusicSectionsAndIntensityStaySampleAlignedAcrossTheLoopAndOutro, VerifyAudioEcs_MusicSectionsAndIntensityStaySampleAlignedAcrossTheLoopAndOutro)
+NWB_ADHD_GTEST(AudioEcs, InvalidIncomingLayersLeaveThePlayingTrackAndBeatOriginIntact, VerifyAudioEcs_InvalidIncomingLayersLeaveThePlayingTrackAndBeatOriginIntact)
+NWB_ADHD_GTEST(AudioEcs, AStreamThatMissesTheBarLeavesTheOldLoopPlayingUntilTheNextBar, VerifyAudioEcs_AStreamThatMissesTheBarLeavesTheOldLoopPlayingUntilTheNextBar)
+NWB_ADHD_GTEST(AudioEcs, FailedMusicPreparationCannotStealTheOutgoingVoice, VerifyAudioEcs_FailedMusicPreparationCannotStealTheOutgoingVoice)
+NWB_ADHD_GTEST(AudioEcs, SceneMusicRetriesAnOutroWhenTheIntroReleasesItsVoices, VerifyAudioEcs_SceneMusicRetriesAnOutroWhenTheIntroReleasesItsVoices)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

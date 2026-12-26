@@ -1,0 +1,181 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "stream_support.adhd"
+#include <impl/audio/music.adhd>
+#include <tests/common/gtest_macros.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyAudioMusic_FractionalTempoAndOddMetersDoNotAccumulateRoundingError(){
+    AudioMusicTransport clock;
+    EXPECT_EQ(clock.beatFrame(5ul, 1ul).value(), 24005ul);
+    EXPECT_EQ(clock.boundary(5ul, 24005ul, AudioMusicQuantization::Beat).value(), 24005ul);
+    EXPECT_EQ(clock.boundary(5ul, 24006ul, AudioMusicQuantization::Beat).value(), 48005ul);
+    EXPECT_EQ(clock.boundary(5ul, 24006ul, AudioMusicQuantization::Bar).value(), 96005ul);
+    clock.milliBpm = 123456u;
+    clock.beatsPerBar = 7u;
+    clock.beatUnit = 8u;
+    const u64 frame = clock.beatFrame(0ul, 1000000ul).value();
+    EXPECT_EQ(frame, 11664074651ul);
+    EXPECT_EQ(clock.boundary(0ul, frame, AudioMusicQuantization::Beat).value(), frame);
+    EXPECT_EQ(clock.boundary(0ul, frame + 1ul, AudioMusicQuantization::Bar).value(), clock.beatFrame(0ul, 1000006ul).value());
+    EXPECT_FALSE(clock.beatFrame(u64.max, 1ul).has_value());
+    EXPECT_FALSE(clock.beatFrame(0ul, u64.max).has_value());
+    clock.beatUnit = 3u;
+    EXPECT_FALSE(clock.beatFrame(0ul, 0ul).has_value());
+    clock.beatUnit = 4u;
+    clock.milliBpm = 0u;
+    EXPECT_FALSE(clock.boundary(0ul, 1ul, AudioMusicQuantization::Bar).has_value());
+}
+
+void VerifyAudioMusic_LinkedFadesStartTogetherAndRetireAtTheExactEndFrame(){
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    const Array<f32, 1u> pcm = Array<f32, 1u>(1.0f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.looping = true;
+    params.pan = -1.0f;
+    const auto first = mixer.play(clip.value(), params);
+    params.pan = 1.0f;
+    params.paused = true;
+    params.volume = 0.5f;
+    const auto second = mixer.play(clip.value(), params);
+    ASSERT_TRUE(first.has_value() && second.has_value());
+    Array<AudioGainChange, 2u> fades;
+    fades[0u].voice = first.value();
+    fades[0u].time = 3ul;
+    fades[0u].gain = 0.0f;
+    fades[0u].frames = 4u;
+    fades[0u].stopAfter = true;
+    fades[1u].voice = second.value();
+    fades[1u].time = 3ul;
+    fades[1u].frames = 4u;
+    fades[1u].fadeIn = true;
+    ASSERT_TRUE(mixer.scheduleGains(Span<AudioGainChange>(fades)).has_value());
+    Array<f32, 18u> output;
+    mut Span<f32> samples(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    const Array<f32, 9u> a = Array<f32, 9u>(1.0f, 1.0f, 1.0f, 0.75f, 0.5f, 0.25f, 0.0f, 0.0f, 0.0f);
+    for(usize i = 0u; i < a.size(); ++i){
+        EXPECT_EQ(output[2u * i], a[i]);
+        EXPECT_EQ(output[2u * i + 1u], (1.0f - a[i]) * 0.5f);
+    }
+    EXPECT_EQ(mixer.snapshot(first.value()).value().state, AudioVoiceState::Stopped);
+    EXPECT_EQ(mixer.snapshot(second.value()).value().state, AudioVoiceState::Playing);
+    EXPECT_EQ(mixer.stats().value().timelineEntries, 0u);
+}
+
+void VerifyAudioMusic_IncompleteOrInvalidGainBatchesCannotLeakFadesIntoTheTimeline(){
+    AudioRenderer renderer;
+    AudioMixerConfig config;
+    config.commandCapacity = 2u;
+    ASSERT_TRUE(renderer.start(config).has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    const Array<f32, 1u> pcm = Array<f32, 1u>(0.5f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.looping = true;
+    const auto voice = mixer.play(clip.value(), params);
+    ASSERT_TRUE(voice.has_value());
+    params.paused = true;
+    const auto reserved = mixer.play(clip.value(), params);
+    ASSERT_TRUE(reserved.has_value());
+    Array<AudioGainChange, 2u> changes;
+    changes[0u].voice = voice.value();
+    changes[0u].stopAfter = true;
+    changes[0u].gain = 0.0f;
+    changes[1u].voice = reserved.value();
+    changes[1u].fadeIn = true;
+    EXPECT_FALSE(mixer.scheduleGains(Span<AudioGainChange>(changes)).has_value());
+    EXPECT_EQ(mixer.stats().value().timelineEntries, 0u);
+    Array<f32, 2u> frame;
+    mut Span<f32> samples(frame.data(), frame.size());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    changes[1u].gain = bit_cast<f32>(0x7fc00000u);
+    EXPECT_FALSE(mixer.scheduleGains(Span<AudioGainChange>(changes)).has_value());
+    changes[1u].gain = 1.0f;
+    changes[1u].time = u64.max;
+    changes[1u].frames = 1u;
+    EXPECT_FALSE(mixer.scheduleGains(Span<AudioGainChange>(changes)).has_value());
+    changes[1u].time = 0ul;
+    AudioTimelineConfig timeline;
+    timeline.capacity = 1u;
+    ASSERT_TRUE(mixer.prepareTimeline(timeline).has_value());
+    EXPECT_FALSE(mixer.scheduleGains(Span<AudioGainChange>(changes)).has_value());
+    EXPECT_EQ(mixer.stats().value().timelineEntries, 0u);
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(frame[0u], 0.5f);
+    EXPECT_EQ(mixer.snapshot(reserved.value()).value().state, AudioVoiceState::Paused);
+}
+
+void VerifyAudioMusic_RetargetAndClearPreserveTheCurrentMultiplierAcrossBlocks(){
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    const Array<f32, 1u> pcm = Array<f32, 1u>(1.0f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.looping = true;
+    const auto voice = mixer.play(clip.value(), params);
+    ASSERT_TRUE(voice.has_value());
+    Array<AudioGainChange, 1u> changes;
+    changes[0u].voice = voice.value();
+    changes[0u].frames = 8u;
+    changes[0u].gain = 0.0f;
+    changes[0u].stopAfter = true;
+    ASSERT_TRUE(mixer.scheduleGains(Span<AudioGainChange>(changes)).has_value());
+    Array<f32, 4u> block;
+    mut Span<f32> samples(block.data(), block.size());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(block[0u], 0.875f);
+    EXPECT_EQ(block[2u], 0.75f);
+
+    changes[0u].frames = 4u;
+    changes[0u].gain = 1.0f;
+    changes[0u].stopAfter = false;
+    ASSERT_TRUE(mixer.scheduleGains(Span<AudioGainChange>(changes)).has_value());
+    ASSERT_TRUE(mixer.setVolume(voice.value(), 0.5f).has_value());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(block[0u], 0.40625f);
+    EXPECT_EQ(block[2u], 0.4375f);
+    EXPECT_EQ(mixer.stats().value().timelineEntries, 1u);
+
+    params.paused = true;
+    const auto paused = mixer.play(clip.value(), params);
+    ASSERT_TRUE(paused.has_value());
+    changes[0u].voice = paused.value();
+    changes[0u].time = 8ul;
+    changes[0u].fadeIn = true;
+    ASSERT_TRUE(mixer.scheduleGains(Span<AudioGainChange>(changes)).has_value());
+    ASSERT_TRUE(mixer.clearTimeline().has_value());
+    for(u32 i = 0u; i < 3u; ++i){
+        ASSERT_TRUE(renderer.render(samples).has_value());
+        EXPECT_EQ(block[0u], 0.4375f);
+        EXPECT_EQ(block[2u], 0.4375f);
+    }
+    EXPECT_EQ(mixer.snapshot(voice.value()).value().state, AudioVoiceState::Playing);
+    EXPECT_EQ(mixer.snapshot(paused.value()).value().state, AudioVoiceState::Stopped);
+    EXPECT_EQ(mixer.stats().value().timelineEntries, 0u);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(AudioMusic, FractionalTempoAndOddMetersDoNotAccumulateRoundingError, VerifyAudioMusic_FractionalTempoAndOddMetersDoNotAccumulateRoundingError)
+NWB_ADHD_GTEST(AudioMusic, LinkedFadesStartTogetherAndRetireAtTheExactEndFrame, VerifyAudioMusic_LinkedFadesStartTogetherAndRetireAtTheExactEndFrame)
+NWB_ADHD_GTEST(AudioMusic, IncompleteOrInvalidGainBatchesCannotLeakFadesIntoTheTimeline, VerifyAudioMusic_IncompleteOrInvalidGainBatchesCannotLeakFadesIntoTheTimeline)
+NWB_ADHD_GTEST(AudioMusic, RetargetAndClearPreserveTheCurrentMultiplierAcrossBlocks, VerifyAudioMusic_RetargetAndClearPreserveTheCurrentMultiplierAcrossBlocks)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

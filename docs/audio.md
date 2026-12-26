@@ -166,6 +166,72 @@ Direct play rejects unknown inputs before advancing the clip sequence. Keep one 
 
 To automate a voice without an event, fill `AudioVoiceMix` and call `mixer.setMix(handle, mix, frames)`. Volume, pan and pitch enter the queue in one command. The worker interpolates left and right gains and playback speed from the last rendered values, reaching the targets on frame `frames`. A repeated nonzero-duration target keeps the current ramp. Pause and stream starvation hold the ramp. A seek preserves it. Use zero frames for an immediate change.
 
+## Adaptive music
+
+Use `audio_music` to describe a track and `audio_music_player_component` to control it from a scene. Music uses the existing clip codecs, stream pool, timeline, bus routing and device. The [transport](../impl/audio/music.adhd) and [transition player](../impl/audio/music_player.adhd) are ADHD modules. Projects can link `nwb_audio_music` for the beat grid alone or `nwb_audio_music_player` for prepared voice groups.
+
+### Author a track
+
+Save this as `assets/music/drive.nwb`. Each string in a layer is a typed `audio_clip` reference. The dependency scanner follows the intro, loop and outro references automatically.
+
+```text
+audio_music asset;
+asset.bpm = 120.0;
+asset.beats_per_bar = 4;
+asset.beat_unit = 4;
+asset.intro_bars = 1;
+asset.bus = 2;
+asset.priority = 200;
+asset.streaming = 1;
+asset.layers = [
+    {"intro": "project/music/intro_a", "loop": "project/music/bed", "outro": "project/music/end_a", "low_gain": 1.0, "high_gain": 0.65},
+    {"intro": "project/music/intro_b", "loop": "project/music/pulse", "outro": "project/music/end_b", "low_gain": 0.0, "high_gain": 1.0},
+];
+```
+
+A track has 1 to 8 layers. Each needs a loop. A positive `intro_bars` requires an intro for every layer. Intros must cover the requested bars and are cut at the loop boundary. Omit both the intro references and `intro_bars` to start in the loop. Provide outros on all layers or none. Within each section, prepare clips with identical frame counts and sample rates. The loop repeats the complete clip, so edit the loop endpoints to fit the musical grid.
+
+BPM counts quarter notes per minute from 1 to 1000, stored to the nearest 0.001 BPM. The meter defaults to 4/4. The numerator accepts 1 to 32 beats and the denominator accepts powers of two from 1 to 32. Beat positions are rounded up to output frames from the original start each time. A tempo change takes effect at the incoming track's first frame. Playback uses the original clip speed.
+
+### Control from a scene
+
+```text
+entity asset;
+audio_music_player_component player;
+player.track = "project/music/drive";
+player.play_on_start = 1;
+player.intensity = 0.25;
+player.quantize = "bar";
+player.fade_frames = 4800;
+player.lead_frames = 512;
+asset.components = [player];
+```
+
+The lowest entity ID with a music player controls the scene. Use a single player for a continuous score. Set `player.intensity` in [0, 1] to interpolate each layer's `low_gain` and `high_gain`, both in [0, 1] and defaulting to 1. Silent loops keep their playback positions. Call `player.play(track)` for a new typed track or a restart and `player.finish()` to transition to the outro or fade to silence. Removing the owner stops the scene music.
+
+`quantize` selects `immediate`, `beat` or `bar`. Transitions use the outgoing track's grid and start no sooner than its loop boundary. The first track starts when ready plus the requested lead. `lead_frames` defaults to one audio block. `fade_frames` defaults to zero and controls linear gain ramps in 48 kHz output frames. Keep the fade within any incoming intro. Intensity changes during a committed crossfade are applied after it completes.
+
+### Direct music control
+
+```cpp
+#include <impl/ecs_audio/system.adhd>
+
+Expected<void, AudioError> StartDrive(mut AudioSystem system){
+    AudioMusicOptions options;
+    options.quantize = AudioMusicQuantization::Bar;
+    options.fadeFrames = 4800u;
+    options.leadFrames = 512u;
+    options.intensity = 0.25f;
+    return system.playMusic(AssetRef<AudioMusicAsset>("project/music/drive"), options);
+}
+```
+
+Use `system.setMusicIntensity(value, frames)`, `system.finishMusic(options)` and `system.stopMusic()` on the control thread. Check `musicStatus()` for the current section, intensity, origin, loop start, next boundary, preparation state and last preparation error. Tick the world to service pending work. A second transition request while one is active returns `TransitionPending`.
+
+The player reserves incoming voices paused, without stealing current voices. It waits for each stream's initial buffer and checks the decoded formats. A missed boundary moves to the next eligible beat or bar while the old loop continues. Reserve enough voices and stream lanes for the old loop plus both incoming intro and loop groups. For example, switching from two streaming loop layers to a two-layer streaming track with an intro requires six lanes. Configure `prepareStreaming` and its budget before the first play. Refills must keep up once playback begins.
+
+For custom transitions, `mixer.scheduleGains(Span<AudioGainChange>(changes))` submits up to 64 changes atomically. Each entry supplies a voice, an absolute output time (zero means next boundary), a ramp length and a multiplier in [0, 1]. `fadeIn` releases a paused voice from zero. `stopAfter` retires a voice upon reaching zero. Each change needs one command and one timeline entry, held through its ramp. These gains multiply the normal voice mix independently of spatial and event controls.
+
 ## Mixer snapshots
 
 A snapshot multiplies the current bus faders. For example, save this file as `assets/audio/duck.nwb` to fade bus 3 to half its current gain over 100 ms.
@@ -521,6 +587,9 @@ The mixer uses a single-producer, single-consumer command queue. Submit commands
 | `VoiceLimitReached` | The hard limit is full and no lower-priority voice can be displaced. Wait for a voice to finish. |
 | `InstanceLimitReached` | The group has reached its cap and its policy protects the current voices. Drop this trigger or issue a new one later. |
 | `CommandQueueFull` | Retry after the next block. The rejected command consumes no slot and changes no playback state. |
+| `InvalidMusic` | Verify the track, meter, layer lengths, and section references. |
+| `TransitionPending` | Wait for the current music transition to finish or explicitly stop the player. |
+| `InvalidGainBatch` | Check target gains, stop flags and batch size against the timeline and command capacities. |
 | `InvalidEvent` | Check that the event reference resolves to a valid cooked event. |
 | `InvalidParameter` | Use a bound parameter name and a finite value in [0, 1]. |
 | `InvalidSnapshot` | Check bus uniqueness, levels and the snapshot asset type. |

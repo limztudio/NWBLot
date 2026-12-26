@@ -56,6 +56,7 @@ namespace AudioError{
         OutOfMemory,
         DeviceUnavailable,
         DeviceStartFailed,
+        InvalidDevice,
         InvalidClip,
         InvalidWave,
         UnsupportedWaveFormat,

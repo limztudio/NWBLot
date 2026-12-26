@@ -10,6 +10,15 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+b8 SignalDeviceTest(const StringView step){
+    const auto isolated = EnvironmentVariableEquals("NWB_AUDIO_SMOKE_ISOLATED", "1");
+    if(!isolated.has_value())
+        return false;
+    if(!isolated.value())
+        return true;
+    return CreateSizedFileExclusive(Path(step), 0).has_value();
+}
+
 b8 WaitForPlayback(const AudioRuntime audio, const u64 frames){
     const Timer begin = TimerNow();
     const u64 initial = audio.sampleClock();
@@ -82,11 +91,161 @@ void VerifyAudioDevice_ContinuesWithoutGameUpdatesAndReopensAfterShutdown(){
     EXPECT_TRUE(WaitForPlayback(audio, 2u * s_AudioBufferFrames));
 }
 
+void VerifyAudioDevice_DeviceChangesRetainTheMixerClockAndScheduledVoices(){
+    AudioRuntime audio;
+    const auto started = audio.start();
+    if(!started.has_value() && started.error() == AudioError::DeviceUnavailable)
+        SkipTest("No playback device available");
+    ASSERT_TRUE(started.has_value());
+    EXPECT_TRUE(audio.active());
+    EXPECT_TRUE(audio.running());
+    mut AudioMixer mixer = audio.mixer();
+    ASSERT_TRUE(mixer.enableDiagnostics().has_value());
+    const Array<f32, 1u> pcm = Array<f32, 1u>(0.0f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.looping = true;
+    const auto voice = mixer.play(clip.value(), params);
+    ASSERT_TRUE(voice.has_value());
+    ASSERT_TRUE(mixer.stopAt(voice.value(), u64.max).has_value());
+    ASSERT_TRUE(WaitForPlayback(audio, s_AudioBufferFrames));
+    ASSERT_TRUE(audio.serviceDevice().has_value());
+    const auto devices = audio.refreshDevices();
+    ASSERT_TRUE(devices.has_value());
+    EXPECT_FALSE(audio.deviceInfo(devices.value()).has_value());
+    for(u32 index = 0u; index < devices.value(); ++index){
+        const auto info = audio.deviceInfo(index);
+        ASSERT_TRUE(info.has_value());
+        EXPECT_NE(info.value().id, 0ul);
+    }
+    const auto switchOutputs = EnvironmentVariableEquals("NWB_AUDIO_SMOKE_SWITCH", "1");
+    ASSERT_TRUE(switchOutputs.has_value());
+    if(switchOutputs.value()){
+        ASSERT_GE(devices.value(), 2u);
+        const auto first = audio.deviceInfo(0u);
+        const auto second = audio.deviceInfo(1u);
+        ASSERT_TRUE(first.has_value() && second.has_value());
+        ASSERT_NE(first.value().id, second.value().id);
+        ASSERT_TRUE(audio.selectDevice(first.value().id).has_value());
+        ASSERT_TRUE(WaitForPlayback(audio, s_AudioBufferFrames));
+        EXPECT_EQ(audio.deviceStatus().activeDevice, first.value().id);
+        ASSERT_TRUE(audio.refreshDevices().has_value());
+        ASSERT_TRUE(audio.selectDevice(second.value().id).has_value());
+        ASSERT_TRUE(WaitForPlayback(audio, s_AudioBufferFrames));
+        EXPECT_EQ(audio.deviceStatus().activeDevice, second.value().id);
+        ASSERT_TRUE(audio.selectDevice(0ul).has_value());
+        EXPECT_EQ(audio.deviceStatus().requestedDevice, 0ul);
+        ASSERT_TRUE(WaitForPlayback(audio, s_AudioBufferFrames));
+    }
+    EXPECT_FALSE(audio.selectDevice(u64.max).has_value());
+    EXPECT_TRUE(audio.running());
+    const u64 initial = audio.sampleClock();
+    ASSERT_TRUE(audio.suspendDevice().has_value());
+    EXPECT_FALSE(audio.running());
+    EXPECT_TRUE(audio.active());
+    EXPECT_EQ(audio.deviceStatus().state, AudioDeviceState::Suspended);
+    ASSERT_TRUE(audio.serviceDevice().has_value());
+    EXPECT_FALSE(audio.running());
+    ASSERT_TRUE(audio.resumeDevice().has_value());
+    ASSERT_TRUE(WaitForPlayback(audio, s_AudioBufferFrames));
+    const u64 resumed = audio.sampleClock();
+    EXPECT_GT(resumed, initial);
+    EXPECT_EQ(mixer.snapshot(voice.value()).value().state, AudioVoiceState::Playing);
+    ASSERT_TRUE(audio.reopenDevice().has_value());
+    ASSERT_TRUE(WaitForPlayback(audio, s_AudioBufferFrames));
+    EXPECT_GT(audio.sampleClock(), resumed);
+    EXPECT_EQ(audio.deviceStatus().state, AudioDeviceState::Playing);
+    EXPECT_EQ(audio.deviceStatus().recoveries, 1ul);
+    EXPECT_EQ(mixer.stats().value().timelineEntries, 1u);
+    EXPECT_EQ(mixer.snapshot(voice.value()).value().state, AudioVoiceState::Playing);
+    EXPECT_GT(mixer.diagnostics().value().measuredFrames, 0ul);
+
+    const auto disconnect = EnvironmentVariableEquals("NWB_AUDIO_SMOKE_RECOVERY", "1");
+    ASSERT_TRUE(disconnect.has_value());
+    if(disconnect.value()){
+        const u64 count = audio.deviceStatus().recoveries;
+        ASSERT_TRUE(SignalDeviceTest("playing"));
+        b8 notified = false;
+        const Timer begin = TimerNow();
+        while(audio.deviceStatus().recoveries == count && DurationInMS<u64>(TimerNow(), begin) < 15000u){
+            const auto result = audio.serviceDevice();
+            if(!result.has_value()){
+                ASSERT_TRUE(result.error() == AudioError::DeviceUnavailable || result.error() == AudioError::DeviceStartFailed);
+                if(!notified){
+                    ASSERT_TRUE(SignalDeviceTest("reconnecting"));
+                    notified = true;
+                }
+            }
+            ASSERT_TRUE(audio.active());
+            SleepMS(10u);
+        }
+        ASSERT_GT(audio.deviceStatus().recoveries, count);
+        ASSERT_TRUE(WaitForPlayback(audio, s_AudioBufferFrames));
+        EXPECT_EQ(mixer.snapshot(voice.value()).value().state, AudioVoiceState::Playing);
+        EXPECT_EQ(mixer.stats().value().timelineEntries, 1u);
+    }
+    audio.stop();
+    EXPECT_FALSE(audio.active());
+    EXPECT_EQ(audio.deviceStatus().state, AudioDeviceState::Stopped);
+}
+
+void VerifyAudioDevice_RecoverableStartupKeepsTheMixerAliveWhileWaitingForTheFirstOutput(){
+    AudioRuntime audio;
+    ASSERT_TRUE(audio.startWithRecovery().has_value());
+    EXPECT_TRUE(audio.active());
+    EXPECT_TRUE(audio.running() || audio.deviceStatus().state == AudioDeviceState::Recovering);
+    Atomic<b8> refused(false);
+    Thread other(lambda[mut audio, mut refused]() -> void{
+        const auto serviced = audio.serviceDevice();
+        const auto switched = audio.selectDevice(0ul);
+        const auto suspended = audio.suspendDevice();
+        const b8 protectedState =
+            !serviced.has_value() && serviced.error() == AudioError::WrongThread
+            && !switched.has_value() && switched.error() == AudioError::WrongThread
+            && !suspended.has_value() && suspended.error() == AudioError::WrongThread
+        ;
+        refused.store(protectedState, MemoryOrder::release);
+    });
+    other.join();
+    ASSERT_TRUE(refused.load(MemoryOrder::acquire));
+    const Array<f32, 1u> pcm = Array<f32, 1u>(0.0f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.looping = true;
+    const auto voice = audio.mixer().play(clip.value(), params);
+    ASSERT_TRUE(voice.has_value());
+    const auto waitForDevice = EnvironmentVariableEquals("NWB_AUDIO_SMOKE_STARTUP", "1");
+    ASSERT_TRUE(waitForDevice.has_value());
+    if(waitForDevice.value()){
+        ASSERT_FALSE(audio.running());
+        ASSERT_TRUE(SignalDeviceTest("waiting"));
+        const Timer begin = TimerNow();
+        while(!audio.running() && DurationInMS<u64>(TimerNow(), begin) < 10000u){
+            const auto result = audio.serviceDevice();
+            if(!result.has_value())
+                ASSERT_TRUE(result.error() == AudioError::DeviceUnavailable || result.error() == AudioError::DeviceStartFailed);
+            SleepMS(10u);
+        }
+        ASSERT_TRUE(audio.running());
+        EXPECT_GT(audio.deviceStatus().recoveries, 0ul);
+    }
+    if(audio.running()){
+        ASSERT_TRUE(WaitForPlayback(audio, s_AudioBufferFrames));
+        EXPECT_EQ(audio.mixer().snapshot(voice.value()).value().state, AudioVoiceState::Playing);
+    }
+    audio.stop();
+    EXPECT_FALSE(audio.active());
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 NWB_ADHD_GTEST(AudioDevice, ContinuesWithoutGameUpdatesAndReopensAfterShutdown, VerifyAudioDevice_ContinuesWithoutGameUpdatesAndReopensAfterShutdown)
+NWB_ADHD_GTEST(AudioDevice, DeviceChangesRetainTheMixerClockAndScheduledVoices, VerifyAudioDevice_DeviceChangesRetainTheMixerClockAndScheduledVoices)
+NWB_ADHD_GTEST(AudioDevice, RecoverableStartupKeepsTheMixerAliveWhileWaitingForTheFirstOutput, VerifyAudioDevice_RecoverableStartupKeepsTheMixerAliveWhileWaitingForTheFirstOutput)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

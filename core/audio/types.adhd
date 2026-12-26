@@ -40,6 +40,7 @@ extern enum AudioError : u8{
     OutOfMemory,
     DeviceUnavailable,
     DeviceStartFailed,
+    InvalidDevice,
     InvalidClip,
     InvalidWave,
     UnsupportedWaveFormat,

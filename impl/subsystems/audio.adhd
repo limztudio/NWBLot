@@ -21,16 +21,14 @@ class AudioSubsystem : ISubsystem{
         const Optional<mut AudioSystem> existing = world.borrowSystem<AudioSystem>();
         if(existing.has_value() && existing.value().attached())
             return true;
-        if(!runtime.audio.running()){
-            const auto started = runtime.audio.start();
+        if(!runtime.audio.active()){
+            const auto started = runtime.audio.startWithRecovery();
             if(!started.has_value()){
-                if(started.error() == AudioError::DeviceUnavailable){
-                    warning("Audio playback disabled because no output device is available");
-                    return true;
-                }
-                error("Audio playback device failed to start");
+                error("Audio mixer failed to start");
                 return false;
             }
+            if(!runtime.audio.running())
+                warning("No output device is available. Audio playback will resume when one is connected.");
             this.m_startedDevice = true;
         }
         if(existing.has_value()){

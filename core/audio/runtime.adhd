@@ -2,11 +2,53 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+[cpp_name("::NWB::Core::AudioDeviceState::Enum")]
+extern enum AudioDeviceState : u8{
+    Stopped,
+    Playing,
+    Suspended,
+    Interrupted,
+    Recovering,
+};
+
+[cpp_name("::NWB::Core::AudioDeviceInfo")]
+extern class AudioDeviceInfo{
+    u64 id;
+    b8 systemDefault;
+    StringView name()const;
+};
+
+[cpp_name("::NWB::Core::AudioDeviceStatus")]
+extern class AudioDeviceStatus{
+    AudioDeviceState state;
+    AudioError lastError;
+    u64 requestedDevice;
+    u64 activeDevice;
+    u64 failures;
+    u64 recoveries;
+    u64 reroutes;
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 [cpp_name("::NWB::Core::AudioRuntime")]
 extern class AudioRuntime{
     Expected<void, AudioError> start();
     Expected<void, AudioError> start(const AudioMixerConfig config);
+    Expected<void, AudioError> startWithRecovery();
+    Expected<void, AudioError> startWithRecovery(const AudioMixerConfig config);
     void stop();
+    b8 active()const;
+    Expected<u32, AudioError> refreshDevices();
+    Expected<AudioDeviceInfo, AudioError> deviceInfo(const u32 index)const;
+    Expected<void, AudioError> selectDevice(const u64 id);
+    Expected<void, AudioError> suspendDevice();
+    Expected<void, AudioError> resumeDevice();
+    Expected<void, AudioError> reopenDevice();
+    Expected<void, AudioError> serviceDevice();
+    AudioDeviceStatus deviceStatus()const;
     mut AudioMixer mixer();
     b8 running()const;
     Expected<void, AudioError> setTestTone(const f32 frequencyHz, const f32 amplitude);

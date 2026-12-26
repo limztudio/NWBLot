@@ -213,6 +213,25 @@ void VerifyAudioStream_StopCannotBeLostToAnOverlappingRefill(){
     EXPECT_TRUE(observedStop.load(MemoryOrder::acquire));
 }
 
+void VerifyAudioStream_InactiveDevicesRejectUnknownSelectionsAndDoNotStartAWorker(){
+    AudioRuntime runtime;
+    EXPECT_FALSE(runtime.active());
+    EXPECT_FALSE(runtime.running());
+    EXPECT_EQ(runtime.deviceStatus().state, AudioDeviceState::Stopped);
+    EXPECT_FALSE(runtime.deviceInfo(0u).has_value());
+    EXPECT_FALSE(runtime.selectDevice(u64.max).has_value());
+    EXPECT_TRUE(runtime.selectDevice(0ul).has_value());
+    EXPECT_FALSE(runtime.suspendDevice().has_value());
+    EXPECT_FALSE(runtime.resumeDevice().has_value());
+    EXPECT_FALSE(runtime.reopenDevice().has_value());
+    EXPECT_FALSE(runtime.serviceDevice().has_value());
+    AudioMixerConfig invalid;
+    invalid.memoryBudgetBytes = 1u;
+    EXPECT_FALSE(runtime.startWithRecovery(invalid).has_value());
+    EXPECT_FALSE(runtime.active());
+    EXPECT_EQ(runtime.sampleClock(), 0ul);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -223,6 +242,7 @@ NWB_ADHD_GTEST(AudioStream, UnalignedReadsWrapWithoutDroppingOrRepeatingFrames, 
 NWB_ADHD_GTEST(AudioStream, UnderrunPadsOnlyMissingFramesAndRestartDropsStaleAudio, VerifyAudioStream_UnderrunPadsOnlyMissingFramesAndRestartDropsStaleAudio)
 NWB_ADHD_GTEST(AudioStream, ControlUpdatesApplyOnTheProducerAfterPrimedFrames, VerifyAudioStream_ControlUpdatesApplyOnTheProducerAfterPrimedFrames)
 NWB_ADHD_GTEST(AudioStream, StopCannotBeLostToAnOverlappingRefill, VerifyAudioStream_StopCannotBeLostToAnOverlappingRefill)
+NWB_ADHD_GTEST(AudioStream, InactiveDevicesRejectUnknownSelectionsAndDoNotStartAWorker, VerifyAudioStream_InactiveDevicesRejectUnknownSelectionsAndDoNotStartAWorker)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

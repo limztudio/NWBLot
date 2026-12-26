@@ -12,6 +12,10 @@ nwb_declare_gtest_executable(nwb_audio_device_smoke)
 nwb_target_adhd_sources(nwb_audio_device_smoke NAMESPACE "NWB::Tests::AudioSmoke" SOURCES "${CMAKE_CURRENT_LIST_DIR}/audio_device.adhd")
 target_link_libraries(nwb_audio_device_smoke PRIVATE nwb_audio_effects)
 set_tests_properties(nwb_audio_device_smoke PROPERTIES TIMEOUT 30 SKIP_REGULAR_EXPRESSION "No playback device available")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND Python3_Interpreter_FOUND)
+    add_test(NAME nwb_audio_device_recovery COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_LIST_DIR}/audio_device_recovery.py" "$<TARGET_FILE:nwb_audio_device_smoke>")
+    set_tests_properties(nwb_audio_device_recovery PROPERTIES SKIP_RETURN_CODE ${NWB_TEST_SKIP_RETURN_CODE} TIMEOUT 75)
+endif()
 
 nwb_declare_static_library(nwb_presentation_smoke_types)
 nwb_target_adhd_sources(nwb_presentation_smoke_types NAMESPACE "NWB::Tests::Smoke" SOURCES

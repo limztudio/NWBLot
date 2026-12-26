@@ -83,7 +83,7 @@ asset.subsystems = ["audio"];
 asset.entities = ["project/entities/door"];
 ```
 
-Testbed links the audio registrations. Other projects should link `nwb_assets_audio` and `nwb_subsystem_audio` with `nwb_target_link_libraries_whole_archive` alongside the scene assets, and include `impl/subsystems` in the pipeline subsystem roots. A scene without the audio subsystem does not open a device. The subsystem borrows an existing runtime if it is already running. It closes only a device it started. If there is no playback device, the scene can still load and run silently.
+Testbed links the audio registrations. Other projects should link `nwb_assets_audio` and `nwb_subsystem_audio` with `nwb_target_link_libraries_whole_archive` alongside the scene assets, and include `impl/subsystems` in the pipeline subsystem roots. A scene without the audio subsystem does not open a device. The subsystem borrows an existing active runtime. It stops only a runtime it started. If there is no playback device, the scene still loads and the [runtime retries playback](#output-devices-and-recovery).
 
 The ECS system publishes on the main thread. For resident playback it loads the entire clip synchronously on first use and caches it by virtual path until shutdown. To prepare a clip in advance, call `AudioSystem::loadClip` with a typed reference from the control thread. The resident clip cache uses `core/audio/clip` memory outside the mixer budget. Plan for four bytes per sample per channel.
 
@@ -882,13 +882,43 @@ Expected<void, AudioError> StartAudio(mut RuntimeContext runtime){
 
 The worker marks a completed voice as stopped after its last sample access. The control thread releases the retained clip on collection, slot reuse, reset or shutdown. `Frame` collects finished voices automatically when it owns the control thread. For standalone playback or an independent control thread, call `mixer().collectFinished()` periodically to release unused references. It also reclaims stopped stream slots and returns the total number collected. Rendered samples in the output ring remain valid after collection.
 
+## Output devices and recovery
+
+Use the control thread for device operations. `start()` requires a working output. The scene subsystem uses `startWithRecovery()`, which keeps the mixer available while waiting for an output. Both calls reject invalid mixer settings and insufficient memory. `active()` reports that the stream exists. `running()` reports active device playback.
+
+### Choose an output
+
+Call `refreshDevices()` to scan playback devices. It returns the number of entries. Read `deviceInfo(index)` for an owned copy containing the endpoint ID, the system-default flag and a display name. Keep that copy alive while using its `name()` view. The same endpoint keeps its ID across refreshes while present. IDs are local to this runtime and expire at shutdown. Pass 0 to `selectDevice` to follow the system default.
+
+```cpp
+Expected<void, AudioError> ChooseOutput(mut AudioRuntime audio, const u32 index){
+    const auto count = audio.refreshDevices();
+    if(!count.has_value())
+        return MakeUnexpected(count.error());
+    const auto endpoint = audio.deviceInfo(index);
+    if(!endpoint.has_value())
+        return MakeUnexpected(endpoint.error());
+    return audio.selectDevice(endpoint.value().id);
+}
+```
+
+Selecting before startup or while suspended stores a preference. Device discovery and playback use the same backend selection. A failed endpoint open on that backend is reported to the caller. A live switch opens the candidate in silence. It becomes the only reader of the output ring after the old callbacks have stopped. A failed switch leaves the current output and preference in place. For exclusive devices that cannot open concurrently, call `suspendDevice()`, select, then `resumeDevice()`.
+
+### Handle interruption
+
+`suspendDevice()` releases the device and retains the mixer, voices, stream lanes and effects. The worker fills the remaining space in the output ring, then waits. The render clock stops advancing when the ring is full. `resumeDevice()` opens playback again. `reopenDevice()` explicitly closes and reopens the current route.
+
+The frame module calls `serviceDevice()` during updates. Standalone users should service the runtime regularly while `active()` is true, including when `running()` is false. Device notifications only update atomic flags. The control thread handles interruption, backend stops and a two-second stall in output consumption. Recovery tries the selected endpoint and then the system default. Failed attempts back off from 250 ms to four seconds. An explicit suspension stays suspended. The mixer keeps its clock, handles, queued commands, bus graph and diagnostics across recovery.
+
+Read `deviceStatus()` for the state, last error, requested and active route IDs, failed attempts, successful reopens and backend reroutes. A nonzero requested ID with active ID 0 during playback means the system default is serving as the fallback. Select the preferred device again when available or call `reopenDevice()`.
+
 ## Timing and shutdown
 
 The 64-bit `sampleClock()` counts rendered stereo frames. Each live block spans 256 frames, about 5.33 ms. The worker primes four blocks before playback, then checks for released space every 2 ms. Queued samples can lead device consumption by up to 21.33 ms. The device and OS add their own latency.
 
 The miniaudio callback copies ready frames, publishes the read position and fills any shortfall with silence. `underrunFrames()` counts missing frames separately. A custom output consumer can use `AudioStream::read()`, which returns the number of frames copied before silence padding. Only one consumer may read at a time. An overlapping caller receives `ConcurrentRead`.
 
-Call `runtime.audio.stop()` to close the device. Repeated stops are safe. Stop before reopening a disconnected device. The stream prevents new reads and waits for its worker and any active read before releasing the arena. Complete any external reads before restarting or destroying the stream. Starting again clears both counters, the oscillator phase, queued commands and voice handles. Frame cleanup and runtime destruction also stop playback.
+Call `runtime.audio.stop()` to close the device. Repeated stops are safe. Use the device controls above to retain playback through a disconnection. The stream prevents new reads and waits for its worker and any active read before releasing the arena. Complete any external reads before restarting or destroying the stream. Starting again clears the stream counters, the oscillator phase, queued commands and voice handles. Frame cleanup and runtime destruction also stop playback.
 
 ## Verification
 
@@ -896,7 +926,7 @@ On Linux x64, run the focused tests from the repository root.
 
 ```bash
 python -m launcher build nwb_pipeline nwb_audio_tests nwb_ecs_audio_tests nwb_assets_audio_tests nwb_audio_volume_probe nwb_audio_device_smoke --config dbg
-ctest --preset linux-clang-dbg -R '^nwb_(audio_(tests|device_smoke|pipeline_integration)|(ecs|assets)_audio_tests)$' --output-on-failure
+ctest --preset linux-clang-dbg -R '^nwb_(audio_(tests|device_smoke|device_recovery|pipeline_integration)|(ecs|assets)_audio_tests)$' --output-on-failure
 ```
 
 The unit suites and the pipeline integration test need no device. They check graph validation, block-boundary changes, effect impulse responses, limiter gain, pool sizing, independent project processors, emitter routing, listener orientation, distance, Doppler and gain ramps. The integration test cooks and packs a scene, streams WAV-derived PCM through a two-frame buffer, then switches to resident playback. It checks byte preservation and compares two simultaneous streamed plays with resident playback for FLAC, Vorbis and Opus across loops and seeks. It checks whole-clip reads and stereo output through a project-defined crossfeed processor, then compares streamed and resident point-source playback using two world transforms. The timeline tests cover exact start and stop frames, equal-time ordering, queue pressure, prebuffering and cancellation. The scene also tests timed event playback, event dependencies, round-robin selection, linked parameter ramps, listener snapshot fades and priority overrides. Voice management tests cover queue saturation, virtual cursor advancement, in-flight decoder handoffs and full-pool rendering. Streaming tests exercise stalled reads, cancellation, short reads, ring wrap, resampling, starvation recovery and exact budgets. The default smoke test routes a looping PCM clip through a low-pass filter and a post-fader limiter with the master muted. It stops the voice, reopens the default device and skips when no device is available. The audible invocation requires a playback device and plays the clip for about a second.
@@ -904,3 +934,7 @@ The unit suites and the pipeline integration test need no device. They check gra
 ```bash
 NWB_AUDIO_SMOKE_TONE=1 ctest --preset linux-clang-dbg -R '^nwb_audio_device_smoke$' --output-on-failure
 ```
+
+On Linux, `nwb_audio_device_recovery` runs its own PipeWire session inside a temporary runtime directory with policy-only WirePlumber. It tests startup without a server, two virtual playback devices, switching, suspension and a server outage. Run it with `ctest --preset linux-clang-dbg -R '^nwb_audio_device_recovery$' --output-on-failure`. It skips if the PipeWire server, PulseAudio clients, `dbus-run-session` or WirePlumber profile support is unavailable.
+
+For a silent switch test with two available playback endpoints, set `NWB_AUDIO_SMOKE_SWITCH=1` and run `audio_device_smoke`. The test uses both endpoints and then the default. Run `AudioDevice.DeviceChanges*` with `NWB_AUDIO_SMOKE_RECOVERY=1` to check recovery by interrupting and restoring a test audio server within 15 seconds. Run `AudioDevice.RecoverableStartup*` with `NWB_AUDIO_SMOKE_STARTUP=1` to start without a device and make one available within ten seconds. Use a private audio server for these outage checks. Keep `NWB_AUDIO_SMOKE_TONE` unset.

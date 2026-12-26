@@ -281,7 +281,10 @@ b8 Frame::updateFrame(f32 delta){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Frame: clipboard service could not pump on the event thread"));
         return false;
     }
-    if(m_audio.running()){
+    if(m_audio.active()){
+        const auto serviced = m_audio.serviceDevice();
+        if(!serviced && serviced.error() != AudioError::WrongThread)
+            NWB_LOGGER_WARNING(FOUNDATION_TEXT("Frame audio device unavailable, retrying playback"));
         const auto collected = m_audio.mixer().collectFinished();
         if(collected){
             if(!m_audio.mixer().serviceStreams(m_cpuTasks))

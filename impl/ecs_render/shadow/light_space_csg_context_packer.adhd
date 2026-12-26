@@ -110,7 +110,7 @@ class LightSpaceCsgContextPacker{
         const usize activeReceiverBytes = (3u + 3u * cast<usize>(activeReceiverCount)) * size_of<u32>();
         const usize activeReceiverOffset = instanceOffset + instanceBytes;
         const usize activeReceiverWorldBoundsOffset = (activeReceiverOffset + activeReceiverBytes + 15u) & ~cast<usize>(15u);
-        const usize activeReceiverWorldBoundsBytes = cast<usize>(activeReceiverCount) * cast<usize>(s_ShaderCsgRayActiveReceiverBoundsBytes);
+        const usize activeReceiverWorldBoundsBytes = cast<usize>(activeReceiverCount + 1u) * cast<usize>(s_ShaderCsgRayActiveReceiverBoundsBytes);
         usize totalBytes = activeReceiverWorldBoundsOffset + activeReceiverWorldBoundsBytes;
         if(totalBytes > cast<usize>(u32.max))
             return false;

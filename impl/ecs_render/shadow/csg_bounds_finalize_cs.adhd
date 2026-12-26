@@ -251,10 +251,63 @@ void NwbCsgAccumulateFallbackCutters(
     }
 }
 
+b8 NwbCsgTryComputeNonCsgWorldAabb(const GpuBuffer<u32> csgContext, const u32 instWordBase, out VectorSingle outWMin, out VectorSingle outWMax){
+    outWMin = VectorSingle(0.0f);
+    outWMax = VectorSingle(0.0f);
+    const VectorSingle row0 = NwbCsgBoundsLoadFloat4(csgContext, instWordBase + 0u);
+    const VectorSingle row1 = NwbCsgBoundsLoadFloat4(csgContext, instWordBase + 4u);
+    const VectorSingle row2 = NwbCsgBoundsLoadFloat4(csgContext, instWordBase + 8u);
+    const u32 runtimeBoundsSlot = csgContext[instWordBase + 12u];
+    const u32 meshRootSlot = csgContext[instWordBase + 14u];
+    VectorSingle localMin = VectorSingle(0.0f);
+    VectorSingle localMax = VectorSingle(0.0f);
+    if(runtimeBoundsSlot != s_BindlessInvalidSlot){
+        const NwbRuntimeMeshBounds mb = NwbHeapRuntimeMeshBounds(runtimeBoundsSlot)[0u];
+        if((mb.flags & s_RuntimeMeshBoundsFlagValid) == 0u)
+            return false;
+        localMin = VectorSingle(mb.minBounds, 0.0f);
+        localMax = VectorSingle(mb.maxBounds, 0.0f);
+    }
+    else if(meshRootSlot != s_BindlessInvalidSlot){
+        const NwbBvhNode root = GpuBuffer<NwbBvhNode>(meshRootSlot)[0u];
+        localMin = VectorSingle(root.aabbMin, 0.0f);
+        localMax = VectorSingle(root.aabbMax, 0.0f);
+    }
+    else{
+        localMin = NwbCsgBoundsLoadFloat3(csgContext, instWordBase + 16u);
+        localMax = NwbCsgBoundsLoadFloat3(csgContext, instWordBase + 20u);
+    }
+    if(!IsFinite(localMin) || !IsFinite(localMax) || Any(localMin.xyz > localMax.xyz))
+        return false;
+    const VectorSingle r0 = VectorSingle(row0.xyz, 0.0f);
+    const VectorSingle r1 = VectorSingle(row1.xyz, 0.0f);
+    const VectorSingle r2 = VectorSingle(row2.xyz, 0.0f);
+    const VectorSingle c0 = VectorSingle(Cross(r1.xyz, r2.xyz).xyz, 0.0f);
+    const VectorSingle c1 = VectorSingle(Cross(r2.xyz, r0.xyz).xyz, 0.0f);
+    const VectorSingle c2 = VectorSingle(Cross(r0.xyz, r1.xyz).xyz, 0.0f);
+    const f32 det = Dot(r0.xyz, c0.xyz);
+    if(!IsFinite(det) || Abs(det) <= s_CsgBoundsDeterminantMin)
+        return false;
+    const f32 invDet = 1.0f / det;
+    const VectorSingle aRow0 = VectorSingle(c0.x, c1.x, c2.x, 0.0f) * invDet;
+    const VectorSingle aRow1 = VectorSingle(c0.y, c1.y, c2.y, 0.0f) * invDet;
+    const VectorSingle aRow2 = VectorSingle(c0.z, c1.z, c2.z, 0.0f) * invDet;
+    const VectorSingle localCenter = (localMin + localMax) * 0.5f;
+    const VectorSingle localHalf = (localMax - localMin) * 0.5f;
+    const VectorSingle shifted = localCenter - VectorSingle(row0.w, row1.w, row2.w, 0.0f);
+    const VectorSingle wCenter = VectorSingle(Dot(aRow0.xyz, shifted.xyz), Dot(aRow1.xyz, shifted.xyz), Dot(aRow2.xyz, shifted.xyz), 0.0f);
+    const VectorSingle wHalf = VectorSingle(Dot(Abs(aRow0).xyz, localHalf.xyz), Dot(Abs(aRow1).xyz, localHalf.xyz), Dot(Abs(aRow2).xyz, localHalf.xyz), 0.0f);
+    const VectorSingle pad = Max(VectorSingle(4.0f * s_ShaderCsgBoundsEpsilon), (Abs(wCenter) + wHalf) * s_CsgBoundsScalePad);
+    outWMin = VectorSingle((wCenter - wHalf - pad).xyz, 0.0f);
+    outWMax = VectorSingle((wCenter + wHalf + pad).xyz, 0.0f);
+    return IsFinite(outWMin) && IsFinite(outWMax) && All(outWMin.xyz <= outWMax.xyz);
+}
+
 class CsgReceiverBoundsFinalizePipeline{
     [numthreads(s_CsgBoundsFinalizeGroupSize)]
     public void compute(mut GpuBuffer<u32> csgContext){
         const u32 lane = GpuLocalIndex3().x;
+        const u32 instanceCount = csgContext[0u];
         const u32 rangeByteOffset = csgContext[1u];
         const u32 cutterByteOffset = csgContext[2u];
         const u32 totalCutterCount = csgContext[3u];
@@ -777,6 +830,101 @@ class CsgReceiverBoundsFinalizePipeline{
         }
 
         if(hasPruneMeta){
+            const u32 voidWordBase = worldBoundsWordOffset + activeReceiverCount * (s_ShaderCsgRayActiveReceiverBoundsBytes >> 2u);
+            if(boundsInvalid == 0u && instanceCount <= s_CsgBoundsFinalizeGroupSize && All(sceneExtent.xyz < VectorSingle(1.0e30f).xyz)){
+                GroupMemoryBarrierWithGroupSync();
+                if(lane < instanceCount){
+                    if((csgContext[rangeWordOffset + lane * 4u + 2u] & s_ShaderCsgRayReceiverActive) != 0u){
+                        g_NwbCsgBoundsInvalid[lane] = 0u;
+                    }
+                    else{
+                        VectorSingle ncMin = VectorSingle(0.0f);
+                        VectorSingle ncMax = VectorSingle(0.0f);
+                        if(NwbCsgTryComputeNonCsgWorldAabb(csgContext, instanceWordOffset + lane * s_CsgInstanceWords, ncMin, ncMax)){
+                            g_NwbCsgBoundsMin[lane] = ncMin.xyz;
+                            g_NwbCsgBoundsMax[lane] = ncMax.xyz;
+                            g_NwbCsgBoundsInvalid[lane] = 1u;
+                        }
+                        else{
+                            g_NwbCsgBoundsInvalid[lane] = 2u;
+                        }
+                    }
+                }
+                GroupMemoryBarrierWithGroupSync();
+                if(lane == 0u){
+                    const VectorSingle sMin = VectorSingle(sceneMin, 0.0f);
+                    const VectorSingle sMax = VectorSingle(sceneMax, 0.0f);
+                    VectorSingle voidMin = sMin - VectorSingle(1.0f);
+                    VectorSingle voidMax = sMax + VectorSingle(1.0f);
+                    u32 voidValid = 1u;
+                    const f32 trimPad = 2.0f * s_ShaderCsgBoundsEpsilon;
+                    for(u32 i = 0u; i < instanceCount; ++i){
+                        const u32 st = g_NwbCsgBoundsInvalid[i];
+                        if(st == 2u){
+                            voidValid = 0u;
+                            break;
+                        }
+                        if(st == 0u)
+                            continue;
+                        const VectorSingle bMin = VectorSingle(g_NwbCsgBoundsMin[i], 0.0f);
+                        const VectorSingle bMax = VectorSingle(g_NwbCsgBoundsMax[i], 0.0f);
+                        if(Any(bMax.xyz < voidMin.xyz) || Any(bMin.xyz > voidMax.xyz))
+                            continue;
+                        b8 foundCand = false;
+                        f32 bestClipVol = -1.0f;
+                        f32 bestRawVol = -1.0f;
+                        VectorSingle bestMin = voidMin;
+                        VectorSingle bestMax = voidMax;
+                        for(u32 axis = 0u; axis < 6u; ++axis){
+                            VectorSingle cMin = voidMin;
+                            VectorSingle cMax = voidMax;
+                            if(axis == 0u)
+                                cMin.x = bMax.x + trimPad;
+                            else if(axis == 1u)
+                                cMax.x = bMin.x - trimPad;
+                            else if(axis == 2u)
+                                cMin.y = bMax.y + trimPad;
+                            else if(axis == 3u)
+                                cMax.y = bMin.y - trimPad;
+                            else if(axis == 4u)
+                                cMin.z = bMax.z + trimPad;
+                            else
+                                cMax.z = bMin.z - trimPad;
+                            if(Any(cMin.xyz >= cMax.xyz))
+                                continue;
+                            const VectorSingle clipExt = Max(Min(cMax, sMax) - Max(cMin, sMin), VectorSingle(0.0f));
+                            const f32 clipVol = clipExt.x * clipExt.y * clipExt.z;
+                            const VectorSingle rawExt = cMax - cMin;
+                            const f32 rawVol = rawExt.x * rawExt.y * rawExt.z;
+                            if(!foundCand || clipVol > bestClipVol || (clipVol == bestClipVol && rawVol > bestRawVol)){
+                                foundCand = true;
+                                bestClipVol = clipVol;
+                                bestRawVol = rawVol;
+                                bestMin = cMin;
+                                bestMax = cMax;
+                            }
+                        }
+                        if(!foundCand){
+                            voidValid = 0u;
+                            break;
+                        }
+                        voidMin = bestMin;
+                        voidMax = bestMax;
+                    }
+                    csgContext[voidWordBase + 0u] = AsUInt(voidMin.x);
+                    csgContext[voidWordBase + 1u] = AsUInt(voidMin.y);
+                    csgContext[voidWordBase + 2u] = AsUInt(voidMin.z);
+                    csgContext[voidWordBase + 3u] = voidValid;
+                    csgContext[voidWordBase + 4u] = AsUInt(voidMax.x);
+                    csgContext[voidWordBase + 5u] = AsUInt(voidMax.y);
+                    csgContext[voidWordBase + 6u] = AsUInt(voidMax.z);
+                    csgContext[voidWordBase + 7u] = 0u;
+                }
+            }
+            else if(lane == 0u){
+                csgContext[voidWordBase + 3u] = 0u;
+            }
+
             GroupMemoryBarrierWithGroupSync();
             g_NwbCsgBoundsOpqMin[lane] = threadOpqCutMin.xyz;
             g_NwbCsgBoundsOpqMax[lane] = threadOpqCutMax.xyz;

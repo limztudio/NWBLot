@@ -59,6 +59,7 @@
 #undef NWB_REFLECTION_DEFERRED_SHADE
 #define NWB_REFLECTION_DEFERRED_SHADE 1
 #define NWB_CSG_EXACT_BOX_ONLY 0
+#define NWB_CSG_BUILTIN_ANALYTIC_ONLY 1
 #define NWB_RT_NO_GEOMETRY_MATRIX 1
 #elif NWB_REFLECTION_HW_VARIANT == 9
 #define NWB_REFLECTION_OPTICAL_TRANSPORT 1
@@ -72,6 +73,7 @@
 #undef NWB_REFLECTION_DEFERRED_SHADE
 #define NWB_REFLECTION_DEFERRED_SHADE 1
 #define NWB_CSG_EXACT_BOX_ONLY 0
+#define NWB_CSG_BUILTIN_ANALYTIC_ONLY 1
 #define NWB_CSG_STREAM_SHARED_EDGE_DEDUP 1
 #define NWB_CSG_STREAM_SEEN_CAPACITY 8u
 #define NWB_RT_NO_GEOMETRY_MATRIX 1
@@ -142,6 +144,7 @@
 #undef NWB_REFLECTION_DEFERRED_SHADE
 #define NWB_REFLECTION_DEFERRED_SHADE 1
 #define NWB_CSG_EXACT_BOX_ONLY 0
+#define NWB_CSG_BUILTIN_ANALYTIC_ONLY 1
 #define NWB_RT_NO_GEOMETRY_MATRIX 1
 #undef NWB_REFLECTION_DIAGNOSTICS
 #define NWB_REFLECTION_DIAGNOSTICS 0
@@ -189,6 +192,7 @@
 #undef NWB_REFLECTION_DEFERRED_SHADE
 #define NWB_REFLECTION_DEFERRED_SHADE 1
 #define NWB_CSG_EXACT_BOX_ONLY 0
+#define NWB_CSG_BUILTIN_ANALYTIC_ONLY 1
 #define NWB_CSG_STREAM_SHARED_EDGE_DEDUP 1
 #define NWB_CSG_STREAM_SEEN_CAPACITY 8u
 #define NWB_RT_NO_GEOMETRY_MATRIX 1
@@ -217,7 +221,7 @@
 
 #define NWB_REFLECTION_OPTICAL_TRANSPORT_UNSPECIFIED 2
 #define NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS 1
-#if NWB_REFLECTION_HW_VARIANT == 7 || NWB_REFLECTION_HW_VARIANT == 8 || NWB_REFLECTION_HW_VARIANT == 9 || NWB_REFLECTION_HW_VARIANT == 11 || NWB_REFLECTION_HW_VARIANT == 14 || NWB_REFLECTION_HW_VARIANT == 15 || NWB_REFLECTION_HW_VARIANT == 16 || NWB_REFLECTION_HW_VARIANT == 18
+#if NWB_REFLECTION_HW_VARIANT == 7 || NWB_REFLECTION_HW_VARIANT == 8 || NWB_REFLECTION_HW_VARIANT == 9 || NWB_REFLECTION_HW_VARIANT == 10 || NWB_REFLECTION_HW_VARIANT == 11 || NWB_REFLECTION_HW_VARIANT == 12 || NWB_REFLECTION_HW_VARIANT == 14 || NWB_REFLECTION_HW_VARIANT == 15 || NWB_REFLECTION_HW_VARIANT == 16 || NWB_REFLECTION_HW_VARIANT == 17 || NWB_REFLECTION_HW_VARIANT == 18 || NWB_REFLECTION_HW_VARIANT == 19
 #define NWB_CSG_RAY_USE_LDS_HEADER 1
 #define NWB_OPTICAL_USE_LDS_HEADER 1
 #endif
@@ -270,7 +274,7 @@
 
 
 #define NWB_REFLECTION_USE_LDS_FAST_MASK (NWB_REFLECTION_OPTICAL_FAST && NWB_REFLECTION_DEFERRED_SHADE && NWB_RT_CSG_ENABLED)
-#define NWB_REFLECTION_USE_LDS_DEFER_MASK ((NWB_REFLECTION_OPTICAL_CSG_FAST && !NWB_OPTICAL_CSG_CERT_ONLY) || (NWB_REFLECTION_OPTICAL_FAST && !NWB_RT_CSG_ENABLED))
+#define NWB_REFLECTION_USE_LDS_DEFER_MASK (NWB_REFLECTION_OPTICAL_CSG_FAST || (NWB_REFLECTION_OPTICAL_FAST && !NWB_RT_CSG_ENABLED))
 #define NWB_REFLECTION_USE_LDS_SHADE_MASK (NWB_REFLECTION_USE_LDS_DEFER_MASK || (NWB_REFLECTION_OPTICAL_TRANSPORT && !NWB_REFLECTION_OPTICAL_FAST && !NWB_REFLECTION_OPTICAL_CSG_FAST && NWB_REFLECTION_DEFERRED_SHADE))
 
 #if NWB_REFLECTION_USE_LDS_FAST_MASK
@@ -1687,58 +1691,6 @@ class ReflectionResolveHwPipeline{
         }
     }
 
-#if NWB_OPTICAL_CSG_CERT_ONLY
-    u32 deferCount = 0u;
-    u32 deferPrefix = 0u;
-    NwbReflectionWaveCompactMask(deferToNextOptical, deferCount, deferPrefix);
-    u32 shadeCount = 0u;
-    u32 shadePrefix = 0u;
-    NwbReflectionWaveCompactMask(emitShade, shadeCount, shadePrefix);
-    u32 deferBase = 0u;
-    u32 shadeBase = 0u;
-    if(WaveIsFirstLane()){
-        const u32 rayBudget = Min(params.maxHardwareRays, params.queueCapacity);
-        if(deferCount != 0u){
-            deferBase = counters.atomicAdd(s_ShaderReflectionCounterStreamOpticalCandidates >> 2u, deferCount);
-            NwbReflectionPublishStageArgs(params.argsStage.slot, 4u, deferBase + deferCount, rayBudget, s_ReflectionSparseGroups);
-        }
-        if(shadeCount != 0u){
-            shadeBase = counters.atomicAdd(s_ShaderReflectionCounterShadeCandidates >> 2u, shadeCount);
-            NwbReflectionPublishStageArgs(params.argsStage.slot, 12u, shadeBase + shadeCount, rayBudget, 1u);
-        }
-    }
-    deferBase = WaveReadLaneFirst(deferBase);
-    shadeBase = WaveReadLaneFirst(shadeBase);
-
-    if(deferToNextOptical){
-        const u32 dstIndex = deferBase + deferPrefix;
-        if(dstIndex < params.queueCapacity){
-            GpuBuffer<u32> initialHitsBuffer(params.opticalInitialHits.slot);
-            const u32 slotWord = params.queueCapacity * s_ShaderReflectionInitialHitWords + dstIndex * s_ShaderReflectionResumeStateWords;
-            u32 deferredEntry = 0u;
-            if(deferHasResume){
-                NwbReflectionStoreResumeState(initialHitsBuffer, slotWord, resumeRecord);
-                deferredEntry = packedPixel | s_ShaderReflectionQueueOriginInAirFlag | s_ShaderReflectionQueueResumeStateFlag;
-            }
-            else{
-                NwbReflectionStoreInitialHitAtWord(initialHitsBuffer, slotWord, loadedHit);
-                deferredEntry = packedPixel | s_ShaderReflectionQueueFastHitCachedFlag | s_ShaderReflectionQueueFastMissCachedFlag;
-                if(originInAir)
-                    deferredEntry |= s_ShaderReflectionQueueOriginInAirFlag;
-                if(rawOriginOutsideUncutTrans)
-                    deferredEntry |= s_ShaderReflectionQueueOriginOutsideUncutTransFlag;
-            }
-            deferredQueueBuffer.storeUniform(params.queueCapacity + dstIndex, deferredEntry);
-        }
-    }
-    if(emitShade){
-        const u32 dstIndex = shadeBase + shadePrefix;
-        if(dstIndex < params.queueCapacity){
-            GpuBuffer<u32> shadeRecordsBuffer(params.shadeRecords.slot);
-            NwbReflectionStoreShadeRecord(shadeRecordsBuffer, dstIndex, shadeRecord);
-        }
-    }
-#else
     if(deferToNextOptical){
         const u32 laneBit = 1u << (groupThreadId.x & 31u);
         if(groupThreadId.x < 32u)
@@ -1759,8 +1711,13 @@ class ReflectionResolveHwPipeline{
         const u32 rayBudget = Min(params.maxHardwareRays, params.queueCapacity);
         const u32 totalDeferred = NwbReflectionCountBits(g_NwbOpticalDeferMaskLow) + NwbReflectionCountBits(g_NwbOpticalDeferMaskHigh);
         if(totalDeferred != 0u){
+#if NWB_OPTICAL_CSG_CERT_ONLY
+            g_NwbOpticalDeferBaseIndex = counters.atomicAdd(s_ShaderReflectionCounterStreamOpticalCandidates >> 2u, totalDeferred);
+            NwbReflectionPublishStageArgs(params.argsStage.slot, 4u, g_NwbOpticalDeferBaseIndex + totalDeferred, rayBudget, s_ReflectionSparseGroups);
+#else
             g_NwbOpticalDeferBaseIndex = counters.atomicAdd(s_ShaderReflectionCounterCsgOpticalCandidates >> 2u, totalDeferred);
             NwbReflectionPublishStageArgs(params.argsStage.slot, 8u, g_NwbOpticalDeferBaseIndex + totalDeferred, rayBudget, s_ReflectionDeferredSparseGroups);
+#endif
         }
         const u32 totalShaded = NwbReflectionCountBits(g_NwbOpticalShadeMaskLow) + NwbReflectionCountBits(g_NwbOpticalShadeMaskHigh);
         if(totalShaded != 0u){
@@ -1780,6 +1737,24 @@ class ReflectionResolveHwPipeline{
             localOffset = NwbReflectionCountBits(g_NwbOpticalDeferMaskLow) + NwbReflectionCountBits(g_NwbOpticalDeferMaskHigh & belowMask);
         const u32 dstIndex = g_NwbOpticalDeferBaseIndex + localOffset;
         if(dstIndex < params.queueCapacity){
+#if NWB_OPTICAL_CSG_CERT_ONLY
+            GpuBuffer<u32> initialHitsBuffer(params.opticalInitialHits.slot);
+            const u32 slotWord = params.queueCapacity * s_ShaderReflectionInitialHitWords + dstIndex * s_ShaderReflectionResumeStateWords;
+            u32 deferredEntry = 0u;
+            if(deferHasResume){
+                NwbReflectionStoreResumeState(initialHitsBuffer, slotWord, resumeRecord);
+                deferredEntry = packedPixel | s_ShaderReflectionQueueOriginInAirFlag | s_ShaderReflectionQueueResumeStateFlag;
+            }
+            else{
+                NwbReflectionStoreInitialHitAtWord(initialHitsBuffer, slotWord, loadedHit);
+                deferredEntry = packedPixel | s_ShaderReflectionQueueFastHitCachedFlag | s_ShaderReflectionQueueFastMissCachedFlag;
+                if(originInAir)
+                    deferredEntry |= s_ShaderReflectionQueueOriginInAirFlag;
+                if(rawOriginOutsideUncutTrans)
+                    deferredEntry |= s_ShaderReflectionQueueOriginOutsideUncutTransFlag;
+            }
+            deferredQueueBuffer.storeUniform(params.queueCapacity + dstIndex, deferredEntry);
+#else
             u32 deferredEntry = packedPixel;
             if(deferHasResume){
                 GpuBuffer<u32> initialHitsBuffer(params.opticalInitialHits.slot);
@@ -1789,6 +1764,7 @@ class ReflectionResolveHwPipeline{
             if(originInAir)
                 deferredEntry |= s_ShaderReflectionQueueOriginInAirFlag;
             deferredQueueBuffer.storeUniform(params.queueCapacity * 2u + dstIndex, deferredEntry);
+#endif
         }
     }
     if(emitShade){
@@ -1805,7 +1781,6 @@ class ReflectionResolveHwPipeline{
             NwbReflectionStoreShadeRecord(shadeRecordsBuffer, dstIndex, shadeRecord);
         }
     }
-#endif
     return;
 #else
 #if NWB_REFLECTION_OPTICAL_TRANSPORT && !NWB_REFLECTION_OPTICAL_FAST && NWB_REFLECTION_DEFERRED_SHADE
@@ -2200,6 +2175,9 @@ class ReflectionResolveHwPipeline{
 #endif
 #ifdef NWB_CSG_RAY_HARDWARE
 #undef NWB_CSG_RAY_HARDWARE
+#endif
+#ifdef NWB_CSG_BUILTIN_ANALYTIC_ONLY
+#undef NWB_CSG_BUILTIN_ANALYTIC_ONLY
 #endif
 #ifdef NWB_CSG_STREAM_SEEN_CAPACITY
 #undef NWB_CSG_STREAM_SEEN_CAPACITY

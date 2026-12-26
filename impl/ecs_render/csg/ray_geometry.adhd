@@ -850,11 +850,18 @@ u32 NwbCsgRayClassifyTransparentOriginPoint(
                     ).xyz, 0.0f);
                     const VectorSingle obbHalf = NwbUnpackHalf3(cutter.localHalfExtentsXY, cutter.localHalfExtentsZFlags);
                     if(IsFinite(localP) && All(Abs(localP.xyz) <= obbHalf.xyz)){
+                        f32 sampleDist = s_ShaderCsgInvalidDistance;
+#if NWB_CSG_BUILTIN_ANALYTIC_ONLY
+                        const b8 sampleOk = NwbCsgTryEvaluateBuiltInLocalDistance(cutterFlags, localP, cutter, sampleDist);
+#else
                         NwbCsgSample sample;
-                        if(NwbTryEvalCsgShape(cutter.shapeType, localP, cutter, sample)){
+                        const b8 sampleOk = NwbTryEvalCsgShape(cutter.shapeType, localP, cutter, sample);
+                        sampleDist = sample.distance;
+#endif
+                        if(sampleOk){
                             const f32 sdfMargin = extraPad * Max(cutter.worldToShapeScaleBound, 1.0f)
                                 + 64.0f * s_FloatEpsilon * (Length(localP.xyz) + Length(obbHalf.xyz) + 1.0f);
-                            if(IsFinite(sample.distance) && sample.distance < -sdfMargin){
+                            if(IsFinite(sampleDist) && sampleDist < -sdfMargin){
                                 strictlyCut = true;
                                 break;
                             }
@@ -1566,6 +1573,9 @@ b8 NwbCsgRayLoadCutUnion(
         if(status == s_CsgIntervalResultInvalid)
             return false;
         if(status != s_CsgIntervalResultOk){
+#if NWB_CSG_BUILTIN_ANALYTIC_ONLY
+            return false;
+#else
             if(!windowDependent){
                 if(!NwbCsgRaySearchRange(instance, root, origin, direction, minimum, maximum, searchRange))
                     searchRange = VectorSingle(0.0f);
@@ -1573,6 +1583,7 @@ b8 NwbCsgRayLoadCutUnion(
             }
             if(!NwbCsgResolveSdfCutterIntervals(cutter, origin, direction, searchRange.x, searchRange.y, resolvedIntervals, resolvedCount))
                 return false;
+#endif
         }
 
         for(u32 intervalIndex = 0u; intervalIndex < resolvedCount; ++intervalIndex){

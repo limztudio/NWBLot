@@ -502,6 +502,36 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
     return finStatus;
 }
 
+b8 NwbCsgRaySegmentInNonCsgVoid(
+    const u32 contextSlot,
+    const NwbCsgRayContextHeader header,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 segMin,
+    const f32 segMax
+){
+    const u32 baseElem = (header.activeReceiverWorldBoundsByteOffset >> 4u) + header.activeReceiverCount * 2u;
+#if NWB_CSG_RAY_UNIFORM_CONTEXT
+    const u32x4u rawMin = GpuBuffer<u32x4u>(contextSlot).loadUniform(baseElem);
+    if(rawMin.w != 1u)
+        return false;
+    const u32x4u rawMax = GpuBuffer<u32x4u>(contextSlot).loadUniform(baseElem + 1u);
+#else
+    const u32x4u rawMin = GpuBuffer<u32x4u>(contextSlot)[baseElem];
+    if(rawMin.w != 1u)
+        return false;
+    const u32x4u rawMax = GpuBuffer<u32x4u>(contextSlot)[baseElem + 1u];
+#endif
+    const VectorSingle vMin = VectorSingle(AsFloat(rawMin.x), AsFloat(rawMin.y), AsFloat(rawMin.z), 0.0f);
+    const VectorSingle vMax = VectorSingle(AsFloat(rawMax.x), AsFloat(rawMax.y), AsFloat(rawMax.z), 0.0f);
+    const VectorSingle pA = origin + direction * segMin;
+    const VectorSingle pB = origin + direction * segMax;
+    const VectorSingle pad = VectorSingle(2.0f * s_ShaderCsgBoundsEpsilon);
+    return IsFinite(pA) && IsFinite(pB)
+        && All(Min(pA, pB).xyz > (vMin + pad).xyz)
+        && All(Max(pA, pB).xyz < (vMax - pad).xyz);
+}
+
 void NwbCsgRayResolveStreamingWithBehindHw(
     const GpuAccelStruct tlas,
     const u32 csgContextSlot,
@@ -737,6 +767,17 @@ void NwbCsgRayResolveStreamingWithBehindHw(
                 }
             }
 #endif
+            const u32 csgAndOptTransBits = s_ShaderRtCsgInstanceMask | s_ShaderRtOpticalTransparentInstanceMask;
+            const u32 nonCsgOnlyBits = ~csgAndOptTransBits;
+            if(
+                ((phaseBehindMask & nonCsgOnlyBits) != 0u || ((phaseBehindMask & s_ShaderRtOpticalTransparentInstanceMask) != 0u && (phaseBehindMask & s_ShaderRtCsgTransparentInstanceMask) == 0u))
+                && NwbCsgRaySupportsActiveReceiverBounds(NWB_CSG_STREAM_HDR)
+                && NwbCsgRaySegmentInNonCsgVoid(csgContextSlot, NWB_CSG_STREAM_HDR, o3, d3, behindTMin, behindMax)
+            ){
+                phaseBehindMask &= ~nonCsgOnlyBits;
+                if((phaseBehindMask & s_ShaderRtCsgTransparentInstanceMask) == 0u)
+                    phaseBehindMask &= ~s_ShaderRtOpticalTransparentInstanceMask;
+            }
             if(phaseBehindMask == 0u){
                 if(pendingInst != s_ShaderCsgRayInvalidIndex){
                     outCertified = true;
@@ -764,8 +805,11 @@ void NwbCsgRayResolveStreamingWithBehindHw(
             u32 bPrim = s_ShaderCsgRayInvalidIndex;
             f32x2u bBary = f32x2u(0.0f);
             u32 behindFlags = RAY_FLAG_NONE;
-            if((phaseBehindMask & skippedClassMask) == 0u)
+            if((phaseBehindMask & skippedClassMask) == 0u){
                 behindFlags = RAY_FLAG_FORCE_OPAQUE;
+                if((phaseBehindMask & s_ShaderRtCsgInstanceMask) == 0u && requiredHitInstance != s_ShaderCsgRayInvalidIndex)
+                    behindFlags |= RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH;
+            }
             sharedQuery.TraceRayInline(tlas.getUniform(), behindFlags, phaseBehindMask, behindRay);
             while(sharedQuery.Proceed()){
                 if(sharedQuery.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE){

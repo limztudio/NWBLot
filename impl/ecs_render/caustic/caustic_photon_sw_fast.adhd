@@ -92,7 +92,7 @@ b8 NwbCausticSwFastGlobalCutterEntryT(const VectorSingle origin, const VectorSin
     outCutEntryT = minimum;
     if(!NwbCausticSwFastSupportsGlobalFastPath())
         return true;
-    if(g_NwbCausticSwFastCsgHeader.cutterCount == 0u)
+    if(g_NwbCausticSwFastCsgHeader.cutterCount == 0u || (g_NwbCausticSwFastCsgHeader.headerFlags & s_ShaderCsgRayHeaderNoGlobalCuttersMask) == s_ShaderCsgRayHeaderNoGlobalCuttersMask)
         return false;
     const VectorSingle boxMin = VectorSingle(g_NwbCausticSwFastCsgHeader.globalCutterMinX, g_NwbCausticSwFastCsgHeader.globalCutterMinY, g_NwbCausticSwFastCsgHeader.globalCutterMinZ, 0.0f);
     const VectorSingle boxMax = VectorSingle(g_NwbCausticSwFastCsgHeader.globalCutterMaxX, g_NwbCausticSwFastCsgHeader.globalCutterMaxY, g_NwbCausticSwFastCsgHeader.globalCutterMaxZ, 0.0f);
@@ -161,7 +161,7 @@ b8 NwbCausticSwFastOcclusionHitCertified(const VectorSingle hitPos, const b8 hit
         return false;
     if(!hitIsActiveCsg)
         return true;
-    if(g_NwbCausticSwFastCsgHeader.cutterCount == 0u)
+    if(g_NwbCausticSwFastCsgHeader.cutterCount == 0u || (g_NwbCausticSwFastCsgHeader.headerFlags & s_ShaderCsgRayHeaderNoGlobalCuttersMask) == s_ShaderCsgRayHeaderNoGlobalCuttersMask)
         return true;
     const VectorSingle cMin = VectorSingle(g_NwbCausticSwFastCsgHeader.globalCutterMinX, g_NwbCausticSwFastCsgHeader.globalCutterMinY, g_NwbCausticSwFastCsgHeader.globalCutterMinZ, 0.0f);
     const VectorSingle cMax = VectorSingle(g_NwbCausticSwFastCsgHeader.globalCutterMaxX, g_NwbCausticSwFastCsgHeader.globalCutterMaxY, g_NwbCausticSwFastCsgHeader.globalCutterMaxZ, 0.0f);

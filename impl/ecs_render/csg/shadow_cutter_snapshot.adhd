@@ -130,8 +130,18 @@ void AppendReceiverCutters(
                     allFiniteCutters = false;
                 }
                 else{
-                    cutterMin = Min(cutterMin, cMin);
-                    cutterMax = Max(cutterMax, cMax);
+                    VectorSingle effMin = cMin;
+                    VectorSingle effMax = cMax;
+                    if(boundsCanCull){
+                        const VectorSingle clippedMin = Max(cMin, receiverMin);
+                        const VectorSingle clippedMax = Min(cMax, receiverMax);
+                        if(AabbValid(clippedMin, clippedMax)){
+                            effMin = clippedMin;
+                            effMax = clippedMax;
+                        }
+                    }
+                    cutterMin = Min(cutterMin, effMin);
+                    cutterMax = Max(cutterMax, effMax);
                     hasFiniteBounds = true;
                 }
             }

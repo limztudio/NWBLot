@@ -330,10 +330,11 @@ b8 NwbRefractionLoadStreamOrCachedEntry(
         return true;
     }
 #if NWB_REFRACTION_CSG_STREAM || (NWB_REFRACTION_CSG_DEFERRED_RESUME && NWB_REFRACTION_ALL_TRANSPARENT_REFRACTIVE)
-    if(streamState.mode == s_ShaderRefractionStreamModeCsg && streamState.assocValid)
-        return NwbRefractionLoadEntryNoInstance(view.loadUniform(), refractionDepth, refractionNormalIor, refractionTintCoverage, width, height, pixel, outEntry);
-#endif
+    const b8 loadInstance = !(streamState.mode == s_ShaderRefractionStreamModeCsg && streamState.assocValid);
+    return NwbRefractionLoadEntryOptionalInstance(view.loadUniform(), refractionDepth, refractionNormalIor, refractionInstance, refractionTintCoverage, width, height, pixel, loadInstance, outEntry);
+#else
     return NwbRefractionLoadEntry(view.loadUniform(), refractionDepth, refractionNormalIor, refractionInstance, refractionTintCoverage, width, height, pixel, outEntry);
+#endif
 }
 #endif
 
@@ -417,9 +418,11 @@ b8 NwbRefractionTryResolveHardware(
     VectorSingle direction = VectorSingle(0.0f);
     f32 pathLength = 0.0f;
     u32 internalBounce = 0u;
+#if !NWB_REFRACTION_CSG_FAST && !NWB_REFRACTION_CSG_STREAM
     u32 layer = 0u;
     VectorHalf accumulated = VectorHalf(0.0h);
     f16 transmittance = 1.0h;
+#endif
 
     u32 startQueryIndex = 0u;
     b8 resumeCsgStep = false;
@@ -520,43 +523,26 @@ b8 NwbRefractionTryResolveHardware(
                                     }
                                 }
 #else
-                                if(entry.capBoundary){
-                                    b8 foundCapCutter = false;
-                                    b8 blockingCutter = false;
-                                    [loop] for(u32 k = 0u; k < range.y; ++k){
-                                        const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, NWB_REFR_HDR(csgHeader), range.x + k);
-                                        VectorSingle cutInterval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-                                        if(NwbCsgTryFastCutterObbInterval(camera, entryIncident, cutter, cutInterval) != s_CsgIntervalResultOk){
+                                b8 foundCapCutter = !entry.capBoundary;
+                                b8 blockingCutter = false;
+                                [loop] for(u32 k = 0u; k < range.y; ++k){
+                                    const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, NWB_REFR_HDR(csgHeader), range.x + k);
+                                    VectorSingle cutInterval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+                                    if(NwbCsgTryFastCutterObbInterval(camera, entryIncident, cutter, cutInterval) != s_CsgIntervalResultOk){
+                                        blockingCutter = true;
+                                        break;
+                                    }
+                                    if(cutInterval.y > cutInterval.x && cutInterval.y > entryDistance - winEps && cutInterval.x < entryDistance + winEps){
+                                        const b8 isExactBox = ((cutter.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) != 0u;
+                                        if(entry.capBoundary && isExactBox && Abs(cutInterval.y - entryDistance) <= winEps && !foundCapCutter)
+                                            foundCapCutter = true;
+                                        else{
                                             blockingCutter = true;
                                             break;
                                         }
-                                        if(cutInterval.y > cutInterval.x && cutInterval.y > entryDistance - winEps && cutInterval.x < entryDistance + winEps){
-                                            const b8 isExactBox = ((cutter.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) != 0u;
-                                            if(isExactBox && Abs(cutInterval.y - entryDistance) <= winEps && !foundCapCutter)
-                                                foundCapCutter = true;
-                                            else{
-                                                blockingCutter = true;
-                                                break;
-                                            }
-                                        }
-                                    }
-                                    cutterClear = foundCapCutter && !blockingCutter;
-                                }
-                                else{
-                                    cutterClear = true;
-                                    [loop] for(u32 k = 0u; k < range.y; ++k){
-                                        const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, NWB_REFR_HDR(csgHeader), range.x + k);
-                                        VectorSingle cutInterval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-                                        if(NwbCsgTryFastCutterObbInterval(camera, entryIncident, cutter, cutInterval) != s_CsgIntervalResultOk){
-                                            cutterClear = false;
-                                            break;
-                                        }
-                                        if(cutInterval.y > cutInterval.x && cutInterval.y > entryDistance - winEps && cutInterval.x < entryDistance + winEps){
-                                            cutterClear = false;
-                                            break;
-                                        }
                                     }
                                 }
+                                cutterClear = foundCapCutter && !blockingCutter;
 #endif
                             }
                         }
@@ -853,7 +839,7 @@ b8 NwbRefractionTryResolveHardware(
                 if(NwbCsgRayHitCertifiedForClassExclude(csgContextSlot, NWB_REFR_HDR(postCsgHeader), origin, rayDirection, minimum, geometry.distance, hitTol, hitIsCsg, hitIsTrans, excludeInst))
                     csgCertified = true;
 #if NWB_REFRACTION_CSG_STREAM && NWB_REFRACTION_CSG_ANALYTIC_ONLY
-                if(!csgCertified && !needEntry && hitIsCsg && geometry.instance != excludeInst && geometry.instance < NWB_REFR_HDR(postCsgHeader).instanceCount && NwbCsgRaySupportsGlobalFastPath(NWB_REFR_HDR(postCsgHeader))){
+                if(!csgCertified && (!needEntry || (!entry.capBoundary && geometry.frontFace)) && hitIsCsg && geometry.instance != excludeInst && geometry.instance < NWB_REFR_HDR(postCsgHeader).instanceCount && NwbCsgRaySupportsGlobalFastPath(NWB_REFR_HDR(postCsgHeader))){
                     const u32x4u hitRange = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, NWB_REFR_HDR(postCsgHeader), geometry.instance);
                     if(
                         (hitRange.z & s_ShaderCsgRayReceiverUnsupported) == 0u
@@ -1247,180 +1233,144 @@ b8 NwbRefractionTryResolveHardware(
         }
 #endif
 #if NWB_REFRACTION_CSG_FAST || NWB_REFRACTION_CSG_STREAM
-        if(!csgCertified){
-            if(layer == 0u){
-                f32 packedPathOrBias = pathLength;
-                if(outVolumeExited)
-                    packedPathOrBias = entry.bias;
-                NwbRefractionStreamState streamState;
-                b8 outExitedViaCap = false;
-#if NWB_REFRACTION_CSG_STREAM
-                outExitedViaCap = exitedViaCap;
-#endif
-                NwbRefractionPopulateStreamState(
-                    s_ShaderRefractionStreamModeCsg,
-                    queryIndex,
-                    internalBounce,
-                    association.valid,
-                    association.primaryInstance,
-                    outVolumeExited,
-                    outExitedViaCap,
-                    segmentOrigin,
-                    direction,
-                    packedPathOrBias,
-                    outContinuationAttenuation,
-                    geometry,
-                    streamState
-                );
-                NwbRefractionPackStreamStateWords(streamState, outWords);
-            }
-            outOutcome = s_ShaderRefractionOutcomeDeferNextCsg;
-            return false;
-        }
+        if(csgCertified){
 #endif
 #if NWB_RT_CSG_ENABLED
-        if(geometry.failure != 0u){
-            if(needEntry)
-                NwbRefractionCount(s_ShaderRefractionCounterEntryFailures);
-            else if(insideVolume)
-                NwbRefractionCount(s_ShaderRefractionCounterExitFailures);
-            else
-                NwbRefractionCount(s_ShaderRefractionCounterBackgroundFailures);
-            return true;
-        }
+            if(geometry.failure != 0u){
+                if(needEntry)
+                    NwbRefractionCount(s_ShaderRefractionCounterEntryFailures);
+                else if(insideVolume)
+                    NwbRefractionCount(s_ShaderRefractionCounterExitFailures);
+                else
+                    NwbRefractionCount(s_ShaderRefractionCounterBackgroundFailures);
+                return true;
+            }
 #endif
-        if(!geometry.hit){
-            if(needEntry)
-                NwbRefractionCount(s_ShaderRefractionCounterEntryAssociationMisses);
-            else if(insideVolume)
-                NwbRefractionCount(s_ShaderRefractionCounterExitMisses);
-            else
-                NwbRefractionCount(s_ShaderRefractionCounterBackgroundMisses);
-            return false;
-        }
-
-        const VectorSingle position = VectorSingle(origin.xyz, 0.0f) + VectorSingle(rayDirection.xyz, 0.0f) * geometry.distance;
-        if(insideVolume){
-            if(geometry.instance != association.primaryInstance || geometry.frontFace){
-                NwbRefractionCount(s_ShaderRefractionCounterExitMisses);
+            if(!geometry.hit){
+                if(needEntry)
+                    NwbRefractionCount(s_ShaderRefractionCounterEntryAssociationMisses);
+                else if(insideVolume)
+                    NwbRefractionCount(s_ShaderRefractionCounterExitMisses);
+                else
+                    NwbRefractionCount(s_ShaderRefractionCounterBackgroundMisses);
                 return false;
             }
-            pathLength += Length((position - segmentOrigin).xyz);
-            segmentOrigin = position;
+
+            const VectorSingle position = VectorSingle(origin.xyz, 0.0f) + VectorSingle(rayDirection.xyz, 0.0f) * geometry.distance;
+            if(insideVolume){
+                if(geometry.instance != association.primaryInstance || geometry.frontFace){
+                    NwbRefractionCount(s_ShaderRefractionCounterExitMisses);
+                    return false;
+                }
+                pathLength += Length((position - segmentOrigin).xyz);
+                segmentOrigin = position;
 #if NWB_REFRACTION_CSG_FAST || NWB_REFRACTION_CSG_STREAM || NWB_REFRACTION_CSG_DEFERRED_RESUME
-            VectorSingle exitNormal = VectorSingle(geometry.geometricNormal);
-            if(geometry.cutter == s_ShaderCsgRayInvalidIndex){
-                const NwbCsgRayInstance exitInst = NwbCsgRayLoadInstanceFromHeader(csgContextSlot, NwbCsgRayLoadHeader(csgContextSlot), association.primaryInstance);
-                const GpuBuffer<NwbRayTracePackedVertexAttrib> exitAttributes = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(association.primaryInstance).attributes;
+                VectorSingle exitNormal = VectorSingle(geometry.geometricNormal);
+                if(geometry.cutter == s_ShaderCsgRayInvalidIndex){
+                    const f32x3x4u exitW2o = NwbCsgRayLoadWorldToObject(csgContextSlot, association.primaryInstance);
+                    const GpuBuffer<NwbRayTracePackedVertexAttrib> exitAttributes = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(association.primaryInstance).attributes;
 #if NWB_RT_NO_GEOMETRY_MATRIX
-                exitNormal = NwbRefractionExitNormal(geometry, exitAttributes, NwbCsgRayWorldToObject(exitInst));
+                    exitNormal = NwbRefractionExitNormal(geometry, exitAttributes, MatrixSingle(exitW2o));
 #else
-                geometry.worldToObject = f32x3x4u(
-                    exitInst.worldToObjectRow0.x, exitInst.worldToObjectRow0.y, exitInst.worldToObjectRow0.z, exitInst.worldToObjectRow0.w,
-                    exitInst.worldToObjectRow1.x, exitInst.worldToObjectRow1.y, exitInst.worldToObjectRow1.z, exitInst.worldToObjectRow1.w,
-                    exitInst.worldToObjectRow2.x, exitInst.worldToObjectRow2.y, exitInst.worldToObjectRow2.z, exitInst.worldToObjectRow2.w
-                );
-                exitNormal = NwbRefractionExitNormal(geometry, exitAttributes);
+                    geometry.worldToObject = exitW2o;
+                    exitNormal = NwbRefractionExitNormal(geometry, exitAttributes);
 #endif
-            }
+                }
 #elif NWB_RT_NO_GEOMETRY_MATRIX
-            MatrixSingle exitW2o = MatrixSingle(0.0f);
-            if(geometry.cutter == s_ShaderCsgRayInvalidIndex){
-                const NwbCsgRayInstance exitInst = NwbCsgRayLoadInstanceFromHeader(csgContextSlot, NwbCsgRayLoadHeader(csgContextSlot), association.primaryInstance);
-                exitW2o = NwbCsgRayWorldToObject(exitInst);
-            }
-            VectorSingle exitNormal = NwbRefractionExitNormal(geometry, association.primaryAttributes, exitW2o);
+                MatrixSingle exitW2o = MatrixSingle(0.0f);
+                if(geometry.cutter == s_ShaderCsgRayInvalidIndex)
+                    exitW2o = MatrixSingle(NwbCsgRayLoadWorldToObject(csgContextSlot, association.primaryInstance));
+                VectorSingle exitNormal = NwbRefractionExitNormal(geometry, association.primaryAttributes, exitW2o);
 #else
-            VectorSingle exitNormal = NwbRefractionExitNormal(geometry, association.primaryAttributes);
+                VectorSingle exitNormal = NwbRefractionExitNormal(geometry, association.primaryAttributes);
 #endif
-            const f32 exitDot = Dot(exitNormal.xyz, direction.xyz);
-            if(exitDot < 0.0f)
-                exitNormal = VectorSingle((-exitNormal).xyz, 0.0f);
-            const VectorSingle outgoing = Refract(direction.xyz, (-exitNormal).xyz, cast<f32>(entry.ior));
-            if(Dot(outgoing.xyz, outgoing.xyz) >= s_RefractionDirectionLengthSquaredMin){
-                NwbRefractionCount(s_ShaderRefractionCounterVolumeExits);
-                const f16 exitCosine = cast<f16>(Saturate(Abs(exitDot)));
-                outContinuationOrigin = position;
-                outContinuationDirection = outgoing;
-                outContinuationAttenuation = NwbRefractionAttenuation(VectorHalf(entry.tint), pathLength, entry.ior, entry.cosine, exitCosine);
-                outVolumeExited = true;
+                const f32 exitDot = Dot(exitNormal.xyz, direction.xyz);
+                if(exitDot < 0.0f)
+                    exitNormal = VectorSingle((-exitNormal).xyz, 0.0f);
+                const VectorSingle outgoing = Refract(direction.xyz, (-exitNormal).xyz, cast<f32>(entry.ior));
+                if(Dot(outgoing.xyz, outgoing.xyz) >= s_RefractionDirectionLengthSquaredMin){
+                    NwbRefractionCount(s_ShaderRefractionCounterVolumeExits);
+                    const f16 exitCosine = cast<f16>(Saturate(Abs(exitDot)));
+                    outContinuationOrigin = position;
+                    outContinuationDirection = outgoing;
+                    outContinuationAttenuation = NwbRefractionAttenuation(VectorHalf(entry.tint), pathLength, entry.ior, entry.cosine, exitCosine);
+                    outVolumeExited = true;
 #if NWB_REFRACTION_CSG_DEFERRED_RESUME
-                exitedViaCap = geometry.cutter != s_ShaderCsgRayInvalidIndex;
+                    exitedViaCap = geometry.cutter != s_ShaderCsgRayInvalidIndex;
 #endif
-                direction = VectorSingle(outgoing.xyz, 0.0f);
+                    direction = VectorSingle(outgoing.xyz, 0.0f);
+                }
+                else{
+                    NwbRefractionCount(s_ShaderRefractionCounterTirEvents);
+                    if(internalBounce == s_RefractionMaxInternalBounces){
+                        NwbRefractionCount(s_ShaderRefractionCounterTirCappedPixels);
+                        return true;
+                    }
+                    ++internalBounce;
+                    direction = Reflect(direction.xyz, exitNormal.xyz);
+#if NWB_REFRACTION_CSG_STREAM
+                    exitedViaCap = false;
+#endif
+                }
+                continue;
+            }
+
+            const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(geometry.instance);
+            const b8 nonOpaque = (material.flags & s_RefractionNonOpaqueInstanceMaterialFlags) != 0u;
+            if(needEntry){
+                if(!geometry.frontFace || !nonOpaque){
+                    NwbRefractionCount(s_ShaderRefractionCounterEntryAssociationMisses);
+                    return false;
+                }
+#if !NWB_REFRACTION_DIAGNOSTICS
+                if((material.flags & s_ShaderRtInstanceMaterialFlagRefractive) == 0u)
+                    return false;
+                if(NwbHeapMeshInstances(instanceHeapSlot).loadUniform(material.meshInstanceIndex).entityId != entry.primaryEntityId)
+                    return false;
+                association.valid = true;
+                association.primaryInstance = geometry.instance;
+#if !NWB_REFRACTION_CSG_FAST && !NWB_REFRACTION_CSG_STREAM && !NWB_REFRACTION_CSG_DEFERRED_RESUME
+                association.primaryAttributes = material.attributes;
+#endif
+                segmentOrigin = position;
+                continue;
+#endif
+            }
+#if NWB_REFRACTION_CSG_FAST || NWB_REFRACTION_CSG_STREAM
+            else if(nonOpaque){
+                if((material.flags & s_ShaderRtInstanceMaterialFlagRefractive) != 0u)
+                    return false;
             }
             else{
-                NwbRefractionCount(s_ShaderRefractionCounterTirEvents);
-                if(internalBounce == s_RefractionMaxInternalBounces){
-                    NwbRefractionCount(s_ShaderRefractionCounterTirCappedPixels);
-                    return true;
-                }
-                ++internalBounce;
-                direction = Reflect(direction.xyz, exitNormal.xyz);
-#if NWB_REFRACTION_CSG_STREAM
-                exitedViaCap = false;
-#endif
-            }
-            continue;
-        }
-
-        const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(geometry.instance);
-        const b8 nonOpaque = (material.flags & s_RefractionNonOpaqueInstanceMaterialFlags) != 0u;
-        if(needEntry){
-            if(!geometry.frontFace || !nonOpaque){
-                NwbRefractionCount(s_ShaderRefractionCounterEntryAssociationMisses);
+                NwbRefractionPackShadeOutcome(position, rayDirection, NwbRefractionToPendingHit(geometry), outContinuationAttenuation, outWords, outOutcome);
                 return false;
             }
-#if !NWB_REFRACTION_DIAGNOSTICS
-            if((material.flags & s_ShaderRtInstanceMaterialFlagRefractive) == 0u)
-                return false;
-            if(NwbHeapMeshInstances(instanceHeapSlot).loadUniform(material.meshInstanceIndex).entityId != entry.primaryEntityId)
-                return false;
-            association.valid = true;
-            association.primaryInstance = geometry.instance;
-#if !NWB_REFRACTION_CSG_FAST && !NWB_REFRACTION_CSG_STREAM && !NWB_REFRACTION_CSG_DEFERRED_RESUME
-            association.primaryAttributes = material.attributes;
-#endif
-            segmentOrigin = position;
-            continue;
-#endif
-        }
-#if NWB_REFRACTION_CSG_FAST || NWB_REFRACTION_CSG_STREAM
-        else if(nonOpaque){
-            if((material.flags & s_ShaderRtInstanceMaterialFlagRefractive) != 0u)
-                return false;
-        }
-        else{
-            NwbRefractionPackShadeOutcome(position, rayDirection, NwbRefractionToPendingHit(geometry), outContinuationAttenuation, outWords, outOutcome);
-            return false;
         }
 
-        if(layer == 0u){
-            f32 packedPathOrBias = pathLength;
-            if(outVolumeExited)
-                packedPathOrBias = entry.bias;
-            NwbRefractionStreamState streamState;
-            b8 outExitedViaCap = false;
+        f32 packedPathOrBias = pathLength;
+        if(outVolumeExited)
+            packedPathOrBias = entry.bias;
+        NwbRefractionStreamState streamState;
+        b8 outExitedViaCap = false;
 #if NWB_REFRACTION_CSG_STREAM
-            outExitedViaCap = exitedViaCap;
+        outExitedViaCap = exitedViaCap;
 #endif
-            NwbRefractionPopulateStreamState(
-                s_ShaderRefractionStreamModeCsg,
-                queryIndex,
-                internalBounce,
-                association.valid,
-                association.primaryInstance,
-                outVolumeExited,
-                outExitedViaCap,
-                segmentOrigin,
-                direction,
-                packedPathOrBias,
-                outContinuationAttenuation,
-                geometry,
-                streamState
-            );
-            NwbRefractionPackStreamStateWords(streamState, outWords);
-        }
+        NwbRefractionPopulateStreamState(
+            s_ShaderRefractionStreamModeCsg,
+            queryIndex,
+            internalBounce,
+            association.valid,
+            association.primaryInstance,
+            outVolumeExited,
+            outExitedViaCap,
+            segmentOrigin,
+            direction,
+            packedPathOrBias,
+            outContinuationAttenuation,
+            geometry,
+            streamState
+        );
+        NwbRefractionPackStreamStateWords(streamState, outWords);
         outOutcome = s_ShaderRefractionOutcomeDeferNextCsg;
         return false;
 #else

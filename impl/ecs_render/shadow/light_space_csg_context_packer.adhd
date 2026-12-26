@@ -52,13 +52,9 @@ class LightSpaceCsgContextPacker{
         if(receiverRanges.size() != instances.size() || solidTriangleMasks.size() != instances.size())
             return false;
 
-        const usize rangeBytes = receiverRanges.size() * size_of<CsgShadowReceiverRangeGpu>();
-        const usize cutterBytes = cutters.size() * size_of<NwbCsgCutter>();
-        const usize instanceBytes = instances.size() * size_of<NwbCsgRayInstance>();
-        const usize cutterStride = size_of<NwbCsgCutter>();
-        const usize rangeEnd = size_of<NwbCsgRayContextHeader>() + rangeBytes;
-        const usize cutterOffset = ((rangeEnd + cutterStride - 1u) / cutterStride) * cutterStride;
-        const usize instanceOffset = cutterOffset + cutterBytes;
+        if(cutters.size() > cast<usize>(u32.max))
+            return false;
+        const u32 baseCutterCount = cast<u32>(cutters.size());
         Vector<u32> orderedActiveReceivers;
         Vector<u32> activeIndexForInstance;
         activeIndexForInstance.resize(receiverRanges.size(), u32.max);
@@ -78,7 +74,40 @@ class LightSpaceCsgContextPacker{
             }
         }
         const u32 activeReceiverCount = cast<u32>(orderedActiveReceivers.size());
-        const usize activeReceiverBytes = (cast<usize>(activeReceiverCount) + 1u) * size_of<u32>();
+        Vector<u32> activeOrigFirstCutters;
+        Vector<u32> activeOrigCountsAndScratch;
+        activeOrigFirstCutters.reserve(cast<usize>(activeReceiverCount));
+        activeOrigCountsAndScratch.reserve(cast<usize>(activeReceiverCount));
+        u32 totalScratchCutters = 0u;
+        for(u32 activeIdx = 0u; activeIdx < activeReceiverCount; ++activeIdx){
+            const u32 instIdx = orderedActiveReceivers[cast<usize>(activeIdx)];
+            const CsgShadowReceiverRangeGpu r = receiverRanges[cast<usize>(instIdx)];
+            u32 origFirst = 0u;
+            u32 origCount = 0u;
+            u32 scratchFirst = 0u;
+            if((r.flags & s_ShaderCsgRayReceiverUnsupported) == 0u && r.cutterCount <= s_ShaderCsgRayMaxCutters && cast<usize>(r.firstCutter) <= cutters.size() && cast<usize>(r.cutterCount) <= cutters.size() - cast<usize>(r.firstCutter)){
+                origFirst = r.firstCutter;
+                origCount = r.cutterCount;
+                if(origCount >= 3u){
+                    if(baseCutterCount + totalScratchCutters > 0xffffffu || origCount - 1u > u32.max - (baseCutterCount + totalScratchCutters))
+                        return false;
+                    scratchFirst = baseCutterCount + totalScratchCutters;
+                    totalScratchCutters += origCount - 1u;
+                }
+            }
+            activeOrigFirstCutters.push_back(origFirst);
+            activeOrigCountsAndScratch.push_back((origCount & 0xffu) | (scratchFirst << 8u));
+        }
+
+        const usize rangeBytes = receiverRanges.size() * size_of<CsgShadowReceiverRangeGpu>();
+        const usize totalCutterCount = cutters.size() + cast<usize>(totalScratchCutters);
+        const usize cutterStride = size_of<NwbCsgCutter>();
+        const usize cutterBytes = totalCutterCount * cutterStride;
+        const usize instanceBytes = instances.size() * size_of<NwbCsgRayInstance>();
+        const usize rangeEnd = size_of<NwbCsgRayContextHeader>() + rangeBytes;
+        const usize cutterOffset = ((rangeEnd + cutterStride - 1u) / cutterStride) * cutterStride;
+        const usize instanceOffset = cutterOffset + cutterBytes;
+        const usize activeReceiverBytes = (3u + 3u * cast<usize>(activeReceiverCount)) * size_of<u32>();
         const usize activeReceiverOffset = instanceOffset + instanceBytes;
         const usize activeReceiverWorldBoundsOffset = (activeReceiverOffset + activeReceiverBytes + 15u) & ~cast<usize>(15u);
         const usize activeReceiverWorldBoundsBytes = cast<usize>(activeReceiverCount) * cast<usize>(s_ShaderCsgRayActiveReceiverBoundsBytes);
@@ -219,7 +248,7 @@ class LightSpaceCsgContextPacker{
         const NwbCsgRayContextHeader header = this.buildHeader(
             instances.size(),
             cutterOffset,
-            cutters.size(),
+            totalCutterCount,
             instanceOffset,
             activeReceiverOffset,
             activeReceiverCount,
@@ -266,11 +295,18 @@ class LightSpaceCsgContextPacker{
         outBytes.resize(cutterOffset, 0u);
         if(!AppendBinaryVectorPayload(outBytes, cutters).has_value())
             return false;
+        outBytes.resize(instanceOffset, 0u);
         if(!AppendBinaryVectorPayload(outBytes, instances).has_value())
             return false;
         for(const u32 orderedInstanceIndex : orderedActiveReceivers)
             AppendPOD(outBytes, orderedInstanceIndex);
         AppendPOD(outBytes, opaqueActiveReceiverCount);
+        AppendPOD(outBytes, baseCutterCount);
+        AppendPOD(outBytes, effectiveHeaderFlags);
+        for(u32 activeIdx = 0u; activeIdx < activeReceiverCount; ++activeIdx){
+            AppendPOD(outBytes, activeOrigFirstCutters[cast<usize>(activeIdx)]);
+            AppendPOD(outBytes, activeOrigCountsAndScratch[cast<usize>(activeIdx)]);
+        }
         outBytes.resize(membershipOffset, 0u);
         for(usize index = 0u; index < receiverRanges.size(); ++index){
             if((receiverRanges[index].flags & s_ShaderCsgRayReceiverActive) == 0u)

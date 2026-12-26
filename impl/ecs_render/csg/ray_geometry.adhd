@@ -332,7 +332,7 @@ b8 NwbCsgRayGlobalCutterSegment(
     outCutExitT = maximum;
     if(!NwbCsgRaySupportsGlobalFastPath(header))
         return true;
-    if(header.cutterCount == 0u){
+    if(header.cutterCount == 0u || (header.headerFlags & s_ShaderCsgRayHeaderNoGlobalCuttersMask) == s_ShaderCsgRayHeaderNoGlobalCuttersMask){
         outCutExitT = minimum;
         return false;
     }
@@ -1005,7 +1005,7 @@ b8 NwbCsgRayFindSingleContainingReceiver(
 b8 NwbCsgRayPointOutsideGlobalCutter(const NwbCsgRayContextHeader header, const VectorSingle point, const f32 extraPad){
     if(!NwbCsgRaySupportsGlobalFastPath(header))
         return false;
-    if(header.cutterCount == 0u)
+    if(header.cutterCount == 0u || (header.headerFlags & s_ShaderCsgRayHeaderNoGlobalCuttersMask) == s_ShaderCsgRayHeaderNoGlobalCuttersMask)
         return true;
     const VectorSingle cMin = VectorSingle(header.globalCutterMinX, header.globalCutterMinY, header.globalCutterMinZ, 0.0f);
     const VectorSingle cMax = VectorSingle(header.globalCutterMaxX, header.globalCutterMaxY, header.globalCutterMaxZ, 0.0f);

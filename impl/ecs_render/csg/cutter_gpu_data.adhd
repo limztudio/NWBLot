@@ -104,14 +104,14 @@ NwbCsgCutter BuildCsgCutterGpuData(
     else if(sphereId.has_value() && shapeType == sphereId.value()){
         const f32 r = inlineParams.parameter0.x;
         halfExtents = VectorSingle(r, r, r, 0.0f);
-        obbFlags = s_ShaderCsgCutterFlagFiniteSymmetricObb;
+        obbFlags = s_ShaderCsgCutterFlagFiniteSymmetricObb | s_ShaderCsgCutterFlagExactSphere;
     }
     else if(capsuleId.has_value() && shapeType == capsuleId.value()){
         const f32 r = inlineParams.parameter0.x;
         const f32 h = inlineParams.parameter0.y;
         if(ValidCsgFiniteNonNegativeScalar(h)){
             halfExtents = VectorSingle(r, h + r, r, 0.0f);
-            obbFlags = s_ShaderCsgCutterFlagFiniteSymmetricObb;
+            obbFlags = s_ShaderCsgCutterFlagFiniteSymmetricObb | s_ShaderCsgCutterFlagExactCapsule;
         }
     }
     if(

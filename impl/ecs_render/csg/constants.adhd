@@ -80,6 +80,9 @@ class NwbCsgReceiverRange{
 
 const u32 s_ShaderCsgCutterFlagFiniteSymmetricObb = 1u;
 const u32 s_ShaderCsgCutterFlagExactBox = 2u;
+const u32 s_ShaderCsgCutterFlagExactSphere = 4u;
+const u32 s_ShaderCsgCutterFlagExactCapsule = 8u;
+const u32 s_ShaderCsgCutterFlagBuiltInAnalyticMask = s_ShaderCsgCutterFlagExactBox | s_ShaderCsgCutterFlagExactSphere | s_ShaderCsgCutterFlagExactCapsule;
 
 [align(16)]
 class NwbCsgCutter{

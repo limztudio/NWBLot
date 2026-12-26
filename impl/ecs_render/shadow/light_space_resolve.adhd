@@ -847,71 +847,76 @@ void NwbLightSpaceResolveDispatch(
 #if NWB_LIGHT_SPACE_CSG_ENABLED
                 const b8 allowSampleMask = !compose && sampleCount <= 8u;
 #endif
-                for(u32 sampleIndex = 0u; sampleIndex < sampleCount; ++sampleIndex){
-                    const VectorSingle jitter = NwbLightSpaceSampleJitter(params.frameIndex, pixel, sampleIndex);
-                    VectorSingle direction = VectorSingle(0.0f);
-                    f32 minimum = 0.0f;
-                    f32 maximum = 0.0f;
-                    VectorHalf visibility = VectorHalf(1.0h);
-                    if(NwbShadowSampleLightCone(lightCone, normal, jitter, direction, minimum, maximum)){
-                        const b8 centered = blockerDistance == 0.0f && IsFinite(direction);
-                        if(centered && hasCenterVisibility)
-                            visibility = centerVisibility;
-                        else if(mapReady && NwbLightSpaceEvaluate(views, contextSlots, counts, events, depthTex, csgContext, csgHeader, csgOpaqueDepth, viewSet, params.csgFlags, params.instanceCount, origin, normal, positionError, direction, blockerDistance, visibility)){
-                            if(centered){
-                                hasCenterVisibility = true;
-                                centerVisibility = visibility;
-                            }
-                        }
-                        else{
-#if NWB_LIGHT_SPACE_CSG_ENABLED
-                            b8 emptyClassBounds = false;
-                            if(skipClassReceiverBounds){
-#if NWB_LIGHT_SPACE_OCCLUDER == 0
-                                emptyClassBounds = !NwbCsgRayHitsOpaqueReceivers(csgHeader, origin, direction, minimum, maximum);
-#else
-                                emptyClassBounds = !NwbCsgRayHitsTransparentReceivers(csgHeader, origin, direction, minimum, maximum);
-#endif
-                                if(!emptyClassBounds && NwbCsgRaySupportsActiveReceiverBounds(csgHeader)){
-                                    b8 anyActiveHit = false;
-#if NWB_LIGHT_SPACE_OCCLUDER == 0
-                                    const u32 rBegin = 0u;
-                                    const u32 rEnd = g_NwbLightSpaceOpaqueActiveCount;
-#else
-                                    const u32 rBegin = g_NwbLightSpaceOpaqueActiveCount;
-                                    const u32 rEnd = csgHeader.activeReceiverCount;
-#endif
-                                    [loop] for(u32 rIdx = rBegin; rIdx < rEnd; ++rIdx){
-                                        VectorSingle rMin = VectorSingle(0.0f);
-                                        VectorSingle rMax = VectorSingle(0.0f);
-                                        NwbCsgRayLoadActiveReceiverBounds(csgContext.slot, csgHeader, rIdx, rMin, rMax);
-                                        f32 rEntry = 0.0f;
-                                        if(NwbBvhRayConservativeAabb(origin, direction, minimum, maximum, rMin, rMax, rEntry)){
-                                            anyActiveHit = true;
-                                            break;
-                                        }
-                                    }
-                                    emptyClassBounds = !anyActiveHit;
+                if(mapReady && blockerDistance == 0.0f && hasCenterVisibility && All(centerVisibility == VectorHalf(1.0h))){
+                    result = VectorHalf(1.0h);
+                }
+                else{
+                    for(u32 sampleIndex = 0u; sampleIndex < sampleCount; ++sampleIndex){
+                        const VectorSingle jitter = NwbLightSpaceSampleJitter(params.frameIndex, pixel, sampleIndex);
+                        VectorSingle direction = VectorSingle(0.0f);
+                        f32 minimum = 0.0f;
+                        f32 maximum = 0.0f;
+                        VectorHalf visibility = VectorHalf(1.0h);
+                        if(NwbShadowSampleLightCone(lightCone, normal, jitter, direction, minimum, maximum)){
+                            const b8 centered = blockerDistance == 0.0f && IsFinite(direction);
+                            if(centered && hasCenterVisibility)
+                                visibility = centerVisibility;
+                            else if(mapReady && NwbLightSpaceEvaluate(views, contextSlots, counts, events, depthTex, csgContext, csgHeader, csgOpaqueDepth, viewSet, params.csgFlags, params.instanceCount, origin, normal, positionError, direction, blockerDistance, visibility)){
+                                if(centered){
+                                    hasCenterVisibility = true;
+                                    centerVisibility = visibility;
                                 }
-                            }
-                            if(emptyClassBounds){
-                                visibility = VectorHalf(1.0h);
                             }
                             else{
-                                requiresFallback = true;
-                                if(allowSampleMask){
-                                    failedMask |= (1u << sampleIndex);
-                                    continue;
-                                }
-                                break;
-                            }
+#if NWB_LIGHT_SPACE_CSG_ENABLED
+                                b8 emptyClassBounds = false;
+                                if(skipClassReceiverBounds){
+#if NWB_LIGHT_SPACE_OCCLUDER == 0
+                                    emptyClassBounds = !NwbCsgRayHitsOpaqueReceivers(csgHeader, origin, direction, minimum, maximum);
 #else
-                            requiresFallback = true;
-                            break;
+                                    emptyClassBounds = !NwbCsgRayHitsTransparentReceivers(csgHeader, origin, direction, minimum, maximum);
 #endif
+                                    if(!emptyClassBounds && NwbCsgRaySupportsActiveReceiverBounds(csgHeader)){
+                                        b8 anyActiveHit = false;
+#if NWB_LIGHT_SPACE_OCCLUDER == 0
+                                        const u32 rBegin = 0u;
+                                        const u32 rEnd = g_NwbLightSpaceOpaqueActiveCount;
+#else
+                                        const u32 rBegin = g_NwbLightSpaceOpaqueActiveCount;
+                                        const u32 rEnd = csgHeader.activeReceiverCount;
+#endif
+                                        [loop] for(u32 rIdx = rBegin; rIdx < rEnd; ++rIdx){
+                                            VectorSingle rMin = VectorSingle(0.0f);
+                                            VectorSingle rMax = VectorSingle(0.0f);
+                                            NwbCsgRayLoadActiveReceiverBounds(csgContext.slot, csgHeader, rIdx, rMin, rMax);
+                                            f32 rEntry = 0.0f;
+                                            if(NwbBvhRayConservativeAabb(origin, direction, minimum, maximum, rMin, rMax, rEntry)){
+                                                anyActiveHit = true;
+                                                break;
+                                            }
+                                        }
+                                        emptyClassBounds = !anyActiveHit;
+                                    }
+                                }
+                                if(emptyClassBounds){
+                                    visibility = VectorHalf(1.0h);
+                                }
+                                else{
+                                    requiresFallback = true;
+                                    if(allowSampleMask){
+                                        failedMask |= (1u << sampleIndex);
+                                        continue;
+                                    }
+                                    break;
+                                }
+#else
+                                requiresFallback = true;
+                                break;
+#endif
+                            }
                         }
+                        result = result + visibility / cast<f16>(sampleCount);
                     }
-                    result = result + visibility / cast<f16>(sampleCount);
                 }
                     }
                 }

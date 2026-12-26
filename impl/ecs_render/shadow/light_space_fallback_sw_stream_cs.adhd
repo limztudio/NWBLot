@@ -121,7 +121,7 @@ class LightSpaceFallbackSwStreamPipeline{
                                 }
                                 if((NwbHeapRtInstanceMaterials(materialSlot).loadUniform(instIndex).flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u)
                                     continue;
-                                const u32 st = NwbCsgRayTryOpaqueOccludedStreamingSwWithSkip<s_LightSpaceSwStreamMeshStackSize, true>(
+                                const u32 st = NwbCsgRayTryOpaqueOccludedStreamingSwWithSkip<s_LightSpaceSwStreamMeshStackSize, false>(
                                     csgContext.slot,
                                     csgHeader,
                                     materialSlot,

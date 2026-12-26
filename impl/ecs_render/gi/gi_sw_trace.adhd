@@ -90,7 +90,7 @@ b8 NwbGiSwGlobalCutterEntryT(const VectorSingle origin, const VectorSingle direc
     outCutEntryT = minimum;
     if(!NwbGiSwSupportsGlobalFastPath())
         return true;
-    if(g_NwbGiSwCsgHeader.cutterCount == 0u)
+    if(g_NwbGiSwCsgHeader.cutterCount == 0u || (g_NwbGiSwCsgHeader.headerFlags & s_ShaderCsgRayHeaderNoGlobalCuttersMask) == s_ShaderCsgRayHeaderNoGlobalCuttersMask)
         return false;
     const VectorSingle boxMin = VectorSingle(g_NwbGiSwCsgHeader.globalCutterMinX, g_NwbGiSwCsgHeader.globalCutterMinY, g_NwbGiSwCsgHeader.globalCutterMinZ, 0.0f);
     const VectorSingle boxMax = VectorSingle(g_NwbGiSwCsgHeader.globalCutterMaxX, g_NwbGiSwCsgHeader.globalCutterMaxY, g_NwbGiSwCsgHeader.globalCutterMaxZ, 0.0f);

@@ -40,6 +40,8 @@ b8 AudioEmitterComponentAsset::loadComponentPayload(const Span<u8> payload){
     candidate.minDistance = p.minDistance;
     candidate.maxDistance = p.maxDistance;
     candidate.dopplerScale = p.dopplerScale;
+    candidate.delayFrames = p.delayFrames;
+    candidate.durationFrames = p.durationFrames;
     candidate.spatial = p.spatial != 0u;
     candidate.bus = p.bus;
     if(p.priority != u16.max)
@@ -80,6 +82,8 @@ b8 AudioEmitterComponentAsset::appendValidatedComponentPayload(mut Vector<u8> ou
     payload.minDistance = this.component.minDistance;
     payload.maxDistance = this.component.maxDistance;
     payload.dopplerScale = this.component.dopplerScale;
+    payload.delayFrames = this.component.delayFrames;
+    payload.durationFrames = this.component.durationFrames;
     payload.spatial = cast<u8>(this.component.spatial);
     payload.bus = this.component.bus;
     if(this.component.priority != s_AudioInheritPriority)

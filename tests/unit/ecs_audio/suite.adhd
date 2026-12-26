@@ -797,6 +797,151 @@ void VerifyAudioEcs_VirtualOneShotsFinishAndQuieterEmittersCanReclaimARenderSlot
     EXPECT_EQ(test.reads, 1u);
 }
 
+void VerifyAudioEcs_QueueRetriesKeepTheOriginalDelayAndExplicitStartsOverrideIt(){
+    AudioWorld test;
+    AudioMixerConfig config;
+    config.commandCapacity = 1u;
+    ASSERT_TRUE(test.renderer.start(config).has_value());
+    test.install();
+    Entity source = test.world.createEntity();
+    const ComponentInstanceId id = AddEmitter(source, 0.0f);
+    const Optional<mut AudioEmitterComponent> found = source.borrowComponentById<AudioEmitterComponent>(id);
+    ASSERT_TRUE(found.has_value());
+    mut AudioEmitterComponent emitter = found.value();
+    emitter.delayFrames = 3u;
+    emitter.durationFrames = 2u;
+    ASSERT_TRUE(test.renderer.mixer().setBusGain(0u, 1.0f).has_value());
+    ASSERT_TRUE(test.tick());
+    EXPECT_TRUE(emitter.playing);
+    EXPECT_EQ(test.output[0u], 0.0f);
+    EXPECT_EQ(test.renderer.mixer().stats().value().timelineEntries, 0u);
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[0u], 0.0f);
+    EXPECT_EQ(test.output[2u], 0.25f);
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[0u], -0.5f);
+    EXPECT_EQ(test.output[2u], 0.0f);
+    ASSERT_TRUE(test.tick());
+    EXPECT_FALSE(emitter.playing);
+
+    const u64 now = test.renderer.mixer().sampleClock();
+    emitter.playAt(now + 1ul);
+    emitter.seek(1u);
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[0u], 0.0f);
+    EXPECT_EQ(test.output[2u], -0.5f);
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[0u], 0.25f);
+    EXPECT_EQ(test.output[2u], 0.0f);
+    emitter.playAt(u64.max);
+    ASSERT_TRUE(test.tick());
+    EXPECT_FALSE(emitter.playing);
+    EXPECT_EQ(test.renderer.mixer().stats().value().timelineEntries, 0u);
+
+    emitter.playAt(test.renderer.sampleClock() + 64ul);
+    ASSERT_TRUE(test.renderer.mixer().setBusGain(0u, 1.0f).has_value());
+    ASSERT_TRUE(test.tick());
+    emitter.playing = false;
+    ASSERT_TRUE(test.tick());
+    emitter.playing = true;
+    emitter.delayFrames = 0u;
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[0u], 0.25f);
+    EXPECT_EQ(test.reads, 1u);
+}
+
+void VerifyAudioEcs_AnExpiredEventCannotStartLateOrConsumeTheNextVariant(){
+    AudioWorld test;
+    ASSERT_TRUE(test.renderer.start().has_value());
+    test.install();
+    mut AudioMixer mixer = test.renderer.mixer();
+    AudioTimelineConfig timeline;
+    timeline.capacity = 1u;
+    ASSERT_TRUE(mixer.prepareTimeline(timeline).has_value());
+    ASSERT_TRUE(mixer.setBusGainAt(1u, 0.5f, 5ul).has_value());
+    Entity source = test.world.createEntity();
+    mut AudioEmitterComponent emitter = source.addComponent<AudioEmitterComponent>();
+    emitter.event = AssetRef<AudioEventAsset>(s_EventPath);
+    emitter.delayFrames = 1u;
+    emitter.durationFrames = 2u;
+    ASSERT_TRUE(test.tick());
+    EXPECT_TRUE(emitter.playing);
+    ASSERT_TRUE(test.tick());
+    EXPECT_TRUE(emitter.playing);
+    ASSERT_TRUE(test.tick());
+    EXPECT_FALSE(emitter.playing);
+    EXPECT_EQ(test.output[0u], 0.0f);
+    EXPECT_EQ(test.output[2u], 0.0f);
+    EXPECT_EQ(mixer.stats().value().timelineEntries, 0u);
+    emitter.play();
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[0u], 0.0f);
+    EXPECT_EQ(test.output[2u], 0.25f);
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[0u], -0.5f);
+    EXPECT_EQ(test.output[2u], 0.0f);
+}
+
+void VerifyAudioEcs_DestroyedEmittersDoNotFireAfterASharedDeadline(){
+    AudioWorld test;
+    ASSERT_TRUE(test.renderer.start().has_value());
+    test.install();
+    Entity first = test.world.createEntity();
+    Entity other = test.world.createEntity();
+    const ComponentInstanceId left = AddEmitter(first, -1.0f);
+    const ComponentInstanceId right = AddEmitter(other, 1.0f);
+    const Optional<mut AudioEmitterComponent> a = first.borrowComponentById<AudioEmitterComponent>(left);
+    const Optional<mut AudioEmitterComponent> b = other.borrowComponentById<AudioEmitterComponent>(right);
+    ASSERT_TRUE(a.has_value() && b.has_value());
+    a.value().playAt(5ul);
+    b.value().playAt(5ul);
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.renderer.mixer().stats().value().scheduled, 2u);
+    first.destroy();
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.renderer.mixer().stats().value().scheduled, 1u);
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[2u], 0.0f);
+    EXPECT_EQ(test.output[3u], 0.25f);
+    EXPECT_EQ(test.renderer.mixer().stats().value().timelineEntries, 0u);
+}
+
+void VerifyAudioEcs_DirectEventsReserveTheirGroupAndHoldParameterRampsUntilOnset(){
+    AudioWorld test;
+    ASSERT_TRUE(test.renderer.start().has_value());
+    test.install();
+    mut AudioMixer mixer = test.renderer.mixer();
+    const Optional<mut AudioSystem> installed = test.world.borrowSystem<AudioSystem>();
+    ASSERT_TRUE(installed.has_value());
+    mut AudioSystem system = installed.value();
+    const AssetRef<AudioEventAsset> event(s_CappedEventPath);
+    AudioVoiceParams params;
+    params.startTime = 6ul;
+    params.stopTime = 9ul;
+    params.looping = true;
+    auto cue = system.playEvent(event, params, false, AudioEventParameters());
+    ASSERT_TRUE(cue.has_value());
+    const auto blocked = system.playEvent(event, AudioVoiceParams(), false, AudioEventParameters());
+    ASSERT_FALSE(blocked.has_value());
+    EXPECT_EQ(blocked.error(), AudioError::InstanceLimitReached);
+    ASSERT_TRUE(cue.value().setParameter(mixer, "intensity", 0.5f).has_value());
+    for(u32 tick = 0u; tick < 3u; ++tick){
+        ASSERT_TRUE(test.tick());
+        EXPECT_EQ(test.output[0u], 0.0f);
+        EXPECT_EQ(test.output[2u], 0.0f);
+    }
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[0u], 0.1875f);
+    EXPECT_EQ(test.output[2u], -0.25f);
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[0u], 0.125f);
+    EXPECT_EQ(test.output[2u], 0.0f);
+    EXPECT_EQ(mixer.snapshot(cue.value().voice()).value().state, AudioVoiceState::Stopped);
+    ASSERT_TRUE(system.playEvent(event, AudioVoiceParams(), false, AudioEventParameters()).has_value());
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[0u], 0.75f);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -820,6 +965,10 @@ NWB_ADHD_GTEST(AudioEcs, ListenerSnapshotRetriesOnceAndShutdownClearsEvenAPendin
 NWB_ADHD_GTEST(AudioEcs, ContinuousParameterChangesCannotStarveSeekOrResume, VerifyAudioEcs_ContinuousParameterChangesCannotStarveSeekOrResume)
 NWB_ADHD_GTEST(AudioEcs, InstanceRejectionStopsTheTriggerWithoutConsumingTheNextVariant, VerifyAudioEcs_InstanceRejectionStopsTheTriggerWithoutConsumingTheNextVariant)
 NWB_ADHD_GTEST(AudioEcs, VirtualOneShotsFinishAndQuieterEmittersCanReclaimARenderSlot, VerifyAudioEcs_VirtualOneShotsFinishAndQuieterEmittersCanReclaimARenderSlot)
+NWB_ADHD_GTEST(AudioEcs, QueueRetriesKeepTheOriginalDelayAndExplicitStartsOverrideIt, VerifyAudioEcs_QueueRetriesKeepTheOriginalDelayAndExplicitStartsOverrideIt)
+NWB_ADHD_GTEST(AudioEcs, AnExpiredEventCannotStartLateOrConsumeTheNextVariant, VerifyAudioEcs_AnExpiredEventCannotStartLateOrConsumeTheNextVariant)
+NWB_ADHD_GTEST(AudioEcs, DestroyedEmittersDoNotFireAfterASharedDeadline, VerifyAudioEcs_DestroyedEmittersDoNotFireAfterASharedDeadline)
+NWB_ADHD_GTEST(AudioEcs, DirectEventsReserveTheirGroupAndHoldParameterRampsUntilOnset, VerifyAudioEcs_DirectEventsReserveTheirGroupAndHoldParameterRampsUntilOnset)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -11,7 +11,7 @@
 
 const StringView s_AudioEmitterDiagnostic = "Audio emitter";
 const StringView s_AudioListenerDiagnostic = "Audio listener";
-const u32 s_AudioEmitterVersion = 6u;
+const u32 s_AudioEmitterVersion = 7u;
 const u32 s_AudioListenerVersion = 3u;
 
 
@@ -63,6 +63,8 @@ class AudioEmitterSettings{
     public f32 minDistance = 0.0f;
     public f32 maxDistance = 0.0f;
     public f32 dopplerScale = 0.0f;
+    public u32 delayFrames = 0u;
+    public u32 durationFrames = 0u;
     public u8 spatial = 0u;
     public u8 event = 0u;
     public u16 priority = u16.max;
@@ -84,7 +86,7 @@ class AudioListenerSettings{
 
 const usize s_AudioEmitterPayloadBytes = size_of<u32>() + size_of<NameHash>() + size_of<AudioEmitterSettings>();
 const usize s_AudioListenerPayloadBytes = size_of<u32>() + size_of<NameHash>() + size_of<AudioListenerSettings>();
-static_assert(s_AudioEmitterPayloadBytes == 104u, "Audio emitter layout mismatch");
+static_assert(s_AudioEmitterPayloadBytes == 112u, "Audio emitter layout mismatch");
 static_assert(s_AudioListenerPayloadBytes == 80u, "Audio listener layout mismatch");
 
 

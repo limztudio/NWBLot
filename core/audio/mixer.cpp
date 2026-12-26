@@ -249,6 +249,22 @@ Expected<void, AudioError::Enum> AudioMixer::resume(const AudioVoiceHandle handl
     return enqueue(handle, AudioMixerOperation::Resume);
 }
 
+Expected<void, AudioError::Enum> AudioMixer::stopAt(const AudioVoiceHandle handle, const u64 time)noexcept{
+    return enqueue(handle, AudioMixerOperation::Stop, 0u, time);
+}
+
+Expected<void, AudioError::Enum> AudioMixer::pauseAt(const AudioVoiceHandle handle, const u64 time)noexcept{
+    return enqueue(handle, AudioMixerOperation::Pause, 0u, time);
+}
+
+Expected<void, AudioError::Enum> AudioMixer::resumeAt(const AudioVoiceHandle handle, const u64 time)noexcept{
+    return enqueue(handle, AudioMixerOperation::Resume, 0u, time);
+}
+
+Expected<void, AudioError::Enum> AudioMixer::seekAt(const AudioVoiceHandle handle, const u32 sourceFrame, const u64 time)noexcept{
+    return enqueue(handle, AudioMixerOperation::Seek, sourceFrame, time);
+}
+
 Expected<void, AudioError::Enum> AudioMixer::setVolume(const AudioVoiceHandle handle, const f32 volume)noexcept{
     return updateMix(handle, &MixSettings::volume, volume);
 }
@@ -332,6 +348,14 @@ Expected<void, AudioError::Enum> AudioMixer::setBusMuted(const u32 bus, const b8
     return enqueueBus(muted ? AudioMixerOperation::MuteBus : AudioMixerOperation::UnmuteBus, bus, 1.0f);
 }
 
+Expected<void, AudioError::Enum> AudioMixer::setBusGainAt(const u32 bus, const f32 gain, const u64 time)noexcept{
+    return enqueueBus(AudioMixerOperation::BusGain, bus, gain, time);
+}
+
+Expected<void, AudioError::Enum> AudioMixer::setBusMutedAt(const u32 bus, const b8 muted, const u64 time)noexcept{
+    return enqueueBus(muted ? AudioMixerOperation::MuteBus : AudioMixerOperation::UnmuteBus, bus, 1.0f, time);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -350,12 +374,17 @@ Expected<AudioMixerStats, AudioError::Enum> AudioMixer::stats()const noexcept{
 
     AudioMixerStats result;
     result.replacements = m_replacements;
+    for(u32 i = 0u; i < m_timeline.capacity; ++i){
+        if(m_timeline.actions[i].order.load(MemoryOrder::acquire))
+            ++result.timelineEntries;
+    }
     for(u32 i = 0u; i < m_capacity; ++i){
         const Slot& slot = m_slots[i];
         if(slot.superseded)
             continue;
         switch(slot.snapshot.load(MemoryOrder::acquire).state){
         case AudioVoiceState::Pending: ++result.pending; break;
+        case AudioVoiceState::Scheduled: ++result.scheduled; break;
         case AudioVoiceState::Playing: ++result.playing; break;
         case AudioVoiceState::Paused: ++result.paused; break;
         case AudioVoiceState::Virtual: ++result.virtualized; break;
@@ -417,6 +446,8 @@ Expected<void, AudioError::Enum> AudioMixer::prepare(Alloc::PersistentArena& are
 void AudioMixer::reset()noexcept{
     m_dsp.reset();
     m_streams.reset();
+    m_timeline.reset();
+    m_renderHead.store(0u, MemoryOrder::relaxed);
     m_replacements = 0u;
     for(u32 index = 0u; index < m_capacity; ++index){
         m_voices[index] = {};
@@ -426,6 +457,7 @@ void AudioMixer::reset()noexcept{
         m_slots[index].replaces = s_NoSlot;
         m_slots[index].superseded = false;
         m_slots[index].stopping = false;
+        m_slots[index].scheduled = false;
         m_slots[index].streamReady.store(true, MemoryOrder::relaxed);
         m_slots[index].stream = s_NoStream;
         m_slots[index].settings = {};
@@ -437,6 +469,8 @@ void AudioMixer::reset()noexcept{
 }
 
 void AudioMixer::release()noexcept{
+    m_timeline.release();
+    m_renderHead.store(0u, MemoryOrder::relaxed);
     m_streams.release();
     m_dsp.release();
     m_selection.reset();
@@ -508,7 +542,7 @@ Expected<void, AudioError::Enum> AudioMixer::enqueueMix(const AudioVoiceHandle h
     return {};
 }
 
-Expected<void, AudioError::Enum> AudioMixer::enqueue(const AudioVoiceHandle handle, const AudioMixerOperation::Enum operation, const u32 argument)noexcept{
+Expected<void, AudioError::Enum> AudioMixer::enqueue(const AudioVoiceHandle handle, const AudioMixerOperation::Enum operation, const u32 argument, const u64 time)noexcept{
     if(const auto result = checkVoice(handle); !result)
         return MakeUnexpected(result.error());
     if(operation == AudioMixerOperation::Route && !m_dsp.validBus(argument))
@@ -531,6 +565,9 @@ Expected<void, AudioError::Enum> AudioMixer::enqueue(const AudioVoiceHandle hand
     if(queueFull())
         return MakeUnexpected(AudioError::CommandQueueFull);
 
+    const Command command{ .generation = handle.generation, .argument = argument, .index = static_cast<u16>(handle.index), .operation = operation };
+    if(time && time > sampleClock())
+        return submit(command, time);
     if(operation == AudioMixerOperation::Stop)
         slot.stopping = true;
     if(operation == AudioMixerOperation::Priority)
@@ -542,11 +579,11 @@ Expected<void, AudioError::Enum> AudioMixer::enqueue(const AudioVoiceHandle hand
         else
             stream.m_waiting.looping = argument != 0u;
     }
-    publish({ .generation = handle.generation, .argument = argument, .index = static_cast<u16>(handle.index), .operation = operation });
+    publish(command);
     return {};
 }
 
-Expected<void, AudioError::Enum> AudioMixer::enqueueBus(const AudioMixerOperation::Enum operation, const u32 bus, const f32 gain)noexcept{
+Expected<void, AudioError::Enum> AudioMixer::enqueueBus(const AudioMixerOperation::Enum operation, const u32 bus, const f32 gain, const u64 time)noexcept{
     if(const auto owner = checkProducer(); !owner)
         return MakeUnexpected(owner.error());
     if(!m_dsp.validBus(bus))
@@ -556,8 +593,7 @@ Expected<void, AudioError::Enum> AudioMixer::enqueueBus(const AudioMixerOperatio
     if(queueFull())
         return MakeUnexpected(AudioError::CommandQueueFull);
 
-    publish({ .bus = static_cast<u8>(bus), .operation = operation, .volume = gain });
-    return {};
+    return submit({ .bus = static_cast<u8>(bus), .operation = operation, .volume = gain }, time && time > sampleClock() ? time : 0u);
 }
 
 b8 AudioMixer::queueFull()const noexcept{
@@ -582,7 +618,8 @@ AudioVoiceHandle AudioMixer::publishVoice(const Admission& admission, const Audi
     slot.stopping = false;
     slot.streamReady.store(!admission.transfer, MemoryOrder::relaxed);
     slot.cancelled.store(false, MemoryOrder::relaxed);
-    slot.snapshot.store({ AudioVoiceState::Pending, params.startFrame }, MemoryOrder::release);
+    const AudioVoiceState::Enum state = admission.action != s_NoAction && params.startTime > sampleClock() ? AudioVoiceState::Scheduled : AudioVoiceState::Pending;
+    slot.snapshot.store({ state, params.startFrame }, MemoryOrder::release);
     command.generation = handle.generation;
     command.index = admission.index;
     command.argument = params.startFrame;
@@ -590,7 +627,10 @@ AudioVoiceHandle AudioMixer::publishVoice(const Admission& admission, const Audi
     command.priority = slot.priority;
     command.looping = params.looping;
     command.paused = params.paused;
-    publish(command);
+    if(admission.action != s_NoAction)
+        schedule(admission.action, command, params.startTime, params.stopTime);
+    else
+        publish(command);
     return handle;
 }
 

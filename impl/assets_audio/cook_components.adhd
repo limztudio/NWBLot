@@ -26,6 +26,7 @@ Expected<AudioEmitterCookEntry> ParseAudioEmitterMetadata(const Name virtualPath
     if(!ValidateMetadataAssetFields(file, value, s_AudioEmitterDiagnostic, lambda[](const StringView key) -> b8{
         return
             key == "clip" || key == "event" || key == "volume" || key == "pan" || key == "pitch" || key == "bus" || key == "priority"
+            || key == "delay_frames" || key == "duration_frames"
             || key == "spatial" || key == "min_distance" || key == "max_distance" || key == "doppler_scale"
             || key == "streaming" || key == "looping" || key == "play_on_start" || key == "paused"
         ;
@@ -49,6 +50,8 @@ Expected<AudioEmitterCookEntry> ParseAudioEmitterMetadata(const Name virtualPath
             return MakeUnexpected(Failure());
         entry.component.event = event.value();
     }
+    i32 delay = 0;
+    i32 duration = 0;
     i32 bus = 0;
     if(
         !ReadOptionalFiniteF32Field(file, value, s_AudioEmitterDiagnostic, "volume", entry.component.volume)
@@ -58,6 +61,8 @@ Expected<AudioEmitterCookEntry> ParseAudioEmitterMetadata(const Name virtualPath
         || !ReadOptionalFiniteF32Field(file, value, s_AudioEmitterDiagnostic, "min_distance", entry.component.minDistance)
         || !ReadOptionalFiniteF32Field(file, value, s_AudioEmitterDiagnostic, "max_distance", entry.component.maxDistance)
         || !ReadOptionalFiniteF32Field(file, value, s_AudioEmitterDiagnostic, "doppler_scale", entry.component.dopplerScale)
+        || !ReadOptionalI32Field(file, value, s_AudioEmitterDiagnostic, "delay_frames", delay)
+        || !ReadOptionalI32Field(file, value, s_AudioEmitterDiagnostic, "duration_frames", duration)
         || !ReadAudioPriority(file, value, s_AudioEmitterDiagnostic, entry.component.priority)
         || !ReadOptionalI32Field(file, value, s_AudioEmitterDiagnostic, "bus", bus)
         || !ReadOptionalMetadataBoolField(file, value, s_AudioEmitterDiagnostic, "streaming", entry.component.streaming)
@@ -71,6 +76,12 @@ Expected<AudioEmitterCookEntry> ParseAudioEmitterMetadata(const Name virtualPath
         error("Audio emitter bus in '{}' must be between 0 and {}", file, s_AudioMaxBuses - 1u);
         return MakeUnexpected(Failure());
     }
+    if(delay < 0 || duration < 0){
+        error("Audio emitter delay and duration in '{}' must be nonnegative frame counts", file);
+        return MakeUnexpected(Failure());
+    }
+    entry.component.delayFrames = cast<u32>(delay);
+    entry.component.durationFrames = cast<u32>(duration);
     entry.component.bus = cast<u32>(bus);
     if(!ValidAudioEmitter(entry.component)){
         error("Invalid audio emitter settings in '{}'", file);

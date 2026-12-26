@@ -439,7 +439,7 @@ public:
 
     template<typename... Args>
     T& add(EntityID entityId, Args&&... args){
-        return emplaceWithId(entityId, Forward<Args>(args)...).second;
+        return emplaceWithId(entityId, Forward<Args>(args)...).second();
     }
 
     [[nodiscard]] inline virtual b8 has(EntityID entityId)const noexcept override{
@@ -705,7 +705,7 @@ public:
 private:
     template<typename... Args>
     T& addUnchecked(EntityID entityId, Args&&... args){
-        return emplaceWithId(entityId, Forward<Args>(args)...).second;
+        return emplaceWithId(entityId, Forward<Args>(args)...).second();
     }
 
     [[nodiscard]] inline const EntityList* findEntityList(EntityID entityId)const noexcept{

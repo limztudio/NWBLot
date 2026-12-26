@@ -50,7 +50,11 @@ b8 AudioMixer::acquireStream(const u32 index)noexcept{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<AudioMixer::Admission, AudioError::Enum> AudioMixer::admit(const AudioVoiceParams& params, const b8 streaming)const noexcept{
+Expected<AudioMixer::Admission, AudioError::Enum> AudioMixer::admit(const AudioVoiceParams& params, const b8 streaming)noexcept{
+    const u64 now = sampleClock();
+    if(params.stopTime && (params.stopTime <= params.startTime || params.stopTime <= now))
+        return MakeUnexpected(AudioError::InvalidSchedule);
+    const b8 future = params.startTime > now;
     if(
         (params.priority != s_AudioInheritPriority && params.priority > s_AudioMaxPriority)
         || params.maxInstances > s_AudioMaxVoices
@@ -125,7 +129,7 @@ Expected<AudioMixer::Admission, AudioError::Enum> AudioMixer::admit(const AudioV
         const b8 sameGroup = params.group && slot.group == params.group;
         if(sameGroup)
             ++instances;
-        if(slot.priority > priority || (result.transfer && slot.stream == s_NoStream))
+        if(future || slot.priority > priority || (result.transfer && slot.stream == s_NoStream))
             continue;
         if(slot.priority < priority && prefer(i, global, false))
             global = i;
@@ -147,6 +151,12 @@ Expected<AudioMixer::Admission, AudioError::Enum> AudioMixer::admit(const AudioV
         return MakeUnexpected(AudioError::CommandQueueFull);
     if(result.transfer)
         result.stream = m_slots[result.victim].stream;
+    if(future || params.stopTime){
+        const auto action = reserveAction();
+        if(!action)
+            return MakeUnexpected(action.error());
+        result.action = *action;
+    }
     return result;
 }
 

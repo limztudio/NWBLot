@@ -2,6 +2,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+[cpp_name("::NWB::Core::AudioMixer::RequiredTimelineBytes")]
+extern usize AudioMixerRequiredTimelineBytes(const AudioTimelineConfig config = {});
+
 [cpp_name("::NWB::Core::AudioMixer::RequiredStreamingBytes")]
 extern usize AudioMixerRequiredStreamingBytes(const AudioStreamingConfig config = {});
 
@@ -11,6 +14,10 @@ extern usize AudioMixerRequiredStreamingBytes(const AudioStreamingConfig config 
 
 [cpp_name("::NWB::Core::AudioMixer")]
 extern class AudioMixer{
+    u64 sampleClock()const;
+    Expected<void, AudioError> prepareTimeline();
+    Expected<void, AudioError> prepareTimeline(const AudioTimelineConfig config);
+    Expected<void, AudioError> clearTimeline();
     Expected<AudioVoiceHandle, AudioError> play(const AudioClip clip);
     Expected<AudioVoiceHandle, AudioError> play(const AudioClip clip, const AudioVoiceParams params);
     Expected<void, AudioError> prepareStreaming();
@@ -24,6 +31,10 @@ extern class AudioMixer{
     Expected<void, AudioError> cancel(const AudioVoiceHandle handle);
     Expected<void, AudioError> pause(const AudioVoiceHandle handle);
     Expected<void, AudioError> resume(const AudioVoiceHandle handle);
+    Expected<void, AudioError> stopAt(const AudioVoiceHandle handle, const u64 time);
+    Expected<void, AudioError> pauseAt(const AudioVoiceHandle handle, const u64 time);
+    Expected<void, AudioError> resumeAt(const AudioVoiceHandle handle, const u64 time);
+    Expected<void, AudioError> seekAt(const AudioVoiceHandle handle, const u32 sourceFrame, const u64 time);
     Expected<void, AudioError> setVolume(const AudioVoiceHandle handle, const f32 volume);
     Expected<void, AudioError> setPan(const AudioVoiceHandle handle, const f32 pan);
     Expected<void, AudioError> setPitch(const AudioVoiceHandle handle, const f32 pitch);
@@ -38,6 +49,8 @@ extern class AudioMixer{
     Expected<void, AudioError> cancelSnapshot();
     Expected<void, AudioError> setBusGain(const u32 bus, const f32 gain);
     Expected<void, AudioError> setBusMuted(const u32 bus, const b8 muted);
+    Expected<void, AudioError> setBusGainAt(const u32 bus, const f32 gain, const u64 time);
+    Expected<void, AudioError> setBusMutedAt(const u32 bus, const b8 muted, const u64 time);
     Expected<AudioVoiceSnapshot, AudioError> snapshot(const AudioVoiceHandle handle)const;
     Expected<AudioMixerStats, AudioError> stats()const;
     Expected<usize, AudioError> collectFinished();

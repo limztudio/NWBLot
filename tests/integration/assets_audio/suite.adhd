@@ -71,6 +71,8 @@ void VerifyAudioAsset_ComponentEnvelopesValidateTypesFlagsAndParameterRanges(){
     emitter.component.maxDistance = 60.0f;
     emitter.component.dopplerScale = 0.5f;
     emitter.component.bus = 3u;
+    emitter.component.delayFrames = 251u;
+    emitter.component.durationFrames = 555u;
     emitter.component.streaming = true;
     emitter.component.volume = 0.75f;
     emitter.component.pan = -1.0f;
@@ -91,6 +93,8 @@ void VerifyAudioAsset_ComponentEnvelopesValidateTypesFlagsAndParameterRanges(){
     EXPECT_EQ(loaded.component.pitch, 0.5f);
     EXPECT_EQ(loaded.component.bus, 3u);
     EXPECT_TRUE(loaded.component.spatial);
+    EXPECT_EQ(loaded.component.delayFrames, 251u);
+    EXPECT_EQ(loaded.component.durationFrames, 555u);
     EXPECT_EQ(loaded.component.minDistance, 2.0f);
     EXPECT_EQ(loaded.component.maxDistance, 60.0f);
     EXPECT_EQ(loaded.component.priority, s_AudioInheritPriority);
@@ -101,7 +105,7 @@ void VerifyAudioAsset_ComponentEnvelopesValidateTypesFlagsAndParameterRanges(){
 
     AudioListenerComponentAsset listener(s_ListenerAssetPath);
     EXPECT_FALSE(listener.loadBinary(Span<u8>(binary)));
-    binary[binary.size() - s_AudioEmitterPayloadBytes] = 5u;
+    binary[binary.size() - s_AudioEmitterPayloadBytes] = 6u;
     EXPECT_FALSE(loaded.loadBinary(Span<u8>(binary)));
     binary[binary.size() - s_AudioEmitterPayloadBytes] = cast<u8>(s_AudioEmitterVersion);
     binary[binary.size() - 12u] = 2u;

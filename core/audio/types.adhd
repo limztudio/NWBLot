@@ -58,6 +58,10 @@ extern enum AudioError : u8{
     InvalidSnapshot,
     InvalidEvent,
     InvalidParameter,
+    InvalidTimelineConfig,
+    TimelineBudgetExceeded,
+    InvalidSchedule,
+    TimelineFull,
     InvalidStreamingConfig,
     StreamingBudgetExceeded,
     StreamLimitReached,
@@ -74,6 +78,7 @@ extern enum AudioError : u8{
 extern enum AudioVoiceState : u32{
     Stopped,
     Pending,
+    Scheduled,
     Playing,
     Paused,
     Virtual,
@@ -102,9 +107,17 @@ extern class AudioMixerConfig{
     u32 delayFrameCapacity;
 };
 
+[cpp_name("::NWB::Core::AudioTimelineConfig")]
+extern class AudioTimelineConfig{
+    usize memoryBudgetBytes;
+    u32 capacity;
+};
+
 [cpp_name("::NWB::Core::AudioMixerStats")]
 extern class AudioMixerStats{
     u32 pending;
+    u32 scheduled;
+    u32 timelineEntries;
     u32 playing;
     u32 paused;
     u32 virtualized;
@@ -132,6 +145,8 @@ extern class AudioVoiceParams{
     f32 pan;
     f32 pitch;
     u32 startFrame;
+    u64 startTime;
+    u64 stopTime;
     u32 bus;
     b8 looping;
     b8 paused;

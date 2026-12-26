@@ -19,6 +19,8 @@ class AudioEmitterComponent{
     public f32 minDistance = s_AudioMinDistance;
     public f32 maxDistance = s_AudioMaxDistance;
     public f32 dopplerScale = 1.0f;
+    public u32 delayFrames = 0u;
+    public u32 durationFrames = 0u;
     public u32 bus = s_AudioMasterBus;
     public u32 priority = s_AudioInheritPriority;
     public b8 spatial = false;
@@ -27,6 +29,7 @@ class AudioEmitterComponent{
     public b8 playing = true;
     public b8 paused = false;
     private AudioEventParameters m_parameters;
+    private Optional<u64> m_startTime;
     private u64 m_playRevision = 0u;
     private u64 m_seekRevision = 0u;
     private u32 m_seekFrame = 0u;
@@ -37,12 +40,23 @@ class AudioEmitterComponent{
     public const AudioEventParameters parameters()const{ return this.m_parameters; }
 
     public void play(){
+        this.m_startTime.reset();
         ++this.m_playRevision;
         this.m_seekFrame = 0u;
         this.playing = true;
         this.paused = false;
     }
-    public void stop(){ this.playing = false; }
+
+    public void playAt(const u64 outputFrame){
+        this.play();
+        this.m_startTime.emplace(outputFrame);
+    }
+
+    public void stop(){
+        this.m_startTime.reset();
+        this.playing = false;
+    }
+
     public void pause(){ this.paused = true; }
     public void resume(){ this.paused = false; }
 
@@ -50,6 +64,26 @@ class AudioEmitterComponent{
         this.m_seekFrame = sourceFrame;
         ++this.m_seekRevision;
     }
+
+    public b8 resolveWindow(const u64 now, mut AudioVoiceParams params){
+        if(!this.m_startTime.has_value()){
+            if(this.delayFrames == 0u && this.durationFrames == 0u)
+                return true;
+            if(now > u64.max - this.delayFrames)
+                return false;
+            this.m_startTime.emplace(now + this.delayFrames);
+        }
+
+        params.startTime = this.m_startTime.value();
+        if(this.durationFrames == 0u)
+            return true;
+        if(params.startTime > u64.max - this.durationFrames)
+            return false;
+        params.stopTime = params.startTime + this.durationFrames;
+        return params.stopTime > now;
+    }
+
+    public void clearWindow(){ this.m_startTime.reset(); }
 
     public u64 playRevision()const{ return this.m_playRevision; }
     public u64 seekRevision()const{ return this.m_seekRevision; }

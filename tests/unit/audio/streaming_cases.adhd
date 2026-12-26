@@ -1154,6 +1154,80 @@ void VerifyAudioStreaming_ChainedStreamReservationsAndSourceDetachmentCannotRevi
     EXPECT_EQ(output[0u], 0.25f);
 }
 
+void VerifyAudioStreaming_ScheduledStreamsPrebufferWithoutAdvancingAndSeekInsideTheWindow(){
+    CpuTaskScheduler tasks(0u);
+    const Array<f32, 6u> pcm = Array<f32, 6u>(0.125f, 0.25f, 0.375f, 0.5f, 0.625f, 0.75f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    StreamingFixture source(clip.value());
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    AudioStreamingConfig streams;
+    streams.maxStreams = 1u;
+    streams.bufferFrames = 8u;
+    ASSERT_TRUE(mixer.prepareStreaming(streams).has_value());
+    AudioVoiceParams params;
+    params.startFrame = 1u;
+    params.looping = true;
+    params.startTime = 5ul;
+    params.stopTime = 9ul;
+    const auto voice = mixer.playStream(source, s_StreamPath, params);
+    ASSERT_TRUE(voice.has_value());
+    const auto early = mixer.seekAt(voice.value(), 4u, 7ul);
+    ASSERT_FALSE(early.has_value());
+    EXPECT_EQ(early.error(), AudioError::StreamNotReady);
+    ASSERT_EQ(mixer.serviceStreams(tasks).value(), 1u);
+    ASSERT_TRUE(mixer.seekAt(voice.value(), 4u, 7ul).has_value());
+    Array<f32, 12u> output;
+    mut Span<f32> lead(output.data(), 8u);
+    ASSERT_TRUE(renderer.render(lead).has_value());
+    for(const f32 sample : lead)
+        EXPECT_EQ(sample, 0.0f);
+    EXPECT_EQ(mixer.streamSnapshot(voice.value()).value().bufferedFrames, 8u);
+    EXPECT_EQ(mixer.streamSnapshot(voice.value()).value().starvedFrames, 0u);
+    EXPECT_EQ(mixer.snapshot(voice.value()).value().sourceFrame, 1u);
+    EXPECT_EQ(mixer.snapshot(voice.value()).value().state, AudioVoiceState::Scheduled);
+    mut Span<f32> next(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(next).has_value());
+    const Array<f32, 6u> expected = Array<f32, 6u>(0.0f, 0.25f, 0.375f, 0.625f, 0.75f, 0.0f);
+    for(usize i = 0u; i < expected.size(); ++i)
+        EXPECT_EQ(output[i * 2u], expected[i]);
+    EXPECT_EQ(mixer.snapshot(voice.value()).value().state, AudioVoiceState::Stopped);
+    EXPECT_EQ(mixer.stats().value().timelineEntries, 0u);
+}
+
+void VerifyAudioStreaming_ScheduledStopExpiresEvenWhenTheStreamNeverBecomesReady(){
+    CpuTaskScheduler tasks(0u);
+    const Array<f32, 1u> pcm = Array<f32, 1u>(0.75f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    StreamingFixture source(clip.value());
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    AudioStreamingConfig streams;
+    streams.maxStreams = 1u;
+    ASSERT_TRUE(mixer.prepareStreaming(streams).has_value());
+    AudioVoiceParams params;
+    params.startTime = 1ul;
+    params.stopTime = 4ul;
+    const auto voice = mixer.playStream(source, s_StreamPath, params);
+    ASSERT_TRUE(voice.has_value());
+    Array<f32, 8u> output;
+    mut Span<f32> samples(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    for(const f32 sample : output)
+        EXPECT_EQ(sample, 0.0f);
+    EXPECT_EQ(mixer.snapshot(voice.value()).value().state, AudioVoiceState::Stopped);
+    EXPECT_EQ(mixer.serviceStreams(tasks).value(), 0u);
+    EXPECT_EQ(mixer.collectFinished().value(), 1u);
+    ASSERT_TRUE(mixer.playStream(source, s_StreamPath).has_value());
+    ASSERT_TRUE(mixer.serviceStreams(tasks).has_value());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(output[0u], 0.75f);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1179,6 +1253,8 @@ NWB_ADHD_GTEST(AudioStreaming, RepeatedAutomationSurvivesPendingMetadataAndUnder
 NWB_ADHD_GTEST(AudioStreaming, PriorityHandoffWaitsForAnInFlightReadAndKeepsOtherVoicesAlive, VerifyAudioStreaming_PriorityHandoffWaitsForAnInFlightReadAndKeepsOtherVoicesAlive)
 NWB_ADHD_GTEST(AudioStreaming, PendingAndVirtualStreamsShareTheBudgetWithoutLosingTheirCursors, VerifyAudioStreaming_PendingAndVirtualStreamsShareTheBudgetWithoutLosingTheirCursors)
 NWB_ADHD_GTEST(AudioStreaming, ChainedStreamReservationsAndSourceDetachmentCannotReviveOldAudio, VerifyAudioStreaming_ChainedStreamReservationsAndSourceDetachmentCannotReviveOldAudio)
+NWB_ADHD_GTEST(AudioStreaming, ScheduledStreamsPrebufferWithoutAdvancingAndSeekInsideTheWindow, VerifyAudioStreaming_ScheduledStreamsPrebufferWithoutAdvancingAndSeekInsideTheWindow)
+NWB_ADHD_GTEST(AudioStreaming, ScheduledStopExpiresEvenWhenTheStreamNeverBecomesReady, VerifyAudioStreaming_ScheduledStopExpiresEvenWhenTheStreamNeverBecomesReady)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

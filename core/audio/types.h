@@ -68,10 +68,14 @@ namespace AudioError{
         InvalidDspGraph,
         DspCapacityExceeded,
         GraphPending,
-    SnapshotPending,
-    InvalidSnapshot,
-    InvalidEvent,
-    InvalidParameter,
+        SnapshotPending,
+        InvalidSnapshot,
+        InvalidEvent,
+        InvalidParameter,
+        InvalidTimelineConfig,
+        TimelineBudgetExceeded,
+        InvalidSchedule,
+        TimelineFull,
         InvalidStreamingConfig,
         StreamingBudgetExceeded,
         StreamLimitReached,
@@ -89,6 +93,7 @@ namespace AudioVoiceState{
     enum Enum : u32{
         Stopped,
         Pending,
+        Scheduled,
         Playing,
         Paused,
         Virtual,
@@ -118,8 +123,15 @@ struct AudioMixerConfig{
     u32 delayFrameCapacity = 2048u;
 };
 
+struct AudioTimelineConfig{
+    usize memoryBudgetBytes = 16u * 1024u;
+    u32 capacity = 256u;
+};
+
 struct AudioMixerStats{
     u32 pending = 0u;
+    u32 scheduled = 0u;
+    u32 timelineEntries = 0u;
     u32 playing = 0u;
     u32 paused = 0u;
     u32 virtualized = 0u;
@@ -144,6 +156,8 @@ struct AudioVoiceParams{
     f32 pan = 0.0f;
     f32 pitch = 1.0f;
     u32 startFrame = 0u;
+    u64 startTime = 0u;
+    u64 stopTime = 0u;
     u32 bus = s_AudioMasterBus;
     b8 looping = false;
     b8 paused = false;

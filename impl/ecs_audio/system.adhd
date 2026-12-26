@@ -241,6 +241,7 @@ class AudioSystem{
     private HashMap<u32, EmitterPlayback> m_active;
     private Vector<u32> m_removed;
     private AudioListenerFrame m_listener;
+    private u64 m_tickFrame = 0u;
     private Optional<usize> m_retryEmitter;
 
     public AudioSystem(mut AssetManager assets, mut AudioMixer mixer){
@@ -452,7 +453,7 @@ class AudioSystem{
     private void syncEmitter(mut World world, const EntityID entity, const ComponentInstanceId instance, mut AudioEmitterComponent emitter, const f32 delta, const usize index){
         if(emitter.playing && !ValidAudioEmitter(emitter)){
             warning("AudioSystem disabled invalid emitter on entity {}", entity.id);
-            emitter.playing = false;
+            emitter.stop();
         }
         const u32 slot = instance.slotIndex;
         auto current = this.m_active.find(slot);
@@ -466,7 +467,7 @@ class AudioSystem{
             else{
                 const auto snapshot = this.m_mixer.value().snapshot(active.voice);
                 if(!snapshot.has_value() || snapshot.value().state == AudioVoiceState::Stopped){
-                    emitter.playing = false;
+                    emitter.stop();
                     this.m_active.erase(slot);
                     return;
                 }
@@ -478,14 +479,16 @@ class AudioSystem{
                     this.retryEmitter(index);
                 else{
                     this.cancelVoice(active.voice);
-                    emitter.playing = false;
+                    emitter.stop();
                     this.m_active.erase(slot);
                 }
                 return;
             }
         }
-        if(!emitter.playing)
+        if(!emitter.playing){
+            emitter.clearWindow();
             return;
+        }
 
         EmitterPlayback playback;
         playback.entity = entity;
@@ -493,7 +496,7 @@ class AudioSystem{
         if(emitter.event.valid()){
             if(!this.selectEvent(emitter.event, playback)){
                 warning("AudioSystem failed to resolve event on entity {}", entity.id);
-                emitter.playing = false;
+                emitter.stop();
                 return;
             }
         }
@@ -503,24 +506,29 @@ class AudioSystem{
         playback.seekRevision = emitter.seekRevision();
         playback.streaming = emitter.streaming;
         playback.applied = EmitterParameters(world, emitter, playback, this.m_listener, delta);
+        if(!emitter.resolveWindow(this.m_tickFrame, playback.applied)){
+            emitter.stop();
+            return;
+        }
         const auto admitted = this.startVoice(playback);
         if(!admitted.has_value()){
-            if(admitted.error() == AudioError::CommandQueueFull)
+            if(admitted.error() == AudioError::CommandQueueFull || admitted.error() == AudioError::TimelineFull)
                 this.retryEmitter(index);
-            else if(admitted.error() == AudioError::InstanceLimitReached)
-                emitter.playing = false;
+            else if(admitted.error() == AudioError::InstanceLimitReached || admitted.error() == AudioError::InvalidSchedule)
+                emitter.stop();
             else if(admitted.error() != AudioError::VoiceLimitReached && admitted.error() != AudioError::StreamLimitReached){
                 warning("AudioSystem failed to start emitter on entity {}", entity.id);
-                emitter.playing = false;
+                emitter.stop();
             }
             return;
         }
+        emitter.clearWindow();
         playback.voice = admitted.value();
         if(playback.event.valid())
             this.advanceEvent(playback.event);
         if(!this.m_active.try_emplace(slot, playback).second){
             this.cancelVoice(admitted.value());
-            emitter.playing = false;
+            emitter.stop();
         }
     }
 
@@ -538,6 +546,7 @@ class AudioSystem{
         if(!this.attached())
             return Expected<void, CpuTaskAdmissionError>();
         this.removeDetached(world);
+        this.m_tickFrame = this.m_mixer.value().sampleClock();
         this.m_listener = ReadAudioListener(world, this.m_listener, delta);
         this.syncSnapshot(this.m_listener.snapshot);
         const usize first = this.m_retryEmitter.value_or(0u);

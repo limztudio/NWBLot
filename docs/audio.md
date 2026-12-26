@@ -71,7 +71,7 @@ asset.components = [impact, listener];
 
 Set exactly one source on each emitter. Use `clip` for a single recording or `event` for a [reusable audio event](#audio-events). Other fields are optional. Defaults are volume 1, pan 0, pitch 1, bus 0, resident playback on startup, no looping, no pause and 2D balance. The cooker accepts integer bus IDs from 0 to 31. At runtime the ID must be below the configured `busCount`. An invalid route stops the emitter. An entity can hold multiple emitters. Use `ComponentInstanceId` to address each one independently.
 
-A listener can live on a different entity. Its volume multiplies emitter volume. With no enabled listener, the gain is 1. If several listeners are enabled, the valid listener with the lowest entity ID wins. Muting preserves cursor movement. Cooked component payloads are 104 bytes at version 6 for emitters and 80 bytes at version 3 for listeners.
+A listener can live on a different entity. Its volume multiplies emitter volume. With no enabled listener, the gain is 1. If several listeners are enabled, the valid listener with the lowest entity ID wins. Muting preserves cursor movement. Cooked component payloads are 112 bytes at version 7 for emitters and 80 bytes at version 3 for listeners.
 
 ### Enable playback
 
@@ -87,7 +87,7 @@ Testbed links the audio registrations. Other projects should link `nwb_assets_au
 
 The ECS system publishes on the main thread. For resident playback it loads the entire clip synchronously on first use and caches it by virtual path until shutdown. To prepare a clip in advance, call `AudioSystem::loadClip` with a typed reference from the control thread. The resident clip cache uses `core/audio/clip` memory outside the mixer budget. Plan for four bytes per sample per channel.
 
-Use `play()` on an emitter to start or restart from frame zero. Call `seek(sourceFrame)` to move its cursor while keeping its pause state. The ECS system retries a seek if the command queue is full or the stream is still opening. `pause()` holds its cursor, `resume()` releases the pause and `stop()` cancels the voice. The system reflects natural completion in `playing` on the next tick. Volume, pan, pitch, priority, bus and looping changes take effect on subsequent ticks. Changing the clip, event or `streaming` mode restarts a playing emitter. If the command queue fills, the next tick starts with the first blocked emitter and wraps around. Accepted controls stay applied. Blocked playback controls on that emitter get priority over continuous parameter updates on its next retry. When the voice or streaming pool fills, pending starts retry as slots become available.
+Use `play()` on an emitter to start or restart from frame zero. Call `seek(sourceFrame)` to move its cursor while keeping its pause state. The ECS system retries a seek if the command queue is full or the stream is still opening. `pause()` holds its cursor, `resume()` releases the pause and `stop()` cancels the voice. The system reflects natural completion in `playing` on the next tick. Volume, pan, pitch, priority, bus and looping changes take effect on subsequent ticks. Changing the clip, event or `streaming` mode restarts a playing emitter. If the command queue fills, the next tick starts with the first blocked emitter and wraps around. Accepted controls stay applied. Blocked playback controls on that emitter get priority over continuous parameter updates on its next retry. When the voice, streaming or timeline pool fills, pending starts retry with their original [playback window](#sample-accurate-scheduling).
 
 Removing an emitter, destroying an entity or detaching the system cancels its voices even when the command queue is full. An independent mixer voice continues playing. Shutdown releases cached clips, events and snapshots, and clears the listener mix. For offline ECS use, start an `AudioRenderer`, add `AudioSystem` to the world with its asset manager and `renderer.mixer()`, then tick the world and render into your output span. Keep both services alive until the system has shut down.
 
@@ -258,7 +258,7 @@ The mixer borrows the provider. Call `mixer.detachStreamSource(source)` on the c
 
 ### Refills and timing
 
-1. `playStream` reserves a voice and a source ring. The voice stays `Pending` until its first successful refill. Invalid metadata or a start frame beyond the clip can be detected only after opening the stream.
+1. `playStream` reserves a voice and a source ring. The voice can prebuffer while `Scheduled`. After its start time it stays `Pending` until its first successful refill. Invalid metadata or a start frame beyond the clip can be detected only after opening the stream.
 2. `Frame` and the ECS audio system service streams on the control thread. For standalone playback call `mixer.serviceStreams(scheduler)` with the control thread's borrowed `CpuTaskScheduler` after starting voices and regularly during playback. It returns the number of refills started. Each stream has at most one read in flight. At half capacity or below, a background task fills available space. These tasks run independently of the frame task scope.
 3. A scheduler configured with zero workers fills buffers synchronously during `serviceStreams`. This is useful for deterministic offline rendering. With workers, wait for the refill to finish before rendering an offline block if exact sample placement matters.
 4. Decoding and codec seeks run inside the refill task. The dedicated audio thread consumes published frames through the voice's normal resampling, pan, volume and DSP route. File access, range validation and task submission stay off the rendering thread. On starvation, the affected voice contributes silence and holds its source position. Other voices, effects and the output clock keep advancing.
@@ -363,7 +363,7 @@ The mixer has a hard limit on active voices and an optional smaller limit on voi
 
 Priorities are integers from 0 to 255. When the voice pool fills, a new play can replace a voice with a strictly lower priority. The mixer chooses the lowest priority first, then the oldest play. Equal priorities keep the existing voices. A slot already being stopped or canceled takes precedence over displacing a live sound. If all decoder lanes are busy, a streamed play can take over only an eligible stream. One play displaces at most one voice, even when several limits apply.
 
-Set `max_instances` on an event to limit simultaneous plays across emitters and direct calls to the same `AudioSystem`. The default of 0 disables this limit. Positive values up to 4096 count pending, playing, paused and virtual voices. At the cap, `overflow` controls which instance of the event may be replaced.
+Set `max_instances` on an event to limit simultaneous plays across emitters and direct calls to the same `AudioSystem`. The default of 0 disables this limit. Positive values up to 4096 count scheduled, pending, playing, paused and virtual voices. At the cap, `overflow` controls which instance of the event may be replaced.
 
 | `overflow` | Behavior at the cap |
 |---|---|
@@ -402,7 +402,79 @@ Expected<AudioVoiceHandle, AudioError> PlayImpact(mut AudioMixer mixer, const Au
 
 For direct mixer groups, allocate a nonzero ID once with `AllocateServiceIdentity()` and share it across the related starts. Use the same cap and policy for all group members. An event with an authored limit supplies the group itself. Use `mixer.setPriority(handle, value)` to adjust an active play. Subsequent play requests see the new priority as soon as the command is accepted. Render selection uses it at the next block.
 
-Call `mixer.stats()` on the control thread for counts of `pending`, `playing`, `paused` and `virtualized` voices. The counters are assembled from individual voice snapshots and may span a render boundary. `replacements` counts successful displacements since startup or reset. Reusing a retiring slot leaves that count unchanged. Treat the handle index as opaque. It can refer to a staging slot during and after replacement.
+Call `mixer.stats()` on the control thread for counts of `scheduled`, `pending`, `playing`, `paused` and `virtualized` voices. `timelineEntries` counts outstanding playback windows and timed controls. The counters are assembled from individual voice snapshots and may span a render boundary. `replacements` counts successful displacements since startup or reset. Reusing a retiring slot leaves that count unchanged. Treat the handle index as opaque. It can refer to a staging slot during and after replacement.
+
+## Sample-accurate scheduling
+
+Use `mixer.sampleClock()` to schedule work in **output frames**. Each frame carries one stereo pair at 48 kHz. A delay of 480 frames is 10 ms regardless of source sample rate or pitch. `startFrame` and seek positions remain **source frames**.
+
+Read the mixer clock once to synchronize several starts. It reports the first output frame the worker has yet to claim. On a live device it can lead the published stream clock and the sound at the speakers. Allow time for the control thread to submit all commands, especially when opening streams. Each call reports its own admission result.
+
+### Schedule a playback window
+
+Set `AudioVoiceParams.startTime` to the absolute first frame and `stopTime` to the first excluded frame. Zero selects an immediate start or no timed stop, respectively. The same parameters work with `play`, `playStream` and `AudioSystem.playEvent`. A finite window stops a looping voice automatically.
+
+This ADHD example plays a clip for half a second. It reserves two blocks of lead time, pauses for 50 ms and finishes at the original deadline.
+
+```cpp
+Expected<AudioVoiceHandle, AudioError> ScheduleCue(mut AudioMixer mixer, const AudioClip clip){
+    AudioVoiceParams params;
+    params.looping = true;
+    params.startTime = mixer.sampleClock() + 2ul * s_AudioBlockFrames;
+    params.stopTime = params.startTime + 24000ul;
+    const auto voice = mixer.play(clip, params);
+    if(!voice.has_value())
+        return MakeUnexpected(voice.error());
+
+    auto scheduled = mixer.pauseAt(voice.value(), params.startTime + 9600ul);
+    if(scheduled.has_value())
+        scheduled = mixer.resumeAt(voice.value(), params.startTime + 12000ul);
+    if(!scheduled.has_value()){
+        const auto cancelled = mixer.cancel(voice.value());
+        if(!cancelled.has_value())
+            return MakeUnexpected(cancelled.error());
+        return MakeUnexpected(scheduled.error());
+    }
+    return voice.value();
+}
+```
+
+An accepted future play holds a logical voice, its clip or decoder lane, and any event instance limit. It needs available capacity and cannot steal an active sound in advance. An immediate higher-priority play can displace the reservation. A scheduled voice consumes no render slot and holds its source cursor and automation until its start. Spatial updates before onset use the latest position.
+
+Keep calling `serviceStreams` to fill scheduled streams. A late buffer holds the cursor while the output clock continues. Pauses, seeks and starvation never extend an absolute stop deadline. A stream may expire silently if its data never arrives. Bus effects can continue to produce tails after a source stops.
+
+### Time controls and cancellation
+
+| Operation | Effect at output frame `time` |
+|---|---|
+| `pauseAt(handle, time)`, `resumeAt(handle, time)` | Hold or release the voice cursor. An early resume cannot bypass a future start. |
+| `seekAt(handle, sourceFrame, time)` | Seek to a validated frame. A stream must already be open. An unbuffered seek may require a refill. |
+| `stopAt(handle, time)` | End the voice before mixing that frame. |
+| `setBusGainAt(bus, gain, time)`, `setBusMutedAt(bus, muted, time)` | Change the fader or mute at that frame. Snapshot multipliers still apply. |
+
+Submit times in any order. Actions with the same timestamp run in submission order. The renderer consumes new commands at a block boundary and splits the block at scheduled frames. It recomputes the render budget for each span. A late start or control takes effect at the next available boundary. An expired or reversed playback window is rejected. Already buffered audio stays intact.
+
+Use `cancel(handle)` for a single voice even when the command queue is full. Retirement discards that generation's remaining actions. `clearTimeline()` queues a mixer-wide clear. It cancels waiting starts and discards future controls, including timed stops on playing voices. Current playback continues. A renderer reset clears the timeline, invalidates handles and returns the clock to zero.
+
+### Schedule scene emitters
+
+```text
+entity asset;
+audio_emitter_component engine;
+engine.event = "project/audio/engine";
+engine.delay_frames = 4800;
+engine.duration_frames = 24000;
+engine.looping = 1;
+asset.components = [engine];
+```
+
+Both fields accept nonnegative integers and default to zero. `delay_frames` is relative to the first audio tick for each play. `duration_frames` runs from the requested start, with zero allowing natural completion or looping. `emitter.playAt(outputFrame)` restarts the emitter at an absolute frame, overriding its delay for that play. `emitter.play()` uses the authored delay. The system captures one clock value per tick and preserves the requested window across retries. A missed window does not consume the next event variant.
+
+### Timeline storage
+
+The first timed request lazily reserves a separate `core/audio/timeline` persistent arena. To preallocate, call `mixer.prepareTimeline(config)` after startup. `AudioTimelineConfig` defaults to 256 entries and a 16 KiB ceiling. The capacity range is 1 to 4096. Use `AudioMixerRequiredTimelineBytes(config)` in ADHD or `AudioMixer::RequiredTimelineBytes(config)` in C++ to size the budget.
+
+A playback window takes one command and one timeline entry, including both endpoints. A future control also takes one of each. The worker reuses the window entry for the stop and releases it when the last action runs or the voice retires. A start without a timed stop releases its entry at onset. Reset retains the arena for reuse. Stopping the renderer releases it. Untimed playback requires no timeline allocation.
 
 ## Control a voice
 
@@ -414,6 +486,8 @@ Call `mixer.stats()` on the control thread for counts of `pending`, `playing`, `
 | `pan` | 0 | In 2D, linear balance from −1 (left) to +1 (right). Center passes stereo through and sends mono to both channels at full gain. |
 | `pitch` | 1 | Positive, finite playback speed multiplier. Doubling speed also doubles pitch. |
 | `startFrame` | 0 | Initial source frame, strictly below `clip.frameCount()`. |
+| `startTime` | 0 | Absolute output frame for a [scheduled start](#sample-accurate-scheduling). Zero starts at the next render boundary. |
+| `stopTime` | 0 | Exclusive output-frame deadline. Zero disables timed stopping. |
 | `bus` | 0 | Destination bus. The ID must be less than `busCount`. |
 | `looping` | false | Wraps to the beginning of the clip, including fractional positions across the seam. |
 | `paused` | false | Starts with the source cursor held at `startFrame`. |
@@ -425,12 +499,16 @@ Call `mixer.stats()` on the control thread for counts of `pending`, `playing`, `
 
 Call `pause(handle)`, `resume(handle)`, `stop(handle)`, `seek(handle, sourceFrame)`, `setVolume(handle, value)`, `setPan(handle, value)`, `setPitch(handle, ratio)`, `setSpatial(handle, mix)`, `setLooping(handle, enabled)` or `setBus(handle, bus)` on the mixer. Check each result. Commands take effect in FIFO order at the next render boundary. Already queued output remains unchanged. A paused voice keeps its slot. Stopping a voice frees the slot once the renderer processes the command. For ownership teardown, `cancel(handle)` marks the voice for retirement at the next block independently of the command queue. Further commands on that voice are rejected.
 
-`snapshot(handle)` returns a coherent state and the whole source frame at the next playback position. A voice starts `Pending` and may move between `Playing`, `Virtual` and `Paused` before reaching `Stopped`. Natural completion reports the clip length. A stopped snapshot remains readable until slot reuse, reset or shutdown. Every play receives a unique generation. Stale or foreign handles cannot control another voice.
+`snapshot(handle)` returns a coherent state and the whole source frame at the next playback position. A future voice starts `Scheduled`. At onset it can be `Pending` until its first render or refill. Voices may move between `Playing`, `Virtual` and `Paused` before reaching `Stopped`. Natural completion reports the clip length. A stopped snapshot remains readable until slot reuse, reset or shutdown. Every play receives a unique generation. Stale or foreign handles cannot control another voice.
 
 The mixer uses a single-producer, single-consumer command queue. Submit commands, inspect snapshots and collect completed clips on the thread that called `start`. Stage requests from other threads on that thread. The worker takes a bounded snapshot of pending commands once per block. Mixing, control dispatch on the worker and output reads require no allocation, destruction of clip storage, task submission or lock acquisition.
 
 | Error | How to handle it |
 |---|---|
+| `InvalidSchedule` | Use a stop frame after the requested start and the mixer clock. |
+| `InvalidTimelineConfig` | Choose a timeline capacity from 1 to 4096. |
+| `TimelineBudgetExceeded` | Use the required timeline byte count or reduce capacity. |
+| `TimelineFull` | Wait for actions to run or cancel unused reservations before retrying. |
 | `InvalidSeek` | Choose a source frame within the clip. |
 | `StreamNotReady` | Wait for the decoder to open or supply `startFrame` on play. |
 | `DecodeFailed` | Check that the compressed bitstream is intact and supported. |
@@ -658,7 +736,7 @@ python -m launcher build nwb_pipeline nwb_audio_tests nwb_ecs_audio_tests nwb_as
 ctest --preset linux-clang-dbg -R '^nwb_(audio_(tests|device_smoke|pipeline_integration)|(ecs|assets)_audio_tests)$' --output-on-failure
 ```
 
-The unit suites and the pipeline integration test need no device. They check graph validation, block-boundary changes, effect impulse responses, limiter gain, pool sizing, independent project processors, emitter routing, listener orientation, distance, Doppler and gain ramps. The integration test cooks and packs a scene, streams WAV-derived PCM through a two-frame buffer, then switches to resident playback. It checks byte preservation and compares two simultaneous streamed plays with resident playback for FLAC, Vorbis and Opus across loops and seeks. It checks whole-clip reads and stereo output through a project-defined crossfeed processor, then compares streamed and resident point-source playback using two world transforms. The scene also tests event dependencies, round-robin selection, linked parameter ramps, listener snapshot fades and priority overrides. Voice management tests cover queue saturation, virtual cursor advancement, in-flight decoder handoffs and full-pool rendering. Streaming tests exercise stalled reads, cancellation, short reads, ring wrap, resampling, starvation recovery and exact budgets. The default smoke test routes a looping PCM clip through a low-pass filter and a post-fader limiter with the master muted. It stops the voice, reopens the default device and skips when no device is available. The audible invocation requires a playback device and plays the clip for about a second.
+The unit suites and the pipeline integration test need no device. They check graph validation, block-boundary changes, effect impulse responses, limiter gain, pool sizing, independent project processors, emitter routing, listener orientation, distance, Doppler and gain ramps. The integration test cooks and packs a scene, streams WAV-derived PCM through a two-frame buffer, then switches to resident playback. It checks byte preservation and compares two simultaneous streamed plays with resident playback for FLAC, Vorbis and Opus across loops and seeks. It checks whole-clip reads and stereo output through a project-defined crossfeed processor, then compares streamed and resident point-source playback using two world transforms. The timeline tests cover exact start and stop frames, equal-time ordering, queue pressure, prebuffering and cancellation. The scene also tests timed event playback, event dependencies, round-robin selection, linked parameter ramps, listener snapshot fades and priority overrides. Voice management tests cover queue saturation, virtual cursor advancement, in-flight decoder handoffs and full-pool rendering. Streaming tests exercise stalled reads, cancellation, short reads, ring wrap, resampling, starvation recovery and exact budgets. The default smoke test routes a looping PCM clip through a low-pass filter and a post-fader limiter with the master muted. It stops the voice, reopens the default device and skips when no device is available. The audible invocation requires a playback device and plays the clip for about a second.
 
 ```bash
 NWB_AUDIO_SMOKE_TONE=1 ctest --preset linux-clang-dbg -R '^nwb_audio_device_smoke$' --output-on-failure

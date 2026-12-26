@@ -1,0 +1,588 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "stream_support.adhd"
+#include <tests/common/gtest_macros.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const Name s_TimelineArenaName = "core/audio/timeline";
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyAudioTimeline_AbsoluteWindowAndClipOffsetUseDifferentFrameRates(){
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    const Array<f32, 4u> pcm = Array<f32, 4u>(0.125f, 0.25f, 0.5f, 1.0f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), 24000u, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.startTime = 3u;
+    params.stopTime = 9u;
+    params.startFrame = 1u;
+    params.looping = true;
+    const auto voice = mixer.play(clip.value(), params);
+    ASSERT_TRUE(voice.has_value());
+    EXPECT_EQ(mixer.snapshot(voice.value()).value().state, AudioVoiceState::Scheduled);
+    EXPECT_EQ(mixer.stats().value().timelineEntries, 1u);
+    Array<f32, 18u> output;
+    mut Span<f32> samples(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    const Array<f32, 9u> expected = Array<f32, 9u>(0.0f, 0.0f, 0.0f, 0.25f, 0.375f, 0.5f, 0.75f, 1.0f, 0.5625f);
+    for(usize i = 0u; i < expected.size(); ++i){
+        EXPECT_EQ(output[2u * i], expected[i]);
+        EXPECT_EQ(output[2u * i + 1u], expected[i]);
+    }
+    EXPECT_EQ(mixer.snapshot(voice.value()).value().state, AudioVoiceState::Stopped);
+    EXPECT_EQ(mixer.snapshot(voice.value()).value().sourceFrame, 0u);
+    EXPECT_EQ(mixer.stats().value().timelineEntries, 0u);
+    EXPECT_EQ(mixer.sampleClock(), 9u);
+    EXPECT_EQ(renderer.sampleClock(), mixer.sampleClock());
+}
+
+void VerifyAudioTimeline_OutOfOrderCommandsAndEqualTimestampsPreserveTransportOrder(){
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    const Array<f32, 4u> pcm = Array<f32, 4u>(0.125f, 0.25f, 0.5f, 1.0f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.bus = 2u;
+    params.looping = true;
+    const auto voice = mixer.play(clip.value(), params);
+    ASSERT_TRUE(voice.has_value());
+    ASSERT_TRUE(mixer.stopAt(voice.value(), 10ul).has_value());
+    ASSERT_TRUE(mixer.resumeAt(voice.value(), 5ul).has_value());
+    ASSERT_TRUE(mixer.pauseAt(voice.value(), 2ul).has_value());
+    ASSERT_TRUE(mixer.seekAt(voice.value(), 3u, 4ul).has_value());
+    ASSERT_TRUE(mixer.setBusGainAt(2u, 0.25f, 5ul).has_value());
+    ASSERT_TRUE(mixer.setBusGainAt(2u, 0.5f, 5ul).has_value());
+    ASSERT_TRUE(mixer.setBusMutedAt(2u, false, 8ul).has_value());
+    ASSERT_TRUE(mixer.setBusMutedAt(2u, true, 6ul).has_value());
+    Array<f32, 24u> output;
+    mut Span<f32> samples(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    const Array<f32, 12u> expected = Array<f32, 12u>(0.125f, 0.25f, 0.0f, 0.0f, 0.0f, 0.5f, 0.0f, 0.0f, 0.25f, 0.5f, 0.0f, 0.0f);
+    for(usize i = 0u; i < expected.size(); ++i)
+        EXPECT_EQ(output[2u * i], expected[i]);
+    EXPECT_EQ(mixer.snapshot(voice.value()).value().sourceFrame, 0u);
+    EXPECT_EQ(mixer.stats().value().timelineEntries, 0u);
+}
+
+void VerifyAudioTimeline_WindowsAreAtomicUnderQueueAndTimelinePressure(){
+    const ArenaMemoryStats before = OwnerStats(s_TimelineArenaName);
+    AudioRenderer renderer;
+    AudioMixerConfig config;
+    config.commandCapacity = 1u;
+    config.maxVoices = 2u;
+    ASSERT_TRUE(renderer.start(config).has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    AudioTimelineConfig timeline;
+    timeline.capacity = 0u;
+    EXPECT_EQ(AudioMixerRequiredTimelineBytes(timeline), 0u);
+    EXPECT_FALSE(mixer.prepareTimeline(timeline).has_value());
+    timeline.capacity = 4097u;
+    EXPECT_EQ(AudioMixerRequiredTimelineBytes(timeline), 0u);
+    timeline.capacity = 1u;
+    timeline.memoryBudgetBytes = AudioMixerRequiredTimelineBytes(timeline) - 1u;
+    const auto small = mixer.prepareTimeline(timeline);
+    ASSERT_FALSE(small.has_value());
+    EXPECT_EQ(small.error(), AudioError::TimelineBudgetExceeded);
+    ExpectMemoryStatsEqual(before, OwnerStats(s_TimelineArenaName));
+    ++timeline.memoryBudgetBytes;
+    ASSERT_TRUE(mixer.prepareTimeline(timeline).has_value());
+    EXPECT_FALSE(mixer.prepareTimeline(timeline).has_value());
+    const ArenaMemoryStats fixed = OwnerStats(s_TimelineArenaName);
+    EXPECT_EQ(fixed.reservedBytes, before.reservedBytes + timeline.memoryBudgetBytes);
+
+    const Array<f32, 1u> pcm = Array<f32, 1u>(0.5f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.looping = true;
+    params.startTime = 2ul;
+    params.stopTime = 5ul;
+    const auto accepted = mixer.play(clip.value(), params);
+    ASSERT_TRUE(accepted.has_value());
+    const auto full = mixer.stopAt(accepted.value(), 7ul);
+    ASSERT_FALSE(full.has_value());
+    EXPECT_EQ(full.error(), AudioError::CommandQueueFull);
+    Array<f32, 2u> output;
+    mut Span<f32> frame(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(frame).has_value());
+    const auto blocked = mixer.play(clip.value(), params);
+    ASSERT_FALSE(blocked.has_value());
+    EXPECT_EQ(blocked.error(), AudioError::TimelineFull);
+    EXPECT_EQ(mixer.stats().value().scheduled, 1u);
+    EXPECT_FALSE(mixer.pauseAt(accepted.value(), 3ul).has_value());
+    for(u32 i = 1u; i < 6u; ++i){
+        ASSERT_TRUE(renderer.render(frame).has_value());
+        if(i >= 2u && i < 5u)
+            EXPECT_EQ(output[0u], 0.5f);
+        else
+            EXPECT_EQ(output[0u], 0.0f);
+    }
+    EXPECT_EQ(mixer.stats().value().timelineEntries, 0u);
+    EXPECT_EQ(mixer.stats().value().scheduled, 0u);
+    EXPECT_EQ(mixer.snapshot(accepted.value()).value().state, AudioVoiceState::Stopped);
+    EXPECT_FALSE(mixer.play(clip.value(), params).has_value());
+    ASSERT_TRUE(mixer.setBusGainAt(0u, 0.0f, u64.max).has_value());
+    renderer.reset();
+    EXPECT_EQ(mixer.sampleClock(), 0ul);
+    EXPECT_EQ(mixer.stats().value().timelineEntries, 0u);
+    EXPECT_FALSE(mixer.snapshot(accepted.value()).has_value());
+    ASSERT_TRUE(mixer.play(clip.value(), params).has_value());
+    ExpectMemoryStatsEqual(fixed, OwnerStats(s_TimelineArenaName));
+    renderer.stop();
+    EXPECT_EQ(OwnerStats(s_TimelineArenaName).reservedBytes, before.reservedBytes);
+}
+
+void VerifyAudioTimeline_StaleActionsCannotFollowAReusedSlotOrSilenceTheCurrentVoiceEarly(){
+    AudioRenderer renderer;
+    AudioMixerConfig config;
+    config.maxVoices = 1u;
+    ASSERT_TRUE(renderer.start(config).has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    AudioTimelineConfig timeline;
+    timeline.capacity = 2u;
+    ASSERT_TRUE(mixer.prepareTimeline(timeline).has_value());
+    const Array<f32, 1u> pcm = Array<f32, 1u>(0.5f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    const auto first = mixer.play(clip.value());
+    ASSERT_TRUE(first.has_value());
+    ASSERT_TRUE(mixer.stopAt(first.value(), 4ul).has_value());
+    ASSERT_TRUE(mixer.pauseAt(first.value(), u64.max).has_value());
+    AudioVoiceParams params;
+    params.looping = true;
+    params.priority = 255u;
+    params.startTime = 3ul;
+    const auto conflict = mixer.play(clip.value(), params);
+    ASSERT_FALSE(conflict.has_value());
+    EXPECT_EQ(conflict.error(), AudioError::VoiceLimitReached);
+    EXPECT_EQ(mixer.stats().value().replacements, 0u);
+    Array<f32, 2u> frame;
+    mut Span<f32> samples(frame.data(), frame.size());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(frame[0u], 0.5f);
+    EXPECT_EQ(mixer.stats().value().timelineEntries, 0u);
+    params.stopTime = 3ul;
+    const auto invalid = mixer.play(clip.value(), params);
+    ASSERT_FALSE(invalid.has_value());
+    EXPECT_EQ(invalid.error(), AudioError::InvalidSchedule);
+    params.stopTime = 6ul;
+    const auto second = mixer.play(clip.value(), params);
+    ASSERT_TRUE(second.has_value());
+    EXPECT_EQ(second.value().index, first.value().index);
+    EXPECT_FALSE(mixer.stopAt(first.value(), 4ul).has_value());
+    for(u32 i = 1u; i <= 6u; ++i){
+        ASSERT_TRUE(renderer.render(samples).has_value());
+        if(i >= 3u && i < 6u)
+            EXPECT_EQ(frame[0u], 0.5f);
+        else
+            EXPECT_EQ(frame[0u], 0.0f);
+    }
+    EXPECT_EQ(mixer.stats().value().timelineEntries, 0u);
+}
+
+void VerifyAudioTimeline_ClearDropsFutureStartsAndControlsButLeavesRunningAudioAlone(){
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    const Array<f32, 1u> pcm = Array<f32, 1u>(0.5f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.looping = true;
+    params.stopTime = 3ul;
+    const auto active = mixer.play(clip.value(), params);
+    ASSERT_TRUE(active.has_value());
+    params.startTime = 2ul;
+    params.stopTime = 4ul;
+    const auto delayed = mixer.play(clip.value(), params);
+    ASSERT_TRUE(delayed.has_value());
+    ASSERT_TRUE(mixer.pauseAt(active.value(), 3ul).has_value());
+    ASSERT_TRUE(mixer.setBusMutedAt(0u, true, 2ul).has_value());
+    Array<f32, 2u> one;
+    mut Span<f32> first(one.data(), one.size());
+    ASSERT_TRUE(renderer.render(first).has_value());
+    EXPECT_EQ(one[0u], 0.5f);
+    ASSERT_TRUE(mixer.clearTimeline().has_value());
+    ASSERT_TRUE(mixer.setBusGainAt(0u, 0.5f, 4ul).has_value());
+    Array<f32, 10u> output;
+    mut Span<f32> samples(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(output[0u], 0.5f);
+    EXPECT_EQ(output[4u], 0.5f);
+    EXPECT_EQ(output[6u], 0.25f);
+    EXPECT_EQ(output[8u], 0.25f);
+    EXPECT_EQ(mixer.snapshot(delayed.value()).value().state, AudioVoiceState::Stopped);
+    EXPECT_EQ(mixer.snapshot(active.value()).value().state, AudioVoiceState::Playing);
+    EXPECT_EQ(mixer.stats().value().timelineEntries, 0u);
+}
+
+void VerifyAudioTimeline_ScheduledPriorityTakesOnlyItsOwnFramesAndVirtualCursorsKeepMoving(){
+    AudioRenderer renderer;
+    AudioMixerConfig config;
+    config.maxVoices = 2u;
+    config.maxRenderedVoices = 1u;
+    ASSERT_TRUE(renderer.start(config).has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    const Array<f32, 4u> pcm = Array<f32, 4u>(0.125f, 0.25f, 0.5f, 0.75f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.looping = true;
+    params.pan = -1.0f;
+    const auto background = mixer.play(clip.value(), params);
+    ASSERT_TRUE(background.has_value());
+    params.priority = 255u;
+    params.pan = 1.0f;
+    params.startTime = 2ul;
+    params.stopTime = 6ul;
+    const auto cue = mixer.play(clip.value(), params);
+    ASSERT_TRUE(cue.has_value());
+    ASSERT_TRUE(mixer.pauseAt(cue.value(), 3ul).has_value());
+    ASSERT_TRUE(mixer.resumeAt(cue.value(), 4ul).has_value());
+    Array<f32, 16u> output;
+    mut Span<f32> samples(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    const Array<f32, 8u> left = Array<f32, 8u>(0.125f, 0.25f, 0.0f, 0.75f, 0.0f, 0.0f, 0.5f, 0.75f);
+    const Array<f32, 8u> right = Array<f32, 8u>(0.0f, 0.0f, 0.125f, 0.0f, 0.25f, 0.5f, 0.0f, 0.0f);
+    for(usize i = 0u; i < left.size(); ++i){
+        EXPECT_EQ(output[i * 2u], left[i]);
+        EXPECT_EQ(output[i * 2u + 1u], right[i]);
+    }
+    EXPECT_EQ(mixer.snapshot(cue.value()).value().sourceFrame, 3u);
+    EXPECT_EQ(mixer.snapshot(background.value()).value().sourceFrame, 0u);
+}
+
+void VerifyAudioTimeline_CancelWorksWithAFullQueueAndParkedVoicesReleaseEveryAction(){
+    AudioRenderer renderer;
+    AudioMixerConfig config;
+    config.commandCapacity = 1u;
+    ASSERT_TRUE(renderer.start(config).has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    const Array<f32, 1u> pcm = Array<f32, 1u>(0.5f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.looping = true;
+    params.startTime = u64.max - 1ul;
+    params.stopTime = u64.max;
+    const auto voice = mixer.play(clip.value(), params);
+    ASSERT_TRUE(voice.has_value());
+    Array<f32, 2u> frame;
+    mut Span<f32> samples(frame.data(), frame.size());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    ASSERT_TRUE(mixer.pauseAt(voice.value(), 12ul).has_value());
+    EXPECT_FALSE(mixer.clearTimeline().has_value());
+    ASSERT_TRUE(mixer.cancel(voice.value()).has_value());
+    EXPECT_FALSE(mixer.resumeAt(voice.value(), 10ul).has_value());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(frame[0u], 0.0f);
+    EXPECT_EQ(mixer.stats().value().timelineEntries, 0u);
+    EXPECT_EQ(mixer.snapshot(voice.value()).value().state, AudioVoiceState::Stopped);
+    EXPECT_EQ(mixer.collectFinished().value(), 1u);
+}
+
+void VerifyAudioTimeline_WrongThreadAndInvalidCommandsDoNotInitializeOrConsumeTheTimeline(){
+    const ArenaMemoryStats before = OwnerStats(s_TimelineArenaName);
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    const Array<f32, 1u> pcm = Array<f32, 1u>(0.25f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    const auto play = mixer.play(clip.value());
+    ASSERT_TRUE(play.has_value());
+    const AudioVoiceHandle voice = play.value();
+    Thread other(lambda[mut mixer, const voice]() -> void{
+        const auto rejected = mixer.pauseAt(voice, 100ul);
+        ASSERT_FALSE(rejected.has_value());
+        EXPECT_EQ(rejected.error(), AudioError::WrongThread);
+        EXPECT_FALSE(mixer.prepareTimeline().has_value());
+        EXPECT_FALSE(mixer.setBusGainAt(1u, 0.5f, 120ul).has_value());
+        EXPECT_FALSE(mixer.clearTimeline().has_value());
+    });
+    other.join();
+    EXPECT_FALSE(mixer.seekAt(voice, 1u, 50ul).has_value());
+    EXPECT_FALSE(mixer.setBusMutedAt(s_AudioMaxBuses, true, 50ul).has_value());
+    EXPECT_FALSE(mixer.setBusGainAt(0u, 5.0f, 100ul).has_value());
+    EXPECT_EQ(mixer.stats().value().timelineEntries, 0u);
+    ExpectMemoryStatsEqual(before, OwnerStats(s_TimelineArenaName));
+}
+
+void VerifyAudioTimeline_LiveStartAndStopStraddleThreeBlocksWithoutChangingQueuedOutput(){
+    const Array<f32, 1u> pcm = Array<f32, 1u>(0.5f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioStream stream;
+    ASSERT_TRUE(stream.start().has_value());
+    mut AudioMixer mixer = stream.mixer();
+    const u64 origin = mixer.sampleClock();
+    ASSERT_EQ(origin, cast<u64>(s_AudioBufferFrames));
+    ASSERT_EQ(origin, stream.sampleClock());
+    ASSERT_TRUE(mixer.prepareTimeline().has_value());
+    const ArenaMemoryStats fixed = OwnerStats(s_TimelineArenaName);
+    AudioVoiceParams params;
+    params.looping = true;
+    params.startTime = origin + s_AudioBlockFrames - 1ul;
+    params.stopTime = origin + 2u * s_AudioBlockFrames + 1ul;
+    const auto voice = mixer.play(clip.value(), params);
+    ASSERT_TRUE(voice.has_value());
+    ASSERT_TRUE(mixer.setBusGainAt(0u, 0.5f, origin + s_AudioBlockFrames).has_value());
+    Array<f32, s_AudioBufferFrames * s_AudioChannels> output;
+    mut Span<f32> buffer(output.data(), output.size());
+    ASSERT_EQ(stream.read(buffer).value(), s_AudioBufferFrames);
+    for(const f32 sample : output)
+        ASSERT_EQ(sample, 0.0f);
+    ASSERT_TRUE(WaitForAudioFrames(stream, origin + s_AudioBufferFrames));
+    EXPECT_EQ(mixer.snapshot(voice.value()).value().state, AudioVoiceState::Stopped);
+    ASSERT_EQ(stream.read(buffer).value(), s_AudioBufferFrames);
+    for(u32 i = 0u; i < s_AudioBufferFrames; ++i){
+        f32 expected = 0.0f;
+        if(i == s_AudioBlockFrames - 1u)
+            expected = 0.5f;
+        else if(i >= s_AudioBlockFrames && i <= 2u * s_AudioBlockFrames)
+            expected = 0.25f;
+        ASSERT_EQ(output[2u * i], expected);
+        ASSERT_EQ(output[2u * i + 1u], expected);
+    }
+    EXPECT_EQ(mixer.stats().value().timelineEntries, 0u);
+    ExpectMemoryStatsEqual(fixed, OwnerStats(s_TimelineArenaName));
+}
+
+void VerifyAudioTimeline_ScheduledMotionUsesTheLatestPositionAndHoldsExplicitAutomation(){
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    Array<f32, 16u> pcm;
+    pcm.fill(1.0f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.looping = true;
+    params.startTime = 4ul;
+    params.spatial.enabled = true;
+    params.spatial.pan = -1.0f;
+    const auto voice = mixer.play(clip.value(), params);
+    ASSERT_TRUE(voice.has_value());
+    Array<f32, 12u> output;
+    mut Span<f32> lead(output.data(), 4u);
+    ASSERT_TRUE(renderer.render(lead).has_value());
+    params.spatial.pan = 1.0f;
+    ASSERT_TRUE(mixer.setSpatial(voice.value(), params.spatial).has_value());
+    AudioVoiceMix target;
+    target.volume = 0.5f;
+    target.pitch = 2.0f;
+    ASSERT_TRUE(mixer.setMix(voice.value(), target, 4u).has_value());
+    mut Span<f32> samples(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    for(usize i = 0u; i < 4u; ++i)
+        EXPECT_EQ(output[i], 0.0f);
+    EXPECT_EQ(output[4u], 0.0f);
+    EXPECT_EQ(output[5u], 0.875f);
+    EXPECT_EQ(output[7u], 0.75f);
+    EXPECT_EQ(output[9u], 0.625f);
+    EXPECT_EQ(output[11u], 0.5f);
+    EXPECT_EQ(mixer.snapshot(voice.value()).value().sourceFrame, 6u);
+}
+
+void VerifyAudioTimeline_HeapPruningAndIrregularRendersPreserveEverySurvivingDeadline(){
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    AudioTimelineConfig config;
+    config.capacity = 240u;
+    ASSERT_TRUE(mixer.prepareTimeline(config).has_value());
+    const ArenaMemoryStats fixed = OwnerStats(s_TimelineArenaName);
+    const Array<f32, 1u> pcm = Array<f32, 1u>(1.0f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.looping = true;
+    params.bus = 1u;
+    ASSERT_TRUE(mixer.play(clip.value(), params).has_value());
+    params.looping = false;
+    params.volume = 0.0f;
+    const auto transient = mixer.play(clip.value(), params);
+    ASSERT_TRUE(transient.has_value());
+
+    Array<f32, 600u> changes;
+    changes.fill(-1.0f);
+    for(u32 i = 0u; i < config.capacity; ++i){
+        const u32 frame = 1u + (i * 113u) % 593u;
+        if(i % 3u == 0u)
+            ASSERT_TRUE(mixer.pauseAt(transient.value(), cast<u64>(frame)).has_value());
+        else{
+            changes[frame] = cast<f32>(i % 17u) / 16.0f;
+            ASSERT_TRUE(mixer.setBusGainAt(1u, changes[frame], cast<u64>(frame)).has_value());
+        }
+    }
+    Array<f32, 1200u> output;
+    mut Span<f32> samples(output.data(), output.size());
+    usize offset = 0u;
+    while(offset < output.size()){
+        const usize count = Min<usize>(output.size() - offset, 2u * (1u + offset % 271u));
+        mut Span<f32> part = samples.subspan(offset, count);
+        ASSERT_TRUE(renderer.render(part).has_value());
+        offset += count;
+    }
+    f32 gain = 1.0f;
+    for(usize i = 0u; i < changes.size(); ++i){
+        if(changes[i] >= 0.0f)
+            gain = changes[i];
+        ASSERT_EQ(output[i * 2u], gain);
+        ASSERT_EQ(output[i * 2u + 1u], gain);
+    }
+    EXPECT_EQ(mixer.sampleClock(), 600ul);
+    EXPECT_EQ(mixer.stats().value().timelineEntries, 0u);
+    ExpectMemoryStatsEqual(fixed, OwnerStats(s_TimelineArenaName));
+}
+
+void VerifyAudioTimeline_ADisplacedFutureReservationNeverFiresOrStopsItsReplacement(){
+    AudioRenderer renderer;
+    AudioMixerConfig config;
+    config.maxVoices = 1u;
+    ASSERT_TRUE(renderer.start(config).has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    const Array<f32, 1u> pcm = Array<f32, 1u>(0.25f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.group = AllocateServiceIdentity();
+    params.maxInstances = 1u;
+    params.overflow = AudioVoiceOverflow::ReplaceOldest;
+    params.looping = true;
+    params.startTime = 3ul;
+    params.stopTime = 6ul;
+    const auto original = mixer.play(clip.value(), params);
+    ASSERT_TRUE(original.has_value());
+    ASSERT_TRUE(mixer.pauseAt(original.value(), 4ul).has_value());
+    params.priority = 255u;
+    const auto blocked = mixer.play(clip.value(), params);
+    ASSERT_FALSE(blocked.has_value());
+    EXPECT_EQ(blocked.error(), AudioError::InstanceLimitReached);
+    params.startTime = 0ul;
+    params.stopTime = 0ul;
+    params.volume = 0.5f;
+    const auto current = mixer.play(clip.value(), params);
+    ASSERT_TRUE(current.has_value());
+    Array<f32, 16u> output;
+    mut Span<f32> samples(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    for(const f32 sample : output)
+        EXPECT_EQ(sample, 0.125f);
+    EXPECT_FALSE(mixer.snapshot(original.value()).has_value());
+    EXPECT_EQ(mixer.snapshot(current.value()).value().state, AudioVoiceState::Playing);
+    EXPECT_EQ(mixer.stats().value().timelineEntries, 0u);
+    EXPECT_EQ(mixer.stats().value().replacements, 1u);
+}
+
+void VerifyAudioTimeline_APostFaderTailCanOutliveTheScheduledWindow(){
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    Array<AudioEffectDesc, 1u> effects;
+    effects[0u].bus = 2u;
+    effects[0u].postFader = true;
+    effects[0u].set<ProjectEcho>(ProjectEchoParams());
+    AudioDspGraph graph;
+    graph.effects = Span<AudioEffectDesc>(effects);
+    ASSERT_TRUE(mixer.setGraph(graph).has_value());
+    const Array<f32, 1u> pcm = Array<f32, 1u>(0.5f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.bus = 2u;
+    params.looping = true;
+    params.startTime = 255ul;
+    params.stopTime = 256ul;
+    ASSERT_TRUE(mixer.play(clip.value(), params).has_value());
+    ASSERT_TRUE(mixer.setBusGainAt(2u, 0.25f, 255ul).has_value());
+    Array<f32, 518u> output;
+    mut Span<f32> samples(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    for(usize i = 0u; i < output.size(); ++i){
+        if(i == 512u || i == 513u)
+            EXPECT_EQ(output[i], 0.125f);
+        else
+            EXPECT_EQ(output[i], 0.0f);
+    }
+}
+
+void VerifyAudioTimeline_FourTimelineEntriesCanBeRecycledWhileTheLiveWorkerIsRendering(){
+    const Array<f32, 1u> pcm = Array<f32, 1u>(1.0f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioStream stream;
+    AudioMixerConfig config;
+    config.maxVoices = 2u;
+    config.commandCapacity = 4u;
+    ASSERT_TRUE(stream.start(config).has_value());
+    mut AudioMixer mixer = stream.mixer();
+    AudioTimelineConfig timeline;
+    timeline.capacity = 4u;
+    timeline.memoryBudgetBytes = AudioMixerRequiredTimelineBytes(timeline);
+    ASSERT_TRUE(mixer.prepareTimeline(timeline).has_value());
+    const ArenaMemoryStats fixed = OwnerStats(s_TimelineArenaName);
+    Array<f32, s_AudioBufferFrames * s_AudioChannels> output;
+    mut Span<f32> samples(output.data(), output.size());
+    AudioVoiceParams params;
+    params.looping = true;
+    const u32 windows = 32u;
+    for(u32 i = 0u; i < windows + 2u; ++i){
+        const u64 next = stream.sampleClock() + s_AudioBufferFrames;
+        ASSERT_EQ(stream.read(samples).value(), s_AudioBufferFrames);
+        if(i < windows){
+            params.startTime = next + 5ul + i;
+            params.stopTime = params.startTime + 3ul;
+            ASSERT_TRUE(mixer.play(clip.value(), params).has_value());
+            ASSERT_TRUE(mixer.setBusGainAt(0u, cast<f32>(i + 1u) / 32.0f, params.startTime).has_value());
+        }
+        if(i >= 2u){
+            const u32 offset = 5u + i - 2u;
+            const f32 gain = cast<f32>(i - 1u) / 32.0f;
+            EXPECT_EQ(output[(offset - 1u) * 2u], 0.0f);
+            EXPECT_EQ(output[offset * 2u], gain);
+            EXPECT_EQ(output[(offset + 2u) * 2u + 1u], gain);
+            EXPECT_EQ(output[(offset + 3u) * 2u], 0.0f);
+        }
+        ASSERT_TRUE(WaitForAudioFrames(stream, next));
+        ASSERT_TRUE(mixer.collectFinished().has_value());
+    }
+    EXPECT_EQ(mixer.stats().value().timelineEntries, 0u);
+    EXPECT_EQ(stream.underrunFrames(), 0ul);
+    ExpectMemoryStatsEqual(fixed, OwnerStats(s_TimelineArenaName));
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(AudioTimeline, AbsoluteWindowAndClipOffsetUseDifferentFrameRates, VerifyAudioTimeline_AbsoluteWindowAndClipOffsetUseDifferentFrameRates)
+NWB_ADHD_GTEST(AudioTimeline, OutOfOrderCommandsAndEqualTimestampsPreserveTransportOrder, VerifyAudioTimeline_OutOfOrderCommandsAndEqualTimestampsPreserveTransportOrder)
+NWB_ADHD_GTEST(AudioTimeline, WindowsAreAtomicUnderQueueAndTimelinePressure, VerifyAudioTimeline_WindowsAreAtomicUnderQueueAndTimelinePressure)
+NWB_ADHD_GTEST(AudioTimeline, StaleActionsCannotFollowAReusedSlotOrSilenceTheCurrentVoiceEarly, VerifyAudioTimeline_StaleActionsCannotFollowAReusedSlotOrSilenceTheCurrentVoiceEarly)
+NWB_ADHD_GTEST(AudioTimeline, ClearDropsFutureStartsAndControlsButLeavesRunningAudioAlone, VerifyAudioTimeline_ClearDropsFutureStartsAndControlsButLeavesRunningAudioAlone)
+NWB_ADHD_GTEST(AudioTimeline, ScheduledPriorityTakesOnlyItsOwnFramesAndVirtualCursorsKeepMoving, VerifyAudioTimeline_ScheduledPriorityTakesOnlyItsOwnFramesAndVirtualCursorsKeepMoving)
+NWB_ADHD_GTEST(AudioTimeline, CancelWorksWithAFullQueueAndParkedVoicesReleaseEveryAction, VerifyAudioTimeline_CancelWorksWithAFullQueueAndParkedVoicesReleaseEveryAction)
+NWB_ADHD_GTEST(AudioTimeline, WrongThreadAndInvalidCommandsDoNotInitializeOrConsumeTheTimeline, VerifyAudioTimeline_WrongThreadAndInvalidCommandsDoNotInitializeOrConsumeTheTimeline)
+NWB_ADHD_GTEST(AudioTimeline, LiveStartAndStopStraddleThreeBlocksWithoutChangingQueuedOutput, VerifyAudioTimeline_LiveStartAndStopStraddleThreeBlocksWithoutChangingQueuedOutput)
+NWB_ADHD_GTEST(AudioTimeline, ScheduledMotionUsesTheLatestPositionAndHoldsExplicitAutomation, VerifyAudioTimeline_ScheduledMotionUsesTheLatestPositionAndHoldsExplicitAutomation)
+NWB_ADHD_GTEST(AudioTimeline, HeapPruningAndIrregularRendersPreserveEverySurvivingDeadline, VerifyAudioTimeline_HeapPruningAndIrregularRendersPreserveEverySurvivingDeadline)
+NWB_ADHD_GTEST(AudioTimeline, ADisplacedFutureReservationNeverFiresOrStopsItsReplacement, VerifyAudioTimeline_ADisplacedFutureReservationNeverFiresOrStopsItsReplacement)
+NWB_ADHD_GTEST(AudioTimeline, APostFaderTailCanOutliveTheScheduledWindow, VerifyAudioTimeline_APostFaderTailCanOutliveTheScheduledWindow)
+NWB_ADHD_GTEST(AudioTimeline, FourTimelineEntriesCanBeRecycledWhileTheLiveWorkerIsRendering, VerifyAudioTimeline_FourTimelineEntriesCanBeRecycledWhileTheLiveWorkerIsRendering)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

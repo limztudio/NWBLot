@@ -95,7 +95,7 @@ u64 AudioVoice::PlaybackStep(const u32 sampleRate, const f32 pitch)noexcept NWB_
     return units >= 1.0 && units < 0x1p64 ? static_cast<u64>(units + 0.5) : 0u;
 }
 
-void AudioVoice::setMix(const f32 volume, const f32 pan, const f32 nextPitch, const b8 pointSource, const b8 automate, const u32 frames)noexcept NWB_AUDIO_NONBLOCKING{
+void AudioVoice::setMix(const f32 volume, const f32 pan, const f32 nextPitch, const b8 pointSource, const b8 automate, const u32 frames, const b8 scheduled)noexcept NWB_AUDIO_NONBLOCKING{
     const b8 immediate = automate && frames == 0u;
     if(immediate || pitch != nextPitch){
         startPitch = currentPitch();
@@ -122,7 +122,7 @@ void AudioVoice::setMix(const f32 volume, const f32 pan, const f32 nextPitch, co
         duration = frames;
     else if(automatedGains && rampRemaining)
         duration = rampRemaining;
-    else if(spatial && pointSource && !paused)
+    else if(spatial && pointSource && !paused && !scheduled)
         duration = s_AudioSpatialRampFrames;
 
     if(duration){

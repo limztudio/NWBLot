@@ -38,6 +38,8 @@ audio_emitter_component triggered;
 triggered.event = "project/audio/engine";
 triggered.bus = 3;
 triggered.priority = 210;
+triggered.delay_frames = 3;
+triggered.duration_frames = 13;
 triggered.play_on_start = 0;
 triggered.looping = 1;
 transform_component emitter_pose;
@@ -226,6 +228,10 @@ def check_pipeline(root: pathlib.Path, dependencies: str, builder: str, gatherer
         "right.priority = -1;",
         "right.priority = 256;",
         "right.priority = 0.5;",
+        "right.delay_frames = -1;",
+        "right.delay_frames = 1.5;",
+        "right.duration_frames = -1;",
+        "right.duration_frames = 0.25;",
         "right.unknown = 1;",
         "right.spatial = 2;",
         "right.min_distance = 0.0;",

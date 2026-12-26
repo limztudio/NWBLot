@@ -55,7 +55,8 @@
 #include "resolve_hw_records.adhd"
 #endif
 #if NWB_REFRACTION_CSG_FAST
-#include "impl/ecs_render/csg/ray_geometry.adhd"
+#include "impl/ecs_render/optics/ray_precision.adhd"
+#include "impl/ecs_render/csg/ray_streaming_common.adhd"
 #include "resolve_hw_csg_entry.adhd"
 #elif NWB_REFRACTION_CSG_STREAM && NWB_REFRACTION_CSG_ANALYTIC_ONLY
 #include "impl/ecs_render/optics/ray_precision.adhd"
@@ -426,6 +427,7 @@ b8 NwbRefractionTryResolveHardware(
 
     u32 startQueryIndex = 0u;
     b8 resumeCsgStep = false;
+    b8 uniqueEntryAssociated = false;
 #if NWB_REFRACTION_CSG_STREAM || NWB_REFRACTION_CSG_DEFERRED_RESUME
     b8 exitedViaCap = false;
     if(resumeState.mode == s_ShaderRefractionStreamModeCsg){
@@ -436,6 +438,7 @@ b8 NwbRefractionTryResolveHardware(
         direction = VectorSingle(resumeState.direction, 0.0f);
         outVolumeExited = resumeState.volumeExited;
         exitedViaCap = resumeState.exitedViaCap;
+        uniqueEntryAssociated = resumeState.uniqueEntryAssociated;
         if(resumeState.assocValid){
             association.valid = true;
             association.primaryInstance = resumeState.primaryInstance;
@@ -452,7 +455,6 @@ b8 NwbRefractionTryResolveHardware(
         resumeCsgStep = true;
     }
 #endif
-    b8 uniqueEntryAssociated = false;
 #if !NWB_REFRACTION_CSG_STREAM || NWB_REFRACTION_CSG_ANALYTIC_ONLY
     if(!resumeCsgStep){
         const NwbMeshViewBuffer entryView = viewBuffer.loadUniform();
@@ -1370,6 +1372,7 @@ b8 NwbRefractionTryResolveHardware(
             geometry,
             streamState
         );
+        streamState.uniqueEntryAssociated = uniqueEntryAssociated;
         NwbRefractionPackStreamStateWords(streamState, outWords);
         outOutcome = s_ShaderRefractionOutcomeDeferNextCsg;
         return false;

@@ -26,8 +26,13 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+const u32 s_SwStreamMaxCachedOpaqueReceivers = 32u;
 [groupshared] NwbCsgRayContextHeader g_NwbSwStreamCsgHeader;
 [groupshared] u32 g_NwbSwStreamOpqActiveCount;
+[groupshared] u32 g_NwbSwStreamUseCachedBounds;
+[groupshared] Array<f32x4, s_SwStreamMaxCachedOpaqueReceivers> g_NwbSwStreamOpqMin;
+[groupshared] Array<f32x4, s_SwStreamMaxCachedOpaqueReceivers> g_NwbSwStreamOpqMax;
+[groupshared] Array<u32, s_SwStreamMaxCachedOpaqueReceivers> g_NwbSwStreamOpqInst;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -51,15 +56,31 @@ class LightSpaceFallbackSwStreamPipeline{
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32 localIndex = GpuGroupIndex();
         NwbLightSpaceInitDeferredWorkgroup(localIndex);
-        if(localIndex == 0u){
-            NwbCsgRayContextHeader h = NwbCsgRayContextHeader();
-            u32 opqCount = 0u;
-            if(csgContext.valid()){
-                h = NwbCsgRayLoadHeader(csgContext.slot);
-                opqCount = NwbCsgRayOpaqueActiveReceiverCount(csgContext.slot, h);
+        if(csgContext.valid()){
+            const NwbCsgRayContextHeader h = NwbCsgRayLoadHeader(csgContext.slot);
+            const u32 opqCount = NwbCsgRayOpaqueActiveReceiverCount(csgContext.slot, h);
+            const b8 canCache = NwbCsgRaySupportsActiveReceiverBounds(h) && opqCount <= s_SwStreamMaxCachedOpaqueReceivers;
+            if(localIndex == 0u){
+                g_NwbSwStreamCsgHeader = h;
+                g_NwbSwStreamOpqActiveCount = opqCount;
+                u32 cachedFlag = 0u;
+                if(canCache)
+                    cachedFlag = 1u;
+                g_NwbSwStreamUseCachedBounds = cachedFlag;
             }
-            g_NwbSwStreamCsgHeader = h;
-            g_NwbSwStreamOpqActiveCount = opqCount;
+            if(canCache && localIndex < opqCount){
+                VectorSingle rMin = VectorSingle(0.0f);
+                VectorSingle rMax = VectorSingle(0.0f);
+                NwbCsgRayLoadActiveReceiverBounds(csgContext.slot, h, localIndex, rMin, rMax);
+                g_NwbSwStreamOpqMin[localIndex] = f32x4(rMin.x, rMin.y, rMin.z, 0.0f);
+                g_NwbSwStreamOpqMax[localIndex] = f32x4(rMax.x, rMax.y, rMax.z, 0.0f);
+                g_NwbSwStreamOpqInst[localIndex] = NwbCsgRayActiveInstance(csgContext.slot, h, localIndex);
+            }
+        }
+        else if(localIndex == 0u){
+            g_NwbSwStreamCsgHeader = NwbCsgRayContextHeader();
+            g_NwbSwStreamOpqActiveCount = 0u;
+            g_NwbSwStreamUseCachedBounds = 0u;
         }
         GroupMemoryBarrierWithGroupSync();
 
@@ -126,9 +147,28 @@ class LightSpaceFallbackSwStreamPipeline{
                     if(lightCone.valid && NwbShadowSampleLightCone(lightCone, normal, jitter, direction, minimum, maximum)){
                         const VectorSingle origin = VectorSingle(position.xyz, 0.0f) + VectorSingle(normal.xyz, 0.0f) * minimum;
                         if(NwbCsgRayHitsOpaqueReceivers(csgHeader, origin, direction, minimum, maximum)){
+                            const b8 useCachedBounds = g_NwbSwStreamUseCachedBounds != 0u;
                             u32 cursor = 0u;
-                            u32 instIndex = 0u;
-                            [loop] while(NwbCsgRayNextReceiverRange(csgContext.slot, csgHeader, origin, direction, minimum, maximum, opaqueActiveCount, cursor, instIndex)){
+                            [loop] while(true){
+                                u32 instIndex = 0u;
+                                if(useCachedBounds){
+                                    b8 foundCached = false;
+                                    [loop] while(cursor < opaqueActiveCount){
+                                        const u32 ai = cursor;
+                                        ++cursor;
+                                        f32 rEntry = 0.0f;
+                                        if(NwbBvhRayConservativeAabb(origin, direction, minimum, maximum, VectorSingle(g_NwbSwStreamOpqMin[ai]), VectorSingle(g_NwbSwStreamOpqMax[ai]), rEntry)){
+                                            instIndex = g_NwbSwStreamOpqInst[ai];
+                                            foundCached = true;
+                                            break;
+                                        }
+                                    }
+                                    if(!foundCached)
+                                        break;
+                                }
+                                else if(!NwbCsgRayNextReceiverRange(csgContext.slot, csgHeader, origin, direction, minimum, maximum, opaqueActiveCount, cursor, instIndex)){
+                                    break;
+                                }
                                 if(instIndex >= params.instanceCount){
                                     sampleDeferred = true;
                                     break;
@@ -184,6 +224,7 @@ class LightSpaceFallbackSwStreamPipeline{
     }
 }
 
+#undef NWB_CSG_SW_STREAM_OCCLUDED_ONLY
 #undef NWB_CSG_SW_STREAM_LDS_STACK
 #undef NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS
 #undef NWB_CSG_BUILTIN_ANALYTIC_ONLY

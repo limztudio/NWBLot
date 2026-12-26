@@ -323,7 +323,7 @@ void NwbGiSwInstanceClosest(
             if(boundary.cutter != s_ShaderCsgRayInvalidIndex){
                 closest.primitive = s_ShaderCsgRayInvalidIndex;
                 VectorSingle capNormal = VectorSingle(0.0f);
-                if(!NwbCsgRayStreamingCapNormal(slots.csgContext.slot, boundary, VectorSingle(worldOrigin.xyz, 0.0f) + VectorSingle(worldDirection.xyz, 0.0f) * boundary.distance, false, capNormal)){
+                if(!NwbCsgRayStreamingCapNormalFromHeader(slots.csgContext.slot, g_NwbGiSwCsgHeader, boundary, VectorSingle(worldOrigin.xyz, 0.0f) + VectorSingle(worldDirection.xyz, 0.0f) * boundary.distance, false, capNormal)){
                     outOverflow = true;
                     return;
                 }
@@ -363,6 +363,7 @@ void NwbGiSwInstanceClosest(
                     closest.hit = true;
                     closest.instance = instanceIndex;
                     closest.primitive = primitive;
+                    closest.cutter = s_ShaderCsgRayInvalidIndex;
                     closest.distance = triangle.t;
                     closest.barycentrics = f32x2u(triangle.u, triangle.v);
                 }

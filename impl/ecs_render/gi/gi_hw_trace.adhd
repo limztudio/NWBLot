@@ -313,7 +313,11 @@ NwbGiTraceHit NwbGiHwTraceClosest(
                     worldToObject = NwbCsgRayWorldToObject(NwbCsgRayLoadInstance(csgContextSlot, resolvedInst));
                     if(resolvedBoundary.cutter != s_ShaderCsgRayInvalidIndex){
                         fastPrimitive = s_ShaderCsgRayInvalidIndex;
-                        assignCapNormal = NwbCsgRayStreamingCapNormal(csgContextSlot, resolvedBoundary, o3 + d3 * fastT, false, explicitNormal);
+#if NWB_CSG_RAY_USE_LDS_HEADER
+                        assignCapNormal = NwbCsgRayStreamingCapNormalFromHeader(csgContextSlot, g_NwbCsgRayLdsHeader, resolvedBoundary, o3 + d3 * fastT, false, explicitNormal);
+#else
+                        assignCapNormal = NwbCsgRayStreamingCapNormalFromHeader(csgContextSlot, csgHeader, resolvedBoundary, o3 + d3 * fastT, false, explicitNormal);
+#endif
                         certified = assignCapNormal;
                     }
                     else{

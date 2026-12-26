@@ -430,31 +430,34 @@ ReflectionFrameSnapshot RendererReflectionSystem::snapshotFrameResources(
         else if(csg){
             snapshot.shadePipelineReady = this.m_kernelPipelineCache.findPipeline(shadeId, s_ShaderArchiveDefaultVariant).has_value();
             const b8 diagnosticsActive = CanEnableDebugRuntime() && debugOptions.diagnosticsEnabled;
-            if(scene.csgSingleExactBoxCutter && !scene.opticalScene.hasUnspecifiedBoundaries && snapshot.shadePipelineReady){
-                if(diagnosticsActive)
-                    snapshot.hardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V12);
-                else
-                    snapshot.hardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V17);
-            }
-            else if(scene.csgAllExactBoxes && !scene.opticalScene.hasUnspecifiedBoundaries && snapshot.shadePipelineReady)
-                snapshot.hardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V10);
-            else
-                snapshot.hardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V5);
-            if(diagnosticsActive){
-                snapshot.fastHardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V7);
-                snapshot.opticalFastHardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V8);
-                if(scene.csgSingleExactBoxCutter)
-                    snapshot.opticalStreamHardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V11);
-                else
-                    snapshot.opticalStreamHardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V9);
+            if(!scene.opticalScene.hasUnspecifiedBoundaries && snapshot.shadePipelineReady){
+                if(diagnosticsActive){
+                    snapshot.fastHardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V7);
+                    snapshot.opticalFastHardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V8);
+                    if(scene.csgSingleExactBoxCutter){
+                        snapshot.opticalStreamHardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V11);
+                        snapshot.hardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V12);
+                    }
+                    else{
+                        snapshot.opticalStreamHardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V9);
+                        snapshot.hardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V10);
+                    }
+                }
+                else{
+                    snapshot.fastHardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V14);
+                    snapshot.opticalFastHardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V15);
+                    if(scene.csgSingleExactBoxCutter){
+                        snapshot.opticalStreamHardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V16);
+                        snapshot.hardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V17);
+                    }
+                    else{
+                        snapshot.opticalStreamHardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V18);
+                        snapshot.hardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V19);
+                    }
+                }
             }
             else{
-                snapshot.fastHardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V14);
-                snapshot.opticalFastHardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V15);
-                if(scene.csgSingleExactBoxCutter)
-                    snapshot.opticalStreamHardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V16);
-                else
-                    snapshot.opticalStreamHardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V9);
+                snapshot.hardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V5);
             }
         }
         else{

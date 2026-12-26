@@ -665,11 +665,13 @@ b8 NwbRefractionTryResolveHardware(
             skippedQuery = true;
             csgCertified = false;
             geometry = NwbRayTraceGeometryHit();
+            geometry.distance = maximum;
             geometry.hit = resumeState.fastHit;
             geometry.frontFace = resumeState.fastFrontFace;
             geometry.instance = resumeState.fastInstance;
             geometry.primitive = resumeState.fastPrimitive;
-            geometry.distance = resumeState.fastDistance;
+            if(resumeState.fastHit)
+                geometry.distance = resumeState.fastDistance;
             geometry.barycentrics = resumeState.fastBary;
             geometry.cutter = s_ShaderCsgRayInvalidIndex;
         }

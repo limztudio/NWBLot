@@ -6,7 +6,7 @@
 #define NWB_GI_CSG_FAST 0
 #define NWB_GI_CSG_STREAM 1
 #define NWB_SURFEL_RAY_LIST 1
-#define NWB_CSG_EXACT_BOX_ONLY 1
+#define NWB_CSG_EXACT_BOX_ONLY 0
 #define NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS 1
 
 #include "impl/ecs_render/gi/gi_sw_trace.adhd"

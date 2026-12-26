@@ -555,7 +555,7 @@ u32 NwbCsgRayTryResolveBoundaryStreamingSwFromHeaderLds(
     NwbBvhApplyConservativeWalkParams(nodes[0u], localOrigin, localDirection, invDir, minBias, maxBias, padded);
     const NwbWoopRay woopRay = NwbMakeWoopRay(localOrigin, localDirection);
     NwbCsgRayStreamingState state;
-    state.bestTriT = walkMax;
+    state.bestTriT = maximum;
     g_NwbCsgSwStreamMeshStack[lane] = 0u;
     g_NwbCsgSwStreamMeshEntryT[lane] = walkMin;
     u32 sp = 1u;

@@ -13,7 +13,7 @@
 #endif
 #define NWB_LIGHT_SPACE_CSG_ENABLED 1
 #define NWB_CSG_RAY_HARDWARE 1
-#define NWB_CSG_EXACT_BOX_ONLY 1
+#define NWB_CSG_EXACT_BOX_ONLY 0
 #define NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS 1
 
 #include "light_space_hw_shared.adhd"

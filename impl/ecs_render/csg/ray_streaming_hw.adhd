@@ -215,6 +215,7 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
 #if !NWB_CSG_STREAM_SINGLE_CUTTER
         && !cuts.hasCutterSeamTie
 #endif
+        && !outsideRoot
         && !originZeroWinding
         && hasFastHitFace
         && !fastHitFrontFace

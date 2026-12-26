@@ -118,7 +118,7 @@ u32 NwbCsgRayLoadTwoAnalyticCutsFromHeader(
 #if NWB_CSG_STREAM_SINGLE_CUTTER
         || range.y > 1u
 #else
-        || range.y > 2u
+        || range.y > s_ShaderCsgRayMaxCutters
 #endif
         || range.x > header.cutterCount
         || range.y > header.cutterCount - range.x
@@ -159,6 +159,7 @@ u32 NwbCsgRayLoadTwoAnalyticCutsFromHeader(
     }
     return 1u;
 #else
+    const f32 segEps = s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Max(Abs(outSegment.x), Abs(outSegment.y)), s_CsgRayDistanceMagnitudeMin);
     [loop] for(u32 index = 0u; index < range.y; ++index){
         const u32 cutterIndex = range.x + index;
         const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(contextSlot, header, cutterIndex);
@@ -168,44 +169,100 @@ u32 NwbCsgRayLoadTwoAnalyticCutsFromHeader(
             return 2u;
         if(interval.y <= interval.x || interval.y <= 0.0f)
             continue;
+        if(!(interval.y > outSegment.x - segEps && interval.x < outSegment.y + segEps))
+            continue;
         if(outCuts.cutCount == 0u){
             outCuts.cut0 = f32x2u(interval.x, interval.y);
             outCuts.cut0Near = cutterIndex;
             outCuts.cut0Far = cutterIndex;
             outCuts.cutCount = 1u;
         }
-        else{
-            outCuts.cut1 = f32x2u(interval.x, interval.y);
-            outCuts.cut1Near = cutterIndex;
-            outCuts.cut1Far = cutterIndex;
-            outCuts.cutCount = 2u;
-        }
-    }
-
-    if(outCuts.cutCount == 2u){
-        if(outCuts.cut1.x < outCuts.cut0.x){
-            const f32x2u tmpCut = outCuts.cut0;
-            const u32 tmpNear = outCuts.cut0Near;
-            const u32 tmpFar = outCuts.cut0Far;
-            outCuts.cut0 = outCuts.cut1;
-            outCuts.cut0Near = outCuts.cut1Near;
-            outCuts.cut0Far = outCuts.cut1Far;
-            outCuts.cut1 = tmpCut;
-            outCuts.cut1Near = tmpNear;
-            outCuts.cut1Far = tmpFar;
-        }
-        if(
-            NwbCsgRaySameDistance(outCuts.cut0.x, outCuts.cut1.x)
-            || NwbCsgRaySameDistance(outCuts.cut0.y, outCuts.cut1.y)
-            || NwbCsgRaySameDistance(outCuts.cut0.y, outCuts.cut1.x)
-        )
-            outCuts.hasCutterSeamTie = true;
-        if(outCuts.cut1.x <= outCuts.cut0.y){
-            if(outCuts.cut1.y > outCuts.cut0.y){
-                outCuts.cut0.y = outCuts.cut1.y;
-                outCuts.cut0Far = outCuts.cut1Far;
+        else if(outCuts.cutCount == 1u){
+            if(
+                NwbCsgRaySameDistance(interval.x, outCuts.cut0.x)
+                || NwbCsgRaySameDistance(interval.y, outCuts.cut0.y)
+                || NwbCsgRaySameDistance(interval.y, outCuts.cut0.x)
+                || NwbCsgRaySameDistance(interval.x, outCuts.cut0.y)
+            )
+                outCuts.hasCutterSeamTie = true;
+            if(interval.y >= outCuts.cut0.x && interval.x <= outCuts.cut0.y){
+                if(interval.x < outCuts.cut0.x){
+                    outCuts.cut0.x = interval.x;
+                    outCuts.cut0Near = cutterIndex;
+                }
+                if(interval.y > outCuts.cut0.y){
+                    outCuts.cut0.y = interval.y;
+                    outCuts.cut0Far = cutterIndex;
+                }
             }
-            outCuts.cutCount = 1u;
+            else if(interval.x < outCuts.cut0.x){
+                outCuts.cut1 = outCuts.cut0;
+                outCuts.cut1Near = outCuts.cut0Near;
+                outCuts.cut1Far = outCuts.cut0Far;
+                outCuts.cut0 = f32x2u(interval.x, interval.y);
+                outCuts.cut0Near = cutterIndex;
+                outCuts.cut0Far = cutterIndex;
+                outCuts.cutCount = 2u;
+            }
+            else{
+                outCuts.cut1 = f32x2u(interval.x, interval.y);
+                outCuts.cut1Near = cutterIndex;
+                outCuts.cut1Far = cutterIndex;
+                outCuts.cutCount = 2u;
+            }
+        }
+        else{
+            if(
+                NwbCsgRaySameDistance(interval.x, outCuts.cut0.x)
+                || NwbCsgRaySameDistance(interval.y, outCuts.cut0.y)
+                || NwbCsgRaySameDistance(interval.y, outCuts.cut0.x)
+                || NwbCsgRaySameDistance(interval.x, outCuts.cut0.y)
+                || NwbCsgRaySameDistance(interval.x, outCuts.cut1.x)
+                || NwbCsgRaySameDistance(interval.y, outCuts.cut1.y)
+                || NwbCsgRaySameDistance(interval.y, outCuts.cut1.x)
+                || NwbCsgRaySameDistance(interval.x, outCuts.cut1.y)
+            )
+                outCuts.hasCutterSeamTie = true;
+            const b8 ov0 = interval.y >= outCuts.cut0.x && interval.x <= outCuts.cut0.y;
+            const b8 ov1 = interval.y >= outCuts.cut1.x && interval.x <= outCuts.cut1.y;
+            if(ov0 && ov1){
+                if(interval.x < outCuts.cut0.x){
+                    outCuts.cut0.x = interval.x;
+                    outCuts.cut0Near = cutterIndex;
+                }
+                if(interval.y > outCuts.cut1.y){
+                    outCuts.cut0.y = interval.y;
+                    outCuts.cut0Far = cutterIndex;
+                }
+                else{
+                    outCuts.cut0.y = outCuts.cut1.y;
+                    outCuts.cut0Far = outCuts.cut1Far;
+                }
+                outCuts.cutCount = 1u;
+            }
+            else if(ov0){
+                if(interval.x < outCuts.cut0.x){
+                    outCuts.cut0.x = interval.x;
+                    outCuts.cut0Near = cutterIndex;
+                }
+                if(interval.y > outCuts.cut0.y){
+                    outCuts.cut0.y = interval.y;
+                    outCuts.cut0Far = cutterIndex;
+                }
+            }
+            else if(ov1){
+                if(interval.x < outCuts.cut1.x){
+                    outCuts.cut1.x = interval.x;
+                    outCuts.cut1Near = cutterIndex;
+                }
+                if(interval.y > outCuts.cut1.y){
+                    outCuts.cut1.y = interval.y;
+                    outCuts.cut1Far = cutterIndex;
+                }
+            }
+            else{
+                return 2u;
+            }
         }
     }
 
@@ -216,28 +273,6 @@ u32 NwbCsgRayLoadTwoAnalyticCutsFromHeader(
             return 3u;
         if(outCuts.cutCount == 2u && NwbCsgRayCutCoversSegment(VectorSingle(outCuts.cut1.x, outCuts.cut1.y, 0.0f, 0.0f), receiverSegment, cutoffMargin))
             return 3u;
-    }
-
-    const f32 segEps = s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Max(Abs(outSegment.x), Abs(outSegment.y)), s_CsgRayDistanceMagnitudeMin);
-    if(outCuts.cutCount == 2u){
-        const b8 keep0 = outCuts.cut0.y > outSegment.x - segEps && outCuts.cut0.x < outSegment.y + segEps;
-        const b8 keep1 = outCuts.cut1.y > outSegment.x - segEps && outCuts.cut1.x < outSegment.y + segEps;
-        if(!keep0 && !keep1){
-            outCuts.cutCount = 0u;
-        }
-        else if(!keep0){
-            outCuts.cut0 = outCuts.cut1;
-            outCuts.cut0Near = outCuts.cut1Near;
-            outCuts.cut0Far = outCuts.cut1Far;
-            outCuts.cutCount = 1u;
-        }
-        else if(!keep1){
-            outCuts.cutCount = 1u;
-        }
-    }
-    else if(outCuts.cutCount == 1u){
-        if(!(outCuts.cut0.y > outSegment.x - segEps && outCuts.cut0.x < outSegment.y + segEps))
-            outCuts.cutCount = 0u;
     }
     return 1u;
 #endif
@@ -1253,7 +1288,7 @@ b8 NwbCsgRayTryExactBoxInteriorCap<const b8 requireCapPosClear>(
 #if NWB_CSG_STREAM_SINGLE_CUTTER
         || range.y > 1u
 #else
-        || range.y > 2u
+        || range.y > s_ShaderCsgRayMaxCutters
 #endif
         || range.x > header.cutterCount
         || range.y > header.cutterCount - range.x

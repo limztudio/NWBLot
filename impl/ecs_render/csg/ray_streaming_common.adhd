@@ -171,6 +171,7 @@ u32 NwbCsgRayLoadTwoAnalyticCutsFromHeader(
         if(outCuts.cutCount == 0u){
             outCuts.cut0 = f32x2u(interval.x, interval.y);
             outCuts.cut0Near = cutterIndex;
+            outCuts.cut0Far = cutterIndex;
             outCuts.cutCount = 1u;
         }
         else{
@@ -1240,7 +1241,7 @@ b8 NwbCsgRayTryExactBoxInteriorCap<const b8 requireCapPosClear>(
     outCapT = hitDistance;
     outCapCutter = s_ShaderCsgRayInvalidIndex;
     outCapNormal = VectorSingle(0.0f);
-    if(primaryInstance >= header.instanceCount)
+    if(!hasHit || hitInstance != primaryInstance || hitFrontFace || primaryInstance >= header.instanceCount)
         return false;
 
     const u32x4u range = NwbCsgRayReceiverRangeFromHeader(contextSlot, header, primaryInstance);
@@ -1356,22 +1357,8 @@ b8 NwbCsgRayTryExactBoxInteriorCap<const b8 requireCapPosClear>(
 #endif
 
     if(!anyOverlapWindow){
-        if(hasHit && hitInstance == primaryInstance){
-            outHitCap = false;
-            return true;
-        }
-        if(!requireCapPosClear){
-            if(!hasHit){
-                outHitCap = false;
-                return true;
-            }
-            const VectorSingle hitPos = o3 + d3 * hitDistance;
-            if(NwbCsgRayPointOutsideTransparentCutter(header, hitPos, pad) && NwbCsgRayPointOutsideOpaqueCutter(header, hitPos, pad)){
-                outHitCap = false;
-                return true;
-            }
-        }
-        return false;
+        outHitCap = false;
+        return true;
     }
 
 #if NWB_CSG_STREAM_SINGLE_CUTTER

@@ -10,7 +10,7 @@
 #endif
 #define NWB_LIGHT_SPACE_CSG_ENABLED 1
 #define NWB_CSG_RAY_HARDWARE 0
-#define NWB_CSG_EXACT_BOX_ONLY 1
+#define NWB_CSG_EXACT_BOX_ONLY 0
 #define NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS 1
 
 #include "light_space_view.adhd"
@@ -132,7 +132,7 @@ void NwbSwShadowEvalInstanceCuts(
                 sharedCutEvaluated = true;
                 const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, g_NwbSwFastCsgHeader, instRange.x);
                 VectorSingle interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-                if(NwbCsgTryFastCutterObbInterval(origin, direction, cutter, interval) != s_CsgIntervalResultOk){
+                if(NwbCsgTryAnalyticCutterInterval(origin, direction, cutter, interval) != s_CsgIntervalResultOk){
                     sharedCutFallback = true;
                 }
                 else if(interval.y > interval.x && interval.y > tMin && interval.x < tMax){
@@ -149,21 +149,51 @@ void NwbSwShadowEvalInstanceCuts(
                 }
             }
         }
-        else if(instRange.y <= 2u){
+        else if(instRange.y <= s_ShaderCsgRayMaxCutters){
             [loop] for(u32 cutIdx = 0u; cutIdx < instRange.y; ++cutIdx){
                 const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, g_NwbSwFastCsgHeader, instRange.x + cutIdx);
                 VectorSingle interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-                const u32 evalStatus = NwbCsgTryFastCutterObbInterval(origin, direction, cutter, interval);
+                const u32 evalStatus = NwbCsgTryAnalyticCutterInterval(origin, direction, cutter, interval);
                 if(evalStatus != s_CsgIntervalResultOk){
                     instCutFallback = true;
                     break;
                 }
                 if(interval.y > interval.x && interval.y > tMin && interval.x < tMax){
-                    if(instCutCount == 0u)
+                    if(instCutCount == 0u){
                         instCut0 = f32x2u(interval.x, interval.y);
-                    else
-                        instCut1 = f32x2u(interval.x, interval.y);
-                    ++instCutCount;
+                        instCutCount = 1u;
+                    }
+                    else if(instCutCount == 1u){
+                        if(interval.x < instCut0.x){
+                            instCut1 = instCut0;
+                            instCut0 = f32x2u(interval.x, interval.y);
+                        }
+                        else{
+                            instCut1 = f32x2u(interval.x, interval.y);
+                        }
+                        if(instCut1.x <= instCut0.y)
+                            instCut0.y = Max(instCut0.y, instCut1.y);
+                        else
+                            instCutCount = 2u;
+                    }
+                    else{
+                        const b8 ov0 = interval.y >= instCut0.x && interval.x <= instCut0.y;
+                        const b8 ov1 = interval.y >= instCut1.x && interval.x <= instCut1.y;
+                        if(ov0 && ov1){
+                            instCut0 = f32x2u(Min(instCut0.x, interval.x), Max(instCut1.y, interval.y));
+                            instCutCount = 1u;
+                        }
+                        else if(ov0){
+                            instCut0 = f32x2u(Min(instCut0.x, interval.x), Max(instCut0.y, interval.y));
+                        }
+                        else if(ov1){
+                            instCut1 = f32x2u(Min(instCut1.x, interval.x), Max(instCut1.y, interval.y));
+                        }
+                        else{
+                            instCutFallback = true;
+                            break;
+                        }
+                    }
                 }
             }
             if(!instCutFallback && instCutCount == 0u)
@@ -456,7 +486,7 @@ u32 NwbSwShadowOpaqueBlockedCsgFast(
     if(cutsPossible && isSingleSharedOpaqueCutter && hitsGlobalReceiver && currentPose){
         sharedCutEvaluated = true;
         VectorSingle interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-        if(NwbCsgTryFastCutterObbInterval(origin, direction, g_NwbSwFastSharedCutter, interval) != s_CsgIntervalResultOk){
+        if(NwbCsgTryAnalyticCutterInterval(origin, direction, g_NwbSwFastSharedCutter, interval) != s_CsgIntervalResultOk){
             sharedCutFallback = true;
         }
         else if(interval.y > interval.x && interval.y > tMin && interval.x < tMax){

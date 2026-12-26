@@ -55,6 +55,7 @@ class LightSpaceShadowSceneGather : NoCopy{
 
     public void begin(const usize capacity, const b8 hardware){
         BeginLightSpaceCsgGather(this.m_state.m_csg, this.m_world, capacity, hardware);
+        this.m_state.m_csg.allowRuntimeReceiverBoundsCull = !UsesLightSpaceCaptureReuseCadence(this.m_state.m_settings.captureCadence);
         if(!hardware)
             this.m_state.m_sceneBuffers.reserve(ResolveLightSpaceSceneBufferReserveCount(capacity, this.m_state.m_csg.gathering));
     }

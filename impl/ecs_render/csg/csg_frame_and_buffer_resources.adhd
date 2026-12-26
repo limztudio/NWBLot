@@ -435,9 +435,12 @@ CsgFrameState RendererCsgSystem::buildFrameState(mut IMaterialSurfaceLookup mate
             cacheable = false;
             continue;
         }
+        NwbCsgBounds receiverBounds = mesh.value().csgLocalBounds;
+        if(mesh.value().runtimeMesh && CsgReceiverBoundsCanCull(mesh.value().conservativeLocalBounds))
+            receiverBounds = mesh.value().conservativeLocalBounds;
         const CsgReceiverPassWorkSummary work = SummarizeCsgReceiverPassWork(
-            CountFrameReceiverCutters(this, lookup, entity, receiver.value(), material.value().transparent, mesh.value().csgLocalBounds, CsgReceiverPass::Opaque, this.m_world),
-            CountFrameReceiverCutters(this, lookup, entity, receiver.value(), material.value().transparent, mesh.value().csgLocalBounds, CsgReceiverPass::Transparent, this.m_world)
+            CountFrameReceiverCutters(this, lookup, entity, receiver.value(), material.value().transparent, receiverBounds, CsgReceiverPass::Opaque, this.m_world),
+            CountFrameReceiverCutters(this, lookup, entity, receiver.value(), material.value().transparent, receiverBounds, CsgReceiverPass::Transparent, this.m_world)
         );
         if(work.anyWork())
             AddCsgFrameReceiverWork(receiver.value().receiverKind, work.opaqueWork, work.transparentWork, work.maxCutterCount, state);

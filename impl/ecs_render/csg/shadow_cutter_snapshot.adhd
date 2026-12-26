@@ -61,6 +61,18 @@ b8 HasActiveShadowCsgRange(const CsgShadowReceiverRangeGpu range){
     return (range.flags & s_ShaderCsgRayReceiverActive) != 0u;
 }
 
+b8 ShadowCsgCutterEquals(const NwbCsgCutter lhs, const NwbCsgCutter rhs){
+    return lhs.shapeType == rhs.shapeType
+        && lhs.worldToShapeScaleBound == rhs.worldToShapeScaleBound
+        && lhs.localHalfExtentsXY == rhs.localHalfExtentsXY
+        && lhs.localHalfExtentsZFlags == rhs.localHalfExtentsZFlags
+        && All(VectorSingle(lhs.worldToShapeRow0) == VectorSingle(rhs.worldToShapeRow0))
+        && All(VectorSingle(lhs.worldToShapeRow1) == VectorSingle(rhs.worldToShapeRow1))
+        && All(VectorSingle(lhs.worldToShapeRow2) == VectorSingle(rhs.worldToShapeRow2))
+        && All(VectorSingle(lhs.parameter0) == VectorSingle(rhs.parameter0))
+        && All(VectorSingle(lhs.parameter1) == VectorSingle(rhs.parameter1));
+}
+
 void AppendReceiverCutters(
     const CsgShadowReceiverInput receiver,
     const CsgReceiverDrawState drawState,
@@ -133,6 +145,31 @@ void AppendReceiverCutters(
     }
     FinalizeShadowReceiverCuttersRange(range, snapshot.cutters);
     snapshot.cutterEntityIds.resize(snapshot.cutters.size());
+    if((range.flags & s_ShaderCsgRayReceiverUnsupported) == 0u && range.cutterCount > 0u && range.firstCutter >= range.cutterCount){
+        const u32 count = range.cutterCount;
+        const u32 newFirst = range.firstCutter;
+        const u32 maxCandidate = newFirst - count;
+        for(u32 candidateFirst = 0u; candidateFirst <= maxCandidate; ++candidateFirst){
+            b8 matched = true;
+            for(u32 k = 0u; k < count; ++k){
+                const usize lhsIdx = cast<usize>(candidateFirst + k);
+                const usize rhsIdx = cast<usize>(newFirst + k);
+                if(
+                    snapshot.cutterEntityIds[lhsIdx] != snapshot.cutterEntityIds[rhsIdx]
+                    || !ShadowCsgCutterEquals(snapshot.cutters[lhsIdx], snapshot.cutters[rhsIdx])
+                ){
+                    matched = false;
+                    break;
+                }
+            }
+            if(matched){
+                range.firstCutter = candidateFirst;
+                snapshot.cutters.resize(cast<usize>(newFirst));
+                snapshot.cutterEntityIds.resize(cast<usize>(newFirst));
+                break;
+            }
+        }
+    }
 }
 
 f32x4 PadCsgBoundsMin(const VectorSingle minBounds, const VectorSingle maxAbs){

@@ -164,6 +164,16 @@ u32 NwbCsgRayLoadTwoAnalyticCutsFromHeader(
         const u32 cutterIndex = range.x + index;
         const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(contextSlot, header, cutterIndex);
         VectorSingle interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+#if NWB_CSG_EXACT_BOX_ONLY
+        if((NwbUnpackU16Hi(cutter.localHalfExtentsZFlags) & s_ShaderCsgCutterFlagExactBox) == 0u){
+            VectorSingle obbInterval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+            if(NwbCsgTryFastCutterObbInterval(origin, direction, cutter, obbInterval) != s_CsgIntervalResultOk)
+                return 2u;
+            if(obbInterval.y <= obbInterval.x || obbInterval.y <= 0.0f || !(obbInterval.y > outSegment.x - segEps && obbInterval.x < outSegment.y + segEps))
+                continue;
+            return 2u;
+        }
+#endif
         const u32 status = NwbCsgTryAnalyticCutterInterval(origin, direction, cutter, interval);
         if(status != s_CsgIntervalResultOk)
             return 2u;

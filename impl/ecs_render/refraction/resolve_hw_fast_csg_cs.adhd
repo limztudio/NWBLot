@@ -634,6 +634,35 @@ VectorHalf NwbRefractionResolveFastTir(
             const b8 hitIsCsg = (entryMat.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
             const b8 hitIsTrans = (entryMat.flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
             entryCertified = NwbCsgRayHitCertifiedForClass(csgContextSlot, csgH, camera, entryIncident, minEntry, entryGeom.distance, tol, hitIsCsg, hitIsTrans);
+            if(!entryCertified && hitIsCsg && entryGeom.frontFace && entryGeom.instance < csgH.instanceCount && NwbCsgRaySupportsGlobalFastPath(csgH)){
+                const u32x4u hitRange = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgH, entryGeom.instance);
+                if(
+                    (hitRange.z & s_ShaderCsgRayReceiverUnsupported) == 0u
+                    && hitRange.x <= csgH.cutterCount
+                    && hitRange.y <= csgH.cutterCount - hitRange.x
+                    && hitRange.y <= s_ShaderCsgRayMaxCutters
+                ){
+                    const f32 pad = Max(tol, s_ShaderCsgBoundsEpsilon);
+                    const f32 winEps = pad + s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Max(Abs(minEntry), Abs(entryGeom.distance)), s_CsgRayDistanceMagnitudeMin);
+                    b8 hitClear = true;
+                    if((hitRange.z & s_ShaderCsgRayReceiverActive) != 0u && hitRange.y != 0u){
+                        [loop] for(u32 ci = 0u; ci < hitRange.y; ++ci){
+                            const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, csgH, hitRange.x + ci);
+                            VectorSingle cInt = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+                            if(NwbCsgTryFastCutterObbInterval(camera, entryIncident, cutter, cInt) != s_CsgIntervalResultOk || (cInt.y > cInt.x && cInt.y > minEntry - winEps && cInt.x < entryGeom.distance + winEps)){
+                                hitClear = false;
+                                break;
+                            }
+                        }
+                    }
+                    if(hitClear){
+                        const VectorSingle p0 = camera + entryIncident * minEntry;
+                        const VectorSingle hitPos = camera + entryIncident * entryGeom.distance;
+                        if(NwbCsgRayPointOutsideGlobalReceivers(csgH, p0, 0.0f) || NwbCsgRayNoSingleReceiverContainsBothExclude(csgContextSlot, csgH, p0, hitPos, pad, entryGeom.instance))
+                            entryCertified = true;
+                    }
+                }
+            }
         }
         if(!entryCertified){
             NwbRefractionStreamState st;

@@ -20,7 +20,7 @@
 #define NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS 1
 #define NWB_CSG_RAY_USE_LDS_HEADER 1
 #define NWB_REFRACTION_LDS_OPAQUE_COUNT 1
-#define NWB_CSG_STREAM_SEEN_CAPACITY 16u
+#define NWB_CSG_STREAM_SEEN_CAPACITY 8u
 
 #include "impl/ecs_render/raytrace/optical_dispatch.adhd"
 #include "resolve_hw_common.adhd"

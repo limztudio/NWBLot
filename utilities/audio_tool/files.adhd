@@ -1,0 +1,56 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "options.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class AudioToolOutput{
+    private String m_path;
+    private b8 m_reserved = false;
+
+
+    public ~AudioToolOutput(){
+        if(this.m_reserved){
+            const auto removed = RemoveFile(Path(this.m_path));
+            if(!removed.has_value())
+                error("Could not remove incomplete audio output '{}'", this.m_path);
+        }
+    }
+
+    public b8 reserve(const StringView filename, const StringView extension){
+        if(filename.empty())
+            return true;
+        const Path path(filename);
+        if(PathToString(path.extension()) != extension){
+            error("Expected a '{}' output at '{}'", extension, filename);
+            return false;
+        }
+        this.m_path.assign(filename);
+        const auto created = CreateSizedFileExclusive(path, 0);
+        if(!created.has_value()){
+            this.m_reserved = created.error().created;
+            error("Cannot create '{}'. Check the parent directory and choose an unused filename.", filename);
+            return false;
+        }
+        this.m_reserved = true;
+        return true;
+    }
+
+    public b8 writeText(const StringView text)const{
+        return this.m_reserved && WriteTextFile(Path(this.m_path), text);
+    }
+
+    public b8 writeBytes(const Span<u8> bytes)const{
+        return this.m_reserved && WriteBinaryFile(Path(this.m_path), bytes);
+    }
+
+    public void commit(){ this.m_reserved = false; }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

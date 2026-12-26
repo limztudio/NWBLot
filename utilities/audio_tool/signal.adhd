@@ -1,0 +1,103 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "options.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_Columns = 960u;
+
+
+class AudioColumn{
+    public f32 left = 0.0f;
+    public f32 right = 0.0f;
+}
+
+class AudioPreview{
+    public AudioRenderer renderer;
+    public Vector<u8> wave;
+    public Array<AudioColumn, s_Columns> columns;
+    public u32 frames = 0u;
+    public u32 count = 0u;
+
+
+    public b8 start(const AudioToolOptions options){
+        AudioMixerConfig config;
+        config.busCount = s_AudioMaxBuses;
+        config.memoryBudgetBytes = AudioRendererRequiredMixerBytes(config);
+        if(!this.renderer.start(config).has_value())
+            return false;
+        mut AudioMixer mixer = this.renderer.mixer();
+        if(!mixer.enableDiagnostics().has_value() || !mixer.setBusGain(s_AudioMasterBus, cast<f32>(options.gain)).has_value())
+            return false;
+        this.frames = options.frames;
+        return true;
+    }
+
+    public b8 play(const AudioClip clip){
+        if(this.frames == 0u){
+            const u64 length = (cast<u64>(clip.frameCount()) * s_AudioSampleRate + clip.sampleRate() - 1u) / clip.sampleRate();
+            if(length > s_MaxPreviewFrames){
+                error("Use --frames to select a preview of up to {} output frames", s_MaxPreviewFrames);
+                return false;
+            }
+            this.frames = cast<u32>(length);
+        }
+        return this.renderer.mixer().play(clip).has_value();
+    }
+
+    public void begin(const AudioToolOptions options){
+        if(this.frames == 0u)
+            this.frames = s_DefaultPreviewFrames;
+        if(!options.report.empty())
+            this.count = Min(s_Columns, this.frames);
+        if(!options.wave.empty()){
+            const u32 size = this.frames * 4u;
+            this.wave.reserve(size + 44u);
+            AppendU32LittleEndian(this.wave, 0x46464952u);
+            AppendU32LittleEndian(this.wave, size + 36u);
+            AppendU32LittleEndian(this.wave, 0x45564157u);
+            AppendU32LittleEndian(this.wave, 0x20746d66u);
+            AppendU32LittleEndian(this.wave, 16u);
+            AppendU32LittleEndian(this.wave, 0x00020001u);
+            AppendU32LittleEndian(this.wave, s_AudioSampleRate);
+            AppendU32LittleEndian(this.wave, s_AudioSampleRate * 4u);
+            AppendU32LittleEndian(this.wave, 0x00100004u);
+            AppendU32LittleEndian(this.wave, 0x61746164u);
+            AppendU32LittleEndian(this.wave, size);
+        }
+    }
+
+    public b8 renderBlock(const u32 first, const u32 frames){
+        Array<f32, s_AudioBlockFrames * s_AudioChannels> block;
+        mut Span<f32> output(block.data(), frames * s_AudioChannels);
+        if(!this.renderer.render(output).has_value())
+            return false;
+        if(this.wave.empty() && this.count == 0u)
+            return true;
+        for(u32 i = 0u; i < frames; ++i){
+            const VectorSingle sample = VectorSingle(block[2u * i], block[2u * i + 1u], 0.0f, 0.0f);
+            if(!this.wave.empty()){
+                const VectorSingle pcm = Clamp(Floor(sample * VectorSingle(32768.0f) + VectorSingle(0.5f)), VectorSingle(-32768.0f), VectorSingle(32767.0f));
+                const u32 left = cast<u32>(cast<i32>(pcm.x)) & 65535u;
+                const u32 right = cast<u32>(cast<i32>(pcm.y)) & 65535u;
+                AppendU32LittleEndian(this.wave, left | (right << 16u));
+            }
+            if(this.count > 0u){
+                const usize bin = cast<usize>(cast<u64>(first + i) * this.count / this.frames);
+                mut AudioColumn column = this.columns[bin];
+                const VectorSingle peak = Max(Abs(sample), VectorSingle(column.left, column.right, 0.0f, 0.0f));
+                column.left = peak.x;
+                column.right = peak.y;
+            }
+        }
+        return true;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

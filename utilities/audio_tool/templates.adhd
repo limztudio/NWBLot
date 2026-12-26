@@ -1,0 +1,84 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "files.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 ValidReference(const StringView text){
+    return IsSafeArchiveRelativePath(text) && IsSingleLinePathText(text) && text.find("\\") == usize.max && text.find("\"") == usize.max;
+}
+
+b8 MakeTemplate(const AudioToolOptions options, mut String doc){
+    const StringView kind = StringView(options.init);
+    const StringView path = StringView(options.reference);
+    const b8 required = kind == "event" || kind == "music" || kind == "emitter" || kind == "player";
+    if(required && !ValidReference(path)){
+        error("Supply a virtual asset path with --reference for '{}'", kind);
+        return false;
+    }
+    if(!required && !path.empty()){
+        error("Template '{}' does not take a reference", kind);
+        return false;
+    }
+
+    if(kind == "clip")
+        doc.append("audio_clip asset;\r\n");
+    else if(kind == "event"){
+        doc.append("audio_event asset;\r\nasset.clips = [");
+        AppendJsonQuotedText(doc, path);
+        doc.append("];\r\nasset.ramp_frames = 64;\r\n");
+    }
+    else if(kind == "snapshot")
+        doc.append("audio_snapshot asset;\r\nasset.fade_frames = 2400;\r\nasset.levels = [{\"bus\": 1, \"gain\": 0.5}];\r\n");
+    else if(kind == "music"){
+        doc.append("audio_music asset;\r\nasset.bpm = 120.0;\r\nasset.beats_per_bar = 4;\r\nasset.beat_unit = 4;\r\nasset.layers = [{\"loop\": ");
+        AppendJsonQuotedText(doc, path);
+        doc.append("}];\r\n");
+    }
+    else if(kind == "player"){
+        doc.append("entity asset;\r\naudio_music_player_component player;\r\nplayer.track = ");
+        AppendJsonQuotedText(doc, path);
+        doc.append(";\r\nplayer.quantize = \"bar\";\r\nasset.components = [player];\r\n");
+    }
+    else{
+        doc.append("entity asset;\r\ntransform_component pose;\r\npose.position = [0.0, 0.0, 0.0];\r\n");
+        if(kind == "emitter"){
+            doc.append("audio_emitter_component sound;\r\nsound.clip = ");
+            AppendJsonQuotedText(doc, path);
+            doc.append(";\r\nsound.spatial = 1;\r\nasset.components = [pose, sound];\r\n");
+        }
+        else if(kind == "listener")
+            doc.append("audio_listener_component listener;\r\nasset.components = [pose, listener];\r\n");
+        else if(kind == "zone")
+            doc.append("audio_reverb_zone_component room;\r\nroom.radius = 10.0;\r\nroom.fade_distance = 2.0;\r\nroom.wet = 0.35;\r\nasset.components = [pose, room];\r\n");
+        else if(kind == "occluder"){
+            doc.append("pose.scale = [0.2, 3.0, 6.0];\r\naudio_occluder_component wall;\r\n");
+            doc.append("wall.transmission = 0.5;\r\nwall.occlusion = 0.8;\r\nasset.components = [pose, wall];\r\n");
+        }
+        else{
+            error("Unknown audio template '{}'", kind);
+            return false;
+        }
+    }
+    return true;
+}
+
+b8 WriteTemplate(const AudioToolOptions options){
+    String doc;
+    if(!MakeTemplate(options, doc))
+        return false;
+    AudioToolOutput output;
+    if(!output.reserve(StringView(options.output), ".nwb") || !output.writeText(StringView(doc)))
+        return false;
+    output.commit();
+    [essential] info("Created '{}' from the '{}' template", options.output, options.init);
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -1,0 +1,93 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "templates.adhd"
+#include "preview.adhd"
+#include "export.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 ListDevices(){
+    AudioRuntime audio;
+    const auto count = audio.refreshDevices();
+    if(!count.has_value())
+        return false;
+    [essential] info("Found {} playback devices", count.value());
+    for(u32 i = 0u; i < count.value(); ++i){
+        const auto endpoint = audio.deviceInfo(i);
+        if(!endpoint.has_value())
+            return false;
+        const AudioDeviceInfo device = endpoint.value();
+        if(device.systemDefault)
+            [essential] info("[{}] {} (default)", i, device.name());
+        else
+            [essential] info("[{}] {}", i, device.name());
+    }
+    return true;
+}
+
+b8 RunAudioTool(const AudioToolOptions options){
+    if(options.devices)
+        return ListDevices();
+    if(!options.init.empty())
+        return WriteTemplate(options);
+
+    AudioPreview preview;
+    if(!preview.start(options))
+        return false;
+    if(!options.source.empty()){
+        if(!RenderSource(options, preview))
+            return false;
+    }
+    else if(!RenderVolume(options, preview))
+        return false;
+    return PublishPreview(options, preview);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+i32 RunConsole(const ConsoleArguments arguments){
+    AudioToolOptions options;
+    ToolCli app("Author NWBLot audio assets, inspect playback devices or render a silent offline preview.");
+    app.addFlag("--devices", "List the available playback devices", options.devices);
+    app.addText("--init", "Create a clip, event, snapshot, music, player, emitter, listener, zone or occluder template", options.init);
+    app.addText("--output", "New .nwb file for --init", options.output);
+    app.addText("--reference", "Virtual clip path for event, music or emitter templates, or track path for player", options.reference);
+    app.addText("--source", "Source recording (.wav, .flac, .ogg or .opus)", options.source);
+    app.addText("--volume", "Directory containing a packed project volume", options.volume);
+    app.addText("--clip", "Virtual audio clip path in the volume", options.clip);
+    app.addText("--event", "Virtual event path in the volume", options.event);
+    app.addText("--music", "Virtual music path in the volume", options.music);
+    app.addText("--snapshot", "Virtual mixer snapshot to apply at frame zero", options.snapshot);
+    app.addText("--parameter", "Event parameter name", options.parameter);
+    const auto value = app.addF64("--value", "Event parameter value from 0 to 1", options.value);
+    const auto intensity = app.addF64("--intensity", "Music layer intensity from 0 to 1", options.intensity);
+    const auto gain = app.addF64("--gain", "Linear master gain from 0 to 4 (default 1)", options.gain);
+    const auto frames = app.addU32("--frames", "Output frames at 48 kHz, up to ten minutes. Defaults to clip length or five seconds for events and music.", options.frames);
+    const auto outro = app.addU32("--outro-at", "Start the music outro at this positive output frame after the intro", options.outroAt);
+    const auto fade = app.addU32("--fade-frames", "Crossfade length for --outro-at in output frames", options.fadeFrames);
+    app.addText("--wave", "New 16-bit stereo .wav preview", options.wave);
+    app.addText("--json", "New .json report with meters for each bus", options.json);
+    app.addText("--report", "New .svg waveform and master level report", options.report);
+    const auto parsed = app.parse(arguments);
+    if(!parsed.ok())
+        return parsed.exitToConsole();
+    if(!options.valid(intensity.count() != 0u, value.count() != 0u, gain.count() != 0u, frames.count() != 0u, outro.count() != 0u, fade.count() != 0u)){
+        error("Choose --init with --output, --devices, --source, or --volume with one of --clip, --event and --music. Check the option ranges with --help.");
+        return 1;
+    }
+    if(!RunAudioTool(options)){
+        error("Audio tool could not complete the requested operation");
+        return 1;
+    }
+    return 0;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

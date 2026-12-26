@@ -19,6 +19,7 @@ TOOL_TARGETS = frozenset((
     "nwb_asset_builder",
     "nwb_asset_gatherer",
     MESH_TOOL_TARGET,
+    "nwb_audio_tool",
     "nwb_font_builder",
     "nwb_tex_conv",
     "nwb_vendor_slangc",

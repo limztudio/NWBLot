@@ -1,0 +1,223 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "files.adhd"
+#include "signal.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 AppendValue(mut String out, const f64 value){
+    CompactString text;
+    if(!FormatF64Into(value, text).has_value())
+        return false;
+    out.append(text.view());
+    return true;
+}
+
+b8 AppendMeter(mut String out, const u32 index, const AudioBusMeter meter){
+    out.append("{\"bus\":");
+    AppendUnsignedDecimal(out, cast<usize>(index));
+    out.append(",\"peak\":[");
+    if(!AppendValue(out, meter.heldLeft))
+        return false;
+    out.append(",");
+    if(!AppendValue(out, meter.heldRight))
+        return false;
+    out.append("],\"rms\":[");
+    if(!AppendValue(out, meter.integratedRmsLeft))
+        return false;
+    out.append(",");
+    if(!AppendValue(out, meter.integratedRmsRight))
+        return false;
+    out.append("],\"over_frames\":");
+    AppendUnsignedDecimal(out, cast<usize>(meter.overFrames));
+    out.append("}");
+    return true;
+}
+
+b8 BuildJson(const AudioMixerReport report, mut String out){
+    out.append("{\"sample_rate\":");
+    AppendUnsignedDecimal(out, cast<usize>(s_AudioSampleRate));
+    out.append(",\"channels\":");
+    AppendUnsignedDecimal(out, cast<usize>(s_AudioChannels));
+    out.append(",\"frames\":");
+    AppendUnsignedDecimal(out, cast<usize>(report.measuredFrames));
+    out.append(",\"blocks\":");
+    AppendUnsignedDecimal(out, cast<usize>(report.blocks));
+    out.append(",\"commands\":");
+    AppendUnsignedDecimal(out, cast<usize>(report.commands));
+    out.append(",\"peak_timeline\":");
+    AppendUnsignedDecimal(out, cast<usize>(report.peakTimeline));
+    out.append(",\"starved_frames\":");
+    AppendUnsignedDecimal(out, cast<usize>(report.starvedFrames));
+    out.append(",\"stream_errors\":");
+    AppendUnsignedDecimal(out, cast<usize>(report.streamErrors));
+    out.append(",\"buses\":[");
+    for(u32 i = 0u; i < report.busCount; ++i){
+        const auto meter = report.meter(i);
+        if(i > 0u)
+            out.append(",");
+        if(!meter.has_value() || !AppendMeter(out, i, meter.value()))
+            return false;
+    }
+    out.append("]}\n");
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void AppendLevel(mut String out, const f32 value){
+    const usize scaled = cast<usize>(value * 1000.0f + 0.5f);
+    AppendUnsignedDecimal(out, scaled / 1000u);
+    out.append(".");
+    const usize fraction = scaled % 1000u;
+    if(fraction < 100u)
+        out.append("0");
+    if(fraction < 10u)
+        out.append("0");
+    AppendUnsignedDecimal(out, fraction);
+}
+
+void AppendEnvelope(mut String out, const AudioPreview preview, const b8 right){
+    u32 center = 216u;
+    if(right)
+        center = 384u;
+    if(right)
+        out.append("<path fill='#78adff' d='");
+    else
+        out.append("<path fill='#56dfb8' d='");
+    for(u32 i = 0u; i < preview.count; ++i){
+        const AudioColumn column = preview.columns[i];
+        f32 peak = column.left;
+        if(right)
+            peak = column.right;
+        const u32 half = cast<u32>(peak * 68.0f + 0.5f);
+        const u32 left = i * s_Columns / preview.count;
+        const u32 end = (i + 1u) * s_Columns / preview.count;
+        out.append("M");
+        AppendUnsignedDecimal(out, cast<usize>(left + 120u));
+        out.append(" ");
+        AppendUnsignedDecimal(out, cast<usize>(center - half));
+        out.append("h");
+        AppendUnsignedDecimal(out, cast<usize>(end - left));
+        out.append("v");
+        AppendUnsignedDecimal(out, cast<usize>(half * 2u));
+        out.append("h-");
+        AppendUnsignedDecimal(out, cast<usize>(end - left));
+        out.append("Z");
+    }
+    out.append("'/>\n");
+}
+
+void BuildSvg(const AudioPreview preview, const AudioBusMeter meter, mut String out){
+    out.append("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1160 674' width='1160' height='674' role='img' aria-labelledby='title desc'>\n");
+    out.append("<title id='title'>NWBLot audio preview</title><desc id='desc'>Absolute peak envelopes for both output channels. Master levels are measured before clamping.</desc>\n");
+    out.append("<rect width='1160' height='674' fill='#101720'/><g font-family='system-ui,sans-serif' fill='#f2f6fc'>\n");
+    out.append("<path d='M55 46v18m8-29v40m8-34v28m8-20v12' stroke='#56dfb8' stroke-width='4' stroke-linecap='round'/>\n");
+    out.append("<text x='101' y='64' font-weight='650' font-size='28'>Master output</text>\n");
+    out.append("<g fill='#a8bbce' font-size='16'><text x='1104' y='61' text-anchor='end'>NWBLot Audio &#160; / &#160; Stereo &#160; / &#160; 48 kHz</text>\n");
+    out.append("<text x='54' y='101'>");
+    AppendUnsignedDecimal(out, cast<usize>(preview.frames));
+    out.append(" frames &#160; &#183; &#160; ");
+    if(preview.frames < 4800u){
+        AppendLevel(out, cast<f32>(preview.frames) * 1000.0f / cast<f32>(s_AudioSampleRate));
+        out.append(" ms");
+    }
+    else{
+        AppendLevel(out, cast<f32>(preview.frames) / cast<f32>(s_AudioSampleRate));
+        out.append(" s");
+    }
+    out.append("</text><text x='1104' y='101' text-anchor='end'>Peak envelope</text></g>\n");
+    out.append("<rect x='54' y='128' width='1052' height='392' rx='12' fill='#172330'/>\n");
+    out.append("<path d='M120 148H1080M120 284H1080M120 316H1080M120 452H1080M120 148V452M360 148V452M600 148V452M840 148V452M1080 148V452' stroke='#2b3c4c' fill='none'/>\n");
+    out.append("<path d='M120 216H1080M120 384H1080' stroke='#52677b'/>\n");
+    out.append("<g font-family='monospace' font-size='18' font-weight='600'><text x='78' y='222' fill='#56dfb8'>L</text><text x='78' y='390' fill='#78adff'>R</text></g>\n");
+    AppendEnvelope(out, preview, false);
+    AppendEnvelope(out, preview, true);
+    out.append("<g font-family='monospace' fill='#a8bbce' font-size='14' text-anchor='middle'>");
+    for(u32 i = 0u; i <= 4u; ++i){
+        out.append("<text x='");
+        AppendUnsignedDecimal(out, cast<usize>(120u + i * 240u));
+        out.append("' y='491'>");
+        if(preview.frames < 4800u){
+            AppendUnsignedDecimal(out, cast<usize>(preview.frames * i / 4u));
+            out.append(" fr</text>");
+        }
+        else{
+            AppendLevel(out, cast<f32>(preview.frames * i) / cast<f32>(s_AudioSampleRate * 4u));
+            out.append(" s</text>");
+        }
+    }
+    out.append("</g>\n<g fill='#a8bbce' font-size='15'><text x='54' y='567'>PEAK &#160; L / R</text><text x='411' y='567'>RMS &#160; L / R</text><text x='788' y='567'>OVERLOADED FRAMES</text></g>\n");
+    out.append("<g font-family='monospace' font-size='26'><text x='54' y='610'>");
+    AppendLevel(out, meter.heldLeft);
+    out.append(" / ");
+    AppendLevel(out, meter.heldRight);
+    out.append("</text><text x='411' y='610'>");
+    AppendLevel(out, meter.integratedRmsLeft);
+    out.append(" / ");
+    AppendLevel(out, meter.integratedRmsRight);
+    out.append("</text><text x='788' y='610' fill='");
+    if(meter.overFrames > 0ul)
+        out.append("#ff9977");
+    else
+        out.append("#56dfb8");
+    out.append("'>");
+    AppendUnsignedDecimal(out, cast<usize>(meter.overFrames));
+    out.append("</text></g>\n<text x='54' y='650' font-size='14' fill='#a8bbce'>Levels are linear and measured before clamping. Full scale is 1.000.</text></g></svg>\n");
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 PublishPreview(const AudioToolOptions options, mut AudioPreview preview){
+    const auto report = preview.renderer.mixer().diagnostics();
+    if(!report.has_value() || report.value().measuredFrames != preview.frames)
+        return false;
+    const auto master = report.value().meter(s_AudioMasterBus);
+    if(!master.has_value())
+        return false;
+    const AudioBusMeter levels = master.value();
+    if(report.value().starvedFrames > 0ul || report.value().streamErrors > 0ul){
+        error("Preview has {} missing stream frames and {} stream errors", report.value().starvedFrames, report.value().streamErrors);
+        return false;
+    }
+
+    AudioToolOutput wave;
+    AudioToolOutput json;
+    AudioToolOutput svg;
+    if(!wave.reserve(StringView(options.wave), ".wav") || !json.reserve(StringView(options.json), ".json") || !svg.reserve(StringView(options.report), ".svg"))
+        return false;
+    if(!options.wave.empty() && !wave.writeBytes(Span<u8>(preview.wave)))
+        return false;
+    if(!options.json.empty()){
+        String text;
+        if(!BuildJson(report.value(), text) || !json.writeText(StringView(text)))
+            return false;
+    }
+    if(!options.report.empty()){
+        String text;
+        BuildSvg(preview, levels, text);
+        if(!svg.writeText(StringView(text)))
+            return false;
+    }
+    wave.commit();
+    json.commit();
+    svg.commit();
+
+    [essential] info(
+        "Rendered {} frames at {} Hz. Peak L/R {:.4f} / {:.4f}, RMS L/R {:.4f} / {:.4f}. Frames over full scale {}.",
+        preview.frames, s_AudioSampleRate, levels.heldLeft, levels.heldRight, levels.integratedRmsLeft, levels.integratedRmsRight, levels.overFrames
+    );
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -1,4 +1,4 @@
-if(NWB_BUILD_PIPELINE)
+if(NWB_BUILD_PIPELINE OR NWB_BUILD_UTILITIES)
     nwb_declare_adhd_binding(nwb_adhd_ogg_container NAMESPACE "NWB::Bindings::Ogg" SOURCES "${CMAKE_CURRENT_LIST_DIR}/ogg_container.adhd")
     target_sources(nwb_adhd_ogg_container PRIVATE "${CMAKE_CURRENT_LIST_DIR}/ogg_container.cpp")
     target_link_libraries(nwb_adhd_ogg_container PUBLIC nwb::ogg)

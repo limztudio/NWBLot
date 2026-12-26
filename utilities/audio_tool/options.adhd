@@ -1,0 +1,80 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <utilities/cli/tool_cli.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_MaxPreviewFrames = 600u * s_AudioSampleRate;
+const u32 s_DefaultPreviewFrames = 5u * s_AudioSampleRate;
+
+
+class AudioToolOptions{
+    public String init;
+    public String output;
+    public String reference;
+    public String source;
+    public String volume;
+    public String clip;
+    public String event;
+    public String music;
+    public String snapshot;
+    public String parameter;
+    public String wave;
+    public String report;
+    public String json;
+    public f64 intensity = 0.0;
+    public f64 value = 0.0;
+    public f64 gain = 1.0;
+    public u32 frames = 0u;
+    public u32 outroAt = 0u;
+    public u32 fadeFrames = 0u;
+    public b8 devices = false;
+
+
+    public b8 valid(const b8 hasIntensity, const b8 hasValue, const b8 hasGain, const b8 hasFrames, const b8 hasOutro, const b8 hasFade)const{
+        if(!this.init.empty()){
+            if(this.output.empty() || !this.source.empty() || !this.volume.empty() || this.devices)
+                return false;
+        }
+        else if(!this.output.empty() || !this.reference.empty())
+            return false;
+        const u32 assets = cast<u32>(!this.clip.empty()) + cast<u32>(!this.event.empty()) + cast<u32>(!this.music.empty());
+        if(this.init.empty() && !this.devices && this.source.empty() && this.volume.empty())
+            return false;
+        if(!this.volume.empty()){
+            if(assets != 1u || !this.source.empty() || this.devices)
+                return false;
+        }
+        else if(assets != 0u || !this.snapshot.empty())
+            return false;
+        if(!this.init.empty() || this.devices){
+            if(!this.source.empty() || !this.wave.empty() || !this.report.empty() || !this.json.empty() || hasGain || hasFrames)
+                return false;
+        }
+        if((hasIntensity && this.music.empty()) || (hasValue && this.event.empty()) || hasValue != !this.parameter.empty())
+            return false;
+        if(hasOutro){
+            u32 limit = this.frames;
+            if(!hasFrames)
+                limit = s_DefaultPreviewFrames;
+            if(this.music.empty() || this.outroAt == 0u || this.outroAt >= limit || this.fadeFrames > limit - this.outroAt)
+                return false;
+        }
+        else if(hasFade)
+            return false;
+        if(!IsFinite(VectorSingle(cast<f32>(this.intensity), cast<f32>(this.value), cast<f32>(this.gain), 0.0f)))
+            return false;
+        return
+            this.intensity >= 0.0 && this.intensity <= 1.0 && this.value >= 0.0 && this.value <= 1.0
+            && this.gain >= 0.0 && this.gain <= 4.0 && (!hasFrames || (this.frames > 0u && this.frames <= s_MaxPreviewFrames))
+        ;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

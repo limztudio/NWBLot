@@ -18,6 +18,17 @@ Link `nwb_audio` for the C++ APIs in `core/audio/`. The core ADHD prelude expose
 | `AudioStream` | Runs the renderer on an NWBLot thread and feeds one output consumer from a ring buffer. |
 | `AudioRuntime` | Owns the playback device. `Frame::audio()` and `RuntimeContext::audio` refer to the same instance. |
 
+## Authoring and preview
+
+The [audio tool](../utilities/audio_tool/README.md) creates metadata templates, checks source recordings and previews clips, events and music from packed volumes. It uses the engine decoders and offline mixer. No output device is required for preview.
+
+Run these commands from the repository root, substituting your recording and a new output filename.
+
+```bash
+python -m launcher audio-tool --working-directory . -- --source assets/audio/impact.wav --report impact.svg --json impact.json
+python -m launcher audio-tool --working-directory . -- --init clip --output assets/audio/impact.nwb
+```
+
 ## Audio assets and scenes
 
 Pair `assets/audio/impact.nwb` with exactly one same-stem source, such as `assets/audio/impact.flac`. The metadata file contains one declaration.
@@ -925,8 +936,8 @@ Call `runtime.audio.stop()` to close the device. Repeated stops are safe. Use th
 On Linux x64, run the focused tests from the repository root.
 
 ```bash
-python -m launcher build nwb_pipeline nwb_audio_tests nwb_ecs_audio_tests nwb_assets_audio_tests nwb_audio_volume_probe nwb_audio_device_smoke --config dbg
-ctest --preset linux-clang-dbg -R '^nwb_(audio_(tests|device_smoke|device_recovery|pipeline_integration)|(ecs|assets)_audio_tests)$' --output-on-failure
+python -m launcher build nwb_pipeline nwb_audio_tool nwb_audio_tests nwb_ecs_audio_tests nwb_assets_audio_tests nwb_audio_volume_probe nwb_audio_device_smoke --config dbg
+ctest --preset linux-clang-dbg -R '^nwb_(audio_(tests|device_smoke|device_recovery|pipeline_integration|tool_integration)|(ecs|assets)_audio_tests)$' --output-on-failure
 ```
 
 The unit suites and the pipeline integration test need no device. They check graph validation, block-boundary changes, effect impulse responses, limiter gain, pool sizing, independent project processors, emitter routing, listener orientation, distance, Doppler and gain ramps. The integration test cooks and packs a scene, streams WAV-derived PCM through a two-frame buffer, then switches to resident playback. It checks byte preservation and compares two simultaneous streamed plays with resident playback for FLAC, Vorbis and Opus across loops and seeks. It checks whole-clip reads and stereo output through a project-defined crossfeed processor, then compares streamed and resident point-source playback using two world transforms. The timeline tests cover exact start and stop frames, equal-time ordering, queue pressure, prebuffering and cancellation. The scene also tests timed event playback, event dependencies, round-robin selection, linked parameter ramps, listener snapshot fades and priority overrides. Voice management tests cover queue saturation, virtual cursor advancement, in-flight decoder handoffs and full-pool rendering. Streaming tests exercise stalled reads, cancellation, short reads, ring wrap, resampling, starvation recovery and exact budgets. The default smoke test routes a looping PCM clip through a low-pass filter and a post-fader limiter with the master muted. It stops the voice, reopens the default device and skips when no device is available. The audible invocation requires a playback device and plays the clip for about a second.

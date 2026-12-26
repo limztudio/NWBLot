@@ -1,0 +1,195 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "signal.adhd"
+
+#include <impl/assets_audio/import.adhd>
+#include <impl/ecs_audio/system.adhd>
+#include <impl/fs_volume/factory.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class PreviewFiles : IAssetBinarySource{
+    private mut IFilesystem m_files;
+
+
+    public PreviewFiles(mut IFilesystem files){ this.m_files = files; }
+
+    public b8 readAssetBinary(const Name path, mut AssetByteBuffer bytes)const override{
+        return this.m_files.readFile(path, bytes);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 LoadSource(const AudioToolOptions options, mut AudioPreview preview){
+    AudioClipCookEntry source;
+    const auto name = ParseName(StringView(options.source));
+    if(!name.has_value())
+        return false;
+    source.virtualPath = name.value();
+    if(!ImportAudioSource(Path(options.source), source).has_value())
+        return false;
+    if(source.encoded.empty())
+        return preview.play(source.clip);
+    AudioDecoderInput input(Span<u8>(source.encoded));
+    AudioDecoderSlot decoder;
+    if(!OpenCompressedAudio(source.header.encoding, input, decoder).has_value())
+        return false;
+    const auto decoded = decoder.decodeClip();
+    return decoded.has_value() && preview.play(decoded.value());
+}
+
+b8 RenderSource(const AudioToolOptions options, mut AudioPreview preview){
+    if(!LoadSource(options, preview)){
+        error("Could not import '{}' as a WAV, FLAC, Ogg Vorbis or Ogg Opus clip", options.source);
+        return false;
+    }
+    preview.begin(options);
+    for(u32 first = 0u; first < preview.frames; first += s_AudioBlockFrames){
+        if(!preview.renderBlock(first, Min(preview.frames - first, s_AudioBlockFrames)))
+            return false;
+    }
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 QueueVolumeAsset(const AudioToolOptions options, mut AudioPreview preview, mut AssetManager assets, mut AudioSystem system){
+    mut AudioMixer mixer = preview.renderer.mixer();
+    if(!options.snapshot.empty()){
+        const auto snapshotName = ParseName(StringView(options.snapshot));
+        if(!snapshotName.has_value())
+            return false;
+        const auto snapshot = LoadTypedAssetSync<AudioSnapshotAsset>(assets, snapshotName.value(), "audio_tool");
+        if(!snapshot.has_value() || !snapshot.value().valid() || !snapshot.value().deref().apply(mixer).has_value()){
+            error("Could not apply audio snapshot '{}'", options.snapshot);
+            return false;
+        }
+    }
+    StringView path = StringView(options.music);
+    if(!options.clip.empty())
+        path = StringView(options.clip);
+    else if(!options.event.empty())
+        path = StringView(options.event);
+    const auto name = ParseName(path);
+    if(!name.has_value())
+        return false;
+    if(!options.clip.empty()){
+        const auto clip = system.loadClip(AssetRef<AudioClipAsset>(name.value()));
+        if(!clip.has_value() || !preview.play(clip.value())){
+            error("Could not play audio clip '{}'", options.clip);
+            return false;
+        }
+        return true;
+    }
+    if(!options.event.empty()){
+        AudioEventParameters input;
+        if(!options.parameter.empty()){
+            const auto binding = ParseName(StringView(options.parameter));
+            if(!binding.has_value() || !input.set(binding.value(), cast<f32>(options.value)))
+                return false;
+        }
+        const auto played = system.playEvent(AssetRef<AudioEventAsset>(name.value()), AudioVoiceParams(), false, input);
+        if(!played.has_value()){
+            error("Could not play audio event '{}' with the requested parameters", options.event);
+            return false;
+        }
+        return true;
+    }
+    AudioStreamingConfig streaming;
+    streaming.maxStreams = 2u * s_MaxMusicLayers;
+    streaming.memoryBudgetBytes = AudioMixerRequiredStreamingBytes(streaming);
+    if(!mixer.prepareStreaming(streaming).has_value())
+        return false;
+    AudioMusicOptions music;
+    music.intensity = cast<f32>(options.intensity);
+    music.leadFrames = 0u;
+    return system.playMusic(AssetRef<AudioMusicAsset>(name.value()), music).has_value();
+}
+
+b8 FinishTrack(const AudioToolOptions options, mut World world, mut CpuTaskScheduler tasks, mut AudioSystem system){
+    if(system.musicStatus().loopStart > options.outroAt){
+        error("The intro must finish before the requested outro at frame {}", options.outroAt);
+        return false;
+    }
+    AudioMusicOptions finish;
+    finish.quantize = AudioMusicQuantization::Immediate;
+    finish.intensity = cast<f32>(options.intensity);
+    finish.leadFrames = 0u;
+    finish.fadeFrames = options.fadeFrames;
+    if(!system.finishMusic(finish).has_value() || !world.tick(0.0f).has_value())
+        return false;
+    tasks.wait();
+    return true;
+}
+
+b8 RenderVolume(const AudioToolOptions options, mut AudioPreview preview){
+    GlobalAllocator storage(Name("utilities/audio_tool"));
+    VolumeMountDesc desc(storage);
+    if(!desc.volumeName.assign("graphics"))
+        return false;
+    desc.mountDirectory = Path(options.volume);
+    desc.usage = VolumeUsage::RuntimeReadOnly;
+    desc.createIfMissing = false;
+    const auto mounted = CreateFilesystem(storage, desc, VolumeFilesystemFactory());
+    if(!mounted.has_value()){
+        error("Could not mount the project volume at '{}'", options.volume);
+        return false;
+    }
+
+    PreviewFiles source(mounted.value().deref());
+    AssetRegistry registry(storage);
+    RegisterAutoCollectedAssetCodecs(registry);
+    AssetManager assets(storage, registry, source);
+    CpuTaskScheduler tasks(0u);
+    World world(storage, tasks);
+    mut AudioSystem system = world.addSystem<AudioSystem>(assets, preview.renderer.mixer());
+    system.enableStreaming(mounted.value().deref());
+    if(!QueueVolumeAsset(options, preview, assets, system))
+        return false;
+
+    preview.begin(options);
+    const b8 playingMusic = !options.music.empty();
+    if(playingMusic){
+        if(!world.tick(0.0f).has_value())
+            return false;
+        tasks.wait();
+    }
+    u32 first = 0u;
+    while(first < preview.frames){
+        u32 frames = Min(preview.frames - first, s_AudioBlockFrames);
+        if(playingMusic){
+            if(first < options.outroAt)
+                frames = Min(frames, options.outroAt - first);
+            else if(options.outroAt != 0u && first == options.outroAt){
+                if(!FinishTrack(options, world, tasks, system))
+                    return false;
+            }
+            if(!world.tick(cast<f32>(frames) / cast<f32>(s_AudioSampleRate)).has_value())
+                return false;
+            tasks.wait();
+            const AudioMusicStatus status = system.musicStatus();
+            const b8 finishing = options.outroAt != 0u && first >= options.outroAt;
+            if(status.error != AudioError::None || status.preparing || (!finishing && status.section == AudioMusicSection::Stopped)){
+                error("Music '{}' could not prepare all layers at output frame {}", options.music, first);
+                return false;
+            }
+        }
+        if(!preview.renderBlock(first, frames))
+            return false;
+        first += frames;
+    }
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

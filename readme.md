@@ -123,7 +123,16 @@ Obfuscation requires host LLVM development headers and CMake package files match
 
 ## Audio
 
-`core/audio/` mixes mono and stereo float PCM into 48 kHz stereo output. The same mixer runs offline or on a dedicated NWBLot processing thread. Route voices through buses and sends. Use the filters, delay, reverb and limiter in `impl/audio/` or [write a project effect](docs/audio.md#write-a-project-effect) in ADHD. Pair an `audio_clip` metadata file with WAV, FLAC, Ogg Vorbis or Ogg Opus and add the `audio` subsystem to a scene to play ECS emitters. Author [audio events](docs/audio.md#audio-events) for clip variations and named parameters, and [mixer snapshots](docs/audio.md#mixer-snapshots) for bus fades. Author [adaptive music](docs/audio.md#adaptive-music) with synchronized layers, quantized transitions and streamed sections. Use [sample-accurate scheduling](docs/audio.md#sample-accurate-scheduling) to synchronize clips, events and bus changes on the output clock. Use [voice management](docs/audio.md#voice-management) to prioritize sounds, limit simultaneous instances and bound the number of voices mixed each block. Set `spatial = 1` on an emitter with a transform for [distance attenuation, listener-relative panning and Doppler](docs/audio.md#spatial-playback). Add [reverb zones and occluders](docs/audio.md#acoustic-environments) to shape spatial playback. Set `streaming = 1` for [streaming and source-frame seeking](docs/audio.md#stream-cooked-audio) from a packed volume. Use [mixer and output diagnostics](docs/audio.md#profiling-and-diagnostics) to inspect bus levels, clipping, queue pressure and dropouts. [Switch or reopen outputs](docs/audio.md#output-devices-and-recovery) while retaining live playback state. The [audio guide](docs/audio.md) covers authoring, playback controls, resampling, memory budgets and device checks.
+`core/audio/` mixes mono and stereo float PCM to 48 kHz stereo. The same mixer runs offline or on a dedicated NWBLot processing thread. Miniaudio handles device I/O. [Switch or reopen outputs](docs/audio.md#output-devices-and-recovery) while retaining live playback state.
+
+Start with the [audio tool](utilities/audio_tool/README.md) to create `.nwb` metadata for WAV, FLAC, Ogg Vorbis or Ogg Opus recordings. Preview a source or packed asset as a WAV, inspect its stereo waveform and check its levels. Add the `audio` subsystem to a scene to play ECS emitters.
+
+- Author [events](docs/audio.md#audio-events) with clip variations and named parameters, [snapshots](docs/audio.md#mixer-snapshots) for bus fades and [adaptive music](docs/audio.md#adaptive-music) with synchronized layers, quantized transitions and streamed sections.
+- Use [sample-accurate scheduling](docs/audio.md#sample-accurate-scheduling), [voice limits and virtualization](docs/audio.md#voice-management) and [streaming](docs/audio.md#stream-cooked-audio) to manage playback.
+- Set `spatial = 1` on an emitter with a transform for [distance attenuation, panning and Doppler](docs/audio.md#spatial-playback). Add [reverb zones and occluders](docs/audio.md#acoustic-environments) to shape the acoustic environment.
+- Route voices through buses and sends. Use the ADHD effects in `impl/audio/` or [write a project effect](docs/audio.md#write-a-project-effect). [Mixer and output diagnostics](docs/audio.md#profiling-and-diagnostics) expose bus levels, clipping, queue pressure and dropouts.
+
+The [audio guide](docs/audio.md) covers runtime APIs, authoring, memory budgets and verification.
 
 ## Rendering portability
 

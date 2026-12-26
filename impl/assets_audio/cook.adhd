@@ -2,20 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/assets_audio/runtime.adhd>
-
-#include <3rd_parties/ogg/adhd/ogg_container.adhd>
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-class AudioClipCookEntry{
-    public Name virtualPath = s_NameNone;
-    public AudioClip clip;
-    public AudioClipHeader header;
-    public Vector<u8> encoded;
-}
+#include <impl/assets_audio/import.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -45,36 +32,6 @@ Expected<StringView> FindAudioSidecar(const Path file){
     return selected;
 }
 
-Expected<void> ImportCompressedAudio(const StringView extension, mut AudioClipCookEntry entry){
-    if(extension != s_FlacExtension && !IsCompleteOggStream(Span<u8>(entry.encoded)))
-        return MakeUnexpected(Failure());
-    AudioDecoderInput input(Span<u8>(entry.encoded));
-    AudioDecoderSlot decoder;
-    u32 encoding = cast<u32>(AudioEncoding::Flac);
-    if(extension == s_OggExtension)
-        encoding = cast<u32>(AudioEncoding::Vorbis);
-    else if(extension == s_OpusExtension)
-        encoding = cast<u32>(AudioEncoding::Opus);
-
-    if(!OpenCompressedAudio(encoding, input, decoder).has_value()){
-        if(extension != s_OggExtension)
-            return MakeUnexpected(Failure());
-        encoding = cast<u32>(AudioEncoding::Opus);
-        if(!OpenCompressedAudio(encoding, input, decoder).has_value())
-            return MakeUnexpected(Failure());
-    }
-    if(!decoder.validate().has_value())
-        return MakeUnexpected(Failure());
-
-    const AudioStreamInfo format = decoder.format();
-    entry.header.encoding = encoding;
-    entry.header.sampleRate = format.sampleRate;
-    entry.header.channels = format.channels;
-    entry.header.frameCount = format.frameCount;
-    entry.header.payloadBytes = entry.encoded.size();
-    return Expected<void>();
-}
-
 Expected<AudioClipCookEntry> ParseAudioClipCookMetadata(const Name virtualPath, const Path file, const MetascriptValue value){
     AudioClipCookEntry entry;
     if(!AssignCookEntryVirtualPath(virtualPath, file, s_AudioClipDiagnostic, entry))
@@ -87,29 +44,8 @@ Expected<AudioClipCookEntry> ParseAudioClipCookMetadata(const Name virtualPath, 
         return MakeUnexpected(Failure());
     Path path = file;
     path.replaceExtension(sidecar.value());
-    BinaryInputStream stream(path);
-    if(!stream.isOpen())
+    if(!ImportAudioSource(path, entry).has_value())
         return MakeUnexpected(Failure());
-    const i64 fileBytes = stream.seekEnd();
-    if(fileBytes < 12 || fileBytes > cast<i64>(u32.max) + 8 || !stream.seekBegin())
-        return MakeUnexpected(Failure());
-    entry.encoded.resize(cast<usize>(fileBytes));
-    if(!stream.readBytes(entry.encoded) || !stream.verifyEnd())
-        return MakeUnexpected(Failure());
-
-    if(sidecar.value() == s_WaveExtension){
-        const auto decoded = DecodeWaveClip(Span<u8>(entry.encoded));
-        if(!decoded.has_value()){
-            error("Audio clip '{}' failed to import WAV '{}'", virtualPath.resolvedText(), path);
-            return MakeUnexpected(Failure());
-        }
-        entry.clip = decoded.value();
-        entry.encoded.clear();
-    }
-    else if(!ImportCompressedAudio(sidecar.value(), entry).has_value()){
-        error("Audio clip '{}' failed to decode compressed source '{}'", virtualPath.resolvedText(), path);
-        return MakeUnexpected(Failure());
-    }
     return entry;
 }
 

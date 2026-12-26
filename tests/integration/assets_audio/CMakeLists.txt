@@ -13,7 +13,14 @@ if(TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
     nwb_tool_executable_path(nwb_dependency_computer _audio_deps)
     nwb_tool_executable_path(nwb_asset_builder _audio_builder)
     nwb_tool_executable_path(nwb_asset_gatherer _audio_gatherer)
-    add_test(NAME nwb_audio_pipeline_integration COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_LIST_DIR}/../audio_pipeline_cli_tests.py"
-        "${_audio_deps}" "${_audio_builder}" "${_audio_gatherer}" "${PROJECT_SOURCE_DIR}" "$<TARGET_FILE:nwb_audio_volume_probe>")
+    set(_audio_pipeline_test "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_LIST_DIR}/../audio_pipeline_cli_tests.py"
+        "${_audio_deps}" "${_audio_builder}" "${_audio_gatherer}" "${PROJECT_SOURCE_DIR}")
+    add_test(NAME nwb_audio_pipeline_integration COMMAND ${_audio_pipeline_test} --probe "$<TARGET_FILE:nwb_audio_volume_probe>")
     set_tests_properties(nwb_audio_pipeline_integration PROPERTIES TIMEOUT 120)
+
+    if(TARGET nwb_audio_tool)
+        nwb_tool_executable_path(nwb_audio_tool _audio_tool)
+        add_test(NAME nwb_audio_tool_integration COMMAND ${_audio_pipeline_test} --tool "${_audio_tool}")
+        set_tests_properties(nwb_audio_tool_integration PROPERTIES TIMEOUT 120)
+    endif()
 endif()

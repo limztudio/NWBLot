@@ -1,11 +1,16 @@
 # limztudio@gmail.com
 
+from __future__ import annotations
+
+import argparse
+import json
+import math
 import pathlib
 import shutil
 import struct
-import sys
 import tempfile
 import wave
+from xml.etree import ElementTree
 
 from pipeline_cli_tests import read_artifacts, read_volume, run_command
 
@@ -110,7 +115,157 @@ def write_wave(path: pathlib.Path, second: int) -> None:
         output.writeframes(struct.pack("<4h", 0, second, -32768, 8192))
 
 
-def check_pipeline(root: pathlib.Path, dependencies: str, builder: str, gatherer: str, repository: str, probe: str) -> None:
+def check_audio_tool(tool: str, root: pathlib.Path, sidecar: pathlib.Path, volume: pathlib.Path) -> None:
+    run_command([tool, "--help"], root)
+    preview = root / "master preview.wav"
+    report = root / "meters.json"
+    plot = root / "waveform.svg"
+    run_command([tool, "--source", str(sidecar), "--gain", "2", "--wave", str(preview), "--json", str(report), "--report", str(plot)], root)
+    with wave.open(str(preview)) as rendered:
+        if rendered.getparams()[:4] != (2, 2, 48000, 8):
+            raise AssertionError("The preview was not a stereo 48 kHz PCM16 WAV")
+        if struct.unpack("<16h", rendered.readframes(8)) != tuple(value for sample in (0, 16384, 32767, -16384, -32768, -24576, 16384, 16384) for value in (sample, sample)):
+            raise AssertionError("The exported clip did not match mixer resampling and clamping")
+    stats = json.loads(report.read_text(encoding="utf-8"))
+    master = stats["buses"][0]
+    if stats["frames"] != 8 or master["over_frames"] != 1 or master["peak"] != [2.0, 2.0]:
+        raise AssertionError(f"Missing pre-clamp readings in the master meter {master}")
+    if not math.isclose(master["rms"][0], math.sqrt(6.5625 / 8.0), abs_tol=1.0e-6):
+        raise AssertionError("RMS was not weighted by the number of frames")
+    drawing = ElementTree.parse(plot).getroot()
+    if not drawing.tag.endswith("}svg") or len(drawing.findall(".//{http://www.w3.org/2000/svg}path")) < 5:
+        raise AssertionError("Expected a stereo SVG waveform")
+
+    clip = root / "packed.wav"
+    run_command([tool, "--volume", str(volume), "--clip", "project/audio/clip", "--gain", "2", "--wave", str(clip)], root)
+    if clip.read_bytes() != preview.read_bytes():
+        raise AssertionError("Packed clip and source recording produced different WAV output")
+    cue = root / "cue.wav"
+    event = [tool, "--volume", str(volume), "--event", "project/audio/engine", "--frames", "4"]
+    run_command([*event, "--parameter", "speed", "--value", "1", "--wave", str(cue)], root)
+    with wave.open(str(cue)) as rendered:
+        if struct.unpack("<8h", rendered.readframes(4)) != (8192,) * 8:
+            raise AssertionError("Event parameter was not applied")
+    run_command([*event, "--parameter", "unknown", "--value", "1"], root, failure=True)
+
+    track = root / "music.json"
+    music = [tool, "--volume", str(volume), "--music", "project/audio/score", "--intensity", "0.5", "--snapshot", "project/audio/duck"]
+    run_command([*music, "--json", str(track), "--frames", "1025"], root)
+    mixed = json.loads(track.read_text(encoding="utf-8"))
+    if mixed["frames"] != 1025 or mixed["blocks"] != 5 or mixed["starved_frames"] or mixed["stream_errors"] or mixed["buses"][0]["rms"] != [0.5, 0.5]:
+        raise AssertionError("Unexpected levels or starvation in streamed music preview")
+
+    for invalid in (["--outro-at", "0"], ["--outro-at", "13"], ["--outro-at", "9", "--fade-frames", "5"], ["--fade-frames", "2"]):
+        run_command([*music, "--frames", "13", *invalid], root, failure=True)
+
+    original = report.read_bytes()
+    rollback = root / "rollback.wav"
+    run_command([tool, "--source", str(sidecar), "--wave", str(rollback), "--json", str(report)], root, failure=True)
+    if rollback.exists() or report.read_bytes() != original:
+        raise AssertionError("A failed export changed an existing report or left a partial preview")
+    for bad in (["--gain", "5"], ["--frames", "0"], ["--frames", "28800001"], ["--intensity", "0.5"], ["--value", "1"], ["--volume", str(volume)], ["--wave", str(sidecar)]):
+        run_command([tool, "--source", str(sidecar), *bad], root, failure=True)
+    run_command([tool, "--volume", str(volume), "--music", "project/audio/clip"], root, failure=True)
+
+
+def check_audio_templates(tool: str, root: pathlib.Path, assets: pathlib.Path, scene: pathlib.Path, discover: list[str], cook: list[str]) -> None:
+    saved_scene = scene.read_bytes()
+    with tempfile.TemporaryDirectory(dir=assets, prefix="authored-") as temp:
+        author = pathlib.Path(temp)
+        base = "project/" + author.name
+        try:
+            for kind in ("clip", "event", "snapshot", "music", "player", "emitter", "listener", "zone", "occluder"):
+                path = author / (kind + ".nwb")
+                create = [tool, "--init", kind, "--output", str(path)]
+                if kind in ("event", "music", "player", "emitter"):
+                    reference = base + ("/music" if kind == "player" else "/clip")
+                    create.extend(["--reference", reference])
+                run_command(create, root)
+                original = path.read_bytes()
+                if not original or not original.endswith(b"\r\n") or b"\n" in original.replace(b"\r\n", b""):
+                    raise AssertionError(f"Unexpected template line endings in {path}")
+                run_command(create, root, failure=True)
+                if path.read_bytes() != original:
+                    raise AssertionError(f"Duplicate template request overwrote {path}")
+            for args in (["--init", "invalid"], ["--init", "music"], ["--init", "event", "--reference", "../audio/outside"]):
+                run_command([tool, *args, "--output", str(author / "invalid.nwb")], root, failure=True)
+            write_wave(author / "clip.wav", 16384)
+            metadata(author / "bindings.nwb", f"""entity asset;
+audio_emitter_component cue;
+cue.event = "{base}/event";
+audio_listener_component listener;
+listener.snapshot = "{base}/snapshot";
+asset.components = [cue, listener];
+""")
+            entities = [base + "/" + item for item in ("bindings", "player", "emitter", "listener", "zone", "occluder")]
+            metadata(scene, 'scene asset;\nasset.subsystems = ["audio"];\nasset.entities = ' + json.dumps(entities) + ';\n')
+            listing = root / "authored.list"
+            run_command([*discover[:-1], str(listing)], root)
+            paths = {pathlib.Path(line).resolve() for line in listing.read_text(encoding="utf-8").splitlines() if line}
+            if not set(author.glob("*.nwb")).issubset(paths):
+                raise AssertionError("The template scene did not include every generated asset")
+            build = list(cook)
+            build[build.index("--input-list") + 1] = str(listing)
+            build[build.index("--output") + 1] = str(root / "authored-built")
+            run_command(build, root)
+        finally:
+            scene.write_bytes(saved_scene)
+
+
+def check_full_score(tool: str, root: pathlib.Path, music: pathlib.Path, volume: pathlib.Path, discover: list[str], cook: list[str], gather: list[str]) -> None:
+    layers = [
+        {"intro": "project/audio/opening", "loop": f"project/audio/{loop}", "outro": "project/audio/exit", "low_gain": 0.125, "high_gain": 0.125}
+        for loop in ("base", "top") * 4
+    ]
+    score = "audio_music asset;\nasset.bpm = 1000.0;\nasset.beats_per_bar = 1;\nasset.beat_unit = 32;\nasset.intro_bars = 1;\nasset.streaming = 1;\n"
+    metadata(music, score + f"asset.layers = {json.dumps(layers)};\n")
+    intro = music.with_name("opening.nwb")
+    metadata(intro, "audio_clip asset;\n")
+    with wave.open(str(intro.with_suffix(".wav")), "wb") as output:
+        output.setnchannels(1)
+        output.setsampwidth(2)
+        output.setframerate(48000)
+        output.writeframes(struct.pack("<h", 4096) * 360)
+    for command in (discover, cook, gather):
+        run_command(command, root)
+    preview = root / "all-layers.wav"
+    command = [tool, "--volume", str(volume), "--music", "project/audio/score", "--frames", "12013"]
+    run_command([*command, "--outro-at", "100"], root, failure=True)
+    run_command([*command, "--outro-at", "12003", "--fade-frames", "2", "--wave", str(preview)], root)
+    with wave.open(str(preview)) as rendered:
+        expected = (4096,) * 360 + (16384,) * (12003 - 360) + (10240,) + (4096,) * 7 + (0, 0)
+        if rendered.getnframes() != len(expected) or rendered.readframes(len(expected)) != b"".join(struct.pack("<hh", v, v) for v in expected):
+            raise AssertionError("The eight-layer streamed intro, loop and outro lost synchronization")
+
+
+def check_tool_codecs(tool: str, root: pathlib.Path, sidecar: pathlib.Path, volume: pathlib.Path, cook: list[str], gather: list[str]) -> None:
+    fixtures = pathlib.Path(__file__).resolve().parent / "assets_audio" / "fixtures"
+    sidecar.unlink()
+    for extension, *_ in CODEC_CASES:
+        source = (fixtures / f"impulses.{extension}").read_bytes()
+        compressed = sidecar.with_suffix(f".{extension}")
+        compressed.write_bytes(source)
+        run_command(cook, root)
+        run_command(gather, root)
+        source_wave = root / f"source-{extension}.wav"
+        packed_wave = root / f"packed-{extension}.wav"
+        run_command([tool, "--source", str(compressed), "--wave", str(source_wave)], root)
+        run_command([tool, "--volume", str(volume), "--clip", "project/audio/clip", "--wave", str(packed_wave)], root)
+        if source_wave.read_bytes() != packed_wave.read_bytes():
+            raise AssertionError(f"Preview of the {extension} sidecar differs from its packed clip")
+        for invalid in damaged_sources(source):
+            compressed.write_bytes(invalid)
+            run_command([tool, "--source", str(compressed)], root, failure=True)
+        compressed.unlink()
+
+
+def damaged_sources(source: bytes) -> tuple[bytes, ...]:
+    damaged = bytearray(source)
+    damaged[-80] ^= 1
+    return source[:64], source[:-1], bytes(damaged), source + source
+
+
+def check_pipeline(root: pathlib.Path, dependencies: str, builder: str, gatherer: str, repository: str, probe: str | None, tool: str | None) -> None:
     for relative in (
         "impl/global.adhd",
         "impl/assets_audio/asset.adhd",
@@ -198,6 +353,12 @@ def check_pipeline(root: pathlib.Path, dependencies: str, builder: str, gatherer
     run_command(gather, root)
     if read_volume(volume) != payloads:
         raise AssertionError("The gathered audio scene differs from its cooked payloads")
+    if tool:
+        check_audio_tool(tool, root, sidecar, volume)
+        check_audio_templates(tool, root, assets, scene, discover, cook)
+        check_full_score(tool, root, music, volume, discover, cook, gather)
+        check_tool_codecs(tool, root, sidecar, volume, cook, gather)
+        return
     run_command([probe, str(volume)], root)
 
     run_command(cook, root)
@@ -228,9 +389,7 @@ def check_pipeline(root: pathlib.Path, dependencies: str, builder: str, gatherer
         if read_volume(volume) != artifacts:
             raise AssertionError(f"The packed {extension} payload differs from its cooked bytes")
         run_command([probe, str(volume), "compressed"], root)
-        damaged = bytearray(source)
-        damaged[-80] ^= 1
-        for invalid_data in (source[:64], source[:-1], damaged, source + source):
+        for invalid_data in damaged_sources(source):
             compressed.write_bytes(invalid_data)
             run_command(cook, root, failure=True)
         compressed.unlink()
@@ -349,5 +508,14 @@ def check_pipeline(root: pathlib.Path, dependencies: str, builder: str, gatherer
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("dependencies")
+    parser.add_argument("builder")
+    parser.add_argument("gatherer")
+    parser.add_argument("repository")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--probe")
+    mode.add_argument("--tool")
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="nwb-audio-pipeline-") as directory:
-        check_pipeline(pathlib.Path(directory).resolve(), *sys.argv[1:])
+        check_pipeline(pathlib.Path(directory).resolve(), args.dependencies, args.builder, args.gatherer, args.repository, args.probe, args.tool)

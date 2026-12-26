@@ -51,6 +51,8 @@ b8 AudioMixer::acquireStream(const u32 index)noexcept{
 
 
 Expected<AudioMixer::Admission, AudioError::Enum> AudioMixer::admit(const AudioVoiceParams& params, const b8 streaming)noexcept{
+    if(!validAcoustics(params.acoustics))
+        return MakeUnexpected(AudioError::InvalidAcoustics);
     const u64 now = sampleClock();
     if(params.stopTime && (params.stopTime <= params.startTime || params.stopTime <= now))
         return MakeUnexpected(AudioError::InvalidSchedule);

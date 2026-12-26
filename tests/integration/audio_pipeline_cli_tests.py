@@ -58,7 +58,17 @@ player.track = "project/audio/score";
 player.quantize = "beat";
 player.lead_frames = 0;
 player.play_on_start = 0;
-asset.components = [main, listener_pose, player];
+audio_reverb_zone_component room;
+room.radius = 8.0;
+room.fade_distance = 1.5;
+room.wet = 0.75;
+room.priority = 17;
+room.enabled = 0;
+audio_occluder_component wall;
+wall.transmission = 0.125;
+wall.occlusion = 0.75;
+wall.enabled = 0;
+asset.components = [main, listener_pose, player, room, wall];
 """
 MUSIC = """audio_music asset;
 asset.bpm = 123.456;
@@ -117,6 +127,10 @@ def check_pipeline(root: pathlib.Path, dependencies: str, builder: str, gatherer
         "3rd_parties/dr_libs/adhd/flac_decoder.adhd",
         "impl/audio/clip_stream.adhd",
         "impl/audio/spatial.adhd",
+        "impl/audio/acoustics.adhd",
+        "impl/audio/filter.adhd",
+        "impl/audio/reverb.adhd",
+        "impl/audio/samples.adhd",
         "impl/ecs_scene/global.adhd",
         "impl/ecs_scene/camera_types.adhd",
         "impl/ecs_scene/lighting_types.adhd",
@@ -179,7 +193,7 @@ def check_pipeline(root: pathlib.Path, dependencies: str, builder: str, gatherer
     run_command(cook, root)
     payloads = read_artifacts(built)
     expected = CLIP.pack(CLIP_MAGIC, 2, 24000, 1, 4, 0, 16, 0.0, 0.5, -1.0, 0.25)
-    if len(payloads) != 20 or expected not in payloads.values():
+    if len(payloads) != 22 or expected not in payloads.values():
         raise AssertionError("Cooked scene did not contain the expected event, snapshot, music, clips and scene components")
     run_command(gather, root)
     if read_volume(volume) != payloads:
@@ -318,6 +332,12 @@ def check_pipeline(root: pathlib.Path, dependencies: str, builder: str, gatherer
         LISTENER.replace('"beat"', '"unknown"'),
         LISTENER.replace("project/audio/score", "project/audio/clip"),
         LISTENER.replace("lead_frames = 0", "lead_frames = -1"),
+        LISTENER.replace("radius = 8.0", "radius = 0.0"),
+        LISTENER.replace("fade_distance = 1.5", "fade_distance = 9.0"),
+        LISTENER.replace("room.priority = 17", "room.priority = 256"),
+        LISTENER.replace("wet = 0.75", "wet = 1.25"),
+        LISTENER.replace("occlusion = 0.75", "occlusion = -1.0"),
+        LISTENER.replace("transmission = 0.125", "transmission = 2.0"),
     ):
         metadata(listener, invalid)
         run_command(discover, root, failure=True)

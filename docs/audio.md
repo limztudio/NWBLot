@@ -299,6 +299,65 @@ Projects can also construct `AudioSpatialMix` directly. Set `enabled = true`, su
 
 The worker applies initial settings immediately. Subsequent gain and pan changes on a playing point source ramp over 64 output frames, about 1.33 ms at 48 kHz. A new target starts from the current gains. Pausing and stream starvation hold the ramp. Playback speed changes at the block boundary. Spatial processing runs before bus routing and effects.
 
+## Acoustic environments
+
+Spatial emitters can send sound to a shared room effect and lose volume and high frequencies behind walls. The audio system evaluates the selected listener and world transforms once per tick. A listener with a transform is required. Ordinary stereo voices stay dry. Link `nwb_audio_acoustics` for the [geometry helpers and effect setup](../impl/audio/acoustics.adhd) outside ECS.
+
+### Reverb zones
+
+Place a zone at the center of a room. The radius and fade distance are in world units and independent of transform scale.
+
+```text
+entity asset;
+transform_component pose;
+pose.position = [3.0, 0.0, 2.0];
+
+audio_reverb_zone_component room;
+room.radius = 8.0;
+room.fade_distance = 2.0;
+room.wet = 0.35;
+room.priority = 10;
+asset.components = [pose, room];
+```
+
+The listener receives the full send inside six units in this example. The send falls linearly to zero over the outer two units. A zero fade distance gives a hard boundary. The highest priority zone containing the listener wins. Ties use the strongest current send. A higher priority dry zone can suppress the room send. Reflections already in flight continue after exit.
+
+### Occluders
+
+An occluder is a unit box centered on its transform. Each scale component sets one full side length in world units. Rotate the transform to align the wall. This example places a thin wall across the path from the origin to a source four units along +X.
+
+```text
+entity asset;
+transform_component wall_pose;
+wall_pose.position = [2.0, 0.0, 0.0];
+wall_pose.scale = [0.2, 3.0, 6.0];
+
+audio_occluder_component wall;
+wall.transmission = 0.5;
+wall.occlusion = 0.8;
+asset.components = [wall_pose, wall];
+```
+
+For each box intersecting the listener-to-emitter segment, `transmission` multiplies the spatial gain and `occlusion` sets the low-pass blend. Two walls with 0.5 transmission and 0.5 occlusion each leave 25% gain and a 75% low-pass blend. Degenerate boxes are ignored. The CPU checks each spatial emitter against each valid box. Use simple acoustic shapes for significant obstructions.
+
+| Component field | Default | Valid values |
+|---|---:|---|
+| Zone `radius` | 10 | Positive |
+| Zone `fade_distance` | 2 | 0 through radius |
+| Zone `wet` | 0.35 | 0 through 1 |
+| Zone `priority` | 0 | Integer from 0 through 255 |
+| Wall `transmission` | 0.5 | 0 through 1 |
+| Wall `occlusion` | 0.8 | 0 through 1 |
+| Both `enabled` | 1 | 0 or 1 |
+
+### Processing and memory
+
+The first active environment prepares one 1 kHz low-pass filter per mixer slot and one shared reverb. The control thread allocates a separate `core/audio/acoustics` persistent arena. `AudioAcousticsConfig` defaults to a 64 KiB budget and 4,096 history samples. Use `mixer.requiredAcousticsBytes(config)` after startup to size a larger voice pool. If automatic preparation fails, the scene continues dry. An explicit preparation can be retried.
+
+For a custom return, call `mixer.prepareAcoustics(filter, room, config)` with two `AudioEffectDesc` values before the first environment tick. The per-voice processor uses internal state and must request zero history. Its `reset` runs on the audio thread when filtering begins and must be nonblocking. The room processor should emit only reflections. Set `room.bus` to route the return to a project bus. Keep both descriptors enabled and pre-fader. This setup preserves the current bus graph.
+
+For direct playback, call `PrepareAudioAcoustics(mixer)` for the defaults, then set `params.acoustics.occlusion` and `params.acoustics.reverb` in [0, 1] on a clip or stream. Update live voices with `mixer.setAcoustics(handle, mix)`. Changes ramp over 64 output frames. The room send taps the filtered voice before its bus fader. Muting a source bus leaves the independent return audible. Mute the return bus or master to silence it. A renderer reset clears the history and retains the allocation.
+
 ## Stream cooked audio
 
 Set `impact.streaming = 1;` to stream an emitter. The same cooked asset works in both playback modes. Resident playback decodes the whole clip into shared PCM. Streaming opens one decoder per voice and fills a window of source frames through filesystem range reads. Two voices can loop and seek through the same file independently.

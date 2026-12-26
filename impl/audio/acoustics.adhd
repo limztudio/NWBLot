@@ -1,0 +1,111 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "filter.adhd"
+#include "reverb.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class AudioOcclusionBox{
+    public f32x4 center(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 rotation(0.0f, 0.0f, 0.0f, 1.0f);
+    public f32x4 halfSize(0.5f, 0.5f, 0.5f, 0.0f);
+    public f32 transmission = 0.5f;
+    public f32 occlusion = 0.8f;
+
+
+    public b8 configure(const VectorSingle position, const VectorSingle orientation, const VectorSingle size){
+        const f32 square = Dot(orientation, orientation);
+        const VectorSingle extents = Abs(VectorSingle(size, 0.0f)) * VectorSingle(0.5f);
+        if(!IsFinite(VectorSingle(position, 0.0f)) || !IsFinite(VectorSingle(square)) || square <= 0.0f || !IsFinite(extents) || extents.x <= 0.0f || extents.y <= 0.0f || extents.z <= 0.0f)
+            return false;
+        this.center = f32x4(VectorSingle(position, 0.0f));
+        this.rotation = f32x4(orientation / Sqrt(VectorSingle(square)));
+        this.halfSize = f32x4(extents);
+        return true;
+    }
+
+    public b8 intersects(const VectorSingle start, const VectorSingle end)const{
+        const VectorSingle rotation = VectorSingle(this.rotation);
+        const VectorSingle half = VectorSingle(0.5f);
+        const VectorSingle extent = VectorSingle(this.halfSize);
+        const VectorSingle direction = Vector3InverseRotate(VectorSingle(end - start, 0.0f) * half, rotation);
+        const VectorSingle midpoint = Vector3InverseRotate(VectorSingle(start * half + end * half - VectorSingle(this.center), 0.0f), rotation);
+        const VectorSingle reach = Abs(direction);
+        if(!Vector3LessOrEqual(Abs(midpoint), extent + reach))
+            return false;
+        const VectorSingle limit = VectorSingle(extent.yzxw) * VectorSingle(reach.zxyw) + VectorSingle(extent.zxyw) * VectorSingle(reach.yzxw);
+        return Vector3LessOrEqual(Abs(Cross(midpoint, direction)), limit);
+    }
+}
+
+class AudioEnvironment{
+    public Vector<AudioOcclusionBox> obstacles;
+    public f32 reverb = 0.0f;
+    private u32 m_priority = 0u;
+
+
+    public void clear(){
+        this.obstacles.clear();
+        this.reverb = 0.0f;
+        this.m_priority = 0u;
+    }
+
+    public b8 enabled()const{ return this.reverb > 0.0f || !this.obstacles.empty(); }
+
+    public void zone(const VectorSingle listener, const VectorSingle center, const f32 radius, const f32 fade, const f32 wet, const u32 priority){
+        if(priority < this.m_priority)
+            return;
+        const VectorSingle offset = VectorSingle(listener - center, 0.0f);
+        const f32 square = Dot(offset.xyz, offset.xyz);
+        if(!IsFinite(VectorSingle(square, radius, fade, wet)) || radius <= 0.0f || fade < 0.0f || fade > radius || wet < 0.0f || wet > 1.0f)
+            return;
+        const f32 distance = Sqrt(VectorSingle(square)).x;
+        if(distance >= radius)
+            return;
+        f32 send = wet;
+        if(fade > 0.0f)
+            send = wet * Min(1.0f, (radius - distance) / fade);
+        if(priority > this.m_priority || send > this.reverb){
+            this.m_priority = priority;
+            this.reverb = send;
+        }
+    }
+
+    public AudioAcousticMix resolve(const VectorSingle listener, const VectorSingle emitter, mut AudioSpatialMix spatial)const{
+        AudioAcousticMix result = AudioAcousticMix();
+        if(!spatial.enabled || spatial.gain <= 0.0f)
+            return result;
+        result.reverb = this.reverb;
+        const VectorSingle offset = VectorSingle(emitter - listener, 0.0f);
+        if(Dot(offset.xyz, offset.xyz) == 0.0f)
+            return result;
+        VectorSingle passage = VectorSingle(1.0f);
+        for(const AudioOcclusionBox box : this.obstacles){
+            if(box.intersects(listener, emitter))
+                passage = passage * VectorSingle(box.transmission, 1.0f - box.occlusion, 1.0f, 1.0f);
+        }
+        spatial.gain *= passage.x;
+        result.occlusion = 1.0f - passage.y;
+        return result;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<void, AudioError> PrepareAudioAcoustics(mut AudioMixer mixer){
+    AudioEffectDesc filter;
+    filter.set<AudioLowPass>(AudioFilterParams());
+    AudioEffectDesc room;
+    room.set<AudioReverb>(AudioReverbParams());
+    return mixer.prepareAcoustics(filter, room, AudioAcousticsConfig());
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

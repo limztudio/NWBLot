@@ -12,6 +12,10 @@ nwb_declare_static_library(nwb_audio_spatial)
 nwb_target_adhd_sources(nwb_audio_spatial NAMESPACE "NWB::Impl" SOURCES "${CMAKE_CURRENT_LIST_DIR}/spatial.adhd")
 target_link_libraries(nwb_audio_spatial PUBLIC nwb_audio)
 
+nwb_declare_static_library(nwb_audio_acoustics)
+nwb_target_adhd_sources(nwb_audio_acoustics NAMESPACE "NWB::Impl" SOURCES "${CMAKE_CURRENT_LIST_DIR}/acoustics.adhd")
+target_link_libraries(nwb_audio_acoustics PUBLIC nwb_audio_effects)
+
 nwb_declare_static_library(nwb_audio_events)
 nwb_target_adhd_sources(nwb_audio_events NAMESPACE "NWB::Impl" SOURCES "${CMAKE_CURRENT_LIST_DIR}/events.adhd")
 target_link_libraries(nwb_audio_events PUBLIC nwb_audio)

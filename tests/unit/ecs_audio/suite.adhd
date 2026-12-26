@@ -1229,6 +1229,75 @@ void VerifyAudioEcs_SceneMusicRetriesAnOutroWhenTheIntroReleasesItsVoices(){
     EXPECT_EQ(test.renderer.mixer().stats().value().playing, 0u);
 }
 
+void VerifyAudioEcs_MovingOccludersChangeTheSpatialPathWithoutRestartingTheSource(){
+    AudioWorld test;
+    ASSERT_TRUE(test.renderer.start().has_value());
+    test.install();
+    Entity camera = test.world.createEntity();
+    camera.addComponent<AudioListenerComponent>().enabled = true;
+    camera.addComponent<TransformComponent>().position = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+    Entity source = test.world.createEntity();
+    source.addComponent<TransformComponent>().position = f32x4(4.0f, 0.0f, 0.0f, 0.0f);
+    mut AudioEmitterComponent emitter = source.addComponent<AudioEmitterComponent>();
+    emitter.clip = AssetRef<AudioClipAsset>(s_AudioFixturePath);
+    emitter.spatial = true;
+    emitter.minDistance = 4.0f;
+    emitter.looping = true;
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[1u], 0.25f);
+    EXPECT_FALSE(test.renderer.mixer().acousticsPrepared());
+
+    Entity barrier = test.world.createEntity();
+    barrier.addComponent<TransformComponent>().position = f32x4(2.0f, 0.0f, 0.0f, 0.0f);
+    mut AudioOccluderComponent wall = barrier.addComponent<AudioOccluderComponent>();
+    wall.occlusion = 0.0f;
+    wall.transmission = 0.5f;
+    ASSERT_TRUE(test.tickThroughRamp());
+    EXPECT_TRUE(test.renderer.mixer().acousticsPrepared());
+    EXPECT_EQ(test.output[0u], 0.0f);
+    EXPECT_EQ(test.output[1u], 0.125f);
+    wall.occlusion = 1.0f;
+    ASSERT_TRUE(test.tickThroughRamp());
+    EXPECT_TRUE(Abs(test.output[3u]) < 0.125f);
+    barrier.getComponent<TransformComponent>().position = f32x4(2.0f, 4.0f, 0.0f, 0.0f);
+    ASSERT_TRUE(test.tickThroughRamp());
+    EXPECT_EQ(test.output[1u], 0.25f);
+    EXPECT_EQ(test.reads, 1u);
+    EXPECT_EQ(test.renderer.mixer().stats().value().playing, 1u);
+}
+
+void VerifyAudioEcs_ReverbZoneInjectsOnlySpatialSamplesAndLetsTheTailDecayAfterExit(){
+    AudioWorld test;
+    ASSERT_TRUE(test.renderer.start().has_value());
+    test.install();
+    Entity camera = test.world.createEntity();
+    camera.addComponent<AudioListenerComponent>().enabled = true;
+    camera.addComponent<TransformComponent>().position = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+    Entity room = test.world.createEntity();
+    room.addComponent<TransformComponent>().position = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+    room.addComponent<AudioReverbZoneComponent>().wet = 1.0f;
+    Entity source = test.world.createEntity();
+    source.addComponent<TransformComponent>().position = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
+    mut AudioEmitterComponent emitter = source.addComponent<AudioEmitterComponent>();
+    emitter.clip = AssetRef<AudioClipAsset>(s_AudioFixturePath);
+    emitter.spatial = true;
+    const ComponentInstanceId dry = AddEmitter(source, -1.0f);
+    const Optional<mut AudioEmitterComponent> other = source.borrowComponentById<AudioEmitterComponent>(dry);
+    ASSERT_TRUE(other.has_value());
+    other.value().looping = false;
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[0u], 0.25f);
+    EXPECT_EQ(test.output[1u], 0.25f);
+    camera.getComponent<TransformComponent>().position = f32x4(20.0f, 0.0f, 0.0f, 0.0f);
+    ASSERT_TRUE(test.world.tick(0.016f).has_value());
+    Array<f32, 1620u> tail;
+    mut Span<f32> samples(tail.data(), tail.size());
+    ASSERT_TRUE(test.renderer.render(samples).has_value());
+    EXPECT_EQ(tail[2u * (701u - 2u)], 0.0f);
+    EXPECT_EQ(tail[2u * (809u - 2u) + 1u], 0.0625f);
+    EXPECT_EQ(test.renderer.mixer().stats().value().playing, 0u);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1261,6 +1330,8 @@ NWB_ADHD_GTEST(AudioEcs, InvalidIncomingLayersLeaveThePlayingTrackAndBeatOriginI
 NWB_ADHD_GTEST(AudioEcs, AStreamThatMissesTheBarLeavesTheOldLoopPlayingUntilTheNextBar, VerifyAudioEcs_AStreamThatMissesTheBarLeavesTheOldLoopPlayingUntilTheNextBar)
 NWB_ADHD_GTEST(AudioEcs, FailedMusicPreparationCannotStealTheOutgoingVoice, VerifyAudioEcs_FailedMusicPreparationCannotStealTheOutgoingVoice)
 NWB_ADHD_GTEST(AudioEcs, SceneMusicRetriesAnOutroWhenTheIntroReleasesItsVoices, VerifyAudioEcs_SceneMusicRetriesAnOutroWhenTheIntroReleasesItsVoices)
+NWB_ADHD_GTEST(AudioEcs, MovingOccludersChangeTheSpatialPathWithoutRestartingTheSource, VerifyAudioEcs_MovingOccludersChangeTheSpatialPathWithoutRestartingTheSource)
+NWB_ADHD_GTEST(AudioEcs, ReverbZoneInjectsOnlySpatialSamplesAndLetsTheTailDecayAfterExit, VerifyAudioEcs_ReverbZoneInjectsOnlySpatialSamplesAndLetsTheTailDecayAfterExit)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

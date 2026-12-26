@@ -19,6 +19,10 @@ extern class AudioMixer{
     Expected<void, AudioError> prepareTimeline(const AudioTimelineConfig config);
     Expected<void, AudioError> clearTimeline();
     Expected<void, AudioError> scheduleGains(const Span<AudioGainChange> changes);
+    usize requiredAcousticsBytes(const AudioAcousticsConfig config)const;
+    b8 acousticsPrepared()const;
+    Expected<void, AudioError> prepareAcoustics(const AudioEffectDesc occlusion, const AudioEffectDesc reverb, const AudioAcousticsConfig config);
+    Expected<void, AudioError> setAcoustics(const AudioVoiceHandle handle, const AudioAcousticMix mix);
     Expected<AudioVoiceHandle, AudioError> play(const AudioClip clip);
     Expected<AudioVoiceHandle, AudioError> play(const AudioClip clip, const AudioVoiceParams params);
     Expected<void, AudioError> prepareStreaming();

@@ -12,6 +12,10 @@
 
 type AudioMusicPlayerCookEntry = TypedComponentCookEntry<AudioMusicPlayerComponent>;
 type AudioMusicPlayerCodec = TypedComponentAssetCodec<AudioMusicPlayerComponentAsset>;
+type AudioReverbZoneCookEntry = TypedComponentCookEntry<AudioReverbZoneComponent>;
+type AudioReverbZoneCodec = TypedComponentAssetCodec<AudioReverbZoneComponentAsset>;
+type AudioOccluderCookEntry = TypedComponentCookEntry<AudioOccluderComponent>;
+type AudioOccluderCodec = TypedComponentAssetCodec<AudioOccluderComponentAsset>;
 type AudioEmitterCookEntry = TypedComponentCookEntry<AudioEmitterComponent>;
 type AudioListenerCookEntry = TypedComponentCookEntry<AudioListenerComponent>;
 type AudioEmitterCodec = TypedComponentAssetCodec<AudioEmitterComponentAsset>;
@@ -169,6 +173,58 @@ Expected<AudioMusicPlayerCookEntry> ParseAudioMusicPlayerMetadata(const Name vir
     }
     if(!ValidAudioMusicPlayer(entry.component)){
         error("Invalid music player settings in '{}'", file);
+        return MakeUnexpected(Failure());
+    }
+    return entry;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<AudioReverbZoneCookEntry> ParseAudioReverbZoneMetadata(const Name virtualPath, const Path file, const MetascriptValue value){
+    AudioReverbZoneCookEntry entry;
+    if(!AssignCookEntryVirtualPath(virtualPath, file, s_AudioReverbZoneDiagnostic, entry) || !CheckMetadataAssetMap(file, value, s_AudioReverbZoneDiagnostic))
+        return MakeUnexpected(Failure());
+    if(!ValidateMetadataAssetFields(file, value, s_AudioReverbZoneDiagnostic, lambda[](const StringView key) -> b8{
+        return key == "radius" || key == "fade_distance" || key == "wet" || key == "priority" || key == "enabled";
+    }))
+        return MakeUnexpected(Failure());
+    if(
+        !ReadOptionalFiniteF32Field(file, value, s_AudioReverbZoneDiagnostic, "radius", entry.component.radius)
+        || !ReadOptionalFiniteF32Field(file, value, s_AudioReverbZoneDiagnostic, "fade_distance", entry.component.fadeDistance)
+        || !ReadOptionalFiniteF32Field(file, value, s_AudioReverbZoneDiagnostic, "wet", entry.component.wet)
+        || !ReadAudioPriority(file, value, s_AudioReverbZoneDiagnostic, entry.component.priority)
+        || !ReadOptionalMetadataBoolField(file, value, s_AudioReverbZoneDiagnostic, "enabled", entry.component.enabled)
+    )
+        return MakeUnexpected(Failure());
+    if(!ValidAudioReverbZone(entry.component)){
+        error("Invalid audio reverb zone settings in '{}'", file);
+        return MakeUnexpected(Failure());
+    }
+    return entry;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<AudioOccluderCookEntry> ParseAudioOccluderMetadata(const Name virtualPath, const Path file, const MetascriptValue value){
+    AudioOccluderCookEntry entry;
+    if(!AssignCookEntryVirtualPath(virtualPath, file, s_AudioOccluderDiagnostic, entry) || !CheckMetadataAssetMap(file, value, s_AudioOccluderDiagnostic))
+        return MakeUnexpected(Failure());
+    if(!ValidateMetadataAssetFields(file, value, s_AudioOccluderDiagnostic, lambda[](const StringView key) -> b8{
+        return key == "transmission" || key == "occlusion" || key == "enabled";
+    }))
+        return MakeUnexpected(Failure());
+    if(
+        !ReadOptionalFiniteF32Field(file, value, s_AudioOccluderDiagnostic, "transmission", entry.component.transmission)
+        || !ReadOptionalFiniteF32Field(file, value, s_AudioOccluderDiagnostic, "occlusion", entry.component.occlusion)
+        || !ReadOptionalMetadataBoolField(file, value, s_AudioOccluderDiagnostic, "enabled", entry.component.enabled)
+    )
+        return MakeUnexpected(Failure());
+    if(!ValidAudioOccluder(entry.component)){
+        error("Invalid audio occluder settings in '{}'", file);
         return MakeUnexpected(Failure());
     }
     return entry;

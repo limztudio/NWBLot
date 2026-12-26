@@ -30,19 +30,6 @@ inline constexpr u32 s_MaxDelayFrames = 60u * s_AudioSampleRate;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] constexpr u32 HistoryWords(const u32 samples)noexcept{
-    return (samples + 63u) / 64u;
-}
-
-template<typename T>
-[[nodiscard]] usize ArrayBytes(const usize count){
-    return count == 0u ? 0u : Alloc::PersistentArena::StructureAlignedSize(sizeof(T) * count, alignof(T));
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 };
 
 
@@ -53,13 +40,13 @@ usize AudioDsp::RequiredBytes(const AudioMixerConfig& config){
     if(config.busCount == 0u || config.busCount > s_AudioMaxBuses || config.sendCapacity > __hidden_audio_dsp::s_MaxSends || config.effectCapacity > __hidden_audio_dsp::s_MaxEffects || config.delayFrameCapacity > __hidden_audio_dsp::s_MaxDelayFrames)
         return 0u;
 
-    const usize buses = __hidden_audio_dsp::ArrayBytes<Bus>(config.busCount);
-    const usize sends = __hidden_audio_dsp::ArrayBytes<AudioBusSend>(config.sendCapacity);
-    const usize effects = __hidden_audio_dsp::ArrayBytes<Effect>(config.effectCapacity);
-    const usize buffers = __hidden_audio_dsp::ArrayBytes<Buffer>(config.busCount - 1u);
-    const usize history = __hidden_audio_dsp::ArrayBytes<f32>(config.delayFrameCapacity * s_AudioChannels);
-    const usize written = __hidden_audio_dsp::ArrayBytes<u64>(__hidden_audio_dsp::HistoryWords(config.delayFrameCapacity * s_AudioChannels));
-    const usize levels = __hidden_audio_dsp::ArrayBytes<SnapshotLevel>(config.busCount);
+    const usize buses = ArrayBytes<Bus>(config.busCount);
+    const usize sends = ArrayBytes<AudioBusSend>(config.sendCapacity);
+    const usize effects = ArrayBytes<Effect>(config.effectCapacity);
+    const usize buffers = ArrayBytes<Buffer>(config.busCount - 1u);
+    const usize history = ArrayBytes<f32>(config.delayFrameCapacity * s_AudioChannels);
+    const usize written = ArrayBytes<u64>(HistoryWords(config.delayFrameCapacity * s_AudioChannels));
+    const usize levels = ArrayBytes<SnapshotLevel>(config.busCount);
     return 2u * (buses + sends + effects + written) + buffers + history + levels;
 }
 
@@ -77,7 +64,7 @@ Expected<void, AudioError::Enum> AudioDsp::prepare(Alloc::PersistentArena& arena
         if(config.effectCapacity != 0u)
             plan.effects = MakePersistentUnique<Effect[]>(arena, config.effectCapacity);
         if(config.delayFrameCapacity != 0u){
-            plan.written = MakePersistentUnique<u64[]>(arena, __hidden_audio_dsp::HistoryWords(config.delayFrameCapacity * s_AudioChannels));
+            plan.written = MakePersistentUnique<u64[]>(arena, HistoryWords(config.delayFrameCapacity * s_AudioChannels));
             if(!plan.written)
                 return MakeUnexpected(AudioError::OutOfMemory);
         }
@@ -308,7 +295,7 @@ Expected<void, AudioError::Enum> AudioDsp::Plan::compile(const AudioDspGraph& gr
         bus.effectCount = effectCount - bus.firstEffect;
     }
 
-    historyWords = __hidden_audio_dsp::HistoryWords(usedSamples);
+    historyWords = HistoryWords(usedSamples);
     reset();
     rollback.release();
     return {};

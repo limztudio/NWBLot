@@ -3,6 +3,8 @@
 
 
 #include "stream_support.adhd"
+
+#include <impl/audio/acoustics.adhd>
 #include <tests/common/gtest_macros.adhd>
 
 
@@ -228,6 +230,18 @@ void VerifyAudioStreaming_LoopingAndResamplingMatchResidentPlaybackAcrossRingWra
     mut Span<f32> view(output.data(), output.size());
     mut Span<f32> comparison(expected.data(), expected.size());
     for(u32 round = 0u; round < 150u; ++round){
+        if(round == 30u){
+            ASSERT_TRUE(PrepareAudioAcoustics(mixer).has_value());
+            ASSERT_TRUE(PrepareAudioAcoustics(resident.mixer()).has_value());
+        }
+        if(round == 30u || round == 35u){
+            params.acoustics.occlusion = 0.75f;
+            params.acoustics.reverb = 1.0f;
+            if(round == 35u)
+                params.acoustics.occlusion = 0.25f;
+            ASSERT_TRUE(mixer.setAcoustics(voice.value(), params.acoustics).has_value());
+            ASSERT_TRUE(resident.mixer().setAcoustics(reference.value(), params.acoustics).has_value());
+        }
         if(round == 100u || round == 110u){
             params.spatial.enabled = true;
             params.spatial.pan = 1.0f;

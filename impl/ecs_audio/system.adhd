@@ -3,6 +3,7 @@
 
 
 #include <impl/ecs_audio/components.adhd>
+#include <impl/audio/acoustics.adhd>
 #include <impl/audio/music_player.adhd>
 #include <impl/audio/clip_stream.adhd>
 #include <impl/ecs_scene/component_types.adhd>
@@ -86,6 +87,34 @@ AudioListenerFrame ReadAudioListener(mut World world, const AudioListenerFrame p
     return frame;
 }
 
+void ReadAudioEnvironment(mut World world, const AudioListenerFrame listener, mut AudioEnvironment environment){
+    environment.clear();
+    if(!listener.hasTransform)
+        return;
+    const VectorSingle position = VectorSingle(listener.pose.position);
+    world.view<AudioReverbZoneComponent>().each(lambda[mut world, mut environment, const position](const EntityID entity, const AudioReverbZoneComponent zone) -> void{
+        if(!zone.enabled || !ValidAudioReverbZone(zone))
+            return;
+        const Optional<mut TransformComponent> transform = world.borrowComponent<TransformComponent>(entity);
+        if(transform.has_value())
+            environment.zone(position, VectorSingle(transform.value().position), zone.radius, zone.fadeDistance, zone.wet, zone.priority);
+    });
+    world.view<AudioOccluderComponent>().each(lambda[mut world, mut environment](const EntityID entity, const AudioOccluderComponent wall) -> void{
+        if(!wall.enabled || !ValidAudioOccluder(wall))
+            return;
+        const Optional<mut TransformComponent> transform = world.borrowComponent<TransformComponent>(entity);
+        if(!transform.has_value())
+            return;
+        const TransformComponent pose = transform.value();
+        AudioOcclusionBox box;
+        if(!box.configure(VectorSingle(pose.position), VectorSingle(pose.rotation), VectorSingle(pose.scale)))
+            return;
+        box.transmission = wall.transmission;
+        box.occlusion = wall.occlusion;
+        environment.obstacles.push_back(box);
+    });
+}
+
 AudioSpatialMix EmitterSpatialMix(mut World world, const AudioEmitterComponent emitter, mut EmitterPlayback playback, const AudioListenerFrame listener, const f32 delta){
     AudioSpatialMix mix;
     const b8 continuous = listener.continuous && playback.hasPosition;
@@ -132,10 +161,12 @@ void ApplyAudioEvent(const AudioEventControls controls, const AudioEventParamete
     params.pitch = mix.pitch;
 }
 
-AudioVoiceParams EmitterParameters(mut World world, const AudioEmitterComponent emitter, mut EmitterPlayback playback, const AudioListenerFrame listener, const f32 delta){
+AudioVoiceParams EmitterParameters(mut World world, const AudioEmitterComponent emitter, mut EmitterPlayback playback, const AudioListenerFrame listener, const AudioEnvironment environment, const f32 delta){
     AudioVoiceParams params;
     params.volume = (VectorSingle(emitter.volume) * VectorSingle(listener.gain)).x;
     params.spatial = EmitterSpatialMix(world, emitter, playback, listener, delta);
+    if(playback.hasPosition && environment.enabled())
+        params.acoustics = environment.resolve(VectorSingle(listener.pose.position), VectorSingle(playback.previousPosition), params.spatial);
     params.pan = emitter.pan;
     params.pitch = emitter.pitch;
     if(playback.event.valid())
@@ -201,6 +232,13 @@ Expected<void, AudioError> UpdateEmitterPlayback(mut AudioMixer mixer, mut Emitt
             return MakeUnexpected(result.error());
         active.applied.spatial = spatial;
     }
+    const AudioAcousticMix acoustics = desired.acoustics;
+    if(active.applied.acoustics.occlusion != acoustics.occlusion || active.applied.acoustics.reverb != acoustics.reverb){
+        const auto result = mixer.setAcoustics(active.voice, acoustics);
+        if(!result.has_value())
+            return MakeUnexpected(result.error());
+        active.applied.acoustics = acoustics;
+    }
     return Expected<void, AudioError>();
 }
 
@@ -252,12 +290,16 @@ class AudioSystem{
     private HashMap<u32, EmitterPlayback> m_active;
     private Vector<u32> m_removed;
     private AudioListenerFrame m_listener;
+    private AudioEnvironment m_environment;
+    private b8 m_acousticsFailed = false;
     private u64 m_tickFrame = 0u;
     private Optional<usize> m_retryEmitter;
 
     public AudioSystem(mut AssetManager assets, mut AudioMixer mixer){
         this.attach(assets, mixer);
         this.readAccess<AudioListenerComponent>();
+        this.readAccess<AudioReverbZoneComponent>();
+        this.readAccess<AudioOccluderComponent>();
         this.readAccess<AudioMusicPlayerComponent>();
         this.readAccess<TransformComponent>();
         this.writeAccess<AudioEmitterComponent>();
@@ -540,6 +582,8 @@ class AudioSystem{
         this.m_snapshots.clear();
         this.m_removed.clear();
         this.m_listener = AudioListenerFrame();
+        this.m_environment.clear();
+        this.m_acousticsFailed = false;
         this.m_retryEmitter.reset();
         this.m_assets.reset();
         this.m_mixer.reset();
@@ -610,7 +654,7 @@ class AudioSystem{
                     this.m_active.erase(slot);
                     return;
                 }
-                const AudioVoiceParams desired = EmitterParameters(world, emitter, active, this.m_listener, delta);
+                const AudioVoiceParams desired = EmitterParameters(world, emitter, active, this.m_listener, this.m_environment, delta);
                 const auto synced = UpdateEmitterVoice(this.m_mixer.value(), active, desired, emitter.seekRevision());
                 if(synced.has_value() || synced.error() == AudioError::StreamNotReady)
                     return;
@@ -644,7 +688,7 @@ class AudioSystem{
         playback.revision = emitter.playRevision();
         playback.seekRevision = emitter.seekRevision();
         playback.streaming = emitter.streaming;
-        playback.applied = EmitterParameters(world, emitter, playback, this.m_listener, delta);
+        playback.applied = EmitterParameters(world, emitter, playback, this.m_listener, this.m_environment, delta);
         if(!emitter.resolveWindow(this.m_tickFrame, playback.applied)){
             emitter.stop();
             return;
@@ -679,6 +723,20 @@ class AudioSystem{
                 system.syncEmitter(world, entity, instance, emitter, delta, index);
             ++index;
         });
+    }
+
+    private void syncAcoustics(mut World world){
+        ReadAudioEnvironment(world, this.m_listener, this.m_environment);
+        if(!this.m_environment.enabled() || this.m_mixer.value().acousticsPrepared())
+            return;
+        if(!this.m_acousticsFailed){
+            const auto prepared = PrepareAudioAcoustics(this.m_mixer.value());
+            if(prepared.has_value())
+                return;
+            this.m_acousticsFailed = true;
+            warning("AudioSystem could not prepare the acoustic effects. Check the configured voice count and acoustic memory budget.");
+        }
+        this.m_environment.clear();
     }
 
     private void syncMusic(mut World world){
@@ -734,6 +792,7 @@ class AudioSystem{
         this.removeDetached(world);
         this.m_tickFrame = this.m_mixer.value().sampleClock();
         this.m_listener = ReadAudioListener(world, this.m_listener, delta);
+        this.syncAcoustics(world);
         this.syncSnapshot(this.m_listener.snapshot);
         this.syncMusic(world);
         const usize first = this.m_retryEmitter.value_or(0u);

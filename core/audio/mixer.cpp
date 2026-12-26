@@ -447,6 +447,8 @@ void AudioMixer::reset()noexcept{
     m_dsp.reset();
     m_streams.reset();
     m_timeline.reset();
+    m_acousticsActive = false;
+    m_acoustics.reset();
     m_renderHead.store(0u, MemoryOrder::relaxed);
     m_replacements = 0u;
     for(u32 index = 0u; index < m_capacity; ++index){
@@ -470,6 +472,8 @@ void AudioMixer::reset()noexcept{
 }
 
 void AudioMixer::release()noexcept{
+    m_acousticsActive = false;
+    m_acoustics.release();
     m_timeline.release();
     m_renderHead.store(0u, MemoryOrder::relaxed);
     m_streams.release();
@@ -628,6 +632,9 @@ AudioVoiceHandle AudioMixer::publishVoice(const Admission& admission, const Audi
     command.priority = slot.priority;
     command.looping = params.looping;
     command.paused = params.paused;
+    command.acoustics = params.acoustics.enabled();
+    if(command.acoustics)
+        m_acoustics.voices[admission.index].initial = params.acoustics;
     if(admission.action != s_NoAction)
         schedule(admission.action, command, params.startTime, params.stopTime);
     else

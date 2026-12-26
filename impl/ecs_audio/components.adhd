@@ -120,6 +120,22 @@ class AudioMusicPlayerComponent{
     }
 }
 
+[component("audio_reverb_zone")]
+class AudioReverbZoneComponent{
+    public f32 radius = 10.0f;
+    public f32 fadeDistance = 2.0f;
+    public f32 wet = 0.35f;
+    public u32 priority = 0u;
+    public b8 enabled = true;
+}
+
+[component("audio_occluder")]
+class AudioOccluderComponent{
+    public f32 transmission = 0.5f;
+    public f32 occlusion = 0.8f;
+    public b8 enabled = true;
+}
+
 [component("audio_listener")]
 class AudioListenerComponent{
     public AssetRef<AudioSnapshotAsset> snapshot;
@@ -149,6 +165,18 @@ b8 ValidAudioEmitter(const AudioEmitterComponent emitter){
 
 b8 ValidAudioMusicPlayer(const AudioMusicPlayerComponent player){
     return player.track.valid() && player.options().valid();
+}
+
+b8 ValidAudioReverbZone(const AudioReverbZoneComponent zone){
+    return
+        IsFinite(VectorSingle(zone.radius, zone.fadeDistance, zone.wet, 0.0f))
+        && zone.radius > 0.0f && zone.fadeDistance >= 0.0f && zone.fadeDistance <= zone.radius
+        && zone.wet >= 0.0f && zone.wet <= 1.0f && zone.priority <= s_AudioMaxPriority
+    ;
+}
+
+b8 ValidAudioOccluder(const AudioOccluderComponent wall){
+    return IsFinite(VectorSingle(wall.transmission, wall.occlusion, 0.0f, 0.0f)) && wall.transmission >= 0.0f && wall.transmission <= 1.0f && wall.occlusion >= 0.0f && wall.occlusion <= 1.0f;
 }
 
 b8 ValidAudioListener(const AudioListenerComponent listener){

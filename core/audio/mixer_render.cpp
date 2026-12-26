@@ -45,6 +45,12 @@ void AudioMixer::apply(const Command& command)noexcept{
             retire(victim);
         m_slots[index].scheduled = false;
         m_slots[index].gainAction = s_NoAction;
+        if(command.acoustics)
+            m_acousticsActive = true;
+        if(m_acousticsActive){
+            AcousticVoice& lane = m_acoustics.voices[index];
+            lane.set(command.acoustics ? lane.initial : AudioAcousticMix{}, true);
+        }
         const AudioClip& clip = m_slots[index].clip;
         voice = {
             .samples = clip.samples(),
@@ -68,7 +74,13 @@ void AudioMixer::apply(const Command& command)noexcept{
     case AudioMixerOperation::Stop: retire(index); break;
     case AudioMixerOperation::Pause: voice.paused = true; break;
     case AudioMixerOperation::Resume: voice.paused = false; break;
+    case AudioMixerOperation::Acoustics:
+        m_acousticsActive = true;
+        m_acoustics.voices[index].set({ command.volume, command.pan }, m_slots[index].scheduled || voice.paused);
+        break;
     case AudioMixerOperation::Seek:
+        if(m_acousticsActive)
+            m_acoustics.voices[index].filtering = false;
         voice.position = command.argument * AudioVoice::s_FrameUnits;
         if(m_slots[index].stream != s_NoStream)
             m_streams.m_lanes[m_slots[index].stream].seek(command.argument);
@@ -281,15 +293,25 @@ void AudioMixer::mixRange(const Span<f32> interleaved, const u64 frame)noexcept 
         const AudioGainRamp envelope = gainRamp(index, frame);
         AudioVoiceState::Enum state = AudioVoiceState::Paused;
         const u32 stream = m_slots[index].stream;
+        const b8 acoustic = m_acousticsActive && m_acoustics.voices[index].enabled();
+        const Span<f32> output = voice.virtualized || voice.paused ? interleaved : m_dsp.input(voice.bus, interleaved);
+        const b8 process = acoustic && !voice.virtualized && !voice.paused;
+        const Span<f32> samples = process ? m_acoustics.scratch(output.size()) : output;
         if(stream != s_NoStream){
             AudioStreamLane& lane = m_streams.m_lanes[stream];
             if(!m_selection)
                 voice.streamFrames = m_slots[index].streamReady.load(MemoryOrder::acquire) ? lane.availableFrames() : AudioStreamLane::s_PendingBuffer;
-            state = voice.mix(lane, voice.virtualized ? interleaved : m_dsp.input(voice.bus, interleaved), envelope);
+            state = voice.mix(lane, samples, envelope);
         }
         else if(!voice.paused){
-            voice.mix(voice.virtualized ? interleaved : m_dsp.input(voice.bus, interleaved), envelope);
+            voice.mix(samples, envelope);
             state = voice.position == voice.length ? AudioVoiceState::Stopped : AudioVoiceState::Playing;
+        }
+        if(process)
+            m_acoustics.route(index, output);
+        else if(acoustic && voice.virtualized){
+            AcousticVoice& lane = m_acoustics.voices[index];
+            lane.set(lane.target, true);
         }
         if(state == AudioVoiceState::Stopped){
             retire(index);
@@ -300,6 +322,8 @@ void AudioMixer::mixRange(const Span<f32> interleaved, const u64 frame)noexcept 
         m_slots[index].snapshot.store({ state, voice.sourceFrame() }, MemoryOrder::release);
     }
 
+    if(m_acousticsActive && m_acoustics.tail)
+        m_acoustics.process(m_dsp.input(m_acoustics.bus, interleaved));
     m_dsp.process(interleaved);
 }
 

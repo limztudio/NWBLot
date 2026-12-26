@@ -85,7 +85,7 @@ void Scale(const Span<f32> samples, const f32 gain)noexcept{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void AudioDsp::Plan::process(const u32 first, const u32 count, const Span<f32> samples, const Span<f32> history)noexcept{
+void AudioDsp::Plan::process(const u32 first, const u32 count, const Span<f32> samples, const Span<f32> history)noexcept NWB_AUDIO_NONBLOCKING{
     const Span<u64> bits(written.get(), historyWords);
     for(u32 i = 0u; i < count; ++i){
         Effect& effect = effects[first + i];

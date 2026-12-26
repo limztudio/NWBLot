@@ -1,0 +1,197 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "stream_support.adhd"
+
+#include <impl/audio/acoustics.adhd>
+#include <tests/common/gtest_macros.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyAudioAcoustics_UnpreparedAndOversizedEffectsFailBeforePublishingAnyVoices(){
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    const Array<f32, 1u> pcm = Array<f32, 1u>(1.0f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.acoustics.reverb = 0.5f;
+    EXPECT_FALSE(mixer.play(clip.value(), params).has_value());
+    EXPECT_EQ(mixer.stats().value().pending, 0u);
+
+    AudioEffectDesc filter;
+    filter.set<AudioLowPass>(AudioFilterParams());
+    AudioEffectDesc room;
+    room.set<AudioReverb>(AudioReverbParams());
+    AudioAcousticsConfig config = AudioAcousticsConfig();
+    const usize size = mixer.requiredAcousticsBytes(config);
+    ASSERT_TRUE(size > 0u && size <= config.memoryBudgetBytes);
+    config.memoryBudgetBytes = size - 1u;
+    const auto failed = mixer.prepareAcoustics(filter, room, config);
+    ASSERT_FALSE(failed.has_value());
+    EXPECT_EQ(failed.error(), AudioError::AcousticsBudgetExceeded);
+    config.memoryBudgetBytes = size;
+    config.historySamples = 16u;
+    EXPECT_FALSE(mixer.prepareAcoustics(filter, room, config).has_value());
+    EXPECT_FALSE(mixer.acousticsPrepared());
+    config.historySamples = 4096u;
+    EXPECT_FALSE(mixer.prepareAcoustics(room, filter, config).has_value());
+    EXPECT_FALSE(mixer.acousticsPrepared());
+    ASSERT_TRUE(mixer.prepareAcoustics(filter, room, config).has_value());
+    EXPECT_FALSE(mixer.prepareAcoustics(filter, room, config).has_value());
+    params.acoustics.occlusion = bit_cast<f32>(0x7fc00000u);
+    EXPECT_FALSE(mixer.play(clip.value(), params).has_value());
+    params.acoustics.occlusion = 0.0f;
+    const auto voice = mixer.play(clip.value(), params);
+    ASSERT_TRUE(voice.has_value());
+    params.acoustics.reverb = 1.25f;
+    EXPECT_FALSE(mixer.setAcoustics(voice.value(), params.acoustics).has_value());
+}
+
+void VerifyAudioAcoustics_OcclusionIsLocalToEachVoiceAndResetOnSlotReuse(){
+    AudioRenderer renderer;
+    AudioMixerConfig config;
+    config.maxVoices = 2u;
+    ASSERT_TRUE(renderer.start(config).has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    AudioFilterParams settings;
+    settings.cutoffHz = 12000.0f;
+    AudioEffectDesc filter;
+    filter.set<AudioLowPass>(settings);
+    AudioEffectDesc room;
+    room.set<AudioReverb>(AudioReverbParams());
+    ASSERT_TRUE(mixer.prepareAcoustics(filter, room, AudioAcousticsConfig()).has_value());
+    const Array<f32, 1u> pcm = Array<f32, 1u>(1.0f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    Array<f32, 2u> frame;
+    mut Span<f32> samples(frame.data(), frame.size());
+    for(u32 i = 0u; i < 4u; ++i){
+        AudioVoiceParams params;
+        params.pan = 1.0f;
+        ASSERT_TRUE(mixer.play(clip.value(), params).has_value());
+        params.pan = -1.0f;
+        params.acoustics.occlusion = 1.0f;
+        ASSERT_TRUE(mixer.play(clip.value(), params).has_value());
+        ASSERT_TRUE(renderer.render(samples).has_value());
+        EXPECT_EQ(frame[0u], 0.5f);
+        EXPECT_EQ(frame[1u], 1.0f);
+        ASSERT_TRUE(mixer.collectFinished().has_value());
+    }
+}
+
+void VerifyAudioAcoustics_ProjectRoomReturnsToItsOwnBusAndRampsAcrossOddSpans(){
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    AudioEffectDesc filter;
+    filter.set<AudioLowPass>(AudioFilterParams());
+    AudioEffectDesc room;
+    ProjectEchoParams echo;
+    echo.samples = 2u;
+    echo.gain = 1.0f;
+    room.set<ProjectEcho>(echo);
+    room.bus = 2u;
+    ASSERT_TRUE(mixer.setBusGain(2u, 0.5f).has_value());
+    ASSERT_TRUE(mixer.prepareAcoustics(filter, room, AudioAcousticsConfig()).has_value());
+    const Array<f32, 1u> pcm = Array<f32, 1u>(0.5f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.looping = true;
+    const auto voice = mixer.play(clip.value(), params);
+    ASSERT_TRUE(voice.has_value());
+    params.acoustics.reverb = 1.0f;
+    ASSERT_TRUE(mixer.setAcoustics(voice.value(), params.acoustics).has_value());
+    Array<f32, 130u> output;
+    mut Span<f32> all(output.data(), output.size());
+    mut Span<f32> first = all.subspan(0u, 6u);
+    mut Span<f32> rest = all.subspan(6u, output.size() - 6u);
+    ASSERT_TRUE(renderer.render(first).has_value());
+    ASSERT_TRUE(renderer.render(rest).has_value());
+    for(u32 i = 0u; i <= s_AudioSpatialRampFrames; ++i){
+        EXPECT_EQ(output[2u * i], 0.5f + cast<f32>(i) / 256.0f);
+        EXPECT_EQ(output[2u * i + 1u], output[2u * i]);
+    }
+    ASSERT_TRUE(mixer.stop(voice.value()).has_value());
+    ASSERT_TRUE(renderer.render(first).has_value());
+    EXPECT_EQ(output[0u], 0.25f);
+    EXPECT_EQ(output[2u], 0.0f);
+}
+
+void VerifyAudioAcoustics_ZoneFalloffAndOverlappingRotatedWallsUseWorldSpace(){
+    AudioEnvironment environment;
+    const VectorSingle origin = VectorSingle(0.0f);
+    environment.zone(origin, origin, 2.0f, 0.0f, 1.0f, 0u);
+    environment.zone(origin, VectorSingle(3.0f, 0.0f, 0.0f, 0.0f), 4.0f, 2.0f, 0.5f, 1u);
+    environment.zone(origin, origin, 4.0f, 0.0f, 0.125f, 1u);
+    EXPECT_EQ(environment.reverb, 0.25f);
+    AudioOcclusionBox box;
+    const VectorSingle center = VectorSingle(2.0f, 1.0f, 0.0f, 0.0f);
+    const VectorSingle size = VectorSingle(-4.0f, 0.2f, 2.0f, 0.0f);
+    const VectorSingle end = VectorSingle(4.0f, 0.0f, 0.0f, 0.0f);
+    EXPECT_FALSE(box.configure(center, origin, size));
+    ASSERT_TRUE(box.configure(center, VectorSingle(0.0f, 0.0f, 0.0f, 1.0f), size));
+    EXPECT_FALSE(box.intersects(origin, end));
+    ASSERT_TRUE(box.configure(center, VectorSingle(0.0f, 0.0f, 1.0f, 1.0f), size));
+    EXPECT_TRUE(box.intersects(origin, end));
+    EXPECT_FALSE(box.intersects(origin, end * VectorSingle(0.25f)));
+    box.occlusion = 0.5f;
+    environment.obstacles.push_back(box);
+    environment.obstacles.push_back(box);
+    AudioSpatialMix spatial;
+    spatial.enabled = true;
+    const AudioAcousticMix mix = environment.resolve(origin, end, spatial);
+    EXPECT_EQ(spatial.gain, 0.25f);
+    EXPECT_EQ(mix.occlusion, 0.75f);
+    EXPECT_EQ(mix.reverb, 0.25f);
+    spatial.enabled = false;
+    EXPECT_FALSE(environment.resolve(origin, end, spatial).enabled());
+    environment.clear();
+    EXPECT_FALSE(environment.enabled());
+}
+
+void VerifyAudioAcoustics_DedicatedWorkerAdoptsPreparedEffectsAndReleasesTheirArenaOnStop(){
+    const Name owner = "core/audio/acoustics";
+    const ArenaMemoryStats before = OwnerStats(owner);
+    AudioStream stream;
+    ASSERT_TRUE(stream.start().has_value());
+    mut AudioMixer mixer = stream.mixer();
+    EXPECT_FALSE(mixer.acousticsPrepared());
+    const usize needed = mixer.requiredAcousticsBytes(AudioAcousticsConfig());
+    ASSERT_TRUE(PrepareAudioAcoustics(mixer).has_value());
+    EXPECT_EQ(OwnerStats(owner).reservedBytes, before.reservedBytes + needed);
+    const Array<f32, 1u> pcm = Array<f32, 1u>(1.0f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.acoustics.reverb = 0.5f;
+    ASSERT_TRUE(mixer.play(clip.value(), params).has_value());
+    Array<f32, s_AudioBufferFrames * s_AudioChannels> samples;
+    mut Span<f32> output(samples.data(), samples.size());
+    ASSERT_EQ(stream.read(output).value(), s_AudioBufferFrames);
+    ASSERT_TRUE(WaitForAudioFrames(stream, 2u * s_AudioBufferFrames));
+    ASSERT_EQ(stream.read(output).value(), s_AudioBufferFrames);
+    EXPECT_EQ(samples[0u], 1.0f);
+    EXPECT_EQ(samples[2u * 701u], 0.125f);
+    stream.stop();
+    EXPECT_EQ(OwnerStats(owner).reservedBytes, before.reservedBytes);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(AudioAcoustics, UnpreparedAndOversizedEffectsFailBeforePublishingAnyVoices, VerifyAudioAcoustics_UnpreparedAndOversizedEffectsFailBeforePublishingAnyVoices)
+NWB_ADHD_GTEST(AudioAcoustics, OcclusionIsLocalToEachVoiceAndResetOnSlotReuse, VerifyAudioAcoustics_OcclusionIsLocalToEachVoiceAndResetOnSlotReuse)
+NWB_ADHD_GTEST(AudioAcoustics, ProjectRoomReturnsToItsOwnBusAndRampsAcrossOddSpans, VerifyAudioAcoustics_ProjectRoomReturnsToItsOwnBusAndRampsAcrossOddSpans)
+NWB_ADHD_GTEST(AudioAcoustics, ZoneFalloffAndOverlappingRotatedWallsUseWorldSpace, VerifyAudioAcoustics_ZoneFalloffAndOverlappingRotatedWallsUseWorldSpace)
+NWB_ADHD_GTEST(AudioAcoustics, DedicatedWorkerAdoptsPreparedEffectsAndReleasesTheirArenaOnStop, VerifyAudioAcoustics_DedicatedWorkerAdoptsPreparedEffectsAndReleasesTheirArenaOnStop)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

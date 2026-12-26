@@ -42,6 +42,7 @@ namespace AudioMixerOperation{
         Resume,
         Mix,
         Automate,
+        Acoustics,
         Seek,
         Looping,
         Priority,
@@ -88,9 +89,10 @@ private:
         f32 pan = 0.0f;
         f32 pitch = 1.0f;
         u8 priority = s_AudioDefaultPriority;
-        b8 looping = false;
-        b8 paused = false;
-        b8 spatial = false;
+        b8 looping : 1 = false;
+        b8 paused : 1 = false;
+        b8 spatial : 1 = false;
+        b8 acoustics : 1 = false;
     };
 
     static_assert(sizeof(Command) == 32u);
@@ -121,6 +123,37 @@ private:
         void siftDown(u32 position)noexcept;
         [[nodiscard]] u16 pop()noexcept NWB_AUDIO_NONBLOCKING;
         void prune(Span<const AudioVoice> voices, Span<const Slot> slots)noexcept NWB_AUDIO_NONBLOCKING;
+    };
+
+    struct AcousticVoice{
+        AudioAcousticMix initial;
+        AudioAcousticMix current;
+        AudioAcousticMix target;
+        u32 remaining = 0u;
+        b8 filtering = false;
+
+
+        [[nodiscard]] b8 enabled()const noexcept{ return remaining || current.enabled(); }
+        void set(const AudioAcousticMix& mix, b8 immediate)noexcept NWB_AUDIO_NONBLOCKING;
+    };
+
+    struct Acoustics{
+        Optional<Alloc::PersistentArena> arena;
+        AudioDsp::Plan plan;
+        PersistentUniquePtr<AcousticVoice[]> voices;
+        PersistentUniquePtr<AudioDsp::Buffer[]> buffers;
+        PersistentUniquePtr<f32[]> history;
+        u32 capacity = 0u;
+        u32 bus = 0u;
+        u32 samples = 0u;
+        b8 tail = false;
+
+
+        void reset()noexcept;
+        void release()noexcept;
+        [[nodiscard]] Span<f32> scratch(usize size)noexcept NWB_AUDIO_NONBLOCKING;
+        void route(u32 index, Span<f32> output)noexcept NWB_AUDIO_NONBLOCKING;
+        void process(Span<f32> output)noexcept NWB_AUDIO_NONBLOCKING;
     };
 
     struct Admission{
@@ -174,6 +207,10 @@ public:
     [[nodiscard]] Expected<void, AudioError::Enum> prepareTimeline(const AudioTimelineConfig& config = {});
     [[nodiscard]] Expected<void, AudioError::Enum> clearTimeline()noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> scheduleGains(Span<const AudioGainChange> changes)noexcept;
+    [[nodiscard]] usize requiredAcousticsBytes(const AudioAcousticsConfig& config)const;
+    [[nodiscard]] b8 acousticsPrepared()const noexcept{ return m_acoustics.arena.has_value(); }
+    [[nodiscard]] Expected<void, AudioError::Enum> prepareAcoustics(const AudioEffectDesc& occlusion, const AudioEffectDesc& reverb, const AudioAcousticsConfig& config);
+    [[nodiscard]] Expected<void, AudioError::Enum> setAcoustics(AudioVoiceHandle handle, const AudioAcousticMix& mix)noexcept;
     [[nodiscard]] Expected<AudioVoiceHandle, AudioError::Enum> play(const AudioClip& clip, const AudioVoiceParams& params = {})noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> prepareStreaming(const AudioStreamingConfig& config = {});
     [[nodiscard]] Expected<AudioVoiceHandle, AudioError::Enum> playStream(const IAudioStreamSource& source, const Name& path, const AudioVoiceParams& params = {});
@@ -216,6 +253,7 @@ private:
     void release()noexcept;
     void releaseStream(u32 index)noexcept;
     [[nodiscard]] b8 acquireStream(u32 index)noexcept;
+    [[nodiscard]] b8 validAcoustics(const AudioAcousticMix& mix)const noexcept;
     [[nodiscard]] Expected<Admission, AudioError::Enum> admit(const AudioVoiceParams& params, b8 streaming)noexcept;
     [[nodiscard]] Expected<u16, AudioError::Enum> reserveAction()noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> checkProducer()const noexcept;
@@ -247,6 +285,8 @@ private:
     AudioDsp m_dsp;
     AudioStreamingPool m_streams;
     Timeline m_timeline;
+    Acoustics m_acoustics;
+    b8 m_acousticsActive = false;
     PersistentUniquePtr<Slot[]> m_slots;
     PersistentUniquePtr<AudioVoice[]> m_voices;
     PersistentUniquePtr<Command[]> m_commands;

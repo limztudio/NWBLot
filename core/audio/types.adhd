@@ -53,6 +53,8 @@ extern enum AudioError : u8{
     InvalidBus,
     InvalidDspGraph,
     DspCapacityExceeded,
+    InvalidAcoustics,
+    AcousticsBudgetExceeded,
     GraphPending,
     SnapshotPending,
     InvalidSnapshot,
@@ -142,6 +144,19 @@ extern class AudioSpatialMix{
     b8 enabled;
 };
 
+[cpp_name("::NWB::Core::AudioAcousticsConfig")]
+extern class AudioAcousticsConfig{
+    usize memoryBudgetBytes;
+    u32 historySamples;
+};
+
+[cpp_name("::NWB::Core::AudioAcousticMix")]
+extern class AudioAcousticMix{
+    f32 occlusion;
+    f32 reverb;
+    b8 enabled()const;
+};
+
 [cpp_name("::NWB::Core::AudioVoiceParams")]
 extern class AudioVoiceParams{
     f32 volume;
@@ -155,6 +170,7 @@ extern class AudioVoiceParams{
     b8 paused;
     b8 allowReplacement;
     AudioSpatialMix spatial;
+    AudioAcousticMix acoustics;
     u32 priority;
     u64 group;
     u32 maxInstances;

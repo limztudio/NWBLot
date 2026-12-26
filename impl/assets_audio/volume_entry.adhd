@@ -19,6 +19,14 @@ Expected<AudioMusicPlayerComponentAsset> CookAudioMusicPlayer(const AudioMusicPl
     return BuildComponentAssetFromEntry<AudioMusicPlayerComponentAsset, AudioMusicPlayerCookEntry>(entry);
 }
 
+Expected<AudioReverbZoneComponentAsset> CookAudioReverbZone(const AudioReverbZoneCookEntry entry){
+    return BuildComponentAssetFromEntry<AudioReverbZoneComponentAsset, AudioReverbZoneCookEntry>(entry);
+}
+
+Expected<AudioOccluderComponentAsset> CookAudioOccluder(const AudioOccluderCookEntry entry){
+    return BuildComponentAssetFromEntry<AudioOccluderComponentAsset, AudioOccluderCookEntry>(entry);
+}
+
 Expected<AudioListenerComponentAsset> CookAudioListener(const AudioListenerCookEntry entry){
     return BuildComponentAssetFromEntry<AudioListenerComponentAsset, AudioListenerCookEntry>(entry);
 }
@@ -75,6 +83,16 @@ b8 ExtractAudioMusicPlayerDependencies(const CookDependencyItemContext context, 
     return entry.has_value() && collector.addAssetDependency(entry.value().component.track.name(), AudioMusicAsset::AssetTypeName());
 }
 
+b8 ExtractAudioReverbZoneDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
+    const auto entry = ReadCookDependencyEntry<AudioReverbZoneCookEntry>(context, s_AudioReverbZoneDiagnostic, ParseAudioReverbZoneMetadata);
+    return entry.has_value();
+}
+
+b8 ExtractAudioOccluderDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
+    const auto entry = ReadCookDependencyEntry<AudioOccluderCookEntry>(context, s_AudioOccluderDiagnostic, ParseAudioOccluderMetadata);
+    return entry.has_value();
+}
+
 b8 RegisterAudioCookDependencies(mut CookDependencyRegistry registry){
     return
         registry.registerType(AudioMusicAsset::AssetTypeName(), ExtractAudioMusicDependencies)
@@ -82,6 +100,8 @@ b8 RegisterAudioCookDependencies(mut CookDependencyRegistry registry){
         && registry.registerType(AudioSnapshotAsset::AssetTypeName(), ExtractAudioSnapshotDependencies)
         && registry.registerType(AudioEmitterComponentAsset::AssetTypeName(), ExtractAudioEmitterDependencies, IComponent::AssetTypeName())
         && registry.registerType(AudioMusicPlayerComponentAsset::AssetTypeName(), ExtractAudioMusicPlayerDependencies, IComponent::AssetTypeName())
+        && registry.registerType(AudioReverbZoneComponentAsset::AssetTypeName(), ExtractAudioReverbZoneDependencies, IComponent::AssetTypeName())
+        && registry.registerType(AudioOccluderComponentAsset::AssetTypeName(), ExtractAudioOccluderDependencies, IComponent::AssetTypeName())
         && registry.registerType(AudioListenerComponentAsset::AssetTypeName(), ExtractAudioListenerDependencies, IComponent::AssetTypeName())
     ;
 }
@@ -101,6 +121,8 @@ registration CookEntry(AudioSnapshotCookEntry, AudioSnapshotAsset, AudioSnapshot
 registration CookEntry(AudioEmitterCookEntry, AudioEmitterComponentAsset, AudioEmitterCodec, s_AudioEmitterDiagnostic, true, "component", true, ParseAudioEmitterMetadata, CookAudioEmitter);
 registration CookEntry(AudioListenerCookEntry, AudioListenerComponentAsset, AudioListenerCodec, s_AudioListenerDiagnostic, true, "component", true, ParseAudioListenerMetadata, CookAudioListener);
 registration CookEntry(AudioMusicPlayerCookEntry, AudioMusicPlayerComponentAsset, AudioMusicPlayerCodec, s_AudioMusicPlayerDiagnostic, true, "component", true, ParseAudioMusicPlayerMetadata, CookAudioMusicPlayer);
+registration CookEntry(AudioReverbZoneCookEntry, AudioReverbZoneComponentAsset, AudioReverbZoneCodec, s_AudioReverbZoneDiagnostic, true, "component", true, ParseAudioReverbZoneMetadata, CookAudioReverbZone);
+registration CookEntry(AudioOccluderCookEntry, AudioOccluderComponentAsset, AudioOccluderCodec, s_AudioOccluderDiagnostic, true, "component", true, ParseAudioOccluderMetadata, CookAudioOccluder);
 registration CookDependency(RegisterAudioCookDependencies);
 
 

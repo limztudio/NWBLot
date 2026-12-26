@@ -67,6 +67,8 @@ namespace AudioError{
         InvalidBus,
         InvalidDspGraph,
         DspCapacityExceeded,
+        InvalidAcoustics,
+        AcousticsBudgetExceeded,
         GraphPending,
         SnapshotPending,
         InvalidSnapshot,
@@ -154,6 +156,19 @@ struct AudioSpatialMix{
     b8 enabled = false;
 };
 
+struct AudioAcousticsConfig{
+    usize memoryBudgetBytes = 64u * 1024u;
+    u32 historySamples = 4096u;
+};
+
+struct AudioAcousticMix{
+    f32 occlusion = 0.0f;
+    f32 reverb = 0.0f;
+
+
+    [[nodiscard]] b8 enabled()const noexcept{ return occlusion != 0.0f || reverb != 0.0f; }
+};
+
 struct AudioVoiceParams{
     f32 volume = 1.0f;
     f32 pan = 0.0f;
@@ -166,6 +181,7 @@ struct AudioVoiceParams{
     b8 paused = false;
     b8 allowReplacement = true;
     AudioSpatialMix spatial{};
+    AudioAcousticMix acoustics{};
     u32 priority = s_AudioInheritPriority;
     u64 group = 0u;
     u32 maxInstances = 0u;

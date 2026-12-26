@@ -107,11 +107,20 @@ private:
         void reset()noexcept;
         [[nodiscard]] b8 sort(u32 busCount)noexcept;
         [[nodiscard]] Expected<void, AudioError::Enum> compile(const AudioDspGraph& graph, const AudioMixerConfig& config)noexcept;
-        void process(u32 first, u32 count, Span<f32> samples, Span<f32> history)noexcept;
+        void process(u32 first, u32 count, Span<f32> samples, Span<f32> history)noexcept NWB_AUDIO_NONBLOCKING;
     };
 
 
 private:
+    [[nodiscard]] static constexpr u32 HistoryWords(const u32 samples)noexcept{
+        return (samples + 63u) / 64u;
+    }
+
+    template<typename T>
+    [[nodiscard]] static usize ArrayBytes(const usize count){
+        return count == 0u ? 0u : Alloc::PersistentArena::StructureAlignedSize(sizeof(T) * count, alignof(T));
+    }
+
     [[nodiscard]] static usize RequiredBytes(const AudioMixerConfig& config);
     [[nodiscard]] static b8 ValidGain(f32 gain)noexcept;
 

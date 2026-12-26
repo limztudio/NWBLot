@@ -340,6 +340,42 @@ void VerifyAudioAsset_MusicPayloadRejectsCorruptMeterAndLayerCountsWithoutReplac
     EXPECT_EQ(loaded.component.intensity, 0.75f);
 }
 
+void VerifyAudioAsset_AcousticComponentsValidateBinaryFieldsBeforeUpdatingTheScene(){
+    CapturingLogger logger;
+    LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::ReportOnly);
+    Vector<u8> binary;
+    AudioReverbZoneComponentAsset zone(Name("project/audio/zone"));
+    zone.component.radius = 1.0f;
+    zone.component.fadeDistance = 2.0f;
+    EXPECT_FALSE(SerializeComponentAsset(zone, binary));
+    zone.component.fadeDistance = 0.25f;
+    zone.component.priority = 256u;
+    EXPECT_FALSE(SerializeComponentAsset(zone, binary));
+    zone.component.priority = 17u;
+    ASSERT_TRUE(SerializeComponentAsset(zone, binary));
+    AudioReverbZoneComponentAsset loaded(Name("project/audio/zone"));
+    ASSERT_TRUE(loaded.loadBinary(Span<u8>(binary)));
+    EXPECT_EQ(loaded.component.priority, 17u);
+    binary.back() = 255u;
+    EXPECT_FALSE(loaded.loadBinary(Span<u8>(binary)));
+    EXPECT_EQ(loaded.component.fadeDistance, 0.25f);
+
+    AudioOccluderComponentAsset wall(Name("project/audio/wall"));
+    wall.component.transmission = -0.125f;
+    EXPECT_FALSE(SerializeComponentAsset(wall, binary));
+    wall.component.transmission = 0.125f;
+    wall.component.occlusion = 0.75f;
+    wall.component.enabled = false;
+    ASSERT_TRUE(SerializeComponentAsset(wall, binary));
+    AudioOccluderComponentAsset restored(Name("project/audio/wall"));
+    ASSERT_TRUE(restored.loadBinary(Span<u8>(binary)));
+    binary[binary.size() - 4u] = 2u;
+    EXPECT_FALSE(restored.loadBinary(Span<u8>(binary)));
+    EXPECT_EQ(restored.component.transmission, 0.125f);
+    EXPECT_EQ(restored.component.occlusion, 0.75f);
+    EXPECT_FALSE(restored.component.enabled);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -349,6 +385,7 @@ NWB_ADHD_GTEST(AudioAsset, ComponentEnvelopesValidateTypesFlagsAndParameterRange
 NWB_ADHD_GTEST(AudioAsset, EventRejectsAmbiguousSourcesAndCorruptBindingsWithoutReplacingLoadedData, VerifyAudioAsset_EventRejectsAmbiguousSourcesAndCorruptBindingsWithoutReplacingLoadedData)
 NWB_ADHD_GTEST(AudioAsset, SnapshotRejectsUnknownBusesNonfiniteGainsAndWrongPayloadTypes, VerifyAudioAsset_SnapshotRejectsUnknownBusesNonfiniteGainsAndWrongPayloadTypes)
 NWB_ADHD_GTEST(AudioAsset, MusicPayloadRejectsCorruptMeterAndLayerCountsWithoutReplacingTheTrack, VerifyAudioAsset_MusicPayloadRejectsCorruptMeterAndLayerCountsWithoutReplacingTheTrack)
+NWB_ADHD_GTEST(AudioAsset, AcousticComponentsValidateBinaryFieldsBeforeUpdatingTheScene, VerifyAudioAsset_AcousticComponentsValidateBinaryFieldsBeforeUpdatingTheScene)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

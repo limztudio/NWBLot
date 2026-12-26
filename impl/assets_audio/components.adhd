@@ -11,6 +11,10 @@
 
 const StringView s_AudioMusicPlayerDiagnostic = "Music player";
 const u32 s_AudioMusicPlayerVersion = 1u;
+const StringView s_AudioReverbZoneDiagnostic = "Audio reverb zone";
+const u32 s_AudioReverbZoneVersion = 1u;
+const StringView s_AudioOccluderDiagnostic = "Audio occluder";
+const u32 s_AudioOccluderVersion = 1u;
 const StringView s_AudioEmitterDiagnostic = "Audio emitter";
 const StringView s_AudioListenerDiagnostic = "Audio listener";
 const u32 s_AudioEmitterVersion = 7u;
@@ -63,6 +67,36 @@ class AudioMusicPlayerComponentAsset : IComponent{
     public b8 validatePayload()const override;
     public void applyToEntity(mut Entity entity)const override{
         entity.addComponent<AudioMusicPlayerComponent>() = this.component;
+    }
+    public b8 serializeComponentPayload(mut Vector<u8> outPayload)const override;
+    public b8 appendValidatedComponentPayload(mut Vector<u8> outBinary)const override;
+}
+
+[asset("audio_reverb_zone_component")]
+class AudioReverbZoneComponentAsset : IComponent{
+    public AudioReverbZoneComponent component;
+
+    public b8 allowsMultipleInstances()const override{ return false; }
+    public b8 loadBinary(const Span<u8> binary)override;
+    public b8 loadComponentPayload(const Span<u8> payload)override;
+    public b8 validatePayload()const override;
+    public void applyToEntity(mut Entity entity)const override{
+        entity.addComponent<AudioReverbZoneComponent>() = this.component;
+    }
+    public b8 serializeComponentPayload(mut Vector<u8> outPayload)const override;
+    public b8 appendValidatedComponentPayload(mut Vector<u8> outBinary)const override;
+}
+
+[asset("audio_occluder_component")]
+class AudioOccluderComponentAsset : IComponent{
+    public AudioOccluderComponent component;
+
+    public b8 allowsMultipleInstances()const override{ return false; }
+    public b8 loadBinary(const Span<u8> binary)override;
+    public b8 loadComponentPayload(const Span<u8> payload)override;
+    public b8 validatePayload()const override;
+    public void applyToEntity(mut Entity entity)const override{
+        entity.addComponent<AudioOccluderComponent>() = this.component;
     }
     public b8 serializeComponentPayload(mut Vector<u8> outPayload)const override;
     public b8 appendValidatedComponentPayload(mut Vector<u8> outBinary)const override;
@@ -122,6 +156,37 @@ class AudioMusicPlayerSettings{
 
 const usize s_AudioMusicPlayerPayloadBytes = size_of<u32>() + size_of<NameHash>() + size_of<AudioMusicPlayerSettings>();
 static_assert(size_of<AudioMusicPlayerSettings>() == 16u, "Music player settings layout mismatch");
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[serialize]
+class AudioReverbZoneSettings{
+    public f32 radius = 0.0f;
+    public f32 fadeDistance = 0.0f;
+    public f32 wet = 0.0f;
+    public u8 priority = 0u;
+    public u8 enabled = 0u;
+    public u16 reserved = 0u;
+}
+
+const usize s_AudioReverbZonePayloadBytes = size_of<u32>() + size_of<AudioReverbZoneSettings>();
+static_assert(size_of<AudioReverbZoneSettings>() == 16u, "Audio reverb zone settings layout mismatch");
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[serialize]
+class AudioOccluderSettings{
+    public f32 transmission = 0.0f;
+    public f32 occlusion = 0.0f;
+    public u32 enabled = 0u;
+}
+
+const usize s_AudioOccluderPayloadBytes = size_of<u32>() + size_of<AudioOccluderSettings>();
+static_assert(size_of<AudioOccluderSettings>() == 12u, "Audio occluder settings layout mismatch");
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

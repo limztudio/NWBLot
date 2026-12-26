@@ -11,7 +11,7 @@
 
 const StringView s_AudioEmitterDiagnostic = "Audio emitter";
 const StringView s_AudioListenerDiagnostic = "Audio listener";
-const u32 s_AudioEmitterVersion = 5u;
+const u32 s_AudioEmitterVersion = 6u;
 const u32 s_AudioListenerVersion = 3u;
 
 
@@ -65,7 +65,7 @@ class AudioEmitterSettings{
     public f32 dopplerScale = 0.0f;
     public u8 spatial = 0u;
     public u8 event = 0u;
-    public u16 reserved16 = 0u;
+    public u16 priority = u16.max;
     public u32 bus = 0u;
     public u8 looping = 0u;
     public u8 playing = 0u;

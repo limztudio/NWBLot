@@ -35,6 +35,7 @@ namespace AudioMixerOperation{
         Automate,
         Seek,
         Looping,
+        Priority,
         Route,
         Graph,
         Snapshot,
@@ -53,7 +54,10 @@ class AudioMixer final : NoCopy{
 
 
 private:
-    static constexpr u32 s_NoStream = Limit<u32>::s_Max;
+    static constexpr u16 s_NoStream = Limit<u16>::s_Max;
+    static constexpr u16 s_NoSlot = Limit<u16>::s_Max;
+    static constexpr u32 s_ReplacementSlots = 8u;
+    static_assert(s_AudioMaxVoices + s_ReplacementSlots < s_NoSlot && s_AudioMaxBuses <= 256u);
 
 
 private:
@@ -65,31 +69,52 @@ private:
     };
 
     struct Command{
-        AudioVoiceHandle handle{};
-        u32 frame = 0u;
-        u32 bus = s_AudioMasterBus;
+        u64 generation = 0u;
+        u32 argument = 0u;
+        u16 index = s_NoSlot;
+        u8 bus = s_AudioMasterBus;
+        AudioMixerOperation::Enum operation = AudioMixerOperation::Play;
         f32 volume = 1.0f;
         f32 pan = 0.0f;
         f32 pitch = 1.0f;
-        AudioMixerOperation::Enum operation = AudioMixerOperation::Play;
+        u8 priority = s_AudioDefaultPriority;
         b8 looping = false;
         b8 paused = false;
         b8 spatial = false;
     };
 
+    static_assert(sizeof(Command) == 32u);
+
+    struct Admission{
+        u16 index = s_NoSlot;
+        u16 victim = s_NoSlot;
+        u16 stream = s_NoStream;
+        b8 transfer = false;
+    };
+
     struct Slot{
         AudioClip clip;
         u64 generation = 0u;
+        u64 group = 0u;
         Atomic<AudioVoiceSnapshot> snapshot{ AudioVoiceSnapshot{} };
-        Atomic<b8> cancelled{ false };
-        u32 stream = s_NoStream;
         MixSettings settings;
+        u16 stream = s_NoStream;
+        u16 replaces = s_NoSlot;
+        u8 priority = s_AudioDefaultPriority;
+        b8 superseded = false;
+        b8 stopping = false;
+        Atomic<b8> cancelled{ false };
+        Atomic<b8> streamReady{ true };
+
+
+        [[nodiscard]] b8 retiring()const noexcept{ return stopping || cancelled.load(MemoryOrder::relaxed); }
     };
 
     static_assert(Atomic<AudioVoiceSnapshot>::is_always_lock_free && Atomic<u64>::is_always_lock_free && Atomic<b8>::is_always_lock_free);
 
 
 private:
+    [[nodiscard]] static u32 SlotCount(const AudioMixerConfig& config)noexcept;
     [[nodiscard]] static usize RequiredBytes(const AudioMixerConfig& config);
     [[nodiscard]] static Expected<Command, AudioError::Enum> ResolveMix(const MixSettings& settings, u32 sampleRate)noexcept;
 
@@ -121,6 +146,7 @@ public:
     [[nodiscard]] Expected<void, AudioError::Enum> setSpatial(AudioVoiceHandle handle, const AudioSpatialMix& spatial)noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> seek(AudioVoiceHandle handle, u32 sourceFrame)noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> setLooping(AudioVoiceHandle handle, b8 looping)noexcept;
+    [[nodiscard]] Expected<void, AudioError::Enum> setPriority(AudioVoiceHandle handle, u32 priority)noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> setBus(AudioVoiceHandle handle, u32 bus)noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> setGraph(const AudioDspGraph& graph)noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> setSnapshot(Span<const AudioBusLevel> levels, u32 frames)noexcept;
@@ -128,6 +154,7 @@ public:
     [[nodiscard]] Expected<void, AudioError::Enum> setBusGain(u32 bus, f32 gain)noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> setBusMuted(u32 bus, b8 muted)noexcept;
     [[nodiscard]] Expected<AudioVoiceSnapshot, AudioError::Enum> snapshot(AudioVoiceHandle handle)const noexcept;
+    [[nodiscard]] Expected<AudioMixerStats, AudioError::Enum> stats()const noexcept;
     [[nodiscard]] Expected<usize, AudioError::Enum> collectFinished()noexcept;
 
 
@@ -135,20 +162,24 @@ private:
     [[nodiscard]] Expected<void, AudioError::Enum> prepare(Alloc::PersistentArena& arena, const AudioMixerConfig& config);
     void reset()noexcept;
     void release()noexcept;
-    void releaseStream(Slot& slot)noexcept;
+    void releaseStream(u32 index)noexcept;
+    [[nodiscard]] b8 acquireStream(u32 index)noexcept;
+    [[nodiscard]] Expected<Admission, AudioError::Enum> admit(const AudioVoiceParams& params, b8 streaming)const noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> checkProducer()const noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> checkVoice(AudioVoiceHandle handle)const noexcept;
     template<typename T>
     [[nodiscard]] Expected<void, AudioError::Enum> updateMix(AudioVoiceHandle handle, T MixSettings::*field, const T& value)noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> enqueueMix(AudioVoiceHandle handle, const MixSettings& settings, AudioMixerOperation::Enum operation, u32 frames)noexcept;
-    [[nodiscard]] Expected<void, AudioError::Enum> enqueue(const Command& command)noexcept;
+    [[nodiscard]] Expected<void, AudioError::Enum> enqueue(AudioVoiceHandle handle, AudioMixerOperation::Enum operation, u32 argument = 0u)noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> enqueueBus(AudioMixerOperation::Enum operation, u32 bus, f32 gain)noexcept;
     [[nodiscard]] b8 queueFull()const noexcept;
-    [[nodiscard]] AudioVoiceHandle publishVoice(u32 index, const AudioVoiceParams& params, Command command)noexcept;
+    [[nodiscard]] AudioVoiceHandle publishVoice(const Admission& admission, const AudioVoiceParams& params, Command command)noexcept;
     void publish(const Command& command)noexcept;
 
     void retire(u32 index)noexcept;
     void apply(const Command& command)noexcept;
+    [[nodiscard]] b8 outranks(u16 a, u16 b)const noexcept;
+    void selectVoices()noexcept NWB_AUDIO_NONBLOCKING;
     void mix(Span<f32> interleaved)noexcept NWB_AUDIO_NONBLOCKING;
 
 
@@ -158,7 +189,11 @@ private:
     PersistentUniquePtr<Slot[]> m_slots;
     PersistentUniquePtr<AudioVoice[]> m_voices;
     PersistentUniquePtr<Command[]> m_commands;
+    PersistentUniquePtr<u16[]> m_selection;
     ThreadId m_producer;
+    u64 m_replacements = 0u;
+    u32 m_voiceLimit = 0u;
+    u32 m_renderLimit = 0u;
     u32 m_capacity = 0u;
     u32 m_commandCapacity = 0u;
     alignas(64) Atomic<u64> m_published{ 0u };

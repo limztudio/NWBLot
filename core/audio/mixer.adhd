@@ -31,6 +31,7 @@ extern class AudioMixer{
     Expected<void, AudioError> setSpatial(const AudioVoiceHandle handle, const AudioSpatialMix spatial);
     Expected<void, AudioError> seek(const AudioVoiceHandle handle, const u32 sourceFrame);
     Expected<void, AudioError> setLooping(const AudioVoiceHandle handle, const b8 looping);
+    Expected<void, AudioError> setPriority(const AudioVoiceHandle handle, const u32 priority);
     Expected<void, AudioError> setBus(const AudioVoiceHandle handle, const u32 bus);
     Expected<void, AudioError> setGraph(const AudioDspGraph graph);
     Expected<void, AudioError> setSnapshot(const Span<AudioBusLevel> levels, const u32 frames);
@@ -38,6 +39,7 @@ extern class AudioMixer{
     Expected<void, AudioError> setBusGain(const u32 bus, const f32 gain);
     Expected<void, AudioError> setBusMuted(const u32 bus, const b8 muted);
     Expected<AudioVoiceSnapshot, AudioError> snapshot(const AudioVoiceHandle handle)const;
+    Expected<AudioMixerStats, AudioError> stats()const;
     Expected<usize, AudioError> collectFinished();
 };
 

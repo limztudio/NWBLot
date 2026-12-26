@@ -32,6 +32,10 @@ inline constexpr u32 s_AudioChannels = 2u;
 inline constexpr u32 s_AudioBlockFrames = 256u;
 inline constexpr u32 s_AudioBufferFrames = 4u * s_AudioBlockFrames;
 inline constexpr u32 s_AudioMasterBus = 0u;
+inline constexpr u32 s_AudioMaxVoices = 4096u;
+inline constexpr u32 s_AudioMaxPriority = 255u;
+inline constexpr u32 s_AudioDefaultPriority = 128u;
+inline constexpr u32 s_AudioInheritPriority = Limit<u32>::s_Max;
 inline constexpr u32 s_AudioMaxBuses = 32u;
 inline constexpr u32 s_AudioSpatialRampFrames = 64u;
 
@@ -57,6 +61,7 @@ namespace AudioError{
         InvalidVoiceParameters,
         InvalidVoice,
         VoiceLimitReached,
+        InstanceLimitReached,
         CommandQueueFull,
         WrongThread,
         InvalidBus,
@@ -86,6 +91,15 @@ namespace AudioVoiceState{
         Pending,
         Playing,
         Paused,
+        Virtual,
+    };
+};
+
+namespace AudioVoiceOverflow{
+    enum Enum : u8{
+        Reject,
+        ReplaceOldest,
+        ReplaceQuietest,
     };
 };
 
@@ -96,11 +110,20 @@ namespace AudioVoiceState{
 struct AudioMixerConfig{
     usize memoryBudgetBytes = 64u * 1024u;
     u32 maxVoices = 64u;
+    u32 maxRenderedVoices = 0u;
     u32 commandCapacity = 256u;
     u32 busCount = 8u;
     u32 sendCapacity = 16u;
     u32 effectCapacity = 8u;
     u32 delayFrameCapacity = 2048u;
+};
+
+struct AudioMixerStats{
+    u32 pending = 0u;
+    u32 playing = 0u;
+    u32 paused = 0u;
+    u32 virtualized = 0u;
+    u64 replacements = 0u;
 };
 
 struct AudioVoiceMix{
@@ -125,6 +148,10 @@ struct AudioVoiceParams{
     b8 looping = false;
     b8 paused = false;
     AudioSpatialMix spatial{};
+    u32 priority = s_AudioInheritPriority;
+    u64 group = 0u;
+    u32 maxInstances = 0u;
+    AudioVoiceOverflow::Enum overflow = AudioVoiceOverflow::Reject;
 };
 
 struct AudioVoiceHandle{

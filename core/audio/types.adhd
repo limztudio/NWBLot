@@ -12,6 +12,14 @@ extern const u32 s_AudioBlockFrames;
 extern const u32 s_AudioBufferFrames;
 [cpp_name("::NWB::Core::s_AudioMasterBus")]
 extern const u32 s_AudioMasterBus;
+[cpp_name("::NWB::Core::s_AudioMaxVoices")]
+extern const u32 s_AudioMaxVoices;
+[cpp_name("::NWB::Core::s_AudioMaxPriority")]
+extern const u32 s_AudioMaxPriority;
+[cpp_name("::NWB::Core::s_AudioDefaultPriority")]
+extern const u32 s_AudioDefaultPriority;
+[cpp_name("::NWB::Core::s_AudioInheritPriority")]
+extern const u32 s_AudioInheritPriority;
 [cpp_name("::NWB::Core::s_AudioMaxBuses")]
 extern const u32 s_AudioMaxBuses;
 [cpp_name("::NWB::Core::s_AudioSpatialRampFrames")]
@@ -39,6 +47,7 @@ extern enum AudioError : u8{
     InvalidVoiceParameters,
     InvalidVoice,
     VoiceLimitReached,
+    InstanceLimitReached,
     CommandQueueFull,
     WrongThread,
     InvalidBus,
@@ -67,6 +76,14 @@ extern enum AudioVoiceState : u32{
     Pending,
     Playing,
     Paused,
+    Virtual,
+};
+
+[cpp_name("::NWB::Core::AudioVoiceOverflow::Enum")]
+extern enum AudioVoiceOverflow : u8{
+    Reject,
+    ReplaceOldest,
+    ReplaceQuietest,
 };
 
 
@@ -77,11 +94,21 @@ extern enum AudioVoiceState : u32{
 extern class AudioMixerConfig{
     usize memoryBudgetBytes;
     u32 maxVoices;
+    u32 maxRenderedVoices;
     u32 commandCapacity;
     u32 busCount;
     u32 sendCapacity;
     u32 effectCapacity;
     u32 delayFrameCapacity;
+};
+
+[cpp_name("::NWB::Core::AudioMixerStats")]
+extern class AudioMixerStats{
+    u32 pending;
+    u32 playing;
+    u32 paused;
+    u32 virtualized;
+    u64 replacements;
 };
 
 [cpp_name("::NWB::Core::AudioVoiceMix")]
@@ -109,6 +136,10 @@ extern class AudioVoiceParams{
     b8 looping;
     b8 paused;
     AudioSpatialMix spatial;
+    u32 priority;
+    u64 group;
+    u32 maxInstances;
+    AudioVoiceOverflow overflow;
 };
 
 [cpp_name("::NWB::Core::AudioVoiceHandle")]

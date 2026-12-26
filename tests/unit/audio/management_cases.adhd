@@ -1,0 +1,449 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "stream_support.adhd"
+#include <tests/common/gtest_macros.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyAudioVoiceManagement_HigherPriorityReplacesOnlyTheOldestLowestPriorityVoice(){
+    AudioRenderer renderer;
+    AudioMixerConfig config;
+    config.maxVoices = 3u;
+    ASSERT_TRUE(renderer.start(config).has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    const Array<f32, 1u> pcm = Array<f32, 1u>(0.25f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.looping = true;
+    params.priority = 10u;
+    params.pan = -1.0f;
+    const auto oldest = mixer.play(clip.value(), params);
+    params.priority = 200u;
+    const auto protectedVoice = mixer.play(clip.value(), params);
+    params.priority = 10u;
+    params.pan = 1.0f;
+    const auto recent = mixer.play(clip.value(), params);
+    ASSERT_TRUE(oldest.has_value() && protectedVoice.has_value() && recent.has_value());
+    const auto equal = mixer.play(clip.value(), params);
+    ASSERT_FALSE(equal.has_value());
+    EXPECT_EQ(equal.error(), AudioError::VoiceLimitReached);
+    params.priority = 11u;
+    const auto accepted = mixer.play(clip.value(), params);
+    ASSERT_TRUE(accepted.has_value());
+    EXPECT_FALSE(mixer.snapshot(oldest.value()).has_value());
+    EXPECT_FALSE(mixer.cancel(oldest.value()).has_value());
+    EXPECT_TRUE(mixer.snapshot(recent.value()).has_value());
+    EXPECT_TRUE(mixer.snapshot(protectedVoice.value()).has_value());
+    EXPECT_EQ(mixer.stats().value().pending, 3u);
+    EXPECT_EQ(mixer.stats().value().replacements, 1u);
+    Array<f32, 2u> output;
+    mut Span<f32> frame(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(frame).has_value());
+    EXPECT_EQ(output[0u], 0.25f);
+    EXPECT_EQ(output[1u], 0.5f);
+    EXPECT_EQ(mixer.stats().value().playing, 3u);
+    EXPECT_EQ(mixer.collectFinished().value(), 1u);
+
+    ASSERT_TRUE(mixer.setPriority(recent.value(), 255u).has_value());
+    params.priority = 12u;
+    const auto replacement = mixer.play(clip.value(), params);
+    ASSERT_TRUE(replacement.has_value());
+    EXPECT_FALSE(mixer.snapshot(accepted.value()).has_value());
+    EXPECT_TRUE(mixer.snapshot(recent.value()).has_value());
+    EXPECT_EQ(mixer.stats().value().replacements, 2u);
+    renderer.reset();
+    EXPECT_EQ(mixer.stats().value().replacements, 0u);
+    EXPECT_FALSE(mixer.snapshot(replacement.value()).has_value());
+}
+
+void VerifyAudioVoiceManagement_VirtualVoicesAdvanceThroughLoopsAndRejoinAtTheCurrentFrame(){
+    AudioRenderer renderer;
+    AudioMixerConfig config;
+    config.maxVoices = 2u;
+    config.maxRenderedVoices = 1u;
+    ASSERT_TRUE(renderer.start(config).has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    const Array<f32, 4u> pcm = Array<f32, 4u>(0.125f, 0.25f, 0.5f, 0.75f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.pan = -1.0f;
+    params.looping = true;
+    params.priority = 1u;
+    const auto first = mixer.play(clip.value(), params);
+    params.pan = 1.0f;
+    params.priority = 2u;
+    const auto second = mixer.play(clip.value(), params);
+    ASSERT_TRUE(first.has_value() && second.has_value());
+    Array<f32, 4u> output;
+    mut Span<f32> samples(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(output[0u], 0.0f);
+    EXPECT_EQ(output[1u], 0.125f);
+    EXPECT_EQ(mixer.snapshot(first.value()).value().state, AudioVoiceState::Virtual);
+    EXPECT_EQ(mixer.snapshot(first.value()).value().sourceFrame, 2u);
+    EXPECT_EQ(mixer.stats().value().virtualized, 1u);
+    EXPECT_EQ(mixer.stats().value().playing, 1u);
+
+    ASSERT_TRUE(mixer.setPriority(first.value(), 3u).has_value());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(output[0u], 0.5f);
+    EXPECT_EQ(output[1u], 0.0f);
+    EXPECT_EQ(mixer.snapshot(second.value()).value().sourceFrame, 0u);
+    ASSERT_TRUE(mixer.pause(first.value()).has_value());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(output[0u], 0.0f);
+    EXPECT_EQ(output[1u], 0.125f);
+    EXPECT_EQ(mixer.stats().value().paused, 1u);
+    EXPECT_EQ(mixer.stats().value().virtualized, 0u);
+    ASSERT_TRUE(mixer.resume(first.value()).has_value());
+    ASSERT_TRUE(mixer.setLooping(second.value(), false).has_value());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(mixer.snapshot(second.value()).value().state, AudioVoiceState::Stopped);
+    EXPECT_EQ(mixer.snapshot(second.value()).value().sourceFrame, 4u);
+    EXPECT_EQ(mixer.collectFinished().value(), 1u);
+}
+
+void VerifyAudioVoiceManagement_GroupLimitsProtectOtherSoundsAndUseTheLatestSubmittedGain(){
+    AudioRenderer renderer;
+    AudioMixerConfig config;
+    config.maxVoices = 3u;
+    ASSERT_TRUE(renderer.start(config).has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    const Array<f32, 1u> pcm = Array<f32, 1u>(0.25f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.looping = true;
+    params.priority = 1u;
+    const auto unrelated = mixer.play(clip.value(), params);
+    ASSERT_TRUE(unrelated.has_value());
+    params.group = AllocateServiceIdentity();
+    params.maxInstances = 2u;
+    params.priority = 50u;
+    const auto first = mixer.play(clip.value(), params);
+    const auto second = mixer.play(clip.value(), params);
+    ASSERT_TRUE(first.has_value() && second.has_value());
+    params.priority = 255u;
+    const auto rejected = mixer.play(clip.value(), params);
+    ASSERT_FALSE(rejected.has_value());
+    EXPECT_EQ(rejected.error(), AudioError::InstanceLimitReached);
+    params.priority = 49u;
+    params.overflow = AudioVoiceOverflow::ReplaceOldest;
+    EXPECT_FALSE(mixer.play(clip.value(), params).has_value());
+    EXPECT_EQ(mixer.stats().value().replacements, 0u);
+
+    params.priority = 50u;
+    params.overflow = AudioVoiceOverflow::ReplaceQuietest;
+    AudioSpatialMix spatial;
+    spatial.enabled = true;
+    spatial.gain = 0.125f;
+    ASSERT_TRUE(mixer.setSpatial(second.value(), spatial).has_value());
+    const auto third = mixer.play(clip.value(), params);
+    ASSERT_TRUE(third.has_value());
+    EXPECT_FALSE(mixer.snapshot(second.value()).has_value());
+    EXPECT_TRUE(mixer.snapshot(first.value()).has_value());
+    params.overflow = AudioVoiceOverflow::ReplaceOldest;
+    const auto fourth = mixer.play(clip.value(), params);
+    ASSERT_TRUE(fourth.has_value());
+    EXPECT_FALSE(mixer.snapshot(first.value()).has_value());
+    EXPECT_TRUE(mixer.snapshot(unrelated.value()).has_value());
+    EXPECT_EQ(mixer.stats().value().replacements, 2u);
+    Array<f32, 2u> output;
+    mut Span<f32> samples(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(output[0u], 0.75f);
+    EXPECT_EQ(mixer.stats().value().playing, 3u);
+}
+
+void VerifyAudioVoiceManagement_RejectedRequestsDoNotReserveSlotsOrWeakenTheCurrentVoice(){
+    AudioRenderer renderer;
+    AudioMixerConfig config;
+    config.maxVoices = 1u;
+    config.maxRenderedVoices = 2u;
+    EXPECT_EQ(AudioRendererRequiredMixerBytes(config), 0u);
+    EXPECT_FALSE(renderer.start(config).has_value());
+    config.maxRenderedVoices = 0u;
+    config.commandCapacity = 1u;
+    ASSERT_TRUE(renderer.start(config).has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    const Array<f32, 1u> pcm = Array<f32, 1u>(0.5f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.looping = true;
+    const auto admitted = mixer.play(clip.value(), params);
+    ASSERT_TRUE(admitted.has_value());
+    const AudioVoiceHandle voice = admitted.value();
+    params.priority = 255u;
+    const auto full = mixer.play(clip.value(), params);
+    ASSERT_FALSE(full.has_value());
+    EXPECT_EQ(full.error(), AudioError::CommandQueueFull);
+    EXPECT_FALSE(mixer.setPriority(voice, 0u).has_value());
+    Array<f32, 2u> output;
+    mut Span<f32> samples(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(output[0u], 0.5f);
+
+    params.priority = 256u;
+    EXPECT_FALSE(mixer.play(clip.value(), params).has_value());
+    EXPECT_FALSE(mixer.setPriority(voice, 256u).has_value());
+    params.priority = 100u;
+    EXPECT_FALSE(mixer.play(clip.value(), params).has_value());
+    params.priority = 255u;
+    params.maxInstances = 1u;
+    EXPECT_FALSE(mixer.play(clip.value(), params).has_value());
+    params.group = AllocateServiceIdentity();
+    params.maxInstances = s_AudioMaxVoices + 1u;
+    EXPECT_FALSE(mixer.play(clip.value(), params).has_value());
+    params.maxInstances = 0u;
+    EXPECT_FALSE(mixer.play(clip.value(), params).has_value());
+    Thread other(lambda[mut mixer, const voice]() -> void{
+        const auto changed = mixer.setPriority(voice, 0u);
+        ASSERT_FALSE(changed.has_value());
+        EXPECT_EQ(changed.error(), AudioError::WrongThread);
+        EXPECT_FALSE(mixer.stats().has_value());
+    });
+    other.join();
+    EXPECT_EQ(mixer.stats().value().replacements, 0u);
+    ASSERT_TRUE(mixer.stop(voice).has_value());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(output[0u], 0.0f);
+}
+
+void VerifyAudioVoiceManagement_ChainedReplacementsRemainBoundedUntilTheWorkerConsumesThem(){
+    AudioRenderer renderer;
+    AudioMixerConfig config;
+    config.maxVoices = 1u;
+    config.commandCapacity = 16u;
+    ASSERT_TRUE(renderer.start(config).has_value());
+    const ArenaMemoryStats pool = OwnerStats(s_MixerArenaName);
+    mut AudioMixer mixer = renderer.mixer();
+    const Array<f32, 1u> pcm = Array<f32, 1u>(1.0f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceHandle current;
+    AudioVoiceParams params;
+    params.looping = true;
+    for(u32 i = 0u; i < 9u; ++i){
+        params.priority = i;
+        params.volume = cast<f32>(i) / 16.0f;
+        const auto next = mixer.play(clip.value(), params);
+        ASSERT_TRUE(next.has_value());
+        if(i > 0u)
+            EXPECT_FALSE(mixer.stop(current).has_value());
+        current = next.value();
+    }
+    params.priority = 9u;
+    const auto busy = mixer.play(clip.value(), params);
+    ASSERT_FALSE(busy.has_value());
+    EXPECT_EQ(busy.error(), AudioError::CommandQueueFull);
+    EXPECT_EQ(mixer.stats().value().pending, 1u);
+    Array<f32, 2u> output;
+    mut Span<f32> samples(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(output[0u], 0.5f);
+    EXPECT_EQ(mixer.collectFinished().value(), 8u);
+    EXPECT_TRUE(mixer.play(clip.value(), params).has_value());
+    EXPECT_FALSE(mixer.setPriority(current, 0u).has_value());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(mixer.stats().value().replacements, 9u);
+    ExpectMemoryStatsEqual(pool, OwnerStats(s_MixerArenaName));
+}
+
+void VerifyAudioVoiceManagement_SilentAutomationAndFractionalLoopsMatchAnAlwaysRenderedReference(){
+    AudioRenderer limited;
+    AudioRenderer reference;
+    AudioMixerConfig config;
+    config.maxVoices = 2u;
+    config.maxRenderedVoices = 1u;
+    ASSERT_TRUE(limited.start(config).has_value());
+    ASSERT_TRUE(reference.start().has_value());
+    const Array<f32, 5u> pcm = Array<f32, 5u>(0.125f, -0.25f, 0.375f, 0.5f, -0.75f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), 44100u, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.looping = true;
+    params.pitch = 0.75f;
+    params.pan = -1.0f;
+    const auto a = limited.mixer().play(clip.value(), params);
+    const auto b = reference.mixer().play(clip.value(), params);
+    ASSERT_TRUE(a.has_value() && b.has_value());
+    params.priority = 254u;
+    params.pan = 1.0f;
+    const auto foreground = limited.mixer().play(clip.value(), params);
+    ASSERT_TRUE(foreground.has_value());
+    AudioVoiceMix target;
+    target.volume = 0.5f;
+    target.pitch = 2.75f;
+    target.pan = 0.125f;
+    ASSERT_TRUE(limited.mixer().setMix(a.value(), target, 311u).has_value());
+    ASSERT_TRUE(reference.mixer().setMix(b.value(), target, 311u).has_value());
+    Array<f32, 514u> output;
+    Array<f32, 514u> expected;
+    mut Span<f32> samples(output.data(), output.size());
+    mut Span<f32> comparison(expected.data(), expected.size());
+    ASSERT_TRUE(limited.render(samples).has_value());
+    ASSERT_TRUE(reference.render(comparison).has_value());
+    for(usize i = 0u; i < output.size(); i += 2u)
+        ASSERT_EQ(output[i], 0.0f);
+    EXPECT_EQ(limited.mixer().snapshot(a.value()).value().sourceFrame, reference.mixer().snapshot(b.value()).value().sourceFrame);
+    ASSERT_TRUE(limited.mixer().setVolume(foreground.value(), 0.0f).has_value());
+    ASSERT_TRUE(limited.render(samples).has_value());
+    ASSERT_TRUE(reference.render(comparison).has_value());
+    for(usize i = 0u; i < output.size(); ++i)
+        ASSERT_EQ(output[i], expected[i]);
+    EXPECT_EQ(limited.mixer().snapshot(foreground.value()).value().state, AudioVoiceState::Virtual);
+}
+
+void VerifyAudioVoiceManagement_DefaultLivePoolRanksEveryVoiceWithoutAllocatingDuringPlayback(){
+    AudioMixerConfig config;
+    config.maxRenderedVoices = 4u;
+    ASSERT_LE(AudioStreamRequiredMixerBytes(config), config.memoryBudgetBytes);
+    AudioStream stream;
+    ASSERT_TRUE(stream.start(config).has_value());
+    mut AudioMixer mixer = stream.mixer();
+    const ArenaMemoryStats before = OwnerStats(s_MixerArenaName);
+    const Array<f32, 1u> pcm = Array<f32, 1u>(0.5f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.looping = true;
+    params.volume = 0.25f;
+    params.pan = -1.0f;
+    Vector<AudioVoiceHandle> voices;
+    for(u32 i = 0u; i < config.maxVoices; ++i){
+        params.priority = (i * 13u) % config.maxVoices;
+        params.pan = -1.0f;
+        if(params.priority >= config.maxVoices - config.maxRenderedVoices)
+            params.pan = 1.0f;
+        const auto voice = mixer.play(clip.value(), params);
+        ASSERT_TRUE(voice.has_value());
+        voices.push_back(voice.value());
+    }
+    Array<f32, s_AudioBufferFrames * s_AudioChannels> output;
+    mut Span<f32> samples(output.data(), output.size());
+    ASSERT_EQ(stream.read(samples).value(), s_AudioBufferFrames);
+    ASSERT_TRUE(WaitForAudioFrames(stream, 2u * s_AudioBufferFrames));
+    const auto counts = mixer.stats();
+    ASSERT_TRUE(counts.has_value());
+    EXPECT_EQ(counts.value().playing, config.maxRenderedVoices);
+    EXPECT_EQ(counts.value().virtualized, config.maxVoices - config.maxRenderedVoices);
+    ASSERT_TRUE(mixer.setPriority(voices[0u], 255u).has_value());
+    ASSERT_EQ(stream.read(samples).value(), s_AudioBufferFrames);
+    EXPECT_EQ(output[0u], 0.0f);
+    EXPECT_EQ(output[1u], 0.5f);
+    ASSERT_TRUE(WaitForAudioFrames(stream, 3u * s_AudioBufferFrames));
+    ASSERT_EQ(stream.read(samples).value(), s_AudioBufferFrames);
+    EXPECT_EQ(output[0u], 0.125f);
+    EXPECT_EQ(output[1u], 0.375f);
+    ASSERT_TRUE(WaitForAudioFrames(stream, 4u * s_AudioBufferFrames));
+    ExpectMemoryStatsEqual(before, OwnerStats(s_MixerArenaName));
+}
+
+void VerifyAudioVoiceManagement_ReplacingLiveClipsKeepsOwnershipUntilTheWorkerRetiresThem(){
+    const ArenaMemoryStats clips = OwnerStats(s_ClipArenaName);
+    AudioMixerConfig config;
+    config.maxVoices = 1u;
+    config.commandCapacity = 4u;
+    AudioStream stream;
+    ASSERT_TRUE(stream.start(config).has_value());
+    mut AudioMixer mixer = stream.mixer();
+    const ArenaMemoryStats pool = OwnerStats(s_MixerArenaName);
+    AudioVoiceParams params;
+    params.group = AllocateServiceIdentity();
+    params.maxInstances = 1u;
+    params.overflow = AudioVoiceOverflow::ReplaceOldest;
+    params.looping = true;
+    AudioVoiceHandle current;
+    Array<f32, s_AudioBufferFrames * s_AudioChannels> output;
+    mut Span<f32> samples(output.data(), output.size());
+    for(u32 i = 0u; i < 24u; ++i){
+        ASSERT_EQ(stream.read(samples).value(), s_AudioBufferFrames);
+        {
+            const Array<f32, 1u> pcm = Array<f32, 1u>(cast<f32>(i + 1u) / 32.0f);
+            const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+            ASSERT_TRUE(clip.has_value());
+            const auto next = mixer.play(clip.value(), params);
+            ASSERT_TRUE(next.has_value());
+            if(current.valid())
+                EXPECT_FALSE(mixer.cancel(current).has_value());
+            current = next.value();
+        }
+        ASSERT_TRUE(WaitForAudioFrames(stream, (i + 2u) * s_AudioBufferFrames));
+        ASSERT_TRUE(mixer.collectFinished().has_value());
+    }
+    ASSERT_EQ(stream.read(samples).value(), s_AudioBufferFrames);
+    ASSERT_TRUE(WaitForAudioFrames(stream, 26u * s_AudioBufferFrames));
+    ASSERT_EQ(stream.read(samples).value(), s_AudioBufferFrames);
+    for(const f32 sample : output)
+        ASSERT_EQ(sample, 0.75f);
+    EXPECT_EQ(mixer.stats().value().replacements, 23u);
+    ASSERT_TRUE(mixer.cancel(current).has_value());
+    ASSERT_TRUE(WaitForAudioFrames(stream, 27u * s_AudioBufferFrames));
+    ASSERT_EQ(stream.read(samples).value(), s_AudioBufferFrames);
+    ASSERT_TRUE(WaitForAudioFrames(stream, 28u * s_AudioBufferFrames));
+    ASSERT_TRUE(mixer.collectFinished().has_value());
+    EXPECT_EQ(OwnerStats(s_ClipArenaName).usedBytes, clips.usedBytes);
+    ExpectMemoryStatsEqual(pool, OwnerStats(s_MixerArenaName));
+}
+
+void VerifyAudioVoiceManagement_RestartsUseRetiringSlotsBeforeDisplacingUnrelatedVoices(){
+    const Array<f32, 1u> pcm = Array<f32, 1u>(0.25f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    for(u32 mode = 0u; mode < 2u; ++mode){
+        AudioRenderer renderer;
+        AudioMixerConfig config;
+        config.maxVoices = 2u;
+        ASSERT_TRUE(renderer.start(config).has_value());
+        mut AudioMixer mixer = renderer.mixer();
+        AudioVoiceParams params;
+        params.looping = true;
+        params.pan = -1.0f;
+        params.priority = 1u;
+        const auto ambient = mixer.play(clip.value(), params);
+        params.pan = 1.0f;
+        params.priority = 240u;
+        const auto first = mixer.play(clip.value(), params);
+        ASSERT_TRUE(ambient.has_value() && first.has_value());
+        Array<f32, 2u> output;
+        mut Span<f32> frame(output.data(), output.size());
+        ASSERT_TRUE(renderer.render(frame).has_value());
+        if(mode == 0u)
+            ASSERT_TRUE(mixer.stop(first.value()).has_value());
+        else
+            ASSERT_TRUE(mixer.cancel(first.value()).has_value());
+        params.volume = 0.5f;
+        const auto restart = mixer.play(clip.value(), params);
+        ASSERT_TRUE(restart.has_value());
+        ASSERT_TRUE(renderer.render(frame).has_value());
+        EXPECT_TRUE(mixer.snapshot(ambient.value()).has_value());
+        EXPECT_EQ(output[0u], 0.25f);
+        EXPECT_EQ(output[1u], 0.125f);
+        EXPECT_EQ(mixer.stats().value().replacements, 0u);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(AudioVoiceManagement, HigherPriorityReplacesOnlyTheOldestLowestPriorityVoice, VerifyAudioVoiceManagement_HigherPriorityReplacesOnlyTheOldestLowestPriorityVoice)
+NWB_ADHD_GTEST(AudioVoiceManagement, VirtualVoicesAdvanceThroughLoopsAndRejoinAtTheCurrentFrame, VerifyAudioVoiceManagement_VirtualVoicesAdvanceThroughLoopsAndRejoinAtTheCurrentFrame)
+NWB_ADHD_GTEST(AudioVoiceManagement, GroupLimitsProtectOtherSoundsAndUseTheLatestSubmittedGain, VerifyAudioVoiceManagement_GroupLimitsProtectOtherSoundsAndUseTheLatestSubmittedGain)
+NWB_ADHD_GTEST(AudioVoiceManagement, RejectedRequestsDoNotReserveSlotsOrWeakenTheCurrentVoice, VerifyAudioVoiceManagement_RejectedRequestsDoNotReserveSlotsOrWeakenTheCurrentVoice)
+NWB_ADHD_GTEST(AudioVoiceManagement, ChainedReplacementsRemainBoundedUntilTheWorkerConsumesThem, VerifyAudioVoiceManagement_ChainedReplacementsRemainBoundedUntilTheWorkerConsumesThem)
+NWB_ADHD_GTEST(AudioVoiceManagement, SilentAutomationAndFractionalLoopsMatchAnAlwaysRenderedReference, VerifyAudioVoiceManagement_SilentAutomationAndFractionalLoopsMatchAnAlwaysRenderedReference)
+NWB_ADHD_GTEST(AudioVoiceManagement, DefaultLivePoolRanksEveryVoiceWithoutAllocatingDuringPlayback, VerifyAudioVoiceManagement_DefaultLivePoolRanksEveryVoiceWithoutAllocatingDuringPlayback)
+NWB_ADHD_GTEST(AudioVoiceManagement, ReplacingLiveClipsKeepsOwnershipUntilTheWorkerRetiresThem, VerifyAudioVoiceManagement_ReplacingLiveClipsKeepsOwnershipUntilTheWorkerRetiresThem)
+NWB_ADHD_GTEST(AudioVoiceManagement, RestartsUseRetiringSlotsBeforeDisplacingUnrelatedVoices, VerifyAudioVoiceManagement_RestartsUseRetiringSlotsBeforeDisplacingUnrelatedVoices)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

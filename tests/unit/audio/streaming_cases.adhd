@@ -969,6 +969,191 @@ void VerifyAudioStreaming_RepeatedAutomationSurvivesPendingMetadataAndUnderflow(
     EXPECT_EQ(mixer.snapshot(voice.value()).value().sourceFrame, 6u);
 }
 
+void VerifyAudioStreaming_PriorityHandoffWaitsForAnInFlightReadAndKeepsOtherVoicesAlive(){
+    CpuTaskScheduler tasks(1u);
+    Atomic<u32> reads(0u);
+    Atomic<b8> release(false);
+    DelayedStream oldSource(reads, release);
+    const Array<f32, 2u> pcm = Array<f32, 2u>(0.125f, 0.25f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    StreamingFixture newSource(clip.value());
+    AudioRenderer renderer;
+    AudioMixerConfig config;
+    config.maxVoices = 2u;
+    ASSERT_TRUE(renderer.start(config).has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    AudioStreamingConfig streaming;
+    streaming.maxStreams = 1u;
+    streaming.bufferFrames = 4u;
+    ASSERT_TRUE(mixer.prepareStreaming(streaming).has_value());
+    const ArenaMemoryStats pool = OwnerStats(s_StreamingArenaName);
+    AudioVoiceParams params;
+    params.looping = true;
+    params.pan = -1.0f;
+    params.priority = 1u;
+    const auto resident = mixer.play(clip.value(), params);
+    ASSERT_TRUE(resident.has_value());
+    params.pan = 1.0f;
+    params.priority = 10u;
+    const auto original = mixer.playStream(oldSource, s_StreamPath, params);
+    ASSERT_TRUE(original.has_value());
+    ASSERT_TRUE(mixer.serviceStreams(tasks).has_value());
+    const Timer begin = TimerNow();
+    while(reads.load(MemoryOrder::acquire) == 0u && DurationInMS<u64>(TimerNow(), begin) < s_AudioWaitTimeoutMs)
+        SleepMS(1u);
+    ASSERT_EQ(reads.load(MemoryOrder::acquire), 1u);
+    params.priority = 20u;
+    params.startFrame = 1u;
+    params.looping = false;
+    const auto next = mixer.playStream(newSource, s_StreamPath, params);
+    ASSERT_TRUE(next.has_value());
+    EXPECT_FALSE(mixer.snapshot(original.value()).has_value());
+    EXPECT_FALSE(mixer.cancel(original.value()).has_value());
+    EXPECT_FALSE(mixer.streamSnapshot(next.value()).value().ready);
+    EXPECT_EQ(mixer.serviceStreams(tasks).value(), 0u);
+    ASSERT_TRUE(mixer.setLooping(next.value(), true).has_value());
+    const auto early = mixer.seek(next.value(), 0u);
+    ASSERT_FALSE(early.has_value());
+    EXPECT_EQ(early.error(), AudioError::StreamNotReady);
+    Array<f32, 4u> output;
+    mut Span<f32> samples(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(output[0u], 0.125f);
+    EXPECT_EQ(output[1u], 0.0f);
+    EXPECT_EQ(mixer.snapshot(next.value()).value().state, AudioVoiceState::Pending);
+    EXPECT_EQ(mixer.serviceStreams(tasks).value(), 0u);
+    release.store(true, MemoryOrder::release);
+    tasks.wait();
+    ASSERT_TRUE(mixer.detachStreamSource(oldSource).has_value());
+    ASSERT_EQ(mixer.serviceStreams(tasks).value(), 1u);
+    tasks.wait();
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(output[0u], 0.125f);
+    EXPECT_EQ(output[1u], 0.25f);
+    EXPECT_EQ(output[2u], 0.25f);
+    EXPECT_EQ(output[3u], 0.125f);
+    EXPECT_EQ(mixer.streamSnapshot(next.value()).value().starvedFrames, 0u);
+    EXPECT_EQ(mixer.stats().value().replacements, 1u);
+    EXPECT_EQ(mixer.stats().value().playing, 2u);
+    ExpectMemoryStatsEqual(pool, OwnerStats(s_StreamingArenaName));
+}
+
+void VerifyAudioStreaming_PendingAndVirtualStreamsShareTheBudgetWithoutLosingTheirCursors(){
+    CpuTaskScheduler tasks(0u);
+    const Array<f32, 4u> pcm = Array<f32, 4u>(0.125f, 0.25f, 0.375f, 0.5f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    StreamingFixture source(clip.value());
+    AudioRenderer renderer;
+    AudioMixerConfig config;
+    config.maxVoices = 2u;
+    config.maxRenderedVoices = 1u;
+    ASSERT_TRUE(renderer.start(config).has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    AudioStreamingConfig streaming;
+    streaming.maxStreams = 1u;
+    streaming.bufferFrames = 4u;
+    ASSERT_TRUE(mixer.prepareStreaming(streaming).has_value());
+    AudioVoiceParams params;
+    params.looping = true;
+    params.priority = 200u;
+    params.pan = 1.0f;
+    const auto stream = mixer.playStream(source, s_StreamPath, params);
+    ASSERT_TRUE(stream.has_value());
+    params.priority = 100u;
+    params.pan = -1.0f;
+    const auto resident = mixer.play(clip.value(), params);
+    ASSERT_TRUE(resident.has_value());
+    Array<f32, 4u> output;
+    mut Span<f32> samples(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(output[0u], 0.125f);
+    EXPECT_EQ(output[1u], 0.0f);
+    EXPECT_EQ(mixer.snapshot(stream.value()).value().state, AudioVoiceState::Pending);
+    ASSERT_TRUE(mixer.serviceStreams(tasks).has_value());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(output[0u], 0.0f);
+    EXPECT_EQ(output[1u], 0.125f);
+    ASSERT_TRUE(mixer.setPriority(stream.value(), 50u).has_value());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(output[0u], 0.125f);
+    EXPECT_EQ(output[1u], 0.0f);
+    EXPECT_EQ(mixer.snapshot(stream.value()).value().state, AudioVoiceState::Virtual);
+    EXPECT_EQ(mixer.snapshot(stream.value()).value().sourceFrame, 0u);
+    EXPECT_EQ(mixer.streamSnapshot(stream.value()).value().bufferedFrames, 0u);
+    ASSERT_TRUE(mixer.setPriority(stream.value(), 255u).has_value());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(output[0u], 0.375f);
+    EXPECT_EQ(mixer.streamSnapshot(stream.value()).value().starvedFrames, 2u);
+    ASSERT_TRUE(mixer.serviceStreams(tasks).has_value());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(output[0u], 0.0f);
+    EXPECT_EQ(output[1u], 0.125f);
+    EXPECT_EQ(mixer.snapshot(stream.value()).value().sourceFrame, 2u);
+}
+
+void VerifyAudioStreaming_ChainedStreamReservationsAndSourceDetachmentCannotReviveOldAudio(){
+    CpuTaskScheduler tasks(0u);
+    const Array<f32, 1u> firstPcm = Array<f32, 1u>(0.25f);
+    const Array<f32, 1u> lastPcm = Array<f32, 1u>(0.75f);
+    const auto a = CreateAudioClip(Span<f32>(firstPcm), s_AudioSampleRate, 1u);
+    const auto b = CreateAudioClip(Span<f32>(lastPcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(a.has_value() && b.has_value());
+    StreamingFixture original(a.value());
+    StreamingFixture skipped(a.value());
+    StreamingFixture replacement(b.value());
+    AudioRenderer renderer;
+    AudioMixerConfig config;
+    config.maxVoices = 1u;
+    ASSERT_TRUE(renderer.start(config).has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    AudioStreamingConfig streams;
+    streams.maxStreams = 1u;
+    streams.bufferFrames = 4u;
+    ASSERT_TRUE(mixer.prepareStreaming(streams).has_value());
+    AudioVoiceParams params;
+    params.priority = 1u;
+    params.looping = true;
+    const auto first = mixer.playStream(original, s_StreamPath, params);
+    ASSERT_TRUE(first.has_value());
+    ASSERT_TRUE(mixer.serviceStreams(tasks).has_value());
+    Array<f32, 2u> output;
+    mut Span<f32> samples(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(output[0u], 0.25f);
+    params.priority = 2u;
+    const auto middle = mixer.playStream(skipped, s_StreamPath, params);
+    ASSERT_TRUE(middle.has_value());
+    params.priority = 3u;
+    const auto last = mixer.playStream(replacement, s_StreamPath, params);
+    ASSERT_TRUE(last.has_value());
+    ASSERT_TRUE(mixer.detachStreamSource(skipped).has_value());
+    ASSERT_TRUE(mixer.detachStreamSource(original).has_value());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(output[0u], 0.0f);
+    EXPECT_FALSE(mixer.streamSnapshot(first.value()).has_value());
+    EXPECT_FALSE(mixer.streamSnapshot(middle.value()).has_value());
+    ASSERT_TRUE(mixer.collectFinished().has_value());
+    ASSERT_EQ(mixer.serviceStreams(tasks).value(), 1u);
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(output[0u], 0.75f);
+    EXPECT_EQ(mixer.snapshot(last.value()).value().state, AudioVoiceState::Playing);
+
+    params.priority = 4u;
+    const auto cancelled = mixer.playStream(skipped, s_StreamPath, params);
+    ASSERT_TRUE(cancelled.has_value());
+    ASSERT_TRUE(mixer.detachStreamSource(skipped).has_value());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(output[0u], 0.0f);
+    EXPECT_EQ(mixer.snapshot(cancelled.value()).value().state, AudioVoiceState::Stopped);
+    EXPECT_EQ(mixer.serviceStreams(tasks).value(), 0u);
+    ASSERT_TRUE(mixer.playStream(original, s_StreamPath, params).has_value());
+    ASSERT_EQ(mixer.serviceStreams(tasks).value(), 1u);
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(output[0u], 0.25f);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -991,6 +1176,9 @@ NWB_ADHD_GTEST(AudioStreaming, DecoderInputBoundsRelativeAndEndSeeksWithoutChang
 NWB_ADHD_GTEST(AudioStreaming, IndependentDecoderSlotsRejectIncompleteOrOutOfRangeFrames, VerifyAudioStreaming_IndependentDecoderSlotsRejectIncompleteOrOutOfRangeFrames)
 NWB_ADHD_GTEST(AudioStreaming, SpatialGainsAdvanceOnlyWithPublishedFrames, VerifyAudioStreaming_SpatialGainsAdvanceOnlyWithPublishedFrames)
 NWB_ADHD_GTEST(AudioStreaming, RepeatedAutomationSurvivesPendingMetadataAndUnderflow, VerifyAudioStreaming_RepeatedAutomationSurvivesPendingMetadataAndUnderflow)
+NWB_ADHD_GTEST(AudioStreaming, PriorityHandoffWaitsForAnInFlightReadAndKeepsOtherVoicesAlive, VerifyAudioStreaming_PriorityHandoffWaitsForAnInFlightReadAndKeepsOtherVoicesAlive)
+NWB_ADHD_GTEST(AudioStreaming, PendingAndVirtualStreamsShareTheBudgetWithoutLosingTheirCursors, VerifyAudioStreaming_PendingAndVirtualStreamsShareTheBudgetWithoutLosingTheirCursors)
+NWB_ADHD_GTEST(AudioStreaming, ChainedStreamReservationsAndSourceDetachmentCannotReviveOldAudio, VerifyAudioStreaming_ChainedStreamReservationsAndSourceDetachmentCannotReviveOldAudio)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

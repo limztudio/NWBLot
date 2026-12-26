@@ -3,6 +3,7 @@
 
 
 #include <impl/assets_audio/components.adhd>
+#include <impl/assets_audio/cook_controls.adhd>
 #include <impl/assets_scene/cook.adhd>
 
 
@@ -24,7 +25,7 @@ Expected<AudioEmitterCookEntry> ParseAudioEmitterMetadata(const Name virtualPath
         return MakeUnexpected(Failure());
     if(!ValidateMetadataAssetFields(file, value, s_AudioEmitterDiagnostic, lambda[](const StringView key) -> b8{
         return
-            key == "clip" || key == "event" || key == "volume" || key == "pan" || key == "pitch" || key == "bus"
+            key == "clip" || key == "event" || key == "volume" || key == "pan" || key == "pitch" || key == "bus" || key == "priority"
             || key == "spatial" || key == "min_distance" || key == "max_distance" || key == "doppler_scale"
             || key == "streaming" || key == "looping" || key == "play_on_start" || key == "paused"
         ;
@@ -57,6 +58,7 @@ Expected<AudioEmitterCookEntry> ParseAudioEmitterMetadata(const Name virtualPath
         || !ReadOptionalFiniteF32Field(file, value, s_AudioEmitterDiagnostic, "min_distance", entry.component.minDistance)
         || !ReadOptionalFiniteF32Field(file, value, s_AudioEmitterDiagnostic, "max_distance", entry.component.maxDistance)
         || !ReadOptionalFiniteF32Field(file, value, s_AudioEmitterDiagnostic, "doppler_scale", entry.component.dopplerScale)
+        || !ReadAudioPriority(file, value, s_AudioEmitterDiagnostic, entry.component.priority)
         || !ReadOptionalI32Field(file, value, s_AudioEmitterDiagnostic, "bus", bus)
         || !ReadOptionalMetadataBoolField(file, value, s_AudioEmitterDiagnostic, "streaming", entry.component.streaming)
         || !ReadOptionalMetadataBoolField(file, value, s_AudioEmitterDiagnostic, "looping", entry.component.looping)

@@ -27,7 +27,7 @@ b8 AudioEmitterComponentAsset::loadComponentPayload(const Span<u8> payload){
     if(!version.has_value() || version.value() != s_AudioEmitterVersion || !hash.has_value() || !decoded.has_value())
         return false;
     const AudioEmitterSettings p = decoded.value();
-    if(p.event > 1u || p.reserved16 != 0u || p.spatial > 1u || p.streaming > 1u || p.looping > 1u || p.playing > 1u || p.paused > 1u)
+    if(p.event > 1u || p.spatial > 1u || p.streaming > 1u || p.looping > 1u || p.playing > 1u || p.paused > 1u)
         return false;
     AudioEmitterComponent candidate;
     if(p.event != 0u)
@@ -42,6 +42,8 @@ b8 AudioEmitterComponentAsset::loadComponentPayload(const Span<u8> payload){
     candidate.dopplerScale = p.dopplerScale;
     candidate.spatial = p.spatial != 0u;
     candidate.bus = p.bus;
+    if(p.priority != u16.max)
+        candidate.priority = p.priority;
     candidate.streaming = p.streaming != 0u;
     candidate.looping = p.looping != 0u;
     candidate.playing = p.playing != 0u;
@@ -80,6 +82,8 @@ b8 AudioEmitterComponentAsset::appendValidatedComponentPayload(mut Vector<u8> ou
     payload.dopplerScale = this.component.dopplerScale;
     payload.spatial = cast<u8>(this.component.spatial);
     payload.bus = this.component.bus;
+    if(this.component.priority != s_AudioInheritPriority)
+        payload.priority = cast<u16>(this.component.priority);
     payload.streaming = cast<u8>(this.component.streaming);
     payload.looping = cast<u8>(this.component.looping);
     payload.playing = cast<u8>(this.component.playing);

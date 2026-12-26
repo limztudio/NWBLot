@@ -65,21 +65,22 @@ void AudioStreamLane::Request::operator()(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void AudioStreamLane::assign(const IAudioStreamSource& source, const Name& path, const AudioVoiceParams& params)noexcept{
+void AudioStreamLane::assign(const Reservation& reservation)noexcept{
     m_decoder.reset();
     m_gate->lane = this;
-    m_source = AddressOf(source);
-    m_path = path;
-    m_assigned = true;
+    m_source = reservation.source;
+    m_path = reservation.path;
+    m_owner = reservation.index;
     m_info = {};
-    m_looping.store(params.looping, MemoryOrder::relaxed);
+    m_looping.store(reservation.looping, MemoryOrder::relaxed);
     m_opened.store(false, MemoryOrder::relaxed);
     m_seekGeneration.store(1u, MemoryOrder::relaxed);
     m_bufferGeneration.store(0u, MemoryOrder::relaxed);
     m_error.store(AudioError::None, MemoryOrder::relaxed);
-    m_published.store(params.startFrame, MemoryOrder::relaxed);
-    m_consumed.store(params.startFrame, MemoryOrder::relaxed);
+    m_published.store(reservation.startFrame, MemoryOrder::relaxed);
+    m_consumed.store(reservation.startFrame, MemoryOrder::relaxed);
     m_starved.store(0u, MemoryOrder::relaxed);
+    m_waiting = {};
 }
 
 void AudioStreamLane::cancelRead(const b8 wait)noexcept{
@@ -210,6 +211,14 @@ Expected<void, AudioError::Enum> AudioStreamLane::fill(const u64 request){
     return {};
 }
 
+u32 AudioStreamLane::availableFrames()const noexcept NWB_AUDIO_NONBLOCKING{
+    if(m_bufferGeneration.load(MemoryOrder::acquire) != m_seekGeneration.load(MemoryOrder::relaxed))
+        return s_PendingBuffer;
+    const u64 begin = m_consumed.load(MemoryOrder::relaxed);
+    const u64 end = m_published.load(MemoryOrder::acquire);
+    return end > begin ? static_cast<u32>(end - begin) : 0u;
+}
+
 void AudioStreamLane::seek(const u32 frame)noexcept NWB_AUDIO_NONBLOCKING{
     const u64 request = m_seekGeneration.load(MemoryOrder::relaxed);
     if(m_bufferGeneration.load(MemoryOrder::acquire) == request && m_error.load(MemoryOrder::acquire) == AudioError::None){
@@ -280,7 +289,8 @@ Expected<void, AudioError::Enum> AudioStreamingPool::prepare(const AudioStreamin
 void AudioStreamingPool::reset()noexcept{
     for(u32 i = 0u; i < m_capacity; ++i){
         m_lanes[i].cancelRead(true);
-        m_lanes[i].m_assigned = false;
+        m_lanes[i].m_owner = Limit<u16>::s_Max;
+        m_lanes[i].m_waiting = {};
     }
 }
 

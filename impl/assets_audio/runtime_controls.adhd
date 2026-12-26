@@ -9,7 +9,9 @@
 
 
 b8 AudioEventData::valid()const{
-    if(this.clips.empty() || this.clips.size() > s_MaxAudioEventClips)
+    if(this.clips.empty() || this.clips.size() > s_MaxAudioEventClips || this.priority > s_AudioMaxPriority || this.maxInstances > s_AudioMaxVoices)
+        return false;
+    if(cast<u8>(this.overflow) > cast<u8>(AudioVoiceOverflow::ReplaceQuietest) || (this.maxInstances == 0u && this.overflow != AudioVoiceOverflow::Reject))
         return false;
     for(usize i = 0u; i < this.clips.size(); ++i){
         if(!this.clips[i].valid())
@@ -30,12 +32,18 @@ b8 AudioEventAsset::loadBinary(const Span<u8> binary){
     if(!decoded.has_value())
         return false;
     const AudioControlHeader header = decoded.value();
-    if(header.magic != s_AudioEventMagic || header.version != s_AudioControlVersion || header.count == 0u || header.count > s_MaxAudioEventClips || header.bindings > s_MaxAudioBindings)
+    if(header.magic != s_AudioEventMagic || header.version != s_AudioEventVersion || header.count == 0u || header.count > s_MaxAudioEventClips || header.bindings > s_MaxAudioBindings)
+        return false;
+    const auto policy = ReadPOD<AudioEventPolicy>(binary, cursor);
+    if(!policy.has_value() || policy.value().overflow > cast<u8>(AudioVoiceOverflow::ReplaceQuietest))
         return false;
     if(binary.size() != cursor + header.count * size_of<NameHash>() + header.bindings * (size_of<NameHash>() + size_of<AudioBindingPayload>()))
         return false;
 
     AudioEventData candidate;
+    candidate.priority = policy.value().priority;
+    candidate.maxInstances = policy.value().maxInstances;
+    candidate.overflow = cast<AudioVoiceOverflow>(policy.value().overflow);
     candidate.clips.reserve(header.count);
     candidate.controls.rampFrames = header.frames;
     for(u32 i = 0u; i < header.count; ++i){
@@ -93,7 +101,7 @@ b8 AudioSnapshotAsset::loadBinary(const Span<u8> binary){
     if(!decoded.has_value())
         return false;
     const AudioControlHeader header = decoded.value();
-    if(header.magic != s_AudioSnapshotMagic || header.version != s_AudioControlVersion || header.count == 0u || header.count > s_AudioMaxBuses || header.bindings != 0u)
+    if(header.magic != s_AudioSnapshotMagic || header.version != s_AudioSnapshotVersion || header.count == 0u || header.count > s_AudioMaxBuses || header.bindings != 0u)
         return false;
     if(binary.size() != cursor + header.count * size_of<AudioLevelPayload>())
         return false;

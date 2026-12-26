@@ -17,6 +17,7 @@ nwb_target_sources(nwb_audio PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/dsp_render.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/mixer.h"
     "${CMAKE_CURRENT_LIST_DIR}/mixer.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/mixer_admission.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/mixer_render.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/renderer.h"
     "${CMAKE_CURRENT_LIST_DIR}/renderer.cpp"

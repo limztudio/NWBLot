@@ -37,6 +37,7 @@ idle.looping = 1;
 audio_emitter_component triggered;
 triggered.event = "project/audio/engine";
 triggered.bus = 3;
+triggered.priority = 210;
 triggered.play_on_start = 0;
 triggered.looping = 1;
 transform_component emitter_pose;
@@ -55,6 +56,9 @@ asset.components = [main, listener_pose];
 EVENT = """audio_event asset;
 asset.clips = ["project/audio/soft", "project/audio/loud"];
 asset.ramp_frames = 4;
+asset.priority = 192;
+asset.max_instances = 1;
+asset.overflow = "replace_oldest";
 asset.parameters = [
     {"name": "speed", "target": "volume", "low": 0.0, "high": 1.0, "initial": 0.5},
     {"name": "speed", "target": "pitch", "low": 0.5, "high": 1.5, "initial": 0.5},
@@ -219,6 +223,9 @@ def check_pipeline(root: pathlib.Path, dependencies: str, builder: str, gatherer
         'right.event = "project/audio/engine";',
         "right.pan = 2.0;",
         "right.pitch = 0.0;",
+        "right.priority = -1;",
+        "right.priority = 256;",
+        "right.priority = 0.5;",
         "right.unknown = 1;",
         "right.spatial = 2;",
         "right.min_distance = 0.0;",
@@ -238,6 +245,12 @@ def check_pipeline(root: pathlib.Path, dependencies: str, builder: str, gatherer
         EVENT.replace("project/audio/loud", "project/audio/soft"),
         EVENT.replace('["project/audio/soft", "project/audio/loud"]', "[]"),
         EVENT.replace("ramp_frames = 4", "ramp_frames = -1"),
+        EVENT.replace("priority = 192", "priority = 256"),
+        EVENT.replace("priority = 192", "priority = -1"),
+        EVENT.replace("max_instances = 1", "max_instances = 0"),
+        EVENT.replace("max_instances = 1", "max_instances = 4097"),
+        EVENT.replace("max_instances = 1", "max_instances = 0.5"),
+        EVENT.replace("replace_oldest", "random"),
         EVENT.replace('"target": "pitch"', '"target": "volume"'),
         EVENT.replace('"target": "pan"', '"target": "filter"'),
         EVENT.replace('"low": 0.5', '"low": 0.0'),

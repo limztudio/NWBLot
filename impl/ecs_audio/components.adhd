@@ -20,6 +20,7 @@ class AudioEmitterComponent{
     public f32 maxDistance = s_AudioMaxDistance;
     public f32 dopplerScale = 1.0f;
     public u32 bus = s_AudioMasterBus;
+    public u32 priority = s_AudioInheritPriority;
     public b8 spatial = false;
     public b8 streaming = false;
     public b8 looping = false;
@@ -73,7 +74,13 @@ b8 ValidAudioBaseMix(const f32 volume, const f32 pan, const f32 pitch){
 }
 
 b8 ValidAudioEmitter(const AudioEmitterComponent emitter){
-    return emitter.clip.valid() != emitter.event.valid() && ValidAudioBaseMix(emitter.volume, emitter.pan, emitter.pitch) && emitter.bus < s_AudioMaxBuses && ValidAudioSpatialSettings(emitter.minDistance, emitter.maxDistance, emitter.dopplerScale);
+    return
+        emitter.clip.valid() != emitter.event.valid()
+        && ValidAudioBaseMix(emitter.volume, emitter.pan, emitter.pitch)
+        && emitter.bus < s_AudioMaxBuses
+        && (emitter.priority == s_AudioInheritPriority || emitter.priority <= s_AudioMaxPriority)
+        && ValidAudioSpatialSettings(emitter.minDistance, emitter.maxDistance, emitter.dopplerScale)
+    ;
 }
 
 b8 ValidAudioListener(const AudioListenerComponent listener){

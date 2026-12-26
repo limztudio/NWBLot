@@ -175,7 +175,7 @@ b8 CheckEventPlayback(mut World world, mut AudioSystem system, mut AudioRenderer
     const AssetRef<AudioEventAsset> reference("project/audio/engine");
     b8 found = false;
     world.view<AudioEmitterComponent>().each(lambda[const reference, mut found](const EntityID entity, mut AudioEmitterComponent emitter) -> void{
-        if(emitter.event.name() == reference.name()){
+        if(emitter.event.name() == reference.name() && emitter.priority == 210u){
             emitter.play();
             found = true;
         }
@@ -190,6 +190,12 @@ b8 CheckEventPlayback(mut World world, mut AudioSystem system, mut AudioRenderer
         if(sample != 0.03125f)
             return false;
     }
+
+    AudioVoiceParams params;
+    params.looping = true;
+    const auto blocked = system.playEvent(reference, params, false, AudioEventParameters());
+    if(blocked.has_value() || blocked.error() != AudioError::InstanceLimitReached)
+        return false;
 
     b8 updated = false;
     world.view<AudioEmitterComponent>().each(lambda[mut updated](const EntityID entity, mut AudioEmitterComponent emitter) -> void{
@@ -223,16 +229,23 @@ b8 CheckEventPlayback(mut World world, mut AudioSystem system, mut AudioRenderer
         return false;
 
     world.view<AudioEmitterComponent>().each(lambda[](const EntityID entity, mut AudioEmitterComponent emitter) -> void{
-        emitter.stop();
+        if(emitter.event.valid())
+            emitter.priority = 160u;
     });
     if(!world.tick(0.016f).has_value())
         return false;
-    AudioVoiceParams params;
-    params.looping = true;
     auto direct = system.playEvent(reference, params, false, AudioEventParameters());
     if(!direct.has_value() || !renderer.render(samples).has_value() || output[0u] != 0.125f)
         return false;
-    if(!direct.value().setParameter(renderer.mixer(), "speed", 1.0f).has_value() || !renderer.render(samples).has_value())
+    const auto counts = renderer.mixer().stats();
+    if(!counts.has_value() || counts.value().replacements != 1u || !world.tick(0.016f).has_value())
+        return false;
+    b8 displaced = false;
+    world.view<AudioEmitterComponent>().each(lambda[mut displaced](const EntityID entity, const AudioEmitterComponent emitter) -> void{
+        if(emitter.event.valid())
+            displaced = !emitter.playing;
+    });
+    if(!displaced || !direct.value().setParameter(renderer.mixer(), "speed", 1.0f).has_value() || !renderer.render(samples).has_value())
         return false;
     if(output[0u] != 0.15625f || output[6u] != 0.25f)
         return false;

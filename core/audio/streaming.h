@@ -68,6 +68,14 @@ class AudioStreamLane final : NoCopy{
 
 
 private:
+    struct Reservation{
+        const IAudioStreamSource* source = nullptr;
+        Name path;
+        u32 startFrame = 0u;
+        u16 index = Limit<u16>::s_Max;
+        b8 looping = false;
+    };
+
     struct Gate{
         Atomic<u64> ticket{ 0u };
         AudioStreamLane* lane = nullptr;
@@ -100,17 +108,19 @@ private:
 
 private:
     static constexpr u64 s_Running = 1u;
+    static constexpr u32 s_PendingBuffer = Limit<u32>::s_Max;
     static_assert(Atomic<u64>::is_always_lock_free && Atomic<b8>::is_always_lock_free && Atomic<AudioError::Enum>::is_always_lock_free);
 
 
 private:
-    void assign(const IAudioStreamSource& source, const Name& path, const AudioVoiceParams& params)noexcept;
+    void assign(const Reservation& reservation)noexcept;
     void cancelRead(b8 wait)noexcept;
     [[nodiscard]] b8 idle()const noexcept;
     [[nodiscard]] AudioStreamSnapshot snapshot()const noexcept;
     [[nodiscard]] Expected<b8, AudioError::Enum> service(CpuTaskScheduler& scheduler);
     void refill();
     [[nodiscard]] Expected<void, AudioError::Enum> fill(u64 request);
+    [[nodiscard]] u32 availableFrames()const noexcept NWB_AUDIO_NONBLOCKING;
     void seek(u32 frame)noexcept NWB_AUDIO_NONBLOCKING;
 
 
@@ -119,7 +129,8 @@ private:
     u64 m_ticket = s_Running;
     const IAudioStreamSource* m_source = nullptr;
     Name m_path;
-    b8 m_assigned = false;
+    u16 m_owner = Limit<u16>::s_Max;
+    Reservation m_waiting;
     u32 m_capacity = 0u;
     u32 m_prebuffer = 0u;
     Span<f32> m_samples;

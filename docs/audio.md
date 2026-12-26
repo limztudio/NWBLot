@@ -71,7 +71,7 @@ asset.components = [impact, listener];
 
 Set exactly one source on each emitter. Use `clip` for a single recording or `event` for a [reusable audio event](#audio-events). Other fields are optional. Defaults are volume 1, pan 0, pitch 1, bus 0, resident playback on startup, no looping, no pause and 2D balance. The cooker accepts integer bus IDs from 0 to 31. At runtime the ID must be below the configured `busCount`. An invalid route stops the emitter. An entity can hold multiple emitters. Use `ComponentInstanceId` to address each one independently.
 
-A listener can live on a different entity. Its volume multiplies emitter volume. With no enabled listener, the gain is 1. If several listeners are enabled, the valid listener with the lowest entity ID wins. Muting preserves cursor movement. Cooked component payloads are 104 bytes at version 5 for emitters and 80 bytes at version 3 for listeners.
+A listener can live on a different entity. Its volume multiplies emitter volume. With no enabled listener, the gain is 1. If several listeners are enabled, the valid listener with the lowest entity ID wins. Muting preserves cursor movement. Cooked component payloads are 104 bytes at version 6 for emitters and 80 bytes at version 3 for listeners.
 
 ### Enable playback
 
@@ -87,7 +87,7 @@ Testbed links the audio registrations. Other projects should link `nwb_assets_au
 
 The ECS system publishes on the main thread. For resident playback it loads the entire clip synchronously on first use and caches it by virtual path until shutdown. To prepare a clip in advance, call `AudioSystem::loadClip` with a typed reference from the control thread. The resident clip cache uses `core/audio/clip` memory outside the mixer budget. Plan for four bytes per sample per channel.
 
-Use `play()` on an emitter to start or restart from frame zero. Call `seek(sourceFrame)` to move its cursor while keeping its pause state. The ECS system retries a seek if the command queue is full or the stream is still opening. `pause()` holds its cursor, `resume()` releases the pause and `stop()` cancels the voice. The system reflects natural completion in `playing` on the next tick. Volume, pan, pitch, bus and looping changes take effect on subsequent ticks. Changing the clip, event or `streaming` mode restarts a playing emitter. If the command queue fills, the next tick starts with the first blocked emitter and wraps around. Accepted controls stay applied. Blocked playback controls on that emitter get priority over continuous parameter updates on its next retry. When the voice or streaming pool fills, pending starts retry as slots become available.
+Use `play()` on an emitter to start or restart from frame zero. Call `seek(sourceFrame)` to move its cursor while keeping its pause state. The ECS system retries a seek if the command queue is full or the stream is still opening. `pause()` holds its cursor, `resume()` releases the pause and `stop()` cancels the voice. The system reflects natural completion in `playing` on the next tick. Volume, pan, pitch, priority, bus and looping changes take effect on subsequent ticks. Changing the clip, event or `streaming` mode restarts a playing emitter. If the command queue fills, the next tick starts with the first blocked emitter and wraps around. Accepted controls stay applied. Blocked playback controls on that emitter get priority over continuous parameter updates on its next retry. When the voice or streaming pool fills, pending starts retry as slots become available.
 
 Removing an emitter, destroying an entity or detaching the system cancels its voices even when the command queue is full. An independent mixer voice continues playing. Shutdown releases cached clips, events and snapshots, and clears the listener mix. For offline ECS use, start an `AudioRenderer`, add `AudioSystem` to the world with its asset manager and `renderer.mixer()`, then tick the world and render into your output span. Keep both services alive until the system has shut down.
 
@@ -99,6 +99,9 @@ An event selects a clip at playback time. Save this example as `assets/audio/eng
 audio_event asset;
 asset.clips = ["project/audio/soft", "project/audio/loud"];
 asset.ramp_frames = 480;
+asset.priority = 160;
+asset.max_instances = 3;
+asset.overflow = "replace_quietest";
 asset.parameters = [
     {"name": "speed", "target": "volume", "low": 0.2, "high": 1.0, "initial": 0.5},
     {"name": "speed", "target": "pitch", "low": 0.5, "high": 1.5, "initial": 0.5},
@@ -107,6 +110,8 @@ asset.parameters = [
 ```
 
 List 1 to 32 distinct clips in playback order. Each `AudioSystem` keeps one round-robin cursor per event. A successful start advances the cursor. A rejected start, seek or loop leaves it in place. Direct plays and scene emitters share the sequence and have independent parameter values.
+
+The event's `priority` defaults to 128. Higher values win. Set `priority` on an emitter or in `AudioVoiceParams` to override it for one play. An unconfigured emitter inherits the event priority or uses 128 for a clip. The cooker stores the [voice policy](#voice-management) with the event at version 2.
 
 Each optional binding reads a named value in [0, 1] and linearly interpolates from `low` to `high`. Reversing the endpoints inverts the response. A target can appear once. Several targets can share a parameter if their `initial` values agree. The initial input defaults to zero.
 
@@ -123,6 +128,7 @@ entity asset;
 audio_emitter_component engine;
 engine.event = "project/audio/engine";
 engine.bus = 3;
+engine.priority = 190;
 engine.looping = 1;
 engine.streaming = 1;
 asset.components = [engine];
@@ -349,6 +355,55 @@ Create each clip once on a loading or control thread, then reuse it for repeated
 
 To decode a WAV already in memory, use `AudioClip::DecodeWave(fileBytes)` in C++ or `DecodeWaveClip(fileBytes)` in ADHD. The input span can be discarded when decoding completes.
 
+## Voice management
+
+The mixer has a hard limit on active voices and an optional smaller limit on voices that contribute samples to a block. Use the first for source ownership and the second for mixing cost.
+
+### Priority and replacement
+
+Priorities are integers from 0 to 255. When the voice pool fills, a new play can replace a voice with a strictly lower priority. The mixer chooses the lowest priority first, then the oldest play. Equal priorities keep the existing voices. A slot already being stopped or canceled takes precedence over displacing a live sound. If all decoder lanes are busy, a streamed play can take over only an eligible stream. One play displaces at most one voice, even when several limits apply.
+
+Set `max_instances` on an event to limit simultaneous plays across emitters and direct calls to the same `AudioSystem`. The default of 0 disables this limit. Positive values up to 4096 count pending, playing, paused and virtual voices. At the cap, `overflow` controls which instance of the event may be replaced.
+
+| `overflow` | Behavior at the cap |
+|---|---|
+| `reject` | Reject the new trigger. This is the default. |
+| `replace_oldest` | Among the lowest eligible priorities, replace the oldest play. |
+| `replace_quietest` | Among the lowest eligible priorities, replace the smallest requested volume multiplied by spatial attenuation. Break ties by age. |
+
+Both replacement policies require a positive cap and allow equal-priority replacement within the event. A higher-priority instance is always protected. The quietest policy uses submitted controls, so the choice is independent of instantaneous PCM, bus faders and effects. An event rejected at its cap leaves the clip sequence unchanged. An ECS emitter clears `playing` for a rejected trigger or a displaced voice. Call `play()` to request another start.
+
+A successful replacement invalidates the displaced handle immediately. The worker switches voices at a block boundary. Already buffered output stays intact. A stream taking over a lane stays `Pending` until the previous voice retires, its outstanding read finishes and `serviceStreams` primes the new source. Keep servicing streams during the handoff. The audio worker never waits for the decoder.
+
+### Render budget
+
+Set `AudioMixerConfig.maxRenderedVoices` below `maxVoices` to virtualize lower-ranked sounds. Zero or a value equal to `maxVoices` leaves all voices eligible. With a smaller budget, the worker selects at most that many voices at each render boundary. Higher priority wins, followed by larger target channel gain, then older play order. Paused voices, silent targets without a ramp and streams without enough data for the first frame do not consume a render slot.
+
+A `Virtual` voice advances through loops, playback-speed changes and gain ramps without contributing samples. When promoted it resumes from the current cursor. A virtual one-shot can reach `Stopped` without ever becoming audible. Virtual streams retain their decoder lanes and consume available source frames, so their refill and I/O costs remain. A starved stream holds its position and ramps until data arrives.
+
+```cpp
+Expected<void, AudioError> StartGameAudio(mut AudioStream stream){
+    AudioMixerConfig config;
+    config.maxVoices = 64u;
+    config.maxRenderedVoices = 24u;
+    config.memoryBudgetBytes = AudioStreamRequiredMixerBytes(config);
+    return stream.start(config);
+}
+
+Expected<AudioVoiceHandle, AudioError> PlayImpact(mut AudioMixer mixer, const AudioClip clip, const u64 impactGroup){
+    AudioVoiceParams params;
+    params.priority = 140u;
+    params.group = impactGroup;
+    params.maxInstances = 4u;
+    params.overflow = AudioVoiceOverflow::ReplaceOldest;
+    return mixer.play(clip, params);
+}
+```
+
+For direct mixer groups, allocate a nonzero ID once with `AllocateServiceIdentity()` and share it across the related starts. Use the same cap and policy for all group members. An event with an authored limit supplies the group itself. Use `mixer.setPriority(handle, value)` to adjust an active play. Subsequent play requests see the new priority as soon as the command is accepted. Render selection uses it at the next block.
+
+Call `mixer.stats()` on the control thread for counts of `pending`, `playing`, `paused` and `virtualized` voices. The counters are assembled from individual voice snapshots and may span a render boundary. `replacements` counts successful displacements since startup or reset. Reusing a retiring slot leaves that count unchanged. Treat the handle index as opaque. It can refer to a staging slot during and after replacement.
+
 ## Control a voice
 
 `play(clip)` uses the defaults below. `play(clip, params)` selects initial values. Keep the returned handle to change an individual voice.
@@ -362,11 +417,15 @@ To decode a WAV already in memory, use `AudioClip::DecodeWave(fileBytes)` in C++
 | `bus` | 0 | Destination bus. The ID must be less than `busCount`. |
 | `looping` | false | Wraps to the beginning of the clip, including fractional positions across the seam. |
 | `paused` | false | Starts with the source cursor held at `startFrame`. |
+| `priority` | `s_AudioInheritPriority` | Inherit the event default or use 128 for a direct clip. Explicit values range from 0 to 255. |
+| `group` | 0 | Shared identity for direct plays with a concurrency limit. |
+| `maxInstances` | 0 | Set this and `group` together to enable an instance limit. |
+| `overflow` | `Reject` | Use `ReplaceOldest` or `ReplaceQuietest` to allow [replacement within a group](#priority-and-replacement). |
 | `spatial` | disabled | Optional [point-source mix](#spatial-playback) applied on top of volume, pan and pitch. |
 
 Call `pause(handle)`, `resume(handle)`, `stop(handle)`, `seek(handle, sourceFrame)`, `setVolume(handle, value)`, `setPan(handle, value)`, `setPitch(handle, ratio)`, `setSpatial(handle, mix)`, `setLooping(handle, enabled)` or `setBus(handle, bus)` on the mixer. Check each result. Commands take effect in FIFO order at the next render boundary. Already queued output remains unchanged. A paused voice keeps its slot. Stopping a voice frees the slot once the renderer processes the command. For ownership teardown, `cancel(handle)` marks the voice for retirement at the next block independently of the command queue. Further commands on that voice are rejected.
 
-`snapshot(handle)` returns a coherent state and the whole source frame at the next playback position. The state transitions from `Pending` to `Playing` or `Paused`, then to `Stopped`. Natural completion reports the clip length. A stopped snapshot remains readable until slot reuse, reset or shutdown. Every play receives a unique generation. Stale or foreign handles cannot control another voice.
+`snapshot(handle)` returns a coherent state and the whole source frame at the next playback position. A voice starts `Pending` and may move between `Playing`, `Virtual` and `Paused` before reaching `Stopped`. Natural completion reports the clip length. A stopped snapshot remains readable until slot reuse, reset or shutdown. Every play receives a unique generation. Stale or foreign handles cannot control another voice.
 
 The mixer uses a single-producer, single-consumer command queue. Submit commands, inspect snapshots and collect completed clips on the thread that called `start`. Stage requests from other threads on that thread. The worker takes a bounded snapshot of pending commands once per block. Mixing, control dispatch on the worker and output reads require no allocation, destruction of clip storage, task submission or lock acquisition.
 
@@ -381,7 +440,8 @@ The mixer uses a single-producer, single-consumer command queue. Submit commands
 | `InvalidStream` | Use a valid path, a configured source or an uncollected streaming handle. |
 | `StreamReadFailed` | Check the mounted volume and the requested byte range. |
 | `StreamTaskRejected` | Check scheduler availability and retry service on the control thread. |
-| `VoiceLimitReached` | All slots are reserved. Wait for a voice to finish or request a stop and let the renderer process it. |
+| `VoiceLimitReached` | The hard limit is full and no lower-priority voice can be displaced. Wait for a voice to finish. |
+| `InstanceLimitReached` | The group has reached its cap and its policy protects the current voices. Drop this trigger or issue a new one later. |
 | `CommandQueueFull` | Retry after the next block. The rejected command consumes no slot and changes no playback state. |
 | `InvalidEvent` | Check that the event reference resolves to a valid cooked event. |
 | `InvalidParameter` | Use a bound parameter name and a finite value in [0, 1]. |
@@ -550,7 +610,8 @@ For a diagnostic sine wave, `setTestTone(frequencyHz, amplitude)` accepts a fini
 
 | `AudioMixerConfig` field | Default | Limit |
 |---|---:|---|
-| `maxVoices` | 64 | 1 to 4,096 |
+| `maxVoices` | 64 | 1 to 4,096 logical voices |
+| `maxRenderedVoices` | 0 | 0 to `maxVoices`. Zero disables the render limit. |
 | `commandCapacity` | 256 | 1 to 65,536 |
 | `busCount` | 8 | 1 to 32, including the master |
 | `sendCapacity` | 16 | 0 to 128 |
@@ -559,6 +620,8 @@ For a diagnostic sine wave, `setTestTone(frequencyHz, amplitude)` accepts a fini
 | `memoryBudgetBytes` | 64 KiB | Per-mixer ceiling including arena overhead and padding |
 
 The control thread creates one `Alloc::PersistentArena` named `core/audio/mixer` at startup. It reserves the configured voice pool including ramp state, snapshot levels, clip references, command queue, two compiled plans, a block buffer per non-master bus and a shared delay pool. The inactive plan can be compiled while the worker renders the active plan. The worker switches plans at a block boundary. Each plan has its own bit per history sample to track which values are valid. The control thread clears these bits when preparing a plan, so the worker can reuse the same sample storage immediately.
+
+The command queue uses 32 bytes per entry. Up to eight additional slots, bounded by `commandCapacity`, keep displaced clips alive until the worker consumes the replacement command. These slots never raise `maxVoices`. A burst that exhausts the staging space returns `CommandQueueFull` and can retry after a block. A smaller render budget also reserves a fixed heap of 16-bit voice indices for selection. No ranking or replacement storage is allocated during mixing.
 
 Each non-master bus needs 2 KiB of sample storage. The history pool costs eight bytes per stereo frame plus two validity bitmaps rounded up to whole 64-bit words. Each processor requests individual samples, so the total request must fit twice the frame capacity. A 250 ms delay and one reverb need `12000 + 1804` frames. Set `delayFrameCapacity` to at least that sum and recalculate the budget. For a master-only mixer without inserts, set `busCount` to 1 and the send, effect and delay capacities to zero.
 
@@ -595,7 +658,7 @@ python -m launcher build nwb_pipeline nwb_audio_tests nwb_ecs_audio_tests nwb_as
 ctest --preset linux-clang-dbg -R '^nwb_(audio_(tests|device_smoke|pipeline_integration)|(ecs|assets)_audio_tests)$' --output-on-failure
 ```
 
-The unit suites and the pipeline integration test need no device. They check graph validation, block-boundary changes, effect impulse responses, limiter gain, pool sizing, independent project processors, emitter routing, listener orientation, distance, Doppler and gain ramps. The integration test cooks and packs a scene, streams WAV-derived PCM through a two-frame buffer, then switches to resident playback. It checks byte preservation and compares two simultaneous streamed plays with resident playback for FLAC, Vorbis and Opus across loops and seeks. It checks whole-clip reads and stereo output through a project-defined crossfeed processor, then compares streamed and resident point-source playback using two world transforms. The scene also tests event dependencies, round-robin selection, linked parameter ramps and listener snapshot fades. Streaming tests exercise stalled reads, cancellation, short reads, ring wrap, resampling, starvation recovery and exact budgets. The default smoke test routes a looping PCM clip through a low-pass filter and a post-fader limiter with the master muted. It stops the voice, reopens the default device and skips when no device is available. The audible invocation requires a playback device and plays the clip for about a second.
+The unit suites and the pipeline integration test need no device. They check graph validation, block-boundary changes, effect impulse responses, limiter gain, pool sizing, independent project processors, emitter routing, listener orientation, distance, Doppler and gain ramps. The integration test cooks and packs a scene, streams WAV-derived PCM through a two-frame buffer, then switches to resident playback. It checks byte preservation and compares two simultaneous streamed plays with resident playback for FLAC, Vorbis and Opus across loops and seeks. It checks whole-clip reads and stereo output through a project-defined crossfeed processor, then compares streamed and resident point-source playback using two world transforms. The scene also tests event dependencies, round-robin selection, linked parameter ramps, listener snapshot fades and priority overrides. Voice management tests cover queue saturation, virtual cursor advancement, in-flight decoder handoffs and full-pool rendering. Streaming tests exercise stalled reads, cancellation, short reads, ring wrap, resampling, starvation recovery and exact budgets. The default smoke test routes a looping PCM clip through a low-pass filter and a post-fader limiter with the master muted. It stops the voice, reopens the default device and skips when no device is available. The audible invocation requires a playback device and plays the clip for about a second.
 
 ```bash
 NWB_AUDIO_SMOKE_TONE=1 ctest --preset linux-clang-dbg -R '^nwb_audio_device_smoke$' --output-on-failure

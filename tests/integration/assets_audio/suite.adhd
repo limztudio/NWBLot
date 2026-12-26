@@ -93,6 +93,7 @@ void VerifyAudioAsset_ComponentEnvelopesValidateTypesFlagsAndParameterRanges(){
     EXPECT_TRUE(loaded.component.spatial);
     EXPECT_EQ(loaded.component.minDistance, 2.0f);
     EXPECT_EQ(loaded.component.maxDistance, 60.0f);
+    EXPECT_EQ(loaded.component.priority, s_AudioInheritPriority);
     EXPECT_EQ(loaded.component.dopplerScale, 0.5f);
     EXPECT_FALSE(loaded.component.playing);
     EXPECT_TRUE(loaded.component.streaming);
@@ -100,7 +101,7 @@ void VerifyAudioAsset_ComponentEnvelopesValidateTypesFlagsAndParameterRanges(){
 
     AudioListenerComponentAsset listener(s_ListenerAssetPath);
     EXPECT_FALSE(listener.loadBinary(Span<u8>(binary)));
-    binary[binary.size() - s_AudioEmitterPayloadBytes] = 4u;
+    binary[binary.size() - s_AudioEmitterPayloadBytes] = 5u;
     EXPECT_FALSE(loaded.loadBinary(Span<u8>(binary)));
     binary[binary.size() - s_AudioEmitterPayloadBytes] = cast<u8>(s_AudioEmitterVersion);
     binary[binary.size() - 12u] = 2u;
@@ -111,7 +112,7 @@ void VerifyAudioAsset_ComponentEnvelopesValidateTypesFlagsAndParameterRanges(){
     binary[binary.size() - 11u] = 0u;
     binary[binary.size() - 9u] = 1u;
     EXPECT_FALSE(loaded.loadBinary(Span<u8>(binary)));
-    binary[binary.size() - 9u] = 0u;
+    binary[binary.size() - 9u] = 255u;
     EXPECT_TRUE(loaded.component.spatial);
     binary[binary.size() - 8u] = cast<u8>(s_AudioMaxBuses);
     EXPECT_FALSE(loaded.loadBinary(Span<u8>(binary)));
@@ -124,6 +125,12 @@ void VerifyAudioAsset_ComponentEnvelopesValidateTypesFlagsAndParameterRanges(){
     binary[binary.size() - 2u] = 2u;
     EXPECT_FALSE(loaded.loadBinary(Span<u8>(binary)));
     EXPECT_FALSE(loaded.component.paused);
+    emitter.component.priority = 256u;
+    EXPECT_FALSE(SerializeComponentAsset(emitter, binary));
+    emitter.component.priority = 255u;
+    ASSERT_TRUE(SerializeComponentAsset(emitter, binary));
+    ASSERT_TRUE(loaded.loadBinary(Span<u8>(binary)));
+    EXPECT_EQ(loaded.component.priority, 255u);
     emitter.component.minDistance = 0.0f;
     EXPECT_FALSE(SerializeComponentAsset(emitter, binary));
     emitter.component.minDistance = 2.0f;
@@ -182,6 +189,14 @@ void VerifyAudioAsset_EventRejectsAmbiguousSourcesAndCorruptBindingsWithoutRepla
     event.data.clips.push_back(AssetRef<AudioClipAsset>("project/audio/clip"));
     EXPECT_FALSE(SerializeAudioEventAsset(event, binary));
     event.data.clips[1u] = AssetRef<AudioClipAsset>("project/audio/other");
+    event.data.priority = 256u;
+    EXPECT_FALSE(SerializeAudioEventAsset(event, binary));
+    event.data.priority = 210u;
+    event.data.overflow = AudioVoiceOverflow::ReplaceQuietest;
+    EXPECT_FALSE(SerializeAudioEventAsset(event, binary));
+    event.data.maxInstances = s_AudioMaxVoices + 1u;
+    EXPECT_FALSE(SerializeAudioEventAsset(event, binary));
+    event.data.maxInstances = 2u;
     event.data.controls.rampFrames = 480u;
     AudioParameterBinding binding;
     binding.parameter = "speed";
@@ -200,7 +215,8 @@ void VerifyAudioAsset_EventRejectsAmbiguousSourcesAndCorruptBindingsWithoutRepla
     EXPECT_EQ(loaded.data.clips[1u].name(), Name("project/audio/other"));
     for(usize i = 0u; i < binary.size(); ++i)
         EXPECT_FALSE(loaded.loadBinary(view.subspan(1u, i)));
-    const Array<usize, 5u> offsets = Array<usize, 5u>(0u, 4u, 8u, 12u, binary.size() - size_of<AudioBindingPayload>());
+    const usize policy = size_of<AudioControlHeader>();
+    const Array<usize, 7u> offsets = Array<usize, 7u>(0u, 4u, 8u, 12u, policy + 1u, policy + 3u, binary.size() - size_of<AudioBindingPayload>());
     for(const usize offset : offsets){
         const u8 previous = binary[offset];
         binary[offset] = 255u;
@@ -210,6 +226,9 @@ void VerifyAudioAsset_EventRejectsAmbiguousSourcesAndCorruptBindingsWithoutRepla
     binary.push_back(0u);
     EXPECT_FALSE(loaded.loadBinary(Span<u8>(binary)));
     EXPECT_EQ(loaded.data.controls.rampFrames, 480u);
+    EXPECT_EQ(loaded.data.priority, 210u);
+    EXPECT_EQ(loaded.data.maxInstances, 2u);
+    EXPECT_EQ(loaded.data.overflow, AudioVoiceOverflow::ReplaceQuietest);
     EXPECT_EQ(loaded.data.controls.bindings()[0u].low, 0.5f);
 
     AudioEmitterComponentAsset emitter(s_EmitterAssetPath);

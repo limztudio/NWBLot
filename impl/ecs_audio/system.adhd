@@ -12,6 +12,7 @@
 
 class AudioEventSequence{
     public UniquePtr<AudioEventAsset> asset;
+    public u64 group = AllocateServiceIdentity();
     public usize next = 0u;
 }
 
@@ -21,6 +22,7 @@ class EmitterPlayback{
     public AssetRef<AudioClipAsset> clip;
     public AssetRef<AudioEventAsset> event;
     public AudioEventControls controls;
+    public u32 defaultPriority = s_AudioDefaultPriority;
     public u64 revision = 0u;
     public u64 seekRevision = 0u;
     public b8 streaming = false;
@@ -135,6 +137,9 @@ AudioVoiceParams EmitterParameters(mut World world, const AudioEmitterComponent 
         ApplyAudioEvent(playback.controls, emitter.parameters(), params);
     params.startFrame = emitter.seekFrame();
     params.bus = emitter.bus;
+    params.priority = emitter.priority;
+    if(params.priority == s_AudioInheritPriority)
+        params.priority = playback.defaultPriority;
     params.looping = emitter.looping;
     params.paused = emitter.paused;
     return params;
@@ -153,6 +158,12 @@ Expected<void, AudioError> UpdateEmitterMix(mut AudioMixer mixer, mut EmitterPla
 }
 
 Expected<void, AudioError> UpdateEmitterPlayback(mut AudioMixer mixer, mut EmitterPlayback active, const AudioVoiceParams desired, const u64 seekRevision){
+    if(active.applied.priority != desired.priority){
+        const auto result = mixer.setPriority(active.voice, desired.priority);
+        if(!result.has_value())
+            return MakeUnexpected(result.error());
+        active.applied.priority = desired.priority;
+    }
     if(active.applied.bus != desired.bus){
         const auto result = mixer.setBus(active.voice, desired.bus);
         if(!result.has_value())
@@ -296,6 +307,7 @@ class AudioSystem{
         playback.event = reference;
         playback.clip = cached.asset.deref().data.clips[cached.next];
         playback.controls = cached.asset.deref().data.controls;
+        playback.defaultPriority = cached.asset.deref().data.priority;
         return true;
     }
 
@@ -407,16 +419,29 @@ class AudioSystem{
     }
 
     private Expected<AudioVoiceHandle, AudioError> startVoice(const EmitterPlayback playback){
+        AudioVoiceParams params = playback.applied;
+        if(playback.event.valid()){
+            const AudioEventSequence sequence = this.m_events.at(playback.event.name());
+            if(params.priority == s_AudioInheritPriority)
+                params.priority = playback.defaultPriority;
+            if(sequence.asset.deref().data.maxInstances != 0u){
+                if(params.group != 0u || params.maxInstances != 0u || params.overflow != AudioVoiceOverflow::Reject)
+                    return MakeUnexpected(AudioError::InvalidVoiceParameters);
+                params.group = sequence.group;
+                params.maxInstances = sequence.asset.deref().data.maxInstances;
+                params.overflow = sequence.asset.deref().data.overflow;
+            }
+        }
         if(playback.streaming){
             if(!this.m_streamSource.has_value())
                 return MakeUnexpected(AudioError::InvalidStream);
-            return this.m_mixer.value().playStream(this.m_streamSource.value(), playback.clip.name(), playback.applied);
+            return this.m_mixer.value().playStream(this.m_streamSource.value(), playback.clip.name(), params);
         }
 
         const auto clip = this.loadClip(playback.clip);
         if(!clip.has_value())
             return MakeUnexpected(AudioError::InvalidClip);
-        return this.m_mixer.value().play(clip.value(), playback.applied);
+        return this.m_mixer.value().play(clip.value(), params);
     }
 
     private void retryEmitter(const usize index){
@@ -482,6 +507,8 @@ class AudioSystem{
         if(!admitted.has_value()){
             if(admitted.error() == AudioError::CommandQueueFull)
                 this.retryEmitter(index);
+            else if(admitted.error() == AudioError::InstanceLimitReached)
+                emitter.playing = false;
             else if(admitted.error() != AudioError::VoiceLimitReached && admitted.error() != AudioError::StreamLimitReached){
                 warning("AudioSystem failed to start emitter on entity {}", entity.id);
                 emitter.playing = false;

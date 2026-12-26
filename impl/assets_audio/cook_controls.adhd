@@ -23,6 +23,18 @@ class AudioSnapshotCookEntry{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+b8 ReadAudioPriority(const Path file, const MetascriptValue value, const StringView diagnostic, mut u32 priority){
+    if(!value.borrowField("priority").has_value())
+        return true;
+    i32 number = 0;
+    if(!ReadOptionalI32Field(file, value, diagnostic, "priority", number) || number < 0 || number > cast<i32>(s_AudioMaxPriority)){
+        error("Audio priority in '{}' must be an integer from 0 to {}", file, s_AudioMaxPriority);
+        return false;
+    }
+    priority = cast<u32>(number);
+    return true;
+}
+
 Expected<AudioParameterBinding> ParseAudioBinding(const Path file, const MetascriptValue item){
     if(!CheckMetadataAssetMap(file, item, s_AudioEventDiagnostic))
         return MakeUnexpected(Failure());
@@ -68,10 +80,36 @@ Expected<AudioEventCookEntry> ParseAudioEventMetadata(const Name virtualPath, co
     if(!AssignCookEntryVirtualPath(virtualPath, file, s_AudioEventDiagnostic, entry) || !CheckMetadataAssetMap(file, value, s_AudioEventDiagnostic))
         return MakeUnexpected(Failure());
     if(!ValidateMetadataAssetFields(file, value, s_AudioEventDiagnostic, lambda[](const StringView key) -> b8{
-        return key == "clips" || key == "parameters" || key == "ramp_frames";
+        return key == "clips" || key == "parameters" || key == "ramp_frames" || key == "priority" || key == "max_instances" || key == "overflow";
     }))
         return MakeUnexpected(Failure());
 
+    if(!ReadAudioPriority(file, value, s_AudioEventDiagnostic, entry.data.priority))
+        return MakeUnexpected(Failure());
+    i32 limit = 0;
+    if(!ReadOptionalI32Field(file, value, s_AudioEventDiagnostic, "max_instances", limit) || limit < 0 || limit > cast<i32>(s_AudioMaxVoices)){
+        error("Audio event limit in '{}' must be between 0 and {}", file, s_AudioMaxVoices);
+        return MakeUnexpected(Failure());
+    }
+    entry.data.maxInstances = cast<u32>(limit);
+    const auto overflow = ReadMetadataStringField(file, value, s_AudioEventDiagnostic, "overflow", false);
+    if(!overflow.has_value())
+        return MakeUnexpected(Failure());
+    if(overflow.value().present){
+        const StringView policy = overflow.value().text;
+        if(policy == "replace_oldest")
+            entry.data.overflow = AudioVoiceOverflow::ReplaceOldest;
+        else if(policy == "replace_quietest")
+            entry.data.overflow = AudioVoiceOverflow::ReplaceQuietest;
+        else if(policy != "reject"){
+            error("Invalid audio event overflow policy in '{}'", file);
+            return MakeUnexpected(Failure());
+        }
+        if(!limit && entry.data.overflow != AudioVoiceOverflow::Reject){
+            error("Audio event replacement in '{}' requires a positive max_instances", file);
+            return MakeUnexpected(Failure());
+        }
+    }
     const auto clips = ReadMetadataListField(file, value, s_AudioEventDiagnostic, "clips");
     if(!clips.has_value())
         return MakeUnexpected(Failure());
@@ -124,10 +162,16 @@ b8 SerializeAudioEventAsset(const AudioEventAsset asset, mut Vector<u8> binary){
         return false;
     AudioControlHeader header;
     header.magic = s_AudioEventMagic;
+    header.version = s_AudioEventVersion;
     header.count = cast<u32>(asset.data.clips.size());
     header.bindings = cast<u32>(asset.data.controls.bindings().size());
     header.frames = asset.data.controls.rampFrames;
     AppendPOD(binary, header);
+    AudioEventPolicy policy;
+    policy.maxInstances = cast<u16>(asset.data.maxInstances);
+    policy.priority = cast<u8>(asset.data.priority);
+    policy.overflow = cast<u8>(asset.data.overflow);
+    AppendPOD(binary, policy);
     for(const AssetRef<AudioClipAsset> clip : asset.data.clips)
         AppendPOD(binary, clip.name().hash());
     for(const AudioParameterBinding binding : asset.data.controls.bindings()){
@@ -199,6 +243,7 @@ b8 SerializeAudioSnapshotAsset(const AudioSnapshotAsset asset, mut Vector<u8> bi
         return false;
     AudioControlHeader header;
     header.magic = s_AudioSnapshotMagic;
+    header.version = s_AudioSnapshotVersion;
     header.count = cast<u32>(asset.data.levels.size());
     header.frames = asset.data.fadeFrames;
     AppendPOD(binary, header);

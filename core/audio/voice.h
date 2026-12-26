@@ -35,8 +35,10 @@ struct AudioVoice{
     u64 step = 0u;
     u64 length = 0u;
     u32 sampleRate = 0u;
-    u32 channels = 0u;
-    u32 bus = s_AudioMasterBus;
+    u8 channels = 0u;
+    u8 bus = s_AudioMasterBus;
+    u8 priority = s_AudioDefaultPriority;
+    b8 virtualized = false;
     f32 pitch = 1.0f;
     f32 left = 1.0f;
     f32 right = 1.0f;
@@ -51,6 +53,7 @@ struct AudioVoice{
     b8 spatial = false;
     b8 looping = false;
     b8 paused = false;
+    u32 streamFrames = 0u;
 
 
     [[nodiscard]] static u64 PlaybackStep(u32 sampleRate, f32 pitch)noexcept NWB_AUDIO_NONBLOCKING;

@@ -13,7 +13,8 @@ const StringView s_AudioEventDiagnostic = "Audio event";
 const StringView s_AudioSnapshotDiagnostic = "Audio snapshot";
 const u32 s_AudioEventMagic = 0x5645574eu;
 const u32 s_AudioSnapshotMagic = 0x534d574eu;
-const u32 s_AudioControlVersion = 1u;
+const u32 s_AudioEventVersion = 2u;
+const u32 s_AudioSnapshotVersion = 1u;
 const u32 s_MaxAudioEventClips = 32u;
 
 
@@ -23,6 +24,9 @@ const u32 s_MaxAudioEventClips = 32u;
 class AudioEventData{
     public Vector<AssetRef<AudioClipAsset>> clips;
     public AudioEventControls controls;
+    public u32 priority = s_AudioDefaultPriority;
+    public u32 maxInstances = 0u;
+    public AudioVoiceOverflow overflow = AudioVoiceOverflow::Reject;
 
     public b8 valid()const;
 }
@@ -67,10 +71,17 @@ class AudioSnapshotAsset{
 [serialize]
 class AudioControlHeader{
     public u32 magic = 0u;
-    public u32 version = s_AudioControlVersion;
+    public u32 version = 0u;
     public u32 count = 0u;
     public u32 bindings = 0u;
     public u32 frames = 0u;
+}
+
+[serialize]
+class AudioEventPolicy{
+    public u16 maxInstances = 0u;
+    public u8 priority = cast<u8>(s_AudioDefaultPriority);
+    public u8 overflow = 0u;
 }
 
 [serialize]
@@ -87,7 +98,7 @@ class AudioLevelPayload{
     public f32 gain = 0.0f;
 }
 
-static_assert(size_of<AudioControlHeader>() == 20u && size_of<AudioBindingPayload>() == 16u && size_of<AudioLevelPayload>() == 8u, "Audio control payload layout mismatch");
+static_assert(size_of<AudioControlHeader>() == 20u && size_of<AudioEventPolicy>() == 4u && size_of<AudioBindingPayload>() == 16u && size_of<AudioLevelPayload>() == 8u, "Audio control payload layout mismatch");
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

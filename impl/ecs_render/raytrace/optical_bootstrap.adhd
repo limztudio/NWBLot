@@ -190,15 +190,15 @@ b8 NwbOpticalBootstrap(
     }
 #else
     if(config.csgContext.valid())
-        csgContextReady = NwbCsgRaySupportsGlobalFastPath(NwbCsgRayLoadHeader(config.csgContext.slot));
+        csgContextReady = NwbCsgRaySupportsGlobalFastPath(g_NwbCsgRayLdsHeader);
 #endif
 #if NWB_CSG_RAY_USE_LDS_HEADER
-    if(csgContextReady && NwbCsgRayLoadHeader(config.csgContext.slot).cutterCount != 0u && (NwbCsgRayLoadHeader(config.csgContext.slot).headerFlags & s_ShaderCsgRayHeaderNoTransparentCutters) == 0u){
-        f32 cutterMinY = NwbCsgRayLoadHeader(config.csgContext.slot).globalCutterMinY;
-        f32 cutterMaxY = NwbCsgRayLoadHeader(config.csgContext.slot).globalCutterMaxY;
-        if((NwbCsgRayLoadHeader(config.csgContext.slot).headerFlags & s_ShaderCsgRayHeaderTransparentCutterBoundsValid) != 0u){
-            cutterMinY = NwbCsgRayLoadHeader(config.csgContext.slot).transparentCutterMinY;
-            cutterMaxY = NwbCsgRayLoadHeader(config.csgContext.slot).transparentCutterMaxY;
+    if(csgContextReady && g_NwbCsgRayLdsHeader.cutterCount != 0u && (g_NwbCsgRayLdsHeader.headerFlags & s_ShaderCsgRayHeaderNoTransparentCutters) == 0u){
+        f32 cutterMinY = g_NwbCsgRayLdsHeader.globalCutterMinY;
+        f32 cutterMaxY = g_NwbCsgRayLdsHeader.globalCutterMaxY;
+        if((g_NwbCsgRayLdsHeader.headerFlags & s_ShaderCsgRayHeaderTransparentCutterBoundsValid) != 0u){
+            cutterMinY = g_NwbCsgRayLdsHeader.transparentCutterMinY;
+            cutterMaxY = g_NwbCsgRayLdsHeader.transparentCutterMaxY;
         }
 #else
     if(csgContextReady && probeCsgHeader.cutterCount != 0u && (probeCsgHeader.headerFlags & s_ShaderCsgRayHeaderNoTransparentCutters) == 0u){
@@ -259,9 +259,11 @@ b8 NwbOpticalBootstrap(
     if(config.csgContext.valid() && csgContextReady){
         f32 probeCutEntryT = 0.0f;
 #if NWB_CSG_RAY_USE_LDS_HEADER
-        b8 probeCuts = NwbCsgRayTransparentCutterEntryT(NwbCsgRayLoadHeader(config.csgContext.slot), rayOrigin, bootstrapDirection, 0.0f, bootstrapDistance, probeCutEntryT);
+        b8 probeCuts = NwbCsgRayTransparentCutterEntryT(g_NwbCsgRayLdsHeader, rayOrigin, bootstrapDirection, 0.0f, bootstrapDistance, probeCutEntryT)
+            && NwbCsgRayAnyTransparentCutterOverlapsRay(config.csgContext.slot, g_NwbCsgRayLdsHeader, rayOrigin, bootstrapDirection, 0.0f, bootstrapDistance);
 #else
-        b8 probeCuts = NwbCsgRayTransparentCutterEntryT(probeCsgHeader, rayOrigin, bootstrapDirection, 0.0f, bootstrapDistance, probeCutEntryT);
+        b8 probeCuts = NwbCsgRayTransparentCutterEntryT(probeCsgHeader, rayOrigin, bootstrapDirection, 0.0f, bootstrapDistance, probeCutEntryT)
+            && NwbCsgRayAnyTransparentCutterOverlapsRay(config.csgContext.slot, probeCsgHeader, rayOrigin, bootstrapDirection, 0.0f, bootstrapDistance);
 #endif
         if(probeCuts){
             [loop] for(u32 altTry = 0u; altTry < 4u && result.queryBudgetUnits + 2u < config.maxQueries; ++altTry){
@@ -280,9 +282,15 @@ b8 NwbOpticalBootstrap(
                 if(IsFinite(altDistance) && altDistance > 0.0f && IsFinite(altOrigin) && (Any(altOrigin < boundsMin) || Any(altOrigin > boundsMax))){
                     f32 altCutEntryT = 0.0f;
 #if NWB_CSG_RAY_USE_LDS_HEADER
-                    if(NwbCsgRayTransparentCutterEntryT(NwbCsgRayLoadHeader(config.csgContext.slot), altOrigin, altDirection, 0.0f, altDistance, altCutEntryT))
+                    if(
+                        NwbCsgRayTransparentCutterEntryT(g_NwbCsgRayLdsHeader, altOrigin, altDirection, 0.0f, altDistance, altCutEntryT)
+                        && NwbCsgRayAnyTransparentCutterOverlapsRay(config.csgContext.slot, g_NwbCsgRayLdsHeader, altOrigin, altDirection, 0.0f, altDistance)
+                    )
 #else
-                    if(NwbCsgRayTransparentCutterEntryT(probeCsgHeader, altOrigin, altDirection, 0.0f, altDistance, altCutEntryT))
+                    if(
+                        NwbCsgRayTransparentCutterEntryT(probeCsgHeader, altOrigin, altDirection, 0.0f, altDistance, altCutEntryT)
+                        && NwbCsgRayAnyTransparentCutterOverlapsRay(config.csgContext.slot, probeCsgHeader, altOrigin, altDirection, 0.0f, altDistance)
+                    )
 #endif
                         continue;
                     if(!NwbOpticalConsumeQuery(config, result))
@@ -319,7 +327,7 @@ b8 NwbOpticalBootstrap(
 
 #if NWB_RT_CSG_ENABLED
 #if NWB_CSG_RAY_USE_LDS_HEADER
-    const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(config.csgContext.slot);
+    const NwbCsgRayContextHeader csgHeader = g_NwbCsgRayLdsHeader;
 #else
     const NwbCsgRayContextHeader csgHeader = probeCsgHeader;
 #endif

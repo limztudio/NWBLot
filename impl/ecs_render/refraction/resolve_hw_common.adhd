@@ -852,6 +852,39 @@ b8 NwbRefractionTryResolveHardware(
 #endif
                 if(NwbCsgRayHitCertifiedForClassExclude(csgContextSlot, NWB_REFR_HDR(postCsgHeader), origin, rayDirection, minimum, geometry.distance, hitTol, hitIsCsg, hitIsTrans, excludeInst))
                     csgCertified = true;
+#if NWB_REFRACTION_CSG_STREAM && NWB_REFRACTION_CSG_ANALYTIC_ONLY
+                if(!csgCertified && !needEntry && hitIsCsg && geometry.instance != excludeInst && geometry.instance < NWB_REFR_HDR(postCsgHeader).instanceCount && NwbCsgRaySupportsGlobalFastPath(NWB_REFR_HDR(postCsgHeader))){
+                    const u32x4u hitRange = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, NWB_REFR_HDR(postCsgHeader), geometry.instance);
+                    if(
+                        (hitRange.z & s_ShaderCsgRayReceiverUnsupported) == 0u
+                        && hitRange.x <= NWB_REFR_HDR(postCsgHeader).cutterCount
+                        && hitRange.y <= NWB_REFR_HDR(postCsgHeader).cutterCount - hitRange.x
+                        && hitRange.y <= s_ShaderCsgRayMaxCutters
+                    ){
+                        const f32 pad = Max(hitTol, s_ShaderCsgBoundsEpsilon);
+                        b8 hitClear = true;
+                        if((hitRange.z & s_ShaderCsgRayReceiverActive) != 0u && hitRange.y != 0u){
+                            const f32 winEps = pad + s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(geometry.distance), s_CsgRayDistanceMagnitudeMin);
+                            [loop] for(u32 ci = 0u; ci < hitRange.y; ++ci){
+                                const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, NWB_REFR_HDR(postCsgHeader), hitRange.x + ci);
+                                VectorSingle cInt = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+                                if(NwbCsgTryFastCutterObbInterval(origin, rayDirection, cutter, cInt) != s_CsgIntervalResultOk || (cInt.y > cInt.x && cInt.y > geometry.distance - winEps && cInt.x < geometry.distance + winEps)){
+                                    hitClear = false;
+                                    break;
+                                }
+                            }
+                        }
+                        if(hitClear){
+                            const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
+                            const VectorSingle d3 = VectorSingle(rayDirection.xyz, 0.0f);
+                            const VectorSingle p0 = o3 + d3 * minimum;
+                            const VectorSingle hitPos = o3 + d3 * geometry.distance;
+                            if(NwbCsgRayPointOutsideGlobalReceivers(NWB_REFR_HDR(postCsgHeader), p0, 0.0f) || NwbCsgRayNoSingleReceiverContainsBothExclude(csgContextSlot, NWB_REFR_HDR(postCsgHeader), p0, hitPos, pad, excludeInst))
+                                csgCertified = true;
+                        }
+                    }
+                }
+#endif
             }
         }
 #endif

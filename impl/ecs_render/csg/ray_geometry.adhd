@@ -732,6 +732,48 @@ b8 NwbCsgRayAnyOtherTransparentReceiverContainsPoint(
     return false;
 }
 
+b8 NwbCsgRayAnyTransparentCutterOverlapsRay(
+    const u32 contextSlot,
+    const NwbCsgRayContextHeader header,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 maximum
+){
+    if(!NwbCsgRaySupportsGlobalFastPath(header) || !NwbCsgRaySupportsActiveReceiverBounds(header))
+        return true;
+    if(header.activeReceiverCount == 0u || header.cutterCount == 0u || (header.headerFlags & s_ShaderCsgRayHeaderNoTransparentCutters) != 0u)
+        return false;
+    const u32 opaqueActiveCount = NwbCsgRayOpaqueActiveReceiverCount(contextSlot, header);
+    [loop] for(u32 ai = opaqueActiveCount; ai < header.activeReceiverCount; ++ai){
+        VectorSingle rMin = VectorSingle(0.0f);
+        VectorSingle rMax = VectorSingle(0.0f);
+        NwbCsgRayLoadActiveReceiverBounds(contextSlot, header, ai, rMin, rMax);
+        f32 rEntry = 0.0f;
+        f32 rExit = 0.0f;
+        if(!NwbBvhRayConservativeAabbInterval(origin, direction, minimum, maximum, rMin, rMax, rEntry, rExit))
+            continue;
+        const u32 candInst = NwbCsgRayActiveInstance(contextSlot, header, ai);
+        const u32x4u range = NwbCsgRayReceiverRangeFromHeader(contextSlot, header, candInst);
+        if((range.z & s_ShaderCsgRayReceiverUnsupported) != 0u || range.x > header.cutterCount || range.y > header.cutterCount - range.x)
+            return true;
+        if((range.z & s_ShaderCsgRayReceiverTransparent) == 0u || range.y == 0u)
+            continue;
+        const NwbCsgRayInstance inst = NwbCsgRayLoadInstanceFromHeader(contextSlot, header, candInst);
+        const NwbBvhNode root = NwbCsgRayReceiverRoot(inst);
+        if(!NwbCsgRayBoundsIntersect(inst, root, origin, direction, minimum, maximum))
+            continue;
+        const f32 pad = s_ShaderCsgBoundsEpsilon + s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Max(Abs(rEntry), Abs(rExit)), s_CsgRayDistanceMagnitudeMin);
+        [loop] for(u32 k = 0u; k < range.y; ++k){
+            const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(contextSlot, header, range.x + k);
+            VectorSingle cInt = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+            if(NwbCsgTryFastCutterObbInterval(origin, direction, cutter, cInt) != s_CsgIntervalResultOk || (cInt.y > cInt.x && cInt.y > rEntry - pad && cInt.x < rExit + pad))
+                return true;
+        }
+    }
+    return false;
+}
+
 u32 NwbCsgRayClassifyTransparentOriginPoint(
     const u32 contextSlot,
     const NwbCsgRayContextHeader header,
@@ -782,21 +824,44 @@ u32 NwbCsgRayClassifyTransparentOriginPoint(
             b8 strictlyCut = false;
             [loop] for(u32 k = 0u; k < range.y; ++k){
                 const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(contextSlot, header, range.x + k);
-                if(((cutter.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) == 0u)
-                    continue;
-                const VectorSingle localP = VectorSingle(NwbTransformPointRows(
-                    VectorSingle(cutter.worldToShapeRow0),
-                    VectorSingle(cutter.worldToShapeRow1),
-                    VectorSingle(cutter.worldToShapeRow2),
-                    point
-                ).xyz, 0.0f);
-                const VectorSingle halfExt = VectorSingle(cutter.parameter0.x, cutter.parameter0.y, cutter.parameter0.z, 0.0f);
-                const VectorSingle margin = VectorSingle(extraPad * Max(cutter.worldToShapeScaleBound, 1.0f))
-                    + 64.0f * s_FloatEpsilon * (Abs(localP) + Abs(halfExt) + VectorSingle(1.0f));
-                if(IsFinite(localP) && All(Abs(localP.xyz) < (halfExt - margin).xyz)){
-                    strictlyCut = true;
-                    break;
+                const u32 cutterFlags = NwbUnpackU16Hi(cutter.localHalfExtentsZFlags);
+                if((cutterFlags & s_ShaderCsgCutterFlagExactBox) != 0u){
+                    const VectorSingle localP = VectorSingle(NwbTransformPointRows(
+                        VectorSingle(cutter.worldToShapeRow0),
+                        VectorSingle(cutter.worldToShapeRow1),
+                        VectorSingle(cutter.worldToShapeRow2),
+                        point
+                    ).xyz, 0.0f);
+                    const VectorSingle halfExt = VectorSingle(cutter.parameter0.x, cutter.parameter0.y, cutter.parameter0.z, 0.0f);
+                    const VectorSingle margin = VectorSingle(extraPad * Max(cutter.worldToShapeScaleBound, 1.0f))
+                        + 64.0f * s_FloatEpsilon * (Abs(localP) + Abs(halfExt) + VectorSingle(1.0f));
+                    if(IsFinite(localP) && All(Abs(localP.xyz) < (halfExt - margin).xyz)){
+                        strictlyCut = true;
+                        break;
+                    }
                 }
+#if !NWB_CSG_EXACT_BOX_ONLY
+                else if((cutterFlags & s_ShaderCsgCutterFlagFiniteSymmetricObb) != 0u){
+                    const VectorSingle localP = VectorSingle(NwbTransformPointRows(
+                        VectorSingle(cutter.worldToShapeRow0),
+                        VectorSingle(cutter.worldToShapeRow1),
+                        VectorSingle(cutter.worldToShapeRow2),
+                        point
+                    ).xyz, 0.0f);
+                    const VectorSingle obbHalf = NwbUnpackHalf3(cutter.localHalfExtentsXY, cutter.localHalfExtentsZFlags);
+                    if(IsFinite(localP) && All(Abs(localP.xyz) <= obbHalf.xyz)){
+                        NwbCsgSample sample;
+                        if(NwbTryEvalCsgShape(cutter.shapeType, localP, cutter, sample)){
+                            const f32 sdfMargin = extraPad * Max(cutter.worldToShapeScaleBound, 1.0f)
+                                + 64.0f * s_FloatEpsilon * (Length(localP.xyz) + Length(obbHalf.xyz) + 1.0f);
+                            if(IsFinite(sample.distance) && sample.distance < -sdfMargin){
+                                strictlyCut = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+#endif
             }
             if(strictlyCut){
                 outAnyStrictlyCut = true;

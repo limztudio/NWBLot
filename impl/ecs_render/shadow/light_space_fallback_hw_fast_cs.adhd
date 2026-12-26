@@ -239,8 +239,15 @@ b8 NwbLightSpaceHwOpaqueHitUncutCertified(
     [loop] for(u32 ci = 0u; ci < hitRange.y; ++ci){
         const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(contextSlot, g_NwbHwFastCsgHeader, hitRange.x + ci);
         VectorSingle cInterval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-        if(NwbCsgTryFastCutterObbInterval(origin, direction, cutter, cInterval) != s_CsgIntervalResultOk || (cInterval.y > cInterval.x && hitT >= cInterval.x - hitEps && hitT <= cInterval.y + hitEps))
+        if(NwbCsgTryFastCutterObbInterval(origin, direction, cutter, cInterval) != s_CsgIntervalResultOk)
             return false;
+        if(cInterval.y > cInterval.x && hitT >= cInterval.x - hitEps && hitT <= cInterval.y + hitEps){
+            if((NwbUnpackU16Hi(cutter.localHalfExtentsZFlags) & s_ShaderCsgCutterFlagExactBox) != 0u)
+                return false;
+            VectorSingle exactInterval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+            if(NwbCsgTryAnalyticCutterInterval(origin, direction, cutter, exactInterval) != s_CsgIntervalResultOk || (exactInterval.y > exactInterval.x && hitT >= exactInterval.x - hitEps && hitT <= exactInterval.y + hitEps))
+                return false;
+        }
     }
     return true;
 }

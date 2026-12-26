@@ -1354,25 +1354,48 @@ b8 NwbCsgRayTryExactBoxInteriorCap<const b8 requireCapPosClear>(
     [loop] for(u32 k = 0u; k < range.y; ++k){
         const u32 cutterIdx = range.x + k;
         const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(contextSlot, header, cutterIdx);
+        const b8 isExactBox = (NwbUnpackU16Hi(cutter.localHalfExtentsZFlags) & s_ShaderCsgCutterFlagExactBox) != 0u;
         VectorSingle interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-        if(NwbCsgTryExactBoxInterval(origin, direction, cutter, interval) != s_CsgIntervalResultOk)
-            return false;
-        if(interval.y <= interval.x)
-            continue;
-        if(interval.y <= minimum - pastEps)
-            continue;
-        if(interval.y <= minimum){
-            const VectorSingle p04 = VectorSingle(p0.xyz, 1.0f);
-            const VectorSingle row0 = VectorSingle(cutter.worldToShapeRow0);
-            const VectorSingle row1 = VectorSingle(cutter.worldToShapeRow1);
-            const VectorSingle row2 = VectorSingle(cutter.worldToShapeRow2);
-            const VectorSingle param0 = VectorSingle(cutter.parameter0);
-            const VectorSingle shapeP0 = VectorSingle(Dot(row0, p04), Dot(row1, p04), Dot(row2, p04), 0.0f);
-            const VectorSingle q = Abs(shapeP0) - VectorSingle(param0.xyz, 0.0f);
-            const VectorSingle absP0 = Abs(p04);
-            const VectorSingle err = (Abs(VectorSingle(param0.xyz, 0.0f)) + VectorSingle(Dot(Abs(row0), absP0), Dot(Abs(row1), absP0), Dot(Abs(row2), absP0), 0.0f)) * (s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon);
-            if(Max(q.x - err.x, Max(q.y - err.y, q.z - err.z)) > 0.0f)
+        if(isExactBox){
+            if(NwbCsgTryExactBoxInterval(origin, direction, cutter, interval) != s_CsgIntervalResultOk)
+                return false;
+            if(interval.y <= interval.x)
                 continue;
+            if(interval.y <= minimum - pastEps)
+                continue;
+            if(interval.y <= minimum){
+                const VectorSingle p04 = VectorSingle(p0.xyz, 1.0f);
+                const VectorSingle row0 = VectorSingle(cutter.worldToShapeRow0);
+                const VectorSingle row1 = VectorSingle(cutter.worldToShapeRow1);
+                const VectorSingle row2 = VectorSingle(cutter.worldToShapeRow2);
+                const VectorSingle param0 = VectorSingle(cutter.parameter0);
+                const VectorSingle shapeP0 = VectorSingle(Dot(row0, p04), Dot(row1, p04), Dot(row2, p04), 0.0f);
+                const VectorSingle q = Abs(shapeP0) - VectorSingle(param0.xyz, 0.0f);
+                const VectorSingle absP0 = Abs(p04);
+                const VectorSingle err = (Abs(VectorSingle(param0.xyz, 0.0f)) + VectorSingle(Dot(Abs(row0), absP0), Dot(Abs(row1), absP0), Dot(Abs(row2), absP0), 0.0f)) * (s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon);
+                if(Max(q.x - err.x, Max(q.y - err.y, q.z - err.z)) > 0.0f)
+                    continue;
+            }
+        }
+        else{
+            VectorSingle obbInterval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+            if(NwbCsgTryFastCutterObbInterval(origin, direction, cutter, obbInterval) != s_CsgIntervalResultOk)
+                return false;
+            if(obbInterval.y <= obbInterval.x || obbInterval.y <= minimum - pastEps || obbInterval.x >= hitDistance + winEps)
+                continue;
+#if !NWB_CSG_EXACT_BOX_ONLY
+            if(NwbCsgTryAnalyticCutterInterval(origin, direction, cutter, interval) != s_CsgIntervalResultOk)
+                return false;
+            if(interval.y <= interval.x || interval.y <= minimum - pastEps)
+                continue;
+            if(interval.y <= minimum){
+                const f32 p0Dist = NwbCsgEvaluateDistance(p0, cutter);
+                if(IsFinite(p0Dist) && p0Dist > pastEps * Max(cutter.worldToShapeScaleBound, 1.0f))
+                    continue;
+            }
+#else
+            return false;
+#endif
         }
         if(interval.x < hitDistance + winEps)
             anyOverlapWindow = true;
@@ -1410,8 +1433,20 @@ b8 NwbCsgRayTryExactBoxInteriorCap<const b8 requireCapPosClear>(
         return false;
     const NwbCsgCutter bestCutter = NwbCsgRayLoadCutterFromHeader(contextSlot, header, bestCutterIdx);
     VectorSingle capNormal = VectorSingle(0.0f);
-    if(NwbCsgExactBoxUniqueCapNormal(bestCutter, capPos, capNormal) != 0u)
+    if((NwbUnpackU16Hi(bestCutter.localHalfExtentsZFlags) & s_ShaderCsgCutterFlagExactBox) != 0u){
+        if(NwbCsgExactBoxUniqueCapNormal(bestCutter, capPos, capNormal) != 0u)
+            return false;
+    }
+#if !NWB_CSG_EXACT_BOX_ONLY
+    else{
+        if(!NwbCsgCutterNormalUnique(bestCutter, capPos) || !NwbCsgCutterCapNormal(bestCutter, capPos, capNormal))
+            return false;
+    }
+#else
+    else{
         return false;
+    }
+#endif
     if(Dot(capNormal.xyz, d3.xyz) <= 0.0f)
         return false;
 

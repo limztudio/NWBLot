@@ -459,7 +459,7 @@ b8 NwbOpticalQueryClosestSurfaceHit(
             }
         }
 #endif
-#if NWB_OPTICAL_CSG_CERT_ONLY || (NWB_RT_CSG_ENABLED && !NWB_OPTICAL_DEFERRED_SHADE)
+#if NWB_OPTICAL_CSG_FAST || (NWB_RT_CSG_ENABLED && !NWB_OPTICAL_DEFERRED_SHADE)
 #if NWB_OPTICAL_CSG_CERT_ONLY
         u32 analyticExcludeInst = s_ShaderCsgRayInvalidIndex;
         if(!certified && !insideMedium && prevCapExitInst != s_ShaderCsgRayInvalidIndex && prevCapExitCutter < NWB_OPT_CSG_HDR.cutterCount){

@@ -6,6 +6,7 @@
 #include <tests/common/capturing_logger.adhd>
 #include <impl/assets_audio/cook.adhd>
 #include <impl/assets_audio/cook_components.adhd>
+#include <impl/assets_audio/cook_controls.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -99,13 +100,13 @@ void VerifyAudioAsset_ComponentEnvelopesValidateTypesFlagsAndParameterRanges(){
 
     AudioListenerComponentAsset listener(s_ListenerAssetPath);
     EXPECT_FALSE(listener.loadBinary(Span<u8>(binary)));
-    binary[binary.size() - s_AudioEmitterPayloadBytes] = 3u;
+    binary[binary.size() - s_AudioEmitterPayloadBytes] = 4u;
     EXPECT_FALSE(loaded.loadBinary(Span<u8>(binary)));
     binary[binary.size() - s_AudioEmitterPayloadBytes] = cast<u8>(s_AudioEmitterVersion);
     binary[binary.size() - 12u] = 2u;
     EXPECT_FALSE(loaded.loadBinary(Span<u8>(binary)));
     binary[binary.size() - 12u] = 1u;
-    binary[binary.size() - 11u] = 1u;
+    binary[binary.size() - 11u] = 2u;
     EXPECT_FALSE(loaded.loadBinary(Span<u8>(binary)));
     binary[binary.size() - 11u] = 0u;
     binary[binary.size() - 9u] = 1u;
@@ -138,17 +139,24 @@ void VerifyAudioAsset_ComponentEnvelopesValidateTypesFlagsAndParameterRanges(){
     emitter.component.volume = 1.1f;
     EXPECT_FALSE(SerializeComponentAsset(emitter, binary));
     listener.component.speedOfSound = 125.0f;
+    listener.component.snapshot = AssetRef<AudioSnapshotAsset>("project/audio/duck");
     listener.component.muted = true;
     listener.component.volume = 0.25f;
     ASSERT_TRUE(SerializeComponentAsset(listener, binary));
     AudioListenerComponentAsset restored(s_ListenerAssetPath);
     ASSERT_TRUE(restored.loadBinary(Span<u8>(binary)));
+    unaligned.clear();
+    unaligned.push_back(0u);
+    ASSERT_TRUE(AppendBinaryVectorPayload(unaligned, binary).has_value());
+    const Span<u8> listenerBytes(unaligned);
+    ASSERT_TRUE(restored.loadBinary(listenerBytes.subspan(1u, binary.size())));
+    EXPECT_EQ(restored.component.snapshot.name(), Name("project/audio/duck"));
     EXPECT_TRUE(restored.component.muted);
     EXPECT_EQ(restored.component.volume, 0.25f);
     EXPECT_EQ(restored.component.speedOfSound, 125.0f);
-    binary[binary.size() - size_of<AudioListenerPayload>()] = 1u;
+    binary[binary.size() - s_AudioListenerPayloadBytes] = 2u;
     EXPECT_FALSE(restored.loadBinary(Span<u8>(binary)));
-    binary[binary.size() - size_of<AudioListenerPayload>()] = cast<u8>(s_AudioListenerVersion);
+    binary[binary.size() - s_AudioListenerPayloadBytes] = cast<u8>(s_AudioListenerVersion);
     for(usize i = 4u; i < 8u; ++i)
         binary[binary.size() - i - 1u] = 0u;
     EXPECT_FALSE(restored.loadBinary(Span<u8>(binary)));
@@ -163,12 +171,105 @@ void VerifyAudioAsset_ComponentEnvelopesValidateTypesFlagsAndParameterRanges(){
     EXPECT_FALSE(SerializeComponentAsset(listener, binary));
 }
 
+void VerifyAudioAsset_EventRejectsAmbiguousSourcesAndCorruptBindingsWithoutReplacingLoadedData(){
+    CapturingLogger logger;
+    LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::ReportOnly);
+    const Name path = "project/audio/engine";
+    AudioEventAsset event(path);
+    Vector<u8> binary;
+    EXPECT_FALSE(SerializeAudioEventAsset(event, binary));
+    event.data.clips.push_back(AssetRef<AudioClipAsset>("project/audio/clip"));
+    event.data.clips.push_back(AssetRef<AudioClipAsset>("project/audio/clip"));
+    EXPECT_FALSE(SerializeAudioEventAsset(event, binary));
+    event.data.clips[1u] = AssetRef<AudioClipAsset>("project/audio/other");
+    event.data.controls.rampFrames = 480u;
+    AudioParameterBinding binding;
+    binding.parameter = "speed";
+    binding.target = AudioParameterTarget::Pitch;
+    binding.low = 0.5f;
+    binding.high = 2.0f;
+    ASSERT_TRUE(event.data.controls.bind(binding));
+    ASSERT_TRUE(SerializeAudioEventAsset(event, binary));
+    Vector<u8> unaligned;
+    unaligned.push_back(0u);
+    ASSERT_TRUE(AppendBinaryVectorPayload(unaligned, binary).has_value());
+    AudioEventAsset loaded(path);
+    const Span<u8> view(unaligned);
+    ASSERT_TRUE(loaded.loadBinary(view.subspan(1u, binary.size())));
+    EXPECT_EQ(loaded.data.controls.bindings()[0u].parameter, Name("speed"));
+    EXPECT_EQ(loaded.data.clips[1u].name(), Name("project/audio/other"));
+    for(usize i = 0u; i < binary.size(); ++i)
+        EXPECT_FALSE(loaded.loadBinary(view.subspan(1u, i)));
+    const Array<usize, 5u> offsets = Array<usize, 5u>(0u, 4u, 8u, 12u, binary.size() - size_of<AudioBindingPayload>());
+    for(const usize offset : offsets){
+        const u8 previous = binary[offset];
+        binary[offset] = 255u;
+        EXPECT_FALSE(loaded.loadBinary(Span<u8>(binary)));
+        binary[offset] = previous;
+    }
+    binary.push_back(0u);
+    EXPECT_FALSE(loaded.loadBinary(Span<u8>(binary)));
+    EXPECT_EQ(loaded.data.controls.rampFrames, 480u);
+    EXPECT_EQ(loaded.data.controls.bindings()[0u].low, 0.5f);
+
+    AudioEmitterComponentAsset emitter(s_EmitterAssetPath);
+    emitter.component.event = AssetRef<AudioEventAsset>("project/audio/engine");
+    emitter.component.clip = AssetRef<AudioClipAsset>("project/audio/clip");
+    EXPECT_FALSE(SerializeComponentAsset(emitter, binary));
+    emitter.component.clip = AssetRef<AudioClipAsset>();
+    ASSERT_TRUE(SerializeComponentAsset(emitter, binary));
+    AudioEmitterComponentAsset restored(s_EmitterAssetPath);
+    ASSERT_TRUE(restored.loadBinary(Span<u8>(binary)));
+    EXPECT_FALSE(restored.component.clip.valid());
+    EXPECT_EQ(restored.component.event.name(), path);
+    binary[binary.size() - 11u] = 255u;
+    EXPECT_FALSE(restored.loadBinary(Span<u8>(binary)));
+    EXPECT_EQ(restored.component.event.name(), path);
+}
+
+void VerifyAudioAsset_SnapshotRejectsUnknownBusesNonfiniteGainsAndWrongPayloadTypes(){
+    CapturingLogger logger;
+    LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::ReportOnly);
+    const Name path = "project/audio/duck";
+    AudioSnapshotAsset snapshot(path);
+    snapshot.data.fadeFrames = 100u;
+    AudioBusLevel bus;
+    bus.bus = 1u;
+    bus.gain = 0.5f;
+    snapshot.data.levels.push_back(bus);
+    snapshot.data.levels.push_back(bus);
+    Vector<u8> binary;
+    EXPECT_FALSE(SerializeAudioSnapshotAsset(snapshot, binary));
+    snapshot.data.levels[1u].bus = 2u;
+    snapshot.data.levels[1u].gain = bit_cast<f32>(0x7fc00000u);
+    EXPECT_FALSE(SerializeAudioSnapshotAsset(snapshot, binary));
+    snapshot.data.levels[1u].gain = 1.5f;
+    ASSERT_TRUE(SerializeAudioSnapshotAsset(snapshot, binary));
+    AudioEventAsset wrong(path);
+    EXPECT_FALSE(wrong.loadBinary(Span<u8>(binary)));
+    AudioSnapshotAsset restored(path);
+    ASSERT_TRUE(restored.loadBinary(Span<u8>(binary)));
+    binary[12u] = 1u;
+    EXPECT_FALSE(restored.loadBinary(Span<u8>(binary)));
+    binary[12u] = 0u;
+    binary[size_of<AudioControlHeader>()] = cast<u8>(s_AudioMaxBuses);
+    EXPECT_FALSE(restored.loadBinary(Span<u8>(binary)));
+    EXPECT_EQ(restored.data.levels[0u].bus, 1u);
+    binary[size_of<AudioControlHeader>()] = 1u;
+    binary.back() = 255u;
+    EXPECT_FALSE(restored.loadBinary(Span<u8>(binary)));
+    EXPECT_EQ(restored.data.levels[1u].gain, 1.5f);
+    EXPECT_EQ(restored.data.fadeFrames, 100u);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 NWB_ADHD_GTEST(AudioAsset, CookedFloatPayloadRejectsCorruptionWithoutReplacingTheLoadedClip, VerifyAudioAsset_CookedFloatPayloadRejectsCorruptionWithoutReplacingTheLoadedClip)
 NWB_ADHD_GTEST(AudioAsset, ComponentEnvelopesValidateTypesFlagsAndParameterRanges, VerifyAudioAsset_ComponentEnvelopesValidateTypesFlagsAndParameterRanges)
+NWB_ADHD_GTEST(AudioAsset, EventRejectsAmbiguousSourcesAndCorruptBindingsWithoutReplacingLoadedData, VerifyAudioAsset_EventRejectsAmbiguousSourcesAndCorruptBindingsWithoutReplacingLoadedData)
+NWB_ADHD_GTEST(AudioAsset, SnapshotRejectsUnknownBusesNonfiniteGainsAndWrongPayloadTypes, VerifyAudioAsset_SnapshotRejectsUnknownBusesNonfiniteGainsAndWrongPayloadTypes)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

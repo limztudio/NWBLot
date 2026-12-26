@@ -1,0 +1,223 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_audio/control_assets.adhd>
+#include <impl/assets_scene/cook.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class AudioEventCookEntry{
+    public Name virtualPath = s_NameNone;
+    public AudioEventData data;
+}
+
+class AudioSnapshotCookEntry{
+    public Name virtualPath = s_NameNone;
+    public AudioSnapshotData data;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<AudioParameterBinding> ParseAudioBinding(const Path file, const MetascriptValue item){
+    if(!CheckMetadataAssetMap(file, item, s_AudioEventDiagnostic))
+        return MakeUnexpected(Failure());
+    if(!ValidateMetadataAssetFields(file, item, s_AudioEventDiagnostic, lambda[](const StringView key) -> b8{
+        return key == "name" || key == "target" || key == "low" || key == "high" || key == "initial";
+    }))
+        return MakeUnexpected(Failure());
+
+    const auto name = ReadMetadataStringField(file, item, s_AudioEventDiagnostic, "name", true);
+    const auto target = ReadMetadataStringField(file, item, s_AudioEventDiagnostic, "target", true);
+    const auto low = ReadMetadataFiniteF32Field(file, item, s_AudioEventDiagnostic, "low", true);
+    const auto high = ReadMetadataFiniteF32Field(file, item, s_AudioEventDiagnostic, "high", true);
+    if(!name.has_value() || !target.has_value() || !low.has_value() || !high.has_value())
+        return MakeUnexpected(Failure());
+    const StringView key = name.value().text;
+    const auto parameter = ParseName(key);
+    if(!parameter.has_value() || TrimView(key) != key || parameter.value() == s_NameNone){
+        error("Invalid audio parameter name in '{}'", file);
+        return MakeUnexpected(Failure());
+    }
+
+    AudioParameterBinding binding;
+    binding.parameter = parameter.value();
+    binding.low = low.value();
+    binding.high = high.value();
+    if(!ReadOptionalFiniteF32Field(file, item, s_AudioEventDiagnostic, "initial", binding.initial))
+        return MakeUnexpected(Failure());
+    if(target.value().text == "volume")
+        binding.target = AudioParameterTarget::Volume;
+    else if(target.value().text == "pan")
+        binding.target = AudioParameterTarget::Pan;
+    else if(target.value().text == "pitch")
+        binding.target = AudioParameterTarget::Pitch;
+    else{
+        error("Audio parameter target in '{}' must be volume, pan or pitch", file);
+        return MakeUnexpected(Failure());
+    }
+    return binding;
+}
+
+Expected<AudioEventCookEntry> ParseAudioEventMetadata(const Name virtualPath, const Path file, const MetascriptValue value){
+    AudioEventCookEntry entry;
+    if(!AssignCookEntryVirtualPath(virtualPath, file, s_AudioEventDiagnostic, entry) || !CheckMetadataAssetMap(file, value, s_AudioEventDiagnostic))
+        return MakeUnexpected(Failure());
+    if(!ValidateMetadataAssetFields(file, value, s_AudioEventDiagnostic, lambda[](const StringView key) -> b8{
+        return key == "clips" || key == "parameters" || key == "ramp_frames";
+    }))
+        return MakeUnexpected(Failure());
+
+    const auto clips = ReadMetadataListField(file, value, s_AudioEventDiagnostic, "clips");
+    if(!clips.has_value())
+        return MakeUnexpected(Failure());
+    if(clips.value().empty() || clips.value().size() > s_MaxAudioEventClips){
+        error("Audio event '{}' needs 1 to {} clip references", file, s_MaxAudioEventClips);
+        return MakeUnexpected(Failure());
+    }
+    for(const MetascriptValue item : clips.value()){
+        const auto clip = ParseReservedAssetRefValue<AudioClipAsset>(file, s_AudioEventDiagnostic, "clips", item, "entries must be strings");
+        if(!clip.has_value())
+            return MakeUnexpected(Failure());
+        entry.data.clips.push_back(clip.value());
+    }
+    i32 frames = 0;
+    if(!ReadOptionalI32Field(file, value, s_AudioEventDiagnostic, "ramp_frames", frames) || frames < 0)
+        return MakeUnexpected(Failure());
+    entry.data.controls.rampFrames = cast<u32>(frames);
+    if(value.borrowField("parameters").has_value()){
+        const auto parameters = ReadMetadataListField(file, value, s_AudioEventDiagnostic, "parameters");
+        if(!parameters.has_value() || parameters.value().size() > s_MaxAudioBindings)
+            return MakeUnexpected(Failure());
+        for(const MetascriptValue item : parameters.value()){
+            const auto binding = ParseAudioBinding(file, item);
+            if(!binding.has_value())
+                return MakeUnexpected(Failure());
+            if(!entry.data.controls.bind(binding.value())){
+                error("Audio event '{}' contains conflicting bindings or invalid control ranges", file);
+                return MakeUnexpected(Failure());
+            }
+        }
+    }
+    if(!entry.data.valid()){
+        error("Audio event '{}' has duplicate or invalid clips", file);
+        return MakeUnexpected(Failure());
+    }
+    return entry;
+}
+
+Expected<AudioEventAsset> BuildAudioEventAsset(const AudioEventCookEntry entry){
+    AudioEventAsset asset(entry.virtualPath);
+    asset.data = entry.data;
+    if(!asset.validatePayload())
+        return MakeUnexpected(Failure());
+    return asset;
+}
+
+b8 SerializeAudioEventAsset(const AudioEventAsset asset, mut Vector<u8> binary){
+    binary.clear();
+    if(!asset.validatePayload())
+        return false;
+    AudioControlHeader header;
+    header.magic = s_AudioEventMagic;
+    header.count = cast<u32>(asset.data.clips.size());
+    header.bindings = cast<u32>(asset.data.controls.bindings().size());
+    header.frames = asset.data.controls.rampFrames;
+    AppendPOD(binary, header);
+    for(const AssetRef<AudioClipAsset> clip : asset.data.clips)
+        AppendPOD(binary, clip.name().hash());
+    for(const AudioParameterBinding binding : asset.data.controls.bindings()){
+        AudioBindingPayload payload;
+        payload.target = cast<u32>(binding.target);
+        payload.low = binding.low;
+        payload.high = binding.high;
+        payload.initial = binding.initial;
+        AppendPOD(binary, binding.parameter.hash());
+        AppendPOD(binary, payload);
+    }
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<AudioSnapshotCookEntry> ParseAudioSnapshotMetadata(const Name virtualPath, const Path file, const MetascriptValue value){
+    AudioSnapshotCookEntry entry;
+    if(!AssignCookEntryVirtualPath(virtualPath, file, s_AudioSnapshotDiagnostic, entry) || !CheckMetadataAssetMap(file, value, s_AudioSnapshotDiagnostic))
+        return MakeUnexpected(Failure());
+    if(!ValidateMetadataAssetFields(file, value, s_AudioSnapshotDiagnostic, lambda[](const StringView key) -> b8{
+        return key == "levels" || key == "fade_frames";
+    }))
+        return MakeUnexpected(Failure());
+
+    i32 frames = 0;
+    if(!ReadOptionalI32Field(file, value, s_AudioSnapshotDiagnostic, "fade_frames", frames) || frames < 0)
+        return MakeUnexpected(Failure());
+    entry.data.fadeFrames = cast<u32>(frames);
+    const auto levels = ReadMetadataListField(file, value, s_AudioSnapshotDiagnostic, "levels");
+    if(!levels.has_value() || levels.value().size() > s_AudioMaxBuses)
+        return MakeUnexpected(Failure());
+    for(const MetascriptValue item : levels.value()){
+        if(!CheckMetadataAssetMap(file, item, s_AudioSnapshotDiagnostic))
+            return MakeUnexpected(Failure());
+        if(!ValidateMetadataAssetFields(file, item, s_AudioSnapshotDiagnostic, lambda[](const StringView key) -> b8{
+            return key == "bus" || key == "gain";
+        }))
+            return MakeUnexpected(Failure());
+        i32 bus = -1;
+        const auto gain = ReadMetadataFiniteF32Field(file, item, s_AudioSnapshotDiagnostic, "gain", true);
+        if(!gain.has_value() || !ReadOptionalI32Field(file, item, s_AudioSnapshotDiagnostic, "bus", bus) || bus < 0)
+            return MakeUnexpected(Failure());
+        AudioBusLevel level;
+        level.bus = cast<u32>(bus);
+        level.gain = gain.value();
+        entry.data.levels.push_back(level);
+    }
+    if(!entry.data.valid()){
+        error("Audio snapshot '{}' needs distinct valid buses and gains from 0 to 4", file);
+        return MakeUnexpected(Failure());
+    }
+    return entry;
+}
+
+Expected<AudioSnapshotAsset> BuildAudioSnapshotAsset(const AudioSnapshotCookEntry entry){
+    AudioSnapshotAsset asset(entry.virtualPath);
+    asset.data = entry.data;
+    if(!asset.validatePayload())
+        return MakeUnexpected(Failure());
+    return asset;
+}
+
+b8 SerializeAudioSnapshotAsset(const AudioSnapshotAsset asset, mut Vector<u8> binary){
+    binary.clear();
+    if(!asset.validatePayload())
+        return false;
+    AudioControlHeader header;
+    header.magic = s_AudioSnapshotMagic;
+    header.count = cast<u32>(asset.data.levels.size());
+    header.frames = asset.data.fadeFrames;
+    AppendPOD(binary, header);
+    for(const AudioBusLevel level : asset.data.levels){
+        AudioLevelPayload payload;
+        payload.bus = level.bus;
+        payload.gain = level.gain;
+        AppendPOD(binary, payload);
+    }
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+registration AssetCodecSerialize(AudioEventAssetCodec, AudioEventAsset, SerializeAudioEventAsset);
+registration AssetCodecSerialize(AudioSnapshotAssetCodec, AudioSnapshotAsset, SerializeAudioSnapshotAsset);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

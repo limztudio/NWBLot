@@ -10,6 +10,12 @@ extern class AudioBusDesc{
     b8 muted;
 };
 
+[cpp_name("::NWB::Core::AudioBusLevel")]
+extern class AudioBusLevel{
+    u32 bus;
+    f32 gain;
+};
+
 [cpp_name("::NWB::Core::AudioBusSend")]
 extern class AudioBusSend{
     u32 source;

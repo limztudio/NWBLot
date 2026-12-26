@@ -45,6 +45,10 @@ extern enum AudioError : u8{
     InvalidDspGraph,
     DspCapacityExceeded,
     GraphPending,
+    SnapshotPending,
+    InvalidSnapshot,
+    InvalidEvent,
+    InvalidParameter,
     InvalidStreamingConfig,
     StreamingBudgetExceeded,
     StreamLimitReached,
@@ -78,6 +82,13 @@ extern class AudioMixerConfig{
     u32 sendCapacity;
     u32 effectCapacity;
     u32 delayFrameCapacity;
+};
+
+[cpp_name("::NWB::Core::AudioVoiceMix")]
+extern class AudioVoiceMix{
+    f32 volume;
+    f32 pan;
+    f32 pitch;
 };
 
 [cpp_name("::NWB::Core::AudioSpatialMix")]

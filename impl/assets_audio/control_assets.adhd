@@ -1,0 +1,94 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_audio/asset.adhd>
+#include <impl/audio/events.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const StringView s_AudioEventDiagnostic = "Audio event";
+const StringView s_AudioSnapshotDiagnostic = "Audio snapshot";
+const u32 s_AudioEventMagic = 0x5645574eu;
+const u32 s_AudioSnapshotMagic = 0x534d574eu;
+const u32 s_AudioControlVersion = 1u;
+const u32 s_MaxAudioEventClips = 32u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class AudioEventData{
+    public Vector<AssetRef<AudioClipAsset>> clips;
+    public AudioEventControls controls;
+
+    public b8 valid()const;
+}
+
+[asset("audio_event")]
+class AudioEventAsset{
+    public AudioEventData data;
+
+    public b8 validatePayload()const{ return this.checkVirtualPath(s_AudioEventDiagnostic) && this.data.valid(); }
+    public b8 loadBinary(const Span<u8> binary);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class AudioSnapshotData{
+    public Vector<AudioBusLevel> levels;
+    public u32 fadeFrames = 0u;
+
+    public b8 valid()const;
+}
+
+[asset("audio_snapshot")]
+class AudioSnapshotAsset{
+    public AudioSnapshotData data;
+
+    public Expected<void, AudioError> apply(mut AudioMixer mixer)const{
+        if(!this.data.valid())
+            return MakeUnexpected(AudioError::InvalidSnapshot);
+        return mixer.setSnapshot(Span<AudioBusLevel>(this.data.levels), this.data.fadeFrames);
+    }
+
+    public b8 validatePayload()const{ return this.checkVirtualPath(s_AudioSnapshotDiagnostic) && this.data.valid(); }
+    public b8 loadBinary(const Span<u8> binary);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[serialize]
+class AudioControlHeader{
+    public u32 magic = 0u;
+    public u32 version = s_AudioControlVersion;
+    public u32 count = 0u;
+    public u32 bindings = 0u;
+    public u32 frames = 0u;
+}
+
+[serialize]
+class AudioBindingPayload{
+    public u32 target = 0u;
+    public f32 low = 0.0f;
+    public f32 high = 0.0f;
+    public f32 initial = 0.0f;
+}
+
+[serialize]
+class AudioLevelPayload{
+    public u32 bus = 0u;
+    public f32 gain = 0.0f;
+}
+
+static_assert(size_of<AudioControlHeader>() == 20u && size_of<AudioBindingPayload>() == 16u && size_of<AudioLevelPayload>() == 8u, "Audio control payload layout mismatch");
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

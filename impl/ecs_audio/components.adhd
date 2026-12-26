@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/assets_audio/asset.adhd>
+#include <impl/assets_audio/control_assets.adhd>
 #include <impl/audio/spatial.adhd>
 
 
@@ -12,6 +12,7 @@
 [component("audio_emitter", multiple)]
 class AudioEmitterComponent{
     public AssetRef<AudioClipAsset> clip;
+    public AssetRef<AudioEventAsset> event;
     public f32 volume = 1.0f;
     public f32 pan = 0.0f;
     public f32 pitch = 1.0f;
@@ -24,10 +25,15 @@ class AudioEmitterComponent{
     public b8 looping = false;
     public b8 playing = true;
     public b8 paused = false;
+    private AudioEventParameters m_parameters;
     private u64 m_playRevision = 0u;
     private u64 m_seekRevision = 0u;
     private u32 m_seekFrame = 0u;
 
+
+    public b8 setParameter(const Name parameter, const f32 value){ return this.event.valid() && this.m_parameters.set(parameter, value); }
+    public void resetParameters(){ this.m_parameters = AudioEventParameters(); }
+    public const AudioEventParameters parameters()const{ return this.m_parameters; }
 
     public void play(){
         ++this.m_playRevision;
@@ -51,6 +57,7 @@ class AudioEmitterComponent{
 
 [component("audio_listener")]
 class AudioListenerComponent{
+    public AssetRef<AudioSnapshotAsset> snapshot;
     public f32 volume = 1.0f;
     public f32 speedOfSound = s_AudioSpeedOfSound;
     public b8 enabled = true;
@@ -61,16 +68,12 @@ class AudioListenerComponent{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+b8 ValidAudioBaseMix(const f32 volume, const f32 pan, const f32 pitch){
+    return IsFinite(VectorSingle(volume, pan, pitch, 0.0f)) && volume >= 0.0f && volume <= 1.0f && pan >= -1.0f && pan <= 1.0f && pitch > 0.0f;
+}
+
 b8 ValidAudioEmitter(const AudioEmitterComponent emitter){
-    return
-        emitter.clip.valid()
-        && IsFinite(VectorSingle(emitter.volume, emitter.pan, emitter.pitch, 0.0f))
-        && emitter.volume >= 0.0f && emitter.volume <= 1.0f
-        && emitter.pan >= -1.0f && emitter.pan <= 1.0f
-        && emitter.pitch > 0.0f
-        && emitter.bus < s_AudioMaxBuses
-        && ValidAudioSpatialSettings(emitter.minDistance, emitter.maxDistance, emitter.dopplerScale)
-    ;
+    return emitter.clip.valid() != emitter.event.valid() && ValidAudioBaseMix(emitter.volume, emitter.pan, emitter.pitch) && emitter.bus < s_AudioMaxBuses && ValidAudioSpatialSettings(emitter.minDistance, emitter.maxDistance, emitter.dopplerScale);
 }
 
 b8 ValidAudioListener(const AudioListenerComponent listener){

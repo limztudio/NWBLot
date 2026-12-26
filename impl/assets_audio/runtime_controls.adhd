@@ -1,0 +1,121 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_audio/control_assets.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 AudioEventData::valid()const{
+    if(this.clips.empty() || this.clips.size() > s_MaxAudioEventClips)
+        return false;
+    for(usize i = 0u; i < this.clips.size(); ++i){
+        if(!this.clips[i].valid())
+            return false;
+        for(usize j = 0u; j < i; ++j){
+            if(this.clips[i].name() == this.clips[j].name())
+                return false;
+        }
+    }
+    return true;
+}
+
+b8 AudioEventAsset::loadBinary(const Span<u8> binary){
+    if(!this.checkVirtualPath(s_AudioEventDiagnostic))
+        return false;
+    usize cursor = 0u;
+    const auto decoded = ReadPOD<AudioControlHeader>(binary, cursor);
+    if(!decoded.has_value())
+        return false;
+    const AudioControlHeader header = decoded.value();
+    if(header.magic != s_AudioEventMagic || header.version != s_AudioControlVersion || header.count == 0u || header.count > s_MaxAudioEventClips || header.bindings > s_MaxAudioBindings)
+        return false;
+    if(binary.size() != cursor + header.count * size_of<NameHash>() + header.bindings * (size_of<NameHash>() + size_of<AudioBindingPayload>()))
+        return false;
+
+    AudioEventData candidate;
+    candidate.clips.reserve(header.count);
+    candidate.controls.rampFrames = header.frames;
+    for(u32 i = 0u; i < header.count; ++i){
+        const auto hash = ReadPOD<NameHash>(binary, cursor);
+        if(!hash.has_value())
+            return false;
+        AssetRef<AudioClipAsset> clip;
+        clip.virtualPath = Name(hash.value());
+        candidate.clips.push_back(clip);
+    }
+    for(u32 i = 0u; i < header.bindings; ++i){
+        const auto hash = ReadPOD<NameHash>(binary, cursor);
+        const auto payload = ReadPOD<AudioBindingPayload>(binary, cursor);
+        if(!hash.has_value() || !payload.has_value() || payload.value().target > cast<u32>(AudioParameterTarget::Pitch))
+            return false;
+        AudioParameterBinding binding;
+        binding.parameter = Name(hash.value());
+        binding.target = cast<AudioParameterTarget>(payload.value().target);
+        binding.low = payload.value().low;
+        binding.high = payload.value().high;
+        binding.initial = payload.value().initial;
+        if(!candidate.controls.bind(binding))
+            return false;
+    }
+    if(!candidate.valid())
+        return false;
+    this.data = candidate;
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 AudioSnapshotData::valid()const{
+    if(this.levels.empty() || this.levels.size() > s_AudioMaxBuses)
+        return false;
+    u32 mask = 0u;
+    for(const AudioBusLevel level : this.levels){
+        if(level.bus >= s_AudioMaxBuses || !IsFinite(VectorSingle(level.gain)) || level.gain < 0.0f || level.gain > 4.0f)
+            return false;
+        const u32 bit = 1u << level.bus;
+        if((mask & bit) != 0u)
+            return false;
+        mask |= bit;
+    }
+    return true;
+}
+
+b8 AudioSnapshotAsset::loadBinary(const Span<u8> binary){
+    if(!this.checkVirtualPath(s_AudioSnapshotDiagnostic))
+        return false;
+    usize cursor = 0u;
+    const auto decoded = ReadPOD<AudioControlHeader>(binary, cursor);
+    if(!decoded.has_value())
+        return false;
+    const AudioControlHeader header = decoded.value();
+    if(header.magic != s_AudioSnapshotMagic || header.version != s_AudioControlVersion || header.count == 0u || header.count > s_AudioMaxBuses || header.bindings != 0u)
+        return false;
+    if(binary.size() != cursor + header.count * size_of<AudioLevelPayload>())
+        return false;
+
+    AudioSnapshotData candidate;
+    candidate.fadeFrames = header.frames;
+    candidate.levels.reserve(header.count);
+    for(u32 i = 0u; i < header.count; ++i){
+        const auto payload = ReadPOD<AudioLevelPayload>(binary, cursor);
+        if(!payload.has_value())
+            return false;
+        AudioBusLevel level;
+        level.bus = payload.value().bus;
+        level.gain = payload.value().gain;
+        candidate.levels.push_back(level);
+    }
+    if(!candidate.valid())
+        return false;
+    this.data = candidate;
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

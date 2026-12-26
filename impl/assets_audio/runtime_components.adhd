@@ -27,10 +27,13 @@ b8 AudioEmitterComponentAsset::loadComponentPayload(const Span<u8> payload){
     if(!version.has_value() || version.value() != s_AudioEmitterVersion || !hash.has_value() || !decoded.has_value())
         return false;
     const AudioEmitterSettings p = decoded.value();
-    if(p.reserved8 != 0u || p.reserved16 != 0u || p.spatial > 1u || p.streaming > 1u || p.looping > 1u || p.playing > 1u || p.paused > 1u)
+    if(p.event > 1u || p.reserved16 != 0u || p.spatial > 1u || p.streaming > 1u || p.looping > 1u || p.playing > 1u || p.paused > 1u)
         return false;
     AudioEmitterComponent candidate;
-    candidate.clip.virtualPath = Name(hash.value());
+    if(p.event != 0u)
+        candidate.event.virtualPath = Name(hash.value());
+    else
+        candidate.clip.virtualPath = Name(hash.value());
     candidate.volume = p.volume;
     candidate.pan = p.pan;
     candidate.pitch = p.pitch;
@@ -62,8 +65,13 @@ b8 AudioEmitterComponentAsset::appendValidatedComponentPayload(mut Vector<u8> ou
     if(!CanAppendBytes(outBinary, s_AudioEmitterPayloadBytes))
         return false;
     AppendPOD(outBinary, s_AudioEmitterVersion);
-    AppendPOD(outBinary, this.component.clip.name().hash());
     AudioEmitterSettings payload;
+    if(this.component.event.valid()){
+        payload.event = 1u;
+        AppendPOD(outBinary, this.component.event.name().hash());
+    }
+    else
+        AppendPOD(outBinary, this.component.clip.name().hash());
     payload.volume = this.component.volume;
     payload.pan = this.component.pan;
     payload.pitch = this.component.pitch;
@@ -92,13 +100,19 @@ b8 AudioListenerComponentAsset::loadBinary(const Span<u8> binary){
 }
 
 b8 AudioListenerComponentAsset::loadComponentPayload(const Span<u8> payload){
-    const auto decoded = ReadExactPodPayload<AudioListenerPayload>(payload, s_AudioListenerDiagnostic);
-    if(!decoded.has_value())
+    if(payload.size() != s_AudioListenerPayloadBytes)
         return false;
-    const AudioListenerPayload p = decoded.value();
-    if(p.version != s_AudioListenerVersion || p.reserved != 0u || p.enabled > 1u || p.muted > 1u)
+    usize cursor = 0u;
+    const auto version = ReadPOD<u32>(payload, cursor);
+    const auto hash = ReadPOD<NameHash>(payload, cursor);
+    const auto decoded = ReadPOD<AudioListenerSettings>(payload, cursor);
+    if(!version.has_value() || version.value() != s_AudioListenerVersion || !hash.has_value() || !decoded.has_value())
+        return false;
+    const AudioListenerSettings p = decoded.value();
+    if(p.reserved != 0u || p.enabled > 1u || p.muted > 1u)
         return false;
     AudioListenerComponent candidate;
+    candidate.snapshot.virtualPath = Name(hash.value());
     candidate.volume = p.volume;
     candidate.speedOfSound = p.speedOfSound;
     candidate.enabled = p.enabled != 0u;
@@ -119,7 +133,11 @@ b8 AudioListenerComponentAsset::serializeComponentPayload(mut Vector<u8> outPayl
 }
 
 b8 AudioListenerComponentAsset::appendValidatedComponentPayload(mut Vector<u8> outBinary)const{
-    AudioListenerPayload payload;
+    if(!CanAppendBytes(outBinary, s_AudioListenerPayloadBytes))
+        return false;
+    AppendPOD(outBinary, s_AudioListenerVersion);
+    AppendPOD(outBinary, this.component.snapshot.name().hash());
+    AudioListenerSettings payload;
     payload.volume = this.component.volume;
     payload.speedOfSound = this.component.speedOfSound;
     payload.enabled = cast<u8>(this.component.enabled);

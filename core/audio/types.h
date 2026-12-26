@@ -63,6 +63,10 @@ namespace AudioError{
         InvalidDspGraph,
         DspCapacityExceeded,
         GraphPending,
+    SnapshotPending,
+    InvalidSnapshot,
+    InvalidEvent,
+    InvalidParameter,
         InvalidStreamingConfig,
         StreamingBudgetExceeded,
         StreamLimitReached,
@@ -97,6 +101,12 @@ struct AudioMixerConfig{
     u32 sendCapacity = 16u;
     u32 effectCapacity = 8u;
     u32 delayFrameCapacity = 2048u;
+};
+
+struct AudioVoiceMix{
+    f32 volume = 1.0f;
+    f32 pan = 0.0f;
+    f32 pitch = 1.0f;
 };
 
 struct AudioSpatialMix{

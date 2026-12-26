@@ -1,0 +1,146 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_MaxAudioBindings = 3u;
+
+enum<u32> AudioParameterTarget{
+    Volume,
+    Pan,
+    Pitch,
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class AudioParameterBinding{
+    public Name parameter = s_NameNone;
+    public AudioParameterTarget target = AudioParameterTarget::Volume;
+    public f32 low = 0.0f;
+    public f32 high = 1.0f;
+    public f32 initial = 0.0f;
+
+    public b8 valid()const{
+        if(this.parameter == s_NameNone || !IsFinite(VectorSingle(this.low, this.high, this.initial, 0.0f)) || this.initial < 0.0f || this.initial > 1.0f)
+            return false;
+        const f32 lower = Min(this.low, this.high);
+        const f32 upper = Max(this.low, this.high);
+        if(this.target == AudioParameterTarget::Volume)
+            return lower >= 0.0f && upper <= 1.0f;
+        if(this.target == AudioParameterTarget::Pan)
+            return lower >= -1.0f && upper <= 1.0f;
+        return this.target == AudioParameterTarget::Pitch && lower > 0.0f;
+    }
+}
+
+class AudioEventParameters{
+    private Array<Name, s_MaxAudioBindings> m_names;
+    private Array<f32, s_MaxAudioBindings> m_values;
+    private u32 m_count = 0u;
+
+    public b8 set(const Name parameter, const f32 value){
+        if(parameter == s_NameNone || !IsFinite(VectorSingle(value)) || value < 0.0f || value > 1.0f)
+            return false;
+        for(u32 i = 0u; i < this.m_count; ++i){
+            if(this.m_names[i] == parameter){
+                this.m_values[i] = value;
+                return true;
+            }
+        }
+        if(this.m_count == s_MaxAudioBindings)
+            return false;
+        this.m_names[this.m_count] = parameter;
+        this.m_values[this.m_count] = value;
+        ++this.m_count;
+        return true;
+    }
+
+    public Span<Name> names()const{ return Span<Name>(this.m_names.data(), this.m_count); }
+
+    public f32 value(const AudioParameterBinding binding)const{
+        for(u32 i = 0u; i < this.m_count; ++i){
+            if(this.m_names[i] == binding.parameter)
+                return this.m_values[i];
+        }
+        return binding.initial;
+    }
+}
+
+class AudioEventControls{
+    public u32 rampFrames = 0u;
+    private Array<AudioParameterBinding, s_MaxAudioBindings> m_bindings;
+    private u32 m_count = 0u;
+
+    public Span<AudioParameterBinding> bindings()const{ return Span<AudioParameterBinding>(this.m_bindings.data(), this.m_count); }
+
+    public b8 bind(const AudioParameterBinding binding){
+        if(this.m_count == s_MaxAudioBindings || !binding.valid())
+            return false;
+        for(const AudioParameterBinding previous : this.bindings()){
+            if(previous.target == binding.target || (previous.parameter == binding.parameter && previous.initial != binding.initial))
+                return false;
+        }
+        this.m_bindings[this.m_count] = binding;
+        ++this.m_count;
+        return true;
+    }
+
+    public b8 accepts(const Name parameter)const{
+        for(const AudioParameterBinding binding : this.bindings()){
+            if(binding.parameter == parameter)
+                return true;
+        }
+        return false;
+    }
+
+    public AudioVoiceMix evaluate(const AudioVoiceMix base, const AudioEventParameters parameters)const{
+        AudioVoiceMix result = base;
+        for(const AudioParameterBinding binding : this.bindings()){
+            const f32 input = parameters.value(binding);
+            const f32 value = binding.low * (1.0f - input) + binding.high * input;
+            if(binding.target == AudioParameterTarget::Volume)
+                result.volume *= value;
+            else if(binding.target == AudioParameterTarget::Pan)
+                result.pan = Clamp(result.pan + value, -1.0f, 1.0f);
+            else
+                result.pitch *= value;
+        }
+        return result;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class AudioEventInstance{
+    private AudioVoiceHandle m_voice;
+    private AudioVoiceMix m_base;
+    private AudioEventControls m_controls;
+    private AudioEventParameters m_parameters;
+
+    public AudioEventInstance(const AudioVoiceHandle voice, const AudioVoiceMix base, const AudioEventControls controls, const AudioEventParameters parameters){
+        this.m_voice = voice;
+        this.m_base = base;
+        this.m_controls = controls;
+        this.m_parameters = parameters;
+    }
+
+    public AudioVoiceHandle voice()const{ return this.m_voice; }
+
+    public Expected<void, AudioError> setParameter(mut AudioMixer mixer, const Name parameter, const f32 value){
+        AudioEventParameters next = this.m_parameters;
+        if(!this.m_controls.accepts(parameter) || !next.set(parameter, value))
+            return MakeUnexpected(AudioError::InvalidParameter);
+        const auto submitted = mixer.setMix(this.m_voice, this.m_controls.evaluate(this.m_base, next), this.m_controls.rampFrames);
+        if(!submitted.has_value())
+            return MakeUnexpected(submitted.error());
+        this.m_parameters = next;
+        return Expected<void, AudioError>();
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

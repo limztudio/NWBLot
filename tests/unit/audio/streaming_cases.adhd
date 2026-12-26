@@ -926,6 +926,49 @@ void VerifyAudioStreaming_SpatialGainsAdvanceOnlyWithPublishedFrames(){
     EXPECT_EQ(mixer.streamSnapshot(voice.value()).value().starvedFrames, 10u);
 }
 
+void VerifyAudioStreaming_RepeatedAutomationSurvivesPendingMetadataAndUnderflow(){
+    CpuTaskScheduler tasks(0u);
+    Array<f32, 16u> pcm;
+    pcm.fill(1.0f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    StreamingFixture source(clip.value());
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    AudioStreamingConfig config;
+    config.maxStreams = 1u;
+    config.bufferFrames = 4u;
+    ASSERT_TRUE(mixer.prepareStreaming(config).has_value());
+    const auto voice = mixer.playStream(source, s_StreamPath);
+    ASSERT_TRUE(voice.has_value());
+    AudioVoiceMix mix;
+    mix.volume = 0.5f;
+    mix.pitch = 2.0f;
+    ASSERT_TRUE(mixer.setMix(voice.value(), mix, 4u).has_value());
+    ASSERT_TRUE(mixer.setSpatial(voice.value(), AudioSpatialMix()).has_value());
+    Array<f32, 4u> frame;
+    mut Span<f32> samples(frame.data(), frame.size());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(mixer.snapshot(voice.value()).value().state, AudioVoiceState::Pending);
+    ASSERT_TRUE(mixer.serviceStreams(tasks).has_value());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(frame[0u], 0.875f);
+    EXPECT_EQ(frame[2u], 0.75f);
+    EXPECT_EQ(mixer.snapshot(voice.value()).value().sourceFrame, 2u);
+    ASSERT_TRUE(mixer.setMix(voice.value(), mix, 4u).has_value());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(frame[0u], 0.625f);
+    EXPECT_EQ(frame[2u], 0.0f);
+    EXPECT_EQ(mixer.streamSnapshot(voice.value()).value().starvedFrames, 1u);
+    EXPECT_EQ(mixer.snapshot(voice.value()).value().sourceFrame, 4u);
+    ASSERT_TRUE(mixer.serviceStreams(tasks).has_value());
+    mut Span<f32> single = samples.subspan(0u, 2u);
+    ASSERT_TRUE(renderer.render(single).has_value());
+    EXPECT_EQ(frame[0u], 0.5f);
+    EXPECT_EQ(mixer.snapshot(voice.value()).value().sourceFrame, 6u);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -947,6 +990,7 @@ NWB_ADHD_GTEST(AudioStreaming, StaleFailedRefillCannotStopANewerSeek, VerifyAudi
 NWB_ADHD_GTEST(AudioStreaming, DecoderInputBoundsRelativeAndEndSeeksWithoutChangingPositionOnFailure, VerifyAudioStreaming_DecoderInputBoundsRelativeAndEndSeeksWithoutChangingPositionOnFailure)
 NWB_ADHD_GTEST(AudioStreaming, IndependentDecoderSlotsRejectIncompleteOrOutOfRangeFrames, VerifyAudioStreaming_IndependentDecoderSlotsRejectIncompleteOrOutOfRangeFrames)
 NWB_ADHD_GTEST(AudioStreaming, SpatialGainsAdvanceOnlyWithPublishedFrames, VerifyAudioStreaming_SpatialGainsAdvanceOnlyWithPublishedFrames)
+NWB_ADHD_GTEST(AudioStreaming, RepeatedAutomationSurvivesPendingMetadataAndUnderflow, VerifyAudioStreaming_RepeatedAutomationSurvivesPendingMetadataAndUnderflow)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

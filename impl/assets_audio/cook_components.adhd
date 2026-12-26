@@ -24,19 +24,30 @@ Expected<AudioEmitterCookEntry> ParseAudioEmitterMetadata(const Name virtualPath
         return MakeUnexpected(Failure());
     if(!ValidateMetadataAssetFields(file, value, s_AudioEmitterDiagnostic, lambda[](const StringView key) -> b8{
         return
-            key == "clip" || key == "volume" || key == "pan" || key == "pitch" || key == "bus"
+            key == "clip" || key == "event" || key == "volume" || key == "pan" || key == "pitch" || key == "bus"
             || key == "spatial" || key == "min_distance" || key == "max_distance" || key == "doppler_scale"
             || key == "streaming" || key == "looping" || key == "play_on_start" || key == "paused"
         ;
     }))
         return MakeUnexpected(Failure());
-    const auto field = ReadMetadataStringField(file, value, s_AudioEmitterDiagnostic, "clip", true);
-    if(!field.has_value())
+    const Optional<const MetascriptValue> clipField = value.borrowField("clip");
+    const Optional<const MetascriptValue> eventField = value.borrowField("event");
+    if(clipField.has_value() == eventField.has_value()){
+        error("Audio emitter in '{}' requires exactly one clip or event", file);
         return MakeUnexpected(Failure());
-    const auto clip = ParseReservedAssetRefText<AudioClipAsset>(file, s_AudioEmitterDiagnostic, "clip", field.value().text);
-    if(!clip.has_value())
-        return MakeUnexpected(Failure());
-    entry.component.clip = clip.value();
+    }
+    if(clipField.has_value()){
+        const auto clip = ParseReservedAssetRefValue<AudioClipAsset>(file, s_AudioEmitterDiagnostic, "clip", clipField.value(), "expected a clip reference");
+        if(!clip.has_value())
+            return MakeUnexpected(Failure());
+        entry.component.clip = clip.value();
+    }
+    else{
+        const auto event = ParseReservedAssetRefValue<AudioEventAsset>(file, s_AudioEmitterDiagnostic, "event", eventField.value(), "expected an event reference");
+        if(!event.has_value())
+            return MakeUnexpected(Failure());
+        entry.component.event = event.value();
+    }
     i32 bus = 0;
     if(
         !ReadOptionalFiniteF32Field(file, value, s_AudioEmitterDiagnostic, "volume", entry.component.volume)
@@ -75,9 +86,16 @@ Expected<AudioListenerCookEntry> ParseAudioListenerMetadata(const Name virtualPa
     if(!CheckMetadataAssetMap(file, value, s_AudioListenerDiagnostic))
         return MakeUnexpected(Failure());
     if(!ValidateMetadataAssetFields(file, value, s_AudioListenerDiagnostic, lambda[](const StringView key) -> b8{
-        return key == "volume" || key == "speed_of_sound" || key == "enabled" || key == "muted";
+        return key == "snapshot" || key == "volume" || key == "speed_of_sound" || key == "enabled" || key == "muted";
     }))
         return MakeUnexpected(Failure());
+    const Optional<const MetascriptValue> snapshotField = value.borrowField("snapshot");
+    if(snapshotField.has_value()){
+        const auto snapshot = ParseReservedAssetRefValue<AudioSnapshotAsset>(file, s_AudioListenerDiagnostic, "snapshot", snapshotField.value(), "expected a snapshot reference");
+        if(!snapshot.has_value())
+            return MakeUnexpected(Failure());
+        entry.component.snapshot = snapshot.value();
+    }
     if(
         !ReadOptionalFiniteF32Field(file, value, s_AudioListenerDiagnostic, "volume", entry.component.volume)
         || !ReadOptionalFiniteF32Field(file, value, s_AudioListenerDiagnostic, "speed_of_sound", entry.component.speedOfSound)

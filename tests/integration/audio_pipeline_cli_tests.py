@@ -34,17 +34,36 @@ idle.min_distance = 2.0;
 idle.max_distance = 6.0;
 idle.doppler_scale = 0.25;
 idle.looping = 1;
+audio_emitter_component triggered;
+triggered.event = "project/audio/engine";
+triggered.bus = 3;
+triggered.play_on_start = 0;
+triggered.looping = 1;
 transform_component emitter_pose;
 emitter_pose.position = [6.0, 0.0, 0.0];
-asset.components = [right, idle, emitter_pose];
+asset.components = [right, idle, triggered, emitter_pose];
 """
 LISTENER = """entity asset;
 audio_listener_component main;
 main.volume = 0.5;
+main.snapshot = "project/audio/duck";
 main.speed_of_sound = 125.0;
 transform_component listener_pose;
 listener_pose.position = [2.0, 0.0, 0.0];
 asset.components = [main, listener_pose];
+"""
+EVENT = """audio_event asset;
+asset.clips = ["project/audio/soft", "project/audio/loud"];
+asset.ramp_frames = 4;
+asset.parameters = [
+    {"name": "speed", "target": "volume", "low": 0.0, "high": 1.0, "initial": 0.5},
+    {"name": "speed", "target": "pitch", "low": 0.5, "high": 1.5, "initial": 0.5},
+    {"name": "direction", "target": "pan", "low": -1.0, "high": 1.0, "initial": 0.5},
+];
+"""
+SNAPSHOT = """audio_snapshot asset;
+asset.fade_frames = 2;
+asset.levels = [{"bus": 3, "gain": 0.5}];
 """
 
 
@@ -64,6 +83,9 @@ def check_pipeline(root: pathlib.Path, dependencies: str, builder: str, gatherer
     for relative in (
         "impl/global.adhd",
         "impl/assets_audio/asset.adhd",
+        "impl/assets_audio/control_assets.adhd",
+        "impl/assets_audio/runtime_controls.adhd",
+        "impl/audio/events.adhd",
         "impl/assets_audio/runtime.adhd",
         "3rd_parties/opusfile/adhd/opus_decoder.adhd",
         "3rd_parties/vorbis/adhd/vorbis_decoder.adhd",
@@ -90,12 +112,25 @@ def check_pipeline(root: pathlib.Path, dependencies: str, builder: str, gatherer
     entity = assets / "actor.nwb"
     listener = assets / "listener.nwb"
     clip = assets / "audio" / "clip.nwb"
+    event = assets / "audio" / "engine.nwb"
+    snapshot = assets / "audio" / "duck.nwb"
+    soft = assets / "audio" / "soft.nwb"
+    loud = assets / "audio" / "loud.nwb"
     sidecar = clip.with_suffix(".wav")
     metadata(project, 'project asset;\nasset.start_scene = "project/stage";\n')
     metadata(scene, 'scene asset;\nasset.subsystems = ["audio"];\nasset.entities = ["project/actor", "project/listener"];\n')
     metadata(entity, EMITTER)
     metadata(listener, LISTENER)
     metadata(clip, "audio_clip asset;\n")
+    metadata(event, EVENT)
+    metadata(snapshot, SNAPSHOT)
+    for variant, sample in ((soft, 8192), (loud, 24576)):
+        metadata(variant, "audio_clip asset;\n")
+        with wave.open(str(variant.with_suffix(".wav")), "wb") as output:
+            output.setnchannels(1)
+            output.setsampwidth(2)
+            output.setframerate(48000)
+            output.writeframes(struct.pack("<8h", *([sample] * 8)))
     metadata(assets / "audio" / "unused.nwb", "audio_clip asset;\n")
     write_wave(sidecar, 16384)
 
@@ -109,13 +144,13 @@ def check_pipeline(root: pathlib.Path, dependencies: str, builder: str, gatherer
 
     run_command(discover, root)
     paths = {pathlib.Path(line).resolve() for line in listing.read_text(encoding="utf-8").splitlines()}
-    if paths != {project, scene, entity, listener, clip}:
+    if paths != {project, scene, entity, listener, clip, event, snapshot, soft, loud}:
         raise AssertionError(f"Audio dependency closure was {paths}")
     run_command(cook, root)
     payloads = read_artifacts(built)
     expected = CLIP.pack(CLIP_MAGIC, 2, 24000, 1, 4, 0, 16, 0.0, 0.5, -1.0, 0.25)
-    if len(payloads) != 10 or expected not in payloads.values():
-        raise AssertionError("Cooked scene did not contain the normalized clip, both emitters, the listener and their transforms")
+    if len(payloads) != 15 or expected not in payloads.values():
+        raise AssertionError("Cooked scene did not contain the expected event, snapshot, clip variants and scene components")
     run_command(gather, root)
     if read_volume(volume) != payloads:
         raise AssertionError("The gathered audio scene differs from its cooked payloads")
@@ -181,6 +216,7 @@ def check_pipeline(root: pathlib.Path, dependencies: str, builder: str, gatherer
         metadata(entity, EMITTER.replace("right.bus = 2;", f"right.bus = {bus};"))
         run_command(discover, root, failure=True)
     for invalid in (
+        'right.event = "project/audio/engine";',
         "right.pan = 2.0;",
         "right.pitch = 0.0;",
         "right.unknown = 1;",
@@ -191,7 +227,38 @@ def check_pipeline(root: pathlib.Path, dependencies: str, builder: str, gatherer
     ):
         metadata(entity, EMITTER.replace("asset.components =", invalid + "\nasset.components ="))
         run_command(discover, root, failure=True)
+    metadata(entity, EMITTER.replace('right.clip = "project/audio/clip";', ""))
+    run_command(discover, root, failure=True)
+    metadata(entity, EMITTER.replace("project/audio/engine", "project/audio/soft"))
+    run_command(discover, root, failure=True)
     metadata(entity, EMITTER)
+    for invalid in (
+        EVENT.replace("project/audio/loud", "project/audio/missing"),
+        EVENT.replace("project/audio/loud", "project/audio/duck"),
+        EVENT.replace("project/audio/loud", "project/audio/soft"),
+        EVENT.replace('["project/audio/soft", "project/audio/loud"]', "[]"),
+        EVENT.replace("ramp_frames = 4", "ramp_frames = -1"),
+        EVENT.replace('"target": "pitch"', '"target": "volume"'),
+        EVENT.replace('"target": "pan"', '"target": "filter"'),
+        EVENT.replace('"low": 0.5', '"low": 0.0'),
+        EVENT.replace('"initial": 0.5', '"initial": 1.25'),
+        EVENT.replace('"high": 1.5, "initial": 0.5', '"high": 1.5, "initial": 0.75'),
+    ):
+        metadata(event, invalid)
+        run_command(discover, root, failure=True)
+    metadata(event, EVENT)
+    for invalid in (
+        SNAPSHOT.replace("fade_frames = 2", "fade_frames = 0.5"),
+        SNAPSHOT.replace('"bus": 3', '"bus": 32'),
+        SNAPSHOT.replace('"gain": 0.5', '"gain": 5.0'),
+        SNAPSHOT.replace('{"bus": 3, "gain": 0.5}', ""),
+        SNAPSHOT.replace('}];', '}, {"bus": 3, "gain": 1.0}];'),
+    ):
+        metadata(snapshot, invalid)
+        run_command(discover, root, failure=True)
+    metadata(snapshot, SNAPSHOT)
+    metadata(listener, LISTENER.replace("project/audio/duck", "project/audio/engine"))
+    run_command(discover, root, failure=True)
     for valid, invalid in (("main.volume = 0.5;", "main.volume = -1.0;"), ("main.speed_of_sound = 125.0;", "main.speed_of_sound = 0.0;")):
         metadata(listener, LISTENER.replace(valid, invalid))
         run_command(discover, root, failure=True)

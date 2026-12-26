@@ -10,10 +10,17 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+class AudioEventSequence{
+    public UniquePtr<AudioEventAsset> asset;
+    public usize next = 0u;
+}
+
 class EmitterPlayback{
     public EntityID entity = s_InvalidEntityId;
     public ComponentInstanceId instance = s_InvalidComponentInstanceId;
     public AssetRef<AudioClipAsset> clip;
+    public AssetRef<AudioEventAsset> event;
+    public AudioEventControls controls;
     public u64 revision = 0u;
     public u64 seekRevision = 0u;
     public b8 streaming = false;
@@ -21,11 +28,13 @@ class EmitterPlayback{
     public AudioVoiceParams applied;
     public f32x4 previousPosition(0.0f, 0.0f, 0.0f, 0.0f);
     public b8 hasPosition = false;
+    public b8 retryPlayback = false;
 }
 
 class AudioListenerFrame{
     public EntityID entity = s_InvalidEntityId;
     public AudioListenerPose pose;
+    public AssetRef<AudioSnapshotAsset> snapshot;
     public f32 gain = 1.0f;
     public b8 hasTransform = false;
     public b8 continuous = false;
@@ -50,6 +59,7 @@ AudioListenerFrame ReadAudioListener(mut World world, const AudioListenerFrame p
         if(!listener.enabled || (frame.entity.valid() && entity.id >= frame.entity.id) || !ValidAudioListener(listener))
             return;
         frame.entity = entity;
+        frame.snapshot = listener.snapshot;
         frame.pose.speedOfSound = listener.speedOfSound;
         frame.gain = listener.volume;
         if(listener.muted)
@@ -100,12 +110,29 @@ AudioSpatialMix EmitterSpatialMix(mut World world, const AudioEmitterComponent e
     return mix;
 }
 
+AudioVoiceMix BaseVoiceMix(const AudioVoiceParams params){
+    AudioVoiceMix base;
+    base.volume = params.volume;
+    base.pan = params.pan;
+    base.pitch = params.pitch;
+    return base;
+}
+
+void ApplyAudioEvent(const AudioEventControls controls, const AudioEventParameters inputs, mut AudioVoiceParams params){
+    const AudioVoiceMix mix = controls.evaluate(BaseVoiceMix(params), inputs);
+    params.volume = mix.volume;
+    params.pan = mix.pan;
+    params.pitch = mix.pitch;
+}
+
 AudioVoiceParams EmitterParameters(mut World world, const AudioEmitterComponent emitter, mut EmitterPlayback playback, const AudioListenerFrame listener, const f32 delta){
     AudioVoiceParams params;
     params.volume = (VectorSingle(emitter.volume) * VectorSingle(listener.gain)).x;
     params.spatial = EmitterSpatialMix(world, emitter, playback, listener, delta);
     params.pan = emitter.pan;
     params.pitch = emitter.pitch;
+    if(playback.event.valid())
+        ApplyAudioEvent(playback.controls, emitter.parameters(), params);
     params.startFrame = emitter.seekFrame();
     params.bus = emitter.bus;
     params.looping = emitter.looping;
@@ -113,31 +140,19 @@ AudioVoiceParams EmitterParameters(mut World world, const AudioEmitterComponent 
     return params;
 }
 
-Expected<void, AudioError> UpdateEmitterVoice(mut AudioMixer mixer, mut EmitterPlayback active, const AudioVoiceParams desired, const u64 seekRevision){
-    if(desired.paused && !active.applied.paused){
-        const auto result = mixer.pause(active.voice);
-        if(!result.has_value())
-            return MakeUnexpected(result.error());
-        active.applied.paused = true;
-    }
-    if(active.applied.volume != desired.volume){
-        const auto result = mixer.setVolume(active.voice, desired.volume);
+Expected<void, AudioError> UpdateEmitterMix(mut AudioMixer mixer, mut EmitterPlayback active, const AudioVoiceParams desired){
+    if(active.applied.volume != desired.volume || active.applied.pan != desired.pan || active.applied.pitch != desired.pitch){
+        const auto result = mixer.setMix(active.voice, BaseVoiceMix(desired), active.controls.rampFrames);
         if(!result.has_value())
             return MakeUnexpected(result.error());
         active.applied.volume = desired.volume;
-    }
-    if(active.applied.pan != desired.pan){
-        const auto result = mixer.setPan(active.voice, desired.pan);
-        if(!result.has_value())
-            return MakeUnexpected(result.error());
         active.applied.pan = desired.pan;
-    }
-    if(active.applied.pitch != desired.pitch){
-        const auto result = mixer.setPitch(active.voice, desired.pitch);
-        if(!result.has_value())
-            return MakeUnexpected(result.error());
         active.applied.pitch = desired.pitch;
     }
+    return Expected<void, AudioError>();
+}
+
+Expected<void, AudioError> UpdateEmitterPlayback(mut AudioMixer mixer, mut EmitterPlayback active, const AudioVoiceParams desired, const u64 seekRevision){
     if(active.applied.bus != desired.bus){
         const auto result = mixer.setBus(active.voice, desired.bus);
         if(!result.has_value())
@@ -173,6 +188,31 @@ Expected<void, AudioError> UpdateEmitterVoice(mut AudioMixer mixer, mut EmitterP
     return Expected<void, AudioError>();
 }
 
+Expected<void, AudioError> UpdateEmitterVoice(mut AudioMixer mixer, mut EmitterPlayback active, const AudioVoiceParams desired, const u64 seekRevision){
+    if(desired.paused && !active.applied.paused){
+        const auto result = mixer.pause(active.voice);
+        if(!result.has_value())
+            return MakeUnexpected(result.error());
+        active.applied.paused = true;
+    }
+
+    const b8 playbackFirst = active.retryPlayback;
+    if(!playbackFirst){
+        const auto mixed = UpdateEmitterMix(mixer, active, desired);
+        if(!mixed.has_value())
+            return MakeUnexpected(mixed.error());
+    }
+    const auto playback = UpdateEmitterPlayback(mixer, active, desired, seekRevision);
+    if(!playback.has_value()){
+        active.retryPlayback = playback.error() == AudioError::CommandQueueFull;
+        return MakeUnexpected(playback.error());
+    }
+    active.retryPlayback = false;
+    if(playbackFirst)
+        return UpdateEmitterMix(mixer, active, desired);
+    return Expected<void, AudioError>();
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -183,6 +223,10 @@ class AudioSystem{
     private Optional<mut AudioMixer> m_mixer;
     private Optional<AudioClipStreamSource> m_streamSource;
     private HashMap<Name, AudioClip> m_clips;
+    private HashMap<Name, AudioEventSequence> m_events;
+    private HashMap<Name, UniquePtr<AudioSnapshotAsset>> m_snapshots;
+    private AssetRef<AudioSnapshotAsset> m_appliedSnapshot;
+    private Name m_failedSnapshot = s_NameNone;
     private HashMap<u32, EmitterPlayback> m_active;
     private Vector<u32> m_removed;
     private AudioListenerFrame m_listener;
@@ -235,6 +279,87 @@ class AudioSystem{
         return clip;
     }
 
+    private b8 selectEvent(const AssetRef<AudioEventAsset> reference, mut EmitterPlayback playback){
+        if(!this.attached() || !reference.valid())
+            return false;
+        const Name name = reference.name();
+        if(this.m_events.find(name) == this.m_events.end()){
+            auto loaded = LoadTypedAssetSync<AudioEventAsset>(this.m_assets.value(), name, "AudioSystem");
+            if(!loaded.has_value() || !loaded.value().valid() || !loaded.value().deref().validatePayload())
+                return false;
+            AudioEventSequence sequence;
+            MoveInto<UniquePtr<AudioEventAsset>>(sequence.asset, loaded.value());
+            if(!TryEmplaceOwned<AudioEventSequence>(name, this.m_events, sequence))
+                return false;
+        }
+        const AudioEventSequence cached = this.m_events.at(name);
+        playback.event = reference;
+        playback.clip = cached.asset.deref().data.clips[cached.next];
+        playback.controls = cached.asset.deref().data.controls;
+        return true;
+    }
+
+    private void advanceEvent(const AssetRef<AudioEventAsset> reference){
+        mut AudioEventSequence sequence = this.m_events.at(reference.name());
+        sequence.next = (sequence.next + 1u) % sequence.asset.deref().data.clips.size();
+    }
+
+    public Expected<AudioEventInstance, AudioError> playEvent(const AssetRef<AudioEventAsset> reference, const AudioVoiceParams params, const b8 streaming, const AudioEventParameters parameters){
+        if(!this.attached())
+            return MakeUnexpected(AudioError::NotRunning);
+        if(!ValidAudioBaseMix(params.volume, params.pan, params.pitch))
+            return MakeUnexpected(AudioError::InvalidVoiceParameters);
+
+        EmitterPlayback playback;
+        if(!this.selectEvent(reference, playback))
+            return MakeUnexpected(AudioError::InvalidEvent);
+        for(const Name name : parameters.names()){
+            if(!playback.controls.accepts(name))
+                return MakeUnexpected(AudioError::InvalidParameter);
+        }
+        playback.applied = params;
+        playback.streaming = streaming;
+        ApplyAudioEvent(playback.controls, parameters, playback.applied);
+        const auto admitted = this.startVoice(playback);
+        if(!admitted.has_value())
+            return MakeUnexpected(admitted.error());
+        this.advanceEvent(reference);
+        return AudioEventInstance(admitted.value(), BaseVoiceMix(params), playback.controls, parameters);
+    }
+
+    private Expected<void, AudioError> changeSnapshot(const AssetRef<AudioSnapshotAsset> reference){
+        if(!reference.valid()){
+            const u32 frames = this.m_snapshots.at(this.m_appliedSnapshot.name()).deref().data.fadeFrames;
+            return this.m_mixer.value().setSnapshot(Span<AudioBusLevel>(), frames);
+        }
+        const Name name = reference.name();
+        if(this.m_snapshots.find(name) == this.m_snapshots.end()){
+            auto loaded = LoadTypedAssetSync<AudioSnapshotAsset>(this.m_assets.value(), name, "AudioSystem");
+            if(!loaded.has_value() || !loaded.value().valid() || !loaded.value().deref().validatePayload())
+                return MakeUnexpected(AudioError::InvalidSnapshot);
+            if(!TryEmplaceOwned<UniquePtr<AudioSnapshotAsset>>(name, this.m_snapshots, loaded.value()))
+                return MakeUnexpected(AudioError::InvalidSnapshot);
+        }
+        return this.m_snapshots.at(name).deref().apply(this.m_mixer.value());
+    }
+
+    private void syncSnapshot(const AssetRef<AudioSnapshotAsset> reference){
+        if(reference.name() != this.m_failedSnapshot)
+            this.m_failedSnapshot = s_NameNone;
+        AssetRef<AudioSnapshotAsset> desired = reference;
+        if(this.m_failedSnapshot != s_NameNone)
+            desired = AssetRef<AudioSnapshotAsset>();
+        if(this.m_appliedSnapshot.name() == desired.name())
+            return;
+        const auto result = this.changeSnapshot(desired);
+        if(result.has_value())
+            this.m_appliedSnapshot = desired;
+        else if(result.error() != AudioError::CommandQueueFull && result.error() != AudioError::SnapshotPending && result.error() != AudioError::NotRunning){
+            this.m_failedSnapshot = desired.name();
+            warning("AudioSystem could not apply the listener snapshot");
+        }
+    }
+
     private void cancelVoice(const AudioVoiceHandle voice){
         const auto result = this.m_mixer.value().cancel(voice);
         if(!result.has_value() && result.error() != AudioError::InvalidVoice && result.error() != AudioError::NotRunning)
@@ -252,6 +377,15 @@ class AudioSystem{
         }
         this.m_active.clear();
         this.m_clips.clear();
+        this.m_events.clear();
+        if(this.m_appliedSnapshot.valid()){
+            const auto cleared = this.m_mixer.value().cancelSnapshot();
+            if(!cleared.has_value() && cleared.error() != AudioError::NotRunning)
+                error("AudioSystem failed to clear the listener snapshot");
+            this.m_appliedSnapshot = AssetRef<AudioSnapshotAsset>();
+        }
+        this.m_failedSnapshot = s_NameNone;
+        this.m_snapshots.clear();
         this.m_removed.clear();
         this.m_listener = AudioListenerFrame();
         this.m_retryEmitter.reset();
@@ -299,7 +433,8 @@ class AudioSystem{
         auto current = this.m_active.find(slot);
         if(current != this.m_active.end()){
             mut EmitterPlayback active = current.value();
-            if(!emitter.playing || active.clip.name() != emitter.clip.name() || active.revision != emitter.playRevision() || active.streaming != emitter.streaming){
+            const b8 changed = active.event.name() != emitter.event.name() || (!active.event.valid() && active.clip.name() != emitter.clip.name());
+            if(!emitter.playing || changed || active.revision != emitter.playRevision() || active.streaming != emitter.streaming){
                 this.cancelVoice(active.voice);
                 this.m_active.erase(slot);
             }
@@ -330,7 +465,15 @@ class AudioSystem{
         EmitterPlayback playback;
         playback.entity = entity;
         playback.instance = instance;
-        playback.clip = emitter.clip;
+        if(emitter.event.valid()){
+            if(!this.selectEvent(emitter.event, playback)){
+                warning("AudioSystem failed to resolve event on entity {}", entity.id);
+                emitter.playing = false;
+                return;
+            }
+        }
+        else
+            playback.clip = emitter.clip;
         playback.revision = emitter.playRevision();
         playback.seekRevision = emitter.seekRevision();
         playback.streaming = emitter.streaming;
@@ -346,6 +489,8 @@ class AudioSystem{
             return;
         }
         playback.voice = admitted.value();
+        if(playback.event.valid())
+            this.advanceEvent(playback.event);
         if(!this.m_active.try_emplace(slot, playback).second){
             this.cancelVoice(admitted.value());
             emitter.playing = false;
@@ -367,6 +512,7 @@ class AudioSystem{
             return Expected<void, CpuTaskAdmissionError>();
         this.removeDetached(world);
         this.m_listener = ReadAudioListener(world, this.m_listener, delta);
+        this.syncSnapshot(this.m_listener.snapshot);
         const usize first = this.m_retryEmitter.value_or(0u);
         this.m_retryEmitter.reset();
         this.syncEmitterRange(world, delta, first, usize.max);

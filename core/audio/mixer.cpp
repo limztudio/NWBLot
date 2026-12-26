@@ -270,12 +270,20 @@ Expected<void, AudioError::Enum> AudioMixer::setPitch(const AudioVoiceHandle han
     return updateMix(handle, &MixSettings::pitch, pitch);
 }
 
+Expected<void, AudioError::Enum> AudioMixer::setMix(const AudioVoiceHandle handle, const AudioVoiceMix& mix, const u32 frames)noexcept{
+    if(const auto result = checkVoice(handle); !result)
+        return MakeUnexpected(result.error());
+
+    const MixSettings settings{ mix.volume, mix.pan, mix.pitch, m_slots[handle.index].settings.spatial };
+    return enqueueMix(handle, settings, AudioMixerOperation::Automate, frames);
+}
+
 Expected<void, AudioError::Enum> AudioMixer::setSpatial(const AudioVoiceHandle handle, const AudioSpatialMix& spatial)noexcept{
     return updateMix(handle, &MixSettings::spatial, spatial);
 }
 
 Expected<void, AudioError::Enum> AudioMixer::seek(const AudioVoiceHandle handle, const u32 sourceFrame)noexcept{
-    return enqueue({ .handle = handle, .startFrame = sourceFrame, .operation = AudioMixerOperation::Seek });
+    return enqueue({ .handle = handle, .frame = sourceFrame, .operation = AudioMixerOperation::Seek });
 }
 
 Expected<void, AudioError::Enum> AudioMixer::setLooping(const AudioVoiceHandle handle, const b8 looping)noexcept{
@@ -299,6 +307,25 @@ Expected<void, AudioError::Enum> AudioMixer::setGraph(const AudioDspGraph& graph
         return MakeUnexpected(result.error());
 
     publish({ .operation = AudioMixerOperation::Graph });
+    return {};
+}
+
+Expected<void, AudioError::Enum> AudioMixer::setSnapshot(const Span<const AudioBusLevel> levels, const u32 frames)noexcept{
+    if(const auto owner = checkProducer(); !owner)
+        return MakeUnexpected(owner.error());
+    if(queueFull())
+        return MakeUnexpected(AudioError::CommandQueueFull);
+    if(const auto result = m_dsp.stageSnapshot(levels); !result)
+        return MakeUnexpected(result.error());
+
+    publish({ .frame = frames, .operation = AudioMixerOperation::Snapshot });
+    return {};
+}
+
+Expected<void, AudioError::Enum> AudioMixer::cancelSnapshot()noexcept{
+    if(const auto owner = checkProducer(); !owner)
+        return MakeUnexpected(owner.error());
+    m_dsp.m_snapshotCancelled.store(true, MemoryOrder::release);
     return {};
 }
 
@@ -425,6 +452,12 @@ Expected<void, AudioError::Enum> AudioMixer::updateMix(const AudioVoiceHandle ha
     if(const auto result = checkVoice(handle); !result)
         return MakeUnexpected(result.error());
 
+    MixSettings settings = m_slots[handle.index].settings;
+    settings.*field = value;
+    return enqueueMix(handle, settings, AudioMixerOperation::Mix, 0u);
+}
+
+Expected<void, AudioError::Enum> AudioMixer::enqueueMix(const AudioVoiceHandle handle, const MixSettings& settings, const AudioMixerOperation::Enum operation, const u32 frames)noexcept{
     Slot& slot = m_slots[handle.index];
     u32 rate = slot.clip.sampleRate();
     if(slot.stream != s_NoStream){
@@ -433,8 +466,6 @@ Expected<void, AudioError::Enum> AudioMixer::updateMix(const AudioVoiceHandle ha
             rate = stream.m_info.sampleRate;
     }
 
-    MixSettings settings = slot.settings;
-    settings.*field = value;
     auto command = ResolveMix(settings, rate);
     if(!command)
         return MakeUnexpected(command.error());
@@ -442,7 +473,8 @@ Expected<void, AudioError::Enum> AudioMixer::updateMix(const AudioVoiceHandle ha
         return MakeUnexpected(AudioError::CommandQueueFull);
 
     command->handle = handle;
-    command->operation = AudioMixerOperation::Mix;
+    command->operation = operation;
+    command->frame = frames;
     slot.settings = settings;
     publish(*command);
     return {};
@@ -462,7 +494,7 @@ Expected<void, AudioError::Enum> AudioMixer::enqueue(const Command& command)noex
                 return MakeUnexpected(AudioError::StreamNotReady);
             frames = stream.m_info.frameCount;
         }
-        if(command.startFrame >= frames)
+        if(command.frame >= frames)
             return MakeUnexpected(AudioError::InvalidSeek);
     }
     if(queueFull())
@@ -500,7 +532,7 @@ AudioVoiceHandle AudioMixer::publishVoice(const u32 index, const AudioVoiceParam
     slot.cancelled.store(false, MemoryOrder::relaxed);
     slot.snapshot.store({ AudioVoiceState::Pending, params.startFrame }, MemoryOrder::release);
     command.handle = handle;
-    command.startFrame = params.startFrame;
+    command.frame = params.startFrame;
     command.bus = params.bus;
     command.looping = params.looping;
     command.paused = params.paused;

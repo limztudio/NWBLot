@@ -59,7 +59,8 @@ usize AudioDsp::RequiredBytes(const AudioMixerConfig& config){
     const usize buffers = __hidden_audio_dsp::ArrayBytes<Buffer>(config.busCount - 1u);
     const usize history = __hidden_audio_dsp::ArrayBytes<f32>(config.delayFrameCapacity * s_AudioChannels);
     const usize written = __hidden_audio_dsp::ArrayBytes<u64>(__hidden_audio_dsp::HistoryWords(config.delayFrameCapacity * s_AudioChannels));
-    return 2u * (buses + sends + effects + written) + buffers + history;
+    const usize levels = __hidden_audio_dsp::ArrayBytes<SnapshotLevel>(config.busCount);
+    return 2u * (buses + sends + effects + written) + buffers + history + levels;
 }
 
 b8 AudioDsp::ValidGain(const f32 gain)noexcept{
@@ -84,6 +85,10 @@ Expected<void, AudioError::Enum> AudioDsp::prepare(Alloc::PersistentArena& arena
             return MakeUnexpected(AudioError::OutOfMemory);
     }
 
+    m_levels = MakePersistentUnique<SnapshotLevel[]>(arena, config.busCount);
+    if(!m_levels)
+        return MakeUnexpected(AudioError::OutOfMemory);
+
     if(config.busCount > 1u){
         m_buffers = MakePersistentUnique<Buffer[]>(arena, config.busCount - 1u);
         if(!m_buffers)
@@ -104,6 +109,14 @@ Expected<void, AudioError::Enum> AudioDsp::prepare(Alloc::PersistentArena& arena
 }
 
 void AudioDsp::reset()noexcept{
+    if(!m_levels)
+        return;
+    for(u32 i = 0u; i < m_config.busCount; ++i)
+        m_levels[i] = {};
+    m_fadeFrames = 0u;
+    m_fadeRemaining = 0u;
+    m_snapshotPending.store(false, MemoryOrder::relaxed);
+    m_snapshotCancelled.store(false, MemoryOrder::relaxed);
     m_pending.store(false, MemoryOrder::relaxed);
     m_touched = 0u;
     m_plans[1u - m_active].clearEffects();
@@ -111,6 +124,11 @@ void AudioDsp::reset()noexcept{
 }
 
 void AudioDsp::release()noexcept{
+    m_levels.reset();
+    m_fadeFrames = 0u;
+    m_fadeRemaining = 0u;
+    m_snapshotPending.store(false, MemoryOrder::relaxed);
+    m_snapshotCancelled.store(false, MemoryOrder::relaxed);
     m_history.reset();
     m_buffers.reset();
     m_plans = {};
@@ -136,6 +154,41 @@ Expected<void, AudioError::Enum> AudioDsp::stage(const AudioDspGraph& graph)noex
 void AudioDsp::activate()noexcept NWB_AUDIO_NONBLOCKING{
     m_active = 1u - m_active;
     m_pending.store(false, MemoryOrder::release);
+}
+
+Expected<void, AudioError::Enum> AudioDsp::stageSnapshot(const Span<const AudioBusLevel> levels)noexcept{
+    if(m_snapshotCancelled.load(MemoryOrder::acquire) || m_snapshotPending.load(MemoryOrder::acquire))
+        return MakeUnexpected(AudioError::SnapshotPending);
+    if(levels.size() > m_config.busCount)
+        return MakeUnexpected(AudioError::InvalidSnapshot);
+
+    u32 mask = 0u;
+    for(const AudioBusLevel& level : levels){
+        if(!validBus(level.bus))
+            return MakeUnexpected(AudioError::InvalidBus);
+        const u32 bit = 1u << level.bus;
+        if((mask & bit) || !ValidGain(level.gain))
+            return MakeUnexpected(AudioError::InvalidSnapshot);
+        mask |= bit;
+    }
+    for(u32 i = 0u; i < m_config.busCount; ++i)
+        m_levels[i].pending = 1.0f;
+    for(const AudioBusLevel& level : levels)
+        m_levels[level.bus].pending = level.gain;
+
+    m_snapshotPending.store(true, MemoryOrder::release);
+    return {};
+}
+
+void AudioDsp::activateSnapshot(const u32 frames)noexcept NWB_AUDIO_NONBLOCKING{
+    const f32 weight = m_fadeRemaining ? static_cast<f32>(m_fadeRemaining) / static_cast<f32>(m_fadeFrames) : 0.0f;
+    for(u32 i = 0u; i < m_config.busCount; ++i){
+        SnapshotLevel& level = m_levels[i];
+        level.start = level.start * weight + level.target * (1.0f - weight);
+        level.target = level.pending;
+    }
+    m_fadeRemaining = m_fadeFrames = frames;
+    m_snapshotPending.store(false, MemoryOrder::release);
 }
 
 

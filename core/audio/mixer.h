@@ -32,10 +32,12 @@ namespace AudioMixerOperation{
         Pause,
         Resume,
         Mix,
+        Automate,
         Seek,
         Looping,
         Route,
         Graph,
+        Snapshot,
         BusGain,
         MuteBus,
         UnmuteBus,
@@ -64,7 +66,7 @@ private:
 
     struct Command{
         AudioVoiceHandle handle{};
-        u32 startFrame = 0u;
+        u32 frame = 0u;
         u32 bus = s_AudioMasterBus;
         f32 volume = 1.0f;
         f32 pan = 0.0f;
@@ -115,11 +117,14 @@ public:
     [[nodiscard]] Expected<void, AudioError::Enum> setVolume(AudioVoiceHandle handle, f32 volume)noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> setPan(AudioVoiceHandle handle, f32 pan)noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> setPitch(AudioVoiceHandle handle, f32 pitch)noexcept;
+    [[nodiscard]] Expected<void, AudioError::Enum> setMix(AudioVoiceHandle handle, const AudioVoiceMix& mix, u32 frames)noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> setSpatial(AudioVoiceHandle handle, const AudioSpatialMix& spatial)noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> seek(AudioVoiceHandle handle, u32 sourceFrame)noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> setLooping(AudioVoiceHandle handle, b8 looping)noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> setBus(AudioVoiceHandle handle, u32 bus)noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> setGraph(const AudioDspGraph& graph)noexcept;
+    [[nodiscard]] Expected<void, AudioError::Enum> setSnapshot(Span<const AudioBusLevel> levels, u32 frames)noexcept;
+    [[nodiscard]] Expected<void, AudioError::Enum> cancelSnapshot()noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> setBusGain(u32 bus, f32 gain)noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> setBusMuted(u32 bus, b8 muted)noexcept;
     [[nodiscard]] Expected<AudioVoiceSnapshot, AudioError::Enum> snapshot(AudioVoiceHandle handle)const noexcept;
@@ -135,6 +140,7 @@ private:
     [[nodiscard]] Expected<void, AudioError::Enum> checkVoice(AudioVoiceHandle handle)const noexcept;
     template<typename T>
     [[nodiscard]] Expected<void, AudioError::Enum> updateMix(AudioVoiceHandle handle, T MixSettings::*field, const T& value)noexcept;
+    [[nodiscard]] Expected<void, AudioError::Enum> enqueueMix(AudioVoiceHandle handle, const MixSettings& settings, AudioMixerOperation::Enum operation, u32 frames)noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> enqueue(const Command& command)noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> enqueueBus(AudioMixerOperation::Enum operation, u32 bus, f32 gain)noexcept;
     [[nodiscard]] b8 queueFull()const noexcept;

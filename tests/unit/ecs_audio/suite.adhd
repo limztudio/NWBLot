@@ -14,6 +14,8 @@
 
 const StringView s_AudioFixturePath = "project/audio/fixture";
 const StringView s_AlternateClipPath = "project/audio/other";
+const StringView s_EventPath = "project/audio/engine";
+const StringView s_SnapshotPath = "project/audio/listener_mix";
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -27,6 +29,35 @@ class AudioBinarySource : IAssetBinarySource{
     public b8 readAssetBinary(const Name path, mut AssetByteBuffer bytes)const override{
         ++this.reads;
         bytes.clear();
+        if(path == Name(s_EventPath)){
+            AudioControlHeader event;
+            event.magic = s_AudioEventMagic;
+            event.count = 2u;
+            event.bindings = 1u;
+            event.frames = 2u;
+            AppendPOD(bytes, event);
+            AppendPOD(bytes, Name(s_AudioFixturePath).hash());
+            AppendPOD(bytes, Name(s_AlternateClipPath).hash());
+            AppendPOD(bytes, Name("intensity").hash());
+            AudioBindingPayload binding;
+            binding.target = cast<u32>(AudioParameterTarget::Volume);
+            binding.high = 1.0f;
+            binding.initial = 1.0f;
+            AppendPOD(bytes, binding);
+            return true;
+        }
+        if(path == Name(s_SnapshotPath)){
+            AudioControlHeader snapshot;
+            snapshot.magic = s_AudioSnapshotMagic;
+            snapshot.count = 1u;
+            snapshot.frames = 2u;
+            AppendPOD(bytes, snapshot);
+            AudioLevelPayload level;
+            level.bus = 1u;
+            level.gain = 0.0f;
+            AppendPOD(bytes, level);
+            return true;
+        }
         const b8 alternate = path == Name(s_AlternateClipPath);
         if(path != Name(s_AudioFixturePath) && !alternate)
             return false;
@@ -552,6 +583,144 @@ void VerifyAudioEcs_ContinuousMovementDoesNotStarveLaterEmittersOnASmallQueue(){
     EXPECT_EQ(test.reads, 1u);
 }
 
+void VerifyAudioEcs_EventSequencingSkipsRejectedStartsAndSharesOrderWithDirectPlayback(){
+    AudioWorld test;
+    AudioMixerConfig config;
+    config.commandCapacity = 1u;
+    ASSERT_TRUE(test.renderer.start(config).has_value());
+    test.install();
+    mut AudioMixer mixer = test.renderer.mixer();
+    const Optional<mut AudioSystem> installed = test.world.borrowSystem<AudioSystem>();
+    ASSERT_TRUE(installed.has_value());
+    mut AudioSystem system = installed.value();
+    const AssetRef<AudioEventAsset> event(s_EventPath);
+    AudioVoiceParams params;
+    params.looping = true;
+    AudioEventParameters unknown;
+    ASSERT_TRUE(unknown.set("missing", 0.5f));
+    const auto invalid = system.playEvent(event, params, false, unknown);
+    ASSERT_FALSE(invalid.has_value());
+    EXPECT_EQ(invalid.error(), AudioError::InvalidParameter);
+    params.volume = 2.0f;
+    AudioEventParameters attenuated;
+    ASSERT_TRUE(attenuated.set("intensity", 0.25f));
+    const auto badBase = system.playEvent(event, params, false, attenuated);
+    ASSERT_FALSE(badBase.has_value());
+    EXPECT_EQ(badBase.error(), AudioError::InvalidVoiceParameters);
+    params.volume = 1.0f;
+    ASSERT_TRUE(mixer.setBusGain(0u, 1.0f).has_value());
+    const auto rejected = system.playEvent(event, params, false, AudioEventParameters());
+    ASSERT_FALSE(rejected.has_value());
+    EXPECT_EQ(rejected.error(), AudioError::CommandQueueFull);
+    ASSERT_TRUE(test.render());
+
+    Entity source = test.world.createEntity();
+    const ComponentInstanceId id = source.addComponentWithId<AudioEmitterComponent>();
+    const Optional<mut AudioEmitterComponent> found = source.borrowComponentById<AudioEmitterComponent>(id);
+    ASSERT_TRUE(found.has_value());
+    mut AudioEmitterComponent emitter = found.value();
+    emitter.event = event;
+    emitter.looping = true;
+    emitter.pan = -1.0f;
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[0u], 0.25f);
+    EXPECT_EQ(test.output[1u], 0.0f);
+    params.pan = 1.0f;
+    auto other = system.playEvent(event, params, false, AudioEventParameters());
+    ASSERT_TRUE(other.has_value());
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[0u], 0.25f);
+    EXPECT_EQ(test.output[1u], 0.75f);
+    EXPECT_EQ(test.reads, 3u);
+
+    ASSERT_TRUE(mixer.setBusGain(0u, 1.0f).has_value());
+    ASSERT_TRUE(emitter.setParameter("intensity", 0.0f));
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[0u], 0.25f);
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[0u], 0.125f);
+    EXPECT_EQ(test.output[2u], 0.0f);
+    EXPECT_EQ(test.output[1u], 0.75f);
+    ASSERT_TRUE(other.value().setParameter(mixer, "intensity", 0.5f).has_value());
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[0u], 0.0f);
+    EXPECT_EQ(test.output[1u], 0.5625f);
+    EXPECT_EQ(test.output[3u], 0.0625f);
+    emitter.resetParameters();
+    emitter.play();
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[0u], 0.25f);
+    EXPECT_EQ(test.output[1u], 0.375f);
+    EXPECT_EQ(test.reads, 3u);
+    ASSERT_TRUE(mixer.cancel(other.value().voice()).has_value());
+}
+
+void VerifyAudioEcs_ListenerSnapshotRetriesOnceAndShutdownClearsEvenAPendingFade(){
+    AudioWorld test;
+    AudioMixerConfig config;
+    config.commandCapacity = 1u;
+    ASSERT_TRUE(test.renderer.start(config).has_value());
+    test.install();
+    Entity camera = test.world.createEntity();
+    mut AudioListenerComponent listener = camera.addComponent<AudioListenerComponent>();
+    listener.snapshot = AssetRef<AudioSnapshotAsset>(s_SnapshotPath);
+    const Array<f32, 1u> pcm = Array<f32, 1u>(0.5f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.bus = 1u;
+    params.looping = true;
+    ASSERT_TRUE(test.renderer.mixer().play(clip.value(), params).has_value());
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[0u], 0.5f);
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[0u], 0.25f);
+    EXPECT_EQ(test.output[2u], 0.0f);
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[0u], 0.0f);
+    listener.enabled = false;
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[0u], 0.25f);
+    EXPECT_EQ(test.output[2u], 0.5f);
+    listener.enabled = true;
+    ASSERT_TRUE(test.world.tick(0.016f).has_value());
+    const Optional<mut AudioSystem> installed = test.world.borrowSystem<AudioSystem>();
+    ASSERT_TRUE(installed.has_value());
+    installed.value().shutdown();
+    ASSERT_TRUE(test.render());
+    EXPECT_EQ(test.output[0u], 0.5f);
+    EXPECT_EQ(test.output[2u], 0.5f);
+    EXPECT_EQ(test.reads, 1u);
+    ASSERT_TRUE(test.renderer.mixer().setSnapshot(Span<AudioBusLevel>(), 0u).has_value());
+}
+
+void VerifyAudioEcs_ContinuousParameterChangesCannotStarveSeekOrResume(){
+    AudioWorld test;
+    AudioMixerConfig config;
+    config.commandCapacity = 1u;
+    ASSERT_TRUE(test.renderer.start(config).has_value());
+    test.install();
+    Entity source = test.world.createEntity();
+    const ComponentInstanceId id = source.addComponentWithId<AudioEmitterComponent>();
+    const Optional<mut AudioEmitterComponent> found = source.borrowComponentById<AudioEmitterComponent>(id);
+    ASSERT_TRUE(found.has_value());
+    mut AudioEmitterComponent emitter = found.value();
+    emitter.event = AssetRef<AudioEventAsset>(s_EventPath);
+    emitter.looping = true;
+    emitter.pause();
+    ASSERT_TRUE(test.tick());
+    EXPECT_EQ(test.output[0u], 0.0f);
+    emitter.seek(1u);
+    emitter.resume();
+    for(u32 i = 1u; i <= 4u; ++i){
+        ASSERT_TRUE(emitter.setParameter("intensity", 0.125f * cast<f32>(i)));
+        ASSERT_TRUE(test.tick());
+    }
+    EXPECT_LT(test.output[0u], 0.0f);
+    EXPECT_GT(test.output[2u], 0.0f);
+    EXPECT_EQ(test.reads, 2u);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -570,6 +739,9 @@ NWB_ADHD_GTEST(AudioEcs, SpatialVoicesFollowTheSelectedListenerAndKeepPlayingBey
 NWB_ADHD_GTEST(AudioEcs, DopplerResetsOnListenerHandoffAndUsesBothWorldVelocities, VerifyAudioEcs_DopplerResetsOnListenerHandoffAndUsesBothWorldVelocities)
 NWB_ADHD_GTEST(AudioEcs, SpatialUpdatesRetryAndRecoverFromMissingAndInvalidTransforms, VerifyAudioEcs_SpatialUpdatesRetryAndRecoverFromMissingAndInvalidTransforms)
 NWB_ADHD_GTEST(AudioEcs, ContinuousMovementDoesNotStarveLaterEmittersOnASmallQueue, VerifyAudioEcs_ContinuousMovementDoesNotStarveLaterEmittersOnASmallQueue)
+NWB_ADHD_GTEST(AudioEcs, EventSequencingSkipsRejectedStartsAndSharesOrderWithDirectPlayback, VerifyAudioEcs_EventSequencingSkipsRejectedStartsAndSharesOrderWithDirectPlayback)
+NWB_ADHD_GTEST(AudioEcs, ListenerSnapshotRetriesOnceAndShutdownClearsEvenAPendingFade, VerifyAudioEcs_ListenerSnapshotRetriesOnceAndShutdownClearsEvenAPendingFade)
+NWB_ADHD_GTEST(AudioEcs, ContinuousParameterChangesCannotStarveSeekOrResume, VerifyAudioEcs_ContinuousParameterChangesCannotStarveSeekOrResume)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

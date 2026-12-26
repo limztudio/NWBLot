@@ -29,6 +29,11 @@ struct AudioBusDesc{
     b8 muted = false;
 };
 
+struct AudioBusLevel{
+    u32 bus = s_AudioMasterBus;
+    f32 gain = 1.0f;
+};
+
 struct AudioBusSend{
     u32 source = s_AudioMasterBus;
     u32 destination = s_AudioMasterBus;
@@ -67,6 +72,12 @@ private:
         u32 preFaderCount = 0u;
         f32 gain = 1.0f;
         b8 muted = false;
+    };
+
+    struct SnapshotLevel{
+        f32 start = 1.0f;
+        f32 target = 1.0f;
+        f32 pending = 1.0f;
     };
 
     struct Effect : NoCopy{
@@ -117,6 +128,9 @@ private:
     [[nodiscard]] b8 validBus(const u32 bus)const noexcept{ return bus < m_config.busCount; }
     [[nodiscard]] Expected<void, AudioError::Enum> stage(const AudioDspGraph& graph)noexcept;
     void activate()noexcept NWB_AUDIO_NONBLOCKING;
+    [[nodiscard]] Expected<void, AudioError::Enum> stageSnapshot(Span<const AudioBusLevel> levels)noexcept;
+    void activateSnapshot(u32 frames)noexcept NWB_AUDIO_NONBLOCKING;
+    void fade(const SnapshotLevel& level, Span<f32> samples, f32 gain)const noexcept;
     [[nodiscard]] Bus& activeBus(const u32 bus)noexcept{ return m_plans[m_active].buses[bus]; }
     [[nodiscard]] Span<f32> input(u32 bus, Span<f32> output)noexcept NWB_AUDIO_NONBLOCKING;
     void process(Span<f32> output)noexcept NWB_AUDIO_NONBLOCKING;
@@ -127,6 +141,11 @@ private:
     Array<Plan, 2u> m_plans;
     PersistentUniquePtr<Buffer[]> m_buffers;
     PersistentUniquePtr<f32[]> m_history;
+    PersistentUniquePtr<SnapshotLevel[]> m_levels;
+    u32 m_fadeFrames = 0u;
+    u32 m_fadeRemaining = 0u;
+    Atomic<b8> m_snapshotPending{ false };
+    Atomic<b8> m_snapshotCancelled{ false };
     u32 m_touched = 0u;
     u32 m_active = 0u;
     Atomic<b8> m_pending{ false };

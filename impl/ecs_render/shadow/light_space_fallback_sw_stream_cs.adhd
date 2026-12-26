@@ -8,6 +8,8 @@
 #define NWB_CSG_EXACT_BOX_ONLY 0
 #define NWB_CSG_BUILTIN_ANALYTIC_ONLY 1
 #define NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS 1
+#define NWB_CSG_SW_STREAM_LDS_STACK 1
+#define NWB_CSG_SW_STREAM_OCCLUDED_ONLY 1
 
 #include "light_space_view.adhd"
 #include "shadow_heap_resources.adhd"
@@ -24,7 +26,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const u32 s_LightSpaceSwStreamMeshStackSize = 32u;
+[groupshared] NwbCsgRayContextHeader g_NwbSwStreamCsgHeader;
+[groupshared] u32 g_NwbSwStreamOpqActiveCount;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -48,6 +51,16 @@ class LightSpaceFallbackSwStreamPipeline{
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32 localIndex = GpuGroupIndex();
         NwbLightSpaceInitDeferredWorkgroup(localIndex);
+        if(localIndex == 0u){
+            NwbCsgRayContextHeader h = NwbCsgRayContextHeader();
+            u32 opqCount = 0u;
+            if(csgContext.valid()){
+                h = NwbCsgRayLoadHeader(csgContext.slot);
+                opqCount = NwbCsgRayOpaqueActiveReceiverCount(csgContext.slot, h);
+            }
+            g_NwbSwStreamCsgHeader = h;
+            g_NwbSwStreamOpqActiveCount = opqCount;
+        }
         GroupMemoryBarrierWithGroupSync();
 
         const u32 itemIndex = params.firstItem + dispatchThreadID.x;
@@ -67,16 +80,14 @@ class LightSpaceFallbackSwStreamPipeline{
             VectorSingle position = VectorSingle(0.0f);
             VectorSingle normal = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
             VectorSingle positionError = VectorSingle(0.0f);
-            const b8 receiverValid = NwbLightSpaceLoadReceiver<false, false>(deferred, receiverView, receiverCsgSampleState, csgContext.slot, params.width, params.height, receiverFactor, params.csgFlags, pixel, fullExtent, unusedBackground, position, normal, positionError);
+            const NwbCsgRayContextHeader csgHeader = g_NwbSwStreamCsgHeader;
+            const b8 receiverValid = NwbLightSpaceLoadReceiverWithHeader<false, false>(deferred, receiverView, receiverCsgSampleState, csgHeader, params.width, params.height, receiverFactor, params.csgFlags, pixel, fullExtent, unusedBackground, position, normal, positionError);
             const u32 sampleCount = Clamp(params.sampleCount, 1u, s_ShaderSwShadowTransparentSpp);
             const u32 lightCount = Min(NwbLightSpaceSceneLightCount(deferred), s_ShaderMaxSceneLights);
             const GpuBuffer<NwbSceneLight> lights = NwbLightSpaceSceneLights(deferred);
-            const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(csgContext.slot);
-            const u32 opaqueActiveCount = NwbCsgRayOpaqueActiveReceiverCount(csgContext.slot, csgHeader);
+            const u32 opaqueActiveCount = g_NwbSwStreamOpqActiveCount;
             const b8 fastCapable = NwbCsgRaySupportsGlobalFastPath(csgHeader) && (params.csgFlags & s_ShaderCsgShadowFlagCurrentPose) != 0u;
             const u32 materialSlot = contextSlots.instanceMaterial.slot;
-
-            Array<u32, s_LightSpaceSwStreamMeshStackSize> meshStack;
 
             [loop] for(u32 index = 0u; index < lightCount; ++index){
                 const NwbSceneLight light = lights.loadUniform(index);
@@ -97,6 +108,8 @@ class LightSpaceFallbackSwStreamPipeline{
                     continue;
                 }
 
+                NwbShadowLightCone lightCone;
+                NwbShadowPrepareLightCone(position, light, lightCone);
                 const u32 deferredMask = cast<u32>(-existing.w + 0.5f);
                 VectorHalf result = VectorHalf(cast<f16>(existing.x), cast<f16>(existing.y), cast<f16>(existing.z), 0.0h);
                 u32 nextDeferredMask = 0u;
@@ -110,7 +123,7 @@ class LightSpaceFallbackSwStreamPipeline{
                     f32 minimum = 0.0f;
                     f32 maximum = 0.0f;
                     b8 sampleDeferred = false;
-                    if(NwbShadowBuildLightRay(position, normal, light, jitter, direction, minimum, maximum)){
+                    if(lightCone.valid && NwbShadowSampleLightCone(lightCone, normal, jitter, direction, minimum, maximum)){
                         const VectorSingle origin = VectorSingle(position.xyz, 0.0f) + VectorSingle(normal.xyz, 0.0f) * minimum;
                         if(NwbCsgRayHitsOpaqueReceivers(csgHeader, origin, direction, minimum, maximum)){
                             u32 cursor = 0u;
@@ -120,18 +133,16 @@ class LightSpaceFallbackSwStreamPipeline{
                                     sampleDeferred = true;
                                     break;
                                 }
-                                if((NwbHeapRtInstanceMaterials(materialSlot).loadUniform(instIndex).flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u)
-                                    continue;
-                                const u32 st = NwbCsgRayTryOpaqueOccludedStreamingSwWithSkip<s_LightSpaceSwStreamMeshStackSize, false>(
+                                const u32 st = NwbCsgRayTryOpaqueOccludedStreamingSwFromHeaderLds(
                                     csgContext.slot,
                                     csgHeader,
                                     materialSlot,
                                     instIndex,
+                                    localIndex,
                                     origin,
                                     direction,
                                     minimum,
-                                    maximum,
-                                    meshStack
+                                    maximum
                                 );
                                 if(st == 1u){
                                     visibility = VectorHalf(0.0h);
@@ -173,6 +184,7 @@ class LightSpaceFallbackSwStreamPipeline{
     }
 }
 
+#undef NWB_CSG_SW_STREAM_LDS_STACK
 #undef NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS
 #undef NWB_CSG_BUILTIN_ANALYTIC_ONLY
 #undef NWB_CSG_EXACT_BOX_ONLY

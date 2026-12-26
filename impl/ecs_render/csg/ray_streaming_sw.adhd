@@ -11,12 +11,18 @@
 #define NWB_CSG_SW_STREAM_LDS_STACK 0
 #endif
 
+#ifndef NWB_CSG_SW_STREAM_OCCLUDED_ONLY
+#define NWB_CSG_SW_STREAM_OCCLUDED_ONLY 0
+#endif
+
 #if NWB_CSG_SW_STREAM_LDS_STACK
 const u32 s_CsgSwStreamLdsStackSize = 24u;
 const u32 s_CsgSwStreamLdsGroupSize = 64u;
 
 [groupshared] Array<u32, s_CsgSwStreamLdsStackSize * s_CsgSwStreamLdsGroupSize> g_NwbCsgSwStreamMeshStack;
+#if !NWB_CSG_SW_STREAM_OCCLUDED_ONLY
 [groupshared] Array<f32, s_CsgSwStreamLdsStackSize * s_CsgSwStreamLdsGroupSize> g_NwbCsgSwStreamMeshEntryT;
+#endif
 #endif
 
 
@@ -300,6 +306,13 @@ u32 NwbCsgRayTryOpaqueOccludedStreamingSwLdsWalk<const b8 skipUncutOutside>(
     const VectorSingle boxMin = VectorSingle(root.aabbMin, 0.0f);
     const VectorSingle boxMax = VectorSingle(root.aabbMax, 0.0f);
     const b8 outsideRoot = Any(localOrigin.xyz < boxMin.xyz) || Any(localOrigin.xyz > boxMax.xyz);
+    if(outsideRoot && minimum <= segment.x && cuts.cutCount >= 1u){
+        const f32 covMin = Max(minimum, segment.x);
+        const f32 covMax = Min(maximum, segment.y);
+        const f32 cutCovEps = s_ShaderCsgBoundsEpsilon + 2.0f * s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Max(Abs(covMin), Abs(covMax)), s_CsgRayDistanceMagnitudeMin);
+        if(cuts.cut0.x <= covMin - cutCovEps && cuts.cut0.y >= covMax + cutCovEps)
+            return 0u;
+    }
     if(cuts.cutCount == 0u && outsideRoot){
         if(skipUncutOutside)
             return 0u;
@@ -429,6 +442,7 @@ u32 NwbCsgRayTryOpaqueOccludedStreamingSwFromHeaderLds(
     );
 }
 
+#if !NWB_CSG_SW_STREAM_OCCLUDED_ONLY
 u32 NwbCsgRayTryResolveBoundaryStreamingSwFromHeaderLds(
     const u32 contextSlot,
     const NwbCsgRayContextHeader csgHeader,
@@ -604,6 +618,7 @@ u32 NwbCsgRayTryResolveBoundaryStreamingSwFromHeaderLds(
     }
     return NwbCsgRayStreamingFinalizeBoundary(state, cuts, minimum, maximum, outsideRoot, strictNormals, outBoundary);
 }
+#endif
 #else
 
 u32 NwbCsgRayTryOpaqueOccludedStreamingSwWalk<const u32 StackSize, const b8 skipUncutOutside>(
@@ -634,6 +649,13 @@ u32 NwbCsgRayTryOpaqueOccludedStreamingSwWalk<const u32 StackSize, const b8 skip
     const VectorSingle boxMin = VectorSingle(root.aabbMin, 0.0f);
     const VectorSingle boxMax = VectorSingle(root.aabbMax, 0.0f);
     const b8 outsideRoot = Any(localOrigin.xyz < boxMin.xyz) || Any(localOrigin.xyz > boxMax.xyz);
+    if(outsideRoot && minimum <= segment.x && cuts.cutCount >= 1u){
+        const f32 covMin = Max(minimum, segment.x);
+        const f32 covMax = Min(maximum, segment.y);
+        const f32 cutCovEps = s_ShaderCsgBoundsEpsilon + 2.0f * s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Max(Abs(covMin), Abs(covMax)), s_CsgRayDistanceMagnitudeMin);
+        if(cuts.cut0.x <= covMin - cutCovEps && cuts.cut0.y >= covMax + cutCovEps)
+            return 0u;
+    }
     if(cuts.cutCount == 0u && outsideRoot){
         if(skipUncutOutside)
             return 0u;

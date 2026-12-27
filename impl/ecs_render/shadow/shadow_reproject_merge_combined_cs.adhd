@@ -33,6 +33,8 @@ void NwbShadowMergeCombinedTiles(
     const b8 acceptTransparentHistory,
     const b8 opaqueTileUniform,
     const b8 transTileUniform,
+    const b8 useUniformSoft,
+    const f16x4 uniformSoft,
     const GpuTexture2DArray<f32x4> opaqueMomentsIn,
     const GpuTexture2DArray<f32x4> transparentHistoryIn,
     const GpuTexture2DArray<f32x4> transparentMomentsIn,
@@ -40,7 +42,9 @@ void NwbShadowMergeCombinedTiles(
     out NwbShadowMergeResult outTransparent
 ){
     const u32 centerIdx = (groupThreadID.y + 1u) * s_ShadowMergeTileSide + (groupThreadID.x + 1u);
-    const f16x4 centerSoft = g_NwbShadowMergeSoft[centerIdx];
+    f16x4 centerSoft = uniformSoft;
+    if(!useUniformSoft)
+        centerSoft = g_NwbShadowMergeSoft[centerIdx];
     const f16 curOpaqueHalf = centerSoft.x;
     const f32 curOpaque = cast<f32>(curOpaqueHalf);
     const VectorHalf currentVisibilitySample = VectorHalf(centerSoft.y, centerSoft.z, centerSoft.w, 0.0h);
@@ -383,6 +387,7 @@ class ShadowReprojectMergeCombinedPipeline{
         for(u32 slot = 0u; slot < slotEnd; ++slot){
             b8 opaqueTileUniform = false;
             b8 transTileUniform = false;
+            f16x4 uniformSoft = f16x4(1.0h, 1.0h, 1.0h, 1.0h);
             if(singleWave){
                 const i32 offX0 = cast<i32>(lane % s_ShadowMergeTileSide);
                 const i32 offY0 = cast<i32>(lane / s_ShadowMergeTileSide);
@@ -392,14 +397,15 @@ class ShadowReprojectMergeCombinedPipeline{
                 const f16 tr0x = cast<f16>(trRaw0.x);
                 const f16 tr0y = cast<f16>(trRaw0.y);
                 const f16 tr0z = cast<f16>(trRaw0.z);
-                g_NwbShadowMergeSoft[lane] = f16x4(op0, tr0x, tr0y, tr0z);
 
                 const f16 refOp = cast<f16>(WaveReadLaneFirst(cast<f32>(op0)));
                 const f16 refTrX = cast<f16>(WaveReadLaneFirst(cast<f32>(tr0x)));
                 const f16 refTrY = cast<f16>(WaveReadLaneFirst(cast<f32>(tr0y)));
                 const f16 refTrZ = cast<f16>(WaveReadLaneFirst(cast<f32>(tr0z)));
+                uniformSoft = f16x4(refOp, refTrX, refTrY, refTrZ);
                 b8 localOpDiff = op0 != refOp;
                 b8 localTrDiff = tr0x != refTrX || tr0y != refTrY || tr0z != refTrZ;
+                f16x4 soft1 = uniformSoft;
                 const u32 idx1 = lane + threadCount;
                 if(idx1 < s_ShadowMergeTileTexels){
                     const i32 offX1 = cast<i32>(idx1 % s_ShadowMergeTileSide);
@@ -410,7 +416,7 @@ class ShadowReprojectMergeCombinedPipeline{
                     const f16 tr1x = cast<f16>(trRaw1.x);
                     const f16 tr1y = cast<f16>(trRaw1.y);
                     const f16 tr1z = cast<f16>(trRaw1.z);
-                    g_NwbShadowMergeSoft[idx1] = f16x4(op1, tr1x, tr1y, tr1z);
+                    soft1 = f16x4(op1, tr1x, tr1y, tr1z);
                     if(op1 != refOp)
                         localOpDiff = true;
                     if(tr1x != refTrX || tr1y != refTrY || tr1z != refTrZ)
@@ -418,6 +424,11 @@ class ShadowReprojectMergeCombinedPipeline{
                 }
                 opaqueTileUniform = !WaveActiveAnyTrue(localOpDiff);
                 transTileUniform = !WaveActiveAnyTrue(localTrDiff);
+                if(!(opaqueTileUniform && transTileUniform)){
+                    g_NwbShadowMergeSoft[lane] = f16x4(op0, tr0x, tr0y, tr0z);
+                    if(idx1 < s_ShadowMergeTileTexels)
+                        g_NwbShadowMergeSoft[idx1] = soft1;
+                }
             }
             else{
                 for(u32 index = lane; index < s_ShadowMergeTileTexels; index += threadCount){
@@ -429,7 +440,9 @@ class ShadowReprojectMergeCombinedPipeline{
                     g_NwbShadowMergeSoft[index] = f16x4(op, cast<f16>(trRaw.x), cast<f16>(trRaw.y), cast<f16>(trRaw.z));
                 }
             }
-            GroupMemoryBarrierWithGroupSync();
+            const b8 useUniformSoft = singleWave && opaqueTileUniform && transTileUniform;
+            if(!useUniformSoft)
+                GroupMemoryBarrierWithGroupSync();
 
             if(inBounds){
                 NwbShadowMergeResult opaqueResult;
@@ -446,6 +459,8 @@ class ShadowReprojectMergeCombinedPipeline{
                     acceptTransparentHistory,
                     opaqueTileUniform,
                     transTileUniform,
+                    useUniformSoft,
+                    uniformSoft,
                     opaqueMomentsIn,
                     transparentHistoryIn,
                     transparentMomentsIn,
@@ -456,7 +471,7 @@ class ShadowReprojectMergeCombinedPipeline{
                 transparentHistoryOut.storeUniform(u32x3u(h.x, h.y, slot), transparentResult.history);
                 transparentMomentsOut.storeUniform(u32x3u(h.x, h.y, slot), transparentResult.moments);
             }
-            if(slot + 1u < slotEnd)
+            if(!useUniformSoft && slot + 1u < slotEnd)
                 GroupMemoryBarrierWithGroupSync();
         }
     }

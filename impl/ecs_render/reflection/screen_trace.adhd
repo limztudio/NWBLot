@@ -274,8 +274,10 @@ b8 NwbReflectionTestScreenHitCell(
 }
 
 b8 NwbReflectionFinalizeScreenHit(
-    const GpuConstant<ReflectionFrameParameters> frameParameters,
+    const ReflectionFrameParameters params,
     const DeferredBindlessResourceSlots resources,
+    const NwbMeshViewBuffer view,
+    const VectorSingle mip0,
     const MatrixSingle worldToClip,
     const u32x2u candidatePixel,
     const b8 hasDepth,
@@ -294,9 +296,6 @@ b8 NwbReflectionFinalizeScreenHit(
     radiance = VectorHalf(0.0h);
     confidence = 0.0h;
 
-    const ReflectionFrameParameters params = frameParameters.loadUniform();
-    const NwbMeshViewBuffer view = params.view.loadUniform();
-    const VectorSingle mip0 = VectorSingle(params.depthMipDimAndInv[0u]);
     const f32x2u floatDimensions = f32x2u(mip0.x, mip0.y);
     const f32x2u invDimensions = f32x2u(mip0.z, mip0.w);
 
@@ -618,7 +617,7 @@ b8 NwbReflectionTraceScreenWithContext(
     }
 
     if(hitFound)
-        return NwbReflectionFinalizeScreenHit(frameParameters, resources, NwbReflectionLoadWorldToClip(initView), hitCell, hitHasDepth, hitDepth, hitNormal, hitPosition, hitUv, worldOrigin, surfaceDir, hitIncidence, hitDistance, hasOpaqueSpecular, radiance, confidence);
+        return NwbReflectionFinalizeScreenHit(initParams, resources, initView, mip0, NwbReflectionLoadWorldToClip(initView), hitCell, hitHasDepth, hitDepth, hitNormal, hitPosition, hitUv, worldOrigin, surfaceDir, hitIncidence, hitDistance, hasOpaqueSpecular, radiance, confidence);
 
     limited = (cast<u32>(parameter < maxParameter)
         & cast<u32>(Min(position.x, position.y) >= 0.0f)

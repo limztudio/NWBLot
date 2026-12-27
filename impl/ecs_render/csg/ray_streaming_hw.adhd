@@ -721,6 +721,9 @@ void NwbCsgRayResolveStreamingWithBehindHw(
                 if(needOpqScan || needTransScan){
                     b8 anyUnskippedOpaque = false;
                     b8 anyUnskippedTrans = false;
+                    u32 cachedBoxIdx = s_ShaderCsgRayInvalidIndex;
+                    b8 cachedBoxValid = false;
+                    VectorSingle cachedBoxCut = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
                     u32 scanStart = opqActiveCount;
                     if(needOpqScan)
                         scanStart = 0u;
@@ -751,14 +754,44 @@ void NwbCsgRayResolveStreamingWithBehindHw(
                         const f32 segHi = Min(behindMax, candSeg.y);
                         if(candSeg.y <= candSeg.x || segHi <= segLo)
                             continue;
+                        const VectorSingle segVec = VectorSingle(segLo, segHi, 0.0f, 0.0f);
                         b8 useSharedCut = hasSharedOpqCut;
                         VectorSingle sharedCut = sharedOpqCut;
                         if(isTrans){
                             useSharedCut = hasSharedTransCut;
                             sharedCut = sharedTransCut;
                         }
-                        if(useSharedCut && NwbCsgRayCutCoversSegment(sharedCut, VectorSingle(segLo, segHi, 0.0f, 0.0f), behindCutoffMargin))
+                        if(useSharedCut && NwbCsgRayCutCoversSegment(sharedCut, segVec, behindCutoffMargin))
                             continue;
+                        if(!useSharedCut){
+                            const u32x4u candRange = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, NWB_CSG_STREAM_HDR, candId);
+                            if(
+                                (candRange.z & s_ShaderCsgRayReceiverUnsupported) == 0u
+                                && candRange.w != 0u
+                                && candRange.x <= NWB_CSG_STREAM_HDR.cutterCount
+                                && candRange.y <= NWB_CSG_STREAM_HDR.cutterCount - candRange.x
+                                && candRange.y <= s_ShaderCsgRayMaxCutters
+                            ){
+                                b8 candCovered = false;
+                                [loop] for(u32 ck = 0u; ck < candRange.y; ++ck){
+                                    const u32 cutIdx = candRange.x + ck;
+                                    if(cutIdx != cachedBoxIdx){
+                                        const NwbCsgCutter candCutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, NWB_CSG_STREAM_HDR, cutIdx);
+                                        if((NwbUnpackU16Hi(candCutter.localHalfExtentsZFlags) & s_ShaderCsgCutterFlagExactBox) == 0u)
+                                            continue;
+                                        cachedBoxIdx = cutIdx;
+                                        cachedBoxCut = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+                                        cachedBoxValid = NwbCsgTryExactBoxInterval(o3, d3, candCutter, cachedBoxCut) == s_CsgIntervalResultOk && cachedBoxCut.y > cachedBoxCut.x;
+                                    }
+                                    if(cachedBoxValid && NwbCsgRayCutCoversSegment(cachedBoxCut, segVec, behindCutoffMargin)){
+                                        candCovered = true;
+                                        break;
+                                    }
+                                }
+                                if(candCovered)
+                                    continue;
+                            }
+                        }
                         if(isTrans)
                             anyUnskippedTrans = true;
                         else

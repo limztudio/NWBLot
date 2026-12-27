@@ -281,6 +281,7 @@ void NwbShadowGuidedUpsampleRun(
 #if NWB_SHADOW_UPSAMPLE_FACTOR4
     for(u32 slotBase = slotStart; slotBase < slotEnd; slotBase += s_ShadowUpsampleBatchSlots){
         const u32 batchSlots = Min(slotEnd - slotBase, s_ShadowUpsampleBatchSlots);
+        Array<f16x4, s_ShadowUpsampleBatchSlots> slotAnchors;
         u32 nonUniformMask = 0u;
         u32 allLitMask = 0u;
         u32 allZeroMask = 0u;
@@ -293,6 +294,7 @@ void NwbShadowGuidedUpsampleRun(
                 lane, threadCount, singleWaveTile,
                 slotAnchor, slotNonUniform
             );
+            slotAnchors[s] = f16x4(slotAnchor.x, slotAnchor.y, slotAnchor.z, slotAnchor.w);
             const u32 sBit = 1u << s;
             if(slotNonUniform)
                 nonUniformMask |= sBit;
@@ -362,8 +364,6 @@ void NwbShadowGuidedUpsampleRun(
         }
 
         if(nonUniformMask == 0u){
-            if(singleWaveTile && (allLitMask | allZeroMask) != batchMask)
-                GroupMemoryBarrierWithGroupSync();
             [force_unroll] for(u32 q = 0u; q < 4u; ++q){
                 const u32 px = basePixelX + (q & 1u) * s_ShaderShadowResolveGroupSize;
                 const u32 py = basePixelY + (q >> 1u) * s_ShaderShadowResolveGroupSize;
@@ -379,7 +379,7 @@ void NwbShadowGuidedUpsampleRun(
                             NwbShadowUpsampleStore(visibilityStorage, pixel, slotBase + s, 0u, VectorSingle(0.0f));
                         }
                         else{
-                            const VectorHalf uVis = VectorHalf(g_NwbShadowUpsampleVis[s * s_ShadowUpsampleMaxTileTexels]);
+                            const VectorHalf uVis = VectorHalf(slotAnchors[s]);
                             NwbShadowUpsampleStore(visibilityStorage, pixel, slotBase + s, 0u, VectorSingle(cast<f32>(uVis.x), cast<f32>(uVis.y), cast<f32>(uVis.z), cast<f32>(uVis.w)));
                         }
                     }

@@ -14,6 +14,10 @@
 #define NWB_CSG_STREAM_SINGLE_CUTTER 0
 #endif
 
+#ifndef NWB_CSG_FAST_POINT_CUT_CHECK
+#define NWB_CSG_FAST_POINT_CUT_CHECK 0
+#endif
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -307,6 +311,7 @@ u32 NwbCsgRayLoadTwoAnalyticCutsFromHeader(
 #endif
 }
 
+#if !NWB_CSG_FAST_POINT_CUT_CHECK
 u32 NwbCsgRayLoadTwoAnalyticCutIntervalsOnlyFromHeader(
     const u32 contextSlot,
     const NwbCsgRayContextHeader header,
@@ -435,6 +440,7 @@ u32 NwbCsgRayLoadTwoAnalyticCutIntervalsOnlyFromHeader(
     return 1u;
 #endif
 }
+#endif
 
 u32 NwbCsgRayPruneHwClassTraceMask(
     const NwbCsgRayContextHeader header,
@@ -543,6 +549,54 @@ u32 NwbCsgRayFindOtherPointCutReceiverExclude2(
         const NwbBvhNode root = NwbCsgRayReceiverRoot(inst);
         if(NwbCsgRayPointOutsideObjectAabb(inst, root, p0, s_ShaderCsgBoundsEpsilon))
             continue;
+#if NWB_CSG_FAST_POINT_CUT_CHECK
+        if(
+            (range.z & s_ShaderCsgRayReceiverUnsupported) != 0u
+            || range.w == 0u
+#if NWB_CSG_STREAM_SINGLE_CUTTER
+            || range.y > 1u
+#else
+            || range.y > s_ShaderCsgRayMaxCutters
+#endif
+            || range.x > header.cutterCount
+            || range.y > header.cutterCount - range.x
+        )
+            return 2u;
+        const VectorSingle seg = NwbCsgRayReceiverSegment(inst, root, origin, direction);
+        if(seg.y <= seg.x || seg.y <= minimum || seg.x >= maximum)
+            continue;
+        const f32 segEps = s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Max(Abs(seg.x), Abs(seg.y)), s_CsgRayDistanceMagnitudeMin);
+        const f32 checkMin = Max(0.0f, Max(seg.x - segEps, minimum - winEps));
+        const f32 checkMax = Min(seg.y + segEps, maximum + winEps);
+        if(checkMax <= checkMin)
+            continue;
+        const VectorSingle recSeg = VectorSingle(Max(seg.x, minimum), Min(seg.y, maximum), 0.0f, 0.0f);
+        const f32 cutoffMargin = s_CsgRayCutoffEpsilonScale * s_FloatEpsilon * (Length(o3.xyz) + Max(Abs(recSeg.x), Abs(recSeg.y)) + 1.0f);
+        b8 anyCutterOverlap = false;
+        b8 fullCover = false;
+        [loop] for(u32 k = 0u; k < range.y; ++k){
+            const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(contextSlot, header, range.x + k);
+            const u32 cutterFlags = NwbUnpackU16Hi(cutter.localHalfExtentsZFlags);
+            if((cutterFlags & s_ShaderCsgCutterFlagExactBox) != 0u){
+                VectorSingle boxInt = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+                if(NwbCsgTryExactBoxInterval(origin, direction, cutter, boxInt) != s_CsgIntervalResultOk)
+                    return 2u;
+                if(boxInt.y > boxInt.x && boxInt.y > 0.0f){
+                    if(recSeg.y > recSeg.x && NwbCsgRayCutCoversSegment(boxInt, recSeg, cutoffMargin)){
+                        fullCover = true;
+                        break;
+                    }
+                    if(boxInt.y > checkMin && boxInt.x < checkMax)
+                        anyCutterOverlap = true;
+                }
+            }
+            else if(!NwbCsgFastCutterClearOnWindow(origin, direction, cutter, checkMin, checkMax)){
+                anyCutterOverlap = true;
+            }
+        }
+        if(fullCover || !anyCutterOverlap)
+            continue;
+#else
         f32x2u seg = f32x2u(0.0f);
         NwbCsgRayTwoCuts cuts;
         const u32 cutStatus = NwbCsgRayLoadTwoAnalyticCutIntervalsOnlyFromHeader(contextSlot, header, range, inst, root, origin, direction, minimum, maximum, seg, cuts);
@@ -552,6 +606,7 @@ u32 NwbCsgRayFindOtherPointCutReceiverExclude2(
             return 2u;
         if(!NwbCsgRayTwoCutsOverlapWindow(cuts, minimum - winEps, maximum + winEps))
             continue;
+#endif
         if(foundCount != 0u)
             return 2u;
         outOtherInstance = candInst;

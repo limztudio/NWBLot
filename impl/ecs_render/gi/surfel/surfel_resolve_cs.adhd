@@ -127,6 +127,16 @@ class SurfelResolvePipeline{
             u32 c1SpanX = 1u;
             u32 c1SpanXY = 1u;
             u32 c1Count = 0u;
+            VectorSingle lanePMin = VectorSingle(s_FloatMax, s_FloatMax, s_FloatMax, 0.0f);
+            VectorSingle lanePMax = VectorSingle(-s_FloatMax, -s_FloatMax, -s_FloatMax, 0.0f);
+            if(valid){
+                lanePMin = biasedPosition;
+                lanePMax = biasedPosition;
+            }
+            VectorSingle c0PosMin = VectorSingle(WaveActiveMin(lanePMin.x), WaveActiveMin(lanePMin.y), WaveActiveMin(lanePMin.z), 0.0f);
+            VectorSingle c0PosMax = VectorSingle(WaveActiveMax(lanePMax.x), WaveActiveMax(lanePMax.y), WaveActiveMax(lanePMax.z), 0.0f);
+            VectorSingle c1PosMin = VectorSingle(s_FloatMax, s_FloatMax, s_FloatMax, 0.0f);
+            VectorSingle c1PosMax = VectorSingle(-s_FloatMax, -s_FloatMax, -s_FloatMax, 0.0f);
             if(!canUseTile && tileOrdered){
                 b8 inCluster0 = false;
                 if(valid){
@@ -138,6 +148,10 @@ class SurfelResolvePipeline{
                         inCluster0 = ((minCellY + maxCellY) >> 1) <= ((tileMinY + tileMaxY) >> 1);
                 }
                 const b8 inCluster1 = valid && !inCluster0;
+                VectorSingle lc0PMin = VectorSingle(s_FloatMax, s_FloatMax, s_FloatMax, 0.0f);
+                VectorSingle lc0PMax = VectorSingle(-s_FloatMax, -s_FloatMax, -s_FloatMax, 0.0f);
+                VectorSingle lc1PMin = VectorSingle(s_FloatMax, s_FloatMax, s_FloatMax, 0.0f);
+                VectorSingle lc1PMax = VectorSingle(-s_FloatMax, -s_FloatMax, -s_FloatMax, 0.0f);
                 i32 laneC0MinX = s_SurfelResolveInvalidMin;
                 i32 laneC0MinY = s_SurfelResolveInvalidMin;
                 i32 laneC0MinZ = s_SurfelResolveInvalidMin;
@@ -157,6 +171,8 @@ class SurfelResolvePipeline{
                     laneC0MaxX = maxCellX;
                     laneC0MaxY = maxCellY;
                     laneC0MaxZ = maxCellZ;
+                    lc0PMin = biasedPosition;
+                    lc0PMax = biasedPosition;
                 }
                 if(inCluster1){
                     laneC1MinX = minCellX;
@@ -165,7 +181,13 @@ class SurfelResolvePipeline{
                     laneC1MaxX = maxCellX;
                     laneC1MaxY = maxCellY;
                     laneC1MaxZ = maxCellZ;
+                    lc1PMin = biasedPosition;
+                    lc1PMax = biasedPosition;
                 }
+                c0PosMin = VectorSingle(WaveActiveMin(lc0PMin.x), WaveActiveMin(lc0PMin.y), WaveActiveMin(lc0PMin.z), 0.0f);
+                c0PosMax = VectorSingle(WaveActiveMax(lc0PMax.x), WaveActiveMax(lc0PMax.y), WaveActiveMax(lc0PMax.z), 0.0f);
+                c1PosMin = VectorSingle(WaveActiveMin(lc1PMin.x), WaveActiveMin(lc1PMin.y), WaveActiveMin(lc1PMin.z), 0.0f);
+                c1PosMax = VectorSingle(WaveActiveMax(lc1PMax.x), WaveActiveMax(lc1PMax.y), WaveActiveMax(lc1PMax.z), 0.0f);
                 c0MinX = WaveActiveMin(laneC0MinX);
                 c0MinY = WaveActiveMin(laneC0MinY);
                 c0MinZ = WaveActiveMin(laneC0MinZ);
@@ -236,27 +258,37 @@ class SurfelResolvePipeline{
                     u32 id = cellHead.loadUniform(bucket);
                     u32 walk = 0u;
                     [loop] while(id != s_ShaderSurfelCellInvalid && walk < s_ShaderSurfelMaxWalk){
-                        const u32 nextInCell = pool[id].nextInCell;
-                        const u32 sampleState = pool[id].sampleState;
+                        const NwbSurfel surfel = pool.loadUniform(id);
+                        const u32 nextInCell = surfel.nextInCell;
+                        const u32 sampleState = surfel.sampleState;
                         const u32 sampleCount = NwbSurfelSampleCount(sampleState);
-                        if(NwbSurfelIsAlive(sampleState) && sampleCount != 0u && NwbSurfelSameCell(pool[id].cell, cell)){
-                            u32 dst = 0u;
-                            InterlockedAdd(g_SurfelResolveTileCount, 1u, dst);
-                            if(dst < s_SurfelResolveTileCapacity){
-                                const f32x3u pos = pool[id].position;
-                                const f16 conf = Saturate(cast<f16>(sampleCount) * invFullConf);
-                                const VectorSingle surfelNormal = NwbUnpackOctNormalSnorm16(pool[id].packedNormal);
-                                const u32x2u shR = pool[id].shR;
-                                const u32x2u shG = pool[id].shG;
-                                const u32x2u shB = pool[id].shB;
-                                g_SurfelResolveTilePos[dst] = pos;
-                                g_SurfelResolveTileNormConf[dst] = f16x4(cast<f16>(surfelNormal.x), cast<f16>(surfelNormal.y), cast<f16>(surfelNormal.z), conf);
-                                g_SurfelResolveTileSh0[dst] = u32x4u(shR.x, shR.y, shG.x, shG.y);
-                                g_SurfelResolveTileSh1[dst] = shB;
+                        if(NwbSurfelIsAlive(sampleState) && sampleCount != 0u && NwbSurfelSameCell(surfel.cell, cell)){
+                            const f32x3u pos = surfel.position;
+                            const VectorSingle posVec = VectorSingle(pos.x, pos.y, pos.z, 0.0f);
+                            const VectorSingle d0 = Max(Max(c0PosMin - posVec, posVec - c0PosMax), VectorSingle(0.0f));
+                            b8 inTileRange = Dot(d0.xyz, d0.xyz) < radiusSq;
+                            if(!inTileRange && c1Count != 0u){
+                                const VectorSingle d1 = Max(Max(c1PosMin - posVec, posVec - c1PosMax), VectorSingle(0.0f));
+                                inTileRange = Dot(d1.xyz, d1.xyz) < radiusSq;
                             }
-                            else{
-                                g_SurfelResolveTileOverflow = 1u;
-                                break;
+                            if(inTileRange){
+                                u32 dst = 0u;
+                                InterlockedAdd(g_SurfelResolveTileCount, 1u, dst);
+                                if(dst < s_SurfelResolveTileCapacity){
+                                    const f16 conf = Saturate(cast<f16>(sampleCount) * invFullConf);
+                                    const VectorSingle surfelNormal = NwbUnpackOctNormalSnorm16(surfel.packedNormal);
+                                    const u32x2u shR = surfel.shR;
+                                    const u32x2u shG = surfel.shG;
+                                    const u32x2u shB = surfel.shB;
+                                    g_SurfelResolveTilePos[dst] = pos;
+                                    g_SurfelResolveTileNormConf[dst] = f16x4(cast<f16>(surfelNormal.x), cast<f16>(surfelNormal.y), cast<f16>(surfelNormal.z), conf);
+                                    g_SurfelResolveTileSh0[dst] = u32x4u(shR.x, shR.y, shG.x, shG.y);
+                                    g_SurfelResolveTileSh1[dst] = shB;
+                                }
+                                else{
+                                    g_SurfelResolveTileOverflow = 1u;
+                                    break;
+                                }
                             }
                         }
                         id = nextInCell;

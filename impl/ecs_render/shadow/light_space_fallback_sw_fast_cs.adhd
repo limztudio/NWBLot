@@ -180,22 +180,15 @@ void NwbSwShadowEvalInstanceCuts(
                 const u32 cutFlags = NwbUnpackU16Hi(cutter.localHalfExtentsZFlags);
                 VectorSingle interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
                 u32 evalStatus = s_CsgIntervalResultUnhandled;
-                if((cutFlags & s_ShaderCsgCutterFlagExactBox) != 0u){
-                    evalStatus = NwbCsgTryExactBoxInterval(origin, direction, cutter, interval);
+                if((cutFlags & (s_ShaderCsgCutterFlagExactBox | s_ShaderCsgCutterFlagExactSphere | s_ShaderCsgCutterFlagExactCapsule)) != 0u){
+                    evalStatus = NwbCsgTryBuiltInAnalyticInterval(origin, direction, cutter, interval);
                 }
                 else{
                     VectorSingle obbInterval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-                    if(NwbCsgTryFastCutterObbInterval(origin, direction, cutter, obbInterval) != s_CsgIntervalResultOk){
-                        instCutFallback = true;
-                        break;
-                    }
-                    if(!(obbInterval.y > obbInterval.x && obbInterval.y > clipMin && obbInterval.x < clipMax))
+                    if(NwbCsgTryFastCutterObbInterval(origin, direction, cutter, obbInterval) == s_CsgIntervalResultOk && !(obbInterval.y > obbInterval.x && obbInterval.y > clipMin && obbInterval.x < clipMax))
                         continue;
-                    if((cutFlags & (s_ShaderCsgCutterFlagExactSphere | s_ShaderCsgCutterFlagExactCapsule)) == 0u){
-                        instCutFallback = true;
-                        break;
-                    }
-                    evalStatus = NwbCsgTryBuiltInAnalyticInterval(origin, direction, cutter, interval);
+                    instCutFallback = true;
+                    break;
                 }
                 if(evalStatus != s_CsgIntervalResultOk){
                     instCutFallback = true;
@@ -944,6 +937,10 @@ b8 NwbLightSpaceSwFastTracePixel<const b8 directMode>(
                 laneCandMask = 0u;
             }
             else{
+                const b8 waveNeedsCsg = currentPose && WaveActiveAnyTrue(hasRay && !skipCsg);
+                u32 prefilterCount = ordCount;
+                if(waveNeedsCsg)
+                    prefilterCount = totalFlat;
                 VectorSingle laneMinO = VectorSingle(s_FloatMax, s_FloatMax, s_FloatMax, 0.0f);
                 VectorSingle laneMaxO = VectorSingle(-s_FloatMax, -s_FloatMax, -s_FloatMax, 0.0f);
                 f32 laneCosHalf = 1.0f;
@@ -957,7 +954,7 @@ b8 NwbLightSpaceSwFastTracePixel<const b8 directMode>(
                 const VectorSingle wgOrigMax = VectorSingle(WaveActiveMax(laneMaxO.x), WaveActiveMax(laneMaxO.y), WaveActiveMax(laneMaxO.z), 0.0f);
                 const f32 wgMinCos = WaveActiveMin(laneCosHalf);
                 u32 myBit = 0u;
-                if(localIndex < totalFlat){
+                if(localIndex < prefilterCount){
                     u32 slot = localIndex;
                     if(localIndex >= ordCount)
                         slot = s_LightSpaceSwFastMaxFlatInstances - 1u - (localIndex - ordCount);
@@ -966,32 +963,39 @@ b8 NwbLightSpaceSwFastTracePixel<const b8 directMode>(
                     const VectorSingle bMin = VectorSingle(AsFloat(g_NwbSwFastSceneStack[base + 0u]), AsFloat(g_NwbSwFastSceneStack[base + 1u]), AsFloat(g_NwbSwFastSceneStack[base + 2u]), 0.0f) - padVec;
                     const VectorSingle bMax = VectorSingle(AsFloat(g_NwbSwFastSceneStack[base + 4u]), AsFloat(g_NwbSwFastSceneStack[base + 5u]), AsFloat(g_NwbSwFastSceneStack[base + 6u]), 0.0f) + padVec;
                     b8 instHit = true;
+                    b8 checkHull = false;
+                    VectorSingle hullEndMin = VectorSingle(0.0f);
+                    VectorSingle hullEndMax = VectorSingle(0.0f);
                     if(light.params.y < s_SceneLightTypeDirectionalMax){
-                        const f32 uniHalf = Max(light.params2.x, 0.0f);
-                        f32 uniCos = 1.0f;
-                        if(light.params2.x > 0.0f)
-                            uniCos = Cos(light.params2.x);
-                        if(uniCos > 0.1f){
-                            f32 uniSin = 1.0f;
-                            if(uniHalf < 0.25f * s_ShaderTwoPi)
-                                uniSin = Sin(uniHalf);
+                        if(wgMinCos > 0.11f && light.params2.x < 1.47f){
                             const VectorSingle uniDir = VectorSingle(Normalize(VectorSingle(light.direction.x, light.direction.y, light.direction.z, 0.0f).xyz), 0.0f);
                             const f32 uniTMax = s_ShadowDirectionalRayMaxDistance - s_ShadowRayEndDistanceBias;
-                            const VectorSingle wgCenter = (wgOrigMin + wgOrigMax) * 0.5f;
-                            const VectorSingle wgHalf = Max((wgOrigMax - wgOrigMin) * 0.5f, VectorSingle(0.0f));
-                            const VectorSingle bCenter = (bMin + bMax) * 0.5f;
-                            const VectorSingle bHalf = (bMax - bMin) * 0.5f;
-                            const f32 maxProj = Max(Dot((bCenter - wgCenter).xyz, uniDir.xyz) + Length((bHalf + wgHalf).xyz), 0.0f);
-                            const f32 rDir = Min(maxProj, uniTMax) * (uniSin / uniCos) + s_ShadowRayMinDistance + 1.0e-3f;
-                            f32 dummyEntry = 0.0f;
-                            instHit = NwbBvhRayConservativeAabb(VectorSingle(0.0f), uniDir, 0.0f, uniTMax, bMin - wgOrigMax - VectorSingle(rDir), bMax - wgOrigMin + VectorSingle(rDir), dummyEntry);
+                            const VectorSingle bestRel = Max((bMin - wgOrigMax) * uniDir, (bMax - wgOrigMin) * uniDir);
+                            const f32 maxProj = bestRel.x + bestRel.y + bestRel.z;
+                            if(maxProj < -1.0e-3f){
+                                instHit = false;
+                            }
+                            else{
+                                const f32 safeCos = Max(wgMinCos - 1.0e-4f, 0.1f);
+                                const f32 tEnd = Min(Max(maxProj, 0.0f) / safeCos, uniTMax) + 1.0e-3f;
+                                const f32 coneChord = Sqrt(Max(2.0f - 2.0f * wgMinCos, 0.0f));
+                                const f32 rEnd = tEnd * (coneChord + 1.0e-5f) + 1.0e-3f;
+                                const VectorSingle endShift = uniDir * tEnd;
+                                hullEndMin = wgOrigMin + endShift - VectorSingle(rEnd);
+                                hullEndMax = wgOrigMax + endShift + VectorSingle(rEnd);
+                                checkHull = true;
+                            }
                         }
                     }
                     else if(wgMinCos > 0.1f){
                         const VectorSingle lightPos = VectorSingle(light.position.x, light.position.y, light.position.z, 0.0f);
                         const f32 rEff = Max(light.params2.y, 0.0f) / wgMinCos + s_ShadowRayMinDistance + 1.0e-3f;
-                        instHit = NwbSwFastPointHullHitsAabb(wgOrigMin, wgOrigMax, lightPos - VectorSingle(rEff), lightPos + VectorSingle(rEff), bMin, bMax);
+                        hullEndMin = lightPos - VectorSingle(rEff);
+                        hullEndMax = lightPos + VectorSingle(rEff);
+                        checkHull = true;
                     }
+                    if(checkHull)
+                        instHit = NwbSwFastPointHullHitsAabb(wgOrigMin, wgOrigMax, hullEndMin, hullEndMax, bMin, bMax);
                     if(instHit)
                         myBit = 1u << localIndex;
                 }
@@ -1001,6 +1005,8 @@ b8 NwbLightSpaceSwFastTracePixel<const b8 directMode>(
                     ordBits = 0xffffffffu;
                 else if(ordCount > 0u)
                     ordBits = (1u << ordCount) - 1u;
+                if(currentPose && (!waveNeedsCsg || (wgInstMask & ~ordBits) == 0u))
+                    skipCsg = true;
                 laneCandMask = wgInstMask & ordBits;
                 if(currentPose && !skipCsg)
                     laneCandMask |= wgInstMask & ~ordBits;

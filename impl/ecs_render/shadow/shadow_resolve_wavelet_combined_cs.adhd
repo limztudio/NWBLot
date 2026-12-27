@@ -154,7 +154,8 @@ class ShadowResolveWaveletCombinedPipeline{
                 tileVary = g_NwbCombinedShadowWaveletNonLit;
             }
             const b8 opaqueVary = (tileVary & 1u) != 0u;
-            const b8 rgbVary = (tileVary & 2u) != 0u;
+            const b8 allOpaqueZero = !opaqueVary && refOpaque == 0.0h;
+            const b8 rgbVary = !allOpaqueZero && ((tileVary & 2u) != 0u);
             if(!opaqueVary && !rgbVary){
                 if(inBounds)
                     this.combinedShadowWaveletStore(outputStorage, pixel, slot, refOpaque, refRgb);
@@ -214,24 +215,29 @@ class ShadowResolveWaveletCombinedPipeline{
                     const VectorHalf centerRgb = VectorHalf(center.y, center.z, center.w, 0.0h);
                     b8 localOpaqueVary = false;
                     b8 localRgbVary = false;
+                    b8 localOpaqueNonZero = center.x != 0.0h;
                     if(opaqueVary || rgbVary){
                         [unroll] for(i32 ky = -s_ShadowResolveKernelRadius; ky <= s_ShadowResolveKernelRadius; ++ky){
                             [unroll] for(i32 kx = -s_ShadowResolveKernelRadius; kx <= s_ShadowResolveKernelRadius; ++kx){
-                                if((!opaqueVary || localOpaqueVary) && (!rgbVary || localRgbVary))
+                                if((!opaqueVary || localOpaqueVary) && (!rgbVary || (localRgbVary && localOpaqueNonZero)))
                                     break;
                                 const u32 index = cast<u32>((cast<i32>(groupThreadID.y) + (ky + s_ShadowResolveKernelRadius) * step) * tileWidth + (cast<i32>(groupThreadID.x) + (kx + s_ShadowResolveKernelRadius) * step));
                                 if(g_NwbCombinedShadowWaveletGeom[index].w < 0.0h)
                                     continue;
                                 const VectorHalf tap = VectorHalf(g_NwbCombinedShadowWaveletVis[index]);
+                                if(tap.x != 0.0h)
+                                    localOpaqueNonZero = true;
                                 if(opaqueVary && tap.x != center.x)
                                     localOpaqueVary = true;
                                 if(rgbVary && Any(VectorHalf(tap.y, tap.z, tap.w, 0.0h) != centerRgb))
                                     localRgbVary = true;
                             }
-                            if((!opaqueVary || localOpaqueVary) && (!rgbVary || localRgbVary))
+                            if((!opaqueVary || localOpaqueVary) && (!rgbVary || (localRgbVary && localOpaqueNonZero)))
                                 break;
                         }
                     }
+                    if(!localOpaqueNonZero)
+                        localRgbVary = false;
                     if(!localOpaqueVary && !localRgbVary){
                         this.combinedShadowWaveletStore(outputStorage, pixel, slot, center.x, centerRgb);
                     }

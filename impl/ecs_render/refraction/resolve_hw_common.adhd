@@ -326,7 +326,11 @@ b8 NwbRefractionLoadStreamOrCachedEntry(
         return true;
     }
 #if NWB_REFRACTION_CSG_STREAM || (NWB_REFRACTION_CSG_DEFERRED_RESUME && NWB_REFRACTION_ALL_TRANSPARENT_REFRACTIVE)
+#if NWB_REFRACTION_CSG_ANALYTIC_ONLY
+    const b8 loadInstance = false;
+#else
     const b8 loadInstance = !(streamState.mode == s_ShaderRefractionStreamModeCsg && streamState.assocValid);
+#endif
     return NwbRefractionLoadEntryOptionalInstance(view.loadUniform(), refractionDepth, refractionNormalIor, refractionInstance, refractionTintCoverage, width, height, pixel, loadInstance, outEntry);
 #else
     return NwbRefractionLoadEntry(view.loadUniform(), refractionDepth, refractionNormalIor, refractionInstance, refractionTintCoverage, width, height, pixel, outEntry);
@@ -778,6 +782,7 @@ b8 NwbRefractionTryResolveHardware(
             const NwbCsgRayContextHeader postCsgHeader = NwbCsgRayLoadHeader(csgContextSlot);
 #endif
             if(!geometry.hit){
+#if !NWB_REFRACTION_CSG_ANALYTIC_ONLY
                 if(insideVolume){
                     f32 segCutEntry = minimum;
                     b8 insideCutsPossible = false;
@@ -791,7 +796,12 @@ b8 NwbRefractionTryResolveHardware(
                 else if(NwbCsgRayMissCertified(csgContextSlot, NWB_REFR_HDR(postCsgHeader), origin, rayDirection, minimum, maximum)){
                     csgCertified = true;
                 }
+#else
+                if(!insideVolume && NwbCsgRayMissCertified(csgContextSlot, NWB_REFR_HDR(postCsgHeader), origin, rayDirection, minimum, maximum))
+                    csgCertified = true;
+#endif
             }
+#if !NWB_REFRACTION_CSG_ANALYTIC_ONLY
             else if(insideVolume){
                 const f32 checkT = geometry.distance + entry.bias;
 #if !NWB_REFRACTION_CSG_STREAM
@@ -834,6 +844,7 @@ b8 NwbRefractionTryResolveHardware(
                         csgCertified = true;
                 }
             }
+#endif
 #if !NWB_REFRACTION_CSG_STREAM
             else{
                 const u32 hitMatFlags = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(geometry.instance).flags;
@@ -902,14 +913,30 @@ b8 NwbRefractionTryResolveHardware(
             const u32 bgMatFlags = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(geometry.instance).flags;
             const b8 bgIsCsg = (bgMatFlags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
             const b8 bgIsTrans = (bgMatFlags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
-            f32 hitTol = 0.0f;
-#if !NWB_REFRACTION_CSG_ANALYTIC_ONLY
-            if(needEntry)
-                hitTol = associationTolerance;
-#endif
             u32 bgExcludeInst = s_ShaderCsgRayInvalidIndex;
             if(!needEntry && association.valid && !exitedViaCap)
                 bgExcludeInst = association.primaryInstance;
+#if NWB_REFRACTION_CSG_ANALYTIC_ONLY
+            csgCertified = NwbCsgRayCertifyExteriorHit(
+                csgContextSlot,
+                NWB_REFR_HDR(bgCsgHeader),
+                origin,
+                rayDirection,
+                minimum,
+                geometry.distance,
+                0.0f,
+                geometry.instance,
+                geometry.frontFace,
+                bgIsCsg,
+                bgIsTrans,
+                false,
+                true,
+                bgExcludeInst
+            );
+#else
+            f32 hitTol = 0.0f;
+            if(needEntry)
+                hitTol = associationTolerance;
             csgCertified = NwbCsgRayCertifyExteriorHit(
                 csgContextSlot,
                 NWB_REFR_HDR(bgCsgHeader),
@@ -926,6 +953,7 @@ b8 NwbRefractionTryResolveHardware(
                 !needEntry || !entry.capBoundary,
                 bgExcludeInst
             );
+#endif
         }
 #endif
 #if NWB_REFRACTION_CSG_STREAM && !NWB_REFRACTION_CSG_ANALYTIC_ONLY

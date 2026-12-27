@@ -220,24 +220,18 @@ VectorHalf NwbRefractionResolveFastTwoStep(
                             b8 blockingCutter = false;
                             [loop] for(u32 k = 0u; k < range.y; ++k){
                                 const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, csgHeader, range.x + k);
-                                const b8 isExactBox = (NwbUnpackU16Hi(cutter.localHalfExtentsZFlags) & s_ShaderCsgCutterFlagExactBox) != 0u;
-                                if(entry.capBoundary && isExactBox){
-                                    VectorSingle cutInterval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-                                    if(NwbCsgTryFastCutterObbInterval(camera, entryIncident, cutter, cutInterval) != s_CsgIntervalResultOk){
-                                        blockingCutter = true;
-                                        break;
-                                    }
-                                    if(cutInterval.y > cutInterval.x && cutInterval.y > entryDistance - winEps && cutInterval.x < entryDistance + winEps){
-                                        if(Abs(cutInterval.y - entryDistance) <= winEps && !foundCapCutter){
-                                            foundCapCutter = true;
-                                        }
-                                        else{
-                                            blockingCutter = true;
-                                            break;
-                                        }
-                                    }
+                                if(NwbCsgFastCutterClearOnWindow(camera, entryIncident, cutter, entryDistance - winEps, entryDistance + winEps))
+                                    continue;
+                                const b8 isBuiltInAnalytic = (NwbUnpackU16Hi(cutter.localHalfExtentsZFlags) & (s_ShaderCsgCutterFlagExactBox | s_ShaderCsgCutterFlagExactSphere | s_ShaderCsgCutterFlagExactCapsule)) != 0u;
+                                if(
+                                    entry.capBoundary
+                                    && isBuiltInAnalytic
+                                    && !foundCapCutter
+                                    && NwbCsgFastCutterClearOnWindow(camera, entryIncident, cutter, entryDistance + winEps, s_FloatMax)
+                                ){
+                                    foundCapCutter = true;
                                 }
-                                else if(!NwbCsgFastCutterClearOnWindow(camera, entryIncident, cutter, entryDistance - winEps, entryDistance + winEps)){
+                                else{
                                     blockingCutter = true;
                                     break;
                                 }

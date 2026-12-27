@@ -894,6 +894,8 @@ void NwbCsgRayResolveStreamingWithBehindHw(
             lastBehindTol = bTol;
             lastBehindBary = bBary;
             b8 hitOutsideCutter = false;
+            b8 ownCuttersCertified = false;
+            u32 bRangeFlags = 0u;
             if(!bIsCsg)
                 hitOutsideCutter = true;
             else if((bFlags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u)
@@ -902,6 +904,7 @@ void NwbCsgRayResolveStreamingWithBehindHw(
                 hitOutsideCutter = NwbCsgRayPointOutsideOpaqueCutter(NWB_CSG_STREAM_HDR, bPos, bTol);
             if(!hitOutsideCutter && bIsCsg && bInst < NWB_CSG_STREAM_HDR.instanceCount){
                 const u32x4u bRange = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, NWB_CSG_STREAM_HDR, bInst);
+                bRangeFlags = bRange.z;
                 if(
                     (bRange.z & s_ShaderCsgRayReceiverUnsupported) == 0u
                     && bRange.x <= NWB_CSG_STREAM_HDR.cutterCount
@@ -909,12 +912,16 @@ void NwbCsgRayResolveStreamingWithBehindHw(
                     && bRange.y <= s_ShaderCsgRayMaxCutters
                 ){
                     hitOutsideCutter = true;
+                    ownCuttersCertified = true;
                     if((bRange.z & s_ShaderCsgRayReceiverActive) != 0u && bRange.y != 0u){
                         const f32 bWinEps = bTol + s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Max(Abs(behindTMin), Abs(bT)), s_CsgRayDistanceMagnitudeMin);
+                        const NwbCsgRayInstance bRec = NwbCsgRayLoadInstanceFromHeader(csgContextSlot, NWB_CSG_STREAM_HDR, bInst);
+                        f32 bCheckMin = behindTMin - bWinEps;
+                        if(NwbCsgRayPointOutsideObjectAabb(bRec, NwbCsgRayReceiverRoot(bRec), o3 + d3 * behindTMin, 0.0f))
+                            bCheckMin = bT - bWinEps;
                         [loop] for(u32 bi = 0u; bi < bRange.y; ++bi){
                             const NwbCsgCutter bCutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, NWB_CSG_STREAM_HDR, bRange.x + bi);
-                            VectorSingle bInt = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-                            if(NwbCsgTryFastCutterObbInterval(o3, d3, bCutter, bInt) != s_CsgIntervalResultOk || (bInt.y > bInt.x && bInt.y > behindTMin - bWinEps && bInt.x < bT + bWinEps)){
+                            if(!NwbCsgFastCutterClearOnWindow(o3, d3, bCutter, bCheckMin, bT + bWinEps)){
                                 hitOutsideCutter = false;
                                 break;
                             }
@@ -930,7 +937,8 @@ void NwbCsgRayResolveStreamingWithBehindHw(
                 outBehindPrim = lastBehindPrim;
                 outBehindT = bT;
                 outBehindBary = lastBehindBary;
-                outHitClearOfCutters = bIsCsg && (bFlags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
+                outHitClearOfCutters = bIsCsg && (bFlags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u
+                    && (!ownCuttersCertified || ((bRangeFlags & s_ShaderCsgRayReceiverClassIsolated) != 0u && bTol <= s_CsgReceiverMaskPadScale * s_ShaderCsgBoundsEpsilon));
                 break;
             }
             if(behindIter == 12u)

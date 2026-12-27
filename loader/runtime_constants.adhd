@@ -23,6 +23,7 @@ const u16 s_StandaloneLoggerPort = 0u;
 const StringView s_LoaderAppName = "loader";
 const StringView s_ForceSdrOutputFlag = "--sdr";
 const StringView s_DisableHardwareRayTracingFlag = "--disable-hardware-ray-tracing";
+const StringView s_BorderlessWindowFlag = "--borderless";
 const i32 s_UninitializedFrameExtent = 0;
 
 

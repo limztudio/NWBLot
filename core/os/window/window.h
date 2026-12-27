@@ -47,6 +47,7 @@ struct WindowHost{
     TStringView (*windowTitle)(void* userData)noexcept = nullptr;
     b8 (*quitRequested)(void* userData)noexcept = nullptr;
     b8 (*shouldRenderUnfocused)(void* userData)noexcept = nullptr;
+    b8 (*isBorderless)(void* userData)noexcept = nullptr;
     Optional<TStringView> (*syncWindowState)(void* userData, u32 width, u32 height, b8 visible, b8 focused) = nullptr;
     b8 (*onTick)(void* userData, f32 delta) = nullptr;
 };

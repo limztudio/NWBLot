@@ -121,14 +121,19 @@ def acquire(args, output):
     helpers = sorted({Path(module.__file__).resolve() for module in list(sys.modules.values()) if getattr(module, "__file__", None) and Path(module.__file__).suffix == ".py"
         and ("tests" in Path(module.__file__).parts or Path(module.__file__).resolve() == Path(__file__).resolve())})
     before = RendererBenchmarkIdentity.collect_runtime_identities(args, helpers)
+    effective_application_args = list(args.application_arg)
+    if (args.width, args.height) != (1280, 900):
+        effective_application_args.extend((f"--width={args.width}", f"--height={args.height}"))
+        if "--borderless" not in effective_application_args:
+            effective_application_args.append("--borderless")
     env = StressLaunchEnvironment.launch_environment(build_launch_environment(args), args, output)
-    launch = SimpleNamespace(**vars(args), log_port=0)
+    launch = SimpleNamespace(**(vars(args) | {"application_arg": effective_application_args}), log_port=0)
     write_sorted_json = partial(write_json, sort_keys=True)
-    write_sorted_json(output / "launch.json", {LIT_EXECUTABLE: str(args.executable), LIT_WORKING_DIRECTORY: str(args.working_directory), "application_args": args.application_arg, "timeout_seconds": args.timeout,
+    write_sorted_json(output / "launch.json", {LIT_EXECUTABLE: str(args.executable), LIT_WORKING_DIRECTORY: str(args.working_directory), "application_args": effective_application_args, "timeout_seconds": args.timeout,
         "environment": {key: value for key, value in env.items() if key.startswith((LIT_NWB, "VK_"))}, "identity_before": before, LIT_MINIMUM_FPS: args.minimum_fps, "require_hardware_ray_tracing": args.require_hardware_ray_tracing})
 
     def collect(code, _tail, text):
-        result = PresentationEvidence(args.application_arg, args.reflection_diagnostics, args.characters_per_class).parse_runtime_log(text, code)
+        result = PresentationEvidence(effective_application_args, args.reflection_diagnostics, args.characters_per_class, (args.width, args.height)).parse_runtime_log(text, code)
         result[LIT_CPU_DIAGNOSTICS] = smoke_cpu_gpu_timing.verify_capture(text, output / LIT_CPU_GPU_TIMING_TXT, result[LIT_MEASUREMENT], args.cpu_diagnostics, "stress")
         result[LIT_DIAGNOSTIC_ONLY] = args.cpu_diagnostics or args.reflection_diagnostics or any(marker in text for marker in GPU_DEBUG)
         if args.minimum_fps is not None and result[LIT_DIAGNOSTIC_ONLY]:
@@ -144,7 +149,7 @@ def acquire(args, output):
         result["reflection_quality_settings"] = ReflectionDiagnostics.verify_reflection_quality_settings(text, args, result[LIT_OPTICAL_REFLECTION])
         if args.require_hardware_ray_tracing:
             result["hardware_ray_tracing"] = verify_ray_tracing(text, result, hardware=True)
-        elif DISABLE_HARDWARE_RT in args.application_arg:
+        elif DISABLE_HARDWARE_RT in effective_application_args:
             result["software_ray_tracing"] = verify_ray_tracing(text, result, hardware=False)
         result["runtime_signature"] = RendererWorkloadLogPolicy.device_material_signature(text)
         result[LIT_MOTION] = {"mode": "rotating" if args.animate else "fixed", "simulation_clock": "wall" if args.animate else "fixed_step", "spin_angle": None if args.animate else args.spin_angle,
@@ -179,6 +184,8 @@ def parse_args(argv=None):
     parser.add_argument("--logserver-executable", type=Path)
     parser.add_argument("--no-logserver", action=LIT_STORE_TRUE)
     parser.add_argument("--output-directory", type=Path)
+    parser.add_argument("--width", type=int, default=1280)
+    parser.add_argument("--height", type=int, default=900)
     parser.add_argument("--timeout", type=float, default=90.0, help="Whole-process budget including startup; warmup and measurement durations stay fixed.")
     parser.add_argument("--minimum-fps", type=float, help="Require strictly greater accepted presentation FPS; equality fails. Diagnostic runs cannot qualify, and ten or fewer positive intervals are inconclusive.")
     parser.add_argument("--require-hardware-ray-tracing", action=LIT_STORE_TRUE, help="Require hardware shadows, caustics, surfel GI, reflection and refraction before the first measurement interval.")
@@ -223,6 +230,8 @@ def parse_args(argv=None):
         parser.error("existing renderer and runtime paths are required")
     if not args.no_logserver and (args.logserver_executable is None or not args.logserver_executable.is_file()):
         parser.error("an existing logger is required unless --no-logserver is selected")
+    if not (64 <= args.width <= 16384 and 64 <= args.height <= 16384):
+        parser.error("width and height must be from 64 through 16384")
     if not math.isfinite(args.timeout) or not LIT_MINIMUM_TIMEOUT_SECONDS < args.timeout <= LIT_MAXIMUM_TIMEOUT_SECONDS:
         parser.error(f"timeout must be finite and greater than {LIT_MINIMUM_TIMEOUT_SECONDS} through {LIT_MAXIMUM_TIMEOUT_SECONDS} seconds")
     if not math.isfinite(args.spin_angle) or not 0 <= args.spin_angle < math.tau:

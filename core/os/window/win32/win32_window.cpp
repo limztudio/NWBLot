@@ -149,7 +149,18 @@ static RECT QueryPrimaryMonitorWorkArea()noexcept{
     return workArea;
 }
 
-static void ResizeWindowForClientExtentOnPrimaryWorkArea(HWND hwnd, const u16 clientWidth, const u16 clientHeight, const UINT dpi){
+static RECT QueryPrimaryMonitorBounds()noexcept{
+    RECT bounds = { 0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN) };
+    const POINT origin = { 0, 0 };
+    MONITORINFO monitorInfo = {};
+    monitorInfo.cbSize = sizeof(MONITORINFO);
+    const HMONITOR monitor = MonitorFromPoint(origin, MONITOR_DEFAULTTOPRIMARY);
+    if(monitor && GetMonitorInfo(monitor, &monitorInfo))
+        bounds = monitorInfo.rcMonitor;
+    return bounds;
+}
+
+static void ResizeWindowForClientExtentOnPrimaryWorkArea(HWND hwnd, const u16 clientWidth, const u16 clientHeight, const UINT dpi, const b8 borderless){
     if(!hwnd || dpi == 0u || clientWidth == 0u || clientHeight == 0u)
         return;
 
@@ -162,7 +173,7 @@ static void ResizeWindowForClientExtentOnPrimaryWorkArea(HWND hwnd, const u16 cl
         return;
     }
 
-    const RECT workArea = QueryPrimaryMonitorWorkArea();
+    const RECT workArea = borderless ? QueryPrimaryMonitorBounds() : QueryPrimaryMonitorWorkArea();
 
     const i32 workAreaWidth = workArea.right - workArea.left;
     const i32 workAreaHeight = workArea.bottom - workArea.top;
@@ -260,7 +271,8 @@ static LRESULT CALLBACK WinProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lPar
             if(renderUnfocused && IsIconic(hwnd))
                 ShowWindow(hwnd, SW_RESTORE);
             const UINT targetDpi = uMsg == WM_DPICHANGED ? HIWORD(wParam) : GetDpiForWindow(hwnd);
-            ResizeWindowForClientExtentOnPrimaryWorkArea(hwnd, winSurface.width(), winSurface.height(), targetDpi);
+            const b8 borderless = host.isBorderless && host.isBorderless(host.userData);
+            ResizeWindowForClientExtentOnPrimaryWorkArea(hwnd, winSurface.width(), winSurface.height(), targetDpi, borderless);
             return 0;
         }
 
@@ -320,6 +332,8 @@ b8 NativeWindow::init(){
     const TStringView windowTitle = m_host.windowTitle ? m_host.windowTitle(m_host.userData) : TStringView(FOUNDATION_TEXT("NWB"));
     constexpr DWORD s_WindowExtendedStyle = 0;
     constexpr DWORD s_WindowStyle = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
+    const b8 borderless = m_host.isBorderless && m_host.isBorderless(m_host.userData);
+    const DWORD windowStyle = borderless ? WS_POPUP : s_WindowStyle;
 
     WNDCLASSEX wc = {};
     {
@@ -339,10 +353,10 @@ b8 NativeWindow::init(){
     }
     m_windowClass = windowClass;
 
-    const RECT workArea = WindowDetail::QueryPrimaryMonitorWorkArea();
+    const RECT workArea = borderless ? WindowDetail::QueryPrimaryMonitorBounds() : WindowDetail::QueryPrimaryMonitorWorkArea();
 
     RECT decorationRect = { 0, 0, 0, 0 };
-    if(!AdjustWindowRectExForDpi(&decorationRect, s_WindowStyle, FALSE, s_WindowExtendedStyle, initialDpi)){
+    if(!AdjustWindowRectExForDpi(&decorationRect, windowStyle, FALSE, s_WindowExtendedStyle, initialDpi)){
         const DWORD nativeError = GetLastError();
         NWB_LOGGER_FATAL(FOUNDATION_TEXT("Frame window adjustment failed; native_domain=Win32 native_code={}"), nativeError);
         return false;
@@ -369,7 +383,7 @@ b8 NativeWindow::init(){
     m_surface.height() = windowHeight;
 
     RECT rc = { 0, 0, static_cast<i32>(windowWidth), static_cast<i32>(windowHeight) };
-    if(!AdjustWindowRectExForDpi(&rc, s_WindowStyle, FALSE, s_WindowExtendedStyle, initialDpi)){
+    if(!AdjustWindowRectExForDpi(&rc, windowStyle, FALSE, s_WindowExtendedStyle, initialDpi)){
         const DWORD nativeError = GetLastError();
         NWB_LOGGER_FATAL(FOUNDATION_TEXT("Frame window adjustment failed; native_domain=Win32 native_code={}"), nativeError);
         return false;
@@ -380,7 +394,7 @@ b8 NativeWindow::init(){
     const auto x = workArea.left + (workAreaWidth > actualWidth ? ((workAreaWidth - actualWidth) >> 1) : 0);
     const auto y = workArea.top + (workAreaHeight > actualHeight ? ((workAreaHeight - actualHeight) >> 1) : 0);
 
-    HWND hwnd = CreateWindowEx(s_WindowExtendedStyle, wc.lpszClassName, windowTitle.data(), s_WindowStyle, x, y, actualWidth, actualHeight, nullptr, nullptr, wc.hInstance, this);
+    HWND hwnd = CreateWindowEx(s_WindowExtendedStyle, wc.lpszClassName, windowTitle.data(), windowStyle, x, y, actualWidth, actualHeight, nullptr, nullptr, wc.hInstance, this);
     m_surface.setHwnd(hwnd);
     if(!m_surface.hwnd()){
         const DWORD nativeError = GetLastError();
@@ -391,7 +405,7 @@ b8 NativeWindow::init(){
     const UINT windowDpi = GetDpiForWindow(hwnd);
     if(windowDpi != 0u && windowDpi != initialDpi){
         RECT windowRect = { 0, 0, static_cast<i32>(windowWidth), static_cast<i32>(windowHeight) };
-        if(!AdjustWindowRectExForDpi(&windowRect, s_WindowStyle, FALSE, s_WindowExtendedStyle, windowDpi)){
+        if(!AdjustWindowRectExForDpi(&windowRect, windowStyle, FALSE, s_WindowExtendedStyle, windowDpi)){
             const DWORD nativeError = GetLastError();
             NWB_LOGGER_FATAL(FOUNDATION_TEXT("Frame window adjustment failed; native_domain=Win32 native_code={}"), nativeError);
             return false;
@@ -459,7 +473,8 @@ b8 NativeWindow::runLoop(){
         const HWND hwnd = m_surface.hwnd();
         if(IsIconic(hwnd) && queryRenderUnfocused()){
             ShowWindow(hwnd, SW_RESTORE);
-            WindowDetail::ResizeWindowForClientExtentOnPrimaryWorkArea(hwnd, m_surface.width(), m_surface.height(), GetDpiForWindow(hwnd));
+            const b8 borderless = m_host.isBorderless && m_host.isBorderless(m_host.userData);
+            WindowDetail::ResizeWindowForClientExtentOnPrimaryWorkArea(hwnd, m_surface.width(), m_surface.height(), GetDpiForWindow(hwnd), borderless);
         }
         RECT rect = {};
         if(!GetClientRect(hwnd, &rect)){

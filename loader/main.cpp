@@ -69,6 +69,7 @@ struct LoaderRuntimeFlags{
 #endif
     b8 forceSdrOutput = false;
     b8 disableHardwareRayTracing = false;
+    b8 borderlessWindow = false;
     b8 useStandaloneLogger = false;
 };
 
@@ -583,6 +584,7 @@ int RunProjectRuntime(const LoaderOptions& options, NWB::Core::Alloc::ScratchAre
             const b8 projectAsyncCompute = projectAsset->asyncCompute();
 
             NWB::Core::Frame frame(nativeInstance, frameClientWidth, frameClientHeight);
+            frame.setBorderless(options.flags.borderlessWindow);
             if(telemetryClient)
                 frame.setTelemetryUploadCallback(&UploadTelemetry, telemetryClient);
             frame.graphics().setWindowTitle(projectWindowTitle);
@@ -803,6 +805,7 @@ int EntryPoint(const isize argc, CharT** argv, void* nativeInstance){
     app.add_option("--scene", sceneAssetPath, "Override virtual path to the start SceneAsset");
     app.add_option("--width", options.windowWidth, "Override project window client width");
     app.add_option("--height", options.windowHeight, "Override project window client height");
+    app.add_flag(s_BorderlessWindowFlag.data(), options.flags.borderlessWindow, "Create a borderless window sized against full monitor bounds");
     app.add_flag(s_ForceSdrOutputFlag.data(), options.flags.forceSdrOutput, "Force SDR presentation even when the project requests HDR10");
     app.add_flag(s_DisableHardwareRayTracingFlag.data(), options.flags.disableHardwareRayTracing, "Create the graphics device without hardware ray tracing capabilities");
 #if !defined(NWB_FINAL)

@@ -103,10 +103,11 @@ def verify_ray_tracing(text, result, *, hardware):
 
 
 class PresentationEvidence:
-    def __init__(self, application_args=(), reflection_diagnostics=False, characters_per_class=10):
+    def __init__(self, application_args=(), reflection_diagnostics=False, characters_per_class=10, expected_extent=(1280, 900)):
         self._application_args = application_args
         self._reflection_diagnostics = reflection_diagnostics
         self._characters_per_class = characters_per_class
+        self._expected_extent = tuple(expected_extent)
 
     def _parse_sample(self, line, prefix, rate_key, positive_count):
         match = re.fullmatch(re.escape(prefix) + re.escape(rate_key) + r"=(\S+) presentations=(\d+) seconds=(\S+) first=(\d+) last=(\d+)", line)
@@ -180,10 +181,11 @@ class PresentationEvidence:
         capability = [line for line in lines if line.startswith(LIT_STRESS_DEVICE_CAPABILITY_LOG_PREFIX)]
         if len(capability) > 1:
             raise SmokeFailure("exactly one device capability report is allowed")
+        expected_width, expected_height = self._expected_extent
         extents = re.findall(r"deferred rendering targets ready \((\d+)x(\d+),", text)
-        if not extents or any(pair != ("1280", "900") for pair in extents):
-            raise SmokeFailure("actual stress extent must be 1280x900")
-        return {LIT_MEASUREMENT: total | {"frame_ms": LIT_MILLISECONDS_PER_SECOND * total[LIT_SECONDS] / total[LIT_PRESENTATIONS]}, LIT_INTERVALS: intervals, LIT_WIDTH: 1280, LIT_HEIGHT: 900, "warmup_seconds": 5,
+        if not extents or any(pair != (str(expected_width), str(expected_height)) for pair in extents):
+            raise SmokeFailure(f"actual stress extent must be {expected_width}x{expected_height}")
+        return {LIT_MEASUREMENT: total | {"frame_ms": LIT_MILLISECONDS_PER_SECOND * total[LIT_SECONDS] / total[LIT_PRESENTATIONS]}, LIT_INTERVALS: intervals, LIT_WIDTH: expected_width, LIT_HEIGHT: expected_height, "warmup_seconds": 5,
             "requested_measurement_seconds": 30, "clock": "steady", "count": "accepted_native_present", LIT_WORKLOAD: workload, "pacing": pacing_summary, LIT_OPTICAL_REFLECTION: ReflectionDiagnostics(lines, reflection_diagnostics, SHUTDOWN).parse()}
 
     def parse_measurement(self, log_text):

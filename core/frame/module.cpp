@@ -104,6 +104,9 @@ WindowHost Frame::makeWindowHost()noexcept{
         .shouldRenderUnfocused = [](void* const userData)noexcept -> b8 {
             return MakeNotNull(static_cast<const Frame*>(userData))->graphics().shouldRenderUnfocused();
         },
+        .isBorderless = [](void* const userData)noexcept -> b8 {
+            return MakeNotNull(static_cast<const Frame*>(userData))->isBorderless();
+        },
         .syncWindowState = [](void* const userData, const u32 width, const u32 height, const b8 visible, const b8 focused) -> Optional<TStringView> {
             return MakeNotNull(static_cast<Frame*>(userData))->syncGraphicsWindowState(width, height, visible, focused);
         },

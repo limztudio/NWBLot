@@ -286,7 +286,13 @@ void NwbGiSwInstanceClosest(
     const VectorSingle worldDirection,
     const f32 minimum,
     const b8 csgCutPossible,
-#if NWB_GI_CSG_FAST || NWB_GI_CSG_STREAM
+#if NWB_GI_CSG_STREAM
+    const b8 canKeepFastHit,
+    const f32 fastHintT,
+    const u32 fastHintPrim,
+    const f32x2u fastHintBary,
+    const u32 lane,
+#elif NWB_GI_CSG_FAST
     const u32 lane,
 #else
     mut Array<u32, s_GiSwActiveMeshStackSize> meshStack,
@@ -309,7 +315,18 @@ void NwbGiSwInstanceClosest(
 #elif NWB_GI_CSG_STREAM
     if(csgCutPossible && (materialPtrs.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u){
         NwbCsgRayBoundary boundary;
-        const u32 streamStatus = NwbCsgRayTryResolveBoundaryStreamingSwFromHeaderLds(slots.csgContext.slot, g_NwbGiSwCsgHeader, slots.instanceMaterial.slot, instanceIndex, lane, worldOrigin, worldDirection, minimum, closest.distance, false, boundary);
+        const u32 streamStatus = NwbCsgRayTryResolveBoundaryStreamingSwFromHeaderLds(slots.csgContext.slot, g_NwbGiSwCsgHeader, slots.instanceMaterial.slot, instanceIndex, lane, worldOrigin, worldDirection, minimum, closest.distance, false, canKeepFastHit, fastHintT, boundary);
+        if(streamStatus == 2u){
+            if(fastHintT < closest.distance){
+                closest.hit = true;
+                closest.instance = instanceIndex;
+                closest.primitive = fastHintPrim;
+                closest.cutter = s_ShaderCsgRayInvalidIndex;
+                closest.distance = fastHintT;
+                closest.barycentrics = fastHintBary;
+            }
+            return;
+        }
         if(streamStatus != 0u){
             outOverflow = true;
             return;
@@ -513,6 +530,8 @@ NwbGiTraceHit NwbGiSwTraceClosest(
     b8 skipNonCsg = false;
     b8 walkScene = true;
     b8 testFastHintFirst = false;
+    f32 activeTMin = tMin;
+    const b8 originOutsideAllReceivers = NwbCsgRayPointOutsideGlobalReceivers(g_NwbGiSwCsgHeader, VectorSingle(origin.xyz, 0.0f) + VectorSingle(direction.xyz, 0.0f) * tMin, 0.0f);
     u32 cursor = 0u;
     if(!primaryKnownCertified){
         streamCutsPossible = streamCutsPossibleInit;
@@ -542,7 +561,7 @@ NwbGiTraceHit NwbGiSwTraceClosest(
             instanceIndex = fastHintInst;
         }
         else if(skipNonCsg){
-            if(!NwbCsgRayNextReceiver(slots.csgContext.slot, g_NwbGiSwCsgHeader, origin, direction, tMin, closest.distance, cursor, instanceIndex))
+            if(!NwbCsgRayNextReceiver(slots.csgContext.slot, g_NwbGiSwCsgHeader, origin, direction, activeTMin, closest.distance, cursor, instanceIndex))
                 break;
             if(skipFastInst && instanceIndex == fastHintInst)
                 continue;
@@ -553,7 +572,7 @@ NwbGiTraceHit NwbGiSwTraceClosest(
             if(skipFastInst && instanceIndex == fastHintInst)
                 continue;
         }
-        NwbGiSwInstanceClosest(slots, instanceIndex, origin, direction, tMin, streamCutsPossible, lane, counterBuffer, closest, meshOverflow);
+        NwbGiSwInstanceClosest(slots, instanceIndex, origin, direction, activeTMin, streamCutsPossible, testingFastHint, fastHintT, fastHintPrim, fastHintBary, lane, counterBuffer, closest, meshOverflow);
         if(testingFastHint){
             if(meshOverflow){
                 NwbGiTraceHit ambiguous;
@@ -563,9 +582,18 @@ NwbGiTraceHit NwbGiSwTraceClosest(
             if(closest.hit && closest.distance <= fastHintT + s_ShaderCsgBoundsEpsilon){
                 if(closest.distance <= fastHintT)
                     skipNonCsg = true;
-                f32 tightCutEntryT = tMin;
-                if(!NwbGiSwGlobalCutterEntryT(origin, direction, tMin, closest.distance, tightCutEntryT))
+                if(skipNonCsg && originOutsideAllReceivers){
                     walkScene = false;
+                }
+                else{
+                    f32 tightCutEntryT = tMin;
+                    if(!NwbGiSwGlobalCutterEntryT(origin, direction, tMin, closest.distance, tightCutEntryT))
+                        walkScene = false;
+                }
+            }
+            else if(originOutsideAllReceivers){
+                activeTMin = Max(tMin, fastHintT - s_ShaderCsgBoundsEpsilon);
+                walkState.minimum = activeTMin;
             }
         }
         walkState.maximum = closest.distance;

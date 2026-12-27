@@ -51,6 +51,9 @@ public:
     b8 showFrame();
     b8 mainLoop();
     void requestQuit()noexcept{ m_quitRequested = true; }
+    void setBorderless(b8 borderless)noexcept{ m_borderless = borderless; }
+
+    [[nodiscard]] inline b8 isBorderless()const noexcept{ return m_borderless; }
 
     [[nodiscard]] inline WindowSurfaceData& surface()noexcept{ return m_window.surface(); }
 
@@ -142,6 +145,7 @@ private:
     TelemetryUploadCallback m_telemetryUploadCallback = nullptr;
     void* m_telemetryUploadUserData = nullptr;
     b8 m_quitRequested = false;
+    b8 m_borderless = false;
     Perf::TimingScopeId m_projectUpdateTimingScope;
 };
 

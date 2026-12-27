@@ -170,6 +170,8 @@ u32 NwbCsgSwOpaqueCsgLeafStatus(
     const NwbWoopRay woopRay,
     const f32 minimum,
     const f32 maximum,
+    const b8 filterBeforeWalkMin,
+    const f32 walkMin,
     const NwbCsgRayTwoCuts cuts,
     mut NwbCsgRayOpaqueStreamingState state
 ){
@@ -180,6 +182,8 @@ u32 NwbCsgSwOpaqueCsgLeafStatus(
     if(!triangle.hit)
         return 3u;
     const f32 t = triangle.crossing.distance;
+    if(filterBeforeWalkMin && t < walkMin)
+        return 3u;
     u32 dummyInterval = 0u;
     if(t > minimum && t < maximum && NwbCsgRayStreamingIsUncut(t, cuts, dummyInterval) && !NwbCsgRayStreamingNearCutBoundary(t, cuts))
         return 1u;
@@ -239,6 +243,8 @@ b8 NwbCsgSwBoundaryLeafCsgPtr(
     const f32 minimum,
     const f32 maximum,
     const f32 walkMax,
+    const b8 filterBeforeWalkMin,
+    const f32 walkMin,
     const NwbCsgRayTwoCuts cuts,
     mut f32 ioWalkStateMax,
     mut NwbCsgRayStreamingState state
@@ -248,6 +254,8 @@ b8 NwbCsgSwBoundaryLeafCsgPtr(
     if(triangle.failure != 0u)
         return false;
     if(!triangle.hit)
+        return true;
+    if(filterBeforeWalkMin && triangle.crossing.distance < walkMin)
         return true;
     if(noCutsFast){
         const f32 t = triangle.crossing.distance;
@@ -359,11 +367,27 @@ u32 NwbCsgRayTryOpaqueOccludedStreamingSwLdsWalk<const b8 skipUncutOutside>(
     }
 
     const b8 allClosed = (range.z & s_ShaderCsgRayReceiverAllClosed) != 0u;
+    b8 checkTotalWinding = outsideRoot;
+    f32 finalizeMin = minimum;
     f32 walkMin = segment.x;
     const f32 walkMax = segment.y;
-    if(!outsideRoot){
+    if(!outsideRoot || minimum > segment.x){
         const f32 minTieMargin = s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(minimum), s_CsgRayDistanceMagnitudeMin);
         walkMin = Max(segment.x, Max(0.0f, minimum - minTieMargin));
+        if(minimum > segment.x)
+            checkTotalWinding = false;
+    }
+    if(cuts.cutCount >= 1u){
+        const f32 startRef = Max(minimum, segment.x);
+        const f32 startTieMargin = s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(startRef), s_CsgRayDistanceMagnitudeMin);
+        if((outsideRoot || cuts.cut0.x < minimum - startTieMargin) && cuts.cut0.x < startRef - startTieMargin && startRef < cuts.cut0.y){
+            const f32 cutFarTieMargin = s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(cuts.cut0.y), s_CsgRayDistanceMagnitudeMin);
+            walkMin = Max(walkMin, Max(0.0f, cuts.cut0.y - cutFarTieMargin));
+            checkTotalWinding = false;
+            finalizeMin = Max(minimum, cuts.cut0.x);
+            if(walkMin >= walkMax)
+                return 0u;
+        }
     }
 
     VectorSingle invDir = VectorSingle(0.0f);
@@ -384,7 +408,7 @@ u32 NwbCsgRayTryOpaqueOccludedStreamingSwLdsWalk<const b8 skipUncutOutside>(
             continue;
         [loop] while(true){
             if(NwbBvhNodeIsLeaf(node)){
-                const u32 leafStatus = NwbCsgSwOpaqueCsgLeafStatus(contextSlot, range, indicesPtr, positionsPtr, NwbBvhLeafPrimitive(node), allClosed, woopRay, minimum, maximum, cuts, state);
+                const u32 leafStatus = NwbCsgSwOpaqueCsgLeafStatus(contextSlot, range, indicesPtr, positionsPtr, NwbBvhLeafPrimitive(node), allClosed, woopRay, minimum, maximum, !checkTotalWinding, walkMin, cuts, state);
                 if(leafStatus == 1u)
                     return 1u;
                 if(leafStatus == 2u)
@@ -406,9 +430,9 @@ u32 NwbCsgRayTryOpaqueOccludedStreamingSwLdsWalk<const b8 skipUncutOutside>(
             node = descendNode;
         }
     }
-    if(outsideRoot && state.totalWinding != 0)
+    if(checkTotalWinding && state.totalWinding != 0)
         return 2u;
-    if(NwbCsgRayOpaqueStateAnyCapOrStartSolid(state, cuts, segment, minimum, maximum))
+    if(NwbCsgRayOpaqueStateAnyCapOrStartSolid(state, cuts, segment, finalizeMin, maximum))
         return 1u;
     return 0u;
 }
@@ -454,6 +478,8 @@ u32 NwbCsgRayTryResolveBoundaryStreamingSwFromHeaderLds(
     const f32 minimum,
     const f32 maximum,
     const b8 strictNormals,
+    const b8 canKeepFastHit,
+    const f32 fastHitT,
     out NwbCsgRayBoundary outBoundary
 ){
     outBoundary = NwbCsgRayBoundary();
@@ -476,14 +502,25 @@ u32 NwbCsgRayTryResolveBoundaryStreamingSwFromHeaderLds(
     if(cutStatus == 2u)
         return 1u;
 
+    const VectorSingle boxMin = VectorSingle(root.aabbMin, 0.0f);
+    const VectorSingle boxMax = VectorSingle(root.aabbMax, 0.0f);
+    const b8 outsideRoot = Any(localOrigin.xyz < boxMin.xyz) || Any(localOrigin.xyz > boxMax.xyz);
+    const b8 originZeroWinding = outsideRoot && minimum <= segment.x;
+    if(canKeepFastHit && cutStatus == 1u && fastHitT > minimum && fastHitT <= maximum){
+        const f32 winEps = s_ShaderCsgBoundsEpsilon
+            + s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Max(Abs(minimum), Abs(fastHitT)), s_CsgRayDistanceMagnitudeMin);
+        f32 winMin = minimum - winEps;
+        if(originZeroWinding)
+            winMin = fastHitT - winEps;
+        if(!NwbCsgRayTwoCutsOverlapWindow(cuts, winMin, fastHitT + winEps))
+            return 2u;
+    }
+
     const NwbRtMaterialPtrView materialPtrs = NwbRtLoadMaterialPtrs(materialSlot, instanceIndex);
     const Ptr<NwbBvhNode> nodes = materialPtrs.nodesPtr;
     const Ptr<u32> indicesPtr = materialPtrs.indicesPtr;
     const Ptr<f32x3u> positionsPtr = materialPtrs.positionsPtr;
     const VectorSingle localDirection = NwbCsgRayTransformVector(instance, direction);
-    const VectorSingle boxMin = VectorSingle(root.aabbMin, 0.0f);
-    const VectorSingle boxMax = VectorSingle(root.aabbMax, 0.0f);
-    const b8 outsideRoot = Any(localOrigin.xyz < boxMin.xyz) || Any(localOrigin.xyz > boxMax.xyz);
     const b8 allClosed = (range.z & s_ShaderCsgRayReceiverAllClosed) != 0u;
     const b8 noCutsFast = cuts.cutCount == 0u && outsideRoot && minimum <= segment.x;
 
@@ -499,7 +536,6 @@ u32 NwbCsgRayTryResolveBoundaryStreamingSwFromHeaderLds(
         NwbCsgSwInitWalkParams(localOrigin, localDirection, invDir, minBias, maxBias, padded);
         const NwbWoopRay fastWoop = NwbMakeWoopRay(localOrigin, localDirection);
         g_NwbCsgSwStreamMeshStack[lane] = 0u;
-        g_NwbCsgSwStreamMeshEntryT[lane] = walkMin;
         u32 sp = 1u;
         b8 hasBest = false;
         f32 bestT = walkMax;
@@ -507,13 +543,9 @@ u32 NwbCsgRayTryResolveBoundaryStreamingSwFromHeaderLds(
         f32x2u bestBary = f32x2u(0.0f);
         [loop] while(sp > 0u){
             --sp;
-            const u32 slotIdx = sp * s_CsgSwStreamLdsGroupSize + lane;
-            const u32 nodeIndex = g_NwbCsgSwStreamMeshStack[slotIdx];
-            const f32 poppedEntryT = g_NwbCsgSwStreamMeshEntryT[slotIdx];
-            if(nodeIndex != 0u && poppedEntryT > walkMax)
-                continue;
+            const u32 nodeIndex = g_NwbCsgSwStreamMeshStack[sp * s_CsgSwStreamLdsGroupSize + lane];
             NwbBvhNode node = nodes[nodeIndex];
-            if(nodeIndex == 0u && !NwbBvhRayRootHit<false>(localOrigin, localDirection, invDir, minBias, maxBias, padded, walkMin, walkMax, node))
+            if(!NwbBvhRayRootHit<false>(localOrigin, localDirection, invDir, minBias, maxBias, padded, walkMin, walkMax, node))
                 continue;
             [loop] while(true){
                 if(NwbBvhNodeIsLeaf(node)){
@@ -529,9 +561,7 @@ u32 NwbCsgRayTryResolveBoundaryStreamingSwFromHeaderLds(
                 if(bothHit){
                     if(sp == s_CsgSwStreamLdsStackSize)
                         return 1u;
-                    const u32 pushSlot = sp * s_CsgSwStreamLdsGroupSize + lane;
-                    g_NwbCsgSwStreamMeshStack[pushSlot] = farChild;
-                    g_NwbCsgSwStreamMeshEntryT[pushSlot] = farEntryT;
+                    g_NwbCsgSwStreamMeshStack[sp * s_CsgSwStreamLdsGroupSize + lane] = farChild;
                     ++sp;
                 }
                 node = descendNode;
@@ -547,11 +577,19 @@ u32 NwbCsgRayTryResolveBoundaryStreamingSwFromHeaderLds(
         return 0u;
     }
 
+    b8 checkTotalWinding = outsideRoot;
+    f32 finalizeMin = minimum;
     f32 walkMin = segment.x;
     f32 walkMax = segment.y;
-    if(!outsideRoot){
+    if(!outsideRoot || minimum > segment.x){
         const f32 minTieMargin = s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(minimum), s_CsgRayDistanceMagnitudeMin);
         walkMin = Max(segment.x, Max(0.0f, minimum - minTieMargin));
+        if(minimum > segment.x)
+            checkTotalWinding = false;
+        if(cuts.cutCount >= 1u && cuts.cut0.x < minimum - minTieMargin && minimum < cuts.cut0.y){
+            const f32 cutFarTieMargin = s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(cuts.cut0.y), s_CsgRayDistanceMagnitudeMin);
+            walkMin = Max(walkMin, Max(0.0f, cuts.cut0.y - cutFarTieMargin));
+        }
     }
     if(noCutsFast){
         walkMin = Max(minimum, segment.x);
@@ -559,8 +597,49 @@ u32 NwbCsgRayTryResolveBoundaryStreamingSwFromHeaderLds(
         if(walkMax <= walkMin)
             return 0u;
     }
+    else if(canKeepFastHit && originZeroWinding && fastHitT > minimum && fastHitT <= maximum){
+        const f32 fastTieMargin = s_ShaderCsgBoundsEpsilon + s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(fastHitT), s_CsgRayDistanceMagnitudeMin);
+        walkMin = Max(segment.x, fastHitT - fastTieMargin);
+        if(cuts.cutCount != 0u){
+            const f32 segEnd = Min(segment.y, maximum);
+            if(segEnd <= walkMin)
+                return 0u;
+            const f32 cutoffMargin = s_CsgRayCutoffEpsilonScale * s_FloatEpsilon * Max(Max(Abs(walkMin), Abs(segEnd)), s_CsgRayDistanceMagnitudeMin);
+            const VectorSingle checkSeg = VectorSingle(walkMin, segEnd, 0.0f, 0.0f);
+            if(
+                NwbCsgRayCutCoversSegment(VectorSingle(cuts.cut0.x, cuts.cut0.y, 0.0f, 0.0f), checkSeg, cutoffMargin)
+                || (cuts.cutCount == 2u && NwbCsgRayCutCoversSegment(VectorSingle(cuts.cut1.x, cuts.cut1.y, 0.0f, 0.0f), checkSeg, cutoffMargin))
+            )
+                return 0u;
+            if(cuts.cutCount >= 1u && cuts.cut0.x < fastHitT - fastTieMargin && fastHitT + fastTieMargin < cuts.cut0.y){
+                const f32 cutFarTieMargin = s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(cuts.cut0.y), s_CsgRayDistanceMagnitudeMin);
+                if(cuts.cut0.y >= segEnd + cutoffMargin)
+                    return 0u;
+                if(cuts.cut0.y - cutFarTieMargin < segEnd){
+                    walkMin = Max(segment.x, Max(0.0f, cuts.cut0.y - cutFarTieMargin));
+                    checkTotalWinding = false;
+                    finalizeMin = Max(minimum, cuts.cut0.x);
+                }
+            }
+        }
+    }
+    if(!noCutsFast && cuts.cutCount >= 1u){
+        const f32 startRef = Max(minimum, segment.x);
+        const f32 startTieMargin = s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(startRef), s_CsgRayDistanceMagnitudeMin);
+        if((outsideRoot || cuts.cut0.x < minimum - startTieMargin) && cuts.cut0.x < startRef - startTieMargin && startRef < cuts.cut0.y){
+            const f32 cutFarTieMargin = s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(cuts.cut0.y), s_CsgRayDistanceMagnitudeMin);
+            walkMin = Max(walkMin, Max(0.0f, cuts.cut0.y - cutFarTieMargin));
+            checkTotalWinding = false;
+            finalizeMin = Max(minimum, cuts.cut0.x);
+            if(walkMin >= walkMax)
+                return 0u;
+        }
+    }
+    if(walkMax <= walkMin)
+        return 0u;
 
     f32 activeWalkMax = walkMax;
+    const b8 filterBeforeWalkMin = !checkTotalWinding && !noCutsFast;
     VectorSingle invDir = VectorSingle(0.0f);
     VectorSingle minBias = VectorSingle(0.0f);
     VectorSingle maxBias = VectorSingle(0.0f);
@@ -571,7 +650,6 @@ u32 NwbCsgRayTryResolveBoundaryStreamingSwFromHeaderLds(
     NwbCsgRayStreamingState state;
     state.bestTriT = maximum;
     g_NwbCsgSwStreamMeshStack[lane] = 0u;
-    g_NwbCsgSwStreamMeshEntryT[lane] = walkMin;
     u32 sp = 1u;
     [loop] while(sp > 0u){
         --sp;
@@ -585,7 +663,7 @@ u32 NwbCsgRayTryResolveBoundaryStreamingSwFromHeaderLds(
             continue;
         [loop] while(true){
             if(NwbBvhNodeIsLeaf(node)){
-                if(!NwbCsgSwBoundaryLeafCsgPtr(contextSlot, materialSlot, instanceIndex, range, indicesPtr, positionsPtr, NwbBvhLeafPrimitive(node), allClosed, woopRay, noCutsFast, strictNormals, minimum, maximum, walkMax, cuts, activeWalkMax, state))
+                if(!NwbCsgSwBoundaryLeafCsgPtr(contextSlot, materialSlot, instanceIndex, range, indicesPtr, positionsPtr, NwbBvhLeafPrimitive(node), allClosed, woopRay, noCutsFast, strictNormals, minimum, maximum, walkMax, filterBeforeWalkMin, walkMin, cuts, activeWalkMax, state))
                     return 1u;
                 break;
             }
@@ -616,7 +694,7 @@ u32 NwbCsgRayTryResolveBoundaryStreamingSwFromHeaderLds(
         }
         return 0u;
     }
-    return NwbCsgRayStreamingFinalizeBoundary(state, cuts, minimum, maximum, outsideRoot, strictNormals, outBoundary);
+    return NwbCsgRayStreamingFinalizeBoundary(state, cuts, finalizeMin, maximum, checkTotalWinding, strictNormals, outBoundary);
 }
 #endif
 #else
@@ -701,12 +779,27 @@ u32 NwbCsgRayTryOpaqueOccludedStreamingSwWalk<const u32 StackSize, const b8 skip
         return 0u;
     }
     const b8 allClosed = (range.z & s_ShaderCsgRayReceiverAllClosed) != 0u;
-
+    b8 checkTotalWinding = outsideRoot;
+    f32 finalizeMin = minimum;
     f32 walkMin = segment.x;
     const f32 walkMax = segment.y;
-    if(!outsideRoot){
+    if(!outsideRoot || minimum > segment.x){
         const f32 minTieMargin = s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(minimum), s_CsgRayDistanceMagnitudeMin);
         walkMin = Max(segment.x, Max(0.0f, minimum - minTieMargin));
+        if(minimum > segment.x)
+            checkTotalWinding = false;
+    }
+    if(cuts.cutCount >= 1u){
+        const f32 startRef = Max(minimum, segment.x);
+        const f32 startTieMargin = s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(startRef), s_CsgRayDistanceMagnitudeMin);
+        if((outsideRoot || cuts.cut0.x < minimum - startTieMargin) && cuts.cut0.x < startRef - startTieMargin && startRef < cuts.cut0.y){
+            const f32 cutFarTieMargin = s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(cuts.cut0.y), s_CsgRayDistanceMagnitudeMin);
+            walkMin = Max(walkMin, Max(0.0f, cuts.cut0.y - cutFarTieMargin));
+            checkTotalWinding = false;
+            finalizeMin = Max(minimum, cuts.cut0.x);
+            if(walkMin >= walkMax)
+                return 0u;
+        }
     }
 
     VectorSingle invDir = VectorSingle(0.0f);
@@ -727,7 +820,7 @@ u32 NwbCsgRayTryOpaqueOccludedStreamingSwWalk<const u32 StackSize, const b8 skip
             continue;
         [loop] while(true){
             if(NwbBvhNodeIsLeaf(node)){
-                const u32 leafStatus = NwbCsgSwOpaqueCsgLeafStatus(contextSlot, range, indicesPtr, positionsPtr, NwbBvhLeafPrimitive(node), allClosed, woopRay, minimum, maximum, cuts, state);
+                const u32 leafStatus = NwbCsgSwOpaqueCsgLeafStatus(contextSlot, range, indicesPtr, positionsPtr, NwbBvhLeafPrimitive(node), allClosed, woopRay, minimum, maximum, !checkTotalWinding, walkMin, cuts, state);
                 if(leafStatus == 1u)
                     return 1u;
                 if(leafStatus == 2u)
@@ -749,9 +842,9 @@ u32 NwbCsgRayTryOpaqueOccludedStreamingSwWalk<const u32 StackSize, const b8 skip
             node = descendNode;
         }
     }
-    if(outsideRoot && state.totalWinding != 0)
+    if(checkTotalWinding && state.totalWinding != 0)
         return 2u;
-    if(NwbCsgRayOpaqueStateAnyCapOrStartSolid(state, cuts, segment, minimum, maximum))
+    if(NwbCsgRayOpaqueStateAnyCapOrStartSolid(state, cuts, segment, finalizeMin, maximum))
         return 1u;
     return 0u;
 }

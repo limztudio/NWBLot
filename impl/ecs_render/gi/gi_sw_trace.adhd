@@ -901,23 +901,19 @@ b8 NwbGiSwInstanceOccludedFast(
                 const VectorSingle v1 = VectorSingle(positionsPtr[i1], 0.0f);
                 const VectorSingle v2 = VectorSingle(positionsPtr[i2], 0.0f);
 #if NWB_GI_CSG_FAST
-                if(!instOverlapsCuts){
-                    if(NwbSwShadowRayTriangleWoopAnyHit(woopRay, effMin, maximum, v0, v1, v2))
+                f32 triT = 0.0f;
+                if(NwbSwShadowRayTriangleWoopHitT(woopRay, effMin, maximum, v0, v1, v2, triT)){
+                    if(!instOverlapsCuts)
                         return true;
-                }
-                else{
-                    f32 triT = 0.0f;
-                    if(NwbSwShadowRayTriangleWoopHitT(woopRay, effMin, maximum, v0, v1, v2, triT)){
-                        u32 dummyInterval = 0u;
-                        if(NwbCsgRayStreamingIsUncut(triT, instCuts, dummyInterval) && !NwbCsgRayStreamingNearCutBoundary(triT, instCuts))
-                            return true;
-                        if(singleCutCertifiable || insideCutCertifiable){
-                            if(triT <= instCuts.cut0.x + cutStartEps || triT >= instCuts.cut0.y - cutEndEps)
-                                sawUncertifiedCut = true;
-                        }
-                        else{
+                    u32 dummyInterval = 0u;
+                    if(NwbCsgRayStreamingIsUncut(triT, instCuts, dummyInterval) && !NwbCsgRayStreamingNearCutBoundary(triT, instCuts))
+                        return true;
+                    if(singleCutCertifiable || insideCutCertifiable){
+                        if(triT <= instCuts.cut0.x + cutStartEps || triT >= instCuts.cut0.y - cutEndEps)
                             sawUncertifiedCut = true;
-                        }
+                    }
+                    else{
+                        sawUncertifiedCut = true;
                     }
                 }
 #else

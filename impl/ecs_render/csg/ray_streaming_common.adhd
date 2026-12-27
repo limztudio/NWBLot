@@ -101,6 +101,12 @@ class NwbCsgRayStreamingState{
     public u32 bestTriPrim = s_ShaderCsgRayInvalidIndex;
     public f32x2u bestTriBary = f32x2u(0.0f);
     public f32 bestOpenT = 0.0f;
+#if NWB_CSG_STREAM_SHARED_EDGE_DEDUP
+    public u32 pendingTiePrimA = s_ShaderCsgRayInvalidIndex;
+    public u32 pendingTiePrimB = s_ShaderCsgRayInvalidIndex;
+    public f32 pendingTieDist = 0.0f;
+    public f32x2u pendingTieBary = f32x2u(0.0f);
+#endif
 }
 
 
@@ -821,22 +827,13 @@ b8 NwbCsgRayStreamingConsumeCrossing(
         }
 #endif
         if(foundSameTie){
-            b8 isCoplanarSeam = false;
-            b8 isSharedEdge = false;
-            NwbCsgRayResolveSameSignTie(materialSlot, instanceIndex, sameTiePrim, primitive, barycentrics, isCoplanarSeam, isSharedEdge);
-            if(isCoplanarSeam)
-                return true;
-            if(isSharedEdge){
-                u32 dummyInterval = 0u;
-                if(strictNormals && distance > minimum && NwbCsgRayStreamingIsUncut(distance, cuts, dummyInterval)){
-                    if((state.stateFlags & s_CsgStreamFlagHasBadTie) == 0u || distance < state.minBadTieT){
-                        state.stateFlags |= s_CsgStreamFlagHasBadTie;
-                        state.minBadTieT = distance;
-                    }
-                }
-                return true;
-            }
-            return false;
+            if(state.pendingTiePrimA != s_ShaderCsgRayInvalidIndex)
+                return false;
+            state.pendingTiePrimA = sameTiePrim;
+            state.pendingTiePrimB = primitive;
+            state.pendingTieDist = distance;
+            state.pendingTieBary = barycentrics;
+            return true;
         }
         if(curHitCount >= s_CsgRayStreamingSeenCapacity)
             return false;
@@ -1025,6 +1022,38 @@ b8 NwbCsgRayStreamingConsumeOpen(
         }
     }
     return true;
+}
+
+b8 NwbCsgRayResolvePendingTie(
+    const u32 materialSlot,
+    const u32 instanceIndex,
+    const f32 minimum,
+    const NwbCsgRayTwoCuts cuts,
+    const b8 strictNormals,
+    mut NwbCsgRayStreamingState state
+){
+#if NWB_CSG_STREAM_SHARED_EDGE_DEDUP
+    if(state.pendingTiePrimA == s_ShaderCsgRayInvalidIndex)
+        return true;
+    b8 isCoplanarSeam = false;
+    b8 isSharedEdge = false;
+    NwbCsgRayResolveSameSignTie(materialSlot, instanceIndex, state.pendingTiePrimA, state.pendingTiePrimB, state.pendingTieBary, isCoplanarSeam, isSharedEdge);
+    if(isCoplanarSeam)
+        return true;
+    if(isSharedEdge){
+        u32 dummyInterval = 0u;
+        if(strictNormals && state.pendingTieDist > minimum && NwbCsgRayStreamingIsUncut(state.pendingTieDist, cuts, dummyInterval)){
+            if((state.stateFlags & s_CsgStreamFlagHasBadTie) == 0u || state.pendingTieDist < state.minBadTieT){
+                state.stateFlags |= s_CsgStreamFlagHasBadTie;
+                state.minBadTieT = state.pendingTieDist;
+            }
+        }
+        return true;
+    }
+    return false;
+#else
+    return true;
+#endif
 }
 
 u32 NwbCsgRayStreamingFinalizeBoundary(

@@ -694,6 +694,8 @@ u32 NwbCsgRayTryResolveBoundaryStreamingSwFromHeaderLds(
         }
         return 0u;
     }
+    if(!NwbCsgRayResolvePendingTie(materialSlot, instanceIndex, finalizeMin, cuts, strictNormals, state))
+        return 1u;
     return NwbCsgRayStreamingFinalizeBoundary(state, cuts, finalizeMin, maximum, checkTotalWinding, strictNormals, outBoundary);
 }
 #endif

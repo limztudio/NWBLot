@@ -650,6 +650,14 @@ b8 NwbRefractionTryResolveHardware(
 #endif
             }
         }
+#if NWB_REFRACTION_CSG_STREAM
+        else if(!insideVolume && !needEntry && !resumeCsgStep && csgContextSlot != s_BindlessInvalidSlot){
+#if !(NWB_CSG_RAY_USE_LDS_HEADER && !NWB_REFRACTION_CSG_FAST)
+            const NwbCsgRayContextHeader preBgCsgHeader = NwbCsgRayLoadHeader(csgContextSlot);
+#endif
+            traceMask = NwbCsgRayPruneHwClassTraceMask(NWB_REFR_HDR(preBgCsgHeader), origin, rayDirection, minimum, maximum, true, true);
+        }
+#endif
 #endif
 #if NWB_REFRACTION_CSG_STREAM
         if(resumeCsgStep){
@@ -798,8 +806,7 @@ b8 NwbRefractionTryResolveHardware(
                         b8 clearOfCutters = true;
                         [loop] for(u32 ci = 0u; ci < pRange.y; ++ci){
                             const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, NWB_REFR_HDR(postCsgHeader), pRange.x + ci);
-                            VectorSingle cInt = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-                            if(NwbCsgTryFastCutterObbInterval(origin, rayDirection, cutter, cInt) != s_CsgIntervalResultOk || (cInt.y > cInt.x && cInt.y > minimum && cInt.x < checkT)){
+                            if(!NwbCsgFastCutterClearOnWindow(origin, rayDirection, cutter, minimum, checkT)){
                                 clearOfCutters = false;
                                 break;
                             }

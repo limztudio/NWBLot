@@ -440,7 +440,10 @@ ReflectionFrameSnapshot RendererReflectionSystem::snapshotFrameResources(
                     }
                     else{
                         snapshot.opticalStreamHardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V9);
-                        snapshot.hardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V10);
+                        if(scene.csgAllBuiltInAnalytic)
+                            snapshot.hardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V21);
+                        else
+                            snapshot.hardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V10);
                     }
                 }
                 else{
@@ -452,7 +455,10 @@ ReflectionFrameSnapshot RendererReflectionSystem::snapshotFrameResources(
                     }
                     else{
                         snapshot.opticalStreamHardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V18);
-                        snapshot.hardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V19);
+                        if(scene.csgAllBuiltInAnalytic)
+                            snapshot.hardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V20);
+                        else
+                            snapshot.hardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V19);
                     }
                 }
             }

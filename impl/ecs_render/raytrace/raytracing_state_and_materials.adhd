@@ -149,13 +149,18 @@ RayTracingSceneGraphResources RendererRayTracingSystem::snapshotSceneGraphResour
         resources.csgTraceContextBuffer = state.sceneBvh.m_csgTraceContext.buffer;
         resources.csgTraceBoundsBuffers = Span<BufferHandle>(this.m_lightSpaceShadow.m_csg.dynamicBounds);
         b8 allExactBoxes = true;
+        b8 allBuiltInAnalytic = true;
         for(const NwbCsgCutter cutter : this.m_lightSpaceShadow.m_csg.snapshot.cutters){
-            if(((cutter.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) == 0u){
+            const u32 cutterFlags = cutter.localHalfExtentsZFlags >> 16u;
+            if((cutterFlags & s_ShaderCsgCutterFlagExactBox) == 0u)
                 allExactBoxes = false;
+            if((cutterFlags & s_ShaderCsgCutterFlagBuiltInAnalyticMask) == 0u)
+                allBuiltInAnalytic = false;
+            if(!allExactBoxes && !allBuiltInAnalytic)
                 break;
-            }
         }
         resources.csgAllExactBoxes = allExactBoxes;
+        resources.csgAllBuiltInAnalytic = allBuiltInAnalytic;
         b8 singleExactBoxCutter = allExactBoxes;
         if(singleExactBoxCutter){
             for(const CsgShadowReceiverRangeGpu range : this.m_lightSpaceShadow.m_csg.snapshot.receiverRanges){

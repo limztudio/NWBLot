@@ -601,7 +601,7 @@ void NwbShadowGuidedUpsampleRun(
             f32 regressionScale = 0.0f;
             if(hasGuidedTaps)
                 regressionScale = guidedMeanG / (guidedVarG + guidedEpsSq);
-            if(tapMask != 0u){
+            if((tapMask & (tapMask - 1u)) != 0u){
                 [force_unroll] for(i32 dy = -s_ShadowResolveGuidedRadius; dy <= s_ShadowResolveGuidedRadius; ++dy){
                     [force_unroll] for(i32 dx = -s_ShadowResolveGuidedRadius; dx <= s_ShadowResolveGuidedRadius; ++dx){
                         const u32 tapIndex = cast<u32>((dy + s_ShadowResolveGuidedRadius) * s_ShadowResolveGuidedTapSide + dx + s_ShadowResolveGuidedRadius);
@@ -649,25 +649,27 @@ void NwbShadowGuidedUpsampleRun(
                     const VectorSingle ayzw = VectorSingle(cast<f32>(ah.y), cast<f32>(ah.z), cast<f32>(ah.w), 0.0f);
                     f32 rx = ax;
                     VectorSingle ryzw = ayzw;
-                    [force_unroll] for(i32 dy = -s_ShadowResolveGuidedRadius; dy <= s_ShadowResolveGuidedRadius; ++dy){
-                        [force_unroll] for(i32 dx = -s_ShadowResolveGuidedRadius; dx <= s_ShadowResolveGuidedRadius; ++dx){
-                            const u32 tapIndex = cast<u32>((dy + s_ShadowResolveGuidedRadius) * s_ShadowResolveGuidedTapSide + dx + s_ShadowResolveGuidedRadius);
-                            if(tapIndex == anchorTap || (tapMask & (1u << tapIndex)) == 0u)
-                                continue;
-                            const f32 coeff = tapCoeff[tapIndex];
-                            const u32 tileIdx = cast<u32>((relBase.y + dy) * tileStride + (relBase.x + dx));
-                            const VectorHalf vh = VectorHalf(g_NwbShadowUpsampleVis[visBase + tileIdx]);
-                            if(needOp)
-                                rx = rx + coeff * (cast<f32>(vh.x) - ax);
-                            if(needTr)
-                                ryzw = ryzw + (VectorSingle(cast<f32>(vh.y), cast<f32>(vh.z), cast<f32>(vh.w), 0.0f) - ayzw) * coeff;
+                    if((tapMask & (tapMask - 1u)) != 0u){
+                        [force_unroll] for(i32 dy = -s_ShadowResolveGuidedRadius; dy <= s_ShadowResolveGuidedRadius; ++dy){
+                            [force_unroll] for(i32 dx = -s_ShadowResolveGuidedRadius; dx <= s_ShadowResolveGuidedRadius; ++dx){
+                                const u32 tapIndex = cast<u32>((dy + s_ShadowResolveGuidedRadius) * s_ShadowResolveGuidedTapSide + dx + s_ShadowResolveGuidedRadius);
+                                if(tapIndex == anchorTap || (tapMask & (1u << tapIndex)) == 0u)
+                                    continue;
+                                const f32 coeff = tapCoeff[tapIndex];
+                                const u32 tileIdx = cast<u32>((relBase.y + dy) * tileStride + (relBase.x + dx));
+                                const VectorHalf vh = VectorHalf(g_NwbShadowUpsampleVis[visBase + tileIdx]);
+                                if(needOp)
+                                    rx = rx + coeff * (cast<f32>(vh.x) - ax);
+                                if(needTr)
+                                    ryzw = ryzw + (VectorSingle(cast<f32>(vh.y), cast<f32>(vh.z), cast<f32>(vh.w), 0.0f) - ayzw) * coeff;
+                            }
                         }
-                    }
-                    if(hasGuidedTaps){
-                        if(needOp)
-                            rx = Clamp(rx, 0.0f, 1.0f);
-                        if(needTr)
-                            ryzw = Clamp(ryzw, VectorSingle(0.0f), VectorSingle(1.0f));
+                        if(hasGuidedTaps){
+                            if(needOp)
+                                rx = Clamp(rx, 0.0f, 1.0f);
+                            if(needTr)
+                                ryzw = Clamp(ryzw, VectorSingle(0.0f), VectorSingle(1.0f));
+                        }
                     }
                     res = VectorSingle(rx, ryzw.x, ryzw.y, ryzw.z);
                 }

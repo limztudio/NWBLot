@@ -316,6 +316,65 @@ u32 NwbCsgTryFastCutterObbInterval(const VectorSingle rayOrigin, const VectorSin
     return s_CsgIntervalResultOk;
 }
 
+b8 NwbCsgFastCutterClearOnWindow(
+    const VectorSingle rayOrigin,
+    const VectorSingle rayDirection,
+    const NwbCsgCutter cutter,
+    const f32 winMin,
+    const f32 winMax
+){
+    const u32 flags = NwbUnpackU16Hi(cutter.localHalfExtentsZFlags);
+    if((flags & s_ShaderCsgCutterFlagFiniteSymmetricObb) == 0u)
+        return false;
+    const VectorSingle origin = VectorSingle(NwbCsgTransformWorldToShape(rayOrigin, cutter).xyz, 0.0f);
+    const VectorSingle direction = VectorSingle(NwbCsgTransformWorldVectorToShape(rayDirection, cutter).xyz, 0.0f);
+    const f32 dirLenSq = Dot(direction.xyz, direction.xyz);
+    if(!All(Max(Abs(origin), Abs(direction)).xyz <= VectorSingle(s_FloatMax).xyz) || !(dirLenSq > 0.0f))
+        return false;
+    VectorSingle halfExtents = NwbUnpackHalf3(cutter.localHalfExtentsXY, cutter.localHalfExtentsZFlags);
+    if((flags & s_ShaderCsgCutterFlagExactBox) != 0u)
+        halfExtents = VectorSingle(cutter.parameter0.x, cutter.parameter0.y, cutter.parameter0.z, 0.0f);
+    f32 entry = -s_FloatMax;
+    f32 exitT = s_FloatMax;
+    if(!NwbBvhRayConservativeAabbInterval(origin, direction, -s_FloatMax, s_FloatMax, -halfExtents, halfExtents, entry, exitT))
+        return true;
+    if(!(exitT > entry && exitT > winMin && entry < winMax))
+        return true;
+    if((flags & (s_ShaderCsgCutterFlagExactSphere | s_ShaderCsgCutterFlagExactCapsule)) == 0u || !(dirLenSq > 1.0e-30f))
+        return false;
+    const f32 radius = cutter.parameter0.x;
+    f32 halfHeight = 0.0f;
+    if((flags & s_ShaderCsgCutterFlagExactCapsule) != 0u)
+        halfHeight = cutter.parameter0.y;
+    if(!(radius >= 0.0f && radius <= s_FloatMax && halfHeight >= 0.0f && halfHeight <= s_FloatMax))
+        return false;
+    const f32 tLo = Max(entry, winMin);
+    const f32 tHi = Min(exitT, winMax);
+    const f32 invDirLenSq = 1.0f / dirLenSq;
+    const f32 od = Dot(origin.xyz, direction.xyz);
+    const f32 tTop = Clamp(-(od - halfHeight * direction.y) * invDirLenSq, tLo, tHi);
+    const VectorSingle pTop = origin + direction * tTop;
+    const f32 dyTop = Max(Abs(pTop.y) - halfHeight, 0.0f);
+    f32 minDistSq = pTop.x * pTop.x + pTop.z * pTop.z + dyTop * dyTop;
+    if(halfHeight > 0.0f){
+        const f32 tBot = Clamp(-(od + halfHeight * direction.y) * invDirLenSq, tLo, tHi);
+        const VectorSingle pBot = origin + direction * tBot;
+        const f32 dyBot = Max(Abs(pBot.y) - halfHeight, 0.0f);
+        minDistSq = Min(minDistSq, pBot.x * pBot.x + pBot.z * pBot.z + dyBot * dyBot);
+        const f32 dXzSq = direction.x * direction.x + direction.z * direction.z;
+        if(dXzSq > 1.0e-30f){
+            const f32 tCyl = Clamp(-(origin.x * direction.x + origin.z * direction.z) / dXzSq, tLo, tHi);
+            const VectorSingle pCyl = origin + direction * tCyl;
+            const f32 dyCyl = Max(Abs(pCyl.y) - halfHeight, 0.0f);
+            minDistSq = Min(minDistSq, pCyl.x * pCyl.x + pCyl.z * pCyl.z + dyCyl * dyCyl);
+        }
+    }
+    const f32 maxAbsT = Max(Abs(tLo), Abs(tHi));
+    const f32 coordMag = Length(origin.xyz) + maxAbsT * Sqrt(dirLenSq) + radius + halfHeight + 1.0f;
+    const f32 rPad = radius + 64.0f * s_FloatEpsilon * coordMag;
+    return minDistSq > rPad * rPad;
+}
+
 #if !NWB_CSG_EXACT_BOX_ONLY && !NWB_CSG_BUILTIN_ANALYTIC_ONLY
 f32 NwbCsgRefineSdfCrossing(const VectorSingle rayOrigin, const VectorSingle rayDirection, const NwbCsgCutter cutter, const f32 lowT, const f32 highT, const b8 entering){
     f32 currentLowT = lowT;

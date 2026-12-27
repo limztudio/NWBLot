@@ -47,6 +47,7 @@
 #undef NWB_REFLECTION_DEFERRED_SHADE
 #define NWB_REFLECTION_DEFERRED_SHADE 1
 #define NWB_CSG_EXACT_BOX_ONLY 0
+#define NWB_CSG_BUILTIN_ANALYTIC_ONLY 1
 #elif NWB_REFLECTION_HW_VARIANT == 8
 #define NWB_REFLECTION_OPTICAL_TRANSPORT 1
 #define NWB_RT_CSG_ENABLED 0
@@ -130,6 +131,7 @@
 #undef NWB_REFLECTION_DEFERRED_SHADE
 #define NWB_REFLECTION_DEFERRED_SHADE 1
 #define NWB_CSG_EXACT_BOX_ONLY 0
+#define NWB_CSG_BUILTIN_ANALYTIC_ONLY 1
 #undef NWB_REFLECTION_DIAGNOSTICS
 #define NWB_REFLECTION_DIAGNOSTICS 0
 #elif NWB_REFLECTION_HW_VARIANT == 15
@@ -211,6 +213,32 @@
 #define NWB_RT_NO_GEOMETRY_MATRIX 1
 #undef NWB_REFLECTION_DIAGNOSTICS
 #define NWB_REFLECTION_DIAGNOSTICS 0
+#elif NWB_REFLECTION_HW_VARIANT == 20
+#define NWB_REFLECTION_OPTICAL_TRANSPORT 1
+#define NWB_RT_CSG_ENABLED 1
+#define NWB_CSG_RAY_HARDWARE 1
+#define NWB_CSG_RAY_STRICT_NORMALS 1
+#define NWB_CSG_EXACT_BOX_ONLY 0
+#define NWB_CSG_BUILTIN_ANALYTIC_ONLY 1
+#define NWB_OPTICAL_DEFERRED_SHADE 1
+#define NWB_OPTICAL_NO_UNSPECIFIED 1
+#undef NWB_REFLECTION_DEFERRED_SHADE
+#define NWB_REFLECTION_DEFERRED_SHADE 1
+#define NWB_RT_NO_GEOMETRY_MATRIX 1
+#undef NWB_REFLECTION_DIAGNOSTICS
+#define NWB_REFLECTION_DIAGNOSTICS 0
+#elif NWB_REFLECTION_HW_VARIANT == 21
+#define NWB_REFLECTION_OPTICAL_TRANSPORT 1
+#define NWB_RT_CSG_ENABLED 1
+#define NWB_CSG_RAY_HARDWARE 1
+#define NWB_CSG_RAY_STRICT_NORMALS 1
+#define NWB_CSG_EXACT_BOX_ONLY 0
+#define NWB_CSG_BUILTIN_ANALYTIC_ONLY 1
+#define NWB_OPTICAL_DEFERRED_SHADE 1
+#define NWB_OPTICAL_NO_UNSPECIFIED 1
+#undef NWB_REFLECTION_DEFERRED_SHADE
+#define NWB_REFLECTION_DEFERRED_SHADE 1
+#define NWB_RT_NO_GEOMETRY_MATRIX 1
 #else
 #error "Unsupported NWB_REFLECTION_HW_VARIANT"
 #endif
@@ -221,7 +249,7 @@
 
 #define NWB_REFLECTION_OPTICAL_TRANSPORT_UNSPECIFIED 2
 #define NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS 1
-#if NWB_REFLECTION_HW_VARIANT == 7 || NWB_REFLECTION_HW_VARIANT == 8 || NWB_REFLECTION_HW_VARIANT == 9 || NWB_REFLECTION_HW_VARIANT == 10 || NWB_REFLECTION_HW_VARIANT == 11 || NWB_REFLECTION_HW_VARIANT == 12 || NWB_REFLECTION_HW_VARIANT == 14 || NWB_REFLECTION_HW_VARIANT == 15 || NWB_REFLECTION_HW_VARIANT == 16 || NWB_REFLECTION_HW_VARIANT == 17 || NWB_REFLECTION_HW_VARIANT == 18 || NWB_REFLECTION_HW_VARIANT == 19
+#if NWB_REFLECTION_HW_VARIANT == 7 || NWB_REFLECTION_HW_VARIANT == 8 || NWB_REFLECTION_HW_VARIANT == 9 || NWB_REFLECTION_HW_VARIANT == 10 || NWB_REFLECTION_HW_VARIANT == 11 || NWB_REFLECTION_HW_VARIANT == 12 || NWB_REFLECTION_HW_VARIANT == 14 || NWB_REFLECTION_HW_VARIANT == 15 || NWB_REFLECTION_HW_VARIANT == 16 || NWB_REFLECTION_HW_VARIANT == 17 || NWB_REFLECTION_HW_VARIANT == 18 || NWB_REFLECTION_HW_VARIANT == 19 || NWB_REFLECTION_HW_VARIANT == 20 || NWB_REFLECTION_HW_VARIANT == 21
 #define NWB_CSG_RAY_USE_LDS_HEADER 1
 #define NWB_OPTICAL_USE_LDS_HEADER 1
 #endif
@@ -427,7 +455,7 @@ f32 NwbReflectionEscapeAabbDistance(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[shader_define("NWB_REFLECTION_HW_VARIANT", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19")]
+[shader_define("NWB_REFLECTION_HW_VARIANT", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21")]
 class ReflectionResolveHwPipeline{
     [numthreads(s_ShaderReflectionTraceGroupSize)]
     public void compute(
@@ -800,13 +828,18 @@ class ReflectionResolveHwPipeline{
                             ray.Direction = direction.xyz;
                             ray.TMin = minDistance;
                             ray.TMax = maxDistance;
-                            query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRayTracingAllInstanceMask, ray);
+#if NWB_CSG_RAY_USE_LDS_HEADER
+                            const u32 fastReflMask = NwbCsgRayPruneHwClassTraceMask(g_NwbCsgRayLdsHeader, traceOrigin, direction, minDistance, maxDistance, true, true);
+#else
+                            const u32 fastReflMask = NwbCsgRayPruneHwClassTraceMask(csgHeader, traceOrigin, direction, minDistance, maxDistance, true, true);
+#endif
+                            query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, fastReflMask, ray);
                             while(query.Proceed()){}
                             if(query.CommittedStatus() != COMMITTED_TRIANGLE_HIT){
 #if NWB_CSG_RAY_USE_LDS_HEADER
-                                const b8 missCertified = NwbCsgRayMissCertified(materialContext.csgContext.slot, g_NwbCsgRayLdsHeader, traceOrigin, direction, minDistance, maxDistance);
+                                const b8 missCertified = (fastReflMask & (s_ShaderRtCsgOpaqueInstanceMask | s_ShaderRtCsgTransparentInstanceMask)) == 0u || NwbCsgRayMissCertified(materialContext.csgContext.slot, g_NwbCsgRayLdsHeader, traceOrigin, direction, minDistance, maxDistance);
 #else
-                                const b8 missCertified = NwbCsgRayMissCertified(materialContext.csgContext.slot, csgHeader, traceOrigin, direction, minDistance, maxDistance);
+                                const b8 missCertified = (fastReflMask & (s_ShaderRtCsgOpaqueInstanceMask | s_ShaderRtCsgTransparentInstanceMask)) == 0u || NwbCsgRayMissCertified(materialContext.csgContext.slot, csgHeader, traceOrigin, direction, minDistance, maxDistance);
 #endif
                                 if(!missCertified){
                                     deferToOpticalStream = true;

@@ -986,7 +986,7 @@ b8 NwbOpticalQueryCheckBoundary(
                 const NwbCsgRayInstance inst = NwbCsgRayLoadInstanceFromHeader(config.csgContext.slot, NWB_OPT_CSG_HDR, hit.instance);
                 const NwbBvhNode root = NwbCsgRayReceiverRoot(inst);
                 f32x2u instSeg = f32x2u(0.0f);
-                const u32 cutStatus = NwbCsgRayLoadTwoAnalyticCutsFromHeader(config.csgContext.slot, NWB_OPT_CSG_HDR, range, inst, root, origin, direction, ray.TMin, ray.TMax, instSeg, instCuts);
+                const u32 cutStatus = NwbCsgRayLoadTwoAnalyticCutIntervalsOnlyFromHeader(config.csgContext.slot, NWB_OPT_CSG_HDR, range, inst, root, origin, direction, ray.TMin, ray.TMax, instSeg, instCuts);
                 const f32 winEps = s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Max(Abs(ray.TMin), Abs(ray.TMax)), s_CsgRayDistanceMagnitudeMin);
                 if(hit.cutter != s_ShaderCsgRayInvalidIndex){
                     if(cutStatus != 1u){

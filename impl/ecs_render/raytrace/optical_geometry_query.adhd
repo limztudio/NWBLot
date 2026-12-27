@@ -1028,6 +1028,8 @@ b8 NwbOpticalQueryCheckBoundary(
     u32 queryMask = s_ShaderRtOpticalTransparentInstanceMask;
     if(needCsgCheck){
         u32 cursor = 0u;
+        if(NwbCsgRaySupportsActiveReceiverBounds(NWB_OPT_CSG_HDR))
+            cursor = NwbCsgRayOpaqueActiveReceiverCount(config.csgContext.slot, NWB_OPT_CSG_HDR);
         u32 instance = 0u;
         [loop] while(NwbCsgRayNextReceiver(config.csgContext.slot, NWB_OPT_CSG_HDR, origin, direction, ray.TMin, ray.TMax, cursor, instance)){
             const NwbRtInstanceMaterial material = config.instanceMaterials.loadUniform(instance);

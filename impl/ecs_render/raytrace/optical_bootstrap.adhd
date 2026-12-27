@@ -450,7 +450,19 @@ b8 NwbOpticalBootstrap(
     }
 
 #if NWB_RT_CSG_ENABLED
-    [loop] for(u32 activeIndex = 0u; cutsPossible && activeIndex < csgHeader.activeReceiverCount; ++activeIndex){
+    const b8 hasActiveBounds = NwbCsgRaySupportsActiveReceiverBounds(csgHeader);
+    u32 startActiveIndex = 0u;
+    if(hasActiveBounds)
+        startActiveIndex = NwbCsgRayOpaqueActiveReceiverCount(config.csgContext.slot, csgHeader);
+    [loop] for(u32 activeIndex = startActiveIndex; cutsPossible && activeIndex < csgHeader.activeReceiverCount; ++activeIndex){
+        if(hasActiveBounds){
+            VectorSingle rMin = VectorSingle(0.0f);
+            VectorSingle rMax = VectorSingle(0.0f);
+            NwbCsgRayLoadActiveReceiverBounds(config.csgContext.slot, csgHeader, activeIndex, rMin, rMax);
+            f32 rEntry = 0.0f;
+            if(!NwbBvhRayConservativeAabb(rayOrigin, bootstrapDirection, 0.0f, bootstrapDistance, rMin, rMax, rEntry))
+                continue;
+        }
         const u32 instance = NwbCsgRayActiveInstance(config.csgContext.slot, csgHeader, activeIndex);
         NwbOpticalInstance optical;
         if(!NwbOpticalReadInstance(config, instance, optical, result))

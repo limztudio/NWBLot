@@ -17,6 +17,7 @@
 #define NWB_CSG_EXACT_BOX_ONLY 1
 #endif
 #define NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS 1
+#define NWB_BVH_CONSERVATIVE_AABB_DIRECT_DIV 1
 
 #include "light_space_view.adhd"
 #include "shadow_heap_resources.adhd"
@@ -1217,6 +1218,7 @@ class LightSpaceDirectSwCsgPipeline{
     }
 }
 
+#undef NWB_BVH_CONSERVATIVE_AABB_DIRECT_DIV
 #undef NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS
 #ifdef NWB_CSG_BUILTIN_ANALYTIC_ONLY
 #undef NWB_CSG_BUILTIN_ANALYTIC_ONLY

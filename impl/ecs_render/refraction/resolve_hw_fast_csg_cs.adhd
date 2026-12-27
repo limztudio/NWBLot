@@ -110,12 +110,16 @@ VectorHalf NwbRefractionResolveFastCsgBackground<const b8 extendedCert>(
                     const VectorSingle d3 = VectorSingle(outgoing.xyz, 0.0f);
                     const VectorSingle p0 = o3 + d3 * rayBias;
                     const VectorSingle hitPos = o3 + d3 * bgGeom.distance;
-                    if(NwbCsgRayPointOutsideGlobalReceivers(csgH, p0, 0.0f) || NwbCsgRayNoSingleReceiverContainsBothExclude(csgContextSlot, csgH, p0, hitPos, pad, bgExcludeInst)){
+                    if(NwbCsgRayPointOutsideGlobalReceivers(csgH, p0, 0.0f)){
                         bgCertified = true;
                     }
                     else{
                         u32 containInst = s_ShaderCsgRayInvalidIndex;
-                        if(NwbCsgRayFindSingleContainingReceiverExclude(csgContextSlot, csgH, p0, hitPos, pad, bgExcludeInst, containInst) && containInst != bgGeom.instance && containInst < csgH.instanceCount){
+                        const u32 containStatus = NwbCsgRayClassifyContainingReceiverExclude(csgContextSlot, csgH, p0, hitPos, pad, bgExcludeInst, containInst);
+                        if(containStatus == 0u){
+                            bgCertified = true;
+                        }
+                        else if(containStatus == 1u && containInst != bgGeom.instance && containInst < csgH.instanceCount){
                             const u32x4u cRange = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgH, containInst);
                             if(
                                 (cRange.z & s_ShaderCsgRayReceiverUnsupported) == 0u
@@ -252,7 +256,7 @@ VectorHalf NwbRefractionResolveFastTwoStep(
 
         const NwbCsgRayContextHeader csgHeader = g_NwbCsgRayLdsHeader;
         if(!NwbCsgRaySupportsGlobalFastPath(csgHeader)){
-            outOutcome = s_ShaderRefractionOutcomeDeferNextCsg;
+            outOutcome = s_ShaderRefractionOutcomeDeferDirectStream;
             return VectorHalf(0.0h);
         }
 
@@ -328,15 +332,12 @@ VectorHalf NwbRefractionResolveFastTwoStep(
             }
         }
         if(!association.valid && entry.capBoundary){
-            if(uniquePreconditions)
-                outOutcome = s_ShaderRefractionOutcomeDeferNextCsg;
-            else
-                outOutcome = s_ShaderRefractionOutcomeDeferDirectStream;
+            outOutcome = s_ShaderRefractionOutcomeDeferDirectStream;
             return VectorHalf(0.0h);
         }
 
         if(!association.valid){
-            if(!entry.capBoundary && entry.frontBoundary && NwbCsgRayPointOutsideTransparentCutter(csgHeader, entryPos, associationTolerance)){
+            if(!entry.capBoundary && entry.frontBoundary){
                 const VectorSingle testDir = VectorSingle(Refract(entryIncident.xyz, entryNormal.xyz, 1.0f / cast<f32>(entryIor)).xyz, 0.0f);
                 if(Dot(testDir.xyz, testDir.xyz) < s_RefractionDirectionLengthSquaredMin)
                     return VectorHalf(0.0h, 0.0h, 0.0h, 1.0h);
@@ -355,7 +356,7 @@ VectorHalf NwbRefractionResolveFastTwoStep(
                 outOutcome = s_ShaderRefractionOutcomeTir;
                 return VectorHalf(0.0h);
             }
-            outOutcome = s_ShaderRefractionOutcomeDeferNextCsg;
+            outOutcome = s_ShaderRefractionOutcomeDeferDirectStream;
             return VectorHalf(0.0h);
         }
 

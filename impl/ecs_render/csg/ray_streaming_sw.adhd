@@ -536,6 +536,7 @@ u32 NwbCsgRayTryResolveBoundaryStreamingSwFromHeaderLds(
         NwbCsgSwInitWalkParams(localOrigin, localDirection, invDir, minBias, maxBias, padded);
         const NwbWoopRay fastWoop = NwbMakeWoopRay(localOrigin, localDirection);
         g_NwbCsgSwStreamMeshStack[lane] = 0u;
+        g_NwbCsgSwStreamMeshEntryT[lane] = walkMin;
         u32 sp = 1u;
         b8 hasBest = false;
         f32 bestT = walkMax;
@@ -543,9 +544,12 @@ u32 NwbCsgRayTryResolveBoundaryStreamingSwFromHeaderLds(
         f32x2u bestBary = f32x2u(0.0f);
         [loop] while(sp > 0u){
             --sp;
-            const u32 nodeIndex = g_NwbCsgSwStreamMeshStack[sp * s_CsgSwStreamLdsGroupSize + lane];
+            const u32 slotIdx = sp * s_CsgSwStreamLdsGroupSize + lane;
+            const u32 nodeIndex = g_NwbCsgSwStreamMeshStack[slotIdx];
+            if(nodeIndex != 0u && g_NwbCsgSwStreamMeshEntryT[slotIdx] > walkMax)
+                continue;
             NwbBvhNode node = nodes[nodeIndex];
-            if(!NwbBvhRayRootHit<false>(localOrigin, localDirection, invDir, minBias, maxBias, padded, walkMin, walkMax, node))
+            if(nodeIndex == 0u && !NwbBvhRayRootHit<false>(localOrigin, localDirection, invDir, minBias, maxBias, padded, walkMin, walkMax, node))
                 continue;
             [loop] while(true){
                 if(NwbBvhNodeIsLeaf(node)){
@@ -561,7 +565,9 @@ u32 NwbCsgRayTryResolveBoundaryStreamingSwFromHeaderLds(
                 if(bothHit){
                     if(sp == s_CsgSwStreamLdsStackSize)
                         return 1u;
-                    g_NwbCsgSwStreamMeshStack[sp * s_CsgSwStreamLdsGroupSize + lane] = farChild;
+                    const u32 pushSlot = sp * s_CsgSwStreamLdsGroupSize + lane;
+                    g_NwbCsgSwStreamMeshStack[pushSlot] = farChild;
+                    g_NwbCsgSwStreamMeshEntryT[pushSlot] = farEntryT;
                     ++sp;
                 }
                 node = descendNode;

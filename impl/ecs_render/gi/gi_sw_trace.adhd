@@ -364,14 +364,27 @@ void NwbGiSwInstanceClosest(
     const Ptr<f32x3u> positionsPtr = materialPtrs.positionsPtr;
 #if NWB_GI_CSG_FAST || NWB_GI_CSG_STREAM
     NwbGiSwMeshStackWrite(lane, 0u);
+#if NWB_GI_CSG_STREAM
+    g_NwbCsgSwStreamMeshEntryT[lane] = minimum;
+#endif
     u32 meshSp = 1u;
     [loop] while(meshSp > 0u){
         --meshSp;
-        const u32 nodeIndex = NwbGiSwMeshStackRead(meshSp * s_GiSwSharedGroupSize + lane);
+        const u32 popSlot = meshSp * s_GiSwSharedGroupSize + lane;
+        const u32 nodeIndex = NwbGiSwMeshStackRead(popSlot);
+#if NWB_GI_CSG_STREAM
+        if(nodeIndex != 0u && g_NwbCsgSwStreamMeshEntryT[popSlot] > closest.distance)
+            continue;
+        NwbBvhNode meshNode = meshNodes[nodeIndex];
+        f32 nodeEntry = 0.0f;
+        if(nodeIndex == 0u && !NwbBvhRayAabbIntervalFma(meshInvDir, meshMinBias, minimum, closest.distance, VectorSingle(meshNode.aabbMin, 0.0f), VectorSingle(meshNode.aabbMax, 0.0f), nodeEntry))
+            continue;
+#else
         NwbBvhNode meshNode = meshNodes[nodeIndex];
         f32 nodeEntry = 0.0f;
         if(!NwbBvhRayAabbIntervalFma(meshInvDir, meshMinBias, minimum, closest.distance, VectorSingle(meshNode.aabbMin, 0.0f), VectorSingle(meshNode.aabbMax, 0.0f), nodeEntry))
             continue;
+#endif
         [loop] while(true){
             if(NwbBvhNodeIsLeaf(meshNode)){
                 const u32 primitive = NwbBvhLeafPrimitive(meshNode);
@@ -400,7 +413,11 @@ void NwbGiSwInstanceClosest(
                     outOverflow = true;
                     return;
                 }
-                NwbGiSwMeshStackWrite(meshSp * s_GiSwSharedGroupSize + lane, farChild);
+                const u32 pushSlot = meshSp * s_GiSwSharedGroupSize + lane;
+                NwbGiSwMeshStackWrite(pushSlot, farChild);
+#if NWB_GI_CSG_STREAM
+                g_NwbCsgSwStreamMeshEntryT[pushSlot] = farEntryT;
+#endif
                 ++meshSp;
             }
             meshNode = descendNode;

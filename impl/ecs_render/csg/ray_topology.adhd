@@ -16,6 +16,10 @@
 #define NWB_CSG_RAY_USE_LDS_HEADER 0
 #endif
 
+#ifndef NWB_REFRACTION_LDS_OPAQUE_COUNT
+#define NWB_REFRACTION_LDS_OPAQUE_COUNT 0
+#endif
+
 NwbCsgRayContextHeader NwbCsgRayLoadHeaderRaw(const u32 contextSlot){
 #if NWB_CSG_RAY_UNIFORM_CONTEXT
     return GpuBuffer<NwbCsgRayContextHeader>(contextSlot).loadUniform(0u);
@@ -36,6 +40,10 @@ NwbCsgRayContextHeader NwbCsgRayLoadHeader(const u32 contextSlot){
 }
 #endif
 
+#if NWB_REFRACTION_LDS_OPAQUE_COUNT
+[groupshared] u32 g_NwbRefrOpaqueActiveCount;
+#endif
+
 u32 NwbCsgRayLoadU32(const u32 contextSlot, const u32 byteOffset){
 #if NWB_CSG_RAY_UNIFORM_CONTEXT
     return GpuBuffer<u32>(contextSlot).loadUniform(byteOffset >> 2u);
@@ -54,6 +62,14 @@ u32 NwbCsgRayOpaqueActiveReceiverCount(const u32 contextSlot, const NwbCsgRayCon
         header.activeReceiverByteOffset + header.activeReceiverCount * cast<u32>(size_of<u32>())
     );
     return Min(packedOpaqueCount, header.activeReceiverCount);
+}
+
+u32 NwbCsgRayCachedOpaqueActiveReceiverCount(const u32 contextSlot, const NwbCsgRayContextHeader header){
+#if NWB_REFRACTION_LDS_OPAQUE_COUNT
+    return g_NwbRefrOpaqueActiveCount;
+#else
+    return NwbCsgRayOpaqueActiveReceiverCount(contextSlot, header);
+#endif
 }
 
 b8 NwbCsgRayPrimitiveClosed(const u32 contextSlot, const u32 membershipOffset, const u32 primitive){

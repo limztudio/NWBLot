@@ -622,6 +622,63 @@ class CsgIntervalCombinePipeline{
     }
 }
 
+b8 NwbCsgBuiltInCutterCapNormal(const NwbCsgCutter cutter, const VectorSingle worldPosition, mut VectorSingle normal){
+    const u32 flags = NwbUnpackU16Hi(cutter.localHalfExtentsZFlags);
+    if((flags & s_ShaderCsgCutterFlagExactBox) != 0u)
+        return NwbCsgExactBoxCapNormal(cutter, worldPosition, normal);
+    normal = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
+    const VectorSingle shapePosition = NwbCsgTransformWorldToShape(worldPosition, cutter);
+    if((flags & s_ShaderCsgCutterFlagExactSphere) != 0u){
+        const VectorSingle shapeNormal = NwbSafeFrameNormalize(VectorSingle(shapePosition.xyz, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        return NwbCsgShapeNormalToWorldCapNormal(shapeNormal, cutter, normal);
+    }
+    if((flags & s_ShaderCsgCutterFlagExactCapsule) != 0u){
+        const f32 halfHeight = cutter.parameter0.y;
+        const VectorSingle axisPoint = VectorSingle(0.0f, Clamp(shapePosition.y, -halfHeight, halfHeight), 0.0f, 0.0f);
+        const VectorSingle shapeNormal = NwbSafeFrameNormalize(VectorSingle(shapePosition.xyz, 0.0f) - axisPoint, VectorSingle(0.0f, cast<f32>(NwbCsgNonZeroSign(shapePosition.y)), 0.0f, 0.0f));
+        return NwbCsgShapeNormalToWorldCapNormal(shapeNormal, cutter, normal);
+    }
+    return false;
+}
+
+b8 NwbCsgBuildBuiltInIntervalPeelEntry(
+    const MatrixSingle worldToClip,
+    const VectorSingle cameraPosition,
+    const VectorSingle rayBegin,
+    const VectorSingle rayVector,
+    const f32 frontT,
+    const f32 backT,
+    const b8 hasBackCap,
+    const NwbCsgCutter cutter,
+    const u32 receiverIndex,
+    mut NwbCsgIntervalPeelEntry outEntry
+){
+    const VectorSingle rb3 = VectorSingle(rayBegin.xyz, 0.0f);
+    const VectorSingle rv3 = VectorSingle(rayVector.xyz, 0.0f);
+    const VectorSingle frontWorldPosition = rb3 + rv3 * frontT;
+    const VectorSingle backWorldPosition = rb3 + rv3 * backT;
+    const f32 frontDepth = Saturate(NwbCsgWorldToDepth(worldToClip, frontWorldPosition));
+    const f32 backDepth = Saturate(NwbCsgWorldToDepth(worldToClip, backWorldPosition));
+    const VectorSingle camPos3 = VectorSingle(cameraPosition.xyz, 0.0f);
+    const f32 frontLinearDepth = Length((frontWorldPosition - camPos3).xyz);
+    const f32 backLinearDepth = Length((backWorldPosition - camPos3).xyz);
+    outEntry.frontDepth = Min(frontDepth, backDepth);
+    outEntry.backDepth = Max(frontDepth, backDepth);
+    outEntry.frontLinearDepth = Min(frontLinearDepth, backLinearDepth);
+    outEntry.backLinearDepth = Max(frontLinearDepth, backLinearDepth);
+    if(hasBackCap){
+        VectorSingle flippedNormal = VectorSingle(0.0f);
+        if(!NwbCsgBuiltInCutterCapNormal(cutter, backWorldPosition, flippedNormal))
+            flippedNormal = -Normalize((-rv3).xyz);
+        outEntry.backCapNormal = f16x4(cast<f16>(flippedNormal.x), cast<f16>(flippedNormal.y), cast<f16>(flippedNormal.z), 1.0h);
+    }
+    else{
+        outEntry.backCapNormal = f16x4(0.0h);
+    }
+    outEntry.id = NwbCsgPackIntervalId(receiverIndex);
+    return outEntry.backLinearDepth >= outEntry.frontLinearDepth && outEntry.id != 0u;
+}
+
 [shader_define("NWB_CSG_EXACT_BOX_ONLY", "0", "1")]
 class CsgIntervalCombineFastPipeline{
     [numthreads(s_ShaderCsgIntervalPeelGroupSizeX, s_ShaderCsgIntervalPeelGroupSizeY)]
@@ -635,24 +692,25 @@ class CsgIntervalCombineFastPipeline{
         const u32 frameWidth = NwbCsgIntervalPeelFrameWidth(push);
         const u32 frameHeight = NwbCsgIntervalPeelFrameHeight(push);
         const u32x2u workExtent = NwbCsgIntervalDispatchWorkExtent(push);
+        const u32 csgContextHeapSlot = NwbCsgIntervalDispatchContextHeapSlot(push);
+        const CsgClipContextSlots csgSlots = NwbCsgClipContextSlotsCurrent(csgContextHeapSlot);
+        const DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(csgSlots.deferredBindlessResources);
+        const u32x2u workOffset = NwbCsgIntervalDispatchWorkOffset(push);
+        const u32x2u pixel = u32x2u(dispatchThreadID.x + workOffset.x, dispatchThreadID.y + workOffset.y);
+        const b8 inBounds = dispatchThreadID.x < workExtent.x && dispatchThreadID.y < workExtent.y && pixel.x < frameWidth && pixel.y < frameHeight;
+        u32 rawEventCount = 0u;
+        if(inBounds)
+            rawEventCount = resources.csgReceiverEventCount.loadUniform(u32x3u(pixel.x, pixel.y, 0u));
         b8 needOverflow = false;
-        u32x2u pixel = u32x2u(0u, 0u);
-        if(dispatchThreadID.x < workExtent.x && dispatchThreadID.y < workExtent.y){
-            const u32 csgContextHeapSlot = NwbCsgIntervalDispatchContextHeapSlot(push);
-            const u32x2u workOffset = NwbCsgIntervalDispatchWorkOffset(push);
-            pixel = u32x2u(dispatchThreadID.x + workOffset.x, dispatchThreadID.y + workOffset.y);
-            if(pixel.x < frameWidth && pixel.y < frameHeight){
-                const CsgClipContextSlots csgSlots = NwbCsgClipContextSlotsCurrent(csgContextHeapSlot);
+        if(inBounds && rawEventCount != 0u){
+            {
                 GpuRWTexture2DArray<u32x2u> removedIntervalCountTex = csgSlots.removedIntervalCount;
                 u32 spanFlags = 0u;
-                const u32 eventCount = NwbCsgReceiverSpanBuildLoadEventCount(csgContextHeapSlot, pixel, s_ShaderCsgReceiverEventLayerCount, spanFlags);
+                if(rawEventCount > s_ShaderCsgReceiverEventLayerCount)
+                    spanFlags = s_ShaderCsgReceiverSpanEventOverflowFlag;
+                const u32 eventCount = Min(rawEventCount, s_ShaderCsgReceiverEventLayerCount);
                 u32 flags = NwbCsgIntervalCombineReceiverSpanFlagsToRemovedFlags(spanFlags);
-                if(eventCount == 0u){
-                    if(flags != 0u)
-                        removedIntervalCountTex.storeUniform(u32x3u(pixel.x, pixel.y, 0u), u32x2u(0u, flags));
-                }
-                else if(eventCount == s_CsgReceiverSpanBuildPairEventCount || eventCount == 4u){
-                    const DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(csgSlots.deferredBindlessResources);
+                if(eventCount == s_CsgReceiverSpanBuildPairEventCount || eventCount == 4u){
                     u32 spanCount = 0u;
                     u32 r0 = 0u;
                     f32 spanD0 = 0.0f;
@@ -792,7 +850,7 @@ class CsgIntervalCombineFastPipeline{
 #if NWB_CSG_EXACT_BOX_ONLY
                                     const u32 evalRes = NwbCsgTryExactBoxInterval(rayBegin, rayVector, candCutter, candInterval);
 #else
-                                    const u32 evalRes = NwbCsgTryAnalyticCutterInterval(rayBegin, rayVector, candCutter, candInterval);
+                                    const u32 evalRes = NwbCsgTryBuiltInAnalyticInterval(rayBegin, rayVector, candCutter, candInterval);
 #endif
                                     if(evalRes != s_CsgIntervalResultOk){
                                         needOverflow = true;
@@ -816,7 +874,7 @@ class CsgIntervalCombineFastPipeline{
                                         if(backT > frontT && NwbCsgIntervalPeelLayerCount(push) > 0u){
                                             const MatrixSingle worldToClip = MatrixSingle(viewBuffer.worldToClip);
                                             NwbCsgIntervalPeelEntry entry;
-                                            if(NwbCsgBuildIntervalPeelEntry(worldToClip, cameraPosition, rayBegin, rayVector, frontT, backT, cutterBackT < endT, cutter, r0, entry)){
+                                            if(NwbCsgBuildBuiltInIntervalPeelEntry(worldToClip, cameraPosition, rayBegin, rayVector, frontT, backT, cutterBackT < endT, cutter, r0, entry)){
                                                 const f16x4 capNormal = entry.backCapNormal;
                                                 const f32 remEnter0 = Max(spanD0, entry.frontLinearDepth);
                                                 const f32 remExit0 = Min(spanD1, entry.backLinearDepth);

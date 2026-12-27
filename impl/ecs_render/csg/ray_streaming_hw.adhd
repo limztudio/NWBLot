@@ -680,7 +680,7 @@ void NwbCsgRayResolveStreamingWithBehindHw(
                 phaseBehindMask &= ~s_ShaderRtCsgOpaqueInstanceMask;
 #ifndef NWB_GI_CSG_STREAM
             if((phaseBehindMask & skippedClassMask) != 0u && NwbCsgRaySupportsActiveReceiverBounds(NWB_CSG_STREAM_HDR)){
-                const u32 opqActiveCount = NwbCsgRayOpaqueActiveReceiverCount(csgContextSlot, NWB_CSG_STREAM_HDR);
+                const u32 opqActiveCount = NwbCsgRayCachedOpaqueActiveReceiverCount(csgContextSlot, NWB_CSG_STREAM_HDR);
                 const u32 transClassBits = s_ShaderRtCsgTransparentInstanceMask | s_ShaderRtOpticalTransparentInstanceMask;
                 b8 needOpqScan = false;
                 b8 needTransScan = false;

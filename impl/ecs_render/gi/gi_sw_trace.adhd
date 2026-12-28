@@ -96,33 +96,6 @@ VectorSingle NwbGiSwRow(const NwbSwBvhInstance inst, const u32 axis){
     return VectorSingle(inst.worldToObjectRow2);
 }
 
-b8 NwbGiSwCertifyCorner(
-    const VectorSingle v,
-    const u32 uAx,
-    const u32 vAx,
-    const f32 minU,
-    const f32 maxU,
-    const f32 minV,
-    const f32 maxV,
-    mut u32 outMask
-){
-    const f32 u = NwbGiSwAxisComponent(v, uAx);
-    const f32 w = NwbGiSwAxisComponent(v, vAx);
-    const b8 uLo = Abs(u - minU) <= 1.0e-5f;
-    const b8 uHi = Abs(u - maxU) <= 1.0e-5f;
-    const b8 vLo = Abs(w - minV) <= 1.0e-5f;
-    const b8 vHi = Abs(w - maxV) <= 1.0e-5f;
-    if((!uLo && !uHi) || (!vLo && !vHi))
-        return false;
-    u32 bit = 0u;
-    if(uHi)
-        bit |= 1u;
-    if(vHi)
-        bit |= 2u;
-    outMask |= (1u << bit);
-    return true;
-}
-
 void NwbGiSwDiscoverPlanarQuads(const u32 localIndex, const NwbRayTraceMaterialContextSlots slots){
     const u32 instanceCount = g_NwbGiSwCsgHeader.instanceCount;
     if(!slots.csgContext.valid() || instanceCount == 0u || instanceCount > s_GiSwPlanarMaxInstances){
@@ -152,62 +125,29 @@ void NwbGiSwDiscoverPlanarQuads(const u32 localIndex, const NwbRayTraceMaterialC
         VectorSingle rowV = VectorSingle(0.0f);
         f32x4u uvBounds = f32x4u(0.0f);
         const NwbBvhNode root = matPtrs.nodesPtr[0u];
-        if(!NwbBvhNodeIsLeaf(root)){
-            const u32 rightIdx = NwbBvhNodeRightChildIndex(root);
-            if(rightIdx != s_BvhInvalid){
-                const NwbBvhNode leftNode = matPtrs.nodesPtr[root.leftChild];
-                const NwbBvhNode rightNode = matPtrs.nodesPtr[rightIdx];
-                if(NwbBvhNodeIsLeaf(leftNode) && NwbBvhNodeIsLeaf(rightNode)){
-                    const u32 p0IdxBase = NwbBvhLeafPrimitive(leftNode) * s_RaytraceTriangleCornerCount;
-                    const VectorSingle a0 = VectorSingle(matPtrs.positionsPtr[matPtrs.indicesPtr[p0IdxBase + 0u]], 0.0f);
-                    const VectorSingle a1 = VectorSingle(matPtrs.positionsPtr[matPtrs.indicesPtr[p0IdxBase + 1u]], 0.0f);
-                    const VectorSingle a2 = VectorSingle(matPtrs.positionsPtr[matPtrs.indicesPtr[p0IdxBase + 2u]], 0.0f);
-                    const u32 p1IdxBase = NwbBvhLeafPrimitive(rightNode) * s_RaytraceTriangleCornerCount;
-                    const VectorSingle b0 = VectorSingle(matPtrs.positionsPtr[matPtrs.indicesPtr[p1IdxBase + 0u]], 0.0f);
-                    const VectorSingle b1 = VectorSingle(matPtrs.positionsPtr[matPtrs.indicesPtr[p1IdxBase + 1u]], 0.0f);
-                    const VectorSingle b2 = VectorSingle(matPtrs.positionsPtr[matPtrs.indicesPtr[p1IdxBase + 2u]], 0.0f);
-                    const VectorSingle minV = Min(Min(Min(a0, a1), a2), Min(Min(b0, b1), b2));
-                    const VectorSingle maxV = Max(Max(Max(a0, a1), a2), Max(Max(b0, b1), b2));
-                    const VectorSingle span = maxV - minV;
-                    u32 flatCount = 0u;
-                    u32 ax = 0u;
-                    if(span.x <= 1.0e-5f){ ++flatCount; ax = 0u; }
-                    if(span.y <= 1.0e-5f){ ++flatCount; ax = 1u; }
-                    if(span.z <= 1.0e-5f){ ++flatCount; ax = 2u; }
-                    if(flatCount == 1u){
-                        u32 uAx = 0u;
-                        u32 vAx = 1u;
-                        if(ax == 0u){ uAx = 1u; vAx = 2u; }
-                        else if(ax == 1u){ uAx = 0u; vAx = 2u; }
-                        if(NwbGiSwAxisComponent(span, uAx) > 1.0e-4f && NwbGiSwAxisComponent(span, vAx) > 1.0e-4f){
-                            const f32 minU = NwbGiSwAxisComponent(minV, uAx);
-                            const f32 maxU = NwbGiSwAxisComponent(maxV, uAx);
-                            const f32 minW = NwbGiSwAxisComponent(minV, vAx);
-                            const f32 maxW = NwbGiSwAxisComponent(maxV, vAx);
-                            u32 mask0 = 0u;
-                            u32 mask1 = 0u;
-                            const b8 ok0 =
-                                NwbGiSwCertifyCorner(a0, uAx, vAx, minU, maxU, minW, maxW, mask0)
-                                && NwbGiSwCertifyCorner(a1, uAx, vAx, minU, maxU, minW, maxW, mask0)
-                                && NwbGiSwCertifyCorner(a2, uAx, vAx, minU, maxU, minW, maxW, mask0);
-                            const b8 ok1 =
-                                NwbGiSwCertifyCorner(b0, uAx, vAx, minU, maxU, minW, maxW, mask1)
-                                && NwbGiSwCertifyCorner(b1, uAx, vAx, minU, maxU, minW, maxW, mask1)
-                                && NwbGiSwCertifyCorner(b2, uAx, vAx, minU, maxU, minW, maxW, mask1);
-                            if(ok0 && ok1 && (mask0 | mask1) == 15u && CountSetBits(mask0) == 3u && CountSetBits(mask1) == 3u){
-                                const NwbSwBvhInstance swInst = slots.sceneInstances.loadUniform(instIdx);
-                                const VectorSingle rawN = NwbGiSwRow(swInst, ax);
-                                const f32 midAx = 0.5f * (NwbGiSwAxisComponent(minV, ax) + NwbGiSwAxisComponent(maxV, ax));
-                                rowN = VectorSingle(rawN.x, rawN.y, rawN.z, rawN.w - midAx);
-                                rowU = NwbGiSwRow(swInst, uAx);
-                                rowV = NwbGiSwRow(swInst, vAx);
-                                uvBounds = f32x4u(minU, maxU, minW, maxW);
-                                validQuad = true;
-                            }
-                        }
-                    }
-                }
+        const u32 planarCode = NwbBvhMeshRootPlanarAxisCode(root);
+        if(planarCode != 0u){
+            const u32 ax = planarCode - 1u;
+            u32 uAx = 0u;
+            u32 vAx = 1u;
+            if(ax == 0u){
+                uAx = 1u;
+                vAx = 2u;
             }
+            else if(ax == 1u){
+                uAx = 0u;
+                vAx = 2u;
+            }
+            const VectorSingle minV = VectorSingle(root.aabbMin, 0.0f);
+            const VectorSingle maxV = VectorSingle(root.aabbMax, 0.0f);
+            const NwbSwBvhInstance swInst = slots.sceneInstances.loadUniform(instIdx);
+            const VectorSingle rawN = NwbGiSwRow(swInst, ax);
+            const f32 midAx = 0.5f * (NwbGiSwAxisComponent(minV, ax) + NwbGiSwAxisComponent(maxV, ax));
+            rowN = VectorSingle(rawN.x, rawN.y, rawN.z, rawN.w - midAx);
+            rowU = NwbGiSwRow(swInst, uAx);
+            rowV = NwbGiSwRow(swInst, vAx);
+            uvBounds = f32x4u(NwbGiSwAxisComponent(minV, uAx), NwbGiSwAxisComponent(maxV, uAx), NwbGiSwAxisComponent(minV, vAx), NwbGiSwAxisComponent(maxV, vAx));
+            validQuad = true;
         }
         if(validQuad){
             u32 slot = s_GiSwMaxPlanarQuads;

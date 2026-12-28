@@ -126,6 +126,10 @@ class LightSpaceCsgContextPacker{
         b8 hasRefTransparentCutter = false;
         b8 sharedTransparentCutterOk = true;
         u32 refTransparentCutterIndex = 0u;
+        b8 hasRefTransparentSlice = false;
+        b8 sharedTransparentSliceOk = true;
+        u32 refTransparentSliceFirst = 0u;
+        u32 refTransparentSliceCount = 0u;
         for(usize index = 0u; index < instances.size(); ++index){
             const CsgShadowReceiverRangeGpu r = receiverRanges[index];
             if((r.flags & s_ShaderCsgRayReceiverActive) == 0u)
@@ -199,6 +203,22 @@ class LightSpaceCsgContextPacker{
                     allTransparentClosed = false;
                 if(
                     (r.flags & s_ShaderCsgRayReceiverUnsupported) != 0u
+                    || r.cutterCount > s_ShaderCsgRayMaxCutters
+                    || cast<usize>(r.firstCutter) > cutters.size()
+                    || cast<usize>(r.cutterCount) > cutters.size() - cast<usize>(r.firstCutter)
+                ){
+                    sharedTransparentSliceOk = false;
+                }
+                else if(!hasRefTransparentSlice){
+                    hasRefTransparentSlice = true;
+                    refTransparentSliceFirst = r.firstCutter;
+                    refTransparentSliceCount = r.cutterCount;
+                }
+                else if(r.firstCutter != refTransparentSliceFirst || r.cutterCount != refTransparentSliceCount){
+                    sharedTransparentSliceOk = false;
+                }
+                if(
+                    (r.flags & s_ShaderCsgRayReceiverUnsupported) != 0u
                     || r.cutterCount != 1u
                     || cast<usize>(r.firstCutter) >= cutters.size()
                 ){
@@ -242,6 +262,8 @@ class LightSpaceCsgContextPacker{
             effectiveHeaderFlags |= s_ShaderCsgRayHeaderAllTransparentClosed;
         if(anyTransparentReceiver && hasRefTransparentCutter && sharedTransparentCutterOk)
             effectiveHeaderFlags |= s_ShaderCsgRayHeaderSingleSharedTransparentCutter;
+        if(anyTransparentReceiver && hasRefTransparentSlice && sharedTransparentSliceOk)
+            effectiveHeaderFlags |= s_ShaderCsgRayHeaderSharedTransparentCutterSlice;
 
         outBytes.clear();
         outBytes.reserve(totalBytes);
@@ -394,5 +416,4 @@ class LightSpaceCsgContextPacker{
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 

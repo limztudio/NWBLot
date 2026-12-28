@@ -632,6 +632,85 @@ u32 NwbCsgRayFindOtherPointCutReceiver(
     return NwbCsgRayFindOtherPointCutReceiverExclude2(contextSlot, header, origin, direction, minimum, maximum, excludeInstance, s_ShaderCsgRayInvalidIndex, outOtherInstance);
 }
 
+b8 NwbCsgRayAnyOtherTransparentReceiverCutterOverlapsWindow(
+    const u32 contextSlot,
+    const NwbCsgRayContextHeader header,
+    const u32 materialSlot,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const VectorSingle point,
+    const f32 extraPad,
+    const f32 rayMin,
+    const f32 rayMax,
+    const f32 windowMin,
+    const f32 windowMax,
+    const u32 excludeInstance,
+    out b8 outAnyContainsPoint,
+    out u32 outBoundsOverlapCount
+){
+    outAnyContainsPoint = false;
+    outBoundsOverlapCount = 0u;
+    if(header.activeReceiverCount == 0u)
+        return false;
+    if(NwbCsgRaySupportsGlobalReceiverBounds(header)){
+        const VectorSingle gMin = VectorSingle(header.globalReceiverMinX, header.globalReceiverMinY, header.globalReceiverMinZ, 0.0f);
+        const VectorSingle gMax = VectorSingle(header.globalReceiverMaxX, header.globalReceiverMaxY, header.globalReceiverMaxZ, 0.0f);
+        if(NwbCsgRayPointOutsideAabb(point, gMin, gMax, extraPad))
+            return false;
+    }
+    if(!NwbCsgRaySupportsActiveReceiverBounds(header))
+        return true;
+    u32 startIdx = 0u;
+    u32 mask = NwbCsgPointCandidates(contextSlot, header, point, extraPad);
+    if(NwbCsgRayPointOutsideOpaqueReceivers(header, point, extraPad)){
+        startIdx = NwbCsgRayCachedOpaqueActiveReceiverCount(contextSlot, header);
+        if(mask != 0xffffffffu){
+            if(startIdx >= 32u)
+                mask = 0u;
+            else if(startIdx != 0u)
+                mask &= ~((1u << startIdx) - 1u);
+        }
+    }
+    [loop] for(u32 i = startIdx; i < header.activeReceiverCount; ++i){
+        if(!NwbCsgNextPointCandidate(mask, i))
+            break;
+        const u32 candInst = NwbCsgRayActiveInstance(contextSlot, header, i);
+        if(candInst == excludeInstance)
+            continue;
+        VectorSingle rMin = VectorSingle(0.0f);
+        VectorSingle rMax = VectorSingle(0.0f);
+        NwbCsgRayLoadActiveReceiverBounds(contextSlot, header, i, rMin, rMax);
+        if(NwbCsgRayPointOutsideAabb(point, rMin, rMax, extraPad))
+            continue;
+        if((NwbHeapRtInstanceMaterials(materialSlot).loadUniform(candInst).flags & s_ShaderRtInstanceMaterialFlagTransparent) == 0u)
+            continue;
+        const NwbCsgRayInstance inst = NwbCsgRayLoadInstanceFromHeader(contextSlot, header, candInst);
+        const NwbBvhNode root = NwbCsgRayReceiverRoot(inst);
+        if(NwbCsgRayPointOutsideObjectAabb(inst, root, point, extraPad))
+            continue;
+        outAnyContainsPoint = true;
+        if(NwbCsgRayBoundsIntersect(inst, root, origin, direction, rayMin, rayMax))
+            ++outBoundsOverlapCount;
+        const u32x4u range = NwbCsgRayReceiverRangeFromHeader(contextSlot, header, candInst);
+        if((range.z & s_ShaderCsgRayReceiverUnsupported) == 0u && range.w != 0u && range.x <= header.cutterCount && range.y == 0u)
+            continue;
+        if(
+            (range.z & s_ShaderCsgRayReceiverUnsupported) != 0u
+            || range.w == 0u
+            || range.x > header.cutterCount
+            || range.y > header.cutterCount - range.x
+            || range.y > s_ShaderCsgRayMaxCutters
+        )
+            return true;
+        [loop] for(u32 k = 0u; k < range.y; ++k){
+            const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(contextSlot, header, range.x + k);
+            if(!NwbCsgFastCutterClearOnWindow(origin, direction, cutter, windowMin, windowMax))
+                return true;
+        }
+    }
+    return false;
+}
+
 b8 NwbCsgRayHitAnalyticCertifiedWithOriginExclude(
     const u32 contextSlot,
     const NwbCsgRayContextHeader header,
@@ -1859,7 +1938,7 @@ b8 NwbCsgRayTryExactBoxInteriorCap<const b8 requireCapPosClear, const b8 allowFr
 
     const VectorSingle capPos = o3 + d3 * bestCutT;
     if(requireCapPosClear){
-        const b8 capClearByMedia = p0OutsideOtherTransProven && isTrans && (crossIsolated || NwbCsgRayPointOutsideOpaqueReceivers(header, capPos, pad));
+        const b8 capClearByMedia = p0OutsideOtherTransProven && isTrans && bestCutT + winEps <= hitDistance && (crossIsolated || NwbCsgRayPointOutsideOpaqueReceivers(header, capPos, pad));
         if(!capClearByMedia && (!isolated || pad > s_CsgReceiverMaskPadScale * s_ShaderCsgBoundsEpsilon) && !NwbCsgRayPointOutsideOtherActiveReceivers(contextSlot, header, capPos, pad, primaryInstance))
             return false;
     }

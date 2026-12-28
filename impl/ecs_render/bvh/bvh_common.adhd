@@ -37,6 +37,12 @@ b8 NwbBvhNodeContainsOpaqueOccluder(const NwbBvhNode node){
     return (node.rightChild & s_BvhOpaqueSubtreeFlag) != 0u;
 }
 
+u32 NwbBvhMeshRootPlanarAxisCode(const NwbBvhNode rootNode){
+    if(NwbBvhNodeIsLeaf(rootNode) || rootNode.rightChild == s_BvhInvalid)
+        return 0u;
+    return rootNode.rightChild >> s_BvhMeshRootPlanarAxisShift;
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

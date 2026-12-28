@@ -1146,6 +1146,99 @@ b8 NwbCsgRayMissCertified(
     return NwbCsgRayMissCertifiedExclude(contextSlot, header, origin, direction, minimum, maximum, s_ShaderCsgRayInvalidIndex);
 }
 
+b8 NwbCsgRayPointOutsideInstanceCuttersObb(
+    const u32 contextSlot,
+    const NwbCsgRayContextHeader header,
+    const u32 instanceIndex,
+    const VectorSingle point,
+    const f32 extraPad
+){
+    if(instanceIndex >= header.instanceCount)
+        return false;
+    const u32x4u range = NwbCsgRayReceiverRangeFromHeader(contextSlot, header, instanceIndex);
+    if((range.z & s_ShaderCsgRayReceiverUnsupported) != 0u || range.x > header.cutterCount || range.y > header.cutterCount - range.x || range.y > s_ShaderCsgRayMaxCutters)
+        return false;
+    [loop] for(u32 k = 0u; k < range.y; ++k){
+        const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(contextSlot, header, range.x + k);
+        const u32 cutterFlags = NwbUnpackU16Hi(cutter.localHalfExtentsZFlags);
+        if((cutterFlags & s_ShaderCsgCutterFlagFiniteSymmetricObb) == 0u)
+            return false;
+        const VectorSingle localP = VectorSingle(NwbTransformPointRows(
+            VectorSingle(cutter.worldToShapeRow0),
+            VectorSingle(cutter.worldToShapeRow1),
+            VectorSingle(cutter.worldToShapeRow2),
+            point
+        ).xyz, 0.0f);
+        const VectorSingle obbHalf = NwbUnpackHalf3(cutter.localHalfExtentsXY, cutter.localHalfExtentsZFlags);
+        const VectorSingle margin = VectorSingle((extraPad + s_ShaderCsgBoundsEpsilon) * Max(cutter.worldToShapeScaleBound, 1.0f))
+            + 64.0f * s_FloatEpsilon * (Abs(localP) + Abs(obbHalf) + VectorSingle(1.0f));
+        if(!IsFinite(localP) || All(Abs(localP.xyz) <= (obbHalf + margin).xyz))
+            return false;
+    }
+    return true;
+}
+
+b8 NwbCsgRayHitCertifiedForInstanceExclude(
+    const u32 contextSlot,
+    const NwbCsgRayContextHeader header,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 hitT,
+    const f32 hitTol,
+    const u32 hitInstance,
+    const b8 hitIsActiveCsg,
+    const b8 hitIsTransparent,
+    const u32 excludeInstance
+){
+    if(!NwbCsgRaySupportsGlobalFastPath(header))
+        return false;
+    const f32 pad = Max(hitTol, s_ShaderCsgBoundsEpsilon);
+    const f32 checkT = hitT + pad;
+    f32 opqEntry = minimum;
+    f32 opqExit = checkT;
+    const b8 hitsOpq = NwbCsgRayHitsOpaqueReceiversSegment(header, origin, direction, minimum, checkT, opqEntry, opqExit);
+    f32 transEntry = minimum;
+    f32 transExit = checkT;
+    const b8 hitsTrans = NwbCsgRayHitsTransparentReceiversSegment(header, origin, direction, minimum, checkT, transEntry, transExit);
+    if(!hitsOpq && !hitsTrans)
+        return true;
+    b8 opqCuts = false;
+    if(hitsOpq){
+        f32 opqCutEntryT = opqEntry;
+        if(NwbCsgRayOpaqueCutterEntryT(header, origin, direction, opqEntry, opqExit, opqCutEntryT))
+            opqCuts = !NwbCsgRayHitStrictlyBeforeCut(minimum, true, opqCutEntryT, true, checkT);
+    }
+    b8 transCuts = false;
+    if(hitsTrans){
+        f32 transCutEntryT = transEntry;
+        if(NwbCsgRayTransparentCutterEntryT(header, origin, direction, transEntry, transExit, transCutEntryT))
+            transCuts = !NwbCsgRayHitStrictlyBeforeCut(minimum, true, transCutEntryT, true, checkT);
+    }
+    if(!opqCuts && !transCuts)
+        return true;
+    const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
+    const VectorSingle d3 = VectorSingle(direction.xyz, 0.0f);
+    const VectorSingle hitPos = o3 + d3 * hitT;
+    if(hitIsActiveCsg){
+        b8 outsideClassCutter = false;
+        if(hitIsTransparent)
+            outsideClassCutter = NwbCsgRayPointOutsideTransparentCutter(header, hitPos, pad);
+        else
+            outsideClassCutter = NwbCsgRayPointOutsideOpaqueCutter(header, hitPos, pad);
+        if(!outsideClassCutter){
+            if(hitInstance == excludeInstance || !NwbCsgRayPointOutsideInstanceCuttersObb(contextSlot, header, hitInstance, hitPos, pad))
+                return false;
+        }
+    }
+    const VectorSingle p0 = o3 + d3 * minimum;
+    if(NwbCsgRayPointOutsideGlobalReceivers(header, p0, 0.0f))
+        return true;
+    if(!hitIsActiveCsg && NwbCsgRayPointOutsideGlobalReceivers(header, hitPos, pad))
+        return true;
+    return NwbCsgRayNoSingleReceiverContainsBothExclude(contextSlot, header, p0, hitPos, pad, excludeInstance);
+}
+
 b8 NwbCsgRayHitCertifiedForClassExclude(
     const u32 contextSlot,
     const NwbCsgRayContextHeader header,

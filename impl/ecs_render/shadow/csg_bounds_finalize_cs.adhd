@@ -363,6 +363,7 @@ class CsgReceiverBoundsFinalizePipeline{
         u32 threadInvalid = 0u;
         const b8 cpuSharedOpq = (origHeaderFlags & s_ShaderCsgRayHeaderSingleSharedOpaqueCutter) != 0u;
         const b8 cpuSharedTrans = (origHeaderFlags & s_ShaderCsgRayHeaderSingleSharedTransparentCutter) != 0u;
+        const b8 cpuSharedTransSlice = (origHeaderFlags & s_ShaderCsgRayHeaderSharedTransparentCutterSlice) != 0u;
         VectorSingle myCenter = VectorSingle(0.0f);
         VectorSingle myA0 = VectorSingle(0.0f);
         VectorSingle myA1 = VectorSingle(0.0f);
@@ -1014,6 +1015,8 @@ class CsgReceiverBoundsFinalizePipeline{
                     dynamicCutterMask |= s_ShaderCsgRayHeaderSingleSharedOpaqueCutter | (s_ShaderCsgRayHeaderSharedOpaqueCutterMask << s_ShaderCsgRayHeaderSharedOpaqueCutterShift);
                 if(!cpuSharedTrans)
                     dynamicCutterMask |= s_ShaderCsgRayHeaderSingleSharedTransparentCutter;
+                if(!cpuSharedTransSlice)
+                    dynamicCutterMask |= s_ShaderCsgRayHeaderSharedTransparentCutterSlice;
                 newFlags &= ~dynamicCutterMask;
                 const u32 opqCutFlags = g_NwbCsgBoundsOpqAny[0u];
                 const b8 opqCutAny = (opqCutFlags & 1u) != 0u;
@@ -1089,7 +1092,7 @@ class CsgReceiverBoundsFinalizePipeline{
                 if(!cpuSharedOpq && g_NwbCsgSharedOpq[0u] < s_CsgSharedStateInvalid)
                     newFlags |= s_ShaderCsgRayHeaderSingleSharedOpaqueCutter | ((g_NwbCsgSharedOpq[0u] & s_ShaderCsgRayHeaderSharedOpaqueCutterMask) << s_ShaderCsgRayHeaderSharedOpaqueCutterShift);
                 if(!cpuSharedTrans && g_NwbCsgSharedTrans[0u] < s_CsgSharedStateInvalid)
-                    newFlags |= s_ShaderCsgRayHeaderSingleSharedTransparentCutter;
+                    newFlags |= s_ShaderCsgRayHeaderSingleSharedTransparentCutter | s_ShaderCsgRayHeaderSharedTransparentCutterSlice;
             }
             csgContext[8u] = newFlags;
         }

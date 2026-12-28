@@ -897,7 +897,7 @@ b8 NwbRefractionTryResolveHardware(
             f32 capT = geometry.distance;
             u32 capCutter = s_ShaderCsgRayInvalidIndex;
             VectorSingle capNormal = VectorSingle(0.0f);
-            const u32 sharedClosedTransFlags = s_ShaderCsgRayHeaderNoOrdinaryTransparent | s_ShaderCsgRayHeaderAllTransparentClosed | s_ShaderCsgRayHeaderSingleSharedTransparentCutter;
+            const u32 sharedClosedTransFlags = s_ShaderCsgRayHeaderNoOrdinaryTransparent | s_ShaderCsgRayHeaderAllTransparentClosed | s_ShaderCsgRayHeaderSharedTransparentCutterSlice;
             const b8 p0OutsideOtherTrans = (uniqueEntryAssociated && internalBounce == 0u) || (((NWB_REFR_HDR(capCsgHeader).headerFlags & sharedClosedTransFlags) == sharedClosedTransFlags) && geometry.hit && geometry.instance == association.primaryInstance && !geometry.frontFace);
             if(NwbCsgRayTryExactBoxInteriorCap<false, true>(
                 csgContextSlot,
@@ -1075,7 +1075,7 @@ b8 NwbRefractionTryResolveHardware(
                 u32 streamInstFlags = 0u;
                 if(insideVolume)
                     streamInstFlags = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, NWB_REFR_HDR(csgHeader), streamInst).z;
-                const u32 sharedClosedTransFlags = s_ShaderCsgRayHeaderNoOrdinaryTransparent | s_ShaderCsgRayHeaderAllTransparentClosed | s_ShaderCsgRayHeaderSingleSharedTransparentCutter;
+                const u32 sharedClosedTransFlags = s_ShaderCsgRayHeaderNoOrdinaryTransparent | s_ShaderCsgRayHeaderAllTransparentClosed | s_ShaderCsgRayHeaderSharedTransparentCutterSlice;
                 const b8 sharedClosedTransOk = ((NWB_REFR_HDR(csgHeader).headerFlags & sharedClosedTransFlags) == sharedClosedTransFlags) && geometry.hit && geometry.instance == streamInst && !geometry.frontFace;
                 if(
                     insideVolume

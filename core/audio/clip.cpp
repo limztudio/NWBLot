@@ -45,20 +45,25 @@ AudioClip::Data::Data(const u32 rate, const u32 channelCount, const u32 frameCou
 
 
 b8 AudioClip::ValidSamples(const Span<const u8> interleaved)noexcept{
+    constexpr usize s_Bytes = sizeof(SIMDVectorSingle);
+    const auto valid = [interleaved](const usize offset, const usize bytes = sizeof(SIMDVectorSingle))noexcept{
+        SIMDVectorSingle values = VectorZero();
+        FOUNDATION_MEMCPY(&values, sizeof(values), interleaved.data() + offset, bytes);
+        return VectorInBounds(values, s_SIMDOne);
+    };
+
     usize offset = 0u;
-    for(; interleaved.size() - offset >= sizeof(SIMDVectorSingle); offset += sizeof(SIMDVectorSingle)){
-        SIMDVectorSingle samples;
-        FOUNDATION_MEMCPY(&samples, sizeof(samples), interleaved.data() + offset, sizeof(samples));
-        if(VectorMoveMask(VectorInBounds(samples, s_SIMDOne)) != VectorComponentMask::s_XYZW)
+    for(; interleaved.size() - offset >= 4u * s_Bytes; offset += 4u * s_Bytes){
+        const SIMDVectorSingle a = VectorAndInt(valid(offset), valid(offset + s_Bytes));
+        const SIMDVectorSingle b = VectorAndInt(valid(offset + 2u * s_Bytes), valid(offset + 3u * s_Bytes));
+        if(VectorMoveMask(VectorAndInt(a, b)) != VectorComponentMask::s_XYZW)
             return false;
     }
-    if(offset < interleaved.size()){
-        SIMDVectorSingle samples = VectorZero();
-        FOUNDATION_MEMCPY(&samples, sizeof(samples), interleaved.data() + offset, interleaved.size() - offset);
-        if(VectorMoveMask(VectorInBounds(samples, s_SIMDOne)) != VectorComponentMask::s_XYZW)
+    for(; interleaved.size() - offset >= s_Bytes; offset += s_Bytes){
+        if(VectorMoveMask(valid(offset)) != VectorComponentMask::s_XYZW)
             return false;
     }
-    return true;
+    return offset == interleaved.size() || VectorMoveMask(valid(offset, interleaved.size() - offset)) == VectorComponentMask::s_XYZW;
 }
 
 Expected<AudioClip, AudioError::Enum> AudioClip::Allocate(const u32 sampleRate, const u32 channels, const u32 frames){

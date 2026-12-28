@@ -3,6 +3,7 @@
 
 
 #include "decoder.h"
+#include "samples.h"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -78,16 +79,14 @@ Expected<usize, AudioError::Enum> AudioDecoderInput::readPcm(const u32 firstFram
 
 
 b8 IAudioDecoder::Normalize(const Span<f32> samples)noexcept{
-    for(usize i = 0u; i < samples.size(); i += 4u){
-        const usize bytes = Min<usize>(4u, samples.size() - i) * sizeof(f32);
-        SIMDVectorSingle values = VectorZero();
-        FOUNDATION_MEMCPY(&values, sizeof(values), samples.data() + i, bytes);
+    return DecodeAudioSamples(samples, [samples](const usize offset, const usize count, SIMDVectorSingle& values)noexcept{
+        values = VectorZero();
+        FOUNDATION_MEMCPY(&values, sizeof(values), samples.data() + offset, count * sizeof(f32));
         if(!VectorIsFinite(values, VectorComponentMask::s_XYZW))
             return false;
         values = VectorMin(s_SIMDOne, VectorMax(s_SIMDNegativeOne, values));
-        FOUNDATION_MEMCPY(samples.data() + i, bytes, &values, bytes);
-    }
-    return true;
+        return true;
+    });
 }
 
 

@@ -40,6 +40,30 @@ FOUNDATION_INLINE void StoreAudioSamples(const Span<f32> samples, const SIMDVect
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+// Only the final group can contain fewer than four samples.
+template<typename Decode>
+[[nodiscard]] FOUNDATION_INLINE b8 DecodeAudioSamples(const Span<f32> output, const Decode& decode)noexcept{
+    usize offset = 0u;
+    for(; output.size() - offset >= 4u; offset += 4u){
+        SIMDVectorSingle values;
+        if(!decode(offset, 4u, values))
+            return false;
+        StoreAudioSamples<4u>(output.subspan(offset, 4u), values);
+    }
+    if(offset < output.size()){
+        SIMDVectorSingle values;
+        const Span<f32> tail = output.subspan(offset);
+        if(!decode(offset, tail.size(), values))
+            return false;
+        FOUNDATION_MEMCPY(tail.data(), tail.size_bytes(), &values, tail.size_bytes());
+    }
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 NWB_CORE_END
 
 

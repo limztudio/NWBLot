@@ -55,6 +55,10 @@ if(TARGET nwb_physics)
     target_link_libraries(nwb_test_common_physics PUBLIC nwb_physics nwb_common nwb_alloc)
 endif()
 
+nwb_declare_static_library(nwb_test_common_audio)
+nwb_target_adhd_sources(nwb_test_common_audio NAMESPACE "NWB::Tests::AudioCases" SOURCES "${CMAKE_CURRENT_LIST_DIR}/common/audio_stream.adhd")
+target_link_libraries(nwb_test_common_audio PUBLIC nwb_audio)
+
 function(nwb_declare_gtest_executable target)
     nwb_declare_executable(${target})
     target_sources(${target} PRIVATE "${CMAKE_SOURCE_DIR}/tests/common/gtest_entry.cpp")

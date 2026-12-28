@@ -136,19 +136,25 @@ void AudioMixer::Acoustics::route(const u32 index, const Span<f32> output)noexce
         tail = true;
     }
 
-    const u32 remaining = lane.remaining;
+    const SIMDVectorSingle target = VectorSet(lane.target.occlusion, lane.target.occlusion, lane.target.reverb, lane.target.reverb);
     usize i = 0u;
     for(; i + 4u <= output.size(); i += 4u){
-        const u32 first = remaining - Min(remaining, static_cast<u32>(i / s_AudioChannels) + 1u);
-        const SIMDVectorSingle levels = __hidden_audio_acoustics::Levels(lane.current, lane.target, first, first ? first - 1u : 0u);
-        __hidden_audio_acoustics::Route<4u>(dry.subspan(i), filtered.empty() ? filtered : filtered.subspan(i), output.subspan(i), room.empty() ? room : room.subspan(i), levels);
+        SIMDVectorSingle levels = target;
+        if(lane.remaining){
+            const u32 first = lane.remaining - 1u;
+            lane.remaining -= Min(lane.remaining, 2u);
+            levels = __hidden_audio_acoustics::Levels(lane.current, lane.target, first, lane.remaining);
+        }
+        __hidden_audio_acoustics::Route<4u>(dry.subspan(i, 4u), filtered.empty() ? filtered : filtered.subspan(i, 4u), output.subspan(i, 4u), room.empty() ? room : room.subspan(i, 4u), levels);
     }
     if(i < output.size()){
-        const u32 first = remaining - Min(remaining, static_cast<u32>(i / s_AudioChannels) + 1u);
-        const SIMDVectorSingle levels = __hidden_audio_acoustics::Levels(lane.current, lane.target, first, first);
-        __hidden_audio_acoustics::Route<2u>(dry.subspan(i), filtered.empty() ? filtered : filtered.subspan(i), output.subspan(i), room.empty() ? room : room.subspan(i), levels);
+        SIMDVectorSingle levels = target;
+        if(lane.remaining){
+            --lane.remaining;
+            levels = __hidden_audio_acoustics::Levels(lane.current, lane.target, lane.remaining, lane.remaining);
+        }
+        __hidden_audio_acoustics::Route<2u>(dry.subspan(i, 2u), filtered.empty() ? filtered : filtered.subspan(i, 2u), output.subspan(i, 2u), room.empty() ? room : room.subspan(i, 2u), levels);
     }
-    lane.remaining -= Min(remaining, static_cast<u32>(output.size() / s_AudioChannels));
     if(!lane.remaining){
         lane.current = lane.target;
         if(lane.current.occlusion == 0.0f)
@@ -161,9 +167,9 @@ void AudioMixer::Acoustics::process(const Span<f32> output)noexcept NWB_AUDIO_NO
     plan.process(capacity, 1u, room, { history.get(), samples });
     usize i = 0u;
     for(; i + 4u <= output.size(); i += 4u)
-        __hidden_audio_acoustics::Accumulate<4u>(output.subspan(i), LoadAudioSamples<4u>(room.subspan(i)));
+        __hidden_audio_acoustics::Accumulate<4u>(output.subspan(i, 4u), LoadAudioSamples<4u>(room.subspan(i)));
     if(i < output.size())
-        __hidden_audio_acoustics::Accumulate<2u>(output.subspan(i), LoadAudioSamples<2u>(room.subspan(i)));
+        __hidden_audio_acoustics::Accumulate<2u>(output.subspan(i, 2u), LoadAudioSamples<2u>(room.subspan(i)));
     FOUNDATION_MEMSET(room.data(), 0, room.size_bytes());
 }
 

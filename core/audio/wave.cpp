@@ -3,6 +3,7 @@
 
 
 #include "clip.h"
+#include "samples.h"
 
 #include <global/bit.h>
 
@@ -142,20 +143,20 @@ template<usize Width>
     constexpr u32 s_Bias = Width == 1u ? 0x80u : 0u;
     const u32 paddingMask = (1u << source.format.paddingBits) - 1u;
     const SIMDVectorSingle scale = VectorReplicate(0x1p-31f);
-    for(usize index = 0u; index < destination.size(); index += 4u){
-        const usize count = Min<usize>(4u, destination.size() - index);
+    return DecodeAudioSamples(destination, [&](const usize index, const usize count, SIMDVectorSingle& decoded)noexcept{
         Array<i32, 4u> lanes{};
+        u32 bits = 0u;
         for(usize lane = 0u; lane < count; ++lane){
             const u32 raw = SampleBits<Width>(source.samples, (index + lane) * Width);
-            if((raw & paddingMask) != 0u)
-                return false;
+            bits |= raw;
             lanes[lane] = BitCast<i32>((raw ^ s_Bias) << s_Shift);
         }
+        if((bits & paddingMask) != 0u)
+            return false;
         const SIMDVectorSingle values = VectorSet(static_cast<f32>(lanes[0]), static_cast<f32>(lanes[1]), static_cast<f32>(lanes[2]), static_cast<f32>(lanes[3]));
-        const SIMDVectorSingle decoded = VectorMultiply(values, scale);
-        FOUNDATION_MEMCPY(destination.data() + index, (destination.size() - index) * sizeof(f32), &decoded, count * sizeof(f32));
-    }
-    return true;
+        decoded = VectorMultiply(values, scale);
+        return true;
+    });
 }
 
 

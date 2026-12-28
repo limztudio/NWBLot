@@ -430,6 +430,101 @@ void VerifyAudioVoiceManagement_RestartsUseRetiringSlotsBeforeDisplacingUnrelate
     }
 }
 
+void VerifyAudioVoiceManagement_SparseSlotsKeepMixOrderAndReuseTheFirstHoleAfterCollection(){
+    AudioMixerConfig config;
+    config.maxVoices = 130u;
+    config.memoryBudgetBytes = AudioRendererRequiredMixerBytes(config);
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start(config).has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    const Array<f32, 4u> pcm = Array<f32, 4u>(0.75f, -0.75f, 0.00000001f, 0.25f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceHandle previous;
+    for(u32 i = 0u; i < config.maxVoices; ++i){
+        AudioVoiceParams params;
+        params.looping = i == 0u || i == 64u || i == 129u;
+        if(params.looping){
+            if(i == 64u)
+                params.startFrame = 1u;
+            if(i == 129u)
+                params.startFrame = 2u;
+        }
+        else{
+            params.startFrame = 3u;
+            params.volume = 0.0f;
+        }
+        const auto started = mixer.play(clip.value(), params);
+        ASSERT_TRUE(started.has_value());
+        if(i == 1u)
+            previous = started.value();
+    }
+    Array<f32, 2u> frame;
+    mut Span<f32> output(frame.data(), frame.size());
+    ASSERT_TRUE(renderer.render(output).has_value());
+    EXPECT_EQ(frame[0u], pcm[2u]);
+    EXPECT_EQ(mixer.collectFinished().value(), 127u);
+    EXPECT_EQ(mixer.collectFinished().value(), 0u);
+    EXPECT_EQ(mixer.stats().value().playing, 3u);
+
+    // The two large samples must cancel before adding the small one.
+    Array<f32, 8u> cycle;
+    mut Span<f32> samples(cycle.data(), cycle.size());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(cycle[6u], pcm[2u]);
+    const auto reused = mixer.play(clip.value());
+    ASSERT_TRUE(reused.has_value());
+    EXPECT_EQ(reused.value().index, previous.index);
+    EXPECT_FALSE(mixer.snapshot(previous).has_value());
+}
+
+void VerifyAudioVoiceManagement_CancellationAndFadeCompletionFreeTheRenderSlotOnTheNextRange(){
+    AudioMixerConfig config;
+    config.maxVoices = 3u;
+    config.maxRenderedVoices = 1u;
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start(config).has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    const Array<f32, 1u> pcm = Array<f32, 1u>(0.25f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.looping = true;
+    params.priority = 3u;
+    params.pan = -1.0f;
+    const auto left = mixer.play(clip.value(), params);
+    params.priority = 2u;
+    params.pan = 1.0f;
+    const auto right = mixer.play(clip.value(), params);
+    params.priority = 1u;
+    params.pan = 0.0f;
+    const auto center = mixer.play(clip.value(), params);
+    ASSERT_TRUE(left.has_value() && right.has_value() && center.has_value());
+
+    Array<f32, 6u> pcmOut;
+    mut Span<f32> output(pcmOut.data(), pcmOut.size());
+    ASSERT_TRUE(renderer.render(output).has_value());
+    ASSERT_TRUE(renderer.render(output).has_value());
+    EXPECT_EQ(pcmOut[0u], 0.25f);
+    EXPECT_EQ(pcmOut[1u], 0.0f);
+    ASSERT_TRUE(mixer.cancel(left.value()).has_value());
+    ASSERT_TRUE(renderer.render(output).has_value());
+    EXPECT_EQ(pcmOut[0u], 0.0f);
+    EXPECT_EQ(pcmOut[1u], 0.25f);
+
+    AudioVoiceMix fade;
+    fade.volume = 0.0f;
+    fade.pan = 1.0f;
+    ASSERT_TRUE(mixer.setMix(right.value(), fade, 3u).has_value());
+    ASSERT_TRUE(renderer.render(output).has_value());
+    EXPECT_EQ(pcmOut[5u], 0.0f);
+    ASSERT_TRUE(renderer.render(output).has_value());
+    EXPECT_EQ(pcmOut[0u], 0.25f);
+    EXPECT_EQ(pcmOut[1u], 0.25f);
+    EXPECT_EQ(mixer.snapshot(right.value()).value().state, AudioVoiceState::Virtual);
+    EXPECT_EQ(mixer.snapshot(center.value()).value().state, AudioVoiceState::Playing);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -443,6 +538,8 @@ NWB_ADHD_GTEST(AudioVoiceManagement, SilentAutomationAndFractionalLoopsMatchAnAl
 NWB_ADHD_GTEST(AudioVoiceManagement, DefaultLivePoolRanksEveryVoiceWithoutAllocatingDuringPlayback, VerifyAudioVoiceManagement_DefaultLivePoolRanksEveryVoiceWithoutAllocatingDuringPlayback)
 NWB_ADHD_GTEST(AudioVoiceManagement, ReplacingLiveClipsKeepsOwnershipUntilTheWorkerRetiresThem, VerifyAudioVoiceManagement_ReplacingLiveClipsKeepsOwnershipUntilTheWorkerRetiresThem)
 NWB_ADHD_GTEST(AudioVoiceManagement, RestartsUseRetiringSlotsBeforeDisplacingUnrelatedVoices, VerifyAudioVoiceManagement_RestartsUseRetiringSlotsBeforeDisplacingUnrelatedVoices)
+NWB_ADHD_GTEST(AudioVoiceManagement, SparseSlotsKeepMixOrderAndReuseTheFirstHoleAfterCollection, VerifyAudioVoiceManagement_SparseSlotsKeepMixOrderAndReuseTheFirstHoleAfterCollection)
+NWB_ADHD_GTEST(AudioVoiceManagement, CancellationAndFadeCompletionFreeTheRenderSlotOnTheNextRange, VerifyAudioVoiceManagement_CancellationAndFadeCompletionFreeTheRenderSlotOnTheNextRange)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

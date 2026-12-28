@@ -32,8 +32,12 @@ class AudioOcclusionBox{
         const VectorSingle rotation = VectorSingle(this.rotation);
         const VectorSingle half = VectorSingle(0.5f);
         const VectorSingle extent = VectorSingle(this.halfSize);
-        const VectorSingle direction = Vector3InverseRotate(VectorSingle(end - start, 0.0f) * half, rotation);
-        const VectorSingle midpoint = Vector3InverseRotate(VectorSingle(start * half + end * half - VectorSingle(this.center), 0.0f), rotation);
+        VectorSingle direction = VectorSingle(end - start, 0.0f) * half;
+        VectorSingle midpoint = VectorSingle(start * half + end * half - VectorSingle(this.center), 0.0f);
+        if(!Vector3LessOrEqual(Abs(rotation), VectorSingle(0.0f))){
+            direction = Vector3InverseRotate(direction, rotation);
+            midpoint = Vector3InverseRotate(midpoint, rotation);
+        }
         const VectorSingle reach = Abs(direction);
         if(!Vector3LessOrEqual(Abs(midpoint), extent + reach))
             return false;
@@ -80,6 +84,8 @@ class AudioEnvironment{
         if(!spatial.enabled || spatial.gain <= 0.0f)
             return result;
         result.reverb = this.reverb;
+        if(this.obstacles.empty())
+            return result;
         const VectorSingle offset = VectorSingle(emitter - listener, 0.0f);
         if(Dot(offset.xyz, offset.xyz) == 0.0f)
             return result;

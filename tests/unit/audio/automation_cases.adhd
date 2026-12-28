@@ -372,6 +372,44 @@ void VerifyAudioAutomation_PostFaderHistoryAndSendsSurviveAFadeToZero(){
     EXPECT_EQ(output[0u], 0.0f);
 }
 
+void VerifyAudioAutomation_ZeroVolumePitchRampRejoinsAtExactlyTheAudibleCursor(){
+    Array<f32, 1034u> pcm;
+    for(usize i = 0u; i < pcm.size(); ++i)
+        pcm[i] = cast<f32>(i % 31u) / 32.0f - 0.5f;
+    const auto clip = CreateAudioClip(Span<f32>(pcm), 44100u, 2u);
+    ASSERT_TRUE(clip.has_value());
+    AudioRenderer silent;
+    AudioRenderer audible;
+    ASSERT_TRUE(silent.start().has_value() && audible.start().has_value());
+    AudioVoiceParams params;
+    params.pitch = 0.875f;
+    params.looping = true;
+    const auto reference = audible.mixer().play(clip.value(), params);
+    params.volume = 0.0f;
+    const auto voice = silent.mixer().play(clip.value(), params);
+    ASSERT_TRUE(reference.has_value() && voice.has_value());
+    AudioVoiceMix mix;
+    mix.pitch = 1.1875f;
+    ASSERT_TRUE(audible.mixer().setMix(reference.value(), mix, 253u).has_value());
+    mix.volume = 0.0f;
+    ASSERT_TRUE(silent.mixer().setMix(voice.value(), mix, 253u).has_value());
+
+    Array<f32, 522u> output;
+    Array<f32, 522u> expected;
+    mut Span<f32> samples(output.data(), output.size());
+    mut Span<f32> comparison(expected.data(), expected.size());
+    ASSERT_TRUE(silent.render(samples).has_value() && audible.render(comparison).has_value());
+    for(const f32 sample : output)
+        ASSERT_EQ(sample, 0.0f);
+    EXPECT_EQ(silent.mixer().snapshot(voice.value()).value().state, AudioVoiceState::Playing);
+    EXPECT_EQ(silent.mixer().snapshot(voice.value()).value().sourceFrame, audible.mixer().snapshot(reference.value()).value().sourceFrame);
+
+    ASSERT_TRUE(silent.mixer().setVolume(voice.value(), 1.0f).has_value());
+    ASSERT_TRUE(silent.render(samples).has_value() && audible.render(comparison).has_value());
+    for(usize i = 0u; i < output.size(); ++i)
+        ASSERT_EQ(output[i], expected[i]);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -384,6 +422,7 @@ NWB_ADHD_GTEST(AudioAutomation, FractionalPitchAndSnapshotFadesAreIndependentOfR
 NWB_ADHD_GTEST(AudioAutomation, LiveAutomationFitsTheDefaultVoicePoolWithNoGrowth, VerifyAudioAutomation_LiveAutomationFitsTheDefaultVoicePoolWithNoGrowth)
 NWB_ADHD_GTEST(AudioAutomation, EventBindingsRejectAmbiguityAndFailedUpdatesCannotLeakIntoOtherControls, VerifyAudioAutomation_EventBindingsRejectAmbiguityAndFailedUpdatesCannotLeakIntoOtherControls)
 NWB_ADHD_GTEST(AudioAutomation, PostFaderHistoryAndSendsSurviveAFadeToZero, VerifyAudioAutomation_PostFaderHistoryAndSendsSurviveAFadeToZero)
+NWB_ADHD_GTEST(AudioAutomation, ZeroVolumePitchRampRejoinsAtExactlyTheAudibleCursor, VerifyAudioAutomation_ZeroVolumePitchRampRejoinsAtExactlyTheAudibleCursor)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

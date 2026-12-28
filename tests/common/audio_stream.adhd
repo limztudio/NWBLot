@@ -1,0 +1,41 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class FixtureDecoder : IAudioDecoder{
+    private AudioClip m_clip;
+
+
+    public FixtureDecoder(const AudioClip clip){ this.m_clip = clip; }
+
+    public Expected<AudioStreamInfo, AudioError> open()override{
+        AudioStreamInfo format;
+        format.sampleRate = this.m_clip.sampleRate();
+        format.channels = this.m_clip.channels();
+        format.frameCount = this.m_clip.frameCount();
+        return format;
+    }
+
+    public Expected<usize, AudioError> readFrames(const u32 firstFrame, mut Span<f32> destination)override{
+        const Span<f32> samples = this.m_clip.samples();
+        const usize first = cast<usize>(firstFrame) * this.m_clip.channels();
+        for(usize i = 0u; i < destination.size(); ++i)
+            destination[i] = samples[first + i];
+        return destination.size() / this.m_clip.channels();
+    }
+}
+
+class StreamingFixture : IAudioStreamSource{
+    private AudioClip m_clip;
+
+
+    public StreamingFixture(const AudioClip clip){ this.m_clip = clip; }
+
+    public Expected<void, AudioError> open(const Name path, mut AudioDecoderSlot decoder)const override{
+        return decoder.open<FixtureDecoder>(this.m_clip);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

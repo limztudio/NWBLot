@@ -151,6 +151,41 @@ void VerifyAudioWave_RejectsTruncationFormatMismatchAndUnalignedFrames(){
     EXPECT_FALSE(DecodeWaveClip(bytes).has_value());
 }
 
+void VerifyAudioWave_ExtensiblePcmRejectsPaddingBitsInEveryLaneAndTheFinalSample(){
+    Vector<u8> payload;
+    for(u32 i = 0u; i < 5u; ++i)
+        WaveU16(payload, (i + 1u) * 4096u);
+    Vector<u8> bytes = WaveBytes(1u, 1u, 16u, payload, true);
+    // The fixture places its extensible format after a padded metadata chunk.
+    bytes[48u] = 12u;
+    const auto clip = DecodeWaveClip(bytes);
+    ASSERT_TRUE(clip.has_value());
+    ASSERT_EQ(clip.value().frameCount(), 5u);
+    const usize first = bytes.size() - payload.size();
+    for(usize i = 0u; i < 5u; ++i){
+        EXPECT_EQ(clip.value().samples()[i], cast<f32>(i + 1u) * 0.125f);
+        bytes[first + 2u * i] = 1u;
+        const auto invalid = DecodeWaveClip(bytes);
+        ASSERT_FALSE(invalid.has_value());
+        EXPECT_EQ(invalid.error(), AudioError::InvalidWave);
+        bytes[first + 2u * i] = 0u;
+    }
+}
+
+void VerifyAudioWave_FloatValidationRejectsEveryInvalidLaneAcrossFullGroupsAndATail(){
+    Array<f32, 23u> samples;
+    for(usize i = 0u; i < samples.size(); ++i)
+        samples[i] = cast<f32>(i % 3u) - 1.0f;
+    ASSERT_TRUE(CreateAudioClip(Span<f32>(samples), s_AudioSampleRate, 1u).has_value());
+    for(usize i = 0u; i < samples.size(); ++i){
+        samples[i] = bit_cast<f32>(0x7fc00000u);
+        EXPECT_FALSE(CreateAudioClip(Span<f32>(samples), s_AudioSampleRate, 1u).has_value());
+        samples[i] = -1.01f;
+        EXPECT_FALSE(CreateAudioClip(Span<f32>(samples), s_AudioSampleRate, 1u).has_value());
+        samples[i] = 0.0f;
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -159,6 +194,8 @@ NWB_ADHD_GTEST(AudioWave, ConvertsIntegerWidthsAndSkipsPaddedMetadata, VerifyAud
 NWB_ADHD_GTEST(AudioWave, AdmitsExtensibleFloatAndRejectsNonFiniteAndOutOfRangeData, VerifyAudioWave_AdmitsExtensibleFloatAndRejectsNonFiniteAndOutOfRangeData)
 NWB_ADHD_GTEST(AudioWave, FinalOddChunkUsesOnlyDeclaredSamples, VerifyAudioWave_FinalOddChunkUsesOnlyDeclaredSamples)
 NWB_ADHD_GTEST(AudioWave, RejectsTruncationFormatMismatchAndUnalignedFrames, VerifyAudioWave_RejectsTruncationFormatMismatchAndUnalignedFrames)
+NWB_ADHD_GTEST(AudioWave, ExtensiblePcmRejectsPaddingBitsInEveryLaneAndTheFinalSample, VerifyAudioWave_ExtensiblePcmRejectsPaddingBitsInEveryLaneAndTheFinalSample)
+NWB_ADHD_GTEST(AudioWave, FloatValidationRejectsEveryInvalidLaneAcrossFullGroupsAndATail, VerifyAudioWave_FloatValidationRejectsEveryInvalidLaneAcrossFullGroupsAndATail)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

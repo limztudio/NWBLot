@@ -14,6 +14,7 @@
 #include <core/alloc/persistent.h>
 
 #include <global/atomic.h>
+#include <global/bit.h>
 #include <global/optional.h>
 #include <global/thread.h>
 
@@ -165,6 +166,60 @@ private:
         u16 action = s_NoAction;
     };
 
+    // The producer tracks retained sources. The renderer tracks started voices.
+    // Each set has a single owner and visits occupied slots in mixer order.
+    struct VoiceSet{
+        static constexpr u32 s_WordBits = sizeof(u64) * 8u;
+
+        struct Cursor{
+            Span<const u64> words;
+            u64 pending = 0u;
+            u32 next = 0u;
+            u16 index = 0u;
+
+
+            [[nodiscard]] b8 advance()noexcept{
+                while(!pending){
+                    if(next == words.size())
+                        return false;
+                    pending = words[next++];
+                }
+                index = static_cast<u16>((next - 1u) * s_WordBits + CountTrailingZeros(pending));
+                pending &= pending - 1u;
+                return true;
+            }
+        };
+
+
+        PersistentUniquePtr<u64[]> words;
+        u32 used = 0u;
+        u32 count = 0u;
+
+
+        [[nodiscard]] static constexpr u32 WordCount(const u32 capacity)noexcept{ return (capacity + s_WordBits - 1u) / s_WordBits; }
+        [[nodiscard]] Cursor cursor()const noexcept{ return { { words.get(), used } }; }
+        void insert(const u32 index)noexcept{
+            const u32 word = index / s_WordBits;
+            const u64 mask = 1ull << (index % s_WordBits);
+            while(used <= word)
+                words[used++] = 0u;
+            if(!(words[word] & mask)){
+                words[word] |= mask;
+                ++count;
+            }
+        }
+        void erase(const u32 index)noexcept{
+            words[index / s_WordBits] &= ~(1ull << (index % s_WordBits));
+            --count;
+            while(used && !words[used - 1u])
+                --used;
+        }
+        void clear()noexcept{
+            used = 0u;
+            count = 0u;
+        }
+    };
+
     struct Slot{
         AudioClip clip;
         u64 generation = 0u;
@@ -185,7 +240,7 @@ private:
         [[nodiscard]] b8 retiring()const noexcept{ return stopping || cancelled.load(MemoryOrder::relaxed); }
     };
 
-    static_assert(Atomic<AudioVoiceSnapshot>::is_always_lock_free && Atomic<u64>::is_always_lock_free && Atomic<b8>::is_always_lock_free);
+    static_assert(Atomic<AudioVoiceSnapshot>::is_always_lock_free && Atomic<u64>::is_always_lock_free && Atomic<u32>::is_always_lock_free && Atomic<b8>::is_always_lock_free);
 
 
 private:
@@ -255,6 +310,7 @@ public:
 
 private:
     [[nodiscard]] Expected<void, AudioError::Enum> prepare(Alloc::PersistentArena& arena, const AudioMixerConfig& config);
+    void resetCounters()noexcept;
     void reset()noexcept;
     void release()noexcept;
     void releaseStream(u32 index)noexcept;
@@ -304,7 +360,14 @@ private:
     u32 m_renderLimit = 0u;
     u32 m_capacity = 0u;
     u32 m_commandCapacity = 0u;
+    VoiceSet m_assigned;
+    u32 m_admissions = 0u;
+    u32 m_observedRetirements = 0u;
+    u16 m_firstCandidate = 0u;
     alignas(64) Atomic<u64> m_renderHead{ 0u };
+    Atomic<u32> m_retirements{ 0u };
+    VoiceSet m_live;
+    u16 m_selectedCount = s_NoSlot;
     alignas(64) Atomic<u64> m_published{ 0u };
     alignas(64) Atomic<u64> m_consumed{ 0u };
 };

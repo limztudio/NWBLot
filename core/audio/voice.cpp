@@ -22,69 +22,243 @@ namespace __hidden_audio_voice{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-FOUNDATION_INLINE SIMDVectorSingle RampGains(const AudioVoice& voice, const SIMDVectorSingle target, const u32 first, const u32 second)noexcept{
-    const f32 a = static_cast<f32>(first);
-    const f32 b = static_cast<f32>(second);
-    const SIMDVectorSingle weight = VectorDivide(VectorSet(a, a, b, b), VectorReplicate(static_cast<f32>(voice.rampFrames)));
-    const SIMDVectorSingle start = VectorSet(voice.startLeft, voice.startRight, voice.startLeft, voice.startRight);
+inline constexpr f32 s_InverseFrameUnits = 1.0f / static_cast<f32>(AudioVoice::s_FrameUnits);
+
+
+struct GainPairs{
+    SIMDVectorSingle first;
+    SIMDVectorSingle second;
+};
+
+
+FOUNDATION_INLINE SIMDVectorSingle Blend(const SIMDVectorSingle start, const SIMDVectorSingle target, const SIMDVectorSingle weight)noexcept{
     return VectorMultiplyAdd(start, weight, VectorMultiply(target, VectorSubtract(s_SIMDOne, weight)));
 }
 
 template<usize Frames>
-FOUNDATION_INLINE void Accumulate(AudioVoice& voice, const Span<f32> output, SIMDVectorSingle stereo, SIMDVectorSingle gains, AudioGainRamp& envelope)noexcept{
+FOUNDATION_INLINE SIMDVectorSingle RampWeights(u32& remaining, const u32 frames)noexcept{
+    // Subtract in double precision so even long u32 ramps round only after the offset.
+    const SIMDVectorDouble times = VectorDoubleSubtract(VectorDoubleReplicate(remaining), VectorDoubleSet(1.0, 2.0, 3.0, 4.0));
+    remaining -= Min<u32>(remaining, Frames);
+    return VectorDivide(VectorMax(ConvertVectorDoubleToSingle(times), VectorZero()), VectorReplicate(static_cast<f32>(frames)));
+}
+
+template<usize Frames>
+FOUNDATION_INLINE GainPairs NextGains(AudioVoice& voice, const SIMDVectorSingle gains, AudioGainRamp& envelope)noexcept{
+    GainPairs result{ gains, gains };
+    if(voice.rampRemaining){
+        const SIMDVectorSingle start = VectorSet(voice.startLeft, voice.startRight, voice.startLeft, voice.startRight);
+        const SIMDVectorSingle weights = RampWeights<Frames>(voice.rampRemaining, voice.rampFrames);
+        result.first = Blend(start, gains, VectorSwizzle<0, 0, 1, 1>(weights));
+        if constexpr(Frames == 4u)
+            result.second = Blend(start, gains, VectorSwizzle<2, 2, 3, 3>(weights));
+    }
+    if(envelope.remaining || envelope.target != 1.0f){
+        SIMDVectorSingle fade = VectorReplicate(envelope.target);
+        if(envelope.remaining)
+            fade = Blend(VectorReplicate(envelope.start), fade, RampWeights<Frames>(envelope.remaining, envelope.frames));
+        result.first = VectorMultiply(result.first, VectorSwizzle<0, 0, 1, 1>(fade));
+        if constexpr(Frames == 4u)
+            result.second = VectorMultiply(result.second, VectorSwizzle<2, 2, 3, 3>(fade));
+    }
+    return result;
+}
+
+FOUNDATION_INLINE SIMDVectorSingle Downmix(const SIMDVectorSingle stereo)noexcept{
+    return VectorMultiply(VectorAdd(stereo, VectorSwizzle<1, 0, 3, 2>(stereo)), VectorReplicate(0.5f));
+}
+
+template<usize Frames>
+FOUNDATION_INLINE void AddSamples(const Span<f32> output, const SIMDVectorSingle stereo, const SIMDVectorSingle gains)noexcept{
     constexpr usize s_Samples = Frames * s_AudioChannels;
-    if(voice.spatial && voice.channels == 2u)
-        stereo = VectorMultiply(VectorAdd(stereo, VectorSwizzle<1, 0, 3, 2>(stereo)), VectorReplicate(0.5f));
-    if(voice.rampRemaining != 0u){
-        const u32 first = voice.rampRemaining - 1u;
-        voice.rampRemaining -= Min<u32>(voice.rampRemaining, Frames);
-        gains = RampGains(voice, gains, first, voice.rampRemaining);
-    }
-    if(envelope.remaining){
-        const f32 a = static_cast<f32>(envelope.remaining - 1u);
-        envelope.remaining -= Min<u32>(envelope.remaining, Frames);
-        const f32 b = static_cast<f32>(envelope.remaining);
-        const SIMDVectorSingle weight = VectorDivide(VectorSet(a, a, b, b), VectorReplicate(static_cast<f32>(envelope.frames)));
-        const SIMDVectorSingle fade = VectorMultiplyAdd(VectorReplicate(envelope.start), weight, VectorMultiply(VectorReplicate(envelope.target), VectorSubtract(s_SIMDOne, weight)));
-        gains = VectorMultiply(gains, fade);
-    }
-    else if(envelope.target != 1.0f)
-        gains = VectorMultiply(gains, VectorReplicate(envelope.target));
     const SIMDVectorSingle sum = LoadAudioSamples<s_Samples>(output);
     StoreAudioSamples<s_Samples>(output, VectorMultiplyAdd(stereo, gains, sum));
 }
 
+template<usize Frames>
+FOUNDATION_INLINE void Accumulate(AudioVoice& voice, const Span<f32> output, SIMDVectorSingle stereo, const SIMDVectorSingle gains, AudioGainRamp& envelope)noexcept{
+    if(voice.spatial && voice.channels == 2u)
+        stereo = Downmix(stereo);
+    AddSamples<Frames>(output, stereo, NextGains<Frames>(voice, gains, envelope).first);
+}
+
+FOUNDATION_INLINE b8 Silent(const AudioVoice& voice, const AudioGainRamp& envelope)noexcept{
+    return voice.virtualized || (!voice.rampRemaining && voice.left == 0.0f && voice.right == 0.0f) || (!envelope.remaining && envelope.target == 0.0f);
+}
+
 template<usize Channels>
-void MixDirect(AudioVoice& voice, Span<f32> output, const SIMDVectorSingle gains, AudioGainRamp& envelope)noexcept{
-    const usize frames = voice.samples.size() / Channels;
-    usize cursor = voice.sourceFrame();
+FOUNDATION_INLINE SIMDVectorSingle LoadPair(const Span<const f32> source)noexcept{
+    if constexpr(Channels == 1u)
+        return VectorSwizzle<0, 0, 1, 1>(LoadAudioSamples<2u>(source));
+    else
+        return LoadAudioSamples<4u>(source);
+}
+
+template<usize Channels, b8 Spatial>
+FOUNDATION_INLINE void MixFour(const Span<const f32> source, const Span<f32> output, const SIMDVectorSingle firstScale, const SIMDVectorSingle secondScale)noexcept{
+    const SIMDVectorSingle a = LoadAudioSamples<4u>(source);
+    SIMDVectorSingle first;
+    SIMDVectorSingle second;
+    if constexpr(Channels == 1u){
+        first = VectorSwizzle<0, 0, 1, 1>(a);
+        second = VectorSwizzle<2, 2, 3, 3>(a);
+    }
+    else{
+        const SIMDVectorSingle b = LoadAudioSamples<4u>(source.subspan(2u * Channels));
+        first = Spatial ? Downmix(a) : a;
+        second = Spatial ? Downmix(b) : b;
+    }
+    AddSamples<2u>(output.first(4u), first, firstScale);
+    AddSamples<2u>(output.subspan(4u, 4u), second, secondScale);
+}
+
+template<usize Channels, b8 Spatial>
+FOUNDATION_INLINE void MixSpan(AudioVoice& voice, const Span<const f32> source, const Span<f32> output, AudioGainRamp& envelope)noexcept{
+    const usize frames = output.size() / s_AudioChannels;
+    const SIMDVectorSingle gains = VectorSet(voice.left, voice.right, voice.left, voice.right);
+    const SIMDVectorSingle scale = VectorMultiply(gains, VectorReplicate(envelope.target));
+    usize i = 0u;
+    for(; i + 3u < frames && (voice.rampRemaining || envelope.remaining); i += 4u){
+        const GainPairs next = NextGains<4u>(voice, gains, envelope);
+        MixFour<Channels, Spatial>(source.subspan(i * Channels), output.subspan(i * s_AudioChannels, 8u), next.first, next.second);
+    }
+    for(; i + 3u < frames; i += 4u)
+        MixFour<Channels, Spatial>(source.subspan(i * Channels), output.subspan(i * s_AudioChannels, 8u), scale, scale);
+    if(i + 1u < frames){
+        const SIMDVectorSingle pair = LoadPair<Channels>(source.subspan(i * Channels));
+        Accumulate<2u>(voice, output.subspan(i * s_AudioChannels, 4u), pair, gains, envelope);
+        i += 2u;
+    }
+    if(i < frames){
+        const usize last = i * Channels;
+        Accumulate<1u>(voice, output.subspan(i * s_AudioChannels, s_AudioChannels), VectorSet(source[last], source[last + Channels - 1u], 0.0f, 0.0f), gains, envelope);
+    }
+}
+
+// Both a looping clip and a streaming ring can cross a physical boundary within one render range.
+template<usize Channels, b8 Spatial>
+void MixDirect(AudioVoice& voice, const Span<const f32> samples, const usize frames, usize cursor, Span<f32> output, AudioGainRamp envelope)noexcept{
     while(!output.empty()){
         const usize count = Min(frames - cursor, output.size() / s_AudioChannels);
-        usize i = 0u;
-        for(; i + 1u < count; i += 2u){
-            SIMDVectorSingle stereo;
-            if constexpr(Channels == 2u)
-                stereo = LoadAudioSamples<4u>(voice.samples.subspan((cursor + i) * Channels));
-            else{
-                const f32 first = voice.samples[cursor + i];
-                const f32 second = voice.samples[cursor + i + 1u];
-                stereo = VectorSet(first, first, second, second);
-            }
-            Accumulate<2u>(voice, output.subspan(i * 2u), stereo, gains, envelope);
-        }
-        if(i < count){
-            const usize last = (cursor + i) * Channels;
-            Accumulate<1u>(voice, output.subspan(i * 2u), VectorSet(voice.samples[last], voice.samples[last + Channels - 1u], 0.0f, 0.0f), gains, envelope);
-        }
-        output = output.subspan(count * s_AudioChannels);
-        cursor += count;
-        if(cursor == frames){
-            if(!voice.looping)
-                break;
-            cursor = 0u;
-        }
+        const Span<const f32> source = samples.subspan(cursor * Channels);
+        const Span<f32> destination = output.first(count * s_AudioChannels);
+        MixSpan<Channels, Spatial>(voice, source, destination, envelope);
+        output = output.subspan(destination.size());
+        cursor = 0u;
     }
-    voice.position = cursor * AudioVoice::s_FrameUnits;
+}
+
+FOUNDATION_INLINE void MixDirect(AudioVoice& voice, const Span<const f32> samples, const usize frames, const usize cursor, const Span<f32> output, const AudioGainRamp envelope)noexcept{
+    if(voice.channels == 1u)
+        MixDirect<1u, false>(voice, samples, frames, cursor, output, envelope);
+    else if(voice.spatial)
+        MixDirect<2u, true>(voice, samples, frames, cursor, output, envelope);
+    else
+        MixDirect<2u, false>(voice, samples, frames, cursor, output, envelope);
+}
+
+// The span bound in resample keeps every step below the signed conversion limit.
+// Round the interpolated pitch to f32 before computing the fixed-point step.
+void PitchSteps(AudioVoice& voice, const Span<u64> steps)noexcept{
+    const SIMDVectorDouble start = VectorDoubleReplicate(voice.startPitch);
+    const SIMDVectorDouble target = VectorDoubleReplicate(voice.pitch);
+    const SIMDVectorDouble duration = VectorDoubleReplicate(voice.pitchFrames);
+    const SIMDVectorDouble rate = VectorDoubleReplicate(static_cast<f64>(voice.sampleRate) * 0x1p16);
+    const f64 first = static_cast<f64>(voice.pitchRemaining) - 1.0;
+    SIMDVectorDouble remaining = VectorDoubleSet(first, first - 1.0, first - 2.0, first - 3.0);
+    for(usize i = 0u; i < steps.size(); i += 4u){
+        const SIMDVectorDouble weight = VectorDoubleDivide(VectorDoubleMax(remaining, VectorDoubleZero()), duration);
+        const SIMDVectorDouble ramp = VectorDoubleMultiplyAdd(start, weight, VectorDoubleMultiply(target, VectorDoubleSubtract(VectorDoubleReplicate(1.0), weight)));
+        const SIMDVectorDouble pitches = ConvertVectorSingleToDouble(ConvertVectorDoubleToSingle(ramp));
+        const SIMDVectorDouble units = VectorDoubleAdd(VectorDoubleMultiply(rate, pitches), VectorDoubleReplicate(0.5));
+        steps[i] = static_cast<i64>(VectorDoubleGetX(units));
+        steps[i + 1u] = static_cast<i64>(VectorDoubleGetY(units));
+        if(i + 2u < steps.size()){
+            steps[i + 2u] = static_cast<i64>(VectorDoubleGetZ(units));
+            steps[i + 3u] = static_cast<i64>(VectorDoubleGetW(units));
+        }
+        remaining = VectorDoubleSubtract(remaining, VectorDoubleReplicate(4.0));
+    }
+    voice.pitchRemaining -= Min(voice.pitchRemaining, static_cast<u32>(steps.size()));
+}
+
+template<usize Channels>
+FOUNDATION_INLINE SIMDVectorSingle Interpolate(const Span<const f32> source, const u64 first, const u64 second)noexcept{
+    constexpr u64 s_Units = AudioVoice::s_FrameUnits;
+    const SIMDVectorSingle firstPair = LoadPair<Channels>(source.subspan(first / s_Units * Channels));
+    const SIMDVectorSingle secondPair = LoadPair<Channels>(source.subspan(second / s_Units * Channels));
+    const SIMDVectorSingle base = VectorPermute<0, 1, 4, 5>(firstPair, secondPair);
+    const SIMDVectorSingle next = VectorPermute<2, 3, 6, 7>(firstPair, secondPair);
+    const f32 a = static_cast<f32>(first % s_Units);
+    const f32 b = static_cast<f32>(second % s_Units);
+    const SIMDVectorSingle fraction = VectorMultiply(VectorSet(a, a, b, b), VectorReplicate(s_InverseFrameUnits));
+    return VectorMultiplyAdd(VectorSubtract(next, base), fraction, base);
+}
+
+template<usize Channels, b8 Varying>
+u64 ResamplePairs(AudioVoice& voice, const Span<const f32> source, const Span<f32> output, const u64 phase, AudioGainRamp& envelope, const Span<const u64> steps)noexcept{
+    constexpr u64 s_Units = AudioVoice::s_FrameUnits;
+    const u64 step = voice.step;
+    u64 position = phase;
+    const SIMDVectorSingle gains = VectorSet(voice.left, voice.right, voice.left, voice.right);
+    const SIMDVectorSingle scale = VectorMultiply(gains, VectorReplicate(envelope.target));
+    const b8 spatial = Channels == 2u && voice.spatial;
+    const b8 steady = !voice.rampRemaining && !envelope.remaining;
+    if(!Varying && steady && phase == 0u && step % s_Units == 0u){
+        const usize stride = step / s_Units * Channels;
+        usize first = 0u;
+        for(usize i = 0u; i < output.size(); i += 4u){
+            const usize second = first + stride;
+            const SIMDVectorSingle stereo = VectorSet(source[first], source[first + Channels - 1u], source[second], source[second + Channels - 1u]);
+            AddSamples<2u>(output.subspan(i, 4u), spatial ? Downmix(stereo) : stereo, scale);
+            first = second + stride;
+        }
+        return step * (output.size() / s_AudioChannels);
+    }
+
+    if(!Varying && steady){
+        for(usize i = 0u; i < output.size(); i += 4u){
+            const u64 second = position + step;
+            const SIMDVectorSingle stereo = Interpolate<Channels>(source, position, second);
+            AddSamples<2u>(output.subspan(i, 4u), spatial ? Downmix(stereo) : stereo, scale);
+            position = second + step;
+        }
+        return position - phase;
+    }
+
+    usize i = 0u;
+    for(; i + 8u <= output.size(); i += 8u){
+        const GainPairs next = NextGains<4u>(voice, gains, envelope);
+        const u64 b = position + (Varying ? steps[i / 2u] : step);
+        const u64 c = b + (Varying ? steps[i / 2u + 1u] : step);
+        const u64 d = c + (Varying ? steps[i / 2u + 2u] : step);
+        const SIMDVectorSingle first = Interpolate<Channels>(source, position, b);
+        const SIMDVectorSingle second = Interpolate<Channels>(source, c, d);
+        AddSamples<2u>(output.subspan(i, 4u), spatial ? Downmix(first) : first, next.first);
+        AddSamples<2u>(output.subspan(i + 4u, 4u), spatial ? Downmix(second) : second, next.second);
+        position = d + (Varying ? steps[i / 2u + 3u] : step);
+    }
+    if(i < output.size()){
+        const u64 second = position + (Varying ? steps[i / 2u] : step);
+        const SIMDVectorSingle stereo = Interpolate<Channels>(source, position, second);
+        const SIMDVectorSingle mix = NextGains<2u>(voice, gains, envelope).first;
+        AddSamples<2u>(output.subspan(i, 4u), spatial ? Downmix(stereo) : stereo, mix);
+        position = second + (Varying ? steps[i / 2u + 1u] : step);
+    }
+    return position - phase;
+}
+
+template<b8 Varying>
+u64 ResampleSpan(AudioVoice& voice, const Span<const f32> source, const Span<f32> output, const u64 phase, AudioGainRamp& envelope)noexcept{
+    Array<u64, s_AudioBlockFrames> storage;
+    Span<u64> steps;
+    if constexpr(Varying){
+        steps = { storage.data(), output.size() / s_AudioChannels };
+        PitchSteps(voice, steps);
+    }
+    if(voice.channels == 1u)
+        return ResamplePairs<1u, Varying>(voice, source, output, phase, envelope, steps);
+    return ResamplePairs<2u, Varying>(voice, source, output, phase, envelope, steps);
 }
 
 
@@ -136,8 +310,11 @@ void AudioVoice::setMix(const f32 volume, const f32 pan, const f32 nextPitch, co
 
     if(duration){
         SIMDVectorSingle current = VectorSet(left, right, left, right);
-        if(rampRemaining)
-            current = __hidden_audio_voice::RampGains(*this, current, rampRemaining, rampRemaining);
+        if(rampRemaining){
+            const SIMDVectorSingle start = VectorSet(startLeft, startRight, startLeft, startRight);
+            const SIMDVectorSingle weight = VectorDivide(VectorReplicate(static_cast<f32>(rampRemaining)), VectorReplicate(static_cast<f32>(rampFrames)));
+            current = __hidden_audio_voice::Blend(start, current, weight);
+        }
         startLeft = VectorGetX(current);
         startRight = VectorGetY(current);
         if(startLeft == nextLeft && startRight == nextRight)
@@ -152,7 +329,7 @@ void AudioVoice::setMix(const f32 volume, const f32 pan, const f32 nextPitch, co
 }
 
 void AudioVoice::mix(const Span<f32> output, AudioGainRamp envelope)noexcept NWB_AUDIO_NONBLOCKING{
-    if(virtualized){
+    if(__hidden_audio_voice::Silent(*this, envelope)){
         u32 frames = static_cast<u32>(output.size() / s_AudioChannels);
         rampRemaining -= Min(rampRemaining, frames);
         while(frames && position < length){
@@ -165,39 +342,17 @@ void AudioVoice::mix(const Span<f32> output, AudioGainRamp envelope)noexcept NWB
         }
         return;
     }
-    const SIMDVectorSingle gains = VectorSet(left, right, left, right);
     if(!pitchRemaining && step == s_FrameUnits && position % s_FrameUnits == 0u){
-        if(channels == 1u)
-            __hidden_audio_voice::MixDirect<1u>(*this, output, gains, envelope);
-        else
-            __hidden_audio_voice::MixDirect<2u>(*this, output, gains, envelope);
+        usize frames = output.size() / s_AudioChannels;
+        if(!looping)
+            frames = Min<usize>(frames, (length - position) / s_FrameUnits);
+        __hidden_audio_voice::MixDirect(*this, samples, length / s_FrameUnits, sourceFrame(), output.first(frames * s_AudioChannels), envelope);
+        advance(frames * s_FrameUnits);
         return;
     }
 
-    constexpr f32 s_InverseFrameUnits = 1.0f / static_cast<f32>(s_FrameUnits);
-    for(usize i = 0u; i < output.size() && position < length; i += 4u){
-        const SIMDVectorSingle first = sourcePair();
-        const f32 a = static_cast<f32>(position % s_FrameUnits);
-        advance(nextStep());
-
-        const b8 hasSecond = output.size() - i >= 4u && position < length;
-        SIMDVectorSingle second = VectorZero();
-        f32 b = 0.0f;
-        if(hasSecond){
-            second = sourcePair();
-            b = static_cast<f32>(position % s_FrameUnits);
-            advance(nextStep());
-        }
-
-        const SIMDVectorSingle base = VectorPermute<0, 1, 4, 5>(first, second);
-        const SIMDVectorSingle next = VectorPermute<2, 3, 6, 7>(first, second);
-        const SIMDVectorSingle fraction = VectorMultiply(VectorSet(a, a, b, b), VectorReplicate(s_InverseFrameUnits));
-        const SIMDVectorSingle stereo = VectorMultiplyAdd(VectorSubtract(next, base), fraction, base);
-        if(hasSecond)
-            __hidden_audio_voice::Accumulate<2u>(*this, output.subspan(i), stereo, gains, envelope);
-        else
-            __hidden_audio_voice::Accumulate<1u>(*this, output.subspan(i), stereo, gains, envelope);
-    }
+    u64 read = 0u;
+    (void)resample<false>(output, envelope, samples, static_cast<u32>(length / s_FrameUnits), read);
 }
 
 AudioVoiceState::Enum AudioVoice::mix(AudioStreamLane& stream, const Span<f32> output, AudioGainRamp envelope, AudioMixerReport* const report)noexcept NWB_AUDIO_NONBLOCKING{
@@ -221,46 +376,26 @@ AudioVoiceState::Enum AudioVoice::mix(AudioStreamLane& stream, const Span<f32> o
     if(paused)
         return AudioVoiceState::Paused;
 
-    const SIMDVectorSingle gains = VectorSet(left, right, left, right);
-    constexpr f32 s_InverseFrameUnits = 1.0f / static_cast<f32>(s_FrameUnits);
     u64 read = stream.m_consumed.load(MemoryOrder::relaxed);
-    const u64 end = read + streamFrames;
-    const Span<const f32> samples = stream.m_samples;
-    for(usize i = 0u; i < output.size(); i += s_AudioChannels){
-        const u64 fraction = position % s_FrameUnits;
-        const b8 interpolate = fraction != 0u && (looping || length - position > s_FrameUnits);
-        if(read >= end || (interpolate && end - read < 2u)){
-            const usize missing = (output.size() - i) / s_AudioChannels;
-            stream.m_starved.fetch_add(missing, MemoryOrder::relaxed);
-            if(report)
-                report->starvedFrames += missing;
-            break;
-        }
-
-        if(virtualized){
-            if(rampRemaining)
-                --rampRemaining;
-        }
-        else{
-            const usize first = read % stream.m_capacity * channels;
-            SIMDVectorSingle stereo = VectorSet(samples[first], samples[first + channels - 1u], 0.0f, 0.0f);
-            if(interpolate){
-                const usize second = (read + 1u) % stream.m_capacity * channels;
-                const SIMDVectorSingle next = VectorSet(samples[second], samples[second + channels - 1u], 0.0f, 0.0f);
-                stereo = VectorMultiplyAdd(VectorSubtract(next, stereo), VectorReplicate(static_cast<f32>(fraction) * s_InverseFrameUnits), stereo);
-            }
-            __hidden_audio_voice::Accumulate<1u>(*this, output.subspan(i), stereo, gains, envelope);
-        }
-
-        const u64 remaining = length - position;
-        const u64 increment = nextStep();
-        if(!looping && increment >= remaining){
-            read += (remaining + fraction) / s_FrameUnits;
-            position = length;
-            break;
-        }
-        read += increment / s_FrameUnits + (fraction + increment % s_FrameUnits) / s_FrameUnits;
-        advance(increment);
+    const u32 requested = static_cast<u32>(output.size() / s_AudioChannels);
+    u32 frames;
+    if(!pitchRemaining && step == s_FrameUnits && position % s_FrameUnits == 0u){
+        frames = Min(requested, streamFrames);
+        if(!looping)
+            frames = Min(frames, static_cast<u32>((length - position) / s_FrameUnits));
+        if(__hidden_audio_voice::Silent(*this, envelope))
+            rampRemaining -= Min(rampRemaining, frames);
+        else
+            __hidden_audio_voice::MixDirect(*this, stream.m_samples, stream.m_capacity, read % stream.m_capacity, output.first(frames * s_AudioChannels), envelope);
+        advance(frames * s_FrameUnits);
+        read += frames;
+    }
+    else
+        frames = resample<true>(output, envelope, stream.m_samples, stream.m_capacity, read);
+    if(frames < requested && position != length){
+        stream.m_starved.fetch_add(requested - frames, MemoryOrder::relaxed);
+        if(report)
+            report->starvedFrames += requested - frames;
     }
     stream.m_consumed.store(read, MemoryOrder::release);
     return position == length ? AudioVoiceState::Stopped : AudioVoiceState::Playing;
@@ -287,12 +422,77 @@ void AudioVoice::advance(const u64 increment)noexcept{
         position = looping ? (increment - remaining) % length : length;
 }
 
-SIMDVectorSingle AudioVoice::sourcePair()const noexcept{
-    const usize first = static_cast<usize>(sourceFrame()) * channels;
-    const usize second = first + channels < samples.size() ? first + channels : (looping ? 0u : first);
-    if(channels == 1u)
-        return VectorSet(samples[first], samples[first], samples[second], samples[second]);
-    return VectorSet(samples[first], samples[first + 1u], samples[second], samples[second + 1u]);
+template<b8 Streaming>
+u32 AudioVoice::resample(Span<f32> output, AudioGainRamp envelope, const Span<const f32> source, const u32 capacity, u64& read)noexcept NWB_AUDIO_NONBLOCKING{
+    const u64 end = read + streamFrames;
+    const b8 silent = Streaming && __hidden_audio_voice::Silent(*this, envelope);
+    const SIMDVectorSingle gains = VectorSet(left, right, left, right);
+    u32 rendered = 0u;
+    const u64 largestStep = pitchRemaining ? Max(step, PlaybackStep(sampleRate, startPitch)) : step;
+    while(!output.empty() && position < length){
+        const u64 fraction = position % s_FrameUnits;
+        const u64 remaining = length - position;
+        const b8 interpolate = fraction && (looping || remaining > s_FrameUnits);
+        if(Streaming && (read >= end || (interpolate && end - read < 2u)))
+            break;
+
+        const usize index = Streaming ? read % capacity : sourceFrame();
+        usize contiguous = capacity - index;
+        if constexpr(Streaming){
+            contiguous = Min<usize>(contiguous, end - read);
+            if(!looping)
+                contiguous = Min<usize>(contiguous, (remaining + fraction) / s_FrameUnits);
+        }
+
+        // Keep both interpolation taps inside one published region. Bound the
+        // last step as well, since an extreme pitch can span several loops.
+        u32 count = 0u;
+        if((!silent || !pitchRemaining) && contiguous > 1u && output.size() >= 4u && largestStep <= Limit<u64>::s_Max / (s_AudioBlockFrames + 1u)){
+            const u64 available = (contiguous - 1u) * s_FrameUnits - fraction;
+            const u64 limit = Min<usize>(output.size() / s_AudioChannels, s_AudioBlockFrames);
+            const u64 frames = Min<u64>(limit, 1u + (available - 1u) / largestStep);
+            count = static_cast<u32>(frames) & ~1u;
+        }
+
+        u64 increment;
+        if(silent){
+            count = Max(count, 1u);
+            increment = count > 1u ? count * step : nextStep();
+            rampRemaining -= Min(rampRemaining, count);
+        }
+        else if(count){
+            const Span<const f32> input = source.subspan(index * channels);
+            const Span<f32> destination = output.first(count * s_AudioChannels);
+            if(pitchRemaining)
+                increment = __hidden_audio_voice::ResampleSpan<true>(*this, input, destination, fraction, envelope);
+            else
+                increment = __hidden_audio_voice::ResampleSpan<false>(*this, input, destination, fraction, envelope);
+        }
+        else{
+            // An odd final frame, a large step or an interpolation across a wrap.
+            const usize first = index * channels;
+            SIMDVectorSingle stereo = VectorSet(source[first], source[first + channels - 1u], 0.0f, 0.0f);
+            if(interpolate){
+                const usize second = index + 1u < capacity ? first + channels : 0u;
+                const SIMDVectorSingle next = VectorSet(source[second], source[second + channels - 1u], 0.0f, 0.0f);
+                stereo = VectorMultiplyAdd(VectorSubtract(next, stereo), VectorReplicate(static_cast<f32>(fraction) * __hidden_audio_voice::s_InverseFrameUnits), stereo);
+            }
+            __hidden_audio_voice::Accumulate<1u>(*this, output.first(s_AudioChannels), stereo, gains, envelope);
+            count = 1u;
+            increment = nextStep();
+        }
+
+        if constexpr(Streaming){
+            if(!looping && increment >= remaining)
+                read += (remaining + fraction) / s_FrameUnits;
+            else
+                read += increment / s_FrameUnits + (fraction + increment % s_FrameUnits) / s_FrameUnits;
+        }
+        advance(increment);
+        rendered += count;
+        output = output.subspan(count * s_AudioChannels);
+    }
+    return rendered;
 }
 
 

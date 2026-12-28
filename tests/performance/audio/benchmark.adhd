@@ -1,0 +1,367 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/audio/acoustics.adhd>
+#include <impl/audio/delay.adhd>
+#include <impl/audio/limiter.adhd>
+#include <tests/common/audio_stream.adhd>
+#include <utilities/cli/tool_cli.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_SourceFrames = 4093u;
+const usize s_Measurements = 9u;
+const u32 s_WarmupBlocks = 41u;
+const u32 s_SampleTimeNs = 12000000u;
+
+
+enum<u8> Workload{
+    Resident,
+    Spatial,
+    Silent,
+    Ramp,
+    Pitch,
+    Fragmented,
+    Envelope,
+    Stream,
+    Timeline,
+    Acoustic,
+    Buses,
+    Delay,
+    Reverb,
+    Filter,
+    Limiter,
+    Meters,
+    Churn,
+    Collect,
+}
+
+class Scenario{
+    public StringView label;
+    public Workload mode;
+    public u32 voices;
+    public u32 channels;
+    public u32 sampleRate;
+    public u32 capacity = 64u;
+    public u32 limit = 0u;
+    public u32 clipFrames = s_SourceFrames;
+
+
+    public Scenario(const StringView label, const Workload mode, const u32 voices, const u32 channels, const u32 rate){
+        this.label = label;
+        this.mode = mode;
+        this.voices = voices;
+        this.channels = channels;
+        this.sampleRate = rate;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class AudioWorkload{
+    public AudioRenderer renderer;
+    public CpuTaskScheduler tasks = CpuTaskScheduler(0u);
+    public AudioClip clip;
+    public Array<AudioVoiceHandle, s_AudioMaxVoices> voices;
+    public Array<f32, s_AudioBlockFrames * s_AudioChannels> output;
+    public u32 block = 0u;
+
+
+    public b8 prepare(const Scenario spec, const borrow StreamingFixture source){
+        AudioMixerConfig config;
+        config.maxVoices = spec.capacity;
+        config.maxRenderedVoices = spec.limit;
+        config.commandCapacity = Max(config.commandCapacity, spec.capacity);
+        config.memoryBudgetBytes = AudioRendererRequiredMixerBytes(config);
+        if(!this.renderer.start(config).has_value())
+            return false;
+        mut AudioMixer mixer = this.renderer.mixer();
+        if(spec.mode == Workload::Stream){
+            AudioStreamingConfig streaming;
+            streaming.maxStreams = spec.voices;
+            streaming.bufferFrames = 4099u;
+            streaming.memoryBudgetBytes = AudioMixerRequiredStreamingBytes(streaming);
+            if(!mixer.prepareStreaming(streaming).has_value())
+                return false;
+        }
+        if(spec.mode == Workload::Buses){
+            Array<AudioBusSend, 6u> sends;
+            for(u32 i = 0u; i < sends.size(); ++i){
+                sends[i].source = i + 1u;
+                sends[i].destination = i + 2u;
+                sends[i].gain = 0.25f;
+            }
+            AudioDspGraph graph;
+            graph.sends = Span<AudioBusSend>(sends);
+            if(!mixer.setGraph(graph).has_value())
+                return false;
+        }
+        if(spec.mode == Workload::Delay || spec.mode == Workload::Reverb || spec.mode == Workload::Filter || spec.mode == Workload::Limiter){
+            Array<AudioEffectDesc, 1u> effects;
+            if(spec.mode == Workload::Delay)
+                effects[0u].set<AudioDelay>(AudioDelayParams());
+            else if(spec.mode == Workload::Reverb)
+                effects[0u].set<AudioReverb>(AudioReverbParams());
+            else if(spec.mode == Workload::Filter)
+                effects[0u].set<AudioLowPass>(AudioFilterParams());
+            else{
+                AudioLimiterParams limiter;
+                limiter.ceiling = 0.025f;
+                effects[0u].set<AudioLimiter>(limiter);
+            }
+            AudioDspGraph graph;
+            graph.effects = Span<AudioEffectDesc>(effects);
+            if(!mixer.setGraph(graph).has_value())
+                return false;
+        }
+        if(spec.mode == Workload::Meters && !mixer.enableDiagnostics().has_value())
+            return false;
+        if(spec.mode == Workload::Acoustic && !PrepareAudioAcoustics(mixer).has_value())
+            return false;
+        if((spec.mode == Workload::Timeline || spec.mode == Workload::Envelope) && !mixer.prepareTimeline().has_value())
+            return false;
+        if(spec.mode == Workload::Churn)
+            return true;
+        if(spec.mode == Workload::Fragmented){
+            // Leave only high-index voices playing after the first block.
+            AudioVoiceParams shortSound;
+            shortSound.startFrame = spec.clipFrames - 1u;
+            for(u32 i = spec.voices; i < spec.capacity; ++i){
+                if(!mixer.play(this.clip, shortSound).has_value())
+                    return false;
+            }
+        }
+
+        for(u32 i = 0u; i < spec.voices; ++i){
+            AudioVoiceParams params;
+            params.looping = true;
+            params.startFrame = i * 197u % spec.clipFrames;
+            params.pan = cast<f32>(i % 15u) * 0.125f - 0.875f;
+            params.volume = 0.0625f;
+            params.priority = i % 7u;
+            if(spec.mode == Workload::Spatial){
+                params.spatial.enabled = true;
+                params.spatial.pan = params.pan;
+            }
+            if(spec.mode == Workload::Silent)
+                params.volume = 0.0f;
+            if(spec.mode == Workload::Meters || spec.mode == Workload::Buses)
+                params.bus = i % 8u;
+            if(spec.mode == Workload::Acoustic){
+                params.acoustics.occlusion = 0.65f;
+                params.acoustics.reverb = 0.25f;
+            }
+            if(spec.mode == Workload::Stream){
+                const auto started = mixer.playStream(source, Name("benchmark/loop"), params);
+                if(!started.has_value())
+                    return false;
+                this.voices[i] = started.value();
+            }
+            else{
+                const auto started = mixer.play(this.clip, params);
+                if(!started.has_value())
+                    return false;
+                this.voices[i] = started.value();
+            }
+        }
+        return true;
+    }
+
+    public b8 render(const Scenario spec){
+        mut AudioMixer mixer = this.renderer.mixer();
+        if(spec.mode == Workload::Stream){
+            if(!mixer.serviceStreams(this.tasks).has_value())
+                return false;
+        }
+        else if(spec.mode == Workload::Timeline){
+            const u64 now = mixer.sampleClock();
+            for(u32 i = 1u; i < 64u; ++i){
+                if(!mixer.setBusGainAt(0u, 0.5f + cast<f32>(i % 2u) * 0.5f, now + i * 4u).has_value())
+                    return false;
+            }
+        }
+        else if(spec.mode == Workload::Ramp || spec.mode == Workload::Pitch){
+            AudioVoiceMix mix;
+            mix.volume = 0.0625f;
+            mix.pan = cast<f32>(this.block % 2u) - 0.5f;
+            u32 frames = 64u;
+            if(spec.mode == Workload::Pitch){
+                mix.pitch = 0.75f + cast<f32>(this.block % 2u) * 0.5f;
+                frames = s_AudioBlockFrames;
+            }
+            for(u32 i = 0u; i < spec.voices; ++i){
+                if(!mixer.setMix(this.voices[i], mix, frames).has_value())
+                    return false;
+            }
+        }
+        else if(spec.mode == Workload::Envelope){
+            Array<AudioGainChange, 64u> changes;
+            for(u32 i = 0u; i < spec.voices; ++i){
+                changes[i].voice = this.voices[i];
+                changes[i].gain = cast<f32>(this.block % 2u);
+                changes[i].frames = s_AudioBlockFrames;
+            }
+            if(!mixer.scheduleGains(Span<AudioGainChange>(changes.data(), spec.voices)).has_value())
+                return false;
+        }
+        else if(spec.mode == Workload::Churn){
+            for(u32 i = 0u; i < spec.voices; ++i){
+                if(!mixer.play(this.clip).has_value())
+                    return false;
+            }
+        }
+        mut Span<f32> samples(this.output.data(), this.output.size());
+        if(!this.renderer.render(samples).has_value())
+            return false;
+        if(spec.mode == Workload::Collect || spec.mode == Workload::Fragmented || spec.mode == Workload::Churn){
+            const auto collected = mixer.collectFinished();
+            if(!collected.has_value() || (spec.mode == Workload::Churn && collected.value() != spec.voices))
+                return false;
+        }
+        ++this.block;
+        return true;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 Measure(const Scenario spec){
+    Array<f32, s_SourceFrames * s_AudioChannels> pcm;
+    for(usize i = 0u; i < pcm.size(); ++i)
+        pcm[i] = (cast<f32>((i * 1237u + i * i) % 8191u) - 4095.0f) / 4096.0f;
+    const auto clip = CreateAudioClip(Span<f32>(pcm.data(), spec.channels * spec.clipFrames), spec.sampleRate, spec.channels);
+    if(!clip.has_value())
+        return false;
+    const StreamingFixture source(clip.value());
+    AudioWorkload bench;
+    bench.clip = clip.value();
+    if(!bench.prepare(spec, source))
+        return false;
+
+    // Always hash the same output, independently of the timed batch size.
+    u64 checksum = 14695981039346656037ull;
+    for(u32 i = 0u; i < s_WarmupBlocks; ++i){
+        if(!bench.render(spec))
+            return false;
+        for(usize j = 0u; j < bench.output.size(); ++j)
+            checksum = (checksum ^ bit_cast<u32>(bench.output[j])) * 1099511628211ull;
+    }
+
+    Array<f64, s_Measurements> samples;
+    usize blocks = 1u;
+    usize count = 0u;
+    while(count < samples.size()){
+        const Timer begin = TimerNow();
+        for(usize j = 0u; j < blocks; ++j){
+            if(!bench.render(spec))
+                return false;
+        }
+        const f64 elapsed = DurationInNS<f64>(TimerNow(), begin);
+        if(count == 0u && elapsed < s_SampleTimeNs){
+            if(blocks >= 1048576u)
+                return false;
+            blocks *= 2u;
+            continue;
+        }
+        const f64 value = elapsed / cast<f64>(blocks);
+        usize index = count;
+        while(index > 0u && samples[index - 1u] > value){
+            samples[index] = samples[index - 1u];
+            --index;
+        }
+        samples[index] = value;
+        ++count;
+    }
+
+    if(spec.mode == Workload::Stream){
+        for(u32 i = 0u; i < spec.voices; ++i){
+            const auto state = bench.renderer.mixer().streamSnapshot(bench.voices[i]);
+            if(!state.has_value() || !state.value().ready || state.value().starvedFrames != 0u || state.value().error != AudioError::None)
+                return false;
+        }
+    }
+    ConsoleWrite(StringFormat("{{\"name\":\"{}\",\"blocksPerSample\":{},\"checksum\":{},\"medianNsPerBlock\":{:.2f}}}\n",
+        spec.label, blocks, checksum, samples[s_Measurements / 2u]));
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+i32 RunConsole(const ConsoleArguments args){
+    Scenario sparse("sparse", Workload::Resident, 4u, 2u, s_AudioSampleRate);
+    sparse.capacity = s_AudioMaxVoices;
+    Scenario limited("limited", Workload::Resident, 512u, 2u, s_AudioSampleRate);
+    limited.capacity = limited.voices;
+    limited.limit = 32u;
+    Scenario churn("churn", Workload::Churn, 32u, 1u, s_AudioSampleRate);
+    churn.capacity = s_AudioMaxVoices;
+    churn.clipFrames = 16u;
+    Scenario burst("burst", Workload::Churn, s_AudioMaxVoices, 1u, s_AudioSampleRate);
+    burst.capacity = burst.voices;
+    burst.clipFrames = 1u;
+    Scenario collect("collect", Workload::Collect, 4u, 2u, s_AudioSampleRate);
+    collect.capacity = s_AudioMaxVoices;
+
+    Scenario fragmented("fragmented", Workload::Fragmented, 4u, 2u, s_AudioSampleRate);
+    fragmented.capacity = s_AudioMaxVoices;
+    Scenario tiny("tiny", Workload::Resident, 64u, 1u, s_AudioSampleRate);
+    tiny.clipFrames = 3u;
+    Scenario shortLoop("shortLoop", Workload::Resident, 64u, 2u, 44100u);
+    shortLoop.clipFrames = 7u;
+    Scenario dense("dense", Workload::Resident, 512u, 2u, s_AudioSampleRate);
+    dense.capacity = dense.voices;
+
+    const Array<Scenario, 31u> cases = Array<Scenario, 31u>(
+        Scenario("idle", Workload::Resident, 0u, 1u, s_AudioSampleRate),
+        Scenario("single", Workload::Resident, 1u, 2u, s_AudioSampleRate),
+        Scenario("mono", Workload::Resident, 64u, 1u, s_AudioSampleRate),
+        Scenario("stereo", Workload::Resident, 64u, 2u, s_AudioSampleRate),
+        Scenario("spatial", Workload::Spatial, 64u, 2u, s_AudioSampleRate),
+        Scenario("silent", Workload::Silent, 64u, 2u, s_AudioSampleRate),
+        Scenario("upsample", Workload::Resident, 64u, 1u, 44100u),
+        Scenario("downsample", Workload::Resident, 64u, 2u, 96000u),
+        Scenario("ramp", Workload::Ramp, 64u, 2u, s_AudioSampleRate),
+        Scenario("envelope", Workload::Envelope, 64u, 2u, s_AudioSampleRate),
+        Scenario("stream", Workload::Stream, 8u, 2u, s_AudioSampleRate),
+        Scenario("stream441", Workload::Stream, 8u, 2u, 44100u),
+        Scenario("timeline", Workload::Timeline, 4u, 2u, s_AudioSampleRate),
+        Scenario("acoustic", Workload::Acoustic, 16u, 1u, s_AudioSampleRate),
+        Scenario("buses", Workload::Buses, 8u, 2u, s_AudioSampleRate),
+        Scenario("delay", Workload::Delay, 1u, 2u, s_AudioSampleRate),
+        Scenario("reverb", Workload::Reverb, 1u, 2u, s_AudioSampleRate),
+        Scenario("filter", Workload::Filter, 1u, 2u, s_AudioSampleRate),
+        Scenario("limiter", Workload::Limiter, 1u, 2u, s_AudioSampleRate),
+        Scenario("meters", Workload::Meters, 8u, 2u, s_AudioSampleRate),
+        Scenario("pitch", Workload::Pitch, 64u, 2u, s_AudioSampleRate),
+        Scenario("streamMono", Workload::Stream, 8u, 1u, s_AudioSampleRate),
+        sparse, limited, churn, burst, collect, fragmented, tiny, shortLoop, dense
+    );
+    b8 matched = false;
+    for(usize i = 0u; i < cases.size(); ++i){
+        if(args.count == 1 || (args.count == 2 && args.text(1) == cases[i].label)){
+            if(!Measure(cases[i])){
+                error("Audio benchmark failed for {}", cases[i].label);
+                return 1;
+            }
+            matched = true;
+        }
+    }
+    if(!matched){
+        error("Expected an optional audio benchmark case name");
+        return 1;
+    }
+    return 0;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

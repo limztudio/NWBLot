@@ -515,6 +515,8 @@ A successful replacement invalidates the displaced handle immediately. The worke
 
 Set `AudioMixerConfig.maxRenderedVoices` below `maxVoices` to virtualize lower-ranked sounds. Zero or a value equal to `maxVoices` leaves all voices eligible. With a smaller budget, the worker selects at most that many voices at each render boundary. Higher priority wins, followed by larger target channel gain, then older play order. Paused voices, silent targets without a ramp and streams without enough data for the first frame do not consume a render slot.
 
+The worker reuses a selection while eligibility and ranking are stable. It checks selected voices for cancellation on every range and reevaluates streams as data arrives. A voice fading to silence releases its render slot at the next range after its ramp ends.
+
 A `Virtual` voice advances through loops, playback-speed changes and gain ramps without contributing samples. When promoted it resumes from the current cursor. A virtual one-shot can reach `Stopped` without ever becoming audible. Virtual streams retain their decoder lanes and consume available source frames, so their refill and I/O costs remain. A starved stream holds its position and ramps until data arrives.
 
 ```cpp
@@ -826,6 +828,27 @@ Check `report.measuredFrames` before using the first reading. `resetDiagnostics(
 * `audio.outputStats()` is available on `AudioRuntime` and `AudioStream` independently of mixer metering. The counters restart with the stream. `writtenFrames`, `consumedFrames` and `queuedFrames` describe the output ring. `underruns` counts reads that needed silence and `underrunFrames` counts the frames padded.
 * `refills`, `busyNs`, `lastRefillNs` and `peakRefillNs` measure worker refills, including the initial priming operation. One refill can render several blocks. `missedDeadlines` counts refills that took longer than the duration of their rendered frames. The worker measures elapsed wall time around rendering. Scheduling delays before a refill can still cause an underrun even when the processing times look healthy.
 
+### Measure CPU time per block
+
+Build the opt-in benchmark from the repository root on Linux x64. Run all cases or pass a single case name.
+
+```bash
+python -m launcher build nwb_audio_benchmark --config fin
+__exec/linux/x64/full/fin/audio_benchmark
+__exec/linux/x64/full/fin/audio_benchmark stream441
+```
+
+Each JSON line gives the case name, a checksum of the first 41 warmup blocks, the number of blocks per timed sample and the median nanoseconds per 256-frame stereo block. The benchmark doubles the batch size until a batch takes at least 12 ms, then times nine batches at that size.
+
+Compare builds on the same machine with the same configuration. Alternate the executables and check matching cases for equal warmup checksums before comparing medians.
+
+* `mono`, `stereo`, `spatial`, `silent`, `upsample` and `downsample` mix 64 looping voices. `tiny` and `shortLoop` exercise frequent wraps. `idle`, `single` and `dense` use zero, one and 512 voices respectively. `ramp`, `envelope` and `pitch` include submitting controls for all 64 voices each block.
+* `stream`, `streamMono` and `stream441` include synchronous refills of eight in-memory decoder rings. These cases measure mixing and refill CPU time without disk access or a device.
+* `sparse` keeps four voices in a 4,096-voice mixer. `collect` adds collection each block. `fragmented` keeps the last four slots occupied after the other voices finish. `churn` starts and collects 32 short sounds per block. `burst` fills the mixer with 4,096 one-frame sounds per block. `limited` selects 32 of 512 voices.
+* `timeline` splits each block at 63 bus automation points. `buses`, `meters`, `acoustic` and the individual effects exercise routing, diagnostics and processing.
+
+Use live output statistics to check device underruns, scheduling and refill deadlines.
+
 ## Offline rendering
 
 This C++ example renders two simultaneous plays of a clip with independent gains and cursors. Pass a stereo output span with an even number of samples.
@@ -854,7 +877,7 @@ Expected<void, NWB::Core::AudioError::Enum> RenderPair(const NWB::Core::AudioCli
 
 Call `start()` before rendering. A render before startup or after `stop()` returns `NotRunning` without modifying the destination. Keep the renderer alive across calls to continue playback. An empty span consumes no commands. An odd sample count returns `IncompleteFrame` without changing the destination or advancing playback. `reset()` clears pending commands and voices, invalidates handles and rewinds the mixer clock. It discards a pending graph and clears filter, delay, reverb and limiter history. It retains the allocation, the active graph and fader settings. Serialize offline rendering, reset and shutdown.
 
-Normal-speed PCM at the output rate can mix directly in stereo pairs. Other rates and pitches use linear interpolation with an integer cursor. One source frame spans `48000 × 65536` units. Each output frame advances by the nearest integer to `sourceRate × pitch × doppler × 65536`. The Doppler multiplier is 1 for 2D playback. The unrounded step must be at least 1 and below 2⁶⁴. Non-looping playback holds the last sample until its frame ends. A looping voice interpolates from the final frame back to the first. The resampled output enters the assigned bus at 48 kHz.
+Resident clips and streams share a SIMD mixer. When the source cursor stays on whole frames, the mixer can read samples directly. Fractional playback uses linear interpolation. One source frame spans `48000 × 65536` units. Each output frame advances by the nearest integer to `sourceRate × pitch × doppler × 65536`. The Doppler multiplier is 1 for 2D playback. The unrounded step must be at least 1 and below 2⁶⁴. Non-looping playback holds the last sample until its frame ends. A looping voice interpolates from the final frame back to the first. The resampled output enters the assigned bus at 48 kHz.
 
 ## Memory and ownership
 
@@ -872,6 +895,8 @@ Normal-speed PCM at the output rate can mix directly in stereo pairs. Other rate
 The control thread creates one `Alloc::PersistentArena` named `core/audio/mixer` at startup. It reserves the configured voice pool including ramp state, snapshot levels, clip references, command queue, two compiled plans, a block buffer per non-master bus and a shared delay pool. The inactive plan can be compiled while the worker renders the active plan. The worker switches plans at a block boundary. Each plan has its own bit per history sample to track which values are valid. The control thread clears these bits when preparing a plan, so the worker can reuse the same sample storage immediately.
 
 The command queue uses 32 bytes per entry. Up to eight additional slots, bounded by `commandCapacity`, keep displaced clips alive until the worker consumes the replacement command. These slots never raise `maxVoices`. A burst that exhausts the staging space returns `CommandQueueFull` and can retry after a block. A smaller render budget also reserves a fixed heap of 16-bit voice indices for selection. No ranking or replacement storage is allocated during mixing.
+
+The control thread tracks retained sources and the render thread tracks live voices with separate bitsets. Each uses one 64-bit word per group of up to 64 slots, including replacement slots. A retirement counter tells the control thread when to look for free slots again from the start of the pool. The worker mixes in ascending slot order even when slots are reused.
 
 Each non-master bus needs 2 KiB of sample storage. The history pool costs eight bytes per stereo frame plus two validity bitmaps rounded up to whole 64-bit words. Each processor requests individual samples, so the total request must fit twice the frame capacity. A 250 ms delay and one reverb need `12000 + 1804` frames. Set `delayFrameCapacity` to at least that sum and recalculate the budget. For a master-only mixer without inserts, set `busCount` to 1 and the send, effect and delay capacities to zero.
 

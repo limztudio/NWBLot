@@ -36,9 +36,9 @@ void Route(const Span<const f32> source, const f32 gain, const Span<f32> destina
     const SIMDVectorSingle scale = VectorReplicate(gain);
     usize i = 0u;
     for(; i + 4u <= source.size(); i += 4u)
-        Add<4u>(source.subspan(i), scale, destination.subspan(i));
+        Add<4u>(source.subspan(i, 4u), scale, destination.subspan(i, 4u));
     if(i < source.size())
-        Add<2u>(source.subspan(i), scale, destination.subspan(i));
+        Add<2u>(source.subspan(i, 2u), scale, destination.subspan(i, 2u));
 }
 
 template<usize Samples, b8 Final>
@@ -57,9 +57,9 @@ void Scale(const Span<f32> samples, const f32 gain)noexcept{
     const SIMDVectorSingle scale = VectorReplicate(gain);
     usize i = 0u;
     for(; i + 4u <= samples.size(); i += 4u)
-        Scale<4u, Final>(samples.subspan(i), scale);
+        Scale<4u, Final>(samples.subspan(i, 4u), scale);
     if(i < samples.size())
-        Scale<2u, Final>(samples.subspan(i), scale);
+        Scale<2u, Final>(samples.subspan(i, 2u), scale);
 }
 
 
@@ -98,9 +98,9 @@ void AudioDsp::fade(const SnapshotLevel& level, const Span<f32> samples, const f
         const SIMDVectorSingle weight = VectorDivide(VectorSet(first, first, second, second), duration);
         const SIMDVectorSingle gains = VectorMultiplyAdd(start, weight, VectorMultiply(target, VectorSubtract(s_SIMDOne, weight)));
         if(i + 4u <= samples.size())
-            __hidden_audio_bus::Scale<4u, false>(samples.subspan(i), gains);
+            __hidden_audio_bus::Scale<4u, false>(samples.subspan(i, 4u), gains);
         else
-            __hidden_audio_bus::Scale<2u, false>(samples.subspan(i), gains);
+            __hidden_audio_bus::Scale<2u, false>(samples.subspan(i, 2u), gains);
     }
 }
 

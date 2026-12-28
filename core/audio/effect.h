@@ -25,13 +25,30 @@ class AudioEffectHistory final : NoCopy{
 
 
 private:
-    AudioEffectHistory(Span<f32> samples, Span<u64> written, u32 offset)noexcept NWB_AUDIO_NONBLOCKING;
+    AudioEffectHistory(const Span<f32> samples, const Span<u64> written, const u32 offset)noexcept NWB_AUDIO_NONBLOCKING
+        : m_samples(samples)
+        , m_written(written)
+        , m_offset(offset)
+    {}
 
 
 public:
     [[nodiscard]] u32 size()const noexcept{ return static_cast<u32>(m_samples.size()); }
-    [[nodiscard]] f32 read(u32 index)const noexcept NWB_AUDIO_NONBLOCKING;
-    void write(u32 index, f32 value)noexcept NWB_AUDIO_NONBLOCKING;
+
+    [[nodiscard]] f32 read(const u32 index)const noexcept NWB_AUDIO_NONBLOCKING{
+        if(index >= m_samples.size())
+            return 0.0f;
+        const u32 bit = m_offset + index;
+        return (m_written[bit / 64u] & (1ull << (bit % 64u))) != 0u ? m_samples[index] : 0.0f;
+    }
+
+    void write(const u32 index, const f32 value)noexcept NWB_AUDIO_NONBLOCKING{
+        if(index >= m_samples.size())
+            return;
+        const u32 bit = m_offset + index;
+        m_samples[index] = value;
+        m_written[bit / 64u] |= 1ull << (bit % 64u);
+    }
 
 
 private:

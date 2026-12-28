@@ -63,7 +63,8 @@ usize AudioMixer::RequiredBytes(const AudioMixerConfig& config){
     const usize voices = Alloc::PersistentArena::StructureAlignedSize(sizeof(AudioVoice) * capacity, alignof(AudioVoice));
     const usize commands = Alloc::PersistentArena::StructureAlignedSize(sizeof(Command) * config.commandCapacity, alignof(Command));
     const usize selection = config.maxRenderedVoices && config.maxRenderedVoices < config.maxVoices ? Alloc::PersistentArena::StructureAlignedSize(sizeof(u16) * config.maxRenderedVoices, alignof(u16)) : 0u;
-    return slots + voices + commands + selection + dsp;
+    const usize mask = Alloc::PersistentArena::StructureAlignedSize(sizeof(u64) * VoiceSet::WordCount(capacity), alignof(u64));
+    return slots + voices + commands + selection + dsp + 2u * mask;
 }
 
 
@@ -178,7 +179,8 @@ Expected<usize, AudioError::Enum> AudioMixer::serviceStreams(CpuTaskScheduler& s
         return 0u;
 
     usize submitted = 0u;
-    for(u32 i = 0u; i < m_capacity; ++i){
+    for(auto slots = m_assigned.cursor(); slots.advance();){
+        const u16 i = slots.index;
         const Slot& slot = m_slots[i];
         if(slot.stream == s_NoStream || slot.superseded || slot.retiring() || slot.snapshot.load(MemoryOrder::acquire).state == AudioVoiceState::Stopped)
             continue;
@@ -378,7 +380,8 @@ Expected<AudioMixerStats, AudioError::Enum> AudioMixer::stats()const noexcept{
         if(m_timeline.actions[i].order.load(MemoryOrder::acquire))
             ++result.timelineEntries;
     }
-    for(u32 i = 0u; i < m_capacity; ++i){
+    for(auto slots = m_assigned.cursor(); slots.advance();){
+        const u16 i = slots.index;
         const Slot& slot = m_slots[i];
         if(slot.superseded)
             continue;
@@ -399,9 +402,13 @@ Expected<usize, AudioError::Enum> AudioMixer::collectFinished()noexcept{
         return MakeUnexpected(owner.error());
 
     usize collected = 0u;
-    for(u32 index = 0u; index < m_capacity; ++index){
+    for(auto slots = m_assigned.cursor(); slots.advance();){
+        const u16 index = slots.index;
         Slot& slot = m_slots[index];
-        if((slot.clip.valid() || slot.stream != s_NoStream) && slot.snapshot.load(MemoryOrder::acquire).state == AudioVoiceState::Stopped){
+        if(slot.snapshot.load(MemoryOrder::acquire).state != AudioVoiceState::Stopped)
+            continue;
+        m_assigned.erase(index);
+        if(slot.clip.valid() || slot.stream != s_NoStream){
             releaseStream(index);
             slot.clip = {};
             ++collected;
@@ -417,9 +424,11 @@ Expected<usize, AudioError::Enum> AudioMixer::collectFinished()noexcept{
 Expected<void, AudioError::Enum> AudioMixer::prepare(Alloc::PersistentArena& arena, const AudioMixerConfig& config){
     const u32 capacity = SlotCount(config);
     auto slots = MakePersistentUnique<Slot[]>(arena, capacity);
+    auto assigned = MakePersistentUnique<u64[]>(arena, VoiceSet::WordCount(capacity));
     auto voices = MakePersistentUnique<AudioVoice[]>(arena, capacity);
+    auto live = MakePersistentUnique<u64[]>(arena, VoiceSet::WordCount(capacity));
     auto commands = MakePersistentUnique<Command[]>(arena, config.commandCapacity);
-    if(!slots || !voices || !commands)
+    if(!slots || !assigned || !voices || !live || !commands)
         return MakeUnexpected(AudioError::OutOfMemory);
 
     PersistentUniquePtr<u16[]> selection;
@@ -432,6 +441,8 @@ Expected<void, AudioError::Enum> AudioMixer::prepare(Alloc::PersistentArena& are
         return MakeUnexpected(result.error());
 
     m_slots = Move(slots);
+    m_assigned.words = Move(assigned);
+    m_live.words = Move(live);
     m_voices = Move(voices);
     m_commands = Move(commands);
     m_selection = Move(selection);
@@ -443,6 +454,18 @@ Expected<void, AudioError::Enum> AudioMixer::prepare(Alloc::PersistentArena& are
     return {};
 }
 
+void AudioMixer::resetCounters()noexcept{
+    m_replacements = 0u;
+    m_admissions = 0u;
+    m_observedRetirements = 0u;
+    m_firstCandidate = 0u;
+    m_selectedCount = s_NoSlot;
+    m_retirements.store(0u, MemoryOrder::relaxed);
+    m_renderHead.store(0u, MemoryOrder::relaxed);
+    m_published.store(0u, MemoryOrder::relaxed);
+    m_consumed.store(0u, MemoryOrder::relaxed);
+}
+
 void AudioMixer::reset()noexcept{
     m_dsp.reset();
     if(m_diagnostics.m_session.load(MemoryOrder::relaxed))
@@ -451,8 +474,8 @@ void AudioMixer::reset()noexcept{
     m_timeline.reset();
     m_acousticsActive = false;
     m_acoustics.reset();
-    m_renderHead.store(0u, MemoryOrder::relaxed);
-    m_replacements = 0u;
+    m_assigned.clear();
+    m_live.clear();
     for(u32 index = 0u; index < m_capacity; ++index){
         m_voices[index] = {};
         m_slots[index].clip = {};
@@ -469,15 +492,13 @@ void AudioMixer::reset()noexcept{
         m_slots[index].cancelled.store(false, MemoryOrder::relaxed);
         m_slots[index].snapshot.store({}, MemoryOrder::relaxed);
     }
-    m_published.store(0u, MemoryOrder::relaxed);
-    m_consumed.store(0u, MemoryOrder::relaxed);
+    resetCounters();
 }
 
 void AudioMixer::release()noexcept{
     m_acousticsActive = false;
     m_acoustics.release();
     m_timeline.release();
-    m_renderHead.store(0u, MemoryOrder::relaxed);
     m_streams.release();
     m_diagnostics.release();
     m_dsp.release();
@@ -485,14 +506,14 @@ void AudioMixer::release()noexcept{
     m_commands.reset();
     m_voices.reset();
     m_slots.reset();
-    m_replacements = 0u;
+    m_assigned = {};
+    m_live = {};
     m_voiceLimit = 0u;
     m_renderLimit = 0u;
     m_capacity = 0u;
     m_commandCapacity = 0u;
     m_producer = {};
-    m_published.store(0u, MemoryOrder::relaxed);
-    m_consumed.store(0u, MemoryOrder::relaxed);
+    resetCounters();
 }
 
 
@@ -613,6 +634,8 @@ b8 AudioMixer::queueFull(const u32 count)noexcept{
 
 AudioVoiceHandle AudioMixer::publishVoice(const Admission& admission, const AudioVoiceParams& params, Command command)noexcept{
     const AudioVoiceHandle handle{ AllocateServiceIdentity(), admission.index };
+    m_assigned.insert(admission.index);
+    ++m_admissions;
     if(admission.victim != s_NoSlot){
         Slot& previous = m_slots[admission.victim];
         previous.superseded = true;

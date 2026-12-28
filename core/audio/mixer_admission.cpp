@@ -113,14 +113,29 @@ Expected<AudioMixer::Admission, AudioError::Enum> AudioMixer::admit(const AudioV
     u16 retiring = s_NoSlot;
     u16 global = s_NoSlot;
     u16 local = s_NoSlot;
-    for(u16 i = 0u; i < m_capacity; ++i){
+
+    // Between retirements, the first reusable slot can only move forward.
+    // A failed admission leaves its candidate available for the next call.
+    const u32 retired = m_retirements.load(MemoryOrder::acquire);
+    if(retired != m_observedRetirements){
+        m_firstCandidate = 0u;
+        m_observedRetirements = retired;
+    }
+    if(result.index == s_NoSlot){
+        while(m_firstCandidate < m_capacity && m_slots[m_firstCandidate].snapshot.load(MemoryOrder::acquire).state != AudioVoiceState::Stopped)
+            ++m_firstCandidate;
+        if(m_firstCandidate < m_capacity)
+            result.index = m_firstCandidate;
+    }
+
+    // The unsigned distance includes queued and superseded voices and is
+    // bounded by the slot pool. Only a possible limit or transfer needs ranking.
+    const u32 outstanding = m_admissions - retired;
+    const b8 needsCounts = result.transfer || outstanding >= m_voiceLimit || (params.maxInstances && outstanding >= params.maxInstances);
+    for(auto slots = m_assigned.cursor(); needsCounts && slots.advance();){
+        const u16 i = slots.index;
         const Slot& slot = m_slots[i];
-        if(slot.snapshot.load(MemoryOrder::acquire).state == AudioVoiceState::Stopped){
-            if(result.index == s_NoSlot)
-                result.index = i;
-            continue;
-        }
-        if(slot.superseded)
+        if(slot.superseded || slot.snapshot.load(MemoryOrder::acquire).state == AudioVoiceState::Stopped)
             continue;
         ++active;
         if(slot.retiring()){

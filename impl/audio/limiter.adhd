@@ -29,19 +29,26 @@ class AudioLimiter : IAudioEffect{
 
     public void process(mut Span<f32> samples, mut AudioEffectHistory history)override{
         const VectorSingle ceiling = VectorSingle(this.m_params.ceiling);
+        const VectorDouble threshold = VectorDouble(cast<f64>(this.m_params.ceiling));
+        const VectorDouble release = VectorDouble(this.m_release);
+        const VectorDouble unity = VectorDouble(1.0);
+        VectorDouble gain = VectorDouble(this.m_gain);
         for(usize i = 0u; i < samples.size(); i += s_AudioChannels){
             const VectorSingle input = VectorSingle(samples[i], samples[i + 1u], 0.0f, 0.0f);
             const VectorSingle levels = Abs(input);
-            const f32 peak = Max(levels.x, levels.y);
-            f64 target = 1.0;
-            if(peak > this.m_params.ceiling)
-                target = cast<f64>(this.m_params.ceiling) / cast<f64>(peak);
-            this.m_gain = Min(target, this.m_gain + (1.0 - this.m_gain) * this.m_release);
+            const f32 peak = Max(levels, VectorSingle(levels.yxwz)).x;
+            if(gain.x == 1.0 && peak <= ceiling.x)
+                continue;
+            VectorDouble target = unity;
+            if(peak > ceiling.x)
+                target = threshold / VectorDouble(cast<f64>(peak));
+            gain = Min(target, gain + (unity - gain) * release);
 
-            const VectorSingle limited = Min(ceiling, Max(-ceiling, input * VectorSingle(cast<f32>(this.m_gain))));
+            const VectorSingle limited = Min(ceiling, Max(-ceiling, input * VectorSingle(cast<f32>(gain.x))));
             samples[i] = limited.x;
             samples[i + 1u] = limited.y;
         }
+        this.m_gain = gain.x;
     }
 }
 

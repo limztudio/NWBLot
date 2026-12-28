@@ -1,3 +1,9 @@
+nwb_declare_executable(nwb_audio_benchmark)
+set_target_properties(nwb_audio_benchmark PROPERTIES EXCLUDE_FROM_ALL TRUE)
+nwb_target_adhd_sources(nwb_audio_benchmark NAMESPACE "NWB::Tests::AudioCases" SOURCES "${CMAKE_CURRENT_LIST_DIR}/audio/benchmark.adhd")
+target_link_libraries(nwb_audio_benchmark PRIVATE nwb_test_common_audio nwb_audio_acoustics nwb_tool_cli nwb_cpu_task)
+nwb_target_console_entry(nwb_audio_benchmark "tests/performance/audio/benchmark.adhd.h" "NWB::Tests::AudioCases::RunConsole" "audio_benchmark" "1")
+
 option(NWB_BUILD_UI_INPUT_BENCHMARK "Build opt-in public UI input CPU benchmark" OFF)
 
 if(NWB_BUILD_UI_INPUT_BENCHMARK)

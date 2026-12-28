@@ -187,6 +187,7 @@ u32 NwbCsgRayLoadTwoAnalyticCutsFromHeader(
         const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(contextSlot, header, cutterIndex);
         VectorSingle interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
         const u32 cutterFlags = NwbUnpackU16Hi(cutter.localHalfExtentsZFlags);
+#if !NWB_CSG_BUILTIN_ANALYTIC_ONLY
         if((cutterFlags & s_ShaderCsgCutterFlagExactBox) == 0u){
             VectorSingle obbInterval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
             if(NwbCsgTryFastCutterObbInterval(origin, direction, cutter, obbInterval) != s_CsgIntervalResultOk)
@@ -197,6 +198,7 @@ u32 NwbCsgRayLoadTwoAnalyticCutsFromHeader(
             return 2u;
 #endif
         }
+#endif
         const u32 status = NwbCsgTryAnalyticCutterInterval(origin, direction, cutter, interval);
         if(status != s_CsgIntervalResultOk)
             return 2u;
@@ -376,6 +378,7 @@ u32 NwbCsgRayLoadTwoAnalyticCutIntervalsOnlyFromHeader(
         const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(contextSlot, header, range.x + index);
         VectorSingle interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
         const u32 cutterFlags = NwbUnpackU16Hi(cutter.localHalfExtentsZFlags);
+#if !NWB_CSG_BUILTIN_ANALYTIC_ONLY
         if((cutterFlags & s_ShaderCsgCutterFlagExactBox) == 0u){
             VectorSingle obbInterval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
             if(NwbCsgTryFastCutterObbInterval(origin, direction, cutter, obbInterval) != s_CsgIntervalResultOk)
@@ -386,6 +389,7 @@ u32 NwbCsgRayLoadTwoAnalyticCutIntervalsOnlyFromHeader(
             return 2u;
 #endif
         }
+#endif
         if(NwbCsgTryAnalyticCutterInterval(origin, direction, cutter, interval) != s_CsgIntervalResultOk)
             return 2u;
         if(interval.y <= interval.x || interval.y <= 0.0f)
@@ -1691,12 +1695,13 @@ b8 NwbCsgRayTryExactBoxInteriorCap<const b8 requireCapPosClear, const b8 allowFr
     const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
     const VectorSingle d3 = VectorSingle(direction.xyz, 0.0f);
     const VectorSingle p0 = o3 + d3 * minimum;
+    const f32 pad = Max(tol, s_ShaderCsgBoundsEpsilon);
+    const b8 crossIsolated = (range.z & s_ShaderCsgRayReceiverCrossClassIsolated) != 0u && pad <= s_CsgReceiverMaskPadScale * s_ShaderCsgBoundsEpsilon;
     const b8 isTrans = (range.z & s_ShaderCsgRayReceiverTransparent) != 0u;
-    const b8 p0ClearByClass = (classIsolated || p0OutsideOtherTransProven) && isTrans && NwbCsgRayPointOutsideOpaqueReceivers(header, p0, s_ShaderCsgBoundsEpsilon);
+    const b8 p0ClearByClass = (classIsolated || p0OutsideOtherTransProven) && isTrans && (crossIsolated || NwbCsgRayPointOutsideOpaqueReceivers(header, p0, s_ShaderCsgBoundsEpsilon));
     if(!isolated && !p0ClearByClass && !NwbCsgRayPointOutsideOtherActiveReceivers(contextSlot, header, p0, s_ShaderCsgBoundsEpsilon, primaryInstance))
         return false;
 
-    const f32 pad = Max(tol, s_ShaderCsgBoundsEpsilon);
     const f32 scaleMag = Max(Max(Abs(minimum), Abs(hitDistance)), s_CsgRayDistanceMagnitudeMin);
     const f32 pastEps = s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * scaleMag;
     const f32 winEps = pad + pastEps;
@@ -1854,7 +1859,7 @@ b8 NwbCsgRayTryExactBoxInteriorCap<const b8 requireCapPosClear, const b8 allowFr
 
     const VectorSingle capPos = o3 + d3 * bestCutT;
     if(requireCapPosClear){
-        const b8 capClearByMedia = p0OutsideOtherTransProven && isTrans && NwbCsgRayPointOutsideOpaqueReceivers(header, capPos, pad);
+        const b8 capClearByMedia = p0OutsideOtherTransProven && isTrans && (crossIsolated || NwbCsgRayPointOutsideOpaqueReceivers(header, capPos, pad));
         if(!capClearByMedia && (!isolated || pad > s_CsgReceiverMaskPadScale * s_ShaderCsgBoundsEpsilon) && !NwbCsgRayPointOutsideOtherActiveReceivers(contextSlot, header, capPos, pad, primaryInstance))
             return false;
     }
@@ -1904,6 +1909,38 @@ b8 NwbCsgRayTryExactBoxInteriorCap<const b8 requireCapPosClear, const b8 allowFr
     outCapCutter = bestCutterIdx;
     outCapNormal = capNormal;
     return true;
+}
+
+b8 NwbCsgRaySegmentInNonCsgVoid(
+    const u32 contextSlot,
+    const NwbCsgRayContextHeader header,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 segMin,
+    const f32 segMax
+){
+    const u32 baseElem = (header.activeReceiverWorldBoundsByteOffset >> 4u) + header.activeReceiverCount * 2u;
+#if NWB_CSG_RAY_UNIFORM_CONTEXT
+    const u32x4u rawMin = GpuBuffer<u32x4u>(contextSlot).loadUniform(baseElem);
+    if(rawMin.w != 1u)
+        return false;
+    const u32x4u rawMax = GpuBuffer<u32x4u>(contextSlot).loadUniform(baseElem + 1u);
+#else
+    const u32x4u rawMin = GpuBuffer<u32x4u>(contextSlot)[baseElem];
+    if(rawMin.w != 1u)
+        return false;
+    const u32x4u rawMax = GpuBuffer<u32x4u>(contextSlot)[baseElem + 1u];
+#endif
+    const VectorSingle vMin = VectorSingle(AsFloat(rawMin.x), AsFloat(rawMin.y), AsFloat(rawMin.z), 0.0f);
+    const VectorSingle vMax = VectorSingle(AsFloat(rawMax.x), AsFloat(rawMax.y), AsFloat(rawMax.z), 0.0f);
+    const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
+    const VectorSingle d3 = VectorSingle(direction.xyz, 0.0f);
+    const VectorSingle pA = o3 + d3 * segMin;
+    const VectorSingle pB = o3 + d3 * segMax;
+    const VectorSingle pad = VectorSingle(2.0f * s_ShaderCsgBoundsEpsilon);
+    return IsFinite(pA) && IsFinite(pB)
+        && All(Min(pA, pB).xyz > (vMin + pad).xyz)
+        && All(Max(pA, pB).xyz < (vMax - pad).xyz);
 }
 
 

@@ -524,36 +524,6 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
     return finStatus;
 }
 
-b8 NwbCsgRaySegmentInNonCsgVoid(
-    const u32 contextSlot,
-    const NwbCsgRayContextHeader header,
-    const VectorSingle origin,
-    const VectorSingle direction,
-    const f32 segMin,
-    const f32 segMax
-){
-    const u32 baseElem = (header.activeReceiverWorldBoundsByteOffset >> 4u) + header.activeReceiverCount * 2u;
-#if NWB_CSG_RAY_UNIFORM_CONTEXT
-    const u32x4u rawMin = GpuBuffer<u32x4u>(contextSlot).loadUniform(baseElem);
-    if(rawMin.w != 1u)
-        return false;
-    const u32x4u rawMax = GpuBuffer<u32x4u>(contextSlot).loadUniform(baseElem + 1u);
-#else
-    const u32x4u rawMin = GpuBuffer<u32x4u>(contextSlot)[baseElem];
-    if(rawMin.w != 1u)
-        return false;
-    const u32x4u rawMax = GpuBuffer<u32x4u>(contextSlot)[baseElem + 1u];
-#endif
-    const VectorSingle vMin = VectorSingle(AsFloat(rawMin.x), AsFloat(rawMin.y), AsFloat(rawMin.z), 0.0f);
-    const VectorSingle vMax = VectorSingle(AsFloat(rawMax.x), AsFloat(rawMax.y), AsFloat(rawMax.z), 0.0f);
-    const VectorSingle pA = origin + direction * segMin;
-    const VectorSingle pB = origin + direction * segMax;
-    const VectorSingle pad = VectorSingle(2.0f * s_ShaderCsgBoundsEpsilon);
-    return IsFinite(pA) && IsFinite(pB)
-        && All(Min(pA, pB).xyz > (vMin + pad).xyz)
-        && All(Max(pA, pB).xyz < (vMax - pad).xyz);
-}
-
 void NwbCsgRayResolveStreamingWithBehindHw(
     const GpuAccelStruct tlas,
     const u32 csgContextSlot,
@@ -1247,6 +1217,33 @@ void NwbCsgRayResolveStreamingWithBehindHw(
                             effectiveBehindMask = behindInstanceMask & ~s_ShaderRtCsgOpaqueInstanceMask;
                         }
                     }
+                }
+            }
+            else if(fastHit && fastHitMatchesStream && otherInst == s_ShaderCsgRayInvalidIndex){
+                const f32 targetT = Min(behindMax, skippedEndT);
+                if(targetT > behindTMin && streamMax >= targetT){
+                    b8 noOtherCsg = (candRangeFlags & s_ShaderCsgRayReceiverIsolated) != 0u;
+                    if(!noOtherCsg && (candRangeFlags & s_ShaderCsgRayReceiverClassIsolated) != 0u){
+                        if((candRangeFlags & s_ShaderCsgRayReceiverTransparent) != 0u){
+                            noOtherCsg = (candRangeFlags & s_ShaderCsgRayReceiverCrossClassIsolated) != 0u
+                                || (effectiveBehindMask & s_ShaderRtCsgOpaqueInstanceMask) == 0u
+                                || !NwbCsgRayHitsOpaqueReceivers(NWB_CSG_STREAM_HDR, o3, d3, behindTMin, targetT);
+                        }
+                        else{
+                            noOtherCsg = (candRangeFlags & s_ShaderCsgRayReceiverCrossClassIsolated) != 0u
+                                || (effectiveBehindMask & s_ShaderRtCsgTransparentInstanceMask) == 0u
+                                || !NwbCsgRayHitsTransparentReceivers(NWB_CSG_STREAM_HDR, o3, d3, behindTMin, targetT);
+                        }
+                    }
+                    const b8 noOrdTrans = (NWB_CSG_STREAM_HDR.headerFlags & s_ShaderCsgRayHeaderNoOrdinaryTransparent) != 0u
+                        || (effectiveBehindMask & s_ShaderRtOpticalTransparentInstanceMask) == 0u;
+                    if(
+                        noOtherCsg
+                        && noOrdTrans
+                        && NwbCsgRaySupportsActiveReceiverBounds(NWB_CSG_STREAM_HDR)
+                        && NwbCsgRaySegmentInNonCsgVoid(csgContextSlot, NWB_CSG_STREAM_HDR, o3, d3, behindTMin, targetT)
+                    )
+                        behindTMin = targetT;
                 }
             }
             phase = 2u;

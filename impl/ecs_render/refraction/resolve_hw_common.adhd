@@ -629,42 +629,58 @@ b8 NwbRefractionTryResolveHardware(
 #if NWB_REFRACTION_CSG_STREAM
         u32 traceMask = s_ShaderRayTracingAllInstanceMask;
 #endif
-#if NWB_REFRACTION_CSG_STREAM || NWB_REFRACTION_CSG_DEFERRED_RESUME
+#if NWB_REFRACTION_CSG_STREAM && NWB_REFRACTION_CSG_ANALYTIC_ONLY
+        if(!needEntry && !resumeCsgStep && csgContextSlot != s_BindlessInvalidSlot){
+#if !(NWB_CSG_RAY_USE_LDS_HEADER && !NWB_REFRACTION_CSG_FAST)
+            const NwbCsgRayContextHeader preCsgHeader = NwbCsgRayLoadHeader(csgContextSlot);
+#endif
+            if(insideVolume){
+                if(NwbCsgRaySupportsGlobalFastPath(NWB_REFR_HDR(preCsgHeader))){
+                    b8 skipOpqByCrossClass = false;
+                    if(association.primaryInstance < NWB_REFR_HDR(preCsgHeader).instanceCount){
+                        const u32x4u pRange = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, NWB_REFR_HDR(preCsgHeader), association.primaryInstance);
+                        if((pRange.z & s_ShaderCsgRayReceiverActive) != 0u){
+                            const NwbCsgRayInstance pInst = NwbCsgRayLoadInstanceFromHeader(csgContextSlot, NWB_REFR_HDR(preCsgHeader), association.primaryInstance);
+                            const VectorSingle primarySeg = NwbCsgRayReceiverSegment(pInst, NwbCsgRayReceiverRoot(pInst), origin, rayDirection);
+                            if(primarySeg.y > minimum && primarySeg.y <= s_FloatMax){
+                                maximum = Min(maximum, primarySeg.y + Max(entry.bias, s_ShaderCsgBoundsEpsilon) * 4.0f);
+                                skipOpqByCrossClass = (pRange.z & s_ShaderCsgRayReceiverCrossClassIsolated) != 0u && (entry.bias * 5.0f) <= (s_CsgReceiverMaskPadScale - 1.0f) * s_ShaderCsgBoundsEpsilon;
+                            }
+                        }
+                    }
+                    if(skipOpqByCrossClass || !NwbCsgRayHitsOpaqueReceivers(NWB_REFR_HDR(preCsgHeader), origin, rayDirection, minimum, maximum + entry.bias))
+                        traceMask &= ~s_ShaderRtCsgOpaqueInstanceMask;
+                }
+            }
+            else{
+                traceMask = NwbCsgRayPruneHwClassTraceMask(NWB_REFR_HDR(preCsgHeader), origin, rayDirection, minimum, maximum, true, true);
+            }
+        }
+#elif NWB_REFRACTION_CSG_STREAM || NWB_REFRACTION_CSG_DEFERRED_RESUME
         if(insideVolume && !needEntry && csgContextSlot != s_BindlessInvalidSlot){
 #if !(NWB_CSG_RAY_USE_LDS_HEADER && !NWB_REFRACTION_CSG_FAST)
             const NwbCsgRayContextHeader preCsgHeader = NwbCsgRayLoadHeader(csgContextSlot);
 #endif
             if(NwbCsgRaySupportsGlobalFastPath(NWB_REFR_HDR(preCsgHeader))){
-#if NWB_REFRACTION_CSG_ANALYTIC_ONLY
-                if(!resumeCsgStep && association.primaryInstance < NWB_REFR_HDR(preCsgHeader).instanceCount){
-#else
+                b8 skipOpqByCrossClass = false;
                 if(association.primaryInstance < NWB_REFR_HDR(preCsgHeader).instanceCount){
-#endif
                     const u32x4u pRange = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, NWB_REFR_HDR(preCsgHeader), association.primaryInstance);
                     if((pRange.z & s_ShaderCsgRayReceiverActive) != 0u){
                         const NwbCsgRayInstance pInst = NwbCsgRayLoadInstanceFromHeader(csgContextSlot, NWB_REFR_HDR(preCsgHeader), association.primaryInstance);
                         const VectorSingle seg = NwbCsgRayReceiverSegment(pInst, NwbCsgRayReceiverRoot(pInst), origin, rayDirection);
-                        if(seg.y > minimum && seg.y <= s_FloatMax)
+                        if(seg.y > minimum && seg.y <= s_FloatMax){
                             maximum = Min(maximum, seg.y + Max(entry.bias, s_ShaderCsgBoundsEpsilon) * 4.0f);
+                            skipOpqByCrossClass = (pRange.z & s_ShaderCsgRayReceiverCrossClassIsolated) != 0u && (entry.bias * 5.0f) <= (s_CsgReceiverMaskPadScale - 1.0f) * s_ShaderCsgBoundsEpsilon;
+                        }
                     }
                 }
-#if NWB_REFRACTION_CSG_STREAM && NWB_REFRACTION_CSG_ANALYTIC_ONLY
-                if(!resumeCsgStep && !NwbCsgRayHitsOpaqueReceivers(NWB_REFR_HDR(preCsgHeader), origin, rayDirection, minimum, maximum + entry.bias))
-                    traceMask &= ~s_ShaderRtCsgOpaqueInstanceMask;
-#elif NWB_REFRACTION_CSG_STREAM
-                if(!NwbCsgRayHitsOpaqueReceivers(NWB_REFR_HDR(preCsgHeader), origin, rayDirection, minimum, maximum + entry.bias))
+#if NWB_REFRACTION_CSG_STREAM
+                if(skipOpqByCrossClass || !NwbCsgRayHitsOpaqueReceivers(NWB_REFR_HDR(preCsgHeader), origin, rayDirection, minimum, maximum + entry.bias))
                     traceMask &= ~s_ShaderRtCsgOpaqueInstanceMask;
 #endif
             }
         }
-#if NWB_REFRACTION_CSG_STREAM && NWB_REFRACTION_CSG_ANALYTIC_ONLY
-        else if(!insideVolume && !needEntry && !resumeCsgStep && csgContextSlot != s_BindlessInvalidSlot){
-#if !(NWB_CSG_RAY_USE_LDS_HEADER && !NWB_REFRACTION_CSG_FAST)
-            const NwbCsgRayContextHeader preBgCsgHeader = NwbCsgRayLoadHeader(csgContextSlot);
-#endif
-            traceMask = NwbCsgRayPruneHwClassTraceMask(NWB_REFR_HDR(preBgCsgHeader), origin, rayDirection, minimum, maximum, true, true);
-        }
-#elif NWB_REFRACTION_CSG_STREAM
+#if NWB_REFRACTION_CSG_STREAM
         else if(!insideVolume && !needEntry && csgContextSlot != s_BindlessInvalidSlot){
 #if !(NWB_CSG_RAY_USE_LDS_HEADER && !NWB_REFRACTION_CSG_FAST)
             const NwbCsgRayContextHeader preBgCsgHeader = NwbCsgRayLoadHeader(csgContextSlot);
@@ -1066,7 +1082,7 @@ b8 NwbRefractionTryResolveHardware(
                     && (entry.bias * 2.0f) <= (s_CsgReceiverMaskPadScale - 1.0f) * s_ShaderCsgBoundsEpsilon
                     && (
                         (streamInstFlags & s_ShaderCsgRayReceiverIsolated) != 0u
-                        || (((streamInstFlags & s_ShaderCsgRayReceiverClassIsolated) != 0u || sharedClosedTransOk) && NwbCsgRayPointOutsideOpaqueReceivers(NWB_REFR_HDR(csgHeader), p0, s_ShaderCsgBoundsEpsilon))
+                        || (((streamInstFlags & s_ShaderCsgRayReceiverClassIsolated) != 0u || sharedClosedTransOk) && ((streamInstFlags & s_ShaderCsgRayReceiverCrossClassIsolated) != 0u || NwbCsgRayPointOutsideOpaqueReceivers(NWB_REFR_HDR(csgHeader), p0, s_ShaderCsgBoundsEpsilon)))
                     )
                 ){
                     tryStream = true;

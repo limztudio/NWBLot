@@ -750,6 +750,7 @@ class CsgReceiverBoundsFinalizePipeline{
             if(lane < activeReceiverCount){
                 b8 isolated = true;
                 b8 classIsolated = true;
+                b8 crossClassIsolated = true;
                 const u32 myBit = 1u << (lane & 31u);
                 const b8 laneHi = lane >= 32u;
                 u32 remLo = overlapLo;
@@ -761,13 +762,15 @@ class CsgReceiverBoundsFinalizePipeline{
                         otherMask = g_NwbCsgBoundsOpqAny[i];
                     if((otherMask & myBit) != 0u){
                         isolated = false;
-                        if(g_NwbCsgBoundsTransAny[i] == myTrans){
+                        if(g_NwbCsgBoundsTransAny[i] == myTrans)
                             classIsolated = false;
+                        else
+                            crossClassIsolated = false;
+                        if(!classIsolated && !crossClassIsolated)
                             break;
-                        }
                     }
                 }
-                if(isolated || classIsolated){
+                if(isolated || classIsolated || crossClassIsolated){
                     u32 remHi = overlapHi;
                     while(remHi != 0u){
                         const u32 i = 32u + cast<u32>(CountTrailingZeros(remHi));
@@ -777,10 +780,12 @@ class CsgReceiverBoundsFinalizePipeline{
                             otherMask = g_NwbCsgBoundsOpqAny[i];
                         if((otherMask & myBit) != 0u){
                             isolated = false;
-                            if(g_NwbCsgBoundsTransAny[i] == myTrans){
+                            if(g_NwbCsgBoundsTransAny[i] == myTrans)
                                 classIsolated = false;
+                            else
+                                crossClassIsolated = false;
+                            if(!classIsolated && !crossClassIsolated)
                                 break;
-                            }
                         }
                     }
                 }
@@ -794,6 +799,10 @@ class CsgReceiverBoundsFinalizePipeline{
                     flags |= s_ShaderCsgRayReceiverClassIsolated;
                 else
                     flags &= ~s_ShaderCsgRayReceiverClassIsolated;
+                if(crossClassIsolated)
+                    flags |= s_ShaderCsgRayReceiverCrossClassIsolated;
+                else
+                    flags &= ~s_ShaderCsgRayReceiverCrossClassIsolated;
                 csgContext[flagsWord] = flags;
             }
         }

@@ -56,6 +56,7 @@ const u32 s_GiSwStreamMaxLdsReceivers = 32u;
 [groupshared] u32 g_NwbGiSwPlanarCount;
 [groupshared] u32 g_NwbGiSwAllNonCsgPlanar;
 [groupshared] Array<f32x4u, s_GiSwMaxPlanarQuads * 4u> g_NwbGiSwPlanarQuads;
+[groupshared] Array<u32, s_GiSwMaxPlanarQuads> g_NwbGiSwPlanarInst;
 [groupshared] u32 g_NwbGiSwStreamHasRecBounds;
 [groupshared] Array<f32x4u, s_GiSwStreamMaxLdsReceivers> g_NwbGiSwStreamRecMin;
 [groupshared] Array<f32x4u, s_GiSwStreamMaxLdsReceivers> g_NwbGiSwStreamRecMax;
@@ -138,8 +139,13 @@ void NwbGiSwDiscoverPlanarQuads(const u32 localIndex, const NwbRayTraceMaterialC
         if(instIdx >= instanceCount)
             continue;
         const NwbRtMaterialPtrView matPtrs = NwbRtLoadMaterialPtrs(slots.instanceMaterial.slot, instIdx);
-        if((matPtrs.flags & (s_ShaderRtInstanceMaterialFlagTransparent | s_ShaderRtInstanceMaterialFlagCsgShadow)) != 0u)
+        if((matPtrs.flags & (s_ShaderRtInstanceMaterialFlagTransparent | s_ShaderRtInstanceMaterialFlagCsgShadow)) != 0u){
+            if((matPtrs.flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u && (matPtrs.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) == 0u){
+                u32 prev = 0u;
+                InterlockedExchange(g_NwbGiSwAllNonCsgPlanar, 0u, prev);
+            }
             continue;
+        }
         b8 validQuad = false;
         VectorSingle rowN = VectorSingle(0.0f);
         VectorSingle rowU = VectorSingle(0.0f);
@@ -211,6 +217,7 @@ void NwbGiSwDiscoverPlanarQuads(const u32 localIndex, const NwbRayTraceMaterialC
                 g_NwbGiSwPlanarQuads[slot * 4u + 1u] = f32x4u(rowU.x, rowU.y, rowU.z, rowU.w);
                 g_NwbGiSwPlanarQuads[slot * 4u + 2u] = f32x4u(rowV.x, rowV.y, rowV.z, rowV.w);
                 g_NwbGiSwPlanarQuads[slot * 4u + 3u] = uvBounds;
+                g_NwbGiSwPlanarInst[slot] = instIdx;
             }
             else{
                 u32 prev = 0u;
@@ -244,6 +251,34 @@ b8 NwbGiSwPlanarQuadsOcclude(const VectorSingle origin, const VectorSingle direc
             return true;
     }
     return false;
+}
+
+b8 NwbGiSwPlanarQuadsClosest(const VectorSingle origin, const VectorSingle direction, const f32 tMin, const f32 tMax, out u32 outInst, out f32 outT){
+    outInst = s_ShaderCsgRayInvalidIndex;
+    outT = tMax;
+    const u32 quadCount = Min(g_NwbGiSwPlanarCount, s_GiSwMaxPlanarQuads);
+    b8 hit = false;
+    [loop] for(u32 q = 0u; q < quadCount; ++q){
+        const f32x4u rowN = g_NwbGiSwPlanarQuads[q * 4u + 0u];
+        const f32 dirN = Dot(VectorSingle(rowN.x, rowN.y, rowN.z, 0.0f).xyz, direction.xyz);
+        if(Abs(dirN) <= 1.0e-12f)
+            continue;
+        const f32 t = -(Dot(VectorSingle(rowN.x, rowN.y, rowN.z, 0.0f).xyz, origin.xyz) + rowN.w) / dirN;
+        if(t < tMin || t >= outT)
+            continue;
+        const VectorSingle p = origin + direction * t;
+        const f32x4u rowU = g_NwbGiSwPlanarQuads[q * 4u + 1u];
+        const f32x4u rowV = g_NwbGiSwPlanarQuads[q * 4u + 2u];
+        const f32x4u uvB = g_NwbGiSwPlanarQuads[q * 4u + 3u];
+        const f32 u = Dot(VectorSingle(rowU.x, rowU.y, rowU.z, 0.0f).xyz, p.xyz) + rowU.w;
+        const f32 v = Dot(VectorSingle(rowV.x, rowV.y, rowV.z, 0.0f).xyz, p.xyz) + rowV.w;
+        if(u >= uvB.x && u <= uvB.y && v >= uvB.z && v <= uvB.w){
+            outT = t;
+            outInst = g_NwbGiSwPlanarInst[q];
+            hit = true;
+        }
+    }
+    return hit;
 }
 #endif
 
@@ -806,14 +841,18 @@ NwbGiTraceHit NwbGiSwTraceClosest(
     const b8 cutsPossible = false;
 #endif
     NwbBvhRayWalkState walkState;
-#if NWB_GI_CSG_FAST || NWB_GI_CSG_STREAM
+#if NWB_GI_CSG_FAST
     NwbGiSwSceneBeginWalk(slots, origin, direction, tMin, tMax, lane, walkState);
-#else
+#elif !NWB_GI_CSG_STREAM
     NwbBvhBeginWalkState<s_ShaderGiSwSceneStackSize>(slots.sceneBvhNodes, origin, direction, tMin, tMax, walkState, sceneStack, sceneEntryT);
 #endif
     u32 instanceIndex = 0u;
     b8 meshOverflow = false;
 #if NWB_GI_CSG_STREAM
+    walkState = NwbBvhRayWalkState();
+    walkState.minimum = tMin;
+    walkState.maximum = tMax;
+    b8 walkBegun = false;
     b8 streamCutsPossible = false;
     b8 skipFastInst = false;
     b8 skipNonCsg = false;
@@ -866,6 +905,15 @@ NwbGiTraceHit NwbGiSwTraceClosest(
             }
         }
     }
+    if(walkScene && !testOtherFirst && !testFastHintFirst && !skipNonCsg && g_NwbGiSwAllNonCsgPlanar != 0u && g_NwbGiSwStreamHasRecBounds != 0u){
+        u32 planarInst = s_ShaderCsgRayInvalidIndex;
+        f32 planarT = closest.distance;
+        if(NwbGiSwPlanarQuadsClosest(origin, direction, activeTMin, closest.distance, planarInst, planarT))
+            NwbGiSwInstanceClosest(slots, planarInst, origin, direction, activeTMin, false, false, 0.0f, 0u, f32x2u(0.0f), lane, counterBuffer, closest, meshOverflow);
+        skipNonCsg = true;
+        recMaskReady = false;
+        walkState.maximum = closest.distance;
+    }
     [loop] while(walkScene || testOtherFirst || testFastHintFirst){
         b8 testingFastHint = false;
         b8 testingOther = false;
@@ -885,11 +933,21 @@ NwbGiTraceHit NwbGiSwTraceClosest(
                     recMask = NwbGiSwStreamCandidateMask(origin, direction, activeTMin, closest.distance);
                     recMaskReady = true;
                 }
-                if(recMask == 0u)
+                b8 foundRec = false;
+                [loop] while(recMask != 0u){
+                    const u32 recAi = cast<u32>(CountTrailingZeros(recMask));
+                    recMask &= recMask - 1u;
+                    const f32x4u rMin = g_NwbGiSwStreamRecMin[recAi];
+                    const f32x4u rMax = g_NwbGiSwStreamRecMax[recAi];
+                    f32 rEntry = activeTMin;
+                    if(NwbBvhRayConservativeAabb(origin, direction, activeTMin, closest.distance, VectorSingle(rMin.x, rMin.y, rMin.z, 0.0f), VectorSingle(rMax.x, rMax.y, rMax.z, 0.0f), rEntry)){
+                        instanceIndex = g_NwbGiSwStreamRecInst[recAi];
+                        foundRec = true;
+                        break;
+                    }
+                }
+                if(!foundRec)
                     break;
-                const u32 recAi = cast<u32>(CountTrailingZeros(recMask));
-                recMask &= recMask - 1u;
-                instanceIndex = g_NwbGiSwStreamRecInst[recAi];
             }
             else if(!NwbCsgRayNextReceiver(slots.csgContext.slot, g_NwbGiSwCsgHeader, origin, direction, activeTMin, closest.distance, cursor, instanceIndex)){
                 break;
@@ -898,6 +956,10 @@ NwbGiTraceHit NwbGiSwTraceClosest(
                 continue;
         }
         else{
+            if(!walkBegun){
+                NwbGiSwSceneBeginWalk(slots, origin, direction, activeTMin, closest.distance, lane, walkState);
+                walkBegun = true;
+            }
             if(!NwbGiSwSceneNextLeafClosest(slots, lane, walkState, instanceIndex))
                 break;
             if(skipFastInst && instanceIndex == fastHintInst)
@@ -930,6 +992,14 @@ NwbGiTraceHit NwbGiSwTraceClosest(
                     activeTMin = Max(tMin, fastHintT - s_ShaderCsgBoundsEpsilon);
                     walkState.minimum = activeTMin;
                 }
+            }
+            if(walkScene && !skipNonCsg && g_NwbGiSwAllNonCsgPlanar != 0u && g_NwbGiSwStreamHasRecBounds != 0u){
+                u32 planarInst = s_ShaderCsgRayInvalidIndex;
+                f32 planarT = closest.distance;
+                if(NwbGiSwPlanarQuadsClosest(origin, direction, activeTMin, closest.distance, planarInst, planarT))
+                    NwbGiSwInstanceClosest(slots, planarInst, origin, direction, activeTMin, false, false, 0.0f, 0u, f32x2u(0.0f), lane, counterBuffer, closest, meshOverflow);
+                skipNonCsg = true;
+                recMaskReady = false;
             }
         }
         walkState.maximum = closest.distance;

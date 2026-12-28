@@ -144,6 +144,7 @@ VectorHalf NwbRefractionResolveFastTwoStep(
     u32x4u primaryRange = u32x4u(0u);
     b8 uniqueEntryAssociated = false;
     VectorSingle dir0 = VectorSingle(0.0f);
+    b8 primaryExitClamped = false;
     VectorSingle exitOrigin = VectorSingle(0.0f);
     f32 exitMax = s_RefractionMaxDistance;
 
@@ -291,15 +292,19 @@ VectorHalf NwbRefractionResolveFastTwoStep(
             if((primaryRange.z & s_ShaderCsgRayReceiverActive) != 0u){
                 const NwbCsgRayInstance pInst = NwbCsgRayLoadInstanceFromHeader(csgContextSlot, csgHeader, primaryInstance);
                 const VectorSingle seg = NwbCsgRayReceiverSegment(pInst, NwbCsgRayReceiverRoot(pInst), exitOrigin, dir0);
-                if(seg.y > entryBias && seg.y <= s_FloatMax)
+                if(seg.y > entryBias && seg.y <= s_FloatMax){
                     exitMax = Min(exitMax, seg.y + Max(entryBias, s_ShaderCsgBoundsEpsilon) * 4.0f);
+                    primaryExitClamped = true;
+                }
             }
         }
     }
 
+    const b8 primaryCrossIsolated = (primaryRange.z & s_ShaderCsgRayReceiverCrossClassIsolated) != 0u && (entryBias * 5.0f) <= (s_CsgReceiverMaskPadScale - 1.0f) * s_ShaderCsgBoundsEpsilon;
+    const b8 skipOpqByCrossClass = primaryExitClamped && primaryCrossIsolated;
     const b8 exitHitsOpaque = NwbCsgRayHitsOpaqueReceivers(g_NwbCsgRayLdsHeader, exitOrigin, dir0, entryBias, exitMax + entryBias);
     u32 exitMask = s_ShaderRayTracingAllInstanceMask;
-    if(!exitHitsOpaque)
+    if(skipOpqByCrossClass || !exitHitsOpaque)
         exitMask &= ~s_ShaderRtCsgOpaqueInstanceMask;
     NwbRayTraceGeometryHit exitGeom = NwbRayTraceClosestGeometryHitWithMaskNoMatrix(tlas, exitMask, exitOrigin, dir0, entryBias, exitMax);
     b8 exitCertified = false;
@@ -316,11 +321,12 @@ VectorHalf NwbRefractionResolveFastTwoStep(
                 exitCertified = true;
         }
         else{
+            const b8 validPrimaryExit = exitGeom.instance == primaryInstance && !exitGeom.frontFace;
             const f32 checkT = exitGeom.distance + entryBias;
             b8 opqCutsPossible = false;
             f32 opqEntry = entryBias;
             f32 opqExit = checkT;
-            if(exitHitsOpaque && NwbCsgRayHitsOpaqueReceiversSegment(csgH, exitOrigin, dir0, entryBias, checkT, opqEntry, opqExit)){
+            if(!(validPrimaryExit && skipOpqByCrossClass) && exitHitsOpaque && NwbCsgRayHitsOpaqueReceiversSegment(csgH, exitOrigin, dir0, entryBias, checkT, opqEntry, opqExit)){
                 f32 opqCutEntry = opqEntry;
                 if(NwbCsgRayOpaqueCutterEntryT(csgH, exitOrigin, dir0, opqEntry, opqExit, opqCutEntry) && !NwbCsgRayHitStrictlyBeforeCut(entryBias, true, opqCutEntry, true, checkT))
                     opqCutsPossible = true;
@@ -342,7 +348,7 @@ VectorHalf NwbRefractionResolveFastTwoStep(
                     || (
                         uniqueEntryAssociated
                         && (pRange.z & (s_ShaderCsgRayReceiverAllClosed | s_ShaderCsgRayReceiverTransparent)) == (s_ShaderCsgRayReceiverAllClosed | s_ShaderCsgRayReceiverTransparent)
-                        && NwbCsgRayPointOutsideOpaqueReceivers(csgH, exitOrigin + dir0 * entryBias, s_ShaderCsgBoundsEpsilon)
+                        && ((validPrimaryExit && primaryCrossIsolated) || NwbCsgRayPointOutsideOpaqueReceivers(csgH, exitOrigin + dir0 * entryBias, s_ShaderCsgBoundsEpsilon))
                     );
                 if(
                     canCheckOwnCutters

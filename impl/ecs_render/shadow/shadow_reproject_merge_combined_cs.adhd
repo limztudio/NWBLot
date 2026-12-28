@@ -18,6 +18,7 @@ const u32 s_ShadowMergeTileSide = s_ShaderShadowResolveGroupSize + 2u;
 const u32 s_ShadowMergeTileTexels = s_ShadowMergeTileSide * s_ShadowMergeTileSide;
 
 [groupshared] Array<u32, s_ShadowMergeTileTexels> g_NwbShadowMergeValid;
+[groupshared] Array<u32, s_ShadowMergeTileTexels> g_NwbShadowMergeUmbra;
 [groupshared] Array<f16x4, s_ShadowMergeTileTexels> g_NwbShadowMergeSoft;
 [groupshared] u32 g_NwbShadowMergeAnyValid;
 
@@ -31,6 +32,7 @@ void NwbShadowMergeCombinedTiles(
     const b8 valid,
     const b8 acceptOpaqueHistory,
     const b8 acceptTransparentHistory,
+    const b8 umbraSkipped,
     const b8 opaqueTileUniform,
     const b8 transTileUniform,
     const b8 useUniformSoft,
@@ -94,7 +96,8 @@ void NwbShadowMergeCombinedTiles(
     f16 m1PrevTrans = 0.0h;
     f16 m2PrevTrans = 0.0h;
     b8 needTransClamp = false;
-    if(acceptTransparentHistory){
+    const b8 acceptTrans = acceptTransparentHistory && !umbraSkipped;
+    if(acceptTrans){
         const VectorSingle momentSample = VectorSingle(transparentMomentsIn.loadUniform(i32x4u(hp.x, hp.y, cast<i32>(slot), 0)));
         m1PrevTrans = cast<f16>(momentSample.x);
         m2PrevTrans = cast<f16>(momentSample.y);
@@ -131,7 +134,7 @@ void NwbShadowMergeCombinedTiles(
     f32x3u outTransVis = f32x3u(curTrans.x, curTrans.y, curTrans.z);
     if(!needOpaqueClamp && (!acceptOpaqueHistory || nOpaque <= 0.0h))
         outOpaque.moments = f32x4(curOpaque, cast<f32>(curOpaqueHalf * curOpaqueHalf), 1.0f, 0.0f);
-    if(!needTransClamp && (!acceptTransparentHistory || nTrans <= 0.0h)){
+    if(!needTransClamp && (!acceptTrans || nTrans <= 0.0h)){
         const f16 m1 = lumaCur;
         const f16 m2 = lumaCur * lumaCur;
         outTransparent.moments = f32x4(cast<f32>(m1), cast<f32>(m2), 1.0f, 0.0f);
@@ -159,6 +162,7 @@ void NwbShadowMergeCombinedTiles(
     u32 temporalChangeSupportTrans = 0u;
 
     i32 cnt = 0;
+    i32 cntTrans = 0;
     [force_unroll] for(i32 dy = -1; dy <= 1; ++dy){
         const u32 tileRow = (groupThreadID.y + cast<u32>(1 + dy)) * s_ShadowMergeTileSide;
         [force_unroll] for(i32 dx = -1; dx <= 1; ++dx){
@@ -178,7 +182,7 @@ void NwbShadowMergeCombinedTiles(
                 if(supportTapInBounds && temporalDeltaAbsOpaque > 0.0h && tapDelta * temporalDeltaOpaque > 0.0h && Abs(tapDelta) >= temporalDeltaAbsOpaque * cast<f16>(s_ShaderShadowTemporalAntilagSupportFraction))
                     ++temporalChangeSupportOpaque;
             }
-            if(needTransClamp){
+            if(needTransClamp && g_NwbShadowMergeUmbra[tileIdx] == 0u){
                 const VectorHalf tapVis = VectorHalf(tapSoft.y, tapSoft.z, tapSoft.w, 0.0h);
                 const VectorSingle sSingle = VectorSingle(cast<f32>(tapVis.x), cast<f32>(tapVis.y), cast<f32>(tapVis.z), 0.0f);
                 muTrans = muTrans + sSingle;
@@ -190,6 +194,7 @@ void NwbShadowMergeCombinedTiles(
                 const f16 tapDelta = sl - lumaHistRawTrans;
                 if(supportTapInBounds && temporalDeltaAbsTrans > 0.0h && tapDelta * temporalDeltaTrans > 0.0h && Abs(tapDelta) >= temporalDeltaAbsTrans * cast<f16>(s_ShaderShadowTemporalAntilagSupportFraction))
                     ++temporalChangeSupportTrans;
+                ++cntTrans;
             }
             ++cnt;
         }
@@ -223,8 +228,8 @@ void NwbShadowMergeCombinedTiles(
     if(needTransClamp){
         VectorSingle histClamped = histTrans;
         f32 sigmaLuma = 0.0f;
-        if(cnt > 0){
-            const f32 invCount = 1.0f / cast<f32>(cnt);
+        if(cntTrans > 0){
+            const f32 invCount = 1.0f / cast<f32>(cntTrans);
             muTrans = muTrans * invCount;
             const VectorSingle variance = Max(mu2Trans * invCount - muTrans * muTrans, VectorSingle(0.0f));
             const VectorSingle sigma = Sqrt(variance);
@@ -325,6 +330,38 @@ class ShadowReprojectMergeCombinedPipeline{
             return;
         }
 
+        g_NwbShadowMergeValid[(groupThreadID.y + 1u) * s_ShadowMergeTileSide + (groupThreadID.x + 1u)] = centerValid;
+        if(lane < 36u){
+            i32 offX = 0;
+            i32 offY = 0;
+            u32 borderIdx = 0u;
+            if(lane < 10u){
+                offX = cast<i32>(lane);
+                offY = 0;
+                borderIdx = lane;
+            }
+            else if(lane < 20u){
+                offX = cast<i32>(lane - 10u);
+                offY = 9;
+                borderIdx = 90u + (lane - 10u);
+            }
+            else if(lane < 28u){
+                offX = 0;
+                offY = cast<i32>(1u + lane - 20u);
+                borderIdx = (1u + lane - 20u) * s_ShadowMergeTileSide;
+            }
+            else{
+                offX = 9;
+                offY = cast<i32>(1u + lane - 28u);
+                borderIdx = (1u + lane - 28u) * s_ShadowMergeTileSide + 9u;
+            }
+            const i32x2u tap = i32x2u(Clamp(tileOrigin.x + offX, 0, hw - 1), Clamp(tileOrigin.y + offY, 0, hh - 1));
+            u32 tapValid = 0u;
+            if(!(NwbShadowMergeGeometry(geometryCurr, tap).w <= s_ShadowGeometryValidThreshold))
+                tapValid = 1u;
+            g_NwbShadowMergeValid[borderIdx] = tapValid;
+        }
+
         NwbShadowMergeReprojection reprojection;
         b8 historyAccepted = false;
         if(valid){
@@ -353,10 +390,10 @@ class ShadowReprojectMergeCombinedPipeline{
 
         const b8 acceptOpaqueHistory = historyAccepted && ((params.historyValid & s_ShaderShadowCombinedHistoryOpaqueMask) != 0u);
         const b8 acceptTransparentHistory = historyAccepted && ((params.historyValid & s_ShaderShadowCombinedHistoryTransparentMask) != 0u);
-        b8 mergeValidPrepared = false;
         for(u32 slot = 0u; slot < slotEnd; ++slot){
             b8 opaqueTileUniform = false;
             b8 transTileUniform = false;
+            b8 uniformUmbra = false;
             f16x4 uniformSoft = f16x4(1.0h, 1.0h, 1.0h, 1.0h);
             if(singleWave){
                 const i32 offX0 = cast<i32>(lane % s_ShadowMergeTileSide);
@@ -367,15 +404,21 @@ class ShadowReprojectMergeCombinedPipeline{
                 const f16 tr0x = cast<f16>(trRaw0.x);
                 const f16 tr0y = cast<f16>(trRaw0.y);
                 const f16 tr0z = cast<f16>(trRaw0.z);
+                u32 trUmbra0 = 0u;
+                if(trRaw0.w < 0.0f)
+                    trUmbra0 = 1u;
 
                 const f16 refOp = cast<f16>(WaveReadLaneFirst(cast<f32>(op0)));
                 const f16 refTrX = cast<f16>(WaveReadLaneFirst(cast<f32>(tr0x)));
                 const f16 refTrY = cast<f16>(WaveReadLaneFirst(cast<f32>(tr0y)));
                 const f16 refTrZ = cast<f16>(WaveReadLaneFirst(cast<f32>(tr0z)));
+                const u32 refTrUmbra = WaveReadLaneFirst(trUmbra0);
+                uniformUmbra = refTrUmbra != 0u;
                 uniformSoft = f16x4(refOp, refTrX, refTrY, refTrZ);
                 b8 localOpDiff = op0 != refOp;
-                b8 localTrDiff = tr0x != refTrX || tr0y != refTrY || tr0z != refTrZ;
+                b8 localTrDiff = tr0x != refTrX || tr0y != refTrY || tr0z != refTrZ || trUmbra0 != refTrUmbra;
                 f16x4 soft1 = uniformSoft;
+                u32 trUmbra1 = 0u;
                 const u32 idx1 = lane + threadCount;
                 if(idx1 < s_ShadowMergeTileTexels){
                     const i32 offX1 = cast<i32>(idx1 % s_ShadowMergeTileSide);
@@ -386,18 +429,23 @@ class ShadowReprojectMergeCombinedPipeline{
                     const f16 tr1x = cast<f16>(trRaw1.x);
                     const f16 tr1y = cast<f16>(trRaw1.y);
                     const f16 tr1z = cast<f16>(trRaw1.z);
+                    if(trRaw1.w < 0.0f)
+                        trUmbra1 = 1u;
                     soft1 = f16x4(op1, tr1x, tr1y, tr1z);
                     if(op1 != refOp)
                         localOpDiff = true;
-                    if(tr1x != refTrX || tr1y != refTrY || tr1z != refTrZ)
+                    if(tr1x != refTrX || tr1y != refTrY || tr1z != refTrZ || trUmbra1 != refTrUmbra)
                         localTrDiff = true;
                 }
                 opaqueTileUniform = !WaveActiveAnyTrue(localOpDiff);
                 transTileUniform = !WaveActiveAnyTrue(localTrDiff);
                 if(!(opaqueTileUniform && transTileUniform)){
                     g_NwbShadowMergeSoft[lane] = f16x4(op0, tr0x, tr0y, tr0z);
-                    if(idx1 < s_ShadowMergeTileTexels)
+                    g_NwbShadowMergeUmbra[lane] = trUmbra0;
+                    if(idx1 < s_ShadowMergeTileTexels){
                         g_NwbShadowMergeSoft[idx1] = soft1;
+                        g_NwbShadowMergeUmbra[idx1] = trUmbra1;
+                    }
                 }
             }
             else{
@@ -407,49 +455,21 @@ class ShadowReprojectMergeCombinedPipeline{
                     const i32x2u tap = i32x2u(Clamp(tileOrigin.x + offX, 0, hw - 1), Clamp(tileOrigin.y + offY, 0, hh - 1));
                     const f16 op = cast<f16>(opaqueSoftTrace.loadUniform(i32x4u(tap.x, tap.y, cast<i32>(slot), 0)).x);
                     const VectorSingle trRaw = VectorSingle(transparentSoftTrace.loadUniform(i32x4u(tap.x, tap.y, cast<i32>(slot), 0)));
+                    u32 trUmbra = 0u;
+                    if(trRaw.w < 0.0f)
+                        trUmbra = 1u;
                     g_NwbShadowMergeSoft[index] = f16x4(op, cast<f16>(trRaw.x), cast<f16>(trRaw.y), cast<f16>(trRaw.z));
+                    g_NwbShadowMergeUmbra[index] = trUmbra;
                 }
             }
             const b8 useUniformSoft = singleWave && opaqueTileUniform && transTileUniform;
-            if(!useUniformSoft){
-                if(!mergeValidPrepared){
-                    g_NwbShadowMergeValid[(groupThreadID.y + 1u) * s_ShadowMergeTileSide + (groupThreadID.x + 1u)] = centerValid;
-                    if(lane < 36u){
-                        i32 offX = 0;
-                        i32 offY = 0;
-                        u32 borderIdx = 0u;
-                        if(lane < 10u){
-                            offX = cast<i32>(lane);
-                            offY = 0;
-                            borderIdx = lane;
-                        }
-                        else if(lane < 20u){
-                            offX = cast<i32>(lane - 10u);
-                            offY = 9;
-                            borderIdx = 90u + (lane - 10u);
-                        }
-                        else if(lane < 28u){
-                            offX = 0;
-                            offY = cast<i32>(1u + lane - 20u);
-                            borderIdx = (1u + lane - 20u) * s_ShadowMergeTileSide;
-                        }
-                        else{
-                            offX = 9;
-                            offY = cast<i32>(1u + lane - 28u);
-                            borderIdx = (1u + lane - 28u) * s_ShadowMergeTileSide + 9u;
-                        }
-                        const i32x2u tap = i32x2u(Clamp(tileOrigin.x + offX, 0, hw - 1), Clamp(tileOrigin.y + offY, 0, hh - 1));
-                        u32 tapValid = 0u;
-                        if(!(NwbShadowMergeGeometry(geometryCurr, tap).w <= s_ShadowGeometryValidThreshold))
-                            tapValid = 1u;
-                        g_NwbShadowMergeValid[borderIdx] = tapValid;
-                    }
-                    mergeValidPrepared = true;
-                }
+            if(!useUniformSoft)
                 GroupMemoryBarrierWithGroupSync();
-            }
 
             if(inBounds){
+                b8 centerUmbra = uniformUmbra;
+                if(!useUniformSoft)
+                    centerUmbra = g_NwbShadowMergeUmbra[(groupThreadID.y + 1u) * s_ShadowMergeTileSide + (groupThreadID.x + 1u)] != 0u;
                 NwbShadowMergeResult opaqueResult;
                 NwbShadowMergeResult transparentResult;
                 NwbShadowMergeCombinedTiles(
@@ -462,6 +482,7 @@ class ShadowReprojectMergeCombinedPipeline{
                     valid,
                     acceptOpaqueHistory,
                     acceptTransparentHistory,
+                    centerUmbra,
                     opaqueTileUniform,
                     transTileUniform,
                     useUniformSoft,

@@ -16,6 +16,10 @@ class DeferredCompositePushConstants{
     public GpuTexture2D<f32x4> glassReflection;
     public GpuRawBuffer reflectionClassifyArgs;
     public u32 reflectionDebugView = 0u;
+    public u32 refractionRectMinPacked = 0u;
+    public u32 refractionRectMaxPacked = 0xffffffffu;
+    public u32 avboitAccumRectMinPacked = 0u;
+    public u32 avboitAccumRectMaxPacked = 0xffffffffu;
 }
 
 

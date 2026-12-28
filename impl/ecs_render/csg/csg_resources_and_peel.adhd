@@ -505,20 +505,44 @@ b8 RendererCsgSystem::renderCsgIntervalCaps(mut CommandList commandList, mut Def
     if(clampMinX >= clampMaxX || clampMinY >= clampMaxY)
         return true;
 
+    Vector<Rect> scissorRects;
+    scissorRects.reserve(csgFrameData.receiverRanges.size());
+    for(usize i = 0u; i < csgFrameData.receiverRanges.size(); ++i){
+        const NwbCsgReceiverRange range = csgFrameData.receiverRanges[i];
+        if(range.rangeInfo.y == 0u)
+            continue;
+        const u32 minX = Max(range.screenWorkRect.x, 2u) - 2u;
+        const u32 minY = Max(range.screenWorkRect.y, 2u) - 2u;
+        const u32 maxX = Min(range.screenWorkRect.z, u32.max - 2u) + 2u;
+        const u32 maxY = Min(range.screenWorkRect.w, u32.max - 2u) + 2u;
+        const i32 rMinX = Max(clampMinX, cast<i32>(Min(minX, cast<u32>(clampMaxX))));
+        const i32 rMaxX = Min(clampMaxX, cast<i32>(Min(maxX, cast<u32>(clampMaxX))));
+        const i32 rMinY = Max(clampMinY, cast<i32>(Min(minY, cast<u32>(clampMaxY))));
+        const i32 rMaxY = Min(clampMaxY, cast<i32>(Min(maxY, cast<u32>(clampMaxY))));
+        if(rMinX < rMaxX && rMinY < rMaxY)
+            scissorRects.push_back(Rect(rMinX, rMaxX, rMinY, rMaxY));
+    }
+    if(scissorRects.empty())
+        return true;
+    MergeDisjointCsgCapScissorRects(scissorRects);
+
     CsgCapFillPushConstants pushConstants;
     pushConstants.csgContext = GpuConstant<CsgClipContextSlots>(csgResources.clipContextSlotsHeapHandle.slot());
+    pushConstants.receiverIndex = s_ShaderCsgInvalidReceiverIndex;
 
     GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeCsgCapFill, this.m_graphics.getDevice(), commandList);
 
-    ViewportState viewportState;
-    viewportState.addViewport(framebufferViewport).addScissorRect(Rect(clampMinX, clampMaxX, clampMinY, clampMaxY));
-
     GpuGraphicsCommandContext ctx(this.m_graphics, this.m_graphicsPipelineCache, commandList);
     ctx.setFramebuffer(targets.framebuffer);
-    ctx.setViewport(viewportState);
 
-    pushConstants.receiverIndex = s_ShaderCsgInvalidReceiverIndex;
-    return GpuDraw(ctx, CsgIntervalCapFillPipeline, s_FullscreenTriangleVertexCount, 1u, 0u, 0u, pushConstants);
+    for(const Rect rect : scissorRects){
+        ViewportState viewportState;
+        viewportState.addViewport(framebufferViewport).addScissorRect(rect);
+        ctx.setViewport(viewportState);
+        if(!GpuDraw(ctx, CsgIntervalCapFillPipeline, s_FullscreenTriangleVertexCount, 1u, 0u, 0u, pushConstants))
+            return false;
+    }
+    return true;
 }
 
 b8 RendererCsgSystem::renderRefractionIntervalCaps(mut CommandList commandList, const DeferredFrameTargets targets, const CsgGraphResourceSnapshot csgResources, const Span<CsgRefractionCapDraw> capDraws){

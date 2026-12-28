@@ -268,7 +268,7 @@ Expected<u32> RendererRayTracingSystem::renderGpuBvhShadowVisibility(
                 GpuRWTexture2D<f32x4> geometryStorage = GpuRWTexture2D<f32x4>();
                 if(directSwOpaque)
                     geometryStorage = targets.bindless.shadowSoftGeometryStorage;
-                if(!LightSpaceShadowRecorder().resolve(lightSpace.value(), frameIndex, softSampleCount, targets.shadowSoftHalfA, targets.bindless.shadowSoftHalfAStorage, geometryStorage, false, this.m_graphics, this.m_kernelPipelineCache, commandList, this.m_graphics.gpuTiming()))
+                if(!LightSpaceShadowRecorder().resolve(lightSpace.value(), frameIndex, softSampleCount, targets.shadowSoftHalfA, targets.bindless.shadowSoftHalfAStorage, geometryStorage, GpuTexture2DArray<f32x4>(), false, this.m_graphics, this.m_kernelPipelineCache, commandList, this.m_graphics.gpuTiming()))
                     return MakeUnexpected(Failure());
                 LightSpaceShadowLogReporter().reportCsgDispatch(
                     (lightSpace.value().csgFlags & s_ShaderCsgShadowFlagEnabled) != 0u,

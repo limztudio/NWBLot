@@ -47,11 +47,27 @@ b8 ValidatePresentationSettings(const PresentationSettings settings){
     return cast<u32>(settings.toneMap) <= cast<u32>(PresentationToneMap::Reinhard) && IsFinite(VectorSingle(settings.exposure, settings.shoulder, 0.0f, 0.0f)) && settings.exposure >= 0.0f && settings.shoulder > 0.0f;
 }
 
+void PackDeferredCompositeRect(const Rect r, out u32 outMinPacked, out u32 outMaxPacked){
+    if(r.maxX <= r.minX || r.maxY <= r.minY){
+        outMinPacked = 0u;
+        outMaxPacked = 0u;
+        return;
+    }
+    const u32 minX = cast<u32>(Clamp(r.minX, 0, 65535));
+    const u32 minY = cast<u32>(Clamp(r.minY, 0, 65535));
+    const u32 maxX = cast<u32>(Clamp(r.maxX, 0, 65535));
+    const u32 maxY = cast<u32>(Clamp(r.maxY, 0, 65535));
+    outMinPacked = (minX & 0xffffu) | ((minY & 0xffffu) << 16u);
+    outMaxPacked = (maxX & 0xffffu) | ((maxY & 0xffffu) << 16u);
+}
+
 DeferredCompositePushConstants ResolveDeferredCompositePushConstants(
     const GpuConstant<DeferredBindlessResourceSlots> resourceSlots,
     const b8 hasRefractionFramebuffer,
     const b8 avboitForegroundEmpty,
     const b8 avboitAccumEmpty,
+    const Rect refractionRect,
+    const Rect avboitAccumRect,
     const ReflectionCompositeInputs reflectionInputs
 ){
     DeferredCompositePushConstants pushConstants;
@@ -71,6 +87,8 @@ DeferredCompositePushConstants ResolveDeferredCompositePushConstants(
         pushConstants.reflectionDebugView = cast<u32>(reflectionInputs.debugView);
     else
         pushConstants.reflectionDebugView = 0u;
+    PackDeferredCompositeRect(refractionRect, pushConstants.refractionRectMinPacked, pushConstants.refractionRectMaxPacked);
+    PackDeferredCompositeRect(avboitAccumRect, pushConstants.avboitAccumRectMinPacked, pushConstants.avboitAccumRectMaxPacked);
     return pushConstants;
 }
 

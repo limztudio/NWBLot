@@ -236,6 +236,8 @@ b8 SoftShadowSplitResourceUseBuilder::build(const SoftShadowSplitResourceInputs 
     }
     uses.transparentTrace.push_back(ReadUse(inputs.sceneShading, ResourceStates::ConstantBuffer));
     uses.transparentTrace.push_back(ReadUse(inputs.lights, ResourceStates::ShaderResource));
+    if(inputs.rayTracingPlan.lightSpaceReady())
+        uses.transparentTrace.push_back(ReadUse(shadowSoftHalfA, ResourceStates::ShaderResource));
     if(!route.traceGeometryStatesGraphOwned){
         for(const GpuGraphResourceId resource : inputs.traceGeometryResources)
             uses.transparentTrace.push_back(ReadUse(resource, ResourceStates::ShaderResource));

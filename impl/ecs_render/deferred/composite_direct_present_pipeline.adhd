@@ -15,7 +15,7 @@ class NwbDirectPresentVertexOutput{
     [semantic("TEXCOORD1")] public u32 hasOpaqueReflection = 0u;
 }
 
-[raster(cull = "None", depth_clip = true), depth_stencil(test = true, write = true, func = "LessOrEqual")]
+[raster(cull = "None", depth_clip = true), depth_stencil(test = false, write = false)]
 class DeferredCompositeDirectPresentPipeline{
     public NwbDirectPresentVertexOutput vertex(
         [semantic("SV_VertexID")] const u32 vertexIndex,
@@ -48,3 +48,4 @@ class DeferredCompositeDirectPresentPipeline{
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

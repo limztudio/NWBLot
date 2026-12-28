@@ -404,6 +404,8 @@ NwbCausticSwFastUnifiedHit NwbCausticSwFastTraceUnified(
     const VectorSingle direction,
     const f32 tMin,
     const f32 tMax,
+    const b8 hasHintInstance,
+    const u32 hintInstance,
     mut b8 outDefer
 ){
     NwbCausticSwFastUnifiedHit best;
@@ -419,6 +421,26 @@ NwbCausticSwFastUnifiedHit NwbCausticSwFastTraceUnified(
     f32 minRefractiveT = tMax;
     f32 minRefractiveTol = 0.0f;
 
+    if(hasHintInstance){
+        NwbCausticSwFastTraceInstance(
+            slots,
+            hintInstance,
+            localIndex,
+            origin3,
+            direction3,
+            tMin,
+            tMax,
+            best,
+            searchMax,
+            hasRefractiveHit,
+            minRefractiveT,
+            minRefractiveTol,
+            outDefer
+        );
+        if(outDefer)
+            return best;
+    }
+
     const GpuBuffer<NwbBvhNode> sceneNodes = slots.sceneBvhNodes;
     NwbBvhNode sceneNode = g_NwbCausticSwFastSceneRoot;
     f32 unusedRootEntry = 0.0f;
@@ -428,23 +450,25 @@ NwbCausticSwFastUnifiedHit NwbCausticSwFastTraceUnified(
         [loop] while(true){
             if(NwbBvhNodeIsLeaf(sceneNode)){
                 const u32 instanceIndex = NwbBvhLeafPrimitive(sceneNode);
-                NwbCausticSwFastTraceInstance(
-                    slots,
-                    instanceIndex,
-                    localIndex,
-                    origin3,
-                    direction3,
-                    tMin,
-                    tMax,
-                    best,
-                    searchMax,
-                    hasRefractiveHit,
-                    minRefractiveT,
-                    minRefractiveTol,
-                    outDefer
-                );
-                if(outDefer)
-                    return best;
+                if(!hasHintInstance || instanceIndex != hintInstance){
+                    NwbCausticSwFastTraceInstance(
+                        slots,
+                        instanceIndex,
+                        localIndex,
+                        origin3,
+                        direction3,
+                        tMin,
+                        tMax,
+                        best,
+                        searchMax,
+                        hasRefractiveHit,
+                        minRefractiveT,
+                        minRefractiveTol,
+                        outDefer
+                    );
+                    if(outDefer)
+                        return best;
+                }
             }
             else{
                 const NwbBvhNode leftNode = sceneNodes.loadUniform(sceneNode.leftChild);
@@ -601,6 +625,8 @@ void NwbCausticSwFastTracePhoton(
             direction,
             0.0f,
             traceMax,
+            inside,
+            activeInstance,
             outDefer
         );
         ++queryCount;

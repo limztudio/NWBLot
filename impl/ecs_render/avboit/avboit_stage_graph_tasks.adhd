@@ -194,6 +194,8 @@ Expected<FrameGraphAvboitStageResult> FrameGraphAvboitStage::declare(const Frame
     const u32 lowW = inputs.targets.avboit.lowWidth;
     const u32 lowH = inputs.targets.avboit.lowHeight;
     const Rect fullScreenRect(0, cast<i32>(targetW), 0, cast<i32>(targetH));
+    inputs.targets.avboit.activeRefractionRect = fullScreenRect;
+    inputs.targets.avboit.activeAvboitAccumRect = fullScreenRect;
     const Span<TransparentItemScreenBounds> bounds = this.m_materialSystem.preparedTransparentItemBounds();
     const b8 canCull = inputs.hasTransparentRenderers
         && inputs.refractionCaptureEnabled
@@ -336,6 +338,8 @@ Expected<FrameGraphAvboitStageResult> FrameGraphAvboitStage::declare(const Frame
         const b8 keepAccumClear = !inputs.clearTargets && this.m_avboitSystem.avboitAccumNeedsFullClear();
         const b8 keepFgClear = !inputs.clearTargets && this.m_avboitSystem.avboitForegroundNeedsFullClear();
         this.m_avboitSystem.recordDirtyRectState(Rect(0, 0, 0, 0), Rect(0, 0, 0, 0), this.m_avboitSystem.prevAvboitIntegrateRect(), false, keepAccumClear, keepFgClear, this.m_avboitSystem.avboitIntegrateNeedsFullClear(), true, true);
+        inputs.targets.avboit.activeRefractionRect = Rect(0, 0, 0, 0);
+        inputs.targets.avboit.activeAvboitAccumRect = Rect(0, 0, 0, 0);
     }
     else{
         const b8 pendingFgClear = avboitForegroundEmpty;
@@ -346,6 +350,14 @@ Expected<FrameGraphAvboitStageResult> FrameGraphAvboitStage::declare(const Frame
             pendingIntegrateClear = this.m_avboitSystem.avboitIntegrateNeedsFullClear();
         }
         this.m_avboitSystem.recordDirtyRectState(curRefractionRect, curAvboitRect, nextIntegrateRect, false, false, pendingFgClear, pendingIntegrateClear, avboitForegroundEmpty, avboitAccumEmpty);
+        if(!inputs.refractionCaptureEnabled || refractionSkipEmpty)
+            inputs.targets.avboit.activeRefractionRect = Rect(0, 0, 0, 0);
+        else
+            inputs.targets.avboit.activeRefractionRect = curRefractionRect;
+        if(avboitAccumEmpty || avboitSkipEmpty)
+            inputs.targets.avboit.activeAvboitAccumRect = Rect(0, 0, 0, 0);
+        else
+            inputs.targets.avboit.activeAvboitAccumRect = curAvboitRect;
     }
 
     const auto refractionCaptureTaskResult = DeclareAvboitRefractionCapture(

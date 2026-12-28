@@ -399,11 +399,18 @@ Expected<RefractionCaptureCapReceivers> BuildRefractionCaptureCapDraws(
             }
         }
         if(sameMaterial || !anyOverlap){
-            CsgRefractionCapDraw unified;
-            unified.receiverIndex = s_ShaderCsgInvalidReceiverIndex;
-            unified.scissorRect = unionRect;
+            Vector<Rect> mergedRects;
+            mergedRects.reserve(receivers.draws.size());
+            for(const CsgRefractionCapDraw cur : receivers.draws)
+                mergedRects.push_back(cur.scissorRect);
+            MergeDisjointCsgCapScissorRects(mergedRects);
             receivers.draws.clear();
-            receivers.draws.push_back(unified);
+            for(const Rect rect : mergedRects){
+                CsgRefractionCapDraw unified;
+                unified.receiverIndex = s_ShaderCsgInvalidReceiverIndex;
+                unified.scissorRect = rect;
+                receivers.draws.push_back(unified);
+            }
         }
     }
     return receivers;
@@ -523,7 +530,9 @@ Expected<GpuTaskId> DeclareAvboitRefractionCapture(
         }
         const i32 targetW = cast<i32>(targets.width);
         const i32 targetH = cast<i32>(targets.height);
-        auto filterList = lambda[const itemBounds, const clipRect, const targetW, const targetH](mut Vector<MaterialPassDrawItem> items) -> void{
+        const MatrixSingle worldToClip = MatrixSingle(meshViewState.worldToClip);
+        const Span<NwbMeshInstanceData> instanceDataSpan = instances;
+        auto filterList = lambda[const itemBounds, const clipRect, const targetW, const targetH, const worldToClip, const instanceDataSpan](const b8 cullSubranges, mut Vector<MaterialPassDrawItem> items) -> void{
             usize writeIdx = 0u;
             for(usize i = 0u; i < items.size(); ++i){
                 MaterialPassDrawItem item = items[i];
@@ -552,18 +561,25 @@ Expected<GpuTaskId> DeclareAvboitRefractionCapture(
                 }
                 if(!keep)
                     continue;
+                if(cullSubranges && item.hasScissorRect && cast<usize>(item.instanceIndex) < instanceDataSpan.size()){
+                    MatrixSingle localToClip = MatrixSingle(0.0f);
+                    if(BuildLocalToClipFromInstance(instanceDataSpan[item.instanceIndex], worldToClip, localToClip)){
+                        if(!CullIndexedDrawItemSubranges(localToClip, cast<u32>(targetW), cast<u32>(targetH), item))
+                            continue;
+                    }
+                }
                 items[writeIdx] = item;
                 ++writeIdx;
             }
             items.resize(writeIdx);
         };
         if(!itemBounds.empty()){
-            filterList(drawItems.regular.meshDrawItems);
-            filterList(drawItems.regular.indexedDrawItems);
-            filterList(drawItems.regular.computeDrawItems);
-            filterList(drawItems.csg.meshDrawItems);
-            filterList(drawItems.csg.indexedDrawItems);
-            filterList(drawItems.csg.computeDrawItems);
+            filterList(false, drawItems.regular.meshDrawItems);
+            filterList(true, drawItems.regular.indexedDrawItems);
+            filterList(false, drawItems.regular.computeDrawItems);
+            filterList(false, drawItems.csg.meshDrawItems);
+            filterList(true, drawItems.csg.indexedDrawItems);
+            filterList(false, drawItems.csg.computeDrawItems);
         }
     }
     const u64 streamToken = materialSystem.lastGatheredStreamToken();

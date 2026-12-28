@@ -58,9 +58,16 @@ VectorHalf NwbEvaluateDeferredCompositeColor(
     VectorHalf frontColor = VectorHalf(0.0h);
     f16 reflectionSource = 0.0h;
     const u32 flags = pushConstants.refractionEnabled;
+    const u32 px = cast<u32>(texel.x);
+    const u32 py = cast<u32>(texel.y);
+    const u32 refrMinX = pushConstants.refractionRectMinPacked & 0xffffu;
+    const u32 refrMinY = pushConstants.refractionRectMinPacked >> 16u;
+    const u32 refrMaxX = pushConstants.refractionRectMaxPacked & 0xffffu;
+    const u32 refrMaxY = pushConstants.refractionRectMaxPacked >> 16u;
+    const b8 inRefrRect = px >= refrMinX && px < refrMaxX && py >= refrMinY && py < refrMaxY;
     b8 hasRefraction = false;
     b8 hasTransmitted = false;
-    if((flags & 1u) != 0u){
+    if((flags & 1u) != 0u && inRefrRect){
         const f32 refractionDepth = resources.refractionDepth.loadUniform(texel).x;
         if(refractionDepth < 1.0f){
             hasRefraction = true;
@@ -100,7 +107,11 @@ VectorHalf NwbEvaluateDeferredCompositeColor(
         const VectorSingle opaqueSample = VectorSingle(resources.opaqueColor.loadUniform(texel));
         const VectorHalf opaqueColor = VectorHalf(cast<f16>(opaqueSample.x), cast<f16>(opaqueSample.y), cast<f16>(opaqueSample.z), 0.0h) + VectorHalf(opaqueReflection.xyz, 0.0h);
         f16 transparentExtinction = 0.0h;
-        if((flags & 4u) == 0u)
+        const u32 accumMinX = pushConstants.avboitAccumRectMinPacked & 0xffffu;
+        const u32 accumMinY = pushConstants.avboitAccumRectMinPacked >> 16u;
+        const u32 accumMaxX = pushConstants.avboitAccumRectMaxPacked & 0xffffu;
+        const u32 accumMaxY = pushConstants.avboitAccumRectMaxPacked >> 16u;
+        if((flags & 4u) == 0u && px >= accumMinX && px < accumMaxX && py >= accumMinY && py < accumMaxY)
             transparentExtinction = cast<f16>(resources.avboitAccumExtinction.loadUniform(texel).x);
         if(transparentExtinction > 0.0h){
             const VectorSingle transparentSample = VectorSingle(resources.avboitAccumColor.loadUniform(texel));
@@ -177,3 +188,4 @@ class DeferredCompositeComputePipeline{
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

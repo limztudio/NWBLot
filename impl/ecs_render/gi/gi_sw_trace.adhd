@@ -50,7 +50,12 @@ const u32 s_GiSwActiveMeshStackSize = s_ShaderGiSwMeshStackSize;
 [groupshared] Array<u32, s_GiSwActiveMeshStackSize * s_GiSwSharedGroupSize> g_NwbGiSwFastMeshStack;
 #endif
 #if NWB_GI_CSG_STREAM
+const u32 s_GiSwMaxPlanarQuads = 8u;
+const u32 s_GiSwPlanarMaxInstances = 32u;
 const u32 s_GiSwStreamMaxLdsReceivers = 32u;
+[groupshared] u32 g_NwbGiSwPlanarCount;
+[groupshared] u32 g_NwbGiSwAllNonCsgPlanar;
+[groupshared] Array<f32x4u, s_GiSwMaxPlanarQuads * 4u> g_NwbGiSwPlanarQuads;
 [groupshared] u32 g_NwbGiSwStreamHasRecBounds;
 [groupshared] Array<f32x4u, s_GiSwStreamMaxLdsReceivers> g_NwbGiSwStreamRecMin;
 [groupshared] Array<f32x4u, s_GiSwStreamMaxLdsReceivers> g_NwbGiSwStreamRecMax;
@@ -73,6 +78,175 @@ void NwbGiSwMeshStackWrite(const u32 idx, const u32 val){
 #endif
 }
 
+#if NWB_GI_CSG_STREAM
+f32 NwbGiSwAxisComponent(const VectorSingle v, const u32 axis){
+    if(axis == 0u)
+        return v.x;
+    if(axis == 1u)
+        return v.y;
+    return v.z;
+}
+
+VectorSingle NwbGiSwRow(const NwbSwBvhInstance inst, const u32 axis){
+    if(axis == 0u)
+        return VectorSingle(inst.worldToObjectRow0);
+    if(axis == 1u)
+        return VectorSingle(inst.worldToObjectRow1);
+    return VectorSingle(inst.worldToObjectRow2);
+}
+
+b8 NwbGiSwCertifyCorner(
+    const VectorSingle v,
+    const u32 uAx,
+    const u32 vAx,
+    const f32 minU,
+    const f32 maxU,
+    const f32 minV,
+    const f32 maxV,
+    mut u32 outMask
+){
+    const f32 u = NwbGiSwAxisComponent(v, uAx);
+    const f32 w = NwbGiSwAxisComponent(v, vAx);
+    const b8 uLo = Abs(u - minU) <= 1.0e-5f;
+    const b8 uHi = Abs(u - maxU) <= 1.0e-5f;
+    const b8 vLo = Abs(w - minV) <= 1.0e-5f;
+    const b8 vHi = Abs(w - maxV) <= 1.0e-5f;
+    if((!uLo && !uHi) || (!vLo && !vHi))
+        return false;
+    u32 bit = 0u;
+    if(uHi)
+        bit |= 1u;
+    if(vHi)
+        bit |= 2u;
+    outMask |= (1u << bit);
+    return true;
+}
+
+void NwbGiSwDiscoverPlanarQuads(const u32 localIndex, const NwbRayTraceMaterialContextSlots slots){
+    const u32 instanceCount = g_NwbGiSwCsgHeader.instanceCount;
+    if(!slots.csgContext.valid() || instanceCount == 0u || instanceCount > s_GiSwPlanarMaxInstances){
+        if(localIndex == 0u)
+            g_NwbGiSwAllNonCsgPlanar = 0u;
+        return;
+    }
+    const u32 nodeCount = instanceCount * 2u - 1u;
+    [loop] for(u32 idx = localIndex; idx < nodeCount; idx += s_GiSwSharedGroupSize){
+        const NwbBvhNode node = slots.sceneBvhNodes.loadUniform(idx);
+        if(!NwbBvhNodeIsLeaf(node) || !NwbBvhNodeContainsOpaqueOccluder(node))
+            continue;
+        const u32 instIdx = NwbBvhLeafPrimitive(node);
+        if(instIdx >= instanceCount)
+            continue;
+        const NwbRtMaterialPtrView matPtrs = NwbRtLoadMaterialPtrs(slots.instanceMaterial.slot, instIdx);
+        if((matPtrs.flags & (s_ShaderRtInstanceMaterialFlagTransparent | s_ShaderRtInstanceMaterialFlagCsgShadow)) != 0u)
+            continue;
+        b8 validQuad = false;
+        VectorSingle rowN = VectorSingle(0.0f);
+        VectorSingle rowU = VectorSingle(0.0f);
+        VectorSingle rowV = VectorSingle(0.0f);
+        f32x4u uvBounds = f32x4u(0.0f);
+        const NwbBvhNode root = matPtrs.nodesPtr[0u];
+        if(!NwbBvhNodeIsLeaf(root)){
+            const u32 rightIdx = NwbBvhNodeRightChildIndex(root);
+            if(rightIdx != s_BvhInvalid){
+                const NwbBvhNode leftNode = matPtrs.nodesPtr[root.leftChild];
+                const NwbBvhNode rightNode = matPtrs.nodesPtr[rightIdx];
+                if(NwbBvhNodeIsLeaf(leftNode) && NwbBvhNodeIsLeaf(rightNode)){
+                    const u32 p0IdxBase = NwbBvhLeafPrimitive(leftNode) * s_RaytraceTriangleCornerCount;
+                    const VectorSingle a0 = VectorSingle(matPtrs.positionsPtr[matPtrs.indicesPtr[p0IdxBase + 0u]], 0.0f);
+                    const VectorSingle a1 = VectorSingle(matPtrs.positionsPtr[matPtrs.indicesPtr[p0IdxBase + 1u]], 0.0f);
+                    const VectorSingle a2 = VectorSingle(matPtrs.positionsPtr[matPtrs.indicesPtr[p0IdxBase + 2u]], 0.0f);
+                    const u32 p1IdxBase = NwbBvhLeafPrimitive(rightNode) * s_RaytraceTriangleCornerCount;
+                    const VectorSingle b0 = VectorSingle(matPtrs.positionsPtr[matPtrs.indicesPtr[p1IdxBase + 0u]], 0.0f);
+                    const VectorSingle b1 = VectorSingle(matPtrs.positionsPtr[matPtrs.indicesPtr[p1IdxBase + 1u]], 0.0f);
+                    const VectorSingle b2 = VectorSingle(matPtrs.positionsPtr[matPtrs.indicesPtr[p1IdxBase + 2u]], 0.0f);
+                    const VectorSingle minV = Min(Min(Min(a0, a1), a2), Min(Min(b0, b1), b2));
+                    const VectorSingle maxV = Max(Max(Max(a0, a1), a2), Max(Max(b0, b1), b2));
+                    const VectorSingle span = maxV - minV;
+                    u32 flatCount = 0u;
+                    u32 ax = 0u;
+                    if(span.x <= 1.0e-5f){ ++flatCount; ax = 0u; }
+                    if(span.y <= 1.0e-5f){ ++flatCount; ax = 1u; }
+                    if(span.z <= 1.0e-5f){ ++flatCount; ax = 2u; }
+                    if(flatCount == 1u){
+                        u32 uAx = 0u;
+                        u32 vAx = 1u;
+                        if(ax == 0u){ uAx = 1u; vAx = 2u; }
+                        else if(ax == 1u){ uAx = 0u; vAx = 2u; }
+                        if(NwbGiSwAxisComponent(span, uAx) > 1.0e-4f && NwbGiSwAxisComponent(span, vAx) > 1.0e-4f){
+                            const f32 minU = NwbGiSwAxisComponent(minV, uAx);
+                            const f32 maxU = NwbGiSwAxisComponent(maxV, uAx);
+                            const f32 minW = NwbGiSwAxisComponent(minV, vAx);
+                            const f32 maxW = NwbGiSwAxisComponent(maxV, vAx);
+                            u32 mask0 = 0u;
+                            u32 mask1 = 0u;
+                            const b8 ok0 =
+                                NwbGiSwCertifyCorner(a0, uAx, vAx, minU, maxU, minW, maxW, mask0)
+                                && NwbGiSwCertifyCorner(a1, uAx, vAx, minU, maxU, minW, maxW, mask0)
+                                && NwbGiSwCertifyCorner(a2, uAx, vAx, minU, maxU, minW, maxW, mask0);
+                            const b8 ok1 =
+                                NwbGiSwCertifyCorner(b0, uAx, vAx, minU, maxU, minW, maxW, mask1)
+                                && NwbGiSwCertifyCorner(b1, uAx, vAx, minU, maxU, minW, maxW, mask1)
+                                && NwbGiSwCertifyCorner(b2, uAx, vAx, minU, maxU, minW, maxW, mask1);
+                            if(ok0 && ok1 && (mask0 | mask1) == 15u && CountSetBits(mask0) == 3u && CountSetBits(mask1) == 3u){
+                                const NwbSwBvhInstance swInst = slots.sceneInstances.loadUniform(instIdx);
+                                const VectorSingle rawN = NwbGiSwRow(swInst, ax);
+                                const f32 midAx = 0.5f * (NwbGiSwAxisComponent(minV, ax) + NwbGiSwAxisComponent(maxV, ax));
+                                rowN = VectorSingle(rawN.x, rawN.y, rawN.z, rawN.w - midAx);
+                                rowU = NwbGiSwRow(swInst, uAx);
+                                rowV = NwbGiSwRow(swInst, vAx);
+                                uvBounds = f32x4u(minU, maxU, minW, maxW);
+                                validQuad = true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if(validQuad){
+            u32 slot = s_GiSwMaxPlanarQuads;
+            InterlockedAdd(g_NwbGiSwPlanarCount, 1u, slot);
+            if(slot < s_GiSwMaxPlanarQuads){
+                g_NwbGiSwPlanarQuads[slot * 4u + 0u] = f32x4u(rowN.x, rowN.y, rowN.z, rowN.w);
+                g_NwbGiSwPlanarQuads[slot * 4u + 1u] = f32x4u(rowU.x, rowU.y, rowU.z, rowU.w);
+                g_NwbGiSwPlanarQuads[slot * 4u + 2u] = f32x4u(rowV.x, rowV.y, rowV.z, rowV.w);
+                g_NwbGiSwPlanarQuads[slot * 4u + 3u] = uvBounds;
+            }
+            else{
+                u32 prev = 0u;
+                InterlockedExchange(g_NwbGiSwAllNonCsgPlanar, 0u, prev);
+            }
+        }
+        else{
+            u32 prev = 0u;
+            InterlockedExchange(g_NwbGiSwAllNonCsgPlanar, 0u, prev);
+        }
+    }
+}
+
+b8 NwbGiSwPlanarQuadsOcclude(const VectorSingle origin, const VectorSingle direction, const f32 tMin, const f32 tMax){
+    const u32 quadCount = Min(g_NwbGiSwPlanarCount, s_GiSwMaxPlanarQuads);
+    [loop] for(u32 q = 0u; q < quadCount; ++q){
+        const f32x4u rowN = g_NwbGiSwPlanarQuads[q * 4u + 0u];
+        const f32 dirN = Dot(VectorSingle(rowN.x, rowN.y, rowN.z, 0.0f).xyz, direction.xyz);
+        if(Abs(dirN) <= 1.0e-12f)
+            continue;
+        const f32 t = -(Dot(VectorSingle(rowN.x, rowN.y, rowN.z, 0.0f).xyz, origin.xyz) + rowN.w) / dirN;
+        if(t < tMin || t > tMax)
+            continue;
+        const VectorSingle p = origin + direction * t;
+        const f32x4u rowU = g_NwbGiSwPlanarQuads[q * 4u + 1u];
+        const f32x4u rowV = g_NwbGiSwPlanarQuads[q * 4u + 2u];
+        const f32x4u uvB = g_NwbGiSwPlanarQuads[q * 4u + 3u];
+        const f32 u = Dot(VectorSingle(rowU.x, rowU.y, rowU.z, 0.0f).xyz, p.xyz) + rowU.w;
+        const f32 v = Dot(VectorSingle(rowV.x, rowV.y, rowV.z, 0.0f).xyz, p.xyz) + rowV.w;
+        if(u >= uvB.x && u <= uvB.y && v >= uvB.z && v <= uvB.w)
+            return true;
+    }
+    return false;
+}
+#endif
+
 void NwbGiSwInitShared(const u32 localIndex, const NwbRayTraceMaterialContextSlots slots){
     if(localIndex == 0u){
         g_NwbGiSwSceneRoot = slots.sceneBvhNodes.loadUniform(0u);
@@ -81,6 +255,7 @@ void NwbGiSwInitShared(const u32 localIndex, const NwbRayTraceMaterialContextSlo
             csgHeader = NwbCsgRayLoadHeader(slots.csgContext.slot);
         g_NwbGiSwCsgHeader = csgHeader;
     }
+    GroupMemoryBarrierWithGroupSync();
 }
 
 void NwbGiSwStreamInitShared(const u32 localIndex, const NwbRayTraceMaterialContextSlots slots){
@@ -95,6 +270,8 @@ void NwbGiSwStreamInitShared(const u32 localIndex, const NwbRayTraceMaterialCont
             if(canCache)
                 hasBounds = 1u;
             g_NwbGiSwStreamHasRecBounds = hasBounds;
+            g_NwbGiSwPlanarCount = 0u;
+            g_NwbGiSwAllNonCsgPlanar = 1u;
         }
         if(canCache && localIndex < csgH.activeReceiverCount){
             const u32 baseElem = (csgH.activeReceiverWorldBoundsByteOffset >> 4u) + localIndex * 2u;
@@ -107,7 +284,11 @@ void NwbGiSwStreamInitShared(const u32 localIndex, const NwbRayTraceMaterialCont
         g_NwbGiSwSceneRoot = slots.sceneBvhNodes.loadUniform(0u);
         g_NwbGiSwCsgHeader = NwbCsgRayContextHeader();
         g_NwbGiSwStreamHasRecBounds = 0u;
+        g_NwbGiSwPlanarCount = 0u;
+        g_NwbGiSwAllNonCsgPlanar = 0u;
     }
+    GroupMemoryBarrierWithGroupSync();
+    NwbGiSwDiscoverPlanarQuads(localIndex, slots);
 #else
     NwbGiSwInitShared(localIndex, slots);
 #endif
@@ -1110,10 +1291,17 @@ b8 NwbGiSwTraceOccludedFast(
     b8 sawAmbiguous = false;
     b8 meshOverflow = false;
 #if NWB_GI_CSG_STREAM
+    b8 nonCsgClearNow = shadowNonCsgClear;
+    if(!nonCsgClearNow && g_NwbGiSwPlanarCount != 0u){
+        if(NwbGiSwPlanarQuadsOcclude(origin, direction, tMin, tMax))
+            return true;
+        if(g_NwbGiSwAllNonCsgPlanar != 0u)
+            nonCsgClearNow = true;
+    }
     b8 walkOverflow = false;
     u32 csgMaskLo = 0u;
     u32 csgMaskHi = 0u;
-    if(shadowNonCsgClear){
+    if(nonCsgClearNow){
         if(g_NwbGiSwStreamHasRecBounds != 0u){
             u32 recMask = NwbGiSwStreamCandidateMask(origin, direction, tMin, tMax);
             [loop] while(recMask != 0u){

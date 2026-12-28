@@ -28,6 +28,8 @@ class AvboitFrameTargets{
     public u32 lowHeight = 0u;
     public u32 virtualSliceCount = 0u;
     public u32 physicalSliceCount = 0u;
+    public Rect activeRefractionRect = Rect(0, 0, 0, 0);
+    public Rect activeAvboitAccumRect = Rect(0, 0, 0, 0);
     public Format lowRasterFormat = Format::UNKNOWN;
     public Format accumColorFormat = Format::UNKNOWN;
     public Format accumExtinctionFormat = Format::UNKNOWN;

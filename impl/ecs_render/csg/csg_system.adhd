@@ -30,6 +30,34 @@ class CsgRefractionCapDraw{
     public Rect scissorRect;
 }
 
+void MergeDisjointCsgCapScissorRects(mut Vector<Rect> rects){
+    b8 merged = true;
+    while(merged && rects.size() > 1u){
+        merged = false;
+        for(usize i = 0u; i < rects.size() && !merged; ++i){
+            for(usize j = i + 1u; j < rects.size(); ++j){
+                const Rect a = rects[i];
+                const Rect b = rects[j];
+                const b8 overlap = a.minX < b.maxX && b.minX < a.maxX && a.minY < b.maxY && b.minY < a.maxY;
+                const i32 uMinX = Min(a.minX, b.minX);
+                const i32 uMaxX = Max(a.maxX, b.maxX);
+                const i32 uMinY = Min(a.minY, b.minY);
+                const i32 uMaxY = Max(a.maxY, b.maxY);
+                const i64 areaA = cast<i64>(a.maxX - a.minX) * cast<i64>(a.maxY - a.minY);
+                const i64 areaB = cast<i64>(b.maxX - b.minX) * cast<i64>(b.maxY - b.minY);
+                const i64 areaU = cast<i64>(uMaxX - uMinX) * cast<i64>(uMaxY - uMinY);
+                if(overlap || areaU <= areaA + areaB + cast<i64>(2048)){
+                    rects[i] = Rect(uMinX, uMaxX, uMinY, uMaxY);
+                    rects[j] = rects[rects.size() - 1u];
+                    rects.pop_back();
+                    merged = true;
+                    break;
+                }
+            }
+        }
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

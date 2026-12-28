@@ -100,7 +100,6 @@ VectorHalf NwbCausticResolveWaveletFilter(
         b8 tileActive = false;
         if(singleWave){
             tileActive = WaveActiveAnyTrue(localActive);
-            GroupMemoryBarrierWithGroupSync();
         }
         else{
             if(localActive)
@@ -111,6 +110,8 @@ VectorHalf NwbCausticResolveWaveletFilter(
 
         if(!tileActive)
             return VectorHalf(0.0h, 0.0h, 0.0h, 1.0h);
+        if(singleWave)
+            GroupMemoryBarrierWithGroupSync();
         if(!inBounds)
             return VectorHalf(0.0h, 0.0h, 0.0h, 1.0h);
         const u32 centerIdx = cast<u32>((cast<i32>(groupThreadID.y) + s_CausticResolveKernelRadius * step) * tileW + (cast<i32>(groupThreadID.x) + s_CausticResolveKernelRadius * step));

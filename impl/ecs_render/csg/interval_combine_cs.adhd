@@ -5,6 +5,13 @@
 #ifndef NWB_CSG_EXACT_BOX_ONLY
 #define NWB_CSG_EXACT_BOX_ONLY 0
 #endif
+#if NWB_CSG_EXACT_BOX_ONLY == 2
+#undef NWB_CSG_EXACT_BOX_ONLY
+#define NWB_CSG_EXACT_BOX_ONLY 0
+#define NWB_CSG_BUILTIN_ANALYTIC_ONLY 1
+#else
+#define NWB_CSG_BUILTIN_ANALYTIC_ONLY 0
+#endif
 
 #include "interval_peel_helpers.adhd"
 
@@ -986,7 +993,7 @@ class CsgIntervalCombineFastPipeline{
     }
 }
 
-[shader_define("NWB_CSG_EXACT_BOX_ONLY", "0", "1")]
+[shader_define("NWB_CSG_EXACT_BOX_ONLY", "0", "1", "2")]
 class CsgIntervalCombineOverflowPipeline{
     [numthreads(s_ShaderCsgIntervalCombineOverflowGroupSize)]
     public void compute(

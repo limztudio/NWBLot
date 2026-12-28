@@ -876,6 +876,8 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(const LightSpaceShad
         LightSpaceShadeCsgCutPipeline::NwbCsgExactBoxOnly cutExactAxis = LightSpaceShadeCsgCutPipeline::NwbCsgExactBoxOnly::V0;
         if(snapshot.csgAllExactBoxes)
             cutExactAxis = LightSpaceShadeCsgCutPipeline::NwbCsgExactBoxOnly::V1;
+        else if(snapshot.csgAllBuiltInAnalytic)
+            cutExactAxis = LightSpaceShadeCsgCutPipeline::NwbCsgExactBoxOnly::V2;
         const auto shadeCutResult = GpuGraphDispatchIndirectVariant(
             shadeCutPass,
             LightSpaceShadeCsgCutPipeline,

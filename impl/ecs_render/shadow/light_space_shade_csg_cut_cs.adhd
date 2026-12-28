@@ -5,6 +5,13 @@
 #ifndef NWB_CSG_EXACT_BOX_ONLY
 #define NWB_CSG_EXACT_BOX_ONLY 0
 #endif
+#if NWB_CSG_EXACT_BOX_ONLY == 2
+#undef NWB_CSG_EXACT_BOX_ONLY
+#define NWB_CSG_EXACT_BOX_ONLY 0
+#define NWB_CSG_BUILTIN_ANALYTIC_ONLY 1
+#else
+#define NWB_CSG_BUILTIN_ANALYTIC_ONLY 0
+#endif
 #define NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS 1
 
 #include "impl/assets_graphics/common/shader_math.adhd"
@@ -15,7 +22,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[shader_define("NWB_CSG_EXACT_BOX_ONLY", "0", "1")]
+[shader_define("NWB_CSG_EXACT_BOX_ONLY", "0", "1", "2")]
 class LightSpaceShadeCsgCutPipeline{
     [numthreads(s_ShaderLightSpaceShadeGroupSize)]
     public void compute(
@@ -60,6 +67,7 @@ class LightSpaceShadeCsgCutPipeline{
     }
 }
 
+#undef NWB_CSG_BUILTIN_ANALYTIC_ONLY
 #undef NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS
 
 

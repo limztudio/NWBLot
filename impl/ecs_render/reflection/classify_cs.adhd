@@ -389,25 +389,6 @@ class ReflectionClassifyPipeline{
 
         if(groupIndex == 0u)
             g_NwbReflectionTileHasWork = 0u;
-        if(groupIndex == s_ShaderReflectionScreenMipLutSize + 1u){
-            g_NwbReflectionCandMask[0u] = 0u;
-            g_NwbReflectionCandMask[1u] = 0u;
-            g_NwbReflectionCandBase = 0u;
-        }
-        if(groupIndex == s_ShaderReflectionScreenMipLutSize + 2u){
-            const NwbMeshViewBuffer view = frameParameters.loadUniform().view.loadUniform();
-            g_NwbReflectionWorldToClip[0u] = view.worldToClip[0u];
-            g_NwbReflectionWorldToClip[1u] = view.worldToClip[1u];
-            g_NwbReflectionWorldToClip[2u] = view.worldToClip[2u];
-            g_NwbReflectionWorldToClip[3u] = view.worldToClip[3u];
-        }
-        if(groupIndex < s_ShaderReflectionScreenMipLutSize)
-            g_NwbReflectionMipLut[groupIndex] = frameParameters.loadUniform().depthMipDimAndInv[groupIndex];
-        if(groupIndex == s_ShaderReflectionScreenMipLutSize){
-            const ReflectionFrameParameters sdParams = frameParameters.loadUniform();
-            const VectorSingle sdVal = VectorSingle(sdParams.depthPyramid.loadUniform(i32x3u(0, 0, cast<i32>(Max(sdParams.depthMipCount, 1u) - 1u))));
-            g_NwbReflectionSceneDepth = f32x2u(sdVal.x, sdVal.y);
-        }
         GroupMemoryBarrierWithGroupSync();
         if(pixelHasSurface)
             InterlockedOr(g_NwbReflectionTileHasWork, 1u);
@@ -429,6 +410,25 @@ class ReflectionClassifyPipeline{
             return;
         }
 
+        if(groupIndex == s_ShaderReflectionScreenMipLutSize + 1u){
+            g_NwbReflectionCandMask[0u] = 0u;
+            g_NwbReflectionCandMask[1u] = 0u;
+            g_NwbReflectionCandBase = 0u;
+        }
+        if(groupIndex == s_ShaderReflectionScreenMipLutSize + 2u){
+            const NwbMeshViewBuffer view = frameParameters.loadUniform().view.loadUniform();
+            g_NwbReflectionWorldToClip[0u] = view.worldToClip[0u];
+            g_NwbReflectionWorldToClip[1u] = view.worldToClip[1u];
+            g_NwbReflectionWorldToClip[2u] = view.worldToClip[2u];
+            g_NwbReflectionWorldToClip[3u] = view.worldToClip[3u];
+        }
+        if(groupIndex < s_ShaderReflectionScreenMipLutSize)
+            g_NwbReflectionMipLut[groupIndex] = frameParameters.loadUniform().depthMipDimAndInv[groupIndex];
+        if(groupIndex == s_ShaderReflectionScreenMipLutSize){
+            const ReflectionFrameParameters sdParams = frameParameters.loadUniform();
+            const VectorSingle sdVal = VectorSingle(sdParams.depthPyramid.loadUniform(i32x3u(0, 0, cast<i32>(Max(sdParams.depthMipCount, 1u) - 1u))));
+            g_NwbReflectionSceneDepth = f32x2u(sdVal.x, sdVal.y);
+        }
         if(groupIndex == 0u){
             g_NwbReflectionObservations = 0u;
             g_NwbReflectionScreenWork = 0u;
@@ -472,7 +472,8 @@ class ReflectionClassifyPipeline{
             NwbReflectionStore(frameParameters, pixel, glass, VectorHalf(result.xyz, 0.0h), result.w);
         }
 
-        NwbReflectionPushHardwareCandidates(hardware, candidate, NwbReflectionParametersBuffer(frameParameters), width, height, pixel, glass, groupIndex, false);
+        const ReflectionFrameParameters postParams = NwbReflectionParametersBuffer(frameParameters);
+        NwbReflectionPushHardwareCandidates(hardware, candidate, postParams, width, height, pixel, glass, groupIndex, false);
 
         if(observe){
             if(observations != 0u)
@@ -484,15 +485,14 @@ class ReflectionClassifyPipeline{
             const u32 totalWork = g_NwbReflectionScreenWork;
 
             if(groupIndex == 0u){
-                const ReflectionFrameParameters writeParams = NwbReflectionParametersBuffer(frameParameters);
-                NwbReflectionWriteDiagnostics(diagnostics, obs, totalWork, writeParams);
+                NwbReflectionWriteDiagnostics(diagnostics, obs, totalWork, postParams);
                 if(feedbackWrites){
-                    GpuRWRawBuffer counters = writeParams.counter;
+                    GpuRWRawBuffer counters = postParams.counter;
                     const u32 tilesX = (width + s_ShaderReflectionFeedbackGroupSize - 1u) / s_ShaderReflectionFeedbackGroupSize;
                     const u32 tileIndex = (pixel.y / s_ShaderReflectionFeedbackGroupSize) * tilesX + pixel.x / s_ShaderReflectionFeedbackGroupSize;
                     const u32 entryIndex = tileIndex * s_ShaderReflectionFeedbackSurfaceCount + cast<u32>(glass);
                     const u32 byteOffset = s_ShaderReflectionFeedbackHeaderBytes + entryIndex * s_ShaderReflectionFeedbackEntryBytes;
-                    GpuRWRawBuffer feedbackWriteBuffer = writeParams.feedbackWrite;
+                    GpuRWRawBuffer feedbackWriteBuffer = postParams.feedbackWrite;
                     feedbackWriteBuffer.storeU32(byteOffset, this.nextFeedbackState(tile, obs));
                     if(diagnostics && tile.probe && ((obs >> s_ReflectionAttemptObservationShift) & s_ReflectionObservationFieldMask) != 0u)
                         counters.atomicAdd(s_ShaderReflectionCounterFeedbackProbeTiles, 1u);

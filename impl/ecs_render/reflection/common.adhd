@@ -198,7 +198,17 @@ b8 NwbReflectionLoadSurfaceWithSampleAndDepth<const b8 glass>(
 
     const VectorSingle cameraPosition = VectorSingle(view.cameraPosition);
     const VectorSingle cameraRay = position - VectorSingle(cameraPosition.xyz, 0.0f);
-    const VectorSingle incident = NwbSafeNormalize(cameraRay, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+    const f32 cameraRayLenSq = Dot(cameraRay.xyz, cameraRay.xyz);
+    VectorSingle incident = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
+    f32 cameraRayLen = 0.0f;
+    if(IsFinite(cameraRayLenSq) && cameraRayLenSq > s_SafeNormalizeMinLengthSquared){
+        const f32 invCameraRayLen = Rsqrt(cameraRayLenSq);
+        incident = cameraRay * invCameraRayLen;
+        cameraRayLen = cameraRayLenSq * invCameraRayLen;
+    }
+    else if(IsFinite(cameraRayLenSq) && cameraRayLenSq > 0.0f){
+        cameraRayLen = Sqrt(cameraRayLenSq);
+    }
     VectorSingle normal = NwbSafeNormalize(VectorSingle(packedNormal.xyz, 0.0f), VectorSingle((-incident).xyz, 0.0f));
     if(!glass){
         normal = NwbGBufferDecodeNormal(VectorSingle(resources.gbufferNormal.loadUniform(texel)), VectorSingle((-incident).xyz, 0.0f));
@@ -210,7 +220,7 @@ b8 NwbReflectionLoadSurfaceWithSampleAndDepth<const b8 glass>(
     VectorSingle direction = VectorSingle(Reflect(incident.xyz, normal.xyz).xyz, 0.0f);
     const f16 cosine = cast<f16>(Saturate(-Dot(incident.xyz, normal.xyz)));
     VectorHalf weight = NwbSchlickFresnel(f0, cosine);
-    const f32 bias = Max(s_ReflectionSurfaceBiasMin, originUncertainty + Length(cameraRay.xyz) * s_ReflectionSurfaceBiasDistanceScale);
+    const f32 bias = Max(s_ReflectionSurfaceBiasMin, originUncertainty + cameraRayLen * s_ReflectionSurfaceBiasDistanceScale);
     const VectorSingle weightF = VectorSingle(cast<f32>(weight.x), cast<f32>(weight.y), cast<f32>(weight.z), 0.0f);
     const VectorSingle biasedPos = position + normal * bias;
     const u32 preValid = cast<u32>(Abs(bias) <= s_FloatMax)

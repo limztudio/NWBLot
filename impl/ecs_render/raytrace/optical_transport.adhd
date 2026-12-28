@@ -213,7 +213,7 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
                 result.resumeContinuationUncertainty = continuationUncertainty;
                 result.resumeThroughput = f16x4(throughput.x, throughput.y, throughput.z, 0.0h);
 #elif NWB_OPTICAL_CSG_FAST
-            if(result.csgDeferred && NwbOpticalMediaCount(media) <= 1u && (step > 0u || (!exterior && !originInAir))){
+            if(result.csgDeferred && NwbOpticalMediaCount(media) <= 1u){
                 result.resumeValid = true;
                 result.resumeStep = step;
                 result.resumeQueryBudgetUnits = preStepQueryBudgetUnits;

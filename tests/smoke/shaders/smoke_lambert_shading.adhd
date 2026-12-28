@@ -81,14 +81,15 @@ VectorHalf NwbSmokeLambertShadeResolvedLight(
     const f16 viewSpecular
 ){
     const VectorSingle halfVector = NwbSafeNormalize(lightVector + viewVector, lightVector);
-    const f16 ndotl = cast<f16>(Max(Dot(normalVector.xyz, lightVector.xyz), 0.0f));
+    const f32 rawNdotl = Dot(normalVector.xyz, lightVector.xyz);
+    const f16 ndotl = cast<f16>(Max(rawNdotl, 0.0f));
     const f16 keyDiffuse = ndotl * ndotl;
     const f16 halfDotNormal = cast<f16>(Max(Dot(normalVector.xyz, halfVector.xyz), 0.0f));
     const f16 halfDotNormal18 = NwbSmokeLambertPow18(halfDotNormal);
     const f16 specular = NwbSmokeLambertPow72From18(halfDotNormal18) * s_SmokeLambertPrimarySpecularWeight + halfDotNormal18 * s_SmokeLambertSecondarySpecularWeight;
     const f16 tangentLobe = NwbSmokeLambertPow18(cast<f16>(Abs(Dot(tangentVector.xyz, halfVector.xyz))));
     const f16 bitangentLobe = NwbSmokeLambertPow18(cast<f16>(Abs(Dot(bitangentVector.xyz, halfVector.xyz))));
-    const f16 backLight = cast<f16>(Max(-Dot(normalVector.xyz, lightVector.xyz), 0.0f));
+    const f16 backLight = cast<f16>(Max(-rawNdotl, 0.0f));
 
     const VectorHalf specularTint = Lerp(VectorHalf(s_SmokeLambertSpecularTintNeutral), VectorHalf(s_SmokeLambertSpecularTintWarm), s_SmokeLambertSpecularTintMix);
     const VectorHalf diffuse = baseColor * lightRadiance * (s_SmokeLambertDiffuseFloor + s_SmokeLambertDiffuseScale * keyDiffuse);

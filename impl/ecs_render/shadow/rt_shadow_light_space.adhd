@@ -27,7 +27,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const usize s_LightSpaceComputePipelineTableCount = 24u;
+const usize s_LightSpaceComputePipelineTableCount = 25u;
 const usize s_LightSpaceCsgStorageBufferCount = 4u;
 const usize s_LightSpaceFallbackSlotCount = 4u;
 
@@ -414,6 +414,8 @@ AssetRef<ComputeShader> SelectLightSpaceComputeShader(const u32 stage, const b8 
             return AssetRef<ComputeShader>(GpuShaderId(LightSpaceDirectHwCsgPipeline, "compute"));
         case 23u:
             return AssetRef<ComputeShader>(GpuShaderId(LightSpaceDirectHwStreamPipeline, "compute"));
+        case 24u:
+            return AssetRef<ComputeShader>(GpuShaderId(LightSpaceShadeCsgCutPipeline, "compute"));
         default:
             return AssetRef<ComputeShader>();
     }
@@ -463,6 +465,8 @@ StringView SelectLightSpaceComputeVariant(const u32 stage, const b8 hardwareCsg)
             return GpuVariantName(LightSpaceDirectHwCsgPipeline, LightSpaceDirectHwCsgPipeline::NwbLightSpaceSharedCutter::V1);
         case 23u:
             return GpuVariantName(LightSpaceDirectHwStreamPipeline, LightSpaceDirectHwStreamPipeline::NwbLightSpaceAllOpaqueClosed::V1);
+        case 24u:
+            return GpuVariantName(LightSpaceShadeCsgCutPipeline, LightSpaceShadeCsgCutPipeline::NwbCsgExactBoxOnly::V2);
         default:
             return s_ShaderArchiveDefaultVariant;
     }
@@ -744,13 +748,18 @@ void RendererRayTracingSystem::prepareLightSpaceShadows(const Span<NwbSceneLight
     }
     snapshot.casters = state.m_casters;
     b8 allExactBoxes = state.m_csg.snapshot.hasCsg;
+    b8 allBuiltInAnalytic = state.m_csg.snapshot.hasCsg;
     for(const NwbCsgCutter cutter : state.m_csg.snapshot.cutters){
-        if(((cutter.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) == 0u){
+        const u32 cutterFlags = cutter.localHalfExtentsZFlags >> 16u;
+        if((cutterFlags & s_ShaderCsgCutterFlagExactBox) == 0u)
             allExactBoxes = false;
+        if((cutterFlags & s_ShaderCsgCutterFlagBuiltInAnalyticMask) == 0u)
+            allBuiltInAnalytic = false;
+        if(!allExactBoxes && !allBuiltInAnalytic)
             break;
-        }
     }
     snapshot.csgAllExactBoxes = allExactBoxes;
+    snapshot.csgAllBuiltInAnalytic = allBuiltInAnalytic;
     snapshot.csgSingleSharedOpaqueCutter = state.m_csg.snapshot.hasCsg && (state.m_csg.headerFlags & s_ShaderCsgRayHeaderSingleSharedOpaqueCutter) != 0u;
     snapshot.csgAllOpaqueClosed = state.m_csg.snapshot.hasCsg && (state.m_csg.headerFlags & s_ShaderCsgRayHeaderAllOpaqueClosed) != 0u;
     snapshot.directHwOpaqueCsg = state.m_csg.snapshot.hasCsg

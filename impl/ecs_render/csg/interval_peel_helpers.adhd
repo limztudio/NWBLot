@@ -147,7 +147,7 @@ b8 NwbCsgBuildIntervalPeelEntry(
         VectorSingle flippedNormal = VectorSingle(0.0f);
         if(!NwbCsgCutterCapNormal(cutter, backWorldPosition, flippedNormal)){
             const VectorSingle viewFacingFallback = Normalize((-rv3).xyz);
-#if !NWB_CSG_EXACT_BOX_ONLY
+#if !NWB_CSG_EXACT_BOX_ONLY && !NWB_CSG_BUILTIN_ANALYTIC_ONLY
             flippedNormal = NwbCsgFlippedCutterWorldNormal(backWorldPosition, cutter, viewFacingFallback);
 #else
             flippedNormal = -viewFacingFallback;
@@ -197,6 +197,23 @@ void NwbCsgCollectCutterIntervalsOnRay(
 #if NWB_CSG_EXACT_BOX_ONLY
     VectorSingle analyticInterval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
     if(NwbCsgTryExactBoxInterval(rayBegin, rayVector, cutter, analyticInterval) != s_CsgIntervalResultOk || analyticInterval.y <= analyticInterval.x)
+        return;
+    const f32 frontT = Max(beginT, analyticInterval.x);
+    const f32 cutterBackT = analyticInterval.y;
+    const f32 backT = Min(endT, cutterBackT);
+    if(backT <= frontT)
+        return;
+    NwbCsgIntervalPeelEntry entry;
+    if(NwbCsgBuildIntervalPeelEntry(worldToClip, cameraPosition, rayBegin, rayVector, frontT, backT, cutterBackT < endT, cutter, receiverIndex, entry))
+        NwbCsgInsertIntervalPeelEntry(entries, entry);
+#elif NWB_CSG_BUILTIN_ANALYTIC_ONLY
+    if((NwbUnpackU16Hi(cutter.localHalfExtentsZFlags) & s_ShaderCsgCutterFlagExactBox) == 0u){
+        VectorSingle obbInt = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+        if(NwbCsgTryFastCutterObbInterval(rayBegin, rayVector, cutter, obbInt) == s_CsgIntervalResultOk && (obbInt.y <= obbInt.x || obbInt.y <= beginT || obbInt.x >= endT))
+            return;
+    }
+    VectorSingle analyticInterval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+    if(NwbCsgTryBuiltInAnalyticInterval(rayBegin, rayVector, cutter, analyticInterval) != s_CsgIntervalResultOk || analyticInterval.y <= analyticInterval.x)
         return;
     const f32 frontT = Max(beginT, analyticInterval.x);
     const f32 cutterBackT = analyticInterval.y;

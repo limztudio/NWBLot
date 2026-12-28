@@ -281,6 +281,7 @@ b8 RendererCsgSystem::createCsgIntervalPeelResources(mut DeferredFrameTargets ta
         || !RegisterRendererComputePipeline(s_SubsystemNameCsg, this.m_kernelPipelineCache, device, this.m_shaderSystem, GpuShaderId(CsgIntervalCombineFastPipeline, "compute"), GpuVariantName(CsgIntervalCombineFastPipeline, CsgIntervalCombineFastPipeline::NwbCsgExactBoxOnly::V1), false)
         || !RegisterRendererComputePipeline(s_SubsystemNameCsg, this.m_kernelPipelineCache, device, this.m_shaderSystem, GpuShaderId(CsgIntervalCombineOverflowPipeline, "compute"), GpuVariantName(CsgIntervalCombineOverflowPipeline, CsgIntervalCombineOverflowPipeline::NwbCsgExactBoxOnly::V0), false)
         || !RegisterRendererComputePipeline(s_SubsystemNameCsg, this.m_kernelPipelineCache, device, this.m_shaderSystem, GpuShaderId(CsgIntervalCombineOverflowPipeline, "compute"), GpuVariantName(CsgIntervalCombineOverflowPipeline, CsgIntervalCombineOverflowPipeline::NwbCsgExactBoxOnly::V1), false)
+        || !RegisterRendererComputePipeline(s_SubsystemNameCsg, this.m_kernelPipelineCache, device, this.m_shaderSystem, GpuShaderId(CsgIntervalCombineOverflowPipeline, "compute"), GpuVariantName(CsgIntervalCombineOverflowPipeline, CsgIntervalCombineOverflowPipeline::NwbCsgExactBoxOnly::V2), false)
         || !RegisterRendererComputePipeline(s_SubsystemNameCsg, this.m_kernelPipelineCache, device, this.m_shaderSystem, GpuShaderId(CsgIntervalRectClearPipeline, "compute"), s_ShaderArchiveDefaultVariant, false)
     ){
         error("RendererSystem: failed to create CSG interval compute pipeline");
@@ -413,11 +414,15 @@ b8 RendererCsgSystem::dispatchCsgIntervalCombine(
     if(!csgFrameData.hasWork())
         return true;
     b8 allExactBoxes = true;
+    b8 allBuiltInAnalytic = true;
     for(const NwbCsgCutter cutter : csgFrameData.cutters){
-        if(((cutter.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) == 0u){
+        const u32 cutterFlags = cutter.localHalfExtentsZFlags >> 16u;
+        if((cutterFlags & s_ShaderCsgCutterFlagExactBox) == 0u)
             allExactBoxes = false;
+        if((cutterFlags & s_ShaderCsgCutterFlagBuiltInAnalyticMask) == 0u)
+            allBuiltInAnalytic = false;
+        if(!allExactBoxes && !allBuiltInAnalytic)
             break;
-        }
     }
     assert(frameBindings.bindingValid());
     CsgIntervalCombineFastPipeline::NwbCsgExactBoxOnly fastAxis = CsgIntervalCombineFastPipeline::NwbCsgExactBoxOnly::V0;
@@ -425,6 +430,9 @@ b8 RendererCsgSystem::dispatchCsgIntervalCombine(
     if(allExactBoxes){
         fastAxis = CsgIntervalCombineFastPipeline::NwbCsgExactBoxOnly::V1;
         overflowAxis = CsgIntervalCombineOverflowPipeline::NwbCsgExactBoxOnly::V1;
+    }
+    else if(allBuiltInAnalytic){
+        overflowAxis = CsgIntervalCombineOverflowPipeline::NwbCsgExactBoxOnly::V2;
     }
     assert(this.m_kernelPipelineCache.findPipeline(GpuShaderId(CsgIntervalCombineFastPipeline, "compute"), GpuVariantName(CsgIntervalCombineFastPipeline, fastAxis)).has_value());
     assert(this.m_kernelPipelineCache.findPipeline(GpuShaderId(CsgIntervalCombineOverflowPipeline, "compute"), GpuVariantName(CsgIntervalCombineOverflowPipeline, overflowAxis)).has_value());

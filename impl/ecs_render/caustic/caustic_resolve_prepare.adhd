@@ -50,7 +50,6 @@ void NwbCausticResolvePrepareRun(
     const u32 maxHx = params.halfWidth - 1u;
     const u32 maxHy = params.halfHeight - 1u;
     const f16x4 selfGeom = NwbCausticPrepareSampleGeom(params, worldPositionTex, depthTex, Min(pixel.x, maxHx), Min(pixel.y, maxHy));
-    g_NwbCausticPrepareGeom[groupThreadID.y * s_CausticPrepareTileSide + groupThreadID.x] = selfGeom;
     if(inBounds)
         geometryOutput.storeUniform(pixel, f32x4(cast<f32>(selfGeom.x), cast<f32>(selfGeom.y), cast<f32>(selfGeom.z), cast<f32>(selfGeom.w)));
 
@@ -68,6 +67,7 @@ void NwbCausticResolvePrepareRun(
     const b8 anyFlux = WaveGetLaneCount() < s_ShaderCausticResolveGroupSize * s_ShaderCausticResolveGroupSize || WaveActiveAnyTrue(hasFlux);
     VectorHalf result = VectorHalf(0.0h, 0.0h, 0.0h, 1.0h);
     if(anyFlux){
+        g_NwbCausticPrepareGeom[groupThreadID.y * s_CausticPrepareTileSide + groupThreadID.x] = selfGeom;
         if(threadIndex < s_ShaderCausticResolveGroupSize * 2u){
             u32 bx = s_ShaderCausticResolveGroupSize;
             u32 by = threadIndex;

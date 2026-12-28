@@ -101,6 +101,7 @@ const u32 s_LightSpaceLastCsgDirectHwPipelineIndex = 20u;
 const u32 s_LightSpaceCsgDirectSwPipelineIndex = 21u;
 const u32 s_LightSpaceCsgDirectHwSharedPipelineIndex = 22u;
 const u32 s_LightSpaceCsgDirectHwStreamClosedPipelineIndex = 23u;
+const u32 s_LightSpaceShadeCsgCutBuiltInAnalyticPipelineIndex = 24u;
 const u32 s_LightSpaceCountsBufferIndex = 0u;
 const u32 s_LightSpaceEventsBufferIndex = 1u;
 const u32 s_LightSpaceViewsBufferIndex = 2u;
@@ -339,7 +340,7 @@ b8 ShouldSkipLightSpacePipeline(const u32 index, const b8 csg, const b8 hardware
         return !csg || !hardwareCsg;
     if(index == s_LightSpaceCsgSwStreamFallbackPipelineIndex || index == s_LightSpaceCsgDirectSwPipelineIndex)
         return !csg || hardwareCsg;
-    if(index == s_LightSpaceShadeCsgCutExactBoxPipelineIndex)
+    if(index == s_LightSpaceShadeCsgCutExactBoxPipelineIndex || index == s_LightSpaceShadeCsgCutBuiltInAnalyticPipelineIndex)
         return !csg;
     if(csg)
         return index >= s_LightSpaceFirstNonCsgOnlyPipelineIndex && index <= s_LightSpaceLastNonCsgOnlyPipelineIndex;

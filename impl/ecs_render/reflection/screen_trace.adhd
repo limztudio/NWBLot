@@ -160,21 +160,16 @@ VectorSingle NwbReflectionLoadMipDimAndInv(const GpuConstant<ReflectionFramePara
 void NwbReflectionApplyScreenMipDimAndInv(
     const VectorSingle dimAndInv,
     const NwbReflectionScreenRay ray,
+    const f32x2u edgeOffset,
     mut f32x2u mipFloatDimensions,
     mut f32x2u mipInvDirStep,
     mut f32x2u mipEdgeBias
 ){
     mipFloatDimensions = f32x2u(dimAndInv.x, dimAndInv.y);
     mipInvDirStep = f32x2u(dimAndInv.z * ray.invScreenDirection.x, dimAndInv.w * ray.invScreenDirection.y);
-    f32 edgeOffsetX = 0.0f;
-    if(ray.screenDirection.x > 0.0f)
-        edgeOffsetX = 1.0f;
-    f32 edgeOffsetY = 0.0f;
-    if(ray.screenDirection.y > 0.0f)
-        edgeOffsetY = 1.0f;
     mipEdgeBias = f32x2u(
-        Fma(edgeOffsetX, mipInvDirStep.x, ray.negOriginInvDir.x),
-        Fma(edgeOffsetY, mipInvDirStep.y, ray.negOriginInvDir.y)
+        Fma(edgeOffset.x, mipInvDirStep.x, ray.negOriginInvDir.x),
+        Fma(edgeOffset.y, mipInvDirStep.y, ray.negOriginInvDir.y)
     );
 }
 
@@ -182,11 +177,12 @@ void NwbReflectionSelectScreenMipFromLut(
     const GpuConstant<ReflectionFrameParameters> frameParameters,
     const u32 mip,
     const NwbReflectionScreenRay ray,
+    const f32x2u edgeOffset,
     mut f32x2u mipFloatDimensions,
     mut f32x2u mipInvDirStep,
     mut f32x2u mipEdgeBias
 ){
-    NwbReflectionApplyScreenMipDimAndInv(NwbReflectionLoadMipDimAndInv(frameParameters, mip), ray, mipFloatDimensions, mipInvDirStep, mipEdgeBias);
+    NwbReflectionApplyScreenMipDimAndInv(NwbReflectionLoadMipDimAndInv(frameParameters, mip), ray, edgeOffset, mipFloatDimensions, mipInvDirStep, mipEdgeBias);
 }
 
 b8 NwbReflectionTestScreenHitCell(
@@ -442,6 +438,7 @@ b8 NwbReflectionTraceScreenWithContext(
     f32 edgeOffsetY = 0.0f;
     if(rayScreenDirection.y > 0.0f)
         edgeOffsetY = 1.0f;
+    const f32x2u edgeOffset = f32x2u(edgeOffsetX, edgeOffsetY);
     f32x2u mipFloatDimensions = f32x2u(mip0.x, mip0.y);
     f32x2u mipInvDirStep = f32x2u(mip0.z * ray.invScreenDirection.x, mip0.w * ray.invScreenDirection.y);
     f32x2u mipEdgeBias = f32x2u(
@@ -553,7 +550,7 @@ b8 NwbReflectionTraceScreenWithContext(
                 if(mip > 0u){
                     blockedMipMask |= (1u << mip);
                     --mip;
-                    NwbReflectionSelectScreenMipFromLut(frameParameters, mip, ray, mipFloatDimensions, mipInvDirStep, mipEdgeBias);
+                    NwbReflectionSelectScreenMipFromLut(frameParameters, mip, ray, edgeOffset, mipFloatDimensions, mipInvDirStep, mipEdgeBias);
                     continue;
                 }
                 f32 testIncidence = 0.0f;
@@ -611,7 +608,7 @@ b8 NwbReflectionTraceScreenWithContext(
             }
             if(promoteMip){
                 mip = nextMip;
-                NwbReflectionApplyScreenMipDimAndInv(nextDimAndInv, ray, mipFloatDimensions, mipInvDirStep, mipEdgeBias);
+                NwbReflectionApplyScreenMipDimAndInv(nextDimAndInv, ray, edgeOffset, mipFloatDimensions, mipInvDirStep, mipEdgeBias);
             }
         }
     }

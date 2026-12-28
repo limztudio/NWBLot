@@ -648,14 +648,24 @@ b8 NwbRefractionTryResolveHardware(
                             maximum = Min(maximum, seg.y + Max(entry.bias, s_ShaderCsgBoundsEpsilon) * 4.0f);
                     }
                 }
-#if NWB_REFRACTION_CSG_STREAM
+#if NWB_REFRACTION_CSG_STREAM && NWB_REFRACTION_CSG_ANALYTIC_ONLY
                 if(!resumeCsgStep && !NwbCsgRayHitsOpaqueReceivers(NWB_REFR_HDR(preCsgHeader), origin, rayDirection, minimum, maximum + entry.bias))
+                    traceMask &= ~s_ShaderRtCsgOpaqueInstanceMask;
+#elif NWB_REFRACTION_CSG_STREAM
+                if(!NwbCsgRayHitsOpaqueReceivers(NWB_REFR_HDR(preCsgHeader), origin, rayDirection, minimum, maximum + entry.bias))
                     traceMask &= ~s_ShaderRtCsgOpaqueInstanceMask;
 #endif
             }
         }
-#if NWB_REFRACTION_CSG_STREAM
+#if NWB_REFRACTION_CSG_STREAM && NWB_REFRACTION_CSG_ANALYTIC_ONLY
         else if(!insideVolume && !needEntry && !resumeCsgStep && csgContextSlot != s_BindlessInvalidSlot){
+#if !(NWB_CSG_RAY_USE_LDS_HEADER && !NWB_REFRACTION_CSG_FAST)
+            const NwbCsgRayContextHeader preBgCsgHeader = NwbCsgRayLoadHeader(csgContextSlot);
+#endif
+            traceMask = NwbCsgRayPruneHwClassTraceMask(NWB_REFR_HDR(preBgCsgHeader), origin, rayDirection, minimum, maximum, true, true);
+        }
+#elif NWB_REFRACTION_CSG_STREAM
+        else if(!insideVolume && !needEntry && csgContextSlot != s_BindlessInvalidSlot){
 #if !(NWB_CSG_RAY_USE_LDS_HEADER && !NWB_REFRACTION_CSG_FAST)
             const NwbCsgRayContextHeader preBgCsgHeader = NwbCsgRayLoadHeader(csgContextSlot);
 #endif
@@ -906,7 +916,11 @@ b8 NwbRefractionTryResolveHardware(
         }
 #endif
 #if NWB_REFRACTION_CSG_STREAM
+#if NWB_REFRACTION_CSG_ANALYTIC_ONLY
         if(!csgCertified && !insideVolume && geometry.hit && !(skippedQuery && needEntry && entry.capBoundary)){
+#else
+        if(!csgCertified && !insideVolume && geometry.hit && (!skippedQuery || needEntry) && !(skippedQuery && needEntry && entry.capBoundary)){
+#endif
 #if !(NWB_CSG_RAY_USE_LDS_HEADER && !NWB_REFRACTION_CSG_FAST)
             const NwbCsgRayContextHeader bgCsgHeader = NwbCsgRayLoadHeader(csgContextSlot);
 #endif
@@ -934,25 +948,23 @@ b8 NwbRefractionTryResolveHardware(
                 bgExcludeInst
             );
 #else
-            f32 hitTol = 0.0f;
-            if(needEntry)
-                hitTol = associationTolerance;
-            csgCertified = NwbCsgRayCertifyExteriorHit(
-                csgContextSlot,
-                NWB_REFR_HDR(bgCsgHeader),
-                origin,
-                rayDirection,
-                minimum,
-                geometry.distance,
-                hitTol,
-                geometry.instance,
-                geometry.frontFace,
-                bgIsCsg,
-                bgIsTrans,
-                needEntry,
-                !needEntry || !entry.capBoundary,
-                bgExcludeInst
-            );
+            if(!skippedQuery || needEntry){
+                f32 hitTol = 0.0f;
+                if(needEntry)
+                    hitTol = associationTolerance;
+                csgCertified = NwbCsgRayHitCertifiedForClassExclude(
+                    csgContextSlot,
+                    NWB_REFR_HDR(bgCsgHeader),
+                    origin,
+                    rayDirection,
+                    minimum,
+                    geometry.distance,
+                    hitTol,
+                    bgIsCsg,
+                    bgIsTrans,
+                    bgExcludeInst
+                );
+            }
 #endif
         }
 #endif
@@ -1097,7 +1109,7 @@ b8 NwbRefractionTryResolveHardware(
                     csgContextSlot,
                     NWB_REFR_HDR(csgHeader),
                     instanceMaterialHeapSlot,
-                    s_ShaderRayTracingAllInstanceMask,
+                    traceMask,
                     origin,
                     rayDirection,
                     minimum,

@@ -1004,7 +1004,7 @@ b8 NwbGiSwTraceOccludedFast(
     }
     if(csgCount != 0u){
         [loop] for(u32 ci = 0u; ci < csgCount; ++ci){
-            const u32 st = NwbCsgRayTryOpaqueOccludedStreamingSwFromHeaderLds(
+            const u32 st = NwbCsgRayTryOpaqueOccludedStreamingSwFromHeaderLdsWithSkip(
                 slots.csgContext.slot,
                 g_NwbGiSwCsgHeader,
                 slots.instanceMaterial.slot,
@@ -1013,7 +1013,8 @@ b8 NwbGiSwTraceOccludedFast(
                 origin,
                 direction,
                 tMin,
-                tMax
+                tMax,
+                shadowNonCsgClear
             );
             if(st == 1u)
                 return true;

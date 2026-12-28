@@ -40,7 +40,7 @@ u32 NwbCsgRayStreamingHwTlasMask(const u32 materialSlot, const u32 instanceIndex
     return s_ShaderRtCsgOpaqueInstanceMask;
 }
 
-u32 NwbCsgRayTryOpaqueOccludedStreamingHwFromHeader(
+u32 NwbCsgRayTryOpaqueOccludedStreamingHwFromHeaderWithSkip(
     const GpuAccelStruct tlas,
     const u32 contextSlot,
     const NwbCsgRayContextHeader csgHeader,
@@ -50,6 +50,7 @@ u32 NwbCsgRayTryOpaqueOccludedStreamingHwFromHeader(
     const VectorSingle direction,
     const f32 minimum,
     const f32 maximum,
+    const b8 skipUncutOutside,
     mut RayQuery<RAY_FLAG_NONE> sharedQuery
 ){
     const u32x4u range = NwbCsgRayReceiverRangeFromHeader(contextSlot, NWB_CSG_STREAM_HDR, instanceIndex);
@@ -70,6 +71,8 @@ u32 NwbCsgRayTryOpaqueOccludedStreamingHwFromHeader(
     const VectorSingle boxMin = VectorSingle(root.aabbMin, 0.0f);
     const VectorSingle boxMax = VectorSingle(root.aabbMax, 0.0f);
     const b8 outsideRoot = Any(localOrigin.xyz < boxMin.xyz) || Any(localOrigin.xyz > boxMax.xyz);
+    if(skipUncutOutside && cuts.cutCount == 0u && outsideRoot)
+        return 0u;
     u32 csgMask = s_ShaderRtCsgOpaqueInstanceMask;
     if((range.z & s_ShaderCsgRayReceiverTransparent) != 0u)
         csgMask = s_ShaderRtCsgTransparentInstanceMask;
@@ -139,6 +142,21 @@ u32 NwbCsgRayTryOpaqueOccludedStreamingHwFromHeader(
     if(NwbCsgRayStreamingOpaqueAnyCapOrStartSolid(state, cuts, segment, minimum, maximum))
         return 1u;
     return 0u;
+}
+
+u32 NwbCsgRayTryOpaqueOccludedStreamingHwFromHeader(
+    const GpuAccelStruct tlas,
+    const u32 contextSlot,
+    const NwbCsgRayContextHeader csgHeader,
+    const u32 materialSlot,
+    const u32 instanceIndex,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 maximum,
+    mut RayQuery<RAY_FLAG_NONE> sharedQuery
+){
+    return NwbCsgRayTryOpaqueOccludedStreamingHwFromHeaderWithSkip(tlas, contextSlot, csgHeader, materialSlot, instanceIndex, origin, direction, minimum, maximum, false, sharedQuery);
 }
 
 u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(

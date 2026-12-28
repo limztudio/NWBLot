@@ -69,9 +69,10 @@ class DeferredLightingPipeline{
         const b8 insideImage = pixel.x < dimensions.x && pixel.y < dimensions.y;
         const i32x2u pixelCoord = i32x2u(cast<i32>(pixel.x), cast<i32>(pixel.y));
         const i32x3u texel = i32x3u(pixelCoord.x, pixelCoord.y, 0);
+        DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(resourceSlots);
         VectorSingle preloadedBaseColor = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
         if(insideImage)
-            preloadedBaseColor = VectorSingle(NwbLoadDeferredBindlessResources(resourceSlots).gbufferBaseColor.loadUniform(texel));
+            preloadedBaseColor = VectorSingle(resources.gbufferBaseColor.loadUniform(texel));
         const u32 preloadedShadingModel = cast<u32>(preloadedBaseColor.w * 255.0f + 0.5f);
         const b8 pixelIsBackground = preloadedShadingModel >= 255u;
 
@@ -153,7 +154,7 @@ class DeferredLightingPipeline{
             const i32 tapFullX = cast<i32>(Min(cast<u32>(tapX) << factorShift, fullWidth - 1u));
             const i32 tapFullY = cast<i32>(Min(cast<u32>(tapY) << factorShift, fullHeight - 1u));
             const i32x3u tapFullCoord = i32x3u(tapFullX, tapFullY, 0);
-            const VectorSingle tapRawNormal = VectorSingle(VectorSingle(NwbLoadDeferredBindlessResources(resourceSlots).gbufferNormal.loadUniform(tapFullCoord)).xyz, 0.0f);
+            const VectorSingle tapRawNormal = VectorSingle(VectorSingle(resources.gbufferNormal.loadUniform(tapFullCoord)).xyz, 0.0f);
             f16x4 packedNormal = f16x4(0.0h, 0.0h, 0.0h, 0.0h);
             if(Dot(tapRawNormal.xyz, tapRawNormal.xyz) >= s_ShaderSurfelGbufferNormalLengthSquaredMin){
                 const VectorSingle decoded = NwbGBufferDecodeNormal(tapRawNormal);
@@ -195,7 +196,7 @@ class DeferredLightingPipeline{
                     cast<i32>(Min(groupFullBaseY + groupThreadID.y, fullHeight - 1u)),
                     0
                 );
-                selfWorldLoad = VectorSingle(NwbLoadDeferredBindlessResources(resourceSlots).gbufferWorldPosition.loadUniform(selfCoord));
+                selfWorldLoad = VectorSingle(resources.gbufferWorldPosition.loadUniform(selfCoord));
                 g_NwbLightingFullWorld[groupThreadID.y * s_DeferredLightingFullWorldSideX + groupThreadID.x] = f16x4(
                     cast<f16>(selfWorldLoad.x), cast<f16>(selfWorldLoad.y), cast<f16>(selfWorldLoad.z), 0.0h
                 );
@@ -212,7 +213,7 @@ class DeferredLightingPipeline{
                     cast<i32>(Min(groupFullBaseY + by, fullHeight - 1u)),
                     0
                 );
-                const VectorSingle borderWorldLoad = VectorSingle(NwbLoadDeferredBindlessResources(resourceSlots).gbufferWorldPosition.loadUniform(borderCoord));
+                const VectorSingle borderWorldLoad = VectorSingle(resources.gbufferWorldPosition.loadUniform(borderCoord));
                 g_NwbLightingFullWorld[by * s_DeferredLightingFullWorldSideX + bx] = f16x4(
                     cast<f16>(borderWorldLoad.x), cast<f16>(borderWorldLoad.y), cast<f16>(borderWorldLoad.z), 0.0h
                 );
@@ -224,7 +225,6 @@ class DeferredLightingPipeline{
         if(!insideImage)
             return;
 
-        DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(resourceSlots);
         NwbBxdfSurface surface;
         f32 sharedRawWorldSpacingSq = -1.0f;
 #if NWB_DEFERRED_SURFEL_FACTOR >= 2

@@ -286,7 +286,7 @@ b8 NwbCsgSwBoundaryLeafCsgPtr(
 }
 
 #if NWB_CSG_SW_STREAM_LDS_STACK
-u32 NwbCsgRayTryOpaqueOccludedStreamingSwLdsWalk<const b8 skipUncutOutside>(
+u32 NwbCsgRayTryOpaqueOccludedStreamingSwLdsWalk(
     const u32 contextSlot,
     const NwbCsgRayContextHeader csgHeader,
     const u32 materialSlot,
@@ -300,7 +300,8 @@ u32 NwbCsgRayTryOpaqueOccludedStreamingSwLdsWalk<const b8 skipUncutOutside>(
     const f32 minimum,
     const f32 maximum,
     const f32x2u segment,
-    const NwbCsgRayTwoCuts cuts
+    const NwbCsgRayTwoCuts cuts,
+    const b8 skipUncutOutside
 ){
     const VectorSingle localOrigin = NwbCsgRayTransformPoint(instance, origin);
     if(NwbCsgRayValidateReceiverOrigin(localOrigin, root) != 0u)
@@ -437,7 +438,7 @@ u32 NwbCsgRayTryOpaqueOccludedStreamingSwLdsWalk<const b8 skipUncutOutside>(
     return 0u;
 }
 
-u32 NwbCsgRayTryOpaqueOccludedStreamingSwFromHeaderLds(
+u32 NwbCsgRayTryOpaqueOccludedStreamingSwFromHeaderLdsWithSkip(
     const u32 contextSlot,
     const NwbCsgRayContextHeader csgHeader,
     const u32 materialSlot,
@@ -446,7 +447,8 @@ u32 NwbCsgRayTryOpaqueOccludedStreamingSwFromHeaderLds(
     const VectorSingle origin,
     const VectorSingle direction,
     const f32 minimum,
-    const f32 maximum
+    const f32 maximum,
+    const b8 skipUncutOutside
 ){
     const u32x4u range = NwbCsgRayReceiverRangeFromHeader(contextSlot, csgHeader, instanceIndex);
     const NwbCsgRayInstance instance = NwbCsgRayLoadInstanceFromHeader(contextSlot, csgHeader, instanceIndex);
@@ -460,9 +462,26 @@ u32 NwbCsgRayTryOpaqueOccludedStreamingSwFromHeaderLds(
     if(cutStatus == 2u)
         return 2u;
 
-    return NwbCsgRayTryOpaqueOccludedStreamingSwLdsWalk<false>(
+    return NwbCsgRayTryOpaqueOccludedStreamingSwLdsWalk(
         contextSlot, csgHeader, materialSlot, instanceIndex, lane, range, instance, root,
-        origin, direction, minimum, maximum, segment, cuts
+        origin, direction, minimum, maximum, segment, cuts, skipUncutOutside
+    );
+}
+
+u32 NwbCsgRayTryOpaqueOccludedStreamingSwFromHeaderLds(
+    const u32 contextSlot,
+    const NwbCsgRayContextHeader csgHeader,
+    const u32 materialSlot,
+    const u32 instanceIndex,
+    const u32 lane,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 maximum
+){
+    return NwbCsgRayTryOpaqueOccludedStreamingSwFromHeaderLdsWithSkip(
+        contextSlot, csgHeader, materialSlot, instanceIndex, lane,
+        origin, direction, minimum, maximum, false
     );
 }
 

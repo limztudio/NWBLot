@@ -154,7 +154,7 @@ b8 NwbReflectionClassifySurfacePixelWithContext<const b8 glass>(
             blended = surfaceWeight * screenRadiance;
         }
         else{
-            const VectorHalf environment = NwbReflectionEnvironment(frameParameters, surfaceDir);
+            const VectorHalf environment = NwbReflectionEnvironment(params, surfaceDir);
             blended = surfaceWeight * Lerp(environment, screenRadiance, screenConfidence);
         }
         const f16 encodedSource = cast<f16>(s_ShaderReflectionSourceScreen + s_ShaderReflectionSourceConfidenceEncodeScale * cast<f32>(screenConfidence));
@@ -172,7 +172,7 @@ b8 NwbReflectionClassifySurfacePixelWithContext<const b8 glass>(
         }
     }
     else{
-        const VectorHalf environment = NwbReflectionEnvironment(frameParameters, surfaceDir);
+        const VectorHalf environment = NwbReflectionEnvironment(params, surfaceDir);
         const VectorHalf envWeighted = surfaceWeight * environment;
         result = VectorHalf(envWeighted.x, envWeighted.y, envWeighted.z, 1.0h);
     }
@@ -211,7 +211,7 @@ b8 NwbReflectionClassifySurfacePixel<const b8 glass>(
 void NwbReflectionPushHardwareCandidates(
     const b8 hardware,
     const b8 candidate,
-    const GpuConstant<ReflectionFrameParameters> frameParameters,
+    const ReflectionFrameParameters params,
     const u32 width,
     const u32 height,
     const u32x2u pixel,
@@ -234,16 +234,14 @@ void NwbReflectionPushHardwareCandidates(
     if((maskLo | maskHi) != 0u){
         if(groupIndex == 0u){
             const u32 waveCandidates = CountSetBits(maskLo) + CountSetBits(maskHi);
-            const ReflectionFrameParameters argParams = frameParameters.loadUniform();
-            GpuRWRawBuffer counters = argParams.counter;
+            GpuRWRawBuffer counters = params.counter;
             g_NwbReflectionCandBase = counters.atomicAdd(s_ShaderReflectionCounterCandidates, waveCandidates);
             if(publishStage0Args){
-                const u32 budget = Min(argParams.maxHardwareRays, argParams.queueCapacity);
-                NwbReflectionPublishStageArgs(argParams.args.slot, 0u, g_NwbReflectionCandBase + waveCandidates, budget, s_ReflectionSparseGroups);
+                const u32 budget = Min(params.maxHardwareRays, params.queueCapacity);
+                NwbReflectionPublishStageArgs(params.args.slot, 0u, g_NwbReflectionCandBase + waveCandidates, budget, s_ReflectionSparseGroups);
             }
         }
         GroupMemoryBarrierWithGroupSync();
-        const ReflectionFrameParameters queueParams = frameParameters.loadUniform();
         if(candidate){
             const u32 laneBit = 1u << (groupIndex & 31u);
             const u32 belowMask = laneBit - 1u;
@@ -252,10 +250,10 @@ void NwbReflectionPushHardwareCandidates(
                 wavePrefix = CountSetBits(maskLo & belowMask);
             else
                 wavePrefix = CountSetBits(maskLo) + CountSetBits(maskHi & belowMask);
-            const u32 budget = Min(queueParams.maxHardwareRays, queueParams.queueCapacity);
+            const u32 budget = Min(params.maxHardwareRays, params.queueCapacity);
             const u32 queueIndex = g_NwbReflectionCandBase + wavePrefix;
             if(queueIndex < budget){
-                GpuRWRawBuffer queueBuffer = queueParams.queue;
+                GpuRWRawBuffer queueBuffer = params.queue;
                 u32 packedPixel = pixel.y * width + pixel.x;
                 if(glass)
                     packedPixel += width * height;
@@ -474,7 +472,7 @@ class ReflectionClassifyPipeline{
             NwbReflectionStore(frameParameters, pixel, glass, VectorHalf(result.xyz, 0.0h), result.w);
         }
 
-        NwbReflectionPushHardwareCandidates(hardware, candidate, frameParameters, width, height, pixel, glass, groupIndex, false);
+        NwbReflectionPushHardwareCandidates(hardware, candidate, NwbReflectionParametersBuffer(frameParameters), width, height, pixel, glass, groupIndex, false);
 
         if(observe){
             if(observations != 0u)
@@ -918,11 +916,11 @@ class ReflectionClassifyDensePipeline{
     ){
         const u32x3u groupId = GpuGroupId3();
         const u32 groupIndex = GpuGroupIndex();
+        const ReflectionFrameParameters initParams = NwbReflectionParametersBuffer(frameParameters);
         if(groupIndex < s_ShaderReflectionScreenMipLutSize)
-            g_NwbReflectionMipLut[groupIndex] = frameParameters.loadUniform().depthMipDimAndInv[groupIndex];
+            g_NwbReflectionMipLut[groupIndex] = initParams.depthMipDimAndInv[groupIndex];
         if(groupIndex == s_ShaderReflectionScreenMipLutSize){
-            const ReflectionFrameParameters sdParams = frameParameters.loadUniform();
-            const VectorSingle sdVal = VectorSingle(sdParams.depthPyramid.loadUniform(i32x3u(0, 0, cast<i32>(Max(sdParams.depthMipCount, 1u) - 1u))));
+            const VectorSingle sdVal = VectorSingle(initParams.depthPyramid.loadUniform(i32x3u(0, 0, cast<i32>(Max(initParams.depthMipCount, 1u) - 1u))));
             g_NwbReflectionSceneDepth = f32x2u(sdVal.x, sdVal.y);
         }
         if(groupIndex == s_ShaderReflectionScreenMipLutSize + 1u){
@@ -931,7 +929,7 @@ class ReflectionClassifyDensePipeline{
             g_NwbReflectionCandBase = 0u;
         }
         if(groupIndex == s_ShaderReflectionScreenMipLutSize + 2u){
-            const NwbMeshViewBuffer view = frameParameters.loadUniform().view.loadUniform();
+            const NwbMeshViewBuffer view = initParams.view.loadUniform();
             g_NwbReflectionWorldToClip[0u] = view.worldToClip[0u];
             g_NwbReflectionWorldToClip[1u] = view.worldToClip[1u];
             g_NwbReflectionWorldToClip[2u] = view.worldToClip[2u];
@@ -944,7 +942,6 @@ class ReflectionClassifyDensePipeline{
 #endif
 
         const b8 glass = NWB_REFLECTION_CLASSIFY_SURFACE != 0;
-        const ReflectionFrameParameters initParams = NwbReflectionParametersBuffer(frameParameters);
         const DeferredBindlessResourceSlots initResources = NwbLoadDeferredBindlessResources(initParams.deferredResources);
         const NwbMeshViewBuffer initView = initParams.view.loadUniform();
         const u32 width = initParams.width;
@@ -1012,10 +1009,10 @@ class ReflectionClassifyDensePipeline{
             }
             VectorHalf result = VectorHalf(0.0h);
             candidate = NwbReflectionClassifySurfacePixelWithContext<NWB_REFLECTION_CLASSIFY_SURFACE != 0>(frameParameters, initParams, initResources, initView, pixel, firstSample, -1.0f, NwbReflectionFeedbackTile(), hasOpaqueSpecular, result, observations, work);
-            NwbReflectionStore(frameParameters, pixel, glass, VectorHalf(result.xyz, 0.0h), result.w);
+            NwbReflectionStore(initParams, pixel, glass, VectorHalf(result.xyz, 0.0h), result.w);
         }
 
-        NwbReflectionPushHardwareCandidates(hardware, candidate, frameParameters, width, height, pixel, glass, groupIndex, NWB_REFLECTION_DIAGNOSTICS == 0);
+        NwbReflectionPushHardwareCandidates(hardware, candidate, initParams, width, height, pixel, glass, groupIndex, NWB_REFLECTION_DIAGNOSTICS == 0);
 
 #if NWB_REFLECTION_DIAGNOSTICS
         if(diagnostics){

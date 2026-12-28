@@ -572,10 +572,10 @@ b8 NwbGiHwTraceOccludedFast(
     u32 instanceIndex = 0u;
 #if NWB_CSG_RAY_USE_LDS_HEADER
     [loop] while(NwbCsgRayNextReceiver(slots.csgContext.slot, g_NwbCsgRayLdsHeader, origin, direction, tMin, tMax, cursor, instanceIndex)){
-        const u32 st = NwbCsgRayTryOpaqueOccludedStreamingHwFromHeader(tlas, slots.csgContext.slot, g_NwbCsgRayLdsHeader, slots.instanceMaterial.slot, instanceIndex, origin, direction, tMin, tMax, query);
+        const u32 st = NwbCsgRayTryOpaqueOccludedStreamingHwFromHeaderWithSkip(tlas, slots.csgContext.slot, g_NwbCsgRayLdsHeader, slots.instanceMaterial.slot, instanceIndex, origin, direction, tMin, tMax, shadowNonCsgClear, query);
 #else
     [loop] while(NwbCsgRayNextReceiver(slots.csgContext.slot, csgHeader, origin, direction, tMin, tMax, cursor, instanceIndex)){
-        const u32 st = NwbCsgRayTryOpaqueOccludedStreamingHwFromHeader(tlas, slots.csgContext.slot, csgHeader, slots.instanceMaterial.slot, instanceIndex, origin, direction, tMin, tMax, query);
+        const u32 st = NwbCsgRayTryOpaqueOccludedStreamingHwFromHeaderWithSkip(tlas, slots.csgContext.slot, csgHeader, slots.instanceMaterial.slot, instanceIndex, origin, direction, tMin, tMax, shadowNonCsgClear, query);
 #endif
         if(st == 1u)
             return true;

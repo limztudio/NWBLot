@@ -67,7 +67,10 @@ VectorHalf NwbRefractionResolveFastCsgBackground<const b8 extendedCert>(
         NwbRefractionStreamState st;
         NwbRefractionPopulateStreamState(s_ShaderRefractionStreamModeCsg, nextQueryStep, exitBounce, true, primaryInstance, true, false, exitPos, outgoing, streamEntryBias, contAtten, bgGeom, st);
         NwbRefractionPackStreamStateWords(st, outWords);
-        outOutcome = s_ShaderRefractionOutcomeDeferDirectStream;
+        if(!extendedCert && bgGeom.hit)
+            outOutcome = s_ShaderRefractionOutcomeDeferNextCsg;
+        else
+            outOutcome = s_ShaderRefractionOutcomeDeferDirectStream;
         return VectorHalf(0.0h);
     }
     if(!bgGeom.hit){
@@ -338,7 +341,6 @@ VectorHalf NwbRefractionResolveFastTwoStep(
                     || ((pRange.z & s_ShaderCsgRayReceiverClassIsolated) != 0u && !opqCutsPossible)
                     || (
                         uniqueEntryAssociated
-                        && !exitGeom.frontFace
                         && (pRange.z & (s_ShaderCsgRayReceiverAllClosed | s_ShaderCsgRayReceiverTransparent)) == (s_ShaderCsgRayReceiverAllClosed | s_ShaderCsgRayReceiverTransparent)
                         && NwbCsgRayPointOutsideOpaqueReceivers(csgH, exitOrigin + dir0 * entryBias, s_ShaderCsgBoundsEpsilon)
                     );
@@ -347,6 +349,7 @@ VectorHalf NwbRefractionResolveFastTwoStep(
                     && (pRange.z & s_ShaderCsgRayReceiverUnsupported) == 0u
                     && pRange.x <= csgH.cutterCount
                     && pRange.y <= csgH.cutterCount - pRange.x
+                    && pRange.y <= s_ShaderCsgRayMaxCutters
                 ){
                     const f32 pastEps = s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Max(Abs(entryBias), Abs(checkT)), s_CsgRayDistanceMagnitudeMin);
                     const f32 clearMin = entryBias - pastEps;

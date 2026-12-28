@@ -9,22 +9,35 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 AudioEmitterComponentAsset::loadBinary(const Span<u8> binary){
-    AudioEmitterComponentAsset candidate(this.virtualPath());
-    if(!ComponentAssetBinaryCodec().loadBinary(binary, candidate))
+b8 ReadAudioComponentHeader(const Span<u8> payload, const usize bytes, const u32 version, mut usize cursor){
+    if(payload.size() != bytes)
         return false;
-    this.component = candidate.component;
+    const auto decoded = ReadPOD<u32>(payload, cursor);
+    return decoded.has_value() && decoded.value() == version;
+}
+
+b8 AppendAudioComponentHeader(const usize bytes, const u32 version, mut Vector<u8> outBinary){
+    if(!CanAppendBytes(outBinary, bytes))
+        return false;
+    AppendPOD(outBinary, version);
     return true;
 }
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 AudioEmitterComponentAsset::loadBinary(const Span<u8> binary){
+    return LoadComponentAssetBinary(binary, this);
+}
+
 b8 AudioEmitterComponentAsset::loadComponentPayload(const Span<u8> payload){
-    if(payload.size() != s_AudioEmitterPayloadBytes)
-        return false;
     usize cursor = 0u;
-    const auto version = ReadPOD<u32>(payload, cursor);
+    if(!ReadAudioComponentHeader(payload, s_AudioEmitterPayloadBytes, s_AudioEmitterVersion, cursor))
+        return false;
     const auto hash = ReadPOD<NameHash>(payload, cursor);
     const auto decoded = ReadPOD<AudioEmitterSettings>(payload, cursor);
-    if(!version.has_value() || version.value() != s_AudioEmitterVersion || !hash.has_value() || !decoded.has_value())
+    if(!hash.has_value() || !decoded.has_value())
         return false;
     const AudioEmitterSettings p = decoded.value();
     if(p.event > 1u || p.spatial > 1u || p.streaming > 1u || p.looping > 1u || p.playing > 1u || p.paused > 1u)
@@ -61,14 +74,12 @@ b8 AudioEmitterComponentAsset::validatePayload()const{
 }
 
 b8 AudioEmitterComponentAsset::serializeComponentPayload(mut Vector<u8> outPayload)const{
-    outPayload.clear();
-    return this.validatePayload() && this.appendValidatedComponentPayload(outPayload);
+    return SerializeComponentPayload(this, outPayload);
 }
 
 b8 AudioEmitterComponentAsset::appendValidatedComponentPayload(mut Vector<u8> outBinary)const{
-    if(!CanAppendBytes(outBinary, s_AudioEmitterPayloadBytes))
+    if(!AppendAudioComponentHeader(s_AudioEmitterPayloadBytes, s_AudioEmitterVersion, outBinary))
         return false;
-    AppendPOD(outBinary, s_AudioEmitterVersion);
     AudioEmitterSettings payload;
     if(this.component.event.valid()){
         payload.event = 1u;
@@ -100,21 +111,16 @@ b8 AudioEmitterComponentAsset::appendValidatedComponentPayload(mut Vector<u8> ou
 
 
 b8 AudioListenerComponentAsset::loadBinary(const Span<u8> binary){
-    AudioListenerComponentAsset candidate(this.virtualPath());
-    if(!ComponentAssetBinaryCodec().loadBinary(binary, candidate))
-        return false;
-    this.component = candidate.component;
-    return true;
+    return LoadComponentAssetBinary(binary, this);
 }
 
 b8 AudioListenerComponentAsset::loadComponentPayload(const Span<u8> payload){
-    if(payload.size() != s_AudioListenerPayloadBytes)
-        return false;
     usize cursor = 0u;
-    const auto version = ReadPOD<u32>(payload, cursor);
+    if(!ReadAudioComponentHeader(payload, s_AudioListenerPayloadBytes, s_AudioListenerVersion, cursor))
+        return false;
     const auto hash = ReadPOD<NameHash>(payload, cursor);
     const auto decoded = ReadPOD<AudioListenerSettings>(payload, cursor);
-    if(!version.has_value() || version.value() != s_AudioListenerVersion || !hash.has_value() || !decoded.has_value())
+    if(!hash.has_value() || !decoded.has_value())
         return false;
     const AudioListenerSettings p = decoded.value();
     if(p.reserved != 0u || p.enabled > 1u || p.muted > 1u)
@@ -136,14 +142,12 @@ b8 AudioListenerComponentAsset::validatePayload()const{
 }
 
 b8 AudioListenerComponentAsset::serializeComponentPayload(mut Vector<u8> outPayload)const{
-    outPayload.clear();
-    return this.validatePayload() && this.appendValidatedComponentPayload(outPayload);
+    return SerializeComponentPayload(this, outPayload);
 }
 
 b8 AudioListenerComponentAsset::appendValidatedComponentPayload(mut Vector<u8> outBinary)const{
-    if(!CanAppendBytes(outBinary, s_AudioListenerPayloadBytes))
+    if(!AppendAudioComponentHeader(s_AudioListenerPayloadBytes, s_AudioListenerVersion, outBinary))
         return false;
-    AppendPOD(outBinary, s_AudioListenerVersion);
     AppendPOD(outBinary, this.component.snapshot.name().hash());
     AudioListenerSettings payload;
     payload.volume = this.component.volume;
@@ -158,20 +162,15 @@ b8 AudioListenerComponentAsset::appendValidatedComponentPayload(mut Vector<u8> o
 
 
 b8 AudioOccluderComponentAsset::loadBinary(const Span<u8> binary){
-    AudioOccluderComponentAsset candidate(this.virtualPath());
-    if(!ComponentAssetBinaryCodec().loadBinary(binary, candidate))
-        return false;
-    this.component = candidate.component;
-    return true;
+    return LoadComponentAssetBinary(binary, this);
 }
 
 b8 AudioOccluderComponentAsset::loadComponentPayload(const Span<u8> payload){
-    if(payload.size() != s_AudioOccluderPayloadBytes)
-        return false;
     usize cursor = 0u;
-    const auto version = ReadPOD<u32>(payload, cursor);
+    if(!ReadAudioComponentHeader(payload, s_AudioOccluderPayloadBytes, s_AudioOccluderVersion, cursor))
+        return false;
     const auto decoded = ReadPOD<AudioOccluderSettings>(payload, cursor);
-    if(!version.has_value() || version.value() != s_AudioOccluderVersion || !decoded.has_value())
+    if(!decoded.has_value())
         return false;
     const AudioOccluderSettings p = decoded.value();
     if(p.enabled > 1u)
@@ -191,14 +190,12 @@ b8 AudioOccluderComponentAsset::validatePayload()const{
 }
 
 b8 AudioOccluderComponentAsset::serializeComponentPayload(mut Vector<u8> outPayload)const{
-    outPayload.clear();
-    return this.validatePayload() && this.appendValidatedComponentPayload(outPayload);
+    return SerializeComponentPayload(this, outPayload);
 }
 
 b8 AudioOccluderComponentAsset::appendValidatedComponentPayload(mut Vector<u8> outBinary)const{
-    if(!CanAppendBytes(outBinary, s_AudioOccluderPayloadBytes))
+    if(!AppendAudioComponentHeader(s_AudioOccluderPayloadBytes, s_AudioOccluderVersion, outBinary))
         return false;
-    AppendPOD(outBinary, s_AudioOccluderVersion);
     AudioOccluderSettings payload;
     payload.transmission = this.component.transmission;
     payload.occlusion = this.component.occlusion;
@@ -211,20 +208,15 @@ b8 AudioOccluderComponentAsset::appendValidatedComponentPayload(mut Vector<u8> o
 
 
 b8 AudioReverbZoneComponentAsset::loadBinary(const Span<u8> binary){
-    AudioReverbZoneComponentAsset candidate(this.virtualPath());
-    if(!ComponentAssetBinaryCodec().loadBinary(binary, candidate))
-        return false;
-    this.component = candidate.component;
-    return true;
+    return LoadComponentAssetBinary(binary, this);
 }
 
 b8 AudioReverbZoneComponentAsset::loadComponentPayload(const Span<u8> payload){
-    if(payload.size() != s_AudioReverbZonePayloadBytes)
-        return false;
     usize cursor = 0u;
-    const auto version = ReadPOD<u32>(payload, cursor);
+    if(!ReadAudioComponentHeader(payload, s_AudioReverbZonePayloadBytes, s_AudioReverbZoneVersion, cursor))
+        return false;
     const auto decoded = ReadPOD<AudioReverbZoneSettings>(payload, cursor);
-    if(!version.has_value() || version.value() != s_AudioReverbZoneVersion || !decoded.has_value())
+    if(!decoded.has_value())
         return false;
     const AudioReverbZoneSettings p = decoded.value();
     if(p.reserved != 0u || p.enabled > 1u)
@@ -246,14 +238,12 @@ b8 AudioReverbZoneComponentAsset::validatePayload()const{
 }
 
 b8 AudioReverbZoneComponentAsset::serializeComponentPayload(mut Vector<u8> outPayload)const{
-    outPayload.clear();
-    return this.validatePayload() && this.appendValidatedComponentPayload(outPayload);
+    return SerializeComponentPayload(this, outPayload);
 }
 
 b8 AudioReverbZoneComponentAsset::appendValidatedComponentPayload(mut Vector<u8> outBinary)const{
-    if(!CanAppendBytes(outBinary, s_AudioReverbZonePayloadBytes))
+    if(!AppendAudioComponentHeader(s_AudioReverbZonePayloadBytes, s_AudioReverbZoneVersion, outBinary))
         return false;
-    AppendPOD(outBinary, s_AudioReverbZoneVersion);
     AudioReverbZoneSettings payload;
     payload.radius = this.component.radius;
     payload.fadeDistance = this.component.fadeDistance;
@@ -268,21 +258,16 @@ b8 AudioReverbZoneComponentAsset::appendValidatedComponentPayload(mut Vector<u8>
 
 
 b8 AudioMusicPlayerComponentAsset::loadBinary(const Span<u8> binary){
-    AudioMusicPlayerComponentAsset candidate(this.virtualPath());
-    if(!ComponentAssetBinaryCodec().loadBinary(binary, candidate))
-        return false;
-    this.component = candidate.component;
-    return true;
+    return LoadComponentAssetBinary(binary, this);
 }
 
 b8 AudioMusicPlayerComponentAsset::loadComponentPayload(const Span<u8> payload){
-    if(payload.size() != s_AudioMusicPlayerPayloadBytes)
-        return false;
     usize cursor = 0u;
-    const auto version = ReadPOD<u32>(payload, cursor);
+    if(!ReadAudioComponentHeader(payload, s_AudioMusicPlayerPayloadBytes, s_AudioMusicPlayerVersion, cursor))
+        return false;
     const auto hash = ReadPOD<NameHash>(payload, cursor);
     const auto decoded = ReadPOD<AudioMusicPlayerSettings>(payload, cursor);
-    if(!version.has_value() || version.value() != s_AudioMusicPlayerVersion || !hash.has_value() || !decoded.has_value())
+    if(!hash.has_value() || !decoded.has_value())
         return false;
     const AudioMusicPlayerSettings p = decoded.value();
     if(p.quantize > cast<u8>(AudioMusicQuantization::Bar) || p.playing > 1u || p.reserved != 0u)
@@ -305,14 +290,12 @@ b8 AudioMusicPlayerComponentAsset::validatePayload()const{
 }
 
 b8 AudioMusicPlayerComponentAsset::serializeComponentPayload(mut Vector<u8> outPayload)const{
-    outPayload.clear();
-    return this.validatePayload() && this.appendValidatedComponentPayload(outPayload);
+    return SerializeComponentPayload(this, outPayload);
 }
 
 b8 AudioMusicPlayerComponentAsset::appendValidatedComponentPayload(mut Vector<u8> outBinary)const{
-    if(!CanAppendBytes(outBinary, s_AudioMusicPlayerPayloadBytes))
+    if(!AppendAudioComponentHeader(s_AudioMusicPlayerPayloadBytes, s_AudioMusicPlayerVersion, outBinary))
         return false;
-    AppendPOD(outBinary, s_AudioMusicPlayerVersion);
     AppendPOD(outBinary, this.component.track.name().hash());
     AudioMusicPlayerSettings payload;
     payload.fadeFrames = this.component.fadeFrames;

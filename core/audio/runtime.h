@@ -87,12 +87,8 @@ public:
     [[nodiscard]] AudioDeviceStatus deviceStatus()const noexcept{ return m_status; }
     [[nodiscard]] AudioMixer& mixer()noexcept{ return m_stream.mixer(); }
     [[nodiscard]] b8 running()const noexcept;
-    [[nodiscard]] Expected<void, AudioError::Enum> setTestTone(f32 frequencyHz, f32 amplitude)noexcept{
-        return m_stream.setTestTone(frequencyHz, amplitude);
-    }
 
     [[nodiscard]] u64 sampleClock()const noexcept{ return m_stream.sampleClock(); }
-    [[nodiscard]] u64 underrunFrames()const noexcept{ return m_stream.underrunFrames(); }
     [[nodiscard]] AudioOutputStats outputStats()const noexcept{ return m_stream.outputStats(); }
 
 

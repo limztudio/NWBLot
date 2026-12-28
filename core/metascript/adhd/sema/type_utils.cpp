@@ -331,7 +331,7 @@ private:
     };
 
     static inline constexpr u32 s_BinaryCacheMagic = 0x4E574250u;
-    static inline constexpr u32 s_BinaryCacheVersion = 25u;
+    static inline constexpr u32 s_BinaryCacheVersion = 26u;
 
     [[nodiscard]] static u64 ComputeBinaryCacheSchemaSignature()noexcept{
         u64 sig = s_Fnv64OffsetBasis;
@@ -579,12 +579,17 @@ public:
         const BuiltinReceiverSignatureInfo* const first = &m_receiverSignatures[it->second];
         if(first->arity == argCount)
             return first;
+        const BuiltinReceiverSignatureInfo* withDefaults = first->acceptsArgCount(argCount) ? first : nullptr;
         for(usize i = it->second + 1u; i < m_receiverSignatures.size(); ++i){
             const BuiltinReceiverSignatureInfo& candidate = m_receiverSignatures[i];
-            if(candidate.receiverTypeName == receiverTypeName && candidate.methodName == methodName && candidate.arity == argCount)
+            if(candidate.receiverTypeName != receiverTypeName || candidate.methodName != methodName)
+                continue;
+            if(candidate.arity == argCount)
                 return &candidate;
+            if(!withDefaults && candidate.acceptsArgCount(argCount))
+                withDefaults = &candidate;
         }
-        return first;
+        return withDefaults ? withDefaults : first;
     }
 
     [[nodiscard]] const BuiltinFunctionArgRuleInfo* findArgRule(const BuiltinFunctionArgRule::Enum rule)const noexcept{
@@ -1617,6 +1622,7 @@ private:
                     for(BuiltinFunctionArgRule::Enum& r : sig.argRules)
                         r = BuiltinFunctionArgRule::Any;
                     sig.arity = static_cast<u8>(method->params.size());
+                    sig.minArity = method->hasDefaultArgs ? static_cast<u8>(method->minArgCount) : sig.arity;
                     sig.allowsCppUnwind = method->allowsCppUnwind;
                     for(usize pi = 0u; pi < method->params.size(); ++pi){
                         sig.argRules[pi] = resolveArgRule(method->params[pi]);
@@ -2268,6 +2274,9 @@ private:
                 r = static_cast<BuiltinFunctionArgRule::Enum>(rv);
             }
             if(!reader.readValue(sig.arity)
+                || !reader.readValue(sig.minArity)
+                || sig.minArity > sig.arity
+                || sig.arity > sig.argRules.size()
                 || !reader.readValue(sig.retainedArgMask)
                 || !reader.readValue(sig.cppConstReferenceMask)
                 || !reader.readBool(sig.allowsCppUnwind)
@@ -2810,6 +2819,7 @@ private:
             for(const BuiltinFunctionArgRule::Enum r : sig.argRules)
                 writer.writeValue(static_cast<u16>(r));
             writer.writeValue(sig.arity);
+            writer.writeValue(sig.minArity);
             writer.writeValue(sig.retainedArgMask);
             writer.writeValue(sig.cppConstReferenceMask);
             writer.writeBool(sig.allowsCppUnwind);

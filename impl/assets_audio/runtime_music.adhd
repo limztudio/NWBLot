@@ -25,11 +25,11 @@ b8 AudioMusicAsset::loadBinary(const Span<u8> binary){
     if(!this.checkVirtualPath(s_AudioMusicDiagnostic))
         return false;
     usize cursor = 0u;
-    const auto decoded = ReadPOD<AudioMusicHeader>(binary, cursor);
+    const auto decoded = ReadMagicVersionHeaderPayload<AudioMusicHeader>(binary, s_AudioMusicMagic, s_AudioMusicVersion, "AudioMusicAsset::loadBinary", "audio_music", cursor);
     if(!decoded.has_value())
         return false;
     const AudioMusicHeader header = decoded.value();
-    if(header.magic != s_AudioMusicMagic || header.version != s_AudioMusicVersion || header.count == 0u || header.count > s_MaxMusicLayers || header.streaming > 1u || binary.size() != cursor + header.count * s_AudioLayerBytes)
+    if(header.count == 0u || header.count > s_MaxMusicLayers || header.streaming > 1u || binary.size() != cursor + header.count * s_AudioLayerBytes)
         return false;
     AudioMusicData candidate;
     candidate.transport.milliBpm = header.milliBpm;

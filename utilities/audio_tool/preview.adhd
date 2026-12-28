@@ -27,29 +27,14 @@ class PreviewFiles : IAssetBinarySource{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 LoadSource(const AudioToolOptions options, mut AudioPreview preview){
-    AudioClipCookEntry source;
-    const auto name = ParseName(StringView(options.source));
-    if(!name.has_value())
-        return false;
-    source.virtualPath = name.value();
-    if(!ImportAudioSource(Path(options.source), source).has_value())
-        return false;
-    if(source.encoded.empty())
-        return preview.play(source.clip);
-    AudioDecoderInput input(Span<u8>(source.encoded));
-    AudioDecoderSlot decoder;
-    if(!OpenCompressedAudio(source.header.encoding, input, decoder).has_value())
-        return false;
-    const auto decoded = decoder.decodeClip();
-    return decoded.has_value() && preview.play(decoded.value());
-}
-
 b8 RenderSource(const AudioToolOptions options, mut AudioPreview preview){
-    if(!LoadSource(options, preview)){
+    const auto source = ImportAudioSource(Path(options.source), AudioImportMode::Decode);
+    if(!source.has_value()){
         error("Could not import '{}' as a WAV, FLAC, Ogg Vorbis or Ogg Opus clip", options.source);
         return false;
     }
+    if(!preview.play(source.value().clip))
+        return false;
     preview.begin(options);
     for(u32 first = 0u; first < preview.frames; first += s_AudioBlockFrames){
         if(!preview.renderBlock(first, Min(preview.frames - first, s_AudioBlockFrames)))

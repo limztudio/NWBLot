@@ -3,6 +3,7 @@
 
 
 #include "dsp.h"
+#include "samples.h"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -20,29 +21,15 @@ namespace __hidden_audio_bus{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-template<usize Samples>
-[[nodiscard]] FOUNDATION_INLINE SIMDVectorSingle Load(const Span<const f32> samples)noexcept{
-    constexpr usize s_Bytes = Samples * sizeof(f32);
-    SIMDVectorSingle values = VectorZero();
-    FOUNDATION_MEMCPY(&values, sizeof(values), samples.data(), s_Bytes);
-    return values;
-}
-
-template<usize Samples>
-FOUNDATION_INLINE void Store(const Span<f32> samples, const SIMDVectorSingle values)noexcept{
-    constexpr usize s_Bytes = Samples * sizeof(f32);
-    FOUNDATION_MEMCPY(samples.data(), samples.size_bytes(), &values, s_Bytes);
-}
-
 [[nodiscard]] FOUNDATION_INLINE SIMDVectorSingle Bound(const SIMDVectorSingle values)noexcept{
     return VectorMin(VectorReplicate(0x1p32f), VectorMax(VectorReplicate(-0x1p32f), values));
 }
 
 template<usize Samples>
 FOUNDATION_INLINE void Add(const Span<const f32> source, const SIMDVectorSingle gain, const Span<f32> destination)noexcept{
-    const SIMDVectorSingle values = Load<Samples>(source);
-    const SIMDVectorSingle sum = Load<Samples>(destination);
-    Store<Samples>(destination, Bound(VectorMultiplyAdd(values, gain, sum)));
+    const SIMDVectorSingle values = LoadAudioSamples<Samples>(source);
+    const SIMDVectorSingle sum = LoadAudioSamples<Samples>(destination);
+    StoreAudioSamples<Samples>(destination, Bound(VectorMultiplyAdd(values, gain, sum)));
 }
 
 void Route(const Span<const f32> source, const f32 gain, const Span<f32> destination)noexcept{
@@ -56,12 +43,12 @@ void Route(const Span<const f32> source, const f32 gain, const Span<f32> destina
 
 template<usize Samples, b8 Final>
 FOUNDATION_INLINE void Scale(const Span<f32> samples, const SIMDVectorSingle gain)noexcept{
-    const SIMDVectorSingle values = VectorMultiply(Load<Samples>(samples), gain);
+    const SIMDVectorSingle values = VectorMultiply(LoadAudioSamples<Samples>(samples), gain);
     if constexpr(Final)
-        Store<Samples>(samples, VectorMin(s_SIMDOne, VectorMax(s_SIMDNegativeOne, values)));
+        StoreAudioSamples<Samples>(samples, VectorMin(s_SIMDOne, VectorMax(s_SIMDNegativeOne, values)));
     else{
         const SIMDVectorSingle finite = VectorLessOrEqual(VectorAbs(values), VectorReplicate(Limit<f32>::s_Max));
-        Store<Samples>(samples, VectorSelect(VectorZero(), Bound(values), finite));
+        StoreAudioSamples<Samples>(samples, VectorSelect(VectorZero(), Bound(values), finite));
     }
 }
 
@@ -148,10 +135,8 @@ void AudioDsp::process(const Span<f32> output, AudioDiagnostics& diagnostics)noe
         const Bus& bus = plan.buses[index];
         const SnapshotLevel& level = m_levels[index];
         const b8 fading = m_fadeRemaining && level.start != level.target;
-        if((m_touched & (1u << index)) == 0u && bus.effectCount == 0u){
-            if(index != s_AudioMasterBus || (!diagnostics.m_active && !bus.muted && !fading && bus.gain == 1.0f && level.target == 1.0f))
-                continue;
-        }
+        if((m_touched & (1u << index)) == 0u && bus.effectCount == 0u)
+            continue;
 
         const Span<f32> samples = input(index, output);
         if(bus.preFaderCount != 0u)

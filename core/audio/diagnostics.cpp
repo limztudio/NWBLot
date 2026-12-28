@@ -3,6 +3,7 @@
 
 
 #include "mixer.h"
+#include "samples.h"
 
 #include <global/atomic_identity.h>
 
@@ -30,8 +31,7 @@ inline constexpr Name s_Arena("core/audio/diagnostics");
 
 template<usize Samples>
 FOUNDATION_INLINE void Accumulate(const Span<const f32> source, const SIMDVectorSingle gain, SIMDVectorSingle& peak, SIMDVectorSingle& squares, SIMDVectorSingle& overs)noexcept{
-    SIMDVectorSingle input = VectorZero();
-    FOUNDATION_MEMCPY(&input, sizeof(input), source.data(), Samples * sizeof(f32));
+    const SIMDVectorSingle input = LoadAudioSamples<Samples>(source);
     const SIMDVectorSingle values = VectorAbs(VectorMultiply(input, gain));
     peak = VectorMax(peak, values);
     squares = VectorMultiplyAdd(values, values, squares);

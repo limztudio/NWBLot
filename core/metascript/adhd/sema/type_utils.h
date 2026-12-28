@@ -355,9 +355,13 @@ struct BuiltinReceiverSignatureInfo{
     MStringView methodName{};
     Array<BuiltinFunctionArgRule::Enum, 9> argRules{};
     u8 arity = 0u;
+    u8 minArity = 0u;
     u32 retainedArgMask = 0u;
     u32 cppConstReferenceMask = 0u;
     b8 allowsCppUnwind = false;
+
+
+    [[nodiscard]] b8 acceptsArgCount(const usize count)const noexcept{ return minArity <= count && count <= arity; }
 };
 
 struct BuiltinVisitorRuleInfo{

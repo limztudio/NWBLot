@@ -4,6 +4,7 @@
 
 #include "voice.h"
 #include "streaming.h"
+#include "samples.h"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -31,7 +32,7 @@ FOUNDATION_INLINE SIMDVectorSingle RampGains(const AudioVoice& voice, const SIMD
 
 template<usize Frames>
 FOUNDATION_INLINE void Accumulate(AudioVoice& voice, const Span<f32> output, SIMDVectorSingle stereo, SIMDVectorSingle gains, AudioGainRamp& envelope)noexcept{
-    constexpr usize s_Bytes = Frames * s_AudioChannels * sizeof(f32);
+    constexpr usize s_Samples = Frames * s_AudioChannels;
     if(voice.spatial && voice.channels == 2u)
         stereo = VectorMultiply(VectorAdd(stereo, VectorSwizzle<1, 0, 3, 2>(stereo)), VectorReplicate(0.5f));
     if(voice.rampRemaining != 0u){
@@ -49,10 +50,8 @@ FOUNDATION_INLINE void Accumulate(AudioVoice& voice, const Span<f32> output, SIM
     }
     else if(envelope.target != 1.0f)
         gains = VectorMultiply(gains, VectorReplicate(envelope.target));
-    SIMDVectorSingle sum = VectorZero();
-    FOUNDATION_MEMCPY(&sum, sizeof(sum), output.data(), s_Bytes);
-    sum = VectorMultiplyAdd(stereo, gains, sum);
-    FOUNDATION_MEMCPY(output.data(), output.size_bytes(), &sum, s_Bytes);
+    const SIMDVectorSingle sum = LoadAudioSamples<s_Samples>(output);
+    StoreAudioSamples<s_Samples>(output, VectorMultiplyAdd(stereo, gains, sum));
 }
 
 template<usize Channels>
@@ -65,7 +64,7 @@ void MixDirect(AudioVoice& voice, Span<f32> output, const SIMDVectorSingle gains
         for(; i + 1u < count; i += 2u){
             SIMDVectorSingle stereo;
             if constexpr(Channels == 2u)
-                FOUNDATION_MEMCPY(&stereo, sizeof(stereo), voice.samples.data() + (cursor + i) * 2u, sizeof(stereo));
+                stereo = LoadAudioSamples<4u>(voice.samples.subspan((cursor + i) * Channels));
             else{
                 const f32 first = voice.samples[cursor + i];
                 const f32 second = voice.samples[cursor + i + 1u];

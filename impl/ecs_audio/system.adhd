@@ -58,7 +58,7 @@ VectorSingle AudioVelocity(const VectorSingle current, const VectorSingle previo
 }
 
 b8 RetryMusicAdmission(const AudioError reason){
-    return reason == AudioError::CommandQueueFull || reason == AudioError::VoiceLimitReached || reason == AudioError::StreamLimitReached;
+    return reason == AudioError::TransitionPending || reason == AudioError::CommandQueueFull || reason == AudioError::VoiceLimitReached || reason == AudioError::StreamLimitReached;
 }
 
 AudioListenerFrame ReadAudioListener(mut World world, const AudioListenerFrame previous, const f32 delta){
@@ -412,10 +412,7 @@ class AudioSystem{
         return Expected<void, AudioError>();
     }
 
-    private Expected<void, AudioError> requestMusic(const AssetRef<AudioMusicAsset> track, const AudioMusicOptions options, const b8 outro){
-        if(!this.attached())
-            return MakeUnexpected(AudioError::NotRunning);
-        this.m_music.update(this.m_mixer.value());
+    private Expected<void, AudioError> queueMusic(const AssetRef<AudioMusicAsset> track, const AudioMusicOptions options, const b8 outro){
         if(this.m_music.busy())
             return MakeUnexpected(AudioError::TransitionPending);
         if(!track.valid() || !options.valid())
@@ -441,14 +438,17 @@ class AudioSystem{
     }
 
     public Expected<void, AudioError> playMusic(const AssetRef<AudioMusicAsset> track, const AudioMusicOptions options){
-        return this.requestMusic(track, options, false);
+        if(!this.attached())
+            return MakeUnexpected(AudioError::NotRunning);
+        this.m_music.update(this.m_mixer.value());
+        return this.queueMusic(track, options, false);
     }
 
     public Expected<void, AudioError> finishMusic(const AudioMusicOptions options){
         if(!this.attached())
             return MakeUnexpected(AudioError::NotRunning);
         this.m_music.update(this.m_mixer.value());
-        return this.requestMusic(this.m_music.activeTrack(), options, true);
+        return this.queueMusic(this.m_music.activeTrack(), options, true);
     }
 
     public Expected<void, AudioError> setMusicIntensity(const f32 value, const u32 frames){
@@ -759,17 +759,15 @@ class AudioSystem{
             return;
         const AudioMusicPlayerComponent player = found.value();
         if(!player.playing){
-            if(!this.m_requestedTrack.valid() || this.m_music.busy())
+            if(!this.m_requestedTrack.valid())
                 return;
-            const auto result = this.finishMusic(player.options());
+            const auto result = this.queueMusic(this.m_music.activeTrack(), player.options(), true);
             if(result.has_value() || !RetryMusicAdmission(result.error()))
                 this.m_requestedTrack = AssetRef<AudioMusicAsset>();
             return;
         }
         if(player.track.name() != this.m_requestedTrack.name() || player.revision() != this.m_musicRevision){
-            if(this.m_music.busy())
-                return;
-            const auto result = this.playMusic(player.track, player.options());
+            const auto result = this.queueMusic(player.track, player.options(), false);
             if(!result.has_value()){
                 if(RetryMusicAdmission(result.error()))
                     return;

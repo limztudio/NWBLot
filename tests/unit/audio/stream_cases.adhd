@@ -93,27 +93,31 @@ void VerifyAudioStream_SeparateStreamsReleaseOnlyTheirOwnReservation(){
 
 
 void VerifyAudioStream_UnalignedReadsWrapWithoutDroppingOrRepeatingFrames(){
-    AudioRenderer reference;
     AudioStream stream;
-    ASSERT_TRUE(reference.setTestTone(731.25f, 0.3f).has_value());
-    ASSERT_TRUE(stream.setTestTone(731.25f, 0.3f).has_value());
     ASSERT_TRUE(stream.start().has_value());
-
-    Array<f32, 1202u> expected;
-    Array<f32, 1202u> actual;
-    mut Span<f32> expectedView(expected.data(), expected.size());
-    mut Span<f32> actualView(actual.data(), actual.size());
+    const Array<f32, 5u> pcm = Array<f32, 5u>(0.125f, -0.25f, 0.375f, -0.5f, 0.625f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.looping = true;
+    ASSERT_TRUE(stream.mixer().play(clip.value(), params).has_value());
+    Array<f32, 1202u> samples;
+    mut Span<f32> output(samples.data(), samples.size());
     for(u32 i = 0u; i < 24u; ++i){
-        ASSERT_TRUE(WaitForAudioFrames(stream, reference.sampleClock() + 601u));
-        ASSERT_TRUE(reference.render(expectedView).has_value());
-        const auto readResult = stream.read(actualView);
+        ASSERT_TRUE(WaitForAudioFrames(stream, (i + 1u) * 601u));
+        const auto readResult = stream.read(output);
         ASSERT_TRUE(readResult.has_value());
         ASSERT_EQ(readResult.value(), 601u);
-        for(usize sample = 0u; sample < actual.size(); ++sample){
-            ASSERT_EQ(actual[sample], expected[sample]);
+        for(usize frame = 0u; frame < 601u; ++frame){
+            const usize absolute = i * 601u + frame;
+            f32 expected = 0.0f;
+            if(absolute >= s_AudioBufferFrames)
+                expected = pcm[(absolute - s_AudioBufferFrames) % pcm.size()];
+            ASSERT_EQ(samples[frame * 2u], expected);
+            ASSERT_EQ(samples[frame * 2u + 1u], expected);
         }
     }
-    EXPECT_EQ(stream.underrunFrames(), 0u);
+    EXPECT_EQ(stream.outputStats().underrunFrames, 0u);
 }
 
 void VerifyAudioStream_UnderrunPadsOnlyMissingFramesAndRestartDropsStaleAudio(){
@@ -125,7 +129,6 @@ void VerifyAudioStream_UnderrunPadsOnlyMissingFramesAndRestartDropsStaleAudio(){
     ASSERT_FALSE(stopped.has_value());
     EXPECT_EQ(stopped.error(), AudioError::NotRunning);
 
-    ASSERT_TRUE(stream.setTestTone(12000.0f, 0.5f).has_value());
     ASSERT_TRUE(stream.start().has_value());
     const auto duplicate = stream.start();
     ASSERT_FALSE(duplicate.has_value());
@@ -136,29 +139,36 @@ void VerifyAudioStream_UnderrunPadsOnlyMissingFramesAndRestartDropsStaleAudio(){
     ASSERT_FALSE(rejected.has_value());
     EXPECT_EQ(rejected.error(), AudioError::IncompleteFrame);
     EXPECT_EQ(samples[0u], 2.0f);
+    const Array<f32, 2u> pcm = Array<f32, 2u>(0.5f, -0.5f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.looping = true;
+    ASSERT_TRUE(stream.mixer().play(clip.value(), params).has_value());
+    mut Span<f32> first = view.subspan(0u, s_AudioBufferFrames * s_AudioChannels);
+    ASSERT_EQ(stream.read(first).value(), s_AudioBufferFrames);
+    ASSERT_TRUE(WaitForAudioFrames(stream, 2u * s_AudioBufferFrames));
     const auto readResult = stream.read(view);
     ASSERT_TRUE(readResult.has_value());
     ASSERT_EQ(readResult.value(), s_AudioBufferFrames);
-    EXPECT_NEAR(samples[2u], 0.5f, 0.000001f);
-    EXPECT_NEAR(samples[s_AudioBufferFrames * s_AudioChannels - 1u], -0.5f, 0.000001f);
+    EXPECT_EQ(samples[0u], 0.5f);
+    EXPECT_EQ(samples[s_AudioBufferFrames * s_AudioChannels - 1u], -0.5f);
     for(usize i = s_AudioBufferFrames * s_AudioChannels; i < samples.size(); ++i){
         EXPECT_EQ(samples[i], 0.0f);
     }
-    EXPECT_EQ(stream.underrunFrames(), s_ExtraFrames);
     const AudioOutputStats shortRead = stream.outputStats();
     EXPECT_EQ(shortRead.underruns, 1ul);
     EXPECT_EQ(shortRead.underrunFrames, s_ExtraFrames);
-    EXPECT_EQ(shortRead.consumedFrames, s_AudioBufferFrames);
+    EXPECT_EQ(shortRead.consumedFrames, 2u * s_AudioBufferFrames);
     stream.stop();
     stream.stop();
 
-    ASSERT_TRUE(stream.setTestTone(440.0f, 0.0f).has_value());
     ASSERT_TRUE(stream.start().has_value());
-    EXPECT_EQ(stream.underrunFrames(), 0u);
-    EXPECT_EQ(stream.outputStats().underruns, 0ul);
-    EXPECT_EQ(stream.outputStats().refills, 1ul);
+    const AudioOutputStats afterRestart = stream.outputStats();
+    EXPECT_EQ(afterRestart.underrunFrames, 0ul);
+    EXPECT_EQ(afterRestart.underruns, 0ul);
+    EXPECT_EQ(afterRestart.refills, 1ul);
     EXPECT_EQ(stream.sampleClock(), s_AudioBufferFrames);
-    mut Span<f32> first = view.subspan(0u, s_AudioBufferFrames * s_AudioChannels);
     const auto restarted = stream.read(first);
     ASSERT_TRUE(restarted.has_value());
     EXPECT_EQ(restarted.value(), s_AudioBufferFrames);
@@ -167,31 +177,8 @@ void VerifyAudioStream_UnderrunPadsOnlyMissingFramesAndRestartDropsStaleAudio(){
     }
 }
 
-void VerifyAudioStream_ControlUpdatesApplyOnTheProducerAfterPrimedFrames(){
-    AudioStream stream;
-    ASSERT_TRUE(stream.setTestTone(12000.0f, 0.0f).has_value());
-    ASSERT_TRUE(stream.start().has_value());
-    ASSERT_TRUE(stream.setTestTone(12000.0f, 0.25f).has_value());
-
-    Array<f32, s_AudioBufferFrames * s_AudioChannels> samples;
-    mut Span<f32> view(samples.data(), samples.size());
-    const auto primed = stream.read(view);
-    ASSERT_TRUE(primed.has_value());
-    ASSERT_EQ(primed.value(), s_AudioBufferFrames);
-    EXPECT_EQ(samples[2u], 0.0f);
-    ASSERT_TRUE(WaitForAudioFrames(stream, 2u * s_AudioBufferFrames));
-    const auto refill = stream.read(view);
-    ASSERT_TRUE(refill.has_value());
-    ASSERT_EQ(refill.value(), s_AudioBufferFrames);
-    EXPECT_NEAR(samples[2u], 0.25f, 0.000001f);
-    EXPECT_NEAR(samples[s_AudioBufferFrames * s_AudioChannels - 1u], -0.25f, 0.000001f);
-    ASSERT_TRUE(WaitForAudioFrames(stream, 3u * s_AudioBufferFrames));
-    stream.stop();
-}
-
 void VerifyAudioStream_StopCannotBeLostToAnOverlappingRefill(){
     AudioStream stream;
-    ASSERT_TRUE(stream.setTestTone(997.0f, 0.1f).has_value());
     ASSERT_TRUE(stream.start().has_value());
     Atomic<b8> observedStop(false);
     Thread consumer(lambda[mut stream, mut observedStop]() -> void{
@@ -240,7 +227,6 @@ NWB_ADHD_GTEST(AudioStream, InsufficientBudgetLeavesBothArenasUntouchedAndAllows
 NWB_ADHD_GTEST(AudioStream, SeparateStreamsReleaseOnlyTheirOwnReservation, VerifyAudioStream_SeparateStreamsReleaseOnlyTheirOwnReservation)
 NWB_ADHD_GTEST(AudioStream, UnalignedReadsWrapWithoutDroppingOrRepeatingFrames, VerifyAudioStream_UnalignedReadsWrapWithoutDroppingOrRepeatingFrames)
 NWB_ADHD_GTEST(AudioStream, UnderrunPadsOnlyMissingFramesAndRestartDropsStaleAudio, VerifyAudioStream_UnderrunPadsOnlyMissingFramesAndRestartDropsStaleAudio)
-NWB_ADHD_GTEST(AudioStream, ControlUpdatesApplyOnTheProducerAfterPrimedFrames, VerifyAudioStream_ControlUpdatesApplyOnTheProducerAfterPrimedFrames)
 NWB_ADHD_GTEST(AudioStream, StopCannotBeLostToAnOverlappingRefill, VerifyAudioStream_StopCannotBeLostToAnOverlappingRefill)
 NWB_ADHD_GTEST(AudioStream, InactiveDevicesRejectUnknownSelectionsAndDoNotStartAWorker, VerifyAudioStream_InactiveDevicesRejectUnknownSelectionsAndDoNotStartAWorker)
 

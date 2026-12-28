@@ -28,11 +28,11 @@ b8 AudioEventAsset::loadBinary(const Span<u8> binary){
     if(!this.checkVirtualPath(s_AudioEventDiagnostic))
         return false;
     usize cursor = 0u;
-    const auto decoded = ReadPOD<AudioControlHeader>(binary, cursor);
+    const auto decoded = ReadMagicVersionHeaderPayload<AudioControlHeader>(binary, s_AudioEventMagic, s_AudioEventVersion, "AudioEventAsset::loadBinary", "audio_event", cursor);
     if(!decoded.has_value())
         return false;
     const AudioControlHeader header = decoded.value();
-    if(header.magic != s_AudioEventMagic || header.version != s_AudioEventVersion || header.count == 0u || header.count > s_MaxAudioEventClips || header.bindings > s_MaxAudioBindings)
+    if(header.count == 0u || header.count > s_MaxAudioEventClips || header.bindings > s_MaxAudioBindings)
         return false;
     const auto policy = ReadPOD<AudioEventPolicy>(binary, cursor);
     if(!policy.has_value() || policy.value().overflow > cast<u8>(AudioVoiceOverflow::ReplaceQuietest))
@@ -97,11 +97,11 @@ b8 AudioSnapshotAsset::loadBinary(const Span<u8> binary){
     if(!this.checkVirtualPath(s_AudioSnapshotDiagnostic))
         return false;
     usize cursor = 0u;
-    const auto decoded = ReadPOD<AudioControlHeader>(binary, cursor);
+    const auto decoded = ReadMagicVersionHeaderPayload<AudioControlHeader>(binary, s_AudioSnapshotMagic, s_AudioSnapshotVersion, "AudioSnapshotAsset::loadBinary", "audio_snapshot", cursor);
     if(!decoded.has_value())
         return false;
     const AudioControlHeader header = decoded.value();
-    if(header.magic != s_AudioSnapshotMagic || header.version != s_AudioSnapshotVersion || header.count == 0u || header.count > s_AudioMaxBuses || header.bindings != 0u)
+    if(header.count == 0u || header.count > s_AudioMaxBuses || header.bindings != 0u)
         return false;
     if(binary.size() != cursor + header.count * size_of<AudioLevelPayload>())
         return false;

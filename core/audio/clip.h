@@ -42,11 +42,11 @@ private:
 private:
     [[nodiscard]] static b8 ValidSamples(Span<const u8> interleaved)noexcept;
     [[nodiscard]] static Expected<AudioClip, AudioError::Enum> Allocate(u32 sampleRate, u32 channels, u32 frames);
+    [[nodiscard]] static Expected<AudioClip, AudioError::Enum> FromFloatBytes(Span<const u8> interleaved, u32 sampleRate, u32 channels);
 
 
 public:
     [[nodiscard]] static Expected<AudioClip, AudioError::Enum> DecodeWave(Span<const u8> file);
-    [[nodiscard]] static Expected<AudioClip, AudioError::Enum> FromFloatBytes(Span<const u8> interleaved, u32 sampleRate, u32 channels);
     [[nodiscard]] static Expected<AudioClip, AudioError::Enum> Create(Span<const f32> interleaved, u32 sampleRate, u32 channels);
 
 

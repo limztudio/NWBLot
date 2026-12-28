@@ -41,12 +41,17 @@ void VerifyAudioDevice_ContinuesWithoutGameUpdatesAndReopensAfterShutdown(){
     const auto duplicate = audio.start();
     ASSERT_FALSE(duplicate.has_value());
     EXPECT_EQ(duplicate.error(), AudioError::AlreadyRunning);
-    AudioRenderer tone;
-    ASSERT_TRUE(tone.setTestTone(440.0f, 0.05f).has_value());
-    Array<f32, 1200u * s_AudioChannels> raw;
-    mut Span<f32> toneBuffer(raw.data(), raw.size());
-    ASSERT_TRUE(tone.render(toneBuffer).has_value());
-    const auto clip = CreateAudioClip(Span<f32>(raw), s_AudioSampleRate, s_AudioChannels);
+    Array<f32, 1200u> raw;
+    const VectorSingle step = VectorSingle(s_TwoPi * 440.0f / cast<f32>(s_AudioSampleRate));
+    for(usize i = 0u; i < raw.size(); i += 4u){
+        const VectorSingle frames = VectorSingle(cast<f32>(i)) + VectorSingle(0.0f, 1.0f, 2.0f, 3.0f);
+        const VectorSingle samples = Sin(frames * step) * VectorSingle(0.05f);
+        raw[i] = samples.x;
+        raw[i + 1u] = samples.y;
+        raw[i + 2u] = samples.z;
+        raw[i + 3u] = samples.w;
+    }
+    const auto clip = CreateAudioClip(Span<f32>(raw), s_AudioSampleRate, 1u);
     ASSERT_TRUE(clip.has_value());
     Array<AudioBusDesc, 2u> buses;
     buses[0u].muted = !playTone.value();

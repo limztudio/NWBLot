@@ -47,7 +47,6 @@ inline constexpr u32 s_AudioSpatialRampFrames = 64u;
 
 namespace AudioError{
     enum Enum : u8{
-        InvalidTone,
         IncompleteFrame,
         AlreadyRunning,
         NotRunning,

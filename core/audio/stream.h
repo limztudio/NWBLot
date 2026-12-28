@@ -49,13 +49,9 @@ public:
     [[nodiscard]] Expected<void, AudioError::Enum> start(const AudioMixerConfig& config = {});
     void stop()noexcept;
     [[nodiscard]] AudioMixer& mixer()noexcept{ return m_renderer.mixer(); }
-    [[nodiscard]] Expected<void, AudioError::Enum> setTestTone(f32 frequencyHz, f32 amplitude)noexcept{
-        return m_renderer.setTestTone(frequencyHz, amplitude);
-    }
 
     [[nodiscard]] Expected<usize, AudioError::Enum> read(Span<f32> interleaved)noexcept NWB_AUDIO_NONBLOCKING;
     [[nodiscard]] u64 sampleClock()const noexcept{ return m_written.load(MemoryOrder::acquire); }
-    [[nodiscard]] u64 underrunFrames()const noexcept{ return m_underrunFrames.load(MemoryOrder::relaxed); }
     [[nodiscard]] AudioOutputStats outputStats()const noexcept;
 
 

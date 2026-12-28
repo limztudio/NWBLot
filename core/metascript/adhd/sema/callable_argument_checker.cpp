@@ -153,7 +153,7 @@ b8 CallableArgumentChecker::check(
         m_checker.reportError(errors, errSpan, "wrong number of arguments in lambda call");
         ok = false;
     }
-    if(builtinReceiverSignature && arguments.size() != builtinReceiverSignature->arity){
+    if(builtinReceiverSignature && !builtinReceiverSignature->acceptsArgCount(arguments.size())){
         m_checker.reportError(errors, errSpan, "wrong number of arguments in built-in method call");
         ok = false;
     }

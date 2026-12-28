@@ -29,6 +29,11 @@ class MusicVoice{
     public f32 lowGain = 1.0f;
     public f32 highGain = 1.0f;
 
+    public b8 live(const AudioMixer mixer)const{
+        const auto state = mixer.snapshot(this.handle);
+        return state.has_value() && state.value().state != AudioVoiceState::Stopped;
+    }
+
     public f32 gain(const f32 intensity)const{
         const VectorSingle levels(this.lowGain, this.highGain, 0.0f, 0.0f);
         return Dot(levels.xy, VectorSingle(1.0f - intensity, intensity, 0.0f, 0.0f).xy);
@@ -54,6 +59,20 @@ class MusicDeck{
                 error("Music cancellation failed on the control thread");
         }
         this.count = 0u;
+    }
+
+    public b8 hasLiveLayers(const AudioMixer mixer)const{
+        b8 live = false;
+        for(u32 i = 0u; i < this.count; ++i){
+            const MusicVoice voice = this.voices[i];
+            if(voice.section == AudioMusicSection::Intro)
+                continue;
+            if(voice.live(mixer))
+                live = true;
+            else if(!this.outro)
+                return false;
+        }
+        return live;
     }
 
     public AudioMusicSection section(const u64 now)const{
@@ -221,10 +240,7 @@ class AudioMusicPlayer{
         const u64 at = this.m_incoming.origin;
         for(u32 i = 0u; i < this.m_active.count; ++i){
             const MusicVoice voice = this.m_active.voices[i];
-            if(voice.section == AudioMusicSection::Intro)
-                continue;
-            const auto state = mixer.snapshot(voice.handle);
-            if(state.has_value() && state.value().state != AudioVoiceState::Stopped)
+            if(voice.section != AudioMusicSection::Intro && voice.live(mixer))
                 changes.add(voice.handle, at, this.m_options.fadeFrames, 0.0f, false, true);
         }
         for(u32 i = 0u; i < this.m_incoming.count; ++i){
@@ -283,8 +299,7 @@ class AudioMusicPlayer{
             const MusicVoice voice = this.m_active.voices[i];
             if(voice.section == AudioMusicSection::Intro && now >= this.m_active.loopStart)
                 continue;
-            const auto state = mixer.snapshot(voice.handle);
-            if(!state.has_value() || state.value().state == AudioVoiceState::Stopped)
+            if(!voice.live(mixer))
                 continue;
             if(voice.section == AudioMusicSection::Loop && now < this.m_active.loopStart)
                 changes.add(voice.handle, this.m_active.loopStart, 0u, voice.gain(this.m_intensity), false, false);
@@ -303,46 +318,29 @@ class AudioMusicPlayer{
         if(this.m_transition == MusicTransition::Preparing)
             this.prepare(mixer, now);
         if(this.m_transition == MusicTransition::Armed && now >= this.m_complete){
-            if(!this.m_incoming.outro){
-                for(u32 i = 0u; i < this.m_incoming.count; ++i){
-                    const MusicVoice next = this.m_incoming.voices[i];
-                    if(next.section == AudioMusicSection::Loop){
-                        const auto state = mixer.snapshot(next.handle);
-                        if(!state.has_value() || state.value().state == AudioVoiceState::Stopped){
-                            this.fail(mixer, AudioError::InvalidVoice);
-                            return;
-                        }
-                    }
-                }
-            }
-            this.m_active = this.m_incoming;
-            if(this.m_active.count == 0u)
+            if(this.m_incoming.hasLiveLayers(mixer))
+                this.m_active = this.m_incoming;
+            else if(this.m_incoming.outro)
                 this.m_active = MusicDeck();
+            else{
+                this.fail(mixer, AudioError::InvalidVoice);
+                return;
+            }
             this.m_incoming = MusicDeck();
             this.m_transition = MusicTransition::Idle;
         }
-        if(this.busy() || this.m_active.count == 0u)
+        else if(this.busy())
             return;
-
-        b8 live = false;
-        for(u32 i = 0u; i < this.m_active.count; ++i){
-            const MusicVoice voice = this.m_active.voices[i];
-            if(voice.section == AudioMusicSection::Intro)
-                continue;
-            const auto state = mixer.snapshot(voice.handle);
-            if(state.has_value() && state.value().state != AudioVoiceState::Stopped)
-                live = true;
-            else if(!this.m_active.outro){
+        else if(this.m_active.count != 0u && !this.m_active.hasLiveLayers(mixer)){
+            if(this.m_active.outro)
+                this.m_active = MusicDeck();
+            else{
                 this.stop(mixer);
                 this.m_error = AudioError::InvalidVoice;
-                return;
             }
-        }
-        if(!live){
-            this.m_active = MusicDeck();
             return;
         }
-        if(this.m_active.intensity != this.m_intensity){
+        if(this.m_active.count != 0u && this.m_active.intensity != this.m_intensity){
             const auto changed = this.applyIntensity(mixer, now);
             if(!changed.has_value() && changed.error() != AudioError::CommandQueueFull && changed.error() != AudioError::TimelineFull && changed.error() != AudioError::InvalidSchedule)
                 this.m_error = changed.error();

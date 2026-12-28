@@ -284,7 +284,7 @@ private:
     [[nodiscard]] b8 outranks(u16 a, u16 b)const noexcept;
     void selectVoices()noexcept NWB_AUDIO_NONBLOCKING;
     void mixRange(Span<f32> interleaved, u64 frame)noexcept NWB_AUDIO_NONBLOCKING;
-    void mix(Span<f32> interleaved, u64 firstFrame)noexcept NWB_AUDIO_NONBLOCKING;
+    void mix(Span<f32> interleaved)noexcept NWB_AUDIO_NONBLOCKING;
 
 
 private:

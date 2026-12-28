@@ -306,11 +306,23 @@ Expected<Span<u8>> ComponentAssetBinaryCodec::unpackEnvelope(
     return payload;
 }
 
-b8 SerializeComponentAsset(const IComponent component, mut Vector<u8> outBinary){
-    if(!component.validatePayload())
+b8 LoadComponentAssetBinary<AssetT : IComponent>(const Span<u8> binary, mut AssetT target){
+    const IComponent current = target;
+    AssetT candidate(current.virtualPath());
+    if(!ComponentAssetBinaryCodec().loadBinary(binary, candidate))
         return false;
+    target.component = candidate.component;
+    return true;
+}
+
+b8 SerializeComponentPayload(const IComponent component, mut Vector<u8> outPayload){
+    outPayload.clear();
+    return component.validatePayload() && component.appendValidatedComponentPayload(outPayload);
+}
+
+b8 SerializeComponentAsset(const IComponent component, mut Vector<u8> outBinary){
     Vector<u8> payload;
-    if(!component.appendValidatedComponentPayload(payload))
+    if(!SerializeComponentPayload(component, payload))
         return false;
     return ComponentAssetBinaryCodec().packEnvelope(component.assetType().hash(), payload, outBinary);
 }

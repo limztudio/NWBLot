@@ -9,6 +9,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+enum<u8> AudioImportMode{
+    PreserveEncoding,
+    Decode,
+}
+
 class AudioClipCookEntry{
     public Name virtualPath = s_NameNone;
     public AudioClip clip;
@@ -20,7 +25,7 @@ class AudioClipCookEntry{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<void> ImportCompressedAudio(const StringView extension, mut AudioClipCookEntry entry){
+Expected<void> ImportCompressedAudio(const StringView extension, const AudioImportMode mode, mut AudioClipCookEntry entry){
     if(extension != s_FlacExtension && !IsCompleteOggStream(Span<u8>(entry.encoded)))
         return MakeUnexpected(Failure());
     AudioDecoderInput input(Span<u8>(entry.encoded));
@@ -38,6 +43,13 @@ Expected<void> ImportCompressedAudio(const StringView extension, mut AudioClipCo
         if(!OpenCompressedAudio(encoding, input, decoder).has_value())
             return MakeUnexpected(Failure());
     }
+    if(mode == AudioImportMode::Decode){
+        const auto decoded = decoder.decodeClip();
+        if(!decoded.has_value())
+            return MakeUnexpected(Failure());
+        entry.clip = decoded.value();
+        return Expected<void>();
+    }
     if(!decoder.validate().has_value())
         return MakeUnexpected(Failure());
 
@@ -50,7 +62,7 @@ Expected<void> ImportCompressedAudio(const StringView extension, mut AudioClipCo
     return Expected<void>();
 }
 
-Expected<void> ImportAudioSource(const Path path, mut AudioClipCookEntry entry){
+Expected<AudioClipCookEntry> ImportAudioSource(const Path path, const AudioImportMode mode){
     const String extension = PathToString(path.extension());
     if(extension != s_WaveExtension && extension != s_FlacExtension && extension != s_OggExtension && extension != s_OpusExtension)
         return MakeUnexpected(Failure());
@@ -60,6 +72,7 @@ Expected<void> ImportAudioSource(const Path path, mut AudioClipCookEntry entry){
     const i64 fileBytes = stream.seekEnd();
     if(fileBytes < 12 || fileBytes > cast<i64>(u32.max) + 8 || !stream.seekBegin())
         return MakeUnexpected(Failure());
+    AudioClipCookEntry entry;
     entry.encoded.resize(cast<usize>(fileBytes));
     if(!stream.readBytes(entry.encoded) || !stream.verifyEnd())
         return MakeUnexpected(Failure());
@@ -67,17 +80,18 @@ Expected<void> ImportAudioSource(const Path path, mut AudioClipCookEntry entry){
     if(extension == s_WaveExtension){
         const auto decoded = DecodeWaveClip(Span<u8>(entry.encoded));
         if(!decoded.has_value()){
-            error("Audio clip '{}' failed to import WAV '{}'", entry.virtualPath.resolvedText(), path);
+            error("Failed to import WAV '{}'", path);
             return MakeUnexpected(Failure());
         }
         entry.clip = decoded.value();
-        entry.encoded.clear();
     }
-    else if(!ImportCompressedAudio(extension, entry).has_value()){
-        error("Audio clip '{}' failed to decode compressed source '{}'", entry.virtualPath.resolvedText(), path);
+    else if(!ImportCompressedAudio(extension, mode, entry).has_value()){
+        error("Failed to decode compressed audio source '{}'", path);
         return MakeUnexpected(Failure());
     }
-    return Expected<void>();
+    if(entry.clip.valid())
+        entry.encoded.clear();
+    return entry;
 }
 
 

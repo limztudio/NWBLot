@@ -31,7 +31,6 @@ extern const u32 s_AudioSpatialRampFrames;
 
 [cpp_name("::NWB::Core::AudioError::Enum")]
 extern enum AudioError : u8{
-    InvalidTone,
     IncompleteFrame,
     AlreadyRunning,
     NotRunning,

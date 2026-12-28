@@ -33,9 +33,6 @@ Expected<StringView> FindAudioSidecar(const Path file){
 }
 
 Expected<AudioClipCookEntry> ParseAudioClipCookMetadata(const Name virtualPath, const Path file, const MetascriptValue value){
-    AudioClipCookEntry entry;
-    if(!AssignCookEntryVirtualPath(virtualPath, file, s_AudioClipDiagnostic, entry))
-        return MakeUnexpected(Failure());
     if(!value.isNull() && (!CheckMetadataAssetMap(file, value, s_AudioClipDiagnostic) || !ValidateMetadataAssetFields(file, value, s_AudioClipDiagnostic)))
         return MakeUnexpected(Failure());
 
@@ -44,7 +41,8 @@ Expected<AudioClipCookEntry> ParseAudioClipCookMetadata(const Name virtualPath, 
         return MakeUnexpected(Failure());
     Path path = file;
     path.replaceExtension(sidecar.value());
-    if(!ImportAudioSource(path, entry).has_value())
+    auto entry = ImportAudioSource(path, AudioImportMode::PreserveEncoding);
+    if(!entry.has_value() || !AssignCookEntryVirtualPath(virtualPath, file, s_AudioClipDiagnostic, entry.value()))
         return MakeUnexpected(Failure());
     return entry;
 }

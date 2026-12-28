@@ -3,6 +3,7 @@
 
 
 #include "mixer.h"
+#include "samples.h"
 
 #include <global/scope_exit.h>
 
@@ -42,23 +43,16 @@ inline constexpr u32 s_Buffers = 3u;
 }
 
 template<usize Samples>
-[[nodiscard]] FOUNDATION_INLINE SIMDVectorSingle Read(const Span<const f32> input)noexcept{
-    SIMDVectorSingle data = VectorZero();
-    FOUNDATION_MEMCPY(&data, sizeof(data), input.data(), Samples * sizeof(f32));
-    return data;
-}
-
-template<usize Samples>
 FOUNDATION_INLINE void Accumulate(const Span<f32> output, const SIMDVectorSingle samples)noexcept{
-    const SIMDVectorSingle value = VectorAdd(Read<Samples>(output), samples);
-    FOUNDATION_MEMCPY(output.data(), output.size_bytes(), &value, Samples * sizeof(f32));
+    const SIMDVectorSingle value = VectorAdd(LoadAudioSamples<Samples>(output), samples);
+    StoreAudioSamples<Samples>(output, value);
 }
 
 template<usize Samples>
 FOUNDATION_INLINE void Route(const Span<const f32> dry, const Span<const f32> filtered, const Span<f32> output, const Span<f32> room, const SIMDVectorSingle levels)noexcept{
-    SIMDVectorSingle voice = Read<Samples>(dry);
+    SIMDVectorSingle voice = LoadAudioSamples<Samples>(dry);
     if(!filtered.empty()){
-        const SIMDVectorSingle difference = VectorSubtract(Read<Samples>(filtered), voice);
+        const SIMDVectorSingle difference = VectorSubtract(LoadAudioSamples<Samples>(filtered), voice);
         voice = VectorMultiplyAdd(difference, VectorSwizzle<0, 0, 1, 1>(levels), voice);
     }
     Accumulate<Samples>(output, voice);
@@ -167,9 +161,9 @@ void AudioMixer::Acoustics::process(const Span<f32> output)noexcept NWB_AUDIO_NO
     plan.process(capacity, 1u, room, { history.get(), samples });
     usize i = 0u;
     for(; i + 4u <= output.size(); i += 4u)
-        __hidden_audio_acoustics::Accumulate<4u>(output.subspan(i), __hidden_audio_acoustics::Read<4u>(room.subspan(i)));
+        __hidden_audio_acoustics::Accumulate<4u>(output.subspan(i), LoadAudioSamples<4u>(room.subspan(i)));
     if(i < output.size())
-        __hidden_audio_acoustics::Accumulate<2u>(output.subspan(i), __hidden_audio_acoustics::Read<2u>(room.subspan(i)));
+        __hidden_audio_acoustics::Accumulate<2u>(output.subspan(i), LoadAudioSamples<2u>(room.subspan(i)));
     FOUNDATION_MEMSET(room.data(), 0, room.size_bytes());
 }
 

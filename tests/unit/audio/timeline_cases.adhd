@@ -560,7 +560,7 @@ void VerifyAudioTimeline_FourTimelineEntriesCanBeRecycledWhileTheLiveWorkerIsRen
         ASSERT_TRUE(mixer.collectFinished().has_value());
     }
     EXPECT_EQ(mixer.stats().value().timelineEntries, 0u);
-    EXPECT_EQ(stream.underrunFrames(), 0ul);
+    EXPECT_EQ(stream.outputStats().underrunFrames, 0ul);
     ExpectMemoryStatsEqual(fixed, OwnerStats(s_TimelineArenaName));
 }
 

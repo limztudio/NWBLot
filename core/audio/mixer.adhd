@@ -18,25 +18,20 @@ extern usize AudioMixerRequiredStreamingBytes(const AudioStreamingConfig config 
 [cpp_name("::NWB::Core::AudioMixer")]
 extern class AudioMixer{
     u64 sampleClock()const;
-    Expected<void, AudioError> prepareTimeline();
-    Expected<void, AudioError> prepareTimeline(const AudioTimelineConfig config);
+    Expected<void, AudioError> prepareTimeline(const AudioTimelineConfig config = {});
     Expected<void, AudioError> clearTimeline();
     Expected<void, AudioError> scheduleGains(const Span<AudioGainChange> changes);
     usize requiredAcousticsBytes(const AudioAcousticsConfig config)const;
     b8 acousticsPrepared()const;
     Expected<void, AudioError> prepareAcoustics(const AudioEffectDesc occlusion, const AudioEffectDesc reverb, const AudioAcousticsConfig config);
     Expected<void, AudioError> setAcoustics(const AudioVoiceHandle handle, const AudioAcousticMix mix);
-    Expected<void, AudioError> enableDiagnostics();
-    Expected<void, AudioError> enableDiagnostics(const usize memoryBudgetBytes);
+    Expected<void, AudioError> enableDiagnostics(const usize memoryBudgetBytes = {});
     Expected<void, AudioError> resetDiagnostics();
     Expected<void, AudioError> disableDiagnostics();
     Expected<AudioMixerReport, AudioError> diagnostics();
-    Expected<AudioVoiceHandle, AudioError> play(const AudioClip clip);
-    Expected<AudioVoiceHandle, AudioError> play(const AudioClip clip, const AudioVoiceParams params);
-    Expected<void, AudioError> prepareStreaming();
-    Expected<void, AudioError> prepareStreaming(const AudioStreamingConfig config);
-    Expected<AudioVoiceHandle, AudioError> playStream(const borrow IAudioStreamSource source, const Name path);
-    Expected<AudioVoiceHandle, AudioError> playStream(const borrow IAudioStreamSource source, const Name path, const AudioVoiceParams params);
+    Expected<AudioVoiceHandle, AudioError> play(const AudioClip clip, const AudioVoiceParams params = {});
+    Expected<void, AudioError> prepareStreaming(const AudioStreamingConfig config = {});
+    Expected<AudioVoiceHandle, AudioError> playStream(const borrow IAudioStreamSource source, const Name path, const AudioVoiceParams params = {});
     Expected<usize, AudioError> serviceStreams(mut CpuTaskScheduler scheduler);
     Expected<AudioStreamSnapshot, AudioError> streamSnapshot(const AudioVoiceHandle handle)const;
     Expected<void, AudioError> detachStreamSource(const IAudioStreamSource source);

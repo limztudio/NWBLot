@@ -462,6 +462,18 @@ void VerifyAdhdCompiler_LiteralOnlyUnitsAvoidEngineDependenciesAndComplexUnitsKe
     EXPECT_NE(GeneratedHeaderView(constructed).find("#include <core/assets/ref.h>"), usize.max);
 }
 
+void VerifyAdhdCompiler_ExternMethodsAllowOnlyTrailingDefaultArguments(){
+    AdhdTestArena arena = AdhdTestArena();
+    CompileResult result = CompileResult(arena.arena);
+    const StringView valid = "b8 Play(mut AudioMixer mixer, const AudioClip clip){ return mixer.enableDiagnostics().has_value() && mixer.play(clip).has_value() && mixer.play(clip, AudioVoiceParams()).has_value(); }";
+    ASSERT_TRUE(Compile(valid, "audio_defaults.adhd", arena.arena, result));
+    const StringView omitted = "enableDiagnostics()";
+    EXPECT_TRUE(GeneratedHeaderView(result).find(omitted) != usize.max || GeneratedSourceView(result).find(omitted) != usize.max);
+    const StringView diagnostic = "wrong number of arguments in built-in method call";
+    ExpectCompileFailsWithMessage(arena, "void Missing(mut AudioMixer mixer){ mixer.play(); }", "missing_clip.adhd", diagnostic);
+    ExpectCompileFailsWithMessage(arena, "void Extra(mut AudioRenderer renderer){ renderer.start(AudioMixerConfig(), AudioMixerConfig()); }", "extra_config.adhd", diagnostic);
+}
+
 void VerifyAdhdCompiler_TerminateInvariantBuiltinLowersAndRejectsArguments(){
     AdhdTestArena arena = AdhdTestArena();
     CompileResult result = CompileResult(arena.arena);
@@ -1108,6 +1120,7 @@ NWB_ADHD_GTEST(AdhdCompiler, RejectsFlagBitWidthOverflowInvalidSwitchCtorAndAttr
 NWB_ADHD_GTEST(AdhdCompiler, RejectsMalformedHexMacroParamsCastsDanglingRefsAndEarlyReturnCtors, VerifyAdhdCompiler_RejectsMalformedHexMacroParamsCastsDanglingRefsAndEarlyReturnCtors)
 NWB_ADHD_GTEST(AdhdCompiler, RejectsSurrogateEscapesMalformedAttributesDependentBoundsAndParallelLambdaMutation, VerifyAdhdCompiler_RejectsSurrogateEscapesMalformedAttributesDependentBoundsAndParallelLambdaMutation)
 NWB_ADHD_GTEST(AdhdCompiler, LiteralOnlyUnitsAvoidEngineDependenciesAndComplexUnitsKeepThem, VerifyAdhdCompiler_LiteralOnlyUnitsAvoidEngineDependenciesAndComplexUnitsKeepThem)
+NWB_ADHD_GTEST(AdhdCompiler, ExternMethodsAllowOnlyTrailingDefaultArguments, VerifyAdhdCompiler_ExternMethodsAllowOnlyTrailingDefaultArguments)
 NWB_ADHD_GTEST(AdhdCompiler, TerminateInvariantBuiltinLowersAndRejectsArguments, VerifyAdhdCompiler_TerminateInvariantBuiltinLowersAndRejectsArguments)
 NWB_ADHD_GTEST(AdhdCompiler, PreservesNumericLiteralSuffixesUnderSingleLetterMacrosAndRejectsCyclesAndDuplicates, VerifyAdhdCompiler_PreservesNumericLiteralSuffixesUnderSingleLetterMacrosAndRejectsCyclesAndDuplicates)
 NWB_ADHD_GTEST(AdhdCompiler, RejectsGlobalConstMutationMissingReturnsParallelIndexMutationAndNonEnumScopeAccess, VerifyAdhdCompiler_RejectsGlobalConstMutationMissingReturnsParallelIndexMutationAndNonEnumScopeAccess)

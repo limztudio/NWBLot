@@ -335,7 +335,8 @@ void AudioMixer::mixRange(const Span<f32> interleaved, const u64 frame)noexcept 
     m_dsp.process(interleaved, m_diagnostics);
 }
 
-void AudioMixer::mix(const Span<f32> interleaved, const u64 firstFrame)noexcept NWB_AUDIO_NONBLOCKING{
+void AudioMixer::mix(const Span<f32> interleaved)noexcept NWB_AUDIO_NONBLOCKING{
+    const u64 firstFrame = m_renderHead.load(MemoryOrder::relaxed);
     const u64 lastFrame = firstFrame + interleaved.size() / s_AudioChannels;
     const u64 end = m_published.load(MemoryOrder::acquire);
     m_renderHead.store(lastFrame, MemoryOrder::release);
@@ -348,6 +349,7 @@ void AudioMixer::mix(const Span<f32> interleaved, const u64 firstFrame)noexcept 
     if(begin != end)
         m_consumed.store(end, MemoryOrder::release);
 
+    FOUNDATION_MEMSET(interleaved.data(), 0, interleaved.size_bytes());
     const Span<const AudioVoice> voices(m_voices.get(), m_capacity);
     m_timeline.prune(voices, { m_slots.get(), m_capacity });
     u64 cursor = firstFrame;

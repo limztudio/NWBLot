@@ -11,11 +11,9 @@ extern usize AudioRendererRequiredMixerBytes(const AudioMixerConfig config = {})
 
 [cpp_name("::NWB::Core::AudioRenderer")]
 extern class AudioRenderer{
-    Expected<void, AudioError> start();
-    Expected<void, AudioError> start(const AudioMixerConfig config);
+    Expected<void, AudioError> start(const AudioMixerConfig config = {});
     void stop();
     mut AudioMixer mixer();
-    Expected<void, AudioError> setTestTone(const f32 frequencyHz, const f32 amplitude);
     Expected<void, AudioError> render(mut Span<f32> interleaved);
     u64 sampleClock()const;
     void reset();

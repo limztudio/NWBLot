@@ -178,11 +178,7 @@ b8 SceneAsset::loadBinary(const Span<u8> binary){
 }
 
 b8 TransformComponentAsset::loadBinary(const Span<u8> binary){
-    TransformComponentAsset candidate(this.virtualPath());
-    if(!ComponentAssetBinaryCodec().loadBinary(binary, candidate))
-        return false;
-    this.component = candidate.component;
-    return true;
+    return LoadComponentAssetBinary(binary, this);
 }
 
 b8 TransformComponentAsset::loadComponentPayload(const Span<u8> payload){
@@ -208,11 +204,7 @@ b8 TransformComponentAsset::appendValidatedComponentPayload(mut Vector<u8> outBi
 }
 
 b8 CameraComponentAsset::loadBinary(const Span<u8> binary){
-    CameraComponentAsset candidate(this.virtualPath());
-    if(!ComponentAssetBinaryCodec().loadBinary(binary, candidate))
-        return false;
-    this.component = candidate.component;
-    return true;
+    return LoadComponentAssetBinary(binary, this);
 }
 
 b8 CameraComponentAsset::loadComponentPayload(const Span<u8> payload){
@@ -238,11 +230,7 @@ b8 CameraComponentAsset::appendValidatedComponentPayload(mut Vector<u8> outBinar
 }
 
 b8 LightComponentAsset::loadBinary(const Span<u8> binary){
-    LightComponentAsset candidate(this.virtualPath());
-    if(!ComponentAssetBinaryCodec().loadBinary(binary, candidate))
-        return false;
-    this.component = candidate.component;
-    return true;
+    return LoadComponentAssetBinary(binary, this);
 }
 
 b8 LightComponentAsset::loadComponentPayload(const Span<u8> payload){
@@ -294,11 +282,7 @@ b8 ActiveCameraComponentAsset::appendValidatedComponentPayload(mut Vector<u8> ou
 }
 
 b8 LocalTransformComponentAsset::loadBinary(const Span<u8> binary){
-    LocalTransformComponentAsset candidate(this.virtualPath());
-    if(!ComponentAssetBinaryCodec().loadBinary(binary, candidate))
-        return false;
-    this.component = candidate.component;
-    return true;
+    return LoadComponentAssetBinary(binary, this);
 }
 
 b8 LocalTransformComponentAsset::loadComponentPayload(const Span<u8> payload){
@@ -324,11 +308,7 @@ b8 LocalTransformComponentAsset::appendValidatedComponentPayload(mut Vector<u8> 
 }
 
 b8 SceneParentComponentAsset::loadBinary(const Span<u8> binary){
-    SceneParentComponentAsset candidate(this.virtualPath());
-    if(!ComponentAssetBinaryCodec().loadBinary(binary, candidate))
-        return false;
-    this.component = candidate.component;
-    return true;
+    return LoadComponentAssetBinary(binary, this);
 }
 
 b8 SceneParentComponentAsset::loadComponentPayload(const Span<u8> payload){

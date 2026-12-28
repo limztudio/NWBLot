@@ -399,7 +399,7 @@ The mixer borrows the provider. Call `mixer.detachStreamSource(source)` on the c
 3. A scheduler configured with zero workers fills buffers synchronously during `serviceStreams`. This is useful for deterministic offline rendering. With workers, wait for the refill to finish before rendering an offline block if exact sample placement matters.
 4. Decoding and codec seeks run inside the refill task. The dedicated audio thread consumes published frames through the voice's normal resampling, pan, volume and DSP route. File access, range validation and task submission stay off the rendering thread. On starvation, the affected voice contributes silence and holds its source position. Other voices, effects and the output clock keep advancing.
 
-Inspect `mixer.streamSnapshot(handle)` before collection or slot reuse. `ready` reports successful initial buffering, `bufferedFrames` counts available source frames, and `starvedFrames` counts missing output frames after initial buffering. `error` is `AudioError::None` until a terminal failure. A failed stream stops at the next render boundary. `AudioStream::underrunFrames()` measures shortages in the separate device output ring.
+Inspect `mixer.streamSnapshot(handle)` before collection or slot reuse. `ready` reports successful initial buffering, `bufferedFrames` counts available source frames, and `starvedFrames` counts missing output frames after initial buffering. `error` is `AudioError::None` until a terminal failure. A failed stream stops at the next render boundary. `stream.outputStats().underrunFrames` measures shortages in the separate device output ring.
 
 ### Streaming budget
 
@@ -722,7 +722,7 @@ Expected<void, AudioError> ConfigureRoom(mut AudioMixer mixer){
 
 ### Signal flow
 
-1. The worker resamples each voice at its current automated speed, applies stereo balance or point-source gains, and mixes it into the assigned bus. The diagnostic tone feeds the master directly.
+1. The worker resamples each voice at its current automated speed, applies stereo balance or point-source gains, and mixes it into the assigned bus.
 2. Each bus sums its voices, child buses and incoming sends. It applies the default inserts, the fader and snapshot gains, the inserts with `postFader = true`, then mute. Within each stage the processors run in declaration order. Muting silences both the parent route and sends. Cursors and effect histories keep advancing.
 3. Each non-master bus adds its output to its `parent` and independently to each post-fader send destination, scaled by the send gain. Intermediate buses retain headroom above full scale.
 4. The master runs last. Place a stereo-linked limiter at the end of its post-fader chain to reduce both channels together. A final per-channel clamp keeps samples in `[-1, 1]`.
@@ -852,11 +852,9 @@ Expected<void, NWB::Core::AudioError::Enum> RenderPair(const NWB::Core::AudioCli
 }
 ```
 
-Keep the renderer alive across calls to continue playback. An empty span consumes no commands. An odd sample count returns `IncompleteFrame` without changing the destination or advancing playback. `reset()` clears pending commands and voices, invalidates handles and rewinds the sample clock and oscillator. It discards a pending graph and clears filter, delay, reverb and limiter history. It retains the allocation, the active graph and fader settings, and the selected test tone. Serialize offline rendering, reset and shutdown.
+Call `start()` before rendering. A render before startup or after `stop()` returns `NotRunning` without modifying the destination. Keep the renderer alive across calls to continue playback. An empty span consumes no commands. An odd sample count returns `IncompleteFrame` without changing the destination or advancing playback. `reset()` clears pending commands and voices, invalidates handles and rewinds the mixer clock. It discards a pending graph and clears filter, delay, reverb and limiter history. It retains the allocation, the active graph and fader settings. Serialize offline rendering, reset and shutdown.
 
 Normal-speed PCM at the output rate can mix directly in stereo pairs. Other rates and pitches use linear interpolation with an integer cursor. One source frame spans `48000 × 65536` units. Each output frame advances by the nearest integer to `sourceRate × pitch × doppler × 65536`. The Doppler multiplier is 1 for 2D playback. The unrounded step must be at least 1 and below 2⁶⁴. Non-looping playback holds the last sample until its frame ends. A looping voice interpolates from the final frame back to the first. The resampled output enters the assigned bus at 48 kHz.
-
-For a diagnostic sine wave, `setTestTone(frequencyHz, amplitude)` accepts a finite frequency strictly between 0 and 24,000 Hz and a finite amplitude from 0 to 1. Zero amplitude mutes the oscillator while preserving phase progression. An offline renderer can render the tone alone without calling `start()` or reserving an arena.
 
 ## Memory and ownership
 
@@ -927,9 +925,9 @@ Read `deviceStatus()` for the state, last error, requested and active route IDs,
 
 The 64-bit `sampleClock()` counts rendered stereo frames. Each live block spans 256 frames, about 5.33 ms. The worker primes four blocks before playback, then checks for released space every 2 ms. Queued samples can lead device consumption by up to 21.33 ms. The device and OS add their own latency.
 
-The miniaudio callback copies ready frames, publishes the read position and fills any shortfall with silence. `underrunFrames()` counts missing frames separately. A custom output consumer can use `AudioStream::read()`, which returns the number of frames copied before silence padding. Only one consumer may read at a time. An overlapping caller receives `ConcurrentRead`.
+The miniaudio callback copies ready frames, publishes the read position and fills any shortfall with silence. `outputStats().underrunFrames` counts missing frames separately. A custom output consumer can use `AudioStream::read()`, which returns the number of frames copied before silence padding. Only one consumer may read at a time. An overlapping caller receives `ConcurrentRead`.
 
-Call `runtime.audio.stop()` to close the device. Repeated stops are safe. Use the device controls above to retain playback through a disconnection. The stream prevents new reads and waits for its worker and any active read before releasing the arena. Complete any external reads before restarting or destroying the stream. Starting again clears the stream counters, the oscillator phase, queued commands and voice handles. Frame cleanup and runtime destruction also stop playback.
+Call `runtime.audio.stop()` to close the device. Repeated stops are safe. Use the device controls above to retain playback through a disconnection. The stream prevents new reads and waits for its worker and any active read before releasing the arena. Complete any external reads before restarting or destroying the stream. Starting again clears the stream counters, queued commands and voice handles. Frame cleanup and runtime destruction also stop playback.
 
 ## Verification
 

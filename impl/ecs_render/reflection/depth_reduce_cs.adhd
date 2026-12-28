@@ -41,6 +41,7 @@ class ReflectionDepthReduceMip0To2Pipeline{
     [numthreads(s_ShaderReflectionDepthPyramidGroupSize, s_ShaderReflectionDepthPyramidGroupSize)]
     public void compute(
         const GpuTexture2D<f32x4> sourceTexture,
+        const GpuSampler pointClampSampler,
         const u32 width0,
         const u32 height0,
         const u32 mipWriteCount,
@@ -63,40 +64,61 @@ class ReflectionDepthReduceMip0To2Pipeline{
 
         const u32 local2X = lx << 1u;
         const u32 local2Y = ly << 1u;
-        const u32 haloBase = (local2Y + 1u) * s_ReflectionDepthPyramidHaloSide + (local2X + 1u);
-        g_DepthHalo[haloBase] = NwbReflectionLoadValidDepth(sourceTexture, groupOrigin, maxSrc, cast<i32>(local2X), cast<i32>(local2Y));
-        g_DepthHalo[haloBase + 1u] = NwbReflectionLoadValidDepth(sourceTexture, groupOrigin, maxSrc, cast<i32>(local2X + 1u), cast<i32>(local2Y));
-        g_DepthHalo[haloBase + s_ReflectionDepthPyramidHaloSide] = NwbReflectionLoadValidDepth(sourceTexture, groupOrigin, maxSrc, cast<i32>(local2X), cast<i32>(local2Y + 1u));
-        g_DepthHalo[haloBase + s_ReflectionDepthPyramidHaloSide + 1u] = NwbReflectionLoadValidDepth(sourceTexture, groupOrigin, maxSrc, cast<i32>(local2X + 1u), cast<i32>(local2Y + 1u));
+        if(pointClampSampler.valid() && width0 > 2u && height0 > 2u){
+            const f32 invW0 = 1.0f / cast<f32>(width0);
+            const f32 invH0 = 1.0f / cast<f32>(height0);
+            const VectorSingle zeroVec = VectorSingle(0.0f);
+            const VectorSingle oneVec = VectorSingle(1.0f);
+            const VectorSingle maxVal = VectorSingle(s_FloatMax);
+            [loop] for(u32 qIdx = lane; qIdx < 289u; qIdx += s_ReflectionDepthPyramidTileTexels){
+                const u32 qx = qIdx % 17u;
+                const u32 qy = qIdx / 17u;
+                const f32x2u uv = f32x2u(cast<f32>(cast<i32>(groupOriginX + qx * 2u)) * invW0, cast<f32>(cast<i32>(groupOriginY + qy * 2u)) * invH0);
+                const VectorSingle raw = VectorSingle(sourceTexture.gatherRedUniform(pointClampSampler, uv));
+                const VectorSingle clean = Select((raw >= zeroVec) & (raw <= maxVal), Max(oneVec - Min(raw, oneVec), zeroVec), zeroVec);
+                const u32 dstRow0 = (qy * 2u) * s_ReflectionDepthPyramidHaloSide + (qx * 2u);
+                g_DepthHalo[dstRow0] = clean.w;
+                g_DepthHalo[dstRow0 + 1u] = clean.z;
+                g_DepthHalo[dstRow0 + s_ReflectionDepthPyramidHaloSide] = clean.x;
+                g_DepthHalo[dstRow0 + s_ReflectionDepthPyramidHaloSide + 1u] = clean.y;
+            }
+        }
+        else{
+            const u32 haloBase = (local2Y + 1u) * s_ReflectionDepthPyramidHaloSide + (local2X + 1u);
+            g_DepthHalo[haloBase] = NwbReflectionLoadValidDepth(sourceTexture, groupOrigin, maxSrc, cast<i32>(local2X), cast<i32>(local2Y));
+            g_DepthHalo[haloBase + 1u] = NwbReflectionLoadValidDepth(sourceTexture, groupOrigin, maxSrc, cast<i32>(local2X + 1u), cast<i32>(local2Y));
+            g_DepthHalo[haloBase + s_ReflectionDepthPyramidHaloSide] = NwbReflectionLoadValidDepth(sourceTexture, groupOrigin, maxSrc, cast<i32>(local2X), cast<i32>(local2Y + 1u));
+            g_DepthHalo[haloBase + s_ReflectionDepthPyramidHaloSide + 1u] = NwbReflectionLoadValidDepth(sourceTexture, groupOrigin, maxSrc, cast<i32>(local2X + 1u), cast<i32>(local2Y + 1u));
 
-        if(lane < 132u){
-            i32 bhx = 0;
-            i32 bhy = 0;
-            u32 bDst = 0u;
-            if(lane < 34u){
-                bhx = cast<i32>(lane) - 1;
-                bhy = -1;
-                bDst = lane;
+            if(lane < 132u){
+                i32 bhx = 0;
+                i32 bhy = 0;
+                u32 bDst = 0u;
+                if(lane < 34u){
+                    bhx = cast<i32>(lane) - 1;
+                    bhy = -1;
+                    bDst = lane;
+                }
+                else if(lane < 68u){
+                    const u32 c = lane - 34u;
+                    bhx = cast<i32>(c) - 1;
+                    bhy = 32;
+                    bDst = 33u * s_ReflectionDepthPyramidHaloSide + c;
+                }
+                else if(lane < 100u){
+                    const u32 c = lane - 68u;
+                    bhx = -1;
+                    bhy = cast<i32>(c);
+                    bDst = (c + 1u) * s_ReflectionDepthPyramidHaloSide;
+                }
+                else{
+                    const u32 c = lane - 100u;
+                    bhx = 32;
+                    bhy = cast<i32>(c);
+                    bDst = (c + 1u) * s_ReflectionDepthPyramidHaloSide + 33u;
+                }
+                g_DepthHalo[bDst] = NwbReflectionLoadValidDepth(sourceTexture, groupOrigin, maxSrc, bhx, bhy);
             }
-            else if(lane < 68u){
-                const u32 c = lane - 34u;
-                bhx = cast<i32>(c) - 1;
-                bhy = 32;
-                bDst = 33u * s_ReflectionDepthPyramidHaloSide + c;
-            }
-            else if(lane < 100u){
-                const u32 c = lane - 68u;
-                bhx = -1;
-                bhy = cast<i32>(c);
-                bDst = (c + 1u) * s_ReflectionDepthPyramidHaloSide;
-            }
-            else{
-                const u32 c = lane - 100u;
-                bhx = 32;
-                bhy = cast<i32>(c);
-                bDst = (c + 1u) * s_ReflectionDepthPyramidHaloSide + 33u;
-            }
-            g_DepthHalo[bDst] = NwbReflectionLoadValidDepth(sourceTexture, groupOrigin, maxSrc, bhx, bhy);
         }
         GroupMemoryBarrierWithGroupSync();
 

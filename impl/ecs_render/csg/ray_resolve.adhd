@@ -272,6 +272,12 @@ NwbCsgRayResolution NwbCsgRayResolveBoundaryWithCrossings<const u32 StackSize>(
     result.boundary.failure = NwbCsgRayValidateReceiverOrigin(localOrigin, root);
     if(result.boundary.failure != 0u)
         return result;
+    if(!NwbCsgRayBoundsIntersect(instance, root, origin, direction, minimum, maximum)){
+        result.boundary.primitive = s_ShaderCsgRayInvalidIndex;
+        result.boundary.cutter = s_ShaderCsgRayInvalidIndex;
+        result.boundary.distance = maximum;
+        return result;
+    }
 
     Array<NwbCsgRayCutInterval, s_ShaderCsgRayCutArrayCapacity> cuts;
     u32 cutCount = 0u;

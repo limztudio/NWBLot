@@ -49,6 +49,13 @@ const u32 s_GiSwActiveMeshStackSize = s_ShaderGiSwMeshStackSize;
 #if NWB_GI_CSG_FAST
 [groupshared] Array<u32, s_GiSwActiveMeshStackSize * s_GiSwSharedGroupSize> g_NwbGiSwFastMeshStack;
 #endif
+#if NWB_GI_CSG_STREAM
+const u32 s_GiSwStreamMaxLdsReceivers = 32u;
+[groupshared] u32 g_NwbGiSwStreamHasRecBounds;
+[groupshared] Array<f32x4u, s_GiSwStreamMaxLdsReceivers> g_NwbGiSwStreamRecMin;
+[groupshared] Array<f32x4u, s_GiSwStreamMaxLdsReceivers> g_NwbGiSwStreamRecMax;
+[groupshared] Array<u32, s_GiSwStreamMaxLdsReceivers> g_NwbGiSwStreamRecInst;
+#endif
 
 u32 NwbGiSwMeshStackRead(const u32 idx){
 #if NWB_GI_CSG_FAST
@@ -77,9 +84,93 @@ void NwbGiSwInitShared(const u32 localIndex, const NwbRayTraceMaterialContextSlo
 }
 
 void NwbGiSwStreamInitShared(const u32 localIndex, const NwbRayTraceMaterialContextSlots slots){
+#if NWB_GI_CSG_STREAM
+    if(slots.csgContext.valid()){
+        const NwbCsgRayContextHeader csgH = NwbCsgRayLoadHeader(slots.csgContext.slot);
+        const b8 canCache = NwbCsgRaySupportsActiveReceiverBounds(csgH) && csgH.activeReceiverCount <= s_GiSwStreamMaxLdsReceivers;
+        if(localIndex == 0u){
+            g_NwbGiSwSceneRoot = slots.sceneBvhNodes.loadUniform(0u);
+            g_NwbGiSwCsgHeader = csgH;
+            u32 hasBounds = 0u;
+            if(canCache)
+                hasBounds = 1u;
+            g_NwbGiSwStreamHasRecBounds = hasBounds;
+        }
+        if(canCache && localIndex < csgH.activeReceiverCount){
+            const u32 baseElem = (csgH.activeReceiverWorldBoundsByteOffset >> 4u) + localIndex * 2u;
+            g_NwbGiSwStreamRecMin[localIndex] = GpuBuffer<f32x4u>(slots.csgContext.slot).loadUniform(baseElem);
+            g_NwbGiSwStreamRecMax[localIndex] = GpuBuffer<f32x4u>(slots.csgContext.slot).loadUniform(baseElem + 1u);
+            g_NwbGiSwStreamRecInst[localIndex] = NwbCsgRayActiveInstance(slots.csgContext.slot, csgH, localIndex);
+        }
+    }
+    else if(localIndex == 0u){
+        g_NwbGiSwSceneRoot = slots.sceneBvhNodes.loadUniform(0u);
+        g_NwbGiSwCsgHeader = NwbCsgRayContextHeader();
+        g_NwbGiSwStreamHasRecBounds = 0u;
+    }
+#else
     NwbGiSwInitShared(localIndex, slots);
+#endif
     GroupMemoryBarrierWithGroupSync();
 }
+
+#if NWB_GI_CSG_STREAM
+u32 NwbGiSwStreamCandidateMask(const VectorSingle origin, const VectorSingle direction, const f32 tMin, const f32 tMax){
+    const u32 activeCnt = g_NwbGiSwCsgHeader.activeReceiverCount;
+    if(activeCnt == 0u || tMax < tMin)
+        return 0u;
+    const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
+    const VectorSingle d3 = VectorSingle(direction.xyz, 0.0f);
+    u32 rangeMask = 0xffffffffu;
+    if(activeCnt < 32u)
+        rangeMask = (1u << activeCnt) - 1u;
+    if((g_NwbGiSwCsgHeader.headerFlags & s_ShaderCsgRayHeaderReceiverMasksValid) != 0u && activeCnt <= s_CsgReceiverMaskBits){
+        const VectorSingle p0 = o3 + d3 * tMin;
+        const VectorSingle p1 = o3 + d3 * tMax;
+        if(IsFinite(p0) && IsFinite(p1)){
+            const u32 xb0 = NwbCsgReceiverBin(Min(p0.x, p1.x), g_NwbGiSwCsgHeader.globalReceiverMinX, g_NwbGiSwCsgHeader.globalReceiverMaxX, activeCnt);
+            const u32 xb1 = NwbCsgReceiverBin(Max(p0.x, p1.x), g_NwbGiSwCsgHeader.globalReceiverMinX, g_NwbGiSwCsgHeader.globalReceiverMaxX, activeCnt);
+            const u32 zb0 = NwbCsgReceiverBin(Min(p0.z, p1.z), g_NwbGiSwCsgHeader.globalReceiverMinZ, g_NwbGiSwCsgHeader.globalReceiverMaxZ, activeCnt);
+            const u32 zb1 = NwbCsgReceiverBin(Max(p0.z, p1.z), g_NwbGiSwCsgHeader.globalReceiverMinZ, g_NwbGiSwCsgHeader.globalReceiverMaxZ, activeCnt);
+            if(xb1 - xb0 <= 5u){
+                u32 segXMask = 0u;
+                [loop] for(u32 bx = xb0; bx <= xb1; ++bx)
+                    segXMask |= AsUInt(g_NwbGiSwStreamRecMin[bx].w);
+                rangeMask &= segXMask;
+            }
+            if(zb1 - zb0 <= 5u){
+                u32 segZMask = 0u;
+                [loop] for(u32 bz = zb0; bz <= zb1; ++bz)
+                    segZMask |= AsUInt(g_NwbGiSwStreamRecMax[bz].w);
+                rangeMask &= segZMask;
+            }
+        }
+    }
+    if(rangeMask == 0u)
+        return 0u;
+    const VectorSingle invDir3 = VectorSingle(NwbBvhSafeInvDir(d3).xyz, 0.0f);
+    const f32 aabbPad = 1.0e-4f;
+    const VectorSingle minBias3 = (VectorSingle(-aabbPad, -aabbPad, -aabbPad, 0.0f) - o3) * invDir3;
+    const VectorSingle maxBias3 = (VectorSingle(aabbPad, aabbPad, aabbPad, 0.0f) - o3) * invDir3;
+    u32 hitMask = 0u;
+    u32 scanMask = rangeMask;
+    [loop] while(scanMask != 0u){
+        const u32 ai = cast<u32>(CountTrailingZeros(scanMask));
+        scanMask &= scanMask - 1u;
+        const f32x4u rMin = g_NwbGiSwStreamRecMin[ai];
+        const f32x4u rMax = g_NwbGiSwStreamRecMax[ai];
+        const VectorSingle t0 = Fma(VectorSingle(rMin.x, rMin.y, rMin.z, 0.0f), invDir3, minBias3);
+        const VectorSingle t1 = Fma(VectorSingle(rMax.x, rMax.y, rMax.z, 0.0f), invDir3, maxBias3);
+        const VectorSingle tSmall = Min(t0, t1);
+        const VectorSingle tLarge = Max(t0, t1);
+        const f32 tEntry = Max(Max(tSmall.x, tSmall.y), Max(tSmall.z, tMin));
+        const f32 tExit = Min(Min(tLarge.x, tLarge.y), Min(tLarge.z, tMax));
+        if(tEntry <= tExit)
+            hitMask |= (1u << ai);
+    }
+    return hitMask;
+}
+#endif
 
 b8 NwbGiSwSupportsGlobalFastPath(){
     const u32 required = s_ShaderCsgRayHeaderAllSupported | s_ShaderCsgRayHeaderGlobalCutterBoundsValid;
@@ -547,12 +638,18 @@ NwbGiTraceHit NwbGiSwTraceClosest(
     b8 skipNonCsg = false;
     b8 walkScene = true;
     b8 testFastHintFirst = false;
+    b8 testOtherFirst = false;
+    b8 fastHintOtherClear = true;
+    u32 otherHintInst = s_ShaderCsgRayInvalidIndex;
+    u32 recMask = 0u;
+    b8 recMaskReady = false;
     f32 activeTMin = tMin;
-    const b8 originOutsideAllReceivers = NwbCsgRayPointOutsideGlobalReceivers(g_NwbGiSwCsgHeader, VectorSingle(origin.xyz, 0.0f) + VectorSingle(direction.xyz, 0.0f) * tMin, 0.0f);
     u32 cursor = 0u;
     if(!primaryKnownCertified){
         streamCutsPossible = streamCutsPossibleInit;
         if(hasFastHint && fastHintHit){
+            const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
+            const VectorSingle d3 = VectorSingle(direction.xyz, 0.0f);
             if((slots.instanceMaterial.loadUniform(fastHintInst).flags & s_ShaderRtInstanceMaterialFlagCsgShadow) == 0u){
                 closest.hit = true;
                 closest.instance = fastHintInst;
@@ -563,23 +660,59 @@ NwbGiTraceHit NwbGiSwTraceClosest(
                 skipFastInst = true;
                 skipNonCsg = true;
                 walkState.maximum = fastHintT;
+                const VectorSingle p0 = o3 + d3 * tMin;
+                const VectorSingle pEnd = o3 + d3 * fastHintT;
+                u32 containInst = s_ShaderCsgRayInvalidIndex;
+                const u32 containStatus = NwbCsgRayClassifyContainingReceiverExclude(slots.csgContext.slot, g_NwbGiSwCsgHeader, p0, pEnd, s_ShaderCsgBoundsEpsilon, s_ShaderCsgRayInvalidIndex, containInst);
+                if(containStatus == 0u){
+                    walkScene = false;
+                }
+                else if(containStatus == 1u){
+                    NwbGiSwInstanceClosest(slots, containInst, origin, direction, activeTMin, streamCutsPossible, false, 0.0f, 0u, f32x2u(0.0f), lane, counterBuffer, closest, meshOverflow);
+                    walkScene = false;
+                }
             }
             else{
+                const u32 otherStatus = NwbCsgRayFindOtherPointCutReceiver(slots.csgContext.slot, g_NwbGiSwCsgHeader, origin, direction, tMin, fastHintT + s_ShaderCsgBoundsEpsilon, fastHintInst, otherHintInst);
+                if(otherStatus == 2u){
+                    fastHintOtherClear = false;
+                }
+                else if(otherStatus == 1u){
+                    testOtherFirst = true;
+                }
                 testFastHintFirst = true;
                 skipFastInst = true;
             }
         }
     }
-    [loop] while(walkScene || testFastHintFirst){
+    [loop] while(walkScene || testOtherFirst || testFastHintFirst){
         b8 testingFastHint = false;
-        if(testFastHintFirst){
+        b8 testingOther = false;
+        if(testOtherFirst){
+            testOtherFirst = false;
+            testingOther = true;
+            instanceIndex = otherHintInst;
+        }
+        else if(testFastHintFirst){
             testFastHintFirst = false;
             testingFastHint = true;
             instanceIndex = fastHintInst;
         }
         else if(skipNonCsg){
-            if(!NwbCsgRayNextReceiver(slots.csgContext.slot, g_NwbGiSwCsgHeader, origin, direction, activeTMin, closest.distance, cursor, instanceIndex))
+            if(g_NwbGiSwStreamHasRecBounds != 0u){
+                if(!recMaskReady){
+                    recMask = NwbGiSwStreamCandidateMask(origin, direction, activeTMin, closest.distance);
+                    recMaskReady = true;
+                }
+                if(recMask == 0u)
+                    break;
+                const u32 recAi = cast<u32>(CountTrailingZeros(recMask));
+                recMask &= recMask - 1u;
+                instanceIndex = g_NwbGiSwStreamRecInst[recAi];
+            }
+            else if(!NwbCsgRayNextReceiver(slots.csgContext.slot, g_NwbGiSwCsgHeader, origin, direction, activeTMin, closest.distance, cursor, instanceIndex)){
                 break;
+            }
             if(skipFastInst && instanceIndex == fastHintInst)
                 continue;
         }
@@ -590,27 +723,32 @@ NwbGiTraceHit NwbGiSwTraceClosest(
                 continue;
         }
         NwbGiSwInstanceClosest(slots, instanceIndex, origin, direction, activeTMin, streamCutsPossible, testingFastHint, fastHintT, fastHintPrim, fastHintBary, lane, counterBuffer, closest, meshOverflow);
+        if(testingOther && meshOverflow){
+            NwbGiTraceHit ambiguous;
+            ambiguous.csgAmbiguous = true;
+            return ambiguous;
+        }
         if(testingFastHint){
             if(meshOverflow){
                 NwbGiTraceHit ambiguous;
                 ambiguous.csgAmbiguous = true;
                 return ambiguous;
             }
-            if(closest.hit && closest.distance <= fastHintT + s_ShaderCsgBoundsEpsilon){
-                if(closest.distance <= fastHintT)
-                    skipNonCsg = true;
-                if(skipNonCsg && originOutsideAllReceivers){
-                    walkScene = false;
+            if(fastHintOtherClear){
+                if(closest.hit && closest.distance <= fastHintT + s_ShaderCsgBoundsEpsilon){
+                    if(closest.distance <= fastHintT){
+                        walkScene = false;
+                    }
+                    else{
+                        f32 tightCutEntryT = tMin;
+                        if(!NwbGiSwGlobalCutterEntryT(origin, direction, tMin, closest.distance, tightCutEntryT))
+                            walkScene = false;
+                    }
                 }
                 else{
-                    f32 tightCutEntryT = tMin;
-                    if(!NwbGiSwGlobalCutterEntryT(origin, direction, tMin, closest.distance, tightCutEntryT))
-                        walkScene = false;
+                    activeTMin = Max(tMin, fastHintT - s_ShaderCsgBoundsEpsilon);
+                    walkState.minimum = activeTMin;
                 }
-            }
-            else if(originOutsideAllReceivers){
-                activeTMin = Max(tMin, fastHintT - s_ShaderCsgBoundsEpsilon);
-                walkState.minimum = activeTMin;
             }
         }
         walkState.maximum = closest.distance;
@@ -973,18 +1111,63 @@ b8 NwbGiSwTraceOccludedFast(
     b8 meshOverflow = false;
 #if NWB_GI_CSG_STREAM
     b8 walkOverflow = false;
-    u32x4u csgInst0 = u32x4u(0u);
-    u32x4u csgInst1 = u32x4u(0u);
-    u32 csgCount = 0u;
+    u32 csgMaskLo = 0u;
+    u32 csgMaskHi = 0u;
     if(shadowNonCsgClear){
-        u32 cursor = 0u;
-        u32 instanceIndex = 0u;
-        [loop] while(NwbCsgRayNextReceiver(slots.csgContext.slot, g_NwbGiSwCsgHeader, origin, direction, tMin, tMax, cursor, instanceIndex)){
-            if(cutsPossible){
-                NwbGiSwPushCsgInstance(instanceIndex, csgCount, csgInst0, csgInst1, sawAmbiguous);
+        if(g_NwbGiSwStreamHasRecBounds != 0u){
+            u32 recMask = NwbGiSwStreamCandidateMask(origin, direction, tMin, tMax);
+            [loop] while(recMask != 0u){
+                const u32 recAi = cast<u32>(CountTrailingZeros(recMask));
+                recMask &= recMask - 1u;
+                const u32 instanceIndex = g_NwbGiSwStreamRecInst[recAi];
+                if(cutsPossible){
+                    const u32 st = NwbCsgRayTryOpaqueOccludedStreamingSwFromHeaderLdsWithSkip(
+                        slots.csgContext.slot,
+                        g_NwbGiSwCsgHeader,
+                        slots.instanceMaterial.slot,
+                        instanceIndex,
+                        lane,
+                        origin,
+                        direction,
+                        tMin,
+                        tMax,
+                        true
+                    );
+                    if(st == 1u)
+                        return true;
+                    if(st == 2u)
+                        sawAmbiguous = true;
+                }
+                else if(NwbGiSwInstanceOccludedFast(slots, instanceIndex, lane, origin, direction, tMin, tMax, false, cutEntryT, sawAmbiguous, meshOverflow)){
+                    return true;
+                }
             }
-            else if(NwbGiSwInstanceOccludedFast(slots, instanceIndex, lane, origin, direction, tMin, tMax, false, cutEntryT, sawAmbiguous, meshOverflow)){
-                return true;
+        }
+        else{
+            u32 cursor = 0u;
+            u32 instanceIndex = 0u;
+            [loop] while(NwbCsgRayNextReceiver(slots.csgContext.slot, g_NwbGiSwCsgHeader, origin, direction, tMin, tMax, cursor, instanceIndex)){
+                if(cutsPossible){
+                    const u32 st = NwbCsgRayTryOpaqueOccludedStreamingSwFromHeaderLdsWithSkip(
+                        slots.csgContext.slot,
+                        g_NwbGiSwCsgHeader,
+                        slots.instanceMaterial.slot,
+                        instanceIndex,
+                        lane,
+                        origin,
+                        direction,
+                        tMin,
+                        tMax,
+                        true
+                    );
+                    if(st == 1u)
+                        return true;
+                    if(st == 2u)
+                        sawAmbiguous = true;
+                }
+                else if(NwbGiSwInstanceOccludedFast(slots, instanceIndex, lane, origin, direction, tMin, tMax, false, cutEntryT, sawAmbiguous, meshOverflow)){
+                    return true;
+                }
             }
         }
     }
@@ -994,7 +1177,12 @@ b8 NwbGiSwTraceOccludedFast(
         u32 instanceIndex = 0u;
         [loop] while(NwbGiSwSceneNextLeafOccluded(slots, lane, walkState, instanceIndex)){
             if(cutsPossible && (slots.instanceMaterial.loadUniform(instanceIndex).flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u){
-                NwbGiSwPushCsgInstance(instanceIndex, csgCount, csgInst0, csgInst1, sawAmbiguous);
+                if(instanceIndex < 32u)
+                    csgMaskLo |= (1u << instanceIndex);
+                else if(instanceIndex < 64u)
+                    csgMaskHi |= (1u << (instanceIndex - 32u));
+                else
+                    sawAmbiguous = true;
                 continue;
             }
             if(NwbGiSwInstanceOccludedFast(slots, instanceIndex, lane, origin, direction, tMin, tMax, false, cutEntryT, sawAmbiguous, meshOverflow))
@@ -1002,25 +1190,33 @@ b8 NwbGiSwTraceOccludedFast(
         }
         walkOverflow = walkState.overflow;
     }
-    if(csgCount != 0u){
-        [loop] for(u32 ci = 0u; ci < csgCount; ++ci){
-            const u32 st = NwbCsgRayTryOpaqueOccludedStreamingSwFromHeaderLdsWithSkip(
-                slots.csgContext.slot,
-                g_NwbGiSwCsgHeader,
-                slots.instanceMaterial.slot,
-                NwbGiSwGetCsgInstance(ci, csgInst0, csgInst1),
-                lane,
-                origin,
-                direction,
-                tMin,
-                tMax,
-                shadowNonCsgClear
-            );
-            if(st == 1u)
-                return true;
-            if(st == 2u)
-                sawAmbiguous = true;
+    [loop] while((csgMaskLo | csgMaskHi) != 0u){
+        u32 csgInst = 0u;
+        if(csgMaskLo != 0u){
+            csgInst = cast<u32>(CountTrailingZeros(csgMaskLo));
+            csgMaskLo &= csgMaskLo - 1u;
         }
+        else{
+            const u32 hiBit = cast<u32>(CountTrailingZeros(csgMaskHi));
+            csgMaskHi &= csgMaskHi - 1u;
+            csgInst = 32u + hiBit;
+        }
+        const u32 st = NwbCsgRayTryOpaqueOccludedStreamingSwFromHeaderLdsWithSkip(
+            slots.csgContext.slot,
+            g_NwbGiSwCsgHeader,
+            slots.instanceMaterial.slot,
+            csgInst,
+            lane,
+            origin,
+            direction,
+            tMin,
+            tMax,
+            false
+        );
+        if(st == 1u)
+            return true;
+        if(st == 2u)
+            sawAmbiguous = true;
     }
     if(sawAmbiguous || meshOverflow || walkOverflow)
         outAmbiguous = true;

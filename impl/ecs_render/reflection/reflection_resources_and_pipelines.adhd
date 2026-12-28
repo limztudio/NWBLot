@@ -554,6 +554,7 @@ ReflectionFrameSnapshot RendererReflectionSystem::snapshotFrameResources(
     snapshot.postprocess.opaqueSpecular = parameters.opaqueSpecular;
     snapshot.postprocess.view = parameters.view;
     snapshot.depthPyramid.sourceDepth = targets.bindless.slots.gbufferDepth;
+    snapshot.depthPyramid.pointClampSampler = targets.bindless.slots.sampler;
     if(parameters.hardwareEnabled != 0u)
         snapshot.scene = scene;
     if(CanEnableDebugRuntime() && debugOptions.diagnosticsEnabled){

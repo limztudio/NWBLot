@@ -31,8 +31,8 @@ const u32 s_SwStreamMaxCachedOpaqueReceivers = 32u;
 [groupshared] NwbCsgRayContextHeader g_NwbSwStreamCsgHeader;
 [groupshared] u32 g_NwbSwStreamOpqActiveCount;
 [groupshared] u32 g_NwbSwStreamUseCachedBounds;
-[groupshared] Array<f32x4, s_SwStreamMaxCachedOpaqueReceivers> g_NwbSwStreamOpqMin;
-[groupshared] Array<f32x4, s_SwStreamMaxCachedOpaqueReceivers> g_NwbSwStreamOpqMax;
+[groupshared] Array<f32x4u, s_SwStreamMaxCachedOpaqueReceivers> g_NwbSwStreamOpqMin;
+[groupshared] Array<f32x4u, s_SwStreamMaxCachedOpaqueReceivers> g_NwbSwStreamOpqMax;
 [groupshared] Array<u32, s_SwStreamMaxCachedOpaqueReceivers> g_NwbSwStreamOpqInst;
 
 
@@ -60,7 +60,7 @@ class LightSpaceFallbackSwStreamPipeline{
         if(csgContext.valid()){
             const NwbCsgRayContextHeader h = NwbCsgRayLoadHeader(csgContext.slot);
             const u32 opqCount = NwbCsgRayOpaqueActiveReceiverCount(csgContext.slot, h);
-            const b8 canCache = NwbCsgRaySupportsActiveReceiverBounds(h) && opqCount <= s_SwStreamMaxCachedOpaqueReceivers;
+            const b8 canCache = NwbCsgRaySupportsActiveReceiverBounds(h) && h.activeReceiverCount <= s_SwStreamMaxCachedOpaqueReceivers;
             if(localIndex == 0u){
                 g_NwbSwStreamCsgHeader = h;
                 g_NwbSwStreamOpqActiveCount = opqCount;
@@ -69,13 +69,12 @@ class LightSpaceFallbackSwStreamPipeline{
                     cachedFlag = 1u;
                 g_NwbSwStreamUseCachedBounds = cachedFlag;
             }
-            if(canCache && localIndex < opqCount){
-                VectorSingle rMin = VectorSingle(0.0f);
-                VectorSingle rMax = VectorSingle(0.0f);
-                NwbCsgRayLoadActiveReceiverBounds(csgContext.slot, h, localIndex, rMin, rMax);
-                g_NwbSwStreamOpqMin[localIndex] = f32x4(rMin.x, rMin.y, rMin.z, 0.0f);
-                g_NwbSwStreamOpqMax[localIndex] = f32x4(rMax.x, rMax.y, rMax.z, 0.0f);
-                g_NwbSwStreamOpqInst[localIndex] = NwbCsgRayActiveInstance(csgContext.slot, h, localIndex);
+            if(canCache && localIndex < h.activeReceiverCount){
+                const u32 baseElem = (h.activeReceiverWorldBoundsByteOffset >> 4u) + localIndex * 2u;
+                g_NwbSwStreamOpqMin[localIndex] = GpuBuffer<f32x4u>(csgContext.slot).loadUniform(baseElem);
+                g_NwbSwStreamOpqMax[localIndex] = GpuBuffer<f32x4u>(csgContext.slot).loadUniform(baseElem + 1u);
+                if(localIndex < opqCount)
+                    g_NwbSwStreamOpqInst[localIndex] = NwbCsgRayActiveInstance(csgContext.slot, h, localIndex);
             }
         }
         else if(localIndex == 0u){
@@ -152,25 +151,54 @@ class LightSpaceFallbackSwStreamPipeline{
                             VectorSingle invDir3 = VectorSingle(0.0f);
                             VectorSingle minBias3 = VectorSingle(0.0f);
                             VectorSingle maxBias3 = VectorSingle(0.0f);
+                            u32 candMask = 0u;
                             if(useCachedBounds){
                                 const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
-                                invDir3 = VectorSingle(NwbBvhSafeInvDir(VectorSingle(direction.xyz, 0.0f)).xyz, 0.0f);
+                                const VectorSingle d3 = VectorSingle(direction.xyz, 0.0f);
+                                invDir3 = VectorSingle(NwbBvhSafeInvDir(d3).xyz, 0.0f);
                                 const f32 aabbPad = 1.0e-4f;
                                 minBias3 = (VectorSingle(-aabbPad, -aabbPad, -aabbPad, 0.0f) - o3) * invDir3;
                                 maxBias3 = (VectorSingle(aabbPad, aabbPad, aabbPad, 0.0f) - o3) * invDir3;
+                                if(opaqueActiveCount >= 32u)
+                                    candMask = 0xffffffffu;
+                                else if(opaqueActiveCount > 0u)
+                                    candMask = (1u << opaqueActiveCount) - 1u;
+                                const u32 activeCnt = csgHeader.activeReceiverCount;
+                                if(candMask != 0u && activeCnt <= s_CsgReceiverMaskBits && (csgHeader.headerFlags & s_ShaderCsgRayHeaderReceiverMasksValid) != 0u){
+                                    const VectorSingle p0 = o3 + d3 * minimum;
+                                    const VectorSingle p1 = o3 + d3 * maximum;
+                                    if(IsFinite(p0) && IsFinite(p1)){
+                                        const u32 xb0 = NwbCsgReceiverBin(Min(p0.x, p1.x), csgHeader.globalReceiverMinX, csgHeader.globalReceiverMaxX, activeCnt);
+                                        const u32 xb1 = NwbCsgReceiverBin(Max(p0.x, p1.x), csgHeader.globalReceiverMinX, csgHeader.globalReceiverMaxX, activeCnt);
+                                        const u32 zb0 = NwbCsgReceiverBin(Min(p0.z, p1.z), csgHeader.globalReceiverMinZ, csgHeader.globalReceiverMaxZ, activeCnt);
+                                        const u32 zb1 = NwbCsgReceiverBin(Max(p0.z, p1.z), csgHeader.globalReceiverMinZ, csgHeader.globalReceiverMaxZ, activeCnt);
+                                        if(xb1 - xb0 <= 5u){
+                                            u32 segXMask = 0u;
+                                            [loop] for(u32 bx = xb0; bx <= xb1; ++bx)
+                                                segXMask |= AsUInt(g_NwbSwStreamOpqMin[bx].w);
+                                            candMask &= segXMask;
+                                        }
+                                        if(zb1 - zb0 <= 5u){
+                                            u32 segZMask = 0u;
+                                            [loop] for(u32 bz = zb0; bz <= zb1; ++bz)
+                                                segZMask |= AsUInt(g_NwbSwStreamOpqMax[bz].w);
+                                            candMask &= segZMask;
+                                        }
+                                    }
+                                }
                             }
                             u32 cursor = 0u;
                             [loop] while(true){
                                 u32 instIndex = 0u;
                                 if(useCachedBounds){
                                     b8 foundCached = false;
-                                    [loop] while(cursor < opaqueActiveCount){
-                                        const u32 ai = cursor;
-                                        ++cursor;
-                                        const VectorSingle rMin = VectorSingle(g_NwbSwStreamOpqMin[ai]);
-                                        const VectorSingle rMax = VectorSingle(g_NwbSwStreamOpqMax[ai]);
-                                        const VectorSingle t0 = Fma(VectorSingle(rMin.xyz, 0.0f), invDir3, minBias3);
-                                        const VectorSingle t1 = Fma(VectorSingle(rMax.xyz, 0.0f), invDir3, maxBias3);
+                                    [loop] while(candMask != 0u){
+                                        const u32 ai = cast<u32>(CountTrailingZeros(candMask));
+                                        candMask &= candMask - 1u;
+                                        const f32x4u rMin = g_NwbSwStreamOpqMin[ai];
+                                        const f32x4u rMax = g_NwbSwStreamOpqMax[ai];
+                                        const VectorSingle t0 = Fma(VectorSingle(rMin.x, rMin.y, rMin.z, 0.0f), invDir3, minBias3);
+                                        const VectorSingle t1 = Fma(VectorSingle(rMax.x, rMax.y, rMax.z, 0.0f), invDir3, maxBias3);
                                         const VectorSingle tSmall = Min(t0, t1);
                                         const VectorSingle tLarge = Max(t0, t1);
                                         const f32 tEntry = Max(Max(tSmall.x, tSmall.y), Max(tSmall.z, minimum));

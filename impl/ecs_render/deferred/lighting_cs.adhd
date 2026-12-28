@@ -239,7 +239,8 @@ class DeferredLightingPipeline{
                 const VectorSingle worldPosition = VectorSingle(selfWorldLoad.xyz, 0.0f);
                 const VectorSingle cameraPosition = NwbSceneCameraPosition(resources.sceneShading);
                 const VectorSingle viewVector = NwbSafeNormalize(VectorSingle(cameraPosition.xyz, 0.0f) - worldPosition, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
-                VectorHalf indirect = NwbGiHemiAmbient(normal);
+                VectorHalf indirect = VectorHalf(0.0h);
+                b8 haveFullSurfel = false;
                 if(Dot(rawNormal.xyz, rawNormal.xyz) >= s_ShaderSurfelGbufferNormalLengthSquaredMin){
                     const u32 fullLdsBase = groupThreadID.y * s_DeferredLightingFullWorldSideX + groupThreadID.x;
                     const f16x4 rightWorldSample = g_NwbLightingFullWorld[fullLdsBase + 1u];
@@ -296,9 +297,18 @@ class DeferredLightingPipeline{
                     }
                     const f32x4 upsampled = NwbSurfelUpsampleFinalize(irradianceSum, coveredWeightSum, compatibleWeightSum);
                     const VectorHalf resolvedColor = VectorHalf(cast<f16>(upsampled.x), cast<f16>(upsampled.y), cast<f16>(upsampled.z), 0.0h);
-                    const VectorHalf blended = Lerp(indirect, resolvedColor, Saturate(cast<f16>(upsampled.w)));
-                    indirect = VectorHalf(blended.xyz, 0.0h);
+                    if(upsampled.w >= 1.0f){
+                        indirect = resolvedColor;
+                        haveFullSurfel = true;
+                    }
+                    else{
+                        const VectorHalf blended = Lerp(NwbGiHemiAmbient(normal), resolvedColor, Saturate(cast<f16>(upsampled.w)));
+                        indirect = VectorHalf(blended.xyz, 0.0h);
+                        haveFullSurfel = true;
+                    }
                 }
+                if(!haveFullSurfel)
+                    indirect = NwbGiHemiAmbient(normal);
                 surface.shadingModel = preloadedShadingModel;
                 surface.normal = f32x4(normal.x, normal.y, normal.z, 0.0f);
                 surface.param0 = cast<f16>(normalSample.w);
@@ -316,53 +326,64 @@ class DeferredLightingPipeline{
         if(!surface.isBackground){
 #if NWB_DEFERRED_CAUSTIC_MODE == 1
             if(causticGroupActive){
-                const VectorSingle causticCenterWorld = VectorSingle(surface.worldPosition.x, surface.worldPosition.y, surface.worldPosition.z, 0.0f);
-                f32 causticRawSpacingSq = sharedRawWorldSpacingSq;
-                if(causticRawSpacingSq < 0.0f){
-                    const u32 fullLdsBase = groupThreadID.y * s_DeferredLightingFullWorldSideX + groupThreadID.x;
-                    const f16x4 rightWorldSample = g_NwbLightingFullWorld[fullLdsBase + 1u];
-                    const f16x4 downWorldSample = g_NwbLightingFullWorld[fullLdsBase + s_DeferredLightingFullWorldSideX];
-                    const VectorSingle causticDxWorld = VectorSingle(cast<f32>(rightWorldSample.x), cast<f32>(rightWorldSample.y), cast<f32>(rightWorldSample.z), 0.0f) - causticCenterWorld;
-                    const VectorSingle causticDyWorld = VectorSingle(cast<f32>(downWorldSample.x), cast<f32>(downWorldSample.y), cast<f32>(downWorldSample.z), 0.0f) - causticCenterWorld;
-                    causticRawSpacingSq = Max(Dot(causticDxWorld.xyz, causticDxWorld.xyz), Dot(causticDyWorld.xyz, causticDyWorld.xyz));
-                }
-                const f32 causticSpacingSq = Max(causticRawSpacingSq, s_DeferredLightingCausticMinPixelSpacing * s_DeferredLightingCausticMinPixelSpacing);
-                const f32 causticInvTwoSigmaWorldSq = (0.5f * s_DeferredLightingLog2E) / (causticSpacingSq * s_DeferredLightingCausticUpsampleSigmaScale * s_DeferredLightingCausticUpsampleSigmaScale);
-
                 const f32 causticSrcX = (cast<f32>(pixel.x) + 0.5f) * 0.5f - 0.5f;
                 const f32 causticSrcY = (cast<f32>(pixel.y) + 0.5f) * 0.5f - 0.5f;
                 const i32x2u causticBaseTexel = i32x2u(cast<i32>(Floor(causticSrcX)), cast<i32>(Floor(causticSrcY)));
-                const f16 causticLerpFracX = cast<f16>(causticSrcX - cast<f32>(causticBaseTexel.x));
-                const f16 causticLerpFracY = cast<f16>(causticSrcY - cast<f32>(causticBaseTexel.y));
-
-                VectorHalf causticSum = VectorHalf(0.0h);
-                f16 causticWeightSum = 0.0h;
-                [force_unroll] for(i32 cj = 0; cj < 2; ++cj){
-                    f16 cwy = causticLerpFracY;
-                    if(cj == 0)
-                        cwy = 1.0h - causticLerpFracY;
-                    [force_unroll] for(i32 ci = 0; ci < 2; ++ci){
-                        const i32 crelX = (causticBaseTexel.x + ci) - causticMinGroupBaseX;
-                        const i32 crelY = (causticBaseTexel.y + cj) - causticMinGroupBaseY;
-                        const u32 ctileIdx = cast<u32>(crelY) * s_DeferredLightingCausticTileSideX + cast<u32>(crelX);
-                        const f16x4 ccachedGeom = g_NwbLightingCausticGeom[ctileIdx];
-                        if(ccachedGeom.w <= 0.0h)
-                            continue;
-                        f16 cwx = causticLerpFracX;
-                        if(ci == 0)
-                            cwx = 1.0h - causticLerpFracX;
-                        const f16 cbilinearWeight = cwx * cwy;
-                        const VectorSingle cd = VectorSingle(cast<f32>(ccachedGeom.x), cast<f32>(ccachedGeom.y), cast<f32>(ccachedGeom.z), 0.0f) - causticCenterWorld;
-                        const f16 cweight = cbilinearWeight * cast<f16>(Exp2(-Dot(cd.xyz, cd.xyz) * causticInvTwoSigmaWorldSq));
-                        const f16x4 ccachedColor = g_NwbLightingCausticColor[ctileIdx];
-                        const VectorHalf ctapColor = VectorHalf(ccachedColor.x, ccachedColor.y, ccachedColor.z, 0.0h);
-                        causticSum += ctapColor * cweight;
-                        causticWeightSum += cweight;
+                const u32 cBaseIdx = cast<u32>(causticBaseTexel.y - causticMinGroupBaseY) * s_DeferredLightingCausticTileSideX + cast<u32>(causticBaseTexel.x - causticMinGroupBaseX);
+                const f16x4 c00 = g_NwbLightingCausticColor[cBaseIdx];
+                const f16x4 c10 = g_NwbLightingCausticColor[cBaseIdx + 1u];
+                const f16x4 c01 = g_NwbLightingCausticColor[cBaseIdx + s_DeferredLightingCausticTileSideX];
+                const f16x4 c11 = g_NwbLightingCausticColor[cBaseIdx + s_DeferredLightingCausticTileSideX + 1u];
+                const VectorHalf cMax = Max(Max(VectorHalf(c00), VectorHalf(c10)), Max(VectorHalf(c01), VectorHalf(c11)));
+                if(Max(cMax.x, Max(cMax.y, cMax.z)) > 0.0h){
+                    const VectorSingle causticCenterWorld = VectorSingle(surface.worldPosition.x, surface.worldPosition.y, surface.worldPosition.z, 0.0f);
+                    f32 causticRawSpacingSq = sharedRawWorldSpacingSq;
+                    if(causticRawSpacingSq < 0.0f){
+                        const u32 fullLdsBase = groupThreadID.y * s_DeferredLightingFullWorldSideX + groupThreadID.x;
+                        const f16x4 rightWorldSample = g_NwbLightingFullWorld[fullLdsBase + 1u];
+                        const f16x4 downWorldSample = g_NwbLightingFullWorld[fullLdsBase + s_DeferredLightingFullWorldSideX];
+                        const VectorSingle causticDxWorld = VectorSingle(cast<f32>(rightWorldSample.x), cast<f32>(rightWorldSample.y), cast<f32>(rightWorldSample.z), 0.0f) - causticCenterWorld;
+                        const VectorSingle causticDyWorld = VectorSingle(cast<f32>(downWorldSample.x), cast<f32>(downWorldSample.y), cast<f32>(downWorldSample.z), 0.0f) - causticCenterWorld;
+                        causticRawSpacingSq = Max(Dot(causticDxWorld.xyz, causticDxWorld.xyz), Dot(causticDyWorld.xyz, causticDyWorld.xyz));
                     }
-                }
-                if(causticWeightSum > 0.0h && Any(causticSum > VectorHalf(0.0h))){
-                    const f16 invCausticWeight = 1.0h / causticWeightSum;
-                    surface.causticIrradiance = f16x4(causticSum.x * invCausticWeight, causticSum.y * invCausticWeight, causticSum.z * invCausticWeight, 0.0h);
+                    const f32 causticSpacingSq = Max(causticRawSpacingSq, s_DeferredLightingCausticMinPixelSpacing * s_DeferredLightingCausticMinPixelSpacing);
+                    const f32 causticInvTwoSigmaWorldSq = (0.5f * s_DeferredLightingLog2E) / (causticSpacingSq * s_DeferredLightingCausticUpsampleSigmaScale * s_DeferredLightingCausticUpsampleSigmaScale);
+                    const f16 causticLerpFracX = cast<f16>(causticSrcX - cast<f32>(causticBaseTexel.x));
+                    const f16 causticLerpFracY = cast<f16>(causticSrcY - cast<f32>(causticBaseTexel.y));
+
+                    VectorHalf causticSum = VectorHalf(0.0h);
+                    f16 causticWeightSum = 0.0h;
+                    [force_unroll] for(i32 cj = 0; cj < 2; ++cj){
+                        f16 cwy = causticLerpFracY;
+                        if(cj == 0)
+                            cwy = 1.0h - causticLerpFracY;
+                        [force_unroll] for(i32 ci = 0; ci < 2; ++ci){
+                            const u32 ctileIdx = cBaseIdx + cast<u32>(cj) * s_DeferredLightingCausticTileSideX + cast<u32>(ci);
+                            const f16x4 ccachedGeom = g_NwbLightingCausticGeom[ctileIdx];
+                            if(ccachedGeom.w <= 0.0h)
+                                continue;
+                            f16 cwx = causticLerpFracX;
+                            if(ci == 0)
+                                cwx = 1.0h - causticLerpFracX;
+                            const f16 cbilinearWeight = cwx * cwy;
+                            const VectorSingle cd = VectorSingle(cast<f32>(ccachedGeom.x), cast<f32>(ccachedGeom.y), cast<f32>(ccachedGeom.z), 0.0f) - causticCenterWorld;
+                            const f16 cweight = cbilinearWeight * cast<f16>(Exp2(-Dot(cd.xyz, cd.xyz) * causticInvTwoSigmaWorldSq));
+                            f16x4 ccachedColor = c00;
+                            if(cj == 0 && ci == 1)
+                                ccachedColor = c10;
+                            else if(cj == 1 && ci == 0)
+                                ccachedColor = c01;
+                            else if(cj == 1 && ci == 1)
+                                ccachedColor = c11;
+                            const VectorHalf ctapColor = VectorHalf(ccachedColor.x, ccachedColor.y, ccachedColor.z, 0.0h);
+                            causticSum += ctapColor * cweight;
+                            causticWeightSum += cweight;
+                        }
+                    }
+                    if(causticWeightSum > 0.0h && Any(causticSum > VectorHalf(0.0h))){
+                        const f16 invCausticWeight = 1.0h / causticWeightSum;
+                        surface.causticIrradiance = f16x4(causticSum.x * invCausticWeight, causticSum.y * invCausticWeight, causticSum.z * invCausticWeight, 0.0h);
+                    }
                 }
             }
 #elif NWB_DEFERRED_CAUSTIC_MODE == 2

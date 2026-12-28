@@ -301,40 +301,9 @@ class ShadowReprojectMergeCombinedPipeline{
         u32 centerValid = 0u;
         if(!(gc.w <= s_ShadowGeometryValidThreshold))
             centerValid = 1u;
-        g_NwbShadowMergeValid[(groupThreadID.y + 1u) * s_ShadowMergeTileSide + (groupThreadID.x + 1u)] = centerValid;
         if(!singleWave && valid)
             InterlockedOr(g_NwbShadowMergeAnyValid, 1u);
 
-        if(lane < 36u){
-            i32 offX = 0;
-            i32 offY = 0;
-            u32 borderIdx = 0u;
-            if(lane < 10u){
-                offX = cast<i32>(lane);
-                offY = 0;
-                borderIdx = lane;
-            }
-            else if(lane < 20u){
-                offX = cast<i32>(lane - 10u);
-                offY = 9;
-                borderIdx = 90u + (lane - 10u);
-            }
-            else if(lane < 28u){
-                offX = 0;
-                offY = cast<i32>(1u + lane - 20u);
-                borderIdx = (1u + lane - 20u) * s_ShadowMergeTileSide;
-            }
-            else{
-                offX = 9;
-                offY = cast<i32>(1u + lane - 28u);
-                borderIdx = (1u + lane - 28u) * s_ShadowMergeTileSide + 9u;
-            }
-            const i32x2u tap = i32x2u(Clamp(tileOrigin.x + offX, 0, hw - 1), Clamp(tileOrigin.y + offY, 0, hh - 1));
-            u32 tapValid = 0u;
-            if(!(NwbShadowMergeGeometry(geometryCurr, tap).w <= s_ShadowGeometryValidThreshold))
-                tapValid = 1u;
-            g_NwbShadowMergeValid[borderIdx] = tapValid;
-        }
         b8 anyValid = false;
         if(singleWave){
             anyValid = WaveActiveAnyTrue(valid);
@@ -384,6 +353,7 @@ class ShadowReprojectMergeCombinedPipeline{
 
         const b8 acceptOpaqueHistory = historyAccepted && ((params.historyValid & s_ShaderShadowCombinedHistoryOpaqueMask) != 0u);
         const b8 acceptTransparentHistory = historyAccepted && ((params.historyValid & s_ShaderShadowCombinedHistoryTransparentMask) != 0u);
+        b8 mergeValidPrepared = false;
         for(u32 slot = 0u; slot < slotEnd; ++slot){
             b8 opaqueTileUniform = false;
             b8 transTileUniform = false;
@@ -441,8 +411,43 @@ class ShadowReprojectMergeCombinedPipeline{
                 }
             }
             const b8 useUniformSoft = singleWave && opaqueTileUniform && transTileUniform;
-            if(!useUniformSoft)
+            if(!useUniformSoft){
+                if(!mergeValidPrepared){
+                    g_NwbShadowMergeValid[(groupThreadID.y + 1u) * s_ShadowMergeTileSide + (groupThreadID.x + 1u)] = centerValid;
+                    if(lane < 36u){
+                        i32 offX = 0;
+                        i32 offY = 0;
+                        u32 borderIdx = 0u;
+                        if(lane < 10u){
+                            offX = cast<i32>(lane);
+                            offY = 0;
+                            borderIdx = lane;
+                        }
+                        else if(lane < 20u){
+                            offX = cast<i32>(lane - 10u);
+                            offY = 9;
+                            borderIdx = 90u + (lane - 10u);
+                        }
+                        else if(lane < 28u){
+                            offX = 0;
+                            offY = cast<i32>(1u + lane - 20u);
+                            borderIdx = (1u + lane - 20u) * s_ShadowMergeTileSide;
+                        }
+                        else{
+                            offX = 9;
+                            offY = cast<i32>(1u + lane - 28u);
+                            borderIdx = (1u + lane - 28u) * s_ShadowMergeTileSide + 9u;
+                        }
+                        const i32x2u tap = i32x2u(Clamp(tileOrigin.x + offX, 0, hw - 1), Clamp(tileOrigin.y + offY, 0, hh - 1));
+                        u32 tapValid = 0u;
+                        if(!(NwbShadowMergeGeometry(geometryCurr, tap).w <= s_ShadowGeometryValidThreshold))
+                            tapValid = 1u;
+                        g_NwbShadowMergeValid[borderIdx] = tapValid;
+                    }
+                    mergeValidPrepared = true;
+                }
                 GroupMemoryBarrierWithGroupSync();
+            }
 
             if(inBounds){
                 NwbShadowMergeResult opaqueResult;

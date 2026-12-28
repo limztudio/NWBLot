@@ -156,6 +156,7 @@ Expected<GpuTaskId> DeclareReflectionDepthPyramidTasks(
                 DivideUpWrapping(mip0.height, s_ShaderReflectionDepthPyramidGroupSize * 2u),
                 1u,
                 st.sourceDepth,
+                st.pointClampSampler,
                 mip0.width,
                 mip0.height,
                 firstWriteCount,

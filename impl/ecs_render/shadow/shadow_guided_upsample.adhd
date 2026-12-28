@@ -281,7 +281,10 @@ void NwbShadowGuidedUpsampleRun(
 #if NWB_SHADOW_UPSAMPLE_FACTOR4
     for(u32 slotBase = slotStart; slotBase < slotEnd; slotBase += s_ShadowUpsampleBatchSlots){
         const u32 batchSlots = Min(slotEnd - slotBase, s_ShadowUpsampleBatchSlots);
-        Array<f16x4, s_ShadowUpsampleBatchSlots> slotAnchors;
+        f16x4 slotAnchor0 = f16x4(1.0h);
+        f16x4 slotAnchor1 = f16x4(1.0h);
+        f16x4 slotAnchor2 = f16x4(1.0h);
+        f16x4 slotAnchor3 = f16x4(1.0h);
         u32 nonUniformMask = 0u;
         u32 allLitMask = 0u;
         u32 allZeroMask = 0u;
@@ -294,7 +297,15 @@ void NwbShadowGuidedUpsampleRun(
                 lane, threadCount, singleWaveTile,
                 slotAnchor, slotNonUniform
             );
-            slotAnchors[s] = f16x4(slotAnchor.x, slotAnchor.y, slotAnchor.z, slotAnchor.w);
+            const f16x4 packedAnchor = f16x4(slotAnchor.x, slotAnchor.y, slotAnchor.z, slotAnchor.w);
+            if(s == 0u)
+                slotAnchor0 = packedAnchor;
+            else if(s == 1u)
+                slotAnchor1 = packedAnchor;
+            else if(s == 2u)
+                slotAnchor2 = packedAnchor;
+            else
+                slotAnchor3 = packedAnchor;
             const u32 sBit = 1u << s;
             if(slotNonUniform)
                 nonUniformMask |= sBit;
@@ -379,7 +390,14 @@ void NwbShadowGuidedUpsampleRun(
                             NwbShadowUpsampleStore(visibilityStorage, pixel, slotBase + s, 0u, VectorSingle(0.0f));
                         }
                         else{
-                            const VectorHalf uVis = VectorHalf(slotAnchors[s]);
+                            f16x4 rawAnchor = slotAnchor0;
+                            if(s == 1u)
+                                rawAnchor = slotAnchor1;
+                            else if(s == 2u)
+                                rawAnchor = slotAnchor2;
+                            else if(s == 3u)
+                                rawAnchor = slotAnchor3;
+                            const VectorHalf uVis = VectorHalf(rawAnchor);
                             NwbShadowUpsampleStore(visibilityStorage, pixel, slotBase + s, 0u, VectorSingle(cast<f32>(uVis.x), cast<f32>(uVis.y), cast<f32>(uVis.z), cast<f32>(uVis.w)));
                         }
                     }

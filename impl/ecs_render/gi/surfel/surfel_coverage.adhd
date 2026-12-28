@@ -39,8 +39,12 @@ f32x4 NwbSurfelUpsampleFinalize(const VectorSingle weightedIrradianceSum, const 
     if(coveredWeightSum > 0.0f)
         irradiance = VectorSingle((weightedIrradianceSum * (1.0f / coveredWeightSum)).xyz, 0.0f);
     f32 coverage = 0.0f;
-    if(compatibleWeightSum > 0.0f)
-        coverage = NwbSurfelCoverageClamp01(coveredWeightSum / compatibleWeightSum);
+    if(compatibleWeightSum > 0.0f){
+        if(coveredWeightSum >= compatibleWeightSum)
+            coverage = 1.0f;
+        else
+            coverage = NwbSurfelCoverageClamp01(coveredWeightSum / compatibleWeightSum);
+    }
     return f32x4(irradiance.x, irradiance.y, irradiance.z, coverage);
 }
 

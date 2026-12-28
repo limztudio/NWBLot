@@ -194,6 +194,7 @@ class ReflectionDepthPyramidSnapshot{
     public u32 mipCount = 0u;
     public GpuTexture2D<f32x4> sampled;
     public GpuTexture2D<f32x4> sourceDepth;
+    public GpuSampler pointClampSampler;
     public b8 pipelineReady = false;
 }
 

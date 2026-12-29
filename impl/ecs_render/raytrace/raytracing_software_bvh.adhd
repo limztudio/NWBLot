@@ -215,7 +215,7 @@ b8 SoftwareBvhBuilder::ensureBvhSortBuffers(const usize paddedCount){
 }
 
 b8 SoftwareBvhBuilder::bvhBitonicSort(mut CommandList commandList, const u32 paddedCount){
-    assert(this.m_kernelPipelineCache.findPipeline(GpuShaderId(BvhBitonicSortPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value());
+    assert(this.m_kernelPipelineCache.findPipeline(GpuShaderId(BvhBitonicSortPipeline, "compute"), s_ShaderArchiveDefaultVariant, false).has_value());
     assert(this.m_state.m_bvhSortKeysBuffer.valid());
     assert(this.m_state.m_bvhSortPayloadBuffer.valid());
     assert(IsDescriptorClass(this.m_state.m_bvhSortKeysHeapHandle, GpuDescriptorClass::StorageBuffer));

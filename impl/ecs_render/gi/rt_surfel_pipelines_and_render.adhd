@@ -81,28 +81,28 @@ b8 IsSurfelTraceDeferredReady(
 ){
     if(!surfelGi.m_surfelUseCsgTrace)
         return true;
-    if(!kernelPipelineCache.findPipeline(GpuShaderId(SurfelTraceFinalizeCsgPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value())
+    if(!kernelPipelineCache.findPipeline(GpuShaderId(SurfelTraceFinalizeCsgPipeline, "compute"), s_ShaderArchiveDefaultVariant, false).has_value())
         return false;
     if(surfelGi.m_surfelUseHwTrace){
-        return kernelPipelineCache.findPipeline(GpuShaderId(SurfelTraceHwStreamCsgPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
-            && kernelPipelineCache.findPipeline(GpuShaderId(SurfelTraceHwDeferredCsgPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value();
+        return kernelPipelineCache.findPipeline(GpuShaderId(SurfelTraceHwStreamCsgPipeline, "compute"), s_ShaderArchiveDefaultVariant, true).has_value()
+            && kernelPipelineCache.findPipeline(GpuShaderId(SurfelTraceHwDeferredCsgPipeline, "compute"), s_ShaderArchiveDefaultVariant, true).has_value();
     }
-    return kernelPipelineCache.findPipeline(GpuShaderId(SurfelTraceSwStreamCsgPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
-        && kernelPipelineCache.findPipeline(GpuShaderId(SurfelTraceSwDeferredCsgPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value();
+    return kernelPipelineCache.findPipeline(GpuShaderId(SurfelTraceSwStreamCsgPipeline, "compute"), s_ShaderArchiveDefaultVariant, false).has_value()
+        && kernelPipelineCache.findPipeline(GpuShaderId(SurfelTraceSwDeferredCsgPipeline, "compute"), s_ShaderArchiveDefaultVariant, false).has_value();
 }
 
 b8 AreAllSurfelGiPhasePipelinesReady(
     const GpuKernelPipelineCache kernelPipelineCache,
     const RtSurfelGiState surfelGi
 ){
-    return kernelPipelineCache.findPipeline(GpuShaderId(SurfelSpawnPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
-        && kernelPipelineCache.findPipeline(GpuShaderId(SurfelAgeFreePipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
-        && kernelPipelineCache.findPipeline(GpuShaderId(SurfelHashBuildPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
-        && kernelPipelineCache.findPipeline(ResolveSurfelTraceShaderId(surfelGi), s_ShaderArchiveDefaultVariant).has_value()
+    return kernelPipelineCache.findPipeline(GpuShaderId(SurfelSpawnPipeline, "compute"), s_ShaderArchiveDefaultVariant, false).has_value()
+        && kernelPipelineCache.findPipeline(GpuShaderId(SurfelAgeFreePipeline, "compute"), s_ShaderArchiveDefaultVariant, false).has_value()
+        && kernelPipelineCache.findPipeline(GpuShaderId(SurfelHashBuildPipeline, "compute"), s_ShaderArchiveDefaultVariant, false).has_value()
+        && kernelPipelineCache.findPipeline(ResolveSurfelTraceShaderId(surfelGi), s_ShaderArchiveDefaultVariant, surfelGi.m_surfelUseHwTrace).has_value()
         && IsSurfelTraceDeferredReady(kernelPipelineCache, surfelGi)
-        && kernelPipelineCache.findPipeline(GpuShaderId(SurfelResolvePipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
-        && kernelPipelineCache.findPipeline(GpuShaderId(SurfelUpsamplePipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
-        && kernelPipelineCache.findPipeline(GpuShaderId(SurfelTraceBuildArgsPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
+        && kernelPipelineCache.findPipeline(GpuShaderId(SurfelResolvePipeline, "compute"), s_ShaderArchiveDefaultVariant, false).has_value()
+        && kernelPipelineCache.findPipeline(GpuShaderId(SurfelUpsamplePipeline, "compute"), s_ShaderArchiveDefaultVariant, false).has_value()
+        && kernelPipelineCache.findPipeline(GpuShaderId(SurfelTraceBuildArgsPipeline, "compute"), s_ShaderArchiveDefaultVariant, false).has_value()
     ;
 }
 
@@ -124,7 +124,7 @@ b8 EnsureCachedSurfelComputePipelineVariant(
     mut GpuKernelPipelineCache kernelPipelineCache,
     mut b8 inOutFailed
 ){
-    if(kernelPipelineCache.findPipeline(shaderId, variantName).has_value())
+    if(kernelPipelineCache.findPipeline(shaderId, variantName, includeAccelStruct).has_value())
         return true;
     if(inOutFailed)
         return false;

@@ -19,12 +19,9 @@ from gpu_load_telemetry import WindowsGpuTelemetry
 from refraction_profile_results import ProfileResultAnalysis
 from refraction_profile_plan import CELLS, RefractionProfilePlan
 from smoke_volume_identity import file_identity
+from window_capture_smoke import write_json
 
-RUNNER_SOURCES = ("refraction_query_profile_benchmark.py", "refraction_density_benchmark.py", "gpu_load_telemetry.py", "gpu_load_analysis.py", "gpu_load_host.py", "refraction_profile_results.py", "refraction_profile_plan.py", "window_capture_termination.py", "window_capture_frame.py", "gpu_timing_evidence.py", "reflection_benchmark.py", "reflection_workload_qualification.py", "reflection_gpu_coverage.py", "reflection_experiment_analysis.py", "renderer_ab_benchmark.py", "renderer_wall_frame_evidence.py", "renderer_workload_log_policy.py", "renderer_workload_registry.py", "renderer_trial_comparison.py", "experiment_statistics.py")
-
-
-
-
+RUNNER_SOURCES = ("refraction_query_profile_benchmark.py", "refraction_density_benchmark.py", "refraction_density_comparison.py", "refraction_density_evidence.py", "gpu_load_telemetry.py", "gpu_load_analysis.py", "gpu_load_host.py", "refraction_profile_results.py", "refraction_profile_plan.py", "window_capture_termination.py", "window_capture_frame.py", "gpu_timing_evidence.py", "reflection_benchmark.py", "reflection_workload_qualification.py", "reflection_gpu_coverage.py", "reflection_experiment_analysis.py", "renderer_ab_benchmark.py", "renderer_wall_frame_evidence.py", "renderer_workload_log_policy.py", "renderer_workload_registry.py", "renderer_trial_comparison.py", "experiment_statistics.py")
 
 
 def parse_args(argv=None):
@@ -62,19 +59,13 @@ def runner_identity():
     return {name: file_identity(directory / name) for name in RUNNER_SOURCES}
 
 
-
-
-
-
-
-
 def run(args):
     arm = SimpleNamespace(name="candidate", scheduling="tiled", **{name: getattr(args, name) for name in ("executable", "runtime", "logserver", "namesym", "source_manifest")})
     frozen = density.freeze(arm)
     density.fixture_source_digests(frozen)
     args.output_directory.mkdir(parents=True, exist_ok=False)
     plan = RefractionProfilePlan.create_plan(args, arm, frozen, runner_identity)
-    density.write(args.output_directory / "plan.json", plan)
+    write_json(args.output_directory / "plan.json", plan, sort_keys=True, allow_nan=False)
     print(f"Plan: {plan['trial_count']} trials, >= {plan['minimum_interval_runtime_seconds'] / 60:.1f} minutes of target-only warmup and report intervals plus startup", flush=True)
     if args.plan_only:
         return 0
@@ -89,17 +80,17 @@ def run(args):
             trial = density.acquire(args, arm, cell, row["block"], row["position"])
             trial.update(predecessor=row["predecessor"], predecessor_within_block=row["predecessor_within_block"], campaign_elapsed_seconds=time.monotonic() - started)
             trials.append(trial)
-            density.write(args.output_directory / "trials.json", trials)
+            write_json(args.output_directory / "trials.json", trials, sort_keys=True, allow_nan=False)
             if density.freeze(arm) != frozen or runner_identity() != plan["runner_identity"]:
                 raise density.SmokeFailure("frozen profile renderer or acquisition source changed during trial")
             if not trial["telemetry"]["eligible"]:
                 raise density.SmokeFailure("profile timing saved but passive GPU telemetry is incomplete")
         report = ProfileResultAnalysis.summarize(trials, plan, CELLS)
-        density.write(args.output_directory / "report.json", report)
+        write_json(args.output_directory / "report.json", report, sort_keys=True, allow_nan=False)
         print("Completed: " + str(args.output_directory / "report.json"), flush=True)
         return 0
     except (density.SmokeFailure, density.SmokeSkip, OSError, ValueError, subprocess.SubprocessError) as error:
-        density.write(args.output_directory / "failure.json", {"status": "incomplete_profile", "error": str(error), "completed_trials": len(trials), "all_acquired_trials_retained": True})
+        write_json(args.output_directory / "failure.json", {"status": "incomplete_profile", "error": str(error), "completed_trials": len(trials), "all_acquired_trials_retained": True}, sort_keys=True, allow_nan=False)
         print("FAIL/INCONCLUSIVE: " + str(error), file=sys.stderr)
         return 77 if isinstance(error, density.SmokeSkip) else 1
 

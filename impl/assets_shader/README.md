@@ -43,6 +43,8 @@ Loading validates the bytecode payload, bounded SPIR-V instruction stream, and e
 
 Runtime GPU dispatch and graph passes (`nwb_assets_shader_loader`) are implemented across the `gpu_*.adhd` modules (and re-exported through `gpu_kernel_dispatcher.adhd` alongside `gpu_graph_resource_collector.adhd` and `gpu_readback.adhd`): `GpuKernelPipelineCache`, `GpuGraphicsPipelineCache`, `GpuRayTracingPipelineCache`, `GpuKernelCommandContext`, `GpuGraphicsCommandContext`, `GpuRayTracingCommandContext`, `GpuSpillParamAllocator` (timeline-guarded frame ring slots via `GpuSubmissionCompletionFrontier` with dynamic growth up to 8 slots), `GpuOwned*`/`GpuGrowing*`/`GpuOwnedDual*` CPU/GPU coherent mirrors, `GpuGraphResourceUseCollector`, `GpuGraphComputePass`, `GpuGraphComputeScope`, `GpuGraphGraphicsPass`, `GpuGraphRayTracingPass`, `GpuGraphWriteBackBatch`, and `GpuReadbackHandle`/`GpuTextureReadbackHandle`/`GpuReadbackRing`/`GpuReadbackSubmissionTracker`.
 
+Pipeline caches use the variant keys emitted by the ADHD compiler. A shared stage variant uses a single name, including `default` for shaders without defines. Graphics and mesh pipelines can also pair a shared pre-raster variant with a fragment variant. Fully specified keys contain five graphics, three mesh, or six ray-tracing variants separated by `|`. Empty fields and partial lists are invalid. Compute lookups specify the same acceleration-structure layout as registration. Ray-tracing shader tables record all shader dependencies so a reload can invalidate every affected table.
+
 Build and cook through the [root launcher](../../launcher/README.md) and [pipeline workflow](../../pipeline/readme.md).
 
 ## Application shader hot reload

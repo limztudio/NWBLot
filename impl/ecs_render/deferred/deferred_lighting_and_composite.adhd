@@ -159,7 +159,7 @@ b8 RendererDeferredSystem::createDeferredLightingPipeline(){
     for(const DeferredLightingPipeline::NwbDeferredSurfelFactor surfelAxis : surfelAxes){
         for(const DeferredLightingPipeline::NwbDeferredCausticMode causticAxis : causticAxes){
             const AStringView variantName = GpuVariantName(DeferredLightingPipeline, causticAxis, surfelAxis);
-            if(this.m_kernelPipelineCache.findPipeline(shaderId, variantName).has_value())
+            if(this.m_kernelPipelineCache.findPipeline(shaderId, variantName, false).has_value())
                 continue;
             if(!RegisterRendererComputePipeline(
                 s_SubsystemNameDeferred,
@@ -634,7 +634,7 @@ Expected<GpuTaskId> RendererDeferredSystem::declareDeferredLightingTask(
     mut DeferredFrameTargets targets,
     mut GpuTimingSubmissionTicket timingTicket
 ){
-    assert(this.m_kernelPipelineCache.findPipeline(GpuShaderId(DeferredLightingPipeline, "compute"), GpuVariantName(DeferredLightingPipeline, DeferredLightingPipeline::NwbDeferredCausticMode::V2, DeferredLightingPipeline::NwbDeferredSurfelFactor::V0)).has_value());
+    assert(this.m_kernelPipelineCache.findPipeline(GpuShaderId(DeferredLightingPipeline, "compute"), GpuVariantName(DeferredLightingPipeline, DeferredLightingPipeline::NwbDeferredCausticMode::V2, DeferredLightingPipeline::NwbDeferredSurfelFactor::V0), false).has_value());
 
     GpuGraphComputePass pass(desc, graph, this.m_graphics, this.m_kernelPipelineCache);
     pass.setTimingScope(s_TimingScopeDeferredLighting);
@@ -740,7 +740,7 @@ Expected<GpuTaskId> RendererDeferredSystem::declareDeferredCompositeTask(
     mut DeferredFrameTargets targets,
     mut GpuTimingSubmissionTicket timingTicket
 ){
-    assert(this.m_kernelPipelineCache.findPipeline(GpuShaderId(DeferredCompositeComputePipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value());
+    assert(this.m_kernelPipelineCache.findPipeline(GpuShaderId(DeferredCompositeComputePipeline, "compute"), s_ShaderArchiveDefaultVariant, false).has_value());
 
     GpuGraphComputePass pass(desc, graph, this.m_graphics, this.m_kernelPipelineCache);
     pass.setTimingScope(s_TimingScopeDeferredComposite);

@@ -152,7 +152,7 @@ b8 RefractionRenderer::prepareRefractionResources(){
     for(usize dense = 0u; dense < s_RefractionDiagnosticDensityVariantCount; ++dense){
         const b8 isDense = dense != 0u;
         const StringView screenVariant = ResolveRefractionVariant(false, diagnosticsEnabled, csg, isDense);
-        const b8 existed = kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveScreenPipeline, "compute"), screenVariant).has_value();
+        const b8 existed = kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveScreenPipeline, "compute"), screenVariant, false).has_value();
         if(!pipelines.require(GpuShaderId(RefractionResolveScreenPipeline, "compute"), screenVariant, false))
             return false;
         if(!existed)
@@ -178,7 +178,7 @@ b8 RefractionRenderer::prepareRefractionResources(){
                 for(usize dense = 0u; dense < s_RefractionDiagnosticDensityVariantCount; ++dense){
                     const b8 isDense = dense != 0u;
                     const StringView hwVariant = ResolveRefractionVariant(true, diagnosticsEnabled, csg, isDense);
-                    const b8 existed = kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwPipeline, "compute"), hwVariant).has_value();
+                    const b8 existed = kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwPipeline, "compute"), hwVariant, true).has_value();
                     if(!pipelines.require(GpuShaderId(RefractionResolveHwPipeline, "compute"), hwVariant, true)){
                         prepared = false;
                         break;
@@ -203,8 +203,8 @@ RayTracingRefractionGraphResources RefractionRenderer::snapshotRefractionGraphRe
     resources.viewBuffer = view.buffer;
     RendererComputePipelineLookup pipelines(kernelPipelineCache);
     resources.tilePipelinesReady = RequireRefractionTilePipelines(pipelines);
-    resources.screenFallbackReady = kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveScreenPipeline, "compute"), GpuVariantName(RefractionResolveScreenPipeline, RefractionResolveScreenPipeline::NwbRefractionDenseGrid::V0)).has_value()
-        && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveScreenPipeline, "compute"), GpuVariantName(RefractionResolveScreenPipeline, RefractionResolveScreenPipeline::NwbRefractionDenseGrid::V1)).has_value()
+    resources.screenFallbackReady = kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveScreenPipeline, "compute"), GpuVariantName(RefractionResolveScreenPipeline, RefractionResolveScreenPipeline::NwbRefractionDenseGrid::V0), false).has_value()
+        && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveScreenPipeline, "compute"), GpuVariantName(RefractionResolveScreenPipeline, RefractionResolveScreenPipeline::NwbRefractionDenseGrid::V1), false).has_value()
     ;
     resources.viewDescriptor = view.heapHandle.handle;
     resources.usesHardwareTrace = refractionState.m_refractionUseHardwareTrace;
@@ -217,8 +217,8 @@ RayTracingRefractionGraphResources RefractionRenderer::snapshotRefractionGraphRe
     resources.csgSingleExactBoxCutter = this.m_system.m_lightSpaceShadow.m_csg.snapshot.singleExactBoxCutter;
     resources.csgAllTransparentRefractive = refractionState.m_refractionAllTransparentRefractive;
     if(resources.usesHardwareTrace){
-        resources.hardwarePipelinesReady = kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwPipeline, "compute"), ResolveRefractionVariant(true, diagnosticsEnabled, csg, false)).has_value()
-            && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwPipeline, "compute"), ResolveRefractionVariant(true, diagnosticsEnabled, csg, true)).has_value()
+        resources.hardwarePipelinesReady = kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwPipeline, "compute"), ResolveRefractionVariant(true, diagnosticsEnabled, csg, false), true).has_value()
+            && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwPipeline, "compute"), ResolveRefractionVariant(true, diagnosticsEnabled, csg, true), true).has_value()
         ;
         resources.fastCsgPipelinesReady = csg && !diagnosticsEnabled && RequireRefractionFastCsgPipelines(pipelines);
     }

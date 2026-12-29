@@ -33,8 +33,10 @@ namespace CookEntryRegistryDetail{
 
 
 b8 RegisterParsedVirtualPath(const TStringView assetKind, const Name& virtualPath, CookEntryPathHashSet& inOutSeenVirtualPathHashes){
-    if(!virtualPath)
-        return true;
+    if(!virtualPath){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("AssetCook: invalid {} virtual path"), assetKind);
+        return false;
+    }
 
     const NameHash pathHash = virtualPath.hash();
     if(inOutSeenVirtualPathHashes.insert(pathHash).second)

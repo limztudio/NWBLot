@@ -6,7 +6,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from pipeline_cli_tests import encode_artifact_bytes, run_command  # noqa: E402
+from pipeline_cli_tests import encode_volume_artifact, run_command  # noqa: E402
 
 
 def verify_project_gatherer(executable: Path, root: Path) -> None:
@@ -14,8 +14,8 @@ def verify_project_gatherer(executable: Path, root: Path) -> None:
     second = root / "second.nwba"
     output = root / "project output"
     payload = bytes(range(256)) * 17
-    first.write_bytes(encode_artifact_bytes(0, bytes(32), b"", [(0, bytes(64), bytes([1]) * 64, b"", payload)]))
-    second.write_bytes(encode_artifact_bytes(0, bytes(32), b"", [(0, bytes(64), bytes([2]) * 64, b"", b"replacement")]))
+    first.write_bytes(encode_volume_artifact(bytes([1]) * 64, payload))
+    second.write_bytes(encode_volume_artifact(bytes([2]) * 64, b"replacement"))
     command = [str(executable), "--output", str(output), "--input", str(first)]
     names = run_command([str(executable), "--list-filesystems"], root).splitlines()
     if names != ["single", "snapshot"]:

@@ -115,32 +115,6 @@ namespace CookEntryRegistryDetail{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] constexpr Expected<Optional<Name>, NameTextError::Enum> ToCookEntryName(const Name& virtualPath)noexcept{
-    if(!virtualPath)
-        return Optional<Name>{};
-    return Optional<Name>{ virtualPath };
-}
-
-template<typename StringT>
-    requires requires(const StringT& text){ text.data(); text.size(); }
-[[nodiscard]] inline Expected<Optional<Name>, NameTextError::Enum> ToCookEntryName(const StringT& virtualPath){
-    return ToName(virtualPath);
-}
-
-[[nodiscard]] inline AStringView ToCookEntryText(const Name& virtualPath){
-    return virtualPath.resolvedText();
-}
-
-template<typename StringT>
-    requires requires(const StringT& text){ typename StringT::value_type; text.data(); text.size(); }
-[[nodiscard]] inline BasicStringView<typename StringT::value_type> ToCookEntryText(const StringT& virtualPath)noexcept(noexcept(BasicStringView<typename StringT::value_type>(virtualPath.data(), virtualPath.size()))){
-    return BasicStringView<typename StringT::value_type>(virtualPath.data(), virtualPath.size());
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 [[nodiscard]] b8 RegisterParsedVirtualPath(TStringView assetKind, const Name& virtualPath, CookEntryPathHashSet& inOutSeenVirtualPathHashes);
 [[nodiscard]] b8 RegisterCookedVirtualPath(TStringView assetKind, const Name& virtualPath, CookEntryPathHashSet& inOutSeenVirtualPathHashes);
 
@@ -156,6 +130,8 @@ template<typename StringT>
 
 template<typename EntryT, typename AssetT, typename CodecT>
 class CookEntryBucket final : public CookEntryBucketTyped<EntryT>{
+    static_assert(IsSame_V<decltype(EntryT::virtualPath), Name>, "Cook entry virtualPath must be a Name");
+
 public:
     using DocumentParseFunction = Expected<EntryT> (*)(const Path& assetRoot, AStringView virtualRoot, const Path& nwbFilePath, const Core::Metascript::Document& doc, CookEntryParseContext& context);
     using ValueParseFunction = Expected<EntryT> (*)(Name virtualPath, const Path& nwbFilePath, const Core::Metascript::Value& asset, CookEntryParseContext& context);
@@ -219,24 +195,19 @@ public:
         for(usize entryIndex = 0u; entryIndex < m_entries.size(); ++entryIndex){
             const CookEntrySourceLocation entryLocation = m_entryLocations[entryIndex];
             EntryT& entry = m_entries[entryIndex];
-            const auto virtualPath = CookEntryRegistryDetail::ToCookEntryName(entry.virtualPath);
-            if(!virtualPath){
-                NWB_LOGGER_ERROR(FOUNDATION_TEXT("AssetCook: {} virtual path contains an embedded null"), m_assetKindText);
-                return false;
-            }
-            const Name resolvedVirtualPath = *virtualPath ? **virtualPath : s_NameNone;
-            if(!CookEntryRegistryDetail::RegisterCookedVirtualPath(m_assetKindText, resolvedVirtualPath, context.seenVirtualPathHashes))
+            const Name virtualPath = entry.virtualPath;
+            if(!CookEntryRegistryDetail::RegisterCookedVirtualPath(m_assetKindText, virtualPath, context.seenVirtualPathHashes))
                 return false;
 
             auto asset = m_buildAsset.get()(entry, assetArena, context.scratchArena);
             if(!asset){
                 if(m_logBuildFailure){
-                    NWB_LOGGER_ERROR(FOUNDATION_TEXT("AssetCook: failed to build {} '{}'"), m_assetKindText, ConvertString(CookEntryRegistryDetail::ToCookEntryText(entry.virtualPath)));
+                    NWB_LOGGER_ERROR(FOUNDATION_TEXT("AssetCook: failed to build {} '{}'"), m_assetKindText, ConvertString(virtualPath.resolvedText()));
                 }
                 return false;
             }
 
-            if(!context.writer.writeCookedAsset(m_assetKindText, resolvedVirtualPath, *asset, codec, entryLocation))
+            if(!context.writer.writeCookedAsset(m_assetKindText, virtualPath, *asset, codec, entryLocation))
                 return false;
         }
 
@@ -246,21 +217,15 @@ public:
 
 private:
     b8 appendParsedEntry(EntryT&& entry, CookEntryParseContext& context){
-        const auto virtualPath = CookEntryRegistryDetail::ToCookEntryName(entry.virtualPath);
-        if(!virtualPath){
-            NWB_LOGGER_ERROR(FOUNDATION_TEXT("AssetCook: {} virtual path contains an embedded null"), m_assetKindText);
-            return false;
-        }
         const usize nextCount = m_entries.size() + 1u;
         m_entries.reserve(nextCount);
         m_entryLocations.reserve(nextCount);
 
-        const Name resolvedVirtualPath = *virtualPath ? **virtualPath : s_NameNone;
-        if(!CookEntryRegistryDetail::RegisterParsedVirtualPath(m_assetKindText, resolvedVirtualPath, context.seenVirtualPathHashes))
+        const Name virtualPath = entry.virtualPath;
+        if(!CookEntryRegistryDetail::RegisterParsedVirtualPath(m_assetKindText, virtualPath, context.seenVirtualPathHashes))
             return false;
         ScopeExit rollbackSeenPath([&]()noexcept{
-            if(resolvedVirtualPath)
-                context.seenVirtualPathHashes.erase(resolvedVirtualPath.hash());
+            context.seenVirtualPathHashes.erase(virtualPath.hash());
         });
 
         m_entries.push_back(Move(entry));

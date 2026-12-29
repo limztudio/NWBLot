@@ -25,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ab"))
 from gpu_timing_parse import MAXIMUM_INCONCLUSIVE_POSITIVE_INTERVALS, load_name_symbols
 from experiment_statistics import PairedExperimentAnalysis
 import reflection_benchmark as reflection
-from reflection_gpu_coverage import DEPTH_RANGE_POLICY, HARDWARE, ReflectionGpuCoverage
+from reflection_gpu_coverage import DEPTH_RANGE_POLICY, FRAME, HARDWARE, ReflectionGpuCoverage
 import caustic_timing_qualification as caustic
 from caustic_workload import CausticWorkload
 from reflection_benchmark import LIT_POSITIVE_FRAME_REPORTS
@@ -33,7 +33,7 @@ from gpu_timing_evidence import GpuTimingEvidence
 from renderer_wall_frame_evidence import WALL_FRAME_POLICY, SYNTHETIC_FRAME_REASON, RendererWallFrameEvidence
 from renderer_workload_log_policy import RendererWorkloadLogPolicy
 from renderer_trial_comparison import RendererTrialComparison
-from renderer_workload_registry import FRAME, LIT_TRANSPARENT_MULTI, RendererWorkloadRegistry
+from renderer_workload_registry import LIT_TRANSPARENT_MULTI, RendererWorkloadRegistry
 from smoke_volume_identity import file_identity
 from renderer_benchmark_identity import RendererBenchmarkIdentity
 from smoke_failure_reporting import write_failure_report
@@ -109,7 +109,7 @@ def configure_environment(base, workload, timing_file):
 def validate_inactive_scopes(scopes, workload):
     unexpected = [scope for scope in workload.inactive_scopes if scope in scopes]
     if unexpected:
-        raise SmokeFailure("inactive reflection scopes recorded GPU work: " + ", ".join(unexpected))
+        raise SmokeFailure("inactive scopes recorded GPU work: " + ", ".join(unexpected))
 
 
 def validate_coverage(scopes, workload, report_count, minimum_frames):
@@ -194,7 +194,7 @@ def acquire_trial(args, arm, workload, block, position, symbols):
         validate_inactive_scopes(timing_evidence.summarize_intervals(finalized), workload)
         report_range = [args.warmup_intervals, args.warmup_intervals + len(selected)]
         return {LIT_ARM: arm.name, LIT_BLOCK: block, LIT_POSITION: position, LIT_REPORTS: len(selected), LIT_POSITIVE_FRAME_REPORTS: timing_evidence.positive_frame_reports(selected), LIT_RETAINED_REPORT_RANGE: report_range, LIT_NATIVE_HARDWARE_DISPATCHES_PER_RANGE: getattr(args, arm.name + "_hardware_dispatches_per_range")
-                if HARDWARE in workload.scopes else None, LIT_WALL_FRAME: RendererWallFrameEvidence.summarize_wall_frames(text, timing_text, workload, report_range),
+                if HARDWARE in workload.scopes else None, LIT_WALL_FRAME: RendererWallFrameEvidence.summarize_wall_frames(text, timing_text, "ReflectionSmokeProject" if workload.reflection_policy is not None else None, report_range),
             "caustic_warmup_scopes": timing_evidence.summarize_intervals(finalized[:args.warmup_intervals]) if workload.validate_log is RendererWorkloadLogPolicy.caustic_log else None, LIT_SCOPES: timing_evidence.summarize_intervals(selected), LIT_RUNTIME_SIGNATURE: signature,
             LIT_ARTIFACTS: str(directory), "cache_after": RendererBenchmarkIdentity.cache_identity(arm.runtime)}
     finally:

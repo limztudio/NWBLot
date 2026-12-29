@@ -476,7 +476,7 @@ b8 AreLightSpaceComputePipelinesReady(const GpuKernelPipelineCache cache, const 
     for(u32 index = 0u; index < s_LightSpaceComputePipelineTableCount; ++index){
         if(ShouldSkipLightSpacePipeline(index, csg, hardwareCsg))
             continue;
-        if(!cache.findPipeline(SelectLightSpaceComputeShader(index, hardwareCsg).name(), SelectLightSpaceComputeVariant(index, hardwareCsg)).has_value())
+        if(!cache.findPipeline(SelectLightSpaceComputeShader(index, hardwareCsg).name(), SelectLightSpaceComputeVariant(index, hardwareCsg), IsLightSpaceCsgFallbackPipelineIndex(index, hardwareCsg)).has_value())
             return false;
     }
     return true;
@@ -866,9 +866,9 @@ b8 LightSpaceResourceSet::ensureLightSpaceShadowPipelines(){
             continue;
         const AssetRef<ComputeShader> shaderRef = SelectLightSpaceComputeShader(index, hardwareCsg);
         const StringView variant = SelectLightSpaceComputeVariant(index, hardwareCsg);
-        if(this.m_kernelPipelineCache.findPipeline(shaderRef.name(), variant).has_value())
-            continue;
         const b8 includeAccelStruct = IsLightSpaceCsgFallbackPipelineIndex(index, hardwareCsg);
+        if(this.m_kernelPipelineCache.findPipeline(shaderRef.name(), variant, includeAccelStruct).has_value())
+            continue;
         if(!RegisterRendererComputePipeline(s_SubsystemNameShadow, this.m_kernelPipelineCache, device, this.m_shaderSystem, shaderRef.name(), variant, includeAccelStruct)){
             state.m_pipelineFailed = true;
             return false;

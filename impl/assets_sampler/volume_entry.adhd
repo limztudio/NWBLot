@@ -8,11 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<Sampler> CookSamplerVolumeEntry(const SamplerCookEntry entry){
-    return BuildSamplerAsset(entry);
-}
-
-registration CookEntry(SamplerCookEntry, Sampler, SamplerAssetCodec, s_SamplerMetaDiagnosticPrefix, false, "sampler", false, ParseSamplerCookMetadataValue, CookSamplerVolumeEntry);
+registration CookEntry(SamplerCookEntry, Sampler, SamplerAssetCodec, s_SamplerMetaDiagnosticPrefix, false, "sampler", false, ParseSamplerCookMetadata, BuildSamplerAsset);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

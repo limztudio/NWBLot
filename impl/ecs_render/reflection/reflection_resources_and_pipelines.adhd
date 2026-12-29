@@ -329,7 +329,7 @@ ReflectionFrameSnapshot RendererReflectionSystem::snapshotFrameResources(
                 snapshot.hardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V2);
         }
         else if(csg){
-            snapshot.shadePipelineReady = this.m_kernelPipelineCache.findPipeline(shadeId, s_ShaderArchiveDefaultVariant).has_value();
+            snapshot.shadePipelineReady = this.m_kernelPipelineCache.findPipeline(shadeId, s_ShaderArchiveDefaultVariant, false).has_value();
             const b8 diagnosticsActive = CanEnableDebugRuntime() && debugOptions.diagnosticsEnabled;
             if(!scene.opticalScene.hasUnspecifiedBoundaries && snapshot.shadePipelineReady){
                 if(diagnosticsActive){
@@ -368,7 +368,7 @@ ReflectionFrameSnapshot RendererReflectionSystem::snapshotFrameResources(
             }
         }
         else{
-            snapshot.shadePipelineReady = this.m_kernelPipelineCache.findPipeline(shadeId, s_ShaderArchiveDefaultVariant).has_value();
+            snapshot.shadePipelineReady = this.m_kernelPipelineCache.findPipeline(shadeId, s_ShaderArchiveDefaultVariant, false).has_value();
             if(snapshot.shadePipelineReady){
                 if(!scene.opticalScene.hasUnspecifiedBoundaries)
                     snapshot.hardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V13);
@@ -381,13 +381,13 @@ ReflectionFrameSnapshot RendererReflectionSystem::snapshotFrameResources(
             }
         }
         if(snapshot.hardwareVariant.has_value()){
-            selectedHardwareReady = this.m_kernelPipelineCache.findPipeline(resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, snapshot.hardwareVariant.value())).has_value();
+            selectedHardwareReady = this.m_kernelPipelineCache.findPipeline(resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, snapshot.hardwareVariant.value()), true).has_value();
             if(selectedHardwareReady && snapshot.fastHardwareVariant.has_value())
-                selectedHardwareReady = this.m_kernelPipelineCache.findPipeline(resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, snapshot.fastHardwareVariant.value())).has_value();
+                selectedHardwareReady = this.m_kernelPipelineCache.findPipeline(resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, snapshot.fastHardwareVariant.value()), true).has_value();
             if(selectedHardwareReady && snapshot.opticalFastHardwareVariant.has_value())
-                selectedHardwareReady = this.m_kernelPipelineCache.findPipeline(resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, snapshot.opticalFastHardwareVariant.value())).has_value();
+                selectedHardwareReady = this.m_kernelPipelineCache.findPipeline(resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, snapshot.opticalFastHardwareVariant.value()), true).has_value();
             if(selectedHardwareReady && snapshot.opticalStreamHardwareVariant.has_value())
-                selectedHardwareReady = this.m_kernelPipelineCache.findPipeline(resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, snapshot.opticalStreamHardwareVariant.value())).has_value();
+                selectedHardwareReady = this.m_kernelPipelineCache.findPipeline(resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, snapshot.opticalStreamHardwareVariant.value()), true).has_value();
         }
     }
     const ReflectionRadianceBinding base(this.m_resources.opaqueRadiance, this.m_resources.parameters.opaqueRadiance, this.m_resources.parameters.opaqueOutput);

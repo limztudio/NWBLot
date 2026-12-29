@@ -82,10 +82,43 @@ const u32 s_GpuKernelPushConstantBytes = 128u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-StringView ResolveEffectiveShaderVariant(const StringView variantName){
-    if(variantName.empty())
-        return s_GpuKernelDefaultVariantName;
-    return variantName;
+b8 IsSingleShaderVariant(const StringView variant){
+    return !variant.empty() && variant.find("|") == usize.max;
+}
+
+Expected<Array<StringView, StageCount>> ParseShaderStageVariants<const usize StageCount>(const StringView key){
+    Array<StringView, StageCount> variants;
+    usize count = 0u;
+    StringView rest = key;
+    while(true){
+        if(rest.empty() || count == StageCount)
+            return MakeUnexpected(Failure());
+        const usize separator = rest.find("|");
+        if(separator == usize.max){
+            variants[count] = rest;
+            ++count;
+            break;
+        }
+        if(separator == 0u)
+            return MakeUnexpected(Failure());
+        variants[count] = rest.substr(0u, separator);
+        ++count;
+        rest = rest.substr(separator + 1u);
+    }
+    if(count == StageCount)
+        return variants;
+    if(count == 1u){
+        for(usize i = 1u; i < StageCount; ++i)
+            variants[i] = variants[0u];
+        return variants;
+    }
+    if(count == 2u && (StageCount == 3u || StageCount == 5u)){
+        variants[StageCount - 1u] = variants[1u];
+        for(usize i = 1u; i + 1u < StageCount; ++i)
+            variants[i] = variants[0u];
+        return variants;
+    }
+    return MakeUnexpected(Failure());
 }
 
 u64 Fnv1a64MixByte(const u64 h, const u8 b){
@@ -485,11 +518,10 @@ Optional<PipelineHandleT> FindCachedStagePairPipeline<PipelineHandleT>(
 ){
     if(!table.contains(primaryShaderId))
         return Optional<PipelineHandleT>();
-    const StringView effectiveVariant = ResolveEffectiveShaderVariant(variantName);
     const Vector<CachedStagePairPipeline<PipelineHandleT>> variants = table.at(primaryShaderId);
     for(usize i = 0u; i < variants.size(); ++i){
         const CachedStagePairPipeline<PipelineHandleT> entry = variants[i];
-        if(MatchesCachedStagePairPipeline<PipelineHandleT>(entry, amplificationShaderId, hullShaderId, domainShaderId, geometryShaderId, fragmentShaderId, stateKey, effectiveVariant, includeAccelStruct, loadOptionsKey))
+        if(MatchesCachedStagePairPipeline<PipelineHandleT>(entry, amplificationShaderId, hullShaderId, domainShaderId, geometryShaderId, fragmentShaderId, stateKey, variantName, includeAccelStruct, loadOptionsKey))
             return Optional<PipelineHandleT>(entry.pipeline);
     }
     return Optional<PipelineHandleT>();
@@ -510,12 +542,11 @@ b8 RegisterCachedStagePairPipeline<PipelineHandleT>(
     const PipelineHandleT pipeline,
     const b8 pipelineValid
 ){
-    if(!pipelineValid || primaryShaderId == s_NameNone)
+    if(!pipelineValid || primaryShaderId == s_NameNone || variantName.empty())
         return false;
-    const StringView effectiveVariant = ResolveEffectiveShaderVariant(variantName);
     mut Vector<CachedStagePairPipeline<PipelineHandleT>> variants = table[primaryShaderId];
     for(usize i = 0u; i < variants.size(); ++i){
-        if(MatchesCachedStagePairPipeline<PipelineHandleT>(variants[i], amplificationShaderId, hullShaderId, domainShaderId, geometryShaderId, fragmentShaderId, stateKey, effectiveVariant, includeAccelStruct, loadOptionsKey)){
+        if(MatchesCachedStagePairPipeline<PipelineHandleT>(variants[i], amplificationShaderId, hullShaderId, domainShaderId, geometryShaderId, fragmentShaderId, stateKey, variantName, includeAccelStruct, loadOptionsKey)){
             variants[i].pipeline = pipeline;
             return true;
         }
@@ -529,7 +560,7 @@ b8 RegisterCachedStagePairPipeline<PipelineHandleT>(
     added.stateKey = stateKey;
     added.includeAccelStruct = includeAccelStruct;
     added.loadOptionsKey = loadOptionsKey;
-    added.variantName = String(effectiveVariant);
+    added.variantName = String(variantName);
     added.pipeline = pipeline;
     variants.push_back(added);
     return true;
@@ -584,174 +615,24 @@ u32 InvalidateStagePairTableShader<PipelineHandleT>(
     return removed;
 }
 
-void SplitGraphicsStageCacheVariantKey(
-    const StringView variantName,
-    out StringView outVertex,
-    out StringView outHull,
-    out StringView outDomain,
-    out StringView outGeometry,
-    out StringView outFragment
-){
-    const StringView effective = ResolveEffectiveShaderVariant(variantName);
-    Array<StringView, 5u> parts;
-    usize partCount = 0u;
-    StringView rest = effective;
-    while(partCount < 4u){
-        const usize sep = rest.find("|");
-        if(sep == usize.max)
-            break;
-        parts[partCount] = ResolveEffectiveShaderVariant(rest.substr(0u, sep));
-        ++partCount;
-        rest = rest.substr(sep + 1u);
-    }
-    parts[partCount] = ResolveEffectiveShaderVariant(rest);
-    ++partCount;
-
-    if(partCount == 1u){
-        outVertex = parts[0];
-        outHull = parts[0];
-        outDomain = parts[0];
-        outGeometry = parts[0];
-        outFragment = parts[0];
-        return;
-    }
-    if(partCount == 2u){
-        outVertex = parts[0];
-        outHull = parts[0];
-        outDomain = parts[0];
-        outGeometry = parts[0];
-        outFragment = parts[1];
-        return;
-    }
-    if(partCount == 5u){
-        outVertex = parts[0];
-        outHull = parts[1];
-        outDomain = parts[2];
-        outGeometry = parts[3];
-        outFragment = parts[4];
-        return;
-    }
-    outVertex = parts[0];
-    outHull = parts[1];
-    outDomain = parts[2];
-    if(partCount == 3u){
-        outGeometry = parts[0];
-        outFragment = parts[2];
-        return;
-    }
-    outGeometry = parts[3];
-    outFragment = parts[0];
-}
-
-void SplitMeshletStageCacheVariantKey(
-    const StringView variantName,
-    out StringView outAmplification,
-    out StringView outMesh,
-    out StringView outFragment
-){
-    const StringView effective = ResolveEffectiveShaderVariant(variantName);
-    Array<StringView, 3u> parts;
-    usize partCount = 0u;
-    StringView rest = effective;
-    while(partCount < 2u){
-        const usize sep = rest.find("|");
-        if(sep == usize.max)
-            break;
-        parts[partCount] = ResolveEffectiveShaderVariant(rest.substr(0u, sep));
-        ++partCount;
-        rest = rest.substr(sep + 1u);
-    }
-    parts[partCount] = ResolveEffectiveShaderVariant(rest);
-    ++partCount;
-
-    if(partCount == 1u){
-        outAmplification = parts[0];
-        outMesh = parts[0];
-        outFragment = parts[0];
-        return;
-    }
-    if(partCount == 2u){
-        outAmplification = parts[0];
-        outMesh = parts[0];
-        outFragment = parts[1];
-        return;
-    }
-    outAmplification = parts[0];
-    outMesh = parts[1];
-    outFragment = parts[2];
-}
-
-void SplitRayTracingStageCacheVariantKey(
-    const StringView variantName,
-    out StringView outRayGen,
-    out StringView outMiss,
-    out StringView outClosestHit,
-    out StringView outAnyHit,
-    out StringView outIntersection,
-    out StringView outCallable
-){
-    const StringView effective = ResolveEffectiveShaderVariant(variantName);
-    Array<StringView, 6u> parts;
-    usize partCount = 0u;
-    StringView rest = effective;
-    while(partCount < 5u){
-        const usize sep = rest.find("|");
-        if(sep == usize.max)
-            break;
-        parts[partCount] = ResolveEffectiveShaderVariant(rest.substr(0u, sep));
-        ++partCount;
-        rest = rest.substr(sep + 1u);
-    }
-    parts[partCount] = ResolveEffectiveShaderVariant(rest);
-    ++partCount;
-
-    outRayGen = parts[0];
-    if(partCount == 1u){
-        outMiss = parts[0];
-        outClosestHit = parts[0];
-        outAnyHit = parts[0];
-        outIntersection = parts[0];
-        outCallable = parts[0];
-        return;
-    }
-    outMiss = parts[0];
-    if(partCount > 1u)
-        outMiss = parts[1];
-    outClosestHit = parts[0];
-    if(partCount > 2u)
-        outClosestHit = parts[2];
-    outAnyHit = parts[0];
-    if(partCount > 3u)
-        outAnyHit = parts[3];
-    outIntersection = parts[0];
-    if(partCount > 4u)
-        outIntersection = parts[4];
-    outCallable = parts[0];
-    if(partCount > 5u)
-        outCallable = parts[5];
-}
-
 String MakeStagePairCacheVariantKey(
     const StringView amplificationVariantName,
     const StringView primaryVariantName,
     const StringView fragmentVariantName
 ){
-    const StringView effectiveAmplification = ResolveEffectiveShaderVariant(amplificationVariantName);
-    const StringView effectivePrimary = ResolveEffectiveShaderVariant(primaryVariantName);
-    const StringView effectiveFragment = ResolveEffectiveShaderVariant(fragmentVariantName);
-    if(effectiveAmplification == effectivePrimary){
-        if(effectivePrimary == effectiveFragment)
-            return String(effectivePrimary);
-        String combined(effectivePrimary);
+    if(amplificationVariantName == primaryVariantName){
+        if(primaryVariantName == fragmentVariantName)
+            return String(primaryVariantName);
+        String combined(primaryVariantName);
         combined.push_back('|');
-        combined.append(effectiveFragment);
+        combined.append(fragmentVariantName);
         return combined;
     }
-    String combined(effectiveAmplification);
+    String combined(amplificationVariantName);
     combined.push_back('|');
-    combined.append(effectivePrimary);
+    combined.append(primaryVariantName);
     combined.push_back('|');
-    combined.append(effectiveFragment);
+    combined.append(fragmentVariantName);
     return combined;
 }
 
@@ -762,28 +643,23 @@ String MakeGraphicsStageCacheVariantKey(
     const StringView geometryVariantName,
     const StringView fragmentVariantName
 ){
-    const StringView effectiveVertex = ResolveEffectiveShaderVariant(vertexVariantName);
-    const StringView effectiveHull = ResolveEffectiveShaderVariant(hullVariantName);
-    const StringView effectiveDomain = ResolveEffectiveShaderVariant(domainVariantName);
-    const StringView effectiveGeometry = ResolveEffectiveShaderVariant(geometryVariantName);
-    const StringView effectiveFragment = ResolveEffectiveShaderVariant(fragmentVariantName);
-    if(effectiveVertex == effectiveHull && effectiveVertex == effectiveDomain && effectiveVertex == effectiveGeometry){
-        if(effectiveVertex == effectiveFragment)
-            return String(effectiveVertex);
-        String combined(effectiveVertex);
+    if(vertexVariantName == hullVariantName && vertexVariantName == domainVariantName && vertexVariantName == geometryVariantName){
+        if(vertexVariantName == fragmentVariantName)
+            return String(vertexVariantName);
+        String combined(vertexVariantName);
         combined.push_back('|');
-        combined.append(effectiveFragment);
+        combined.append(fragmentVariantName);
         return combined;
     }
-    String combined(effectiveVertex);
+    String combined(vertexVariantName);
     combined.push_back('|');
-    combined.append(effectiveHull);
+    combined.append(hullVariantName);
     combined.push_back('|');
-    combined.append(effectiveDomain);
+    combined.append(domainVariantName);
     combined.push_back('|');
-    combined.append(effectiveGeometry);
+    combined.append(geometryVariantName);
     combined.push_back('|');
-    combined.append(effectiveFragment);
+    combined.append(fragmentVariantName);
     return combined;
 }
 

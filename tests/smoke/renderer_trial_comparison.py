@@ -2,11 +2,10 @@ import math
 import statistics
 
 from reflection_benchmark import LIT_POSITIVE_FRAME_REPORTS
-from reflection_gpu_coverage import DEPTH
+from reflection_gpu_coverage import DEPTH, FRAME
 from gpu_timing_parse import MAXIMUM_INCONCLUSIVE_POSITIVE_INTERVALS
 from experiment_statistics import PairedExperimentAnalysis
 from renderer_wall_frame_evidence import WALL_FRAME_POLICY, SYNTHETIC_FRAME_REASON
-from renderer_workload_registry import FRAME
 from window_capture_outcome import SmokeFailure
 
 LIT_ELIGIBLE = "eligible"

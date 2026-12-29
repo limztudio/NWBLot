@@ -62,6 +62,10 @@ def compute_fnv64(data: bytes) -> int:
     return value
 
 
+def name_token(identity: bytes) -> bytes:
+    return "_".join(f"{lane:016x}" for lane in struct.unpack("<8Q", identity)).encode("ascii")
+
+
 def encode_artifact_bytes(
     flags: int,
     param_sha256: bytes,
@@ -87,6 +91,10 @@ def encode_artifact_bytes(
         compute_fnv64(payload_section),
     )
     return header + bytes(payload_section)
+
+
+def encode_volume_artifact(identity: bytes, payload: bytes) -> bytes:
+    return encode_artifact_bytes(0, bytes(32), b"", [(0, bytes(64), identity, name_token(identity), payload)])
 
 
 def decode_artifact_bytes(binary: bytes, source: pathlib.Path | str = "<memory>") -> list[tuple[bytes, bytes]]:
@@ -294,7 +302,7 @@ def run_pipeline_tests(args: argparse.Namespace, root: pathlib.Path) -> None:
 
     exemplar = first_cache_path.read_bytes()
     name_hash, _ = decode_artifact_bytes(exemplar, first_cache_path)[0]
-    empty_artifact = encode_artifact_bytes(0, b"\0" * 32, b"", [(0, b"\0" * 64, name_hash, b"", b"")])
+    empty_artifact = encode_volume_artifact(name_hash, b"")
     first_empty = root / "empty-first.nwba"
     second_empty = root / "empty-second.nwba"
     first_empty.write_bytes(empty_artifact)
@@ -311,7 +319,7 @@ def run_pipeline_tests(args: argparse.Namespace, root: pathlib.Path) -> None:
     mixed.mkdir()
     mixed_payloads = {bytes([i + 1]) * 64: payload for i, payload in enumerate((b"", b"a", b"b", b"c", b"d"))}
     for i, (key, payload) in enumerate(mixed_payloads.items()):
-        (mixed / f"entry-{i}.nwba").write_bytes(encode_artifact_bytes(0, bytes(32), b"", [(0, bytes(64), key, b"", payload)]))
+        (mixed / f"entry-{i}.nwba").write_bytes(encode_volume_artifact(key, payload))
     run_command([*volume_gatherer, LIT_INPUT, str(mixed), LIT_OUTPUT, str(empty_output)], root)
     if read_volume(empty_output) != mixed_payloads:
         raise AssertionError("compaction lost an empty asset sharing the following payload's offset")
@@ -408,6 +416,24 @@ def run_pipeline_tests(args: argparse.Namespace, root: pathlib.Path) -> None:
         raise AssertionError(f"pipeline launcher accepted or replaced an explicitly empty domain:\n{failure_output[-4000:]}")
     if read_volume(cooked_directory) != combined_payloads:
         raise AssertionError("an empty launcher build domain changed the previously cooked volume")
+
+    invalid_path = root / "invalid-metadata.nwba"
+    token = name_token(name_hash)
+    for label, flags, source, spelling in (
+        ("empty virtual path", 0, b"", b""),
+        ("mismatched virtual path", 0, b"", b"project/samplers/different"),
+        ("embedded null", 0, b"", b"project/samplers/first\0unexpected"),
+        ("mismatched identifier", 0, b"", name_token(bytes(64))),
+        ("unknown flags", 2, b"", token),
+        ("unknown standalone flags", 3, b"cache", token),
+        ("missing cache source", 1, b"", token),
+        ("embedded null in cache source", 1, b"cache\0source", token),
+        ("unexpected cache source", 0, b"cache", token),
+    ):
+        invalid_path.write_bytes(encode_artifact_bytes(flags, bytes(32), source, [(0, bytes(64), name_hash, spelling, b"other")]))
+        diagnostic = run_command([*volume_gatherer, LIT_INPUT, str(invalid_path), LIT_OUTPUT, str(gathered_directory)], root, failure=True)
+        if "invalid built asset" not in diagnostic or read_volume(gathered_directory) != combined_payloads:
+            raise AssertionError(f"the gatherer failed to reject {label} atomically")
 
     corrupt_path = root / "corrupt.nwba"
     artifact_bytes = bytearray(read_manifest_artifact_paths(combined_directory)[0].read_bytes())

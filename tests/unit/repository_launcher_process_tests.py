@@ -223,7 +223,7 @@ class LauncherProfileProcessTests(unittest.TestCase):
     def test_stop_failure_closes_started_profile_session_before_application_spawn(self):
         for detach in (False, True):
             with self.subTest(detach=detach):
-                args = argparse.Namespace(dry_run=False, kill_existing=True, detach=detach)
+                args = argparse.Namespace(dry_run=False, kill_existing=True, detach=detach, run_seconds=None)
                 profile_process = mock.Mock()
                 session = ProfileSession(12345, Path("logserver"), profile_process)
                 with (mock.patch.object(ProcessLauncher, LIT_VALIDATE_LAUNCH_PATHS), mock.patch.object(ProfileSessionController, LIT_START_PROFILE_SESSION, return_value=session) as start_profile, mock.patch.object(HostProbe, LIT_HOST_PLATFORM_NAME, return_value=launcher.PLATFORM_LINUX),

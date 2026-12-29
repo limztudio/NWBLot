@@ -1,20 +1,15 @@
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
 import reflection_benchmark as reflection
-from reflection_gpu_coverage import (BUILD_ARGS, DEPTH, HARDWARE, ReflectionGpuCoverage, SPATIAL, TEMPORAL)
+from reflection_gpu_coverage import BUILD_ARGS, COMPOSITE, CONTROLS, DEPTH, FRAME, HARDWARE, OBSERVED_CONTROLS, ReflectionGpuCoverage, SPATIAL, TEMPORAL
 from caustic_workload import CausticWorkload, PHOTONS as CAUSTIC_PHOTONS, RESOLVE as CAUSTIC_RESOLVE, PRESETS as CAUSTIC_PRESETS
 from renderer_workload_log_policy import RendererWorkloadLogPolicy
 from window_capture_outcome import SmokeFailure
 
 LIT_REFLECTION_OPTICAL_INSIDE = "reflection-optical-inside"
-LIT_AVBOIT_REFRACTION_ACCUMULATION = "avboit-refraction-accumulation"
-LIT_RENDER_OPAQUE_REGULAR = "render.opaque_regular"
 LIT_RENDER_SHADOW_VISIBILITY = "render.shadow_visibility"
-LIT_RENDER_DEFERRED_LIGHTING = "render.deferred_lighting"
-LIT_RENDER_DEFERRED_COMPOSITE = "render.deferred_composite"
-LIT_RENDER_DEFERRED_PRESENT = "render.deferred_present"
 LIT_HARDWARE = "hardware"
 LIT_OPTICAL_INSIDE = "optical_inside"
 LIT_NWB_SOFT_SHADOW_TEST_ANGLE = "NWB_SOFT_SHADOW_TEST_ANGLE"
@@ -26,15 +21,15 @@ LIT_N_0_016666667 = "0.016666667"
 LIT_ROUGH = "rough"
 LIT_N_0_03 = "0.03"
 LIT_N_0_15 = "0.15"
-FRAME = "render.frame"
-OCCUPANCY = "render.avboit_occupancy"
-CONTROLS = (LIT_RENDER_OPAQUE_REGULAR, LIT_RENDER_SHADOW_VISIBILITY, LIT_RENDER_DEFERRED_LIGHTING)
-OBSERVATIONS = (LIT_RENDER_DEFERRED_COMPOSITE, LIT_RENDER_DEFERRED_PRESENT)
-AVBOIT = ("render.avboit_clear", OCCUPANCY, "render.avboit_depth_warp", "render.avboit_extinction", "render.avboit_integration", "render.avboit_accumulate")
-SHADOW_CONTROLS = (LIT_RENDER_OPAQUE_REGULAR, LIT_RENDER_DEFERRED_LIGHTING, LIT_RENDER_DEFERRED_COMPOSITE, LIT_RENDER_DEFERRED_PRESENT)
-SHADOW_PHASES = (LIT_RENDER_SHADOW_VISIBILITY, "render.shadow_opaque_trace", "render.shadow_geometry_downsample", "render.shadow_opaque_temporal", "render.shadow_opaque_resolve",
-    "render.shadow_transparent_trace", "render.shadow_transparent_temporal", "render.shadow_transparent_resolve")
-SHADOW_INACTIVE = ("render.caustic_photons", "render.caustic_resolve")
+DEPTH_WARP = "render.avboit_depth_warp"
+AVBOIT = (DEPTH_WARP, "render.avboit_integration")
+REFRACTION_CAPTURE = "render.avboit.refraction_capture"
+REFRACTION_RESOLVE = "render.avboit.refraction_resolve"
+REFRACTION = (REFRACTION_CAPTURE, REFRACTION_RESOLVE)
+SHADOW_CONTROLS = tuple(scope for scope in OBSERVED_CONTROLS if scope != LIT_RENDER_SHADOW_VISIBILITY)
+SHADOW_PHASES = (LIT_RENDER_SHADOW_VISIBILITY, "render.shadow_opaque_trace", "render.shadow_geometry_downsample", "render.shadow_combined_temporal",
+    "render.shadow_transparent_trace", "render.shadow_transparent_resolve")
+SHADOW_INACTIVE = (COMPOSITE, CAUSTIC_PHOTONS, CAUSTIC_RESOLVE, "render.shadow_opaque_temporal", "render.shadow_opaque_resolve", "render.shadow_transparent_temporal")
 
 
 @dataclass(frozen=True)
@@ -68,6 +63,8 @@ class Workload:
             raise SmokeFailure("workload controls must be a nonempty unique tuple")
         if any(scope not in self.scopes for scope in controls):
             raise SmokeFailure("workload control is not an observed scope")
+        if self.secondary_scope not in self.scopes or set(self.scopes).intersection(self.inactive_scopes):
+            raise SmokeFailure("workload requires an active target and disjoint active and inactive scopes")
         if FRAME in controls or self.secondary_scope in controls:
             raise SmokeFailure("workload target cannot also be a control")
 
@@ -86,7 +83,9 @@ class RendererWorkloadRegistry:
         variant = reflection.Variant(name, mode, temporal=temporal, spatial=spatial, feedback=False)
         policy = ReflectionPolicy(family, variant, roughness)
         required = tuple(ReflectionGpuCoverage.required_scopes(variant, policy.history_samples))
-        inactive = tuple(scope for scope in reflection.KERNELS if scope not in required)
+        if name == LIT_REFLECTION_OPTICAL_INSIDE:
+            required += REFRACTION
+        inactive = tuple(scope for scope in (COMPOSITE, *reflection.KERNELS) if scope not in required)
         workload = Workload(name, 960, 720, tuple((scope, 1) for scope in required), target_scope, (), RendererWorkloadLogPolicy.reflection_log, policy, inactive)
         _, overrides = reflection.timed_environment({}, RendererWorkloadLogPolicy.reflection_arguments(workload), variant, Path("timing.txt"))
         del overrides[LIT_NWB_GPU_TIMING_FILE]
@@ -94,9 +93,9 @@ class RendererWorkloadRegistry:
 
     @staticmethod
     def workloads():
-        scopes = (FRAME, *CONTROLS, *OBSERVATIONS, *AVBOIT)
-        result = {LIT_TRANSPARENT_MULTI: Workload(LIT_TRANSPARENT_MULTI, 1280, 900, tuple((scope, 1) for scope in scopes), OCCUPANCY, (("NWB_AVBOIT_SMOKE_TIMING", "1"), ("NWB_TRANSPARENT_MULTI_SPIN_ANGLE", "0"),
-             (LIT_NWB_RENDERER_BASELINE_FIXED_DELTA_SECONDS, LIT_N_0_016666667)), RendererWorkloadLogPolicy.transparent_multi_log)}
+        scopes = (FRAME, *OBSERVED_CONTROLS, *AVBOIT, *REFRACTION)
+        result = {LIT_TRANSPARENT_MULTI: Workload(LIT_TRANSPARENT_MULTI, 1280, 900, tuple((scope, 1) for scope in scopes), DEPTH_WARP, (("NWB_AVBOIT_SMOKE_TIMING", "1"), ("NWB_TRANSPARENT_MULTI_SPIN_ANGLE", "0"),
+             (LIT_NWB_RENDERER_BASELINE_FIXED_DELTA_SECONDS, LIT_N_0_016666667)), RendererWorkloadLogPolicy.transparent_multi_log, inactive_scopes=(COMPOSITE,))}
         definitions = (("reflection-rough-spatial", LIT_ROUGH, LIT_HARDWARE, .4, False, True, SPATIAL), ("reflection-mirror-spatial", LIT_ROUGH, LIT_HARDWARE, 0.0, False, True, SPATIAL),
             ("reflection-rough-filtered", LIT_ROUGH, LIT_HARDWARE, .4, True, True, SPATIAL), ("reflection-screen-depth", "floor", "screen", 0.0, False, False, DEPTH),
             ("reflection-optical-clear", "optical_clear", LIT_HARDWARE, 0.0, False, False, HARDWARE), ("reflection-optical-csg-cap", "optical_csg_cap", LIT_HARDWARE, 0.0, False, False, HARDWARE),
@@ -104,14 +103,11 @@ class RendererWorkloadRegistry:
         for definition in definitions:
             workload = RendererWorkloadRegistry.reflection_workload(*definition)
             result[workload.name] = workload
-        refraction_accumulation = result[LIT_REFLECTION_OPTICAL_INSIDE]
-        result[LIT_AVBOIT_REFRACTION_ACCUMULATION] = replace(refraction_accumulation, name=LIT_AVBOIT_REFRACTION_ACCUMULATION, scope_multipliers=refraction_accumulation.scope_multipliers + tuple((scope, 1) for scope in AVBOIT),
-            secondary_scope="render.avboit_accumulate")
-        caustic_scopes = (FRAME, *CONTROLS, *OBSERVATIONS, *AVBOIT, CAUSTIC_PHOTONS, CAUSTIC_RESOLVE)
+        caustic_scopes = (FRAME, *OBSERVED_CONTROLS, *AVBOIT, CAUSTIC_PHOTONS, CAUSTIC_RESOLVE)
         for preset in CAUSTIC_PRESETS:
             name = "caustic-" + preset
-            result[name] = Workload(name, 1280, 900, tuple((scope, 1) for scope in caustic_scopes), CAUSTIC_RESOLVE, tuple(CausticWorkload.environment(preset).items()), RendererWorkloadLogPolicy.caustic_log, inactive_scopes=(DEPTH, BUILD_ARGS, HARDWARE,
-                    TEMPORAL, SPATIAL), control_scopes=(*CONTROLS, *OBSERVATIONS, CAUSTIC_PHOTONS))
+            result[name] = Workload(name, 1280, 900, tuple((scope, 1) for scope in caustic_scopes), CAUSTIC_RESOLVE, tuple(CausticWorkload.environment(preset).items()), RendererWorkloadLogPolicy.caustic_log, inactive_scopes=(COMPOSITE, DEPTH, BUILD_ARGS, HARDWARE,
+                    TEMPORAL, SPATIAL, *REFRACTION), control_scopes=(*OBSERVED_CONTROLS, CAUSTIC_PHOTONS))
         shadow_scopes = (FRAME, *SHADOW_CONTROLS, *SHADOW_PHASES)
         for name, angle, radius in (("shadow-zero-extent", "0", "0"), ("shadow-finite-extent", LIT_N_0_03, LIT_N_0_15), ("shadow-zero-directional", "0", LIT_N_0_15), ("shadow-zero-punctual", LIT_N_0_03, "0")):
             result[name] = Workload(name, 1280, 900, tuple((scope, 1) for scope in shadow_scopes), LIT_RENDER_SHADOW_VISIBILITY, (("NWB_SOFT_SHADOW_TEST_TIMING", "1"), (LIT_NWB_SOFT_SHADOW_TEST_ANGLE, angle), (LIT_NWB_SOFT_SHADOW_TEST_SOURCE_RADIUS, radius),

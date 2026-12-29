@@ -93,7 +93,7 @@ class ProcessLauncher:
         retain_processes = False
         process_completed = False
         try:
-            run_seconds = getattr(args, "run_seconds", None)
+            run_seconds = args.run_seconds
             if run_seconds is not None and (not math.isfinite(run_seconds) or run_seconds <= 0.0):
                 raise SystemExit(MSG_POSITIVE_RUN_SECONDS)
             if run_seconds is not None and args.detach:

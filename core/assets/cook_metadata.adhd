@@ -93,6 +93,9 @@ extern b8 AddPlannedFileCount(const u64 a0, mut u64 a1);
 [cpp_name("::NWB::Core::Assets::ReadCookDependencyEntry")]
 extern Expected<T> ReadCookDependencyEntry<T>(const CookDependencyItemContext context, const StringView prefix, const auto reader);
 
+[cpp_name("::NWB::Core::Assets::ReadDynamicCookDependencyEntry")]
+extern Expected<T> ReadDynamicCookDependencyEntry<T>(const CookDependencyItemContext context, const StringView prefix, const auto reader);
+
 [cpp_name("::NWB::Core::Assets::ReadCookDependencyWith")]
 extern Expected<T> ReadCookDependencyWith<T>(const CookDependencyItemContext context, const StringView prefix, const auto reader);
 

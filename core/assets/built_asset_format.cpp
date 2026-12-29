@@ -11,6 +11,8 @@
 #include "built_asset_format.h"
 
 #include <global/binary.h>
+#include <global/name_hash_text.h>
+#include <global/text_utils.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -28,6 +30,51 @@ namespace BuiltAssetFormatDetail{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+using VirtualPathToken = Array<char, NameHashTextCodec::s_TextLength + 1u>;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[[nodiscard]] static b8 ValidArtifactSource(const u32 flags, const AStringView source)noexcept{
+    if(flags == 0u)
+        return source.empty();
+    return flags == s_BuiltAssetFlagStandalone && !source.empty() && !HasEmbeddedNull(source);
+}
+
+[[nodiscard]] static AStringView FormatVirtualPathToken(const NameHash& hash, VirtualPathToken& token)noexcept{
+    NameHashTextCodec::Format(token.data(), token.size(), hash);
+    return AStringView(token.data(), NameHashTextCodec::s_TextLength);
+}
+
+[[nodiscard]] static b8 AppendVirtualPathText(Vector<u8, ScratchArena>& bytes, const Name& path){
+    const AStringView text = path.resolvedText();
+    const auto textHash = ComputeNameHash(text);
+    if(!text.empty() && textHash && *textHash == path.identityHash())
+        return AppendString(bytes, text);
+
+    VirtualPathToken token;
+    return AppendString(bytes, FormatVirtualPathToken(path.identityHash(), token));
+}
+
+[[nodiscard]] static Expected<Name> DecodeVirtualPath(const NameHash& hash, const AStringView text){
+    if(hash == NameHash{} || text.empty())
+        return MakeUnexpected(Failure{});
+    if(text.size() == NameHashTextCodec::s_TextLength){
+        VirtualPathToken token;
+        if(text == FormatVirtualPathToken(hash, token))
+            return Name(hash);
+    }
+    auto path = Name::FromText(text);
+    if(!path || path->identityHash() != hash)
+        return MakeUnexpected(Failure{});
+    return Move(*path);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 b8 EncodeBuiltAssetBytes(
     const u32 flags,
     const Sha256Digest& paramSha256,
@@ -36,7 +83,7 @@ b8 EncodeBuiltAssetBytes(
     Vector<u8, ScratchArena>& outBytes
 ){
     outBytes.clear();
-    if(entries.empty() || entries.size() > static_cast<usize>(Limit<u32>::s_Max))
+    if(!ValidArtifactSource(flags, sourcePathText) || entries.empty() || entries.size() > static_cast<usize>(Limit<u32>::s_Max))
         return false;
 
     usize reserveBytes = sizeof(BuiltAssetFileHeader);
@@ -66,7 +113,7 @@ b8 EncodeBuiltAssetBytes(
         AppendPOD(outBytes, entry.nwbSubIndex);
         AppendPOD(outBytes, entry.assetTypeHash);
         AppendPOD(outBytes, entry.virtualPath.hash());
-        if(!AppendString(outBytes, entry.virtualPath.resolvedText()))
+        if(!AppendVirtualPathText(outBytes, entry.virtualPath))
             return false;
         const u64 payloadSize = static_cast<u64>(entry.payloadBytes.size());
         AppendPOD(outBytes, payloadSize);
@@ -113,10 +160,10 @@ b8 DecodeBuiltAssetBytes(
         return false;
 
     const auto sourcePathText = ReadString(bytes, cursor);
-    if(!sourcePathText)
+    if(!sourcePathText || !ValidArtifactSource(header->flags, *sourcePathText))
         return false;
 
-    constexpr usize s_MinimumEntryBytes = sizeof(u32) + sizeof(NameHash) * 2u + sizeof(u32) + sizeof(u64) * 2u;
+    constexpr usize s_MinimumEntryBytes = sizeof(u32) + sizeof(NameHash) * 2u + sizeof(u32) + 1u + sizeof(u64) * 2u;
     if(header->entryCount > (bytes.size() - cursor) / s_MinimumEntryBytes)
         return false;
 
@@ -142,19 +189,14 @@ b8 DecodeBuiltAssetBytes(
         if(ComputeFnv64Bytes(payloadData, payloadByteCount) != *payloadHashFnv64)
             return false;
 
-        Name virtualPath(*virtualPathHash);
-        if(!virtualPathText->empty()){
-            const auto parsedVirtualPath = Name::FromText(*virtualPathText);
-            if(parsedVirtualPath && parsedVirtualPath->identityHash() == *virtualPathHash)
-                virtualPath = *parsedVirtualPath;
-        }
+        const auto virtualPath = DecodeVirtualPath(*virtualPathHash, *virtualPathText);
         if(!virtualPath)
             return false;
 
         outEntries.push_back(DecodedBuiltAssetEntryView{
             .nwbSubIndex = *nwbSubIndex,
             .assetType = Name(*assetTypeHash),
-            .virtualPath = virtualPath,
+            .virtualPath = *virtualPath,
             .payloadOffset = payloadOffset,
             .payloadSize = payloadByteCount,
         });

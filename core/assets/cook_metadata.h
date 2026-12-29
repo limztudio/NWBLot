@@ -142,14 +142,7 @@ template<typename EntryT, ParseMetadataValueFn<EntryT> ParseValFn>
 template<typename EntryT, typename Reader>
 [[nodiscard]] inline Expected<EntryT> ReadCookDependencyWith(const CookDependencyItemContext& context, const AStringView prefix, Reader&& reader){
     const auto read = [&](const Name path, const Core::Metascript::Value& value){
-        if constexpr(requires{ reader(context.arena, context.assetType, path, context.nwbFilePath, value); })
-            return reader(context.arena, context.assetType, path, context.nwbFilePath, value);
-        else if constexpr(requires{ reader(context.assetType, path, context.nwbFilePath, value); })
-            return reader(context.assetType, path, context.nwbFilePath, value);
-        else if constexpr(requires{ reader(context.arena, path, context.nwbFilePath, value); })
-            return reader(context.arena, path, context.nwbFilePath, value);
-        else
-            return reader(path, context.nwbFilePath, value);
+        return reader(path, context.nwbFilePath, value);
     };
     if(context.document)
         return ParseCookMetadataDocument<EntryT>(context.assetRoot, context.virtualRoot, context.nwbFilePath, *context.document, prefix, read, context.scratchArena);
@@ -163,17 +156,16 @@ template<typename EntryT>
 
 template<typename EntryT>
 [[nodiscard]] inline Expected<EntryT> ReadCookDependencyEntry(const CookDependencyItemContext& context, const AStringView prefix, Expected<EntryT>(*reader)(::ArenaBase&, Name, const Path&, const Core::Metascript::Value&)){
-    return ReadCookDependencyWith<EntryT>(context, prefix, reader);
+    return ReadCookDependencyWith<EntryT>(context, prefix, [&](const Name path, const Path& file, const Core::Metascript::Value& value){
+        return reader(context.arena, path, file, value);
+    });
 }
 
 template<typename EntryT>
-[[nodiscard]] inline Expected<EntryT> ReadCookDependencyEntry(const CookDependencyItemContext& context, const AStringView prefix, Expected<EntryT>(*reader)(Name, Name, const Path&, const Core::Metascript::Value&)){
-    return ReadCookDependencyWith<EntryT>(context, prefix, reader);
-}
-
-template<typename EntryT>
-[[nodiscard]] inline Expected<EntryT> ReadCookDependencyEntry(const CookDependencyItemContext& context, const AStringView prefix, Expected<EntryT>(*reader)(::ArenaBase&, Name, Name, const Path&, const Core::Metascript::Value&)){
-    return ReadCookDependencyWith<EntryT>(context, prefix, reader);
+[[nodiscard]] inline Expected<EntryT> ReadDynamicCookDependencyEntry(const CookDependencyItemContext& context, const AStringView prefix, Expected<EntryT>(*reader)(::ArenaBase&, Name, Name, const Path&, const Core::Metascript::Value&)){
+    return ReadCookDependencyWith<EntryT>(context, prefix, [&](const Name path, const Path& file, const Core::Metascript::Value& value){
+        return reader(context.arena, context.assetType, path, file, value);
+    });
 }
 
 template<typename EntryT, ParseMetadataValueFn<EntryT> ParseValFn>
@@ -412,62 +404,25 @@ void RegisterCookExternalSourceCollector(CookExternalSourceCollectorFunction fun
     }
 
 namespace CookEntryRegistrationDetail{
-template<typename Read>
-[[nodiscard]] consteval b8 CanInvokeDocumentReader()noexcept{
-    return requires(
-        Read read,
-        CookEntryParseContext& context,
-        const Path& root,
-        AStringView virtualRoot,
-        const Path& path,
-        const Core::Metascript::Document& document
-    ){
-        read(context.cookArena, root, virtualRoot, path, document);
-    } || requires(
-        Read read,
-        const Path& root,
-        AStringView virtualRoot,
-        const Path& path,
-        const Core::Metascript::Document& document
-    ){
-        read(root, virtualRoot, path, document);
-    };
-}
+template<typename Entry, const AStringView& DiagnosticPrefix, typename Read, b8 Dynamic>
+struct ValueReader final{
+    [[nodiscard]] static Expected<Entry> ParseValue(const Name virtualPath, const Path& path, const Core::Metascript::Value& value, CookEntryParseContext& context){
+        if constexpr(Dynamic)
+            return Read{}(context.cookArena, context.declaredAssetType, virtualPath, path, value);
+        else if constexpr(requires(Read read){ read(context.cookArena, virtualPath, path, value, context.cpuScheduler); })
+            return Read{}(context.cookArena, virtualPath, path, value, context.cpuScheduler);
+        else if constexpr(requires(Read read){ read(context.cookArena, virtualPath, path, value); })
+            return Read{}(context.cookArena, virtualPath, path, value);
+        else
+            return Read{}(virtualPath, path, value);
+    }
 
-template<typename Read>
-[[nodiscard]] inline decltype(auto) InvokeDocumentReader(
-    CookEntryParseContext& context,
-    const Path& root,
-    const AStringView virtualRoot,
-    const Path& path,
-    const Core::Metascript::Document& document
-){
-    if constexpr(requires(Read read){ read(context.cookArena, root, virtualRoot, path, document); })
-        return Read{}(context.cookArena, root, virtualRoot, path, document);
-    else
-        return Read{}(root, virtualRoot, path, document);
-}
-
-template<typename Read>
-[[nodiscard]] inline decltype(auto) InvokeValueReader(
-    CookEntryParseContext& context,
-    const Name virtualPath,
-    const Path& path,
-    const Core::Metascript::Value& value
-){
-    if constexpr(requires(Read read){ read(context.cookArena, context.declaredAssetType, virtualPath, path, value); })
-        return Read{}(context.cookArena, context.declaredAssetType, virtualPath, path, value);
-    else if constexpr(requires(Read read){ read(context.declaredAssetType, virtualPath, path, value); })
-        return Read{}(context.declaredAssetType, virtualPath, path, value);
-    else if constexpr(requires(Read read){ read(context.cookArena, virtualPath, path, value, context.cpuScheduler); })
-        return Read{}(context.cookArena, virtualPath, path, value, context.cpuScheduler);
-    else if constexpr(requires(Read read){ read(virtualPath, path, value, context.cpuScheduler); })
-        return Read{}(virtualPath, path, value, context.cpuScheduler);
-    else if constexpr(requires(Read read){ read(context.cookArena, virtualPath, path, value); })
-        return Read{}(context.cookArena, virtualPath, path, value);
-    else
-        return Read{}(virtualPath, path, value);
-}
+    [[nodiscard]] static Expected<Entry> ParseDocument(const Path& root, const AStringView virtualRoot, const Path& path, const Core::Metascript::Document& document, CookEntryParseContext& context){
+        return ParseCookMetadataDocument<Entry>(root, virtualRoot, path, document, DiagnosticPrefix, [&](const Name virtualPath, const Core::Metascript::Value& value){
+            return ParseValue(virtualPath, path, value, context);
+        }, context.scratchArena);
+    }
+};
 
 template<typename Build>
 [[nodiscard]] inline decltype(auto) InvokeAssetBuilder(AssetArena& arena, auto& entry){
@@ -489,22 +444,18 @@ template<typename Entry, typename Asset, typename Codec, const AStringView& Diag
     using Bucket = CookEntryBucket<Entry, Asset, Codec>;
     typename Bucket::DocumentParseFunction readDocument;
     typename Bucket::ValueParseFunction readValue = nullptr;
-    if constexpr(!AcceptsValue && CookEntryRegistrationDetail::CanInvokeDocumentReader<Read>()){
-        readDocument = [](const Path& root, const AStringView virtualRoot, const Path& path, const Core::Metascript::Document& document, CookEntryParseContext& context){
-            return CookEntryRegistrationDetail::InvokeDocumentReader<Read>(context, root, virtualRoot, path, document);
-        };
+    if constexpr(AcceptsValue){
+        using Reader = CookEntryRegistrationDetail::ValueReader<Entry, DiagnosticPrefix, Read, false>;
+        readDocument = &Reader::ParseDocument;
+        readValue = &Reader::ParseValue;
     }
     else{
         readDocument = [](const Path& root, const AStringView virtualRoot, const Path& path, const Core::Metascript::Document& document, CookEntryParseContext& context){
-            return ParseCookMetadataDocument<Entry>(root, virtualRoot, path, document, DiagnosticPrefix, [&](const Name virtualPath, const Core::Metascript::Value& value){
-                return CookEntryRegistrationDetail::InvokeValueReader<Read>(context, virtualPath, path, value);
-            }, context.scratchArena);
+            if constexpr(requires(Read read){ read(context.cookArena, root, virtualRoot, path, document); })
+                return Read{}(context.cookArena, root, virtualRoot, path, document);
+            else
+                return Read{}(root, virtualRoot, path, document);
         };
-        if constexpr(AcceptsValue){
-            readValue = [](const Name virtualPath, const Path& path, const Core::Metascript::Value& value, CookEntryParseContext& context){
-                return CookEntryRegistrationDetail::InvokeValueReader<Read>(context, virtualPath, path, value);
-            };
-        }
     }
     const typename Bucket::BuildAssetFunction build = [](Entry& entry, AssetArena& arena, ScratchArena&){
         return CookEntryRegistrationDetail::InvokeAssetBuilder<Build>(arena, entry);
@@ -571,21 +522,14 @@ template<typename Entry, typename Asset, typename Codec, const AStringView& Diag
     Build
 ){
     using Bucket = CookEntryBucket<Entry, Asset, Codec>;
-    typename Bucket::DocumentParseFunction readDocument = [](const Path& root, const AStringView virtualRoot, const Path& path, const Core::Metascript::Document& document, CookEntryParseContext& context){
-        return ParseCookMetadataDocument<Entry>(root, virtualRoot, path, document, DiagnosticPrefix, [&](const Name virtualPath, const Core::Metascript::Value& value){
-            return CookEntryRegistrationDetail::InvokeValueReader<Read>(context, virtualPath, path, value);
-        }, context.scratchArena);
-    };
-    typename Bucket::ValueParseFunction readValue = [](const Name virtualPath, const Path& path, const Core::Metascript::Value& value, CookEntryParseContext& context){
-        return CookEntryRegistrationDetail::InvokeValueReader<Read>(context, virtualPath, path, value);
-    };
+    using Reader = CookEntryRegistrationDetail::ValueReader<Entry, DiagnosticPrefix, Read, true>;
     const typename Bucket::BuildAssetFunction build = [](Entry& entry, AssetArena& arena, ScratchArena&){
         return CookEntryRegistrationDetail::InvokeAssetBuilder<Build>(arena, entry);
     };
     const CookEntryDynamicTypeMatcher matcher = [](const Name assetType, const Span<const Path> logicRoots){
         return Match{}(assetType, logicRoots);
     };
-    return registry.registerDynamicType<Entry, Asset, Codec>(Asset::AssetTypeName(), label, matcher, readDocument, readValue, build, logsFailure);
+    return registry.registerDynamicType<Entry, Asset, Codec>(Asset::AssetTypeName(), label, matcher, &Reader::ParseDocument, &Reader::ParseValue, build, logsFailure);
 }
 
 #define NWB_REGISTER_DYNAMIC_COOK_ENTRY(entryType, assetType, codecType, diagnosticPrefix, labelLiteral, logsFailure, matchFn, parseFn, buildFn) \

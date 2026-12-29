@@ -51,7 +51,7 @@ Expected<ShaderVariantAssignment, ShaderVariantSegmentFailure> TryParseVariantSi
     }
     inOutCursor = segmentEnd + 1u;
 
-    const StringView segment = TrimView(variantSignature.substr(begin, segmentEnd - begin));
+    const StringView segment = variantSignature.substr(begin, segmentEnd - begin);
     ShaderVariantSegmentFailure failure = ShaderVariantSegmentFailure();
     failure.segment = segment;
     if(segment.empty()){
@@ -71,16 +71,9 @@ Expected<ShaderVariantAssignment, ShaderVariantSegmentFailure> TryParseVariantSi
         return MakeUnexpected(failure);
     }
 
-    const StringView defineName = TrimView(segment.substr(0u, equalPos));
-    const StringView defineValue = TrimView(segment.substr(equalPos + 1u));
-    if(defineName.empty() || defineValue.empty()){
-        failure.reason = VariantSignatureSegmentError::InvalidAssignment;
-        return MakeUnexpected(failure);
-    }
-
-    ShaderVariantAssignment assignment = ShaderVariantAssignment();
-    assignment.key = defineName;
-    assignment.value = defineValue;
+    ShaderVariantAssignment assignment;
+    assignment.key = segment.substr(0u, equalPos);
+    assignment.value = segment.substr(equalPos + 1u);
     return assignment;
 }
 
@@ -116,8 +109,10 @@ b8 ValidateVariantSignaturePreamble(
     const StringView variantSignature,
     const b8 definesEmpty
 ){
-    if(variantSignature.empty())
-        return true;
+    if(variantSignature.empty()){
+        error("Meta '{}': shader variant must not be empty", contextLabel);
+        return false;
+    }
     if(variantSignature == s_ShaderDefaultVariantText){
         if(definesEmpty)
             return true;

@@ -2,6 +2,7 @@ import json
 import math
 import statistics
 
+from reflection_gpu_coverage import FRAME
 from window_capture_smoke import SmokeFailure
 from renderer_gather_contract import (
     ARENAS,
@@ -11,6 +12,7 @@ from renderer_gather_contract import (
     GAUGES,
     GPU_BASE,
     GPU_INACTIVE,
+    GPU_OBSERVED,
     GPU_TRANSPARENT,
     LIT_ALLOCATION_DELTAS,
     LIT_ARENAS,
@@ -38,7 +40,6 @@ from renderer_gather_contract import (
     LIT_REALLOCATION_DELTAS,
     LIT_RENDERERS,
     LIT_RENDER_AVBOIT_CLEAR,
-    LIT_RENDER_FRAME,
     LIT_REPORTS,
     LIT_RESERVED,
     LIT_RETAINED_RESERVED_BYTES,
@@ -57,7 +58,7 @@ from renderer_gather_contract import (
     LIT_USED,
     LIT_UTF_8,
     LIT_WORKLOAD,
-    REQUIRED_ARENAS,
+    TRANSPARENT_ARENA,
     WORKLOADS,
 )
 
@@ -89,7 +90,7 @@ class GatherMeasurement:
         if sum(row.get(LIT_TYPE) == LIT_COMPLETE for row in rows) != 1:
             raise SmokeFailure("duplicate completion")
         config = rows[0]
-        if config.get("schema") != 2 or config.get(LIT_WORKLOAD) != workload or config.get(LIT_MODE) != mode:
+        if type(config.get("schema")) is not int or config["schema"] != 3 or config.get(LIT_WORKLOAD) != workload or config.get(LIT_MODE) != mode:
             raise SmokeFailure("actual fixture identity differs from requested trial")
         if any(config.get(key) != value or type(config.get(key)) is not type(value) for key, value in FROZEN_SETTINGS.items()):
             raise SmokeFailure("actual fixed fixture controls changed")
@@ -131,7 +132,7 @@ class GatherMeasurement:
         frontier = {}
         for row in (row for row in rows if row.get(LIT_TYPE) == LIT_GPU):
             scope = row.get(LIT_SCOPE)
-            if scope not in GPU_BASE + GPU_TRANSPARENT + GPU_INACTIVE:
+            if scope not in GPU_OBSERVED:
                 raise SmokeFailure("unrecognized GPU control scope")
             publish = GatherMeasurement.integer(row.get(LIT_PUBLISH_FRAME), "GPU publication")
             count = GatherMeasurement.integer(row.get(LIT_SAMPLES), "completed GPU range count", 1)
@@ -139,11 +140,10 @@ class GatherMeasurement:
             last = GatherMeasurement.integer(row.get("last_source_frame"), "GPU last source")
             if first > last or count > last - first + 1:
                 raise SmokeFailure("invalid one-range-per-frame GPU source span")
-            if scope in GPU_INACTIVE:
+            if scope in GPU_INACTIVE or (workload == LIT_OPAQUE and scope in GPU_TRANSPARENT):
                 raise SmokeFailure(f"inactive GPU pass ran: {scope}")
-            if workload == LIT_OPAQUE and scope in GPU_TRANSPARENT:
-                if scope != LIT_RENDER_AVBOIT_CLEAR or last >= start:
-                    raise SmokeFailure(f"inactive measured GPU pass ran: {scope}")
+            if scope == LIT_RENDER_AVBOIT_CLEAR and last >= start:
+                raise SmokeFailure("AVBOIT startup clear reached the measured window")
             key = (scope, publish)
             if key in seen or (scope in frontier and (publish <= frontier[scope][0] or first <= frontier[scope][1])):
                 raise SmokeFailure("duplicate/reordered/overlapping GPU publication")
@@ -157,9 +157,10 @@ class GatherMeasurement:
             destination[LIT_GPU_SAMPLES] += count
             destination[LIT_REPORTS] += 1
         required = GPU_BASE + (() if workload == LIT_OPAQUE else GPU_TRANSPARENT)
-        if set(gpu) != set(required):
-            raise SmokeFailure("completed GPU frame/control/pass coverage is missing")
-        frames = gpu[LIT_RENDER_FRAME][LIT_GPU_SAMPLES]
+        missing = [scope for scope in required if scope not in gpu]
+        if missing:
+            raise SmokeFailure("missing measured GPU scopes: " + ", ".join(missing))
+        frames = gpu[FRAME][LIT_GPU_SAMPLES]
         if frames < math.ceil(len(samples) * .90):
             raise SmokeFailure("completed GPU frame coverage is below 90% of the exact CPU source window")
         for scope, value in gpu.items():
@@ -174,8 +175,8 @@ class GatherMeasurement:
         else:
             if len(memory_baselines) != 1:
                 raise SmokeFailure("one warm-up memory baseline is required")
-            previous = memory_baselines[0][LIT_ARENAS]
-            for index, row in enumerate(samples):
+            previous = memory_baselines[0].get(LIT_ARENAS, {})
+            for row in samples:
                 current = row.get(LIT_ARENAS, {})
                 if set(previous) != set(ARENAS) or set(current) != set(ARENAS):
                     raise SmokeFailure("arena owner coverage is incomplete")
@@ -183,7 +184,8 @@ class GatherMeasurement:
                     value, prior = current[scope], previous[scope]
                     if not isinstance(value.get(LIT_PRESENT), bool) or not isinstance(prior.get(LIT_PRESENT), bool):
                         raise SmokeFailure("arena availability must be explicit")
-                    if scope in REQUIRED_ARENAS and (not value[LIT_PRESENT] or not prior[LIT_PRESENT]):
+                    required = workload != LIT_OPAQUE or scope != TRANSPARENT_ARENA
+                    if required and (not value[LIT_PRESENT] or not prior[LIT_PRESENT]):
                         raise SmokeFailure(f"required actual scratch owner is unavailable: {scope}")
                     for field in COUNTERS + GAUGES:
                         GatherMeasurement.integer(value.get(field), f"{scope}/{field}")

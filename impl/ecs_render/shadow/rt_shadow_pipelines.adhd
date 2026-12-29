@@ -45,8 +45,8 @@ b8 EnsureResolveChannel(
     const Name waveletShaderId = GpuShaderId(ShadowResolveWaveletPipeline, "compute");
     const Name upsampleShaderId = GpuShaderId(ShadowResolveUpsamplePipeline, "compute");
     if(
-        kernelPipelineCache.findPipeline(waveletShaderId, channelVariant).has_value()
-        && kernelPipelineCache.findPipeline(upsampleShaderId, channelVariant).has_value()
+        kernelPipelineCache.findPipeline(waveletShaderId, channelVariant, false).has_value()
+        && kernelPipelineCache.findPipeline(upsampleShaderId, channelVariant, false).has_value()
     )
         return true;
     if(failed)
@@ -71,7 +71,7 @@ b8 EnsureCachedShadowPipeline(
     mut RendererShaderSystem shaderSystem,
     mut b8 outFailed
 ){
-    if(kernelPipelineCache.findPipeline(shaderId, s_ShaderArchiveDefaultVariant).has_value())
+    if(kernelPipelineCache.findPipeline(shaderId, s_ShaderArchiveDefaultVariant, false).has_value())
         return true;
     if(outFailed)
         return false;
@@ -92,7 +92,7 @@ b8 EnsureRayQueryShadowPipeline(
     mut RendererShaderSystem shaderSystem,
     mut b8 outFailed
 ){
-    if(kernelPipelineCache.findPipeline(shaderId, s_ShaderArchiveDefaultVariant).has_value())
+    if(kernelPipelineCache.findPipeline(shaderId, s_ShaderArchiveDefaultVariant, true).has_value())
         return true;
     if(outFailed)
         return false;

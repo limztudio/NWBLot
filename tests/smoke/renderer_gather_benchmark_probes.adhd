@@ -17,8 +17,46 @@ const u32 s_GatherBenchmarkWarmupFrames = 96u;
 const u32 s_GatherBenchmarkSampleFrames = 256u;
 const u32 s_GatherBenchmarkDrainFrames = 32u;
 const u32 s_GatherBenchmarkCpuScopeCount = 8u;
-const u32 s_GatherBenchmarkGpuScopeCount = 18u;
-const u32 s_GatherBenchmarkArenaScopeCount = 3u;
+const u32 s_GatherBenchmarkGpuScopeCount = 17u;
+const u32 s_GatherBenchmarkArenaScopeCount = 4u;
+
+const Array<StringView, s_GatherBenchmarkCpuScopeCount> s_GatherBenchmarkCpuScopes(
+    "graphics.frame",
+    "graphics.frame_preamble",
+    "graphics.prepare_resources",
+    "graphics.render_passes",
+    "graphics.render",
+    "frame.project_update",
+    "graphics.present",
+    "graphics.begin_frame"
+);
+
+const Array<StringView, s_GatherBenchmarkGpuScopeCount> s_GatherBenchmarkGpuScopes(
+    "render.frame",
+    "render.opaque_regular",
+    "render.shadow_visibility",
+    "render.deferred_lighting",
+    "render.deferred_composite",
+    "render.deferred_present",
+    "render.avboit_clear",
+    "render.avboit.refraction_capture",
+    "render.avboit_depth_warp",
+    "render.avboit_integration",
+    "render.avboit.refraction_resolve",
+    "render.reflection_classify",
+    "render.reflection_build_args",
+    "render.reflection_hardware",
+    "render.reflection_depth_pyramid",
+    "render.reflection_temporal",
+    "render.reflection_spatial"
+);
+
+const Array<StringView, s_GatherBenchmarkArenaScopeCount> s_GatherBenchmarkArenaScopes(
+    "gatherDraws",
+    "prepareTransparentMaterialPassesImpl",
+    "buildDeferredLightingTaskGraph",
+    "impl/ecs_render/task_graph"
+);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -185,7 +223,7 @@ class RendererGatherBenchmarkProbe{
     }
 
     public b8 poll(const PerfSessionReport report, const b8 memoryEnabled){
-        const Expected<Name, NameTextError> frameScopeName = NameFromText(GatherBenchmarkCpuScopeName(0u));
+        const Expected<Name, NameTextError> frameScopeName = NameFromText(s_GatherBenchmarkCpuScopes[0u]);
         if(!frameScopeName.has_value())
             return false;
         const TimingStats frame = report.cpuTiming.stats(frameScopeName.value());
@@ -209,7 +247,7 @@ class RendererGatherBenchmarkProbe{
         sample.sourceFrame = sourceFrame;
         sample.publishFrame = publishFrame;
         for(u32 scope = 0u; scope < s_GatherBenchmarkCpuScopeCount; ++scope){
-            const Expected<Name, NameTextError> scopeName = NameFromText(GatherBenchmarkCpuScopeName(scope));
+            const Expected<Name, NameTextError> scopeName = NameFromText(s_GatherBenchmarkCpuScopes[scope]);
             if(!scopeName.has_value())
                 return false;
             const TimingStats timing = report.cpuTiming.stats(scopeName.value());
@@ -236,7 +274,7 @@ class RendererGatherBenchmarkProbe{
 
         if(memoryEnabled){
             for(u32 arenaIndex = 0u; arenaIndex < s_GatherBenchmarkArenaScopeCount; ++arenaIndex){
-                const Expected<Name, NameTextError> arenaName = NameFromText(GatherBenchmarkArenaScopeName(arenaIndex));
+                const Expected<Name, NameTextError> arenaName = NameFromText(s_GatherBenchmarkArenaScopes[arenaIndex]);
                 if(!arenaName.has_value())
                     return false;
                 const MemorySnapshot current = report.memory.snapshot(arenaName.value(), MemorySource::Arena);
@@ -247,7 +285,7 @@ class RendererGatherBenchmarkProbe{
         }
 
         for(u32 gpuScope = 0u; gpuScope < s_GatherBenchmarkGpuScopeCount; ++gpuScope){
-            const Expected<Name, NameTextError> gpuScopeName = NameFromText(GatherBenchmarkGpuScopeName(gpuScope));
+            const Expected<Name, NameTextError> gpuScopeName = NameFromText(s_GatherBenchmarkGpuScopes[gpuScope]);
             if(!gpuScopeName.has_value())
                 return false;
             const b8 hadPub = this.m_hasGpuPublication[gpuScope];
@@ -297,7 +335,7 @@ class RendererGatherBenchmarkProbe{
         out.reserve(65536u);
         StringAppendFormat(
             out,
-            "{{\"type\":\"configuration\",\"schema\":2,\"workload\":\"{}\",\"mode\":\"{}\",\"width\":960,\"height\":720,\"warmup\":{},\"samples\":{},\"drain\":{},\"successful_frames\":{},\"renderers\":{},\"runtime_renderers\":{},\"transparent_renderers\":{},\"runtime_owners\":{},\"reflection_mode\":\"hardware\",\"hardware_budget\":4096,\"optical_queries\":16,\"temporal\":false,\"spatial\":false,\"feedback\":false,\"diagnostics\":false,\"fixed_delta_seconds\":0.016666667,\"sampling_seed\":0,\"refraction\":true}}\n",
+            "{{\"type\":\"configuration\",\"schema\":3,\"workload\":\"{}\",\"mode\":\"{}\",\"width\":960,\"height\":720,\"warmup\":{},\"samples\":{},\"drain\":{},\"successful_frames\":{},\"renderers\":{},\"runtime_renderers\":{},\"transparent_renderers\":{},\"runtime_owners\":{},\"reflection_mode\":\"hardware\",\"hardware_budget\":4096,\"optical_queries\":16,\"temporal\":false,\"spatial\":false,\"feedback\":false,\"diagnostics\":false,\"fixed_delta_seconds\":0.016666667,\"sampling_seed\":0,\"refraction\":true}}\n",
             workload,
             modeText,
             s_GatherBenchmarkWarmupFrames,
@@ -319,7 +357,7 @@ class RendererGatherBenchmarkProbe{
             for(u32 scope = 0u; scope < s_GatherBenchmarkCpuScopeCount; ++scope){
                 if(scope != 0u)
                     out.push_back(',');
-                StringAppendFormat(out, "\"{}\":{:.9f}", GatherBenchmarkCpuScopeName(scope), sample.milliseconds[scope]);
+                StringAppendFormat(out, "\"{}\":{:.9f}", s_GatherBenchmarkCpuScopes[scope], sample.milliseconds[scope]);
             }
             out.push_back('}');
             if(memoryEnabled){
@@ -342,7 +380,7 @@ class RendererGatherBenchmarkProbe{
                 StringAppendFormat(
                     out,
                     "{{\"type\":\"gpu\",\"scope\":\"{}\",\"publish_frame\":{},\"first_source_frame\":{},\"last_source_frame\":{},\"total_ms\":{:.9f},\"samples\":{}}}\n",
-                    GatherBenchmarkGpuScopeName(sample.scope),
+                    s_GatherBenchmarkGpuScopes[sample.scope],
                     sample.timing.publishFrameIndex,
                     sample.timing.firstSampleFrameIndex,
                     sample.timing.lastSampleFrameIndex,
@@ -388,50 +426,6 @@ Array<f64, 12u> CompileDurations(const GpuTaskGraphCompileStatistics stats){
     );
 }
 
-StringView GatherBenchmarkCpuScopeName(const u32 scope){
-    switch(scope){
-    case 0u: return "graphics.frame";
-    case 1u: return "graphics.frame_preamble";
-    case 2u: return "graphics.prepare_resources";
-    case 3u: return "graphics.render_passes";
-    case 4u: return "graphics.render";
-    case 5u: return "frame.project_update";
-    case 6u: return "graphics.present";
-    }
-    return "graphics.begin_frame";
-}
-
-StringView GatherBenchmarkGpuScopeName(const u32 scope){
-    switch(scope){
-    case 0u: return "render.frame";
-    case 1u: return "render.opaque_regular";
-    case 2u: return "render.shadow_visibility";
-    case 3u: return "render.deferred_lighting";
-    case 4u: return "render.deferred_composite";
-    case 5u: return "render.deferred_present";
-    case 6u: return "render.avboit_clear";
-    case 7u: return "render.avboit_occupancy";
-    case 8u: return "render.avboit_depth_warp";
-    case 9u: return "render.avboit_extinction";
-    case 10u: return "render.avboit_integration";
-    case 11u: return "render.avboit_accumulate";
-    case 12u: return "render.reflection_classify";
-    case 13u: return "render.reflection_build_args";
-    case 14u: return "render.reflection_hardware";
-    case 15u: return "render.reflection_depth_pyramid";
-    case 16u: return "render.reflection_temporal";
-    }
-    return "render.reflection_spatial";
-}
-
-StringView GatherBenchmarkArenaScopeName(const u32 scope){
-    switch(scope){
-    case 0u: return "impl/ecs_render/prepare";
-    case 1u: return "impl/ecs_render/render";
-    }
-    return "impl/ecs_render/task_graph";
-}
-
 void AppendGatherBenchmarkMemory(const Span<MemorySnapshot> snapshots, mut String out){
     out.push_back('{');
     for(u32 scope = 0u; scope < s_GatherBenchmarkArenaScopeCount; ++scope){
@@ -444,7 +438,7 @@ void AppendGatherBenchmarkMemory(const Span<MemorySnapshot> snapshots, mut Strin
         StringAppendFormat(
             out,
             "\"{}\":{{\"present\":{},\"frame\":{},\"reserved\":{},\"used\":{},\"historical_arena_peak\":{},\"allocations\":{},\"reallocations\":{},\"deallocations\":{}}}",
-            GatherBenchmarkArenaScopeName(scope),
+            s_GatherBenchmarkArenaScopes[scope],
             presentText,
             snapshot.frameIndex,
             snapshot.reservedBytes,

@@ -114,14 +114,14 @@ b8 MeshSwBvhResourcesReady(
         && parentBuffer.valid()
         && IsDescriptorClass(nodeHeapHandle, GpuDescriptorClass::StorageBuffer)
         && IsDescriptorClass(parentHeapHandle, GpuDescriptorClass::StorageBuffer)
-        && kernelPipelineCache.findPipeline(GpuShaderId(BvhBitonicSortPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
+        && kernelPipelineCache.findPipeline(GpuShaderId(BvhBitonicSortPipeline, "compute"), s_ShaderArchiveDefaultVariant, false).has_value()
         && state.m_bvhSortKeysBuffer
         && state.m_bvhSortPayloadBuffer
         && IsDescriptorClass(state.m_bvhSortKeysHeapHandle, GpuDescriptorClass::StorageBuffer)
         && IsDescriptorClass(state.m_bvhSortPayloadHeapHandle, GpuDescriptorClass::StorageBuffer)
-        && kernelPipelineCache.findPipeline(GpuShaderId(BvhMortonPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
-        && kernelPipelineCache.findPipeline(GpuShaderId(BvhTopologyPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
-        && kernelPipelineCache.findPipeline(GpuShaderId(BvhFitPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
+        && kernelPipelineCache.findPipeline(GpuShaderId(BvhMortonPipeline, "compute"), s_ShaderArchiveDefaultVariant, false).has_value()
+        && kernelPipelineCache.findPipeline(GpuShaderId(BvhTopologyPipeline, "compute"), s_ShaderArchiveDefaultVariant, false).has_value()
+        && kernelPipelineCache.findPipeline(GpuShaderId(BvhFitPipeline, "compute"), s_ShaderArchiveDefaultVariant, false).has_value()
         && state.m_bvhVisitCounterBuffer
         && IsDescriptorClass(state.m_bvhVisitCounterHeapHandle, GpuDescriptorClass::StorageBuffer)
     ;

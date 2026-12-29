@@ -531,6 +531,18 @@ void VerifyAssetsGraphics_ShaderMetadataRejectsDefinesThatCannotRoundTripVariant
         ASSERT_TRUE(parsedRecovered.has_value());
         EXPECT_TRUE(ValidateShaderEntryVariantSignature("project/define_probe", "PROJECT_QUALITY=1", parsedRecovered.value(), scratch));
     }
+    const Expected<ShaderCookEntry> current = ExtractSingleTestShaderEntry(shaderPath, root, testArena);
+    ASSERT_TRUE(current.has_value());
+    EXPECT_FALSE(ValidateShaderEntryVariantSignature("project/define_probe", "", current.value(), scratch));
+    EXPECT_FALSE(ValidateShaderEntryVariantSignature("project/define_probe", " PROJECT_QUALITY=1", current.value(), scratch));
+    EXPECT_FALSE(ValidateShaderEntryVariantSignature("project/define_probe", "PROJECT_QUALITY= 1", current.value(), scratch));
+    EXPECT_FALSE(ValidateShaderEntryVariantSignature("project/define_probe", "PROJECT_QUALITY=1;", current.value(), scratch));
+    const StringView twoAxes = "[gpu_kernel(1, 1, 1), shader_define(\"Z_AXIS\", \"1\"), shader_define(\"A_AXIS\", \"0\")]\nvoid main(){}\n";
+    ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, twoAxes));
+    const Expected<ShaderCookEntry> both = ExtractSingleTestShaderEntry(shaderPath, root, testArena);
+    ASSERT_TRUE(both.has_value());
+    EXPECT_FALSE(ValidateShaderEntryVariantSignature("project/define_probe", "Z_AXIS=1;A_AXIS=0", both.value(), scratch));
+    EXPECT_TRUE(ValidateShaderEntryVariantSignature("project/define_probe", "A_AXIS=0;Z_AXIS=1", both.value(), scratch));
     EXPECT_TRUE(GraphicsRemoveAllIfExists(root));
 }
 

@@ -165,7 +165,7 @@ Expected<RayTracingOpticalSceneGraphBuffer> DeclareOpticalBoundsFinalize(const R
                 true,
                 context.commandIrCapture,
                 context.queue == snapshot.queue,
-                snapshot.pipelineCache.findPipeline(GpuShaderId(OpticalBoundsFinalizePipeline, "compute"), s_DefaultVariant).has_value(),
+                snapshot.pipelineCache.findPipeline(GpuShaderId(OpticalBoundsFinalizePipeline, "compute"), s_DefaultVariant, false).has_value(),
                 snapshot.inputBuffer.valid(),
                 snapshot.outputBuffer.valid(),
                 expectedBytes,

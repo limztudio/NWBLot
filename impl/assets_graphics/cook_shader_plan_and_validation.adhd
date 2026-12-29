@@ -68,10 +68,10 @@ b8 ValidateMaterials(const Span<PreparedShaderEntry> prepared, const Span<Materi
         for(const auto stage : material.stageShaders){
             const Name stageName = ArchiveStageNameFromShaderType(stage.first);
             const ShaderStageKey key(stage.second.name(), stageName);
-            if(!ValidatePreparedMaterialStageShaderExists(lookup.contains(key), material.virtualPath, stage.second.name(), stageName))
+            if(!ValidatePreparedMaterialStageShaderExists(lookup.contains(key), material.virtualPathText(), stage.second.name(), stageName))
                 return false;
             const PreparedShaderEntry shader = prepared[lookup.at(key)];
-            if(!CheckShaderVariantSignature(material.virtualPath, Optional<Name>(stageName), s_ShaderDefaultVariantText, shader.entry.defineValues))
+            if(!CheckShaderVariantSignature(material.virtualPathText(), Optional<Name>(stageName), s_ShaderDefaultVariantText, shader.entry.defineValues))
                 return false;
             if(stage.first == ShaderType::PixelStage){
                 hasInterfaceStage = true;
@@ -79,16 +79,16 @@ b8 ValidateMaterials(const Span<PreparedShaderEntry> prepared, const Span<Materi
                 if(shader.materialTypedBindingInterface != s_NameNone){
                     const Expected<Optional<Name>, NameTextError> parsed = ToName(material.materialInterface);
                     if(!parsed.has_value()){
-                        error("Material '{}' interface has invalid text (failure {})", material.virtualPath, cast<u32>(parsed.error()));
+                        error("Material '{}' interface has invalid text (failure {})", material.virtualPathText(), cast<u32>(parsed.error()));
                         return false;
                     }
                     materialName = parsed.value().value_or(s_NameNone);
                 }
-                if(!ValidateMaterialCookPixelShaderInterface(material.virtualPath, material.materialInterface, stage.second.name(), shader.materialTypedBindingInterface, shader.materialTypedBindingInterfacePath, materialName))
+                if(!ValidateMaterialCookPixelShaderInterface(material.virtualPathText(), material.materialInterface, stage.second.name(), shader.materialTypedBindingInterface, shader.materialTypedBindingInterfacePath, materialName))
                     return false;
             }
         }
-        if(!ValidateMaterialCookStagePresence(material.virtualPath, material.materialInterface, !material.stageShaders.empty(), hasInterfaceStage))
+        if(!ValidateMaterialCookStagePresence(material.virtualPathText(), material.materialInterface, !material.stageShaders.empty(), hasInterfaceStage))
             return false;
     }
     return true;

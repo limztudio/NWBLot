@@ -268,8 +268,8 @@ those paths unambiguously.
 For a scheduling-only comparison, retain a frozen unmerged tiled arm as the
 baseline, freeze a separately built tiled candidate with the proposed scheduling
 change, and pass `--baseline-scheduling=tiled`. Both arms must publish tile clear and classification, and both
-costs remain in the aggregate. The default `--baseline-scheduling=full-frame`
-requires the full-frame reference to omit those scopes. Choosing the wrong mode,
+costs remain in the aggregate. Set `--baseline-scheduling=full-frame` for a
+reference that omits both tile scopes. Each run must declare its baseline. Choosing the wrong mode,
 missing a required tiled scope, or mixing declared strategies rejects the
 comparison. The plan, launch, trial, and comparison metadata record the strategy
 and reference contract alongside frozen identities.
@@ -280,6 +280,7 @@ default twenty-cell matrix in two exploratory balanced blocks:
 
 ```powershell
 python tests/smoke/refraction_density_benchmark.py `
+  --baseline-scheduling tiled `
   --baseline-executable frozen/baseline/bin/refraction_smoke.exe `
   --baseline-runtime frozen/baseline/runtime `
   --baseline-logserver frozen/baseline/bin/logserver.exe `
@@ -312,12 +313,12 @@ render-unfocused behavior, with framebuffer readback, frame-graph snapshots,
 and GPU validation absent during measurement. Runtime warnings, an incorrect
 actual trace route, or missing scope coverage reject acquisition.
 
-Compare argument clear + classifier + resolve + compositor GPU duration per
-completed GPU frame. A full-frame reference omits tile-only clear/classifier
-scopes; a tiled reference and every candidate must publish both, including at 0% coverage. Keep
-individual scopes and whole-frame timing alongside the aggregate; resolve alone
-does not account for scheduling cost. Report opaque, shadow, lighting, and
-presentation controls to expose drift. A callback stall over the declared
+Compare argument clear, classification, resolve, and direct presentation GPU
+duration per completed GPU frame. Direct presentation includes compositing.
+A full-frame reference omits both tile scopes. A tiled reference and every
+candidate must publish both, including at 0% coverage. Keep refraction capture,
+the individual passes, and whole-frame timing alongside the aggregate. Report
+opaque, shadow, and lighting controls to expose drift. A callback stall over the declared
 threshold rejects wall-time eligibility while retaining the raw evidence;
 callback timing includes pacing and does not establish CPU cost or presentation
 cadence. GPU acquisition success, clean wall acquisition, and a performance

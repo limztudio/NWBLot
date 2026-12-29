@@ -537,7 +537,7 @@ b8 DeclareReflectionHardwareResolveChain(
     }
     if(
         !resources.hardwareVariant.has_value()
-        || !reflectionSystem.kernelPipelineCache().findPipeline(GpuShaderId(ReflectionResolveHwPipeline, "compute"), GpuVariantName(ReflectionResolveHwPipeline, resources.hardwareVariant.value())).has_value()
+        || !reflectionSystem.kernelPipelineCache().findPipeline(GpuShaderId(ReflectionResolveHwPipeline, "compute"), GpuVariantName(ReflectionResolveHwPipeline, resources.hardwareVariant.value()), true).has_value()
         || !resources.scene.valid()
         || inputs.hardwareReads.empty()
     )

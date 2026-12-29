@@ -64,7 +64,7 @@ Expected<Vector<ShaderCookEntry>> BuildMaterialPassPixelShaderEntries(
     for(usize idx = 0u; idx < entries.size(); ++idx){
         const MaterialCookEntry entry = entries[idx];
         if(mainPass){
-            if(!ValidateMaterialGeneratedPixelShaderEntry(entry.virtualPath, !entry.stageShaders.empty(), !entry.surfaceSource.empty(), entry.materialInterface))
+            if(!ValidateMaterialGeneratedPixelShaderEntry(entry.virtualPathText(), !entry.stageShaders.empty(), !entry.surfaceSource.empty(), entry.materialInterface))
                 return MakeUnexpected(Failure());
             if(!entry.stageShaders.empty())
                 continue;
@@ -72,7 +72,7 @@ Expected<Vector<ShaderCookEntry>> BuildMaterialPassPixelShaderEntries(
         else{
             if(!ShouldEmitMaterialAvboitPixelShader(entry.transparent, entry.surfaceSource))
                 continue;
-            if(!ValidateTransparentMaterialInterface(entry.virtualPath, entry.materialInterface, spec.passLabel))
+            if(!ValidateTransparentMaterialInterface(entry.virtualPathText(), entry.materialInterface, spec.passLabel))
                 return MakeUnexpected(Failure());
         }
 
@@ -83,7 +83,7 @@ Expected<Vector<ShaderCookEntry>> BuildMaterialPassPixelShaderEntries(
         else{
             errMsg.clear();
             if(!ExtractAdhdAttributedInterfaceClass(Path(StringView(entry.surfaceSource)), includeDirectories, s_MaterialSurfaceAttrName, spec.surfaceInterface, StringView(entry.surfaceName), surfaceClassName, errMsg)){
-                error("Material cook: material '{}' failed to inspect surface '{}': {}", entry.virtualPath, entry.surfaceSource, errMsg);
+                error("Material cook: material '{}' failed to inspect surface '{}': {}", entry.virtualPathText(), entry.surfaceSource, errMsg);
                 return MakeUnexpected(Failure());
             }
             surfaceClassCache.emplace(entry.surfaceSource, surfaceClassName);
@@ -93,18 +93,18 @@ Expected<Vector<ShaderCookEntry>> BuildMaterialPassPixelShaderEntries(
         templateArgViews.clear();
         templateArgViews.push_back(StringView(surfaceClassName));
         if(!FormatAdhdProgrammaticPipelineEntryPoint(spec.pipelineClass, Span<StringView>(templateArgViews), slangStageText, ep)){
-            error("Material cook: failed to format programmatic entrypoint for material '{}' pass '{}'", entry.virtualPath, spec.pipelineClass);
+            error("Material cook: failed to format programmatic entrypoint for material '{}' pass '{}'", entry.virtualPathText(), spec.pipelineClass);
             return MakeUnexpected(Failure());
         }
 
         String fullName(spec.prefix);
-        fullName.append(entry.virtualPath);
+        fullName.append(entry.virtualPathText());
         const Expected<Name> name = ParseNameText(StringView(fullName));
         if(!name.has_value()){
             if(mainPass)
-                error("Material cook: generated pixel shader name is invalid for material '{}'", entry.virtualPath);
+                error("Material cook: generated pixel shader name is invalid for material '{}'", entry.virtualPathText());
             else
-                error("Material cook: generated AVBOIT {} pixel shader name is invalid for material '{}'", spec.passLabel, entry.virtualPath);
+                error("Material cook: generated AVBOIT {} pixel shader name is invalid for material '{}'", spec.passLabel, entry.virtualPathText());
             return MakeUnexpected(Failure());
         }
 
@@ -136,7 +136,7 @@ Expected<Vector<ShaderCookEntry>> BuildMaterialPassPixelShaderEntries(
         if(mainPass){
             if(!entry.stageShaders.emplace(ShaderType::PixelStage, AssetRef<IShader>(update.shaderName)).second
                 || !entry.stageShaders.emplace(ShaderType::MeshStage, AssetRef<IShader>(sharedMesh)).second){
-                error("Material cook: failed to assign generated stage shaders for material '{}'", entry.virtualPath);
+                error("Material cook: failed to assign generated stage shaders for material '{}'", entry.virtualPathText());
                 return MakeUnexpected(Failure());
             }
         }

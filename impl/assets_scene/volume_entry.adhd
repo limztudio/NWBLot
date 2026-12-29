@@ -109,7 +109,7 @@ b8 PrepareLogicComponentAssets(mut CookVolumePrepareContext context){
 }
 
 b8 ExtractLogicComponentDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
-    const Expected<LogicComponentCookEntry> parsed = ReadCookDependencyEntry<LogicComponentCookEntry>(context, s_LogicDiagnosticPrefix, ParseLogicComponentCookMetadata);
+    const Expected<LogicComponentCookEntry> parsed = ReadDynamicCookDependencyEntry<LogicComponentCookEntry>(context, s_LogicDiagnosticPrefix, ParseLogicComponentCookMetadata);
     if(!parsed.has_value())
         return false;
     LogicComponentCookEntry entry = parsed.value();

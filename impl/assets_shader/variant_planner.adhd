@@ -20,15 +20,15 @@ String ShaderVariantDiagnosticLabel(const StringView owner, const Optional<Name>
 }
 
 b8 CheckShaderVariantSignature(const StringView owner, const Optional<Name> stage, const StringView signature, const ShaderDefineMap defines){
-    if(signature.empty() || (signature == s_ShaderDefaultVariantText && defines.empty()))
+    if(signature == s_ShaderDefaultVariantText && defines.empty())
         return true;
-    if(signature == s_ShaderDefaultVariantText || defines.empty()){
+    if(signature.empty() || signature == s_ShaderDefaultVariantText || defines.empty()){
         return ValidateVariantSignaturePreamble(ShaderVariantDiagnosticLabel(owner, stage), signature, defines.empty());
     }
-    HashSet<StringView> seen;
-    seen.reserve(defines.size());
+    StringView previous = "";
+    usize seen = 0u;
     usize cursor = 0u;
-    while(cursor < signature.size()){
+    while(cursor <= signature.size()){
         const Expected<ShaderVariantAssignment, ShaderVariantSegmentFailure> parsed = TryParseVariantSignatureSegment(signature, cursor);
         if(!parsed.has_value()){
             ReportVariantSignatureSegmentError(ShaderVariantDiagnosticLabel(owner, stage), signature, parsed.error().reason, parsed.error().segment);
@@ -46,13 +46,18 @@ b8 CheckShaderVariantSignature(const StringView owner, const Optional<Name> stag
                 }
             }
         }
-        const b8 unique = known && found && seen.insert(key).second;
-        if(!unique)
-            return ValidateVariantSignatureAssignmentStatus(ShaderVariantDiagnosticLabel(owner, stage), signature, key, value, known, found, unique);
+        if(!known || !found || previous == key)
+            return ValidateVariantSignatureAssignmentStatus(ShaderVariantDiagnosticLabel(owner, stage), signature, key, value, known, found, previous != key);
+        if(key < previous){
+            error("Meta '{}': variant '{}' must list defines in key order", ShaderVariantDiagnosticLabel(owner, stage), signature);
+            return false;
+        }
+        previous = key;
+        ++seen;
     }
-    if(seen.size() == defines.size())
+    if(seen == defines.size())
         return true;
-    return ValidateVariantSignatureSeenCount(ShaderVariantDiagnosticLabel(owner, stage), signature, seen.size(), defines.size());
+    return ValidateVariantSignatureSeenCount(ShaderVariantDiagnosticLabel(owner, stage), signature, seen, defines.size());
 }
 
 Expected<String> BuildCanonicalShaderVariantName(const ShaderDefineCombo combo){

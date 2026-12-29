@@ -275,8 +275,8 @@ class RendererAvboitSystem : NoCopy{
         const b8 avboitSkipEmptyRenderPass
     ){
         if(pass == MaterialPipelinePass::AvboitOccupancy){
-            assert(this.m_kernelPipelineCache.findPipeline(GpuShaderId(AvboitDepthWarpPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value());
-            assert(this.m_kernelPipelineCache.findPipeline(GpuShaderId(AvboitIntegratePipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value());
+            assert(this.m_kernelPipelineCache.findPipeline(GpuShaderId(AvboitDepthWarpPipeline, "compute"), s_ShaderArchiveDefaultVariant, false).has_value());
+            assert(this.m_kernelPipelineCache.findPipeline(GpuShaderId(AvboitIntegratePipeline, "compute"), s_ShaderArchiveDefaultVariant, false).has_value());
         }
         FramebufferHandle framebuffer = targets.avboit.lowFramebuffer;
         if(pass == MaterialPipelinePass::AvboitAccumulate)

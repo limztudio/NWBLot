@@ -14,7 +14,7 @@ b8 AssignMaterialShadingModelIds(mut Span<MaterialCookEntry> entries){
     Vector<StringView> bxdfNames;
     bxdfNames.reserve(entries.size());
     for(const MaterialCookEntry entry : entries){
-        if(!ValidateDeferredBxdfSource(entry.virtualPath, entry.bxdfName))
+        if(!ValidateDeferredBxdfSource(entry.virtualPathText(), entry.bxdfName))
             return false;
         bxdfNames.push_back(StringView(entry.bxdfName));
     }

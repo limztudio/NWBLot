@@ -42,7 +42,7 @@ Expected<MaterialInterfaceEntry> LoadMaterialInterfaceEntry(
 
 b8 ResolveAndPopulateMaterialResourceReferences(const CookResolvedPaths resolvedPaths, mut MaterialCookEntry material){
     if(material.materialInterface.empty()){
-        error("Material cook: material '{}' is missing required 'surface_param'", material.virtualPath);
+        error("Material cook: material '{}' is missing required 'surface_param'", material.virtualPathText());
         return false;
     }
     const Expected<Name> interfaceName = ReadMaterialCookName(material.materialInterface);
@@ -51,18 +51,18 @@ b8 ResolveAndPopulateMaterialResourceReferences(const CookResolvedPaths resolved
 
     const Expected<Path> interfacePath = ResolveCookShaderAttribute(resolvedPaths, s_MaterialSurfaceParamAttrName, StringView(material.materialInterface));
     if(!interfacePath.has_value()){
-        error("Material cook: material '{}' surface_param '{}' does not resolve against any shader root", material.virtualPath, material.materialInterface);
+        error("Material cook: material '{}' surface_param '{}' does not resolve against any shader root", material.virtualPathText(), material.materialInterface);
         return false;
     }
     if(!material.bxdfName.empty()){
         if(!ResolveCookShaderAttribute(resolvedPaths, s_MaterialBxdfAttrName, StringView(material.bxdfName)).has_value()){
-            error("Material cook: material '{}' bxdf '{}' does not resolve against any shader root", material.virtualPath, material.bxdfName);
+            error("Material cook: material '{}' bxdf '{}' does not resolve against any shader root", material.virtualPathText(), material.bxdfName);
             return false;
         }
     }
     if(!material.surfaceName.empty()){
         if(!ResolveCookShaderAttribute(resolvedPaths, s_MaterialSurfaceAttrName, StringView(material.surfaceName)).has_value()){
-            error("Material cook: material '{}' surface '{}' does not resolve against any shader root", material.virtualPath, material.surfaceName);
+            error("Material cook: material '{}' surface '{}' does not resolve against any shader root", material.virtualPathText(), material.surfaceName);
             return false;
         }
     }

@@ -1,3 +1,7 @@
+from reflection_gpu_coverage import BUILD_ARGS, CLASSIFY, COMPOSITE, DEPTH, FRAME, HARDWARE, OBSERVED_CONTROLS, SPATIAL, TEMPORAL
+from renderer_workload_registry import AVBOIT, REFRACTION
+
+
 LIT_WINDOW_TIMEOUT_SECONDS = 30.
 
 LIT_PROCESS_POLL_SECONDS = .1
@@ -9,16 +13,7 @@ LIT_GRAPHICS_FRAME = "graphics.frame"
 LIT_GRAPHICS_PREPARE_RESOURCES = "graphics.prepare_resources"
 LIT_GRAPHICS_RENDER_PASSES = "graphics.render_passes"
 LIT_GRAPHICS_RENDER = "graphics.render"
-LIT_RENDER_FRAME = "render.frame"
-LIT_RENDER_OPAQUE_REGULAR = "render.opaque_regular"
-LIT_RENDER_SHADOW_VISIBILITY = "render.shadow_visibility"
-LIT_RENDER_DEFERRED_LIGHTING = "render.deferred_lighting"
-LIT_RENDER_DEFERRED_COMPOSITE = "render.deferred_composite"
-LIT_RENDER_DEFERRED_PRESENT = "render.deferred_present"
 LIT_RENDER_AVBOIT_CLEAR = "render.avboit_clear"
-LIT_IMPL_ECS_RENDER = "impl/ecs_render/"
-LIT_PREPARE = "prepare"
-LIT_TASK_GRAPH = "task_graph"
 LIT_SAMPLES = "samples"
 LIT_USED = "used"
 LIT_RESERVED = "reserved"
@@ -77,13 +72,13 @@ LIT_MAIN = "__main__"
 
 WORKLOADS = (LIT_OPAQUE, LIT_HYBRID, "shared", "unique", "overrides", LIT_RUNTIME)
 CPU = (LIT_GRAPHICS_FRAME, "graphics.frame_preamble", LIT_GRAPHICS_PREPARE_RESOURCES, LIT_GRAPHICS_RENDER_PASSES, LIT_GRAPHICS_RENDER, "frame.project_update", "graphics.present", "graphics.begin_frame")
-GPU_BASE = (LIT_RENDER_FRAME, LIT_RENDER_OPAQUE_REGULAR, LIT_RENDER_SHADOW_VISIBILITY, LIT_RENDER_DEFERRED_LIGHTING, LIT_RENDER_DEFERRED_COMPOSITE, LIT_RENDER_DEFERRED_PRESENT, "render.reflection_classify",
-    "render.reflection_build_args", "render.reflection_hardware")
-GPU_TRANSPARENT = (LIT_RENDER_AVBOIT_CLEAR, "render.avboit_occupancy", "render.avboit_depth_warp", "render.avboit_extinction", "render.avboit_integration", "render.avboit_accumulate")
-GPU_INACTIVE = ("render.reflection_depth_pyramid", "render.reflection_temporal", "render.reflection_spatial")
-GPU_CONTROLS = (LIT_RENDER_FRAME, LIT_RENDER_OPAQUE_REGULAR, LIT_RENDER_SHADOW_VISIBILITY, LIT_RENDER_DEFERRED_LIGHTING, LIT_RENDER_DEFERRED_COMPOSITE, LIT_RENDER_DEFERRED_PRESENT)
-ARENAS = tuple(LIT_IMPL_ECS_RENDER + name for name in (LIT_PREPARE, "render", LIT_TASK_GRAPH))
-REQUIRED_ARENAS = tuple(LIT_IMPL_ECS_RENDER + name for name in (LIT_PREPARE, LIT_TASK_GRAPH))
+GPU_CONTROLS = (FRAME, *OBSERVED_CONTROLS)
+GPU_BASE = (*GPU_CONTROLS, CLASSIFY, HARDWARE)
+GPU_TRANSPARENT = (*AVBOIT, *REFRACTION)
+GPU_INACTIVE = (COMPOSITE, BUILD_ARGS, DEPTH, TEMPORAL, SPATIAL)
+GPU_OBSERVED = (*GPU_BASE, *GPU_TRANSPARENT, *GPU_INACTIVE, LIT_RENDER_AVBOIT_CLEAR)
+TRANSPARENT_ARENA = "prepareTransparentMaterialPassesImpl"
+ARENAS = ("gatherDraws", TRANSPARENT_ARENA, "buildDeferredLightingTaskGraph", "impl/ecs_render/task_graph")
 FROZEN_SETTINGS = {"width": 960, "height": 720, "warmup": 96, LIT_SAMPLES: 256, "drain": 32, "reflection_mode": "hardware", "hardware_budget": 4096, "optical_queries": 16, "temporal": False, "spatial": False, "feedback": False, "diagnostics": False,
     "fixed_delta_seconds": .016666667, "sampling_seed": 0, "refraction": True}
 COUNTERS = ("allocations", "reallocations", "deallocations")

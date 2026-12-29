@@ -407,7 +407,7 @@ NwbCacheLoadResult::Enum TryLoadNwbFileAssetCache(
     if(!BuiltAssetFormatDetail::DecodeBuiltAssetBytes(cacheBytes, decodedFile, decodedEntries))
         return NwbCacheLoadResult::Miss;
 
-    if((decodedFile.header.flags & s_BuiltAssetFlagStandalone) == 0u)
+    if(decodedFile.header.flags != s_BuiltAssetFlagStandalone)
         return NwbCacheLoadResult::Miss;
     if(decodedFile.header.paramSha256 != inOutRecord.paramSha256)
         return NwbCacheLoadResult::Miss;

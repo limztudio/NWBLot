@@ -18,8 +18,8 @@
 
 
 b8 AreShadowResolveChannelPipelinesReady(const StringView channelVariant, const GpuKernelPipelineCache kernelPipelineCache){
-    return kernelPipelineCache.findPipeline(GpuShaderId(ShadowResolveWaveletPipeline, "compute"), channelVariant).has_value()
-        && kernelPipelineCache.findPipeline(GpuShaderId(ShadowResolveUpsamplePipeline, "compute"), channelVariant).has_value()
+    return kernelPipelineCache.findPipeline(GpuShaderId(ShadowResolveWaveletPipeline, "compute"), channelVariant, false).has_value()
+        && kernelPipelineCache.findPipeline(GpuShaderId(ShadowResolveUpsamplePipeline, "compute"), channelVariant, false).has_value()
     ;
 }
 
@@ -230,7 +230,7 @@ Expected<u32> RendererRayTracingSystem::renderShadowVisibility(
     assert(deferredLightingResources.valid());
     if(!targets.shadowVisibility.valid())
         return MakeUnexpected(Failure());
-    if(!this.m_rayTracingState.sceneBvh.m_tlas || !this.m_kernelPipelineCache.findPipeline(GpuShaderId(ShadowRayqueryPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value())
+    if(!this.m_rayTracingState.sceneBvh.m_tlas || !this.m_kernelPipelineCache.findPipeline(GpuShaderId(ShadowRayqueryPipeline, "compute"), s_ShaderArchiveDefaultVariant, true).has_value())
         return MakeUnexpected(Failure());
 
     mut GpuDescriptorHeap heap = this.m_graphics.getDevice().getDescriptorHeap();
@@ -252,7 +252,7 @@ Expected<u32> RendererRayTracingSystem::renderShadowVisibility(
 
     if(
         this.m_rayTracingState.softShadow.m_softShadowReady
-        && this.m_kernelPipelineCache.findPipeline(GpuShaderId(ShadowRayquerySoftPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
+        && this.m_kernelPipelineCache.findPipeline(GpuShaderId(ShadowRayquerySoftPipeline, "compute"), s_ShaderArchiveDefaultVariant, true).has_value()
         && this.m_rayTracingState.softShadow.m_softShadowSlotMask != 0u
     ){
         const u32 softGroupsX = ResolveWrappingRayTracingDispatchGroup(targets.width, targets.shadowReceiverFactor, cast<u32>(s_ShaderShadowRtGroupSize));

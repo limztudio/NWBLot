@@ -1,56 +1,81 @@
+import math
 import statistics
 
-from renderer_workload_registry import AVBOIT as RENDERER_AVBOIT
+from reflection_gpu_coverage import COMPOSITE, CONTROLS, FRAME, PRESENT
 from experiment_statistics import PairedExperimentAnalysis
-from window_capture_smoke import SmokeFailure
+from renderer_workload_registry import REFRACTION_CAPTURE, REFRACTION_RESOLVE
+from window_capture_outcome import SmokeFailure
 
 
-FRAME = "render.frame"
-RESOLVE = "render.avboit.refraction_resolve"
 CLASSIFY = "render.avboit.refraction_classify_tiles"
 CLEAR_ARGUMENTS = "render.avboit.refraction_tile_arguments_clear"
-COMPOSITE = "render.deferred_composite"
-CONTROLS = ("render.opaque_regular", "render.shadow_visibility", "render.deferred_lighting", "render.deferred_present")
-OBSERVATIONS = (COMPOSITE,)
-AVBOIT = tuple(RENDERER_AVBOIT)
-OBSERVED = (FRAME, RESOLVE, CLASSIFY, CLEAR_ARGUMENTS, *CONTROLS, *OBSERVATIONS, *AVBOIT)
-EFFECT_COST = (CLEAR_ARGUMENTS, CLASSIFY, RESOLVE, COMPOSITE)
+OBSERVATIONS = (REFRACTION_CAPTURE, PRESENT)
+BASE_SCOPES = (FRAME, REFRACTION_RESOLVE, *CONTROLS, *OBSERVATIONS)
+TILE_SCOPES = (CLEAR_ARGUMENTS, CLASSIFY)
+SCHEDULING_STRATEGIES = ("tiled", "full-frame")
+
+
+def density_scopes(scheduling):
+    if scheduling == "tiled":
+        return (*BASE_SCOPES, *TILE_SCOPES), (COMPOSITE,)
+    if scheduling == "full-frame":
+        return BASE_SCOPES, (COMPOSITE, *TILE_SCOPES)
+    raise SmokeFailure("invalid density scheduling strategy: " + str(scheduling))
+
+
+def work_per_frame(scopes, scheduling):
+    required, inactive = density_scopes(scheduling)
+    if any(scope not in scopes for scope in required) or any(scope in scopes for scope in inactive):
+        raise SmokeFailure("density scope coverage differs from the declared scheduling strategy")
+    try:
+        frames = scopes[FRAME]["gpu_samples"]
+        totals = {scope: scopes[scope]["total_ms"] for scope in required}
+        if type(frames) is not int or frames <= 0 or any(not math.isfinite(value) or value < 0 for value in totals.values()):
+            raise SmokeFailure("invalid density GPU frame count or duration")
+    except (KeyError, TypeError) as error:
+        raise SmokeFailure("incomplete density GPU timing evidence") from error
+    resolve = totals[REFRACTION_RESOLVE]
+    effect = totals[PRESENT]
+    if scheduling == "tiled":
+        resolve += totals[CLASSIFY]
+        effect += totals[CLEAR_ARGUMENTS]
+    effect += resolve
+    return {"refraction_work_per_frame_ms": resolve / frames, "total_effect_work_per_frame_ms": effect / frames}
 
 
 class RefractionDensityComparison:
     @staticmethod
     def reference_contract(baseline_scheduling):
         if baseline_scheduling == "full-frame":
-            return "Surgical full-frame renderer reference with identical AVBOIT/compositor/fixture; frozen source manifest records the exact patch. Candidate uses tile scheduling."
+            return "The full-frame reference uses the same fixture and compositor as the tiled candidate. The frozen source manifest records the scheduling patch."
         if baseline_scheduling == "tiled":
-            return "Frozen tiled renderer reference versus tiled candidate with identical fixture instrumentation; both arms must publish argument clear and classification. Source manifests record the scheduling difference."
+            return "Both tiled arms use identical fixture instrumentation and publish argument clear and classification. Source manifests record the scheduling difference."
         raise SmokeFailure("invalid baseline scheduling strategy: " + str(baseline_scheduling))
 
     @staticmethod
     def combined_work_policy(baseline_scheduling):
-        admission = "baseline omits tile-only clear/classification" if baseline_scheduling == "full-frame" else "both arms require tile clear/classification"
-        return "Argument clear + classification + resolve + compositor; " + admission + "; whole frame includes all work."
+        admission = "The full-frame baseline omits tile clear and classification" if baseline_scheduling == "full-frame" else "Both arms require tile clear and classification"
+        return "Argument clear + classification + resolve + direct presentation. " + admission + ". Whole frame includes all work."
 
     @staticmethod
-    def comparison(trials, blocks, baseline_scheduling="full-frame"):
+    def comparison(trials, blocks, baseline_scheduling):
         contract = RefractionDensityComparison.reference_contract(baseline_scheduling)
         expected = {(block, arm) for block in range(blocks) for arm in ("baseline", "candidate")}
         observed = [(trial["block"], trial["arm"]) for trial in trials]
         if len(observed) != len(set(observed)) or set(observed) != expected:
             raise SmokeFailure("density comparison refuses duplicate or incomplete paired blocks")
+        paired = {block: {} for block in range(blocks)}
         for trial in trials:
             strategy = baseline_scheduling if trial["arm"] == "baseline" else "tiled"
-            if trial.get("scheduling", strategy) != strategy or trial.get("baseline_scheduling", baseline_scheduling) != baseline_scheduling:
-                raise SmokeFailure("density comparison refuses mixed or mismatched scheduling strategies")
-            tile_scopes = (CLASSIFY, CLEAR_ARGUMENTS)
-            if strategy == "tiled" and any(scope not in trial["scopes"] for scope in tile_scopes):
-                raise SmokeFailure("tiled density comparison lacks required clear/classification scopes")
-            if strategy == "full-frame" and any(scope in trial["scopes"] for scope in tile_scopes):
-                raise SmokeFailure("full-frame density comparison contains forbidden tile clear/classification scopes")
-        paired = {index: {trial["arm"]: trial for trial in trials if trial["block"] == index} for index in range(blocks)}
+            if trial.get("scheduling") != strategy or trial.get("baseline_scheduling") != baseline_scheduling:
+                raise SmokeFailure("density comparison requires explicit, matching scheduling strategies")
+            work = work_per_frame(trial["scopes"], strategy)
+            if any(trial.get(name) != value for name, value in work.items()):
+                raise SmokeFailure("reported refraction work differs from the recorded GPU scopes")
+            paired[trial["block"]][trial["arm"]] = trial
         metrics = {"frame_gpu_ms": lambda trial: trial["scopes"][FRAME]["mean_ms"], "refraction_classification_plus_resolve_per_frame_ms": lambda trial: trial["refraction_work_per_frame_ms"],
-            "argument_clear_plus_classification_plus_resolve_plus_compositor_per_frame_ms": lambda trial: sum(trial["scopes"].get(scope, {}).get("total_ms", 0) for scope in EFFECT_COST) / trial["scopes"][FRAME]["gpu_samples"]}
-        metrics.update({scope: lambda trial, scope=scope: trial["scopes"][scope]["mean_ms"] for scope in (*CONTROLS, *OBSERVATIONS, *AVBOIT, RESOLVE)})
+            "argument_clear_plus_classification_plus_resolve_plus_present_per_frame_ms": lambda trial: trial["total_effect_work_per_frame_ms"]}
+        metrics.update({scope: lambda trial, scope=scope: trial["scopes"][scope]["mean_ms"] for scope in BASE_SCOPES if scope != FRAME})
         if all(trial["wall_frame"]["eligible"] for trial in trials):
             metrics["wall_callback_frame_ms"] = lambda trial: trial["wall_frame"]["mean_frame_ms"]
         result = {}
@@ -69,4 +94,4 @@ class RefractionDensityComparison:
             "controls": list(CONTROLS), "affected_observed_scopes": list(OBSERVATIONS),
             "wall_rejected_trials": wall_rejected, "control_assessment": "Report control movement explicitly; host measurement floor is not established by this acquisition.",
             "combined_work_policy": RefractionDensityComparison.combined_work_policy(baseline_scheduling),
-            "interpretation": "Combined work is normalized by completed GPU frames. Compositor is affected, not a control. Wall callback time includes pacing; it is neither isolated CPU cost nor measured presentation cadence. No FPS claim follows from these counters."}
+            "interpretation": "Combined work is normalized by completed GPU frames. Direct presentation includes compositing. Wall callback time includes pacing and cannot isolate CPU cost or measure presentation cadence. No FPS claim follows from these counters."}

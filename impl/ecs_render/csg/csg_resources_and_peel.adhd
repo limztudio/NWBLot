@@ -200,8 +200,8 @@ b8 RendererCsgSystem::dispatchCsgIntervalCombine(
     else if(cutters.allBuiltInAnalytic){
         overflowAxis = CsgIntervalCombineOverflowPipeline::NwbCsgExactBoxOnly::V2;
     }
-    assert(this.m_kernelPipelineCache.findPipeline(GpuShaderId(CsgIntervalCombineFastPipeline, "compute"), GpuVariantName(CsgIntervalCombineFastPipeline, fastAxis)).has_value());
-    assert(this.m_kernelPipelineCache.findPipeline(GpuShaderId(CsgIntervalCombineOverflowPipeline, "compute"), GpuVariantName(CsgIntervalCombineOverflowPipeline, overflowAxis)).has_value());
+    assert(this.m_kernelPipelineCache.findPipeline(GpuShaderId(CsgIntervalCombineFastPipeline, "compute"), GpuVariantName(CsgIntervalCombineFastPipeline, fastAxis), false).has_value());
+    assert(this.m_kernelPipelineCache.findPipeline(GpuShaderId(CsgIntervalCombineOverflowPipeline, "compute"), GpuVariantName(CsgIntervalCombineOverflowPipeline, overflowAxis), false).has_value());
     assert(targets.csgCombineOverflowPixels.valid() && targets.csgCombineOverflowArgs.valid() && targets.bindless.csgCombineOverflowPixels.valid() && targets.bindless.csgCombineOverflowArgs.valid());
     const BufferHandle overflowPixelsBuf = targets.csgCombineOverflowPixels;
     const BufferHandle overflowArgsBuf = targets.csgCombineOverflowArgs;

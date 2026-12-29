@@ -18,7 +18,8 @@ type MaterialTypedLayoutBlockLookup = HashMap<Name, MaterialTypedLayoutBlockLook
 type MaterialTypedLayoutParameterLookup = HashMap<CompactString, MaterialTypedLayoutParameterLookupEntry>;
 
 class MaterialCookEntry{
-    public String virtualPath;
+    private String m_virtualPathText;
+    public Name virtualPath = s_NameNone;
     public String materialInterface;
     public String materialInterfaceSource;
     public u64 typedLayoutHash = 0u;
@@ -40,6 +41,17 @@ class MaterialCookEntry{
     public b8 transparent = false;
     public b8 twoSided = false;
     public b8 refractive = false;
+
+    public b8 setVirtualPath(const StringView text){
+        const Expected<Optional<Name>, NameTextError> path = ToName(text);
+        if(!path.has_value() || !path.value().has_value())
+            return false;
+        this.m_virtualPathText.assign(text);
+        this.virtualPath = path.value().value();
+        return true;
+    }
+
+    public StringView virtualPathText()const{ return StringView(this.m_virtualPathText); }
 }
 
 class MaterialInterfaceEntry{

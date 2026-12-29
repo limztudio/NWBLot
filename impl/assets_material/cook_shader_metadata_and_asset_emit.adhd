@@ -251,12 +251,10 @@ b8 FillMaterialCookEntry(const Path root, const StringView virtualRoot, const Pa
     const Expected<String> path = DeriveAssetVirtualPathText(root, virtualRoot, file);
     if(!path.has_value())
         return false;
-    const Expected<Optional<Name>, NameTextError> pathName = ToName(path.value());
-    if(!pathName.has_value() || !pathName.value().has_value()){
+    if(!entry.setVirtualPath(StringView(path.value()))){
         error("Material meta '{}': failed to derive a valid virtual path", file);
         return false;
     }
-    entry.virtualPath = path.value();
     if(!ValidateMetadataAssetFields(file, asset, s_MaterialMetaDiagnosticPrefix, IsAllowedMaterialAssetField)
         || !ReadMaterialNicknameField(file, asset, s_MaterialMetaSurfaceParamField, true, entry.materialInterface)
         || !ReadMaterialNicknameField(file, asset, s_MaterialMetaBxdfField, false, entry.bxdfName)
@@ -323,14 +321,13 @@ b8 SerializeMaterialAsset(const Material material, mut Vector<u8> outBinary){
 
 
 Expected<Material> BuildMaterialAsset(const MaterialCookEntry entry){
-    if(!ValidateMaterialCookEntryRequiredFields(entry.virtualPath, entry.materialInterface, entry.typedLayoutHash))
+    if(!ValidateMaterialCookEntryRequiredFields(entry.virtualPathText(), entry.materialInterface, entry.typedLayoutHash))
         return MakeUnexpected(Failure());
-    const Expected<Optional<Name>, NameTextError> path = ToName(entry.virtualPath);
-    if(!path.has_value() || !path.value().has_value()){
-        error("Material cook: virtual path contains an embedded null");
+    if(entry.virtualPath == s_NameNone){
+        error("Material cook: virtual path is empty");
         return MakeUnexpected(Failure());
     }
-    Material asset(path.value().value());
+    Material asset(entry.virtualPath);
     const Expected<Optional<Name>, NameTextError> interfaceName = ToName(entry.materialInterface);
     if(!interfaceName.has_value() || !interfaceName.value().has_value()){
         error("Material cook: interface contains an embedded null");
@@ -339,15 +336,15 @@ Expected<Material> BuildMaterialAsset(const MaterialCookEntry entry){
     asset.setMaterialInterface(interfaceName.value().value());
     asset.setShadingModelId(entry.shadingModelId);
     asset.setSurfaceDispatchId(entry.surfaceDispatchId);
-    const Expected<AssetRef<PixelShader>> accumulateResult = TryResolveOptionalMaterialAvboitPixelShader(entry.virtualPath, entry.avboitAccumulatePixelShaderName, s_MaterialAvboitAccumulatePassLabel);
+    const Expected<AssetRef<PixelShader>> accumulateResult = TryResolveOptionalMaterialAvboitPixelShader(entry.virtualPathText(), entry.avboitAccumulatePixelShaderName, s_MaterialAvboitAccumulatePassLabel);
     if(!accumulateResult.has_value())
         return MakeUnexpected(accumulateResult.error());
     const AssetRef<PixelShader> accumulate = accumulateResult.value();
-    const Expected<AssetRef<PixelShader>> occupancyResult = TryResolveOptionalMaterialAvboitPixelShader(entry.virtualPath, entry.avboitOccupancyPixelShaderName, s_MaterialAvboitOccupancyPassLabel);
+    const Expected<AssetRef<PixelShader>> occupancyResult = TryResolveOptionalMaterialAvboitPixelShader(entry.virtualPathText(), entry.avboitOccupancyPixelShaderName, s_MaterialAvboitOccupancyPassLabel);
     if(!occupancyResult.has_value())
         return MakeUnexpected(occupancyResult.error());
     const AssetRef<PixelShader> occupancy = occupancyResult.value();
-    const Expected<AssetRef<PixelShader>> refractionCaptureResult = TryResolveOptionalMaterialAvboitPixelShader(entry.virtualPath, entry.avboitRefractionCapturePixelShaderName, s_MaterialAvboitRefractionCapturePassLabel);
+    const Expected<AssetRef<PixelShader>> refractionCaptureResult = TryResolveOptionalMaterialAvboitPixelShader(entry.virtualPathText(), entry.avboitRefractionCapturePixelShaderName, s_MaterialAvboitRefractionCapturePassLabel);
     if(!refractionCaptureResult.has_value())
         return MakeUnexpected(refractionCaptureResult.error());
     const AssetRef<PixelShader> refractionCapture = refractionCaptureResult.value();
@@ -358,14 +355,14 @@ Expected<Material> BuildMaterialAsset(const MaterialCookEntry entry){
     asset.setTwoSided(entry.twoSided);
     asset.setRefractive(entry.refractive);
     if(!HasValidMaterialAvboitPixelShaderContract(entry.transparent, accumulate, occupancy, refractionCapture)){
-        error("Material cook: material '{}' AVBOIT pixel shaders must be present if and only if it is transparent", entry.virtualPath);
+        error("Material cook: material '{}' AVBOIT pixel shaders must be present if and only if it is transparent", entry.virtualPathText());
         return MakeUnexpected(Failure());
     }
     asset.setTypedLayout(entry.typedLayoutHash, entry.typedLayoutBlocks, entry.typedLayoutFields, entry.typedBlockBytes);
     asset.setResourceReferences(entry.resourceReferences);
     for(const auto stage : entry.stageShaders){
         if(!asset.setShaderForStage(stage.first, stage.second)){
-            error("Material cook: invalid shader stage '{}' for '{}'", ArchiveStageNameFromShaderType(stage.first).resolvedText(), entry.virtualPath);
+            error("Material cook: invalid shader stage '{}' for '{}'", ArchiveStageNameFromShaderType(stage.first).resolvedText(), entry.virtualPathText());
             return MakeUnexpected(Failure());
         }
     }
@@ -514,16 +511,15 @@ b8 PopulateMaterialTypedLayoutAndParameters(
 
     const Expected<usize> layoutIndex = FindOrBuildMaterialTypedLayout(interfaceName, source, cache);
     if(!layoutIndex.has_value()){
-        error("Material '{}' failed to resolve typed layout cache for interface '{}'", material.virtualPath, material.materialInterface);
+        error("Material '{}' failed to resolve typed layout cache for interface '{}'", material.virtualPathText(), material.materialInterface);
         return false;
     }
     const MaterialTypedLayout layout = cache.entries[layoutIndex.value()];
     CopyMaterialTypedLayoutDefaults(layout, material.typedLayoutHash, material.typedLayoutBlocks, material.typedLayoutFields, material.typedBlockBytes);
-    const Expected<Name> name = ReadMaterialCookName(material.virtualPath);
-    if(!name.has_value() || !ApplyMaterialTypedLayoutParameters(layout, name.value(), material.parameters, material.typedBlockBytes, material.resourceReferences))
+    if(!ApplyMaterialTypedLayoutParameters(layout, material.virtualPath, material.parameters, material.typedBlockBytes, material.resourceReferences))
         return false;
     if(!ValidateMaterialResourceReferences(material.typedLayoutBlocks, material.typedLayoutFields, material.resourceReferences)){
-        error("Material '{}': resource fields must be assigned engine or project asset paths in parameters", material.virtualPath);
+        error("Material '{}': resource fields must be assigned engine or project asset paths in parameters", material.virtualPathText());
         return false;
     }
     return true;
@@ -541,11 +537,11 @@ b8 ValidateMaterialCookInterfaces(const Span<MaterialInterfaceEntry> entries, mu
         material.typedLayoutFields.clear();
         material.typedBlockBytes.clear();
         material.resourceReferences.clear();
-        if(!ValidateNonEmptyMaterialCookInterface(material.virtualPath, material.materialInterface))
+        if(!ValidateNonEmptyMaterialCookInterface(material.virtualPathText(), material.materialInterface))
             return false;
         const Expected<Name> interfaceName = ReadMaterialCookName(material.materialInterface);
         if(!interfaceName.has_value() || !lookup.value().contains(interfaceName.value())){
-            error("Material '{}' references unknown material interface '{}'", material.virtualPath, material.materialInterface);
+            error("Material '{}' references unknown material interface '{}'", material.virtualPathText(), material.materialInterface);
             return false;
         }
         const MaterialInterfaceEntry source = entries[lookup.value().at(interfaceName.value())];

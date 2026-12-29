@@ -64,7 +64,7 @@ class RendererBenchmarkIdentity:
     def collect_runtime_identities(args, helpers):
         return {
             "renderer": RendererBenchmarkIdentity.binary_identity(args.executable),
-            "logger": None if getattr(args, "no_logserver", False) else RendererBenchmarkIdentity.binary_identity(args.logserver_executable),
+            "logger": None if args.no_logserver else RendererBenchmarkIdentity.binary_identity(args.logserver_executable),
             LIT_RUNTIME: RendererBenchmarkIdentity.runtime_identity(args.working_directory),
             "python": file_identity(Path(sys.executable)),
             "helpers": {str(path): file_identity(path) for path in helpers},

@@ -826,6 +826,22 @@ void VerifyGatherInputs_MergedPayloadIdentitySurvivesLaterIdenticalDuplicate(mut
     ASSERT_FALSE(self.hasFatalFailure());
 }
 
+void VerifyMaterialCookEntry_PreservesFullPathAndRejectsInvalidReplacements(){
+    TestArena testArena = TestArena();
+    MaterialCookEntry entry(testArena.arena);
+    AssetString path(testArena.arena);
+    path.assign("project/materials/");
+    path.append(300u, 97u);
+    const StringView text = StringView(path);
+    const Expected<Name, NameTextError> name = NameFromText(text);
+    ASSERT_TRUE(name.has_value());
+    ASSERT_TRUE(entry.setVirtualPath(text));
+    EXPECT_FALSE(entry.setVirtualPath(""));
+    EXPECT_FALSE(entry.setVirtualPath(EmbeddedNulInputPath()));
+    EXPECT_EQ(entry.virtualPath, name.value());
+    EXPECT_EQ(entry.virtualPathText(), text);
+}
+
 void VerifyMaterialAvboitShaderGenerator_MissingInterfaceRejectsTransparentEntryWithoutChangingShaderNames(){
     TestArena testArena = TestArena();
     GraphicsScratchArena scratch = GraphicsScratchArena(s_AssetCaseTestsAvboitShaderGeneratorScratch);
@@ -838,12 +854,12 @@ void VerifyMaterialAvboitShaderGenerator_MissingInterfaceRejectsTransparentEntry
     TestValueSlot<MaterialCookEntryVector> entriesStorage;
     mut MaterialCookEntryVector entries = entriesStorage.constructIn(testArena);
     MaterialCookEntry opaqueEntry(testArena.arena);
-    opaqueEntry.virtualPath.assign("project/materials/opaque");
+    ASSERT_TRUE(opaqueEntry.setVirtualPath("project/materials/opaque"));
     opaqueEntry.surfaceSource.assign("opaque.adhd");
     entries.push_back(opaqueEntry);
 
     MaterialCookEntry transparentEntry(testArena.arena);
-    transparentEntry.virtualPath.assign("project/materials/transparent");
+    ASSERT_TRUE(transparentEntry.setVirtualPath("project/materials/transparent"));
     transparentEntry.surfaceSource.assign("transparent.adhd");
     transparentEntry.transparent = true;
     entries.push_back(transparentEntry);
@@ -941,6 +957,7 @@ NWB_ADHD_GTEST_F(GatherInputs, ProjectFilesystemFailuresNeverReplaceTheDefaultVo
 NWB_ADHD_GTEST_F(GatherInputs, ConflictingDuplicatesPreservePublishedVolume, VerifyGatherInputs_ConflictingDuplicatesPreservePublishedVolume)
 NWB_ADHD_GTEST_F(GatherInputs, DuplicateManifestPathsPreservePublishedVolume, VerifyGatherInputs_DuplicateManifestPathsPreservePublishedVolume)
 NWB_ADHD_GTEST_F(GatherInputs, MergedPayloadIdentitySurvivesLaterIdenticalDuplicate, VerifyGatherInputs_MergedPayloadIdentitySurvivesLaterIdenticalDuplicate)
+NWB_ADHD_GTEST(MaterialCookEntry, PreservesFullPathAndRejectsInvalidReplacements, VerifyMaterialCookEntry_PreservesFullPathAndRejectsInvalidReplacements)
 NWB_ADHD_GTEST(MaterialAvboitShaderGenerator, MissingInterfaceRejectsTransparentEntryWithoutChangingShaderNames, VerifyMaterialAvboitShaderGenerator_MissingInterfaceRejectsTransparentEntryWithoutChangingShaderNames)
 
 

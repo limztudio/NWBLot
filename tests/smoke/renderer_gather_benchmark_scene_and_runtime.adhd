@@ -36,8 +36,7 @@ class GatherBenchmarkTimingPass : IRenderPass{
 
     public b8 prepareQueries(){
         mut GraphicsRuntime graphics = this.getGraphics();
-        for(u32 i = 0u; i < s_GatherBenchmarkGpuScopeCount; ++i){
-            const StringView scope = GatherBenchmarkGpuScopeName(i);
+        for(const StringView scope : s_GatherBenchmarkGpuScopes){
             if(scope == "render.reflection_depth_pyramid")
                 continue;
             const auto name = ParseName(scope);

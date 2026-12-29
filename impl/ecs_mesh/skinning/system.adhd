@@ -198,7 +198,7 @@ class MeshSkinningSystem : IRenderPass, IRuntimeMeshProvider{
     private b8 ensureSkinningPipelines();
     private b8 isKernelPipelineReady(const Name shaderAssetId)const{
         return this.m_kernelPipelineCache.pushBindingLayout().valid()
-            && this.m_kernelPipelineCache.findPipeline(shaderAssetId, s_GpuKernelDefaultVariantName).has_value();
+            && this.m_kernelPipelineCache.findPipeline(shaderAssetId, s_GpuKernelDefaultVariantName, false).has_value();
     }
     public b8 skinningPipelineReady()const;
     public b8 boundsPipelinesReady()const;

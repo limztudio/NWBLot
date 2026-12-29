@@ -70,7 +70,7 @@ void ResolveSoftShadowCombinedHalfExtentsAndGroups(
 
 b8 RendererRayTracingSystem::renderSoftShadowCombinedTemporalMerge(mut GpuKernelCommandContext cmdCtx, mut DeferredFrameTargets targets){
     if(!CanRunSoftShadowCombinedTemporalMerge(
-        this.m_kernelPipelineCache.findPipeline(GpuShaderId(ShadowReprojectMergeCombinedPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value(),
+        this.m_kernelPipelineCache.findPipeline(GpuShaderId(ShadowReprojectMergeCombinedPipeline, "compute"), s_ShaderArchiveDefaultVariant, false).has_value(),
         this.m_rayTracingState.softShadow.m_softShadowReady,
         this.m_rayTracingState.softShadow.m_softTransparentReady,
         this.m_rayTracingState.softShadow.m_softShadowTemporalReady,
@@ -150,12 +150,12 @@ b8 RendererRayTracingSystem::renderSoftShadowCombinedTemporalMerge(mut GpuKernel
 b8 RendererRayTracingSystem::renderSoftShadowCombinedWavelet(mut GpuKernelCommandContext cmdCtx, mut DeferredFrameTargets targets){
     const b8 frontIsA = this.m_rayTracingState.softShadow.m_softShadowHistoryFrontIsA != 0u;
     const b8 combinedUpsampleReady =
-        this.m_kernelPipelineCache.findPipeline(GpuShaderId(ShadowResolveCombinedPipeline, "compute"), GpuVariantName(ShadowResolveCombinedPipeline, ShadowResolveCombinedPipeline::NwbShadowUpsampleFactor4::V0)).has_value()
-        && this.m_kernelPipelineCache.findPipeline(GpuShaderId(ShadowResolveCombinedPipeline, "compute"), GpuVariantName(ShadowResolveCombinedPipeline, ShadowResolveCombinedPipeline::NwbShadowUpsampleFactor4::V1)).has_value();
+        this.m_kernelPipelineCache.findPipeline(GpuShaderId(ShadowResolveCombinedPipeline, "compute"), GpuVariantName(ShadowResolveCombinedPipeline, ShadowResolveCombinedPipeline::NwbShadowUpsampleFactor4::V0), false).has_value()
+        && this.m_kernelPipelineCache.findPipeline(GpuShaderId(ShadowResolveCombinedPipeline, "compute"), GpuVariantName(ShadowResolveCombinedPipeline, ShadowResolveCombinedPipeline::NwbShadowUpsampleFactor4::V1), false).has_value();
     if(
         !CanCombineSoftShadowWavelets(
             combinedUpsampleReady,
-            this.m_kernelPipelineCache.findPipeline(GpuShaderId(ShadowResolveWaveletCombinedPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value(),
+            this.m_kernelPipelineCache.findPipeline(GpuShaderId(ShadowResolveWaveletCombinedPipeline, "compute"), s_ShaderArchiveDefaultVariant, false).has_value(),
             this.m_rayTracingState.softShadow.m_softShadowTemporalReady,
             this.m_rayTracingState.softShadow.m_softTransparentTemporalReady,
             s_ShaderShadowResolvePassCount,
@@ -210,11 +210,11 @@ b8 RendererRayTracingSystem::renderSoftShadowCombinedWavelet(mut GpuKernelComman
 }
 
 b8 RendererRayTracingSystem::renderSoftShadowTerminalUpsample(mut GpuKernelCommandContext cmdCtx, mut DeferredFrameTargets targets, const DeferredLightingGraphResources deferredLightingResources, const b8 transparentReady){
-    b8 pipelineReady = this.m_kernelPipelineCache.findPipeline(GpuShaderId(ShadowResolveUpsamplePipeline, "compute"), GpuVariantName(ShadowResolveUpsamplePipeline, ShadowResolveUpsamplePipeline::NwbShadowResolveChannels::V1)).has_value();
+    b8 pipelineReady = this.m_kernelPipelineCache.findPipeline(GpuShaderId(ShadowResolveUpsamplePipeline, "compute"), GpuVariantName(ShadowResolveUpsamplePipeline, ShadowResolveUpsamplePipeline::NwbShadowResolveChannels::V1), false).has_value();
     if(transparentReady){
         pipelineReady =
-            this.m_kernelPipelineCache.findPipeline(GpuShaderId(ShadowResolveCombinedPipeline, "compute"), GpuVariantName(ShadowResolveCombinedPipeline, ShadowResolveCombinedPipeline::NwbShadowUpsampleFactor4::V0)).has_value()
-            && this.m_kernelPipelineCache.findPipeline(GpuShaderId(ShadowResolveCombinedPipeline, "compute"), GpuVariantName(ShadowResolveCombinedPipeline, ShadowResolveCombinedPipeline::NwbShadowUpsampleFactor4::V1)).has_value();
+            this.m_kernelPipelineCache.findPipeline(GpuShaderId(ShadowResolveCombinedPipeline, "compute"), GpuVariantName(ShadowResolveCombinedPipeline, ShadowResolveCombinedPipeline::NwbShadowUpsampleFactor4::V0), false).has_value()
+            && this.m_kernelPipelineCache.findPipeline(GpuShaderId(ShadowResolveCombinedPipeline, "compute"), GpuVariantName(ShadowResolveCombinedPipeline, ShadowResolveCombinedPipeline::NwbShadowUpsampleFactor4::V1), false).has_value();
     }
     const b8 baseTargetsReady = targets.depth.valid()
         && targets.worldPosition.valid()

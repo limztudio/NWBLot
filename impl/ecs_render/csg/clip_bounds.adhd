@@ -247,6 +247,10 @@ void FinalizeCsgReceiverRangeWorkRegion(
     mut NwbCsgReceiverRange inOutRange,
     mut CsgFrameWorkRegion inOutFrameWorkRegion
 ){
+    if(!receiverWorkRegion.fullFrame && !receiverWorkRegion.bounded()){
+        inOutRange.screenWorkRect = u32x4(0u, 0u, 0u, 0u);
+        return;
+    }
     const CsgWorkRect receiverRect = receiverWorkRegion.resolveRect(frameWidth, frameHeight);
     inOutRange.screenWorkRect = u32x4(
         cast<u32>(receiverRect.minX),
@@ -256,7 +260,7 @@ void FinalizeCsgReceiverRangeWorkRegion(
     );
     if(receiverWorkRegion.fullFrame)
         inOutFrameWorkRegion.expandFull();
-    else if(receiverWorkRegion.bounded())
+    else
         inOutFrameWorkRegion.expandClamped(receiverRect.minX, receiverRect.maxX, receiverRect.minY, receiverRect.maxY, frameWidth, frameHeight);
 }
 

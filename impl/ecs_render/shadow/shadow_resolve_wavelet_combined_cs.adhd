@@ -97,7 +97,10 @@ class ShadowResolveWaveletCombinedPipeline{
             const i32x2u tap0 = i32x2u(tileOrigin.x + cast<i32>(lane % cast<u32>(tileWidth)), tileOrigin.y + cast<i32>(lane / cast<u32>(tileWidth)));
             if(tap0.x >= 0 && tap0.y >= 0 && tap0.x < hw && tap0.y < hh)
                 visibility0 = this.combinedShadowWaveletVisibility(inputColor, tap0, slot);
-            g_NwbCombinedShadowWaveletVis[lane] = f16x4(visibility0.x, visibility0.y, visibility0.z, visibility0.w);
+            VectorHalf visibility1 = VectorHalf(1.0h);
+            VectorHalf visibility2 = VectorHalf(1.0h);
+            const u32 index1 = lane + threadCount;
+            const u32 index2 = index1 + threadCount;
 
             f16 refOpaque = 1.0h;
             VectorHalf refRgb = VectorHalf(1.0h, 1.0h, 1.0h, 0.0h);
@@ -115,20 +118,26 @@ class ShadowResolveWaveletCombinedPipeline{
                     localVary |= 1u;
                 if(Any(VectorHalf(visibility0.y, visibility0.z, visibility0.w, 0.0h) != refRgb))
                     localVary |= 2u;
-                for(u32 index = lane + threadCount; index < tileTexels; index += threadCount){
-                    VectorHalf visibility = VectorHalf(1.0h);
-                    const i32x2u tap = i32x2u(tileOrigin.x + cast<i32>(index % cast<u32>(tileWidth)), tileOrigin.y + cast<i32>(index / cast<u32>(tileWidth)));
-                    if(tap.x >= 0 && tap.y >= 0 && tap.x < hw && tap.y < hh)
-                        visibility = this.combinedShadowWaveletVisibility(inputColor, tap, slot);
-                    g_NwbCombinedShadowWaveletVis[index] = f16x4(visibility.x, visibility.y, visibility.z, visibility.w);
-                    if(visibility.x != refOpaque)
+                const i32x2u tap1 = i32x2u(tileOrigin.x + cast<i32>(index1 % cast<u32>(tileWidth)), tileOrigin.y + cast<i32>(index1 / cast<u32>(tileWidth)));
+                if(tap1.x >= 0 && tap1.y >= 0 && tap1.x < hw && tap1.y < hh)
+                    visibility1 = this.combinedShadowWaveletVisibility(inputColor, tap1, slot);
+                if(visibility1.x != refOpaque)
+                    localVary |= 1u;
+                if(Any(VectorHalf(visibility1.y, visibility1.z, visibility1.w, 0.0h) != refRgb))
+                    localVary |= 2u;
+                if(index2 < tileTexels){
+                    const i32x2u tap2 = i32x2u(tileOrigin.x + cast<i32>(index2 % cast<u32>(tileWidth)), tileOrigin.y + cast<i32>(index2 / cast<u32>(tileWidth)));
+                    if(tap2.x >= 0 && tap2.y >= 0 && tap2.x < hw && tap2.y < hh)
+                        visibility2 = this.combinedShadowWaveletVisibility(inputColor, tap2, slot);
+                    if(visibility2.x != refOpaque)
                         localVary |= 1u;
-                    if(Any(VectorHalf(visibility.y, visibility.z, visibility.w, 0.0h) != refRgb))
+                    if(Any(VectorHalf(visibility2.y, visibility2.z, visibility2.w, 0.0h) != refRgb))
                         localVary |= 2u;
                 }
                 tileVary = WaveActiveBitOr(localVary);
             }
             else{
+                g_NwbCombinedShadowWaveletVis[lane] = f16x4(visibility0.x, visibility0.y, visibility0.z, visibility0.w);
                 for(u32 index = lane + threadCount; index < tileTexels; index += threadCount){
                     VectorHalf visibility = VectorHalf(1.0h);
                     const i32x2u tap = i32x2u(tileOrigin.x + cast<i32>(index % cast<u32>(tileWidth)), tileOrigin.y + cast<i32>(index / cast<u32>(tileWidth)));
@@ -163,6 +172,18 @@ class ShadowResolveWaveletCombinedPipeline{
                     GroupMemoryBarrierWithGroupSync();
                 continue;
             }
+            if(singleWaveTile){
+                g_NwbCombinedShadowWaveletVis[lane] = f16x4(visibility0.x, visibility0.y, visibility0.z, visibility0.w);
+                g_NwbCombinedShadowWaveletVis[index1] = f16x4(visibility1.x, visibility1.y, visibility1.z, visibility1.w);
+                if(index2 < tileTexels)
+                    g_NwbCombinedShadowWaveletVis[index2] = f16x4(visibility2.x, visibility2.y, visibility2.z, visibility2.w);
+                if(rgbVary){
+                    g_NwbCombinedShadowWaveletLuma[lane] = cast<f16>(NwbLuminance(VectorSingle(cast<f32>(visibility0.y), cast<f32>(visibility0.z), cast<f32>(visibility0.w), 0.0f)));
+                    g_NwbCombinedShadowWaveletLuma[index1] = cast<f16>(NwbLuminance(VectorSingle(cast<f32>(visibility1.y), cast<f32>(visibility1.z), cast<f32>(visibility1.w), 0.0f)));
+                    if(index2 < tileTexels)
+                        g_NwbCombinedShadowWaveletLuma[index2] = cast<f16>(NwbLuminance(VectorSingle(cast<f32>(visibility2.y), cast<f32>(visibility2.z), cast<f32>(visibility2.w), 0.0f)));
+                }
+            }
             if(!tileGeomLoaded){
                 for(u32 index = lane; index < tileTexels; index += threadCount){
                     const i32x2u tap = i32x2u(tileOrigin.x + cast<i32>(index % cast<u32>(tileWidth)), tileOrigin.y + cast<i32>(index / cast<u32>(tileWidth)));
@@ -177,7 +198,7 @@ class ShadowResolveWaveletCombinedPipeline{
                     g_NwbCombinedShadowWaveletGeom[index] = packedGeom;
                 }
                 tileGeomLoaded = true;
-                if(rgbVary){
+                if(rgbVary && !singleWaveTile){
                     for(u32 index = lane; index < tileTexels; index += threadCount){
                         const f16x4 visibility = g_NwbCombinedShadowWaveletVis[index];
                         g_NwbCombinedShadowWaveletLuma[index] = cast<f16>(NwbLuminance(VectorSingle(cast<f32>(visibility.y), cast<f32>(visibility.z), cast<f32>(visibility.w), 0.0f)));
@@ -195,7 +216,7 @@ class ShadowResolveWaveletCombinedPipeline{
                         centerNormal = VectorSingle(cast<f32>(cg.x), cast<f32>(cg.y), cast<f32>(cg.z), 0.0f);
                 }
             }
-            else if(rgbVary){
+            else if(rgbVary && !singleWaveTile){
                 for(u32 index = lane; index < tileTexels; index += threadCount){
                     const f16x4 visibility = g_NwbCombinedShadowWaveletVis[index];
                     g_NwbCombinedShadowWaveletLuma[index] = cast<f16>(NwbLuminance(VectorSingle(cast<f32>(visibility.y), cast<f32>(visibility.z), cast<f32>(visibility.w), 0.0f)));

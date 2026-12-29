@@ -1095,7 +1095,6 @@ b8 NwbGiSwInstanceOccludedFast(
     const f32 minimum,
     const f32 maximum,
     const b8 cutsPossible,
-    const f32 cutEntryT,
     mut b8 outSawAmbiguous,
     mut b8 outOverflow
 ){
@@ -1111,6 +1110,7 @@ b8 NwbGiSwInstanceOccludedFast(
     const Ptr<f32x3u> positionsPtr = materialPtrs.positionsPtr;
 
     f32 effMin = minimum;
+#if NWB_GI_CSG_FAST
     b8 instOverlapsCuts = false;
     u32 instCutsStatus = 0u;
     NwbCsgRayTwoCuts instCuts;
@@ -1119,7 +1119,6 @@ b8 NwbGiSwInstanceOccludedFast(
     b8 outsideLocalRoot = true;
     f32 cutStartEps = 0.0f;
     f32 cutEndEps = 0.0f;
-#if NWB_GI_CSG_FAST
     if(cutsPossible && isCsgInstance){
         const u32x4u range = NwbCsgRayReceiverRangeFromHeader(slots.csgContext.slot, g_NwbGiSwCsgHeader, instanceIndex);
         const NwbCsgRayInstance csgInst = NwbCsgRayLoadInstanceFromHeader(slots.csgContext.slot, g_NwbGiSwCsgHeader, instanceIndex);
@@ -1162,6 +1161,56 @@ b8 NwbGiSwInstanceOccludedFast(
 
     const VectorSingle meshInvDir = NwbBvhSafeInvDir(localDirection);
     const VectorSingle meshMinBias = -localOrigin * meshInvDir;
+#if NWB_GI_CSG_STREAM
+    const NwbBvhNode rootNode = meshNodes[0u];
+    f32 rootEntry = 0.0f;
+    if(!NwbBvhRayAabbIntervalFma(meshInvDir, meshMinBias, effMin, maximum, VectorSingle(rootNode.aabbMin, 0.0f), VectorSingle(rootNode.aabbMax, 0.0f), rootEntry))
+        return false;
+    const NwbWoopRay woopRay = NwbMakeWoopRay(localOrigin, localDirection);
+    NwbBvhNode meshNode = rootNode;
+    b8 hasNode = true;
+    u32 meshSp = 0u;
+    [loop] while(hasNode || meshSp > 0u){
+        if(!hasNode){
+            --meshSp;
+            meshNode = meshNodes[NwbGiSwMeshStackRead(meshSp * s_GiSwSharedGroupSize + lane)];
+        }
+        hasNode = false;
+        [loop] while(true){
+            if(NwbBvhNodeIsLeaf(meshNode)){
+                const u32 primitive = NwbBvhLeafPrimitive(meshNode);
+                const u32 indexBase = primitive * s_RaytraceTriangleCornerCount;
+                const u32 i0 = indicesPtr[indexBase + 0u];
+                const u32 i1 = indicesPtr[indexBase + 1u];
+                const u32 i2 = indicesPtr[indexBase + 2u];
+                const VectorSingle v0 = VectorSingle(positionsPtr[i0], 0.0f);
+                const VectorSingle v1 = VectorSingle(positionsPtr[i1], 0.0f);
+                const VectorSingle v2 = VectorSingle(positionsPtr[i2], 0.0f);
+                if(NwbSwShadowRayTriangleWoopAnyHit(woopRay, effMin, maximum, v0, v1, v2))
+                    return true;
+                break;
+            }
+            const NwbBvhNode leftNode = meshNodes[meshNode.leftChild];
+            const u32 right = NwbBvhNodeRightChildIndex(meshNode);
+            const NwbBvhNode rightNode = meshNodes[right];
+            NwbBvhNode descendNode;
+            u32 farChild = 0u;
+            f32 farEntryT = 0.0f;
+            b8 bothHit = false;
+            if(!NwbBvhPickNearChildFma(meshInvDir, meshMinBias, effMin, maximum, meshNode, leftNode, right, rightNode, descendNode, farChild, farEntryT, bothHit))
+                break;
+            if(bothHit){
+                if(meshSp == s_GiSwActiveMeshStackSize){
+                    outOverflow = true;
+                    return false;
+                }
+                NwbGiSwMeshStackWrite(meshSp * s_GiSwSharedGroupSize + lane, farChild);
+                ++meshSp;
+            }
+            meshNode = descendNode;
+        }
+    }
+#else
     const NwbWoopRay woopRay = NwbMakeWoopRay(localOrigin, localDirection);
     NwbGiSwMeshStackWrite(lane, 0u);
     u32 meshSp = 1u;
@@ -1225,6 +1274,7 @@ b8 NwbGiSwInstanceOccludedFast(
             meshNode = descendNode;
         }
     }
+#endif
 #if NWB_GI_CSG_FAST
     if(sawUncertifiedCut || (cutsPossible && isCsgInstance && !outsideLocalRoot && !insideCutCertifiable))
         outSawAmbiguous = true;
@@ -1290,7 +1340,7 @@ b8 NwbGiSwTraceOccludedFast(
                     if(st == 2u)
                         sawAmbiguous = true;
                 }
-                else if(NwbGiSwInstanceOccludedFast(slots, instanceIndex, lane, origin, direction, tMin, tMax, false, cutEntryT, sawAmbiguous, meshOverflow)){
+                else if(NwbGiSwInstanceOccludedFast(slots, instanceIndex, lane, origin, direction, tMin, tMax, false, sawAmbiguous, meshOverflow)){
                     return true;
                 }
             }
@@ -1317,7 +1367,7 @@ b8 NwbGiSwTraceOccludedFast(
                     if(st == 2u)
                         sawAmbiguous = true;
                 }
-                else if(NwbGiSwInstanceOccludedFast(slots, instanceIndex, lane, origin, direction, tMin, tMax, false, cutEntryT, sawAmbiguous, meshOverflow)){
+                else if(NwbGiSwInstanceOccludedFast(slots, instanceIndex, lane, origin, direction, tMin, tMax, false, sawAmbiguous, meshOverflow)){
                     return true;
                 }
             }
@@ -1337,7 +1387,7 @@ b8 NwbGiSwTraceOccludedFast(
                     sawAmbiguous = true;
                 continue;
             }
-            if(NwbGiSwInstanceOccludedFast(slots, instanceIndex, lane, origin, direction, tMin, tMax, false, cutEntryT, sawAmbiguous, meshOverflow))
+            if(NwbGiSwInstanceOccludedFast(slots, instanceIndex, lane, origin, direction, tMin, tMax, false, sawAmbiguous, meshOverflow))
                 return true;
         }
         walkOverflow = walkState.overflow;
@@ -1377,7 +1427,7 @@ b8 NwbGiSwTraceOccludedFast(
     NwbGiSwSceneBeginWalk(slots, origin, direction, tMin, tMax, lane, walkState);
     u32 instanceIndex = 0u;
     [loop] while(NwbGiSwSceneNextLeafOccluded(slots, lane, walkState, instanceIndex)){
-        if(NwbGiSwInstanceOccludedFast(slots, instanceIndex, lane, origin, direction, tMin, tMax, cutsPossible, cutEntryT, sawAmbiguous, meshOverflow))
+        if(NwbGiSwInstanceOccludedFast(slots, instanceIndex, lane, origin, direction, tMin, tMax, cutsPossible, sawAmbiguous, meshOverflow))
             return true;
     }
     b8 missCertified = false;

@@ -60,6 +60,8 @@ b8 NwbCsgReceiverPixelInQuadWorkRect(
     out NwbCsgReceiverRange outReceiverRange
 ){
     outReceiverRange = NwbCsgReceiverRanges(csgContextHeapSlot).loadUniform(receiverIndex);
+    if(outReceiverRange.screenWorkRect.x >= outReceiverRange.screenWorkRect.z || outReceiverRange.screenWorkRect.y >= outReceiverRange.screenWorkRect.w)
+        return false;
     const u32 pad = 2u;
     const u32 minX = (Max(outReceiverRange.screenWorkRect.x, pad) - pad) & ~3u;
     const u32 minY = (Max(outReceiverRange.screenWorkRect.y, pad) - pad) & ~3u;
@@ -78,6 +80,8 @@ u32 NwbCsgReceiverPixelClipStateFromRange(
     const f32 worldDistanceTolerance,
     const f32 intervalDistanceTolerance
 ){
+    if(receiverRange.screenWorkRect.x >= receiverRange.screenWorkRect.z || receiverRange.screenWorkRect.y >= receiverRange.screenWorkRect.w)
+        return 0u;
     const u32 pad = 2u;
     const u32 minX = Max(receiverRange.screenWorkRect.x, pad) - pad;
     const u32 minY = Max(receiverRange.screenWorkRect.y, pad) - pad;

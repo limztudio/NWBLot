@@ -409,7 +409,9 @@ b8 NwbRefractionTryResolveHardware(
     }
 #endif
 
+#if !NWB_REFRACTION_CSG_STREAM
     VectorSingle camera = VectorSingle(0.0f);
+#endif
     const VectorSingle entryIncident = VectorSingle(VectorSingle(entry.incident).xyz, 0.0f);
     const f32 entryDistance = entry.cameraDistance;
     const f32 associationTolerance = Max(entry.bias * s_RefractionBiasToleranceScale, entryDistance * s_RefractionAssociationDistanceScale);

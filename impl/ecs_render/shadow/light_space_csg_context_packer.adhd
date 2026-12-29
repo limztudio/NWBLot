@@ -117,6 +117,7 @@ class LightSpaceCsgContextPacker{
         const usize membershipOffset = totalBytes;
         Vector<u8> allClosedFlags;
         allClosedFlags.resize(receiverRanges.size(), 0u);
+        b8 incomingSharedTransSlice = (headerFlags & s_ShaderCsgRayHeaderSharedTransparentCutterSlice) != 0u;
         b8 hasOpaqueReceiver = false;
         b8 allOpaqueClosed = true;
         b8 sharedOpaqueCutterOk = true;
@@ -208,6 +209,7 @@ class LightSpaceCsgContextPacker{
                     || cast<usize>(r.cutterCount) > cutters.size() - cast<usize>(r.firstCutter)
                 ){
                     sharedTransparentSliceOk = false;
+                    incomingSharedTransSlice = false;
                 }
                 else if(!hasRefTransparentSlice){
                     hasRefTransparentSlice = true;
@@ -251,7 +253,7 @@ class LightSpaceCsgContextPacker{
                 }
             }
         }
-        u32 effectiveHeaderFlags = headerFlags;
+        u32 effectiveHeaderFlags = headerFlags & ~s_ShaderCsgRayHeaderSharedTransparentCutterSlice;
         if(hasOpaqueReceiver && allOpaqueClosed)
             effectiveHeaderFlags |= s_ShaderCsgRayHeaderAllOpaqueClosed;
         if(hasOpaqueReceiver && sharedOpaqueCutterOk && refOpaqueCutterIndex <= s_ShaderCsgRayHeaderSharedOpaqueCutterMask){
@@ -262,7 +264,7 @@ class LightSpaceCsgContextPacker{
             effectiveHeaderFlags |= s_ShaderCsgRayHeaderAllTransparentClosed;
         if(anyTransparentReceiver && hasRefTransparentCutter && sharedTransparentCutterOk)
             effectiveHeaderFlags |= s_ShaderCsgRayHeaderSingleSharedTransparentCutter;
-        if(anyTransparentReceiver && hasRefTransparentSlice && sharedTransparentSliceOk)
+        if(anyTransparentReceiver && (incomingSharedTransSlice || (hasRefTransparentSlice && sharedTransparentSliceOk)))
             effectiveHeaderFlags |= s_ShaderCsgRayHeaderSharedTransparentCutterSlice;
 
         outBytes.clear();

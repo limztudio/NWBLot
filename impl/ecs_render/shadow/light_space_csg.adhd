@@ -193,6 +193,7 @@ void AppendLightSpaceCsgReceiverWithBounds(
             worldMax
         );
     }
+    receiver.hasSolidTopology = !mesh.solidTriangleWords.empty();
     receiver.worldMin = f32x4(worldMin);
     receiver.worldMax = f32x4(worldMax);
     state.receivers.push_back(receiver);

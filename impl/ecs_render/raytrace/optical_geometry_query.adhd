@@ -442,7 +442,9 @@ b8 NwbOpticalQueryClosestSurfaceHit(
                 }
                 else{
 #if NWB_OPTICAL_CSG_FAST && NWB_OPTICAL_CSG_CERT_ONLY
-                    const b8 sharedSingleTransCutter = (NWB_OPT_CSG_HDR.headerFlags & (s_ShaderCsgRayHeaderNoOrdinaryTransparent | s_ShaderCsgRayHeaderSharedTransparentCutterSlice)) == (s_ShaderCsgRayHeaderNoOrdinaryTransparent | s_ShaderCsgRayHeaderSharedTransparentCutterSlice);
+                    const b8 sharedSingleTransCutter = (NWB_OPT_CSG_HDR.headerFlags & (s_ShaderCsgRayHeaderNoOrdinaryTransparent | s_ShaderCsgRayHeaderSharedTransparentCutterSlice)) == (s_ShaderCsgRayHeaderNoOrdinaryTransparent | s_ShaderCsgRayHeaderSharedTransparentCutterSlice)
+                        && capTol <= s_CsgReceiverMaskPadScale * s_ShaderCsgBoundsEpsilon
+                        && result.queryBudgetUnits + 6u < Min(config.maxQueries, s_ShaderOpticalMaxQueries);
 #else
                     const b8 sharedSingleTransCutter = (NWB_OPT_CSG_HDR.headerFlags & (s_ShaderCsgRayHeaderNoOrdinaryTransparent | s_ShaderCsgRayHeaderSingleSharedTransparentCutter)) == (s_ShaderCsgRayHeaderNoOrdinaryTransparent | s_ShaderCsgRayHeaderSingleSharedTransparentCutter);
 #endif

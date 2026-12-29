@@ -85,8 +85,8 @@ NwbCsgRemovedCapSample NwbCsgSampleNearestRemovedCap(
     if(result.visible)
         return result;
 
-    [unroll] for(i32 y = -s_ShaderCsgRemovedIntervalCapNeighborRadius; y <= s_ShaderCsgRemovedIntervalCapNeighborRadius; ++y){
-        [unroll] for(i32 x = -s_ShaderCsgRemovedIntervalCapNeighborRadius; x <= s_ShaderCsgRemovedIntervalCapNeighborRadius; ++x){
+    [loop] for(i32 y = -s_ShaderCsgRemovedIntervalCapNeighborRadius; y <= s_ShaderCsgRemovedIntervalCapNeighborRadius; ++y){
+        [loop] for(i32 x = -s_ShaderCsgRemovedIntervalCapNeighborRadius; x <= s_ShaderCsgRemovedIntervalCapNeighborRadius; ++x){
             if(x == 0 && y == 0)
                 continue;
 

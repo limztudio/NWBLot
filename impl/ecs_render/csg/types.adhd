@@ -44,6 +44,7 @@ class CsgShadowReceiverInput{
     public EntityID entity = s_InvalidEntityId;
     public CsgReceiverPass receiverPass = CsgReceiverPass::Opaque;
     public b8 boundsValid = false;
+    public b8 hasSolidTopology = false;
     public f32x3u worldMin(0.0f, 0.0f, 0.0f);
     public f32x3u worldMax(0.0f, 0.0f, 0.0f);
 }

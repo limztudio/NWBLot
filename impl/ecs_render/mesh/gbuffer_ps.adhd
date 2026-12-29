@@ -22,11 +22,10 @@ NwbMeshMaterialContext NwbMeshDrawMaterialContext(const NwbMeshDrawPushConstants
 
 NwbMeshSurfaceInputs NwbMeshBeginGBufferPixel(const NwbMeshPixelInput input, const NwbMeshDrawPushConstants push){
     const NwbMeshMaterialContext material = NwbMeshDrawMaterialContext(push);
-    const NwbMeshSurfaceInputs inputs = NwbBuildMeshSurfaceInputs(input, material);
 #if NWB_CSG_ENABLED
     NwbMeshCsgClipPixel(NwbMeshLoadInstance(material).geometryHeapSlots[s_ShaderMeshInstanceCsgContextHeapSlot], input, material.meshInstanceIndex);
 #endif
-    return inputs;
+    return NwbBuildMeshSurfaceInputs(input, material);
 }
 
 NwbMeshGBufferOutput NwbMeshRunGBufferPixel<TProvider : INwbMaterialSurfaceProvider>(const TProvider provider, const NwbMeshPixelInput input, const NwbMeshDrawPushConstants push){

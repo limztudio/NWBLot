@@ -50,11 +50,11 @@ NwbAvboitAccumulatePixelOutput NwbAvboitAccumulatePsMain<TProvider : INwbMateria
         }
     }
 
-    const NwbMeshSurfaceInputs surfaceInputs = NwbAvboitSurfaceInputs(input, materialContext);
 #if NWB_CSG_ENABLED
     if(NwbAvboitCsgPixelDiscard(push, VectorSingle(input.position), VectorSingle(input.worldPosition)))
         discard;
 #endif
+    const NwbMeshSurfaceInputs surfaceInputs = NwbAvboitSurfaceInputs(input, materialContext);
 
     const NwbMeshSurface surface = provider.evaluate(surfaceInputs);
 

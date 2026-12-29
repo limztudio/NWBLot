@@ -38,13 +38,9 @@ CsgIntervalSampleStateGpuData NwbCsgIntervalSampleStateCurrent(const u32 csgCont
 }
 
 #if NWB_CSG_RECEIVER_EVENTS_WRITABLE
-void NwbCsgMarkReceiverSurfaceEvent(const u32 csgContextHeapSlot, const VectorSingle rasterPosition, const VectorSingle worldPosition, const u32 receiverIndex, const b8 frontFace){
+void NwbCsgMarkReceiverSurfaceEvent(const u32 csgContextHeapSlot, const u32 viewHeapSlot, const VectorSingle rasterPosition, const VectorSingle worldPosition, const u32 receiverIndex, const b8 frontFace){
     const u32x2u pixel = u32x2u(cast<u32>(rasterPosition.x), cast<u32>(rasterPosition.y));
     const CsgClipContextSlots csgSlots = NwbCsgClipContextSlotsCurrent(csgContextHeapSlot);
-    const CsgIntervalSampleStateGpuData sampleState = NwbHeapCsgIntervalSampleState(csgSlots.intervalSampleState);
-    if(pixel.x < sampleState.workMinX || pixel.y < sampleState.workMinY || pixel.x >= sampleState.workMaxX || pixel.y >= sampleState.workMaxY)
-        return;
-
     DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(csgSlots.deferredBindlessResources);
     GpuRWTexture2DArray<u32x2u> receiverEventData = resources.csgReceiverEventData;
     const u32 layerCount = s_ShaderCsgReceiverEventLayerCount;
@@ -57,7 +53,7 @@ void NwbCsgMarkReceiverSurfaceEvent(const u32 csgContextHeapSlot, const VectorSi
     u32 faceSign = s_ShaderCsgReceiverEventFaceBack;
     if(frontFace)
         faceSign = s_ShaderCsgReceiverEventFaceFront;
-    const VectorSingle cameraPosition = NwbMeshCameraPosition(sampleState.meshView.slot);
+    const VectorSingle cameraPosition = NwbMeshCameraPosition(viewHeapSlot);
     const f32 eventLinearDepth = Length((VectorSingle(worldPosition.xyz, 0.0f) - VectorSingle(cameraPosition.xyz, 0.0f)).xyz);
     receiverEventData.storeUniform(u32x3u(pixel.x, pixel.y, eventIndex), u32x2u((receiverIndex << 1u) | (faceSign & 1u), AsUInt(eventLinearDepth)));
 }

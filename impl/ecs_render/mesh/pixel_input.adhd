@@ -70,10 +70,7 @@ NwbMeshSurfaceInputs NwbBuildMeshSurfaceInputs(const NwbMeshPixelInput pixelInpu
 }
 
 NwbMeshSurfaceInputs NwbBuildMeshSurfaceInputs(const NwbMeshPixelInput pixelInput, const NwbMeshMaterialContext material){
-    const VectorSingle worldPosition = VectorSingle(pixelInput.worldPosition.x, pixelInput.worldPosition.y, pixelInput.worldPosition.z, 0.0f);
-    const VectorSingle cameraPosition = NwbMeshCameraPosition(material.viewHeapSlot);
-    const VectorSingle incidentDirection = NwbSafeNormalize(worldPosition - VectorSingle(cameraPosition.xyz, 0.0f), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
-    return NwbBuildMeshSurfaceInputs(pixelInput, material, incidentDirection);
+    return NwbBuildMeshSurfaceInputs(pixelInput, material, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
 }
 
 #if NWB_CSG_ENABLED

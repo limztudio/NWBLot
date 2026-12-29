@@ -196,13 +196,8 @@ void NwbCsgCollectCutterIntervalsOnRay(
     if(NwbCsgBuildIntervalPeelEntry<false>(worldToClip, cameraPosition, rayBegin, rayVector, frontT, backT, cutterBackT < endT, cutter, receiverIndex, entry))
         NwbCsgInsertIntervalPeelEntry(entries, entry);
 #elif NWB_CSG_BUILTIN_ANALYTIC_ONLY
-    if((NwbUnpackU16Hi(cutter.localHalfExtentsZFlags) & s_ShaderCsgCutterFlagExactBox) == 0u){
-        VectorSingle obbInt = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-        if(NwbCsgTryFastCutterObbInterval(rayBegin, rayVector, cutter, obbInt) == s_CsgIntervalResultOk && (obbInt.y <= obbInt.x || obbInt.y <= beginT || obbInt.x >= endT))
-            return;
-    }
     VectorSingle analyticInterval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-    if(NwbCsgTryBuiltInAnalyticInterval(rayBegin, rayVector, cutter, analyticInterval) != s_CsgIntervalResultOk || analyticInterval.y <= analyticInterval.x)
+    if(NwbCsgTryBuiltInAnalyticIntervalClipped(rayBegin, rayVector, cutter, beginT, endT, analyticInterval) != s_CsgIntervalResultOk || analyticInterval.y <= analyticInterval.x)
         return;
     const f32 frontT = Max(beginT, analyticInterval.x);
     const f32 cutterBackT = analyticInterval.y;

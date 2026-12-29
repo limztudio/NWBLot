@@ -141,8 +141,8 @@ class LightSpaceShadePipeline{
         [groupshared] Array<u32, 2u> g_NwbShadeCutMask;
         [groupshared] u32 g_NwbShadeCutBase;
         [groupshared] NwbCsgRayContextHeader g_NwbShadeCsgHeader;
-        [groupshared] NwbCsgCutter g_NwbShadeSharedCutter;
-        [groupshared] u32 g_NwbShadeHasSharedExactBox;
+        [groupshared] Array<NwbCsgCutter, s_ShaderCsgRayMaxCutters> g_NwbShadeSharedCutters;
+        [groupshared] u32 g_NwbShadeSharedCutterCount;
 #endif
         const u32 ldsViewCount = Min(params.viewCount, 16u);
         if(localIndex == 0u)
@@ -155,25 +155,33 @@ class LightSpaceShadePipeline{
             g_NwbShadeCutMask[1u] = 0u;
             g_NwbShadeCutBase = 0u;
             NwbCsgRayContextHeader initHeader = NwbCsgRayContextHeader();
-            u32 hasSharedExactBox = 0u;
+            u32 sharedCutterCount = 0u;
             if(NwbCsgShadowEnabled(params.csgFlags)){
                 initHeader = NwbCsgRayLoadHeader(csgContext.slot);
-                if(NwbCsgRaySupportsGlobalFastPath(initHeader) && (initHeader.headerFlags & s_ShaderCsgRayHeaderSingleSharedTransparentCutter) != 0u){
+                const u32 sharedFlags = s_ShaderCsgRayHeaderSingleSharedTransparentCutter | s_ShaderCsgRayHeaderSharedTransparentCutterSlice;
+                if(NwbCsgRaySupportsGlobalFastPath(initHeader) && (initHeader.headerFlags & sharedFlags) != 0u){
                     const u32 opqCount = NwbCsgRayOpaqueActiveReceiverCount(csgContext.slot, initHeader);
                     if(opqCount < initHeader.activeReceiverCount){
                         const u32x4u sharedRange = NwbCsgRayReceiverRangeFromHeader(csgContext.slot, initHeader, NwbCsgRayActiveInstance(csgContext.slot, initHeader, opqCount));
-                        if(sharedRange.y == 1u && sharedRange.x < initHeader.cutterCount){
-                            const NwbCsgCutter sharedCutter = NwbCsgRayLoadCutterFromHeader(csgContext.slot, initHeader, sharedRange.x);
-                            if(((sharedCutter.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) != 0u){
-                                g_NwbShadeSharedCutter = sharedCutter;
-                                hasSharedExactBox = 1u;
+                        if(sharedRange.y > 0u && sharedRange.y <= s_ShaderCsgRayMaxCutters && sharedRange.x <= initHeader.cutterCount && sharedRange.y <= initHeader.cutterCount - sharedRange.x){
+                            const u32 builtInMask = s_ShaderCsgCutterFlagExactBox | s_ShaderCsgCutterFlagExactSphere | s_ShaderCsgCutterFlagExactCapsule;
+                            b8 allBuiltIn = true;
+                            for(u32 ci = 0u; ci < sharedRange.y; ++ci){
+                                const NwbCsgCutter sharedCutter = NwbCsgRayLoadCutterFromHeader(csgContext.slot, initHeader, sharedRange.x + ci);
+                                if(((sharedCutter.localHalfExtentsZFlags >> 16u) & builtInMask) == 0u){
+                                    allBuiltIn = false;
+                                    break;
+                                }
+                                g_NwbShadeSharedCutters[ci] = sharedCutter;
                             }
+                            if(allBuiltIn)
+                                sharedCutterCount = sharedRange.y;
                         }
                     }
                 }
             }
             g_NwbShadeCsgHeader = initHeader;
-            g_NwbShadeHasSharedExactBox = hasSharedExactBox;
+            g_NwbShadeSharedCutterCount = sharedCutterCount;
         }
 #endif
         GroupMemoryBarrierWithGroupSync();
@@ -500,14 +508,31 @@ class LightSpaceShadePipeline{
                     const b8 hasPixelRay = NwbCsgShadowPixelRay(view, pixel, rayOrigin, rayDirection) && NwbCsgRaySupportsGlobalFastPath(g_NwbShadeCsgHeader);
                     if(hasPixelRay)
                         cutsPossible = NwbCsgRayTransparentCutterEntryT(g_NwbShadeCsgHeader, rayOrigin, rayDirection, evMinDepth, evMaxDepth, evCutEntryT);
-                    if(hasPixelRay && cutsPossible && g_NwbShadeHasSharedExactBox != 0u){
-                        VectorSingle exactCut = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-                        if(NwbCsgTryExactBoxInterval(rayOrigin, rayDirection, g_NwbShadeSharedCutter, exactCut) == s_CsgIntervalResultOk){
-                            const f32 searchMargin = Max((rawMaxDepth - rawMinDepth) * 0.01f, s_ShaderCsgBoundsEpsilon);
-                            if(exactCut.y <= exactCut.x || exactCut.y <= rawMinDepth - searchMargin || exactCut.x >= rawMaxDepth + searchMargin){
+                    if(hasPixelRay && cutsPossible && g_NwbShadeSharedCutterCount != 0u){
+                        const f32 searchMargin = Max((rawMaxDepth - rawMinDepth) * 0.01f, s_ShaderCsgBoundsEpsilon);
+                        const f32 winMin = rawMinDepth - searchMargin;
+                        const f32 winMax = rawMaxDepth + searchMargin;
+                        const f32 clipMin = Max(0.0f, winMin);
+                        b8 evalOk = true;
+                        b8 anyHit = false;
+                        b8 anyFullCover = false;
+                        [loop] for(u32 ci = 0u; ci < g_NwbShadeSharedCutterCount; ++ci){
+                            VectorSingle cutInt = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+                            if(NwbCsgTryBuiltInAnalyticIntervalClipped(rayOrigin, rayDirection, g_NwbShadeSharedCutters[ci], clipMin, winMax, cutInt) != s_CsgIntervalResultOk){
+                                evalOk = false;
+                                break;
+                            }
+                            if(cutInt.y > cutInt.x && cutInt.y > winMin && cutInt.x < winMax){
+                                anyHit = true;
+                                if(cutInt.x <= winMin && cutInt.y >= winMax)
+                                    anyFullCover = true;
+                            }
+                        }
+                        if(evalOk){
+                            if(!anyHit){
                                 cutsPossible = false;
                             }
-                            else if(exactCut.x <= rawMinDepth - searchMargin && exactCut.y >= rawMaxDepth + searchMargin){
+                            else if(anyFullCover){
                                 cutsPossible = false;
                                 exactFullCut = true;
                             }

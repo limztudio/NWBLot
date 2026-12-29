@@ -29,7 +29,7 @@ class CsgReceiverSurfacePipeline{
     public void fragment(const NwbCsgReceiverSurfacePixelInput input, const NwbMeshDrawPushConstants push){
         const u32 receiverIndex = push.dispatch[s_ShaderMeshPushDispatchInstanceIndex];
         const u32 csgContextHeapSlot = NwbHeapMeshInstances(push.frameHeapSlots[s_ShaderMeshFrameHeapSlotInstance]).loadUniform(receiverIndex).geometryHeapSlots[s_ShaderMeshInstanceCsgContextHeapSlot];
-        NwbCsgMarkReceiverSurfaceEvent(csgContextHeapSlot, VectorSingle(input.position), VectorSingle(input.worldPosition), receiverIndex, input.frontFace);
+        NwbCsgMarkReceiverSurfaceEvent(csgContextHeapSlot, push.frameHeapSlots[s_ShaderMeshFrameHeapSlotView], VectorSingle(input.position), VectorSingle(input.worldPosition), receiverIndex, input.frontFace);
     }
 }
 

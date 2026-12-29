@@ -39,7 +39,6 @@ void NwbCsgShadowConservativeTexel(mut GpuBuffer<u32> counts, mut GpuBuffer<u32>
 b8 NwbCsgShadowCapEvent(
     const NwbRayTraceMaterialContextSlots contextSlots,
     const GpuBuffer<u32> csgContext,
-    const NwbRtInstanceMaterial material,
     const u32 instance,
     const u32 cutterIndex,
     const f32 depth,
@@ -53,6 +52,8 @@ b8 NwbCsgShadowCapEvent(
     VectorSingle normal = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
     if(!NwbCsgCutterCapNormal(NwbCsgShadowLoadCutter(csgContext, cutterIndex), world, normal))
         return false;
+
+    const NwbRtInstanceMaterial material = NwbLightSpaceMaterial(contextSlots, instance);
 
     NwbShadowHit hit;
     hit.meshInstanceIndex = material.meshInstanceIndex;
@@ -86,7 +87,6 @@ b8 NwbCsgShadowCapEvent(
 b8 NwbCsgShadowEmitSpan(
     const NwbRayTraceMaterialContextSlots contextSlots,
     const GpuBuffer<u32> csgContext,
-    const NwbRtInstanceMaterial material,
     const b8 transparent,
     const u32 instance,
     const NwbLightSpaceEvent farEvent,
@@ -114,9 +114,9 @@ b8 NwbCsgShadowEmitSpan(
     NwbLightSpaceEvent outputNear = nearEvent;
     outputFar.instanceAndFacing = instance | s_ShaderLightSpaceEventEntering | s_ShaderLightSpaceEventClosed;
     outputNear.instanceAndFacing = instance | s_ShaderLightSpaceEventClosed;
-    if(farCutter != s_ShaderCsgRayInvalidIndex && !NwbCsgShadowCapEvent(contextSlots, csgContext, material, instance, farCutter, farEvent.depth, true, rayOrigin, rayDirection, outputFar))
+    if(farCutter != s_ShaderCsgRayInvalidIndex && !NwbCsgShadowCapEvent(contextSlots, csgContext, instance, farCutter, farEvent.depth, true, rayOrigin, rayDirection, outputFar))
         return false;
-    if(nearCutter != s_ShaderCsgRayInvalidIndex && !NwbCsgShadowCapEvent(contextSlots, csgContext, material, instance, nearCutter, nearEvent.depth, false, rayOrigin, rayDirection, outputNear))
+    if(nearCutter != s_ShaderCsgRayInvalidIndex && !NwbCsgShadowCapEvent(contextSlots, csgContext, instance, nearCutter, nearEvent.depth, false, rayOrigin, rayDirection, outputNear))
         return false;
     NwbCsgShadowStoreEvent(events, view, viewPixel, outputCount, outputFar);
     NwbCsgShadowStoreEvent(events, view, viewPixel, outputCount + 1u, outputNear);
@@ -127,7 +127,6 @@ b8 NwbCsgShadowEmitSpan(
 b8 NwbCsgShadowSubtractSpan(
     const NwbRayTraceMaterialContextSlots contextSlots,
     const GpuBuffer<u32> csgContext,
-    const NwbRtInstanceMaterial material,
     const b8 transparent,
     const u32 instance,
     const NwbLightSpaceEvent farEvent,
@@ -151,7 +150,7 @@ b8 NwbCsgShadowSubtractSpan(
         if(cut.depth.y < cursor.depth){
             NwbLightSpaceEvent boundary = nearEvent;
             boundary.depth = cut.depth.y;
-            if(!NwbCsgShadowEmitSpan(contextSlots, csgContext, material, transparent, instance, cursor, boundary, cursorCutter, cut.cutter, rayOrigin, rayDirection, events, view, viewPixel, outputCount, opaqueDepth))
+            if(!NwbCsgShadowEmitSpan(contextSlots, csgContext, transparent, instance, cursor, boundary, cursorCutter, cut.cutter, rayOrigin, rayDirection, events, view, viewPixel, outputCount, opaqueDepth))
                 return false;
         }
         if(cut.depth.x < cursor.depth){
@@ -161,7 +160,7 @@ b8 NwbCsgShadowSubtractSpan(
         if(cursor.depth <= nearEvent.depth)
             return true;
     }
-    return NwbCsgShadowEmitSpan(contextSlots, csgContext, material, transparent, instance, cursor, nearEvent, cursorCutter, s_ShaderCsgRayInvalidIndex, rayOrigin, rayDirection, events, view, viewPixel, outputCount, opaqueDepth);
+    return NwbCsgShadowEmitSpan(contextSlots, csgContext, transparent, instance, cursor, nearEvent, cursorCutter, s_ShaderCsgRayInvalidIndex, rayOrigin, rayDirection, events, view, viewPixel, outputCount, opaqueDepth);
 }
 
 b8 NwbCsgShadowConvertEvents(
@@ -246,8 +245,7 @@ b8 NwbCsgShadowConvertEvents(
             continue;
         }
 
-        const NwbRtInstanceMaterial material = NwbLightSpaceMaterial(contextSlots, instance);
-        const b8 transparent = (material.flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
+        const b8 transparent = (NwbLightSpaceMaterial(contextSlots, instance).flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
         f32 minEventDepth = input[first].depth;
         f32 maxEventDepth = input[first].depth;
         for(u32 eventIndex = first + 1u; eventIndex < end; ++eventIndex){
@@ -291,6 +289,28 @@ b8 NwbCsgShadowConvertEvents(
                     NwbCsgShadowInterval interval;
                     interval.cutter = cutterIndex;
                     interval.depth = f32x2u(exactInterval.x, exactInterval.y);
+                    u32 destination = intervalCount;
+                    while(destination > 0u && intervals[destination - 1u].depth.y < interval.depth.y){
+                        intervals[destination] = intervals[destination - 1u];
+                        --destination;
+                    }
+                    intervals[destination] = interval;
+                    ++intervalCount;
+#elif NWB_CSG_BUILTIN_ANALYTIC_ONLY
+                    VectorSingle analyticInterval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+                    if(NwbCsgTryBuiltInAnalyticIntervalClipped(rayOrigin, rayDirection, cutter, searchMin, searchMax, analyticInterval) != s_CsgIntervalResultOk){
+                        supported = false;
+                        break;
+                    }
+                    if(analyticInterval.y <= analyticInterval.x || analyticInterval.y <= minEventDepth || analyticInterval.x >= maxEventDepth)
+                        continue;
+                    if(intervalCount == s_ShaderCsgRayMaxCutters){
+                        supported = false;
+                        break;
+                    }
+                    NwbCsgShadowInterval interval;
+                    interval.cutter = cutterIndex;
+                    interval.depth = f32x2u(analyticInterval.x, analyticInterval.y);
                     u32 destination = intervalCount;
                     while(destination > 0u && intervals[destination - 1u].depth.y < interval.depth.y){
                         intervals[destination] = intervals[destination - 1u];
@@ -420,7 +440,7 @@ b8 NwbCsgShadowConvertEvents(
                 closedEvent = enteringEvent;
             if(!inside)
                 farEvent = closedEvent;
-            else if(!NwbCsgShadowSubtractSpan(contextSlots, csgContext, material, transparent, instance, farEvent, closedEvent, intervals, intervalCount, rayOrigin, rayDirection, view, viewPixel, events, outputCount, opaqueDepth))
+            else if(!NwbCsgShadowSubtractSpan(contextSlots, csgContext, transparent, instance, farEvent, closedEvent, intervals, intervalCount, rayOrigin, rayDirection, view, viewPixel, events, outputCount, opaqueDepth))
                 return false;
         }
         if(winding != 0)

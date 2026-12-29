@@ -534,7 +534,7 @@ class CsgIntervalCombineFastPipeline{
 #if NWB_CSG_EXACT_BOX_ONLY
                                     const u32 evalRes = NwbCsgTryExactBoxInterval(rayBegin, rayVector, candCutter, candInterval);
 #else
-                                    const u32 evalRes = NwbCsgTryBuiltInAnalyticInterval(rayBegin, rayVector, candCutter, candInterval);
+                                    const u32 evalRes = NwbCsgTryBuiltInAnalyticIntervalClipped(rayBegin, rayVector, candCutter, beginT, endT, candInterval);
 #endif
                                     if(evalRes != s_CsgIntervalResultOk){
                                         needOverflow = true;

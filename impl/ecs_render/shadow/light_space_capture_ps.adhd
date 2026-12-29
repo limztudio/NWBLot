@@ -31,6 +31,8 @@ class LightSpaceCaptureTransparentPixelPipeline{
             return;
 
         const u32 pixelIndex = NwbLightSpacePixelIndexDirect(params.mapWidth, params.mapOffset, pixel);
+        if(counts.loadUniform(pixelIndex) > s_ShaderLightSpaceEventsPerTexel)
+            return;
         const u32 record = counts.atomicAdd(pixelIndex, 1u);
         if(record == 0u){
             const u32 outIndex = activeShadeArgs.atomicAdd(3u, 1u);

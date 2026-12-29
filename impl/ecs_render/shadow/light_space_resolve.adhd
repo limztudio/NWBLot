@@ -645,11 +645,7 @@ b8 NwbLightSpaceEvaluate(
     return NwbLightSpaceSample(contextSlots, counts, events, depthTex, csgContext, csgHeader, csgOpaqueDepth, csgFlags, instanceCount, view, pixel, receiverDepth, projectedDepth, originProjDepth, depthError, highError, visibility);
 #else
     const f32 receiverDepth = NwbLightSpaceLinearDepth(view, origin);
-    const VectorSingle receiverClip = NwbLightSpaceProject(view, origin);
-    if(!IsFinite(receiverClip) || receiverClip.w <= 0.0f)
-        return false;
-    const f32 originProjDepth = receiverClip.z / receiverClip.w;
-    return NwbLightSpaceSample(contextSlots, counts, events, depthTex, csgContext, csgHeader, csgOpaqueDepth, csgFlags, instanceCount, view, pixel, receiverDepth, originProjDepth, originProjDepth, 0.0f, false, visibility);
+    return NwbLightSpaceOpticalSample(contextSlots, counts, events, csgContext, csgHeader, csgFlags, instanceCount, view, pixel, receiverDepth, visibility);
 #endif
 }
 
@@ -740,6 +736,15 @@ void NwbLightSpaceResolveDispatch(
 #if NWB_LIGHT_SPACE_OCCLUDER == 1
         compose = compose && (params.csgFlags & s_ShaderCsgShadowFlagNoOrdinaryTransparent) == 0u;
         skipClassReceiverBounds = (params.csgFlags & s_ShaderCsgShadowFlagNoOrdinaryTransparent) != 0u;
+        if(background && receiverValid && !compose){
+            for(u32 index = 0u; index < lightCount; ++index){
+                const f32 slot = lights.loadUniform(index).params.z;
+                if(slot < 0.0f)
+                    continue;
+                outputStorage.storeUniform(u32x3u(pixel.x, pixel.y, cast<u32>(slot)), f32x4(1.0f, 1.0f, 1.0f, -1.0f));
+            }
+            return;
+        }
 #endif
 #endif
 

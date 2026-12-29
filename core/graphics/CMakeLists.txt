@@ -17,50 +17,15 @@ nwb_target_sources(nwb_graphics_backend PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/gpu_crash.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/gpu_timing*.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/gpu_overlap_metric_tracker.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/*.h"
-    "${CMAKE_CURRENT_LIST_DIR}/*.hh"
-    "${CMAKE_CURRENT_LIST_DIR}/*.hxx"
-    "${CMAKE_CURRENT_LIST_DIR}/*.hpp"
-    "${CMAKE_CURRENT_LIST_DIR}/*.inl"
-    "${CMAKE_CURRENT_LIST_DIR}/*.ipp"
-    "${CMAKE_CURRENT_LIST_DIR}/backend_selection/*.c"
-    "${CMAKE_CURRENT_LIST_DIR}/backend_selection/*.cc"
-    "${CMAKE_CURRENT_LIST_DIR}/backend_selection/*.cxx"
-    "${CMAKE_CURRENT_LIST_DIR}/backend_selection/*.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/backend_selection/*.h"
-    "${CMAKE_CURRENT_LIST_DIR}/backend_selection/*.hh"
-    "${CMAKE_CURRENT_LIST_DIR}/backend_selection/*.hxx"
-    "${CMAKE_CURRENT_LIST_DIR}/backend_selection/*.hpp"
-    "${CMAKE_CURRENT_LIST_DIR}/backend_selection/*.inl"
-    "${CMAKE_CURRENT_LIST_DIR}/backend_selection/*.ipp"
-    "${CMAKE_CURRENT_LIST_DIR}/backend_selection/*.ixx"
-    "${CMAKE_CURRENT_LIST_DIR}/rhi/*.c"
-    "${CMAKE_CURRENT_LIST_DIR}/rhi/*.cc"
-    "${CMAKE_CURRENT_LIST_DIR}/rhi/*.cxx"
-    "${CMAKE_CURRENT_LIST_DIR}/rhi/*.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/rhi/*.h"
-    "${CMAKE_CURRENT_LIST_DIR}/rhi/*.hh"
-    "${CMAKE_CURRENT_LIST_DIR}/rhi/*.hxx"
-    "${CMAKE_CURRENT_LIST_DIR}/rhi/*.hpp"
-    "${CMAKE_CURRENT_LIST_DIR}/rhi/*.inl"
-    "${CMAKE_CURRENT_LIST_DIR}/rhi/*.ipp"
-    "${CMAKE_CURRENT_LIST_DIR}/rhi/*.ixx"
+)
+nwb_target_native_directories(nwb_graphics_backend PRIVATE HEADERS_ONLY "${CMAKE_CURRENT_LIST_DIR}")
+nwb_target_native_directories(nwb_graphics_backend PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}/backend_selection"
+    "${CMAKE_CURRENT_LIST_DIR}/rhi"
 )
 if(NWB_GRAPHICS_BACKEND STREQUAL "Vulkan")
     target_compile_definitions(nwb_graphics_backend PUBLIC NWB_GRAPHICS_BACKEND_VULKAN=1 NWB_GRAPHICS_BACKEND_METAL=0)
-    nwb_target_sources(nwb_graphics_backend PRIVATE
-        "${CMAKE_CURRENT_LIST_DIR}/vulkan/*.c"
-        "${CMAKE_CURRENT_LIST_DIR}/vulkan/*.cc"
-        "${CMAKE_CURRENT_LIST_DIR}/vulkan/*.cxx"
-        "${CMAKE_CURRENT_LIST_DIR}/vulkan/*.cpp"
-        "${CMAKE_CURRENT_LIST_DIR}/vulkan/*.h"
-        "${CMAKE_CURRENT_LIST_DIR}/vulkan/*.hh"
-        "${CMAKE_CURRENT_LIST_DIR}/vulkan/*.hxx"
-        "${CMAKE_CURRENT_LIST_DIR}/vulkan/*.hpp"
-        "${CMAKE_CURRENT_LIST_DIR}/vulkan/*.inl"
-        "${CMAKE_CURRENT_LIST_DIR}/vulkan/*.ipp"
-        "${CMAKE_CURRENT_LIST_DIR}/vulkan/*.ixx"
-    )
+    nwb_target_native_directories(nwb_graphics_backend PRIVATE "${CMAKE_CURRENT_LIST_DIR}/vulkan")
 endif()
 target_link_libraries(nwb_graphics_backend PUBLIC nwb_common nwb_cpu_task nwb_shader_bytecode)
 target_link_libraries(nwb_graphics_backend PUBLIC nwb_perf)

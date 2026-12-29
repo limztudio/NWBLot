@@ -65,13 +65,6 @@ b8 WordSelectDown(mut UiEditWordSelectionTests self, const usize byte, const u64
     return WordSelectDown(self, byte, timestampMs, false);
 }
 
-b8 WordSelectMove(mut UiEditWordSelectionTests self, const usize byte){
-    InputEvent event = InputEvent();
-    event.position = self.atByte(byte);
-    event.type = InputEventType::PointerMove;
-    return self.dispatch(event);
-}
-
 b8 WordSelectUp(mut UiEditWordSelectionTests self, const usize byte){
     InputEvent event = InputEvent();
     event.position = self.atByte(byte);

@@ -121,15 +121,7 @@ RendererAvboitTaskGraphValidation ValidateAvboitTaskGraphStage(
         && compiledGraph.tasksSharePacket(taskGraphStage.m_preTask, taskGraphStage.m_clearFirstTask)
         && compiledGraph.tasksSharePacket(taskGraphStage.m_preTask, taskGraphStage.m_clearTask)
     );
-    const b8 avboitPrePacketContainsTransparentCsgClear =
-        (!taskGraphStage.m_transparentCsgIntervalClearFirstTask.valid() && !taskGraphStage.m_transparentCsgIntervalClearTask.valid())
-        || (
-            taskGraphStage.m_transparentCsgIntervalClearFirstTask.valid()
-            && taskGraphStage.m_transparentCsgIntervalClearTask.valid()
-            && compiledGraph.tasksSharePacket(taskGraphStage.m_preTask, taskGraphStage.m_transparentCsgIntervalClearFirstTask)
-            && compiledGraph.tasksSharePacket(taskGraphStage.m_preTask, taskGraphStage.m_transparentCsgIntervalClearTask)
-        )
-    ;
+    const b8 avboitPrePacketContainsTransparentCsgClear = !taskGraphStage.m_transparentCsgIntervalClearTask.valid() || compiledGraph.tasksSharePacket(taskGraphStage.m_preTask, taskGraphStage.m_transparentCsgIntervalClearTask);
     const b8 avboitPrePacketContainsOccupancy = compiledGraph.tasksSharePacket(taskGraphStage.m_preTask, taskGraphStage.m_occupancyTask) && compiledGraph.taskPrecedesInSamePacket(taskGraphStage.m_preTask, taskGraphStage.m_occupancyTask);
     const b8 avboitPrePacketContainsCsgIntervalCombine = !taskGraphStage.m_csgIntervalCombineTask.valid() || compiledGraph.tasksSharePacket(taskGraphStage.m_preTask, taskGraphStage.m_csgIntervalCombineTask);
     const Optional<GpuPhysicalQueueInfo> avboitPreQueue = compiledGraph.findQueueInfoForTask(taskGraphStage.m_preTask);

@@ -48,10 +48,9 @@ Expected<SwapChainTransitionTicket> GraphicsRuntime::backBufferResizing(){
 
     m_lastPresentationReceipt.reset();
     m_acquiredPresentationFrame = {};
-    m_renderPasses.invalidateResources();
+    m_renderPasses.backBufferResizing();
     m_swapChainFramebuffers.clear();
 
-    m_renderPasses.backBufferResizing();
     return Move(*ticket);
 }
 

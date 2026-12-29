@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/assets_scene/cook.adhd>
+#include <impl/assets_scene/cached_entries.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -144,7 +144,7 @@ b8 CollectLogicExternalSourceFiles(const CookExternalSourceCollectContext contex
     }
 
     Vector<Path> includeDirs;
-    BuildLogicIncludeDirs(context.repoRoot, context.logicRoots, includeDirs);
+    BuildScriptIncludeDirs(context.repoRoot, Span<GlobalPath>(), context.logicRoots, includeDirs);
 
     const borrow MetascriptDocument doc = parsedDoc.value();
     const borrow auto logicRoots = context.logicRoots;
@@ -158,13 +158,13 @@ b8 CollectLogicExternalSourceFiles(const CookExternalSourceCollectContext contex
         }
         const Path resolved = resolvedOpt.value();
         output.addPath(resolved);
-        BridgedLogicMetadata meta;
-        if(!meta.extractFromFile(resolved, Span<Path>(includeDirs))){
+        CookScriptMetadata meta;
+        if(!meta.extractFromFile(ScriptMetadataKind::Logic, resolved, Span<Path>(includeDirs))){
             output.disableCache();
             return false;
         }
-        for(usize ii = 0u; ii < meta.includedPathCount(); ++ii)
-            output.addPath(meta.includedPathAt(ii));
+        for(usize ii = 0u; ii < meta.includedPaths.size(); ++ii)
+            output.addPath(StringView(meta.includedPaths[ii]));
         return true;
     });
     return true;
@@ -318,21 +318,11 @@ b8 PrepareStaticEntitySceneValidation(mut CookVolumePrepareContext context){
     Vector<LogicComponentCookEntry> logics;
     Vector<SceneParentComponentCookEntry> sceneParents;
 
-    scenes.reserve(freshScenes.size());
-    for(usize i = 0u; i < freshScenes.size(); ++i)
-        scenes.push_back(freshScenes[i]);
-    entities.reserve(freshEntities.size());
-    for(usize i = 0u; i < freshEntities.size(); ++i)
-        entities.push_back(freshEntities[i]);
-    prefabs.reserve(freshPrefabs.size());
-    for(usize i = 0u; i < freshPrefabs.size(); ++i)
-        prefabs.push_back(freshPrefabs[i]);
-    logics.reserve(freshLogics.size());
-    for(usize i = 0u; i < freshLogics.size(); ++i)
-        logics.push_back(freshLogics[i]);
-    sceneParents.reserve(freshSceneParents.size());
-    for(usize i = 0u; i < freshSceneParents.size(); ++i)
-        sceneParents.push_back(freshSceneParents[i]);
+    scenes.assign(freshScenes.begin(), freshScenes.end());
+    entities.assign(freshEntities.begin(), freshEntities.end());
+    prefabs.assign(freshPrefabs.begin(), freshPrefabs.end());
+    logics.assign(freshLogics.begin(), freshLogics.end());
+    sceneParents.assign(freshSceneParents.begin(), freshSceneParents.end());
 
     const Array<Name, 5u> requestedTypes(
         SceneAsset::AssetTypeName(),
@@ -345,56 +335,16 @@ b8 PrepareStaticEntitySceneValidation(mut CookVolumePrepareContext context){
         context,
         Span<Name>(requestedTypes),
         lambda[mut scenes, mut entities, mut prefabs, mut logics, mut sceneParents](const Name assetType, const Name virtualPath, const Span<u8> payloadBytes) -> b8{
-            if(assetType == SceneAsset::AssetTypeName()){
-                SceneAsset asset(virtualPath);
-                if(!asset.loadBinary(payloadBytes))
-                    return false;
-                SceneCookEntry entry;
-                entry.virtualPath = virtualPath;
-                entry.subsystems = asset.subsystems();
-                entry.entities = asset.entities();
-                scenes.push_back(entry);
-                return true;
-            }
-            if(assetType == EntityAsset::AssetTypeName()){
-                EntityAsset asset(virtualPath);
-                if(!asset.loadBinary(payloadBytes))
-                    return false;
-                EntityCookEntry entry;
-                entry.virtualPath = virtualPath;
-                entry.name = asset.name();
-                entry.isStatic = asset.isStatic();
-                entry.components = asset.components();
-                entities.push_back(entry);
-                return true;
-            }
-            if(assetType == PrefabAsset::AssetTypeName()){
-                PrefabAsset asset(virtualPath);
-                if(!asset.loadBinary(payloadBytes))
-                    return false;
-                PrefabCookEntry entry;
-                entry.virtualPath = virtualPath;
-                entry.isStatic = asset.isStatic();
-                entry.components = asset.components();
-                prefabs.push_back(entry);
-                return true;
-            }
-            if(assetType == LogicComponentAsset::AssetTypeName()){
-                LogicComponentCookEntry entry;
-                entry.virtualPath = virtualPath;
-                logics.push_back(entry);
-                return true;
-            }
-            if(assetType == SceneParentComponentAsset::AssetTypeName()){
-                SceneParentComponentAsset asset(virtualPath);
-                if(!asset.loadBinary(payloadBytes))
-                    return false;
-                SceneParentComponentCookEntry entry;
-                entry.virtualPath = virtualPath;
-                entry.component = asset.component;
-                sceneParents.push_back(entry);
-                return true;
-            }
+            if(assetType == SceneAsset::AssetTypeName())
+                return AppendCachedSceneEntry(virtualPath, payloadBytes, scenes);
+            if(assetType == EntityAsset::AssetTypeName())
+                return AppendCachedEntityEntry(virtualPath, payloadBytes, entities);
+            if(assetType == PrefabAsset::AssetTypeName())
+                return AppendCachedPrefabEntry(virtualPath, payloadBytes, prefabs);
+            if(assetType == SceneParentComponentAsset::AssetTypeName())
+                return AppendCachedComponentEntry<SceneParentComponentAsset, SceneParentComponentCookEntry>(virtualPath, payloadBytes, sceneParents);
+            if(assetType == LogicComponentAsset::AssetTypeName())
+                AppendCachedEntryPath<LogicComponentCookEntry>(virtualPath, logics);
             return true;
         }
     ))
@@ -458,26 +408,16 @@ b8 CollectSubsystemExternalSourcesRecursive(
     const Path resolved = resolvedOpt.value();
     output.addPath(resolved);
 
-    BridgedSubsystemMetadata meta;
-    if(!meta.extractFromFile(resolved, includeDirs)){
+    CookScriptMetadata meta;
+    if(!meta.extractFromFile(ScriptMetadataKind::Subsystem, resolved, includeDirs)){
         output.disableCache();
         return false;
     }
-    for(usize ii = 0u; ii < meta.includedPathCount(); ++ii)
-        output.addPath(meta.includedPathAt(ii));
+    for(usize ii = 0u; ii < meta.includedPaths.size(); ++ii)
+        output.addPath(StringView(meta.includedPaths[ii]));
 
-    Vector<LogicText> parents;
-    parents.reserve(meta.parentTypeNameCount());
-    for(usize pi = 0u; pi < meta.parentTypeNameCount(); ++pi){
-        LogicText p;
-        if(!p.assign(meta.parentTypeNameAt(pi))){
-            output.disableCache();
-            return false;
-        }
-        parents.push_back(p);
-    }
-    for(usize pi = 0u; pi < parents.size(); ++pi){
-        if(!CollectSubsystemExternalSourcesRecursive(parents[pi].view(), subsystemRoots, includeDirs, visited, output))
+    for(usize pi = 0u; pi < meta.data.parentSubsystemTypeNames.size(); ++pi){
+        if(!CollectSubsystemExternalSourcesRecursive(StringView(meta.data.parentSubsystemTypeNames[pi]), subsystemRoots, includeDirs, visited, output))
             return false;
     }
     return true;
@@ -494,7 +434,7 @@ b8 CollectSubsystemExternalSourceFiles(const CookExternalSourceCollectContext co
     }
 
     Vector<Path> includeDirs;
-    BuildSubsystemIncludeDirs(context.repoRoot, context.subsystemRoots, context.logicRoots, includeDirs);
+    BuildScriptIncludeDirs(context.repoRoot, context.subsystemRoots, context.logicRoots, includeDirs);
 
     const borrow MetascriptDocument doc = parsedDoc.value();
     const borrow auto subsystemRoots = context.subsystemRoots;
@@ -535,26 +475,22 @@ b8 CollectSubsystemExternalSourceFiles(const CookExternalSourceCollectContext co
     return true;
 }
 
-b8 ExtractEntityDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
-    const auto entry = ReadCookDependencyEntry<EntityCookEntry>(context, s_EntityDiagnosticPrefix, ParseEntityCookMetadata);
-    if(!entry.has_value())
-        return false;
-    for(const ComponentRef component : entry.value().components){
+b8 CollectComponentDependencies(const Span<ComponentRef> components, mut ICookDependencyCollector collector){
+    for(const ComponentRef component : components){
         if(!collector.addAssetDependency(component.name(), IComponent::AssetTypeName()))
             return false;
     }
     return true;
 }
 
+b8 ExtractEntityDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
+    const auto entry = ReadCookDependencyEntry<EntityCookEntry>(context, s_EntityDiagnosticPrefix, ParseEntityCookMetadata);
+    return entry.has_value() && CollectComponentDependencies(entry.value().components, collector);
+}
+
 b8 ExtractPrefabDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
     const auto entry = ReadCookDependencyEntry<PrefabCookEntry>(context, s_PrefabDiagnosticPrefix, ParsePrefabCookMetadata);
-    if(!entry.has_value())
-        return false;
-    for(const ComponentRef component : entry.value().components){
-        if(!collector.addAssetDependency(component.name(), IComponent::AssetTypeName()))
-            return false;
-    }
-    return true;
+    return entry.has_value() && CollectComponentDependencies(entry.value().components, collector);
 }
 
 b8 ExtractProjectDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){

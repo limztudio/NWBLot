@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/kernel/task_graph_resource_descs.adhd>
 #include <impl/ecs_render/shadow/light_space_shadow.adhd>
 #include <impl/ecs_render/shadow/types.adhd>
 
@@ -38,6 +39,34 @@ class LightSpaceShadowGraphInputs{
         this.sceneReads = sceneReads;
         this.sceneReadSets = sceneReadSets;
     }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void AppendLightSpaceShadowTraceUses(
+    const LightSpaceShadowGraph maps,
+    const u32 viewCount,
+    mut Vector<GpuTaskResourceUse> opaque,
+    mut Vector<GpuTaskResourceUse> transparent
+){
+    transparent.push_back(ReadUse(maps.counts));
+    transparent.push_back(ReadUse(maps.events));
+    transparent.push_back(ReadUse(maps.views));
+    if(maps.csgContext.valid()){
+        const GpuTaskResourceUse context = ReadWriteUse(maps.csgContext, ResourceStates::UnorderedAccess);
+        opaque.push_back(context);
+        transparent.push_back(context);
+    }
+    if(maps.directOpaqueCsg)
+        return;
+
+    opaque.push_back(ReadUse(maps.views));
+    if(maps.csgOpaqueDepth.valid())
+        opaque.push_back(ReadUse(maps.csgOpaqueDepth));
+    const TextureSubresourceSet layers(0u, 1u, 0u, viewCount);
+    opaque.push_back(ReadTextureUse(maps.depth, layers, ResourceStates::ShaderResource));
 }
 
 

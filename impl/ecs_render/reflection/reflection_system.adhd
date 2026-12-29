@@ -63,6 +63,7 @@ class RendererReflectionSystem : NoCopy{
         const ReflectionSceneContentStamp stamp
     )const;
 
+    private b8 createTargets(const u32 width, const u32 height);
     private void releaseTargets();
     private b8 prepareQueue(const u32 capacity, const u32 glassCapacity, const b8 hardwareWork, const b8 csgHardwareWork);
 }

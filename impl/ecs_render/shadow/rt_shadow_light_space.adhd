@@ -747,19 +747,8 @@ void RendererRayTracingSystem::prepareLightSpaceShadows(const Span<NwbSceneLight
         state.m_frozenSnapshots.push_back(frozen);
     }
     snapshot.casters = state.m_casters;
-    b8 allExactBoxes = state.m_csg.snapshot.hasCsg;
-    b8 allBuiltInAnalytic = state.m_csg.snapshot.hasCsg;
-    for(const NwbCsgCutter cutter : state.m_csg.snapshot.cutters){
-        const u32 cutterFlags = cutter.localHalfExtentsZFlags >> 16u;
-        if((cutterFlags & s_ShaderCsgCutterFlagExactBox) == 0u)
-            allExactBoxes = false;
-        if((cutterFlags & s_ShaderCsgCutterFlagBuiltInAnalyticMask) == 0u)
-            allBuiltInAnalytic = false;
-        if(!allExactBoxes && !allBuiltInAnalytic)
-            break;
-    }
-    snapshot.csgAllExactBoxes = allExactBoxes;
-    snapshot.csgAllBuiltInAnalytic = allBuiltInAnalytic;
+    snapshot.csgAllExactBoxes = state.m_csg.snapshot.cutterClassification.allExactBoxes;
+    snapshot.csgAllBuiltInAnalytic = state.m_csg.snapshot.cutterClassification.allBuiltInAnalytic;
     snapshot.csgSingleSharedOpaqueCutter = state.m_csg.snapshot.hasCsg && (state.m_csg.headerFlags & s_ShaderCsgRayHeaderSingleSharedOpaqueCutter) != 0u;
     snapshot.csgAllOpaqueClosed = state.m_csg.snapshot.hasCsg && (state.m_csg.headerFlags & s_ShaderCsgRayHeaderAllOpaqueClosed) != 0u;
     snapshot.directHwOpaqueCsg = state.m_csg.snapshot.hasCsg
@@ -1385,7 +1374,7 @@ void LightSpaceResourceSet::releaseLightSpaceShadowResources(){
     state.m_pipelineFailed = false;
     state.m_dispatchLogged = false;
     state.m_csgDispatchLogged = false;
-    state.m_csg.snapshot.hasCsg = false;
+    state.m_csg.snapshot.clear();
     state.m_csg.bytes.clear();
 }
 

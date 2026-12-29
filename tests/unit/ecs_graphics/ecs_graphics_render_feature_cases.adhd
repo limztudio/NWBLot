@@ -13,6 +13,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+class RenderPassInvalidationProbe : IRenderPass{
+    public u32 invalidations = 0u;
+
+    public RenderPassInvalidationProbe(mut GraphicsRuntime graphics){}
+
+    public void invalidateResources()override{ ++this.invalidations; }
+}
+
 class TestRendererFeature : IRendererFeature{
     private Name m_name;
     private RendererFeatureStage m_stage;
@@ -97,6 +105,24 @@ class RendererFeatureLifecycleSeedPayload{
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+void VerifyRenderPassRegistrationAndResizeInvalidateOnce(){
+    CapturingLogger logger;
+    const LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    HeadlessGraphicsRuntimeFixture session;
+    ASSERT_TRUE(session.initialized());
+    mut GraphicsRuntime graphics = session.graphics();
+    RenderPassInvalidationProbe pass(graphics);
+    graphics.addRenderPassToBack(pass);
+    EXPECT_EQ(pass.invalidations, 0u);
+    EXPECT_TRUE(graphics.backBufferResizing().has_value());
+    EXPECT_EQ(pass.invalidations, 1u);
+    graphics.removeRenderPass(pass);
+    EXPECT_EQ(pass.invalidations, 2u);
+    EXPECT_EQ(logger.errorCount(), 0u);
+}
+
+NWB_ADHD_GTEST(EcsGraphics, RenderPassRegistrationAndResizeInvalidateOnce, VerifyRenderPassRegistrationAndResizeInvalidateOnce)
 
 void VerifyRenderFeatureRegistrationAndLifecycle(){
     CapturingLogger logger = CapturingLogger();

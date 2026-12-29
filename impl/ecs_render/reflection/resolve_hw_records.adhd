@@ -4,9 +4,6 @@
 
 #include "frame_constants.adhd"
 #include "impl/assets_graphics/common/shader_math.adhd"
-#include "impl/ecs_render/csg/ray_geometry.adhd"
-#include "impl/ecs_render/bvh/bindless_heap_rt.adhd"
-#include "impl/ecs_render/mesh/bindless_heap_mesh.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -250,24 +247,6 @@ NwbReflectionShadeRecord NwbReflectionLoadShadeRecord(const GpuBuffer<u32> buffe
     }
     rec.weight = f16x4(cast<f16>(weightXY.x), cast<f16>(weightXY.y), cast<f16>(weightZ), 0.0h);
     return rec;
-}
-
-f32x3x4u NwbReflectionReconstructWorldToObject(
-    const u32 csgContextSlot,
-    const u32 instanceMaterialHeapSlot,
-    const u32 instanceHeapSlot,
-    const u32 instanceIndex
-){
-    const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(instanceIndex);
-    if(csgContextSlot != s_BindlessInvalidSlot && (material.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u){
-        const NwbCsgRayInstance csgInst = NwbCsgRayLoadInstance(csgContextSlot, instanceIndex);
-        return f32x3x4u(
-            csgInst.worldToObjectRow0.x, csgInst.worldToObjectRow0.y, csgInst.worldToObjectRow0.z, csgInst.worldToObjectRow0.w,
-            csgInst.worldToObjectRow1.x, csgInst.worldToObjectRow1.y, csgInst.worldToObjectRow1.z, csgInst.worldToObjectRow1.w,
-            csgInst.worldToObjectRow2.x, csgInst.worldToObjectRow2.y, csgInst.worldToObjectRow2.z, csgInst.worldToObjectRow2.w
-        );
-    }
-    return NwbMeshInstanceWorldToObject(NwbHeapMeshInstances(instanceHeapSlot).loadUniform(material.meshInstanceIndex));
 }
 
 

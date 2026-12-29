@@ -126,14 +126,6 @@ class FakeAccessibility : TrackedAccessibilityService{
         return caps;
     }
 
-    public b8 pushAction(const u64 targetId, const AccessibilityActionKind kind, const f64 numericValue){
-        AccessibilityActionEvent ev;
-        ev.targetId = targetId;
-        ev.kind = kind;
-        ev.numericValue = numericValue;
-        return this.enqueueAction(ev);
-    }
-
     public void onTreePublished(const Span<AccessibilityNodeData> nodes, const StringView textStorage, const u64 focusedId, const u64 version, const f32 scaleX, const f32 scaleY)override{
         RecordEcsUiFakeA11yTree(this, nodes, textStorage, focusedId, version, scaleX, scaleY);
     }

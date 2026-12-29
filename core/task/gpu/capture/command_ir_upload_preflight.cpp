@@ -6,6 +6,7 @@
 
 #include <core/graphics/backend_selection/backend.h>
 #include <core/graphics/backend_selection/resource_validation.h>
+#include <core/graphics/rhi/texture_upload_layout.h>
 #include <core/task/gpu/task_graph.h>
 #include <core/task/gpu/task_graph_builtin_internal.h>
 
@@ -128,25 +129,18 @@ namespace __hidden_gpu_command_ir_upload_preflight{
         return GpuCommandIrReplayError::InvalidTextureUpload;
 
     const TextureDesc& description = destination->getCreationDescription();
-    Expected<usize> requiredBytes = MakeUnexpected(Failure{});
-    if(static_cast<usize>(description.format) >= static_cast<usize>(Format::kCount))
+    if(rowPitch > static_cast<u64>(Limit<usize>::s_Max) || depthPitch > static_cast<u64>(Limit<usize>::s_Max) || finalState == ResourceStates::Unknown)
         return GpuCommandIrReplayError::InvalidTextureUpload;
-    const auto resolvedAspect = ResolveTextureUploadAspect(GetFormatInfo(description.format), uploadAspect);
+
+    const auto layout = ResolveTextureUploadLayout(description, slice.arraySlice, slice.mipLevel, static_cast<usize>(rowPitch), static_cast<usize>(depthPitch), uploadAspect);
     if(
-        rowPitch > static_cast<u64>(Limit<usize>::s_Max)
-        || depthPitch > static_cast<u64>(Limit<usize>::s_Max)
-        || finalState == ResourceStates::Unknown
-        || !resolvedAspect
+        !layout
+        || layout->requiredBytes != blobSizeBytes
         || !GpuTaskGraphBuiltinDetail::UploadTextureTaskCanMaterializeRetainedState(description, graph.resourceInitialStateAt(destinationId.index), graph.resourceExternalFinalStateAt(destinationId.index), finalState)
-        || !(requiredBytes = ComputeTextureUploadByteSize(description, slice.arraySlice, slice.mipLevel, static_cast<usize>(rowPitch), static_cast<usize>(depthPitch), uploadAspect))
-        || *requiredBytes != blobSizeBytes
     )
         return GpuCommandIrReplayError::InvalidTextureUpload;
 
-    TextureSlice fullSlice;
-    fullSlice.mipLevel = slice.mipLevel;
-    fullSlice.arraySlice = slice.arraySlice;
-    fullSlice = fullSlice.resolve(description);
+    const TextureSlice& fullSlice = layout->slice;
     if(slice.x != fullSlice.x || slice.y != fullSlice.y || slice.z != fullSlice.z || slice.width != fullSlice.width || slice.height != fullSlice.height || slice.depth != fullSlice.depth)
         return GpuCommandIrReplayError::InvalidTextureUpload;
 
@@ -155,7 +149,7 @@ namespace __hidden_gpu_command_ir_upload_preflight{
     if(
         (taskCapabilities & static_cast<u8>(GpuQueueCapability::Transfer)) == 0u
         || (queueCapabilities & static_cast<u8>(GpuQueueCapability::Transfer)) == 0u
-        || (*resolvedAspect != TextureUploadAspect::Color && ((taskCapabilities & static_cast<u8>(GpuQueueCapability::Graphics)) == 0u || (queueCapabilities & static_cast<u8>(GpuQueueCapability::Graphics)) == 0u))
+        || (layout->aspect != TextureUploadAspect::Color && ((taskCapabilities & static_cast<u8>(GpuQueueCapability::Graphics)) == 0u || (queueCapabilities & static_cast<u8>(GpuQueueCapability::Graphics)) == 0u))
     )
         return GpuCommandIrReplayError::InvalidTextureUpload;
 

@@ -2,17 +2,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/metascript/global.h>"), cpp_name("::NWB::Core::Metascript::MVector")]
-extern class AdhdCompilerList<T>{
-    mut T emplace_back(...);
-    void push_back(const T item);
-    void reserve(const usize count);
-    b8 empty()const;
-    usize size()const;
-    const T operator[](const usize index)const;
-    mut T operator[](const usize index);
-    mut T back();
-};
+#include <impl/adhd_compiler_list.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
 
 [cpp_header("<core/metascript/adhd/bridge_utils.h>"), cpp_name("::NWB::Core::Metascript::Adhd::AdhdBridgeIncludeResolver")]
 extern class AdhdSourceResolver{

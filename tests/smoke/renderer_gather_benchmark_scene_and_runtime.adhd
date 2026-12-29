@@ -182,12 +182,6 @@ class RendererGatherBenchmarkScene{
     private b8 m_runtime = false;
 }
 
-StringView GatherBenchmarkProjectName(){
-    return "RendererGatherBenchmark";
-}
-
-
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

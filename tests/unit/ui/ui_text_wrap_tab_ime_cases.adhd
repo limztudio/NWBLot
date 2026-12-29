@@ -241,6 +241,11 @@ void VerifyUiTextWrapTabImeTests_MultiClauseImeValidationMaskingAndPaintGeometry
     clauses[3u].style = EditPreeditClauseStyle::Selected;
     ASSERT_TRUE(model.updateComposition("abcdefgh", 0u, 8u, clauses));
     ASSERT_EQ(model.composition().clauses.size(), 4u);
+    const EditCompositionView borrowed = model.composition();
+    ASSERT_TRUE(model.updateComposition(borrowed.text, 8u, 0u, borrowed.clauses));
+    ASSERT_EQ(model.composition().clauses.size(), 4u);
+    EXPECT_EQ(model.composition().clauses[2u].style, EditPreeditClauseStyle::Target);
+    EXPECT_EQ(model.composition().text, "abcdefgh");
 
     EditBoxView maskedView = EditBoxView();
     ASSERT_TRUE(maskedView.snapshot(model, true, s_EditBoxDefaultMaskCodePoint));

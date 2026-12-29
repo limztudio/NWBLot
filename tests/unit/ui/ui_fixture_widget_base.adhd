@@ -132,7 +132,6 @@ class WidgetFixture{
         const Array<FontSource, 2u> sources(FontSource(MakeUiFixtureAssetRef<Font>(s_TestLatinFontPath), this.m_font, 1u), FontSource(MakeUiFixtureAssetRef<Font>(s_TestKoreanFontPath), korean, 1u));
         return this.m_text.setFonts(sources);
     }
-    public Expected<Rect> skinQuad(const DrawSnapshot snapshot, const u32 slot)const{ return FindUiSkinSlotQuad(snapshot, slot); }
     public void expectAccepted<const usize Capacity>(const UiFixtureAcceptedInputState<Capacity> saved)const{
         ExpectAcceptedInput<Capacity>(this.m_context.input(), saved, true, false, false, true);
     }
@@ -234,10 +233,6 @@ Name FontFaceIdentityName(const SharedFontFace face){ return face.deref().identi
 
 u64 FontFaceGeneration(const SharedFontFace face){ return face.deref().generation(); }
 
-b8 FontFaceValid(const SharedFontFace face){ return face.deref().valid(); }
-
-b8 FontFaceCoverageInkReliable(const SharedFontFace face){ return face.deref().coverageInkReliable(); }
-
 b8 FontFaceHasBakedAtlas(const SharedFontFace face){ return cast<b8>(face.deref().bakedAtlas()); }
 
 const SharedBakedFontAtlas FontFaceBakedAtlas(const SharedFontFace face){ return face.deref().bakedAtlas(); }
@@ -250,16 +245,7 @@ const SharedSdfAtlasPage FontFaceBakedPage(const SharedFontFace face, const u32 
 
 b8 FontFaceRasterize(const SharedFontFace face, const u32 glyph, const u32 size, mut GlyphBitmap bitmap){ return face.deref().rasterize(glyph, size, bitmap); }
 
-Expected<Rect> FontFaceRasterBounds(const SharedFontFace face, const u32 glyph, const u32 size){ return face.deref().rasterBounds(glyph, size); }
-
 b8 HasAtlasGlyph(const GlyphAtlas atlas, const SharedFontFace face, const u32 glyph, const u32 size){ return atlas.find(face, glyph, size).has_value(); }
-
-usize AtlasGlyphSlotId(const GlyphAtlas atlas, const SharedFontFace face, const u32 glyph, const u32 size){
-    const auto slot = atlas.find(face, glyph, size);
-    if(slot.has_value())
-        return TestValueAddress<AtlasGlyph>(slot.value());
-    return 0u;
-}
 
 Expected<AtlasGlyph> TryFindAtlasGlyph(const GlyphAtlas atlas, const SharedFontFace face, const u32 glyph, const u32 size){
     const auto slot = atlas.find(face, glyph, size);

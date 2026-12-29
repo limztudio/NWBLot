@@ -2,11 +2,15 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "../csg_shadow_runtime.adhd"
+#include <loader/runtime_constants.adhd>
+#include <impl/ecs_scene/module.adhd>
+#include "../csg_shadow_probes_and_atlas.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+const SmokeMeshRef s_CsgShadowPlaneMesh = "project/meshes/shadow_plane";
 
 [subsystem("csg_shadow"), subsystem_depends("renderer", "mesh")]
 class CsgShadowSubsystem : ISubsystem{

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 import json
 import pathlib
 import shutil
@@ -66,16 +67,33 @@ def _copy_texture(repo: pathlib.Path, path: pathlib.Path) -> pathlib.Path:
     return sidecar
 
 
+def _root_arguments(roots: list[pathlib.Path], subsystem_roots: list[str] | None = None, logic_roots: list[str] | None = None) -> list[str]:
+    arguments = []
+    for flag, paths in ((ASSET_ROOT, roots), (LOGIC_ROOT, logic_roots), (SUBSYSTEM_ROOT, subsystem_roots)):
+        for path in paths or ():
+            arguments.extend((flag, str(path)))
+    return arguments
+
+
+def _volume_command(args: argparse.Namespace, fixture: pathlib.Path, packed: pathlib.Path, helpers: types.ModuleType) -> list[str]:
+    return [
+        sys.executable, str(args.pipeline_launcher), "--skip-build", REPO_ROOT, str(fixture), OUTPUT, str(packed), CONFIGURATION, LIT_TESTS,
+        "--dependency-computer", str(args.dependency_computer), "--asset-builder", str(args.asset_builder), "--asset-gatherer", str(args.asset_gatherer),
+        helpers.LIT_FILESYSTEM, "volume",
+    ]
+
+
+def _expect_payload_types(payloads: dict[bytes, bytes], expected: dict[int, int], label: str) -> None:
+    counts = Counter(struct.unpack_from(LIT_UINT32_LITTLE_ENDIAN, payload)[0] for payload in payloads.values())
+    if counts != expected:
+        raise AssertionError(f"{label} volume payload types mismatch: {counts} != {expected}")
+
+
 def _dependency_command(args: argparse.Namespace, fixture: pathlib.Path, roots: list[pathlib.Path], inputs: list[str], manifest: pathlib.Path, subsystem_roots: list[str] | None = None, logic_roots: list[str] | None = None) -> list[str]:
     command = [str(args.dependency_computer), OUTPUT, str(manifest), REPO_ROOT, str(fixture)]
     if inputs:
         command.extend([INPUT, *inputs])
-    for root in roots:
-        command.extend([ASSET_ROOT, str(root)])
-    for logic_root in logic_roots or ():
-        command.extend([LOGIC_ROOT, logic_root])
-    for subsystem_root in subsystem_roots or ():
-        command.extend([SUBSYSTEM_ROOT, subsystem_root])
+    command.extend(_root_arguments(roots, subsystem_roots, logic_roots))
     return command
 
 
@@ -89,12 +107,11 @@ def _expect_manifest(manifest: pathlib.Path, inputs: list[str], appended: list[p
             raise AssertionError(f"dependency closure appended a different provider: {spelling}; expected {expected}")
 
 
-def _run_package_tests(args: argparse.Namespace, root: pathlib.Path, fixture: pathlib.Path, roots: list[pathlib.Path], manifest: pathlib.Path, sidecar: pathlib.Path, invalid_skin: pathlib.Path, helpers: types.ModuleType,) -> None:
+def _run_package_tests(args: argparse.Namespace, fixture: pathlib.Path, roots: list[pathlib.Path], manifest: pathlib.Path, sidecar: pathlib.Path, invalid_skin: pathlib.Path, helpers: types.ModuleType) -> None:
     artifacts = fixture / "built"
     packed = fixture / "volume"
     build_command = [str(args.asset_builder), REPO_ROOT, str(fixture), INPUT_LIST, str(manifest), OUTPUT, str(artifacts), CONFIGURATION, LIT_TESTS,]
-    for asset_root in roots:
-        build_command.extend([ASSET_ROOT, str(asset_root)])
+    build_command.extend(_root_arguments(roots))
     gather_command = [str(args.asset_gatherer), helpers.LIT_FILESYSTEM, "volume", INPUT_LIST, str(artifacts / LIT_ASSETS_LIST), OUTPUT, str(packed), CONFIGURATION, LIT_TESTS,]
     helpers.run_command(build_command, fixture)
     original = SkinPackageEvidence.read_current_artifacts(artifacts, helpers)
@@ -133,10 +150,9 @@ def _run_package_tests(args: argparse.Namespace, root: pathlib.Path, fixture: pa
     if helpers.read_volume(packed) != refreshed:
         raise AssertionError("texture sidecar change was not reflected in the republished volume")
 
-    launcher_command = [sys.executable, str(args.pipeline_launcher), "--skip-build", REPO_ROOT, str(fixture), INPUT, str(fixture / LIT_PROJECT / LIT_ASSETS / LIT_UI / LIT_ATLAS_NWB), OUTPUT, str(packed),
-        CONFIGURATION, LIT_TESTS, "--dependency-computer", str(args.dependency_computer), "--asset-builder", str(args.asset_builder), "--asset-gatherer", str(args.asset_gatherer), helpers.LIT_FILESYSTEM, "volume",]
-    for asset_root in roots:
-        launcher_command.extend([ASSET_ROOT, str(asset_root)])
+    launcher_command = _volume_command(args, fixture, packed, helpers)
+    launcher_command.extend([INPUT, str(fixture / LIT_PROJECT / LIT_ASSETS / LIT_UI / LIT_ATLAS_NWB)])
+    launcher_command.extend(_root_arguments(roots))
     helpers.run_command(launcher_command, fixture)
     if helpers.read_volume(packed) != refreshed:
         raise AssertionError("launcher did not forward dependency closure into the exact published volume")
@@ -235,40 +251,13 @@ def _run_scene_subsystem_feature_tests(args: argparse.Namespace, root: pathlib.P
     _expect_manifest(manifest, [], expected_files)
 
     packed = fixture / "scene_volume"
-    launcher_command = [
-        sys.executable,
-        str(args.pipeline_launcher),
-        "--skip-build",
-        REPO_ROOT,
-        str(fixture),
-        OUTPUT,
-        str(packed),
-        CONFIGURATION,
-        LIT_TESTS,
-        "--dependency-computer",
-        str(args.dependency_computer),
-        "--asset-builder",
-        str(args.asset_builder),
-        "--asset-gatherer",
-        str(args.asset_gatherer),
-        helpers.LIT_FILESYSTEM,
-        "volume",
-    ]
-    for asset_root in roots:
-        launcher_command.extend([ASSET_ROOT, str(asset_root)])
-    for logic_root in logic_roots:
-        launcher_command.extend([LOGIC_ROOT, logic_root])
-    for subsystem_root in subsystem_roots:
-        launcher_command.extend([SUBSYSTEM_ROOT, subsystem_root])
+    launcher_command = _volume_command(args, fixture, packed, helpers)
+    launcher_command.extend(_root_arguments(roots, subsystem_roots, logic_roots))
     helpers.run_command(launcher_command, fixture)
     volume_payloads = helpers.read_volume(packed)
     expected_volume_entry_count = len(expected_files) + 4
     if len(volume_payloads) != expected_volume_entry_count:
         raise AssertionError(f"scene-driven cook expected {expected_volume_entry_count} volume entries, got {len(volume_payloads)}")
-    magic_counts: dict[int, int] = {}
-    for payload in volume_payloads.values():
-        magic = struct.unpack_from(LIT_UINT32_LITTLE_ENDIAN, payload)[0]
-        magic_counts[magic] = magic_counts.get(magic, 0) + 1
     expected_magic_counts = {
         PROJECT_MAGIC: 1,
         SCENE_MAGIC: 1,
@@ -278,8 +267,7 @@ def _run_scene_subsystem_feature_tests(args: argparse.Namespace, root: pathlib.P
         TEXTURE_MAGIC: 1,
         SAMPLER_MAGIC: 2,
     }
-    if magic_counts != expected_magic_counts:
-        raise AssertionError(f"scene-driven volume payload types mismatch: {magic_counts} != {expected_magic_counts}")
+    _expect_payload_types(volume_payloads, expected_magic_counts, "scene-driven")
 
 
 def _run_prefab_dependency_tests(args: argparse.Namespace, root: pathlib.Path, helpers: types.ModuleType) -> None:
@@ -339,31 +327,8 @@ def _run_prefab_dependency_tests(args: argparse.Namespace, root: pathlib.Path, h
     _expect_manifest(manifest, [], expected_files)
 
     packed = fixture / "prefab_volume"
-    launcher_command = [
-        sys.executable,
-        str(args.pipeline_launcher),
-        "--skip-build",
-        REPO_ROOT,
-        str(fixture),
-        OUTPUT,
-        str(packed),
-        CONFIGURATION,
-        LIT_TESTS,
-        "--dependency-computer",
-        str(args.dependency_computer),
-        "--asset-builder",
-        str(args.asset_builder),
-        "--asset-gatherer",
-        str(args.asset_gatherer),
-        helpers.LIT_FILESYSTEM,
-        "volume",
-    ]
-    for asset_root in roots:
-        launcher_command.extend([ASSET_ROOT, str(asset_root)])
-    for logic_root in logic_roots:
-        launcher_command.extend([LOGIC_ROOT, logic_root])
-    for subsystem_root in subsystem_roots:
-        launcher_command.extend([SUBSYSTEM_ROOT, subsystem_root])
+    launcher_command = _volume_command(args, fixture, packed, helpers)
+    launcher_command.extend(_root_arguments(roots, subsystem_roots, logic_roots))
     helpers.run_command(launcher_command, fixture)
     volume_payloads = helpers.read_volume(packed)
     expected_magic_counts = {
@@ -373,12 +338,7 @@ def _run_prefab_dependency_tests(args: argparse.Namespace, root: pathlib.Path, h
         PREFAB_MAGIC: 2,
         COMPONENT_MAGIC: 4,
     }
-    magic_counts: dict[int, int] = {}
-    for payload in volume_payloads.values():
-        magic = struct.unpack_from(LIT_UINT32_LITTLE_ENDIAN, payload)[0]
-        magic_counts[magic] = magic_counts.get(magic, 0) + 1
-    if magic_counts != expected_magic_counts:
-        raise AssertionError(f"prefab volume payload types mismatch: {magic_counts} != {expected_magic_counts}")
+    _expect_payload_types(volume_payloads, expected_magic_counts, "prefab")
 
     bad_manifest = fixture / "prefab_bad.txt"
     bad_scene_sub_ref = project_root / "scenes" / "bad_sub_ref.nwb"
@@ -485,6 +445,6 @@ def run_skin_dependency_tests(args: argparse.Namespace, root: pathlib.Path, help
         if manifest.read_bytes() != good_manifest:
             raise AssertionError("failed skin dependency closure replaced the previously accepted dependency list")
 
-    _run_package_tests(args, root, fixture, roots, manifest, sidecar, invalid_skin, helpers)
+    _run_package_tests(args, fixture, roots, manifest, sidecar, invalid_skin, helpers)
     _run_scene_subsystem_feature_tests(args, root, helpers)
     _run_prefab_dependency_tests(args, root, helpers)

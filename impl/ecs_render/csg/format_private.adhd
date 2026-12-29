@@ -9,16 +9,14 @@
 
 
 const FormatSupport s_CsgStorageFormatSupport = FormatSupport::Texture | FormatSupport::ShaderUavStore;
-const FormatSupport s_CsgPeelFormatSupport = s_CsgStorageFormatSupport | FormatSupport::RenderTarget;
 
 Format SelectCsgFormat(
     const Format candidate,
-    const FormatSupport requiredSupport,
     mut Device device
 ){
     Array<Format, 1u> candidates;
     candidates[0u] = candidate;
-    return SelectSupportedFormat(candidates, requiredSupport, device);
+    return SelectSupportedFormat(candidates, s_CsgStorageFormatSupport, device);
 }
 
 

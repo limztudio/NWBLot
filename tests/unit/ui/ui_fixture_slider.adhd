@@ -95,9 +95,6 @@ class SliderFixture : WidgetFixture{
     public WidgetId host()const{ return SliderFixtureHost(this); }
     public WidgetId track()const{ return SliderFixtureTrack(this); }
     public WidgetId thumb()const{ return SliderFixtureThumb(this); }
-    public Point trackPoint(const f64 normalized, const SliderState state)const{
-        return ComputeSliderTrackPoint(state.placement(), normalized);
-    }
     public Point thumbPoint()const{ return ComputeSliderFixtureThumbPoint(this); }
     public UiFixtureAcceptedInputState<64u> accepted()const{ return CaptureAcceptedInput<64u>(this.m_context.input()); }
     public void expectAccepted(const UiFixtureAcceptedInputState<64u> saved)const{ this.expectAccepted(saved, true); }
@@ -121,11 +118,6 @@ ListOptions MakeSliderSiblingListOptions(){
     settings.height.policy = LayoutSizePolicy::Fixed;
     settings.height.value = 48.0f;
     return settings;
-}
-
-Point ComputeSliderTrackPoint(const SliderPlacement placement, const f64 normalized){
-    const VectorSingle point = VectorMultiplyAddExpression(VectorSingle(cast<f32>(normalized), placement.track.height, cast<f32>(normalized), placement.track.height), VectorSingle(placement.centerTravel.width, 0.5f, placement.centerTravel.width, 0.5f), VectorSingle(placement.centerTravel.x, placement.track.y, placement.centerTravel.x, placement.track.y));
-    return Point(point.x, point.y);
 }
 
 b8 DeclareSliderFixture(mut SliderFixture self, const u64 generation, const SliderOptions settings, const Rect bounds){

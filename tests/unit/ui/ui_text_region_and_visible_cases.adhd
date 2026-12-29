@@ -12,10 +12,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const AStringView s_UiTextRegionMultilineAccentText = "Previous\nA\xCC\x81\xCC\x81 g\xCC\xA3\nNext";
-const AStringView s_UiTextRegionPaddedStackedAccentSample = "A\xCC\x81\xCC\x81 g\xCC\xA3 ";
 const AStringView s_UiTextRegionCheckboxNormalRegion = "checkbox.normal";
-const AStringView s_UiTextRegionButtonNormalRegion = "button.normal";
 const AStringView s_UiTextRegionPanelKey = "panel";
 const StringView s_UiTextRegionOverflowText = "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM\nMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM\nMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM";
 const AStringView s_UiTextVisibleSampleGlyphText = "A";
@@ -45,42 +42,6 @@ class UiTextRegionTests : WidgetFixture{
             region.minimumWidth = 24.0f;
             region.minimumHeight = 24.0f;
             regions.push_back(region);
-        }
-        this.m_skin.setAtlas(this.m_skin.texture(), this.m_skin.atlasWidth(), this.m_skin.atlasHeight(), this.m_skin.referenceDensity(), regions);
-        ASSERT_TRUE(this.m_skin.validatePayload());
-        this.m_builder.setSkin(this.m_skin);
-    }
-    public void useDefaultButtonPadding(){
-        RegionVector regions;
-        for(const UiSkinRegion existing : this.m_skin.regions())
-            regions.push_back(existing);
-        for(mut UiSkinRegion region : regions){
-            if(region.name == Name("button.normal") || region.name == Name("button.hover") || region.name == Name("button.pressed") || region.name == Name("button.disabled")){
-                region.padding = MakeFixtureSkinInsets(8.0f, 8.0f, 8.0f, 8.0f);
-                region.minimumHeight = 32.0f;
-            }
-        }
-        this.m_skin.setAtlas(this.m_skin.texture(), this.m_skin.atlasWidth(), this.m_skin.atlasHeight(), this.m_skin.referenceDensity(), regions);
-        ASSERT_TRUE(this.m_skin.validatePayload());
-        this.m_builder.setSkin(this.m_skin);
-    }
-    public void useAsymmetricSelectableButtons(){
-        RegionVector regions;
-        for(const UiSkinRegion existing : this.m_skin.regions())
-            regions.push_back(existing);
-        for(mut UiSkinRegion region : regions){
-            if(region.name == Name("button.normal"))
-                region.padding = MakeFixtureSkinInsets(9.0f, 1.0f, 2.0f, 3.0f);
-            else if(region.name == Name("button.hover"))
-                region.padding = MakeFixtureSkinInsets(1.0f, 11.0f, 2.0f, 3.0f);
-            else if(region.name == Name("button.pressed")){
-                region.padding = MakeFixtureSkinInsets(1.0f, 2.0f, 13.0f, 3.0f);
-                region.minimumHeight = 55.0f;
-            }
-            else if(region.name == Name("button.disabled")){
-                region.padding = MakeFixtureSkinInsets(1.0f, 2.0f, 3.0f, 15.0f);
-                region.minimumWidth = 100.0f;
-            }
         }
         this.m_skin.setAtlas(this.m_skin.texture(), this.m_skin.atlasWidth(), this.m_skin.atlasHeight(), this.m_skin.referenceDensity(), regions);
         ASSERT_TRUE(this.m_skin.validatePayload());
@@ -388,28 +349,6 @@ Expected<f64> UiTextRegionGlyphCoverageArea(const DrawSnapshot snapshot){
     return area;
 }
 
-f32 SampleUiSdfChannel(const SdfAtlasPage page, const u32 channel, const i32 column, const i32 row){
-    const SdfAtlasPageBinding binding = page.binding();
-    const u32 x = cast<u32>(Clamp(column, 0, cast<i32>(binding.width) - 1));
-    const u32 y = cast<u32>(Clamp(row, 0, cast<i32>(binding.height) - 1));
-    return cast<f32>(page.pixels()[(cast<usize>(y) * binding.width + x) * binding.channelCount + channel]);
-}
-
-f32 SampleUiMeasuredSdfDistance(const SharedSdfAtlasPage handle, const u32 channel, const VectorSingle texel){
-    const SdfAtlasPage page = handle.deref();
-    const VectorSingle position = texel - VectorSingle(0.5f);
-    const VectorSingle cell = VectorFloor(position);
-    const i32 x = cast<i32>(cell.x);
-    const i32 y = cast<i32>(cell.y);
-    const VectorSingle fraction = position - VectorSingle(cast<f32>(x), cast<f32>(y), 0.0f, 0.0f);
-    const VectorSingle remainder = VectorSingle(1.0f) - fraction;
-    const VectorSingle samples = VectorSingle(SampleUiSdfChannel(page, channel, x, y), SampleUiSdfChannel(page, channel, x, y + 1),
-        SampleUiSdfChannel(page, channel, x + 1, y), SampleUiSdfChannel(page, channel, x + 1, y + 1)) / VectorSingle(255.0f);
-    const VectorSingle rows = samples * VectorSingle(remainder.x) + samples.zwzw * VectorSingle(fraction.x);
-    const f32 encoded = rows.x * remainder.y + rows.y * fraction.y;
-    return ((encoded * 255.0f - 128.0f) * cast<f32>(page.binding().spreadPixels)) / 128.0f;
-}
-
 void SortUiGlyphIds(mut Vector<u32> ids){
     for(usize i = 1u; i < ids.size(); ++i){
         const u32 id = ids[i];
@@ -420,17 +359,6 @@ void SortUiGlyphIds(mut Vector<u32> ids){
         }
         ids[pos] = id;
     }
-}
-
-usize CountUiTextRegionGlyphIndices(const DrawSnapshot snapshot){
-    usize count = 0u;
-    const usize commandCount = snapshot.commands().size();
-    for(usize cmdIndex = 0u; cmdIndex < commandCount; ++cmdIndex){
-        const DrawCommand command = snapshot.commands()[cmdIndex];
-        if(command.material == PaintMaterial::Glyph || command.material == PaintMaterial::SdfGlyph)
-            count += command.indexCount;
-    }
-    return count;
 }
 
 void ExpectUiTextGlyphRegion(const DrawSnapshot snapshot, const Rect expected){
@@ -489,20 +417,6 @@ Expected<Rect> ComputeUiTextVisibleRasterRect(mut TextVisibleCoverageTests self,
     if(!(rectangle.width > 0.0f && rectangle.height > 0.0f))
         return MakeUnexpected(Failure());
     return rectangle;
-}
-
-SelectablePaintFlags MakeUiSelectablePaintFlags(const b8 enabled, const b8 selected, const b8 hovered, const b8 focused){
-    SelectablePaintFlags flags = SelectablePaintFlags();
-    flags.enabled = enabled;
-    flags.selected = selected;
-    flags.hover = hovered;
-    flags.focused = focused;
-    return flags;
-}
-
-Rect UiTextVisibleBakedOutlineCenterClip(const PlacedGlyph glyph, const Point origin){
-    const Rect outline = ComputePlacedGlyphOutlineRect(glyph, origin);
-    return Rect(outline.x + (outline.width * 0.5f), outline.y + (outline.height * 0.5f), 1.0f, 1.0f);
 }
 
 Rect ComputeUiTextVisibleRasterFringe(const Rect raster, const Rect outline){

@@ -412,7 +412,6 @@ void VerifyUiTextEditOwned_CancelWithoutModelLeavesTransientCompositionForTheNex
 }
 
 void VerifyUiTextEditOwned_CopiedSurroundingDeletionRequiresPublishedRevisionAndGraphemeAlignedRange(){
-    HeapStorage arena = HeapStorage();
     EditModel model = EditModel();
     TextInputEvent event = TextInputEvent();
     ASSERT_TRUE(model.setText("a\xCC\x81z"));
@@ -433,7 +432,6 @@ void VerifyUiTextEditOwned_CopiedSurroundingDeletionRequiresPublishedRevisionAnd
 }
 
 void VerifyUiTextEditOwned_MalformedCopiedEventsAndRejectedPreeditPreserveCommittedState(){
-    HeapStorage arena = HeapStorage();
     EditLimits limits = EditLimits();
     limits.maxBytes = 4u;
     EditModel model = EditModel(limits);

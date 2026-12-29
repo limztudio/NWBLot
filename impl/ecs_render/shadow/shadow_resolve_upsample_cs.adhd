@@ -22,26 +22,7 @@ class ShadowResolveUpsamplePipeline{
         const NwbShadowResolveParams params,
         mut GpuRWTexture2DArray<f32x4> visibilityStorage
     ){
-        const u32x3u dispatchThreadID = GpuIndex3();
-        const u32x3u groupThreadID = GpuLocalIndex3();
-        const u32x3u groupID = GpuGroupId3();
-        const u32 slotStart = params.lightSlotStart;
-        const u32 slotEnd = Min(slotStart + params.lightSlotCount, s_ShaderSceneShadowSlotCount);
-        NwbShadowGuidedUpsampleRun(
-            params,
-            geometry,
-            depth,
-            worldPosition,
-            normal,
-            inputColor,
-            sceneShading,
-            dispatchThreadID,
-            groupThreadID,
-            groupID,
-            slotStart,
-            slotEnd,
-            visibilityStorage
-        );
+        NwbShadowGuidedUpsampleRun(params, geometry, depth, worldPosition, normal, inputColor, sceneShading, visibilityStorage);
     }
 }
 

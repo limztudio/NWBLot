@@ -109,13 +109,13 @@ class DependencyProviderCatalog : NoCopy{
         const auto roots = ResolvePipelineAssetRoots(repo.value(), options.inputs, options.assetRoots, AssetRootDuplicatePolicy::HostFilesystem, s_DiagnosticPrefix, "no asset roots available for dependency resolution");
         if(!roots.has_value())
             return false;
-        const auto logicRoots = ResolvePipelineLogicRoots(repo.value(), options.logicRoots, s_DiagnosticPrefix);
+        const auto logicRoots = ResolvePipelineScriptRoots(repo.value(), options.logicRoots, s_DiagnosticPrefix, "logic");
         if(!logicRoots.has_value())
             return false;
-        const auto subsystemRoots = ResolvePipelineSubsystemRoots(repo.value(), options.subsystemRoots, s_DiagnosticPrefix);
+        const auto subsystemRoots = ResolvePipelineScriptRoots(repo.value(), options.subsystemRoots, s_DiagnosticPrefix, "subsystem");
         if(!subsystemRoots.has_value())
             return false;
-        const auto shaderRoots = ResolvePipelineShaderRoots(repo.value(), options.shaderRoots, s_DiagnosticPrefix);
+        const auto shaderRoots = ResolvePipelineScriptRoots(repo.value(), options.shaderRoots, s_DiagnosticPrefix, "shader");
         if(!shaderRoots.has_value())
             return false;
         CookFileCatalog discovered(this.m_workspace);
@@ -125,13 +125,13 @@ class DependencyProviderCatalog : NoCopy{
             discovered.appendRoot(root.path, root.virtualRoot.view());
         discovered.paths.logicRoots.reserve(logicRoots.value().size());
         for(const Path root : logicRoots.value())
-            discovered.appendLogicRoot(root);
+            AppendOwnedPath(discovered.paths.logicRoots, root);
         discovered.paths.subsystemRoots.reserve(subsystemRoots.value().size());
         for(const Path root : subsystemRoots.value())
-            discovered.appendSubsystemRoot(root);
+            AppendOwnedPath(discovered.paths.subsystemRoots, root);
         discovered.paths.shaderRoots.reserve(shaderRoots.value().size());
         for(const Path root : shaderRoots.value())
-            discovered.appendShaderRoot(root);
+            AppendOwnedPath(discovered.paths.shaderRoots, root);
         if(!discovered.discover(s_NwbExtension))
             return false;
 

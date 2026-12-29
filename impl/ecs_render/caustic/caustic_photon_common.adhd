@@ -29,6 +29,10 @@ const f32 s_CausticTraceTMax = 1.0e7f;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+b8 NwbCausticFluxBelowThreshold(const VectorHalf flux){
+    return Max(Max(cast<f32>(flux.x), cast<f32>(flux.y)), cast<f32>(flux.z)) < s_CausticFluxEpsilon;
+}
+
 b8 NwbCausticSceneBounds(const NwbCausticPhotonParams params, mut VectorSingle boundsMin, mut VectorSingle boundsMax, mut u32 flags){
     boundsMin = VectorSingle(
         params.sceneBoundsMinX,

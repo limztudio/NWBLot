@@ -25,9 +25,6 @@ class UiPopupRouterTests : RouterTestFixture{
     public b8 commitWithScope(const Span<HitTarget> targets, const u64 generation, const PopupScope scope){
         return this.m_router.commitTargets(targets, generation, MakeUiSinglePopupScopeArray(scope), u64.max);
     }
-    public b8 commitCountWithScope(const Span<HitTarget> targets, const usize count, const u64 generation, const PopupScope scope){
-        return this.m_router.commitTargets(targets.subspan(0u, count), generation, MakeUiSinglePopupScopeArray(scope), u64.max);
-    }
     public b8 commitSingle(const HitTarget target, const u64 generation){
         return this.m_router.commitTargets(MakeUiSingleHitTargetArray(target), generation, Span<PopupScope>(), u64.max);
     }
@@ -42,17 +39,8 @@ class UiPopupRouterTests : RouterTestFixture{
 
 [extensible]
 class PopupToolsCaseFixture : PopupToolsFixture{
-    public b8 hasMenuHost()const{
-        return this.menuHost().has_value();
-    }
     public Expected<HitTarget> findMenuHost()const{
         const auto hit = this.menuHost();
-        if(!hit.has_value())
-            return MakeUnexpected(Failure());
-        return hit.value();
-    }
-    public Expected<HitTarget> findMenuRow(const u64 key)const{
-        const auto hit = this.menuRow(key);
         if(!hit.has_value())
             return MakeUnexpected(Failure());
         return hit.value();

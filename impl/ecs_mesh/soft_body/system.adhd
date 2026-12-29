@@ -370,6 +370,8 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
             warning("SoftBodyMeshSystem: skipped runtime mesh update because standalone graph submission failed");
     }
 
+    public void backBufferResizing()override{}
+
     public void invalidateResources()override{
         mut GpuDescriptorHeap heap = this.m_graphics.getDevice().getDescriptorHeap();
         for(auto it = this.m_entries.begin(); it != this.m_entries.end(); ++it)

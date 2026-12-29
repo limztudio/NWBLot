@@ -94,12 +94,6 @@ usize EventRecordAddressAtValue(const EventView events, const usize index){
         return ObjectAddressKey(record.value());
     return 0u;
 }
-Optional<usize> EventPayloadCapacityAtOpt(const EventView events, const usize index){
-    const auto record = events.borrowEventAt(index);
-    if(record.has_value())
-        return record.value().payload.capacity();
-    return Optional<usize>();
-}
 Optional<Span<u8>> EventPayloadSpanAtOpt(const EventView events, const usize index){
     const auto record = events.borrowEventAt(index);
     if(record.has_value())
@@ -348,13 +342,6 @@ Expected<usize> EventPayloadSizeAt(const EventView events, const usize eventInde
     if(!payload.has_value())
         return MakeUnexpected(Failure());
     return payload.value().size();
-}
-
-Expected<usize> EventPayloadCapacityAt(const EventView events, const usize eventIndex){
-    const Optional<usize> cap = EventPayloadCapacityAtOpt(events, eventIndex);
-    if(!cap.has_value())
-        return MakeUnexpected(Failure());
-    return cap.value();
 }
 
 Expected<u8> EventPayloadFrontAt(const EventView events, const usize eventIndex){

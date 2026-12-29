@@ -17,12 +17,6 @@ class MultiItemComponent{
     public u32 removedCount = 0u;
 }
 
-class RemovingRecorderState{
-    public Vector<i32> removedValues;
-    public Vector<EntityID> removedEntities;
-    public Vector<ComponentInstanceId> removedIds;
-}
-
 [component("multi_tracked", multiple)]
 class MultiTrackedComponent{
     public i32 value = 0;
@@ -222,6 +216,24 @@ void VerifyEcs_MultiComponentViewsAndEachWithId(){
         });
     EXPECT_EQ(joinCount, 2u);
     EXPECT_EQ(joinSum, 13);
+
+    ASSERT_TRUE(tw.world.removeComponentById<MultiItemComponent>(e1.id(), a1));
+    const ComponentInstanceId replacement = tw.world.addComponentWithId<MultiItemComponent>(e1.id());
+    ASSERT_NE(replacement, a1);
+    e1.addComponent<VelocityComponent>().x = 3;
+    e2.addComponent<VelocityComponent>().x = 9;
+    const EntityID owner = e1.id();
+    Vector<ComponentInstanceId> joined;
+    tw.world.view<VelocityComponent, MultiItemComponent, PositionComponent>().eachWithId(
+        lambda[mut joined, const owner](const EntityID entityId, const ComponentInstanceId instanceId, const VelocityComponent vel, const MultiItemComponent item, const PositionComponent pos) -> void{
+            EXPECT_EQ(entityId, owner);
+            EXPECT_EQ(vel.x, 3);
+            EXPECT_EQ(pos.x, 5);
+            joined.push_back(instanceId);
+        });
+    ASSERT_EQ(joined.size(), 2u);
+    EXPECT_EQ(joined[0u], a2);
+    EXPECT_EQ(joined[1u], replacement);
 }
 
 void VerifyEcs_MultiComponentRemovingHookFiresOnRemoveDestroyAndClear(){
@@ -287,3 +299,4 @@ NWB_ADHD_GTEST(Ecs, ExclusiveSystemActsAsSchedulerBarrier, VerifyEcs_ExclusiveSy
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

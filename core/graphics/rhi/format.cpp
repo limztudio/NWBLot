@@ -3,8 +3,9 @@
 
 
 #include "format.h"
-#include "resource.h"
+#include "texture_upload_layout.h"
 
+#include <global/overflow.h>
 #include <global/simplemath.h>
 
 
@@ -187,19 +188,17 @@ Expected<TextureUploadAspect::Enum> ResolveTextureUploadAspect(const FormatInfo&
     return TextureUploadAspect::Color;
 }
 
-Expected<TextureUploadAspectLayout> GetTextureUploadAspectLayout(const FormatInfo& formatInfo, const TextureUploadAspect::Enum requestedAspect)noexcept{
+namespace __hidden_graphics_format{
+
+
+[[nodiscard]] inline Expected<TextureUploadAspectLayout> BuildUploadAspectLayout(const FormatInfo& formatInfo, const TextureUploadAspect::Enum aspect)noexcept{
     TextureUploadAspectLayout layout;
-
-    const auto resolvedAspect = ResolveTextureUploadAspect(formatInfo, requestedAspect);
-    if(!resolvedAspect)
-        return MakeUnexpected(Failure{});
-
     layout.blockWidth = GetFormatBlockWidth(formatInfo);
     layout.blockHeight = GetFormatBlockHeight(formatInfo);
     layout.bytesPerBlock = formatInfo.bytesPerBlock;
-    if(*resolvedAspect == TextureUploadAspect::Depth && formatInfo.hasStencil)
+    if(aspect == TextureUploadAspect::Depth && formatInfo.hasStencil)
         layout.bytesPerBlock = sizeof(u32);
-    else if(*resolvedAspect == TextureUploadAspect::Stencil)
+    else if(aspect == TextureUploadAspect::Stencil)
         layout.bytesPerBlock = sizeof(u8);
 
     if(layout.blockWidth == 0u || layout.blockHeight == 0u || layout.bytesPerBlock == 0u)
@@ -207,61 +206,77 @@ Expected<TextureUploadAspectLayout> GetTextureUploadAspectLayout(const FormatInf
     return layout;
 }
 
-Expected<usize> ComputeTextureUploadByteSize(const TextureDesc& textureDesc, const u32 arraySlice, const u32 mipLevel, const usize rowPitch, const usize depthPitch, const TextureUploadAspect::Enum aspect)noexcept{
-    if(
-        textureDesc.width == 0u
-        || textureDesc.height == 0u
-        || textureDesc.depth == 0u
-        || textureDesc.mipLevels == 0u
-        || textureDesc.arraySize == 0u
-        || textureDesc.sampleCount != 1u
-        || mipLevel >= textureDesc.mipLevels
-        || mipLevel >= sizeof(u32) * s_BitsPerByte
-        || arraySlice >= textureDesc.arraySize
-        || static_cast<usize>(textureDesc.format) >= static_cast<usize>(Format::kCount)
-    )
-        return MakeUnexpected(Failure{});
 
-    const FormatInfo& formatInfo = GetFormatInfo(textureDesc.format);
-    const auto aspectLayout = GetTextureUploadAspectLayout(formatInfo, aspect);
-    if(!aspectLayout)
-        return MakeUnexpected(Failure{});
+};
 
-    const u32 width = Max<u32>(1u, textureDesc.width >> mipLevel);
-    const u32 height = Max<u32>(1u, textureDesc.height >> mipLevel);
-    const u32 depth = textureDesc.dimension == TextureDimension::Texture3D ? Max<u32>(1u, textureDesc.depth >> mipLevel) : 1u;
-    const u64 blockCountX = DivideUp(static_cast<u64>(width), static_cast<u64>(aspectLayout->blockWidth));
-    const u64 blockCountY = DivideUp(static_cast<u64>(height), static_cast<u64>(aspectLayout->blockHeight));
-    if(blockCountX > Limit<u64>::s_Max / aspectLayout->bytesPerBlock)
-        return MakeUnexpected(Failure{});
 
-    const u64 naturalRowPitch = blockCountX * aspectLayout->bytesPerBlock;
+Expected<TextureUploadAspectLayout> GetTextureUploadAspectLayout(const FormatInfo& formatInfo, const TextureUploadAspect::Enum requestedAspect)noexcept{
+    const auto aspect = ResolveTextureUploadAspect(formatInfo, requestedAspect);
+    if(!aspect)
+        return MakeUnexpected(Failure{});
+    return __hidden_graphics_format::BuildUploadAspectLayout(formatInfo, *aspect);
+}
+
+Expected<TextureUploadLayout, TStringView> ResolveTextureUploadLayout(
+    const TextureDesc& desc,
+    const u32 arraySlice,
+    const u32 mipLevel,
+    const usize rowPitch,
+    const usize depthPitch,
+    const TextureUploadAspect::Enum aspect
+)noexcept{
+    if(desc.sampleCount != 1u)
+        return MakeUnexpected(TStringView(FOUNDATION_TEXT("destination texture must be single-sampled")));
+    if(desc.width == 0u || desc.height == 0u || desc.depth == 0u || mipLevel >= desc.mipLevels || mipLevel >= sizeof(u32) * s_BitsPerByte || arraySlice >= desc.arraySize)
+        return MakeUnexpected(TStringView(FOUNDATION_TEXT("destination subresource is out of bounds")));
+    if(static_cast<usize>(desc.format) >= static_cast<usize>(Format::kCount))
+        return MakeUnexpected(TStringView(FOUNDATION_TEXT("invalid destination texture format")));
+
+    const FormatInfo& formatInfo = GetFormatInfo(desc.format);
+    const auto resolvedAspect = ResolveTextureUploadAspect(formatInfo, aspect);
+    if(!resolvedAspect)
+        return MakeUnexpected(TStringView(FOUNDATION_TEXT("upload aspect is not present in the destination format")));
+    const auto format = __hidden_graphics_format::BuildUploadAspectLayout(formatInfo, *resolvedAspect);
+    if(!format)
+        return MakeUnexpected(TStringView(FOUNDATION_TEXT("invalid upload aspect layout")));
+
+    const TextureSlice slice = TextureSlice{ .mipLevel = mipLevel, .arraySlice = arraySlice }.resolve(desc);
+    const u64 blockCountX = DivideUp(static_cast<u64>(slice.width), static_cast<u64>(format->blockWidth));
+    const u64 blockCountY = DivideUp(static_cast<u64>(slice.height), static_cast<u64>(format->blockHeight));
+    const u64 naturalRowPitch = blockCountX * format->bytesPerBlock;
     const u64 effectiveRowPitch = rowPitch != 0u ? static_cast<u64>(rowPitch) : naturalRowPitch;
-    if(effectiveRowPitch < naturalRowPitch || (effectiveRowPitch % aspectLayout->bytesPerBlock) != 0u || blockCountY > Limit<u64>::s_Max / effectiveRowPitch)
-        return MakeUnexpected(Failure{});
+    if(effectiveRowPitch < naturalRowPitch || (effectiveRowPitch % format->bytesPerBlock) != 0u || blockCountY > Limit<u64>::s_Max / effectiveRowPitch)
+        return MakeUnexpected(TStringView(FOUNDATION_TEXT("invalid row pitch")));
 
     const u64 packedSlicePitch = effectiveRowPitch * blockCountY;
     const u64 effectiveDepthPitch = depthPitch != 0u ? static_cast<u64>(depthPitch) : packedSlicePitch;
     if(effectiveDepthPitch < packedSlicePitch || (effectiveDepthPitch % effectiveRowPitch) != 0u)
-        return MakeUnexpected(Failure{});
+        return MakeUnexpected(TStringView(FOUNDATION_TEXT("invalid depth pitch")));
 
-    const u64 bufferRowBlocks = effectiveRowPitch / aspectLayout->bytesPerBlock;
+    const u64 bufferRowBlocks = effectiveRowPitch / format->bytesPerBlock;
     const u64 bufferImageBlocks = effectiveDepthPitch / effectiveRowPitch;
-    if(
-        bufferRowBlocks > Limit<u64>::s_Max / aspectLayout->blockWidth
-        || bufferImageBlocks > Limit<u64>::s_Max / aspectLayout->blockHeight
-        || bufferRowBlocks * aspectLayout->blockWidth > Limit<u32>::s_Max
-        || bufferImageBlocks * aspectLayout->blockHeight > Limit<u32>::s_Max
-    )
-        return MakeUnexpected(Failure{});
+    if(bufferRowBlocks > Limit<u32>::s_Max / format->blockWidth || bufferImageBlocks > Limit<u32>::s_Max / format->blockHeight)
+        return MakeUnexpected(TStringView(FOUNDATION_TEXT("row pitch or depth pitch exceeds buffer image copy limits")));
 
-    if(depth > 1u && static_cast<u64>(depth - 1u) > (Limit<u64>::s_Max - packedSlicePitch) / effectiveDepthPitch)
-        return MakeUnexpected(Failure{});
+    const auto requiredBytes = ComputeStridedRangeByteSize(slice.depth, effectiveDepthPitch, packedSlicePitch);
+    if(!requiredBytes || *requiredBytes > static_cast<u64>(Limit<usize>::s_Max))
+        return MakeUnexpected(TStringView(FOUNDATION_TEXT("upload size exceeds addressable memory")));
 
-    const u64 requiredBytes = depth > 1u ? effectiveDepthPitch * static_cast<u64>(depth - 1u) + packedSlicePitch : packedSlicePitch;
-    if(requiredBytes > static_cast<u64>(Limit<usize>::s_Max))
+    return TextureUploadLayout{
+        .slice = slice,
+        .aspect = *resolvedAspect,
+        .bytesPerBlock = format->bytesPerBlock,
+        .bufferRowLength = static_cast<u32>(bufferRowBlocks * format->blockWidth),
+        .bufferImageHeight = static_cast<u32>(bufferImageBlocks * format->blockHeight),
+        .requiredBytes = static_cast<usize>(*requiredBytes),
+    };
+}
+
+Expected<usize> ComputeTextureUploadByteSize(const TextureDesc& textureDesc, const u32 arraySlice, const u32 mipLevel, const usize rowPitch, const usize depthPitch, const TextureUploadAspect::Enum aspect)noexcept{
+    const auto layout = ResolveTextureUploadLayout(textureDesc, arraySlice, mipLevel, rowPitch, depthPitch, aspect);
+    if(!layout)
         return MakeUnexpected(Failure{});
-    return static_cast<usize>(requiredBytes);
+    return layout->requiredBytes;
 }
 
 

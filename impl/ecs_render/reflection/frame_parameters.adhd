@@ -62,15 +62,10 @@ ReflectionFrameParameters ResolveReflectionUploadFrameParameters(
 void PopulateReflectionPreparedFrameParameters(
     const u32 width,
     const u32 height,
-    const u32 queueCapacity,
     const GpuRWTexture2D<f32x4> opaqueOutput,
     const GpuRWTexture2D<f32x4> glassOutput,
     const GpuTexture2D<f32x4> opaqueRadiance,
     const GpuTexture2D<f32x4> glassRadiance,
-    const GpuRWRawBuffer queue,
-    const GpuBuffer<u32> deferredQueue,
-    const GpuBuffer<u32> opticalInitialHits,
-    const GpuBuffer<u32> shadeRecords,
     const GpuRWRawBuffer counter,
     const GpuRWRawBuffer args,
     const GpuBuffer<u32> stageArgs,
@@ -80,15 +75,10 @@ void PopulateReflectionPreparedFrameParameters(
 ){
     outParameters.width = width;
     outParameters.height = height;
-    outParameters.queueCapacity = queueCapacity;
     outParameters.opaqueOutput = opaqueOutput;
     outParameters.glassOutput = glassOutput;
     outParameters.opaqueRadiance = opaqueRadiance;
     outParameters.glassRadiance = glassRadiance;
-    outParameters.queue = queue;
-    outParameters.deferredQueue = deferredQueue;
-    outParameters.opticalInitialHits = opticalInitialHits;
-    outParameters.shadeRecords = shadeRecords;
     outParameters.counter = counter;
     outParameters.args = args;
     outParameters.argsStage = stageArgs;

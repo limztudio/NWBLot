@@ -31,9 +31,6 @@ class GraphClearTimingRecordState{
         this.m_scope = scope;
     }
 
-    public b8 usesRebindableTiming(const Optional<GpuTimingMeasure> timing)const{
-        return this.m_graphics.has_value() && this.m_rebindableTimingTicket.has_value() && this.m_timing.has_value() && SameAddress(this.m_timing.value(), timing);
-    }
     private GraphicsPrefixTimingTicket currentTicket()const{
         if(this.m_rebindableTimingTicket.has_value())
             return this.m_rebindableTimingTicket.value();

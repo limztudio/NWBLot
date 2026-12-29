@@ -5,7 +5,7 @@
 #pragma once
 
 
-#include "logic_metadata.h"
+#include "script_metadata.h"
 #include "sema/asset_type_analyzer.h"
 #include "sema/type_utils.h"
 #include "../script_nickname.h"
@@ -21,42 +21,42 @@ NWB_ADHD_BEGIN
 
 
 struct ClassifiedLogicFieldType{
-    LogicMetadataFieldKind::Enum kind = LogicMetadataFieldKind::None;
+    ECS::LogicFieldKind::Enum kind = ECS::LogicFieldKind::None;
     MStringView auxTypeName{};
     const EnumDecl* enumDecl = nullptr;
     b8 hasDeclaredAssetType = false;
 };
 
-[[nodiscard]] inline MStringView LogicFieldKindEnumLiteral(const LogicMetadataFieldKind::Enum kind)noexcept{
+[[nodiscard]] inline MStringView LogicFieldKindEnumLiteral(const ECS::LogicFieldKind::Enum kind)noexcept{
     switch(kind){
-    case LogicMetadataFieldKind::Bool:          return "::NWB::Core::ECS::LogicFieldKind::Bool";
-    case LogicMetadataFieldKind::I8:            return "::NWB::Core::ECS::LogicFieldKind::I8";
-    case LogicMetadataFieldKind::I16:           return "::NWB::Core::ECS::LogicFieldKind::I16";
-    case LogicMetadataFieldKind::I32:           return "::NWB::Core::ECS::LogicFieldKind::I32";
-    case LogicMetadataFieldKind::I64:           return "::NWB::Core::ECS::LogicFieldKind::I64";
-    case LogicMetadataFieldKind::U8:            return "::NWB::Core::ECS::LogicFieldKind::U8";
-    case LogicMetadataFieldKind::U16:           return "::NWB::Core::ECS::LogicFieldKind::U16";
-    case LogicMetadataFieldKind::U32:           return "::NWB::Core::ECS::LogicFieldKind::U32";
-    case LogicMetadataFieldKind::U64:           return "::NWB::Core::ECS::LogicFieldKind::U64";
-    case LogicMetadataFieldKind::F32:           return "::NWB::Core::ECS::LogicFieldKind::F32";
-    case LogicMetadataFieldKind::F64:           return "::NWB::Core::ECS::LogicFieldKind::F64";
-    case LogicMetadataFieldKind::F32x2:         return "::NWB::Core::ECS::LogicFieldKind::F32x2";
-    case LogicMetadataFieldKind::F32x3:         return "::NWB::Core::ECS::LogicFieldKind::F32x3";
-    case LogicMetadataFieldKind::F32x4:         return "::NWB::Core::ECS::LogicFieldKind::F32x4";
-    case LogicMetadataFieldKind::I32x2:         return "::NWB::Core::ECS::LogicFieldKind::I32x2";
-    case LogicMetadataFieldKind::I32x3:         return "::NWB::Core::ECS::LogicFieldKind::I32x3";
-    case LogicMetadataFieldKind::I32x4:         return "::NWB::Core::ECS::LogicFieldKind::I32x4";
-    case LogicMetadataFieldKind::U32x2:         return "::NWB::Core::ECS::LogicFieldKind::U32x2";
-    case LogicMetadataFieldKind::U32x3:         return "::NWB::Core::ECS::LogicFieldKind::U32x3";
-    case LogicMetadataFieldKind::U32x4:         return "::NWB::Core::ECS::LogicFieldKind::U32x4";
-    case LogicMetadataFieldKind::Name:          return "::NWB::Core::ECS::LogicFieldKind::Name";
-    case LogicMetadataFieldKind::String:        return "::NWB::Core::ECS::LogicFieldKind::String";
-    case LogicMetadataFieldKind::CompactString: return "::NWB::Core::ECS::LogicFieldKind::CompactString";
-    case LogicMetadataFieldKind::AssetRef:      return "::NWB::Core::ECS::LogicFieldKind::AssetRef";
-    case LogicMetadataFieldKind::EnumValue:     return "::NWB::Core::ECS::LogicFieldKind::EnumValue";
-    case LogicMetadataFieldKind::AssetRefList:  return "::NWB::Core::ECS::LogicFieldKind::AssetRefList";
-    case LogicMetadataFieldKind::None:
-    case LogicMetadataFieldKind::kCount:
+    case ECS::LogicFieldKind::Bool:          return "::NWB::Core::ECS::LogicFieldKind::Bool";
+    case ECS::LogicFieldKind::I8:            return "::NWB::Core::ECS::LogicFieldKind::I8";
+    case ECS::LogicFieldKind::I16:           return "::NWB::Core::ECS::LogicFieldKind::I16";
+    case ECS::LogicFieldKind::I32:           return "::NWB::Core::ECS::LogicFieldKind::I32";
+    case ECS::LogicFieldKind::I64:           return "::NWB::Core::ECS::LogicFieldKind::I64";
+    case ECS::LogicFieldKind::U8:            return "::NWB::Core::ECS::LogicFieldKind::U8";
+    case ECS::LogicFieldKind::U16:           return "::NWB::Core::ECS::LogicFieldKind::U16";
+    case ECS::LogicFieldKind::U32:           return "::NWB::Core::ECS::LogicFieldKind::U32";
+    case ECS::LogicFieldKind::U64:           return "::NWB::Core::ECS::LogicFieldKind::U64";
+    case ECS::LogicFieldKind::F32:           return "::NWB::Core::ECS::LogicFieldKind::F32";
+    case ECS::LogicFieldKind::F64:           return "::NWB::Core::ECS::LogicFieldKind::F64";
+    case ECS::LogicFieldKind::F32x2:         return "::NWB::Core::ECS::LogicFieldKind::F32x2";
+    case ECS::LogicFieldKind::F32x3:         return "::NWB::Core::ECS::LogicFieldKind::F32x3";
+    case ECS::LogicFieldKind::F32x4:         return "::NWB::Core::ECS::LogicFieldKind::F32x4";
+    case ECS::LogicFieldKind::I32x2:         return "::NWB::Core::ECS::LogicFieldKind::I32x2";
+    case ECS::LogicFieldKind::I32x3:         return "::NWB::Core::ECS::LogicFieldKind::I32x3";
+    case ECS::LogicFieldKind::I32x4:         return "::NWB::Core::ECS::LogicFieldKind::I32x4";
+    case ECS::LogicFieldKind::U32x2:         return "::NWB::Core::ECS::LogicFieldKind::U32x2";
+    case ECS::LogicFieldKind::U32x3:         return "::NWB::Core::ECS::LogicFieldKind::U32x3";
+    case ECS::LogicFieldKind::U32x4:         return "::NWB::Core::ECS::LogicFieldKind::U32x4";
+    case ECS::LogicFieldKind::Name:          return "::NWB::Core::ECS::LogicFieldKind::Name";
+    case ECS::LogicFieldKind::String:        return "::NWB::Core::ECS::LogicFieldKind::String";
+    case ECS::LogicFieldKind::CompactString: return "::NWB::Core::ECS::LogicFieldKind::CompactString";
+    case ECS::LogicFieldKind::AssetRef:      return "::NWB::Core::ECS::LogicFieldKind::AssetRef";
+    case ECS::LogicFieldKind::EnumValue:     return "::NWB::Core::ECS::LogicFieldKind::EnumValue";
+    case ECS::LogicFieldKind::AssetRefList:  return "::NWB::Core::ECS::LogicFieldKind::AssetRefList";
+    case ECS::LogicFieldKind::None:
+    case ECS::LogicFieldKind::kCount:
         break;
     }
     return "::NWB::Core::ECS::LogicFieldKind::None";
@@ -106,7 +106,7 @@ struct ClassifiedLogicFieldType{
         b8 hasDeclaredAssetType = false;
         if(!ResolveAssetRefTargetTypeName(*unwrapped, symbols, assetTypeText, hasDeclaredAssetType))
             return false;
-        outInfo.kind = LogicMetadataFieldKind::AssetRef;
+        outInfo.kind = ECS::LogicFieldKind::AssetRef;
         outInfo.auxTypeName = assetTypeText;
         outInfo.hasDeclaredAssetType = hasDeclaredAssetType;
         return true;
@@ -121,7 +121,7 @@ struct ClassifiedLogicFieldType{
                 b8 hasDeclaredAssetType = false;
                 if(!ResolveAssetRefTargetTypeName(*elemType, symbols, assetTypeText, hasDeclaredAssetType))
                     return false;
-                outInfo.kind = LogicMetadataFieldKind::AssetRefList;
+                outInfo.kind = ECS::LogicFieldKind::AssetRefList;
                 outInfo.auxTypeName = assetTypeText;
                 outInfo.hasDeclaredAssetType = hasDeclaredAssetType;
                 return true;
@@ -136,7 +136,7 @@ struct ClassifiedLogicFieldType{
     if(const EnumDecl* const enumDecl = symbols.findEnum(baseName)){
         if(enumDecl->isFlag)
             return false;
-        outInfo.kind = LogicMetadataFieldKind::EnumValue;
+        outInfo.kind = ECS::LogicFieldKind::EnumValue;
         outInfo.auxTypeName = enumDecl->name;
         outInfo.enumDecl = enumDecl;
         return true;
@@ -144,35 +144,35 @@ struct ClassifiedLogicFieldType{
 
     struct Mapping{
         MStringView name;
-        LogicMetadataFieldKind::Enum kind;
+        ECS::LogicFieldKind::Enum kind;
     };
     static constexpr Array<Mapping, 26u> s_Mappings = {{
-        { "b8",            LogicMetadataFieldKind::Bool          },
-        { "i8",            LogicMetadataFieldKind::I8            },
-        { "i16",           LogicMetadataFieldKind::I16           },
-        { "i32",           LogicMetadataFieldKind::I32           },
-        { "i64",           LogicMetadataFieldKind::I64           },
-        { "u8",            LogicMetadataFieldKind::U8            },
-        { "u16",           LogicMetadataFieldKind::U16           },
-        { "u32",           LogicMetadataFieldKind::U32           },
-        { "u64",           LogicMetadataFieldKind::U64           },
-        { "f32",           LogicMetadataFieldKind::F32           },
-        { "f64",           LogicMetadataFieldKind::F64           },
-        { "f32x2u",        LogicMetadataFieldKind::F32x2         },
-        { "f32x3u",        LogicMetadataFieldKind::F32x3         },
-        { "f32x4u",        LogicMetadataFieldKind::F32x4         },
-        { "f32x4",         LogicMetadataFieldKind::F32x4         },
-        { "i32x2u",        LogicMetadataFieldKind::I32x2         },
-        { "i32x3u",        LogicMetadataFieldKind::I32x3         },
-        { "i32x4u",        LogicMetadataFieldKind::I32x4         },
-        { "i32x4",         LogicMetadataFieldKind::I32x4         },
-        { "u32x2u",        LogicMetadataFieldKind::U32x2         },
-        { "u32x3u",        LogicMetadataFieldKind::U32x3         },
-        { "u32x4u",        LogicMetadataFieldKind::U32x4         },
-        { "u32x4",         LogicMetadataFieldKind::U32x4         },
-        { "Name",          LogicMetadataFieldKind::Name          },
-        { "String",        LogicMetadataFieldKind::String        },
-        { "CompactString", LogicMetadataFieldKind::CompactString },
+        { "b8",            ECS::LogicFieldKind::Bool          },
+        { "i8",            ECS::LogicFieldKind::I8            },
+        { "i16",           ECS::LogicFieldKind::I16           },
+        { "i32",           ECS::LogicFieldKind::I32           },
+        { "i64",           ECS::LogicFieldKind::I64           },
+        { "u8",            ECS::LogicFieldKind::U8            },
+        { "u16",           ECS::LogicFieldKind::U16           },
+        { "u32",           ECS::LogicFieldKind::U32           },
+        { "u64",           ECS::LogicFieldKind::U64           },
+        { "f32",           ECS::LogicFieldKind::F32           },
+        { "f64",           ECS::LogicFieldKind::F64           },
+        { "f32x2u",        ECS::LogicFieldKind::F32x2         },
+        { "f32x3u",        ECS::LogicFieldKind::F32x3         },
+        { "f32x4u",        ECS::LogicFieldKind::F32x4         },
+        { "f32x4",         ECS::LogicFieldKind::F32x4         },
+        { "i32x2u",        ECS::LogicFieldKind::I32x2         },
+        { "i32x3u",        ECS::LogicFieldKind::I32x3         },
+        { "i32x4u",        ECS::LogicFieldKind::I32x4         },
+        { "i32x4",         ECS::LogicFieldKind::I32x4         },
+        { "u32x2u",        ECS::LogicFieldKind::U32x2         },
+        { "u32x3u",        ECS::LogicFieldKind::U32x3         },
+        { "u32x4u",        ECS::LogicFieldKind::U32x4         },
+        { "u32x4",         ECS::LogicFieldKind::U32x4         },
+        { "Name",          ECS::LogicFieldKind::Name          },
+        { "String",        ECS::LogicFieldKind::String        },
+        { "CompactString", ECS::LogicFieldKind::CompactString },
     }};
 
     for(const Mapping& entry : s_Mappings){

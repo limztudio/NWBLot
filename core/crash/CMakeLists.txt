@@ -1,19 +1,14 @@
 nwb_declare_static_library(nwb_crash)
 set(NWB_CRASH_HANDLER_OUTPUT_NAME "crash_handler")
 target_compile_definitions(nwb_crash PRIVATE NWB_CRASH_HANDLER_EXECUTABLE_NAME="${NWB_CRASH_HANDLER_OUTPUT_NAME}")
-nwb_target_sources(nwb_crash PRIVATE
+target_sources(nwb_crash PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/module.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/diagnostic_capture_policy.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/request.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/protocol.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/spool.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/*.h"
-    "${CMAKE_CURRENT_LIST_DIR}/*.hh"
-    "${CMAKE_CURRENT_LIST_DIR}/*.hxx"
-    "${CMAKE_CURRENT_LIST_DIR}/*.hpp"
-    "${CMAKE_CURRENT_LIST_DIR}/*.inl"
-    "${CMAKE_CURRENT_LIST_DIR}/*.ipp"
 )
+nwb_target_native_directories(nwb_crash PRIVATE HEADERS_ONLY "${CMAKE_CURRENT_LIST_DIR}")
 if(WIN32)
     target_sources(nwb_crash PRIVATE
         "${CMAKE_CURRENT_LIST_DIR}/platform_win32.cpp"
@@ -31,13 +26,8 @@ nwb_declare_static_library(nwb_crash_package)
 nwb_target_sources(nwb_crash_package PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/handler.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/package*.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/*.h"
-    "${CMAKE_CURRENT_LIST_DIR}/*.hh"
-    "${CMAKE_CURRENT_LIST_DIR}/*.hxx"
-    "${CMAKE_CURRENT_LIST_DIR}/*.hpp"
-    "${CMAKE_CURRENT_LIST_DIR}/*.inl"
-    "${CMAKE_CURRENT_LIST_DIR}/*.ipp"
 )
+nwb_target_native_directories(nwb_crash_package PRIVATE HEADERS_ONLY "${CMAKE_CURRENT_LIST_DIR}")
 target_link_libraries(nwb_crash_package PRIVATE nwb_crash)
 target_link_libraries(nwb_crash_package PRIVATE nwb::curl)
 if(WIN32)

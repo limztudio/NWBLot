@@ -137,9 +137,33 @@ Expected<u32> CsgGraphResourceSnapshot::findClipContextHeapSlot()const{
     return this.clipContextSlotsHeapHandle.slot();
 }
 
+b8 EnsureCsgIntervalSampleStateBuffer(const Name name, mut GraphicsRuntime graphics, mut BufferHandle buffer){
+    if(buffer.valid())
+        return true;
+
+    BufferDesc desc;
+    desc.setByteSize(sizeof(CsgIntervalSampleStateGpuData))
+        .setIsConstantBuffer(true)
+        .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
+        .setDebugName(name)
+        .enableAutomaticStateTracking(ResourceStates::ConstantBuffer)
+    ;
+    const Expected<BufferHandle> result = graphics.createBuffer(desc);
+    if(!result.has_value()){
+        buffer.reset();
+        error("RendererSystem: failed to create CSG interval sample state buffer '{}'", name.resolvedText());
+        return false;
+    }
+    buffer = result.value();
+    return true;
+}
+
 b8 RendererCsgSystem::createCsgClipResources(){
     mut Device device = this.m_graphics.getDevice();
-    if(!this.createCsgIntervalSampleStateBuffer())
+    if(
+        !EnsureCsgIntervalSampleStateBuffer(s_CsgIntervalSampleStateBufferName, this.m_graphics, this.m_csgState.m_intervalSampleStateBuffer)
+        || !EnsureCsgIntervalSampleStateBuffer(s_CsgTransparentIntervalSampleStateBufferName, this.m_graphics, this.m_csgState.m_transparentIntervalSampleStateBuffer)
+    )
         return false;
     if(!this.m_csgState.m_clipContextSlotsBuffer.valid()){
         BufferDesc bufferDesc;
@@ -163,44 +187,6 @@ b8 RendererCsgSystem::createCsgClipResources(){
     )
         return false;
 
-    return true;
-}
-
-b8 RendererCsgSystem::createCsgIntervalSampleStateBuffer(){
-    if(!this.m_csgState.m_intervalSampleStateBuffer.valid()){
-        BufferDesc bufferDesc;
-        bufferDesc
-            .setByteSize(sizeof(CsgIntervalSampleStateGpuData))
-            .setIsConstantBuffer(true)
-            .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
-            .setDebugName(s_CsgIntervalSampleStateBufferName)
-            .enableAutomaticStateTracking(ResourceStates::ConstantBuffer)
-        ;
-        const Expected<BufferHandle> intervalSampleStateBufferResult = this.m_graphics.createBuffer(bufferDesc);
-        if(!intervalSampleStateBufferResult.has_value()){
-            this.m_csgState.m_intervalSampleStateBuffer.reset();
-            error("RendererSystem: failed to create CSG interval sample state buffer");
-            return false;
-        }
-        this.m_csgState.m_intervalSampleStateBuffer = intervalSampleStateBufferResult.value();
-    }
-    if(!this.m_csgState.m_transparentIntervalSampleStateBuffer.valid()){
-        BufferDesc transparentBufferDesc;
-        transparentBufferDesc
-            .setByteSize(sizeof(CsgIntervalSampleStateGpuData))
-            .setIsConstantBuffer(true)
-            .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
-            .setDebugName(s_CsgTransparentIntervalSampleStateBufferName)
-            .enableAutomaticStateTracking(ResourceStates::ConstantBuffer)
-        ;
-        const Expected<BufferHandle> transparentIntervalSampleStateBufferResult = this.m_graphics.createBuffer(transparentBufferDesc);
-        if(!transparentIntervalSampleStateBufferResult.has_value()){
-            this.m_csgState.m_transparentIntervalSampleStateBuffer.reset();
-            error("RendererSystem: failed to create transparent CSG interval sample state buffer");
-            return false;
-        }
-        this.m_csgState.m_transparentIntervalSampleStateBuffer = transparentIntervalSampleStateBufferResult.value();
-    }
     return true;
 }
 

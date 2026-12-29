@@ -16,14 +16,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const f16 s_SmokeLambertRimExponent = 3.0h;
-const f16 s_SmokeLambertPrimarySpecularExponent = 72.0h;
 const f16 s_SmokeLambertPrimarySpecularWeight = 0.85h;
-const f16 s_SmokeLambertSecondarySpecularExponent = 18.0h;
 const f16 s_SmokeLambertSecondarySpecularWeight = 0.18h;
-const f16 s_SmokeLambertViewSpecularExponent = 22.0h;
 const f16 s_SmokeLambertViewSpecularWeight = 0.28h;
-const f16 s_SmokeLambertAnisotropicLobeExponent = 18.0h;
 const f16x4 s_SmokeLambertSpecularTintNeutral = f16x4(0.78h, 0.78h, 0.78h, 0.0h);
 const f16x4 s_SmokeLambertSpecularTintWarm = f16x4(1.0h, 0.9h, 0.68h, 0.0h);
 const f16 s_SmokeLambertSpecularTintMix = 0.65h;
@@ -99,27 +94,6 @@ VectorHalf NwbSmokeLambertShadeResolvedLight(
     const VectorHalf backLightCue = VectorHalf(s_SmokeLambertBacklightCueColor) * backLight;
 
     return VectorHalf((diffuse + specularColor + rimColor + frameCue + backLightCue).xyz, 0.0h);
-}
-
-VectorHalf NwbSmokeLambertShadeLight(
-    const NwbSceneLight light,
-    const VectorHalf baseColor,
-    const VectorSingle normalVector,
-    const VectorSingle tangentVector,
-    const VectorSingle bitangentVector,
-    const VectorSingle viewVector,
-    const f16 ndotv,
-    const VectorSingle worldPosition
-){
-    VectorSingle lightVector = VectorSingle(0.0f);
-    VectorHalf lightRadiance = VectorHalf(0.0h);
-    NwbSceneResolveLight(light, worldPosition, lightVector, lightRadiance);
-    if(All(VectorHalf(lightRadiance.xyz, 0.0h) <= VectorHalf(0.0h)))
-        return VectorHalf(0.0h);
-
-    const f16 rim = NwbSmokeLambertPow3(Max(1.0h - ndotv, 0.0h));
-    const f16 viewSpecular = NwbSmokeLambertPow22(ndotv) * s_SmokeLambertViewSpecularWeight;
-    return NwbSmokeLambertShadeResolvedLight(lightVector, lightRadiance, baseColor, normalVector, tangentVector, bitangentVector, viewVector, rim, viewSpecular);
 }
 
 VectorHalf NwbSmokeLambertShadeSurface(const NwbBxdfSurface surface, const i32x2u pixel, const DeferredBindlessResourceSlots resources){

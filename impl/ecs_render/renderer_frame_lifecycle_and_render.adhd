@@ -251,46 +251,15 @@ void RendererFramePipeline::render(const FramebufferPtr framebuffer){
         hasOpaqueCsgFrameWork,
         meshViewAspectRatio,
         presentationFrame,
-        timing.asyncPrefixTimingSpansOnePacket,
         surfelCounterReadbackCompletionToken,
         priorLaggedLightingHistoryReadReadyToken,
         priorLaggedLightingHistoryWriterDrainToken,
         requestsLaggedLightingHistoryCapture,
         deferredTargets,
-        timing.frameTimingTransaction,
-        timing.asyncPrefixTiming,
-        timing.opaqueCsgIntervalClearTimingState,
-        timing.opaqueRegularSharedComputeEmulationTiming,
-        timing.opaqueCsgIntervalSampleComputeEmulationTiming,
-        timing.shadowPrepareTimingTicket,
-        timing.graphicsPrefixTimingTickets,
-        timing.asyncFinalTiming,
-        timing.avboitPreTimingTicket,
-        timing.avboitClearTimingState,
-        timing.transparentCsgIntervalClearTimingState,
-        timing.transparentCsgIntervalsTiming,
-        timing.avboitOccupancyComputeEmulationTiming,
-        timing.avboitAccumulationComputeEmulationTiming,
-        timing.avboitDepthWarpTimingTicket,
-        timing.avboitIntegrationTimingTicket,
-        timing.avboitAccumulationTimingTicket,
-        timing.shadowVisibilityTimingTicket,
-        timing.shadowVisibilityAsyncTiming,
-        timing.shadowVisibilityTiming,
-        timing.opaqueSoftResolveTiming,
-        timing.transparentSoftResolveTiming,
         shadowVisibilityOpaqueProduced,
         shadowVisibilityTransparentTraceProduced,
         shadowVisibilityOpaqueFrameIndex,
-        timing.softwareCausticsTimingTicket,
-        timing.surfelGiTimingTicket,
-        timing.surfelGiAsyncTiming,
-        timing.hardwareCausticsTimingTicket,
-        timing.causticPhotonTiming,
-        timing.causticResolveTiming,
-        timing.deferredLightingTimingTicket,
-        timing.deferredCompositeTimingTicket,
-        timing.deferredPresentTimingTicket
+        timing
     );
     this.m_materialSystem.clearPreparedFrameCache();
     const b8 deferredGraphScheduled = this.scheduleDeferredLightingTaskGraphForExecution();
@@ -320,7 +289,6 @@ void RendererFramePipeline::render(const FramebufferPtr framebuffer){
     }
     const DeferredFrameTopologyResult topology = topologyResult.value();
 
-    const usize graphicsPrefixUniquePacketCount = topology.graphicsPrefixUniquePacketCount;
     const RendererAvboitTaskGraphValidation avboitValidation = topology.avboitValidation;
     const GpuTaskId terminalPresentationTask = topology.terminalPresentationTask;
     const Optional<GpuPhysicalQueueInfo> surfelGiCounterReadbackQueue = topology.surfelGiCounterReadbackQueue;
@@ -331,7 +299,7 @@ void RendererFramePipeline::render(const FramebufferPtr framebuffer){
     this.m_avboitSystem.markFrameTargetUsage(hasTransparentRenderers);
 
     Array<GpuTaskGraphTaskTimingTicket, s_DeferredTimingTicketCapacity> normalTimingTickets;
-    const auto normalTimingTicketCount = timing.bindNormalTimingTickets(this, deferredCompiledPlan, topology.graphicsPrefixTimingTasks, graphicsPrefixUniquePacketCount, avboitValidation, hardwareShadowSupported, normalTimingTickets);
+    const auto normalTimingTicketCount = topologyValidator.bindNormalTimingTickets(topology, hardwareShadowSupported, timing, normalTimingTickets);
     if(!normalTimingTicketCount.has_value()){
         error("RendererSystem: failed to bind normal deferred graph timing");
         DiscardRendererFramePackets(

@@ -151,10 +151,6 @@ u32 NwbPackHalfUp01(const f32 value){
     return bits + (cast<u32>(rounded < clamped) & cast<u32>(bits < s_HalfOneBits));
 }
 
-u32 NwbPackHalfBounds01(const f32 value){
-    return (NwbPackHalfUp01(value) << s_HalfBitCount) | NwbPackHalfDown01(value);
-}
-
 u32 NwbClz32(const u32 value){
     if(value == 0u)
         return s_ClzBitCount;

@@ -2,17 +2,17 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include "../avboit_timing_render_pass.adhd"
 #include "../physics_stress_smoke.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[subsystem("physics_stress"), subsystem_depends("renderer", "mesh", "physics")]
+[subsystem("physics_stress"), subsystem_depends("mesh", "physics")]
 class PhysicsStressSubsystem : ISubsystem{
     private UniquePtr<PhysicsGpuDispatcher> m_gpuDispatcher = UniquePtr<PhysicsGpuDispatcher>();
-    private UniquePtr<PhysicsStressUnfocusedPass> m_unfocusedPass = UniquePtr<PhysicsStressUnfocusedPass>();
-    private b8 m_unfocusedPassRegistered = false;
+    private UniquePtr<TimingProbeUnfocusedPass> m_unfocusedPass = UniquePtr<TimingProbeUnfocusedPass>();
     private b8 m_completed = false;
 
     public b8 initialize(mut SubsystemContext context)override{
@@ -45,11 +45,10 @@ class PhysicsStressSubsystem : ISubsystem{
             , rt.cpuTasks.workerThreadCount()
         );
 
-        this.m_unfocusedPass = MakeUnique<PhysicsStressUnfocusedPass>(rt.graphics);
+        this.m_unfocusedPass = MakeUnique<TimingProbeUnfocusedPass>(rt.graphics);
         if(!this.m_unfocusedPass.valid())
             return false;
-        rt.graphics.addRenderPassToBack(this.m_unfocusedPass.deref());
-        this.m_unfocusedPassRegistered = true;
+        this.m_unfocusedPass.deref().registerPass();
         return true;
     }
 
@@ -102,10 +101,8 @@ class PhysicsStressSubsystem : ISubsystem{
         if(!context.hasRuntime())
             return;
         mut RuntimeContext rt = context.runtime().value();
-        if(this.m_unfocusedPassRegistered && this.m_unfocusedPass.valid()){
-            rt.graphics.removeRenderPass(this.m_unfocusedPass.deref());
-            this.m_unfocusedPassRegistered = false;
-        }
+        if(this.m_unfocusedPass.valid())
+            this.m_unfocusedPass.deref().stop();
         if(!rt.graphics.waitForIdle())
             error("PhysicsStressSmoke: shutdown waitForIdle failed");
         if(this.m_gpuDispatcher.valid())

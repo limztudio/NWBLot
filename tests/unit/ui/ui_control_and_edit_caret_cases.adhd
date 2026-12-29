@@ -12,7 +12,6 @@
 
 
 const Name s_UiEditBoxSkinAssetName = "tests/ui/edit_box/skin";
-const Name s_UiEditBoxFontAssetName = "tests/ui/edit_box/font";
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -86,12 +85,6 @@ class EditBoxLayoutTests{
     public void beginSkinPaint(mut PaintBuilder paint, const UiSkin skin, const u64 generation, const f32 width, const f32 height){ this.beginSkinPaint(paint, skin, generation, width, height, 1.0f); }
     public void beginSkinPaint(mut PaintBuilder paint, const UiSkin skin, const u64 generation, const f32 width, const f32 height, const f32 scale){
         paint.begin(DisplayMetrics(width, height, scale, scale), generation, 1u, AssetRef<UiSkin>("tests/ui/edit_box/skin"), skin);
-    }
-    public b8 installBundledLatinFont(mut Font font, mut TextService service){
-        if(!LoadBundledFixtureFont("latin.font", font))
-            return false;
-        const Array<FontSource, 1u> sources(FontSource(AssetRef<Font>("tests/ui/edit_box/font"), font, 1u));
-        return service.setFonts(sources);
     }
     public b8 place(){ return this.place(100.0f); }
     public b8 place(const f32 width){ return this.place(width, 0.0f); }

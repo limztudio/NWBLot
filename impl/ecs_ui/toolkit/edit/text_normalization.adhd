@@ -164,16 +164,6 @@ void BuildReplacedEditString(const StringView currentText, const usize begin, co
     outCandidate.append(currentText.substr(end, currentText.size() - end));
 }
 
-void BuildErasedAroundSelectionEditString(const StringView currentText, const usize beforeBytes, const usize afterBytes, const usize start, const usize end, mut String outCandidate){
-    const usize prefixEnd = start - beforeBytes;
-    const usize suffixStart = end + afterBytes;
-    outCandidate.reserve(currentText.size() - beforeBytes - afterBytes);
-    outCandidate.clear();
-    outCandidate.append(currentText.substr(0u, prefixEnd));
-    outCandidate.append(currentText.substr(start, end - start));
-    outCandidate.append(currentText.substr(suffixStart, currentText.size() - suffixStart));
-}
-
 b8 TryBuildGraphemeBoundariesInto(const StringView text, const b8 singleLine, mut Vector<usize> outBoundaries){
     if(!ValidateGraphemeText(text, singleLine) || text.size() == usize.max)
         return false;

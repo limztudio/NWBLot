@@ -45,19 +45,6 @@ class PaintTextFixture{
     public Expected<SharedGlyphPage> makeGlyphPage(const u64 identity, const u64 generation, const u32 index){
         return MakeTestGlyphPage(this.pool, identity, generation, index);
     }
-    public Expected<SharedSdfAtlasPage> makeDistance(){
-        SdfAtlasPixels pixels;
-        pixels.resize(4u * 4u * 4u, 128u);
-        SdfAtlasPageBinding binding;
-        binding.font = MakeUiFixtureAssetRef<Font>(s_PaintTextFontPath);
-        binding.fontGeneration = 9u;
-        binding.atlasIdentity = 22u;
-        binding.generation = 1u;
-        binding.width = 4u;
-        binding.height = 4u;
-        binding.spreadPixels = 2u;
-        return CreateSdfAtlasPage(this.pool, binding, pixels);
-    }
     public Expected<SharedSdfAtlasPage> makeSdfPage(const u64 identity, const u64 generation, const u32 index, const u8 interior){
         return MakeTestSdfAtlasPage(this.pool, identity, generation, index, interior);
     }
@@ -196,20 +183,6 @@ void ConfigurePaintFixtureSkin(mut UiSkin skin, const AssetRef<Texture> texture)
     Vector<UiSkinRegion> regions;
     regions.push_back(sprite);
     skin.setAtlas(texture, 16u, 16u, 1.0f, regions);
-}
-
-void ExpectClippedPaintTextQuad(const DrawSnapshot snapshot){
-    ASSERT_EQ(snapshot.vertices().size(), 4u);
-    const Vertex first = snapshot.vertices()[0u];
-    const Vertex opposite = snapshot.vertices()[2u];
-    EXPECT_FLOAT_EQ(first.position.x, 10.0f);
-    EXPECT_FLOAT_EQ(first.position.y, 5.0f);
-    EXPECT_FLOAT_EQ(opposite.position.x, 30.0f);
-    EXPECT_FLOAT_EQ(opposite.position.y, 15.0f);
-    EXPECT_FLOAT_EQ(first.texCoord.x, 0.25f);
-    EXPECT_FLOAT_EQ(first.texCoord.y, 0.375f);
-    EXPECT_FLOAT_EQ(opposite.texCoord.x, 0.5f);
-    EXPECT_FLOAT_EQ(opposite.texCoord.y, 0.625f);
 }
 
 Rect ComputePlacedGlyphOutlineRect(const PlacedGlyph glyph, const Point origin){

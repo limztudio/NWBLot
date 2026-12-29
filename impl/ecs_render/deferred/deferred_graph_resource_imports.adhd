@@ -74,13 +74,8 @@ void DeferredAvboitResourceImports::publish(mut DeferredGraphResourceImportResul
 
 b8 DeferredCsgTextureImports::valid()const{
     return
-        this.m_csgCapBackNormal.has_value()
-        && this.m_csgIntervalDepth.has_value()
-        && this.m_csgIntervalId.has_value()
-        && this.m_csgReceiverEventData.has_value()
+        this.m_csgReceiverEventData.has_value()
         && this.m_csgReceiverEventCount.has_value()
-        && this.m_csgReceiverSpanData.has_value()
-        && this.m_csgReceiverSpanCount.has_value()
         && this.m_csgRemovedIntervalDepth.has_value()
         && this.m_csgRemovedIntervalCapNormal.has_value()
         && this.m_csgRemovedIntervalData.has_value()
@@ -93,13 +88,8 @@ b8 DeferredCsgTextureImports::valid()const{
 }
 
 void DeferredCsgTextureImports::publish(mut DeferredGraphResourceImportResult result)const{
-    result.csgCapBackNormal = this.m_csgCapBackNormal.value();
-    result.csgIntervalDepth = this.m_csgIntervalDepth.value();
-    result.csgIntervalId = this.m_csgIntervalId.value();
     result.csgReceiverEventData = this.m_csgReceiverEventData.value();
     result.csgReceiverEventCount = this.m_csgReceiverEventCount.value();
-    result.csgReceiverSpanData = this.m_csgReceiverSpanData.value();
-    result.csgReceiverSpanCount = this.m_csgReceiverSpanCount.value();
     result.csgRemovedIntervalDepth = this.m_csgRemovedIntervalDepth.value();
     result.csgRemovedIntervalCapNormal = this.m_csgRemovedIntervalCapNormal.value();
     result.csgRemovedIntervalData = this.m_csgRemovedIntervalData.value();
@@ -149,13 +139,8 @@ void DeferredAvboitResourceImports::capture(mut GpuTaskGraph graph, const Deferr
 }
 
 void DeferredCsgTextureImports::capture(mut GpuTaskGraph graph, const DeferredFrameTargets deferredTargets){
-    this.m_csgCapBackNormal = ImportExternalTexture(graph, deferredTargets.csgCapBackNormal, Name(s_DeferredImportNameRenderDeferredCsgCapBackNormal), "CSG Cap Back Normal");
-    this.m_csgIntervalDepth = ImportExternalTexture(graph, deferredTargets.csgIntervalDepth, Name(s_DeferredImportNameRenderDeferredCsgIntervalDepth), "CSG Interval Depth");
-    this.m_csgIntervalId = ImportExternalTexture(graph, deferredTargets.csgIntervalId, Name(s_DeferredImportNameRenderDeferredCsgIntervalId), "CSG Interval ID");
     this.m_csgReceiverEventData = ImportExternalTexture(graph, deferredTargets.csgReceiverEventData, Name(s_DeferredImportNameRenderDeferredCsgReceiverEventData), "CSG Receiver Event Data");
     this.m_csgReceiverEventCount = ImportExternalTexture(graph, deferredTargets.csgReceiverEventCount, Name(s_DeferredImportNameRenderDeferredCsgReceiverEventCount), "CSG Receiver Event Count");
-    this.m_csgReceiverSpanData = ImportExternalTexture(graph, deferredTargets.csgReceiverSpanData, Name(s_DeferredImportNameRenderDeferredCsgReceiverSpanData), "CSG Receiver Span Data");
-    this.m_csgReceiverSpanCount = ImportExternalTexture(graph, deferredTargets.csgReceiverSpanCount, Name(s_DeferredImportNameRenderDeferredCsgReceiverSpanCount), "CSG Receiver Span Count");
     this.m_csgRemovedIntervalDepth = ImportExternalTexture(graph, deferredTargets.csgRemovedIntervalDepth, Name(s_DeferredImportNameRenderDeferredCsgRemovedIntervalDepth), "CSG Removed Interval Depth");
     this.m_csgRemovedIntervalCapNormal = ImportExternalTexture(graph, deferredTargets.csgRemovedIntervalCapNormal, Name(s_DeferredImportNameRenderDeferredCsgRemovedIntervalCapNormal), "CSG Removed Interval Cap Normal");
     this.m_csgRemovedIntervalData = ImportExternalTexture(graph, deferredTargets.csgRemovedIntervalData, Name(s_DeferredImportNameRenderDeferredCsgRemovedIntervalData), "CSG Removed Interval Data");
@@ -272,11 +257,8 @@ Expected<DeferredGraphResourceImportResult> DeferredGraphResourceImportBuilder::
     if(inputs.hasCsgFrameWork)
         csg.publish(result);
     avboit.publish(result);
-    result.csgPeelSubresources = TextureSubresourceSet(0u, 1u, 0u, targets.csgPeelLayerCount);
     result.csgReceiverEventDataSubresources = TextureSubresourceSet(0u, 1u, 0u, targets.csgReceiverEventLayerCount);
     result.csgReceiverEventCountSubresources = TextureSubresourceSet(0u, 1u, 0u, 1u);
-    result.csgReceiverSpanDataSubresources = TextureSubresourceSet(0u, 1u, 0u, targets.csgReceiverSpanLayerCount);
-    result.csgReceiverSpanCountSubresources = TextureSubresourceSet(0u, 1u, 0u, 1u);
     result.csgRemovedIntervalSubresources = TextureSubresourceSet(0u, 1u, 0u, targets.csgRemovedIntervalLayerCount);
     result.csgRemovedIntervalCountSubresources = TextureSubresourceSet(0u, 1u, 0u, 1u);
     return result;

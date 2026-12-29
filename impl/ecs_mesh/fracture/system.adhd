@@ -233,6 +233,8 @@ class FractureMeshSystem : IRenderPass, IRuntimeMeshProvider{
             warning("FractureMeshSystem: skipped runtime mesh upload because standalone graph submission failed");
     }
 
+    public void backBufferResizing()override{}
+
     public void invalidateResources()override{
         this.m_entries.clear();
         this.m_retiredGpuBuffers.clear(this.m_graphics);

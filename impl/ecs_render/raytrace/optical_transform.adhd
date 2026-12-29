@@ -1,0 +1,36 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/ecs_render/csg/ray_geometry.adhd"
+#include "impl/ecs_render/bvh/bindless_heap_rt.adhd"
+#include "impl/ecs_render/mesh/bindless_heap_mesh.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+f32x3x4u NwbOpticalWorldToObjectFromMaterial<const b8 csgContextRequired>(
+    const u32 csgContextSlot,
+    const NwbRtInstanceMaterial material,
+    const u32 instanceHeapSlot,
+    const u32 instanceIndex
+){
+    if((csgContextRequired || csgContextSlot != s_BindlessInvalidSlot) && (material.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u)
+        return NwbCsgRayLoadWorldToObject(csgContextSlot, instanceIndex);
+    return NwbMeshInstanceWorldToObject(NwbHeapMeshInstances(instanceHeapSlot).loadUniform(material.meshInstanceIndex));
+}
+
+f32x3x4u NwbOpticalReconstructWorldToObject<const b8 csgContextRequired>(
+    const u32 csgContextSlot,
+    const u32 instanceMaterialHeapSlot,
+    const u32 instanceHeapSlot,
+    const u32 instanceIndex
+){
+    const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(instanceIndex);
+    return NwbOpticalWorldToObjectFromMaterial<csgContextRequired>(csgContextSlot, material, instanceHeapSlot, instanceIndex);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

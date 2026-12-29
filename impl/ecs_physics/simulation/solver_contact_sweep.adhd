@@ -558,96 +558,54 @@ void SweepContactPairAfterMissCore(
     }
 }
 
-void CollideContactPairWithLazySweepMulti(
+void CollideContactPairWithLazySweep(
+    const PhysicsWorld world,
+    const Contact contact,
     const Shape sA,
-    const VectorSingle posA,
-    const VectorSingle rotA,
-    const Body bA,
     const Shape sB,
-    const VectorSingle posB,
-    const VectorSingle rotB,
+    const Body bA,
     const Body bB,
-    const Vector<SolverSet> solverSets,
+    const Transform3D xfA,
+    const Transform3D xfB,
     const VectorSingle gravity,
     const f32 dt,
-    const b8 isSensor,
     const b8 enableContinuous,
-    const b8 isBulletPair,
-    const Vector<HullShape> hullShapes,
-    const Vector<MeshShape> meshShapes,
-    const Vector<HeightfieldShape> heightfieldShapes,
-    const Vector<CompoundShape> compoundShapes,
-    const Vector<ScaledShape> scaledShapes,
-    const Vector<ChainShape> chainShapes,
-    const Vector<SdfShape> sdfShapes,
-    const ShapeId shapeIdA,
-    const ShapeId shapeIdB,
-    const Optional<TriangleFilterCallback> triFilter,
-    const Optional<SubShapeFilterCallback> subShapeFilter,
-    const Array<u32, 32u> broadPhaseLayerMasks,
     mut Manifold outPrimary,
     mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
 ){
     outPrimary = Manifold();
     outExtraManifolds.clear();
+    const b8 isSensor = (contact.flags & cast<u32>(ContactFlags::Sensor)) != 0u;
     f32 maxDist = s_SpeculativeDistance;
     if(isSensor)
         maxDist = 0.0f;
 
-    if(sA.type != ShapeType::Plane && sB.type != ShapeType::Plane && !AabbOverlapsExpandedValues(VectorSingle(sA.aabb.lowerBound), VectorSingle(sA.aabb.upperBound), VectorSingle(sB.aabb.lowerBound), VectorSingle(sB.aabb.upperBound), maxDist)){
-        if(isSensor || !enableContinuous)
-            return;
-        const VectorSingle dispA = ComputePredictedBodyDisplacement(bA, solverSets, gravity, dt);
-        const VectorSingle dispB = ComputePredictedBodyDisplacement(bB, solverSets, gravity, dt);
-        const VectorSingle rotEndA = ComputePredictedBodyRotationEnd(bA, rotA, solverSets, dt);
-        const VectorSingle rotEndB = ComputePredictedBodyRotationEnd(bB, rotB, solverSets, dt);
-        SweepContactPairAfterMissCore(sA, posA, rotA, dispA, rotEndA, sB, posB, rotB, dispB, rotEndB, isBulletPair, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes, shapeIdA, shapeIdB, triFilter, subShapeFilter, broadPhaseLayerMasks, outPrimary, outExtraManifolds);
-        return;
+    const VectorSingle posA(xfA.position);
+    const VectorSingle rotA(xfA.rotation);
+    const VectorSingle posB(xfB.position);
+    const VectorSingle rotB(xfB.rotation);
+    const ShapeId shapeIdA = world.makeShapeId(contact.shapeIdA);
+    const ShapeId shapeIdB = world.makeShapeId(contact.shapeIdB);
+    if(sA.type == ShapeType::Plane || sB.type == ShapeType::Plane || AabbOverlapsExpandedValues(VectorSingle(sA.aabb.lowerBound), VectorSingle(sA.aabb.upperBound), VectorSingle(sB.aabb.lowerBound), VectorSingle(sB.aabb.upperBound), maxDist)){
+        CollideShapePairMulti(
+            sA, posA, rotA, sB, posB, rotB, maxDist,
+            world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_compoundShapes, world.m_scaledShapes, world.m_chainShapes, world.m_sdfShapes,
+            shapeIdA, shapeIdB, world.m_triangleFilterCallback, world.m_subShapeFilterCallback, world.m_def.broadPhaseLayerMasks, outPrimary, outExtraManifolds
+        );
     }
-
-    CollideShapePairMulti(sA, posA, rotA, sB, posB, rotB, maxDist, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes, shapeIdA, shapeIdB, triFilter, subShapeFilter, broadPhaseLayerMasks, outPrimary, outExtraManifolds);
     if(isSensor || !enableContinuous || outPrimary.pointCount() > 0u)
         return;
 
-    const VectorSingle dispA = ComputePredictedBodyDisplacement(bA, solverSets, gravity, dt);
-    const VectorSingle dispB = ComputePredictedBodyDisplacement(bB, solverSets, gravity, dt);
-    const VectorSingle rotEndA = ComputePredictedBodyRotationEnd(bA, rotA, solverSets, dt);
-    const VectorSingle rotEndB = ComputePredictedBodyRotationEnd(bB, rotB, solverSets, dt);
-    SweepContactPairAfterMissCore(sA, posA, rotA, dispA, rotEndA, sB, posB, rotB, dispB, rotEndB, isBulletPair, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes, shapeIdA, shapeIdB, triFilter, subShapeFilter, broadPhaseLayerMasks, outPrimary, outExtraManifolds);
-}
-
-Manifold CollideContactPairWithLazySweep(
-    const Shape sA,
-    const VectorSingle posA,
-    const VectorSingle rotA,
-    const Body bA,
-    const Shape sB,
-    const VectorSingle posB,
-    const VectorSingle rotB,
-    const Body bB,
-    const Vector<SolverSet> solverSets,
-    const VectorSingle gravity,
-    const f32 dt,
-    const b8 isSensor,
-    const b8 enableContinuous,
-    const b8 isBulletPair,
-    const Vector<HullShape> hullShapes,
-    const Vector<MeshShape> meshShapes,
-    const Vector<HeightfieldShape> heightfieldShapes,
-    const Vector<CompoundShape> compoundShapes,
-    const Vector<ScaledShape> scaledShapes,
-    const Vector<ChainShape> chainShapes,
-    const Vector<SdfShape> sdfShapes,
-    const ShapeId shapeIdA,
-    const ShapeId shapeIdB,
-    const Optional<TriangleFilterCallback> triFilter,
-    const Optional<SubShapeFilterCallback> subShapeFilter,
-    const Array<u32, 32u> broadPhaseLayerMasks
-){
-    Manifold primary;
-    FixedVector<Manifold, s_MaxExtraManifoldsPerContact> extraManifolds;
-    CollideContactPairWithLazySweepMulti(sA, posA, rotA, bA, sB, posB, rotB, bB, solverSets, gravity, dt, isSensor, enableContinuous, isBulletPair, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes, shapeIdA, shapeIdB, triFilter, subShapeFilter, broadPhaseLayerMasks, primary, extraManifolds);
-    return primary;
+    const b8 isBulletPair = (((bA.flags | bB.flags) & cast<u32>(BodyFlags::IsBullet)) != 0u) || (world.m_def.enableGlobalCcd && (bA.type == BodyType::Dynamic || bB.type == BodyType::Dynamic));
+    const VectorSingle dispA = ComputePredictedBodyDisplacement(bA, world.m_solverSets, gravity, dt);
+    const VectorSingle dispB = ComputePredictedBodyDisplacement(bB, world.m_solverSets, gravity, dt);
+    const VectorSingle rotEndA = ComputePredictedBodyRotationEnd(bA, rotA, world.m_solverSets, dt);
+    const VectorSingle rotEndB = ComputePredictedBodyRotationEnd(bB, rotB, world.m_solverSets, dt);
+    SweepContactPairAfterMissCore(
+        sA, posA, rotA, dispA, rotEndA, sB, posB, rotB, dispB, rotEndB, isBulletPair,
+        world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_compoundShapes, world.m_scaledShapes, world.m_chainShapes, world.m_sdfShapes,
+        shapeIdA, shapeIdB, world.m_triangleFilterCallback, world.m_subShapeFilterCallback, world.m_def.broadPhaseLayerMasks, outPrimary, outExtraManifolds
+    );
 }
 
 

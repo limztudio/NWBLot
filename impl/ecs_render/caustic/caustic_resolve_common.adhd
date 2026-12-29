@@ -85,10 +85,6 @@ VectorHalf NwbCausticResolveWorldAtHalf(const GpuTexture2D<f32x4> geometryTex, c
     return VectorHalf(geom.x, geom.y, geom.z, 0.0h);
 }
 
-b8 NwbCausticResolveValidAtHalf(const GpuTexture2D<f32x4> geometryTex, const i32x2u halfTexel){
-    return NwbCausticResolveGeometryAtHalf(geometryTex, halfTexel).w > s_CausticResolveValidThreshold;
-}
-
 VectorHalf NwbCausticResolveWorldAtFull(const GpuTexture2D<f32x4> worldPositionTex, const i32x2u fullTexel){
     const VectorHalf sampled = NwbCausticResolveLoadHalf4(worldPositionTex, fullTexel);
     return VectorHalf(sampled.x, sampled.y, sampled.z, 0.0h);

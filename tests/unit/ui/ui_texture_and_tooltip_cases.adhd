@@ -19,11 +19,8 @@ const u32 s_UiTextureNegInfF32Bits = 0xff800000u;
 const u32 s_UiTextureMaxF32Bits = 0x7f7fffffu;
 const AStringView s_UiTexturePanelKey = "panel";
 const AStringView s_UiTextureBeforeKey = "before";
-const AStringView s_UiTextureCopiedImagePath = "tests/ui/copied_builder_image";
 const AStringView s_UiTextureFrozenImagePath = "tests/ui/frozen_builder_image";
-const AStringView s_UiTextureVersionedImagePath = "tests/ui/versioned_builder_image";
 const AStringView s_UiTextureCapacityImagePath = "tests/ui/capacity_image";
-const AStringView s_UiTextureLayoutVersionImagePath = "tests/ui/layout_version";
 const u64 s_UiTooltipDeclaration = 17u;
 
 
@@ -58,8 +55,6 @@ ImageOptions MakeUiTextureFixedOptions(const f32 width, const f32 height){ retur
 b8 UiTextureImageMatchesGeneration(const SharedImageSource source, const u64 generation){ return cast<b8>(source) && source.deref().generation() == generation; }
 
 u64 UiTextureImageGeneration(const SharedImageSource source){ return source.deref().generation(); }
-
-u32 UiTextureImageWidth(const SharedImageSource source){ return source.deref().texture().width(); }
 
 u8 UiTextureImageFirstByte(const SharedImageSource source){ return source.deref().texture().payloadBytes()[0u]; }
 

@@ -16,6 +16,7 @@ from refraction_density_benchmark import Cell, DEFAULT_EXTENTS, DENSITIES, EXTEN
 from refraction_density_evidence import RefractionDensityEvidence
 from refraction_density_image_evidence import RefractionDensityImageEvidence
 from window_capture_image_codec import Bmp24Codec
+from window_capture_validation import FRAMEBUFFER_CAPTURE_READY_MESSAGE, FRAMEBUFFER_CAPTURE_SKIP_MESSAGE
 from window_capture_termination import CaptureProcessTermination
 from window_capture_smoke import (SKIP_EXIT_CODE, SmokeFailure, SmokeSkip, STRICT_LOG_FAILURE_MESSAGES, application_capture_partial_path,
     build_launch_environment, collect_log_delta, create_capture_backend, ensure_process_running, launch_logserver, launch_testbed,
@@ -27,10 +28,10 @@ SANITIZED_ENVIRONMENT = ("NWB_REFRACTION_SMOKE_CASE", "NWB_REFRACTION_SMOKE_GEOM
 
 
 def validate_extent_evidence(text, target, initial_client):
-    matches = list(re.finditer(r"^GraphicsRuntime: Back buffer resized to (\d+)x(\d+)$", text.replace("\r\n", "\n"), re.MULTILINE))
-    extents = [tuple(map(int, match.groups())) for match in matches]
     normalized = text.replace("\r\n", "\n")
-    ready = normalized.find("FramebufferCapture: capture ready")
+    matches = list(re.finditer(r"^GraphicsRuntime: Back buffer resized to (\d+)x(\d+)$", normalized, re.MULTILINE))
+    extents = [tuple(map(int, match.groups())) for match in matches]
+    ready = normalized.find(FRAMEBUFFER_CAPTURE_READY_MESSAGE)
     if not matches or extents[-1] != target or any(extent not in (initial_client, target) for extent in extents):
         raise SmokeFailure(f"density framebuffer did not finish at requested extent {target}: runtime extents={extents}")
     if ready < matches[-1].end():
@@ -83,9 +84,9 @@ def launch_density_capture(args, cell, output, log_path, environment):
             if backend.client_size(handle) != target:
                 raise SmokeFailure("density client extent changed after target confirmation")
             live_text = collect_log_delta(log_directory, log_baseline, log_pattern)
-            if output.is_file() and "FramebufferCapture: capture ready" in live_text:
+            if output.is_file() and FRAMEBUFFER_CAPTURE_READY_MESSAGE in live_text:
                 break
-            if "FramebufferCapture: skipped because swap-chain transfer-source usage is unavailable" in live_text:
+            if FRAMEBUFFER_CAPTURE_SKIP_MESSAGE in live_text:
                 raise SmokeSkip("swap-chain framebuffer readback is unavailable")
             time.sleep(.02)
         else:

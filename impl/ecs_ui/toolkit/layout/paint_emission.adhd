@@ -8,6 +8,59 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+void ReservePaintVectorGeometric<T>(const usize required, mut Vector<T> vec){
+    if(required <= vec.capacity())
+        return;
+    const usize cap = vec.capacity();
+    usize grown = required;
+    if(cap <= usize.max / 2u)
+        grown = Max(required, cap * 2u);
+    vec.reserve(grown);
+}
+
+class PaintDrawList : MoveOnly{
+    public Vector<Vertex> vertices;
+    public Vector<u32> indices;
+    public Vector<DrawCommand> commands;
+    public b8 commandsOrdered = true;
+    public b8 commandsStrictlyDescending = true;
+
+    public void clear(){
+        this.vertices.clear();
+        this.indices.clear();
+        this.commands.clear();
+        this.commandsOrdered = true;
+        this.commandsStrictlyDescending = true;
+    }
+
+    public void reserveAdditional(const usize vertexCount, const usize indexCount){
+        ReservePaintVectorGeometric(this.vertices.size() + vertexCount, this.vertices);
+        ReservePaintVectorGeometric(this.indices.size() + indexCount, this.indices);
+    }
+
+    public b8 canAppendQuad()const{
+        return this.vertices.size() <= cast<usize>(u32.max - s_PaintQuadVertexCount)
+            && this.indices.size() <= cast<usize>(u32.max - s_PaintQuadIndexCount);
+    }
+
+    public void appendQuadIndices(const u32 a, const u32 b, const u32 c, const u32 d){
+        this.indices.push_back(a);
+        this.indices.push_back(b);
+        this.indices.push_back(c);
+        this.indices.push_back(a);
+        this.indices.push_back(c);
+        this.indices.push_back(d);
+    }
+
+    public void appendQuadIndices(const u32 first){
+        this.appendQuadIndices(first, first + 1u, first + 2u, first + 3u);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 void ReportPaintClipRecordingOff(){
     error("PaintSystem: paint clip pushed while recording is off");
 }
@@ -24,16 +77,6 @@ void ReportPaintQuadInvalidColor(){
     error("PaintSystem: paint quad color is invalid");
 }
 
-void ReservePaintVectorGeometric<T>(const usize required, mut Vector<T> vec){
-    if(required <= vec.capacity())
-        return;
-    const usize cap = vec.capacity();
-    usize grown = required;
-    if(cap <= usize.max / 2u)
-        grown = Max(required, cap * 2u);
-    vec.reserve(grown);
-}
-
 Color PremultiplyPaintColor(const Color color){
     if(color.a == 1.0f)
         return color;
@@ -44,18 +87,16 @@ Color PremultiplyPaintColor(const Color color){
 void ReservePaintSnapshot(
     const usize quadCount,
     const usize clipDepth,
-    mut Vector<Vertex> vertices,
-    mut Vector<u32> indices,
-    mut Vector<DrawCommand> commands,
+    mut PaintDrawList drawList,
     mut Vector<PaintClipEntry> clips
 ){
     if(quadCount > cast<usize>(u32.max / s_PaintQuadIndexCount) || clipDepth == usize.max){
         assert(false);
         return;
     }
-    vertices.reserve(quadCount * cast<usize>(s_PaintQuadVertexCount));
-    indices.reserve(quadCount * cast<usize>(s_PaintQuadIndexCount));
-    commands.reserve(quadCount);
+    drawList.vertices.reserve(quadCount * cast<usize>(s_PaintQuadVertexCount));
+    drawList.indices.reserve(quadCount * cast<usize>(s_PaintQuadIndexCount));
+    drawList.commands.reserve(quadCount);
     clips.reserve(clipDepth + 1u);
 }
 
@@ -210,15 +251,13 @@ usize AppendPaintCommand(
     const u32 sdfChannel,
     const u32 textureImageIndex,
     const u32 effectIndex,
-    mut Vector<DrawCommand> commands,
-    mut b8 inOutCommandsOrdered,
-    mut b8 inOutCommandsStrictlyDescending
+    mut PaintDrawList drawList
 ){
     if(indexCount == 0u)
         return usize.max;
-    if(!commands.empty()){
-        const usize lastIndex = commands.size() - 1u;
-        const DrawCommand previous = commands[lastIndex];
+    if(!drawList.commands.empty()){
+        const usize lastIndex = drawList.commands.size() - 1u;
+        const DrawCommand previous = drawList.commands[lastIndex];
         const b8 sameMaterial =
             previous.material == material
             && (
@@ -240,13 +279,13 @@ usize AppendPaintCommand(
             && previous.blendMode == clipEntry.blendMode
             && EqualUiRect(previous.clip, clipEntry.rect)
         ){
-            commands[lastIndex].indexCount += indexCount;
+            drawList.commands[lastIndex].indexCount += indexCount;
             return lastIndex;
         }
         if(previous.layer > layer || (previous.layer == layer && previous.zOrder > 0u))
-            inOutCommandsOrdered = false;
+            drawList.commandsOrdered = false;
         else
-            inOutCommandsStrictlyDescending = false;
+            drawList.commandsStrictlyDescending = false;
     }
 
     DrawCommand command;
@@ -262,8 +301,8 @@ usize AppendPaintCommand(
     command.effectIndex = effectIndex;
     command.clipMaskIndex = clipEntry.clipMaskIndex;
     command.blendMode = clipEntry.blendMode;
-    const usize pushedIndex = commands.size();
-    commands.push_back(command);
+    const usize pushedIndex = drawList.commands.size();
+    drawList.commands.push_back(command);
     return pushedIndex;
 }
 
@@ -274,8 +313,7 @@ b8 TryAppendClippedQuadVertices(
     const Rect uv,
     const b8 applyUv,
     const Color premultiplied,
-    mut Vector<Vertex> vertices,
-    mut Vector<u32> indices
+    mut PaintDrawList drawList
 ){
     const VectorSingle rectOrigin(rectangle.x, rectangle.y, 0.0f, 0.0f);
     const VectorSingle rectEnd = rectOrigin + VectorSingle(rectangle.width, rectangle.height, 0.0f, 0.0f);
@@ -292,7 +330,7 @@ b8 TryAppendClippedQuadVertices(
         return false;
     const f32 visEndX = clippedEnd.x;
     const f32 visEndY = clippedEnd.y;
-    if(vertices.size() > cast<usize>(u32.max - s_PaintQuadVertexCount) || indices.size() > cast<usize>(u32.max - s_PaintQuadIndexCount)){
+    if(!drawList.canAppendQuad()){
         assert(false);
         return false;
     }
@@ -315,10 +353,10 @@ b8 TryAppendClippedQuadVertices(
             bottom = uvEdges.w;
         }
     }
-    vertices.push_back(Vertex(Point(x0, y0), Point(left, top), premultiplied));
-    vertices.push_back(Vertex(Point(visEndX, y0), Point(right, top), premultiplied));
-    vertices.push_back(Vertex(Point(visEndX, visEndY), Point(right, bottom), premultiplied));
-    vertices.push_back(Vertex(Point(x0, visEndY), Point(left, bottom), premultiplied));
+    drawList.vertices.push_back(Vertex(Point(x0, y0), Point(left, top), premultiplied));
+    drawList.vertices.push_back(Vertex(Point(visEndX, y0), Point(right, top), premultiplied));
+    drawList.vertices.push_back(Vertex(Point(visEndX, visEndY), Point(right, bottom), premultiplied));
+    drawList.vertices.push_back(Vertex(Point(x0, visEndY), Point(left, bottom), premultiplied));
     return true;
 }
 
@@ -335,17 +373,13 @@ void EmitPaintQuadValidated(
     const u32 sdfChannel,
     const u32 textureImageIndex,
     const u32 effectIndex,
-    mut Vector<Vertex> vertices,
-    mut Vector<u32> indices,
-    mut Vector<DrawCommand> commands,
-    mut b8 inOutCommandsOrdered,
-    mut b8 inOutCommandsStrictlyDescending
+    mut PaintDrawList drawList
 ){
     if(!recording){
         ReportPaintQuadRecordingOff();
         return;
     }
-    if(!IsFinite(VectorSingle(color.r, color.g, color.b, color.a)) || color.a < 0.0f || color.a > 1.0f){
+    if(!IsValidPaintColor(color)){
         ReportPaintQuadInvalidColor();
         return;
     }
@@ -355,20 +389,15 @@ void EmitPaintQuadValidated(
     const VectorSingle clipOrigin(clipEntry.rect.x, clipEntry.rect.y, 0.0f, 0.0f);
     const b8 applyUv = material != PaintMaterial::Solid && (uv.width != 0.0f || uv.height != 0.0f || uv.x != 0.0f || uv.y != 0.0f);
     const Color premultiplied = PremultiplyPaintColor(color);
-    const u32 vertexBase = cast<u32>(vertices.size());
-    const u32 firstIndex = cast<u32>(indices.size());
-    if(!TryAppendClippedQuadVertices(rectangle, clipOrigin, clipEnd, uv, applyUv, premultiplied, vertices, indices))
+    const u32 vertexBase = cast<u32>(drawList.vertices.size());
+    const u32 firstIndex = cast<u32>(drawList.indices.size());
+    if(!TryAppendClippedQuadVertices(rectangle, clipOrigin, clipEnd, uv, applyUv, premultiplied, drawList))
         return;
-    indices.push_back(vertexBase);
-    indices.push_back(vertexBase + 1u);
-    indices.push_back(vertexBase + 2u);
-    indices.push_back(vertexBase);
-    indices.push_back(vertexBase + 2u);
-    indices.push_back(vertexBase + 3u);
+    drawList.appendQuadIndices(vertexBase);
     AppendPaintCommand(
         clipEntry, firstIndex, s_PaintQuadIndexCount, layer, material,
         glyphPageIndex, sdfPageIndex, sdfChannel, textureImageIndex, effectIndex,
-        commands, inOutCommandsOrdered, inOutCommandsStrictlyDescending
+        drawList
     );
 }
 
@@ -392,24 +421,20 @@ void EmitPaintTransformedQuad(
     const u32 sdfChannel,
     const u32 textureImageIndex,
     const u32 effectIndex,
-    mut Vector<Vertex> vertices,
-    mut Vector<u32> indices,
-    mut Vector<DrawCommand> commands,
-    mut b8 inOutCommandsOrdered,
-    mut b8 inOutCommandsStrictlyDescending
+    mut PaintDrawList drawList
 ){
     if(!recording){
         ReportPaintQuadRecordingOff();
         return;
     }
-    if(!IsFinite(VectorSingle(color.r, color.g, color.b, color.a)) || color.a < 0.0f || color.a > 1.0f){
+    if(!IsValidPaintColor(color)){
         ReportPaintQuadInvalidColor();
         return;
     }
     if(color.a <= 0.0f || !IntersectsPaintClipQuad(clipEntry, p00, p10, p11, p01))
         return;
 
-    if(vertices.size() > cast<usize>(u32.max - s_PaintQuadVertexCount) || indices.size() > cast<usize>(u32.max - s_PaintQuadIndexCount)){
+    if(!drawList.canAppendQuad()){
         assert(false);
         return;
     }
@@ -426,23 +451,18 @@ void EmitPaintTransformedQuad(
     }
 
     const Color premultiplied = PremultiplyPaintColor(color);
-    const u32 vertexBase = cast<u32>(vertices.size());
-    const u32 firstIndex = cast<u32>(indices.size());
-    vertices.push_back(Vertex(p00, Point(u0, v0), premultiplied));
-    vertices.push_back(Vertex(p10, Point(u1, v0), premultiplied));
-    vertices.push_back(Vertex(p11, Point(u1, v1), premultiplied));
-    vertices.push_back(Vertex(p01, Point(u0, v1), premultiplied));
-    indices.push_back(vertexBase);
-    indices.push_back(vertexBase + 1u);
-    indices.push_back(vertexBase + 2u);
-    indices.push_back(vertexBase);
-    indices.push_back(vertexBase + 2u);
-    indices.push_back(vertexBase + 3u);
+    const u32 vertexBase = cast<u32>(drawList.vertices.size());
+    const u32 firstIndex = cast<u32>(drawList.indices.size());
+    drawList.vertices.push_back(Vertex(p00, Point(u0, v0), premultiplied));
+    drawList.vertices.push_back(Vertex(p10, Point(u1, v0), premultiplied));
+    drawList.vertices.push_back(Vertex(p11, Point(u1, v1), premultiplied));
+    drawList.vertices.push_back(Vertex(p01, Point(u0, v1), premultiplied));
+    drawList.appendQuadIndices(vertexBase);
 
     AppendPaintCommand(
         clipEntry, firstIndex, s_PaintQuadIndexCount, layer, material,
         glyphPageIndex, sdfPageIndex, sdfChannel, textureImageIndex, effectIndex,
-        commands, inOutCommandsOrdered, inOutCommandsStrictlyDescending
+        drawList
     );
 }
 
@@ -453,11 +473,7 @@ void EmitPaintFilledConvexPolygon(
     const Color color,
     const f32 aaWidth,
     const u32 layer,
-    mut Vector<Vertex> vertices,
-    mut Vector<u32> indices,
-    mut Vector<DrawCommand> commands,
-    mut b8 inOutCommandsOrdered,
-    mut b8 inOutCommandsStrictlyDescending
+    mut PaintDrawList drawList
 ){
     if(!recording || points.size() < 3u || !IsValidPaintColor(color) || color.a <= 0.0f)
         return;
@@ -509,25 +525,24 @@ void EmitPaintFilledConvexPolygon(
         assert(false);
         return;
     }
-    if(vertices.size() > cast<usize>(u32.max) - neededVertices || indices.size() > cast<usize>(u32.max) - neededIndices){
+    if(drawList.vertices.size() > cast<usize>(u32.max) - neededVertices || drawList.indices.size() > cast<usize>(u32.max) - neededIndices){
         assert(false);
         return;
     }
 
-    ReservePaintVectorGeometric(vertices.size() + neededVertices, vertices);
-    ReservePaintVectorGeometric(indices.size() + neededIndices, indices);
+    drawList.reserveAdditional(neededVertices, neededIndices);
 
     const Color premultiplied = PremultiplyPaintColor(color);
     const Color transparent = Color(0.0f, 0.0f, 0.0f, 0.0f);
     const Point zeroUv = Point(0.0f, 0.0f);
-    const u32 coreBase = cast<u32>(vertices.size());
-    const u32 firstIndex = cast<u32>(indices.size());
+    const u32 coreBase = cast<u32>(drawList.vertices.size());
+    const u32 firstIndex = cast<u32>(drawList.indices.size());
     for(usize i = 0u; i < pointCount; ++i)
-        vertices.push_back(Vertex(points[i], zeroUv, premultiplied));
+        drawList.vertices.push_back(Vertex(points[i], zeroUv, premultiplied));
     for(u32 i = 1u; i + 1u < cast<u32>(pointCount); ++i){
-        indices.push_back(coreBase);
-        indices.push_back(coreBase + i);
-        indices.push_back(coreBase + i + 1u);
+        drawList.indices.push_back(coreBase);
+        drawList.indices.push_back(coreBase + i);
+        drawList.indices.push_back(coreBase + i + 1u);
     }
 
     u32 emittedIndices = cast<u32>(coreIndexCount);
@@ -537,7 +552,7 @@ void EmitPaintFilledConvexPolygon(
             outSign = -1.0f;
         const f32 outScale = outSign * clampedAa;
         const VectorSingle outScaleVec(outScale);
-        const u32 outerBase = cast<u32>(vertices.size());
+        const u32 outerBase = cast<u32>(drawList.vertices.size());
         usize i = 0u;
         while(i + 4u <= pointCount){
             const Point a0 = points[i];
@@ -572,14 +587,9 @@ void EmitPaintFilledConvexPolygon(
                 const u32 idx1 = coreBase + cast<u32>(nextIdx);
                 const u32 out0 = outerBase + cast<u32>(ei) * 2u;
                 const u32 out1 = out0 + 1u;
-                vertices.push_back(Vertex(Point(p0.x + nx, p0.y + ny), zeroUv, transparent));
-                vertices.push_back(Vertex(Point(p1.x + nx, p1.y + ny), zeroUv, transparent));
-                indices.push_back(idx0);
-                indices.push_back(out0);
-                indices.push_back(out1);
-                indices.push_back(idx0);
-                indices.push_back(out1);
-                indices.push_back(idx1);
+                drawList.vertices.push_back(Vertex(Point(p0.x + nx, p0.y + ny), zeroUv, transparent));
+                drawList.vertices.push_back(Vertex(Point(p1.x + nx, p1.y + ny), zeroUv, transparent));
+                drawList.appendQuadIndices(idx0, out0, out1, idx1);
             }
             emittedIndices += 24u;
             i += 4u;
@@ -599,14 +609,9 @@ void EmitPaintFilledConvexPolygon(
             const u32 idx1 = coreBase + cast<u32>(nextIdx);
             const u32 out0 = outerBase + cast<u32>(i) * 2u;
             const u32 out1 = out0 + 1u;
-            vertices.push_back(Vertex(Point(p0.x + nx, p0.y + ny), zeroUv, transparent));
-            vertices.push_back(Vertex(Point(p1.x + nx, p1.y + ny), zeroUv, transparent));
-            indices.push_back(idx0);
-            indices.push_back(out0);
-            indices.push_back(out1);
-            indices.push_back(idx0);
-            indices.push_back(out1);
-            indices.push_back(idx1);
+            drawList.vertices.push_back(Vertex(Point(p0.x + nx, p0.y + ny), zeroUv, transparent));
+            drawList.vertices.push_back(Vertex(Point(p1.x + nx, p1.y + ny), zeroUv, transparent));
+            drawList.appendQuadIndices(idx0, out0, out1, idx1);
             emittedIndices += 6u;
             ++i;
         }
@@ -616,9 +621,9 @@ void EmitPaintFilledConvexPolygon(
                 prevEdge = ci - 1u;
             const u32 prevOutEnd = outerBase + prevEdge * 2u + 1u;
             const u32 nextOutStart = outerBase + ci * 2u;
-            indices.push_back(coreBase + ci);
-            indices.push_back(prevOutEnd);
-            indices.push_back(nextOutStart);
+            drawList.indices.push_back(coreBase + ci);
+            drawList.indices.push_back(prevOutEnd);
+            drawList.indices.push_back(nextOutStart);
             emittedIndices += 3u;
         }
     }
@@ -626,7 +631,7 @@ void EmitPaintFilledConvexPolygon(
     AppendPaintCommand(
         clipEntry, firstIndex, emittedIndices, layer, PaintMaterial::Solid,
         u32.max, u32.max, 0u, u32.max, u32.max,
-        commands, inOutCommandsOrdered, inOutCommandsStrictlyDescending
+        drawList
     );
 }
 
@@ -652,33 +657,24 @@ void EmitPaintGradientQuadRaw(
     const Color c11Premul,
     const Color c01Premul,
     const u32 layer,
-    mut Vector<Vertex> vertices,
-    mut Vector<u32> indices,
-    mut Vector<DrawCommand> commands,
-    mut b8 inOutCommandsOrdered,
-    mut b8 inOutCommandsStrictlyDescending
+    mut PaintDrawList drawList
 ){
-    if(vertices.size() > cast<usize>(u32.max - s_PaintQuadVertexCount) || indices.size() > cast<usize>(u32.max - s_PaintQuadIndexCount)){
+    if(!drawList.canAppendQuad()){
         assert(false);
         return;
     }
-    const u32 vertexBase = cast<u32>(vertices.size());
-    const u32 firstIndex = cast<u32>(indices.size());
+    const u32 vertexBase = cast<u32>(drawList.vertices.size());
+    const u32 firstIndex = cast<u32>(drawList.indices.size());
     const Point zeroUv = Point(0.0f, 0.0f);
-    vertices.push_back(Vertex(p00, zeroUv, c00Premul));
-    vertices.push_back(Vertex(p10, zeroUv, c10Premul));
-    vertices.push_back(Vertex(p11, zeroUv, c11Premul));
-    vertices.push_back(Vertex(p01, zeroUv, c01Premul));
-    indices.push_back(vertexBase);
-    indices.push_back(vertexBase + 1u);
-    indices.push_back(vertexBase + 2u);
-    indices.push_back(vertexBase);
-    indices.push_back(vertexBase + 2u);
-    indices.push_back(vertexBase + 3u);
+    drawList.vertices.push_back(Vertex(p00, zeroUv, c00Premul));
+    drawList.vertices.push_back(Vertex(p10, zeroUv, c10Premul));
+    drawList.vertices.push_back(Vertex(p11, zeroUv, c11Premul));
+    drawList.vertices.push_back(Vertex(p01, zeroUv, c01Premul));
+    drawList.appendQuadIndices(vertexBase);
     AppendPaintCommand(
         clipEntry, firstIndex, s_PaintQuadIndexCount, layer, PaintMaterial::Solid,
         u32.max, u32.max, 0u, u32.max, u32.max,
-        commands, inOutCommandsOrdered, inOutCommandsStrictlyDescending
+        drawList
     );
 }
 
@@ -691,11 +687,7 @@ void EmitPaintGradientRect(
     const Color bottomRightColor,
     const Color bottomLeftColor,
     const u32 layer,
-    mut Vector<Vertex> vertices,
-    mut Vector<u32> indices,
-    mut Vector<DrawCommand> commands,
-    mut b8 inOutCommandsOrdered,
-    mut b8 inOutCommandsStrictlyDescending
+    mut PaintDrawList drawList
 ){
     if(!recording || rectangle.width <= 0.0f || rectangle.height <= 0.0f)
         return;
@@ -746,7 +738,7 @@ void EmitPaintGradientRect(
         Point(clippedEnd.x, clippedEnd.y),
         Point(clippedOrigin.x, clippedEnd.y),
         c00, c10, c11, c01,
-        layer, vertices, indices, commands, inOutCommandsOrdered, inOutCommandsStrictlyDescending
+        layer, drawList
     );
 }
 
@@ -760,11 +752,7 @@ void EmitPaintTransformedGradientRect(
     const Color bottomRightColor,
     const Color bottomLeftColor,
     const u32 layer,
-    mut Vector<Vertex> vertices,
-    mut Vector<u32> indices,
-    mut Vector<DrawCommand> commands,
-    mut b8 inOutCommandsOrdered,
-    mut b8 inOutCommandsStrictlyDescending
+    mut PaintDrawList drawList
 ){
     if(!recording || rectangle.width <= 0.0f || rectangle.height <= 0.0f)
         return;
@@ -791,7 +779,7 @@ void EmitPaintTransformedGradientRect(
         PremultiplyPaintColor(topRightColor),
         PremultiplyPaintColor(bottomRightColor),
         PremultiplyPaintColor(bottomLeftColor),
-        layer, vertices, indices, commands, inOutCommandsOrdered, inOutCommandsStrictlyDescending
+        layer, drawList
     );
 }
 

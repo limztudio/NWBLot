@@ -66,6 +66,7 @@ DISPATCH_FIELDS = (LIT_SEQUENCE, LIT_GENERATION, "optical_candidates", "csg_cand
 ARGUMENT_AND_RESOLVE_MASK = 0b11
 REFLECTION_GROUP_SIZE = 64
 SPARSE_REFLECTION_GROUPS = 1
+DEFERRED_REFLECTION_GROUPS = 2
 MAX_GROUPS_X = 65535
 OPTICS_FIELDS = (LIT_SEQUENCE, LIT_GENERATION, LIT_MAX_QUERIES, LIT_QUERY_BUDGET_UNITS, LIT_PHYSICAL_QUERIES, LIT_BOOTSTRAP_EVENTS, LIT_TRANSPARENT_PATHS,
     LIT_UNSUPPORTED_PATHS, LIT_LIMITED_PATHS, LIT_AMBIGUOUS_PATHS, LIT_TIR_EVENTS, LIT_MEDIUM_OVERFLOW_PATHS, LIT_TRANSPORT_ENABLED)
@@ -103,10 +104,10 @@ class ReflectionOpticalEvidence:
         return {"requested_ray_budget": spec.ray_budget, LIT_COMPLETED_FRAMES: completed, LIT_CONTRACT: "hardware_rays equals min(candidates, effective_budget) in every stable accepted snapshot"}
 
     @staticmethod
-    def dispatched_groups(count):
+    def dispatched_groups(count, sparse_groups=SPARSE_REFLECTION_GROUPS):
         if not count:
             return 0
-        groups = max(min(count, SPARSE_REFLECTION_GROUPS), (count + REFLECTION_GROUP_SIZE - 1) // REFLECTION_GROUP_SIZE)
+        groups = max(min(count, sparse_groups), (count + REFLECTION_GROUP_SIZE - 1) // REFLECTION_GROUP_SIZE)
         width = min(groups, MAX_GROUPS_X)
         return width * ((groups + width - 1) // width)
 
@@ -114,12 +115,16 @@ class ReflectionOpticalEvidence:
     def validate_workgroups(record, sample, case):
         primary = min(sample[LIT_CANDIDATES], sample[LIT_EFFECTIVE_BUDGET], sample["queue_capacity"])
         optical, deferred = record["optical_candidates"], record["csg_candidates"]
-        if not 0 <= deferred <= optical <= primary:
-            raise SmokeFailure("reflection continuation counts exceed their input queues")
+        if not (0 <= optical <= primary and 0 <= deferred <= primary):
+            raise SmokeFailure("reflection continuation count exceeds admitted primary rays")
         direct = case in (*DENSE_CASES, LIT_OPTICAL_CSG_UNSPECIFIED_CAP)
         if direct and (optical or deferred):
             raise SmokeFailure("a direct reflection unexpectedly emitted continuation work")
-        expected = tuple(ReflectionOpticalEvidence.dispatched_groups(n) for n in (primary, optical, deferred))
+        expected = (
+            ReflectionOpticalEvidence.dispatched_groups(primary),
+            ReflectionOpticalEvidence.dispatched_groups(optical),
+            ReflectionOpticalEvidence.dispatched_groups(deferred, DEFERRED_REFLECTION_GROUPS),
+        )
         observed = (record["primary_groups"], record["optical_groups"], record["csg_groups"])
         if observed != expected:
             raise SmokeFailure(f"{case} reflection group counts {observed} disagree with the three queues {expected}")

@@ -33,15 +33,6 @@ class OpaqueIntervalReadiness{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-usize ComputeOpaqueCsgIntervalSampleResourceUseCapacity(const b8 hasOpaqueDrawItems, const b8 hasCsgFrameGpuWork){
-    usize capacity = 2u + s_OpaqueCsgRemovedIntervalResourceUseCount + s_OpaqueCsgGbufferColorResourceUseCount;
-    if(hasOpaqueDrawItems)
-        capacity += s_OpaqueCsgMaterialBufferResourceUseCount;
-    if(hasCsgFrameGpuWork)
-        capacity += s_OpaqueCsgFrameResourceUseCount;
-    return capacity;
-}
-
 b8 CanCaptureOpaqueCsgIntervalSampleComputeEmulationPlan(
     const b8 hasCsgFrameGpuWork,
     const b8 hasOpaqueDrawItems,
@@ -109,10 +100,10 @@ Expected<OpaqueCsgIntervalStageTasks> OpaqueCsgIntervalStage::declare(const Opaq
     FixedVector<GpuTaskResourceUse, s_CsgIntervalCombineResourceUseCapacity> csgIntervalCombineResourceUses;
     csgIntervalCombineResourceUses.push_back(ReadTextureUse(inputs.resources.csgReceiverEventData, inputs.resources.csgReceiverEventDataSubresources, ResourceStates::UnorderedAccess));
     csgIntervalCombineResourceUses.push_back(ReadTextureUse(inputs.resources.csgReceiverEventCount, inputs.resources.csgReceiverEventCountSubresources, ResourceStates::UnorderedAccess));
-    if(inputs.hasCsgFrameGpuWork){
+    if(inputs.gbufferUses.hasCsgFrameGpuWork){
         csgIntervalCombineResourceUses.push_back(ReadUse(inputs.resources.meshView, ResourceStates::ConstantBuffer));
-        csgIntervalCombineResourceUses.push_back(ReadBufferUse(inputs.resources.csgReceiverRanges, inputs.csgReceiverRange));
-        csgIntervalCombineResourceUses.push_back(ReadBufferUse(inputs.resources.csgCutters, inputs.csgCutterRange));
+        csgIntervalCombineResourceUses.push_back(ReadBufferUse(inputs.resources.csgReceiverRanges, inputs.gbufferUses.csgReceiverRange));
+        csgIntervalCombineResourceUses.push_back(ReadBufferUse(inputs.resources.csgCutters, inputs.gbufferUses.csgCutterRange));
         csgIntervalCombineResourceUses.push_back(ReadUse(inputs.resources.csgClipContextSlots, ResourceStates::ConstantBuffer));
         csgIntervalCombineResourceUses.push_back(ReadUse(inputs.resources.currentBindlessSlots, ResourceStates::ConstantBuffer));
     }
@@ -215,8 +206,8 @@ Expected<OpaqueCsgIntervalStageTasks> OpaqueCsgIntervalStage::declare(const Opaq
     }
 
     const b8 opaqueCsgIntervalSampleComputeEmulationPlanCaptured = CanCaptureOpaqueCsgIntervalSampleComputeEmulationPlan(
-        inputs.hasCsgFrameGpuWork,
-        inputs.hasOpaqueDrawItems,
+        inputs.gbufferUses.hasCsgFrameGpuWork,
+        inputs.gbufferUses.hasOpaqueDrawItems,
         csgIntervalSampleMaterialGeometryStatesGraphOwned,
         csgIntervalSampleMaterialSampledTexturesCollected
     ) && this.m_intervalSampleComputeEmulationPayload.plan.capture(inputs.opaqueDrawItems.csg, inputs.csgFrameData);
@@ -241,28 +232,7 @@ Expected<OpaqueCsgIntervalStageTasks> OpaqueCsgIntervalStage::declare(const Opaq
         this.m_intervalSamplePayload.opaqueCsgComputeEmulationTiming = Optional<mut Optional<GpuTimingMeasure>>(this.m_intervalSampleComputeEmulationTiming);
     else
         this.m_intervalSamplePayload.opaqueCsgComputeEmulationTiming.reset();
-    csgIntervalSampleResourceUses.reserve(ComputeOpaqueCsgIntervalSampleResourceUseCapacity(inputs.hasOpaqueDrawItems, inputs.hasCsgFrameGpuWork));
-    csgIntervalSampleResourceUses.push_back(ReadUse(inputs.resources.meshView, ResourceStates::ConstantBuffer));
-    if(inputs.hasOpaqueDrawItems){
-        csgIntervalSampleResourceUses.push_back(ReadBufferUse(inputs.resources.materialInstances, inputs.materialInstanceRange));
-        csgIntervalSampleResourceUses.push_back(ReadBufferUse(inputs.resources.materialTyped, inputs.materialTypedRange));
-    }
-    if(inputs.hasCsgFrameGpuWork){
-        csgIntervalSampleResourceUses.push_back(ReadBufferUse(inputs.resources.csgReceiverRanges, inputs.csgReceiverRange));
-        csgIntervalSampleResourceUses.push_back(ReadBufferUse(inputs.resources.csgCutters, inputs.csgCutterRange));
-        csgIntervalSampleResourceUses.push_back(ReadUse(inputs.resources.csgClipContextSlots, ResourceStates::ConstantBuffer));
-        csgIntervalSampleResourceUses.push_back(ReadUse(inputs.resources.csgIntervalSampleState, ResourceStates::ConstantBuffer));
-        csgIntervalSampleResourceUses.push_back(ReadUse(inputs.resources.currentBindlessSlots, ResourceStates::ConstantBuffer));
-    }
-    csgIntervalSampleResourceUses.push_back(ReadTextureUse(inputs.resources.csgRemovedIntervalDepth, inputs.resources.csgRemovedIntervalSubresources, ResourceStates::UnorderedAccess));
-    csgIntervalSampleResourceUses.push_back(ReadTextureUse(inputs.resources.csgRemovedIntervalCapNormal, inputs.resources.csgRemovedIntervalSubresources, ResourceStates::UnorderedAccess));
-    csgIntervalSampleResourceUses.push_back(ReadTextureUse(inputs.resources.csgRemovedIntervalData, inputs.resources.csgRemovedIntervalSubresources, ResourceStates::UnorderedAccess));
-    csgIntervalSampleResourceUses.push_back(ReadTextureUse(inputs.resources.csgRemovedIntervalCount, inputs.resources.csgRemovedIntervalCountSubresources, ResourceStates::UnorderedAccess));
-    csgIntervalSampleResourceUses.push_back(WriteUse(inputs.resources.albedo, ResourceStates::RenderTarget));
-    csgIntervalSampleResourceUses.push_back(WriteUse(inputs.resources.normal, ResourceStates::RenderTarget));
-    csgIntervalSampleResourceUses.push_back(WriteUse(inputs.resources.worldPosition, ResourceStates::RenderTarget));
-    csgIntervalSampleResourceUses.push_back(WriteUse(inputs.resources.specularRoughness, ResourceStates::RenderTarget));
-    csgIntervalSampleResourceUses.push_back(WriteUse(inputs.resources.depth, ResourceStates::DepthWrite));
+    AppendOpaqueGbufferResourceUses(inputs.resources, inputs.gbufferUses, OpaqueGbufferPass::CsgIntervalSample, csgIntervalSampleResourceUses);
     const GpuTaskResourceSetUse csgIntervalSampleMaterialGeometrySetUse = MakeResourceSetUse(csgIntervalSampleMaterialGeometrySet, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read);
     const GpuTaskResourceSetUse csgIntervalSampleMaterialSampledTextureSetUse = MakeResourceSetUse(csgIntervalSampleMaterialSampledTextureSet, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read);
     const GpuTaskResourceSetUse opaqueCsgIntervalSampleComputeEmulationOutputUavSetUse = MakeResourceSetUse(opaqueCsgIntervalSampleComputeEmulationOutputSet, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Write);
@@ -299,10 +269,10 @@ Expected<OpaqueCsgIntervalStageTasks> OpaqueCsgIntervalStage::declare(const Opaq
 
         const Array<GpuTaskResourceUse, 12u> opaqueCsgIntervalSampleComputeEmulationResourceUses(
             ReadUse(inputs.resources.meshView, ResourceStates::ConstantBuffer),
-            ReadBufferUse(inputs.resources.materialInstances, inputs.materialInstanceRange),
-            ReadBufferUse(inputs.resources.materialTyped, inputs.materialTypedRange),
-            ReadBufferUse(inputs.resources.csgReceiverRanges, inputs.csgReceiverRange),
-            ReadBufferUse(inputs.resources.csgCutters, inputs.csgCutterRange),
+            ReadBufferUse(inputs.resources.materialInstances, inputs.gbufferUses.materialInstanceRange),
+            ReadBufferUse(inputs.resources.materialTyped, inputs.gbufferUses.materialTypedRange),
+            ReadBufferUse(inputs.resources.csgReceiverRanges, inputs.gbufferUses.csgReceiverRange),
+            ReadBufferUse(inputs.resources.csgCutters, inputs.gbufferUses.csgCutterRange),
             ReadUse(inputs.resources.csgClipContextSlots, ResourceStates::ConstantBuffer),
             ReadUse(inputs.resources.csgIntervalSampleState, ResourceStates::ConstantBuffer),
             ReadUse(inputs.resources.currentBindlessSlots, ResourceStates::ConstantBuffer),

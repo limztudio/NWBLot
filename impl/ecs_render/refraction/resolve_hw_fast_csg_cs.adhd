@@ -42,7 +42,7 @@ VectorHalf NwbRefractionResolveFastCsgBackground<const b8 extendedCert>(
     outOutcome = s_ShaderRefractionOutcomeResolved;
     const VectorSingle bgOrigin = exitPos + outgoing * rayBias;
     const u32 bgMask = NwbCsgRayPruneHwClassTraceMask(g_NwbCsgRayLdsHeader, bgOrigin, outgoing, rayBias, s_RefractionMaxDistance, true, true);
-    const NwbRayTraceGeometryHit bgGeom = NwbRayTraceClosestGeometryHitWithMaskNoMatrix(tlas, bgMask, bgOrigin, outgoing, rayBias, s_RefractionMaxDistance);
+    const NwbRayTraceGeometryHit bgGeom = NwbRayTraceClosestGeometryHitWithMask<false>(tlas, bgMask, bgOrigin, outgoing, rayBias, s_RefractionMaxDistance);
     b8 bgCertified = false;
     u32 hitMatFlags = 0u;
     if(bgGeom.hit)
@@ -60,7 +60,7 @@ VectorHalf NwbRefractionResolveFastCsgBackground<const b8 extendedCert>(
             if(extendedCert)
                 bgCertified = NwbCsgRayCertifyExteriorHit(csgContextSlot, csgH, bgOrigin, outgoing, rayBias, bgGeom.distance, 0.0f, bgGeom.instance, bgGeom.frontFace, hitIsCsg, hitIsTrans, false, true, bgExcludeInst);
             else
-                bgCertified = NwbCsgRayHitCertifiedForInstanceExclude(csgContextSlot, csgH, bgOrigin, outgoing, rayBias, bgGeom.distance, 0.0f, bgGeom.instance, hitIsCsg, hitIsTrans, bgExcludeInst);
+                bgCertified = NwbCsgRayHitCertifiedExclude<true>(csgContextSlot, csgH, bgOrigin, outgoing, rayBias, bgGeom.distance, 0.0f, bgGeom.instance, hitIsCsg, hitIsTrans, bgExcludeInst);
         }
     }
     const b8 isNonOpaque = bgGeom.hit && (hitMatFlags & s_RefractionNonOpaqueInstanceMaterialFlags) != 0u;
@@ -290,7 +290,7 @@ VectorHalf NwbRefractionResolveFastTwoStep(
     u32 exitMask = s_ShaderRayTracingAllInstanceMask;
     if(skipOpqByCrossClass || !exitHitsOpaque)
         exitMask &= ~s_ShaderRtCsgOpaqueInstanceMask;
-    NwbRayTraceGeometryHit exitGeom = NwbRayTraceClosestGeometryHitWithMaskNoMatrix(tlas, exitMask, exitOrigin, dir0, entryBias, exitMax);
+    NwbRayTraceGeometryHit exitGeom = NwbRayTraceClosestGeometryHitWithMask<false>(tlas, exitMask, exitOrigin, dir0, entryBias, exitMax);
     b8 exitCertified = false;
     {
         const NwbCsgRayContextHeader csgH = g_NwbCsgRayLdsHeader;
@@ -326,8 +326,7 @@ VectorHalf NwbRefractionResolveFastTwoStep(
             }
             else if(exitGeom.instance == primaryInstance && primaryInstance < csgH.instanceCount){
                 const u32x4u pRange = primaryRange;
-                const u32 sharedClosedTransFlags = s_ShaderCsgRayHeaderNoOrdinaryTransparent | s_ShaderCsgRayHeaderAllTransparentClosed | s_ShaderCsgRayHeaderSharedTransparentCutterSlice;
-                const b8 sharedClosedTransExit = validPrimaryExit && (csgH.headerFlags & sharedClosedTransFlags) == sharedClosedTransFlags;
+                const b8 sharedClosedTransExit = validPrimaryExit && NwbCsgRayHasSharedClosedTransparentSlice(csgH);
                 const b8 canCheckOwnCutters =
                     (pRange.z & s_ShaderCsgRayReceiverIsolated) != 0u
                     || (((pRange.z & s_ShaderCsgRayReceiverClassIsolated) != 0u || sharedClosedTransExit) && !opqCutsPossible)
@@ -677,7 +676,7 @@ VectorHalf NwbRefractionResolveFastTir(
         if(Dot(refractedDir.xyz, refractedDir.xyz) < s_RefractionDirectionLengthSquaredMin)
             return VectorHalf(0.0h, 0.0h, 0.0h, 1.0h);
 
-        const NwbRayTraceGeometryHit entryGeom = NwbRayTraceClosestGeometryHitWithMaskNoMatrix(tlas, s_ShaderRayTracingAllInstanceMask, camera, entryIncident, minEntry, maxEntry);
+        const NwbRayTraceGeometryHit entryGeom = NwbRayTraceClosestGeometryHitWithMask<false>(tlas, s_ShaderRayTracingAllInstanceMask, camera, entryIncident, minEntry, maxEntry);
         b8 entryCertified = false;
         NwbRtInstanceMaterial entryMat = NwbRtInstanceMaterial();
         const NwbCsgRayContextHeader csgH = g_NwbCsgRayLdsHeader;
@@ -743,7 +742,7 @@ VectorHalf NwbRefractionResolveFastTir(
                 exitMask &= ~s_ShaderRtCsgOpaqueInstanceMask;
         }
 
-        const NwbRayTraceGeometryHit exitGeom = NwbRayTraceClosestGeometryHitWithMaskNoMatrix(tlas, exitMask, exitOrigin, dir, entryBias, exitMax);
+        const NwbRayTraceGeometryHit exitGeom = NwbRayTraceClosestGeometryHitWithMask<false>(tlas, exitMask, exitOrigin, dir, entryBias, exitMax);
         b8 exitCertified = false;
         {
             const NwbCsgRayContextHeader csgH = g_NwbCsgRayLdsHeader;
@@ -778,8 +777,7 @@ VectorHalf NwbRefractionResolveFastTir(
                 }
                 else if(exitGeom.instance == primaryInstance && primaryInstance < csgH.instanceCount){
                     const u32x4u pRange = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgH, primaryInstance);
-                    const u32 sharedClosedTransFlags = s_ShaderCsgRayHeaderNoOrdinaryTransparent | s_ShaderCsgRayHeaderAllTransparentClosed | s_ShaderCsgRayHeaderSharedTransparentCutterSlice;
-                    const b8 sharedClosedTransExit = !exitGeom.frontFace && (csgH.headerFlags & sharedClosedTransFlags) == sharedClosedTransFlags;
+                    const b8 sharedClosedTransExit = !exitGeom.frontFace && NwbCsgRayHasSharedClosedTransparentSlice(csgH);
                     const b8 canCheckOwnCutters = (pRange.z & s_ShaderCsgRayReceiverIsolated) != 0u || (((pRange.z & s_ShaderCsgRayReceiverClassIsolated) != 0u || sharedClosedTransExit) && !opqCutsPossible);
                     if(
                         canCheckOwnCutters

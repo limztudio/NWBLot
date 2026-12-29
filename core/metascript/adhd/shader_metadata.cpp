@@ -11,6 +11,7 @@
 #include "sema/symbol_table.h"
 #include "sema/type_checker.h"
 #include "sema/type_comparator.h"
+#include "../arena_names.h"
 #include "../literal_decoder.h"
 #include "../preprocessor.h"
 
@@ -655,10 +656,18 @@ public:
     MVector<ExtractedShaderEntry>& outEntries,
     MVector<ExtractedOwnerMeta>& outOwners,
     MVector<ParseError>& outErrors,
-    IIncludeResolver* const includeResolver = nullptr
+    IIncludeResolver* const includeResolver
 ){
     outEntries.clear();
     outOwners.clear();
+
+    const b8 canExpandIncludes = !expandIncludes && includeResolver != nullptr;
+    const auto extractWithIncludes = [&]() -> b8{
+        return ExtractFromSourceImpl(
+            sourceText, sourceRelPath, macroDefinitions, reservedDefines, true,
+            arena, outEntries, outOwners, outErrors, includeResolver
+        );
+    };
 
     if(!expandIncludes){
         if(includeResolver && sourceText.find('#') != MStringView::npos){
@@ -684,12 +693,7 @@ public:
                 if(expanded.find("gpu_for") != MString::npos || hasExpandedAttribute("gpu_kernel")
                     || hasExpandedAttribute("numthreads") || hasExpandedAttribute("shader_define")
                     || hasExpandedAttribute("shader_variant") || hasExpandedAttribute("gpu_instantiate"))
-                {
-                    return ExtractFromSourceImpl(
-                        sourceText, sourceRelPath, macroDefinitions, reservedDefines, true,
-                        arena, outEntries, outOwners, outErrors, includeResolver
-                    );
-                }
+                    return extractWithIncludes();
             }
         }
         b8 mightContainShaderDecl =
@@ -731,22 +735,9 @@ public:
     DeclParser parser(cursor, cleanView, &preprocessor);
     parser.setReservedShaderDefines(reservedDefines);
     if(!parser.parseTranslationUnit(unit, includeResolver)){
-        if(!expandIncludes && includeResolver != nullptr){
-            outEntries.clear();
-            outOwners.clear();
+        if(canExpandIncludes){
             outErrors.clear();
-            return ExtractFromSourceImpl(
-                sourceText,
-                sourceRelPath,
-                macroDefinitions,
-                reservedDefines,
-                true,
-                arena,
-                outEntries,
-                outOwners,
-                outErrors,
-                includeResolver
-            );
+            return extractWithIncludes();
         }
         return false;
     }
@@ -755,22 +746,9 @@ public:
     {
         MVector<ParseError> symErrs(arena);
         if(!metaSymbols.build(unit, symErrs)){
-            if(!expandIncludes && includeResolver != nullptr){
-                outEntries.clear();
-                outOwners.clear();
+            if(canExpandIncludes){
                 outErrors.clear();
-                return ExtractFromSourceImpl(
-                    sourceText,
-                    sourceRelPath,
-                    macroDefinitions,
-                    reservedDefines,
-                    true,
-                    arena,
-                    outEntries,
-                    outOwners,
-                    outErrors,
-                    includeResolver
-                );
+                return extractWithIncludes();
             }
             for(ParseError& e : symErrs)
                 outErrors.push_back(Move(e));
@@ -859,7 +837,7 @@ public:
         return anyCallNeedsInst;
     };
 
-    if(!expandIncludes && includeResolver != nullptr){
+    if(canExpandIncludes){
         b8 needsIncludedTemplates = false;
         for(const GpuTemplateInstantiation* inst : unit.gpuTemplateInstantiations){
             if(!inst || inst->isImported || inst->targetName.empty())
@@ -888,21 +866,8 @@ public:
         b8 callNeedsIncludes = false;
         const b8 callNeedsInst = hasTemplatedGpuHostCalls(callNeedsIncludes);
         if(hasTemplateLoops || needsIncludedTemplates || callNeedsIncludes || callNeedsInst){
-            outEntries.clear();
-            outOwners.clear();
             outErrors.clear();
-            return ExtractFromSourceImpl(
-                sourceText,
-                sourceRelPath,
-                macroDefinitions,
-                reservedDefines,
-                true,
-                arena,
-                outEntries,
-                outOwners,
-                outErrors,
-                includeResolver
-            );
+            return extractWithIncludes();
         }
     }
 

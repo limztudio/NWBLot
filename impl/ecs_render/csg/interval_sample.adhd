@@ -5,7 +5,7 @@
 #include "constants.adhd"
 #include "runtime.adhd"
 #include "context_access.adhd"
-#include "bindless_resources.adhd"
+#include "impl/ecs_render/deferred/bindless_resources.adhd"
 #include "removed_cap_sample.adhd"
 #include "impl/ecs_render/mesh/view_ray.adhd"
 
@@ -63,21 +63,8 @@ void NwbCsgMarkReceiverSurfaceEvent(const u32 csgContextHeapSlot, const VectorSi
 }
 #endif
 
-u32x2u NwbCsgIntervalSampleFrameExtent(const u32 csgContextHeapSlot){
-#if NWB_CSG_REMOVED_INTERVAL_SAMPLE_ENABLED
-    const u32x3u dims = NwbCsgClipContextSlotsCurrent(csgContextHeapSlot).removedIntervalDepth.getDimensionsUniform();
-    return u32x2u(dims.x, dims.y);
-#elif NWB_CSG_RECEIVER_EVENTS_WRITABLE
-    const u32x3u dims = NwbCsgBindlessResources(csgContextHeapSlot).csgReceiverEventData.getDimensionsUniform();
-    return u32x2u(dims.x, dims.y);
-#else
-    return u32x2u(1u, 1u);
-#endif
-}
-
-VectorSingle NwbCsgIntervalSampleVisibleCapNormal(const u32 csgContextHeapSlot, const VectorSingle normal, const VectorSingle worldPosition){
+VectorSingle NwbCsgIntervalSampleVisibleCapNormal(const u32 viewSlot, const VectorSingle normal, const VectorSingle worldPosition){
     const VectorSingle normalVector = NwbSafeNormalize(normal, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
-    const u32 viewSlot = NwbCsgIntervalSampleStateCurrent(csgContextHeapSlot).meshView.slot;
     const VectorSingle cameraPosition = NwbMeshCameraPosition(viewSlot);
     const VectorSingle viewVector = NwbSafeNormalize(VectorSingle(cameraPosition.xyz, 0.0f) - VectorSingle(worldPosition.xyz, 0.0f), normalVector);
     if(Dot(normalVector.xyz, viewVector.xyz) < 0.0f)
@@ -212,7 +199,8 @@ NwbCsgIntervalCapPixel NwbCsgSampleNearestIntervalCap(const u32 csgContextHeapSl
     if(!sample.visible || !IsFinite(sample.linearDepth) || sample.linearDepth <= 0.0f)
         return result;
 
-    const VectorSingle worldPos = NwbMeshViewRadialPosition(sampleState.meshView.slot, pixel, sample.pixel, NwbCsgIntervalSampleFrameExtent(csgContextHeapSlot), sample.linearDepth);
+    const u32x3u dims = csgSlots.removedIntervalDepth.getDimensionsUniform();
+    const VectorSingle worldPos = NwbMeshViewRadialPosition(sampleState.meshView.slot, pixel, sample.pixel, u32x2u(dims.x, dims.y), sample.linearDepth);
     if(!IsFinite(VectorSingle(worldPos.xyz, 0.0f)))
         return result;
 
@@ -220,7 +208,7 @@ NwbCsgIntervalCapPixel NwbCsgSampleNearestIntervalCap(const u32 csgContextHeapSl
     const VectorHalf capHalfNormal = VectorHalf(cast<f16>(loadedNormal.x), cast<f16>(loadedNormal.y), cast<f16>(loadedNormal.z), 0.0h);
     const VectorSingle capSingleNormal = VectorSingle(cast<f32>(capHalfNormal.x), cast<f32>(capHalfNormal.y), cast<f32>(capHalfNormal.z), 0.0f);
     result.worldPosition = worldPos.xyz;
-    result.normal = NwbCsgIntervalSampleVisibleCapNormal(csgContextHeapSlot, capSingleNormal, worldPos).xyz;
+    result.normal = NwbCsgIntervalSampleVisibleCapNormal(sampleState.meshView.slot, capSingleNormal, worldPos).xyz;
     result.receiverIndex = sample.receiverIndex;
     result.visible = true;
     return result;

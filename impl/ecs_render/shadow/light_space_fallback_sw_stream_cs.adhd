@@ -8,7 +8,6 @@
 #define NWB_CSG_EXACT_BOX_ONLY 0
 #define NWB_CSG_BUILTIN_ANALYTIC_ONLY 1
 #define NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS 1
-#define NWB_CSG_SW_STREAM_LDS_STACK 1
 #define NWB_CSG_SW_STREAM_OCCLUDED_ONLY 1
 #define NWB_BVH_CONSERVATIVE_AABB_DIRECT_DIV 1
 
@@ -228,7 +227,8 @@ class LightSpaceFallbackSwStreamPipeline{
                                     origin,
                                     direction,
                                     minimum,
-                                    maximum
+                                    maximum,
+                                    false
                                 );
                                 if(st == 1u){
                                     visibility = VectorHalf(0.0h);
@@ -272,7 +272,6 @@ class LightSpaceFallbackSwStreamPipeline{
 
 #undef NWB_BVH_CONSERVATIVE_AABB_DIRECT_DIV
 #undef NWB_CSG_SW_STREAM_OCCLUDED_ONLY
-#undef NWB_CSG_SW_STREAM_LDS_STACK
 #undef NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS
 #undef NWB_CSG_BUILTIN_ANALYTIC_ONLY
 #undef NWB_CSG_EXACT_BOX_ONLY

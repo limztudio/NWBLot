@@ -2,9 +2,8 @@
 #include "impl/ecs_render/raytrace/optical_dispatch.adhd"
 #include "push_constants.adhd"
 #include "impl/assets_graphics/common/shader_math.adhd"
-#include "impl/ecs_render/csg/ray_geometry.adhd"
+#include "impl/ecs_render/raytrace/optical_transform.adhd"
 #include "impl/ecs_render/raytrace/material_context_slots_types.adhd"
-#include "impl/ecs_render/mesh/bindless_heap_mesh.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -244,17 +243,6 @@ void NwbRefractionLoadShadeRecordSurface(
     outRec.contAtten = contAtten;
 }
 
-NwbRefractionShadeRecord NwbRefractionLoadShadeRecord(const GpuBuffer<u32> buffer, const u32 capacity, const u32 index){
-    u32 packedPixel = 0u;
-    f32x3u position = f32x3u(0.0f);
-    f16x4 contAtten = f16x4(0.0h);
-    u32 tailWord = 0u;
-    NwbRefractionLoadShadeRecordHeader(buffer, capacity, index, packedPixel, position, contAtten, tailWord);
-    NwbRefractionShadeRecord rec;
-    NwbRefractionLoadShadeRecordSurface(buffer, capacity, index, packedPixel, position, contAtten, tailWord, rec);
-    return rec;
-}
-
 void NwbRefractionPackFallbackRecordWords(const NwbRefractionFallbackRecord rec, out NwbRefractionOutputWords outWords){
     u32 packedFlags = NwbPackHalfHiBits(cast<f32>(rec.contAtten.z));
     if(rec.volumeExited)
@@ -339,27 +327,6 @@ NwbRefractionTirRecord NwbRefractionLoadTirRecord(const GpuBuffer<u32> buffer, c
     const f32 tintZ = NwbUnpackHalfLo(buffer[baseWord + 13u]);
     rec.entryTint = f16x4(cast<f16>(tintXY.x), cast<f16>(tintXY.y), cast<f16>(tintZ), 0.0h);
     return rec;
-}
-
-f32x3x4u NwbRefractionReconstructWorldToObjectFromMaterial(
-    const u32 csgContextSlot,
-    const NwbRtInstanceMaterial material,
-    const u32 instanceHeapSlot,
-    const u32 instanceIndex
-){
-    if((material.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u)
-        return NwbCsgRayLoadWorldToObject(csgContextSlot, instanceIndex);
-    return NwbMeshInstanceWorldToObject(NwbHeapMeshInstances(instanceHeapSlot).loadUniform(material.meshInstanceIndex));
-}
-
-f32x3x4u NwbRefractionReconstructWorldToObject(
-    const u32 csgContextSlot,
-    const u32 instanceMaterialHeapSlot,
-    const u32 instanceHeapSlot,
-    const u32 instanceIndex
-){
-    const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(instanceIndex);
-    return NwbRefractionReconstructWorldToObjectFromMaterial(csgContextSlot, material, instanceHeapSlot, instanceIndex);
 }
 
 u32 NwbRefractionReserveGroupQueue(mut GpuBuffer<u32> argsBuffer, const u32 argsWordOffset, const u32 totalCount, const u32 capacity, const u32 sparseGroups){

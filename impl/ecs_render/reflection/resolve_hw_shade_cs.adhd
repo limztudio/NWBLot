@@ -6,6 +6,7 @@
 
 #include "common.adhd"
 #include "resolve_hw_records.adhd"
+#include "impl/ecs_render/raytrace/optical_transform.adhd"
 #include "impl/ecs_render/raytrace/optical_transport_constants.adhd"
 #include "impl/ecs_render/raytrace/surface_lighting.adhd"
 
@@ -28,6 +29,7 @@ VectorHalf NwbReflectionEvaluateShadeRecord(
     const u32 materialTypedSlot = materialContext.materialTyped.slot;
     const u32 csgContextSlot = materialContext.csgContext.slot;
 
+    const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialSlot).loadUniform(rec.instance);
     NwbRayTraceGeometryHit geometry;
     geometry.hit = true;
     geometry.frontFace = rec.frontFace;
@@ -41,10 +43,9 @@ VectorHalf NwbReflectionEvaluateShadeRecord(
     }
     else{
         geometry.cutter = s_ShaderCsgRayInvalidIndex;
-        geometry.worldToObject = NwbReflectionReconstructWorldToObject(csgContextSlot, instanceMaterialSlot, instanceSlot, rec.instance);
+        geometry.worldToObject = NwbOpticalWorldToObjectFromMaterial<false>(csgContextSlot, material, instanceSlot, rec.instance);
     }
 
-    const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialSlot).loadUniform(rec.instance);
     const VectorSingle hitPos = VectorSingle(rec.position, 0.0f);
     const VectorSingle rayDir = VectorSingle(rec.direction, 0.0f);
 

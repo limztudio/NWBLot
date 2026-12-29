@@ -124,7 +124,6 @@ void VerifyAssetsGraphics_DuplicateMaterialInterfaceIdentityIsRejectedBeforeMate
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::ReportOnly);
     TestArena testArena = TestArena();
-    GraphicsScratchArena scratch = GraphicsScratchArena(s_MaterialScratchArena);
 
     MaterialInterfaceEntryVector interfaceEntries(testArena.arena);
     for(usize index = 0u; index < 2u; ++index)
@@ -899,7 +898,6 @@ void VerifyAssetsGraphics_MeshCookerPreservesFlatAndNestedIndexCornerOrder(){
         const TestAString meta = BuildMeshIndexMeta(indexList);
         ASSERT_TRUE(CookSingleMeshMeta(StringView(meta), prepared, testArena));
 
-        GraphicsScratchArena scratch = GraphicsScratchArena(s_AssetCaseTestsIntegrationAssetsGraphicsMeshIndexCornerOrder);
         TestValueSlot<MeshAsset> meshStorage;
         mut MeshAsset mesh = meshStorage.constructIn(testArena);
         {

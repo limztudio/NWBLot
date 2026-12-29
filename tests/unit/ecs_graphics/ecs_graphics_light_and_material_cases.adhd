@@ -1121,10 +1121,54 @@ void VerifyLightSpaceShadowStorage_GraphRequiresEachResourceAndValidTaskGenerati
         ClearLightSpaceShadowGraphRequiredResource(missing, fieldIndex);
         EXPECT_FALSE(missing.valid());
     }
+    graph.depth = GpuGraphResourceId();
+    graph.directOpaqueCsg = true;
+    EXPECT_FALSE(graph.valid());
+    graph.csgContext = resource;
+    EXPECT_TRUE(graph.valid());
+    graph.directOpaqueCsg = false;
+    EXPECT_FALSE(graph.valid());
+    graph.depth = resource;
     graph.ready.generation = 0u;
     EXPECT_FALSE(graph.valid());
 }
 
+
+void VerifyLightSpaceShadowStorage_DirectTracingSkipsUnwrittenOpaqueDepthAndKeepsTransparentCrossings(){
+    LightSpaceShadowGraph maps;
+    maps.counts = GpuGraphResourceId(1u, 0u);
+    maps.events = GpuGraphResourceId(1u, 1u);
+    maps.views = GpuGraphResourceId(1u, 2u);
+    maps.csgContext = GpuGraphResourceId(1u, 3u);
+    maps.csgOpaqueDepth = GpuGraphResourceId(1u, 4u);
+    maps.directOpaqueCsg = true;
+    Vector<GpuTaskResourceUse> opaque;
+    Vector<GpuTaskResourceUse> transparent;
+    AppendLightSpaceShadowTraceUses(maps, 6u, opaque, transparent);
+    ASSERT_EQ(opaque.size(), 1u);
+    EXPECT_EQ(opaque[0u].resource, maps.csgContext);
+    EXPECT_EQ(opaque[0u].access, GpuTaskResourceAccess::ReadWrite);
+    ASSERT_EQ(transparent.size(), 4u);
+    EXPECT_EQ(transparent[0u].resource, maps.counts);
+    EXPECT_EQ(transparent[1u].resource, maps.events);
+    EXPECT_EQ(transparent[2u].resource, maps.views);
+    EXPECT_EQ(transparent[3u].resource, maps.csgContext);
+
+    maps.directOpaqueCsg = false;
+    maps.depth = GpuGraphResourceId(1u, 5u);
+    opaque.clear();
+    transparent.clear();
+    AppendLightSpaceShadowTraceUses(maps, 6u, opaque, transparent);
+    ASSERT_EQ(opaque.size(), 4u);
+    EXPECT_EQ(opaque[1u].resource, maps.views);
+    EXPECT_EQ(opaque[2u].resource, maps.csgOpaqueDepth);
+    EXPECT_EQ(opaque[3u].resource, maps.depth);
+    EXPECT_EQ(opaque[3u].range.textureSubresources, TextureSubresourceSet(0u, 1u, 0u, 6u));
+    for(const GpuTaskResourceUse use : transparent){
+        EXPECT_NE(use.resource, maps.depth);
+        EXPECT_NE(use.resource, maps.csgOpaqueDepth);
+    }
+}
 
 void VerifyLightSpaceShadowStorage_RejectsInvalidAndOverflowingDrawSpansWithoutWrapping(){
     const Expected<u32> emptyNull = LightSpaceShadowDrawCount(ShadowCasterSpan());
@@ -1413,6 +1457,7 @@ NWB_ADHD_GTEST(LightSpacePlan, HardwareCompositionCapturesOnlyCsgCasters, Verify
 NWB_ADHD_GTEST(LightSpacePlan, ChargesActualDrawArgumentsAndEnforcesTheirDescriptorRange, VerifyLightSpacePlan_ChargesActualDrawArgumentsAndEnforcesTheirDescriptorRange)
 
 NWB_ADHD_GTEST(LightSpaceShadowStorage, GraphRequiresEachResourceAndValidTaskGeneration, VerifyLightSpaceShadowStorage_GraphRequiresEachResourceAndValidTaskGeneration)
+NWB_ADHD_GTEST(LightSpaceShadowStorage, DirectTracingSkipsUnwrittenOpaqueDepthAndKeepsTransparentCrossings, VerifyLightSpaceShadowStorage_DirectTracingSkipsUnwrittenOpaqueDepthAndKeepsTransparentCrossings)
 
 
 NWB_ADHD_GTEST(LightSpaceShadowStorage, RejectsInvalidAndOverflowingDrawSpansWithoutWrapping, VerifyLightSpaceShadowStorage_RejectsInvalidAndOverflowingDrawSpansWithoutWrapping)

@@ -4,7 +4,7 @@
 
 #include "impl/ecs_render/deferred/bxdf_surface.adhd"
 #ifdef NWB_GRAPHICS_DEFERRED_LIGHTING_FRAMEWORK_ADHD
-#include "impl/ecs_render/csg/constants.adhd"
+#include "csg_event_diagnostic_inputs.adhd"
 #endif
 
 
@@ -15,40 +15,28 @@
 class NwbSmokeCsgIntervalStateBxdf : INwbDeferredBxdf{
     public VectorHalf evaluate(const NwbBxdfSurface surface, const i32x2u pixel, const DeferredBindlessResourceSlots resources)const override{
 #ifdef NWB_GRAPHICS_DEFERRED_LIGHTING_FRAMEWORK_ADHD
-        const u32x3u dims = resources.csgIntervalId.getDimensions();
-        if(pixel.x < 0 || pixel.y < 0 || cast<u32>(pixel.x) >= dims.x || cast<u32>(pixel.y) >= dims.y)
+        NwbCsgDiagnosticEvents events;
+        if(!NwbCsgLoadDiagnosticEvents(resources, pixel, events))
             return VectorHalf(0.0h);
-
-        const u32 px = cast<u32>(pixel.x);
-        const u32 py = cast<u32>(pixel.y);
-        const u32 spanCount = resources.csgReceiverSpanCount.load(u32x3u(px, py, 0u)).x;
-        b8 hasPeel = false;
-        b8 hasPeelCap = false;
-        [unroll] for(u32 layer = 0u; layer < s_ShaderCsgPeelLayerCount; ++layer){
-            if(layer >= dims.z)
+        const u32x2u spanCounts = NwbCsgDiagnosticSpanCounts(resources, events);
+        const u32x3u coord = u32x3u(events.pixel.x, events.pixel.y, 0u);
+        const u32 removedCount = resources.csgRemovedIntervalCount.load(coord).x;
+        const u32 storedCount = Min(removedCount, s_ShaderCsgRemovedIntervalLayerCount);
+        f16 hasCap = 0.0h;
+        [loop] for(u32 layer = 0u; layer < storedCount; ++layer){
+            const u32 flags = resources.csgRemovedIntervalData.load(u32x3u(events.pixel.x, events.pixel.y, layer)).y;
+            if((flags & s_ShaderCsgRemovedIntervalBackCapVisibleFlag) != 0u){
+                hasCap = 1.0h;
                 break;
-            const u32x3u texel = u32x3u(px, py, layer);
-            const u32 peelId = resources.csgIntervalId.load(texel);
-            if(peelId == 0u)
-                continue;
-            hasPeel = true;
-            const f16 capCoverage = cast<f16>(resources.csgCapBackNormal.load(texel).w);
-            hasPeelCap = hasPeelCap || capCoverage > 0.0h;
+            }
         }
-
         f16 hasSpan = 0.0h;
-        if(spanCount > 0u)
+        if(spanCounts.x > 0u)
             hasSpan = 1.0h;
-
-        f16 hasPeelValue = 0.0h;
-        if(hasPeel)
-            hasPeelValue = 1.0h;
-
-        f16 hasPeelCapValue = 0.0h;
-        if(hasPeelCap)
-            hasPeelCapValue = 1.0h;
-
-        return VectorHalf(hasSpan, hasPeelValue, hasPeelCapValue, 0.0h);
+        f16 hasRemoval = 0.0h;
+        if(removedCount > 0u)
+            hasRemoval = 1.0h;
+        return VectorHalf(hasSpan, hasRemoval, hasCap, 0.0h);
 #else
         return VectorHalf(0.0h);
 #endif

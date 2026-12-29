@@ -14,7 +14,6 @@
 
 const StringView s_UiListCasePanelKey = "panel";
 const StringView s_UiListCaseListKey = "list";
-const StringView s_UiListCaseRowsKey = "rows";
 const StringView s_UiListCaseFirstRowText = "Ax";
 const StringView s_UiMultilineLineSeparator = "\xE2\x80\xA8";
 const StringView s_UiMultilineParagraphSeparator = "\xE2\x80\xA9";

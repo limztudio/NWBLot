@@ -51,13 +51,8 @@ class DeferredBindlessDescriptorRegistrar : NoCopy{
 }
 
 class DeferredCsgTextureImports{
-    private Expected<GpuGraphResourceId> m_csgCapBackNormal = MakeUnexpected(Failure());
-    private Expected<GpuGraphResourceId> m_csgIntervalDepth = MakeUnexpected(Failure());
-    private Expected<GpuGraphResourceId> m_csgIntervalId = MakeUnexpected(Failure());
     private Expected<GpuGraphResourceId> m_csgReceiverEventData = MakeUnexpected(Failure());
     private Expected<GpuGraphResourceId> m_csgReceiverEventCount = MakeUnexpected(Failure());
-    private Expected<GpuGraphResourceId> m_csgReceiverSpanData = MakeUnexpected(Failure());
-    private Expected<GpuGraphResourceId> m_csgReceiverSpanCount = MakeUnexpected(Failure());
     private Expected<GpuGraphResourceId> m_csgRemovedIntervalDepth = MakeUnexpected(Failure());
     private Expected<GpuGraphResourceId> m_csgRemovedIntervalCapNormal = MakeUnexpected(Failure());
     private Expected<GpuGraphResourceId> m_csgRemovedIntervalData = MakeUnexpected(Failure());

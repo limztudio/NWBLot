@@ -10,14 +10,12 @@
 #endif
 
 #include "context_access.adhd"
-#include "bindless_resources.adhd"
+#include "runtime.adhd"
 #include "impl/ecs_render/mesh/view_ray.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-const u32 s_CsgReceiverSpanBuildPairEventCount = 2u;
 
 class NwbCsgIntervalPeelEntry{
     public f32 frontDepth = 0.0f;
@@ -31,18 +29,6 @@ class NwbCsgIntervalPeelEntry{
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-u32 NwbCsgIntervalPeelFrameWidth(const CsgIntervalDispatchPushConstants push){
-    return push.frameWidth;
-}
-
-u32 NwbCsgIntervalPeelFrameHeight(const CsgIntervalDispatchPushConstants push){
-    return push.frameHeight;
-}
-
-u32 NwbCsgIntervalPeelReceiverCount(const CsgIntervalDispatchPushConstants push){
-    return push.receiverCount;
-}
 
 u32 NwbCsgIntervalPeelLayerCount(const CsgIntervalDispatchPushConstants push){
     return Min(push.layerCount, s_ShaderCsgPeelLayerCount);
@@ -63,7 +49,6 @@ f32 NwbCsgWorldToDepth(const MatrixSingle worldToClip, const VectorSingle worldP
 
 void NwbCsgBuildPixelRay(
     const NwbMeshViewBuffer viewBuffer,
-    const MatrixSingle worldToClip,
     const u32x2u pixel,
     const u32x2u extent,
     mut VectorSingle outRayBegin,
@@ -118,7 +103,7 @@ b8 NwbCsgFindReceiverRayRange(const NwbCsgReceiverRange receiverRange, const Vec
     return NwbCsgIntersectRayAabb(localBegin, localRay, minBounds, maxBounds, outBeginT, outEndT);
 }
 
-b8 NwbCsgBuildIntervalPeelEntry(
+b8 NwbCsgBuildIntervalPeelEntry<const b8 builtInOnly>(
     const MatrixSingle worldToClip,
     const VectorSingle cameraPosition,
     const VectorSingle rayBegin,
@@ -145,7 +130,11 @@ b8 NwbCsgBuildIntervalPeelEntry(
     outEntry.backLinearDepth = Max(frontLinearDepth, backLinearDepth);
     if(hasBackCap){
         VectorSingle flippedNormal = VectorSingle(0.0f);
-        if(!NwbCsgCutterCapNormal(cutter, backWorldPosition, flippedNormal)){
+        if(builtInOnly){
+            if(!NwbCsgBuiltInCutterCapNormal(cutter, backWorldPosition, flippedNormal))
+                flippedNormal = -Normalize((-rv3).xyz);
+        }
+        else if(!NwbCsgCutterCapNormal(cutter, backWorldPosition, flippedNormal)){
             const VectorSingle viewFacingFallback = Normalize((-rv3).xyz);
 #if !NWB_CSG_EXACT_BOX_ONLY && !NWB_CSG_BUILTIN_ANALYTIC_ONLY
             flippedNormal = NwbCsgFlippedCutterWorldNormal(backWorldPosition, cutter, viewFacingFallback);
@@ -204,7 +193,7 @@ void NwbCsgCollectCutterIntervalsOnRay(
     if(backT <= frontT)
         return;
     NwbCsgIntervalPeelEntry entry;
-    if(NwbCsgBuildIntervalPeelEntry(worldToClip, cameraPosition, rayBegin, rayVector, frontT, backT, cutterBackT < endT, cutter, receiverIndex, entry))
+    if(NwbCsgBuildIntervalPeelEntry<false>(worldToClip, cameraPosition, rayBegin, rayVector, frontT, backT, cutterBackT < endT, cutter, receiverIndex, entry))
         NwbCsgInsertIntervalPeelEntry(entries, entry);
 #elif NWB_CSG_BUILTIN_ANALYTIC_ONLY
     if((NwbUnpackU16Hi(cutter.localHalfExtentsZFlags) & s_ShaderCsgCutterFlagExactBox) == 0u){
@@ -221,7 +210,7 @@ void NwbCsgCollectCutterIntervalsOnRay(
     if(backT <= frontT)
         return;
     NwbCsgIntervalPeelEntry entry;
-    if(NwbCsgBuildIntervalPeelEntry(worldToClip, cameraPosition, rayBegin, rayVector, frontT, backT, cutterBackT < endT, cutter, receiverIndex, entry))
+    if(NwbCsgBuildIntervalPeelEntry<false>(worldToClip, cameraPosition, rayBegin, rayVector, frontT, backT, cutterBackT < endT, cutter, receiverIndex, entry))
         NwbCsgInsertIntervalPeelEntry(entries, entry);
 #else
     Array<f32x2u, s_ShaderCsgMaxIntervalsPerCutter> intervals;
@@ -236,36 +225,14 @@ void NwbCsgCollectCutterIntervalsOnRay(
         if(backT <= frontT)
             continue;
         NwbCsgIntervalPeelEntry entry;
-        if(NwbCsgBuildIntervalPeelEntry(worldToClip, cameraPosition, rayBegin, rayVector, frontT, backT, cutterBackT < endT, cutter, receiverIndex, entry))
+        if(NwbCsgBuildIntervalPeelEntry<false>(worldToClip, cameraPosition, rayBegin, rayVector, frontT, backT, cutterBackT < endT, cutter, receiverIndex, entry))
             NwbCsgInsertIntervalPeelEntry(entries, entry);
     }
 #endif
-}
-
-u32 NwbCsgReceiverSpanBuildLoadEventCount(const u32 csgContextHeapSlot, const u32x2u pixel, const u32 eventLayerCount, mut u32 inOutFlags){
-    const u32 eventCount = NwbCsgBindlessResources(csgContextHeapSlot).csgReceiverEventCount.loadUniform(u32x3u(pixel.x, pixel.y, 0u));
-    if(eventCount > eventLayerCount)
-        inOutFlags |= s_ShaderCsgReceiverSpanEventOverflowFlag;
-
-    return Min(eventCount, eventLayerCount);
-}
-
-void NwbCsgReceiverSpanBuildSortEvents(mut Array<u32x3u, s_ShaderCsgReceiverEventLayerCount> events, const u32 eventCount){
-    [loop] for(u32 eventIndex = 1u; eventIndex < eventCount; ++eventIndex){
-        const u32x3u candidate = events[eventIndex];
-        u32 destination = eventIndex;
-        while(destination > 0u){
-            const u32x3u predecessor = events[destination - 1u];
-            if(!(candidate.x < predecessor.x || (candidate.x == predecessor.x && AsFloat(candidate.z) < AsFloat(predecessor.z))))
-                break;
-            events[destination] = predecessor;
-            --destination;
-        }
-        events[destination] = candidate;
-    }
 }
 
 #endif
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -30,7 +30,7 @@ class ShadowVisibilityGraphContext{
     }
 }
 
-[friend(RendererFramePipeline, DeferredFrameTopologyValidator, FrameExecuteTimingState, FrameExecuteStateLifecycleSet, ShadowVisibilityMergeValidator)]
+[friend(RendererFramePipeline, DeferredFrameTopologyValidator, FrameExecuteStateLifecycleSet, ShadowVisibilityMergeValidator)]
 class ShadowVisibilityGraphCoordinator : NoCopy{
     private GpuTaskId m_deferredShadowVisibilityOpaqueTask;
     private GpuTaskId m_deferredShadowVisibilityOpaqueFirstWaveletTask;
@@ -45,6 +45,22 @@ class ShadowVisibilityGraphCoordinator : NoCopy{
     private b8 m_deferredShadowCombinedUpsample = false;
     private b8 m_deferredShadowCombinedWavelet = false;
     private b8 m_deferredShadowCombinedTemporal = false;
+
+    public void resetDeferredShadowVisibilityTaskState(){
+        this.m_deferredShadowVisibilityOpaqueTask = GpuTaskId();
+        this.m_deferredShadowVisibilityOpaqueFirstWaveletTask = GpuTaskId();
+        this.m_deferredShadowVisibilityOpaqueResolveTask = GpuTaskId();
+        this.m_deferredShadowCombinedUpsample = false;
+        this.m_deferredShadowCombinedWavelet = false;
+        this.m_deferredShadowCombinedTemporal = false;
+        this.m_deferredShadowVisibilityTransparentTraceTask = GpuTaskId();
+        this.m_deferredShadowVisibilityTransparentTemporalMergeTask = GpuTaskId();
+        this.m_deferredShadowVisibilityTransparentFirstWaveletTask = GpuTaskId();
+        this.m_deferredShadowVisibilityDiagnosticsTask = GpuTaskId();
+        this.m_deferredShadowVisibilityAdaptiveCounterClearTask = GpuTaskId();
+        this.m_deferredShadowVisibilityAllLitClearTask = GpuTaskId();
+        this.m_deferredShadowVisibilityTask = GpuTaskId();
+    }
 
     public b8 declareDeferredShadowVisibilityTask(
         const ShadowVisibilityGraphContext context,

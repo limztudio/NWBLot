@@ -245,8 +245,9 @@
 #error "Unsupported NWB_REFLECTION_HW_VARIANT"
 #endif
 
-#if NWB_RT_CSG_ENABLED && NWB_REFLECTION_OPTICAL_TRANSPORT == 1 || NWB_RT_CSG_ENABLED && NWB_REFLECTION_OPTICAL_TRANSPORT == 2
+#if NWB_RT_CSG_ENABLED && (NWB_REFLECTION_OPTICAL_TRANSPORT == 1 || NWB_REFLECTION_OPTICAL_TRANSPORT == 2)
 #define NWB_CSG_RAY_OPTICAL_REUSE 1
+#define NWB_BVH_CONSERVATIVE_AABB_DIRECT_DIV 1
 #endif
 
 #define NWB_REFLECTION_OPTICAL_TRANSPORT_UNSPECIFIED 2
@@ -272,29 +273,27 @@
 #define NWB_OPTICAL_NO_UNSPECIFIED 0
 #endif
 
-#if NWB_REFLECTION_OPTICAL_FAST && NWB_REFLECTION_DEFERRED_SHADE
+#if NWB_REFLECTION_DEFERRED_SHADE || NWB_REFLECTION_OPTICAL_CSG_FAST
+#if NWB_REFLECTION_OPTICAL_FAST
 #include "impl/ecs_render/bvh/triangle_geometry.adhd"
 #include "impl/ecs_render/raytrace/constants.adhd"
-#include "resolve_hw_records.adhd"
-#include "impl/ecs_render/raytrace/optical_bounds.adhd"
-#include "impl/ecs_render/raytrace/optical_transport_constants.adhd"
-#include "impl/ecs_render/optics/ray_precision.adhd"
-#if NWB_RT_CSG_ENABLED
-#include "impl/ecs_render/csg/ray_streaming_common.adhd"
 #endif
-#elif NWB_REFLECTION_OPTICAL_CSG_FAST || NWB_REFLECTION_DEFERRED_SHADE
 #include "resolve_hw_records.adhd"
-#include "impl/ecs_render/raytrace/optical_bounds.adhd"
-#include "impl/ecs_render/raytrace/optical_transport.adhd"
+#include "impl/ecs_render/csg/ray_geometry.adhd"
 #else
 #include "impl/ecs_render/raytrace/surface_hit.adhd"
 #include "impl/ecs_render/raytrace/surface_lighting.adhd"
-#if NWB_REFLECTION_OPTICAL_FAST
+#endif
+
+#if NWB_REFLECTION_OPTICAL_TRANSPORT
 #include "impl/ecs_render/raytrace/optical_bounds.adhd"
+#if NWB_REFLECTION_OPTICAL_FAST
 #include "impl/ecs_render/raytrace/optical_transport_constants.adhd"
 #include "impl/ecs_render/optics/ray_precision.adhd"
-#elif NWB_REFLECTION_OPTICAL_TRANSPORT
-#include "impl/ecs_render/raytrace/optical_bounds.adhd"
+#if NWB_REFLECTION_DEFERRED_SHADE && NWB_RT_CSG_ENABLED
+#include "impl/ecs_render/csg/ray_streaming_common.adhd"
+#endif
+#else
 #include "impl/ecs_render/raytrace/optical_transport.adhd"
 #endif
 #endif
@@ -2202,6 +2201,9 @@ class ReflectionResolveHwPipeline{
 #endif
 #undef NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS
 #undef NWB_REFLECTION_OPTICAL_TRANSPORT_UNSPECIFIED
+#ifdef NWB_BVH_CONSERVATIVE_AABB_DIRECT_DIV
+#undef NWB_BVH_CONSERVATIVE_AABB_DIRECT_DIV
+#endif
 #ifdef NWB_CSG_RAY_OPTICAL_REUSE
 #undef NWB_CSG_RAY_OPTICAL_REUSE
 #endif

@@ -25,7 +25,6 @@ const Array<GpuTimingScopeDefinition, s_CsgCausticGpuScopeCount> s_CausticGpuTim
     s_TimingScopeDeferredComposite,
     s_TimingScopeDeferredPresent
 );
-const b8 s_CsgCausticSmokeEnabled = false;
 const SmokeMaterialRef s_CsgCausticGlassMaterial = "project/smoke/csg_caustic/materials/glass";
 const SmokeMaterialRef s_CsgCausticOpaqueMaterial = "project/smoke/csg_caustic/materials/receiver";
 const SmokeMaterialRef s_CsgShadowDefaultGlassMaterial = "project/smoke/csg_shadow/materials/glass";
@@ -79,23 +78,8 @@ class CsgCausticTimingProbe{
         this.m_unfocusedPass = TimingProbeUnfocusedPass(context.graphics);
     }
 
-    public ~CsgCausticTimingProbe(){
-        this.unregisterPass();
-    }
-
-    public void registerPass(){
-        if(this.m_registered)
-            return;
-        this.m_context.graphics.addRenderPassToBack(this.m_unfocusedPass);
-        this.m_registered = true;
-    }
-
-    public void unregisterPass(){
-        if(!this.m_registered)
-            return;
-        this.m_context.graphics.removeRenderPass(this.m_unfocusedPass);
-        this.m_registered = false;
-    }
+    public void registerPass(){ this.m_unfocusedPass.registerPass(); }
+    public void unregisterPass(){ this.m_unfocusedPass.stop(); }
 
     public b8 initialize(const b8 diagnostic, const b8 csg, const b8 hardware, const StringView outputPath, const StringView cpuOutputPath, const StringView startPath){
         if(!this.m_context.requestQuit || outputPath.empty() || startPath.empty() || diagnostic != !cpuOutputPath.empty()){
@@ -477,7 +461,6 @@ class CsgCausticTimingProbe{
     private usize m_commonBegin = ~cast<usize>(0u);
     private usize m_commonEnd = 0u;
     private u32 m_positiveIntervals = 0u;
-    private b8 m_registered = false;
     private b8 m_diagnostic = false;
     private b8 m_prepared = false;
     private b8 m_measuring = false;

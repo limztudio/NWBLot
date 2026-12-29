@@ -96,7 +96,18 @@ b8 GpuTaskScheduler::submitPacketRangeWithinSubmissionOperation(
             return false;
         const GpuPhysicalQueueId batchQueue = firstView.plan->queue;
         const QueueSubmissionPreSubmitHook* const firstHook = bindings.collectPacket(firstPacket, resolvedTimingTickets);
-        if(firstHook){
+        usize batchEnd = packetIndex + 1u;
+        while(!firstHook && batchEnd < rangeEnd){
+            const GpuSubmissionPacketId nextPacket = planAccess.packetIdAt(batchEnd);
+            const GpuCompiledPacketView nextView = planAccess.packet(nextPacket);
+            if(!nextView.valid() || nextView.plan->queue != batchQueue)
+                break;
+            ++batchEnd;
+            if(bindings.findPacketHook(nextPacket))
+                break;
+        }
+
+        if(batchEnd - packetIndex == 1u){
             SubmissionAttemptExceptionScope packetExceptionScope(compiledGraph, recordedGraph, graph, transaction, outFailedPacket);
             packetExceptionScope.setFailedPacket(firstPacket);
             if(!submitPacketWithinSubmissionOperation(
@@ -108,47 +119,6 @@ b8 GpuTaskScheduler::submitPacketRangeWithinSubmissionOperation(
                 firstPacket,
                 Span<const NotNull<GpuTimingSubmissionTicket*>>(resolvedTimingTickets.data(), resolvedTimingTickets.size()),
                 firstHook,
-                acceptedCallbacks,
-                cpuHostSignalCache,
-                taskCompletionBindings,
-                scratchArena,
-                graph,
-                transaction
-            )){
-                if(outFailedPacket)
-                    *outFailedPacket = firstPacket;
-                return false;
-            }
-            ++packetIndex;
-            continue;
-        }
-
-        usize batchEnd = packetIndex + 1u;
-        while(batchEnd < rangeEnd){
-            const GpuSubmissionPacketId nextPacket = planAccess.packetIdAt(batchEnd);
-            const GpuCompiledPacketView nextView = planAccess.packet(nextPacket);
-            if(!nextView.valid() || nextView.plan->queue != batchQueue)
-                break;
-            if(bindings.collectPacket(nextPacket, resolvedTimingTickets) != nullptr){
-                ++batchEnd;
-                break;
-            }
-            ++batchEnd;
-        }
-
-        if(batchEnd - packetIndex == 1u){
-            const QueueSubmissionPreSubmitHook* const singleHook = bindings.collectPacket(firstPacket, resolvedTimingTickets);
-            SubmissionAttemptExceptionScope packetExceptionScope(compiledGraph, recordedGraph, graph, transaction, outFailedPacket);
-            packetExceptionScope.setFailedPacket(firstPacket);
-            if(!submitPacketWithinSubmissionOperation(
-                declarationAccess,
-                compiledGraph,
-                planAccess,
-                recordedGraph,
-                artifactOperation,
-                firstPacket,
-                Span<const NotNull<GpuTimingSubmissionTicket*>>(resolvedTimingTickets.data(), resolvedTimingTickets.size()),
-                singleHook,
                 acceptedCallbacks,
                 cpuHostSignalCache,
                 taskCompletionBindings,

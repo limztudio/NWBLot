@@ -20,8 +20,7 @@ b8 EmitPaintPolylineJoinPreNormalized(
     const PaintLineStyle style,
     const f32 aaWidth,
     const Color premultiplied,
-    mut Vector<Vertex> vertices,
-    mut Vector<u32> indices,
+    mut PaintDrawList drawList,
     mut u32 inOutEmittedIndices
 ){
     const f32 cross = ux0 * uy1 - uy0 * ux1;
@@ -60,7 +59,7 @@ b8 EmitPaintPolylineJoinPreNormalized(
     if(style.join == PaintLineJoin::Round){
         return EmitPaintArcWedgesNormalized(
             clipEntry, currPt, n0, n1, Point(ux0 - ux1, uy0 - uy1), halfW0, halfW1, premultiplied, style.antiAlias, effAa,
-            vertices, indices, inOutEmittedIndices
+            drawList, inOutEmittedIndices
         );
     }
 
@@ -75,8 +74,8 @@ b8 EmitPaintPolylineJoinPreNormalized(
         const f32 maxLimR = miterLimit * Max(maxHalfW, 1.0e-5f);
         if(IsFinite(VectorSingle(mDistSq)) && mDistSq <= maxLimR * maxLimR && (mdx * (n0.x + n1.x) + mdy * (n0.y + n1.y)) > 0.0f){
             if(!style.antiAlias)
-                return PushSolidQuadToBuffers(currPt, pA, miterPt, pB, premultiplied, premultiplied, premultiplied, premultiplied, vertices, indices, inOutEmittedIndices);
-            if(vertices.size() > cast<usize>(u32.max - 7u) || indices.size() > cast<usize>(u32.max - 18u)){
+                return PushSolidQuadToBuffers(currPt, pA, miterPt, pB, premultiplied, premultiplied, premultiplied, premultiplied, drawList, inOutEmittedIndices);
+            if(drawList.vertices.size() > cast<usize>(u32.max - 7u) || drawList.indices.size() > cast<usize>(u32.max - 18u)){
                 assert(false);
                 return false;
             }
@@ -85,40 +84,25 @@ b8 EmitPaintPolylineJoinPreNormalized(
             const f32 tOut = ((pOutB.x - pOutA.x) * uy1 - (pOutB.y - pOutA.y) * ux1) / cross;
             const Point pOutM(pOutA.x + ux0 * tOut, pOutA.y + uy0 * tOut);
             const Color zeroAlpha(0.0f, 0.0f, 0.0f, 0.0f);
-            const u32 vertexBase = cast<u32>(vertices.size());
-            vertices.push_back(Vertex(currPt, Point(0.0f, 0.0f), premultiplied));
-            vertices.push_back(Vertex(pA, Point(0.0f, 0.0f), premultiplied));
-            vertices.push_back(Vertex(miterPt, Point(0.0f, 0.0f), premultiplied));
-            vertices.push_back(Vertex(pB, Point(0.0f, 0.0f), premultiplied));
-            vertices.push_back(Vertex(pOutA, Point(0.0f, 0.0f), zeroAlpha));
-            vertices.push_back(Vertex(pOutM, Point(0.0f, 0.0f), zeroAlpha));
-            vertices.push_back(Vertex(pOutB, Point(0.0f, 0.0f), zeroAlpha));
-            indices.push_back(vertexBase);
-            indices.push_back(vertexBase + 1u);
-            indices.push_back(vertexBase + 2u);
-            indices.push_back(vertexBase);
-            indices.push_back(vertexBase + 2u);
-            indices.push_back(vertexBase + 3u);
-            indices.push_back(vertexBase + 1u);
-            indices.push_back(vertexBase + 4u);
-            indices.push_back(vertexBase + 5u);
-            indices.push_back(vertexBase + 1u);
-            indices.push_back(vertexBase + 5u);
-            indices.push_back(vertexBase + 2u);
-            indices.push_back(vertexBase + 2u);
-            indices.push_back(vertexBase + 5u);
-            indices.push_back(vertexBase + 6u);
-            indices.push_back(vertexBase + 2u);
-            indices.push_back(vertexBase + 6u);
-            indices.push_back(vertexBase + 3u);
+            const u32 vertexBase = cast<u32>(drawList.vertices.size());
+            drawList.vertices.push_back(Vertex(currPt, Point(0.0f, 0.0f), premultiplied));
+            drawList.vertices.push_back(Vertex(pA, Point(0.0f, 0.0f), premultiplied));
+            drawList.vertices.push_back(Vertex(miterPt, Point(0.0f, 0.0f), premultiplied));
+            drawList.vertices.push_back(Vertex(pB, Point(0.0f, 0.0f), premultiplied));
+            drawList.vertices.push_back(Vertex(pOutA, Point(0.0f, 0.0f), zeroAlpha));
+            drawList.vertices.push_back(Vertex(pOutM, Point(0.0f, 0.0f), zeroAlpha));
+            drawList.vertices.push_back(Vertex(pOutB, Point(0.0f, 0.0f), zeroAlpha));
+            drawList.appendQuadIndices(vertexBase);
+            drawList.appendQuadIndices(vertexBase + 1u, vertexBase + 4u, vertexBase + 5u, vertexBase + 2u);
+            drawList.appendQuadIndices(vertexBase + 2u, vertexBase + 5u, vertexBase + 6u, vertexBase + 3u);
             inOutEmittedIndices += 18u;
             return true;
         }
     }
 
     if(!style.antiAlias)
-        return PushSolidTriToBuffers(currPt, pA, pB, premultiplied, vertices, indices, inOutEmittedIndices);
-    if(vertices.size() > cast<usize>(u32.max - 7u) || indices.size() > cast<usize>(u32.max - 15u)){
+        return PushSolidTriToBuffers(currPt, pA, pB, premultiplied, drawList, inOutEmittedIndices);
+    if(drawList.vertices.size() > cast<usize>(u32.max - 7u) || drawList.indices.size() > cast<usize>(u32.max - 15u)){
         assert(false);
         return false;
     }
@@ -130,29 +114,24 @@ b8 EmitPaintPolylineJoinPreNormalized(
     const Point pBevelOutB(pB.x + bn.x * effAa, pB.y + bn.y * effAa);
     const Point pOutB(pB.x + n1.x * effAa, pB.y + n1.y * effAa);
     const Color zeroAlpha(0.0f, 0.0f, 0.0f, 0.0f);
-    const u32 vertexBase = cast<u32>(vertices.size());
-    vertices.push_back(Vertex(currPt, Point(0.0f, 0.0f), premultiplied));
-    vertices.push_back(Vertex(pA, Point(0.0f, 0.0f), premultiplied));
-    vertices.push_back(Vertex(pB, Point(0.0f, 0.0f), premultiplied));
-    vertices.push_back(Vertex(pOutA, Point(0.0f, 0.0f), zeroAlpha));
-    vertices.push_back(Vertex(pBevelOutA, Point(0.0f, 0.0f), zeroAlpha));
-    vertices.push_back(Vertex(pBevelOutB, Point(0.0f, 0.0f), zeroAlpha));
-    vertices.push_back(Vertex(pOutB, Point(0.0f, 0.0f), zeroAlpha));
-    indices.push_back(vertexBase);
-    indices.push_back(vertexBase + 1u);
-    indices.push_back(vertexBase + 2u);
-    indices.push_back(vertexBase + 1u);
-    indices.push_back(vertexBase + 3u);
-    indices.push_back(vertexBase + 4u);
-    indices.push_back(vertexBase + 1u);
-    indices.push_back(vertexBase + 4u);
-    indices.push_back(vertexBase + 5u);
-    indices.push_back(vertexBase + 1u);
-    indices.push_back(vertexBase + 5u);
-    indices.push_back(vertexBase + 2u);
-    indices.push_back(vertexBase + 2u);
-    indices.push_back(vertexBase + 5u);
-    indices.push_back(vertexBase + 6u);
+    const u32 vertexBase = cast<u32>(drawList.vertices.size());
+    drawList.vertices.push_back(Vertex(currPt, Point(0.0f, 0.0f), premultiplied));
+    drawList.vertices.push_back(Vertex(pA, Point(0.0f, 0.0f), premultiplied));
+    drawList.vertices.push_back(Vertex(pB, Point(0.0f, 0.0f), premultiplied));
+    drawList.vertices.push_back(Vertex(pOutA, Point(0.0f, 0.0f), zeroAlpha));
+    drawList.vertices.push_back(Vertex(pBevelOutA, Point(0.0f, 0.0f), zeroAlpha));
+    drawList.vertices.push_back(Vertex(pBevelOutB, Point(0.0f, 0.0f), zeroAlpha));
+    drawList.vertices.push_back(Vertex(pOutB, Point(0.0f, 0.0f), zeroAlpha));
+    drawList.indices.push_back(vertexBase);
+    drawList.indices.push_back(vertexBase + 1u);
+    drawList.indices.push_back(vertexBase + 2u);
+    drawList.indices.push_back(vertexBase + 1u);
+    drawList.indices.push_back(vertexBase + 3u);
+    drawList.indices.push_back(vertexBase + 4u);
+    drawList.appendQuadIndices(vertexBase + 1u, vertexBase + 4u, vertexBase + 5u, vertexBase + 2u);
+    drawList.indices.push_back(vertexBase + 2u);
+    drawList.indices.push_back(vertexBase + 5u);
+    drawList.indices.push_back(vertexBase + 6u);
     inOutEmittedIndices += 15u;
     return true;
 }
@@ -236,7 +215,7 @@ void ResolvePolylineValidEndpoints(
     }
 }
 
-void EmitPaintPolylineCore(
+void EmitPaintPolyline(
     const b8 recording,
     const PaintClipEntry clipEntry,
     const Span<Point> points,
@@ -250,17 +229,13 @@ void EmitPaintPolylineCore(
     const Color color,
     const u32 layer,
     mut Vector<Point> transformedPointsScratch,
-    mut Vector<Vertex> vertices,
-    mut Vector<u32> indices,
-    mut Vector<DrawCommand> commands,
-    mut b8 inOutCommandsOrdered,
-    mut b8 inOutCommandsStrictlyDescending
+    mut PaintDrawList drawList
 ){
     if(!recording){
         ReportPaintLineRecordingOff();
         return;
     }
-    if(!IsFinite(VectorSingle(color.r, color.g, color.b, color.a)) || color.a < 0.0f || color.a > 1.0f){
+    if(!IsValidPaintColor(color)){
         ReportPaintLineInvalidColor();
         return;
     }
@@ -319,7 +294,7 @@ void EmitPaintPolylineCore(
     }
 
     const Color premultiplied = PremultiplyPaintColor(color);
-    const u32 firstIndex = cast<u32>(indices.size());
+    const u32 firstIndex = cast<u32>(drawList.indices.size());
     u32 emittedIndices = 0u;
 
     const b8 isLoop = closed && points.size() >= 3u;
@@ -406,13 +381,13 @@ void EmitPaintPolylineCore(
                                 suppressEnd = true;
                             if(isLoop && si == segCount - 1u && !firstStartsInDash)
                                 suppressEnd = false;
-                            if(!EmitPaintDashedSegmentPreNormalized(clipEntry, a, b, segLen, ux, uy, uniformStyle, 0.5f * uniformStyle.thickness, aaWidth, suppressStart, suppressEnd, premultiplied, phase, vertices, indices, emittedIndices)){
+                            if(!EmitPaintDashedSegmentPreNormalized(clipEntry, a, b, segLen, ux, uy, uniformStyle, 0.5f * uniformStyle.thickness, aaWidth, suppressStart, suppressEnd, premultiplied, phase, drawList, emittedIndices)){
                                 brokeEarly = true;
                                 break;
                             }
                             phase = postPhase;
                             if(curStartsInDash){
-                                if(!EmitPaintPolylineJoinPreNormalized(clipEntry, a, prevUx, prevUy, ux, uy, prevThickness, uniformStyle.thickness, uniformStyle, aaWidth, premultiplied, vertices, indices, emittedIndices)){
+                                if(!EmitPaintPolylineJoinPreNormalized(clipEntry, a, prevUx, prevUy, ux, uy, prevThickness, uniformStyle.thickness, uniformStyle, aaWidth, premultiplied, drawList, emittedIndices)){
                                     brokeEarly = true;
                                     break;
                                 }
@@ -458,12 +433,12 @@ void EmitPaintPolylineCore(
                                     suppressEnd = true;
                                 if(isLoop && si == segCount - 1u && !firstStartsInDash)
                                     suppressEnd = false;
-                                if(!EmitPaintDashedSegmentPreNormalized(clipEntry, a, b, segLen, ux, uy, segStyle, 0.5f * style.thickness * alongScale, aaWidth, suppressStart, suppressEnd, premultiplied, segPhase, vertices, indices, emittedIndices)){
+                                if(!EmitPaintDashedSegmentPreNormalized(clipEntry, a, b, segLen, ux, uy, segStyle, 0.5f * style.thickness * alongScale, aaWidth, suppressStart, suppressEnd, premultiplied, segPhase, drawList, emittedIndices)){
                                     brokeEarly = true;
                                     break;
                                 }
                                 if(curStartsInDash){
-                                    if(!EmitPaintPolylineJoinPreNormalized(clipEntry, a, prevUx, prevUy, ux, uy, prevThickness, segStyle.thickness, segStyle, aaWidth, premultiplied, vertices, indices, emittedIndices)){
+                                    if(!EmitPaintPolylineJoinPreNormalized(clipEntry, a, prevUx, prevUy, ux, uy, prevThickness, segStyle.thickness, segStyle, aaWidth, premultiplied, drawList, emittedIndices)){
                                         brokeEarly = true;
                                         break;
                                     }
@@ -487,7 +462,7 @@ void EmitPaintPolylineCore(
                             phase = (postPhase / segCycle) * baseCycle;
                         }
                         else if(segStyle.thickness > 0.0f && IsFinite(VectorSingle(segStyle.thickness))){
-                            if(!EmitPaintDashedSegmentPreNormalized(clipEntry, a, b, segLen, ux, uy, segStyle, 0.5f * segStyle.thickness, aaWidth, false, false, premultiplied, phase, vertices, indices, emittedIndices)){
+                            if(!EmitPaintDashedSegmentPreNormalized(clipEntry, a, b, segLen, ux, uy, segStyle, 0.5f * segStyle.thickness, aaWidth, false, false, premultiplied, phase, drawList, emittedIndices)){
                                 brokeEarly = true;
                                 break;
                             }
@@ -504,13 +479,13 @@ void EmitPaintPolylineCore(
                             suppressEnd = true;
                         if(isLoop && si == segCount - 1u && !firstStartsInDash)
                             suppressEnd = false;
-                        if(!EmitPaintDashedSegmentPreNormalized(clipEntry, a, b, segLen, ux, uy, style, 0.5f * style.thickness, aaWidth, suppressStart, suppressEnd, premultiplied, phase, vertices, indices, emittedIndices)){
+                        if(!EmitPaintDashedSegmentPreNormalized(clipEntry, a, b, segLen, ux, uy, style, 0.5f * style.thickness, aaWidth, suppressStart, suppressEnd, premultiplied, phase, drawList, emittedIndices)){
                             brokeEarly = true;
                             break;
                         }
                         phase = postPhase;
                         if(curStartsInDash){
-                            if(!EmitPaintPolylineJoinPreNormalized(clipEntry, a, prevUx, prevUy, ux, uy, prevThickness, style.thickness, style, aaWidth, premultiplied, vertices, indices, emittedIndices)){
+                            if(!EmitPaintPolylineJoinPreNormalized(clipEntry, a, prevUx, prevUy, ux, uy, prevThickness, style.thickness, style, aaWidth, premultiplied, drawList, emittedIndices)){
                                 brokeEarly = true;
                                 break;
                             }
@@ -535,7 +510,7 @@ void EmitPaintPolylineCore(
                 nextIdx = 0u;
         }
         if(isLoop && !brokeEarly && prevValid && firstValid && prevEndedInDash && firstStartsInDash){
-            EmitPaintPolylineJoinPreNormalized(clipEntry, firstAnchor, prevUx, prevUy, firstUx, firstUy, prevThickness, firstThickness, style, aaWidth, premultiplied, vertices, indices, emittedIndices);
+            EmitPaintPolylineJoinPreNormalized(clipEntry, firstAnchor, prevUx, prevUy, firstUx, firstUy, prevThickness, firstThickness, style, aaWidth, premultiplied, drawList, emittedIndices);
         }
     }
     else{
@@ -575,12 +550,11 @@ void EmitPaintPolylineCore(
                 idxPerSeg += 3u;
             }
         }
-        const usize maxVA = (cast<usize>(u32.max) - vertices.size()) / vertsPerSeg;
-        const usize maxIA = (cast<usize>(u32.max) - indices.size()) / idxPerSeg;
+        const usize maxVA = (cast<usize>(u32.max) - drawList.vertices.size()) / vertsPerSeg;
+        const usize maxIA = (cast<usize>(u32.max) - drawList.indices.size()) / idxPerSeg;
         const usize capSegs = Min(segCount, Min(maxVA, maxIA));
         if(capSegs > 0u){
-            ReservePaintVectorGeometric(vertices.size() + capSegs * vertsPerSeg, vertices);
-            ReservePaintVectorGeometric(indices.size() + capSegs * idxPerSeg, indices);
+            drawList.reserveAdditional(capSegs * vertsPerSeg, capSegs * idxPerSeg);
         }
 
         b8 prevValid = false;
@@ -628,12 +602,12 @@ void EmitPaintPolylineCore(
                     const VectorSingle dirVec = dVec * Rsqrt(lenSqVec);
                     const f32 ux = dirVec.x;
                     const f32 uy = dirVec.y;
-                    if(!EmitPaintStrokeWithCapsPreNormalized(clipEntry, a, b, ux, uy, segStyle, capHalfLen, aaWidth, capStart, capEnd, premultiplied, vertices, indices, emittedIndices)){
+                    if(!EmitPaintStrokeWithCapsPreNormalized(clipEntry, a, b, ux, uy, segStyle, capHalfLen, aaWidth, capStart, capEnd, premultiplied, drawList, emittedIndices)){
                         brokeEarly = true;
                         break;
                     }
                     if(prevValid){
-                        if(!EmitPaintPolylineJoinPreNormalized(clipEntry, a, prevUx, prevUy, ux, uy, prevThickness, segStyle.thickness, segStyle, aaWidth, premultiplied, vertices, indices, emittedIndices)){
+                        if(!EmitPaintPolylineJoinPreNormalized(clipEntry, a, prevUx, prevUy, ux, uy, prevThickness, segStyle.thickness, segStyle, aaWidth, premultiplied, drawList, emittedIndices)){
                             brokeEarly = true;
                             break;
                         }
@@ -659,61 +633,14 @@ void EmitPaintPolylineCore(
                 nextIdx = 0u;
         }
         if(isLoop && !brokeEarly && prevValid && firstValid){
-            EmitPaintPolylineJoinPreNormalized(clipEntry, firstAnchor, prevUx, prevUy, firstUx, firstUy, prevThickness, firstThickness, style, aaWidth, premultiplied, vertices, indices, emittedIndices);
+            EmitPaintPolylineJoinPreNormalized(clipEntry, firstAnchor, prevUx, prevUy, firstUx, firstUy, prevThickness, firstThickness, style, aaWidth, premultiplied, drawList, emittedIndices);
         }
     }
 
     AppendPaintCommand(
         clipEntry, firstIndex, emittedIndices, layer, PaintMaterial::Solid,
         u32.max, u32.max, 0u, u32.max, u32.max,
-        commands, inOutCommandsOrdered, inOutCommandsStrictlyDescending
-    );
-}
-
-void EmitPaintPolyline(
-    const b8 recording,
-    const PaintClipEntry clipEntry,
-    const Span<Point> points,
-    const b8 closed,
-    const PaintLineStyle style,
-    const f32 aaWidth,
-    const Color color,
-    const u32 layer,
-    mut Vector<Vertex> vertices,
-    mut Vector<u32> indices,
-    mut Vector<DrawCommand> commands,
-    mut b8 inOutCommandsOrdered,
-    mut b8 inOutCommandsStrictlyDescending
-){
-    Vector<Point> unusedScratch;
-    EmitPaintPolylineCore(
-        recording, clipEntry, points, closed, false, PaintTransformIdentity(), true, 1.0f, style, aaWidth, color, layer,
-        unusedScratch, vertices, indices, commands, inOutCommandsOrdered, inOutCommandsStrictlyDescending
-    );
-}
-
-void EmitPaintPolylineTransformed(
-    const b8 recording,
-    const PaintClipEntry clipEntry,
-    const Span<Point> points,
-    const b8 closed,
-    const PaintTransform2D xf,
-    const b8 uniformScale,
-    const f32 xfScale,
-    const PaintLineStyle style,
-    const f32 aaWidth,
-    const Color color,
-    const u32 layer,
-    mut Vector<Point> transformedPointsScratch,
-    mut Vector<Vertex> vertices,
-    mut Vector<u32> indices,
-    mut Vector<DrawCommand> commands,
-    mut b8 inOutCommandsOrdered,
-    mut b8 inOutCommandsStrictlyDescending
-){
-    EmitPaintPolylineCore(
-        recording, clipEntry, points, closed, true, xf, uniformScale, xfScale, style, aaWidth, color, layer,
-        transformedPointsScratch, vertices, indices, commands, inOutCommandsOrdered, inOutCommandsStrictlyDescending
+        drawList
     );
 }
 

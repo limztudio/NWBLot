@@ -159,17 +159,14 @@ void VerifySceneCook_LogicMetadataTracksTransitiveIncludes(){
     const Path resolved = resolvedOpt.value();
 
     Vector<Path> includeDirs;
-    includeDirs.reserve(paths.logicRoots.size() + 1u);
-    AppendOwnedPath(includeDirs, paths.repoRoot);
-    for(const GlobalPath root : paths.logicRoots)
-        AppendOwnedPath(includeDirs, root);
+    BuildScriptIncludeDirs(paths.repoRoot, Span<GlobalPath>(), Span<GlobalPath>(paths.logicRoots), includeDirs);
 
-    BridgedLogicMetadata meta;
-    ASSERT_TRUE(meta.extractFromFile(resolved, Span<Path>(includeDirs)));
-    EXPECT_GE(meta.includedPathCount(), 1u);
+    CookScriptMetadata meta;
+    ASSERT_TRUE(meta.extractFromFile(ScriptMetadataKind::Logic, resolved, Span<Path>(includeDirs)));
+    EXPECT_GE(meta.includedPaths.size(), 1u);
     b8 foundHelper = false;
-    for(usize i = 0u; i < meta.includedPathCount(); ++i){
-        if(meta.includedPathAt(i).ends_with("test_types_helper.adhd")){
+    for(usize i = 0u; i < meta.includedPaths.size(); ++i){
+        if(StringView(meta.includedPaths[i]).ends_with("test_types_helper.adhd")){
             foundHelper = true;
             break;
         }
@@ -295,7 +292,7 @@ void VerifySceneCook_SubsystemExternalSourcesTrackParentsAndIncludes(){
     InitTestSceneCookPaths(testArena, paths);
 
     Vector<Path> includeDirs;
-    BuildSubsystemIncludeDirs(paths.repoRoot, Span<GlobalPath>(paths.subsystemRoots), Span<GlobalPath>(paths.logicRoots), includeDirs);
+    BuildScriptIncludeDirs(paths.repoRoot, Span<GlobalPath>(paths.subsystemRoots), Span<GlobalPath>(paths.logicRoots), includeDirs);
 
     TestExternalSourceCollector collector;
     HashSet<NameHash> visited;

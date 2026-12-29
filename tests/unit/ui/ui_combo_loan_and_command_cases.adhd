@@ -145,11 +145,6 @@ class UiCommandOwnerTests : RouterTestFixture{
         this.m_targets[0u].commandOwnerDeclarationGeneration = owner.declarationGeneration;
         this.m_targets[0u].commandControl = owner.control;
     }
-    public void clearBinding(){
-        this.m_targets[0u].commandOwner = WidgetId();
-        this.m_targets[0u].commandOwnerDeclarationGeneration = 0u;
-        this.m_targets[0u].commandControl = ControlToken();
-    }
     public void press(const Key key){
         EXPECT_TRUE(this.send(Key(InputEventType::KeyDown, key)).commandConsumed);
         EXPECT_TRUE(this.send(Key(InputEventType::KeyUp, key)).commandConsumed);
@@ -253,21 +248,6 @@ InputEvent MakeUiCommandInputCommand(const InputEventType type, const InputSourc
     event.command = command;
     event.repeat = repeat;
     return event;
-}
-
-InputEvent MakeUiCommandInputKey(const InputEventType type, const b8 shift, const b8 repeat){
-    InputEvent event = InputEvent();
-    event.type = type;
-    event.key = Key::W;
-    event.shift = shift;
-    event.repeat = repeat;
-    return event;
-}
-
-Array<InputKeyBinding, 1u> MakeUiSingleKeyBindingArray(const InputKeyBinding binding){
-    Array<InputKeyBinding, 1u> bindings = Array<InputKeyBinding, 1u>();
-    bindings[0u] = binding;
-    return bindings;
 }
 
 b8 DeclareUiComboLoanPair(const u64 generation, const IListDataSource secondSource, mut UiComboLoanTests self, mut ComboState secondState){

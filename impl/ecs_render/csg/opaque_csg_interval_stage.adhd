@@ -5,7 +5,7 @@
 #include <impl/ecs_render/csg/graph_types.adhd>
 #include <impl/ecs_render/csg/task_graph_opaque_compute_tasks.adhd>
 #include <impl/ecs_render/csg/task_graph_opaque_interval_tasks.adhd>
-#include <impl/ecs_render/deferred/import_types.adhd>
+#include <impl/ecs_render/deferred/opaque_gbuffer_resource_uses.adhd>
 #include <impl/ecs_render/material/task_graph_object_geometry_cache.adhd>
 
 
@@ -19,16 +19,11 @@ class OpaqueCsgIntervalStageInputs{
     public MaterialPassDrawItemPartitionsView opaqueDrawItems;
     public CsgFrameGpuDataView csgFrameData;
     public Optional<const GraphicsPrefixTimingTicket> intervalSampleTimingTicket;
-    public BufferRange materialInstanceRange;
-    public BufferRange materialTypedRange;
-    public BufferRange csgReceiverRange;
-    public BufferRange csgCutterRange;
+    public OpaqueGbufferResourceUseInputs gbufferUses;
     public GpuTaskId dependencyTask;
     public GpuGraphResourceSetId regularComputeEmulationOutputSet;
     public usize instanceCount = 0u;
     public usize materialTypedByteCount = 0u;
-    public b8 hasOpaqueDrawItems = false;
-    public b8 hasCsgFrameGpuWork = false;
     public b8 regularComputeEmulationOutputStatesGraphOwned = false;
 
     public OpaqueCsgIntervalStageInputs(

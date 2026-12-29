@@ -261,7 +261,17 @@ def run_pipeline_tests(args: argparse.Namespace, root: pathlib.Path) -> None:
     if manifest.read_text(encoding=LIT_UTF_8).splitlines() != input_values:
         raise AssertionError("dependency computation must preserve every input, its order, and duplicate values")
 
-    build_options = [LIT_REPO_ROOT, str(root), LIT_ASSET_ROOT, str(first_root), str(second_root), LIT_CONFIGURATION, LIT_TESTS,]
+    root_options = [LIT_REPO_ROOT, str(root), LIT_ASSET_ROOT, str(first_root), str(second_root)]
+    build_options = [*root_options, LIT_CONFIGURATION, LIT_TESTS]
+    for executable, options in ((args.asset_builder, build_options), (args.dependency_computer, root_options)):
+        for kind in ("logic", "subsystem", "shader"):
+            rejected = root / f"invalid-{kind}-root"
+            diagnostic = run_command([
+                str(executable), *options, LIT_INPUT, str(first_asset), f"--{kind}-root", "bad=script", LIT_OUTPUT, str(rejected)
+            ], root, failure=True)
+            if f"failed to resolve {kind} root from 'bad=script'" not in diagnostic or rejected.exists():
+                raise AssertionError(f"{executable.name} failed to reject an invalid {kind} root cleanly: {diagnostic[-4000:]}")
+
     failure_output = run_command([str(args.asset_builder), *build_options, LIT_INPUT, str(first_asset), LIT_OUTPUT, str(root / "unsupported"), LIT_ASSET_TYPE, ASSET_TYPE_SENTINEL], root, failure=True,)
     expected_message = f"unsupported --asset-type '{ASSET_TYPE_SENTINEL}'. Available types:"
     if expected_message not in failure_output or "[ERROR]:" not in failure_output:

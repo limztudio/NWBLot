@@ -8,13 +8,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const Name s_RenderNameEngineDeferredCsgCapBackNormal = "engine/deferred/csg_cap_back_normal";
-const Name s_RenderNameEngineDeferredCsgIntervalDepth = "engine/deferred/csg_interval_depth";
-const Name s_RenderNameEngineDeferredCsgIntervalId = "engine/deferred/csg_interval_id";
 const Name s_RenderNameEngineDeferredCsgReceiverEventData = "engine/deferred/csg_receiver_event_data";
 const Name s_RenderNameEngineDeferredCsgReceiverEventCount = "engine/deferred/csg_receiver_event_count";
-const Name s_RenderNameEngineDeferredCsgReceiverSpanData = "engine/deferred/csg_receiver_span_data";
-const Name s_RenderNameEngineDeferredCsgReceiverSpanCount = "engine/deferred/csg_receiver_span_count";
 const Name s_RenderNameEngineDeferredCsgRemovedIntervalDepth = "engine/deferred/csg_removed_interval_depth";
 const Name s_RenderNameEngineDeferredCsgRemovedIntervalCapNormal = "engine/deferred/csg_removed_interval_cap_normal";
 const Name s_RenderNameEngineDeferredCsgRemovedIntervalData = "engine/deferred/csg_removed_interval_data";
@@ -27,9 +22,7 @@ const Name s_RenderNameEngineDeferredCsgCombineOverflowPixels = "engine/deferred
 const Name s_RenderNameEngineDeferredCsgCombineOverflowArgs = "engine/deferred/csg_combine_overflow_args";
 const Name s_RenderNameRenderAvboitIntervals = "render.avboit.intervals";
 const Name s_RenderNameRenderAvboitTransparentCsgIntervalCombine = "render.avboit.transparent_csg.interval_combine";
-const Name s_RenderNameRenderGraphicsPrefixCsgIntervalClear = "render.graphics_prefix.csg_interval_clear";
 const Name s_RenderNameRenderGraphicsPrefixCsgReceiverEventCountClear = "render.graphics_prefix.csg_receiver_event_count_clear";
-const Name s_RenderNameRenderGraphicsPrefixCsgRemovedIntervalCountClear = "render.graphics_prefix.csg_removed_interval_count_clear";
 const Name s_RenderNameRenderGraphicsPrefixCsgIntervalCombine = "render.graphics_prefix.csg_interval_combine";
 const Name s_RenderNameRenderGraphicsPrefixCsgIntervalSampleMaterialGeometry = "render.graphics_prefix.csg_interval_sample.material_geometry";
 const Name s_RenderNameRenderGraphicsPrefixCsgIntervalSampleMaterialSampledTextures = "render.graphics_prefix.csg_interval_sample.material_sampled_textures";
@@ -45,9 +38,7 @@ const Name s_RenderNameRenderAvboitTransparentCsgReceiverRangesUpload = "render.
 const Name s_RenderNameRenderAvboitTransparentCsgCuttersUpload = "render.avboit.transparent_csg.cutters_upload";
 const Name s_RenderNameRenderAvboitTransparentCsgClipContextSlotsUpload = "render.avboit.transparent_csg.clip_context_slots_upload";
 const Name s_RenderNameRenderAvboitTransparentCsgIntervalSampleStateUpload = "render.avboit.transparent_csg.interval_sample_state_upload";
-const Name s_RenderNameRenderAvboitTransparentCsgIntervalClear = "render.avboit.transparent_csg.interval_clear";
 const Name s_RenderNameRenderAvboitTransparentCsgReceiverEventCountClear = "render.avboit.transparent_csg.receiver_event_count_clear";
-const Name s_RenderNameRenderAvboitTransparentCsgRemovedIntervalCountClear = "render.avboit.transparent_csg.removed_interval_count_clear";
 
 class TransparentCsgIntervalProducerResult{
     public GpuTaskId uploadTask = GpuTaskId();
@@ -60,12 +51,6 @@ class OpaqueCsgIntervalStageTasks{
     public GpuTaskId intervalCombineTask = GpuTaskId();
     public GpuTaskId intervalSampleComputeEmulationTask = GpuTaskId();
     public GpuTaskId intervalSampleTask = GpuTaskId();
-}
-
-
-class OpaqueCsgIntervalClearResult{
-    public GpuTaskId clearTask = GpuTaskId();
-    public GpuTaskId clearFirstTask = GpuTaskId();
 }
 
 

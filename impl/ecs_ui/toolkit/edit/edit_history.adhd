@@ -2,6 +2,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_ui/toolkit/edit/types.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 class EditHistoryRecord : MoveOnly{
     public String before;
     public String after;
@@ -9,100 +15,47 @@ class EditHistoryRecord : MoveOnly{
     public usize beforeCaret = 0u;
     public usize afterAnchor = 0u;
     public usize afterCaret = 0u;
-};
+
+    public usize byteSize()const{
+        return this.before.size() + this.after.size();
+    }
+}
 
 
-class EditHistoryRules{
-    public void clear(
-        mut Vector<EditHistoryRecord> inOutHistory,
-        mut usize outHistoryCursor,
-        mut usize outHistoryBytes
-    ){
-        inOutHistory.clear();
-        outHistoryCursor = 0u;
-        outHistoryBytes = 0u;
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void AppendEditHistoryRecord(
+    const EditLimits limits,
+    mut EditHistoryRecord staged,
+    mut Vector<EditHistoryRecord> history,
+    mut usize cursor,
+    mut usize bytes
+){
+    const usize cost = staged.byteSize();
+    const usize applied = Min(cursor, history.size());
+    usize keptBytes = bytes;
+    for(usize i = applied; i < history.size(); ++i)
+        keptBytes -= history[i].byteSize();
+
+    usize evict = 0u;
+    while(evict < applied && (applied - evict >= limits.maxHistoryRecords || keptBytes > limits.maxHistoryBytes - cost)){
+        keptBytes -= history[evict].byteSize();
+        ++evict;
     }
 
-    public b8 prepareRecord(
-        const StringView before,
-        const usize beforeAnchor,
-        const usize beforeCaret,
-        const StringView after,
-        const usize afterAnchor,
-        const usize afterCaret,
-        const usize maxHistoryRecords,
-        const usize maxHistoryBytes,
-        const usize historyCursor,
-        const usize historyBytes,
-        mut EditHistoryRecord inOutStaged,
-        mut Vector<EditHistoryRecord> inOutHistory
-    ){
-        const usize cost = before.size() + after.size();
-        if(!this.canRecord(maxHistoryRecords, maxHistoryBytes, cost))
-            return false;
-        const usize boundedCursor = Min(historyCursor, inOutHistory.size());
-        usize evictCount = 0u;
-        usize keptBytes = historyBytes;
-        for(usize redoIndex = boundedCursor; redoIndex < inOutHistory.size(); ++redoIndex)
-            keptBytes -= inOutHistory[redoIndex].before.size() + inOutHistory[redoIndex].after.size();
-        while(boundedCursor > evictCount && (boundedCursor - evictCount >= maxHistoryRecords || keptBytes > maxHistoryBytes - cost)){
-            keptBytes -= inOutHistory[evictCount].before.size() + inOutHistory[evictCount].after.size();
-            ++evictCount;
-        }
-        const usize finalCount = (boundedCursor - evictCount) + 1u;
-        inOutHistory.reserve(finalCount);
-        if(before.empty())
-            inOutStaged.before.clear();
-        else
-            inOutStaged.before.assign(before);
-        if(after.empty())
-            inOutStaged.after.clear();
-        else
-            inOutStaged.after.assign(after);
-        inOutStaged.beforeAnchor = beforeAnchor;
-        inOutStaged.beforeCaret = beforeCaret;
-        inOutStaged.afterAnchor = afterAnchor;
-        inOutStaged.afterCaret = afterCaret;
-        return true;
+    const usize keep = applied - evict;
+    history.reserve(keep + 1u);
+    if(evict > 0u){
+        for(usize i = 0u; i < keep; ++i)
+            MoveInto<EditHistoryRecord>(history[i], history[i + evict]);
     }
-
-    public void commitPrepared(
-        const usize maxHistoryRecords,
-        const usize maxHistoryBytes,
-        mut EditHistoryRecord staged,
-        mut Vector<EditHistoryRecord> inOutHistory,
-        mut usize inOutHistoryCursor,
-        mut usize inOutHistoryBytes
-    ){
-        const usize cost = staged.before.size() + staged.after.size();
-        if(inOutHistoryCursor > inOutHistory.size())
-            inOutHistoryCursor = inOutHistory.size();
-        while(inOutHistory.size() > inOutHistoryCursor){
-            inOutHistoryBytes -= inOutHistory.back().before.size() + inOutHistory.back().after.size();
-            inOutHistory.pop_back();
-        }
-        usize evictCount = 0u;
-        while(inOutHistoryCursor > evictCount && (inOutHistoryCursor - evictCount >= maxHistoryRecords || inOutHistoryBytes > maxHistoryBytes - cost)){
-            inOutHistoryBytes -= inOutHistory[evictCount].before.size() + inOutHistory[evictCount].after.size();
-            ++evictCount;
-        }
-        if(evictCount > 0u){
-            const usize keepCount = inOutHistory.size() - evictCount;
-            for(usize i = 0u; i < keepCount; ++i)
-                MoveInto<EditHistoryRecord>(inOutHistory[i], inOutHistory[i + evictCount]);
-            for(usize i = 0u; i < evictCount; ++i)
-                inOutHistory.pop_back();
-            inOutHistoryCursor -= evictCount;
-        }
-        inOutHistory.emplace_back();
-        MoveInto<EditHistoryRecord>(inOutHistory[inOutHistory.size() - 1u], staged);
-        inOutHistoryBytes += cost;
-        inOutHistoryCursor = inOutHistory.size();
-    }
-
-    private b8 canRecord(const usize maxHistoryRecords, const usize maxHistoryBytes, const usize cost){
-        return maxHistoryRecords != 0u && cost <= maxHistoryBytes;
-    }
+    while(history.size() > keep)
+        history.pop_back();
+    history.emplace_back();
+    MoveInto<EditHistoryRecord>(history[keep], staged);
+    bytes = keptBytes + cost;
+    cursor = history.size();
 }
 
 

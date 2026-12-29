@@ -122,21 +122,8 @@ struct SparsePoolView{
 
 template<typename T>
 struct PoolSlice{
-    const u32* sparseData = nullptr;
-    usize sparseSize = 0u;
+    SparsePoolView sparse{};
     T* components = nullptr;
-
-
-    [[nodiscard]] FOUNDATION_INLINE u32 findDenseIndex(const EntityID entityId)const noexcept{
-        return FindPackedSparseDenseIndex(sparseData, sparseSize, entityId);
-    }
-
-    [[nodiscard]] FOUNDATION_INLINE u32 denseIndexUnchecked(const usize entityIndex)const noexcept{
-        FOUNDATION_ASSERT(entityIndex < sparseSize);
-        const u32 denseIndex = sparseData[entityIndex] & s_EntityIndexMask;
-        FOUNDATION_ASSERT(denseIndex != s_InvalidDenseIndex);
-        return denseIndex;
-    }
 };
 
 
@@ -525,29 +512,23 @@ public:
     }
 
     [[nodiscard]] inline T* tryGet(EntityID entityId)noexcept{
-        const EntityList* const list = findEntityList(entityId);
-        if(!list || list->headSlot == s_InvalidSlot)
-            return nullptr;
-        return AddressOf(m_components[m_slots[list->headSlot].denseIndex]);
+        return tryGetAt(entityId, 0u);
     }
 
     [[nodiscard]] inline const T* tryGet(EntityID entityId)const noexcept{
-        const EntityList* const list = findEntityList(entityId);
-        if(!list || list->headSlot == s_InvalidSlot)
-            return nullptr;
-        return AddressOf(m_components[m_slots[list->headSlot].denseIndex]);
+        return tryGetAt(entityId, 0u);
     }
 
     b8 removeById(ComponentInstanceId id, b8& outEntityNowEmpty)noexcept(noexcept(DeclVal<T&>() = DeclVal<T&&>())){
         outEntityNowEmpty = false;
-        HandleSlot* const slot = findLiveSlot(id);
-        if(!slot)
+        if(!findLiveSlot(id))
             return false;
+        HandleSlot& slot = m_slots[id.slotIndex];
 
-        const u32 denseIndex = slot->denseIndex;
+        const u32 denseIndex = slot.denseIndex;
         const EntityID ownerEntity = m_dense[denseIndex];
-        const u32 prevSlot = slot->prevSlot;
-        const u32 nextSlot = slot->nextSlot;
+        const u32 prevSlot = slot.prevSlot;
+        const u32 nextSlot = slot.nextSlot;
 
         EntityList& list = m_entityLists[ownerEntity.index()];
         if(prevSlot != s_InvalidSlot)
@@ -577,15 +558,15 @@ public:
         m_denseToSlot.pop_back();
         m_components.pop_back();
 
-        slot->denseIndex = ECSDetail::s_InvalidDenseIndex;
-        slot->prevSlot = s_InvalidSlot;
-        slot->nextSlot = s_InvalidSlot;
-        slot->alive = false;
-        u32 nextGen = slot->generation + 1u;
+        slot.denseIndex = ECSDetail::s_InvalidDenseIndex;
+        slot.prevSlot = s_InvalidSlot;
+        slot.nextSlot = s_InvalidSlot;
+        slot.alive = false;
+        u32 nextGen = slot.generation + 1u;
         if(nextGen == 0u)
             nextGen = 1u;
-        slot->generation = nextGen;
-        slot->nextFreeSlot = m_freeSlotHead;
+        slot.generation = nextGen;
+        slot.nextFreeSlot = m_freeSlotHead;
         m_freeSlotHead = id.slotIndex;
 
         ++m_mutationVersion;
@@ -595,7 +576,7 @@ public:
     virtual void notifyRemoving([[maybe_unused]] World& world, [[maybe_unused]] EntityID entityId)override{
         if constexpr(ECSDetail::HasComponentRemovingHook<T>){
             const EntityList* const list = findEntityList(entityId);
-            if(!list || list->count == 0u)
+            if(!list)
                 return;
 
             Alloc::ScratchArena scratch;
@@ -656,32 +637,12 @@ public:
 
     template<typename Func>
     void forEachForEntity(EntityID entityId, Func&& func){
-        const EntityList* const list = findEntityList(entityId);
-        if(!list)
-            return;
-        u32 slotIndex = list->headSlot;
-        while(slotIndex != s_InvalidSlot){
-            const HandleSlot& slot = m_slots[slotIndex];
-            const u32 nextSlot = slot.nextSlot;
-            const ComponentInstanceId id{ slotIndex, slot.generation };
-            func(id, m_components[slot.denseIndex]);
-            slotIndex = nextSlot;
-        }
+        ForEachForEntity(*this, entityId, func);
     }
 
     template<typename Func>
     void forEachForEntity(EntityID entityId, Func&& func)const{
-        const EntityList* const list = findEntityList(entityId);
-        if(!list)
-            return;
-        u32 slotIndex = list->headSlot;
-        while(slotIndex != s_InvalidSlot){
-            const HandleSlot& slot = m_slots[slotIndex];
-            const u32 nextSlot = slot.nextSlot;
-            const ComponentInstanceId id{ slotIndex, slot.generation };
-            func(id, m_components[slot.denseIndex]);
-            slotIndex = nextSlot;
-        }
+        ForEachForEntity(*this, entityId, func);
     }
 
     inline virtual void clear()noexcept override{
@@ -708,6 +669,21 @@ private:
         return emplaceWithId(entityId, Forward<Args>(args)...).second();
     }
 
+    template<typename Pool, typename Func>
+    static void ForEachForEntity(Pool& pool, EntityID entityId, Func& func){
+        const EntityList* const list = pool.findEntityList(entityId);
+        if(!list)
+            return;
+        u32 slotIndex = list->headSlot;
+        while(slotIndex != s_InvalidSlot){
+            const HandleSlot& slot = pool.m_slots[slotIndex];
+            const u32 nextSlot = slot.nextSlot;
+            const ComponentInstanceId id{ slotIndex, slot.generation };
+            func(id, pool.m_components[slot.denseIndex]);
+            slotIndex = nextSlot;
+        }
+    }
+
     [[nodiscard]] inline const EntityList* findEntityList(EntityID entityId)const noexcept{
         const u32 entityIndex = entityId.index();
         if(entityIndex >= static_cast<u32>(m_entityLists.size()))
@@ -728,15 +704,6 @@ private:
             slotIndex = m_slots[slotIndex].nextSlot;
         }
         return slotIndex;
-    }
-
-    [[nodiscard]] inline HandleSlot* findLiveSlot(ComponentInstanceId id)noexcept{
-        if(!id.valid() || id.slotIndex >= static_cast<u32>(m_slots.size()))
-            return nullptr;
-        HandleSlot& slot = m_slots[id.slotIndex];
-        if(!slot.alive || slot.generation != id.generation)
-            return nullptr;
-        return AddressOf(slot);
     }
 
     [[nodiscard]] inline const HandleSlot* findLiveSlot(ComponentInstanceId id)const noexcept{

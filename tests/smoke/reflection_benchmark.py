@@ -26,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ab"))
 from gpu_timing_parse import load_name_symbols
 from experiment_statistics import PairedExperimentAnalysis
 from reflection_experiment_analysis import ReflectionExperimentAnalysis
-from reflection_gpu_coverage import (FRAME, CONTROLS, OBSERVED_CONTROLS, KERNELS, KNOWN_SCOPES, ReflectionGpuCoverage)
+from reflection_gpu_coverage import (FRAME, CONTROLS, OBSERVED_CONTROLS, KERNELS, KNOWN_SCOPES, DEPTH_RANGE_POLICY, ReflectionGpuCoverage)
 from window_capture_process_output import CapturedProcessOutput
 from reflection_workload_qualification import ReflectionWorkloadQualification
 from gpu_timing_evidence import GpuTimingEvidence
@@ -115,12 +115,6 @@ def variants_for(family, include_screen=False, include_feedback=False):
     if include_feedback:
         variants += (Variant(LIT_HYBRID_FEEDBACK, LIT_HYBRID, feedback=True),)
     return variants
-
-
-
-
-
-
 
 
 def timed_environment(base, args, variant, timing_file):
@@ -213,7 +207,7 @@ def run_trial(args, variant, block, position, symbols, executable_identity, *, c
                 if len(retained) >= args.sample_intervals:
                     summaries = timing_evidence.summarize_intervals(retained)
                     try:
-                        ReflectionGpuCoverage.validate_coverage(summaries, variant, len(retained), args.minimum_frame_samples, args.mip_count, args.history_samples)
+                        ReflectionGpuCoverage.validate_coverage(summaries, variant, len(retained), args.minimum_frame_samples, args.history_samples)
                         selected = retained
                         break
                     except SmokeFailure as error:
@@ -243,7 +237,7 @@ def run_trial(args, variant, block, position, symbols, executable_identity, *, c
             raise SmokeFailure("executable changed during benchmark")
         scopes = timing_evidence.summarize_intervals(selected)
         result = {LIT_BLOCK: block, LIT_POSITION: position, LIT_VARIANT: asdict(variant), LIT_REPORTS: len(selected), LIT_POSITIVE_FRAME_REPORTS: timing_evidence.positive_frame_reports(selected), "retained_report_range": [retained_start, retained_start + len(selected)],
-            LIT_SCOPES: scopes, LIT_KERNEL_WORK_MS: ReflectionGpuCoverage.kernel_work_ms(scopes, variant, args.mip_count, args.history_samples), LIT_MIP_COUNT: args.mip_count, LIT_RUNTIME_ASSET_IDENTITY: runtime_identity, "artifacts": str(directory)}
+            LIT_SCOPES: scopes, LIT_KERNEL_WORK_MS: ReflectionGpuCoverage.kernel_work_ms(scopes, variant, args.history_samples), LIT_MIP_COUNT: args.mip_count, LIT_RUNTIME_ASSET_IDENTITY: runtime_identity, "artifacts": str(directory)}
         result["runtime_pipeline_cache_after"] = runtime_pipeline_cache_identity(args.working_directory)
         write_json(directory / "summary.json", result, sort_keys=True, allow_nan=False)
         return result
@@ -314,8 +308,6 @@ def runtime_asset_identity(directory):
     if not files:
         raise SmokeFailure("packed runtime resource directory has no authored resources")
     return resource_file_metadata(files, directory)
-
-
 
 
 def parse_args(argv):
@@ -414,7 +406,7 @@ def run(args):
         LIT_MINIMUM_FRAME_SAMPLES: args.minimum_frame_samples, LIT_MIP_COUNT: args.mip_count, "timing_in_flight_ranges": TIMING_IN_FLIGHT_RANGES, "inference": "paired independent blocks; percentile bootstrap 95% CI of mean; no FPS inference",
         "multiplicity": "per-comparison intervals; no family-wide confidence claim", "correctness": "separate diagnostics-on reflection suites must pass for this build",
         "external_controls": "same physical GPU, power state and mesh route; no concurrent GPU jobs or builds", "feature_cost": "increment above current Disabled route, which retains shared infrastructure/classification",
-        "primary_scope": FRAME, "control_scopes": CONTROLS, "observed_control_scopes": OBSERVED_CONTROLS, "depth_scope": "per-mip dispatch; kernel estimate multiplies by native mip count",
+        "primary_scope": FRAME, "control_scopes": CONTROLS, "observed_control_scopes": OBSERVED_CONTROLS, "depth_scope": DEPTH_RANGE_POLICY,
         "temporal_scope": "one dispatch per stable reused frame when history_samples > 1; zero at cap 1", LIT_PRACTICAL_MS: args.practical_ms, LIT_PRACTICAL_FRACTION: args.practical_fraction, LIT_CONTROL_FLOOR_MS: args.control_floor_ms}
     write_json(args.output_directory / "plan.json", plan, sort_keys=True, allow_nan=False)
     trials = []

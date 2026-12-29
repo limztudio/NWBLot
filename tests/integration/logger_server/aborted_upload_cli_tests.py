@@ -18,7 +18,6 @@ LIT_UPLOAD_POLL_SECONDS = 0.02
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "smoke"))
 from window_capture_termination import CaptureProcessTermination
 from window_capture_smoke import (STRICT_LOG_FAILURE_MESSAGES, SmokeFailure, collect_log_delta, ensure_process_running, launch_logserver, require_normal_process_exit)
-from window_capture_logs import full_log_scope
 from window_capture_validation import validate_expected_log_text
 
 LIT_LOOPBACK_HOST = "127.0.0.1"
@@ -72,11 +71,13 @@ def run(executable, output, timeout):
         options = SimpleNamespace(no_logserver=False, logserver_executable=str(staged), log_port=None, working_directory=runtime, timeout=timeout)
         process = second_process = None
         upload = open_upload = None
-        directory = baseline = pattern = None
+        log_scopes = []
         try:
-            process, port, directory, baseline, pattern = launch_logserver(options, staged, environment)
+            process, port, *first_scope = launch_logserver(options, staged, environment)
+            log_scopes.append(first_scope)
             inbox = runtime / "crashes" / "inbox"
-            second_process, second_port, _, _, _ = launch_logserver(options, staged, environment)
+            second_process, second_port, *second_scope = launch_logserver(options, staged, environment)
+            log_scopes.append(second_scope)
             first_marker = b"first independent crash upload\n"
             second_marker = b"second independent crash upload\n"
             upload, first_path = start_partial_upload(port, process, inbox, timeout, first_marker)
@@ -122,9 +123,8 @@ def run(executable, output, timeout):
             if second_process is not None:
                 exit_code, tail = CaptureProcessTermination.terminate_process(second_process, "second logserver upload cleanup", rejected_output=STRICT_LOG_FAILURE_MESSAGES)
                 require_normal_process_exit(exit_code, tail, LIT_SECOND_LOGSERVER)
-            if directory is not None:
-                full_baseline, full_pattern = full_log_scope(baseline, pattern)
-                logs = collect_log_delta(directory, full_baseline, full_pattern)
+            if log_scopes:
+                logs = "\n".join(collect_log_delta(*scope) for scope in log_scopes)
                 (output / "logger.log").write_text(logs, encoding=LIT_UTF_8)
                 validate_expected_log_text(logs, (), STRICT_LOG_FAILURE_MESSAGES)
     (output / "evidence.json").write_text(json.dumps(evidence, indent=2) + "\n", encoding=LIT_UTF_8)

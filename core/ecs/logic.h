@@ -6,6 +6,7 @@
 
 
 #include "entity.h"
+#include "logic_field_kind.h"
 
 #include <global/name.h>
 #include <global/not_null.h>
@@ -22,40 +23,6 @@ NWB_ECS_BEGIN
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-namespace LogicFieldKind{
-    enum Enum : u8{
-        None = 0u,
-        Bool = 1u,
-        I8 = 2u,
-        I16 = 3u,
-        I32 = 4u,
-        I64 = 5u,
-        U8 = 6u,
-        U16 = 7u,
-        U32 = 8u,
-        U64 = 9u,
-        F32 = 10u,
-        F64 = 11u,
-        F32x2 = 12u,
-        F32x3 = 13u,
-        F32x4 = 14u,
-        I32x2 = 15u,
-        I32x3 = 16u,
-        I32x4 = 17u,
-        U32x2 = 18u,
-        U32x3 = 19u,
-        U32x4 = 20u,
-        Name = 21u,
-        String = 22u,
-        CompactString = 23u,
-        AssetRef = 24u,
-        EnumValue = 25u,
-        AssetRefList = 26u,
-        kCount = 27u
-    };
-};
 
 
 struct LogicEnumEntryDescriptor{

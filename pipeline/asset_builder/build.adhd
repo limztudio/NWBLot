@@ -51,6 +51,19 @@ Optional<usize> TryClampManifestHashReserveCount(const u64 plannedFileCount){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+b8 AppendAssetBuilderScriptRoots(const Path repo, const Vector<Path> roots, const StringView kind, mut Vector<GlobalPath> destination){
+    destination.reserve(roots.size());
+    for(const Path root : roots){
+        const auto absolute = ResolveAbsolutePath(repo, root);
+        if(!absolute.has_value()){
+            error("AssetBuilder: failed to resolve {} root '{}': {}", kind, PathToString(root), ErrorCodeMessage(absolute.error()));
+            return false;
+        }
+        AppendOwnedPath(destination, absolute.value());
+    }
+    return true;
+}
+
 b8 ResolveCookPaths(const AssetBuildOptions options, mut CookFileCatalog catalog){
     if(!ValidateAssetBuilderPathInputs(!options.assetRoots.empty(), !options.outputDirectory.empty()))
         return false;
@@ -71,33 +84,12 @@ b8 ResolveCookPaths(const AssetBuildOptions options, mut CookFileCatalog catalog
         }
         catalog.appendRoot(absolute.value(), root.virtualRoot.view());
     }
-    catalog.paths.logicRoots.reserve(options.logicRoots.size());
-    for(const Path root : options.logicRoots){
-        const auto absolute = ResolveAbsolutePath(repo.value(), root);
-        if(!absolute.has_value()){
-            error("AssetBuilder: failed to resolve logic root '{}': {}", PathToString(root), ErrorCodeMessage(absolute.error()));
-            return false;
-        }
-        catalog.appendLogicRoot(absolute.value());
-    }
-    catalog.paths.subsystemRoots.reserve(options.subsystemRoots.size());
-    for(const Path root : options.subsystemRoots){
-        const auto absolute = ResolveAbsolutePath(repo.value(), root);
-        if(!absolute.has_value()){
-            error("AssetBuilder: failed to resolve subsystem root '{}': {}", PathToString(root), ErrorCodeMessage(absolute.error()));
-            return false;
-        }
-        catalog.appendSubsystemRoot(absolute.value());
-    }
-    catalog.paths.shaderRoots.reserve(options.shaderRoots.size());
-    for(const Path root : options.shaderRoots){
-        const auto absolute = ResolveAbsolutePath(repo.value(), root);
-        if(!absolute.has_value()){
-            error("AssetBuilder: failed to resolve shader root '{}': {}", PathToString(root), ErrorCodeMessage(absolute.error()));
-            return false;
-        }
-        catalog.appendShaderRoot(absolute.value());
-    }
+    if(
+        !AppendAssetBuilderScriptRoots(repo.value(), options.logicRoots, "logic", catalog.paths.logicRoots)
+        || !AppendAssetBuilderScriptRoots(repo.value(), options.subsystemRoots, "subsystem", catalog.paths.subsystemRoots)
+        || !AppendAssetBuilderScriptRoots(repo.value(), options.shaderRoots, "shader", catalog.paths.shaderRoots)
+    )
+        return false;
     const auto output = ResolveAbsolutePath(repo.value(), options.outputDirectory);
     if(!output.has_value()){
         LogOutputDirectoryResolveFailure(PathToString(options.outputDirectory), ErrorCodeMessage(output.error()));

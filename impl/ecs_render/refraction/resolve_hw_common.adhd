@@ -26,21 +26,20 @@
 #define NWB_REFRACTION_ALL_TRANSPARENT_REFRACTIVE 0
 #endif
 
+#define NWB_REFRACTION_TRACE_BACKGROUND (!NWB_REFRACTION_CSG_FAST && !NWB_REFRACTION_CSG_STREAM && !(NWB_REFRACTION_CSG_DEFERRED_RESUME && NWB_REFRACTION_ALL_TRANSPARENT_REFRACTIVE && !NWB_REFRACTION_DIAGNOSTICS))
+
 #include "resolve_common.adhd"
 #include "impl/ecs_render/raytrace/material_context_slots_types.adhd"
 #include "impl/ecs_render/mesh/bindless_heap_mesh.adhd"
-#if !NWB_REFRACTION_CSG_FAST && !NWB_REFRACTION_CSG_STREAM && !(NWB_REFRACTION_CSG_DEFERRED_RESUME && NWB_REFRACTION_ALL_TRANSPARENT_REFRACTIVE && !NWB_REFRACTION_DIAGNOSTICS)
+#if NWB_REFRACTION_TRACE_BACKGROUND
 #include "impl/ecs_render/scene/lighting.adhd"
 #else
 #include "impl/ecs_render/scene/buffer.adhd"
 #endif
 #include "interface_hit.adhd"
 #include "diagnostics.adhd"
-#if !NWB_REFRACTION_CSG_FAST && !NWB_REFRACTION_CSG_STREAM && !(NWB_REFRACTION_CSG_DEFERRED_RESUME && NWB_REFRACTION_ALL_TRANSPARENT_REFRACTIVE && !NWB_REFRACTION_DIAGNOSTICS)
+#if NWB_REFRACTION_TRACE_BACKGROUND
 #include "hardware_background_trace.adhd"
-#endif
-#ifndef NWB_REFRACTION_CSG_DEFERRED_RESUME
-#define NWB_REFRACTION_CSG_DEFERRED_RESUME 0
 #endif
 
 #ifndef NWB_REFRACTION_LDS_OPAQUE_COUNT
@@ -50,17 +49,16 @@
 #if NWB_REFRACTION_CSG_FAST || NWB_REFRACTION_CSG_STREAM || NWB_REFRACTION_CSG_DEFERRED_RESUME
 #include "resolve_hw_records.adhd"
 #endif
-#if NWB_REFRACTION_CSG_FAST
+#if NWB_REFRACTION_CSG_FAST || NWB_REFRACTION_CSG_STREAM
 #include "impl/ecs_render/optics/ray_precision.adhd"
+#if NWB_REFRACTION_CSG_FAST || NWB_REFRACTION_CSG_ANALYTIC_ONLY
 #include "impl/ecs_render/csg/ray_streaming_common.adhd"
-#include "resolve_hw_csg_entry.adhd"
-#elif NWB_REFRACTION_CSG_STREAM && NWB_REFRACTION_CSG_ANALYTIC_ONLY
-#include "impl/ecs_render/optics/ray_precision.adhd"
-#include "impl/ecs_render/csg/ray_streaming_common.adhd"
-#elif NWB_REFRACTION_CSG_STREAM
-#include "impl/ecs_render/optics/ray_precision.adhd"
+#else
 #include "impl/ecs_render/csg/ray_streaming_hw.adhd"
+#endif
+#if NWB_REFRACTION_CSG_FAST || !NWB_REFRACTION_CSG_ANALYTIC_ONLY
 #include "resolve_hw_csg_entry.adhd"
+#endif
 #endif
 
 #if NWB_CSG_RAY_USE_LDS_HEADER && !NWB_REFRACTION_CSG_FAST
@@ -738,7 +736,7 @@ b8 NwbRefractionTryResolveHardware(
             else{
                 fallbackFastValid = NwbCsgRaySupportsGlobalFastPath(NWB_REFR_HDR(csgHeader));
                 if(fallbackFastValid){
-                    fastClosest = NwbRayTraceClosestGeometryHitWithSharedQuery(tlas, s_ShaderRayTracingAllInstanceMask, origin, rayDirection, minimum, maximum, sharedQuery);
+                    fastClosest = NwbRayTraceClosestGeometryHitWithSharedQuery<true>(tlas, s_ShaderRayTracingAllInstanceMask, origin, rayDirection, minimum, maximum, sharedQuery);
                     u32 defExcludeInst = s_ShaderCsgRayInvalidIndex;
                     if(!needEntry && !insideVolume && association.valid && !exitedViaCap)
                         defExcludeInst = association.primaryInstance;
@@ -787,7 +785,7 @@ b8 NwbRefractionTryResolveHardware(
                 );
 #if !NWB_RT_NO_GEOMETRY_MATRIX
                 if(fromResume && keptFast && geometry.hit)
-                    geometry.worldToObject = NwbRefractionReconstructWorldToObject(csgContextSlot, instanceMaterialHeapSlot, instanceHeapSlot, geometry.instance);
+                    geometry.worldToObject = NwbOpticalReconstructWorldToObject<true>(csgContextSlot, instanceMaterialHeapSlot, instanceHeapSlot, geometry.instance);
 #endif
             }
             NwbRefractionCountQueryWork(geometry);
@@ -795,9 +793,9 @@ b8 NwbRefractionTryResolveHardware(
 #else
         {
 #if NWB_REFRACTION_CSG_STREAM
-            geometry = NwbRayTraceClosestGeometryHitWithSharedQueryNoMatrix(tlas, traceMask, origin, rayDirection, minimum, maximum, sharedQuery);
+            geometry = NwbRayTraceClosestGeometryHitWithSharedQuery<false>(tlas, traceMask, origin, rayDirection, minimum, maximum, sharedQuery);
 #elif NWB_REFRACTION_CSG_FAST
-            geometry = NwbRayTraceClosestGeometryHitWithSharedQueryNoMatrix(tlas, s_ShaderRayTracingAllInstanceMask, origin, rayDirection, minimum, maximum, sharedQuery);
+            geometry = NwbRayTraceClosestGeometryHitWithSharedQuery<false>(tlas, s_ShaderRayTracingAllInstanceMask, origin, rayDirection, minimum, maximum, sharedQuery);
 #else
             geometry = NwbRayTraceClosestGeometryHit(tlas, csgContextSlot, instanceMaterialHeapSlot, origin, rayDirection, minimum, maximum);
 #endif
@@ -813,11 +811,7 @@ b8 NwbRefractionTryResolveHardware(
 #if !NWB_REFRACTION_CSG_ANALYTIC_ONLY
                 if(insideVolume){
                     f32 segCutEntry = minimum;
-                    b8 insideCutsPossible = false;
-                    if(NwbCsgRayHitsOpaqueReceivers(NWB_REFR_HDR(postCsgHeader), origin, rayDirection, minimum, maximum))
-                        insideCutsPossible = NwbCsgRayGlobalCutterEntryT(NWB_REFR_HDR(postCsgHeader), origin, rayDirection, minimum, maximum, segCutEntry);
-                    else
-                        insideCutsPossible = NwbCsgRayTransparentCutterEntryT(NWB_REFR_HDR(postCsgHeader), origin, rayDirection, minimum, maximum, segCutEntry);
+                    const b8 insideCutsPossible = NwbCsgRayInsideCutsPossible(NWB_REFR_HDR(postCsgHeader), origin, rayDirection, minimum, maximum, segCutEntry);
                     if(!insideCutsPossible)
                         csgCertified = true;
                 }
@@ -899,8 +893,7 @@ b8 NwbRefractionTryResolveHardware(
             f32 capT = geometry.distance;
             u32 capCutter = s_ShaderCsgRayInvalidIndex;
             VectorSingle capNormal = VectorSingle(0.0f);
-            const u32 sharedClosedTransFlags = s_ShaderCsgRayHeaderNoOrdinaryTransparent | s_ShaderCsgRayHeaderAllTransparentClosed | s_ShaderCsgRayHeaderSharedTransparentCutterSlice;
-            const b8 p0OutsideOtherTrans = (uniqueEntryAssociated && internalBounce == 0u) || (((NWB_REFR_HDR(capCsgHeader).headerFlags & sharedClosedTransFlags) == sharedClosedTransFlags) && geometry.hit && geometry.instance == association.primaryInstance && !geometry.frontFace);
+            const b8 p0OutsideOtherTrans = (uniqueEntryAssociated && internalBounce == 0u) || (NwbCsgRayHasSharedClosedTransparentSlice(NWB_REFR_HDR(capCsgHeader)) && geometry.hit && geometry.instance == association.primaryInstance && !geometry.frontFace);
             if(NwbCsgRayTryExactBoxInteriorCap<false, true>(
                 csgContextSlot,
                 NWB_REFR_HDR(capCsgHeader),
@@ -1077,8 +1070,7 @@ b8 NwbRefractionTryResolveHardware(
                 u32 streamInstFlags = 0u;
                 if(insideVolume)
                     streamInstFlags = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, NWB_REFR_HDR(csgHeader), streamInst).z;
-                const u32 sharedClosedTransFlags = s_ShaderCsgRayHeaderNoOrdinaryTransparent | s_ShaderCsgRayHeaderAllTransparentClosed | s_ShaderCsgRayHeaderSharedTransparentCutterSlice;
-                const b8 sharedClosedTransOk = ((NWB_REFR_HDR(csgHeader).headerFlags & sharedClosedTransFlags) == sharedClosedTransFlags) && geometry.hit && geometry.instance == streamInst && !geometry.frontFace;
+                const b8 sharedClosedTransOk = NwbCsgRayHasSharedClosedTransparentSlice(NWB_REFR_HDR(csgHeader)) && geometry.hit && geometry.instance == streamInst && !geometry.frontFace;
                 if(
                     insideVolume
                     && (entry.bias * 2.0f) <= (s_CsgReceiverMaskPadScale - 1.0f) * s_ShaderCsgBoundsEpsilon

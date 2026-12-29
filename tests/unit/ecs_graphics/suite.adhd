@@ -128,7 +128,6 @@ class CsgShadowSnapshotContext{
         this.snapshot = this.snapshotStorage.constructIn(this.testWorld.arena);
     }
     public b8 build(const Span<CsgShadowReceiverInput> receivers){ return BuildCsgShadowSnapshot(this.registry, receivers, this.testWorld.world, this.snapshot); }
-    public b8 buildEmpty(){ return this.build(Span<CsgShadowReceiverInput>()); }
     public EntityID addReceiver(const Name group, const b8 skinned){
         auto entity = this.testWorld.world.createEntity();
         if(skinned)
@@ -151,9 +150,6 @@ class CsgShadowSnapshotContext{
         mut CsgCutterComponent cutter = this.testWorld.world.entity(id).getComponent<CsgCutterComponent>();
         cutter.shapeToWorld = f32x4x4(MatrixTranslation(x, y, z));
         cutter.worldToShape = f32x4x4(MatrixTranslation(-x, -y, -z));
-    }
-    public void setCutterParameters(const EntityID id, const VectorSingle parameter){
-        SetCsgCutterParameters(parameter, this.testWorld.world.entity(id).getComponent<CsgCutterComponent>());
     }
 }
 
@@ -180,14 +176,6 @@ GpuTaskId MakeSuiteGpuTaskId(const u32 generation, const u32 index){
     id.generation = generation;
     id.index = index;
     return id;
-}
-
-void SetCsgCutterParameters(const VectorSingle parameter, mut CsgCutterComponent cutter){
-    const f32x4 stored(parameter);
-    const Span<u8> bytes = PodBytes(stored);
-    cutter.parameterBytes.resize(bytes.size());
-    for(usize i = 0u; i < bytes.size(); ++i)
-        cutter.parameterBytes[i] = bytes[i];
 }
 
 CsgShadowReceiverInput MakeCsgReceiverInput(const EntityID entity){
@@ -759,6 +747,38 @@ void VerifyCsgShadowSnapshot_CullsOnlyFiniteOutsideCuttersWithTrustedReceiverBou
 }
 
 
+void VerifyCsgShadowSnapshot_PreservesSharedTransparentSliceWhenBoundsCullAllCuttersForOneSolid(){
+    CsgShadowSnapshotContext context;
+    ASSERT_TRUE(RegisterBuiltInCsgShapeTypes(context.registry));
+    Array<CsgShadowReceiverInput, 2> inputs;
+    for(mut CsgShadowReceiverInput input : inputs){
+        input = MakeCsgReceiverInput(context.addReceiver());
+        input.receiverPass = CsgReceiverPass::Transparent;
+        input.hasSolidTopology = true;
+    }
+    inputs[1u].worldMin = f32x3u(18.0f, -2.0f, -2.0f);
+    inputs[1u].worldMax = f32x3u(22.0f, 2.0f, 2.0f);
+    ASSERT_TRUE(context.addCutter(s_CsgBoxShapeName).valid());
+    ASSERT_TRUE(SuiteBuildCsgSnapshot(context, inputs));
+    ASSERT_EQ(context.snapshot.receiverRanges.size(), 2u);
+    EXPECT_EQ(context.snapshot.receiverRanges[0u].cutterCount, 1u);
+    EXPECT_EQ(context.snapshot.receiverRanges[1u].cutterCount, 0u);
+    EXPECT_TRUE(HasActiveShadowCsgRange(context.snapshot.receiverRanges[1u]));
+    EXPECT_TRUE((context.snapshot.receiverRanges[1u].flags & s_ShaderCsgRayReceiverTransparent) != 0u);
+    EXPECT_TRUE((context.snapshot.headerFlags & s_ShaderCsgRayHeaderSharedTransparentCutterSlice) != 0u);
+    EXPECT_TRUE((context.snapshot.headerFlags & s_ShaderCsgRayHeaderNoOrdinaryTransparent) != 0u);
+    EXPECT_TRUE(context.snapshot.transparentReceiverMax.x >= 22.0f);
+    EXPECT_TRUE(context.snapshot.singleExactBoxCutter);
+
+    const u64 identity = context.snapshot.identity;
+    inputs[1u].hasSolidTopology = false;
+    ASSERT_TRUE(SuiteBuildCsgSnapshot(context, inputs));
+    EXPECT_FALSE(HasActiveShadowCsgRange(context.snapshot.receiverRanges[1u]));
+    EXPECT_EQ(context.snapshot.headerFlags & s_ShaderCsgRayHeaderNoOrdinaryTransparent, 0u);
+    EXPECT_TRUE(context.snapshot.transparentReceiverMax.x < 18.0f);
+    EXPECT_NE(context.snapshot.identity, identity);
+}
+
 void VerifyCsgShadowSnapshot_CutterLimitFallsBackForTheWholeReceiverWithoutPartialSubtraction(){
     CsgShadowSnapshotContext context = CsgShadowSnapshotContext();
     ASSERT_TRUE(RegisterBuiltInCsgShapeTypes(context.registry));
@@ -810,6 +830,9 @@ void VerifyCsgShadowSnapshot_RepeatedSameSizeBuildsClearDisabledAndUnsupportedRe
     ASSERT_TRUE(secondCutter.valid());
     ASSERT_TRUE(SuiteBuildCsgSnapshot(context, inputs));
     ASSERT_EQ(context.snapshot.receiverRanges.size(), 2u);
+    EXPECT_FALSE(context.snapshot.cutterClassification.allExactBoxes);
+    EXPECT_TRUE(context.snapshot.cutterClassification.allBuiltInAnalytic);
+    EXPECT_FALSE(context.snapshot.singleExactBoxCutter);
     EXPECT_EQ(context.snapshot.receiverRanges[0u].cutterCount, 1u);
     EXPECT_EQ(context.snapshot.receiverRanges[1u].firstCutter, 1u);
     context.testWorld.world.entity(inputs[0u].entity).getComponent<StaticCsgMeshComponent>().enabled = false;
@@ -856,6 +879,9 @@ void VerifyCsgShadowSnapshot_HardwareRootExclusionAndDisabledReceiversClearCaptu
     SuiteAppendIdentityCsgReceiver(state, receiver, mesh);
     ASSERT_TRUE(SuiteFinishLightSpaceCsgGather(context, state));
     ASSERT_TRUE(state.snapshot.hasCsg);
+    EXPECT_TRUE(state.snapshot.cutterClassification.allExactBoxes);
+    EXPECT_TRUE(state.snapshot.cutterClassification.allBuiltInAnalytic);
+    EXPECT_TRUE(state.snapshot.singleExactBoxCutter);
     ASSERT_GE(state.bytes.size(), s_SuiteCsgRangeMembershipOffset + 4u);
     const u32 membershipOffset = ReadSuiteU32LittleEndian(state.bytes, s_SuiteCsgRangeMembershipOffset);
     EXPECT_NE(membershipOffset, 0u);
@@ -879,6 +905,9 @@ void VerifyCsgShadowSnapshot_HardwareRootExclusionAndDisabledReceiversClearCaptu
     SuiteAppendIdentityCsgReceiver(state, receiver, mesh);
     ASSERT_TRUE(SuiteFinishLightSpaceCsgGather(context, state));
     EXPECT_FALSE(state.snapshot.hasCsg);
+    EXPECT_FALSE(state.snapshot.cutterClassification.allExactBoxes);
+    EXPECT_FALSE(state.snapshot.cutterClassification.allBuiltInAnalytic);
+    EXPECT_FALSE(state.snapshot.singleExactBoxCutter);
     EXPECT_EQ(state.snapshot.identity, 0u);
     EXPECT_TRUE(state.bytes.empty());
 }
@@ -1105,6 +1134,29 @@ void VerifyEcsGraphics_CsgCutterWorkBoundsKeepUnknownReceiverFallbacksAndResetPr
     EXPECT_FLOAT_EQ(work.maxBounds.x, 1.0f);
 }
 
+void VerifyEcsGraphics_CsgWorkRegionProjectsLocalAndWorldBoundsConsistently(){
+    const MatrixSingle projection = MatrixIdentity();
+    const MatrixSingle transform = MatrixTranslation(0.5f, -0.25f, 0.0f);
+    CsgFrameWorkRegion localRegion;
+    localRegion.expandLocalBounds(transform, projection, VectorSingle(-0.25f, -0.25f, 0.0f, 0.0f), VectorSingle(0.25f, 0.25f, 1.0f, 0.0f), 800u, 600u);
+    CsgFrameWorkRegion worldRegion;
+    worldRegion.expandWorldBounds(projection, VectorSingle(0.25f, -0.5f, 0.0f, 0.0f), VectorSingle(0.75f, 0.0f, 1.0f, 0.0f), 800u, 600u);
+    ASSERT_TRUE(localRegion.bounded());
+    ASSERT_TRUE(worldRegion.bounded());
+    EXPECT_EQ(localRegion.minX, 498u);
+    EXPECT_EQ(localRegion.minY, 298u);
+    EXPECT_EQ(localRegion.maxX, 702u);
+    EXPECT_EQ(localRegion.maxY, 452u);
+    EXPECT_EQ(worldRegion.minX, localRegion.minX);
+    EXPECT_EQ(worldRegion.minY, localRegion.minY);
+    EXPECT_EQ(worldRegion.maxX, localRegion.maxX);
+    EXPECT_EQ(worldRegion.maxY, localRegion.maxY);
+
+    const MatrixSingle invalidTransform = MatrixTranslation(bit_cast<f32>(s_F32InfinityBits), 0.0f, 0.0f);
+    localRegion.expandLocalBounds(invalidTransform, projection, VectorSingle(0.0f), VectorSingle(1.0f), 800u, 600u);
+    EXPECT_TRUE(localRegion.fullFrame);
+}
+
 void VerifyEcsGraphics_CsgReceiverWorkRegionFallsBackConservativelyAndClampsLargeProjections(){
     CsgFrameWorkRegion unknown = CsgFrameWorkRegion();
     const CsgWorkRect unknownRect = unknown.resolveRect(1001u, 701u);
@@ -1256,6 +1308,8 @@ NWB_ADHD_GTEST(AvboitComputeEmulationValidator, RejectsStrayAndOversizedSharedPh
 NWB_ADHD_GTEST(CsgShadowSnapshot, CullsOnlyFiniteOutsideCuttersWithTrustedReceiverBounds, VerifyCsgShadowSnapshot_CullsOnlyFiniteOutsideCuttersWithTrustedReceiverBounds)
 
 
+NWB_ADHD_GTEST(CsgShadowSnapshot, PreservesSharedTransparentSliceWhenBoundsCullAllCuttersForOneSolid, VerifyCsgShadowSnapshot_PreservesSharedTransparentSliceWhenBoundsCullAllCuttersForOneSolid)
+
 NWB_ADHD_GTEST(CsgShadowSnapshot, CutterLimitFallsBackForTheWholeReceiverWithoutPartialSubtraction, VerifyCsgShadowSnapshot_CutterLimitFallsBackForTheWholeReceiverWithoutPartialSubtraction)
 
 NWB_ADHD_GTEST(CsgShadowSnapshot, MalformedAndUnregisteredCuttersFollowRasterSkipSemantics, VerifyCsgShadowSnapshot_MalformedAndUnregisteredCuttersFollowRasterSkipSemantics)
@@ -1278,6 +1332,7 @@ NWB_ADHD_GTEST(EcsGraphics, CsgCutterWorkBoundsIgnoreUntrustedReceiverAndKeepTru
 
 NWB_ADHD_GTEST(EcsGraphics, CsgCutterWorkBoundsKeepUnknownReceiverFallbacksAndResetPreviousBounds, VerifyEcsGraphics_CsgCutterWorkBoundsKeepUnknownReceiverFallbacksAndResetPreviousBounds)
 
+NWB_ADHD_GTEST(EcsGraphics, CsgWorkRegionProjectsLocalAndWorldBoundsConsistently, VerifyEcsGraphics_CsgWorkRegionProjectsLocalAndWorldBoundsConsistently)
 NWB_ADHD_GTEST(EcsGraphics, CsgReceiverWorkRegionFallsBackConservativelyAndClampsLargeProjections, VerifyEcsGraphics_CsgReceiverWorkRegionFallsBackConservativelyAndClampsLargeProjections)
 
 

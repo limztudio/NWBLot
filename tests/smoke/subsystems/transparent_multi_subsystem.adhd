@@ -29,7 +29,6 @@ class TransparentMultiSubsystem : ISubsystem{
     private f32 m_frozenAngle = 0.0f;
     private u32 m_rendererBaselineRenderedFrameCount = 0u;
     private b8 m_rendererBaselineCapturePaused = false;
-    private b8 m_frameLaggedAsyncLightingUnfocusedPassRegistered = false;
     private b8 m_frameLaggedAsyncLightingEnabled = true;
 
     public b8 initialize(mut SubsystemContext context)override{
@@ -41,8 +40,7 @@ class TransparentMultiSubsystem : ISubsystem{
         this.m_timingRenderPass = MakeUnique<AvboitTimingRenderPass>(rt.graphics);
         this.m_fpsProbe = MakeUnique<FpsProbe>(label);
         this.m_gpuPassTimingProbe = MakeUnique<GpuPassTimingProbe>(label);
-        this.m_frameLaggedAsyncLightingUnfocusedPass = MakeUnique<TimingProbeUnfocusedPass>(rt.graphics);
-        if(!this.m_timingRenderPass.valid() || !this.m_fpsProbe.valid() || !this.m_gpuPassTimingProbe.valid() || !this.m_frameLaggedAsyncLightingUnfocusedPass.valid())
+        if(!this.m_timingRenderPass.valid() || !this.m_fpsProbe.valid() || !this.m_gpuPassTimingProbe.valid())
             return false;
 
         this.m_rotationSpeed = ParseTransparentMultiRotationSpeed(this.causticSphere);
@@ -54,8 +52,16 @@ class TransparentMultiSubsystem : ISubsystem{
         b8 causticTiming = false;
         if(this.causticSphere)
             causticTiming = ReadSmokeEnvironmentFlag(s_TransparentMultiCausticTimingEnvironment);
-        if((causticTiming || ReadSmokeEnvironmentFlag("NWB_AVBOIT_SMOKE_TIMING")) && !this.m_timingRenderPass.deref().start(causticTiming))
-            return false;
+        if(causticTiming || ReadSmokeEnvironmentFlag("NWB_AVBOIT_SMOKE_TIMING")){
+            if(!this.m_timingRenderPass.deref().start(causticTiming))
+                return false;
+        }
+        else if(this.frameLaggedAsyncLighting){
+            this.m_frameLaggedAsyncLightingUnfocusedPass = MakeUnique<TimingProbeUnfocusedPass>(rt.graphics);
+            if(!this.m_frameLaggedAsyncLightingUnfocusedPass.valid())
+                return false;
+            this.m_frameLaggedAsyncLightingUnfocusedPass.deref().registerPass();
+        }
 
         if(this.causticSphere && !ConfigureSmokeFramebufferCapture(
             CausticSphereProjectName(),
@@ -66,11 +72,8 @@ class TransparentMultiSubsystem : ISubsystem{
             return false;
 
         rt.input.addHandlerToBack(this.m_arrowYawInput);
-        if(this.frameLaggedAsyncLighting){
-            rt.graphics.addRenderPassToBack(this.m_frameLaggedAsyncLightingUnfocusedPass.deref());
-            this.m_frameLaggedAsyncLightingUnfocusedPassRegistered = true;
+        if(this.frameLaggedAsyncLighting)
             rt.input.addHandlerToBack(this.m_frameLaggedAsyncLightingToggleInput);
-        }
 
         f32 cameraDistance = s_TransparentCameraStartDepth;
         if(this.causticSphere && causticTiming){
@@ -185,13 +188,10 @@ class TransparentMultiSubsystem : ISubsystem{
             this.m_timingRenderPass.deref().stop();
         rt.graphics.setFrameSubmissionSuspended(false);
         rt.input.removeHandler(this.m_arrowYawInput);
-        if(this.frameLaggedAsyncLighting){
+        if(this.frameLaggedAsyncLighting)
             rt.input.removeHandler(this.m_frameLaggedAsyncLightingToggleInput);
-            if(this.m_frameLaggedAsyncLightingUnfocusedPassRegistered && this.m_frameLaggedAsyncLightingUnfocusedPass.valid()){
-                rt.graphics.removeRenderPass(this.m_frameLaggedAsyncLightingUnfocusedPass.deref());
-                this.m_frameLaggedAsyncLightingUnfocusedPassRegistered = false;
-            }
-        }
+        if(this.m_frameLaggedAsyncLightingUnfocusedPass.valid())
+            this.m_frameLaggedAsyncLightingUnfocusedPass.deref().stop();
         if(this.causticSphere)
             StopAndResetSmokeFramebufferCapture(this.m_framebufferCapture);
         this.m_timingRenderPass.reset();

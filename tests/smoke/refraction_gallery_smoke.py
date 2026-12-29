@@ -14,6 +14,7 @@ from smoke_capture_suite import build_window_capture_command, run_window_capture
 from window_capture_image import analyze_rgb_rows
 from window_capture_image_codec import Bmp24Codec
 from refraction_gallery_publisher import LIT_GALLERY_HTML, RefractionGalleryPublisher
+from window_capture_environment import FRAMEBUFFER_CAPTURE_VARIABLES
 from window_capture_smoke import SKIP_EXIT_CODE, SmokeFailure
 
 LIT_CAPTURE_TIMEOUT_MARGIN_SECONDS = 30
@@ -123,7 +124,7 @@ def capture_environment(case, variant, inherited=None):
     for name in ("NWB_REFRACTION_SMOKE_LIFECYCLE", "NWB_REFRACTION_SMOKE_EXTENT", "NWB_REFRACTION_SMOKE_TIMING", "NWB_REFRACTION_SMOKE_DENSITY", "NWB_REFRACTION_FRAME_GRAPH_SNAPSHOT_PATH"):
         env.pop(name, None)
     for name in (LIT_NWB_REFRACTION_SMOKE_CASE, LIT_NWB_REFRACTION_SMOKE_GEOMETRY, LIT_NWB_REFRACTION_SMOKE_ENABLED, LIT_NWB_REFRACTION_SMOKE_HARDWARE, "NWB_RENDERER_BASELINE_CAPTURE_FREEZE_FRAME", LIT_NWB_RENDERER_BASELINE_FIXED_DELTA_SECONDS,
-        "NWB_SMOKE_FRAMEBUFFER_CAPTURE_PATH", "NWB_SMOKE_FRAMEBUFFER_CAPTURE_FRAME_COUNT",):
+        *FRAMEBUFFER_CAPTURE_VARIABLES,):
         env.pop(name, None)
     env[LIT_NWB_REFRACTION_SMOKE_CASE] = case
     env[LIT_NWB_REFRACTION_SMOKE_GEOMETRY] = LIT_ENABLED_FLAG if variant == LIT_GEOMETRY else LIT_DISABLED_FLAG

@@ -13,6 +13,7 @@ import sys
 import caustic_quality_smoke
 from caustic_optical_image_evidence import VARIANTS, CausticOpticalImageEvidence
 from smoke_capture_suite import build_window_capture_command, run_window_capture_subprocess, write_evidence_gallery_report
+from renderer_workload_log_policy import LIT_HARDWARE_TRANSPARENT_SHADOW_DISPATCH_LOG
 from window_capture_image_codec import Bmp24Codec
 from window_capture_smoke import SKIP_EXIT_CODE, SmokeFailure
 
@@ -29,7 +30,6 @@ LIT_TIMEOUT = "--timeout"
 LIT_LOG = ".log"
 LIT_REFLECTION_RESOLVE_HARDWARE = "Reflection resolve: hardware"
 LIT_NATURAL_SOFTWARE_SHADOW_ROUTE_SELECTED = "natural software-only shadow route selected because RayQuery-capable hardware is unavailable"
-LIT_HARDWARE_TRANSPARENT_SHADOW_DISPATCH_LOG = "RendererSystem: dispatched hardware transparent shadow traversal"
 LIT_LOGSERVER_EXECUTABLE = "--logserver-executable"
 LIT_UTF_8 = "utf-8"
 LIT_STORE_TRUE = "store_true"

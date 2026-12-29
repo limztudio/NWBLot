@@ -872,28 +872,7 @@ b8 NwbCsgRayCertifyExteriorHitImpl<const b8 refineAnalytic>(
     if(!NwbCsgRaySupportsGlobalFastPath(header))
         return false;
     const f32 pad = Max(hitTol, s_ShaderCsgBoundsEpsilon);
-    const f32 checkT = hitT + pad;
-    f32 opqEntry = minimum;
-    f32 opqExit = checkT;
-    const b8 hitsOpq = NwbCsgRayHitsOpaqueReceiversSegment(header, origin, direction, minimum, checkT, opqEntry, opqExit);
-    f32 transEntry = minimum;
-    f32 transExit = checkT;
-    const b8 hitsTrans = NwbCsgRayHitsTransparentReceiversSegment(header, origin, direction, minimum, checkT, transEntry, transExit);
-    if(!hitsOpq && !hitsTrans)
-        return true;
-    b8 opqCuts = false;
-    if(hitsOpq){
-        f32 opqCutEntryT = opqEntry;
-        if(NwbCsgRayOpaqueCutterEntryT(header, origin, direction, opqEntry, opqExit, opqCutEntryT))
-            opqCuts = !NwbCsgRayHitStrictlyBeforeCut(minimum, true, opqCutEntryT, true, checkT);
-    }
-    b8 transCuts = false;
-    if(hitsTrans){
-        f32 transCutEntryT = transEntry;
-        if(NwbCsgRayTransparentCutterEntryT(header, origin, direction, transEntry, transExit, transCutEntryT))
-            transCuts = !NwbCsgRayHitStrictlyBeforeCut(minimum, true, transCutEntryT, true, checkT);
-    }
-    if(!opqCuts && !transCuts)
+    if(!NwbCsgRaySegmentMayReachCutters(header, origin, direction, minimum, hitT + pad))
         return true;
     const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
     const VectorSingle d3 = VectorSingle(direction.xyz, 0.0f);
@@ -1951,24 +1930,8 @@ b8 NwbCsgRayTryExactBoxInteriorCap<const b8 requireCapPosClear, const b8 allowFr
     }
 #if !NWB_CSG_EXACT_BOX_ONLY
 #if NWB_CSG_BUILTIN_ANALYTIC_ONLY
-    else{
-        const VectorSingle shapePos = NwbCsgTransformWorldToShape(capPos, bestCutter);
-        if((bestFlags & s_ShaderCsgCutterFlagExactSphere) != 0u){
-            const VectorSingle shapeNormal = NwbSafeFrameNormalize(VectorSingle(shapePos.xyz, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-            if(!NwbCsgShapeNormalToWorldCapNormal(shapeNormal, bestCutter, capNormal))
-                return false;
-        }
-        else if((bestFlags & s_ShaderCsgCutterFlagExactCapsule) != 0u){
-            const f32 halfHeight = bestCutter.parameter0.y;
-            const VectorSingle axisPoint = VectorSingle(0.0f, Clamp(shapePos.y, -halfHeight, halfHeight), 0.0f, 0.0f);
-            const VectorSingle shapeNormal = NwbSafeFrameNormalize(VectorSingle(shapePos.xyz, 0.0f) - axisPoint, VectorSingle(0.0f, cast<f32>(NwbCsgNonZeroSign(shapePos.y)), 0.0f, 0.0f));
-            if(!NwbCsgShapeNormalToWorldCapNormal(shapeNormal, bestCutter, capNormal))
-                return false;
-        }
-        else{
-            return false;
-        }
-    }
+    else if(!NwbCsgBuiltInCutterCapNormal(bestCutter, capPos, capNormal))
+        return false;
 #else
     else{
         if(!NwbCsgCutterNormalUnique(bestCutter, capPos) || !NwbCsgCutterCapNormal(bestCutter, capPos, capNormal))

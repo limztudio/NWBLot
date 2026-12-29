@@ -3,40 +3,23 @@
 
 
 #include <impl/ecs_physics/simulation/solver_contact_sweep.adhd>
+#include <impl/ecs_physics/simulation/world_contacts.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ContactDynamicMaterialMask = cast<u32>(ContactFlags::HasSurfaceVelocity) | cast<u32>(ContactFlags::HasAnisotropicFriction) | cast<u32>(ContactFlags::DynamicMaterial);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 void EmitSensorTouchEvents(mut PhysicsWorld world, const Contact c, const b8 isBegin){
-    if(c.shapeIdA < world.m_shapes.size() && world.m_shapes[c.shapeIdA].alive() && world.m_shapes[c.shapeIdA].isSensor() && world.m_shapes[c.shapeIdA].enableSensorEvents()){
-        if(isBegin){
-            SensorBeginTouchEvent ev;
-            ev.sensorShapeId = world.makeShapeId(c.shapeIdA);
-            ev.visitorShapeId = world.makeShapeId(c.shapeIdB);
-            world.m_sensorBeginEvents.push_back(ev);
-        }
-        else{
-            SensorEndTouchEvent ev;
-            ev.sensorShapeId = world.makeShapeId(c.shapeIdA);
-            ev.visitorShapeId = world.makeShapeId(c.shapeIdB);
-            world.m_sensorEndEvents.push_back(ev);
-        }
-    }
-    if(c.shapeIdB < world.m_shapes.size() && world.m_shapes[c.shapeIdB].alive() && world.m_shapes[c.shapeIdB].isSensor() && world.m_shapes[c.shapeIdB].enableSensorEvents()){
-        if(isBegin){
-            SensorBeginTouchEvent ev;
-            ev.sensorShapeId = world.makeShapeId(c.shapeIdB);
-            ev.visitorShapeId = world.makeShapeId(c.shapeIdA);
-            world.m_sensorBeginEvents.push_back(ev);
-        }
-        else{
-            SensorEndTouchEvent ev;
-            ev.sensorShapeId = world.makeShapeId(c.shapeIdB);
-            ev.visitorShapeId = world.makeShapeId(c.shapeIdA);
-            world.m_sensorEndEvents.push_back(ev);
-        }
-    }
+    if(isBegin)
+        AppendContactSensorEvents<SensorBeginTouchEvent>(world, c, world.m_sensorBeginEvents);
+    else
+        AppendContactSensorEvents<SensorEndTouchEvent>(world, c, world.m_sensorEndEvents);
 }
 
 b8 IsBodyAwakeForWaking(const PhysicsWorld world, const u32 bodyId){
@@ -54,30 +37,16 @@ b8 IsBodyAwakeForWaking(const PhysicsWorld world, const u32 bodyId){
     return false;
 }
 
-void EmitSensorStayEvents(mut PhysicsWorld world, const Contact c){
-    if(c.shapeIdA < world.m_shapes.size() && world.m_shapes[c.shapeIdA].alive() && world.m_shapes[c.shapeIdA].isSensor() && world.m_shapes[c.shapeIdA].enableSensorEvents()){
-        SensorStayEvent ev;
-        ev.sensorShapeId = world.makeShapeId(c.shapeIdA);
-        ev.visitorShapeId = world.makeShapeId(c.shapeIdB);
-        world.m_sensorStayEvents.push_back(ev);
-    }
-    if(c.shapeIdB < world.m_shapes.size() && world.m_shapes[c.shapeIdB].alive() && world.m_shapes[c.shapeIdB].isSensor() && world.m_shapes[c.shapeIdB].enableSensorEvents()){
-        SensorStayEvent ev;
-        ev.sensorShapeId = world.makeShapeId(c.shapeIdB);
-        ev.visitorShapeId = world.makeShapeId(c.shapeIdA);
-        world.m_sensorStayEvents.push_back(ev);
-    }
-}
-
-void PopulatePreSolveContextManifoldAndShapes(
+void PopulatePreSolveContext(
     const PhysicsWorld world,
-    const u32 shapeIdA,
-    const u32 shapeIdB,
+    const Contact contact,
     const Manifold newM,
+    const ContactSolverMaterialParams material,
+    const u32 flags,
     mut PreSolveContext ctx
 ){
-    ctx.shapeIdA = world.makeShapeId(shapeIdA);
-    ctx.shapeIdB = world.makeShapeId(shapeIdB);
+    ctx.shapeIdA = world.makeShapeId(contact.shapeIdA);
+    ctx.shapeIdB = world.makeShapeId(contact.shapeIdB);
     ctx.normal = f32x4(newM.normal(), 0.0f);
     const u32 ptCount = Min(newM.pointCount(), cast<u32>(s_MaxManifoldPoints));
     ctx.pointCount = ptCount;
@@ -89,63 +58,37 @@ void PopulatePreSolveContextManifoldAndShapes(
     }
     ctx.pointEnableMask = cast<u8>(enableMask);
     ctx.enabled = true;
+    ctx.surfaceVelocity = material.surfaceVelocity;
+    ctx.anisotropicFriction = material.anisotropicFriction;
+    ctx.frictionDirection = material.frictionDirection;
+    ctx.hasSurfaceVelocity = (flags & cast<u32>(ContactFlags::HasSurfaceVelocity)) != 0u;
+    ctx.hasAnisotropicFriction = (flags & cast<u32>(ContactFlags::HasAnisotropicFriction)) != 0u;
+    ctx.friction = material.friction;
+    ctx.staticFriction = material.staticFriction;
+    ctx.restitution = material.restitution;
+    ctx.rollingResistance = material.rollingResistance;
+    ctx.tangentSpeed = material.tangentSpeed;
+    ctx.invMassScaleA = material.invMassScaleA;
+    ctx.invMassScaleB = material.invMassScaleB;
+    ctx.invInertiaScaleA = material.invInertiaScaleA;
+    ctx.invInertiaScaleB = material.invInertiaScaleB;
+    ctx.maxNormalImpulse = material.maxNormalImpulse;
 }
 
-void PopulatePreSolveContextFromContactAndManifold(const PhysicsWorld world, const Contact c, const Manifold newM, mut PreSolveContext ctx){
-    PopulatePreSolveContextManifoldAndShapes(world, c.shapeIdA, c.shapeIdB, newM, ctx);
-    ctx.surfaceVelocity = c.material.surfaceVelocity;
-    ctx.anisotropicFriction = c.material.anisotropicFriction;
-    ctx.frictionDirection = c.material.frictionDirection;
-    ctx.hasSurfaceVelocity = (c.flags & cast<u32>(ContactFlags::HasSurfaceVelocity)) != 0u;
-    ctx.hasAnisotropicFriction = (c.flags & cast<u32>(ContactFlags::HasAnisotropicFriction)) != 0u;
-    ctx.friction = c.material.friction;
-    ctx.staticFriction = c.material.staticFriction;
-    ctx.restitution = c.material.restitution;
-    ctx.rollingResistance = c.material.rollingResistance;
-    ctx.tangentSpeed = c.material.tangentSpeed;
-    ctx.invMassScaleA = c.material.invMassScaleA;
-    ctx.invMassScaleB = c.material.invMassScaleB;
-    ctx.invInertiaScaleA = c.material.invInertiaScaleA;
-    ctx.invInertiaScaleB = c.material.invInertiaScaleB;
-    ctx.maxNormalImpulse = c.material.maxNormalImpulse;
+void ResetContactSolverScales(mut ContactSolverMaterialParams material, mut u32 flags){
+    material.invMassScaleA = 1.0f;
+    material.invMassScaleB = 1.0f;
+    material.invInertiaScaleA = 1.0f;
+    material.invInertiaScaleB = 1.0f;
+    material.maxNormalImpulse = s_MaxF32;
+    flags &= ~cast<u32>(ContactFlags::HasCustomSolverScale);
 }
 
-void PopulatePreSolveContextFromExtraRecord(const PhysicsWorld world, const Contact c, const ExtraManifoldRecord rec, mut PreSolveContext ctx){
-    PopulatePreSolveContextManifoldAndShapes(world, c.shapeIdA, c.shapeIdB, rec.manifold, ctx);
-    ctx.surfaceVelocity = rec.material.surfaceVelocity;
-    ctx.anisotropicFriction = rec.material.anisotropicFriction;
-    ctx.frictionDirection = rec.material.frictionDirection;
-    ctx.hasSurfaceVelocity = (rec.material.flags & cast<u32>(ContactFlags::HasSurfaceVelocity)) != 0u;
-    ctx.hasAnisotropicFriction = (rec.material.flags & cast<u32>(ContactFlags::HasAnisotropicFriction)) != 0u;
-    ctx.friction = rec.material.friction;
-    ctx.staticFriction = rec.material.staticFriction;
-    ctx.restitution = rec.material.restitution;
-    ctx.rollingResistance = rec.material.rollingResistance;
-    ctx.tangentSpeed = rec.material.tangentSpeed;
-    ctx.invMassScaleA = rec.material.invMassScaleA;
-    ctx.invMassScaleB = rec.material.invMassScaleB;
-    ctx.invInertiaScaleA = rec.material.invInertiaScaleA;
-    ctx.invInertiaScaleB = rec.material.invInertiaScaleB;
-    ctx.maxNormalImpulse = rec.material.maxNormalImpulse;
-}
-
-void ApplyPreSolveContextMaterialAndManifold(
+void ApplyPreSolveContext(
     const PreSolveContext ctx,
     const VectorSingle posA,
     const VectorSingle posB,
-    mut f32 outFriction,
-    mut f32 outStaticFriction,
-    mut f32 outRestitution,
-    mut f32 outRollingResistance,
-    mut f32 outTangentSpeed,
-    mut f32 outInvMassScaleA,
-    mut f32 outInvMassScaleB,
-    mut f32 outInvInertiaScaleA,
-    mut f32 outInvInertiaScaleB,
-    mut f32 outMaxNormalImpulse,
-    mut VectorSingle outSurfaceVelocity,
-    mut VectorSingle outAnisotropicFriction,
-    mut VectorSingle outFrictionDirection,
+    mut ContactSolverMaterialParams material,
     mut u32 outFlags,
     mut Manifold newM
 ){
@@ -153,59 +96,54 @@ void ApplyPreSolveContextMaterialAndManifold(
     if(IsFinite(ctxN.xyz) && LengthSq(VectorSingle(ctxN, 0.0f).xyz) > s_NormalizeEpsilonSq)
         newM.setNormal(SafeNormalizeVec3(ctxN, newM.normal()));
     if(IsFinite(VectorSingle(ctx.friction)) && ctx.friction >= 0.0f)
-        outFriction = ctx.friction;
+        material.friction = ctx.friction;
     if(IsFinite(VectorSingle(ctx.staticFriction))){
         if(ctx.staticFriction >= 0.0f)
-            outStaticFriction = Max(ctx.staticFriction, outFriction);
+            material.staticFriction = Max(ctx.staticFriction, material.friction);
         else
-            outStaticFriction = outFriction;
+            material.staticFriction = material.friction;
     }
     if(IsFinite(VectorSingle(ctx.restitution)) && ctx.restitution >= 0.0f)
-        outRestitution = ctx.restitution;
+        material.restitution = ctx.restitution;
     if(IsFinite(VectorSingle(ctx.rollingResistance)) && ctx.rollingResistance >= 0.0f)
-        outRollingResistance = ctx.rollingResistance;
+        material.rollingResistance = ctx.rollingResistance;
     if(IsFinite(VectorSingle(ctx.tangentSpeed)))
-        outTangentSpeed = ctx.tangentSpeed;
-    outInvMassScaleA = 1.0f;
-    outInvMassScaleB = 1.0f;
-    outInvInertiaScaleA = 1.0f;
-    outInvInertiaScaleB = 1.0f;
-    outMaxNormalImpulse = s_MaxF32;
-    outFlags &= ~cast<u32>(ContactFlags::HasCustomSolverScale);
+        material.tangentSpeed = ctx.tangentSpeed;
+    ResetContactSolverScales(material, outFlags);
     if(IsFinite(VectorSingle(ctx.invMassScaleA)) && ctx.invMassScaleA >= 0.0f)
-        outInvMassScaleA = ctx.invMassScaleA;
+        material.invMassScaleA = ctx.invMassScaleA;
     if(IsFinite(VectorSingle(ctx.invMassScaleB)) && ctx.invMassScaleB >= 0.0f)
-        outInvMassScaleB = ctx.invMassScaleB;
+        material.invMassScaleB = ctx.invMassScaleB;
     if(IsFinite(VectorSingle(ctx.invInertiaScaleA)) && ctx.invInertiaScaleA >= 0.0f)
-        outInvInertiaScaleA = ctx.invInertiaScaleA;
+        material.invInertiaScaleA = ctx.invInertiaScaleA;
     if(IsFinite(VectorSingle(ctx.invInertiaScaleB)) && ctx.invInertiaScaleB >= 0.0f)
-        outInvInertiaScaleB = ctx.invInertiaScaleB;
+        material.invInertiaScaleB = ctx.invInertiaScaleB;
     if(IsFinite(VectorSingle(ctx.maxNormalImpulse)) && ctx.maxNormalImpulse >= 0.0f)
-        outMaxNormalImpulse = ctx.maxNormalImpulse;
+        material.maxNormalImpulse = ctx.maxNormalImpulse;
     if(
-        outInvMassScaleA != 1.0f
-        || outInvMassScaleB != 1.0f
-        || outInvInertiaScaleA != 1.0f
-        || outInvInertiaScaleB != 1.0f
-        || outMaxNormalImpulse < s_MaxF32 * 0.5f
+        material.invMassScaleA != 1.0f
+        || material.invMassScaleB != 1.0f
+        || material.invInertiaScaleA != 1.0f
+        || material.invInertiaScaleB != 1.0f
+        || material.maxNormalImpulse < s_MaxF32 * 0.5f
     )
         outFlags |= cast<u32>(ContactFlags::HasCustomSolverScale);
     if(ctx.hasSurfaceVelocity && IsFinite(VectorSingle(ctx.surfaceVelocity).xyz)){
-        outSurfaceVelocity = VectorSingle(VectorSingle(ctx.surfaceVelocity), 0.0f);
+        material.surfaceVelocity = f32x4(VectorSingle(VectorSingle(ctx.surfaceVelocity), 0.0f));
         outFlags |= cast<u32>(ContactFlags::HasSurfaceVelocity);
     }
     else{
-        outSurfaceVelocity = VectorSingle(0.0f, 0.0f, 0.0f, 0.0f);
+        material.surfaceVelocity = f32x4(VectorSingle(0.0f, 0.0f, 0.0f, 0.0f));
         outFlags &= ~cast<u32>(ContactFlags::HasSurfaceVelocity);
     }
     if(ctx.hasAnisotropicFriction && IsFinite(VectorSingle(ctx.anisotropicFriction).xyz) && IsFinite(VectorSingle(ctx.frictionDirection).xyz)){
-        outAnisotropicFriction = VectorSingle(VectorSingle(ctx.anisotropicFriction), 0.0f);
-        outFrictionDirection = SafeNormalizeVec3(VectorSingle(ctx.frictionDirection, 0.0f), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+        material.anisotropicFriction = f32x4(VectorSingle(VectorSingle(ctx.anisotropicFriction), 0.0f));
+        material.frictionDirection = f32x4(SafeNormalizeVec3(VectorSingle(ctx.frictionDirection, 0.0f), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f)));
         outFlags |= cast<u32>(ContactFlags::HasAnisotropicFriction);
     }
     else{
-        outAnisotropicFriction = VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
-        outFrictionDirection = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+        material.anisotropicFriction = f32x4(VectorSingle(1.0f, 1.0f, 1.0f, 0.0f));
+        material.frictionDirection = f32x4(VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
         outFlags &= ~cast<u32>(ContactFlags::HasAnisotropicFriction);
     }
     const u32 origCount = Min(newM.pointCount(), cast<u32>(s_MaxManifoldPoints));
@@ -247,51 +185,6 @@ void ApplyPreSolveContextMaterialAndManifold(
         ++keptCount;
     }
     newM.setPointCount(keptCount);
-}
-
-void ApplyPreSolveContextToMaterialParams(
-    const PreSolveContext ctx,
-    const VectorSingle posA,
-    const VectorSingle posB,
-    mut ContactSolverMaterialParams outMat,
-    mut u32 ioFlags,
-    mut Manifold ioManifold
-){
-    VectorSingle sv(outMat.surfaceVelocity);
-    VectorSingle af(outMat.anisotropicFriction);
-    VectorSingle fd(outMat.frictionDirection);
-    ApplyPreSolveContextMaterialAndManifold(
-        ctx,
-        posA,
-        posB,
-        outMat.friction,
-        outMat.staticFriction,
-        outMat.restitution,
-        outMat.rollingResistance,
-        outMat.tangentSpeed,
-        outMat.invMassScaleA,
-        outMat.invMassScaleB,
-        outMat.invInertiaScaleA,
-        outMat.invInertiaScaleB,
-        outMat.maxNormalImpulse,
-        sv,
-        af,
-        fd,
-        ioFlags,
-        ioManifold
-    );
-    outMat.surfaceVelocity = f32x4(sv);
-    outMat.anisotropicFriction = f32x4(af);
-    outMat.frictionDirection = f32x4(fd);
-}
-
-void ApplyPreSolveContextToContactAndManifold(const PreSolveContext ctx, const VectorSingle posA, const VectorSingle posB, mut Contact c, mut Manifold newM){
-    ApplyPreSolveContextToMaterialParams(ctx, posA, posB, c.material, c.flags, newM);
-}
-
-void ApplyPreSolveContextToExtraRecord(const PreSolveContext ctx, const VectorSingle posA, const VectorSingle posB, mut ExtraManifoldRecord rec){
-    ApplyPreSolveContextToMaterialParams(ctx, posA, posB, rec.material, rec.material.flags, rec.manifold);
-    rec.hasMaterialOverride = true;
 }
 
 b8 ComputeManifoldHasTouchingPoint(const Manifold m, const f32 touchThreshold){
@@ -384,7 +277,7 @@ void EmitContactTouchTransitionEvents(
     }
     else if(emitPersist){
         if(isSensor){
-            EmitSensorStayEvents(world, c);
+            AppendContactSensorEvents<SensorStayEvent>(world, c, world.m_sensorStayEvents);
         }
         else{
             ContactPersistEvent ev;
@@ -426,43 +319,45 @@ b8 IsMultiManifoldShapeType(const ShapeType t){
     ;
 }
 
-void MatchExtraManifoldFromExistingList(
-    const FixedVector<ExtraManifoldRecord, s_MaxExtraManifoldsPerContact> existingExtras,
-    const b8 enableWarmStarting,
-    mut u8 ioUsedMask,
-    mut Manifold ioExtraM,
-    mut usize outBestPrevIdx,
-    mut b8 outPrevHadOverride,
-    mut ExtraManifoldRecord outMatchedPrevRec,
-    mut u32 outPrevTriA,
-    mut u32 outPrevTriB,
-    mut u32 outPrevSubA,
-    mut u32 outPrevSubB
+b8 ContactMaterialFeaturesChanged(const Manifold previous, const Manifold current){
+    return previous.materialTriangleA != current.materialTriangleA
+        || previous.materialTriangleB != current.materialTriangleB
+        || previous.materialSubShapeA != current.materialSubShapeA
+        || previous.materialSubShapeB != current.materialSubShapeB
+    ;
+}
+
+b8 ContactNeedsDynamicMaterial(const PhysicsWorld world, const Shape sA, const Shape sB, const u32 flags){
+    return (flags & s_ContactDynamicMaterialMask) != 0u
+        || sA.material.hasSurfaceVelocity
+        || sB.material.hasSurfaceVelocity
+        || sA.material.hasAnisotropicFriction
+        || sB.material.hasAnisotropicFriction
+        || world.m_materialCombineCallback.has_value()
+    ;
+}
+
+Optional<const ExtraManifoldRecord> MatchExtraManifold(
+    const borrow FixedVector<ExtraManifoldRecord, s_MaxExtraManifoldsPerContact> existingExtras,
+    const Manifold current,
+    mut u8 usedMask
 ){
+    usize bestIndex = usize.max;
     f32 bestDot = 0.5f;
-    const VectorSingle curN = ioExtraM.normal();
-    for(usize pi = 0u; pi < existingExtras.size(); ++pi){
-        if((ioUsedMask & cast<u8>(1u << pi)) != 0u)
+    const VectorSingle curN = current.normal();
+    for(usize i = 0u; i < existingExtras.size(); ++i){
+        if((usedMask & cast<u8>(1u << i)) != 0u)
             continue;
-        const f32 d = Dot(existingExtras[pi].manifold.normal().xyz, curN.xyz);
+        const f32 d = Dot(existingExtras[i].manifold.normal().xyz, curN.xyz);
         if(d >= bestDot){
             bestDot = d;
-            outBestPrevIdx = pi;
+            bestIndex = i;
         }
     }
-    if(outBestPrevIdx != usize.max){
-        ioUsedMask |= cast<u8>(1u << outBestPrevIdx);
-        outMatchedPrevRec = existingExtras[outBestPrevIdx];
-        outPrevHadOverride = outMatchedPrevRec.hasMaterialOverride;
-        outPrevTriA = outMatchedPrevRec.manifold.materialTriangleA;
-        outPrevTriB = outMatchedPrevRec.manifold.materialTriangleB;
-        outPrevSubA = outMatchedPrevRec.manifold.materialSubShapeA;
-        outPrevSubB = outMatchedPrevRec.manifold.materialSubShapeB;
-        MatchManifoldImpulses(outMatchedPrevRec.manifold, enableWarmStarting, ioExtraM);
-    }
-    else{
-        MatchManifoldImpulses(Manifold(), false, ioExtraM);
-    }
+    if(bestIndex == usize.max)
+        return Optional<const ExtraManifoldRecord>();
+    usedMask |= cast<u8>(1u << bestIndex);
+    return Optional<const ExtraManifoldRecord>(existingExtras[bestIndex]);
 }
 
 void UpdateExtraManifoldsWithWarmStart(
@@ -485,96 +380,45 @@ void UpdateExtraManifoldsWithWarmStart(
     const Transform3D xfB = world.m_solverSets[bB.setIndex].sims[bB.localIndex].transform;
     const VectorSingle rotA(xfA.rotation);
     const VectorSingle rotB(xfB.rotation);
-    const u32 dynMatMask = cast<u32>(ContactFlags::HasSurfaceVelocity) | cast<u32>(ContactFlags::HasAnisotropicFriction) | cast<u32>(ContactFlags::DynamicMaterial);
-    const b8 needsCallbackOrDynamicMat =
-        (c.flags & dynMatMask) != 0u
-        || sA.enablePreSolveEvents()
-        || sB.enablePreSolveEvents()
-        || sA.material.hasSurfaceVelocity
-        || sB.material.hasSurfaceVelocity
-        || sA.material.hasAnisotropicFriction
-        || sB.material.hasAnisotropicFriction
-        || world.m_materialCombineCallback.has_value()
-    ;
+    const b8 needsCallbackOrDynamicMat = sA.enablePreSolveEvents() || sB.enablePreSolveEvents() || ContactNeedsDynamicMaterial(world, sA, sB, c.flags);
 
-    const b8 mayHaveExisting = (cast<usize>(cId) < world.m_contacts.size()) && ((world.m_contacts[cId].flags & cast<u32>(ContactFlags::HasExtraManifolds)) != 0u) && !world.m_extraContactManifolds.empty();
     auto existingIt = world.m_extraContactManifolds.end();
-    b8 hasExisting = false;
-    if(mayHaveExisting){
+    if((c.flags & cast<u32>(ContactFlags::HasExtraManifolds)) != 0u && !world.m_extraContactManifolds.empty())
         existingIt = world.m_extraContactManifolds.find(cId);
-        hasExisting = (existingIt != world.m_extraContactManifolds.end());
-    }
+    const b8 hasExisting = existingIt != world.m_extraContactManifolds.end();
     u8 usedMask = 0u;
 
     const usize maxExtras = cast<usize>(s_MaxExtraManifoldsPerContact);
     for(usize ei = 0u; ei < evaluatedExtras.size() && outMatchedExtras.size() < maxExtras; ++ei){
-        Manifold extraM = evaluatedExtras[ei];
+        const Manifold extraM = evaluatedExtras[ei];
         if(extraM.pointCount() == 0u)
             continue;
-        usize bestPrevIdx = usize.max;
-        b8 prevHadOverride = false;
-        ExtraManifoldRecord matchedPrevRec;
-        u32 prevTriA = s_NullIndex;
-        u32 prevTriB = s_NullIndex;
-        u32 prevSubA = s_NullIndex;
-        u32 prevSubB = s_NullIndex;
-        if(hasExisting){
-            MatchExtraManifoldFromExistingList(
-                existingIt.value(),
-                enableWarmStarting,
-                usedMask,
-                extraM,
-                bestPrevIdx,
-                prevHadOverride,
-                matchedPrevRec,
-                prevTriA,
-                prevTriB,
-                prevSubA,
-                prevSubB
-            );
-        }
-        else{
-            MatchManifoldImpulses(Manifold(), false, extraM);
-        }
-
         ExtraManifoldRecord rec;
         rec.manifold = extraM;
-        const b8 subOrTriNew =
-            bestPrevIdx == usize.max
-            || extraM.materialTriangleA != prevTriA
-            || extraM.materialTriangleB != prevTriB
-            || extraM.materialSubShapeA != prevSubA
-            || extraM.materialSubShapeB != prevSubB
-        ;
-        if(bestPrevIdx != usize.max && !subOrTriNew){
-            rec.material.surfaceVelocity = matchedPrevRec.material.surfaceVelocity;
-            rec.material.anisotropicFriction = matchedPrevRec.material.anisotropicFriction;
-            rec.material.frictionDirection = matchedPrevRec.material.frictionDirection;
-            rec.material.friction = matchedPrevRec.material.friction;
-            rec.material.staticFriction = matchedPrevRec.material.staticFriction;
-            rec.material.restitution = matchedPrevRec.material.restitution;
-            rec.material.rollingResistance = matchedPrevRec.material.rollingResistance;
-            rec.material.tangentSpeed = matchedPrevRec.material.tangentSpeed;
-            rec.material.flags = matchedPrevRec.material.flags & dynMatMask;
+        Optional<const ExtraManifoldRecord> previous;
+        if(hasExisting){
+            mut FixedVector<ExtraManifoldRecord, s_MaxExtraManifoldsPerContact> existing = existingIt.value();
+            previous = MatchExtraManifold(existing, extraM, usedMask);
         }
-        else{
-            rec.material.surfaceVelocity = c.material.surfaceVelocity;
-            rec.material.anisotropicFriction = c.material.anisotropicFriction;
-            rec.material.frictionDirection = c.material.frictionDirection;
-            rec.material.friction = c.material.friction;
-            rec.material.staticFriction = c.material.staticFriction;
-            rec.material.restitution = c.material.restitution;
-            rec.material.rollingResistance = c.material.rollingResistance;
-            rec.material.tangentSpeed = c.material.tangentSpeed;
-            rec.material.flags = c.flags & dynMatMask;
+        const b8 featuresChanged = !previous.has_value() || ContactMaterialFeaturesChanged(previous.value().manifold, extraM);
+        const b8 prevHadOverride = previous.has_value() && previous.value().hasMaterialOverride;
+        if(previous.has_value())
+            MatchManifoldImpulses(previous.value().manifold, enableWarmStarting, rec.manifold);
+        if(featuresChanged){
+            rec.material = c.material;
+            rec.material.flags = c.flags;
         }
+        else
+            rec.material = previous.value().material;
+        rec.material.flags &= s_ContactDynamicMaterialMask;
+        ResetContactSolverScales(rec.material, rec.material.flags);
         const b8 hasPerFeature =
             extraM.materialTriangleA != s_NullIndex
             || extraM.materialTriangleB != s_NullIndex
             || extraM.materialSubShapeA != s_NullIndex
             || extraM.materialSubShapeB != s_NullIndex
         ;
-        if(needsCallbackOrDynamicMat || (subOrTriNew && hasPerFeature) || prevHadOverride)
+        if(needsCallbackOrDynamicMat || (featuresChanged && hasPerFeature) || prevHadOverride)
             world.applyCombinedExtraManifoldMaterials(sA, rotA, sB, rotB, rec);
         outMatchedExtras.push_back(rec);
     }
@@ -627,12 +471,14 @@ void ApplyExtraManifoldsPreSolveToStorage(const u32 cId, const FixedVector<Manif
             continue;
         if(runPreSolve){
             PreSolveContext ctx;
-            PopulatePreSolveContextFromExtraRecord(world, c, rec, ctx);
+            PopulatePreSolveContext(world, c, rec.manifold, rec.material, rec.material.flags, ctx);
             const b8 keep = world.m_preSolveCallback.value()(ctx);
             if(!keep || !ctx.enabled)
                 rec.manifold.setPointCount(0u);
-            else
-                ApplyPreSolveContextToExtraRecord(ctx, posA, posB, rec);
+            else{
+                ApplyPreSolveContext(ctx, posA, posB, rec.material, rec.material.flags, rec.manifold);
+                rec.hasMaterialOverride = true;
+            }
         }
         if(rec.manifold.pointCount() > 0u){
             outAnySurvives = true;
@@ -655,20 +501,10 @@ void ApplyContactManifoldWithExtrasAndEvents(mut PhysicsWorld world, const u32 c
     const Shape sA = world.m_shapes[c.shapeIdA];
     const Shape sB = world.m_shapes[c.shapeIdB];
     if(!isSensor){
-        if((c.flags & cast<u32>(ContactFlags::HasCustomSolverScale)) != 0u){
-            c.material.invMassScaleA = 1.0f;
-            c.material.invMassScaleB = 1.0f;
-            c.material.invInertiaScaleA = 1.0f;
-            c.material.invInertiaScaleB = 1.0f;
-            c.material.maxNormalImpulse = s_MaxF32;
-            c.flags &= ~cast<u32>(ContactFlags::HasCustomSolverScale);
-        }
-        const u32 prevTriA = c.manifold.materialTriangleA;
-        const u32 prevTriB = c.manifold.materialTriangleB;
-        const u32 prevSubA = c.manifold.materialSubShapeA;
-        const u32 prevSubB = c.manifold.materialSubShapeB;
-        const b8 triMatChanged = (newM.materialTriangleA != prevTriA) || (newM.materialTriangleB != prevTriB);
-        const b8 subMatChanged = (newM.materialSubShapeA != prevSubA) || (newM.materialSubShapeB != prevSubB);
+        if((c.flags & cast<u32>(ContactFlags::HasCustomSolverScale)) != 0u)
+            ResetContactSolverScales(c.material, c.flags);
+        const b8 featuresChanged = ContactMaterialFeaturesChanged(c.manifold, newM);
+        const b8 preSolveEvents = sA.enablePreSolveEvents() || sB.enablePreSolveEvents();
         c.manifold.materialTriangleA = newM.materialTriangleA;
         c.manifold.materialTriangleB = newM.materialTriangleB;
         c.manifold.materialSubShapeA = newM.materialSubShapeA;
@@ -677,27 +513,16 @@ void ApplyContactManifoldWithExtrasAndEvents(mut PhysicsWorld world, const u32 c
         const Body bB = world.m_bodies[sB.bodyId];
         const Transform3D xfA = world.m_solverSets[bA.setIndex].sims[bA.localIndex].transform;
         const Transform3D xfB = world.m_solverSets[bB.setIndex].sims[bB.localIndex].transform;
-        if(
-            triMatChanged
-            || subMatChanged
-            || (c.flags & (cast<u32>(ContactFlags::HasSurfaceVelocity) | cast<u32>(ContactFlags::HasAnisotropicFriction) | cast<u32>(ContactFlags::DynamicMaterial))) != 0u
-            || sA.enablePreSolveEvents()
-            || sB.enablePreSolveEvents()
-            || sA.material.hasSurfaceVelocity
-            || sB.material.hasSurfaceVelocity
-            || sA.material.hasAnisotropicFriction
-            || sB.material.hasAnisotropicFriction
-            || world.m_materialCombineCallback.has_value()
-        )
+        if(featuresChanged || preSolveEvents || ContactNeedsDynamicMaterial(world, sA, sB, c.flags))
             world.applyCombinedContactMaterials(sA, VectorSingle(xfA.rotation), sB, VectorSingle(xfB.rotation), c);
-        if(newM.pointCount() > 0u && world.m_preSolveCallback.has_value() && (sA.enablePreSolveEvents() || sB.enablePreSolveEvents())){
+        if(newM.pointCount() > 0u && world.m_preSolveCallback.has_value() && preSolveEvents){
             PreSolveContext ctx;
-            PopulatePreSolveContextFromContactAndManifold(world, c, newM, ctx);
+            PopulatePreSolveContext(world, c, newM, c.material, c.flags, ctx);
             const b8 keep = world.m_preSolveCallback.value()(ctx);
             if(!keep || !ctx.enabled)
                 newM.setPointCount(0u);
             else
-                ApplyPreSolveContextToContactAndManifold(ctx, VectorSingle(xfA.position), VectorSingle(xfB.position), c, newM);
+                ApplyPreSolveContext(ctx, VectorSingle(xfA.position), VectorSingle(xfB.position), c.material, c.flags, newM);
         }
     }
     c.manifold = newM;
@@ -794,111 +619,24 @@ u8 CollideSingleContactNoPreSolveTxMulti(
     mut Contact c,
     mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
 ){
-    outExtraManifolds.clear();
     const Transform3D xfA = worldRef.m_solverSets[bA.setIndex].sims[bA.localIndex].transform;
     const Transform3D xfB = worldRef.m_solverSets[bB.setIndex].sims[bB.localIndex].transform;
-    const VectorSingle posA(xfA.position);
-    const VectorSingle rotA(xfA.rotation);
-    const VectorSingle posB(xfB.position);
-    const VectorSingle rotB(xfB.rotation);
     const b8 isSensor = (c.flags & cast<u32>(ContactFlags::Sensor)) != 0u;
-    const b8 isBulletPair = (((bA.flags | bB.flags) & cast<u32>(BodyFlags::IsBullet)) != 0u) || (worldRef.m_def.enableGlobalCcd && (bA.type == BodyType::Dynamic || bB.type == BodyType::Dynamic));
-    const u32 prevTriA = c.manifold.materialTriangleA;
-    const u32 prevTriB = c.manifold.materialTriangleB;
-    const u32 prevSubA = c.manifold.materialSubShapeA;
-    const u32 prevSubB = c.manifold.materialSubShapeB;
-    const ShapeId shapeIdA = worldRef.makeShapeId(c.shapeIdA);
-    const ShapeId shapeIdB = worldRef.makeShapeId(c.shapeIdB);
     Manifold newM;
-    if(captureExtras && !isSensor){
-        CollideContactPairWithLazySweepMulti(
-            sA,
-            posA,
-            rotA,
-            bA,
-            sB,
-            posB,
-            rotB,
-            bB,
-            worldRef.m_solverSets,
-            gravity,
-            dt,
-            isSensor,
-            enableContinuous,
-            isBulletPair,
-            worldRef.m_hullShapes,
-            worldRef.m_meshShapes,
-            worldRef.m_heightfieldShapes,
-            worldRef.m_compoundShapes,
-            worldRef.m_scaledShapes,
-            worldRef.m_chainShapes,
-            worldRef.m_sdfShapes,
-            shapeIdA,
-            shapeIdB,
-            worldRef.m_triangleFilterCallback,
-            worldRef.m_subShapeFilterCallback,
-            worldRef.m_def.broadPhaseLayerMasks,
-            newM,
-            outExtraManifolds
-        );
-    }
-    else{
-        newM = CollideContactPairWithLazySweep(
-            sA,
-            posA,
-            rotA,
-            bA,
-            sB,
-            posB,
-            rotB,
-            bB,
-            worldRef.m_solverSets,
-            gravity,
-            dt,
-            isSensor,
-            enableContinuous,
-            isBulletPair,
-            worldRef.m_hullShapes,
-            worldRef.m_meshShapes,
-            worldRef.m_heightfieldShapes,
-            worldRef.m_compoundShapes,
-            worldRef.m_scaledShapes,
-            worldRef.m_chainShapes,
-            worldRef.m_sdfShapes,
-            shapeIdA,
-            shapeIdB,
-            worldRef.m_triangleFilterCallback,
-            worldRef.m_subShapeFilterCallback,
-            worldRef.m_def.broadPhaseLayerMasks
-        );
-    }
-    const b8 triMatChanged = (newM.materialTriangleA != prevTriA) || (newM.materialTriangleB != prevTriB);
-    const b8 subMatChanged = (newM.materialSubShapeA != prevSubA) || (newM.materialSubShapeB != prevSubB);
+    CollideContactPairWithLazySweep(worldRef, c, sA, sB, bA, bB, xfA, xfB, gravity, dt, enableContinuous, newM, outExtraManifolds);
+    if(!captureExtras || isSensor)
+        outExtraManifolds.clear();
+    const b8 featuresChanged = ContactMaterialFeaturesChanged(c.manifold, newM);
     const u32 ptCount = newM.pointCount();
     if(ptCount > 0u || c.manifold.pointCount() > 0u){
         MatchManifoldImpulses(c.manifold, enableWarmStarting, newM);
         c.manifold = newM;
     }
     if(!isSensor){
-        if((c.flags & cast<u32>(ContactFlags::HasCustomSolverScale)) != 0u){
-            c.material.invMassScaleA = 1.0f;
-            c.material.invMassScaleB = 1.0f;
-            c.material.invInertiaScaleA = 1.0f;
-            c.material.invInertiaScaleB = 1.0f;
-            c.material.maxNormalImpulse = s_MaxF32;
-            c.flags &= ~cast<u32>(ContactFlags::HasCustomSolverScale);
-        }
-        if(
-            triMatChanged
-            || subMatChanged
-            || (c.flags & (cast<u32>(ContactFlags::HasSurfaceVelocity) | cast<u32>(ContactFlags::HasAnisotropicFriction) | cast<u32>(ContactFlags::DynamicMaterial))) != 0u
-            || sA.material.hasSurfaceVelocity
-            || sB.material.hasSurfaceVelocity
-            || sA.material.hasAnisotropicFriction
-            || sB.material.hasAnisotropicFriction
-            || worldRef.m_materialCombineCallback.has_value()
-        )
-            worldRef.applyCombinedContactMaterials(sA, rotA, sB, rotB, c);
+        if((c.flags & cast<u32>(ContactFlags::HasCustomSolverScale)) != 0u)
+            ResetContactSolverScales(c.material, c.flags);
+        if(featuresChanged || ContactNeedsDynamicMaterial(worldRef, sA, sB, c.flags))
+            worldRef.applyCombinedContactMaterials(sA, VectorSingle(xfA.rotation), sB, VectorSingle(xfB.rotation), c);
     }
 
     const b8 wasTouching = (c.flags & cast<u32>(ContactFlags::Touching)) != 0u;
@@ -1007,6 +745,24 @@ void RelinkAwokenActiveContact(mut PhysicsWorld world, const u32 cId){
         if(c.colorIndex == s_NullIndex)
             AddContactToGraph(world.m_bodies, world.m_graph, world.m_contacts[cId]);
     }
+}
+
+void EvaluatePreSolveContact(
+    const PhysicsWorld world,
+    const Contact contact,
+    const VectorSingle gravity,
+    const f32 dt,
+    const b8 enableContinuous,
+    mut Manifold primary,
+    mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> extras
+){
+    const Shape sA = world.m_shapes[contact.shapeIdA];
+    const Shape sB = world.m_shapes[contact.shapeIdB];
+    const Body bA = world.m_bodies[contact.edges[0u].bodyId];
+    const Body bB = world.m_bodies[contact.edges[1u].bodyId];
+    const Transform3D xfA = world.m_solverSets[bA.setIndex].sims[bA.localIndex].transform;
+    const Transform3D xfB = world.m_solverSets[bB.setIndex].sims[bB.localIndex].transform;
+    CollideContactPairWithLazySweep(world, contact, sA, sB, bA, bB, xfA, xfB, gravity, dt, enableContinuous, primary, extras);
 }
 
 void CollideContactsCpu(mut PhysicsWorld world, const f32 dt){
@@ -1445,36 +1201,33 @@ void CollideContactsCpu(mut PhysicsWorld world, const f32 dt){
     if(count == 0u)
         return;
 
-    if(!hasMultiManifoldShapes)
-        world.clearAllExtraManifolds();
+    mut Vector<u32> evaluatedExtraSlots = world.m_cpuScratch.evaluatedExtraSlots;
+    mut Vector<FixedVector<Manifold, s_MaxExtraManifoldsPerContact>> evaluatedExtraManifolds = world.m_cpuScratch.evaluatedExtraManifolds;
+    if(hasMultiManifoldShapes){
+        evaluatedExtraSlots.resize(count);
+        usize multiSlotCount = 0u;
+        const u32 sensorBit = cast<u32>(ContactFlags::Sensor);
+        for(usize idx = 0u; idx < count; ++idx){
+            const Contact cRead = world.m_contacts[activeContactIds[idx]];
+            if((cRead.flags & sensorBit) == 0u){
+                const Shape sA = world.m_shapes[cRead.shapeIdA];
+                const Shape sB = world.m_shapes[cRead.shapeIdB];
+                if(IsMultiManifoldShapeType(sA.type) || IsMultiManifoldShapeType(sB.type)){
+                    evaluatedExtraSlots[idx] = cast<u32>(multiSlotCount);
+                    ++multiSlotCount;
+                    continue;
+                }
+            }
+            evaluatedExtraSlots[idx] = s_NullIndex;
+        }
+        evaluatedExtraManifolds.resize(multiSlotCount);
+    }
 
     if(!hasPreSolve){
         mut Vector<u8> contactTransitionFlags = world.m_cpuScratch.contactTransitionFlags;
         contactTransitionFlags.clear();
         contactTransitionFlags.resize(count, 0u);
         const b8 enableWarmStarting = world.m_enableWarmStarting;
-        mut Vector<u32> evaluatedExtraSlots = world.m_cpuScratch.evaluatedExtraSlots;
-        mut Vector<FixedVector<Manifold, s_MaxExtraManifoldsPerContact>> evaluatedExtraManifolds = world.m_cpuScratch.evaluatedExtraManifolds;
-        if(hasMultiManifoldShapes){
-            evaluatedExtraSlots.resize(count);
-            usize multiSlotCount = 0u;
-            const u32 sensorBit = cast<u32>(ContactFlags::Sensor);
-            for(usize idx = 0u; idx < count; ++idx){
-                const Contact cRead = world.m_contacts[activeContactIds[idx]];
-                if((cRead.flags & sensorBit) == 0u){
-                    const Shape sA = world.m_shapes[cRead.shapeIdA];
-                    const Shape sB = world.m_shapes[cRead.shapeIdB];
-                    if(IsMultiManifoldShapeType(sA.type) || IsMultiManifoldShapeType(sB.type)){
-                        evaluatedExtraSlots[idx] = cast<u32>(multiSlotCount);
-                        ++multiSlotCount;
-                        continue;
-                    }
-                }
-                evaluatedExtraSlots[idx] = s_NullIndex;
-            }
-            evaluatedExtraManifolds.resize(multiSlotCount);
-        }
-
         if(parEnabled && !hasTriFilter && !hasMatCombine && count >= s_CpuParallelThreshold){
             const usize rawGrain = ComputePhysicsGrain(count, cast<usize>(64u));
             const usize grain = ((rawGrain + 63u) / 64u) * 64u;
@@ -1559,28 +1312,6 @@ void CollideContactsCpu(mut PhysicsWorld world, const f32 dt){
 
     mut Vector<Manifold> evaluatedManifolds = world.m_cpuScratch.evaluatedManifolds;
     evaluatedManifolds.resize(count);
-    mut Vector<u32> evaluatedExtraSlots = world.m_cpuScratch.evaluatedExtraSlots;
-    mut Vector<FixedVector<Manifold, s_MaxExtraManifoldsPerContact>> evaluatedExtraManifolds = world.m_cpuScratch.evaluatedExtraManifolds;
-    if(hasMultiManifoldShapes){
-        evaluatedExtraSlots.resize(count);
-        usize multiSlotCount = 0u;
-        const u32 sensorBit = cast<u32>(ContactFlags::Sensor);
-        for(usize idx = 0u; idx < count; ++idx){
-            const Contact cRead = world.m_contacts[activeContactIds[idx]];
-            if((cRead.flags & sensorBit) == 0u){
-                const Shape sA = world.m_shapes[cRead.shapeIdA];
-                const Shape sB = world.m_shapes[cRead.shapeIdB];
-                if(IsMultiManifoldShapeType(sA.type) || IsMultiManifoldShapeType(sB.type)){
-                    evaluatedExtraSlots[idx] = cast<u32>(multiSlotCount);
-                    ++multiSlotCount;
-                    continue;
-                }
-            }
-            evaluatedExtraSlots[idx] = s_NullIndex;
-        }
-        evaluatedExtraManifolds.resize(multiSlotCount);
-    }
-
     if(parEnabled && !hasTriFilter && count >= s_CpuParallelThreshold){
         const usize grain = ComputePhysicsGrain(count, cast<usize>(16u));
         const PhysicsWorld worldRef = world;
@@ -1589,170 +1320,23 @@ void CollideContactsCpu(mut PhysicsWorld world, const f32 dt){
         mut Span<Manifold> evaluatedManifoldSpan(evaluatedManifolds);
         mut Span<FixedVector<Manifold, s_MaxExtraManifoldsPerContact>> evaluatedExtraManifoldSpan(evaluatedExtraManifolds);
         parallel_for(usize idx = 0u; idx < count; idx += grain){
-            const u32 cId = activeContactSpan[idx];
-            const Contact c = worldRef.m_contacts[cId];
-            const Shape sA = worldRef.m_shapes[c.shapeIdA];
-            const Shape sB = worldRef.m_shapes[c.shapeIdB];
-            const Body bA = worldRef.m_bodies[c.edges[0u].bodyId];
-            const Body bB = worldRef.m_bodies[c.edges[1u].bodyId];
-            const Transform3D xfA = worldRef.m_solverSets[bA.setIndex].sims[bA.localIndex].transform;
-            const Transform3D xfB = worldRef.m_solverSets[bB.setIndex].sims[bB.localIndex].transform;
-            const b8 isSensor = (c.flags & cast<u32>(ContactFlags::Sensor)) != 0u;
-            const b8 isBulletPair = (((bA.flags | bB.flags) & cast<u32>(BodyFlags::IsBullet)) != 0u) || (worldRef.m_def.enableGlobalCcd && (bA.type == BodyType::Dynamic || bB.type == BodyType::Dynamic));
-            const ShapeId shapeIdA = worldRef.makeShapeId(c.shapeIdA);
-            const ShapeId shapeIdB = worldRef.makeShapeId(c.shapeIdB);
-            u32 eSlot = s_NullIndex;
-            if(hasMultiManifoldShapes)
-                eSlot = extraSlotSpan[idx];
-            if(eSlot != s_NullIndex){
-                Manifold primary;
-                FixedVector<Manifold, s_MaxExtraManifoldsPerContact> localExtras;
-                CollideContactPairWithLazySweepMulti(
-                    sA,
-                    VectorSingle(xfA.position),
-                    VectorSingle(xfA.rotation),
-                    bA,
-                    sB,
-                    VectorSingle(xfB.position),
-                    VectorSingle(xfB.rotation),
-                    bB,
-                    worldRef.m_solverSets,
-                    gravity,
-                    dt,
-                    isSensor,
-                    enableContinuous,
-                    isBulletPair,
-                    worldRef.m_hullShapes,
-                    worldRef.m_meshShapes,
-                    worldRef.m_heightfieldShapes,
-                    worldRef.m_compoundShapes,
-                    worldRef.m_scaledShapes,
-                    worldRef.m_chainShapes,
-                    worldRef.m_sdfShapes,
-                    shapeIdA,
-                    shapeIdB,
-                    worldRef.m_triangleFilterCallback,
-                    worldRef.m_subShapeFilterCallback,
-                    worldRef.m_def.broadPhaseLayerMasks,
-                    primary,
-                    localExtras
-                );
-                evaluatedExtraManifoldSpan[eSlot] = localExtras;
-                evaluatedManifoldSpan[idx] = primary;
-            }
-            else{
-                evaluatedManifoldSpan[idx] = CollideContactPairWithLazySweep(
-                    sA,
-                    VectorSingle(xfA.position),
-                    VectorSingle(xfA.rotation),
-                    bA,
-                    sB,
-                    VectorSingle(xfB.position),
-                    VectorSingle(xfB.rotation),
-                    bB,
-                    worldRef.m_solverSets,
-                    gravity,
-                    dt,
-                    isSensor,
-                    enableContinuous,
-                    isBulletPair,
-                    worldRef.m_hullShapes,
-                    worldRef.m_meshShapes,
-                    worldRef.m_heightfieldShapes,
-                    worldRef.m_compoundShapes,
-                    worldRef.m_scaledShapes,
-                    worldRef.m_chainShapes,
-                    worldRef.m_sdfShapes,
-                    shapeIdA,
-                    shapeIdB,
-                    worldRef.m_triangleFilterCallback,
-                    worldRef.m_subShapeFilterCallback,
-                    worldRef.m_def.broadPhaseLayerMasks
-                );
-            }
+            const Contact c = worldRef.m_contacts[activeContactSpan[idx]];
+            Manifold primary;
+            FixedVector<Manifold, s_MaxExtraManifoldsPerContact> localExtras;
+            EvaluatePreSolveContact(worldRef, c, gravity, dt, enableContinuous, primary, localExtras);
+            if(hasMultiManifoldShapes && extraSlotSpan[idx] != s_NullIndex)
+                evaluatedExtraManifoldSpan[extraSlotSpan[idx]] = localExtras;
+            evaluatedManifoldSpan[idx] = primary;
         }
     }
     else{
+        FixedVector<Manifold, s_MaxExtraManifoldsPerContact> unusedExtras;
         for(usize idx = 0u; idx < count; ++idx){
-            const u32 cId = activeContactIds[idx];
-            const Contact c = world.m_contacts[cId];
-            const Shape sA = world.m_shapes[c.shapeIdA];
-            const Shape sB = world.m_shapes[c.shapeIdB];
-            const Body bA = world.m_bodies[c.edges[0u].bodyId];
-            const Body bB = world.m_bodies[c.edges[1u].bodyId];
-            const Transform3D xfA = world.m_solverSets[bA.setIndex].sims[bA.localIndex].transform;
-            const Transform3D xfB = world.m_solverSets[bB.setIndex].sims[bB.localIndex].transform;
-            const b8 isSensor = (c.flags & cast<u32>(ContactFlags::Sensor)) != 0u;
-            const b8 isBulletPair = (((bA.flags | bB.flags) & cast<u32>(BodyFlags::IsBullet)) != 0u) || (world.m_def.enableGlobalCcd && (bA.type == BodyType::Dynamic || bB.type == BodyType::Dynamic));
-            const ShapeId shapeIdA = world.makeShapeId(c.shapeIdA);
-            const ShapeId shapeIdB = world.makeShapeId(c.shapeIdB);
-            u32 eSlot = s_NullIndex;
-            if(hasMultiManifoldShapes)
-                eSlot = evaluatedExtraSlots[idx];
-            if(eSlot != s_NullIndex){
-                Manifold primary;
-                CollideContactPairWithLazySweepMulti(
-                    sA,
-                    VectorSingle(xfA.position),
-                    VectorSingle(xfA.rotation),
-                    bA,
-                    sB,
-                    VectorSingle(xfB.position),
-                    VectorSingle(xfB.rotation),
-                    bB,
-                    world.m_solverSets,
-                    gravity,
-                    dt,
-                    isSensor,
-                    enableContinuous,
-                    isBulletPair,
-                    world.m_hullShapes,
-                    world.m_meshShapes,
-                    world.m_heightfieldShapes,
-                    world.m_compoundShapes,
-                    world.m_scaledShapes,
-                    world.m_chainShapes,
-                    world.m_sdfShapes,
-                    shapeIdA,
-                    shapeIdB,
-                    world.m_triangleFilterCallback,
-                    world.m_subShapeFilterCallback,
-                    world.m_def.broadPhaseLayerMasks,
-                    primary,
-                    evaluatedExtraManifolds[eSlot]
-                );
-                evaluatedManifolds[idx] = primary;
-            }
-            else{
-                evaluatedManifolds[idx] = CollideContactPairWithLazySweep(
-                    sA,
-                    VectorSingle(xfA.position),
-                    VectorSingle(xfA.rotation),
-                    bA,
-                    sB,
-                    VectorSingle(xfB.position),
-                    VectorSingle(xfB.rotation),
-                    bB,
-                    world.m_solverSets,
-                    gravity,
-                    dt,
-                    isSensor,
-                    enableContinuous,
-                    isBulletPair,
-                    world.m_hullShapes,
-                    world.m_meshShapes,
-                    world.m_heightfieldShapes,
-                    world.m_compoundShapes,
-                    world.m_scaledShapes,
-                    world.m_chainShapes,
-                    world.m_sdfShapes,
-                    shapeIdA,
-                    shapeIdB,
-                    world.m_triangleFilterCallback,
-                    world.m_subShapeFilterCallback,
-                    world.m_def.broadPhaseLayerMasks
-                );
-            }
+            const Contact c = world.m_contacts[activeContactIds[idx]];
+            if(hasMultiManifoldShapes && evaluatedExtraSlots[idx] != s_NullIndex)
+                EvaluatePreSolveContact(world, c, gravity, dt, enableContinuous, evaluatedManifolds[idx], evaluatedExtraManifolds[evaluatedExtraSlots[idx]]);
+            else
+                EvaluatePreSolveContact(world, c, gravity, dt, enableContinuous, evaluatedManifolds[idx], unusedExtras);
         }
     }
 

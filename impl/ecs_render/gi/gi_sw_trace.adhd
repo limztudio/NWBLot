@@ -17,13 +17,7 @@
 #if NWB_GI_CSG_ENABLED || NWB_GI_CSG_STREAM
 #define NWB_CSG_RAY_HARDWARE 0
 #endif
-#if NWB_GI_CSG_STREAM
-#define NWB_CSG_SW_STREAM_LDS_STACK 1
-#endif
 #include "gi_geometry.adhd"
-#if NWB_GI_CSG_STREAM
-#undef NWB_CSG_SW_STREAM_LDS_STACK
-#endif
 #include "impl/ecs_render/bvh/bvh_common.adhd"
 #include "impl/ecs_render/bvh/ray_iterator.adhd"
 #include "impl/ecs_render/bvh/sw_instance.adhd"
@@ -462,51 +456,6 @@ b8 NwbGiSwSceneNextLeafOccluded(
     return false;
 }
 #endif
-
-#if NWB_GI_CSG_STREAM
-void NwbGiSwPushCsgInstance(const u32 inst, mut u32 ioCount, mut u32x4u ioCsg0, mut u32x4u ioCsg1, mut b8 ioOverflow){
-    if(ioCount == 0u)
-        ioCsg0.x = inst;
-    else if(ioCount == 1u)
-        ioCsg0.y = inst;
-    else if(ioCount == 2u)
-        ioCsg0.z = inst;
-    else if(ioCount == 3u)
-        ioCsg0.w = inst;
-    else if(ioCount == 4u)
-        ioCsg1.x = inst;
-    else if(ioCount == 5u)
-        ioCsg1.y = inst;
-    else if(ioCount == 6u)
-        ioCsg1.z = inst;
-    else if(ioCount == 7u)
-        ioCsg1.w = inst;
-    else{
-        ioOverflow = true;
-        return;
-    }
-    ++ioCount;
-}
-
-u32 NwbGiSwGetCsgInstance(const u32 idx, const u32x4u csg0, const u32x4u csg1){
-    if(idx == 0u)
-        return csg0.x;
-    if(idx == 1u)
-        return csg0.y;
-    if(idx == 2u)
-        return csg0.z;
-    if(idx == 3u)
-        return csg0.w;
-    if(idx == 4u)
-        return csg1.x;
-    if(idx == 5u)
-        return csg1.y;
-    if(idx == 6u)
-        return csg1.z;
-    return csg1.w;
-}
-#endif
-
 
 NwbRayTriangleHit NwbGiSwTriangleHitPtr(
     const Ptr<u32> indexBuffer,
@@ -1319,7 +1268,7 @@ b8 NwbGiSwTraceOccludedFast(
                 recMask &= recMask - 1u;
                 const u32 instanceIndex = g_NwbGiSwStreamRecInst[recAi];
                 if(cutsPossible){
-                    const u32 st = NwbCsgRayTryOpaqueOccludedStreamingSwFromHeaderLdsWithSkip(
+                    const u32 st = NwbCsgRayTryOpaqueOccludedStreamingSwFromHeaderLds(
                         slots.csgContext.slot,
                         g_NwbGiSwCsgHeader,
                         slots.instanceMaterial.slot,
@@ -1346,7 +1295,7 @@ b8 NwbGiSwTraceOccludedFast(
             u32 instanceIndex = 0u;
             [loop] while(NwbCsgRayNextReceiver(slots.csgContext.slot, g_NwbGiSwCsgHeader, origin, direction, tMin, tMax, cursor, instanceIndex)){
                 if(cutsPossible){
-                    const u32 st = NwbCsgRayTryOpaqueOccludedStreamingSwFromHeaderLdsWithSkip(
+                    const u32 st = NwbCsgRayTryOpaqueOccludedStreamingSwFromHeaderLds(
                         slots.csgContext.slot,
                         g_NwbGiSwCsgHeader,
                         slots.instanceMaterial.slot,
@@ -1399,7 +1348,7 @@ b8 NwbGiSwTraceOccludedFast(
             csgMaskHi &= csgMaskHi - 1u;
             csgInst = 32u + hiBit;
         }
-        const u32 st = NwbCsgRayTryOpaqueOccludedStreamingSwFromHeaderLdsWithSkip(
+        const u32 st = NwbCsgRayTryOpaqueOccludedStreamingSwFromHeaderLds(
             slots.csgContext.slot,
             g_NwbGiSwCsgHeader,
             slots.instanceMaterial.slot,

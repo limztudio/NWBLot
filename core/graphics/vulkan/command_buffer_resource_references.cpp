@@ -31,6 +31,19 @@ inline constexpr usize s_InitialMembershipTableCapacity = 128u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+template<typename References, typename Resource>
+[[nodiscard]] b8 ContainsResource(const References& references, Resource* const key)noexcept{
+    for(const auto& retained : references){
+        if(retained.get() == key)
+            return true;
+    }
+    return false;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 };
 
 
@@ -72,12 +85,9 @@ void CommandBufferResourceReferences::appendBufferStateCommit(Buffer& buffer){
     }
 
     MembershipEntry& membership = findOrInsertMembership(key);
-    if((membership.flags & s_FlagOwned) == 0u){
-        m_resources.emplace_back(key, Handle<GraphicsResource>::deleter_type(&m_context.objectArena));
-        membership.flags |= s_FlagOwned;
-    }
+    retainMember(membership);
     if((membership.flags & s_FlagBuffer) == 0u){
-        pushRetainedBuffer(buffer);
+        pushRetained(buffer);
         membership.flags |= s_FlagBuffer;
     }
     if((membership.flags & s_FlagBufferStateCommit) == 0u){
@@ -136,16 +146,21 @@ void CommandBufferResourceReferences::clear()noexcept{
     }
 }
 
+void CommandBufferResourceReferences::retainMember(MembershipEntry& membership){
+    if((membership.flags & s_FlagOwned) == 0u){
+        m_resources.emplace_back(membership.resource, Handle<GraphicsResource>::deleter_type(&m_context.objectArena));
+        membership.flags |= s_FlagOwned;
+    }
+}
+
 void CommandBufferResourceReferences::retainResourceSlow(GraphicsResource& resource){
     using namespace __hidden_command_buffer_resource_references;
     GraphicsResource* const key = &resource;
     if(!m_usingMembershipTable){
-        for(const Handle<GraphicsResource>& retainedResource : m_resources){
-            if(retainedResource.get() == key){
-                updateCacheFlags(key, s_FlagOwned);
-                m_lastRetainedResource = key;
-                return;
-            }
+        if(ContainsResource(m_resources, key)){
+            updateCacheFlags(key, s_FlagOwned);
+            m_lastRetainedResource = key;
+            return;
         }
         if(m_resources.size() < s_LinearCapacity){
             m_resources.emplace_back(key, Handle<GraphicsResource>::deleter_type(&m_context.objectArena));
@@ -157,154 +172,63 @@ void CommandBufferResourceReferences::retainResourceSlow(GraphicsResource& resou
     }
 
     MembershipEntry& membership = findOrInsertMembership(key);
-    if((membership.flags & s_FlagOwned) == 0u){
-        m_resources.emplace_back(key, Handle<GraphicsResource>::deleter_type(&m_context.objectArena));
-        membership.flags |= s_FlagOwned;
-    }
+    retainMember(membership);
     updateCacheFlags(key, membership.flags);
     m_lastRetainedResource = key;
+}
+
+template<b8 Own, typename Resource>
+void CommandBufferResourceReferences::trackTypedResourceSlow(
+    Resource& resource,
+    Vector<NotNull<Resource*>, Alloc::GlobalArena>& tracked,
+    Resource*& lastRetained
+){
+    using namespace __hidden_command_buffer_resource_references;
+    constexpr u8 typeFlag = IsSame_V<Resource, Buffer> ? s_FlagBuffer : s_FlagTexture;
+    GraphicsResource* const key = &resource;
+    if(!m_usingMembershipTable){
+        const b8 ownershipReady = !Own || ContainsResource(m_resources, key);
+        const b8 alreadyTracked = ContainsResource(tracked, &resource);
+        if((ownershipReady || m_resources.size() < s_LinearCapacity) && (alreadyTracked || tracked.size() < s_LinearCapacity)){
+            if(!ownershipReady)
+                m_resources.emplace_back(key, Handle<GraphicsResource>::deleter_type(&m_context.objectArena));
+            if(!alreadyTracked)
+                pushRetained(resource);
+            updateCacheFlags(key, Own ? static_cast<u8>(s_FlagOwned | typeFlag) : typeFlag);
+        }
+        else
+            promoteMembershipIndex();
+    }
+    if(m_usingMembershipTable){
+        MembershipEntry& membership = findOrInsertMembership(key);
+        if constexpr(Own)
+            retainMember(membership);
+        if((membership.flags & typeFlag) == 0u){
+            pushRetained(resource);
+            membership.flags |= typeFlag;
+        }
+        updateCacheFlags(key, membership.flags);
+    }
+    if constexpr(Own){
+        m_lastRetainedResource = key;
+        lastRetained = &resource;
+    }
 }
 
 void CommandBufferResourceReferences::retainBufferSlow(Buffer& buffer){
-    using namespace __hidden_command_buffer_resource_references;
-    GraphicsResource* const key = &buffer;
-    if(!m_usingMembershipTable){
-        b8 hasOwned = false;
-        for(const Handle<GraphicsResource>& retainedResource : m_resources){
-            if(retainedResource.get() == key){
-                hasOwned = true;
-                break;
-            }
-        }
-        b8 hasBuffer = false;
-        for(const auto retainedBuffer : m_buffers){
-            if(retainedBuffer.get() == &buffer){
-                hasBuffer = true;
-                break;
-            }
-        }
-        if((hasOwned || m_resources.size() < s_LinearCapacity) && (hasBuffer || m_buffers.size() < s_LinearCapacity)){
-            if(!hasOwned)
-                m_resources.emplace_back(key, Handle<GraphicsResource>::deleter_type(&m_context.objectArena));
-            if(!hasBuffer)
-                pushRetainedBuffer(buffer);
-            updateCacheFlags(key, s_FlagOwned | s_FlagBuffer);
-            m_lastRetainedResource = key;
-            m_lastRetainedBuffer = &buffer;
-            return;
-        }
-        promoteMembershipIndex();
-    }
-
-    MembershipEntry& membership = findOrInsertMembership(key);
-    if((membership.flags & s_FlagOwned) == 0u){
-        m_resources.emplace_back(key, Handle<GraphicsResource>::deleter_type(&m_context.objectArena));
-        membership.flags |= s_FlagOwned;
-    }
-    if((membership.flags & s_FlagBuffer) == 0u){
-        pushRetainedBuffer(buffer);
-        membership.flags |= s_FlagBuffer;
-    }
-    updateCacheFlags(key, membership.flags);
-    m_lastRetainedResource = key;
-    m_lastRetainedBuffer = &buffer;
+    trackTypedResourceSlow<true>(buffer, m_buffers, m_lastRetainedBuffer);
 }
 
 void CommandBufferResourceReferences::trackRetainedBufferSlow(Buffer& buffer){
-    using namespace __hidden_command_buffer_resource_references;
-    GraphicsResource* const key = &buffer;
-    if(!m_usingMembershipTable){
-        for(const auto retainedBuffer : m_buffers){
-            if(retainedBuffer.get() == &buffer){
-                updateCacheFlags(key, s_FlagBuffer);
-                return;
-            }
-        }
-        if(m_buffers.size() < s_LinearCapacity){
-            pushRetainedBuffer(buffer);
-            updateCacheFlags(key, s_FlagBuffer);
-            return;
-        }
-        promoteMembershipIndex();
-    }
-
-    MembershipEntry& membership = findOrInsertMembership(key);
-    if((membership.flags & s_FlagBuffer) == 0u){
-        pushRetainedBuffer(buffer);
-        membership.flags |= s_FlagBuffer;
-    }
-    updateCacheFlags(key, membership.flags);
+    trackTypedResourceSlow<false>(buffer, m_buffers, m_lastRetainedBuffer);
 }
 
 void CommandBufferResourceReferences::retainTextureSlow(Texture& texture){
-    using namespace __hidden_command_buffer_resource_references;
-    GraphicsResource* const key = &texture;
-    if(!m_usingMembershipTable){
-        b8 hasOwned = false;
-        for(const Handle<GraphicsResource>& retainedResource : m_resources){
-            if(retainedResource.get() == key){
-                hasOwned = true;
-                break;
-            }
-        }
-        b8 hasTexture = false;
-        for(const auto retainedTexture : m_textures){
-            if(retainedTexture.get() == &texture){
-                hasTexture = true;
-                break;
-            }
-        }
-        if((hasOwned || m_resources.size() < s_LinearCapacity) && (hasTexture || m_textures.size() < s_LinearCapacity)){
-            if(!hasOwned)
-                m_resources.emplace_back(key, Handle<GraphicsResource>::deleter_type(&m_context.objectArena));
-            if(!hasTexture)
-                pushRetainedTexture(texture);
-            updateCacheFlags(key, s_FlagOwned | s_FlagTexture);
-            m_lastRetainedResource = key;
-            m_lastRetainedTexture = &texture;
-            return;
-        }
-        promoteMembershipIndex();
-    }
-
-    MembershipEntry& membership = findOrInsertMembership(key);
-    if((membership.flags & s_FlagOwned) == 0u){
-        m_resources.emplace_back(key, Handle<GraphicsResource>::deleter_type(&m_context.objectArena));
-        membership.flags |= s_FlagOwned;
-    }
-    if((membership.flags & s_FlagTexture) == 0u){
-        pushRetainedTexture(texture);
-        membership.flags |= s_FlagTexture;
-    }
-    updateCacheFlags(key, membership.flags);
-    m_lastRetainedResource = key;
-    m_lastRetainedTexture = &texture;
+    trackTypedResourceSlow<true>(texture, m_textures, m_lastRetainedTexture);
 }
 
 void CommandBufferResourceReferences::trackRetainedTextureSlow(Texture& texture){
-    using namespace __hidden_command_buffer_resource_references;
-    GraphicsResource* const key = &texture;
-    if(!m_usingMembershipTable){
-        for(const auto retainedTexture : m_textures){
-            if(retainedTexture.get() == &texture){
-                updateCacheFlags(key, s_FlagTexture);
-                return;
-            }
-        }
-        if(m_textures.size() < s_LinearCapacity){
-            pushRetainedTexture(texture);
-            updateCacheFlags(key, s_FlagTexture);
-            return;
-        }
-        promoteMembershipIndex();
-    }
-
-    MembershipEntry& membership = findOrInsertMembership(key);
-    if((membership.flags & s_FlagTexture) == 0u){
-        pushRetainedTexture(texture);
-        membership.flags |= s_FlagTexture;
-    }
-    updateCacheFlags(key, membership.flags);
+    trackTypedResourceSlow<false>(texture, m_textures, m_lastRetainedTexture);
 }
 
 void CommandBufferResourceReferences::retainFramebufferSlow(Framebuffer& framebuffer){
@@ -333,10 +257,7 @@ void CommandBufferResourceReferences::retainFramebufferSlow(Framebuffer& framebu
     }
 
     MembershipEntry& membership = findOrInsertMembership(key);
-    if((membership.flags & s_FlagOwned) == 0u){
-        m_resources.emplace_back(key, Handle<GraphicsResource>::deleter_type(&m_context.objectArena));
-        membership.flags |= s_FlagOwned;
-    }
+    retainMember(membership);
     u8 resolvedFlags = membership.flags;
     const b8 needsAttachmentScan = (resolvedFlags & s_FlagFramebuffer) == 0u;
     if(needsAttachmentScan){
@@ -398,32 +319,26 @@ void CommandBufferResourceReferences::rehashMembershipTable(const usize newCapac
     m_membershipTable.swap(nextTable);
 }
 
-void CommandBufferResourceReferences::pushRetainedBuffer(Buffer& buffer){
-    if(!buffer.m_managed || buffer.m_creationDesc.isVirtual){
+template<typename Resource>
+b8 CommandBufferResourceReferences::requiresCloseValidation(Resource& resource, const VkSharingMode sharingMode){
+    if(!resource.m_managed || resource.m_creationDesc.isVirtual){
         m_hasDynamicReadinessResources = true;
-        m_hasCloseValidationBuffers = true;
+        return true;
     }
-    else if(
-        buffer.m_bufferInfo.sharingMode == VK_SHARING_MODE_CONCURRENT
-        || &buffer.m_context != &m_context
-        || !buffer.m_gpuReady.load(MemoryOrder::acquire)
-        || !buffer.getQueueAdmissionSnapshot().valid()
-    )
+    return sharingMode == VK_SHARING_MODE_CONCURRENT
+        || &resource.m_context != &m_context
+        || !resource.m_gpuReady.load(MemoryOrder::acquire)
+        || !resource.getQueueAdmissionSnapshot().valid();
+}
+
+void CommandBufferResourceReferences::pushRetained(Buffer& buffer){
+    if(requiresCloseValidation(buffer, buffer.m_bufferInfo.sharingMode))
         m_hasCloseValidationBuffers = true;
     m_buffers.push_back(MakeNotNull(&buffer));
 }
 
-void CommandBufferResourceReferences::pushRetainedTexture(Texture& texture){
-    if(!texture.m_managed || texture.m_creationDesc.isVirtual){
-        m_hasDynamicReadinessResources = true;
-        m_hasCloseValidationTextures = true;
-    }
-    else if(
-        texture.m_imageInfo.sharingMode == VK_SHARING_MODE_CONCURRENT
-        || &texture.m_context != &m_context
-        || !texture.m_gpuReady.load(MemoryOrder::acquire)
-        || !texture.getQueueAdmissionSnapshot().valid()
-    )
+void CommandBufferResourceReferences::pushRetained(Texture& texture){
+    if(requiresCloseValidation(texture, texture.m_imageInfo.sharingMode))
         m_hasCloseValidationTextures = true;
     m_textures.push_back(MakeNotNull(&texture));
 }

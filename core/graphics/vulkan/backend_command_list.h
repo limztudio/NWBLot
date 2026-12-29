@@ -773,18 +773,17 @@ private:
     [[nodiscard]] Expected<BufferSuballocation> prepareUploadStaging(const void* data, usize dataSize, TStringView operationName, u32 alignment = s_DefaultUploadSuballocationAlignment);
     [[nodiscard]] b8 validateWriteBufferDestination(u64 destOffsetBytes, u64 dataSize, Buffer& buffer, ResourceStates::Mask& outPermanentState);
     [[nodiscard]] b8 retainGraphUploadStagingLease(UploadStagingLease& lease);
-    [[nodiscard]] b8 isStagingSliceAlignedForTextureCopy(const GpuUploadStagingSlice& slice, u64 requiredSize, u32 uploadAlignment, u32 uploadAlignmentRequirement)const noexcept;
-    void recordBufferImageUploadCopy(
+    [[nodiscard]] Expected<VulkanDetail::TextureUploadPlan> prepareTextureUpload(
         Texture& dest,
-        Buffer& stagingBuffer,
         u32 arraySlice,
         u32 mipLevel,
-        VkImageAspectFlags aspectMask,
-        const VkExtent3D& mipExtent,
-        u32 bufferRowLength,
-        u32 bufferImageHeight,
-        u64 stagingOffset
+        usize rowPitch,
+        usize depthPitch,
+        TextureUploadAspect::Enum aspect,
+        TStringView operationName
     );
+    [[nodiscard]] b8 canUseTextureUploadSlice(const GpuUploadStagingSlice& slice, const VulkanDetail::TextureUploadPlan& plan)const noexcept;
+    [[nodiscard]] b8 recordBufferImageUploadCopy(Texture& dest, Buffer& stagingBuffer, u64 stagingOffset, VkBufferImageCopy region);
     [[nodiscard]] Expected<VkDeviceAddress> suballocateBuildScratchAddress(u64 buildScratchSize, u64 scratchAlignment, TStringView operationName);
     [[nodiscard]] Expected<BufferSuballocation> suballocateBuildInput(u64 byteCount, u64 deviceAddressAlignment, TStringView operationName);
     [[nodiscard]] b8 validateTopLevelAccelStructBuildPrefix(

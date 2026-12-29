@@ -4,6 +4,7 @@
 
 #include <impl/ecs_render/csg/clip_bounds.adhd>
 #include <impl/ecs_render/csg/csg_system.adhd>
+#include <impl/ecs_render/csg/cutter_gpu_data.adhd>
 #include <impl/ecs_render/csg/graph_types.adhd>
 #include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
 #include <impl/ecs_render/kernel/timing_names.adhd>
@@ -17,194 +18,54 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class CsgIntervalComputeDispatchPlan{
-    public CsgIntervalDispatchPushConstants pushConstants;
-    public u32 groupsX = 0u;
-    public u32 groupsY = 0u;
-    public b8 active = false;
-}
-
-CsgIntervalComputeDispatchPlan BuildCsgIntervalComputeDispatchPlan(
-    const CsgFrameWorkRegion workRegion,
-    const u32 frameWidth,
-    const u32 frameHeight,
-    const u32 csgPeelLayerCount,
-    const u32 receiverCount,
-    const GpuConstant<NwbMeshViewBuffer> meshView,
-    const GpuConstant<CsgClipContextSlots> csgContext,
-    const u32 groupSizeX,
-    const u32 groupSizeY
-){
-    CsgIntervalComputeDispatchPlan plan;
-    plan.pushConstants = ResolveCsgIntervalDispatchPushConstants(
-        workRegion,
-        frameWidth,
-        frameHeight,
-        csgPeelLayerCount,
-        receiverCount,
-        meshView,
-        csgContext
-    );
-    if(plan.pushConstants.workExtentX == 0u || plan.pushConstants.workExtentY == 0u)
-        return plan;
-    plan.groupsX = DivideUp(plan.pushConstants.workExtentX, groupSizeX);
-    plan.groupsY = DivideUp(plan.pushConstants.workExtentY, groupSizeY);
-    plan.active = true;
-    return plan;
-}
-
-b8 HasValidCsgIntervalSampleTargetState(
-    const b8 hasReceiverEventData,
-    const b8 hasReceiverEventCount,
-    const b8 hasRemovedIntervalDepth,
-    const b8 hasRemovedIntervalCapNormal,
-    const b8 hasRemovedIntervalData,
-    const b8 hasRemovedIntervalCount,
-    const u32 receiverEventLayerCount,
-    const u32 removedIntervalLayerCount
-){
-    return hasReceiverEventData
-        && hasReceiverEventCount
-        && hasRemovedIntervalDepth
-        && hasRemovedIntervalCapNormal
-        && hasRemovedIntervalData
-        && hasRemovedIntervalCount
-        && receiverEventLayerCount != 0u
-        && removedIntervalLayerCount != 0u
-    ;
-}
-
-b8 HasValidCsgIntervalPeelTargetState(
-    const b8 hasCapBackNormal,
-    const b8 hasIntervalDepth,
-    const b8 hasIntervalId,
-    const b8 hasReceiverSpanData,
-    const b8 hasReceiverSpanCount,
-    const u32 peelLayerCount,
-    const u32 receiverSpanLayerCount,
-    const b8 sampleTargetsValid
-){
-    return sampleTargetsValid
-        && hasCapBackNormal
-        && hasIntervalDepth
-        && hasIntervalId
-        && hasReceiverSpanData
-        && hasReceiverSpanCount
-        && peelLayerCount != 0u
-        && receiverSpanLayerCount != 0u
-    ;
-}
-
-Expected<TextureHandle> CreateCsgTargetTexture(
-    const u32 width,
-    const u32 height,
+b8 CreateCsgTargetTexture(
+    mut TextureDesc desc,
     const Format format,
     const Name name,
     const u32 layerCount,
-    const b8 renderTarget,
-    const StringView errorMessage,
+    mut TextureHandle target,
     mut GraphicsRuntime graphics
 ){
-    TextureDesc desc;
-    desc.setWidth(width).setHeight(height).setArraySize(layerCount).setFormat(format).setDimension(TextureDimension::Texture2DArray).setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute);
-    if(renderTarget)
-        desc.setIsRenderTarget(true);
-    desc.setIsUAV(true).setName(name);
+    desc.setArraySize(layerCount).setFormat(format).setName(name);
     const Expected<TextureHandle> result = graphics.createTexture(desc);
     if(!result.has_value()){
-        error("{}", errorMessage);
-        return MakeUnexpected(Failure());
+        error("RendererSystem: failed to create CSG target '{}'", name.resolvedText());
+        return false;
     }
-    return result.value();
+    target = result.value();
+    return true;
 }
 
-CsgIntervalComputeDispatchPlan BuildCsgIntervalDispatchPlan(
-    const DeferredFrameTargets targets,
-    const CsgFrameGpuDataView csgFrameData,
-    const GpuConstant<CsgClipContextSlots> csgContext,
-    const GpuConstant<NwbMeshViewBuffer> meshView
-){
-    return BuildCsgIntervalComputeDispatchPlan(
-        csgFrameData.workRegion,
-        targets.width,
-        targets.height,
-        targets.csgPeelLayerCount,
-        cast<u32>(csgFrameData.receiverRanges.size()),
-        meshView,
-        csgContext,
-        s_ShaderCsgIntervalPeelGroupSizeX,
-        s_ShaderCsgIntervalPeelGroupSizeY
-    );
-}
-
-b8 RendererCsgSystem::createCsgPeelTargets(mut DeferredFrameTargets targets){
+b8 RendererCsgSystem::createCsgIntervalTargets(mut DeferredFrameTargets targets){
     if(targets.csgIntervalTargetsValid())
         return true;
 
     ResetCsgIntervalTargets(targets);
 
     assert(targets.width > 0u && targets.height > 0u);
-    assert(targets.csgCapNormalFormat != Format::UNKNOWN);
-    assert(targets.csgIntervalDepthFormat != Format::UNKNOWN);
-    assert(targets.csgIntervalIdFormat != Format::UNKNOWN);
-    assert(targets.csgReceiverEventDataFormat != Format::UNKNOWN);
-    assert(targets.csgReceiverEventCountFormat != Format::UNKNOWN);
-    assert(targets.csgReceiverSpanDataFormat != Format::UNKNOWN);
-    assert(targets.csgReceiverSpanCountFormat != Format::UNKNOWN);
-    assert(targets.csgRemovedIntervalDepthFormat != Format::UNKNOWN);
-    assert(targets.csgRemovedIntervalCapNormalFormat != Format::UNKNOWN);
-    assert(targets.csgRemovedIntervalDataFormat != Format::UNKNOWN);
-    assert(targets.csgRemovedIntervalCountFormat != Format::UNKNOWN);
+    assert(targets.csgFormatsValid());
     assert(targets.csgPeelLayerCount == s_ShaderCsgPeelLayerCount);
     assert(targets.csgReceiverEventLayerCount == s_ShaderCsgReceiverEventLayerCount);
-    assert(targets.csgReceiverSpanLayerCount == s_ShaderCsgReceiverSpanLayerCount);
     assert(targets.csgRemovedIntervalLayerCount == s_ShaderCsgRemovedIntervalLayerCount);
 
-    const Expected<TextureHandle> capBackNormal = CreateCsgTargetTexture(targets.width, targets.height, targets.csgCapNormalFormat, s_RenderNameEngineDeferredCsgCapBackNormal, targets.csgPeelLayerCount, true, "RendererSystem: failed to create deferred CSG cap back-normal peel target", this.m_graphics);
-    if(!capBackNormal.has_value()){ ResetCsgIntervalTargets(targets); return false; }
-    targets.csgCapBackNormal = capBackNormal.value();
-    const Expected<TextureHandle> intervalDepth = CreateCsgTargetTexture(targets.width, targets.height, targets.csgIntervalDepthFormat, s_RenderNameEngineDeferredCsgIntervalDepth, targets.csgPeelLayerCount, true, "RendererSystem: failed to create deferred CSG interval depth peel target", this.m_graphics);
-    if(!intervalDepth.has_value()){ ResetCsgIntervalTargets(targets); return false; }
-    targets.csgIntervalDepth = intervalDepth.value();
-    const Expected<TextureHandle> intervalId = CreateCsgTargetTexture(targets.width, targets.height, targets.csgIntervalIdFormat, s_RenderNameEngineDeferredCsgIntervalId, targets.csgPeelLayerCount, true, "RendererSystem: failed to create deferred CSG interval id peel target", this.m_graphics);
-    if(!intervalId.has_value()){ ResetCsgIntervalTargets(targets); return false; }
-    targets.csgIntervalId = intervalId.value();
-    const Expected<TextureHandle> receiverEventData = CreateCsgTargetTexture(targets.width, targets.height, targets.csgReceiverEventDataFormat, s_RenderNameEngineDeferredCsgReceiverEventData, targets.csgReceiverEventLayerCount, false, "RendererSystem: failed to create deferred CSG receiver event data target", this.m_graphics);
-    if(!receiverEventData.has_value()){ ResetCsgIntervalTargets(targets); return false; }
-    targets.csgReceiverEventData = receiverEventData.value();
-    const Expected<TextureHandle> receiverEventCount = CreateCsgTargetTexture(targets.width, targets.height, targets.csgReceiverEventCountFormat, s_RenderNameEngineDeferredCsgReceiverEventCount, 1u, false, "RendererSystem: failed to create deferred CSG receiver event count target", this.m_graphics);
-    if(!receiverEventCount.has_value()){ ResetCsgIntervalTargets(targets); return false; }
-    targets.csgReceiverEventCount = receiverEventCount.value();
-    const Expected<TextureHandle> receiverSpanData = CreateCsgTargetTexture(targets.width, targets.height, targets.csgReceiverSpanDataFormat, s_RenderNameEngineDeferredCsgReceiverSpanData, targets.csgReceiverSpanLayerCount, false, "RendererSystem: failed to create deferred CSG receiver span data target", this.m_graphics);
-    if(!receiverSpanData.has_value()){ ResetCsgIntervalTargets(targets); return false; }
-    targets.csgReceiverSpanData = receiverSpanData.value();
-    const Expected<TextureHandle> receiverSpanCount = CreateCsgTargetTexture(targets.width, targets.height, targets.csgReceiverSpanCountFormat, s_RenderNameEngineDeferredCsgReceiverSpanCount, 1u, false, "RendererSystem: failed to create deferred CSG receiver span count target", this.m_graphics);
-    if(!receiverSpanCount.has_value()){ ResetCsgIntervalTargets(targets); return false; }
-    targets.csgReceiverSpanCount = receiverSpanCount.value();
-    const Expected<TextureHandle> removedIntervalDepth = CreateCsgTargetTexture(targets.width, targets.height, targets.csgRemovedIntervalDepthFormat, s_RenderNameEngineDeferredCsgRemovedIntervalDepth, targets.csgRemovedIntervalLayerCount, false, "RendererSystem: failed to create deferred CSG removed interval depth target", this.m_graphics);
-    if(!removedIntervalDepth.has_value()){ ResetCsgIntervalTargets(targets); return false; }
-    targets.csgRemovedIntervalDepth = removedIntervalDepth.value();
-    const Expected<TextureHandle> removedIntervalCapNormal = CreateCsgTargetTexture(targets.width, targets.height, targets.csgRemovedIntervalCapNormalFormat, s_RenderNameEngineDeferredCsgRemovedIntervalCapNormal, targets.csgRemovedIntervalLayerCount, false, "RendererSystem: failed to create deferred CSG removed interval cap-normal target", this.m_graphics);
-    if(!removedIntervalCapNormal.has_value()){ ResetCsgIntervalTargets(targets); return false; }
-    targets.csgRemovedIntervalCapNormal = removedIntervalCapNormal.value();
-    const Expected<TextureHandle> removedIntervalData = CreateCsgTargetTexture(targets.width, targets.height, targets.csgRemovedIntervalDataFormat, s_RenderNameEngineDeferredCsgRemovedIntervalData, targets.csgRemovedIntervalLayerCount, false, "RendererSystem: failed to create deferred CSG removed interval data target", this.m_graphics);
-    if(!removedIntervalData.has_value()){ ResetCsgIntervalTargets(targets); return false; }
-    targets.csgRemovedIntervalData = removedIntervalData.value();
-    const Expected<TextureHandle> removedIntervalCount = CreateCsgTargetTexture(targets.width, targets.height, targets.csgRemovedIntervalCountFormat, s_RenderNameEngineDeferredCsgRemovedIntervalCount, 1u, false, "RendererSystem: failed to create deferred CSG removed interval count target", this.m_graphics);
-    if(!removedIntervalCount.has_value()){ ResetCsgIntervalTargets(targets); return false; }
-    targets.csgRemovedIntervalCount = removedIntervalCount.value();
-    const Expected<TextureHandle> transparentRemovedIntervalDepth = CreateCsgTargetTexture(targets.width, targets.height, targets.csgRemovedIntervalDepthFormat, s_RenderNameEngineDeferredTransparentCsgRemovedIntervalDepth, targets.csgRemovedIntervalLayerCount, false, "RendererSystem: failed to create deferred transparent CSG removed interval depth target", this.m_graphics);
-    if(!transparentRemovedIntervalDepth.has_value()){ ResetCsgIntervalTargets(targets); return false; }
-    targets.transparentCsgRemovedIntervalDepth = transparentRemovedIntervalDepth.value();
-    const Expected<TextureHandle> transparentRemovedIntervalCapNormal = CreateCsgTargetTexture(targets.width, targets.height, targets.csgRemovedIntervalCapNormalFormat, s_RenderNameEngineDeferredTransparentCsgRemovedIntervalCapNormal, targets.csgRemovedIntervalLayerCount, false, "RendererSystem: failed to create deferred transparent CSG removed interval cap-normal target", this.m_graphics);
-    if(!transparentRemovedIntervalCapNormal.has_value()){ ResetCsgIntervalTargets(targets); return false; }
-    targets.transparentCsgRemovedIntervalCapNormal = transparentRemovedIntervalCapNormal.value();
-    const Expected<TextureHandle> transparentRemovedIntervalData = CreateCsgTargetTexture(targets.width, targets.height, targets.csgRemovedIntervalDataFormat, s_RenderNameEngineDeferredTransparentCsgRemovedIntervalData, targets.csgRemovedIntervalLayerCount, false, "RendererSystem: failed to create deferred transparent CSG removed interval data target", this.m_graphics);
-    if(!transparentRemovedIntervalData.has_value()){ ResetCsgIntervalTargets(targets); return false; }
-    targets.transparentCsgRemovedIntervalData = transparentRemovedIntervalData.value();
-    const Expected<TextureHandle> transparentRemovedIntervalCount = CreateCsgTargetTexture(targets.width, targets.height, targets.csgRemovedIntervalCountFormat, s_RenderNameEngineDeferredTransparentCsgRemovedIntervalCount, 1u, false, "RendererSystem: failed to create deferred transparent CSG removed interval count target", this.m_graphics);
-    if(!transparentRemovedIntervalCount.has_value()){ ResetCsgIntervalTargets(targets); return false; }
-    targets.transparentCsgRemovedIntervalCount = transparentRemovedIntervalCount.value();
+    TextureDesc desc;
+    desc.setWidth(targets.width).setHeight(targets.height).setDimension(TextureDimension::Texture2DArray).setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setIsUAV(true);
+    if(
+        !CreateCsgTargetTexture(desc, targets.csgReceiverEventDataFormat, s_RenderNameEngineDeferredCsgReceiverEventData, targets.csgReceiverEventLayerCount, targets.csgReceiverEventData, this.m_graphics)
+        || !CreateCsgTargetTexture(desc, targets.csgReceiverEventCountFormat, s_RenderNameEngineDeferredCsgReceiverEventCount, 1u, targets.csgReceiverEventCount, this.m_graphics)
+        || !CreateCsgTargetTexture(desc, targets.csgRemovedIntervalDepthFormat, s_RenderNameEngineDeferredCsgRemovedIntervalDepth, targets.csgRemovedIntervalLayerCount, targets.csgRemovedIntervalDepth, this.m_graphics)
+        || !CreateCsgTargetTexture(desc, targets.csgRemovedIntervalCapNormalFormat, s_RenderNameEngineDeferredCsgRemovedIntervalCapNormal, targets.csgRemovedIntervalLayerCount, targets.csgRemovedIntervalCapNormal, this.m_graphics)
+        || !CreateCsgTargetTexture(desc, targets.csgRemovedIntervalDataFormat, s_RenderNameEngineDeferredCsgRemovedIntervalData, targets.csgRemovedIntervalLayerCount, targets.csgRemovedIntervalData, this.m_graphics)
+        || !CreateCsgTargetTexture(desc, targets.csgRemovedIntervalCountFormat, s_RenderNameEngineDeferredCsgRemovedIntervalCount, 1u, targets.csgRemovedIntervalCount, this.m_graphics)
+        || !CreateCsgTargetTexture(desc, targets.csgRemovedIntervalDepthFormat, s_RenderNameEngineDeferredTransparentCsgRemovedIntervalDepth, targets.csgRemovedIntervalLayerCount, targets.transparentCsgRemovedIntervalDepth, this.m_graphics)
+        || !CreateCsgTargetTexture(desc, targets.csgRemovedIntervalCapNormalFormat, s_RenderNameEngineDeferredTransparentCsgRemovedIntervalCapNormal, targets.csgRemovedIntervalLayerCount, targets.transparentCsgRemovedIntervalCapNormal, this.m_graphics)
+        || !CreateCsgTargetTexture(desc, targets.csgRemovedIntervalDataFormat, s_RenderNameEngineDeferredTransparentCsgRemovedIntervalData, targets.csgRemovedIntervalLayerCount, targets.transparentCsgRemovedIntervalData, this.m_graphics)
+        || !CreateCsgTargetTexture(desc, targets.csgRemovedIntervalCountFormat, s_RenderNameEngineDeferredTransparentCsgRemovedIntervalCount, 1u, targets.transparentCsgRemovedIntervalCount, this.m_graphics)
+    ){
+        ResetCsgIntervalTargets(targets);
+        return false;
+    }
+
     BufferDesc overflowPixelsDesc;
     overflowPixelsDesc
         .setByteSize(cast<u64>(targets.width) * cast<u64>(targets.height) * 4u)
@@ -235,112 +96,59 @@ b8 RendererCsgSystem::createCsgPeelTargets(mut DeferredFrameTargets targets){
     return true;
 }
 
-b8 RendererCsgSystem::createCsgIntervalPeelResources(mut DeferredFrameTargets targets, const b8 capFillRequired){
+b8 RendererCsgSystem::createCsgIntervalResources(const DeferredFrameTargets targets){
     mut Device device = this.m_graphics.getDevice();
     if(!this.createCsgClipResources())
         return false;
     if(!this.m_meshSystem.meshViewBufferSnapshot().valid()){
-        error("RendererSystem: CSG interval peel requires a mesh view buffer");
+        error("RendererSystem: CSG interval processing requires a mesh view buffer");
         return false;
     }
-    const b8 sampleTargetsValid = HasValidCsgIntervalSampleTargetState(
-        targets.csgReceiverEventData.valid(),
-        targets.csgReceiverEventCount.valid(),
-        targets.csgRemovedIntervalDepth.valid(),
-        targets.csgRemovedIntervalCapNormal.valid(),
-        targets.csgRemovedIntervalData.valid(),
-        targets.csgRemovedIntervalCount.valid(),
-        targets.csgReceiverEventLayerCount,
-        targets.csgRemovedIntervalLayerCount
-    );
-    if(!HasValidCsgIntervalPeelTargetState(
-        targets.csgCapBackNormal.valid(),
-        targets.csgIntervalDepth.valid(),
-        targets.csgIntervalId.valid(),
-        targets.csgReceiverSpanData.valid(),
-        targets.csgReceiverSpanCount.valid(),
-        targets.csgPeelLayerCount,
-        targets.csgReceiverSpanLayerCount,
-        sampleTargetsValid
-    )){
-        error("RendererSystem: CSG interval peel requires valid peel targets");
+    if(!targets.csgIntervalTargetsValid()){
+        error("RendererSystem: CSG interval processing requires valid targets");
         return false;
     }
-
-    if(!this.createCsgIntervalSampleStateBuffer())
-        return false;
 
     if(!this.m_kernelPipelineCache.ensureBindingLayout()){
         error("RendererSystem: failed to create CSG compute binding layout");
         return false;
     }
 
+    RendererComputePipelineRegistration pipelines(s_SubsystemNameCsg, this.m_kernelPipelineCache, device, this.m_shaderSystem);
     if(
-        !RegisterRendererComputePipeline(s_SubsystemNameCsg, this.m_kernelPipelineCache, device, this.m_shaderSystem, GpuShaderId(CsgIntervalCombinePipeline, "compute"), GpuVariantName(CsgIntervalCombinePipeline, CsgIntervalCombinePipeline::NwbCsgExactBoxOnly::V0), false)
-        || !RegisterRendererComputePipeline(s_SubsystemNameCsg, this.m_kernelPipelineCache, device, this.m_shaderSystem, GpuShaderId(CsgIntervalCombineFastPipeline, "compute"), GpuVariantName(CsgIntervalCombineFastPipeline, CsgIntervalCombineFastPipeline::NwbCsgExactBoxOnly::V0), false)
-        || !RegisterRendererComputePipeline(s_SubsystemNameCsg, this.m_kernelPipelineCache, device, this.m_shaderSystem, GpuShaderId(CsgIntervalCombineFastPipeline, "compute"), GpuVariantName(CsgIntervalCombineFastPipeline, CsgIntervalCombineFastPipeline::NwbCsgExactBoxOnly::V1), false)
-        || !RegisterRendererComputePipeline(s_SubsystemNameCsg, this.m_kernelPipelineCache, device, this.m_shaderSystem, GpuShaderId(CsgIntervalCombineOverflowPipeline, "compute"), GpuVariantName(CsgIntervalCombineOverflowPipeline, CsgIntervalCombineOverflowPipeline::NwbCsgExactBoxOnly::V0), false)
-        || !RegisterRendererComputePipeline(s_SubsystemNameCsg, this.m_kernelPipelineCache, device, this.m_shaderSystem, GpuShaderId(CsgIntervalCombineOverflowPipeline, "compute"), GpuVariantName(CsgIntervalCombineOverflowPipeline, CsgIntervalCombineOverflowPipeline::NwbCsgExactBoxOnly::V1), false)
-        || !RegisterRendererComputePipeline(s_SubsystemNameCsg, this.m_kernelPipelineCache, device, this.m_shaderSystem, GpuShaderId(CsgIntervalCombineOverflowPipeline, "compute"), GpuVariantName(CsgIntervalCombineOverflowPipeline, CsgIntervalCombineOverflowPipeline::NwbCsgExactBoxOnly::V2), false)
-        || !RegisterRendererComputePipeline(s_SubsystemNameCsg, this.m_kernelPipelineCache, device, this.m_shaderSystem, GpuShaderId(CsgIntervalRectClearPipeline, "compute"), s_ShaderArchiveDefaultVariant, false)
+        !pipelines.require(GpuShaderId(CsgIntervalCombineFastPipeline, "compute"), GpuVariantName(CsgIntervalCombineFastPipeline, CsgIntervalCombineFastPipeline::NwbCsgExactBoxOnly::V0), false)
+        || !pipelines.require(GpuShaderId(CsgIntervalCombineFastPipeline, "compute"), GpuVariantName(CsgIntervalCombineFastPipeline, CsgIntervalCombineFastPipeline::NwbCsgExactBoxOnly::V1), false)
+        || !pipelines.require(GpuShaderId(CsgIntervalCombineOverflowPipeline, "compute"), GpuVariantName(CsgIntervalCombineOverflowPipeline, CsgIntervalCombineOverflowPipeline::NwbCsgExactBoxOnly::V0), false)
+        || !pipelines.require(GpuShaderId(CsgIntervalCombineOverflowPipeline, "compute"), GpuVariantName(CsgIntervalCombineOverflowPipeline, CsgIntervalCombineOverflowPipeline::NwbCsgExactBoxOnly::V1), false)
+        || !pipelines.require(GpuShaderId(CsgIntervalCombineOverflowPipeline, "compute"), GpuVariantName(CsgIntervalCombineOverflowPipeline, CsgIntervalCombineOverflowPipeline::NwbCsgExactBoxOnly::V2), false)
+        || !pipelines.require(GpuShaderId(CsgIntervalRectClearPipeline, "compute"), s_ShaderArchiveDefaultVariant, false)
     ){
         error("RendererSystem: failed to create CSG interval compute pipeline");
         return false;
     }
 
-    if(capFillRequired){
-        if(!this.m_graphicsPipelineCache.ensureBindingLayout() || !this.m_shaderSystem.hasSubsystem(s_SubsystemNameDeferred) || !this.m_shaderSystem.hasSubsystem(s_SubsystemNameCsg)){
-            error("RendererSystem: failed to create CSG interval cap fill pipeline");
-            return false;
-        }
-        const FramebufferInfo fbInfo = FramebufferInfo(targets.framebuffer.deref().getFramebufferInfo());
-        const GraphicsPipelineDesc baseDesc = GpuBuildPipelineDesc(CsgIntervalCapFillPipeline);
-        const Expected<GraphicsPipelineHandle> pipelineResult = this.m_graphicsPipelineCache.acquireDeclaredGraphics<ShaderArchivePathResolver>(
-            GpuShaderId(CsgIntervalCapFillPipeline, "vertex"),
-            GpuShaderId(CsgIntervalCapFillPipeline, "fragment"),
-            s_ShaderArchiveDefaultVariant,
-            GpuPipelineStateKey(CsgIntervalCapFillPipeline),
-            baseDesc,
-            fbInfo,
-            this.m_shaderSystem.assetManager(),
-            this.m_shaderSystem.shaderPathResolver()
-        );
-        if(!pipelineResult.has_value()){
-            this.m_csgState.m_intervalCapFillPipeline.reset();
-            error("RendererSystem: failed to create CSG interval cap fill pipeline");
-            return false;
-        }
-        this.m_csgState.m_intervalCapFillPipeline = pipelineResult.value();
-    }
-
-    if(!this.createCsgIntervalSampleResources(targets))
-        return false;
-
-    return true;
-}
-
-b8 RendererCsgSystem::createCsgIntervalSampleResources(mut DeferredFrameTargets targets){
-    if(!this.m_meshSystem.meshViewBufferSnapshot().valid()){
-        error("RendererSystem: CSG interval sampling requires a mesh view buffer");
+    if(!this.m_graphicsPipelineCache.ensureBindingLayout() || !this.m_shaderSystem.hasSubsystem(s_SubsystemNameDeferred) || !this.m_shaderSystem.hasSubsystem(s_SubsystemNameCsg)){
+        error("RendererSystem: failed to create CSG interval cap fill pipeline");
         return false;
     }
-    if(!HasValidCsgIntervalSampleTargetState(
-        targets.csgReceiverEventData.valid(),
-        targets.csgReceiverEventCount.valid(),
-        targets.csgRemovedIntervalDepth.valid(),
-        targets.csgRemovedIntervalCapNormal.valid(),
-        targets.csgRemovedIntervalData.valid(),
-        targets.csgRemovedIntervalCount.valid(),
-        targets.csgReceiverEventLayerCount,
-        targets.csgRemovedIntervalLayerCount
-    )){
-        error("RendererSystem: CSG interval sampling requires valid peel targets");
+    const FramebufferInfo fbInfo = FramebufferInfo(targets.framebuffer.deref().getFramebufferInfo());
+    const GraphicsPipelineDesc baseDesc = GpuBuildPipelineDesc(CsgIntervalCapFillPipeline);
+    const Expected<GraphicsPipelineHandle> pipelineResult = this.m_graphicsPipelineCache.acquireDeclaredGraphics<ShaderArchivePathResolver>(
+        GpuShaderId(CsgIntervalCapFillPipeline, "vertex"),
+        GpuShaderId(CsgIntervalCapFillPipeline, "fragment"),
+        s_ShaderArchiveDefaultVariant,
+        GpuPipelineStateKey(CsgIntervalCapFillPipeline),
+        baseDesc,
+        fbInfo,
+        this.m_shaderSystem.assetManager(),
+        this.m_shaderSystem.shaderPathResolver()
+    );
+    if(!pipelineResult.has_value()){
+        this.m_csgState.m_intervalCapFillPipeline.reset();
+        error("RendererSystem: failed to create CSG interval cap fill pipeline");
         return false;
     }
-
-    if(!this.createCsgIntervalSampleStateBuffer())
-        return false;
-
+    this.m_csgState.m_intervalCapFillPipeline = pipelineResult.value();
     return true;
 }
 
@@ -372,38 +180,6 @@ b8 RendererCsgSystem::prepareRefractionIntervalCapResources(const DeferredFrameT
     return true;
 }
 
-b8 DispatchCsgIntervalCompute<DispatchFnT>(
-    mut GraphicsRuntime graphics,
-    mut GpuKernelPipelineCache kernelPipelineCache,
-    mut CommandList commandList,
-    mut DeferredFrameTargets targets,
-    const CsgFrameGpuDataView csgFrameData,
-    const CsgGraphResourceSnapshot csgResources,
-    const GpuConstant<NwbMeshViewBuffer> meshView,
-    const b8 endRenderPass,
-    const GpuTimingScopeDefinition timingScope,
-    const DispatchFnT dispatchFn
-){
-    if(!csgFrameData.hasWork())
-        return true;
-    assert(csgResources.frameReady(csgFrameData));
-
-    GpuTimingMeasure timing(graphics.gpuTiming(), timingScope, graphics.getDevice(), commandList);
-
-    if(endRenderPass)
-        commandList.endRenderPass();
-    const CsgIntervalComputeDispatchPlan dispatchPlan = BuildCsgIntervalDispatchPlan(
-        targets,
-        csgFrameData,
-        GpuConstant<CsgClipContextSlots>(csgResources.clipContextSlotsHeapHandle.slot()),
-        meshView
-    );
-    if(!dispatchPlan.active)
-        return true;
-    GpuKernelCommandContext ctx(graphics, kernelPipelineCache, commandList);
-    return dispatchFn(ctx, dispatchPlan);
-}
-
 b8 RendererCsgSystem::dispatchCsgIntervalCombine(
     mut CommandList commandList,
     mut DeferredFrameTargets targets,
@@ -413,25 +189,15 @@ b8 RendererCsgSystem::dispatchCsgIntervalCombine(
 ){
     if(!csgFrameData.hasWork())
         return true;
-    b8 allExactBoxes = true;
-    b8 allBuiltInAnalytic = true;
-    for(const NwbCsgCutter cutter : csgFrameData.cutters){
-        const u32 cutterFlags = cutter.localHalfExtentsZFlags >> 16u;
-        if((cutterFlags & s_ShaderCsgCutterFlagExactBox) == 0u)
-            allExactBoxes = false;
-        if((cutterFlags & s_ShaderCsgCutterFlagBuiltInAnalyticMask) == 0u)
-            allBuiltInAnalytic = false;
-        if(!allExactBoxes && !allBuiltInAnalytic)
-            break;
-    }
+    const CsgCutterClassification cutters = ClassifyCsgCutters(csgFrameData.cutters);
     assert(frameBindings.bindingValid());
     CsgIntervalCombineFastPipeline::NwbCsgExactBoxOnly fastAxis = CsgIntervalCombineFastPipeline::NwbCsgExactBoxOnly::V0;
     CsgIntervalCombineOverflowPipeline::NwbCsgExactBoxOnly overflowAxis = CsgIntervalCombineOverflowPipeline::NwbCsgExactBoxOnly::V0;
-    if(allExactBoxes){
+    if(cutters.allExactBoxes){
         fastAxis = CsgIntervalCombineFastPipeline::NwbCsgExactBoxOnly::V1;
         overflowAxis = CsgIntervalCombineOverflowPipeline::NwbCsgExactBoxOnly::V1;
     }
-    else if(allBuiltInAnalytic){
+    else if(cutters.allBuiltInAnalytic){
         overflowAxis = CsgIntervalCombineOverflowPipeline::NwbCsgExactBoxOnly::V2;
     }
     assert(this.m_kernelPipelineCache.findPipeline(GpuShaderId(CsgIntervalCombineFastPipeline, "compute"), GpuVariantName(CsgIntervalCombineFastPipeline, fastAxis)).has_value());
@@ -442,52 +208,54 @@ b8 RendererCsgSystem::dispatchCsgIntervalCombine(
     const GpuBuffer<u32> overflowPixelsSlot = targets.bindless.csgCombineOverflowPixels;
     const GpuBuffer<u32> overflowArgsSlot = targets.bindless.csgCombineOverflowArgs;
     const u32 overflowCapacity = targets.width * targets.height;
-    return DispatchCsgIntervalCompute(
-        this.m_graphics,
-        this.m_kernelPipelineCache,
-        commandList,
-        targets,
-        csgFrameData,
-        csgResources,
+    assert(csgResources.frameReady(csgFrameData));
+    GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeCsgIntervalCombine, this.m_graphics.getDevice(), commandList);
+    commandList.endRenderPass();
+    const CsgIntervalDispatchPushConstants pushConstants = ResolveCsgIntervalDispatchPushConstants(
+        csgFrameData.workRegion,
+        targets.width,
+        targets.height,
+        targets.csgPeelLayerCount,
+        cast<u32>(csgFrameData.receiverRanges.size()),
         frameBindings.meshView.heapHandle.handle,
-        true,
-        s_TimingScopeCsgIntervalCombine,
-        lambda[const fastAxis, const overflowAxis, const overflowPixelsBuf, const overflowArgsBuf, const overflowPixelsSlot, const overflowArgsSlot, const overflowCapacity](mut GpuKernelCommandContext ctx, const CsgIntervalComputeDispatchPlan dispatchPlan) -> b8{
-            mut CommandList cmds = ctx.commandList();
-            const Array<u32, 4u> emptyOverflow(0u, 1u, 1u, 0u);
-            if(!cmds.tryWriteBuffer(overflowArgsBuf.deref(), emptyOverflow, 0u))
-                return false;
-            cmds.setBufferState(overflowArgsBuf.deref(), ResourceStates::UnorderedAccess);
-            cmds.setBufferState(overflowPixelsBuf.deref(), ResourceStates::UnorderedAccess);
-            cmds.commitBarriers();
-            if(!GpuDispatchGroupsVariant(
-                ctx,
-                CsgIntervalCombineFastPipeline,
-                fastAxis,
-                dispatchPlan.groupsX,
-                dispatchPlan.groupsY,
-                1u,
-                dispatchPlan.pushConstants,
-                overflowPixelsSlot,
-                overflowArgsSlot,
-                overflowCapacity
-            ))
-                return false;
-            cmds.setBufferState(overflowArgsBuf.deref(), ResourceStates::ShaderResource | ResourceStates::IndirectArgument);
-            cmds.setBufferState(overflowPixelsBuf.deref(), ResourceStates::ShaderResource);
-            cmds.commitBarriers();
-            return GpuDispatchIndirectVariant(
-                ctx,
-                CsgIntervalCombineOverflowPipeline,
-                overflowAxis,
-                overflowArgsBuf,
-                0u,
-                dispatchPlan.pushConstants,
-                overflowPixelsSlot,
-                overflowArgsSlot,
-                overflowCapacity
-            );
-        });
+        GpuConstant<CsgClipContextSlots>(csgResources.clipContextSlotsHeapHandle.slot())
+    );
+    if(pushConstants.workExtentX == 0u || pushConstants.workExtentY == 0u)
+        return true;
+    GpuKernelCommandContext ctx(this.m_graphics, this.m_kernelPipelineCache, commandList);
+    const Array<u32, 4u> emptyOverflow(0u, 1u, 1u, 0u);
+    if(!commandList.tryWriteBuffer(overflowArgsBuf.deref(), emptyOverflow, 0u))
+        return false;
+    commandList.setBufferState(overflowArgsBuf.deref(), ResourceStates::UnorderedAccess);
+    commandList.setBufferState(overflowPixelsBuf.deref(), ResourceStates::UnorderedAccess);
+    commandList.commitBarriers();
+    if(!GpuDispatchGroupsVariant(
+        ctx,
+        CsgIntervalCombineFastPipeline,
+        fastAxis,
+        DivideUp(pushConstants.workExtentX, s_ShaderCsgIntervalPeelGroupSizeX),
+        DivideUp(pushConstants.workExtentY, s_ShaderCsgIntervalPeelGroupSizeY),
+        1u,
+        pushConstants,
+        overflowPixelsSlot,
+        overflowArgsSlot,
+        overflowCapacity
+    ))
+        return false;
+    commandList.setBufferState(overflowArgsBuf.deref(), ResourceStates::ShaderResource | ResourceStates::IndirectArgument);
+    commandList.setBufferState(overflowPixelsBuf.deref(), ResourceStates::ShaderResource);
+    commandList.commitBarriers();
+    return GpuDispatchIndirectVariant(
+        ctx,
+        CsgIntervalCombineOverflowPipeline,
+        overflowAxis,
+        overflowArgsBuf,
+        0u,
+        pushConstants,
+        overflowPixelsSlot,
+        overflowArgsSlot,
+        overflowCapacity
+    );
 }
 
 b8 RendererCsgSystem::renderCsgIntervalCaps(mut CommandList commandList, mut DeferredFrameTargets targets, const CsgFrameGpuDataView csgFrameData, const CsgGraphResourceSnapshot csgResources){

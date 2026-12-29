@@ -9,6 +9,7 @@
 #include <impl/ecs_render/csg/renderer_csg_state.adhd>
 #include <impl/ecs_render/deferred/deferred_system.adhd>
 #include <impl/ecs_render/deferred/graphics_prefix_graph_coordinator.adhd>
+#include <impl/ecs_render/execute/frame_execute_timing_state.adhd>
 #include <impl/ecs_render/execute/types.adhd>
 #include <impl/ecs_render/gi/quality_settings.adhd>
 #include <impl/ecs_render/gi/surfel_gi_graph_coordinator.adhd>
@@ -45,8 +46,8 @@ const Array<Name, 2u> s_FrameTaskTimingFeedbackScopes = Array<Name, 2u>(s_Timing
 
 
 [friend(DeferredFrameTopologyValidator, OpaqueEmulationMergeValidator, ShadowPrepareStateLifecycleContext, ShadowVisibilityStateLifecycleContext, SoftwareCausticsStateLifecycleContext,
-    SurfelGiStateLifecycleContext, HardwareCausticsStateLifecycleContext, DeferredLightingStateLifecycleContext, FrameExecutePresentTails, FrameExecuteRecovery, FrameExecuteStateLifecycleSet, FrameExecuteTimingState,
-    ShadowPreparePacketValidator, SurfelCausticsMergeValidator, GraphicsPrefixTimingResolver, ShadowVisibilityMergeValidator)]
+    SurfelGiStateLifecycleContext, HardwareCausticsStateLifecycleContext, DeferredLightingStateLifecycleContext, FrameExecutePresentTails, FrameExecuteRecovery, FrameExecuteStateLifecycleSet,
+    ShadowPreparePacketValidator, SurfelCausticsMergeValidator, ShadowVisibilityMergeValidator)]
 class RendererFramePipeline : NoCopy{
     private mut World m_world;
     private mut GraphicsRuntime m_graphics;
@@ -310,46 +311,15 @@ class RendererFramePipeline : NoCopy{
         const b8 hasOpaqueCsgFrameWork,
         const f32 meshViewAspectRatio,
         const AcquiredPresentationFrame presentationFrame,
-        const borrow b8 asyncPrefixTimingSpansOnePacket,
         const QueueSubmissionToken surfelCounterReadbackCompletionToken,
         const QueueSubmissionToken laggedLightingHistoryReadReadyToken,
         const QueueSubmissionToken laggedLightingHistoryWriterDrainToken,
         const b8 includeLaggedLightingHistoryCapture,
         mut DeferredFrameTargets deferredTargets,
-        mut GpuTimingFrameTransaction frameTimingTransaction,
-        mut Optional<GpuTimingMeasure> asyncPrefixTiming,
-        mut GraphClearTimingRecordState opaqueCsgIntervalClearTimingState,
-        mut Optional<GpuTimingMeasure> opaqueRegularSharedComputeEmulationTiming,
-        mut Optional<GpuTimingMeasure> opaqueCsgIntervalSampleComputeEmulationTiming,
-        mut GpuTimingSubmissionTicket shadowPrepareTimingTicket,
-        mut Span<GraphicsPrefixTimingTicket> graphicsPrefixTimingTickets,
-        mut Optional<GpuTimingMeasure> asyncFinalTiming,
-        mut GpuTimingSubmissionTicket avboitPreTimingTicket,
-        mut GraphClearTimingRecordState avboitClearTimingState,
-        mut GraphClearTimingRecordState transparentCsgIntervalClearTimingState,
-        mut Optional<GpuTimingMeasure> transparentCsgIntervalsTiming,
-        mut Optional<GpuTimingMeasure> avboitOccupancyComputeEmulationTiming,
-        mut Optional<GpuTimingMeasure> avboitAccumulationComputeEmulationTiming,
-        mut GpuTimingSubmissionTicket avboitDepthWarpTimingTicket,
-        mut GpuTimingSubmissionTicket avboitIntegrationTimingTicket,
-        mut GpuTimingSubmissionTicket avboitAccumulationTimingTicket,
-        mut GpuTimingSubmissionTicket shadowVisibilityTimingTicket,
-        mut Optional<GpuTimingMeasure> shadowVisibilityAsyncTiming,
-        mut Optional<GpuTimingMeasure> shadowVisibilityTiming,
-        mut Optional<GpuTimingMeasure> opaqueSoftResolveTiming,
-        mut Optional<GpuTimingMeasure> transparentSoftResolveTiming,
         mut b8 shadowVisibilityOpaqueProduced,
         mut b8 shadowVisibilityTransparentTraceProduced,
         mut u32 shadowVisibilityOpaqueFrameIndex,
-        mut GpuTimingSubmissionTicket softwareCausticsTimingTicket,
-        mut GpuTimingSubmissionTicket surfelGiTimingTicket,
-        mut Optional<GpuTimingMeasure> surfelGiAsyncTiming,
-        mut GpuTimingSubmissionTicket hardwareCausticsTimingTicket,
-        mut Optional<GpuTimingMeasure> causticPhotonTiming,
-        mut Optional<GpuTimingMeasure> causticResolveTiming,
-        mut GpuTimingSubmissionTicket lightingTimingTicket,
-        mut GpuTimingSubmissionTicket compositeTimingTicket,
-        mut GpuTimingSubmissionTicket presentTimingTicket
+        mut FrameExecuteTimingState timing
     );
 
     private void reportLaggedLightingTransition(const LaggedLightingReport report, const u64 targetGeneration);

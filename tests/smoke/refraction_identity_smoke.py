@@ -3,7 +3,6 @@
 
 import argparse
 import json
-from pathlib import Path
 import subprocess
 import sys
 
@@ -24,9 +23,10 @@ LIT_CROSSING_OVERFLOW = "crossing_overflow"
 LIT_STORE_TRUE = "store_true"
 
 
-IDENTITY_CAPTURES = tuple((case, route) for case in ("identity_reference", "identity_same_ior", "identity_different_ior") for route in ("automatic", "screen"))
-FAILURE_CAPTURES = (("crossing_overflow", "automatic"), ("crossing_overflow", "screen"))
-NEAR_AIR_CAPTURES = tuple((case, route) for case in ("near_air_ordinary", "near_air_csg") for route in ("automatic", "screen"))
+ROUTES = (LIT_AUTOMATIC, LIT_SCREEN)
+IDENTITY_CAPTURES = tuple((case, route) for case in (LIT_IDENTITY_REFERENCE, LIT_IDENTITY_SAME_IOR, LIT_IDENTITY_DIFFERENT_IOR) for route in ROUTES)
+FAILURE_CAPTURES = tuple((LIT_CROSSING_OVERFLOW, route) for route in ROUTES)
+NEAR_AIR_CAPTURES = tuple((case, route) for case in (LIT_NEAR_AIR_ORDINARY, LIT_NEAR_AIR_CSG) for route in ROUTES)
 NEAR_AIR_RECTANGLE = (449, 345, 461, 350)
 MINIMUM_NEAR_AIR_TRANSMITTED_RED = 2
 MINIMUM_NEAR_AIR_SCREEN_RED = 12
@@ -73,7 +73,7 @@ def require_near_air_thickness(hardware, screen):
 
 def analyze_near_air_frames(frames):
     metrics = {}
-    for route in (LIT_AUTOMATIC, LIT_SCREEN):
+    for route in ROUTES:
         metrics["near_air_" + route + "_retained_geometry"] = require_refraction_match(frames[(LIT_NEAR_AIR_ORDINARY, route)], frames[(LIT_NEAR_AIR_CSG, route)])
     for case in (LIT_NEAR_AIR_ORDINARY, LIT_NEAR_AIR_CSG):
         metrics[case + "_measured_thickness"] = require_near_air_thickness(frames[(case, LIT_AUTOMATIC)], frames[(case, LIT_SCREEN)])

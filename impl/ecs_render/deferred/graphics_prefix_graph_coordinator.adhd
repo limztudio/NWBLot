@@ -75,7 +75,6 @@ class GraphicsPrefixGraphCoordinator : NoCopy{
 
     public GpuTaskId m_graphicsPrefixMeshViewSetupTask;
     public GpuTaskId m_graphicsPrefixSceneShadingSetupTask;
-    public GpuTaskId m_graphicsPrefixCsgIntervalClearFirstTask;
     public GpuTaskId m_graphicsPrefixCsgIntervalClearTask;
     public GpuTaskId m_graphicsPrefixOpaqueComputeEmulationTask;
     public Array<GpuTaskId, s_SharedComputeEmulationMaximumPhaseCount> m_graphicsPrefixOpaqueSharedComputeEmulationTasks;

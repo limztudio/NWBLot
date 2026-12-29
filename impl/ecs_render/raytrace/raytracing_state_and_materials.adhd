@@ -148,31 +148,9 @@ RayTracingSceneGraphResources RendererRayTracingSystem::snapshotSceneGraphResour
     if(this.m_lightSpaceShadow.m_csg.snapshot.hasCsg){
         resources.csgTraceContextBuffer = state.sceneBvh.m_csgTraceContext.buffer;
         resources.csgTraceBoundsBuffers = Span<BufferHandle>(this.m_lightSpaceShadow.m_csg.dynamicBounds);
-        b8 allExactBoxes = true;
-        b8 allBuiltInAnalytic = true;
-        for(const NwbCsgCutter cutter : this.m_lightSpaceShadow.m_csg.snapshot.cutters){
-            const u32 cutterFlags = cutter.localHalfExtentsZFlags >> 16u;
-            if((cutterFlags & s_ShaderCsgCutterFlagExactBox) == 0u)
-                allExactBoxes = false;
-            if((cutterFlags & s_ShaderCsgCutterFlagBuiltInAnalyticMask) == 0u)
-                allBuiltInAnalytic = false;
-            if(!allExactBoxes && !allBuiltInAnalytic)
-                break;
-        }
-        resources.csgAllExactBoxes = allExactBoxes;
-        resources.csgAllBuiltInAnalytic = allBuiltInAnalytic;
-        b8 singleExactBoxCutter = allExactBoxes;
-        if(singleExactBoxCutter){
-            for(const CsgShadowReceiverRangeGpu range : this.m_lightSpaceShadow.m_csg.snapshot.receiverRanges){
-                if((range.flags & s_ShaderCsgRayReceiverActive) == 0u)
-                    continue;
-                if((range.flags & s_ShaderCsgRayReceiverUnsupported) != 0u || range.cutterCount > 1u){
-                    singleExactBoxCutter = false;
-                    break;
-                }
-            }
-        }
-        resources.csgSingleExactBoxCutter = singleExactBoxCutter;
+        resources.csgAllExactBoxes = this.m_lightSpaceShadow.m_csg.snapshot.cutterClassification.allExactBoxes;
+        resources.csgAllBuiltInAnalytic = this.m_lightSpaceShadow.m_csg.snapshot.cutterClassification.allBuiltInAnalytic;
+        resources.csgSingleExactBoxCutter = this.m_lightSpaceShadow.m_csg.snapshot.singleExactBoxCutter;
     }
     resources.materialContextSlotsDescriptor = state.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle.handle;
     resources.hardwareAvailable = true;

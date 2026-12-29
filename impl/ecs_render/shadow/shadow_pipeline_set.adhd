@@ -36,9 +36,6 @@ class ShadowPipelineSet : NoCopy{
     public void prepareSoftCombinedResolvePipelines();
 
     private b8 ensureSoftwareTransparentSamplingPipeline();
-    private b8 ensureSoftCombinedUpsamplePipeline();
-    private b8 ensureSoftCombinedWaveletPipeline();
-    private b8 ensureSoftCombinedTemporalPipeline();
 }
 
 

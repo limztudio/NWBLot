@@ -220,7 +220,7 @@ b8 RendererFramePipeline::validateResources(const u32 width, const u32 height, c
         return false;
 
     if(csgEnabled){
-        if(!this.m_csgSystem.createCsgIntervalPeelResources(this.m_frameTargets, true))
+        if(!this.m_csgSystem.createCsgIntervalResources(this.m_frameTargets))
             return false;
     }
     else{
@@ -608,35 +608,7 @@ void RendererFramePipeline::commitFrameTargets(mut DeferredFrameTargets targets)
     this.m_frameTargets = targets;
 
     DeferredFrameDiagnostics diagnostics;
-    diagnostics.logCommittedDeferredFrameTargets(
-        this.m_frameTargets.width,
-        this.m_frameTargets.height,
-        GetFormatInfo(this.m_frameTargets.albedoFormat).getName(),
-        GetFormatInfo(this.m_frameTargets.normalFormat).getName(),
-        GetFormatInfo(this.m_frameTargets.worldPositionFormat).getName(),
-        GetFormatInfo(this.m_frameTargets.opaqueColorFormat).getName(),
-        GetFormatInfo(this.m_frameTargets.compositeColorFormat).getName(),
-        GetFormatInfo(this.m_frameTargets.depthFormat).getName(),
-        GetFormatInfo(this.m_frameTargets.shadowVisibilityFormat).getName(),
-        this.m_frameTargets.csgPeelLayerCount,
-        GetFormatInfo(this.m_frameTargets.csgCapNormalFormat).getName(),
-        GetFormatInfo(this.m_frameTargets.csgIntervalDepthFormat).getName(),
-        GetFormatInfo(this.m_frameTargets.csgIntervalIdFormat).getName(),
-        this.m_frameTargets.csgReceiverEventLayerCount,
-        GetFormatInfo(this.m_frameTargets.csgReceiverEventDataFormat).getName(),
-        GetFormatInfo(this.m_frameTargets.csgReceiverEventCountFormat).getName(),
-        this.m_frameTargets.csgReceiverSpanLayerCount,
-        GetFormatInfo(this.m_frameTargets.csgReceiverSpanDataFormat).getName(),
-        GetFormatInfo(this.m_frameTargets.csgReceiverSpanCountFormat).getName(),
-        this.m_frameTargets.csgRemovedIntervalLayerCount,
-        GetFormatInfo(this.m_frameTargets.csgRemovedIntervalDepthFormat).getName(),
-        GetFormatInfo(this.m_frameTargets.csgRemovedIntervalCapNormalFormat).getName(),
-        GetFormatInfo(this.m_frameTargets.csgRemovedIntervalDataFormat).getName(),
-        GetFormatInfo(this.m_frameTargets.csgRemovedIntervalCountFormat).getName(),
-        GetFormatInfo(this.m_frameTargets.avboit.accumColorFormat).getName(),
-        GetFormatInfo(this.m_frameTargets.avboit.accumExtinctionFormat).getName(),
-        GetFormatInfo(this.m_frameTargets.avboit.transmittanceFormat).getName()
-    );
+    diagnostics.logCommittedDeferredFrameTargets(this.m_frameTargets);
 }
 
 void RendererFramePipeline::resetFrameTargets(){
@@ -686,31 +658,9 @@ void RendererFramePipeline::resetDeferredFrameTaskIdsAndFlags(){
 }
 
 void RendererFramePipeline::resetSharedDeferredFrameTaskState(){
-    this.m_shadowVisibilityGraph.m_deferredShadowVisibilityOpaqueTask = GpuTaskId();
-    this.m_shadowVisibilityGraph.m_deferredShadowVisibilityOpaqueFirstWaveletTask = GpuTaskId();
-    this.m_shadowVisibilityGraph.m_deferredShadowVisibilityOpaqueResolveTask = GpuTaskId();
-    this.m_shadowVisibilityGraph.m_deferredShadowVisibilityTransparentTraceTask = GpuTaskId();
-    this.m_shadowVisibilityGraph.m_deferredShadowVisibilityTransparentTemporalMergeTask = GpuTaskId();
-    this.m_shadowVisibilityGraph.m_deferredShadowVisibilityTransparentFirstWaveletTask = GpuTaskId();
-    this.m_shadowVisibilityGraph.m_deferredShadowVisibilityDiagnosticsTask = GpuTaskId();
-    this.m_shadowVisibilityGraph.m_deferredShadowVisibilityAdaptiveCounterClearTask = GpuTaskId();
-    this.m_shadowVisibilityGraph.m_deferredShadowVisibilityAllLitClearTask = GpuTaskId();
-    this.m_shadowVisibilityGraph.m_deferredShadowVisibilityTask = GpuTaskId();
+    this.m_shadowVisibilityGraph.resetDeferredShadowVisibilityTaskState();
     this.m_causticsGraph.resetDeferredCausticsTaskState();
-    this.m_surfelGiGraph.m_deferredSurfelGiPreparationTask = GpuTaskId();
-    this.m_surfelGiGraph.m_deferredSurfelGiInitializationLifecycleTask = GpuTaskId();
-    this.m_surfelGiGraph.m_deferredSurfelGiSnapshotCopyTask = GpuTaskId();
-    this.m_surfelGiGraph.m_deferredSurfelGiIrradianceClearTask = GpuTaskId();
-    this.m_surfelGiGraph.m_deferredSurfelGiAgeFreeTask = GpuTaskId();
-    this.m_surfelGiGraph.m_deferredSurfelGiCellHeadClearTask = GpuTaskId();
-    this.m_surfelGiGraph.m_deferredSurfelGiHashBuildTask = GpuTaskId();
-    this.m_surfelGiGraph.m_deferredSurfelGiSpawnTask = GpuTaskId();
-    this.m_surfelGiGraph.m_deferredSurfelGiTraceBuildArgsTask = GpuTaskId();
-    this.m_surfelGiGraph.m_deferredSurfelGiTraceTask = GpuTaskId();
-    this.m_surfelGiGraph.m_deferredSurfelGiResolveTask = GpuTaskId();
-    this.m_surfelGiGraph.m_deferredSurfelGiTask = GpuTaskId();
-    this.m_surfelGiGraph.m_deferredSurfelGiCounterReadbackTask = GpuTaskId();
-    this.m_causticsGraph.m_deferredHardwareCausticsTask = GpuTaskId();
+    this.m_surfelGiGraph.resetDeferredSurfelGiTaskState();
     this.m_avboitSystem.resetTaskGraphStage();
     this.m_deferredLightingTask = GpuTaskId();
     this.m_deferredCompositeTask = GpuTaskId();

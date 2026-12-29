@@ -10,6 +10,27 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+class CsgCutterClassification{
+    public b8 allExactBoxes = false;
+    public b8 allBuiltInAnalytic = false;
+}
+
+CsgCutterClassification ClassifyCsgCutters(const Span<NwbCsgCutter> cutters){
+    CsgCutterClassification result;
+    result.allExactBoxes = true;
+    result.allBuiltInAnalytic = true;
+    for(const NwbCsgCutter cutter : cutters){
+        const u32 flags = cutter.localHalfExtentsZFlags >> 16u;
+        if((flags & s_ShaderCsgCutterFlagExactBox) == 0u)
+            result.allExactBoxes = false;
+        if((flags & s_ShaderCsgCutterFlagBuiltInAnalyticMask) == 0u)
+            result.allBuiltInAnalytic = false;
+        if(!result.allExactBoxes && !result.allBuiltInAnalytic)
+            break;
+    }
+    return result;
+}
+
 b8 CsgReceiverBoundsCanCull(const NwbCsgBounds bounds){
     return bounds.valid() && bounds.finite();
 }

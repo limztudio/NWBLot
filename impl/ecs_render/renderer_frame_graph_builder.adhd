@@ -100,46 +100,15 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     const b8 hasOpaqueCsgFrameWork,
     const f32 meshViewAspectRatio,
     const AcquiredPresentationFrame presentationFrame,
-    const borrow b8 asyncPrefixTimingSpansOnePacket,
     const QueueSubmissionToken surfelCounterReadbackCompletionToken,
     const QueueSubmissionToken laggedLightingHistoryReadReadyToken,
     const QueueSubmissionToken laggedLightingHistoryWriterDrainToken,
     const b8 includeLaggedLightingHistoryCapture,
     mut DeferredFrameTargets deferredTargets,
-    mut GpuTimingFrameTransaction frameTimingTransaction,
-    mut Optional<GpuTimingMeasure> asyncPrefixTiming,
-    mut GraphClearTimingRecordState opaqueCsgIntervalClearTimingState,
-    mut Optional<GpuTimingMeasure> opaqueRegularSharedComputeEmulationTiming,
-    mut Optional<GpuTimingMeasure> opaqueCsgIntervalSampleComputeEmulationTiming,
-    mut GpuTimingSubmissionTicket shadowPrepareTimingTicket,
-    mut Span<GraphicsPrefixTimingTicket> graphicsPrefixTimingTickets,
-    mut Optional<GpuTimingMeasure> asyncFinalTiming,
-    mut GpuTimingSubmissionTicket avboitPreTimingTicket,
-    mut GraphClearTimingRecordState avboitClearTimingState,
-    mut GraphClearTimingRecordState transparentCsgIntervalClearTimingState,
-    mut Optional<GpuTimingMeasure> transparentCsgIntervalsTiming,
-    mut Optional<GpuTimingMeasure> avboitOccupancyComputeEmulationTiming,
-    mut Optional<GpuTimingMeasure> avboitAccumulationComputeEmulationTiming,
-    mut GpuTimingSubmissionTicket avboitDepthWarpTimingTicket,
-    mut GpuTimingSubmissionTicket avboitIntegrationTimingTicket,
-    mut GpuTimingSubmissionTicket avboitAccumulationTimingTicket,
-    mut GpuTimingSubmissionTicket shadowVisibilityTimingTicket,
-    mut Optional<GpuTimingMeasure> shadowVisibilityAsyncTiming,
-    mut Optional<GpuTimingMeasure> shadowVisibilityTiming,
-    mut Optional<GpuTimingMeasure> opaqueSoftResolveTiming,
-    mut Optional<GpuTimingMeasure> transparentSoftResolveTiming,
     mut b8 shadowVisibilityOpaqueProduced,
     mut b8 shadowVisibilityTransparentTraceProduced,
     mut u32 shadowVisibilityOpaqueFrameIndex,
-    mut GpuTimingSubmissionTicket softwareCausticsTimingTicket,
-    mut GpuTimingSubmissionTicket surfelGiTimingTicket,
-    mut Optional<GpuTimingMeasure> surfelGiAsyncTiming,
-    mut GpuTimingSubmissionTicket hardwareCausticsTimingTicket,
-    mut Optional<GpuTimingMeasure> causticPhotonTiming,
-    mut Optional<GpuTimingMeasure> causticResolveTiming,
-    mut GpuTimingSubmissionTicket lightingTimingTicket,
-    mut GpuTimingSubmissionTicket compositeTimingTicket,
-    mut GpuTimingSubmissionTicket presentTimingTicket
+    mut FrameExecuteTimingState timing
 ){
     const RayTracingShadowPreparationResourceSnapshot rayTracingShadowResources = this.m_raytracingSystem.snapshotShadowPreparationResources();
     const RayTracingDeferredGraphResourceSnapshot rayTracingGraphResources = this.m_raytracingSystem.snapshotDeferredGraphResources();
@@ -148,12 +117,11 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
 
     this.m_deferredFrameTimingBeginTask = GpuTaskId();
     this.m_shadowPrepareGraph.resetShadowPrepareTaskState();
-    this.m_graphicsPrefixGraph.m_graphicsPrefixCsgIntervalClearFirstTask = GpuTaskId();
     this.m_graphicsPrefixGraph.m_graphicsPrefixCsgIntervalClearTask = GpuTaskId();
     const Timer declarationBegin = TimerNow();
     if(!this.m_deferredLightingTaskGraph.setUploadDevice(this.m_graphics.getDevice()))
         return;
-    if(!this.declareFrameTimingBeginTask(frameTimingTransaction))
+    if(!this.declareFrameTimingBeginTask(timing.frameTimingTransaction))
         return;
 
     if(this.m_instanceTransformPatchContributor.has_value()){
@@ -223,7 +191,7 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
 
     const ShadowPrepareGraphContext shadowPrepareContext(this.m_deferredLightingTaskGraph, this.m_graphics, this.m_meshSystem, this.m_raytracingSystem, this.m_instanceTransformPatchContributor);
     if(!this.m_shadowPrepareGraph.declareDeferredShadowPrepareTask(shadowPrepareContext, rayTracingShadowResources, rayTracingGraphResources, graphResources.currentBindlessSlots, graphResources.materialContextSlots,
-        Span<GpuGraphResourceId>(traceGeometry.traceGeometry), Span<GpuGraphResourceId>(traceGeometry.softwareBvhBuildState), traceGeometry.softwareTraceResourcesPrepared, deferredTargets, shadowPrepareTimingTicket)){
+        Span<GpuGraphResourceId>(traceGeometry.traceGeometry), Span<GpuGraphResourceId>(traceGeometry.softwareBvhBuildState), traceGeometry.softwareTraceResourcesPrepared, deferredTargets, timing.shadowPrepareTimingTicket)){
         warning("RendererSystem: could not declare shared shadow-preparation packet");
         return;
     }
@@ -267,14 +235,14 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
         Span<GpuGraphResourceId>(traceGeometry.traceGeometry),
         traceGeometry.shadowTraceGeometrySet,
         traceGeometry.traceMaterialSampledTextureSet,
-        asyncPrefixTimingSpansOnePacket,
-        graphicsPrefixTimingTickets,
+        timing.asyncPrefixTimingSpansOnePacket,
+        timing.graphicsPrefixTimingTickets,
         deferredTargets,
         objectGeometry,
-        asyncPrefixTiming,
-        opaqueCsgIntervalClearTimingState,
-        opaqueRegularSharedComputeEmulationTiming,
-        opaqueCsgIntervalSampleComputeEmulationTiming
+        timing.asyncPrefixTiming,
+        timing.opaqueCsgIntervalClearTimingState,
+        timing.opaqueRegularSharedComputeEmulationTiming,
+        timing.opaqueCsgIntervalSampleComputeEmulationTiming
     );
     if(!graphicsPrefixResult.has_value()){
         warning("RendererSystem: could not declare deferred graphics-prefix packet");
@@ -438,8 +406,8 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
         capturesLaggedLightingHistory,
         this.m_deferredSurfelGiCounterReadbackCompletion,
         deferredTargets,
-        surfelGiTimingTicket,
-        surfelGiAsyncTiming
+        timing.surfelGiTimingTicket,
+        timing.surfelGiAsyncTiming
     ))
         return;
 
@@ -476,9 +444,9 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
         traceGeometry.softwareTraceGeometrySet,
         traceGeometry.traceMaterialSampledTextureSet,
         deferredTargets,
-        softwareCausticsTimingTicket,
-        causticPhotonTiming,
-        causticResolveTiming
+        timing.softwareCausticsTimingTicket,
+        timing.causticPhotonTiming,
+        timing.causticResolveTiming
     ))
         return;
 
@@ -493,9 +461,9 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
             this.m_deferredLightingHistoryWriterDrainCompletion,
             deferredTargets,
             this.m_causticsGraph.m_deferredCausticProducerDispatched,
-            hardwareCausticsTimingTicket,
-            causticPhotonTiming,
-            causticResolveTiming
+            timing.hardwareCausticsTimingTicket,
+            timing.causticPhotonTiming,
+            timing.causticResolveTiming
         );
         hardwareInputs.worldPosition = graphResources.worldPosition;
         hardwareInputs.depth = graphResources.depth;
@@ -557,11 +525,11 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
         this.m_graphicsPrefixGraph.m_graphicsPrefixSceneShadingSetupTask,
         writerDrain,
         deferredTargets,
-        shadowVisibilityTimingTicket,
-        shadowVisibilityAsyncTiming,
-        shadowVisibilityTiming,
-        opaqueSoftResolveTiming,
-        transparentSoftResolveTiming,
+        timing.shadowVisibilityTimingTicket,
+        timing.shadowVisibilityAsyncTiming,
+        timing.shadowVisibilityTiming,
+        timing.opaqueSoftResolveTiming,
+        timing.transparentSoftResolveTiming,
         shadowVisibilityOpaqueProduced,
         shadowVisibilityTransparentTraceProduced,
         shadowVisibilityOpaqueFrameIndex
@@ -578,9 +546,9 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     avboitInputs.refractionCaptureEnabled = refractionActive && refractionResources.valid();
     avboitInputs.instanceTransformPatchContributor = this.m_instanceTransformPatchContributor;
     const FrameGraphAvboitStageTiming avboitTiming(
-        avboitPreTimingTicket, avboitDepthWarpTimingTicket, avboitIntegrationTimingTicket, avboitAccumulationTimingTicket,
-        avboitClearTimingState, transparentCsgIntervalClearTimingState, transparentCsgIntervalsTiming,
-        avboitOccupancyComputeEmulationTiming, avboitAccumulationComputeEmulationTiming
+        timing.avboitPreTimingTicket, timing.avboitDepthWarpTimingTicket, timing.avboitIntegrationTimingTicket, timing.avboitAccumulationTimingTicket,
+        timing.avboitClearTimingState, timing.transparentCsgIntervalClearTimingState, timing.transparentCsgIntervalsTiming,
+        timing.avboitOccupancyComputeEmulationTiming, timing.avboitAccumulationComputeEmulationTiming
     );
     const auto avboitStageResult = avboitStage.declare(avboitInputs, avboitTiming, objectGeometry);
     if(!avboitStageResult.has_value())
@@ -618,7 +586,7 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     lightingInputs.declaresHardwareCaustics = declaresHardwareCaustics;
     lightingInputs.hasTransparentRenderers = hasTransparentRenderers;
     lightingInputs.history = history;
-    auto deferredLightingStageResult = deferredLightingStageBuilder.declare(lightingInputs, lightingTimingTicket);
+    auto deferredLightingStageResult = deferredLightingStageBuilder.declare(lightingInputs, timing.deferredLightingTimingTicket);
     if(!deferredLightingStageResult.has_value()){
         warning("RendererSystem: could not declare deferred-lighting graph task");
         return;
@@ -782,8 +750,8 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     suffixInputs.featureResources = featureResources;
     if(declaresHardwareCaustics)
         suffixInputs.hardwareCausticsTask = this.m_causticsGraph.m_deferredHardwareCausticsTask;
-    auto suffixResult = suffixBuilder.declare(this.m_shadowVisibilityGraph.m_deferredShadowVisibilityTask, suffixInputs, compositeTimingTicket,
-        presentTimingTicket, asyncFinalTiming, frameTimingTransaction);
+    auto suffixResult = suffixBuilder.declare(this.m_shadowVisibilityGraph.m_deferredShadowVisibilityTask, suffixInputs, timing.deferredCompositeTimingTicket,
+        timing.deferredPresentTimingTicket, timing.asyncFinalTiming, timing.frameTimingTransaction);
     if(!suffixResult.has_value())
         return;
     this.m_deferredCompositeTask = suffixResult.value().compositeTask;
@@ -795,7 +763,7 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     this.m_surfelGiGraph.declareDeferredSurfelCountReadbackTask(surfelGraphContext, rayTracingSurfelResources);
 
     DeferredFrameTailBuilder deferredFrameTailBuilder(this.m_deferredLightingTaskGraph);
-    DeferredFrameTailInputs tailInputs(frameTimingTransaction, this.m_laggedLightingHistorySubmissionToken, this.m_deferredFrameRecoveryArmed, this.m_deferredFrameRecoveryRetiresTiming);
+    DeferredFrameTailInputs tailInputs(timing.frameTimingTransaction, this.m_laggedLightingHistorySubmissionToken, this.m_deferredFrameRecoveryArmed, this.m_deferredFrameRecoveryRetiresTiming);
     tailInputs.terminalPresentationTask = this.m_deferredFrameTimingEndTask;
     tailInputs.historyCopyShadowVisibility = graphResources.historyCopyShadowVisibility;
     tailInputs.historyCopyCausticIrradiance = graphResources.historyCopyCausticIrradiance;

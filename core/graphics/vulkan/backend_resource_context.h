@@ -89,10 +89,10 @@ struct TextureFormatBlockLayout{
     u32 bytesPerBlock = 0;
 };
 
-struct BufferImageCopyLayout{
-    u64 requiredSize = 0;
-    u32 bufferRowLength = 0;
-    u32 bufferImageHeight = 0;
+struct TextureUploadPlan{
+    VkBufferImageCopy region{};
+    usize requiredBytes = 0u;
+    u32 alignment = 0u;
 };
 
 struct StagingTextureMipLayout{

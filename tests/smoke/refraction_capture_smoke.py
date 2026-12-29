@@ -29,7 +29,6 @@ LIT_AVBOIT_REFRACTION_RESOLVE = "AVBOIT refraction resolve:"
 LIT_MAIN = "__main__"
 LIT_UTF_8 = "utf-8"
 LIT_STORE_TRUE = "store_true"
-LIT_APPEND = "append"
 
 
 GLASS_REGION = (0.39, 0.38, 0.61, 0.58)

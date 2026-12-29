@@ -9,10 +9,8 @@
 #include <impl/assets_physics/cook_ragdoll_asset.adhd>
 #include <impl/assets_physics/cook_articulation_asset.adhd>
 #include <impl/assets_physics/cook_vehicle_asset.adhd>
+#include <impl/assets_scene/cached_entries.adhd>
 #include <impl/assets_physics/cook_subsystem_components.adhd>
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -751,12 +749,6 @@ void AppendScenePhysicsRefCompEntries<T>(const Span<T> entries, const EcsPhysics
     }
 }
 
-void AppendFreshPhysicsCookEntries<EntryT>(const Span<EntryT> fresh, mut Vector<EntryT> outMerged){
-    outMerged.reserve(fresh.size());
-    for(usize i = 0u; i < fresh.size(); ++i)
-        outMerged.push_back(fresh[i]);
-}
-
 b8 ValidateScenePhysicsEntityReferences(
     const Span<SceneCookEntry> scenes,
     const Span<EntityCookEntry> entities,
@@ -1186,20 +1178,20 @@ b8 PreparePhysicsSceneValidation(mut CookVolumePrepareContext context){
     Vector<FractureComponentCookEntry> fractures;
     Vector<FluidVolumeComponentCookEntry> fluidVolumes;
 
-    AppendFreshPhysicsCookEntries<SceneCookEntry>(freshScenes, scenes);
-    AppendFreshPhysicsCookEntries<EntityCookEntry>(freshEntities, entities);
-    AppendFreshPhysicsCookEntries<PrefabCookEntry>(freshPrefabs, prefabs);
-    AppendFreshPhysicsCookEntries<RigidBodyComponentCookEntry>(freshRigidBodies, rigidBodies);
-    AppendFreshPhysicsCookEntries<ColliderComponentCookEntry>(freshColliders, colliders);
-    AppendFreshPhysicsCookEntries<JointComponentCookEntry>(freshJoints, joints);
-    AppendFreshPhysicsCookEntries<PhysicsParentComponentCookEntry>(freshParents, parents);
-    AppendFreshPhysicsCookEntries<CharacterControllerComponentCookEntry>(freshCharacterControllers, characterControllers);
-    AppendFreshPhysicsCookEntries<VehicleComponentCookEntry>(freshVehicles, vehicles);
-    AppendFreshPhysicsCookEntries<RagdollComponentCookEntry>(freshRagdolls, ragdolls);
-    AppendFreshPhysicsCookEntries<ArticulationComponentCookEntry>(freshArticulations, articulations);
-    AppendFreshPhysicsCookEntries<SoftBodyComponentCookEntry>(freshSoftBodies, softBodies);
-    AppendFreshPhysicsCookEntries<FractureComponentCookEntry>(freshFractures, fractures);
-    AppendFreshPhysicsCookEntries<FluidVolumeComponentCookEntry>(freshFluidVolumes, fluidVolumes);
+    scenes.assign(freshScenes.begin(), freshScenes.end());
+    entities.assign(freshEntities.begin(), freshEntities.end());
+    prefabs.assign(freshPrefabs.begin(), freshPrefabs.end());
+    rigidBodies.assign(freshRigidBodies.begin(), freshRigidBodies.end());
+    colliders.assign(freshColliders.begin(), freshColliders.end());
+    joints.assign(freshJoints.begin(), freshJoints.end());
+    parents.assign(freshParents.begin(), freshParents.end());
+    characterControllers.assign(freshCharacterControllers.begin(), freshCharacterControllers.end());
+    vehicles.assign(freshVehicles.begin(), freshVehicles.end());
+    ragdolls.assign(freshRagdolls.begin(), freshRagdolls.end());
+    articulations.assign(freshArticulations.begin(), freshArticulations.end());
+    softBodies.assign(freshSoftBodies.begin(), freshSoftBodies.end());
+    fractures.assign(freshFractures.begin(), freshFractures.end());
+    fluidVolumes.assign(freshFluidVolumes.begin(), freshFluidVolumes.end());
 
     const Array<Name, 14u> requestedTypes(
         SceneAsset::AssetTypeName(),
@@ -1236,138 +1228,34 @@ b8 PreparePhysicsSceneValidation(mut CookVolumePrepareContext context){
             mut fractures,
             mut fluidVolumes
         ](const Name assetType, const Name virtualPath, const Span<u8> payloadBytes) -> b8{
-            if(assetType == SceneAsset::AssetTypeName()){
-                SceneAsset asset(virtualPath);
-                if(!asset.loadBinary(payloadBytes))
-                    return false;
-                SceneCookEntry entry;
-                entry.virtualPath = virtualPath;
-                entry.subsystems = asset.subsystems();
-                entry.entities = asset.entities();
-                scenes.push_back(entry);
-                return true;
-            }
-            if(assetType == EntityAsset::AssetTypeName()){
-                EntityAsset asset(virtualPath);
-                if(!asset.loadBinary(payloadBytes))
-                    return false;
-                EntityCookEntry entry;
-                entry.virtualPath = virtualPath;
-                entry.name = asset.name();
-                entry.isStatic = asset.isStatic();
-                entry.components = asset.components();
-                entities.push_back(entry);
-                return true;
-            }
-            if(assetType == PrefabAsset::AssetTypeName()){
-                PrefabAsset asset(virtualPath);
-                if(!asset.loadBinary(payloadBytes))
-                    return false;
-                PrefabCookEntry entry;
-                entry.virtualPath = virtualPath;
-                entry.isStatic = asset.isStatic();
-                entry.components = asset.components();
-                prefabs.push_back(entry);
-                return true;
-            }
-            if(assetType == RigidBodyComponentAsset::AssetTypeName()){
-                RigidBodyComponentAsset asset(virtualPath);
-                if(!asset.loadBinary(payloadBytes))
-                    return false;
-                RigidBodyComponentCookEntry entry;
-                entry.virtualPath = virtualPath;
-                entry.component = asset.component;
-                rigidBodies.push_back(entry);
-                return true;
-            }
-            if(assetType == ColliderComponentAsset::AssetTypeName()){
-                ColliderComponentAsset asset(virtualPath);
-                if(!asset.loadBinary(payloadBytes))
-                    return false;
-                ColliderComponentCookEntry entry;
-                entry.virtualPath = virtualPath;
-                entry.component = asset.component;
-                colliders.push_back(entry);
-                return true;
-            }
-            if(assetType == JointComponentAsset::AssetTypeName()){
-                JointComponentAsset asset(virtualPath);
-                if(!asset.loadBinary(payloadBytes))
-                    return false;
-                JointComponentCookEntry entry;
-                entry.virtualPath = virtualPath;
-                entry.component = asset.component;
-                joints.push_back(entry);
-                return true;
-            }
-            if(assetType == PhysicsParentComponentAsset::AssetTypeName()){
-                PhysicsParentComponentAsset asset(virtualPath);
-                if(!asset.loadBinary(payloadBytes))
-                    return false;
-                PhysicsParentComponentCookEntry entry;
-                entry.virtualPath = virtualPath;
-                entry.component = asset.component;
-                parents.push_back(entry);
-                return true;
-            }
-            if(assetType == CharacterControllerComponentAsset::AssetTypeName()){
-                CharacterControllerComponentCookEntry entry;
-                entry.virtualPath = virtualPath;
-                characterControllers.push_back(entry);
-                return true;
-            }
-            if(assetType == VehicleComponentAsset::AssetTypeName()){
-                VehicleComponentAsset asset(virtualPath);
-                if(!asset.loadBinary(payloadBytes))
-                    return false;
-                VehicleComponentCookEntry entry;
-                entry.virtualPath = virtualPath;
-                entry.component = asset.component;
-                vehicles.push_back(entry);
-                return true;
-            }
-            if(assetType == RagdollComponentAsset::AssetTypeName()){
-                RagdollComponentAsset asset(virtualPath);
-                if(!asset.loadBinary(payloadBytes))
-                    return false;
-                RagdollComponentCookEntry entry;
-                entry.virtualPath = virtualPath;
-                entry.component = asset.component;
-                ragdolls.push_back(entry);
-                return true;
-            }
-            if(assetType == ArticulationComponentAsset::AssetTypeName()){
-                ArticulationComponentAsset asset(virtualPath);
-                if(!asset.loadBinary(payloadBytes))
-                    return false;
-                ArticulationComponentCookEntry entry;
-                entry.virtualPath = virtualPath;
-                entry.component = asset.component;
-                articulations.push_back(entry);
-                return true;
-            }
-            if(assetType == SoftBodyComponentAsset::AssetTypeName()){
-                SoftBodyComponentAsset asset(virtualPath);
-                if(!asset.loadBinary(payloadBytes))
-                    return false;
-                SoftBodyComponentCookEntry entry;
-                entry.virtualPath = virtualPath;
-                entry.component = asset.component;
-                softBodies.push_back(entry);
-                return true;
-            }
-            if(assetType == FractureComponentAsset::AssetTypeName()){
-                FractureComponentCookEntry entry;
-                entry.virtualPath = virtualPath;
-                fractures.push_back(entry);
-                return true;
-            }
-            if(assetType == FluidVolumeComponentAsset::AssetTypeName()){
-                FluidVolumeComponentCookEntry entry;
-                entry.virtualPath = virtualPath;
-                fluidVolumes.push_back(entry);
-                return true;
-            }
+            if(assetType == SceneAsset::AssetTypeName())
+                return AppendCachedSceneEntry(virtualPath, payloadBytes, scenes);
+            if(assetType == EntityAsset::AssetTypeName())
+                return AppendCachedEntityEntry(virtualPath, payloadBytes, entities);
+            if(assetType == PrefabAsset::AssetTypeName())
+                return AppendCachedPrefabEntry(virtualPath, payloadBytes, prefabs);
+            if(assetType == RigidBodyComponentAsset::AssetTypeName())
+                return AppendCachedComponentEntry<RigidBodyComponentAsset, RigidBodyComponentCookEntry>(virtualPath, payloadBytes, rigidBodies);
+            if(assetType == ColliderComponentAsset::AssetTypeName())
+                return AppendCachedComponentEntry<ColliderComponentAsset, ColliderComponentCookEntry>(virtualPath, payloadBytes, colliders);
+            if(assetType == JointComponentAsset::AssetTypeName())
+                return AppendCachedComponentEntry<JointComponentAsset, JointComponentCookEntry>(virtualPath, payloadBytes, joints);
+            if(assetType == PhysicsParentComponentAsset::AssetTypeName())
+                return AppendCachedComponentEntry<PhysicsParentComponentAsset, PhysicsParentComponentCookEntry>(virtualPath, payloadBytes, parents);
+            if(assetType == VehicleComponentAsset::AssetTypeName())
+                return AppendCachedComponentEntry<VehicleComponentAsset, VehicleComponentCookEntry>(virtualPath, payloadBytes, vehicles);
+            if(assetType == RagdollComponentAsset::AssetTypeName())
+                return AppendCachedComponentEntry<RagdollComponentAsset, RagdollComponentCookEntry>(virtualPath, payloadBytes, ragdolls);
+            if(assetType == ArticulationComponentAsset::AssetTypeName())
+                return AppendCachedComponentEntry<ArticulationComponentAsset, ArticulationComponentCookEntry>(virtualPath, payloadBytes, articulations);
+            if(assetType == SoftBodyComponentAsset::AssetTypeName())
+                return AppendCachedComponentEntry<SoftBodyComponentAsset, SoftBodyComponentCookEntry>(virtualPath, payloadBytes, softBodies);
+            if(assetType == CharacterControllerComponentAsset::AssetTypeName())
+                AppendCachedEntryPath<CharacterControllerComponentCookEntry>(virtualPath, characterControllers);
+            else if(assetType == FractureComponentAsset::AssetTypeName())
+                AppendCachedEntryPath<FractureComponentCookEntry>(virtualPath, fractures);
+            else if(assetType == FluidVolumeComponentAsset::AssetTypeName())
+                AppendCachedEntryPath<FluidVolumeComponentCookEntry>(virtualPath, fluidVolumes);
             return true;
         }
     ))

@@ -786,32 +786,6 @@ void VerifyGpuSpillAllocatorTimelineGuardedRecycling(){
     EXPECT_EQ(logger.errorCount(), 0u);
 }
 
-void VerifyConstDualAutoSyncReads(
-    const GpuOwnedDualBuffer<u32> dualBuf,
-    const GpuOwnedDualRawBuffer dualRaw,
-    const GpuOwnedDualTexture2D<f32x4> dualTex
-){
-    const Vector<u32> words = dualBuf.acquireCpuRead();
-    ASSERT_EQ(words.size(), 4u);
-    EXPECT_EQ(words[0u], 100u);
-    EXPECT_EQ(words[1u], 200u);
-    EXPECT_EQ(words[2u], 300u);
-    EXPECT_EQ(words[3u], 400u);
-
-    const Vector<u8> bytes = dualRaw.acquireCpuRead();
-    ASSERT_EQ(bytes.size(), 16u);
-    EXPECT_EQ(bytes[0u], 0x5au);
-    EXPECT_EQ(bytes[1u], 0xa5u);
-    EXPECT_EQ(bytes[15u], 0x3cu);
-
-    const GpuConstCpuTexture2D<f32x4> cpuTex = dualTex.acquireCpuRead();
-    const f32x4 texel = cpuTex.load(u32x2u(1u, 1u));
-    EXPECT_NEAR(texel.x, 0.25f, 0.001f);
-    EXPECT_NEAR(texel.y, 0.50f, 0.001f);
-    EXPECT_NEAR(texel.z, 0.75f, 0.001f);
-    EXPECT_NEAR(texel.w, 1.00f, 0.001f);
-}
-
 NWB_ADHD_GTEST(EcsGraphics, GpuSpillAllocatorTimelineGuardedRecycling, VerifyGpuSpillAllocatorTimelineGuardedRecycling)
 
 
@@ -1035,11 +1009,6 @@ void VerifyWave3ARayTracingSbtBuilderAndIndirect(){
 
 NWB_ADHD_GTEST(EcsGraphics, Wave3ARayTracingSbtBuilderAndIndirect, VerifyWave3ARayTracingSbtBuilderAndIndirect)
 
-
-class Wave4SpySpillRef{
-    public u32 slot = 0u;
-    public u32 byteOffset = 0u;
-}
 
 enum<u32> Wave4RuntimeMode{
     AddOffset = 5u,
@@ -2094,15 +2063,6 @@ void VerifyGroup2CpuGpuScopeAndRuntimeTracking(){
 }
 
 NWB_ADHD_GTEST(EcsGraphics, Group2CpuGpuScopeAndRuntimeTracking, VerifyGroup2CpuGpuScopeAndRuntimeTracking)
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-[spec_const]
-const u32 s_G3SpecScale = 2u;
-[spec_const]
-const u32 s_G3SpecBias = 3u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

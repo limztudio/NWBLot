@@ -57,37 +57,12 @@ Expected<Vector<PipelineAssetRoot>> ResolvePipelineAssetRoots(const Path repo, c
     return ResolvePipelineRootSources(repo, roots, false, policy, tool, emptyError);
 }
 
-Expected<Vector<Path>> ResolvePipelineLogicRoots(const Path repo, const Vector<String> specs, const StringView tool){
+Expected<Vector<Path>> ResolvePipelineScriptRoots(const Path repo, const Vector<String> specs, const StringView tool, const StringView kind){
     if(specs.empty())
         return Vector<Path>();
-    const auto roots = ResolveCookScriptRoots(repo, specs, lambda[const tool](const StringView input) -> void{
-        error("{}: failed to resolve logic root from '{}'", tool, input);
+    return ResolveCookScriptRoots(repo, specs, lambda[const tool, const kind](const StringView input) -> void{
+        error("{}: failed to resolve {} root from '{}'", tool, kind, input);
     });
-    if(!roots.has_value())
-        return MakeUnexpected(Failure());
-    return roots.value();
-}
-
-Expected<Vector<Path>> ResolvePipelineSubsystemRoots(const Path repo, const Vector<String> specs, const StringView tool){
-    if(specs.empty())
-        return Vector<Path>();
-    const auto roots = ResolveCookScriptRoots(repo, specs, lambda[const tool](const StringView input) -> void{
-        error("{}: failed to resolve subsystem root from '{}'", tool, input);
-    });
-    if(!roots.has_value())
-        return MakeUnexpected(Failure());
-    return roots.value();
-}
-
-Expected<Vector<Path>> ResolvePipelineShaderRoots(const Path repo, const Vector<String> specs, const StringView tool){
-    if(specs.empty())
-        return Vector<Path>();
-    const auto roots = ResolveCookScriptRoots(repo, specs, lambda[const tool](const StringView input) -> void{
-        error("{}: failed to resolve shader root from '{}'", tool, input);
-    });
-    if(!roots.has_value())
-        return MakeUnexpected(Failure());
-    return roots.value();
 }
 
 void LogCookInputSelectionFailure(const CookInputSelectionError failure, const StringView tool){

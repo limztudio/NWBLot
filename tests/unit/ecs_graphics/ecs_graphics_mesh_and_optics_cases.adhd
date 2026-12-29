@@ -121,20 +121,6 @@ class RaySceneGraphReadsContext{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<OpaqueCsgIntervalClearResult> DeclareOpaqueCsgIntervalClear(
-    const GpuTaskId dependency,
-    mut GpuTaskGraph graph,
-    mut DeferredFrameTargets targets,
-    mut GraphClearTimingRecordState clearTimingState
-){
-    OpaqueCsgIntervalClearInputs inputs;
-    inputs.width = targets.width;
-    inputs.height = targets.height;
-    inputs.dependencyTask = dependency;
-    OpaqueCsgIntervalClearBuilder builder(graph);
-    return builder.declare(inputs, clearTimingState);
-}
-
 u32 ReadCopiedU32(const Span<u8> bytes, const usize offset){
     Array<u8, 4> word;
     for(usize i = 0u; i < word.size(); ++i)
@@ -248,15 +234,6 @@ void VerifyObjectGeometryCacheTests_RuntimeReuseRequiresAcceptedNonzeroCurrentCo
 }
 
 
-Expected<OpaqueCsgIntervalClearResult> RunOpaqueCsgIntervalClear(
-    const GpuTaskId dependency,
-    mut OpaqueCsgClearContext context,
-    mut DeferredFrameTargets targets,
-    mut GraphClearTimingRecordState clearTimingState
-){
-    return DeclareOpaqueCsgIntervalClear(dependency, context.graph, targets, clearTimingState);
-}
-
 void VerifyOpaqueCsgIntervalClearBuilder_NoOpaqueWorkDoesNotPublishDependencyAsClear(){
     OpaqueCsgClearContext context = OpaqueCsgClearContext();
     GpuTaskDesc dependencyDesc = GpuTaskDesc();
@@ -274,12 +251,13 @@ void VerifyOpaqueCsgIntervalClearBuilder_NoOpaqueWorkDoesNotPublishDependencyAsC
         ASSERT_TRUE(declarations.validTask(dependency));
     }
 
-    DeferredFrameTargets targets = DeferredFrameTargets();
-    GraphClearTimingRecordState clearTimingState = GraphClearTimingRecordState();
-    const Expected<OpaqueCsgIntervalClearResult> result = RunOpaqueCsgIntervalClear(dependency, context, targets, clearTimingState);
+    GraphClearTimingRecordState clearTimingState;
+    CsgIntervalRectClearDesc inputs;
+    inputs.dependencyTask = dependency;
+    OpaqueCsgIntervalClearBuilder builder(context.graph);
+    const Expected<GpuTaskId> result = builder.declare(inputs, false, clearTimingState);
     ASSERT_TRUE(result.has_value());
-    EXPECT_FALSE(result.value().clearTask.valid());
-    EXPECT_FALSE(result.value().clearFirstTask.valid());
+    EXPECT_FALSE(result.value().valid());
 
     const GpuTaskGraphDeclarationReadView declarations = GpuTaskGraphDeclarationReadView(context.graph);
     ASSERT_EQ(declarations.taskCount(), initialTaskCount);
@@ -323,19 +301,29 @@ void VerifyOpaqueGbufferResourceUses_CsgSparseValidityKeepsReadWriteRangesWithou
     resources.csgReceiverEventCount = MakeGpuResourceId(1u, 5u);
     const TextureSubresourceSet events = TextureSubresourceSet(0u, 1u, 0u, 8u);
     const TextureSubresourceSet counts = TextureSubresourceSet(0u, 1u, 0u, 1u);
+    resources.meshView = MakeGpuResourceId(1u, 3u);
+    resources.depth = MakeGpuResourceId(1u, 6u);
+    resources.csgReceiverEventDataSubresources = events;
+    resources.csgReceiverEventCountSubresources = counts;
     OpaqueGbufferResourceUseInputs inputs;
-    inputs.csgReceiverEventDataSubresources = events;
-    inputs.csgReceiverEventCountSubresources = counts;
-    inputs.hasOpaqueCsgFrameWork = true;
     Vector<GpuTaskResourceUse> uses;
-    AppendOpaqueGbufferResourceUses(resources, inputs, uses);
-    ASSERT_EQ(uses.size(), 4u);
+    AppendOpaqueGbufferResourceUses(resources, inputs, OpaqueGbufferPass::CsgReceiver, uses);
+    ASSERT_EQ(uses.size(), 3u);
+    EXPECT_EQ(uses[0u].resource, resources.meshView);
+    EXPECT_EQ(uses[0u].access, GpuTaskResourceAccess::Read);
+    EXPECT_EQ(uses[0u].requiredState, ResourceStates::ConstantBuffer);
     EXPECT_EQ(uses[1u].resource, resources.csgReceiverEventData);
     EXPECT_EQ(uses[1u].access, GpuTaskResourceAccess::Write);
     EXPECT_EQ(uses[1u].range.textureSubresources, events);
     EXPECT_EQ(uses[2u].resource, resources.csgReceiverEventCount);
     EXPECT_EQ(uses[2u].access, GpuTaskResourceAccess::ReadWrite);
     EXPECT_EQ(uses[2u].range.textureSubresources, counts);
+
+    uses.clear();
+    AppendOpaqueGbufferResourceUses(resources, inputs, OpaqueGbufferPass::Regular, uses);
+    ASSERT_EQ(uses.size(), 6u);
+    EXPECT_EQ(uses.back().resource, resources.depth);
+    EXPECT_EQ(uses.back().requiredState, ResourceStates::DepthWrite);
 }
 
 void VerifyOpticalRuntimeBounds_UploadByteSizeRejectsEmptyMisalignedAndOutOfCapacity(){

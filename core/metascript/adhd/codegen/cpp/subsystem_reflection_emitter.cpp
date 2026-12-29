@@ -68,7 +68,7 @@ void SubsystemReflectionEmitter::emitDefinitions(MString& out, const ClassDecl& 
 
     b8 hasAssetRefList = false;
     for(const ScriptReflectionEmitterUtils::ReflectedScriptFieldItem& item : reflectedFields){
-        if(item.info.kind == LogicMetadataFieldKind::AssetRefList){
+        if(item.info.kind == ECS::LogicFieldKind::AssetRefList){
             hasAssetRefList = true;
             break;
         }
@@ -78,7 +78,7 @@ void SubsystemReflectionEmitter::emitDefinitions(MString& out, const ClassDecl& 
     if(hasAssetRefList){
         out.append("    switch(index){\r\n");
         for(usize i = 0u; i < reflectedFields.size(); ++i){
-            if(reflectedFields[i].info.kind != LogicMetadataFieldKind::AssetRefList)
+            if(reflectedFields[i].info.kind != ECS::LogicFieldKind::AssetRefList)
                 continue;
             out.append("    case ");
             AppendUnsignedDecimal(out, i);
@@ -93,7 +93,7 @@ void SubsystemReflectionEmitter::emitDefinitions(MString& out, const ClassDecl& 
     if(hasAssetRefList){
         out.append("    switch(index){\r\n");
         for(usize i = 0u; i < reflectedFields.size(); ++i){
-            if(reflectedFields[i].info.kind != LogicMetadataFieldKind::AssetRefList)
+            if(reflectedFields[i].info.kind != ECS::LogicFieldKind::AssetRefList)
                 continue;
             const MStringView fieldName = reflectedFields[i].field->name;
             out.append("    case ");
@@ -110,7 +110,7 @@ void SubsystemReflectionEmitter::emitDefinitions(MString& out, const ClassDecl& 
         out.append("    switch(index){\r\n");
         for(usize i = 0u; i < reflectedFields.size(); ++i){
             const ScriptReflectionEmitterUtils::ReflectedScriptFieldItem& item = reflectedFields[i];
-            if(item.info.kind != LogicMetadataFieldKind::AssetRefList)
+            if(item.info.kind != ECS::LogicFieldKind::AssetRefList)
                 continue;
             const TypeRef* const unwrappedVec = m_symbols.unwrapTypeAlias(item.field->type);
             const TypeRef* const elemType = (unwrappedVec && unwrappedVec->templateArgs.size() == 1u) ? unwrappedVec->templateArgs[0].type : nullptr;

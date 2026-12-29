@@ -18,7 +18,6 @@ class FilterView : IListDataSource{
     public u64 generation = 1701u;
     public u64 contentRevision = 1u;
     public TestObserved<Optional<mut EditModel>> textMutation;
-    public TestObserved<Optional<mut EditModel>> enabledMutation;
     public UiFixtureSearchFilterMode mode = UiFixtureSearchFilterMode::All;
 
     public u64 instanceGeneration()const override{ return this.generation; }
@@ -38,11 +37,6 @@ class FilterView : IListDataSource{
         return this.full.value().text(this.key(index) - 1u);
     }
     public b8 enabled(const u64 index)const override{
-        if(this.enabledMutation.value().has_value()){
-            mut EditModel query = this.enabledMutation.value().value();
-            this.enabledMutation.value().reset();
-            EXPECT_TRUE(query.setText(s_EmptyResultQuery));
-        }
         return index < this.rowCount() && this.full.value().enabled(this.key(index) - 1u);
     }
     public void copyMetadataFrom(const FilterView view){
@@ -51,7 +45,6 @@ class FilterView : IListDataSource{
         this.mode = view.mode;
     }
     public void armTextMutation(mut EditModel model){ this.textMutation.value() = Optional<mut EditModel>(model); }
-    public void armEnabledMutation(mut EditModel model){ this.enabledMutation.value() = Optional<mut EditModel>(model); }
 }
 
 class SearchSource : ISearchableListDataSource{
@@ -59,7 +52,6 @@ class SearchSource : ISearchableListDataSource{
     public FilterView view;
     public FilterView alternate;
     public Optional<mut EditModel> filterMutation;
-    public TestObserved<Optional<mut EditModel>> fullMutation;
     public u64 filterCalls = 0u;
     public b8 alternateView = false;
     public String m_query;
@@ -76,11 +68,6 @@ class SearchSource : ISearchableListDataSource{
     public Expected<u64> findEnabled(const u64 start, const b8 reverse)const override{ return this.full.findEnabled(start, reverse); }
     public StringView text(const u64 index)const override{ return this.full.text(index); }
     public b8 enabled(const u64 index)const override{
-        if(this.fullMutation.value().has_value()){
-            mut EditModel query = this.fullMutation.value().value();
-            this.fullMutation.value().reset();
-            EXPECT_TRUE(query.setText(s_EmptyResultQuery));
-        }
         return this.full.enabled(index);
     }
     public b8 filter(const StringView query)override{
@@ -104,7 +91,6 @@ class SearchSource : ISearchableListDataSource{
         return this.view;
     }
     public void armFilterMutation(mut EditModel model){ this.filterMutation = Optional<mut EditModel>(model); }
-    public void armFullMutation(mut EditModel model){ this.fullMutation.value() = Optional<mut EditModel>(model); }
 }
 
 class SearchEditHost : IEditBoxHost{

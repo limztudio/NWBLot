@@ -131,9 +131,6 @@ class UiNumericEditLoanTests : NumericFixture{
     public void armPublishInteger(){
         this.m_host.onPublishInteger = Optional<mut IntegerEditModel>(this.m_integer);
     }
-    public void armPublishFloat(){
-        this.m_host.onPublishFloat = Optional<mut FloatEditModel>(this.m_float);
-    }
 }
 
 class UiNumericSelectionEpochSource : ComboSource{
@@ -176,7 +173,6 @@ class UiNumericSelectionEpochSource : ComboSource{
 }
 
 class UiPaintGlyphTests : PaintTextFixture{
-    public b8 prepareSingleGlyphPage(const SharedGlyphPage page){ return this.m_builder.prepareGlyphPages(Array<SharedGlyphPage, 1u>(page)); }
 }
 
 class UiNumericParseExpectationCase{

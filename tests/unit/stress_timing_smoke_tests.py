@@ -9,6 +9,12 @@ from unittest import mock
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "smoke"))
+from reflection_benchmark import Variant
+from reflection_gpu_coverage import BUILD_ARGS, COMPOSITE, DEPTH, HARDWARE, TEMPORAL, ReflectionGpuCoverage
+from reflection_optical_evidence import ReflectionOpticalEvidence
+from window_capture_logs import logserver_scope, snapshot_log_files
+from window_capture_smoke import shutdown_logserver_and_collect
+from window_capture_validation import validate_expected_log_messages
 import smoke_cpu_gpu_timing as timing
 import stress_timing_smoke as smoke
 from stress_presentation_evidence import HARDWARE_GI_TRACE, HARDWARE_OPTICAL_ROUTES, HARDWARE_RT_DISABLED, SOFTWARE_GI_TRACE, SOFTWARE_OPTICAL_ROUTES, START, SHUTDOWN
@@ -152,6 +158,17 @@ class StressTimingTests(unittest.TestCase):
         with self.assertRaisesRegex(smoke.SmokeFailure, "software shadow"):
             self.acquire(text.replace("hardware=1", "hardware=0"), *options)
 
+    def test_gpu_debug_requests_require_one_exact_activation_marker(self):
+        marker = "Loader: GPU debug validation enabled"
+        for flag in ("--gpudbg", "--gpudbg=1"):
+            options = (f"--application-arg={flag}", "--csg-profile", "none")
+            with self.subTest(flag=flag):
+                result = self.acquire(marker + "\n" + LOG, *options)
+                self.assertTrue(result["diagnostic_only"])
+            for prefix in ("", marker + " extra\n", (marker + "\n") * 2):
+                with self.subTest(flag=flag, prefix=prefix), self.assertRaisesRegex(smoke.SmokeFailure, "activation marker"):
+                    self.acquire(prefix + LOG, *options)
+
     def test_validation_cannot_qualify_a_performance_target(self):
         options = ("--minimum-fps", "120")
         with contextlib.redirect_stderr(io.StringIO()) as errors, self.assertRaises(SystemExit):
@@ -164,6 +181,80 @@ class StressTimingTests(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()) as errors, self.assertRaises(SystemExit):
             self.parse(REQUIRE_HARDWARE, DISABLE_HARDWARE)
         self.assertIn("conflicts", errors.getvalue())
+
+
+class CaptureLogTests(unittest.TestCase):
+    def test_overlapping_servers_keep_distinct_logs_through_validation_and_shutdown(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            first = root / "logserver_20260102_030405_72_0.log"
+            other = root / "logserver_20260102_030405_172_0.log"
+            first.write_text("previous run\n", encoding="utf-8")
+            other.write_text("previous diagnostic\n", encoding="utf-8")
+            baseline, pattern = logserver_scope(snapshot_log_files(root, "logserver_*.log"), 72)
+            with first.open("a", encoding="utf-8") as stream:
+                stream.write("own dispatch")
+            (root / "logserver_20260102_030406_72_1.log").write_text("own shutdown", encoding="utf-8")
+            other.write_text("[ERROR] other dispatch", encoding="utf-8")
+            validate_expected_log_messages(root, baseline, pattern, ("own dispatch",), ("[ERROR]",))
+            with self.assertRaisesRegex(smoke.SmokeFailure, "missing log message"):
+                validate_expected_log_messages(root, baseline, pattern, ("other dispatch",), ())
+            logs = shutdown_logserver_and_collect(None, root, baseline, pattern)
+            self.assertEqual(logs, "own dispatch\nown shutdown")
+            first.write_text("short", encoding="utf-8")
+            with self.assertRaisesRegex(smoke.SmokeFailure, "log file shrank"):
+                validate_expected_log_messages(root, baseline, pattern, ("own dispatch",), ())
+
+
+class ReflectionTimingTests(unittest.TestCase):
+    @staticmethod
+    def summaries(variant):
+        return {scope: {"gpu_samples": 120, "reports": 6, "mean_ms": 1.0} for scope in ReflectionGpuCoverage.required_scopes(variant)}
+
+    def test_direct_presentation_and_argument_setup_require_only_the_recorded_passes(self):
+        direct = Variant("hybrid", "hybrid")
+        summaries = self.summaries(direct)
+        self.assertNotIn(COMPOSITE, summaries)
+        self.assertNotIn(BUILD_ARGS, summaries)
+        self.assertIn(HARDWARE, summaries)
+        self.assertIn(DEPTH, summaries)
+        ReflectionGpuCoverage.validate_coverage(summaries, direct, 6, 100)
+        self.assertEqual(ReflectionGpuCoverage.kernel_work_ms(summaries, direct), 3.0)
+        for absent in (HARDWARE, DEPTH, "render.deferred_present", "render.reflection_classify"):
+            with self.subTest(absent=absent), self.assertRaises(smoke.SmokeFailure):
+                ReflectionGpuCoverage.validate_coverage({k: v for k, v in summaries.items() if k != absent}, direct, 6, 100)
+        for extra in (COMPOSITE, BUILD_ARGS):
+            with self.subTest(extra=extra), self.assertRaises(smoke.SmokeFailure):
+                ReflectionGpuCoverage.validate_coverage({**summaries, extra: summaries[HARDWARE]}, direct, 6, 100)
+        summaries[DEPTH]["gpu_samples"] *= 10
+        with self.assertRaises(smoke.SmokeFailure):
+            ReflectionGpuCoverage.validate_coverage(summaries, direct, 6, 100)
+
+    def test_feedback_requires_argument_build_and_temporal_coverage_tracks_history(self):
+        variant = Variant("feedback", "hybrid", temporal=True, feedback=True)
+        summaries = self.summaries(variant)
+        self.assertIn(BUILD_ARGS, summaries)
+        self.assertIn(TEMPORAL, summaries)
+        ReflectionGpuCoverage.validate_coverage(summaries, variant, 6, 100, history_samples=16)
+        with self.assertRaises(smoke.SmokeFailure):
+            ReflectionGpuCoverage.validate_coverage(summaries, variant, 6, 100, history_samples=1)
+        del summaries[TEMPORAL]
+        ReflectionGpuCoverage.validate_coverage(summaries, variant, 6, 100, history_samples=1)
+        with self.assertRaises(smoke.SmokeFailure):
+            ReflectionGpuCoverage.validate_coverage(summaries, variant, 6, 100, history_samples=16)
+        del summaries[BUILD_ARGS]
+        with self.assertRaises(smoke.SmokeFailure):
+            ReflectionGpuCoverage.validate_coverage(summaries, variant, 6, 100, history_samples=1)
+
+
+class ReflectionDispatchTests(unittest.TestCase):
+    def test_direct_csg_continuation_is_bounded_by_admitted_rays_and_uses_both_sparse_groups(self):
+        sample = {"candidates": 128, "effective_budget": 2, "queue_capacity": 64}
+        record = {"optical_candidates": 0, "csg_candidates": 2, "primary_groups": 1, "optical_groups": 0, "csg_groups": 2}
+        ReflectionOpticalEvidence.validate_workgroups(record, sample, "optical_csg_cap")
+        for field, value in (("optical_candidates", 3), ("csg_candidates", 3), ("csg_groups", 1), ("primary_groups", 2)):
+            with self.subTest(field=field), self.assertRaises(smoke.SmokeFailure):
+                ReflectionOpticalEvidence.validate_workgroups({**record, field: value}, sample, "optical_csg_cap")
 
 
 class TimingPublicationTests(unittest.TestCase):

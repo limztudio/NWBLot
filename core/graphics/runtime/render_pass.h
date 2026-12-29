@@ -68,7 +68,7 @@ public:
 
     virtual void animate(f32){}
 
-    virtual void backBufferResizing(){}
+    virtual void backBufferResizing(){ invalidateResources(); }
 
     virtual void backBufferResized(u32, u32, u32){}
 

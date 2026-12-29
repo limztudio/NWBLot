@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass
 from typing import Optional
 
-from window_capture_smoke import DedicatedComputeUnavailable, SmokeFailure, SmokeSkip
+from window_capture_outcome import DedicatedComputeUnavailable, SmokeFailure
 
 
 LIT_ENABLED_FLAG = "1"

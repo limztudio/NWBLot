@@ -8,7 +8,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const usize s_GraphicsPrefixTimingTaskCount = 6u;
 const usize s_DeferredTimingTicketCapacity = 15u + s_AvboitTaskGraphTimingTicketCapacity;
 const usize s_FrameExecuteLifecycleCallbackCapacity = 4u;
 
@@ -34,10 +33,7 @@ enum<u8> LaggedLightingReport{
     CurrentFrameAccepted
 }
 
-class GraphicsPrefixTimingResolutionResult{
-    public usize uniquePacketCount = 0u;
-    public b8 bindingsValid = true;
-}
+const usize s_GraphicsPrefixTimingTaskCount = cast<usize>(DeferredGraphicsPrefixTimingSlot::kCount);
 
 class OpaqueEmulationMergeValidationResult{
     public b8 packetsAreGraphics = false;
@@ -45,19 +41,7 @@ class OpaqueEmulationMergeValidationResult{
     public b8 opaqueSharedComputeEmulationMerged = false;
     public b8 opaqueCsgReceiverComputeEmulationMerged = false;
     public b8 opaqueCsgIntervalSampleComputeEmulationMerged = false;
-    public b8 csgIntervalClearBundleMerged = false;
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-b8 HasExpectedGraphicsPrefixTimingTaskCount(const usize taskCount){
-    return taskCount == s_GraphicsPrefixTimingTaskCount;
-}
-
-b8 MatchesBoundGraphicsPrefixPacketCount(const usize ticketCount, const usize uniquePacketCount){
-    return ticketCount == 1u + uniquePacketCount;
+    public b8 csgIntervalClearMerged = false;
 }
 
 

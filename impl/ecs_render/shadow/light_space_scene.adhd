@@ -54,51 +54,6 @@ VectorSingle NwbLightSpaceWorldPosition(const NwbMeshInstanceData transform, con
     return NwbRotateVectorByQuaternion(scaled, VectorSingle(transform.rotation)) + VectorSingle(transform.translation, 0.0f);
 }
 
-NwbBvhNode NwbLightSpaceSceneRoot(
-    const NwbRayTraceMaterialContextSlots contextSlots,
-    const GpuBuffer<NwbBvhNode> sceneRootBuffer,
-    const GpuBuffer<u32> csgContext,
-    const u32 csgFlags,
-    const u32 instanceCount
-){
-    if(!NwbCsgShadowEnabled(csgFlags))
-        return sceneRootBuffer.loadUniform(0u);
-
-    NwbBvhNode scene;
-    VectorSingle sceneMin = VectorSingle(AsFloat(s_FloatMaxBits));
-    VectorSingle sceneMax = -sceneMin;
-    const u32 instanceHeapSlot = contextSlots.meshInstances.slot;
-    const u32 materialSlot = contextSlots.instanceMaterial.slot;
-    for(u32 index = 0u; index < instanceCount; ++index){
-        if(NwbCsgShadowHardwareCompose(csgFlags) && !NwbCsgShadowReceiver(csgFlags, instanceCount, csgContext, index))
-            continue;
-        const NwbBvhNode root = NwbLightSpaceMeshRoot(contextSlots, csgContext, csgFlags, index);
-        const VectorSingle rootMin = VectorSingle(root.aabbMin, 0.0f);
-        const VectorSingle rootMax = VectorSingle(root.aabbMax, 0.0f);
-        if(!IsFinite(rootMin) || !IsFinite(rootMax) || Any(rootMin.xyz > rootMax.xyz)){
-            scene.aabbMin = f32x3u(AsFloat(s_FloatQuietNanBits));
-            return scene;
-        }
-        const NwbMeshInstanceData transform = NwbHeapMeshInstances(instanceHeapSlot).loadUniform(NwbHeapRtInstanceMaterials(materialSlot).loadUniform(index).meshInstanceIndex);
-        const VectorSingle scale = VectorSingle(transform.scale, 1.0f);
-        const VectorSingle rotation = VectorSingle(transform.rotation);
-        const VectorSingle translation = VectorSingle(transform.translation, 0.0f);
-        for(u32 corner = 0u; corner < s_ShaderLightSpaceAabbCornerCount; ++corner){
-            const VectorSingle local = NwbLightSpaceAabbCorner(rootMin, rootMax, corner);
-            const VectorSingle world = NwbRotateVectorByQuaternion(local * scale, rotation) + translation;
-            if(!IsFinite(VectorSingle(world.xyz, 0.0f))){
-                scene.aabbMin = f32x3u(AsFloat(s_FloatQuietNanBits));
-                return scene;
-            }
-            sceneMin = Min(sceneMin, world);
-            sceneMax = Max(sceneMax, world);
-        }
-    }
-    scene.aabbMin = sceneMin.xyz;
-    scene.aabbMax = sceneMax.xyz;
-    return scene;
-}
-
 b8 NwbLightSpaceEventBefore(const NwbLightSpaceEvent candidate, const NwbLightSpaceEvent current){
     const u32 candInst = candidate.instanceAndFacing & s_ShaderLightSpaceEventInstanceMask;
     const u32 curInst = current.instanceAndFacing & s_ShaderLightSpaceEventInstanceMask;

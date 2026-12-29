@@ -36,7 +36,6 @@ class SurfelGiGraphCoordinator : NoCopy{
     public GpuTaskId m_deferredSurfelGiSnapshotCopyTask;
     public GpuTaskId m_deferredSurfelGiIrradianceClearTask;
     public GpuTaskId m_deferredSurfelGiAgeFreeTask;
-    public GpuTaskId m_deferredSurfelGiCellHeadClearTask;
     public GpuTaskId m_deferredSurfelGiHashBuildTask;
     public GpuTaskId m_deferredSurfelGiSpawnTask;
     public GpuTaskId m_deferredSurfelGiTraceBuildArgsTask;
@@ -48,6 +47,23 @@ class SurfelGiGraphCoordinator : NoCopy{
     public b8 m_deferredSurfelGiFusedUpsample = false;
 
     public SurfelGiGraphCoordinator(){}
+
+    public void resetDeferredSurfelGiTaskState(){
+        this.m_deferredSurfelGiPreparationTask = GpuTaskId();
+        this.m_deferredSurfelGiInitializationLifecycleTask = GpuTaskId();
+        this.m_deferredSurfelGiSnapshotCopyTask = GpuTaskId();
+        this.m_deferredSurfelGiIrradianceClearTask = GpuTaskId();
+        this.m_deferredSurfelGiAgeFreeTask = GpuTaskId();
+        this.m_deferredSurfelGiHashBuildTask = GpuTaskId();
+        this.m_deferredSurfelGiSpawnTask = GpuTaskId();
+        this.m_deferredSurfelGiTraceBuildArgsTask = GpuTaskId();
+        this.m_deferredSurfelGiTraceTask = GpuTaskId();
+        this.m_deferredSurfelGiResolveTask = GpuTaskId();
+        this.m_deferredSurfelGiTask = GpuTaskId();
+        this.m_deferredSurfelGiCounterReadbackTask = GpuTaskId();
+        this.m_deferredSurfelGiIrradianceHalf = GpuGraphResourceId();
+        this.m_deferredSurfelGiFusedUpsample = false;
+    }
 
     public b8 declareDeferredSurfelGiTask(
         const SurfelGiGraphContext context,

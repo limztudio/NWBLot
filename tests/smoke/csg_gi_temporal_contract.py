@@ -85,7 +85,7 @@ CAP_STATE_REQUIRED_PROBES = {name: probe["pixel"] for name, probe in GEOMETRY_PR
 CAP_STATE_REQUIRED_PROBES.update({f"capsule_{x}_{y}": (x, y) for y in range(604, 608) for x in range(784, 787)})
 CAP_STATE_PROBES = dict(CAP_STATE_REQUIRED_PROBES)
 CAP_STATE_PROBES.update({f"capsule_{x}_{y}": (x, y) for y in range(604, 608) for x in (783, 787)})
-STATE_CHANNELS = {"cap_state": ("raw_removed_count", "nearest_cap_visible", "owns_gbuffer_depth"), "interval_state": ("receiver_span_count", "peel_id_present", "peel_cap_coverage"), "event_state": ("raw_count", "front_count", "back_count"),
+STATE_CHANNELS = {"cap_state": ("raw_removed_count", "nearest_cap_visible", "owns_gbuffer_depth"), "interval_state": ("receiver_span_present", "removed_interval_present", "visible_back_cap"), "event_state": ("raw_count", "front_count", "back_count"),
     LIT_EVENT_DATA: (LIT_SPAN_PRESENT, "matching_event_pair", "ordered_event_depths"), LIT_EVENT_ORDER: (LIT_SPAN_PRESENT, LIT_FIRST_FRONT, LIT_SECOND_FRONT), LIT_SPAN_STATE: ("span_count", "span_flags", "event_count")}
 EVENT_DATA_FLAGS_MARKER = "CsgVisibleSmokeProject: event-data red stores missing-span flags divided by 33"
 EVENT_ORDER_MARKER = "CsgVisibleSmokeProject: event-order RGB stores span/flags and validated raw FRONT=1 BACK=0.5"

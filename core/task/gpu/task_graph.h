@@ -953,12 +953,9 @@ private:
         const GpuCompiledGraph::ReadView& planAccess,
         GpuSubmissionPacketId packet,
         const GpuPacketSubmissionLease* leasePtr,
-        TaskLifecycleState::Enum expectedState,
-        b8 requireNonEmptyTasks,
-        const char* leaseContext,
-        const char* taskContext
+        TaskLifecycleState::Enum expectedState
     )const noexcept;
-    void markPacketAcceptedWithinLock(const GpuCompiledGraph::ReadView& planAccess, GpuSubmissionPacketId packet, GpuPacketSubmissionLease& lease)const noexcept;
+    void markPacketAcceptedWithinLock(const GpuCompiledPacketView& packetView, GpuPacketSubmissionLease& lease)const noexcept;
     void abortPacketSubmission(const GpuCompiledGraph& compiledGraph, const GpuCompiledGraph::ReadView& planAccess, GpuSubmissionPacketId packet, GpuPacketSubmissionLease& lease)const;
     [[nodiscard]] b8 abandonPacketSubmissionWithoutCallbacks(const GpuCompiledGraph& compiledGraph, const GpuCompiledGraph::ReadView& planAccess, GpuSubmissionPacketId packet, GpuPacketSubmissionLease& lease)const noexcept;
     [[nodiscard]] b8 discardUnacceptedPacket(const GpuCompiledGraph& compiledGraph, const GpuCompiledGraph::ReadView& planAccess, GpuSubmissionPacketId packet, u64 recordingAttemptGeneration, const GpuGraphSubmissionBinding& submissionBinding)const;

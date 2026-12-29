@@ -36,19 +36,14 @@ struct ViewTupleAccess{
         auto& pool = *MakeNotNull(Get<I>(pools));
         using CompT = RemovePointer_T<decltype(pool.m_components.data())>;
         if constexpr(ECSDetail::s_IsMultiComponent<CompT>)
-            return PoolSlice<CompT>{ nullptr, 0u, pool.m_components.data() };
+            return PoolSlice<CompT>{ {}, pool.m_components.data() };
         else
-            return PoolSlice<CompT>{ pool.m_sparse.data(), pool.m_sparse.size(), pool.m_components.data() };
+            return PoolSlice<CompT>{ { pool.m_sparse.data(), pool.m_sparse.size() }, pool.m_components.data() };
     }
 
-    template<usize I, typename... Ts>
-    static FOUNDATION_INLINE SparsePoolView MakeSparseView(const Tuple<ComponentPool<Ts>*...>& pools)noexcept{
-        auto& pool = *MakeNotNull(Get<I>(pools));
-        using CompT = RemovePointer_T<decltype(pool.m_components.data())>;
-        if constexpr(ECSDetail::s_IsMultiComponent<CompT>)
-            return SparsePoolView{ nullptr, 0u };
-        else
-            return SparsePoolView{ pool.m_sparse.data(), pool.m_sparse.size() };
+    template<typename SliceTuple, usize... Is>
+    static FOUNDATION_INLINE Array<SparsePoolView, sizeof...(Is)> SparseViews(const SliceTuple& slices, IndexSequence<Is...>)noexcept{
+        return { Get<Is>(slices).sparse... };
     }
 
     template<usize I, typename... Ts>
@@ -87,6 +82,38 @@ inline void SortProbeOrderAscending(Array<usize, Count>& order, const usize anch
     }
 }
 
+template<usize Count>
+[[nodiscard]] FOUNDATION_INLINE b8 ProbeSparsePools(
+    const EntityID entityId,
+    const Array<usize, Count>& order,
+    const Array<SparsePoolView, Count>& pools,
+    Array<u32, Count>& denseIndices,
+    const b8 useMask = false,
+    const u64* const entityMasks = nullptr,
+    const usize entityMaskCount = 0u,
+    const u64 requiredMask = 0u
+)noexcept{
+    if(useMask){
+        const usize entityIndex = static_cast<usize>(entityId.index());
+        if(entityIndex >= entityMaskCount || (entityMasks[entityIndex] & requiredMask) != requiredMask)
+            return false;
+        for(usize i = 0u; i < Count - 1u; ++i){
+            const usize slot = order[i];
+            denseIndices[slot] = pools[slot].denseIndexUnchecked(entityIndex);
+        }
+        return true;
+    }
+
+    for(usize i = 0u; i < Count - 1u; ++i){
+        const usize slot = order[i];
+        const u32 denseIndex = pools[slot].findDenseIndex(entityId);
+        if(denseIndex == s_InvalidDenseIndex)
+            return false;
+        denseIndices[slot] = denseIndex;
+    }
+    return true;
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -94,12 +121,11 @@ inline void SortProbeOrderAscending(Array<usize, Count>& order, const usize anch
 template<typename... Ts>
 struct ViewIterator{
     using ComponentTuple = Tuple<ComponentPool<Ts>*...>;
-    using SliceTuple = Tuple<PoolSlice<Ts>...>;
     using ValueTuple = Tuple<EntityID, Ts&...>;
 
 
 public:
-    SliceTuple slices{};
+    Tuple<Ts*...> components{};
     Array<SparsePoolView, sizeof...(Ts)> sparseViews{};
     Array<usize, sizeof...(Ts)> probeOrder{};
     const EntityID* anchorData = nullptr;
@@ -136,8 +162,7 @@ public:
     {
         if(validValue && index < count){
             initSlices(poolsValue, IndexSequenceFor<Ts...>{});
-            if constexpr(sizeof...(Ts) >= 3u)
-                SortProbeOrderAscending<sizeof...(Ts)>(probeOrder, anchorPoolIndex, poolSizesValue);
+            SortProbeOrderAscending<sizeof...(Ts)>(probeOrder, anchorPoolIndex, poolSizesValue);
             skipInvalid();
         }
         else{
@@ -161,39 +186,16 @@ public:
 public:
     template<usize... Is>
     FOUNDATION_INLINE void initSlices(const ComponentTuple& poolsValue, IndexSequence<Is...>)noexcept{
-        slices = MakeTuple(ViewTupleAccess::MakeSlice<Is>(poolsValue)...);
-        sparseViews = Array<SparsePoolView, sizeof...(Ts)>{ ViewTupleAccess::MakeSparseView<Is>(poolsValue)... };
+        const auto slices = MakeTuple(ViewTupleAccess::MakeSlice<Is>(poolsValue)...);
+        components = MakeTuple(Get<Is>(slices).components...);
+        sparseViews = ViewTupleAccess::SparseViews(slices, IndexSequence<Is...>{});
     }
 
     FOUNDATION_INLINE void skipInvalid()noexcept{
         const b8 useMask = entityMasks != nullptr && requiredMask != 0u;
         while(index < count){
             const EntityID entityId = anchorData[index];
-            if(useMask){
-                const usize entityIndex = static_cast<usize>(entityId.index());
-                if(entityIndex >= entityMaskCount || (entityMasks[entityIndex] & requiredMask) != requiredMask){
-                    ++index;
-                    continue;
-                }
-                for(usize k = 0u; k < sizeof...(Ts) - 1u; ++k){
-                    const usize slot = probeOrder[k];
-                    denseIndices[slot] = sparseViews[slot].denseIndexUnchecked(entityIndex);
-                }
-                denseIndices[anchorPoolIndex] = static_cast<u32>(index);
-                entity = entityId;
-                return;
-            }
-            b8 matched = true;
-            for(usize k = 0u; k < sizeof...(Ts) - 1u; ++k){
-                const usize slot = probeOrder[k];
-                const u32 d = sparseViews[slot].findDenseIndex(entityId);
-                if(d == s_InvalidDenseIndex){
-                    matched = false;
-                    break;
-                }
-                denseIndices[slot] = d;
-            }
-            if(matched){
+            if(ProbeSparsePools(entityId, probeOrder, sparseViews, denseIndices, useMask, entityMasks, entityMaskCount, requiredMask)){
                 denseIndices[anchorPoolIndex] = static_cast<u32>(index);
                 entity = entityId;
                 return;
@@ -207,7 +209,7 @@ public:
 
     template<usize... Is>
     FOUNDATION_INLINE ValueTuple deref(IndexSequence<Is...>)const noexcept{
-        return ::ForwardAsTuple(entity, Get<Is>(slices).components[denseIndices[Is]]...);
+        return ::ForwardAsTuple(entity, Get<Is>(components)[denseIndices[Is]]...);
     }
 };
 
@@ -264,8 +266,9 @@ struct ViewIterator<T0, T1>{
 
 
 public:
-    PoolSlice<T0> s0{};
-    PoolSlice<T1> s1{};
+    T0* components0 = nullptr;
+    T1* components1 = nullptr;
+    SparsePoolView otherPool{};
     const EntityID* anchorData = nullptr;
     usize index = 0u;
     usize count = 0u;
@@ -293,8 +296,11 @@ public:
         , anchorIsFirst(anchorPoolIndexValue == 0u)
     {
         if(validValue && index < count){
-            s0 = ViewTupleAccess::MakeSlice<0u>(poolsValue);
-            s1 = ViewTupleAccess::MakeSlice<1u>(poolsValue);
+            const auto s0 = ViewTupleAccess::MakeSlice<0u>(poolsValue);
+            const auto s1 = ViewTupleAccess::MakeSlice<1u>(poolsValue);
+            components0 = s0.components;
+            components1 = s1.components;
+            otherPool = anchorIsFirst ? s1.sparse : s0.sparse;
             skipInvalid();
         }
         else{
@@ -306,8 +312,8 @@ public:
 public:
     ValueTuple operator*()const noexcept{
         if(anchorIsFirst)
-            return ValueTuple(entity, s0.components[index], s1.components[otherDense]);
-        return ValueTuple(entity, s0.components[otherDense], s1.components[index]);
+            return ValueTuple(entity, components0[index], components1[otherDense]);
+        return ValueTuple(entity, components0[otherDense], components1[index]);
     }
 
     ViewIterator& operator++()noexcept{
@@ -319,29 +325,15 @@ public:
 
 public:
     FOUNDATION_INLINE void skipInvalid()noexcept{
-        if(anchorIsFirst){
-            while(index < count){
-                const EntityID entityId = anchorData[index];
-                const u32 found = s1.findDenseIndex(entityId);
-                if(found != s_InvalidDenseIndex){
-                    otherDense = found;
-                    entity = entityId;
-                    return;
-                }
-                ++index;
+        while(index < count){
+            const EntityID entityId = anchorData[index];
+            const u32 found = otherPool.findDenseIndex(entityId);
+            if(found != s_InvalidDenseIndex){
+                otherDense = found;
+                entity = entityId;
+                return;
             }
-        }
-        else{
-            while(index < count){
-                const EntityID entityId = anchorData[index];
-                const u32 found = s0.findDenseIndex(entityId);
-                if(found != s_InvalidDenseIndex){
-                    otherDense = found;
-                    entity = entityId;
-                    return;
-                }
-                ++index;
-            }
+            ++index;
         }
         entity = s_InvalidEntityId;
     }
@@ -445,7 +437,7 @@ public:
                 dispatchAnchor3Range<false>(anchorData, first, clampedLast, slices, func);
         }
         else{
-            const auto sparseViews = makeSparseViews(IndexSequenceFor<Ts...>{});
+            const auto sparseViews = ECSDetail::ViewTupleAccess::SparseViews(slices, IndexSequenceFor<Ts...>{});
             Array<usize, sizeof...(Ts)> probeOrder{};
             ECSDetail::SortProbeOrderAscending<sizeof...(Ts)>(probeOrder, m_anchorPoolIndex, m_poolSizes);
             if(hasFastMaskPrefilter())
@@ -474,23 +466,13 @@ public:
                 func(anchorData[i], instanceIdAtAnchor(i), c0[i]);
         }
         else{
-            const auto sparseViews = makeSparseViews(IndexSequenceFor<Ts...>{});
+            const auto sparseViews = ECSDetail::ViewTupleAccess::SparseViews(slices, IndexSequenceFor<Ts...>{});
             Array<usize, sizeof...(Ts)> probeOrder{};
             ECSDetail::SortProbeOrderAscending<sizeof...(Ts)>(probeOrder, m_anchorPoolIndex, m_poolSizes);
             Array<u32, sizeof...(Ts)> d{};
             for(usize i = 0u; i < m_count; ++i){
                 EntityID entityId = anchorData[i];
-                b8 matched = true;
-                for(usize k = 0u; k < sizeof...(Ts) - 1u; ++k){
-                    const usize slot = probeOrder[k];
-                    const u32 found = sparseViews[slot].findDenseIndex(entityId);
-                    if(found == ECSDetail::s_InvalidDenseIndex){
-                        matched = false;
-                        break;
-                    }
-                    d[slot] = found;
-                }
-                if(!matched)
+                if(!ECSDetail::ProbeSparsePools(entityId, probeOrder, sparseViews, d))
                     continue;
                 d[m_anchorPoolIndex] = static_cast<u32>(i);
                 invokeWithIdAndDenseIndices(entityId, instanceIdAtAnchor(i), slices, d, func, IndexSequenceFor<Ts...>{});
@@ -509,11 +491,6 @@ private:
         return MakeTuple(ECSDetail::ViewTupleAccess::MakeSlice<Is>(m_pools)...);
     }
 
-    template<usize... Is>
-    FOUNDATION_INLINE Array<ECSDetail::SparsePoolView, sizeof...(Ts)> makeSparseViews(IndexSequence<Is...>)const noexcept{
-        return { ECSDetail::ViewTupleAccess::MakeSparseView<Is>(m_pools)... };
-    }
-
     template<typename SliceTupleT, typename Func>
     static FOUNDATION_INLINE void RunAnchorLoop1Range(const EntityID* const anchorData, const usize first, const usize last, const SliceTupleT& slices, Func& func)noexcept(noexcept(DeclVal<Func&>()(DeclVal<const EntityID&>(), DeclVal<Ts&>()...))){
         auto* const c0 = Get<0>(slices).components;
@@ -528,7 +505,7 @@ private:
         const auto& sOther = Get<OtherIdx>(slices);
         for(usize i = first; i < last; ++i){
             EntityID entityId = anchorData[i];
-            const u32 otherDense = sOther.findDenseIndex(entityId);
+            const u32 otherDense = sOther.sparse.findDenseIndex(entityId);
             if(otherDense == ECSDetail::s_InvalidDenseIndex)
                 continue;
             if constexpr(AnchorIdx == 0u)
@@ -549,8 +526,8 @@ private:
         const u64 requiredMask,
         Func& func
     )noexcept(noexcept(DeclVal<Func&>()(DeclVal<EntityID&>(), DeclVal<Ts&>()...))){
-        const auto& s1 = Get<Probe1>(slices);
-        const auto& s2 = Get<Probe2>(slices);
+        const auto& s1 = Get<Probe1>(slices).sparse;
+        const auto& s2 = Get<Probe2>(slices).sparse;
         auto* const c0 = Get<0>(slices).components;
         auto* const c1 = Get<1>(slices).components;
         auto* const c2 = Get<2>(slices).components;
@@ -644,29 +621,7 @@ private:
         Array<u32, sizeof...(Ts)> d{};
         for(usize i = first; i < last; ++i){
             EntityID entityId = anchorData[i];
-            if constexpr(UseMask){
-                const usize entityIndex = static_cast<usize>(entityId.index());
-                if(entityIndex >= entityMaskCount || (entityMasks[entityIndex] & requiredMask) != requiredMask)
-                    continue;
-                for(usize k = 0u; k < sizeof...(Ts) - 1u; ++k){
-                    const usize slot = probeOrder[k];
-                    d[slot] = sparseViews[slot].denseIndexUnchecked(entityIndex);
-                }
-                d[anchorPoolIndex] = static_cast<u32>(i);
-                InvokeWithDenseIndices(entityId, slices, d, func, IndexSequenceFor<Ts...>{});
-                continue;
-            }
-            b8 matched = true;
-            for(usize k = 0u; k < sizeof...(Ts) - 1u; ++k){
-                const usize slot = probeOrder[k];
-                const u32 found = sparseViews[slot].findDenseIndex(entityId);
-                if(found == ECSDetail::s_InvalidDenseIndex){
-                    matched = false;
-                    break;
-                }
-                d[slot] = found;
-            }
-            if(!matched)
+            if(!ECSDetail::ProbeSparsePools(entityId, probeOrder, sparseViews, d, UseMask, entityMasks, entityMaskCount, requiredMask))
                 continue;
             d[anchorPoolIndex] = static_cast<u32>(i);
             InvokeWithDenseIndices(entityId, slices, d, func, IndexSequenceFor<Ts...>{});

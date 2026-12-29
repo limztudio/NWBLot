@@ -1,10 +1,7 @@
 scene asset;
 
 asset.subsystems = [
-    "renderer",
     "mesh",
-    "deferred",
-    "bvh",
     "physics",
     "physics_stress"
 ];

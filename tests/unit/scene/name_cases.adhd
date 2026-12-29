@@ -24,7 +24,6 @@ const Name s_SceneSubsystemNameRenderer = "renderer";
 const Name s_SceneSubsystemNameSkinning = "skinning";
 const Name s_SceneSubsystemNameTransparent = "transparent";
 const Name s_SceneSubsystemNameUi = "ui";
-const Name s_SceneAssetNameEngineTestDefaultAsset = "engine/test/default_asset";
 const Name s_SceneCaseTestsSceneComponentBinaryEdges = "tests/scene/component_binary_edges";
 const Name s_SceneCaseProjectEntitiesInvalidLight = "project/entities/invalid_light";
 const Name s_SceneCaseProjectEntitiesTrailingLight = "project/entities/trailing_light";

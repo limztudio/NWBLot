@@ -13,7 +13,6 @@
 class RendererAvboitTaskGraphStageState{
     public GpuTaskId m_clearFirstTask = GpuTaskId();
     public GpuTaskId m_clearTask = GpuTaskId();
-    public GpuTaskId m_transparentCsgIntervalClearFirstTask = GpuTaskId();
     public GpuTaskId m_transparentCsgIntervalClearTask = GpuTaskId();
     public GpuTaskId m_preTask = GpuTaskId();
     public GpuTaskId m_csgIntervalCombineTask = GpuTaskId();
@@ -38,7 +37,6 @@ class RendererAvboitTaskGraphStageState{
     public void reset(){
         this.m_clearFirstTask = GpuTaskId();
         this.m_clearTask = GpuTaskId();
-        this.m_transparentCsgIntervalClearFirstTask = GpuTaskId();
         this.m_transparentCsgIntervalClearTask = GpuTaskId();
         this.m_preTask = GpuTaskId();
         this.m_csgIntervalCombineTask = GpuTaskId();

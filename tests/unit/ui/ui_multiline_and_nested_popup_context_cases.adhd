@@ -35,10 +35,7 @@ const StringView s_UiMultilineTextLineSeparator = "\xE2\x80\xA8";
 const StringView s_UiMultilineTextParagraphSeparator = "\xE2\x80\xA9";
 const StringView s_UiMultilineTextThreeByteScalar = "\xED\x95\x9C";
 const StringView s_UiMultilineTextFourByteScalar = "\xF0\x9F\x92\xBB";
-const StringView s_UiMultilineTextBorrowedSourceText = "prefix a\r\nb\tz suffix";
-const StringView s_UiNestedPopupBuilderBeforeKey = "before";
 const StringView s_UiNestedPopupBuilderApplyKey = "apply";
-const StringView s_UiNestedPopupBuilderAfterKey = "after";
 const StringView s_UiNestedPopupContextParentKey = "parent";
 const StringView s_UiNestedPopupContextChildKey = "child";
 const StringView s_UiNestedPopupLifetimeComboKey = "combo";
@@ -69,9 +66,6 @@ class UiMultilineViewTests : MultilineViewFixture{
 class UiNestedPopupBuilderTests : WidgetFixture{
     public PopupState m_parent;
     public PopupState m_child;
-    public b8 m_beforeActivated = false;
-    public b8 m_afterActivated = false;
-    public b8 m_childActivated = false;
 
     public void setup(){
         this.setUpWidgetBase();
@@ -82,12 +76,6 @@ class UiNestedPopupBuilderTests : WidgetFixture{
     public WidgetOptions controlOptions(const f32 width)const{ return MakeUiNestedPopupControlOptions(width); }
     public b8 beginParent(const u64 generation){
         return BeginUiNestedPopupBuilderParent(this, generation);
-    }
-    public b8 prepareButtons(const u64 generation){
-        return PrepareUiNestedPopupBuilderButtons(this, generation);
-    }
-    public b8 acceptButtons(const u64 generation){
-        return AcceptUiNestedPopupBuilderButtons(this, generation);
     }
 }
 
@@ -228,25 +216,6 @@ WidgetOptions MakeUiNestedPopupControlOptions(const f32 width){
 
 b8 BeginUiNestedPopupBuilderParent(mut UiNestedPopupBuilderTests self, const u64 generation){
     return self.begin(generation) && self.m_builder.beginPopup(s_UiFixtureParentPopupKey, MakeNestedParentPopupOptions(), self.m_parent);
-}
-
-b8 PrepareUiNestedPopupBuilderButtons(mut UiNestedPopupBuilderTests self, const u64 generation){
-    if(!BeginUiNestedPopupBuilderParent(self, generation))
-        return false;
-    self.m_beforeActivated = self.m_builder.button("before", "Before", MakeUiNestedPopupControlOptions(120.0f));
-    if(self.m_builder.beginPopup(s_UiFixtureChildPopupKey, MakeNestedChildPopupOptions(), self.m_child)){
-        self.m_childActivated = self.m_builder.button("apply", "Child", MakeUiNestedPopupControlOptions(120.0f));
-        if(!self.m_builder.endPopup())
-            return false;
-    }
-    else if(self.m_context.failed())
-        return false;
-    self.m_afterActivated = self.m_builder.button("after", "After", MakeUiNestedPopupControlOptions(120.0f));
-    return self.m_builder.endPopup() && self.finishRoot();
-}
-
-b8 AcceptUiNestedPopupBuilderButtons(mut UiNestedPopupBuilderTests self, const u64 generation){
-    return PrepareUiNestedPopupBuilderButtons(self, generation) && self.m_context.commitFrame(generation);
 }
 
 b8 PublishUiNestedPopupDeclaration(mut UiNestedPopupContextTests self, const UiNestedPopupContextPopupDeclaration popup){

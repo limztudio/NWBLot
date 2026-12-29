@@ -180,15 +180,15 @@ def main():
         if args.view == LIT_CAP_STATE:
             result["cap_state_contract"] = "RGB: raw removed count > 0, nearest radius-one cap visible, visible cap projected depth exactly equals completed G-buffer depth."
         elif args.view == "interval_state":
-            result["interval_state_contract"] = "RGB: receiver span count > 0, any nonzero peel ID in the first four layers, any such peel ID has back-cap alpha > 0."
+            result["interval_state_contract"] = "RGB: receiver span count > 0, removed interval count > 0, any stored removed interval has a visible back cap."
         elif args.view == LIT_EVENT_STATE:
             result["event_state_contract"] = "RGB: min(raw receiver event count,33)/33, front count/33, back count/33; scan at most 32 allocated layers and decode round(channel*33). Raw 33 is the overflow sentinel."
         elif args.view == LIT_EVENT_DATA:
-            result["event_data_contract"] = "RGB: 1 when receiver span count > 0, otherwise existing span flags/33; exactly two events with front/back receiver IDs matching the first nonzero peel ID; both matching faces present with finite depths and back depth > front depth. Decode span presence with red > .5 and missing-span flags with round(red*33)."
+            result["event_data_contract"] = "RGB: 1 when receiver span count > 0, otherwise span flags/33; exactly two events with front/back receiver IDs matching the first removed interval receiver; both matching faces present with finite depths and back depth > front depth. Decode span presence with red > .5 and missing-span flags with round(red*33)."
         elif args.view == LIT_EVENT_ORDER:
-            result["event_order_contract"] = "RGB: 1 when receiver span count > 0, otherwise existing span flags/33; raw event indices 0/1 encode FRONT=1 or BACK=.5 only when exactly two events match the first nonzero peel receiver, contain one front and one back, and have finite back depth > front depth. Other pairs encode green/blue=0. Decode valid pairs with both channels > .25, front with channel > .75; invalid face fields are null."
+            result["event_order_contract"] = "RGB: 1 when receiver span count > 0, otherwise span flags/33; raw event indices 0/1 encode FRONT=1 or BACK=.5 only when exactly two events match the first removed interval receiver, contain one front and one back, and have finite back depth > front depth. Other pairs encode green/blue=0. Decode valid pairs with both channels > .25, front with channel > .75; invalid face fields are null."
         elif args.view == LIT_SPAN_STATE:
-            result["span_state_contract"] = "RGB: receiver span count/33, existing span flags/33, and raw receiver event count/33. Decode each channel with round(channel*33)."
+            result["span_state_contract"] = "RGB: receiver span count/33, span flags/33, and raw receiver event count/33. Decode each channel with round(channel*33)."
         if args.overlapping:
             result["overlapping_contract"] = "One additional static plane receiver at the same x/y and z+0.125 shares the plane's group, cutter, and diagnostic material; four receiver event depths are distinct at the interior probe."
         if args.gpu_timing_output:

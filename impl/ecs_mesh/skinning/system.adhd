@@ -156,6 +156,8 @@ class MeshSkinningSystem : IRenderPass, IRuntimeMeshProvider{
         if(!this.prepareFrameGraphWork() || !this.submitStandaloneSkinningGraph())
             warning("MeshSkinningSystem: skipped skinning because graph-owned work was not accepted");
     }
+    public void backBufferResizing()override{}
+
     public void invalidateResources()override;
 
     public Expected<RuntimeMeshDesc, RenderableMeshResolution> resolveRuntimeMesh(const EntityID entity)override;

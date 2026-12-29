@@ -1,0 +1,67 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_scene/cook.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 AppendCachedSceneEntry(const Name virtualPath, const Span<u8> payloadBytes, mut Vector<SceneCookEntry> scenes){
+    SceneAsset asset(virtualPath);
+    if(!asset.loadBinary(payloadBytes))
+        return false;
+    scenes.emplace_back();
+    mut SceneCookEntry entry = scenes.back();
+    entry.virtualPath = virtualPath;
+    entry.subsystems = asset.subsystems();
+    entry.entities = asset.entities();
+    return true;
+}
+
+b8 AppendCachedEntityEntry(const Name virtualPath, const Span<u8> payloadBytes, mut Vector<EntityCookEntry> entities){
+    EntityAsset asset(virtualPath);
+    if(!asset.loadBinary(payloadBytes))
+        return false;
+    entities.emplace_back();
+    mut EntityCookEntry entry = entities.back();
+    entry.virtualPath = virtualPath;
+    entry.name = asset.name();
+    entry.isStatic = asset.isStatic();
+    entry.components = asset.components();
+    return true;
+}
+
+b8 AppendCachedPrefabEntry(const Name virtualPath, const Span<u8> payloadBytes, mut Vector<PrefabCookEntry> prefabs){
+    PrefabAsset asset(virtualPath);
+    if(!asset.loadBinary(payloadBytes))
+        return false;
+    prefabs.emplace_back();
+    mut PrefabCookEntry entry = prefabs.back();
+    entry.virtualPath = virtualPath;
+    entry.isStatic = asset.isStatic();
+    entry.components = asset.components();
+    return true;
+}
+
+b8 AppendCachedComponentEntry<AssetT : IComponent, EntryT>(const Name virtualPath, const Span<u8> payloadBytes, mut Vector<EntryT> entries){
+    AssetT asset(virtualPath);
+    if(!asset.loadBinary(payloadBytes))
+        return false;
+    entries.emplace_back();
+    mut EntryT entry = entries.back();
+    entry.virtualPath = virtualPath;
+    entry.component = asset.component;
+    return true;
+}
+
+void AppendCachedEntryPath<EntryT>(const Name virtualPath, mut Vector<EntryT> entries){
+    entries.emplace_back();
+    mut EntryT entry = entries.back();
+    entry.virtualPath = virtualPath;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -3,9 +3,7 @@
 
 
 #include "logic.h"
-
-#include <core/common/log.h>
-#include <global/algorithm.h>
+#include "script_registry_store.h"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -23,85 +21,10 @@ namespace __hidden_ecs_logic{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-struct LogicRegistrationRecord{
-    Name typeName = s_NameNone;
-    AStringView typeNameText{};
-    AStringView className{};
-    LogicFactoryFunction factory = nullptr;
-};
-
-class LogicRegistryStore final : NoCopy{
-public:
-    LogicRegistryStore()noexcept
-        : m_arena(Name("core/ecs/logic_registry"))
-        , m_records(m_arena)
-    {}
-
-    [[nodiscard]] b8 registerRecord(const Name& typeName, const AStringView typeNameText, const AStringView className, const LogicFactoryFunction factory){
-        if(!typeName || typeNameText.empty() || className.empty() || !factory){
-            NWB_LOGGER_ERROR(FOUNDATION_TEXT("LogicRegistry: invalid registration for logic '{}'"), ConvertString(typeNameText));
-            return false;
-        }
-
-        ScopedLock lock(m_mutex);
-        for(const LogicRegistrationRecord& existing : m_records){
-            if(existing.typeName == typeName){
-                if(existing.factory == factory && existing.className == className)
-                    return true;
-                NWB_LOGGER_ERROR(
-                    FOUNDATION_TEXT("LogicRegistry: conflicting registration for logic '{}' (existing '{}', incoming '{}')"),
-                    ConvertString(typeNameText),
-                    ConvertString(existing.className),
-                    ConvertString(className)
-                );
-                return false;
-            }
-        }
-
-        m_records.push_back(LogicRegistrationRecord{ typeName, typeNameText, className, factory });
-        Sort(m_records.begin(), m_records.end(), [](const LogicRegistrationRecord& lhs, const LogicRegistrationRecord& rhs)noexcept{
-            return lhs.typeNameText < rhs.typeNameText;
-        });
-        return true;
-    }
-
-    [[nodiscard]] LogicFactoryFunction findFactory(const Name& typeName)const noexcept{
-        if(!typeName)
-            return nullptr;
-        NothrowScopedLock lock(m_mutex);
-        for(const LogicRegistrationRecord& record : m_records){
-            if(record.typeName == typeName)
-                return record.factory;
-        }
-        return nullptr;
-    }
-
-    [[nodiscard]] b8 contains(const Name& typeName)const noexcept{
-        return findFactory(typeName) != nullptr;
-    }
-
-    [[nodiscard]] usize count()const noexcept{
-        NothrowScopedLock lock(m_mutex);
-        return m_records.size();
-    }
-
-    [[nodiscard]] LogicRegistrationInfo at(const usize index)const noexcept{
-        NothrowScopedLock lock(m_mutex);
-        if(index >= m_records.size())
-            return {};
-        const LogicRegistrationRecord& record = m_records[index];
-        return LogicRegistrationInfo{ record.typeName, record.typeNameText, record.className };
-    }
-
-
-private:
-    mutable Futex m_mutex;
-    Alloc::GlobalArena m_arena;
-    Vector<LogicRegistrationRecord, Alloc::GlobalArena> m_records;
-};
+using LogicRegistryStore = ECSDetail::ScriptRegistryStore<LogicRegistrationInfo, LogicFactoryFunction>;
 
 [[nodiscard]] LogicRegistryStore& GetLogicRegistryStore()noexcept{
-    static LogicRegistryStore s_Store;
+    static LogicRegistryStore s_Store(Name("core/ecs/logic_registry"));
     return s_Store;
 }
 
@@ -206,18 +129,15 @@ LogicAutoRegistrar::LogicAutoRegistrar(const Name& typeName, const AStringView t
 }
 
 b8 LogicRegistry::Register(const Name& typeName, const AStringView typeNameText, const AStringView className, const LogicFactoryFunction factory){
-    return __hidden_ecs_logic::GetLogicRegistryStore().registerRecord(typeName, typeNameText, className, factory);
+    return __hidden_ecs_logic::GetLogicRegistryStore().registerRecord({ typeName, typeNameText, className }, factory, FOUNDATION_TEXT("LogicRegistry"), FOUNDATION_TEXT("logic"));
 }
 
 UniquePtr<ILogic> LogicRegistry::Create(const Name& typeName, ::ArenaBase& arena){
-    const LogicFactoryFunction factory = __hidden_ecs_logic::GetLogicRegistryStore().findFactory(typeName);
-    if(!factory)
-        return {};
-    return factory(arena);
+    return __hidden_ecs_logic::GetLogicRegistryStore().create(typeName, arena);
 }
 
 b8 LogicRegistry::Contains(const Name& typeName)noexcept{
-    return __hidden_ecs_logic::GetLogicRegistryStore().contains(typeName);
+    return __hidden_ecs_logic::GetLogicRegistryStore().findFactory(typeName) != nullptr;
 }
 
 usize LogicRegistry::RegisteredCount()noexcept{

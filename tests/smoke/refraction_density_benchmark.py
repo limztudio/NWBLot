@@ -26,6 +26,7 @@ from refraction_density_evidence import RefractionDensityEvidence
 from refraction_density_comparison import (RefractionDensityComparison, FRAME, RESOLVE, CLASSIFY, CLEAR_ARGUMENTS,
     CONTROLS, OBSERVATIONS, AVBOIT, OBSERVED, EFFECT_COST)
 from smoke_volume_identity import file_identity
+from window_capture_environment import FRAMEBUFFER_CAPTURE_VARIABLES
 from window_capture_smoke import (SmokeFailure, SmokeSkip, STRICT_LOG_FAILURE_MESSAGES, build_launch_environment, create_capture_backend, ensure_process_running,
     collect_log_delta, run_self_exiting_smoke_process, write_json, write_status)
 from window_capture_validation import validate_expected_log_text
@@ -164,7 +165,7 @@ def acquire(args, arm, cell, block, position):
     timing_evidence = GpuTimingEvidence(symbols)
     launch = launch_arguments(args, arm, cell)
     env, overrides = ab.configure_environment(build_launch_environment(launch), workload, sidecar)
-    for name in ("NWB_SMOKE_FRAMEBUFFER_CAPTURE_PATH", "NWB_SMOKE_FRAMEBUFFER_CAPTURE_FRAME_COUNT", "NWB_REFRACTION_FRAME_GRAPH_SNAPSHOT_PATH"):
+    for name in (*FRAMEBUFFER_CAPTURE_VARIABLES, "NWB_REFRACTION_FRAME_GRAPH_SNAPSHOT_PATH"):
         env.pop(name, None)
     write_json(directory / "launch.json", {"arm": arm.name, "scheduling": scheduling_for(arm), "baseline_scheduling": args.baseline_scheduling,
         "reference_contract": RefractionDensityComparison.reference_contract(args.baseline_scheduling), "block": block, "position": position, "executable": str(arm.executable), "runtime": str(arm.runtime),

@@ -43,22 +43,9 @@ class UiPointerGestureValueTests : RouterTestFixture{
     public b8 publish(){ return this.publish(2u); }
     public b8 publish(const usize count){ return PublishUiPointerGestureValueTargets(this, count); }
     public Expected<PointerGesture> take(){ return TakeUiPointerGestureValue(this); }
-    public Expected<ControlAction> takeControl(){ return TakeUiPointerGestureValueControl(this); }
-    public void focusHost(){ FocusUiPointerGestureValueHost(this); }
 }
 
 class UiPointerHitTests : RouterTestFixture{}
-
-class UiPointerHitPopupHarness{
-    public InputRouter router;
-
-    public b8 commitWithPopup(const Span<HitTarget> targets, const u64 generation, const PopupScope scope){
-        return this.router.commitTargets(targets, generation, MakeUiSinglePopupScopeArray(scope), u64.max);
-    }
-    public b8 commitSingle(const HitTarget target, const u64 generation){
-        return this.router.commitTargets(MakeUiSingleHitTargetArray(target), generation, Span<PopupScope>(), u64.max);
-    }
-}
 
 class UiPointerSourceTests : RouterTestFixture{
     public Array<HitTarget, 2u> m_targets;
@@ -972,17 +959,6 @@ b8 PublishUiPointerGestureValueTargets(mut UiPointerGestureValueTests self, cons
 Expected<PointerGesture> TakeUiPointerGestureValue(mut UiPointerGestureValueTests self){
     const HitTarget thumb = self.m_targets[1u];
     return self.m_router.consumePointerGesture(thumb.id, thumb.declarationGeneration);
-}
-
-Expected<ControlAction> TakeUiPointerGestureValueControl(mut UiPointerGestureValueTests self){
-    const HitTarget host = self.m_targets[0u];
-    return self.m_router.consumeControlAction(host.id, host.declarationGeneration, host.control);
-}
-
-void FocusUiPointerGestureValueHost(mut UiPointerGestureValueTests self){
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, Point(5.0f, 5.0f))).pointerConsumed);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryUp, Point(5.0f, 5.0f))).pointerConsumed);
-    EXPECT_EQ(self.m_router.focus(), self.m_targets[0u].id);
 }
 
 HitTarget MakeUiPointerSourceTarget(const u64 idValue, const f32 x){

@@ -1,0 +1,121 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#ifndef NWB_CSG_RECEIVER_SPANS_ADHD
+#define NWB_CSG_RECEIVER_SPANS_ADHD
+
+
+#include "constants.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ShaderCsgReceiverEventPairCount = 2u;
+
+u32 NwbCsgClampReceiverEventCount(const u32 rawCount, const u32 capacity, mut u32 flags){
+    if(rawCount > capacity)
+        flags |= s_ShaderCsgReceiverSpanEventOverflowFlag;
+    return Min(rawCount, capacity);
+}
+
+void NwbCsgReceiverSpanBuildSortEvents(mut Array<u32x3u, s_ShaderCsgReceiverEventLayerCount> events, const u32 eventCount){
+    [loop] for(u32 eventIndex = 1u; eventIndex < eventCount; ++eventIndex){
+        const u32x3u candidate = events[eventIndex];
+        u32 destination = eventIndex;
+        while(destination > 0u){
+            const u32x3u predecessor = events[destination - 1u];
+            if(!(candidate.x < predecessor.x || (candidate.x == predecessor.x && AsFloat(candidate.z) < AsFloat(predecessor.z))))
+                break;
+            events[destination] = predecessor;
+            --destination;
+        }
+        events[destination] = candidate;
+    }
+}
+
+void NwbCsgReceiverSpanPairEventsToArray(
+    const Array<u32x3u, s_ShaderCsgReceiverEventLayerCount> events,
+    const u32 eventCount,
+    mut Array<u32x4, s_ShaderCsgReceiverSpanLayerCount> outSpans,
+    mut u32 inOutSpanCount,
+    mut u32 inOutFlags
+){
+    u32 winding = 0u;
+    f32 spanEnterDepth = 0.0f;
+    u32 spanReceiverIndex = 0u;
+    [loop] for(u32 eventIndex = 0u; eventIndex < eventCount; ++eventIndex){
+        const u32x3u surfaceEvent = events[eventIndex];
+        if(eventIndex == 0u || surfaceEvent.x != spanReceiverIndex){
+            if(winding != 0u)
+                inOutFlags |= s_ShaderCsgReceiverSpanAmbiguousFlag;
+            winding = 0u;
+            spanReceiverIndex = surfaceEvent.x;
+        }
+        const f32 depth = AsFloat(surfaceEvent.z);
+        const b8 isFrontFace = surfaceEvent.y == s_ShaderCsgReceiverEventFaceFront;
+
+        if(winding == 0u){
+            if(isFrontFace){
+                spanEnterDepth = depth;
+                winding = 1u;
+            }
+            else{
+                inOutFlags |= s_ShaderCsgReceiverSpanAmbiguousFlag;
+            }
+            continue;
+        }
+
+        if(isFrontFace){
+            ++winding;
+            continue;
+        }
+
+        --winding;
+        if(winding != 0u)
+            continue;
+
+        if(depth > spanEnterDepth){
+            const u32 spanIndex = inOutSpanCount;
+            ++inOutSpanCount;
+            if(spanIndex >= s_ShaderCsgReceiverSpanLayerCount)
+                inOutFlags |= s_ShaderCsgReceiverSpanOverflowFlag;
+            else
+                outSpans[spanIndex] = u32x4(spanReceiverIndex, AsUInt(spanEnterDepth), AsUInt(depth), 0u);
+        }
+        else{
+            inOutFlags |= s_ShaderCsgReceiverSpanAmbiguousFlag;
+        }
+    }
+
+    if(winding != 0u)
+        inOutFlags |= s_ShaderCsgReceiverSpanAmbiguousFlag;
+}
+
+void NwbCsgBuildReceiverSpans(
+    const GpuRWTexture2DArray<u32x2u> eventData,
+    const u32x2u pixel,
+    const u32 eventCount,
+    mut Array<u32x4, s_ShaderCsgReceiverSpanLayerCount> spans,
+    mut u32 spanCount,
+    mut u32 flags
+){
+    Array<u32x3u, s_ShaderCsgReceiverEventLayerCount> events;
+    [loop] for(u32 i = 0u; i < eventCount; ++i){
+        const u32x2u event = eventData.loadUniform(u32x3u(pixel.x, pixel.y, i));
+        events[i] = u32x3u(event.x >> 1u, event.x & 1u, event.y);
+    }
+    NwbCsgReceiverSpanBuildSortEvents(events, eventCount);
+    NwbCsgReceiverSpanPairEventsToArray(events, eventCount, spans, spanCount, flags);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

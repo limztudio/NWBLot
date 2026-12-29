@@ -19,7 +19,7 @@ from csg_gi_temporal_contract import (
     WARMUP_SECONDS,
 )
 from window_capture_smoke import STRICT_LOG_FAILURE_MESSAGES, SmokeFailure
-from window_capture_validation import validate_expected_log_text
+from window_capture_validation import FRAMEBUFFER_CAPTURE_READY_MESSAGE, validate_expected_log_text
 
 
 class CsgTemporalSchedule:
@@ -57,7 +57,7 @@ class CsgTemporalSchedule:
             raise SmokeFailure(f"temporal source-frame sequence differs from its deterministic schedule: {captured}")
         if not (log.index(LIT_CSG_TEMPORAL_WARMUP_STARTED) < log.index(LIT_TEMPORAL_WARMUP_COMPLETE) < log.index("CsgVisibleSmokeProject: temporal sample 0 graphics frame")):
             raise SmokeFailure("temporal capture must follow the completed live warmup")
-        if len(re.findall(r"FramebufferCapture: capture ready", log)) != SAMPLE_COUNT:
+        if log.count(FRAMEBUFFER_CAPTURE_READY_MESSAGE) != SAMPLE_COUNT:
             raise SmokeFailure("temporal series did not complete all accepted framebuffer readbacks")
         bounded_motion = "CsgVisibleSmokeProject: front-facing triangle pose from graphics frame" in log
         return animated, view, overlap_count, warmup_start_frame, warmup_elapsed_seconds, first_frame, captured, bounded_motion

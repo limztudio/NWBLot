@@ -11,7 +11,6 @@
 class SoftShadowResolveState{
     public b8 m_scalarFailed = false;
     public b8 m_rgbFailed = false;
-    public b8 m_combinedUpsampleFailed = false;
     public b8 m_combinedWaveletFailed = false;
     public b8 m_combinedTemporalFailed = false;
 }

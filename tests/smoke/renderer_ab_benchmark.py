@@ -25,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ab"))
 from gpu_timing_parse import MAXIMUM_INCONCLUSIVE_POSITIVE_INTERVALS, load_name_symbols
 from experiment_statistics import PairedExperimentAnalysis
 import reflection_benchmark as reflection
-from reflection_gpu_coverage import HARDWARE, ReflectionGpuCoverage
+from reflection_gpu_coverage import DEPTH_RANGE_POLICY, HARDWARE, ReflectionGpuCoverage
 import caustic_timing_qualification as caustic
 from caustic_workload import CausticWorkload
 from reflection_benchmark import LIT_POSITIVE_FRAME_REPORTS
@@ -116,7 +116,7 @@ def validate_coverage(scopes, workload, report_count, minimum_frames):
     validate_inactive_scopes(scopes, workload)
     if workload.reflection_policy is not None:
         policy = workload.reflection_policy
-        ReflectionGpuCoverage.validate_coverage(scopes, policy.variant, report_count, minimum_frames, max(workload.width, workload.height).bit_length(), policy.history_samples)
+        ReflectionGpuCoverage.validate_coverage(scopes, policy.variant, report_count, minimum_frames, policy.history_samples)
     missing = [scope for scope in workload.scopes if scope not in scopes]
     if missing:
         raise SmokeFailure("missing completed GPU scopes: " + ", ".join(missing))
@@ -324,7 +324,7 @@ def run(args):
         "caustic_qualification": qualification, LIT_NATIVE_HARDWARE_DISPATCHES_PER_RANGE: { LIT_BASELINE: args.baseline_hardware_dispatches_per_range, LIT_CANDIDATE: args.candidate_hardware_dispatches_per_range,
         } if HARDWARE in workload.scopes else None,
         "hardware_range_policy": "one completed range per frame containing every submitted native call; sliced optical work may include zero-work indirect records beyond the admitted queue; declared submitted counts require separate build qualification and never divide measured time",
-        "depth_range_policy": "native mip count ranges per frame; per-range means describe one mip, with total measured mip work per frame reported separately",
+        "depth_range_policy": DEPTH_RANGE_POLICY,
         "inactive_scope_policy": "no completed inactive scope in warm-up, retained acquisition, or final shutdown reports", "scope_coverage": "completed timing ranges; publication skew bounded by max(2 ranges, 2% of expected), scaled by multiplicity",
         "primary_scope": FRAME, LIT_SECONDARY_SCOPE: workload.secondary_scope, LIT_CONTROLS: list(workload.control_scopes), "order_seed": args.order_seed, "analysis_seed": args.analysis_seed, "bootstrap_draws": 10000,
         LIT_PRACTICAL_MS: args.practical_ms, LIT_PRACTICAL_FRACTION: args.practical_fraction, LIT_CONTROL_FLOOR_MS: args.control_floor_ms, "require_hardware": args.require_hardware,

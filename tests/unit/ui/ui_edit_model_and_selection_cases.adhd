@@ -65,15 +65,6 @@ class UiEditGraphemeTests{
     }
 }
 
-class UiEditHistoryTests{
-    public EditModel m_model = EditModel();
-
-    public b8 replaceSelectionWithNormalizedMultiline(mut EditModel model, const StringView rawText){
-        const auto normalized = NormalizeMultilineText(rawText, model.limits().maxBytes);
-        return normalized.has_value() && model.replaceSelection(normalized.value());
-    }
-}
-
 class FloatModelTests{
     public FloatEditModel m_model = FloatEditModel();
 }
@@ -427,7 +418,7 @@ void VerifyUiEditGraphemeTests_ScalarPositionsDifferFromGraphemePositionsWithout
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyUiEditHistoryTests_RecordBoundEvictsOldestCompleteRecords(mut UiEditHistoryTests self){
+void VerifyUiEditHistoryTests_RecordBoundEvictsOldestCompleteRecords(){
     EditModel limited = EditModel(MakeUiEditLimits(16u, 2u, 128u));
     ASSERT_TRUE(limited.replaceSelection("a"));
     ASSERT_TRUE(limited.replaceSelection("b"));
@@ -442,7 +433,7 @@ void VerifyUiEditHistoryTests_RecordBoundEvictsOldestCompleteRecords(mut UiEditH
     EXPECT_EQ(limited.text(), "abc");
 }
 
-void VerifyUiEditHistoryTests_ByteBoundAdmitsCompleteNewestRecord(mut UiEditHistoryTests self){
+void VerifyUiEditHistoryTests_ByteBoundAdmitsCompleteNewestRecord(){
     EditModel limited = EditModel(MakeUiEditLimits(16u, 8u, 6u));
     ASSERT_TRUE(limited.replaceSelection("a"));
     ASSERT_TRUE(limited.replaceSelection("b"));
@@ -454,7 +445,26 @@ void VerifyUiEditHistoryTests_ByteBoundAdmitsCompleteNewestRecord(mut UiEditHist
     EXPECT_EQ(limited.text(), "abc");
 }
 
-void VerifyUiEditHistoryTests_OversizedHistoryRecordClearsEarlierUndoToPreventSkippingLatestEdit(mut UiEditHistoryTests self){
+void VerifyUiEditHistoryTests_RedoBranchIsDiscardedBeforeByteBoundEviction(){
+    EditModel limited = EditModel(MakeUiEditLimits(16u, 3u, 11u));
+    ASSERT_TRUE(limited.replaceSelection("a"));
+    ASSERT_TRUE(limited.replaceSelection("b"));
+    ASSERT_TRUE(limited.replaceSelection("c"));
+    ASSERT_TRUE(limited.undo());
+    ASSERT_TRUE(limited.canRedo());
+    ASSERT_TRUE(limited.replaceSelection("defg"));
+    EXPECT_FALSE(limited.canRedo());
+    ASSERT_TRUE(limited.undo());
+    EXPECT_EQ(limited.text(), "ab");
+    ASSERT_TRUE(limited.undo());
+    EXPECT_EQ(limited.text(), "a");
+    EXPECT_FALSE(limited.undo());
+    ASSERT_TRUE(limited.redo());
+    ASSERT_TRUE(limited.redo());
+    EXPECT_EQ(limited.text(), "abdefg");
+}
+
+void VerifyUiEditHistoryTests_OversizedHistoryRecordClearsEarlierUndoToPreventSkippingLatestEdit(){
     EditModel limited = EditModel(MakeUiEditLimits(32u, 8u, 4u));
     ASSERT_TRUE(limited.replaceSelection("a"));
     ASSERT_TRUE(limited.replaceSelection("b"));
@@ -465,7 +475,7 @@ void VerifyUiEditHistoryTests_OversizedHistoryRecordClearsEarlierUndoToPreventSk
     EXPECT_FALSE(limited.canRedo());
 }
 
-void VerifyUiEditHistoryTests_DisabledHistoryAndCopiedReplacementHaveBoundedOwnership(mut UiEditHistoryTests self){
+void VerifyUiEditHistoryTests_DisabledHistoryAndCopiedReplacementHaveBoundedOwnership(){
     EditModel limited = EditModel(MakeUiEditLimits(32u, 0u, 0u));
     String replacement = "owned";
     ASSERT_TRUE(limited.replaceSelection(replacement));
@@ -981,10 +991,11 @@ NWB_ADHD_GTEST_F(UiEditGraphemeTests, GeneralSegmentationAcceptsCrLfButSingleLin
 NWB_ADHD_GTEST_F(UiEditGraphemeTests, InvalidUtf8FailsBeforeAllocatingBoundaries, VerifyUiEditGraphemeTests_InvalidUtf8FailsBeforeAllocatingBoundaries)
 NWB_ADHD_GTEST_F(UiEditGraphemeTests, ScalarPositionsDifferFromGraphemePositionsWithoutSplittingUtf8, VerifyUiEditGraphemeTests_ScalarPositionsDifferFromGraphemePositionsWithoutSplittingUtf8)
 
-NWB_ADHD_GTEST_F(UiEditHistoryTests, RecordBoundEvictsOldestCompleteRecords, VerifyUiEditHistoryTests_RecordBoundEvictsOldestCompleteRecords)
-NWB_ADHD_GTEST_F(UiEditHistoryTests, ByteBoundAdmitsCompleteNewestRecord, VerifyUiEditHistoryTests_ByteBoundAdmitsCompleteNewestRecord)
-NWB_ADHD_GTEST_F(UiEditHistoryTests, OversizedHistoryRecordClearsEarlierUndoToPreventSkippingLatestEdit, VerifyUiEditHistoryTests_OversizedHistoryRecordClearsEarlierUndoToPreventSkippingLatestEdit)
-NWB_ADHD_GTEST_F(UiEditHistoryTests, DisabledHistoryAndCopiedReplacementHaveBoundedOwnership, VerifyUiEditHistoryTests_DisabledHistoryAndCopiedReplacementHaveBoundedOwnership)
+NWB_ADHD_GTEST(UiEditHistoryTests, RecordBoundEvictsOldestCompleteRecords, VerifyUiEditHistoryTests_RecordBoundEvictsOldestCompleteRecords)
+NWB_ADHD_GTEST(UiEditHistoryTests, ByteBoundAdmitsCompleteNewestRecord, VerifyUiEditHistoryTests_ByteBoundAdmitsCompleteNewestRecord)
+NWB_ADHD_GTEST(UiEditHistoryTests, RedoBranchIsDiscardedBeforeByteBoundEviction, VerifyUiEditHistoryTests_RedoBranchIsDiscardedBeforeByteBoundEviction)
+NWB_ADHD_GTEST(UiEditHistoryTests, OversizedHistoryRecordClearsEarlierUndoToPreventSkippingLatestEdit, VerifyUiEditHistoryTests_OversizedHistoryRecordClearsEarlierUndoToPreventSkippingLatestEdit)
+NWB_ADHD_GTEST(UiEditHistoryTests, DisabledHistoryAndCopiedReplacementHaveBoundedOwnership, VerifyUiEditHistoryTests_DisabledHistoryAndCopiedReplacementHaveBoundedOwnership)
 
 NWB_ADHD_GTEST_F(UiEditModelTests, SelectionRejectsInteriorScalarAndGraphemeOffsets, VerifyUiEditModelTests_SelectionRejectsInteriorScalarAndGraphemeOffsets)
 NWB_ADHD_GTEST_F(UiEditModelTests, MovementAndDeletionPreserveWholeCombiningGraphemes, VerifyUiEditModelTests_MovementAndDeletionPreserveWholeCombiningGraphemes)

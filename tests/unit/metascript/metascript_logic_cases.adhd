@@ -52,8 +52,8 @@ void VerifyMetascriptLogic_ValidLogicCodegenAndMetadata(){
     EXPECT_NE(header.find("hasUpdate"), usize.max);
     EXPECT_NE(header.find("hasFixedUpdate"), usize.max);
 
-    CompilerLogicMetadataTestResult meta(ta.arena);
-    RunExtractLogicMetadata(logicSource, "logics/sample_spinner.adhd", ta.arena, meta);
+    CompilerScriptMetadataTestResult meta(ta.arena);
+    RunExtractScriptMetadata(ScriptMetadataKind::Logic, logicSource, "logics/sample_spinner.adhd", ta.arena, meta);
     ASSERT_TRUE(meta.ok);
     EXPECT_EQ(MStringAsView(meta.className), "SampleSpinnerLogic");
     EXPECT_EQ(meta.fieldCount, 3u);
@@ -122,8 +122,8 @@ void VerifyMetascriptSubsystem_ValidCodegenAndMetadata(){
     EXPECT_NE(source.find("writeSubsystemAssetRefList"), usize.max);
     EXPECT_NE(source.find("SubsystemAutoRegistrar"), usize.max);
 
-    CompilerSubsystemMetadataTestResult meta(ta.arena);
-    RunExtractSubsystemMetadata(subSource, "subsystems/sample_render.adhd", ta.arena, meta);
+    CompilerScriptMetadataTestResult meta(ta.arena);
+    RunExtractScriptMetadata(ScriptMetadataKind::Subsystem, subSource, "subsystems/sample_render.adhd", ta.arena, meta);
     ASSERT_TRUE(meta.ok);
     EXPECT_EQ(MStringAsView(meta.className), "SampleRenderSubsystem");
     EXPECT_EQ(meta.parentCount, 1u);

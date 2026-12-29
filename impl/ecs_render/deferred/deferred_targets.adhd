@@ -15,13 +15,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const Format s_ShaderCsgCapNormalCoreFormat = Format::RGBA16_FLOAT;
-const Format s_ShaderCsgIntervalDepthCoreFormat = Format::RGBA32_FLOAT;
-const Format s_ShaderCsgIntervalIdCoreFormat = Format::R32_UINT;
 const Format s_ShaderCsgReceiverEventDataCoreFormat = Format::RG32_UINT;
 const Format s_ShaderCsgReceiverEventCountCoreFormat = Format::R32_UINT;
-const Format s_ShaderCsgReceiverSpanDataCoreFormat = Format::RGBA32_UINT;
-const Format s_ShaderCsgReceiverSpanCountCoreFormat = Format::RG32_UINT;
 const Format s_ShaderCsgRemovedIntervalDepthCoreFormat = Format::RGBA32_FLOAT;
 const Format s_ShaderCsgRemovedIntervalCapNormalCoreFormat = Format::RGBA16_FLOAT;
 const Format s_ShaderCsgRemovedIntervalDataCoreFormat = Format::RG32_UINT;
@@ -71,10 +66,6 @@ Expected<TextureHandle> CreateDeferredTargetTexture(
 
 b8 ValidDeferredTargetExtent(const u32 width, const u32 height){
     return width > 0u && height > 0u;
-}
-
-b8 AllDeferredTargetFormatsKnown(const b8 gbufferFormatsKnown, const b8 csgEnabled, const b8 csgPeelFormatsKnown, const b8 csgStorageFormatsKnown){
-    return gbufferFormatsKnown && (!csgEnabled || (csgPeelFormatsKnown && csgStorageFormatsKnown));
 }
 
 void LogUnsupportedDeferredTargetFormats(){
@@ -138,49 +129,24 @@ Expected<DeferredFrameTargets> RendererDeferredSystem::createDeferredFrameTarget
         return MakeUnexpected(Failure());
 
     mut Device device = this.m_graphics.getDevice();
-    const Format albedoFormat = SelectGBufferBaseColorFormat(device);
-    const Format normalFormat = SelectGBufferAlbedoFormat(device);
-    const Format worldPositionFormat = SelectGBufferAlbedoFormat(device);
-    const Format specularRoughnessFormat = SelectGBufferSpecularRoughnessFormat(device);
-    const Format opaqueColorFormat = SelectDeferredOpaqueColorFormat(device);
-    const Format compositeColorFormat = SelectDeferredCompositeColorFormat(device);
-    const Format depthFormat = SelectGBufferDepthFormat(device);
-    const Format csgCapNormalFormat = SelectCsgFormat(s_ShaderCsgCapNormalCoreFormat, s_CsgPeelFormatSupport, device);
-    const Format csgIntervalDepthFormat = SelectCsgFormat(s_ShaderCsgIntervalDepthCoreFormat, s_CsgPeelFormatSupport, device);
-    const Format csgIntervalIdFormat = SelectCsgFormat(s_ShaderCsgIntervalIdCoreFormat, s_CsgPeelFormatSupport, device);
-    const Format csgReceiverEventDataFormat = SelectCsgFormat(s_ShaderCsgReceiverEventDataCoreFormat, s_CsgStorageFormatSupport, device);
-    const Format csgReceiverEventCountFormat = SelectCsgFormat(s_ShaderCsgReceiverEventCountCoreFormat, s_CsgStorageFormatSupport, device);
-    const Format csgReceiverSpanDataFormat = SelectCsgFormat(s_ShaderCsgReceiverSpanDataCoreFormat, s_CsgStorageFormatSupport, device);
-    const Format csgReceiverSpanCountFormat = SelectCsgFormat(s_ShaderCsgReceiverSpanCountCoreFormat, s_CsgStorageFormatSupport, device);
-    const Format csgRemovedIntervalDepthFormat = SelectCsgFormat(s_ShaderCsgRemovedIntervalDepthCoreFormat, s_CsgStorageFormatSupport, device);
-    const Format csgRemovedIntervalCapNormalFormat = SelectCsgFormat(s_ShaderCsgRemovedIntervalCapNormalCoreFormat, s_CsgStorageFormatSupport, device);
-    const Format csgRemovedIntervalDataFormat = SelectCsgFormat(s_ShaderCsgRemovedIntervalDataCoreFormat, s_CsgStorageFormatSupport, device);
-    const Format csgRemovedIntervalCountFormat = SelectCsgFormat(s_ShaderCsgRemovedIntervalCountCoreFormat, s_CsgStorageFormatSupport, device);
-    const b8 gbufferFormatsKnown =
-        albedoFormat != Format::UNKNOWN
-        && normalFormat != Format::UNKNOWN
-        && worldPositionFormat != Format::UNKNOWN
-        && specularRoughnessFormat != Format::UNKNOWN
-        && opaqueColorFormat != Format::UNKNOWN
-        && compositeColorFormat != Format::UNKNOWN
-        && depthFormat != Format::UNKNOWN
-    ;
-    const b8 csgPeelFormatsKnown =
-        csgCapNormalFormat != Format::UNKNOWN
-        && csgIntervalDepthFormat != Format::UNKNOWN
-        && csgIntervalIdFormat != Format::UNKNOWN
-    ;
-    const b8 csgStorageFormatsKnown =
-        csgReceiverEventDataFormat != Format::UNKNOWN
-        && csgReceiverEventCountFormat != Format::UNKNOWN
-        && csgReceiverSpanDataFormat != Format::UNKNOWN
-        && csgReceiverSpanCountFormat != Format::UNKNOWN
-        && csgRemovedIntervalDepthFormat != Format::UNKNOWN
-        && csgRemovedIntervalCapNormalFormat != Format::UNKNOWN
-        && csgRemovedIntervalDataFormat != Format::UNKNOWN
-        && csgRemovedIntervalCountFormat != Format::UNKNOWN
-    ;
-    if(!AllDeferredTargetFormatsKnown(gbufferFormatsKnown, csgEnabled, csgPeelFormatsKnown, csgStorageFormatsKnown)){
+    DeferredFrameTargets createdTargets;
+    createdTargets.width = width;
+    createdTargets.height = height;
+    createdTargets.albedoFormat = SelectGBufferBaseColorFormat(device);
+    createdTargets.normalFormat = SelectGBufferAlbedoFormat(device);
+    createdTargets.worldPositionFormat = SelectGBufferAlbedoFormat(device);
+    createdTargets.specularRoughnessFormat = SelectGBufferSpecularRoughnessFormat(device);
+    createdTargets.opaqueColorFormat = SelectDeferredOpaqueColorFormat(device);
+    createdTargets.compositeColorFormat = SelectDeferredCompositeColorFormat(device);
+    createdTargets.depthFormat = SelectGBufferDepthFormat(device);
+    createdTargets.csgReceiverEventDataFormat = SelectCsgFormat(s_ShaderCsgReceiverEventDataCoreFormat, device);
+    createdTargets.csgReceiverEventCountFormat = SelectCsgFormat(s_ShaderCsgReceiverEventCountCoreFormat, device);
+    createdTargets.csgRemovedIntervalDepthFormat = SelectCsgFormat(s_ShaderCsgRemovedIntervalDepthCoreFormat, device);
+    createdTargets.csgRemovedIntervalCapNormalFormat = SelectCsgFormat(s_ShaderCsgRemovedIntervalCapNormalCoreFormat, device);
+    createdTargets.csgRemovedIntervalDataFormat = SelectCsgFormat(s_ShaderCsgRemovedIntervalDataCoreFormat, device);
+    createdTargets.csgRemovedIntervalCountFormat = SelectCsgFormat(s_ShaderCsgRemovedIntervalCountCoreFormat, device);
+    createdTargets.configureCsgLayers(csgEnabled);
+    if(!createdTargets.gbufferFormatsValid() || (csgEnabled && !createdTargets.csgFormatsValid())){
         LogUnsupportedDeferredTargetFormats();
         return MakeUnexpected(Failure());
     }
@@ -190,29 +156,6 @@ Expected<DeferredFrameTargets> RendererDeferredSystem::createDeferredFrameTarget
         return MakeUnexpected(Failure());
 
     this.invalidateCompositePipelineCaches();
-
-    DeferredFrameTargets createdTargets;
-    createdTargets.width = width;
-    createdTargets.height = height;
-    createdTargets.albedoFormat = albedoFormat;
-    createdTargets.normalFormat = normalFormat;
-    createdTargets.worldPositionFormat = worldPositionFormat;
-    createdTargets.specularRoughnessFormat = specularRoughnessFormat;
-    createdTargets.opaqueColorFormat = opaqueColorFormat;
-    createdTargets.compositeColorFormat = compositeColorFormat;
-    createdTargets.depthFormat = depthFormat;
-    createdTargets.csgCapNormalFormat = csgCapNormalFormat;
-    createdTargets.csgIntervalDepthFormat = csgIntervalDepthFormat;
-    createdTargets.csgIntervalIdFormat = csgIntervalIdFormat;
-    createdTargets.csgReceiverEventDataFormat = csgReceiverEventDataFormat;
-    createdTargets.csgReceiverEventCountFormat = csgReceiverEventCountFormat;
-    createdTargets.csgReceiverSpanDataFormat = csgReceiverSpanDataFormat;
-    createdTargets.csgReceiverSpanCountFormat = csgReceiverSpanCountFormat;
-    createdTargets.csgRemovedIntervalDepthFormat = csgRemovedIntervalDepthFormat;
-    createdTargets.csgRemovedIntervalCapNormalFormat = csgRemovedIntervalCapNormalFormat;
-    createdTargets.csgRemovedIntervalDataFormat = csgRemovedIntervalDataFormat;
-    createdTargets.csgRemovedIntervalCountFormat = csgRemovedIntervalCountFormat;
-    createdTargets.configureCsgLayers(csgEnabled);
 
     const Expected<TextureHandle> albedo = CreateDeferredTargetTexture(createdTargets.width, createdTargets.height, createdTargets.albedoFormat, false, true, true, s_ClearColor, s_DeferredAlbedoTargetName, "RendererSystem: failed to create deferred albedo target", this.m_graphics);
     if(!albedo.has_value())
@@ -321,13 +264,7 @@ b8 DeferredFrameTargets::valid()const{
         return this.framebuffer.valid() && this.depthReadOnlyFramebuffer.valid() && this.depthOnlyFramebuffer.valid() && this.compositeFramebuffer.valid() && (!CanEnableDebugRuntime() || this.compositeDebugFramebuffer.valid());
     return
         ValidDeferredTargetExtent(this.width, this.height)
-        && this.albedoFormat != Format::UNKNOWN
-        && this.normalFormat != Format::UNKNOWN
-        && this.worldPositionFormat != Format::UNKNOWN
-        && this.specularRoughnessFormat != Format::UNKNOWN
-        && this.opaqueColorFormat != Format::UNKNOWN
-        && this.compositeColorFormat != Format::UNKNOWN
-        && this.depthFormat != Format::UNKNOWN
+        && this.gbufferFormatsValid()
         && (!this.csgIntervalsEnabled() || (this.csgIntervalTargetsValid() && this.bindless.csgIntervalDescriptorsValid()))
         && this.albedo.valid()
         && this.normal.valid()

@@ -3,7 +3,7 @@ import re
 
 from caustic_footprint import LIT_POPULATED, LIT_SPARSE, LIT_CAMERA_HEIGHT
 from window_capture_smoke import STRICT_LOG_FAILURE_MESSAGES, SmokeFailure
-from window_capture_validation import validate_expected_log_text
+from window_capture_validation import FRAMEBUFFER_CAPTURE_READY_MESSAGE, validate_expected_log_text
 
 LIT_NWB_CAUSTIC_SMOKE_CAMERA_PRESET = "NWB_CAUSTIC_SMOKE_CAMERA_PRESET"
 LIT_NWB_CAUSTIC_SMOKE_ENABLED = "NWB_CAUSTIC_SMOKE_ENABLED"
@@ -96,7 +96,7 @@ class CausticWorkload:
             "shadow_route": routes[0], "reflection_mode": LIT_DISABLED, "camera_refraction": False, "caustics": enabled, "photon_schedule": list(map(int, phase)), "initial_producer": list(producers[0]) if producers else None,
             "timing_in_flight_ranges": 32, "directional_light": list(light), "vertical_fov_radians": fov}
         if capture:
-            if lines.count("FramebufferCapture: capture ready") != 1:
+            if lines.count(FRAMEBUFFER_CAPTURE_READY_MESSAGE) != 1:
                 raise SmokeFailure("one actual completed framebuffer readback is required")
             source = int(CausticWorkload.single_match(r"^FramebufferCapture: graphics source frame (\d+)$", text, "captured graphics source frame"))
             if source < FRAME_COUNT - 1:

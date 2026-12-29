@@ -8,6 +8,27 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+void AppendSensorEvent<EventT>(const PhysicsWorld world, const u32 sensor, const u32 visitor, mut Vector<EventT> events){
+    if(sensor >= world.m_shapes.size())
+        return;
+    const Shape shape = world.m_shapes[sensor];
+    if(!shape.alive() || !shape.isSensor() || !shape.enableSensorEvents())
+        return;
+    EventT event = EventT();
+    event.sensorShapeId = world.makeShapeId(sensor);
+    event.visitorShapeId = world.makeShapeId(visitor);
+    events.push_back(event);
+}
+
+void AppendContactSensorEvents<EventT>(const PhysicsWorld world, const Contact contact, mut Vector<EventT> events){
+    AppendSensorEvent<EventT>(world, contact.shapeIdA, contact.shapeIdB, events);
+    AppendSensorEvent<EventT>(world, contact.shapeIdB, contact.shapeIdA, events);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 void PhysicsWorld::registerSensorContactSlot(const u32 contactId){
     const usize cidSz = cast<usize>(contactId);
     if(this.m_sensorSlotByContactId.size() <= cidSz)
@@ -261,21 +282,11 @@ void PhysicsWorld::destroyContactInternal(const u32 contactId){
         const u32 sBId = this.m_contacts[contactId].shapeIdB;
         if((cFlags & cast<u32>(ContactFlags::Sensor)) != 0u){
             if((cFlags & cast<u32>(ContactFlags::EnableSensorEvents)) != 0u){
-                if(sAId < this.m_shapes.size() && this.m_shapes[sAId].alive() && this.m_shapes[sAId].isSensor() && this.m_shapes[sAId].enableSensorEvents()){
-                    SensorEndTouchEvent ev;
-                    ev.sensorShapeId = this.makeShapeId(sAId);
-                    ev.visitorShapeId = this.makeShapeId(sBId);
-                    this.m_sensorEndEvents.push_back(ev);
-                    if(!this.m_inStep)
-                        this.m_pendingSensorEndEvents.push_back(ev);
-                }
-                if(sBId < this.m_shapes.size() && this.m_shapes[sBId].alive() && this.m_shapes[sBId].isSensor() && this.m_shapes[sBId].enableSensorEvents()){
-                    SensorEndTouchEvent ev;
-                    ev.sensorShapeId = this.makeShapeId(sBId);
-                    ev.visitorShapeId = this.makeShapeId(sAId);
-                    this.m_sensorEndEvents.push_back(ev);
-                    if(!this.m_inStep)
-                        this.m_pendingSensorEndEvents.push_back(ev);
+                const usize first = this.m_sensorEndEvents.size();
+                AppendContactSensorEvents<SensorEndTouchEvent>(this, this.m_contacts[contactId], this.m_sensorEndEvents);
+                if(!this.m_inStep){
+                    for(usize i = first; i < this.m_sensorEndEvents.size(); ++i)
+                        this.m_pendingSensorEndEvents.push_back(this.m_sensorEndEvents[i]);
                 }
             }
         }

@@ -7,6 +7,7 @@
 #include <impl/ecs_render/raytrace/graph_snapshots.adhd>
 #include <impl/ecs_render/refraction/refraction_target_builder.adhd>
 #include <impl/ecs_render/refraction/task_graph_refraction_resolve.adhd>
+#include <impl/ecs_render/refraction/tile_queue.adhd>
 #include <impl/ecs_render/refraction/types.adhd>
 #include <impl/ecs_render/kernel/task_graph_resource_descs.adhd>
 
@@ -15,9 +16,6 @@
 
 
 const StringView s_RefractionResolveClearLabel = "AVBOIT Refraction Resolve Clear";
-const StringView s_RefractionTileListLabel = "Refraction Tile List";
-const StringView s_RefractionTileArgumentsLabel = "Refraction Tile Arguments";
-const StringView s_RefractionTileArgumentsClearLabel = "Refraction Tile Arguments Clear";
 const StringView s_RefractionCsgDeferredPixelsLabel = "Refraction CSG Deferred Pixels";
 const StringView s_RefractionCsgStreamArgsLabel = "Refraction CSG Stream Args";
 const StringView s_RefractionCsgTirArgsLabel = "Refraction CSG TIR Args";
@@ -189,8 +187,6 @@ RayTracingRefractionGraphResources ResolveRefractionGraphTaskResources(
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-const Array<u32, 8u> s_RefractionEmptyTileArguments(0u, 1u, 1u, 0u, 0u, 1u, 1u, 0u);
 
 b8 RecordCsgRefractionResolve(
     mut RefractionRenderer renderer,
@@ -385,34 +381,18 @@ Expected<GpuTaskId> FrameGraphRefractionResolve::declare(const FrameGraphRefract
         tileReady = inputs.refractionPixelsPreClassifiedTask;
     }
     else{
-        const auto tileListResult = this.m_graph.importBuffer(deferredTargets.avboit.refractionTileList, BufferResourceDesc(s_RenderNameRenderRefractionTileList, s_RefractionTileListLabel));
-        const auto tileArgumentsResult = this.m_graph.importBuffer(deferredTargets.avboit.refractionTileArguments, BufferResourceDesc(s_RenderNameRenderRefractionTileArguments, s_RefractionTileArgumentsLabel));
-        if(!tileListResult.has_value() || !tileArgumentsResult.has_value())
-            return MakeUnexpected(Failure());
-        tileList = tileListResult.value();
-        tileArguments = tileArgumentsResult.value();
         GpuTaskId tileClearDep = inputs.avboitFinalTask;
         if(inputs.refractionCaptureTask.valid())
             tileClearDep = inputs.refractionCaptureTask;
-        GpuTaskTimingMetadata tileClearTiming;
-        tileClearTiming.policy = GpuTaskTimingPolicy::Task;
-        GpuTaskSchedulingHint tileClearScheduling;
-        tileClearScheduling.cost = GpuTaskCostHint::Tiny;
-        tileClearScheduling.allowPacketMerge = true;
-        tileClearScheduling.mergeWithPrevious = true;
-        tileClearScheduling.allowMergeAcrossConsumerFrontier = true;
-        tileClearScheduling.overlapPreferred = false;
-        tileClearScheduling.avoidQueueCrossing = true;
-        GpuTaskDesc tileClearDesc;
-        tileClearDesc.setIdentity(s_RenderNameRenderAvboitRefractionTileArgumentsClear).setMarkerLabel(s_RefractionTileArgumentsClearLabel).setScheduling(tileClearScheduling).setTiming(tileClearTiming).setDependency(tileClearDep);
-        const auto initialTileArgsBlob = this.m_graph.copyUploadElements<u32>(Span<u32>(s_RefractionEmptyTileArguments));
-        if(!initialTileArgsBlob.has_value())
-            return MakeUnexpected(Failure());
-        GpuUploadBufferTaskDesc uploadTileArgs;
-        uploadTileArgs.source = initialTileArgsBlob.value();
-        uploadTileArgs.destination = tileArguments;
-        uploadTileArgs.finalState = ResourceStates::UnorderedAccess;
-        const auto tileClearTask = this.m_graph.addUploadBufferTask(tileClearDesc, uploadTileArgs);
+        const auto tileClearTask = DeclareRefractionTileQueue(
+            deferredTargets.avboit.refractionTileList,
+            deferredTargets.avboit.refractionTileArguments,
+            tileClearDep,
+            GpuTaskTimingPolicy::Task,
+            this.m_graph,
+            tileList,
+            tileArguments
+        );
         if(!tileClearTask.has_value())
             return MakeUnexpected(Failure());
         const Array<GpuTaskResourceUse, 4u> tileUses(

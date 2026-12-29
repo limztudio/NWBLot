@@ -260,9 +260,7 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(const LightSpaceShad
     if(!CanDeclareLightSpaceShadowMaps(snapshot.ready, inputs.dependency.valid(), snapshot.casters.empty()))
         return MakeUnexpected(Failure());
     LightSpaceShadowGraph result;
-    result.directHwOpaqueCsg = snapshot.directHwOpaqueCsg;
-    result.directSwOpaqueCsg = snapshot.directSwOpaqueCsg;
-    const b8 directOpaqueCsg = snapshot.directHwOpaqueCsg || snapshot.directSwOpaqueCsg;
+    result.directOpaqueCsg = snapshot.directHwOpaqueCsg || snapshot.directSwOpaqueCsg;
     const b8 csg = (snapshot.csgFlags & s_ShaderCsgShadowFlagEnabled) != 0u;
     if(csg){
         GpuGraphResourceId existingCsgContext;
@@ -284,16 +282,20 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(const LightSpaceShad
     const auto countsResult = ImportExternalBuffer(graph, snapshot.counts, Name(s_LightSpaceGraphCounts), "Light-Space Crossing Counts", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess);
     const auto eventsResult = ImportExternalBuffer(graph, snapshot.events, Name(s_LightSpaceGraphEvents), "Light-Space Crossings", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess);
     const auto viewsResult = ImportExternalBuffer(graph, snapshot.views, Name(s_LightSpaceGraphViews), "Light-Space Views", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess);
-    ResourceStates depthInitialState = ResourceStates::Unknown;
-    if(directOpaqueCsg)
-        depthInitialState = ResourceStates::Common;
-    const auto depthResult = ImportExternalTexture(graph, snapshot.depth, s_LightSpaceGraphDepth, "Light-Space Opaque Depth", depthInitialState, ResourceStates::Common);
-    if(!countsResult.has_value() || !eventsResult.has_value() || !viewsResult.has_value() || !depthResult.has_value())
+    if(!countsResult.has_value() || !eventsResult.has_value() || !viewsResult.has_value())
         return MakeUnexpected(Failure());
     result.counts = countsResult.value();
     result.events = eventsResult.value();
     result.views = viewsResult.value();
-    result.depth = depthResult.value();
+    if(!result.directOpaqueCsg){
+        ResourceStates depthInitialState = ResourceStates::Unknown;
+        if(snapshot.captureTicket.reuse)
+            depthInitialState = ResourceStates::Common;
+        const auto depthResult = ImportExternalTexture(graph, snapshot.depth, s_LightSpaceGraphDepth, "Light-Space Opaque Depth", depthInitialState, ResourceStates::Common);
+        if(!depthResult.has_value())
+            return MakeUnexpected(Failure());
+        result.depth = depthResult.value();
+    }
     if(csg){
         const auto csgOpaqueDepthResult = ImportExternalBuffer(graph, snapshot.csgOpaqueDepth, Name(s_LightSpaceGraphCsgDepth), "CSG Shadow Depth", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess);
         if(!csgOpaqueDepthResult.has_value())
@@ -458,7 +460,7 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(const LightSpaceShad
         return MakeUnexpected(Failure());
 
     GpuTaskId viewFitDependency = cullCastersUploadResult.value();
-    if(csg && !directOpaqueCsg){
+    if(csg && !result.directOpaqueCsg){
         GpuTaskDesc csgDepthClearDesc;
         csgDepthClearDesc.setIdentity(Name(s_LightSpaceGraphCsgDepthClear))
             .setMarkerLabel("Light-Space CSG Opaque Depth Clear")
@@ -633,7 +635,7 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(const LightSpaceShad
 
     scheduling.cost = GpuTaskCostHint::Large;
     GpuTaskId transparentDependency = result.drawCull;
-    if(!directOpaqueCsg){
+    if(!result.directOpaqueCsg){
         const TextureSubresourceSet layers(0u, 1u, 0u, snapshot.plan.viewCount);
         if(!GatherCaptureReads(graph, inputs, uses))
             return MakeUnexpected(Failure());

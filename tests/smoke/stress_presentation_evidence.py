@@ -3,6 +3,7 @@ import re
 
 from caustic_quality_smoke import PRODUCER_PATTERN
 from renderer_workload_log_policy import LIT_HARDWARE_TRANSPARENT_SHADOW_DISPATCH_LOG, LIT_SOFTWARE_SHADOW_DISPATCH_LOG
+from smoke_capture_suite import validate_gpu_debug
 from stress_reflection_diagnostics import LIT_PHYSICAL_QUERIES, LIT_SUMS, ReflectionDiagnostics
 from stress_workload import StressWorkload
 from window_capture_smoke import STRICT_LOG_FAILURE_MESSAGES, require_normal_process_exit
@@ -36,7 +37,6 @@ START = "StressTestSmokeProject: presentation timing warmup_seconds=5 measure_se
 DONE = "StressTestSmokeProject: presentation measurement complete "
 INTERVAL = "StressTestSmokeProject: presentation fps "
 SHUTDOWN = "StressTestSmokeProject: shutdown"
-GPU_DEBUG = ("Loader: GPU debug validation enabled",)
 REQUIRED = (START, SHUTDOWN, "AvboitTimingProbe: in-flight ranges 32", "AvboitTimingProbe: render unfocused 1", "AvboitTimingProbe: caustic in-flight ranges 32")
 
 
@@ -137,9 +137,7 @@ class PresentationEvidence:
         workload = StressWorkload(characters_per_class, START, INTERVAL).parse(lines)
         if sum(line.startswith("StressTestSmokeProject: presentation timing ") for line in lines) != 1:
             raise SmokeFailure("multiple or conflicting presentation timing configurations")
-        if any(value == "--gpudbg" or value.startswith("--gpudbg=") for value in application_args):
-            if any(lines.count(marker) != 1 for marker in GPU_DEBUG):
-                raise SmokeFailure("requested GPU validation requires exactly one Loader activation marker")
+        validate_gpu_debug(text, application_args)
         completions = [line for line in lines if line.startswith(DONE)]
         intervals = [self._parse_sample(line, INTERVAL, "avg", False) for line in lines if line.startswith(INTERVAL)]
         if len(completions) != 1 or not intervals:
@@ -187,7 +185,3 @@ class PresentationEvidence:
             raise SmokeFailure(f"actual stress extent must be {expected_width}x{expected_height}")
         return {LIT_MEASUREMENT: total | {"frame_ms": LIT_MILLISECONDS_PER_SECOND * total[LIT_SECONDS] / total[LIT_PRESENTATIONS]}, LIT_INTERVALS: intervals, LIT_WIDTH: expected_width, LIT_HEIGHT: expected_height, "warmup_seconds": 5,
             "requested_measurement_seconds": 30, "clock": "steady", "count": "accepted_native_present", LIT_WORKLOAD: workload, "pacing": pacing_summary, LIT_OPTICAL_REFLECTION: ReflectionDiagnostics(lines, reflection_diagnostics, SHUTDOWN).parse()}
-
-    def parse_measurement(self, log_text):
-        parsed = self.parse_runtime_log(log_text, 0)
-        return parsed[LIT_MEASUREMENT] | {LIT_INTERVALS: parsed[LIT_INTERVALS]}

@@ -40,13 +40,17 @@ def add_capture_suite_arguments(
         parser.add_argument("--application-arg", action="append", default=[])
 
 
+def requested_gpu_debug_markers(application_args):
+    return GPU_DEBUG_MARKERS if any(arg.partition("=")[0] == "--gpudbg" for arg in application_args) else ()
+
+
 def validate_gpu_debug(text, application_args):
-    requested = any(value == "--gpudbg" or value.startswith("--gpudbg=") for value in application_args)
-    if requested:
+    markers = requested_gpu_debug_markers(application_args)
+    if markers:
         lines = [line.strip() for line in text.splitlines()]
-        if any(lines.count(marker) != 1 for marker in GPU_DEBUG_MARKERS):
+        if any(lines.count(marker) != 1 for marker in markers):
             raise SmokeFailure("requested GPU validation requires exactly one Loader activation marker")
-    return {"requested": requested, "markers": list(GPU_DEBUG_MARKERS) if requested else []}
+    return {"requested": bool(markers), "markers": list(markers)}
 
 
 def validate_output_directory_no_overlap(output, protected_roots, error_message, *, forbid_existing=False, existing_message=None):

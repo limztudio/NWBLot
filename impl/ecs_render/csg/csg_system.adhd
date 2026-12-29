@@ -135,9 +135,8 @@ class RendererCsgSystem : NoCopy{
 
     public CsgFrameState buildFrameState(mut IMaterialSurfaceLookup materialSurfaceLookup);
     public b8 createCsgClipResources();
-    public b8 createCsgPeelTargets(mut DeferredFrameTargets targets);
-    public b8 createCsgIntervalPeelResources(mut DeferredFrameTargets targets, const b8 capFillRequired);
-    public b8 createCsgIntervalSampleResources(mut DeferredFrameTargets targets);
+    public b8 createCsgIntervalTargets(mut DeferredFrameTargets targets);
+    public b8 createCsgIntervalResources(const DeferredFrameTargets targets);
     public b8 prepareRefractionIntervalCapResources(const DeferredFrameTargets targets);
     public b8 dispatchCsgIntervalCombine(
         mut CommandList commandList,
@@ -148,7 +147,6 @@ class RendererCsgSystem : NoCopy{
     );
     public b8 renderCsgIntervalCaps(mut CommandList commandList, mut DeferredFrameTargets targets, const CsgFrameGpuDataView csgFrameData, const CsgGraphResourceSnapshot csgResources);
     public b8 renderRefractionIntervalCaps(mut CommandList commandList, const DeferredFrameTargets targets, const CsgGraphResourceSnapshot csgResources, const Span<CsgRefractionCapDraw> capDraws);
-    public b8 createCsgIntervalSampleStateBuffer();
     public b8 reserveCsgReceiverRangeBufferCapacity(const usize rangeCount);
     public b8 reserveCsgCutterBufferCapacity(const usize cutterCount);
     public b8 prepareCsgFrameResources(const usize receiverRangeCount, const usize cutterCount);

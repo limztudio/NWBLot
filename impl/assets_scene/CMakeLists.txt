@@ -23,19 +23,12 @@ target_link_libraries(nwb_assets_scene PUBLIC nwb_assets nwb_ecs nwb_ecs_scene n
 
 if(NWB_BUILD_PIPELINE)
     nwb_declare_static_library(nwb_assets_scene_cook)
-    nwb_target_sources(nwb_assets_scene_cook PRIVATE
-        "${CMAKE_CURRENT_LIST_DIR}/adhd_bridge_utils.h"
-        "${CMAKE_CURRENT_LIST_DIR}/adhd_logic_bridge.cpp"
-        "${CMAKE_CURRENT_LIST_DIR}/adhd_logic_bridge.h"
-        "${CMAKE_CURRENT_LIST_DIR}/adhd_subsystem_bridge.cpp"
-        "${CMAKE_CURRENT_LIST_DIR}/adhd_subsystem_bridge.h"
-    )
     nwb_target_adhd_sources(nwb_assets_scene_cook
         NAMESPACE "NWB::Impl"
         SOURCES
-            "${CMAKE_CURRENT_LIST_DIR}/adhd_logic_bridge.adhd"
-            "${CMAKE_CURRENT_LIST_DIR}/adhd_subsystem_bridge.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/adhd_script_metadata.adhd"
             "${CMAKE_CURRENT_LIST_DIR}/cook.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/cached_entries.adhd"
             "${CMAKE_CURRENT_LIST_DIR}/cook_component_metadata.adhd"
             "${CMAKE_CURRENT_LIST_DIR}/runtime.adhd"
     )

@@ -10,6 +10,7 @@ import subprocess
 import sys
 
 from csg_shadow_reference import ANALYTIC_ARMS, ARMS, compare_analytic_frames, compare_frames
+from renderer_workload_log_policy import LIT_HARDWARE_TRANSPARENT_SHADOW_DISPATCH_LOG
 from window_capture_image_codec import Bmp24Codec
 from window_capture_smoke import SKIP_EXIT_CODE, SmokeFailure
 
@@ -32,7 +33,6 @@ LIT_EXPECT_LOG_MESSAGE = "--expect-log-message"
 LIT_ANALYTIC = "analytic"
 LIT_SOFTWARE = "software"
 LIT_REJECT_LOG_MESSAGE = "--reject-log-message"
-LIT_HARDWARE_TRANSPARENT_SHADOW_DISPATCH_LOG = "RendererSystem: dispatched hardware transparent shadow traversal"
 LIT_UNCUT = "uncut"
 LIT_HARDWARE = "hardware"
 LIT_REUSE_ONE_FRAME = "reuse_one_frame"
@@ -74,17 +74,16 @@ def capture_arm(args, arm):
         command += [LIT_EXPECT_LOG_MESSAGE, "CsgShadowSmokeProject: analytic atlas tiles=6 shapes=plane,sphere,capsule"]
     if arm == "moved":
         command += [LIT_EXPECT_LOG_MESSAGE, "CsgShadowSmokeProject: cutters moved at update40"]
+    csg_active = arm not in (LIT_REFERENCE, LIT_UNCUT)
     if args.route == LIT_SOFTWARE:
-        command += ["--application-arg=--disable-hardware-ray-tracing", LIT_EXPECT_LOG_MESSAGE, "Loader: hardware ray tracing disabled before device creation", LIT_REJECT_LOG_MESSAGE, LIT_HARDWARE_TRANSPARENT_SHADOW_DISPATCH_LOG]
-        if arm in (LIT_REFERENCE, LIT_UNCUT):
+        command += ["--application-arg=--disable-hardware-ray-tracing", LIT_EXPECT_LOG_MESSAGE, "Loader: hardware ray tracing disabled before device creation"]
+        if not csg_active:
             command += [LIT_EXPECT_LOG_MESSAGE, "RendererSystem: dispatched light-space shadow maps"]
-    elif args.atlas == LIT_ANALYTIC and arm == "cut":
-        command += [LIT_REJECT_LOG_MESSAGE, LIT_HARDWARE_TRANSPARENT_SHADOW_DISPATCH_LOG]
-    else:
-        command += [LIT_EXPECT_LOG_MESSAGE, LIT_HARDWARE_TRANSPARENT_SHADOW_DISPATCH_LOG]
-    if arm not in (LIT_REFERENCE, LIT_UNCUT):
-        command += [LIT_EXPECT_LOG_MESSAGE, "RendererSystem: dispatched CSG light-space shadows (hardware_compose=" + ("1" if args.route == LIT_HARDWARE else "0")]
-    if args.capture_cadence != LIT_EVERY_FRAME and (args.route == LIT_SOFTWARE or arm not in (LIT_REFERENCE, LIT_UNCUT)):
+    ordinary_hardware = args.route == LIT_HARDWARE and not csg_active
+    command += [LIT_EXPECT_LOG_MESSAGE if ordinary_hardware else LIT_REJECT_LOG_MESSAGE, LIT_HARDWARE_TRANSPARENT_SHADOW_DISPATCH_LOG]
+    if csg_active:
+        command += [LIT_EXPECT_LOG_MESSAGE, f"RendererSystem: dispatched CSG light-space shadows (hardware_compose={int(args.route == LIT_HARDWARE)}"]
+    if args.capture_cadence != LIT_EVERY_FRAME and not ordinary_hardware:
         cadence = 2 if args.capture_cadence == LIT_REUSE_ONE_FRAME else 3
         other_cadence = 3 if cadence == 2 else 2
         command += [LIT_EXPECT_LOG_MESSAGE, f"RendererSystem: accepted light-space capture reuse (cadence={cadence})", LIT_REJECT_LOG_MESSAGE, f"RendererSystem: accepted light-space capture reuse (cadence={other_cadence})"]

@@ -34,17 +34,7 @@ void AppendCodePointUtf8(const u32 cp, mut String outStr){
     outStr.push_back(cast<i8>(cast<u8>(0x80u | (cp & 0x3Fu))));
 }
 
-class RichTypographyTests : WidgetFixture{
-    public Font m_korean = Font(Name("tests/ui/fonts/korean"));
-    public b8 m_loadedKorean = false;
-
-    public b8 loadSecondaryKoreanFont(){
-        if(this.m_loadedKorean)
-            return true;
-        this.m_loadedKorean = LoadBundledFixtureFont("korean.font", this.m_korean);
-        return this.m_loadedKorean;
-    }
-}
+type RichTypographyTests = WidgetFixture;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

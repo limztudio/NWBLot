@@ -4,11 +4,12 @@
 
 #include "texture_image_policy.h"
 #include "texture_shape_policy.h"
-#include "texture_transfer_layout.h"
 #include "backend.h"
 #include "arena_names.h"
 #include "texture_copy_contract.h"
 #include "texture_resource_detail.h"
+
+#include <core/graphics/rhi/texture_upload_layout.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -40,104 +41,49 @@ static constexpr TStringView s_NativeImageNotDistinctReason = FOUNDATION_TEXT("s
     return true;
 }
 
-struct TextureUploadCopyAspect{
-    VkImageAspectFlags aspectMask = 0u;
-    VulkanDetail::TextureFormatBlockLayout formatLayout;
-};
-
-struct ResolvedTextureUploadPlan{
-    VkImageAspectFlags copyAspectMask = 0u;
-    VkExtent3D mipExtent{};
-    VulkanDetail::BufferImageCopyLayout copyLayout;
-    u32 uploadAlignmentRequirement = 0u;
-    u32 uploadAlignment = 0u;
-};
-
-[[nodiscard]] inline Expected<TextureUploadCopyAspect> ResolveTextureUploadCopyAspect(const TextureDesc& textureDesc, const TextureUploadAspect::Enum requestedAspect)noexcept{
-    TextureUploadCopyAspect result{};
-
-    const FormatInfo& formatInfo = GetFormatInfo(textureDesc.format);
-    const auto resolvedAspect = ResolveTextureUploadAspect(formatInfo, requestedAspect);
-    if(!resolvedAspect)
-        return MakeUnexpected(Failure{});
-    const auto uploadLayout = GetTextureUploadAspectLayout(formatInfo, requestedAspect);
-    if(!uploadLayout)
-        return MakeUnexpected(Failure{});
-
-    switch(*resolvedAspect){
-    case TextureUploadAspect::Color:
-        result.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-        break;
-    case TextureUploadAspect::Depth:
-        result.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
-        break;
-    case TextureUploadAspect::Stencil:
-        result.aspectMask = VK_IMAGE_ASPECT_STENCIL_BIT;
-        break;
-    default:
-        return MakeUnexpected(Failure{});
-    }
-
-    result.formatLayout.blockWidth = uploadLayout->blockWidth;
-    result.formatLayout.blockHeight = uploadLayout->blockHeight;
-    result.formatLayout.bytesPerBlock = uploadLayout->bytesPerBlock;
-    return result;
-}
-
-[[nodiscard]] inline Expected<ResolvedTextureUploadPlan> ResolveTextureUploadPlan(
-    const TextureDesc& texDesc,
+[[nodiscard]] inline Expected<VulkanDetail::TextureUploadPlan, TStringView> ResolveTextureUploadPlan(
+    const TextureDesc& desc,
     const u32 arraySlice,
     const u32 mipLevel,
     const usize rowPitch,
     const usize depthPitch,
-    const TextureUploadAspect::Enum aspect,
-    TStringView& outErrorReason
+    const TextureUploadAspect::Enum aspect
 )noexcept{
-    if(texDesc.sampleCount != 1){
-        outErrorReason = FOUNDATION_TEXT("destination texture must be single-sampled");
-        return MakeUnexpected(Failure{});
-    }
-    if(mipLevel >= texDesc.mipLevels || arraySlice >= texDesc.arraySize){
-        outErrorReason = FOUNDATION_TEXT("destination subresource is out of bounds");
-        return MakeUnexpected(Failure{});
+    const auto layout = ResolveTextureUploadLayout(desc, arraySlice, mipLevel, rowPitch, depthPitch, aspect);
+    if(!layout)
+        return MakeUnexpected(layout.error());
+
+    VkImageAspectFlags aspectMask = 0u;
+    switch(layout->aspect){
+    case TextureUploadAspect::Color:
+        aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        break;
+    case TextureUploadAspect::Depth:
+        aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+        break;
+    case TextureUploadAspect::Stencil:
+        aspectMask = VK_IMAGE_ASPECT_STENCIL_BIT;
+        break;
+    default:
+        return MakeUnexpected(TStringView(FOUNDATION_TEXT("invalid texture upload aspect")));
     }
 
-    const auto copyAspect = ResolveTextureUploadCopyAspect(texDesc, aspect);
-    if(!copyAspect){
-        outErrorReason = FOUNDATION_TEXT("upload aspect is not present in the destination format");
-        return MakeUnexpected(Failure{});
-    }
+    const auto alignment = VulkanDetail::TryComputeUploadSuballocationAlignment(aspectMask == VK_IMAGE_ASPECT_COLOR_BIT ? layout->bytesPerBlock : static_cast<u32>(sizeof(u32)));
+    if(!alignment)
+        return MakeUnexpected(TStringView(FOUNDATION_TEXT("upload buffer offset alignment overflows")));
 
-    const VkExtent3D mipExtent = VulkanDetail::GetTextureMipExtent(texDesc, mipLevel);
-    const auto copyLayout = VulkanDetail::TextureTransferLayout::BuildBufferImageCopyLayout(
-        mipExtent,
-        copyAspect->formatLayout,
-        static_cast<u64>(rowPitch),
-        static_cast<u64>(depthPitch)
-    );
-    if(!copyLayout){
-        outErrorReason = FOUNDATION_TEXT("source pitches do not define a valid buffer-image copy layout");
-        return MakeUnexpected(Failure{});
-    }
-    if(copyLayout->requiredSize > static_cast<u64>(Limit<usize>::s_Max)){
-        outErrorReason = FOUNDATION_TEXT("upload size exceeds addressable memory");
-        return MakeUnexpected(Failure{});
-    }
+    VulkanDetail::TextureUploadPlan plan;
+    plan.region.bufferRowLength = layout->bufferRowLength;
+    plan.region.bufferImageHeight = layout->bufferImageHeight;
+    plan.region.imageSubresource = VulkanDetail::BuildImageSubresourceLayers(aspectMask, mipLevel, arraySlice);
+    plan.region.imageExtent = { layout->slice.width, layout->slice.height, layout->slice.depth };
+    plan.requiredBytes = layout->requiredBytes;
+    plan.alignment = *alignment;
+    return plan;
+}
 
-    const u32 uploadAlignmentRequirement = copyAspect->aspectMask == VK_IMAGE_ASPECT_COLOR_BIT ? copyAspect->formatLayout.bytesPerBlock : static_cast<u32>(sizeof(u32));
-    const auto uploadAlignment = VulkanDetail::TryComputeUploadSuballocationAlignment(uploadAlignmentRequirement);
-    if(!uploadAlignment){
-        outErrorReason = FOUNDATION_TEXT("upload buffer offset alignment overflows");
-        return MakeUnexpected(Failure{});
-    }
-
-    return ResolvedTextureUploadPlan{
-        .copyAspectMask = copyAspect->aspectMask,
-        .mipExtent = mipExtent,
-        .copyLayout = *copyLayout,
-        .uploadAlignmentRequirement = uploadAlignmentRequirement,
-        .uploadAlignment = *uploadAlignment,
-    };
+[[nodiscard]] inline b8 IsValidTextureUploadRange(const VulkanDetail::TextureUploadPlan& plan, const BufferDesc& buffer, const u64 offset)noexcept{
+    return (offset % plan.alignment) == 0u && VulkanDetail::IsBufferRangeInBounds(buffer, offset, plan.requiredBytes);
 }
 
 
@@ -267,33 +213,50 @@ void CommandList::copyTexture(Texture& dest, Texture& src, const TextureSlice& d
     retainResource(&dest);
 }
 
-void CommandList::recordBufferImageUploadCopy(
+Expected<VulkanDetail::TextureUploadPlan> CommandList::prepareTextureUpload(
     Texture& dest,
-    Buffer& stagingBuffer,
     const u32 arraySlice,
     const u32 mipLevel,
-    const VkImageAspectFlags aspectMask,
-    const VkExtent3D& mipExtent,
-    const u32 bufferRowLength,
-    const u32 bufferImageHeight,
-    const u64 stagingOffset
+    const usize rowPitch,
+    const usize depthPitch,
+    const TextureUploadAspect::Enum aspect,
+    const TStringView operationName
 ){
+    const TextureDesc& desc = dest.m_creationDesc;
+    const auto plan = __hidden_texture_transfer::ResolveTextureUploadPlan(desc, arraySlice, mipLevel, rowPitch, depthPitch, aspect);
+    if(!plan){
+        rejectCommandRecording(operationName, plan.error());
+        return MakeUnexpected(Failure{});
+    }
+    if(!validateTextureForGpuState(&dest, ResourceStates::CopyDest, operationName, VK_IMAGE_USAGE_TRANSFER_DST_BIT))
+        return MakeUnexpected(Failure{});
+
+    const VkImageAspectFlags aspectMask = plan->region.imageSubresource.aspectMask;
+    FOUNDATION_ASSERT(VulkanTextureDetail::TextureImagePolicy::IsTextureImageInfoConsistent(desc, dest.m_imageInfo));
+    FOUNDATION_ASSERT(VulkanTextureDetail::TextureImagePolicy::TextureFormatMetadataMatches(desc.format, dest.m_aspectMask, dest.m_formatLayout));
+    FOUNDATION_ASSERT((dest.m_imageInfo.usage & VK_IMAGE_USAGE_TRANSFER_DST_BIT) != 0u);
+    FOUNDATION_ASSERT(VulkanDetail::IsBufferImageCopyAspectMaskSupported(aspectMask));
+
+    const GpuQueueCapability::Mask requiredCapabilities = aspectMask == VK_IMAGE_ASPECT_COLOR_BIT ? GpuQueueCapability::Transfer : GpuQueueCapability::Graphics;
+    if(!recordAndValidateCommandCapability(requiredCapabilities, operationName))
+        return MakeUnexpected(Failure{});
+    return *plan;
+}
+
+b8 CommandList::recordBufferImageUploadCopy(Texture& dest, Buffer& stagingBuffer, const u64 stagingOffset, VkBufferImageCopy region){
     endActiveRenderPass();
-    setCopyDestTextureState(dest, TextureSubresourceSet(mipLevel, 1u, arraySlice, 1u));
     if(m_commandRecordingFailed)
-        return;
+        return false;
+    setCopyDestTextureState(dest, TextureSubresourceSet(region.imageSubresource.mipLevel, 1u, region.imageSubresource.baseArrayLayer, 1u));
+    if(m_commandRecordingFailed)
+        return false;
 
-    VkBufferImageCopy region{};
     region.bufferOffset = stagingOffset;
-    region.bufferRowLength = bufferRowLength;
-    region.bufferImageHeight = bufferImageHeight;
-    region.imageSubresource = VulkanDetail::BuildImageSubresourceLayers(aspectMask, mipLevel, arraySlice);
-    region.imageExtent = mipExtent;
-
     m_context.deviceDispatch.vkCmdCopyBufferToImage(m_currentCmdBuf->m_cmdBuf, stagingBuffer.m_buffer, dest.m_image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
 
     retainResource(&dest);
     retainStagingBuffer(stagingBuffer);
+    return !m_commandRecordingFailed;
 }
 
 b8 CommandList::tryWriteTexture(Texture& dest, u32 arraySlice, u32 mipLevel, const void* data, usize rowPitch, usize depthPitch, TextureUploadAspect::Enum aspect){
@@ -303,121 +266,50 @@ b8 CommandList::tryWriteTexture(Texture& dest, u32 arraySlice, u32 mipLevel, con
         return false;
     }
 
-    TStringView planErrorReason{};
-    const auto plan = __hidden_texture_transfer::ResolveTextureUploadPlan(dest.m_creationDesc, arraySlice, mipLevel, rowPitch, depthPitch, aspect, planErrorReason);
-    if(!plan){
-        rejectCommandRecording(s_OperationName, planErrorReason);
+    const auto plan = prepareTextureUpload(dest, arraySlice, mipLevel, rowPitch, depthPitch, aspect, s_OperationName);
+    if(!plan)
         return false;
-    }
-    if(!validateTextureForGpuState(&dest, ResourceStates::CopyDest, s_OperationName, VK_IMAGE_USAGE_TRANSFER_DST_BIT))
-        return false;
-
-    [[maybe_unused]] const TextureDesc& texDesc = dest.m_creationDesc;
-    FOUNDATION_ASSERT(VulkanTextureDetail::TextureImagePolicy::IsTextureImageInfoConsistent(texDesc, dest.m_imageInfo));
-    FOUNDATION_ASSERT(VulkanTextureDetail::TextureImagePolicy::TextureFormatMetadataMatches(texDesc.format, dest.m_aspectMask, dest.m_formatLayout));
-    FOUNDATION_ASSERT((dest.m_imageInfo.usage & VK_IMAGE_USAGE_TRANSFER_DST_BIT) != 0u);
-    FOUNDATION_ASSERT(VulkanDetail::IsBufferImageCopyAspectMaskSupported(plan->copyAspectMask));
-
-    const b8 depthStencilCopy = plan->copyAspectMask != VK_IMAGE_ASPECT_COLOR_BIT;
-    const GpuQueueCapability::Mask requiredCapabilities = depthStencilCopy ? GpuQueueCapability::Graphics : GpuQueueCapability::Transfer;
-    if(!recordAndValidateCommandCapability(requiredCapabilities, s_OperationName))
-        return false;
-
-    const usize uploadSize = static_cast<usize>(plan->copyLayout.requiredSize);
-    const auto staging = prepareUploadStaging(data, uploadSize, FOUNDATION_TEXT("writeTexture"), plan->uploadAlignment);
+    const auto staging = prepareUploadStaging(data, plan->requiredBytes, FOUNDATION_TEXT("writeTexture"), plan->alignment);
     if(!staging){
         rejectCommandRecording(s_OperationName, s_StagingAllocationFailedReason);
         return false;
     }
-    Buffer& stagingBuffer = *staging->buffer;
-    const u64 stagingOffset = staging->offset;
-    if((stagingOffset % plan->uploadAlignment) != 0u || (stagingOffset % plan->uploadAlignmentRequirement) != 0u || stagingOffset > stagingBuffer.m_creationDesc.byteSize || static_cast<u64>(uploadSize) > stagingBuffer.m_creationDesc.byteSize - stagingOffset){
+    if(!__hidden_texture_transfer::IsValidTextureUploadRange(*plan, staging->buffer->m_creationDesc, staging->offset)){
         rejectCommandRecording(s_OperationName, FOUNDATION_TEXT("staging allocation returned an invalid offset or range"));
         return false;
     }
-
-    recordBufferImageUploadCopy(
-        dest,
-        stagingBuffer,
-        arraySlice,
-        mipLevel,
-        plan->copyAspectMask,
-        plan->mipExtent,
-        plan->copyLayout.bufferRowLength,
-        plan->copyLayout.bufferImageHeight,
-        stagingOffset
-    );
-    return !m_commandRecordingFailed;
+    return recordBufferImageUploadCopy(dest, *staging->buffer, staging->offset, plan->region);
 }
 
-b8 CommandList::isStagingSliceAlignedForTextureCopy(const GpuUploadStagingSlice& slice, const u64 requiredSize, const u32 uploadAlignment, const u32 uploadAlignmentRequirement)const noexcept{
+b8 CommandList::canUseTextureUploadSlice(const GpuUploadStagingSlice& slice, const VulkanDetail::TextureUploadPlan& plan)const noexcept{
     const u64 optimalAlign = Max<u64>(1u, m_context.physicalDeviceProperties.limits.optimalBufferCopyOffsetAlignment);
     return
         slice.valid()
         && slice.deviceGeneration == m_context.deviceGeneration
         && &slice.buffer->m_context == &m_context
         && slice.lease->buffer.get() == slice.buffer
-        && requiredSize <= slice.sizeBytes
-        && VulkanDetail::IsBufferRangeInBounds(slice.buffer->m_creationDesc, slice.offsetBytes, requiredSize)
-        && (slice.offsetBytes % uploadAlignment) == 0u
-        && (slice.offsetBytes % uploadAlignmentRequirement) == 0u
+        && plan.requiredBytes <= slice.sizeBytes
+        && __hidden_texture_transfer::IsValidTextureUploadRange(plan, slice.buffer->m_creationDesc, slice.offsetBytes)
         && (slice.offsetBytes % optimalAlign) == 0u
+        && isBufferReadyForCommandQueue(slice.buffer, VK_BUFFER_USAGE_TRANSFER_SRC_BIT)
     ;
 }
 
 b8 CommandList::canCopyBufferToTextureDirect(const Texture& dest, const u32 arraySlice, const u32 mipLevel, const GpuUploadStagingSlice& slice, const usize rowPitch, const usize depthPitch, const TextureUploadAspect::Enum aspect)const noexcept{
-    TStringView unusedErrorReason{};
-    const auto plan = __hidden_texture_transfer::ResolveTextureUploadPlan(dest.m_creationDesc, arraySlice, mipLevel, rowPitch, depthPitch, aspect, unusedErrorReason);
-    if(!plan)
-        return false;
-    if(!isStagingSliceAlignedForTextureCopy(slice, plan->copyLayout.requiredSize, plan->uploadAlignment, plan->uploadAlignmentRequirement))
-        return false;
-    return isBufferReadyForCommandQueue(slice.buffer, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+    const auto plan = __hidden_texture_transfer::ResolveTextureUploadPlan(dest.m_creationDesc, arraySlice, mipLevel, rowPitch, depthPitch, aspect);
+    return plan && canUseTextureUploadSlice(slice, *plan);
 }
 
 b8 CommandList::tryCopyBufferToTexture(Texture& dest, u32 arraySlice, u32 mipLevel, const GpuUploadStagingSlice& slice, usize rowPitch, usize depthPitch, TextureUploadAspect::Enum aspect){
     constexpr TStringView s_OperationName = FOUNDATION_TEXT("copy buffer to texture");
-    TStringView planErrorReason{};
-    const auto plan = __hidden_texture_transfer::ResolveTextureUploadPlan(dest.m_creationDesc, arraySlice, mipLevel, rowPitch, depthPitch, aspect, planErrorReason);
-    if(!plan){
-        rejectCommandRecording(s_OperationName, planErrorReason);
+    const auto plan = prepareTextureUpload(dest, arraySlice, mipLevel, rowPitch, depthPitch, aspect, s_OperationName);
+    if(!plan)
         return false;
-    }
-    if(!validateTextureForGpuState(&dest, ResourceStates::CopyDest, s_OperationName, VK_IMAGE_USAGE_TRANSFER_DST_BIT))
-        return false;
-
-    [[maybe_unused]] const TextureDesc& texDesc = dest.m_creationDesc;
-    FOUNDATION_ASSERT(VulkanTextureDetail::TextureImagePolicy::IsTextureImageInfoConsistent(texDesc, dest.m_imageInfo));
-    FOUNDATION_ASSERT(VulkanTextureDetail::TextureImagePolicy::TextureFormatMetadataMatches(texDesc.format, dest.m_aspectMask, dest.m_formatLayout));
-    FOUNDATION_ASSERT((dest.m_imageInfo.usage & VK_IMAGE_USAGE_TRANSFER_DST_BIT) != 0u);
-    FOUNDATION_ASSERT(VulkanDetail::IsBufferImageCopyAspectMaskSupported(plan->copyAspectMask));
-
-    const b8 depthStencilCopy = plan->copyAspectMask != VK_IMAGE_ASPECT_COLOR_BIT;
-    const GpuQueueCapability::Mask requiredCapabilities = depthStencilCopy ? GpuQueueCapability::Graphics : GpuQueueCapability::Transfer;
-    if(!recordAndValidateCommandCapability(requiredCapabilities, s_OperationName))
-        return false;
-
-    if(
-        !isStagingSliceAlignedForTextureCopy(slice, plan->copyLayout.requiredSize, plan->uploadAlignment, plan->uploadAlignmentRequirement)
-        || !isBufferReadyForCommandQueue(slice.buffer, VK_BUFFER_USAGE_TRANSFER_SRC_BIT)
-        || !retainGraphUploadStagingLease(*slice.lease)
-    ){
+    if(!canUseTextureUploadSlice(slice, *plan) || !retainGraphUploadStagingLease(*slice.lease)){
         rejectCommandRecording(s_OperationName, s_StagingAllocationFailedReason);
         return false;
     }
-
-    recordBufferImageUploadCopy(
-        dest,
-        *slice.buffer,
-        arraySlice,
-        mipLevel,
-        plan->copyAspectMask,
-        plan->mipExtent,
-        plan->copyLayout.bufferRowLength,
-        plan->copyLayout.bufferImageHeight,
-        slice.offsetBytes
-    );
-    return !m_commandRecordingFailed;
+    return recordBufferImageUploadCopy(dest, *slice.buffer, slice.offsetBytes, plan->region);
 }
 
 void CommandList::resolveTexture(Texture& dest, Texture& src, const TextureSubresourceSet& dstSubresources, const TextureSubresourceSet& srcSubresources){

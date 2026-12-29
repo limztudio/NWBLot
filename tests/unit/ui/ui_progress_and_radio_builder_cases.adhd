@@ -19,7 +19,7 @@ const StringView s_MissingFillRegion = "missing.fill";
 const StringView s_UiProgressCasePanelKey = "panel";
 const StringView s_UiRadioCasePanelKey = "panel";
 enum<u8> RadioCallbackPhase{ None, Generation, Revision, RowCount, Key, Lookup, Enabled }
-enum<u8> RadioSourceMutation{ SelectIdentical, SelectAba, Reset, Reconcile, Apply, SourceRevision, SourceGeneration, SourceCount, GuardFailure }
+enum<u8> RadioSourceMutation{ SelectIdentical, SelectAba, Reconcile, Apply, SourceRevision, SourceGeneration, SourceCount }
 
 class UiProgressBuilderTests : WidgetFixture{
     public void setup(){
@@ -53,21 +53,11 @@ class UiProgressBuilderTests : WidgetFixture{
         ASSERT_TRUE(this.m_skin.validatePayload());
         this.m_builder.setSkin(this.m_skin);
     }
-    public Expected<UiFixtureSkinPaintSample> sampleTrackRegion(const DrawSnapshot snapshot)const{
-        return this.sampleSkinPaint(snapshot, Name(s_ProgressTrackRegion));
-    }
-    public Expected<UiFixtureSkinPaintSample> sampleFillRegion(const DrawSnapshot snapshot)const{
-        return this.sampleSkinPaint(snapshot, Name(s_ProgressFillRegion));
-    }
     public Expected<UiFixtureSkinPaintSample> sampleScrollbarTrackRegion(const DrawSnapshot snapshot)const{
         return this.sampleSkinPaint(snapshot, Name(s_ScrollbarTrackRegion));
     }
     public Expected<UiFixtureSkinPaintSample> sampleScrollbarThumbRegion(const DrawSnapshot snapshot)const{
         return this.sampleSkinPaint(snapshot, Name(s_ScrollbarThumbRegion));
-    }
-    public void setMissingStyleRegions(){
-        this.m_builder.progressStyle().track = Name(s_MissingTrackRegion);
-        this.m_builder.progressStyle().fill = Name(s_MissingFillRegion);
     }
     public void setMissingFallbackRegions(){
         this.m_builder.progressStyle().trackFallback = Name(s_MissingTrackRegion);
@@ -78,7 +68,6 @@ class UiProgressBuilderTests : WidgetFixture{
 
 class ReconcileGate : IRadioGroupReconcileGuard{
     public Optional<mut RadioGroupState> state;
-    public b8 allowed = true;
     public TestObserved<b8> mutateState;
 
     public b8 current()const override{
@@ -86,7 +75,7 @@ class ReconcileGate : IRadioGroupReconcileGuard{
             this.mutateState.value() = false;
             this.state.value().select(this.state.value().selectedKey());
         }
-        return this.allowed;
+        return true;
     }
     public void bindState(mut RadioGroupState targetState){
         this.state = Optional<mut RadioGroupState>(targetState);
@@ -100,7 +89,6 @@ class ChoiceSource : IListDataSource{
     public TestObserved<u64> revisionValue = TestObserved<u64>(7u);
     public TestObserved<u64> count = TestObserved<u64>(4u);
     public Optional<mut RadioGroupState> state;
-    public Optional<mut ReconcileGate> gate;
     public RadioGroupChoices borrowedChoices;
     public TestObserved<u32> keyCalls;
     public TestObserved<u32> findCalls;
@@ -128,9 +116,6 @@ class ChoiceSource : IListDataSource{
     }
     public void bindState(mut RadioGroupState targetState){
         this.state = Optional<mut RadioGroupState>(targetState);
-    }
-    public void bindGate(mut ReconcileGate targetGate){
-        this.gate = Optional<mut ReconcileGate>(targetGate);
     }
     public u64 instanceGeneration()const override{
         this.callback(RadioCallbackPhase::Generation);
@@ -201,11 +186,6 @@ class ChoiceSource : IListDataSource{
             return;
         this.armed.value() = false;
         this.callbacksAtMutation.value() = this.callbackCalls.value();
-        if(this.mutation == RadioSourceMutation::GuardFailure){
-            if(this.gate.has_value())
-                this.gate.value().allowed = false;
-            return;
-        }
         if(this.mutation == RadioSourceMutation::SourceRevision){
             ++this.revisionValue.value();
             return;
@@ -233,9 +213,6 @@ class ChoiceSource : IListDataSource{
             this.state.value().select(original);
             break;
         }
-        case RadioSourceMutation::Reset:
-            this.state.value().reset();
-            break;
         case RadioSourceMutation::Reconcile:{
             RadioGroupResult nestedResult;
             this.nestedSucceeded.value() = ReconcileRadioGroup(this, AlwaysCurrentRadioGroupGuard(), this.state.value(), nestedResult).has_value();
@@ -258,7 +235,6 @@ class ChoiceSource : IListDataSource{
 
 
 class UiRadioGroupBuilderTests : RadioGroupFixture{
-    public Expected<RadioGroupChoicePlacement> findChoice(const u64 keyValue)const{ return this.tryChoice(keyValue, this.m_state); }
     public void verifyTemporaryLabelsOwned(const DrawSnapshot actual){
         PaintBuilder reference;
         reference.begin(DisplayMetrics(800.0f, 600.0f, 1.0f, 1.0f), 2u, 1u, AssetRef<UiSkin>("tests/ui/skin"), this.m_skin);
@@ -339,13 +315,6 @@ ProgressOptions MakeUiProgressDefaultOptions(){
 void ExpectUiProgressPointExact(const Point actual, const Point expected){
     EXPECT_EQ(bit_cast<u32>(actual.x), bit_cast<u32>(expected.x));
     EXPECT_EQ(bit_cast<u32>(actual.y), bit_cast<u32>(expected.y));
-}
-
-void ExpectUiProgressPaddingExact(const Insets actual, const Insets expected){
-    EXPECT_EQ(bit_cast<u32>(actual.left), bit_cast<u32>(expected.left));
-    EXPECT_EQ(bit_cast<u32>(actual.top), bit_cast<u32>(expected.top));
-    EXPECT_EQ(bit_cast<u32>(actual.right), bit_cast<u32>(expected.right));
-    EXPECT_EQ(bit_cast<u32>(actual.bottom), bit_cast<u32>(expected.bottom));
 }
 
 ControlAction MakeUiRadioGroupActionKey(const RadioGroupState state, const ControlActionKindEnum kind, const u64 keyValue){

@@ -5,53 +5,45 @@
 #include <impl/ecs_render/csg/types.adhd>
 #include <impl/ecs_render/deferred/import_types.adhd>
 #include <impl/ecs_render/kernel/task_graph_resource_descs.adhd>
-#include <impl/ecs_render/shared/frame_push_constants.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+enum<u8> OpaqueGbufferPass{
+    Regular,
+    CsgReceiver,
+    CsgIntervalSample,
+}
 
 class OpaqueGbufferResourceUseInputs{
     public BufferRange materialInstanceRange;
     public BufferRange materialTypedRange;
     public BufferRange csgReceiverRange;
     public BufferRange csgCutterRange;
-    public TextureSubresourceSet csgPeelSubresources;
-    public TextureSubresourceSet csgReceiverEventDataSubresources;
-    public TextureSubresourceSet csgReceiverEventCountSubresources;
     public b8 hasOpaqueDrawItems = false;
     public b8 hasCsgFrameGpuWork = false;
-    public b8 hasOpaqueCsgFrameWork = false;
 }
 
 
-usize ComputeOpaqueGbufferResourceUseCapacity(
-    const b8 hasOpaqueDrawItems,
-    const b8 hasCsgFrameGpuWork,
-    const b8 hasOpaqueCsgFrameWork,
-    const usize opaqueDrawUseCount,
-    const usize noOpaqueDrawUseCount,
-    const usize csgFrameUseCount
+void AppendOpaqueGbufferResourceUses(
+    const DeferredGraphResourceImportResult resources,
+    const OpaqueGbufferResourceUseInputs inputs,
+    const OpaqueGbufferPass pass,
+    mut Vector<GpuTaskResourceUse> uses
 ){
-    usize count = noOpaqueDrawUseCount;
-    if(hasOpaqueDrawItems)
-        count = opaqueDrawUseCount;
-    if(hasCsgFrameGpuWork)
-        count += csgFrameUseCount;
-    if(hasOpaqueCsgFrameWork)
-        count += csgFrameUseCount;
-    return count;
-}
-
-void AppendOpaqueGbufferResourceUses(const DeferredGraphResourceImportResult resources, const OpaqueGbufferResourceUseInputs inputs, mut Vector<GpuTaskResourceUse> uses){
-    uses.reserve(ComputeOpaqueGbufferResourceUseCapacity(
-        inputs.hasOpaqueDrawItems,
-        inputs.hasCsgFrameGpuWork,
-        inputs.hasOpaqueCsgFrameWork,
-        s_OpaqueDrawResourceUseCount,
-        s_NoOpaqueDrawResourceUseCount,
-        s_OpaqueCsgFrameResourceUseCount
-    ));
+    usize count = 1u;
+    if(inputs.hasOpaqueDrawItems)
+        count += s_OpaqueCsgMaterialBufferResourceUseCount;
+    if(inputs.hasCsgFrameGpuWork)
+        count += s_OpaqueCsgFrameResourceUseCount;
+    if(pass == OpaqueGbufferPass::CsgReceiver)
+        count += 2u;
+    else
+        count += s_OpaqueCsgGbufferColorResourceUseCount + 1u;
+    if(pass == OpaqueGbufferPass::CsgIntervalSample)
+        count += s_OpaqueCsgRemovedIntervalResourceUseCount;
+    uses.reserve(uses.size() + count);
     uses.push_back(ReadUse(resources.meshView, ResourceStates::ConstantBuffer));
     if(inputs.hasOpaqueDrawItems){
         uses.push_back(ReadBufferUse(resources.materialInstances, inputs.materialInstanceRange));
@@ -64,17 +56,22 @@ void AppendOpaqueGbufferResourceUses(const DeferredGraphResourceImportResult res
         uses.push_back(ReadUse(resources.csgIntervalSampleState, ResourceStates::ConstantBuffer));
         uses.push_back(ReadUse(resources.currentBindlessSlots, ResourceStates::ConstantBuffer));
     }
-    if(inputs.hasOpaqueCsgFrameWork){
-        uses.push_back(WriteTextureUse(resources.csgReceiverEventData, inputs.csgReceiverEventDataSubresources, ResourceStates::UnorderedAccess));
-        uses.push_back(ReadWriteTextureUse(resources.csgReceiverEventCount, inputs.csgReceiverEventCountSubresources, ResourceStates::UnorderedAccess));
+    if(pass == OpaqueGbufferPass::CsgReceiver){
+        uses.push_back(WriteTextureUse(resources.csgReceiverEventData, resources.csgReceiverEventDataSubresources, ResourceStates::UnorderedAccess));
+        uses.push_back(ReadWriteTextureUse(resources.csgReceiverEventCount, resources.csgReceiverEventCountSubresources, ResourceStates::UnorderedAccess));
+        return;
     }
-    if(!inputs.hasOpaqueCsgFrameWork){
-        uses.push_back(WriteUse(resources.albedo, ResourceStates::RenderTarget));
-        uses.push_back(WriteUse(resources.normal, ResourceStates::RenderTarget));
-        uses.push_back(WriteUse(resources.worldPosition, ResourceStates::RenderTarget));
-        uses.push_back(WriteUse(resources.specularRoughness, ResourceStates::RenderTarget));
-        uses.push_back(WriteUse(resources.depth, ResourceStates::DepthWrite));
+    if(pass == OpaqueGbufferPass::CsgIntervalSample){
+        uses.push_back(ReadTextureUse(resources.csgRemovedIntervalDepth, resources.csgRemovedIntervalSubresources, ResourceStates::UnorderedAccess));
+        uses.push_back(ReadTextureUse(resources.csgRemovedIntervalCapNormal, resources.csgRemovedIntervalSubresources, ResourceStates::UnorderedAccess));
+        uses.push_back(ReadTextureUse(resources.csgRemovedIntervalData, resources.csgRemovedIntervalSubresources, ResourceStates::UnorderedAccess));
+        uses.push_back(ReadTextureUse(resources.csgRemovedIntervalCount, resources.csgRemovedIntervalCountSubresources, ResourceStates::UnorderedAccess));
     }
+    uses.push_back(WriteUse(resources.albedo, ResourceStates::RenderTarget));
+    uses.push_back(WriteUse(resources.normal, ResourceStates::RenderTarget));
+    uses.push_back(WriteUse(resources.worldPosition, ResourceStates::RenderTarget));
+    uses.push_back(WriteUse(resources.specularRoughness, ResourceStates::RenderTarget));
+    uses.push_back(WriteUse(resources.depth, ResourceStates::DepthWrite));
 }
 
 

@@ -102,7 +102,7 @@ class RefractionResolveHwShadePipeline{
         }
         else{
             geometry.cutter = s_ShaderCsgRayInvalidIndex;
-            geometry.worldToObject = NwbRefractionReconstructWorldToObjectFromMaterial(csgContextSlot, material, instanceSlot, rec.instance);
+            geometry.worldToObject = NwbOpticalWorldToObjectFromMaterial<true>(csgContextSlot, material, instanceSlot, rec.instance);
         }
 
         const NwbMeshSurface surface = NwbRayTraceEvaluateGeometrySurface(

@@ -71,61 +71,28 @@ public:
     using MetaPath = ::Path<MetaArena>;
 
 public:
-    AdhdBridgeIncludeResolver(
-        const MStringView rootDirGeneric,
-        const Span<const MStringView> includeDirsGeneric,
-        MetaArena& arena,
-        const MStringView rootSource = {}
-    )
-        : m_arena(arena)
-        , m_rootSource(rootSource)
-        , m_sourceTexts(arena)
-        , m_parentDirStack(arena)
-        , m_includeDirs(arena)
-    {
-        initIncludeDirs(rootDirGeneric, includeDirsGeneric, arena);
-    }
-
-    AdhdBridgeIncludeResolver(
-        const MStringView rootDirGeneric,
-        const Span<const ::Path<::ArenaBase>> includeDirectories,
-        MetaArena& arena,
-        const MStringView rootSource = {}
-    )
-        : m_arena(arena)
-        , m_rootSource(rootSource)
-        , m_sourceTexts(arena)
-        , m_parentDirStack(arena)
-        , m_includeDirs(arena)
-    {
-        initIncludeDirs(rootDirGeneric, includeDirectories, arena);
-    }
-
-    AdhdBridgeIncludeResolver(
-        const MStringView rootDirGeneric,
-        const Span<const ::Path<MetaArena>> includeDirectories,
-        MetaArena& arena,
-        const MStringView rootSource = {}
-    )
-        : m_arena(arena)
-        , m_rootSource(rootSource)
-        , m_sourceTexts(arena)
-        , m_parentDirStack(arena)
-        , m_includeDirs(arena)
-    {
-        initIncludeDirs(rootDirGeneric, includeDirectories, arena);
-    }
-
-private:
     template<typename DirT>
-    void initIncludeDirs(const MStringView rootDirGeneric, const Span<const DirT> dirs, MetaArena& arena){
+    AdhdBridgeIncludeResolver(
+        const MStringView rootDirGeneric,
+        const Span<const DirT> dirs,
+        MetaArena& arena,
+        const MStringView rootSource = {},
+        MVector<MString>* const includedPaths = nullptr
+    )
+        : m_arena(arena)
+        , m_rootSource(rootSource)
+        , m_sourceTexts(arena)
+        , m_parentDirStack(arena)
+        , m_includeDirs(arena)
+        , m_includedPaths(includedPaths)
+    {
         m_parentDirStack.emplace_back(rootDirGeneric.data(), rootDirGeneric.size(), arena);
         m_includeDirs.reserve(dirs.size());
         for(const DirT& dir : dirs){
             if(dir.empty())
                 continue;
             const auto resolved = ResolveComparisonPath(MetaPath(arena, dir));
-            const MString dirText = resolved
+            MString dirText = resolved
                 ? PathToGenericString<MChar>(arena, *resolved)
                 : PathToGenericString<MChar>(arena, MetaPath(arena, dir));
             if(!dirText.empty())
@@ -133,8 +100,8 @@ private:
         }
     }
 
-public:
 
+public:
     [[nodiscard]] virtual b8 resolveInclude(
         const MStringView includePath,
         const b8 isAngleBracket,
@@ -171,6 +138,8 @@ public:
                     return false;
                 ::StripUtf8Bom(outContent);
                 m_sourceTexts.emplace(MString(key.data(), key.size(), m_arena), MString(outContent.data(), outContent.size(), m_arena));
+                if(m_includedPaths)
+                    m_includedPaths->emplace_back(key.data(), key.size(), m_includedPaths->get_allocator().arena());
             }
 
             const MString parentGeneric = PathToGenericString<MChar>(arena, resolved->parentPath());
@@ -225,6 +194,7 @@ private:
     MStringMap<MString> m_sourceTexts;
     MVector<MString> m_parentDirStack;
     MVector<MString> m_includeDirs;
+    MVector<MString>* m_includedPaths;
 };
 
 template<typename Options>

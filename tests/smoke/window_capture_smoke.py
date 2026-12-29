@@ -19,27 +19,23 @@ from window_capture_output_reader import CaptureOutputReader
 from window_capture_process_output import CapturedProcessOutput
 from window_capture_termination import CaptureProcessTermination
 from window_capture_frame import WindowFrameCapture
-from window_capture_outcome import DedicatedComputeUnavailable, SmokeFailure, SmokeSkip, write_status  # noqa: E402
+from window_capture_outcome import SmokeFailure, SmokeSkip, write_status  # noqa: E402
 from window_capture_image import read_bmp_24  # noqa: E402
-from window_capture_scene_evidence import SurfelCoverageImageEvidence  # noqa: E402
+from window_capture_scene_evidence import LIT_FRONT, LIT_SIDE, SurfelCoverageImageEvidence  # noqa: E402
 from window_capture_x11 import LinuxX11Capture  # noqa: E402
 from window_capture_win32 import WindowsCapture  # noqa: E402
-from window_capture_logs import ScopedLogBaseline, collect_log_delta, full_log_scope, snapshot_log_files, standalone_log_pattern, wait_for_log_drain, wait_for_tcp_port  # noqa: E402
-from window_capture_environment import application_capture_partial_path, build_launch_environment, executable_sibling, prepare_application_capture_environment  # noqa: E402
+from window_capture_logs import collect_log_delta, logserver_scope, snapshot_log_files, standalone_log_pattern, wait_for_log_drain, wait_for_tcp_port  # noqa: E402
+from window_capture_environment import LIT_RESIZE_CLIENT, application_capture_partial_path, build_launch_environment, executable_sibling, prepare_application_capture_environment  # noqa: E402
 from window_capture_validation import validate_application_capture_log_text, validate_capture_for_args, validate_expected_log_messages  # noqa: E402
 
 
 LIT_SHORT_POLL_SECONDS = 0.05
 LIT_LOGSERVER_START_TIMEOUT_SECONDS = 10.0
 
-LIT_FRONT = "front"
-LIT_SIDE = "side"
-
 LIT_UTF_8 = "utf-8"
 LIT_WINDOWS = "Windows"
 LIT_LINUX = "Linux"
 LIT_NWB_OUTPUT_CAPTURE = "_nwb_output_capture"
-LIT_RESIZE_CLIENT = "resize_client"
 LIT_LOGSERVER = "logserver"
 LIT_P = "-p"
 LIT_A = "-a"
@@ -51,9 +47,6 @@ LIT_MAIN = "__main__"
 
 SKIP_EXIT_CODE = 77
 STRICT_LOG_FAILURE_MESSAGES = ("[WARNING]", "[CRITICAL WARNING]", "[ASSERT]", "[ERROR]", "[FATAL]", "VUID-", "Validation Error", "failed to resolve shader",)
-FRAMEBUFFER_CAPTURE_PATH_ENV = "NWB_SMOKE_FRAMEBUFFER_CAPTURE_PATH"
-FRAMEBUFFER_CAPTURE_READY_MESSAGE = "FramebufferCapture: capture ready"
-FRAMEBUFFER_CAPTURE_SKIP_MESSAGE = "FramebufferCapture: skipped because swap-chain transfer-source usage is unavailable"
 
 
 def run_smoke_main(argv, parse_args, run, *, default_timeout=None, output_stream=None, failure_types=(SmokeFailure, OSError, ValueError, TimeoutError)):
@@ -231,21 +224,18 @@ def create_capture_backend():
 
 
 def launch_logserver(args, executable, env, *, extra_arguments=()):
-    if args.no_logserver:
-        log_directory = executable.resolve().parent
-        log_pattern = standalone_log_pattern(executable)
-        return None, None, log_directory, snapshot_log_files(log_directory, log_pattern), log_pattern
-
-    logserver = Path(args.logserver_executable).resolve() if args.logserver_executable else executable_sibling(executable, LIT_LOGSERVER)
+    logserver = None
+    if not args.no_logserver:
+        logserver = Path(args.logserver_executable).resolve() if args.logserver_executable else executable_sibling(executable, LIT_LOGSERVER)
+        if not logserver:
+            write_status("INFO: logserver executable was not found; using standalone loader logs")
     if not logserver:
-        write_status("INFO: logserver executable was not found; using standalone loader logs")
         log_directory = executable.resolve().parent
         log_pattern = standalone_log_pattern(executable)
         return None, None, log_directory, snapshot_log_files(log_directory, log_pattern), log_pattern
 
     log_directory = logserver.resolve().parent
-    log_pattern = "logserver_*.log"
-    log_baseline = snapshot_log_files(log_directory, log_pattern)
+    log_baseline = snapshot_log_files(log_directory, "logserver_*.log")
     requested_port = args.log_port if args.log_port else 0
     token = secrets.token_hex(16)
     with ReadinessChannel() as readiness_channel:
@@ -274,8 +264,8 @@ def launch_logserver(args, executable, env, *, extra_arguments=()):
                 raise SmokeFailure(f"{error}\n{tail}") from error
             raise
 
-    log_baseline = ScopedLogBaseline(log_baseline, log_pattern, process.pid)
-    return process, port, log_directory, log_baseline, log_baseline.live_pattern
+    log_baseline, log_pattern = logserver_scope(log_baseline, process.pid)
+    return process, port, log_directory, log_baseline, log_pattern
 
 
 def launch_testbed(args, executable, env, log_port):
@@ -331,7 +321,6 @@ def shutdown_logserver_and_collect(process, directory, baseline, pattern, shutdo
             exit_code, tail = CaptureProcessTermination.terminate_process(process, shutdown_name)
         require_normal_process_exit(exit_code, tail, LIT_LOGSERVER)
     wait_for_log_drain(directory, baseline, pattern)
-    baseline, pattern = full_log_scope(baseline, pattern)
     return collect_log_delta(directory, baseline, pattern) if directory else ""
 
 

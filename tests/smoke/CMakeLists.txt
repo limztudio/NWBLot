@@ -622,7 +622,7 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
                 "${CMAKE_CURRENT_LIST_DIR}/subsystems/physics_stress_subsystem.adhd"
             )
             nwb_configure_runtime_smoke_target(nwb_physics_stress_smoke "${_nwb_physics_stress_runtime_root}" "project/project"
-                SUBSYSTEM_LIBS nwb_subsystem_renderer nwb_subsystem_mesh nwb_subsystem_physics
+                SUBSYSTEM_LIBS nwb_subsystem_mesh nwb_subsystem_physics
                 EXTRA_LIBS nwb_physics nwb_physics_gpu nwb_ecs_physics nwb_ecs_mesh nwb_ecs_mesh_soft_body nwb_test_common_physics)
             nwb_target_link_libraries_whole_archive(nwb_physics_stress_smoke nwb_assets_physics)
             nwb_add_fixture_smoke_assets(nwb_physics_stress_smoke_assets physics_stress "${_nwb_physics_stress_runtime_root}" "physics stress"

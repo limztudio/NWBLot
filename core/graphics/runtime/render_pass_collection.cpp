@@ -47,7 +47,6 @@ void RenderPassCollection::addToBack(IRenderPass& pass, const u32 width, const u
     }
     m_passes.insert(m_passes.begin() + static_cast<isize>(insertIndex), MakeNotNull(&pass));
 
-    pass.backBufferResizing();
     pass.backBufferResized(width, height, samples);
     if(!pass.validateResources(width, height, samples))
         NWB_LOGGER_WARNING(FOUNDATION_TEXT("GraphicsRuntime: back render pass failed to validate resources after registration"));

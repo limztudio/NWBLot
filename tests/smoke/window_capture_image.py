@@ -2,6 +2,9 @@ from dataclasses import dataclass
 from window_capture_image_codec import Bmp24Codec
 from window_capture_scene_evidence import (
     TRANSPARENT_CSG_REGIONS,
+    TextureSmokeAnalysis,
+    TransparentCsgAnalysis,
+    TransparentMultiAnalysis,
     TransparentImageEvidence,
     TextureSmokeImageEvidence,
 )
@@ -14,9 +17,9 @@ class CaptureResult:
     height: int
     has_pixel_variation: bool
     appears_empty_or_white: bool
-    transparent_multi: "TransparentMultiAnalysis"
-    transparent_csg: "dict[str, TransparentCsgAnalysis]"
-    texture_smoke: "TextureSmokeAnalysis"
+    transparent_multi: TransparentMultiAnalysis
+    transparent_csg: dict[str, TransparentCsgAnalysis]
+    texture_smoke: TextureSmokeAnalysis
 
 
 @dataclass(frozen=True)

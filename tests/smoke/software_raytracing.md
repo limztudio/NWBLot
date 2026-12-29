@@ -106,6 +106,11 @@ The GI fixture owns its diagnostic materials and scene manifest under
 captures and the coverage probe run from that directory; the formal surfel-GI
 baseline scene keeps the shared `skinning_culling_benchmark_runtime` cook.
 
+The coverage probe reads `surface.indirectIrradiance.w`, the coverage used to
+blend indirect light with ambient light. Both the separate and fused upsample
+paths supply it. The fused path never writes the full-resolution irradiance
+texture, so sampling that texture in a material can return stale data.
+
 The natural and disabled hardware ray tracing policies use the same static scene
 and image oracle after normal backend selection. Each compares ordinary carved
 mesh geometry, equivalent CSG with two overlapping box cutters, and an uncut
@@ -193,7 +198,7 @@ lighting and GPU validation are opt-in:
 | `--view normal` or `position` | Display the encoded shading normal or world position for static geometry probes |
 | `--view cap_state`, `interval_state`, or `event_state` | Inspect current removed-cap, interval-production, or receiver-event state through test-owned materials |
 | `--view event_data` or `event_order` | Inspect same-frame receiver event validity, missing-span flags, or validated raw front/back arrival order |
-| `--view span_state` | Inspect receiver span count, existing span flags, and raw receiver event count |
+| `--view span_state` | Inspect receiver span count, span flags, and raw receiver event count |
 | `--motion static` or `animated` | Hold the initial pose or use a graphics-frame-driven, front-facing triangle-wave pose with fixed camera and light |
 | `--overlapping` | Add one static plane receiver at the same x/y and z + 0.125, sharing the group, cutter, and diagnostic material |
 | `--route natural` or `software` | Use normal backend capability selection or disable hardware ray tracing before device creation |
@@ -261,17 +266,18 @@ the driver fail.
 
 The fixture's six state-view materials select their BXDF nicknames from
 `tests/smoke/shaders/` through the normal material cook.
-They display the existing current-frame CSG textures through the normal deferred
-material path:
+They read current-frame receiver events and removed intervals through the deferred
+material path. The state views reconstruct receiver spans with the same event
+sorting and pairing functions as the interval-combine shader.
 
 | State view | Encoded RGB channels |
 | --- | --- |
 | `cap_state` | Raw removed count is nonzero; nearest cap is visible within the existing radius-one repair; that cap's projected depth exactly equals completed G-buffer depth |
-| `interval_state` | Receiver span count is nonzero; a nonzero peel ID exists in the first four layers; one of those IDs has positive back-cap alpha |
+| `interval_state` | A receiver span exists, a removed interval exists, and a stored removed interval has a visible back cap |
 | `event_state` | `min(rawCount, 33) / 33`; stored front-face count divided by 33; stored back-face count divided by 33 |
-| `event_data` | Span-present marker or missing-span flags divided by 33; exactly two stored events have matching front/back receiver IDs for the first nonzero peel ID; both matching faces have finite depths with back depth greater than front depth |
+| `event_data` | Span-present marker or missing-span flags divided by 33; exactly two stored events have matching front/back receiver IDs for the first removed interval receiver; both matching faces have finite depths with back depth greater than front depth |
 | `event_order` | Span-present marker or missing-span flags divided by 33; raw event 0 face; raw event 1 face. Faces encode front as 1 and back as 0.5 only after the same-frame two-event pair passes receiver, opposite-face, finite-depth, and back-greater-than-front checks; invalid pairs encode both face channels as 0 |
-| `span_state` | Receiver span count divided by 33; existing span flags divided by 33; raw receiver event count divided by 33 |
+| `span_state` | Receiver span count divided by 33; span flags divided by 33; raw receiver event count divided by 33 |
 
 The event inspector scans at most 32 allocated layers; raw count 33 identifies
 overflow rather than a 33rd stored event. The harness reverses display and
@@ -353,7 +359,12 @@ Runtime software scenes refit the scene BVH from the current GPU mesh roots
 after the per-mesh build/refit work. The CPU topology and instance order remain
 frozen for that frame. Static-only scenes retain their existing reuse path.
 
-The stress resize smoke (`nwb_software_raytracing_stress_resize_smoke`, backed by the skinned `nwb_stress_test_smoke` scene) exercises animated skinning under the disabled hardware ray tracing route.
+The stress resize test (`nwb_software_raytracing_stress_resize_smoke`) resizes
+the animated character scene to 1001×701 while using software ray tracing.
+A normal swap-chain resize releases back-buffer references. Skinning,
+soft-body and fracture meshes keep their device buffers and accepted state
+through the resize. Removing a pass or tearing down the device still
+invalidates its resources.
 
 Caustic photon emission-target domains remain a separate approximation based
 on CPU geometry bounds; these smoke scenes do not establish coverage for every

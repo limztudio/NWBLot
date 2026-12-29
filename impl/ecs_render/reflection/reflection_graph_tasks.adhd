@@ -11,6 +11,7 @@
 #include <impl/ecs_render/reflection/resolve_hw_shade_cs.adhd>
 #include <impl/ecs_render/reflection/settings.adhd>
 #include <impl/ecs_render/reflection/types.adhd>
+#include <impl/ecs_render/refraction/tile_queue.adhd>
 #include <impl/ecs_render/refraction/types.adhd>
 
 
@@ -99,8 +100,8 @@ u64 ReflectionFeedbackEntryByteCount(const u32 totalByteCount, const u64 headerB
     return cast<u64>(totalByteCount) - headerBytes;
 }
 
-ReflectionDispatchStage ResolveReflectionFeedbackPublicationStage(const b8 hasHardwareWork){
-    if(hasHardwareWork)
+ReflectionDispatchStage ResolveReflectionFeedbackPublicationStage(const b8 hasHardwareWork, const b8 feedbackWrites){
+    if(hasHardwareWork && feedbackWrites)
         return ReflectionDispatchStage::BuildArgs;
     return ReflectionDispatchStage::Classify;
 }
@@ -175,6 +176,47 @@ void SetReflectionHardwareResolveUses(
         uses.push_back(ReadWriteUse(result.glassRadiance, ResourceStates::UnorderedAccess));
 }
 
+b8 ConfigureReflectionDispatchLifecycle(
+    const ReflectionGraphInputs inputs,
+    const ReflectionFrameSnapshot resources,
+    const ReflectionDispatchStage stage,
+    const b8 feedbackWrites,
+    mut ReflectionFeedbackReservation feedback,
+    mut GpuGraphComputePass dispatchPass
+){
+    Optional<Shared<ReflectionFeedbackReservation>> feedbackShared;
+    if(feedback.valid() && stage == ResolveReflectionFeedbackPublicationStage(resources.hasHardwareWork(), feedbackWrites)){
+        const SharedPool feedbackPool = SharedPool();
+        const auto sharedResult = feedbackPool.makePrepared<ReflectionFeedbackReservation>(feedback);
+        if(!sharedResult.has_value())
+            return false;
+        feedbackShared = Optional<Shared<ReflectionFeedbackReservation>>(sharedResult.value());
+    }
+    const b8 classify = stage == ReflectionDispatchStage::Classify;
+    if(!classify && !feedbackShared.has_value())
+        return true;
+    const borrow b8 hardwarePrepReady = inputs.hardwarePreparationReady;
+    mut b8 fallbackDispatchLogged = inputs.fallbackDispatchLogged;
+    const u32 hardwareEnabled = resources.parameters.hardwareEnabled;
+    const u32 maxHardwareRays = resources.parameters.maxHardwareRays;
+    const u32 traceMode = resources.parameters.traceMode;
+    dispatchPass.setAccepted(
+        lambda[const feedbackShared, const hardwarePrepReady, mut fallbackDispatchLogged, const hardwareEnabled, const maxHardwareRays, const traceMode, const classify](const QueueSubmissionToken token) -> void{
+            const b8 hardware = IsReflectionHardwareDispatchActive(hardwareEnabled, maxHardwareRays, hardwarePrepReady);
+            if(feedbackShared.has_value())
+                feedbackShared.value().deref().accept(token, IsReflectionHardwareSceneReady(hardwareEnabled, hardwarePrepReady));
+            if(classify && !hardware)
+                LogFallbackReflectionResolveIfNeeded(traceMode, fallbackDispatchLogged);
+        });
+    if(feedbackShared.has_value()){
+        dispatchPass.setDiscarded(
+            lambda[const feedbackShared]() -> void{
+                feedbackShared.value().deref().discard();
+            });
+    }
+    return true;
+}
+
 b8 AddReflectionDispatch(
     const ReflectionGraphInputs inputs,
     const ReflectionFrameSnapshot resources,
@@ -182,7 +224,7 @@ b8 AddReflectionDispatch(
     const Name identity,
     const StringView label,
     const ReflectionDispatchStage stage,
-    const b8 publishFeedback,
+    const b8 feedbackWrites,
     const GpuTaskSchedulingHint scheduling,
     const Span<GpuTaskId> dependencies,
     mut GpuTaskGraph graph,
@@ -193,38 +235,14 @@ b8 AddReflectionDispatch(
 ){
     GpuTaskDesc desc = TaskDesc(identity, label);
     desc.setDependencies(dependencies).setScheduling(scheduling).setResourceUses(uses).setTiming(ReflectionPacketTiming());
-    Optional<Shared<ReflectionFeedbackReservation>> feedbackShared;
-    if(publishFeedback){
-        const SharedPool feedbackPool = SharedPool();
-        const auto sharedResult = feedbackPool.makePrepared<ReflectionFeedbackReservation>(feedback);
-        if(!sharedResult.has_value()){
-            dependency = GpuTaskId();
-            return false;
-        }
-        feedbackShared = Optional<Shared<ReflectionFeedbackReservation>>(sharedResult.value());
-    }
     GpuGraphComputePass dispatchPass(desc, graph, graphics, kernelPipelineCache);
     dispatchPass.endRenderPassBeforeLaunch();
     dispatchPass.setTimingScope(ReflectionDispatchTiming(stage));
-    const borrow b8 hardwarePrepReady = inputs.hardwarePreparationReady;
-    mut b8 fallbackDispatchLogged = inputs.fallbackDispatchLogged;
+    if(!ConfigureReflectionDispatchLifecycle(inputs, resources, stage, feedbackWrites, feedback, dispatchPass)){
+        dependency = GpuTaskId();
+        return false;
+    }
     const ReflectionDispatchStage stageCopy = stage;
-    const u32 hardwareEnabled = resources.parameters.hardwareEnabled;
-    const u32 maxHardwareRays = resources.parameters.maxHardwareRays;
-    const u32 traceMode = resources.parameters.traceMode;
-    dispatchPass.setAccepted(
-        lambda[const feedbackShared, const hardwarePrepReady, mut fallbackDispatchLogged, const hardwareEnabled, const maxHardwareRays, const traceMode, const stageCopy](const QueueSubmissionToken token) -> void{
-            const b8 hardware = IsReflectionHardwareDispatchActive(hardwareEnabled, maxHardwareRays, hardwarePrepReady);
-            if(feedbackShared.has_value())
-                feedbackShared.value().deref().accept(token, IsReflectionHardwareSceneReady(hardwareEnabled, hardwarePrepReady));
-            if(stageCopy == ReflectionDispatchStage::Classify && !hardware)
-                LogFallbackReflectionResolveIfNeeded(traceMode, fallbackDispatchLogged);
-        });
-    dispatchPass.setDiscarded(
-        lambda[const feedbackShared]() -> void{
-            if(feedbackShared.has_value())
-                feedbackShared.value().deref().discard();
-        });
     const GpuConstant<ReflectionFrameParameters> frameParameters = resources.frameParametersDescriptor;
     const u32 width = resources.parameters.width;
     const u32 height = resources.parameters.height;
@@ -484,7 +502,6 @@ b8 DeclareReflectionHardwareResolveChain(
     const GpuGraphResourceId stageArgs,
     const GpuGraphResourceId feedbackCurrent,
     const b8 feedbackWrites,
-    const b8 publishFeedback,
     const b8 skipBuildArgsV0,
     const b8 writeOpaque,
     const b8 writeGlass,
@@ -509,7 +526,13 @@ b8 DeclareReflectionHardwareResolveChain(
             uses.push_back(headerWrite);
         }
         const Array<GpuTaskId, 1u> buildArgsDeps(dependency);
-        if(!AddReflectionDispatch(inputs, resources, Span<GpuTaskResourceUse>(uses), names.buildArgs, s_ReflectionBuildArgsTaskLabel, ReflectionDispatchStage::BuildArgs, publishFeedback, stageScheduling, Span<GpuTaskId>(buildArgsDeps), graph, graphics, reflectionSystem.kernelPipelineCache(), feedbackReservation, dependency))
+        if(!AddReflectionDispatch(
+            inputs, resources, Span<GpuTaskResourceUse>(uses),
+            names.buildArgs, s_ReflectionBuildArgsTaskLabel, ReflectionDispatchStage::BuildArgs,
+            feedbackWrites, stageScheduling, Span<GpuTaskId>(buildArgsDeps),
+            graph, graphics, reflectionSystem.kernelPipelineCache(),
+            feedbackReservation, dependency
+        ))
             return false;
     }
     if(
@@ -610,7 +633,6 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
     const b8 feedbackReserved = feedbackReservation.valid();
     const b8 feedbackWrites = ShouldWriteReflectionFeedback(feedbackReserved, resources.feedback.plan.eligible, resources.parameters.hardwareEnabled);
     const b8 buildArguments = resources.hasHardwareWork();
-    const ReflectionDispatchStage feedbackPublicationStage = ResolveReflectionFeedbackPublicationStage(buildArguments);
     const b8 splitOpaqueAndGlass = !feedbackWrites && resources.parameters.diagnosticsEnabled == 0u && inputs.hasDedicatedAsyncCompute && inputs.allowAsyncCompute && inputs.hasAnyOpaqueSpecular;
     const b8 unifiedDirectStage0Args = !splitOpaqueAndGlass && buildArguments && !feedbackWrites && resources.parameters.diagnosticsEnabled == 0u;
     GpuGraphResourceId feedbackCurrent;
@@ -834,10 +856,10 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
         clearUnifiedArgsTask = clearUnifiedArgsResult.value();
     }
 
-    const b8 needFullOpaqueClear = feedbackWrites || resources.parameters.traceMode == s_ShaderReflectionModeDisabled;
-    const b8 needFullGlassClear = needFullOpaqueClear || inputs.fullGlassClearRequired;
+    const b8 compactReflections = !feedbackWrites && resources.parameters.traceMode != s_ShaderReflectionModeDisabled;
+    const b8 needFullGlassClear = !compactReflections || inputs.fullGlassClearRequired;
     GpuTaskId clearOpaqueRadianceTask;
-    if(needFullOpaqueClear){
+    if(!compactReflections){
         GpuTaskDesc clearOpaqueDesc = TaskDesc(s_ReflectionClearOpaqueRadianceTaskName, s_ReflectionClearCountersTaskLabel, setupDependency);
         clearOpaqueDesc.setScheduling(ReflectionGraphicsComputeScheduling(GpuTaskCostHint::Small, true));
         GpuClearTextureTaskDesc clearOpaqueTex;
@@ -911,7 +933,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
         clearClassifyArgsTask = clearClassifyArgsTaskResult.value();
     }
 
-    const b8 fuseRefractionCompact = !feedbackWrites
+    const b8 fuseRefractionCompact = compactReflections
         && (inputs.preClassifyRefractionPixels || inputs.preClassifyRefractionTiles)
         && inputs.refractionTileList.valid()
         && inputs.refractionTileArguments.valid()
@@ -923,23 +945,15 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
     if(!feedbackWrites){
         GpuTaskId clearRefrArgsTask;
         if(fuseRefractionCompact){
-            const auto refrListResult = graph.importBuffer(inputs.refractionTileList, BufferResourceDesc(s_RenderNameRenderRefractionTileList, "Refraction Tile List"));
-            const auto refrArgsResult = graph.importBuffer(inputs.refractionTileArguments, BufferResourceDesc(s_RenderNameRenderRefractionTileArguments, "Refraction Tile Arguments"));
-            if(!refrListResult.has_value() || !refrArgsResult.has_value())
-                return MakeUnexpected(Failure());
-            refractionTileListRes = refrListResult.value();
-            refractionTileArgsRes = refrArgsResult.value();
-            const Array<u32, 8u> emptyRefrArgs(0u, 1u, 1u, 0u, 0u, 1u, 1u, 0u);
-            const auto refrArgsBlob = graph.copyUploadElements<u32>(Span<u32>(emptyRefrArgs));
-            if(!refrArgsBlob.has_value())
-                return MakeUnexpected(Failure());
-            GpuTaskDesc clearRefrArgsDesc = TaskDesc(s_RenderNameRenderAvboitRefractionTileArgumentsClear, "Refraction Tile Arguments Clear", setupDependency);
-            clearRefrArgsDesc.setScheduling(ReflectionGraphicsComputeScheduling(GpuTaskCostHint::Tiny, true)).setTiming(ReflectionPacketTiming());
-            GpuUploadBufferTaskDesc uploadRefrArgs;
-            uploadRefrArgs.source = refrArgsBlob.value();
-            uploadRefrArgs.destination = refractionTileArgsRes;
-            uploadRefrArgs.finalState = ResourceStates::UnorderedAccess;
-            const auto clearRefrArgsTaskResult = graph.addUploadBufferTask(clearRefrArgsDesc, uploadRefrArgs);
+            const auto clearRefrArgsTaskResult = DeclareRefractionTileQueue(
+                inputs.refractionTileList,
+                inputs.refractionTileArguments,
+                setupDependency,
+                GpuTaskTimingPolicy::PacketOnly,
+                graph,
+                refractionTileListRes,
+                refractionTileArgsRes
+            );
             if(!clearRefrArgsTaskResult.has_value())
                 return MakeUnexpected(Failure());
             clearRefrArgsTask = clearRefrArgsTaskResult.value();
@@ -983,7 +997,9 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
         const b8 compactOpaque = inputs.hasAnyOpaqueSpecular;
         u32 compactGroupsX = DivideUpWrapping(resources.parameters.width, s_ShaderReflectionCompactGroupSizeX);
         u32 compactGroupsY = DivideUpWrapping(resources.parameters.height, s_ShaderReflectionCompactGroupSizeY);
-        if(!compactOpaque){
+        if(!compactReflections)
+            compactGroupsX = 0u;
+        else if(!compactOpaque){
             const u32 refrMinX = resources.parameters.refractionRectMinXY & 0xffffu;
             const u32 refrMinY = resources.parameters.refractionRectMinXY >> 16u;
             const u32 refrMaxX = Min(resources.parameters.refractionRectMaxXY & 0xffffu, resources.parameters.width);
@@ -1068,7 +1084,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
         }
         uses.push_back(ReadUse(classifyPixels));
         uses.push_back(ReadUse(classifyArgs, ResourceStates::ShaderResource | ResourceStates::IndirectArgument));
-        if(!needFullOpaqueClear)
+        if(compactReflections)
             uses.push_back(WriteUse(result.opaqueRadiance, ResourceStates::UnorderedAccess));
         else
             uses.push_back(ReadWriteUse(result.opaqueRadiance, ResourceStates::UnorderedAccess));
@@ -1085,6 +1101,8 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
         ;
         GpuGraphComputePass opaqueClassifyPass(opaqueClassifyDesc, graph, graphics, reflectionSystem.kernelPipelineCache());
         opaqueClassifyPass.endRenderPassBeforeLaunch();
+        if(!ConfigureReflectionDispatchLifecycle(inputs, resources, ReflectionDispatchStage::Classify, feedbackWrites, feedbackReservation, opaqueClassifyPass))
+            return MakeUnexpected(Failure());
         const auto opaqueClassifyTask = opaqueClassifyPass.submitBatch(
             lambda[const denseFrameParams, const classifyArgsBuffer, const densePixelsDesc, const denseArgsDesc, const denseDiagnosticsVariant](mut GpuKernelCommandContext ctx, const GpuTaskRecordContext context) -> b8{
                 return GpuDispatchIndirectVariant(
@@ -1115,7 +1133,6 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
                 args,
                 stageArgsRes,
                 feedbackCurrent,
-                false,
                 false,
                 true,
                 true,
@@ -1177,17 +1194,6 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
         GpuGraphComputePass glassClassifyPass(glassClassifyDesc, graph, graphics, reflectionSystem.kernelPipelineCache());
         glassClassifyPass.endRenderPassBeforeLaunch();
         glassClassifyPass.setTimingScope(s_TimingScopeReflectionClassify);
-        const borrow b8 hardwarePrepReady = inputs.hardwarePreparationReady;
-        mut b8 fallbackDispatchLogged = inputs.fallbackDispatchLogged;
-        const u32 hardwareEnabled = resources.parameters.hardwareEnabled;
-        const u32 maxHardwareRays = resources.parameters.maxHardwareRays;
-        const u32 traceMode = resources.parameters.traceMode;
-        glassClassifyPass.setAccepted(
-            lambda[const hardwarePrepReady, mut fallbackDispatchLogged, const hardwareEnabled, const maxHardwareRays, const traceMode](const QueueSubmissionToken token) -> void{
-                const b8 hardware = IsReflectionHardwareDispatchActive(hardwareEnabled, maxHardwareRays, hardwarePrepReady);
-                if(!hardware)
-                    LogFallbackReflectionResolveIfNeeded(traceMode, fallbackDispatchLogged);
-            });
         const auto glassClassifyTask = glassClassifyPass.submitBatch(
             lambda[const glassDenseFrameParams, const classifyArgsBuffer, const densePixelsDesc, const denseArgsDesc, const denseDiagnosticsVariant](mut GpuKernelCommandContext ctx, const GpuTaskRecordContext context) -> b8{
                 return GpuDispatchIndirectVariant(
@@ -1218,7 +1224,6 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
                 glassArgsRes,
                 glassStageArgsRes,
                 feedbackCurrent,
-                false,
                 false,
                 true,
                 false,
@@ -1284,7 +1289,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
         if(feedbackPrevious.valid())
             uses.push_back(ReadUse(feedbackPrevious));
     }
-    if(!needFullOpaqueClear)
+    if(compactReflections)
         uses.push_back(WriteUse(result.opaqueRadiance, ResourceStates::UnorderedAccess));
     else
         uses.push_back(ReadWriteUse(result.opaqueRadiance, ResourceStates::UnorderedAccess));
@@ -1292,7 +1297,13 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
     uses.push_back(WriteUse(queue, ResourceStates::UnorderedAccess));
     uses.push_back(ReadWriteUse(result.counters, ResourceStates::UnorderedAccess));
     if(feedbackWrites){
-        if(!AddReflectionDispatch(inputs, resources, Span<GpuTaskResourceUse>(uses), s_ReflectionClassifyTaskName, s_ReflectionClassifyTaskLabel, ReflectionDispatchStage::Classify, feedbackPublicationStage == ReflectionDispatchStage::Classify, unifiedClassifyScheduling, Span<GpuTaskId>(unifiedDeps), graph, graphics, reflectionSystem.kernelPipelineCache(), feedbackReservation, dependency))
+        if(!AddReflectionDispatch(
+            inputs, resources, Span<GpuTaskResourceUse>(uses),
+            s_ReflectionClassifyTaskName, s_ReflectionClassifyTaskLabel, ReflectionDispatchStage::Classify,
+            feedbackWrites, unifiedClassifyScheduling, Span<GpuTaskId>(unifiedDeps),
+            graph, graphics, reflectionSystem.kernelPipelineCache(),
+            feedbackReservation, dependency
+        ))
             return MakeUnexpected(Failure());
     }
     else{
@@ -1305,17 +1316,8 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
         GpuGraphComputePass classifyPass(classifyDesc, graph, graphics, reflectionSystem.kernelPipelineCache());
         classifyPass.endRenderPassBeforeLaunch();
         classifyPass.setTimingScope(s_TimingScopeReflectionClassify);
-        const borrow b8 hardwarePrepReady = inputs.hardwarePreparationReady;
-        mut b8 fallbackDispatchLogged = inputs.fallbackDispatchLogged;
-        const u32 hardwareEnabled = resources.parameters.hardwareEnabled;
-        const u32 maxHardwareRays = resources.parameters.maxHardwareRays;
-        const u32 traceMode = resources.parameters.traceMode;
-        classifyPass.setAccepted(
-            lambda[const hardwarePrepReady, mut fallbackDispatchLogged, const hardwareEnabled, const maxHardwareRays, const traceMode](const QueueSubmissionToken token) -> void{
-                const b8 hardware = IsReflectionHardwareDispatchActive(hardwareEnabled, maxHardwareRays, hardwarePrepReady);
-                if(!hardware)
-                    LogFallbackReflectionResolveIfNeeded(traceMode, fallbackDispatchLogged);
-            });
+        if(!ConfigureReflectionDispatchLifecycle(inputs, resources, ReflectionDispatchStage::Classify, feedbackWrites, feedbackReservation, classifyPass))
+            return MakeUnexpected(Failure());
         const b8 dispatchOpaqueClassify = inputs.hasAnyOpaqueSpecular;
         const auto classifyTask = classifyPass.submitBatch(
             lambda[const denseFrameParams, const classifyArgsBuffer, const densePixelsDesc, const denseArgsDesc, const denseDiagnosticsVariant, const dispatchOpaqueClassify](mut GpuKernelCommandContext ctx, const GpuTaskRecordContext context) -> b8{
@@ -1361,7 +1363,6 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
             stageArgsRes,
             feedbackCurrent,
             feedbackWrites,
-            feedbackWrites && feedbackPublicationStage == ReflectionDispatchStage::BuildArgs,
             unifiedDirectStage0Args,
             inputs.hasAnyOpaqueSpecular || feedbackWrites,
             true,

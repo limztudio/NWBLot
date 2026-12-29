@@ -16,7 +16,7 @@ from skinned_caustic_transition_image_evidence import (MATCH_LIMITS, REGIONS, SA
 from smoke_capture_suite import build_window_capture_command, run_window_capture_subprocess
 from window_capture_image_codec import Bmp24Codec
 from window_capture_smoke import (SKIP_EXIT_CODE, STRICT_LOG_FAILURE_MESSAGES, SmokeFailure)
-from window_capture_validation import validate_expected_log_text
+from window_capture_validation import FRAMEBUFFER_CAPTURE_READY_MESSAGE, validate_expected_log_text
 
 LIT_MINIMUM_LIVE_WARMUP_SECONDS = 30
 LIT_CAPTURE_TIMEOUT_MARGIN_SECONDS = 45
@@ -63,7 +63,7 @@ def validate_series_log(log, variant):
         raise SmokeFailure("ordinary/CSG source-frame transitions differ from the deterministic schedule")
     samples = [(int(sample), int(frame), int(phase), int(pose)) for sample, frame, phase, pose in re.findall(r"SkinnedCausticTransition: sample (\d+) graphics frame (\d+) phase (\d+) pose_frame (\d+)", log)]
     expected = [(sample, first + (sample + 1) * CAPTURE_INTERVAL - 1, sample // 2, ((sample + 1) * CAPTURE_INTERVAL - 1) % PHASE_FRAMES) for sample in range(SAMPLE_COUNT)]
-    if samples != expected or log.count("FramebufferCapture: capture ready") != SAMPLE_COUNT:
+    if samples != expected or log.count(FRAMEBUFFER_CAPTURE_READY_MESSAGE) != SAMPLE_COUNT:
         raise SmokeFailure("transition readbacks do not identify every matched source-frame pose")
     gpu = [(int(phase), int(photon), int(skinning)) for phase, photon, skinning in re.findall(r"SkinnedCausticTransition: completed GPU phase (\d+) photon_samples=(\d+) skinning_samples=(\d+)", log)]
     if [phase for phase, _, _ in gpu] != list(range(4)):

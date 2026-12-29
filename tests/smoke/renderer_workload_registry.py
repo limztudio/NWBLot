@@ -87,7 +87,7 @@ class RendererWorkloadRegistry:
         policy = ReflectionPolicy(family, variant, roughness)
         required = tuple(ReflectionGpuCoverage.required_scopes(variant, policy.history_samples))
         inactive = tuple(scope for scope in reflection.KERNELS if scope not in required)
-        workload = Workload(name, 960, 720, tuple((scope, 10 if scope == DEPTH else 1) for scope in required), target_scope, (), RendererWorkloadLogPolicy.reflection_log, policy, inactive)
+        workload = Workload(name, 960, 720, tuple((scope, 1) for scope in required), target_scope, (), RendererWorkloadLogPolicy.reflection_log, policy, inactive)
         _, overrides = reflection.timed_environment({}, RendererWorkloadLogPolicy.reflection_arguments(workload), variant, Path("timing.txt"))
         del overrides[LIT_NWB_GPU_TIMING_FILE]
         return Workload(name, workload.width, workload.height, workload.scope_multipliers, target_scope, tuple(overrides.items()), RendererWorkloadLogPolicy.reflection_log, policy, inactive)

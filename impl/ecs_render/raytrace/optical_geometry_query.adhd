@@ -14,6 +14,10 @@
 #endif
 #endif
 
+#if NWB_OPTICAL_CSG_FAST || NWB_RT_NO_GEOMETRY_MATRIX
+#include "optical_transform.adhd"
+#endif
+
 #if NWB_CSG_RAY_USE_LDS_HEADER
 #define NWB_OPT_CSG_HDR g_NwbCsgRayLdsHeader
 #else
@@ -27,7 +31,6 @@
 #if NWB_OPTICAL_CSG_FAST && !NWB_OPTICAL_CSG_CERT_ONLY
 b8 NwbOpticalAssignStreamingBoundaryHit(
     const u32 csgContextSlot,
-    const u32 instanceMaterialSlot,
     const u32 instanceIndex,
     const VectorSingle origin,
     const VectorSingle direction,
@@ -39,10 +42,6 @@ b8 NwbOpticalAssignStreamingBoundaryHit(
     VectorSingle geomNormal = VectorSingle(0.0f);
     u32 primitive = boundary.primitive;
     b8 frontFace = boundary.frontFace;
-#if !NWB_RT_NO_GEOMETRY_MATRIX
-    const NwbCsgRayInstance csgInstance = NwbCsgRayLoadInstance(csgContextSlot, instanceIndex);
-    const MatrixSingle w2o = NwbCsgRayWorldToObject(csgInstance);
-#endif
     if(boundary.cutter != s_ShaderCsgRayInvalidIndex){
         const VectorSingle hitPos = o3 + d3 * boundary.distance;
         if(!NwbCsgRayStreamingCapNormal(csgContextSlot, boundary, hitPos, true, geomNormal))
@@ -61,34 +60,10 @@ b8 NwbOpticalAssignStreamingBoundaryHit(
     outGeometry.distance = boundary.distance;
     outGeometry.barycentrics = boundary.barycentrics;
 #if !NWB_RT_NO_GEOMETRY_MATRIX
-    outGeometry.worldToObject = f32x3x4u(
-        csgInstance.worldToObjectRow0.x, csgInstance.worldToObjectRow0.y, csgInstance.worldToObjectRow0.z, csgInstance.worldToObjectRow0.w,
-        csgInstance.worldToObjectRow1.x, csgInstance.worldToObjectRow1.y, csgInstance.worldToObjectRow1.z, csgInstance.worldToObjectRow1.w,
-        csgInstance.worldToObjectRow2.x, csgInstance.worldToObjectRow2.y, csgInstance.worldToObjectRow2.z, csgInstance.worldToObjectRow2.w
-    );
+    outGeometry.worldToObject = NwbCsgRayLoadWorldToObject(csgContextSlot, instanceIndex);
 #endif
     outGeometry.frontFace = frontFace;
     return true;
-}
-#endif
-
-#if NWB_OPTICAL_CSG_FAST || NWB_RT_NO_GEOMETRY_MATRIX
-f32x3x4u NwbOpticalReconstructWorldToObject(
-    const u32 csgContextSlot,
-    const u32 instanceMaterialHeapSlot,
-    const u32 instanceHeapSlot,
-    const u32 instanceIndex
-){
-    const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(instanceIndex);
-    if(csgContextSlot != s_BindlessInvalidSlot && (material.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u){
-        const NwbCsgRayInstance csgInst = NwbCsgRayLoadInstance(csgContextSlot, instanceIndex);
-        return f32x3x4u(
-            csgInst.worldToObjectRow0.x, csgInst.worldToObjectRow0.y, csgInst.worldToObjectRow0.z, csgInst.worldToObjectRow0.w,
-            csgInst.worldToObjectRow1.x, csgInst.worldToObjectRow1.y, csgInst.worldToObjectRow1.z, csgInst.worldToObjectRow1.w,
-            csgInst.worldToObjectRow2.x, csgInst.worldToObjectRow2.y, csgInst.worldToObjectRow2.z, csgInst.worldToObjectRow2.w
-        );
-    }
-    return NwbMeshInstanceWorldToObject(NwbHeapMeshInstances(instanceHeapSlot).loadUniform(material.meshInstanceIndex));
 }
 #endif
 
@@ -146,7 +121,6 @@ b8 NwbOpticalQueryClosestSurfaceHit(
     closest.distance = maximum;
 #if NWB_RT_CSG_ENABLED || NWB_OPTICAL_CSG_FAST
     const u32 csgContextSlot = config.csgContext.slot;
-    f32 cutEntryT = minimum;
     b8 fastValid = false;
 #if !NWB_CSG_RAY_USE_LDS_HEADER
     NwbCsgRayContextHeader csgHeader = NwbCsgRayContextHeader();
@@ -178,7 +152,7 @@ b8 NwbOpticalQueryClosestSurfaceHit(
             fastClosest.distance = initialHit.distance;
             fastClosest.barycentrics = initialHit.barycentrics;
 #if !NWB_RT_NO_GEOMETRY_MATRIX
-            fastClosest.worldToObject = NwbOpticalReconstructWorldToObject(csgContextSlot, config.instanceMaterials.slot, config.instances.slot, initialHit.instance);
+            fastClosest.worldToObject = NwbOpticalReconstructWorldToObject<false>(csgContextSlot, config.instanceMaterials.slot, config.instances.slot, initialHit.instance);
 #endif
             certified = true;
             outHitClearOfCutters = true;
@@ -260,11 +234,7 @@ b8 NwbOpticalQueryClosestSurfaceHit(
                 const f32 hitPad = Max(hitTol, s_ShaderCsgBoundsEpsilon);
                 const f32 checkT = fastClosest.distance + hitPad;
                 f32 segCutEntry = minimum;
-                b8 insideCutsPossible = false;
-                if(NwbCsgRayHitsOpaqueReceivers(NWB_OPT_CSG_HDR, origin, direction, minimum, checkT))
-                    insideCutsPossible = NwbCsgRayGlobalCutterEntryT(NWB_OPT_CSG_HDR, origin, direction, minimum, checkT, segCutEntry);
-                else
-                    insideCutsPossible = NwbCsgRayTransparentCutterEntryT(NWB_OPT_CSG_HDR, origin, direction, minimum, checkT, segCutEntry);
+                const b8 insideCutsPossible = NwbCsgRayInsideCutsPossible(NWB_OPT_CSG_HDR, origin, direction, minimum, checkT, segCutEntry);
                 if(!insideCutsPossible || NwbCsgRayHitStrictlyBeforeCut(minimum, true, segCutEntry, true, checkT)){
                     certified = true;
 #if NWB_OPTICAL_CSG_FAST
@@ -364,11 +334,7 @@ b8 NwbOpticalQueryClosestSurfaceHit(
         else{
             if(insideMedium){
                 f32 segCutEntry = minimum;
-                b8 insideCutsPossible = false;
-                if(NwbCsgRayHitsOpaqueReceivers(NWB_OPT_CSG_HDR, origin, direction, minimum, maximum))
-                    insideCutsPossible = NwbCsgRayGlobalCutterEntryT(NWB_OPT_CSG_HDR, origin, direction, minimum, maximum, segCutEntry);
-                else
-                    insideCutsPossible = NwbCsgRayTransparentCutterEntryT(NWB_OPT_CSG_HDR, origin, direction, minimum, maximum, segCutEntry);
+                const b8 insideCutsPossible = NwbCsgRayInsideCutsPossible(NWB_OPT_CSG_HDR, origin, direction, minimum, maximum, segCutEntry);
                 if(!insideCutsPossible)
                     certified = true;
             }
@@ -392,7 +358,7 @@ b8 NwbOpticalQueryClosestSurfaceHit(
                 endPos = o3 + d3 * fastClosest.distance;
             const f32 capTol = Max(s_ShaderCsgBoundsEpsilon, s_OpticsPositionToleranceScale * Max(NwbOpticsPositionUncertainty(o3), NwbOpticsPositionUncertainty(endPos)));
 #if NWB_OPTICAL_CSG_FAST
-            const b8 allTransClosedOnly = (NWB_OPT_CSG_HDR.headerFlags & (s_ShaderCsgRayHeaderNoOrdinaryTransparent | s_ShaderCsgRayHeaderAllTransparentClosed)) == (s_ShaderCsgRayHeaderNoOrdinaryTransparent | s_ShaderCsgRayHeaderAllTransparentClosed);
+            const b8 allTransClosedOnly = (NWB_OPT_CSG_HDR.headerFlags & s_ShaderCsgRayHeaderClosedTransparentOnlyMask) == s_ShaderCsgRayHeaderClosedTransparentOnlyMask;
 #if NWB_OPTICAL_CSG_CERT_ONLY
             const b8 sharedSliceBackface = mediaStackTrusted && minimum == 0.0f && allTransClosedOnly && (NWB_OPT_CSG_HDR.headerFlags & s_ShaderCsgRayHeaderSharedTransparentCutterSlice) != 0u && fastClosest.hit && fastClosest.instance == activeMediumInstance && !fastClosest.frontFace;
             const b8 p0OutsideOtherTrans = sharedSliceBackface || (mediaStackTrusted && minimum == 0.0f && allTransClosedOnly && NwbCsgRayPointOutsideTransparentCutter(NWB_OPT_CSG_HDR, o3, s_ShaderCsgBoundsEpsilon));
@@ -568,7 +534,7 @@ b8 NwbOpticalQueryClosestSurfaceHit(
                 analyticTol = s_OpticsPositionToleranceScale * Max(NwbOpticsPositionUncertainty(o3), NwbOpticsPositionUncertainty(o3 + d3 * fastClosest.distance));
             }
 #if NWB_OPTICAL_CSG_FAST
-            const b8 allTransClosedOnly = (NWB_OPT_CSG_HDR.headerFlags & (s_ShaderCsgRayHeaderNoOrdinaryTransparent | s_ShaderCsgRayHeaderAllTransparentClosed)) == (s_ShaderCsgRayHeaderNoOrdinaryTransparent | s_ShaderCsgRayHeaderAllTransparentClosed);
+            const b8 allTransClosedOnly = (NWB_OPT_CSG_HDR.headerFlags & s_ShaderCsgRayHeaderClosedTransparentOnlyMask) == s_ShaderCsgRayHeaderClosedTransparentOnlyMask;
             const VectorSingle p0Analytic = VectorSingle(origin.xyz, 0.0f) + VectorSingle(direction.xyz, 0.0f) * minimum;
             const b8 p0OutsideAllTrans =
 #if !NWB_OPTICAL_CSG_CERT_ONLY
@@ -611,7 +577,7 @@ b8 NwbOpticalQueryClosestSurfaceHit(
                 needOtherCheck = true;
             }
             else if(!insideMedium){
-                const b8 allTransClosedOnly = (NWB_OPT_CSG_HDR.headerFlags & (s_ShaderCsgRayHeaderNoOrdinaryTransparent | s_ShaderCsgRayHeaderAllTransparentClosed)) == (s_ShaderCsgRayHeaderNoOrdinaryTransparent | s_ShaderCsgRayHeaderAllTransparentClosed);
+                const b8 allTransClosedOnly = (NWB_OPT_CSG_HDR.headerFlags & s_ShaderCsgRayHeaderClosedTransparentOnlyMask) == s_ShaderCsgRayHeaderClosedTransparentOnlyMask;
                 const b8 p0OutsideAllTrans = originOutsideUncutTransparent
                     || (mediaStackTrusted && minimum == 0.0f && allTransClosedOnly && NwbCsgRayPointOutsideTransparentCutter(NWB_OPT_CSG_HDR, p0, s_ShaderCsgBoundsEpsilon));
                 const b8 p0OutsideAllCsg = p0OutsideAllTrans && NwbCsgRayPointOutsideOpaqueReceivers(NWB_OPT_CSG_HDR, p0, s_ShaderCsgBoundsEpsilon);
@@ -737,7 +703,7 @@ b8 NwbOpticalQueryClosestSurfaceHit(
                 result.physicalQueries += streamQueries;
                 if(certified){
                     if(useBoundary){
-                        if(!NwbOpticalAssignStreamingBoundaryHit(csgContextSlot, config.instanceMaterials.slot, resolvedInst, origin, direction, resolvedBoundary, fastClosest))
+                        if(!NwbOpticalAssignStreamingBoundaryHit(csgContextSlot, resolvedInst, origin, direction, resolvedBoundary, fastClosest))
                             certified = false;
                         else{
                             const VectorSingle capPos = o3 + d3 * resolvedBoundary.distance;
@@ -765,7 +731,7 @@ b8 NwbOpticalQueryClosestSurfaceHit(
                         fastClosest.distance = behindT;
                         fastClosest.barycentrics = behindBary;
 #if !NWB_RT_NO_GEOMETRY_MATRIX
-                        fastClosest.worldToObject = NwbOpticalReconstructWorldToObject(csgContextSlot, config.instanceMaterials.slot, config.instances.slot, behindInst);
+                        fastClosest.worldToObject = NwbOpticalReconstructWorldToObject<false>(csgContextSlot, config.instanceMaterials.slot, config.instances.slot, behindInst);
                         needsWorldToObject = false;
 #endif
                         if(streamHitClear)
@@ -800,7 +766,7 @@ b8 NwbOpticalQueryClosestSurfaceHit(
     if(certified){
 #if NWB_OPTICAL_CSG_FAST && !NWB_OPTICAL_CSG_CERT_ONLY && !NWB_RT_NO_GEOMETRY_MATRIX
         if(needsWorldToObject && fastClosest.hit)
-            fastClosest.worldToObject = NwbOpticalReconstructWorldToObject(csgContextSlot, config.instanceMaterials.slot, config.instances.slot, fastClosest.instance);
+            fastClosest.worldToObject = NwbOpticalReconstructWorldToObject<false>(csgContextSlot, config.instanceMaterials.slot, config.instances.slot, fastClosest.instance);
 #endif
         closest = fastClosest;
 #if NWB_RT_CSG_ENABLED
@@ -950,7 +916,7 @@ b8 NwbOpticalQueryClosestSurfaceHit(
         needHitW2O = false;
 #endif
     if(needHitW2O)
-        hitW2O = MatrixSingle(NwbOpticalReconstructWorldToObject(config.csgContext.slot, config.instanceMaterials.slot, config.instances.slot, closest.instance));
+        hitW2O = MatrixSingle(NwbOpticalReconstructWorldToObject<false>(config.csgContext.slot, config.instanceMaterials.slot, config.instances.slot, closest.instance));
     hit = NwbRayTraceReconstructGeometryHitOnlyNoMatrix(
         config.instanceMaterials.slot,
         origin,

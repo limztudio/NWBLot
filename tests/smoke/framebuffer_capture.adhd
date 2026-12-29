@@ -260,11 +260,6 @@ class FramebufferCapture : IRenderPass, IGpuTaskGraphPresentationContributor{
             this.resetPendingReadback();
     }
 
-    public void backBufferResizing()override{
-        if(this.m_registered)
-            this.invalidateResources();
-    }
-
     public b8 prepareTaskGraphPresentation(const AcquiredPresentationFrame frame)override{
         this.m_taskGraphPresentationPrepared = false;
         if(this.m_captureReady || this.m_skipped || this.m_failed || this.m_completionState.deref().acceptedToken.valid())
@@ -607,20 +602,6 @@ b8 ConfigureSmokeFramebufferCapture(
     mut UniquePtr<FramebufferCapture> outCapture
 ){
     return ConfigureSmokeFramebufferCapture(projectName, defaultFrameCount, FramebufferCaptureOptions(), context, outCapture);
-}
-
-b8 TickSmokeWorld(const f32 delta, mut World world){
-    const TickAdmissionResult updated = world.tick(delta);
-    if(!updated.has_value()){
-        error("Project: world update rejected CPU work: {}", cast<u32>(updated.error()));
-        return false;
-    }
-    return true;
-}
-
-b8 TickSmokeWorldWithCapture(const f32 delta, mut World world, mut UniquePtr<FramebufferCapture> capture){
-    UpdateSmokeFramebufferCapture(capture);
-    return TickSmokeWorld(delta, world);
 }
 
 

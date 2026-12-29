@@ -2,6 +2,7 @@ import re
 
 from refraction_density_image_evidence import RefractionDensityImageEvidence
 from window_capture_smoke import SmokeFailure
+from window_capture_validation import FRAMEBUFFER_CAPTURE_READY_MESSAGE
 
 
 COUNTER_FIELDS = (
@@ -47,7 +48,7 @@ class RefractionQueryEvidence:
             counters[name] = int(value)
         if set(counters) != set(COUNTER_FIELDS):
             raise SmokeFailure("query statistics counters are incomplete")
-        ready = text.find("FramebufferCapture: capture ready")
+        ready = text.find(FRAMEBUFFER_CAPTURE_READY_MESSAGE)
         if ready < completion.end():
             raise SmokeFailure("query statistics did not complete before framebuffer capture")
         captures = re.findall(r"^FramebufferCapture: graphics source frame (\d+)$", text, re.MULTILINE)

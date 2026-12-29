@@ -294,10 +294,6 @@ NwbCsgRayResolution NwbCsgRayResolveBoundaryWithCrossings<const u32 StackSize>(
         return result;
     }
 
-    const VectorSingle boxMin = VectorSingle(root.aabbMin, 0.0f);
-    const VectorSingle boxMax = VectorSingle(root.aabbMax, 0.0f);
-    const b8 outsideRoot = Any(localOrigin.xyz < boxMin.xyz) || Any(localOrigin.xyz > boxMax.xyz);
-
     NwbCsgRayNearestOpenVisitor openVisitor;
     openVisitor.boundary.distance = maximum;
     openVisitor.boundary.primitive = s_ShaderCsgRayInvalidIndex;

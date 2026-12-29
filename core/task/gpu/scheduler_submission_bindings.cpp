@@ -182,17 +182,27 @@ using namespace __hidden_gpu_task_scheduler_submission_bindings;
     return true;
 }
 
+const QueueSubmissionPreSubmitHook* TaskSubmissionBindings::findPacketHook(const GpuSubmissionPacketId packet)const noexcept{
+    if(!submissionHookIndices.empty()){
+        const usize offset = packetOffset(packet);
+        if(offset >= submissionHookIndices.size())
+            return nullptr;
+        const u32 index = submissionHookIndices[offset];
+        return index == Limit<u32>::s_Max ? nullptr : &submissionHooks[index].hook;
+    }
+    for(const ResolvedSubmissionHook& hook : submissionHooks){
+        if(hook.packet == packet)
+            return &hook.hook;
+    }
+    return nullptr;
+}
+
 const QueueSubmissionPreSubmitHook* TaskSubmissionBindings::collectPacket(const GpuSubmissionPacketId packet, Vector<NotNull<GpuTimingSubmissionTicket*>, Alloc::ScratchArena>& inOutTimingTickets)const{
     inOutTimingTickets.clear();
-    const QueueSubmissionPreSubmitHook* preSubmitHook = nullptr;
-    if(timingTickets.empty() && submissionHooks.empty())
-        return nullptr;
-
-    const b8 packetInRange = packet.generation == packetGeneration && packet.index >= packetRangeFirstIndex;
-    const usize packetOffset = packetInRange ? static_cast<usize>(packet.index - packetRangeFirstIndex) : 0u;
     if(!timingPacketChains.empty()){
-        if(packetInRange && packetOffset < timingPacketChains.size()){
-            for(usize index = timingPacketChains[packetOffset].first; index != Limit<usize>::s_Max; index = nextTimingTicket[index])
+        const usize offset = packetOffset(packet);
+        if(offset < timingPacketChains.size()){
+            for(usize index = timingPacketChains[offset].first; index != Limit<usize>::s_Max; index = nextTimingTicket[index])
                 inOutTimingTickets.push_back(timingTickets[index].timingTicket);
         }
     }
@@ -202,22 +212,7 @@ const QueueSubmissionPreSubmitHook* TaskSubmissionBindings::collectPacket(const 
                 inOutTimingTickets.push_back(ticket.timingTicket);
         }
     }
-    if(!submissionHookIndices.empty()){
-        if(packetInRange && packetOffset < submissionHookIndices.size()){
-            const u32 hookIndex = submissionHookIndices[packetOffset];
-            if(hookIndex != Limit<u32>::s_Max)
-                preSubmitHook = &submissionHooks[hookIndex].hook;
-        }
-    }
-    else{
-        for(const ResolvedSubmissionHook& hook : submissionHooks){
-            if(hook.packet == packet){
-                preSubmitHook = &hook.hook;
-                break;
-            }
-        }
-    }
-    return preSubmitHook;
+    return findPacketHook(packet);
 }
 
 Expected<Optional<GpuHostSignalToken>> CpuTaskHostSignalCache::resolve(Device& device, const CpuTaskHandle cpuTask){

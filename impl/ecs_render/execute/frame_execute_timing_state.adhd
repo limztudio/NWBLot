@@ -5,7 +5,6 @@
 #include <impl/ecs_render/execute/types.adhd>
 #include <impl/ecs_render/kernel/task_graph_clear_timing.adhd>
 #include <impl/ecs_render/kernel/timing_names.adhd>
-#include <impl/ecs_render/renderer_frame_pipeline.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -78,12 +77,12 @@ class FrameExecuteTimingState : NoCopy{
         this.deferredCompositeTimingTicket = GpuTimingSubmissionTicket(graphics.gpuTiming());
         this.deferredPresentTimingTicket = GpuTimingSubmissionTicket(graphics.gpuTiming());
         this.frameTimingTransaction = GpuTimingFrameTransaction(graphics.gpuTiming());
-        this.graphicsPrefixOwnedTimingTickets[0u] = Optional<mut GpuTimingSubmissionTicket>(this.graphicsPrefixMeshViewSetupTimingTicket);
-        this.graphicsPrefixOwnedTimingTickets[1u] = Optional<mut GpuTimingSubmissionTicket>(this.graphicsPrefixSceneShadingSetupTimingTicket);
-        this.graphicsPrefixOwnedTimingTickets[2u] = Optional<mut GpuTimingSubmissionTicket>(this.graphicsPrefixGbufferTimingTicket);
-        this.graphicsPrefixOwnedTimingTickets[3u] = Optional<mut GpuTimingSubmissionTicket>(this.graphicsPrefixCsgIntervalCombineTimingTicket);
-        this.graphicsPrefixOwnedTimingTickets[4u] = Optional<mut GpuTimingSubmissionTicket>(this.graphicsPrefixCsgIntervalSampleTimingTicket);
-        this.graphicsPrefixOwnedTimingTickets[5u] = Optional<mut GpuTimingSubmissionTicket>(this.graphicsPrefixNormalizeTimingTicket);
+        this.graphicsPrefixOwnedTimingTickets[cast<usize>(DeferredGraphicsPrefixTimingSlot::MeshViewSetup)] = Optional<mut GpuTimingSubmissionTicket>(this.graphicsPrefixMeshViewSetupTimingTicket);
+        this.graphicsPrefixOwnedTimingTickets[cast<usize>(DeferredGraphicsPrefixTimingSlot::SceneShadingSetup)] = Optional<mut GpuTimingSubmissionTicket>(this.graphicsPrefixSceneShadingSetupTimingTicket);
+        this.graphicsPrefixOwnedTimingTickets[cast<usize>(DeferredGraphicsPrefixTimingSlot::Gbuffer)] = Optional<mut GpuTimingSubmissionTicket>(this.graphicsPrefixGbufferTimingTicket);
+        this.graphicsPrefixOwnedTimingTickets[cast<usize>(DeferredGraphicsPrefixTimingSlot::CsgIntervalCombine)] = Optional<mut GpuTimingSubmissionTicket>(this.graphicsPrefixCsgIntervalCombineTimingTicket);
+        this.graphicsPrefixOwnedTimingTickets[cast<usize>(DeferredGraphicsPrefixTimingSlot::CsgIntervalSample)] = Optional<mut GpuTimingSubmissionTicket>(this.graphicsPrefixCsgIntervalSampleTimingTicket);
+        this.graphicsPrefixOwnedTimingTickets[cast<usize>(DeferredGraphicsPrefixTimingSlot::Normalize)] = Optional<mut GpuTimingSubmissionTicket>(this.graphicsPrefixNormalizeTimingTicket);
         this.graphicsPrefixTimingTickets = this.graphicsPrefixOwnedTimingTickets;
     }
 
@@ -120,73 +119,6 @@ class FrameExecuteTimingState : NoCopy{
         DiscardGpuTimingMeasure(this.opaqueCsgIntervalSampleComputeEmulationTiming);
         this.frameTimingTransaction.discard();
         this.discardTickets();
-    }
-
-    public Expected<usize> bindNormalTimingTickets(
-        const RendererFramePipeline renderer,
-        const GpuCompiledGraphReadView compiledPlan,
-        const Span<GpuTaskId> graphicsPrefixTimingTasks,
-        const usize graphicsPrefixUniquePacketCount,
-        const RendererAvboitTaskGraphValidation avboitValidation,
-        const b8 hardwareShadowSupported,
-        mut Span<GpuTaskGraphTaskTimingTicket> tickets
-    ){
-        if(!HasExpectedGraphicsPrefixTimingTaskCount(graphicsPrefixTimingTasks.size()))
-            return MakeUnexpected(Failure());
-        usize ticketCount = 0u;
-        Func<64u, b8(const GpuTaskId, mut GpuTimingSubmissionTicket)> appendTicket = lambda[mut tickets, mut ticketCount](const GpuTaskId task, mut GpuTimingSubmissionTicket timingTicket) -> b8 {
-            if(!task.valid() || ticketCount >= tickets.size())
-                return false;
-            tickets[ticketCount++].bind(task, timingTicket);
-            return true;
-        };
-        b8 ready = appendTicket(renderer.m_shadowPrepareGraph.m_deferredShadowPrepareTask, this.shadowPrepareTimingTicket);
-        for(usize prefixTaskIndex = 0u; ready && prefixTaskIndex < s_GraphicsPrefixTimingTaskCount; ++prefixTaskIndex){
-            const GpuTaskId task = graphicsPrefixTimingTasks[prefixTaskIndex];
-            b8 packetAlreadyTimed = false;
-            for(usize earlierTaskIndex = 0u; earlierTaskIndex < prefixTaskIndex; ++earlierTaskIndex){
-                if(compiledPlan.tasksSharePacket(task, graphicsPrefixTimingTasks[earlierTaskIndex])){
-                    packetAlreadyTimed = true;
-                    break;
-                }
-            }
-            if(packetAlreadyTimed)
-                continue;
-            if(!compiledPlan.findTask(task).valid() || !this.graphicsPrefixTimingTickets[prefixTaskIndex].has_value()){
-                ready = false;
-                break;
-            }
-            ready = appendTicket(task, this.graphicsPrefixTimingTickets[prefixTaskIndex].value());
-        }
-        ready = ready
-            && MatchesBoundGraphicsPrefixPacketCount(ticketCount, graphicsPrefixUniquePacketCount)
-            && appendTicket(renderer.m_shadowVisibilityGraph.m_deferredShadowVisibilityTask, this.shadowVisibilityTimingTicket);
-        if(ready){
-            if(hardwareShadowSupported)
-                ready = appendTicket(renderer.m_causticsGraph.m_deferredHardwareCausticsTask, this.hardwareCausticsTimingTicket);
-            else
-                ready = appendTicket(renderer.m_causticsGraph.m_deferredSoftwareCausticsTask, this.softwareCausticsTimingTicket);
-        }
-        ready = ready && appendTicket(renderer.m_surfelGiGraph.m_deferredSurfelGiTask, this.surfelGiTimingTicket);
-        RendererAvboitTaskGraphTimingTickets avboitTimingTickets(
-            this.avboitPreTimingTicket,
-            this.avboitDepthWarpTimingTicket,
-            this.avboitIntegrationTimingTicket,
-            this.avboitAccumulationTimingTicket
-        );
-        ready = ready
-            && renderer.m_avboitSystem.appendTaskGraphTimingTickets(avboitValidation, ticketCount, tickets.size(), appendTicket, avboitTimingTickets)
-            && appendTicket(renderer.m_deferredLightingTask, this.deferredLightingTimingTicket);
-        if(ready){
-            if(renderer.m_deferredCompositeTask.valid())
-                ready = appendTicket(renderer.m_deferredCompositeTask, this.deferredCompositeTimingTicket);
-            else
-                this.deferredCompositeTimingTicket.discard();
-        }
-        ready = ready && appendTicket(renderer.m_deferredPresentTask, this.deferredPresentTimingTicket);
-        if(!ready)
-            return MakeUnexpected(Failure());
-        return ticketCount;
     }
 }
 

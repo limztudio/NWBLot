@@ -44,6 +44,32 @@ class CsgShadowSnapshot{
     public u64 contentIdentity = 0u;
     public u32 headerFlags = 0u;
     public b8 hasCsg = false;
+    public CsgCutterClassification cutterClassification;
+    public b8 singleExactBoxCutter = false;
+
+    public void clear(){
+        this.receiverRanges.clear();
+        this.cutters.clear();
+        this.cutterEntityIds.clear();
+        this.globalCutterMin = f32x4(0.0f);
+        this.globalCutterMax = f32x4(0.0f);
+        this.globalReceiverMin = f32x4(0.0f);
+        this.globalReceiverMax = f32x4(0.0f);
+        this.opaqueCutterMin = f32x4(0.0f);
+        this.opaqueCutterMax = f32x4(0.0f);
+        this.transparentCutterMin = f32x4(0.0f);
+        this.transparentCutterMax = f32x4(0.0f);
+        this.opaqueReceiverMin = f32x4(0.0f);
+        this.opaqueReceiverMax = f32x4(0.0f);
+        this.transparentReceiverMin = f32x4(0.0f);
+        this.transparentReceiverMax = f32x4(0.0f);
+        this.identity = 0u;
+        this.contentIdentity = 0u;
+        this.headerFlags = 0u;
+        this.hasCsg = false;
+        this.cutterClassification = CsgCutterClassification();
+        this.singleExactBoxCutter = false;
+    }
 }
 
 
@@ -194,25 +220,7 @@ f32x4 PadCsgBoundsMax(const VectorSingle maxBounds, const VectorSingle maxAbs){
 }
 
 b8 BuildCsgShadowSnapshot(const CsgShapeRegistry shapeRegistry, const Span<CsgShadowReceiverInput> receivers, mut World world, mut CsgShadowSnapshot outSnapshot){
-    outSnapshot.receiverRanges.clear();
-    outSnapshot.cutters.clear();
-    outSnapshot.cutterEntityIds.clear();
-    outSnapshot.globalCutterMin = f32x4(0.0f);
-    outSnapshot.globalCutterMax = f32x4(0.0f);
-    outSnapshot.globalReceiverMin = f32x4(0.0f);
-    outSnapshot.globalReceiverMax = f32x4(0.0f);
-    outSnapshot.opaqueCutterMin = f32x4(0.0f);
-    outSnapshot.opaqueCutterMax = f32x4(0.0f);
-    outSnapshot.transparentCutterMin = f32x4(0.0f);
-    outSnapshot.transparentCutterMax = f32x4(0.0f);
-    outSnapshot.opaqueReceiverMin = f32x4(0.0f);
-    outSnapshot.opaqueReceiverMax = f32x4(0.0f);
-    outSnapshot.transparentReceiverMin = f32x4(0.0f);
-    outSnapshot.transparentReceiverMax = f32x4(0.0f);
-    outSnapshot.identity = 0u;
-    outSnapshot.contentIdentity = 0u;
-    outSnapshot.headerFlags = 0u;
-    outSnapshot.hasCsg = false;
+    outSnapshot.clear();
     const usize receiverCount = receivers.size();
     if(receiverCount > cast<usize>(u32.max))
         return false;
@@ -263,7 +271,6 @@ b8 BuildCsgShadowSnapshot(const CsgShapeRegistry shapeRegistry, const Span<CsgSh
     b8 transHasReceivers = false;
     VectorSingle transReceiverMin(f32.max, f32.max, f32.max, 0.0f);
     VectorSingle transReceiverMax(-f32.max, -f32.max, -f32.max, 0.0f);
-    b8 noOrdinaryTransparent = true;
     for(usize index = 0u; index < receiverCount; ++index){
         const CsgShadowReceiverInput receiver = receivers[index];
         const b8 isTransparent = receiver.receiverPass == CsgReceiverPass::Transparent;
@@ -275,8 +282,38 @@ b8 BuildCsgShadowSnapshot(const CsgShapeRegistry shapeRegistry, const Span<CsgSh
                 AppendReceiverCutters(receiver, drawStates[index], receiverLookup, outSnapshot, range, anyCutterSyncFromTransform, transAllFiniteCutters, transHasFiniteCutters, transHasAnyCutters, transCutterMin, transCutterMax);
             else
                 AppendReceiverCutters(receiver, drawStates[index], receiverLookup, outSnapshot, range, anyCutterSyncFromTransform, opaqueAllFiniteCutters, opaqueHasFiniteCutters, opaqueHasAnyCutters, opaqueCutterMin, opaqueCutterMax);
-            if(HasActiveShadowCsgRange(range)){
+            if(HasActiveShadowCsgRange(range))
                 outSnapshot.hasCsg = true;
+        }
+    }
+    if(!outSnapshot.hasCsg){
+        outSnapshot.clear();
+    }
+    else{
+        outSnapshot.cutterClassification = ClassifyCsgCutters(outSnapshot.cutters);
+        outSnapshot.singleExactBoxCutter = outSnapshot.cutterClassification.allExactBoxes;
+        b8 allSupported = true;
+        b8 noOrdinaryTransparent = true;
+        b8 hasRefTransDrawSlice = false;
+        u32 refTransDrawFirst = 0u;
+        u32 refTransDrawCount = 0u;
+        b8 sharedTransDrawSliceOk = true;
+        for(usize index = 0u; index < receiverCount; ++index){
+            const CsgShadowReceiverInput receiver = receivers[index];
+            const b8 isTransparent = receiver.receiverPass == CsgReceiverPass::Transparent;
+            mut CsgShadowReceiverRangeGpu range = outSnapshot.receiverRanges[index];
+            const b8 unsupported = (range.flags & s_ShaderCsgRayReceiverUnsupported) != 0u;
+            if(unsupported)
+                allSupported = false;
+            if(isTransparent && drawStates[index].active && receiver.hasSolidTopology && !HasActiveShadowCsgRange(range) && !unsupported){
+                range.firstCutter = 0u;
+                range.cutterCount = 0u;
+                range.flags |= s_ShaderCsgRayReceiverActive;
+            }
+            const b8 active = drawStates[index].active && HasActiveShadowCsgRange(range);
+            if(active){
+                if(unsupported || range.cutterCount > 1u)
+                    outSnapshot.singleExactBoxCutter = false;
                 if(isTransparent)
                     range.flags |= s_ShaderCsgRayReceiverTransparent;
                 const VectorSingle receiverMin(receiver.worldMin);
@@ -300,49 +337,10 @@ b8 BuildCsgShadowSnapshot(const CsgShapeRegistry shapeRegistry, const Span<CsgSh
                         opaqueAllReceiversFinite = false;
                 }
             }
-        }
-    }
-    if(!outSnapshot.hasCsg){
-        outSnapshot.receiverRanges.clear();
-        outSnapshot.cutters.clear();
-        outSnapshot.cutterEntityIds.clear();
-        outSnapshot.identity = 0u;
-        outSnapshot.contentIdentity = 0u;
-    }
-    else{
-        b8 hasRefTransDrawSlice = false;
-        u32 refTransDrawFirst = 0u;
-        u32 refTransDrawCount = 0u;
-        b8 sharedTransDrawSliceOk = true;
-        for(usize index = 0u; index < receiverCount; ++index){
-            const CsgShadowReceiverInput receiver = receivers[index];
-            const b8 isTransparent = receiver.receiverPass == CsgReceiverPass::Transparent;
-            mut CsgShadowReceiverRangeGpu range = outSnapshot.receiverRanges[index];
-            if(
-                isTransparent
-                && drawStates[index].active
-                && receiver.hasSolidTopology
-                && !HasActiveShadowCsgRange(range)
-                && (range.flags & s_ShaderCsgRayReceiverUnsupported) == 0u
-            ){
-                range.firstCutter = 0u;
-                range.cutterCount = 0u;
-                range.flags |= s_ShaderCsgRayReceiverActive | s_ShaderCsgRayReceiverTransparent;
-                const VectorSingle receiverMin(receiver.worldMin);
-                const VectorSingle receiverMax(receiver.worldMax);
-                if(receiver.boundsValid && AabbValid(receiverMin, receiverMax)){
-                    transReceiverMin = Min(transReceiverMin, receiverMin);
-                    transReceiverMax = Max(transReceiverMax, receiverMax);
-                    transHasReceivers = true;
-                }
-                else{
-                    transAllReceiversFinite = false;
-                }
-            }
-            if(isTransparent && !(drawStates[index].active && HasActiveShadowCsgRange(range)))
+            if(isTransparent && !active)
                 noOrdinaryTransparent = false;
-            if(isTransparent && drawStates[index].active && HasActiveShadowCsgRange(range)){
-                if((range.flags & s_ShaderCsgRayReceiverUnsupported) != 0u || drawStates[index].cutterCount > s_ShaderCsgRayMaxCutters){
+            if(isTransparent && active){
+                if(unsupported || drawStates[index].cutterCount > s_ShaderCsgRayMaxCutters){
                     sharedTransDrawSliceOk = false;
                 }
                 else if(!hasRefTransDrawSlice){
@@ -355,13 +353,6 @@ b8 BuildCsgShadowSnapshot(const CsgShapeRegistry shapeRegistry, const Span<CsgSh
                 }
             }
             CsgSnapshotIdentityBuilder().updateShadowReceiverSnapshotRangeHashes(range, outSnapshot.contentIdentity, outSnapshot.identity);
-        }
-        b8 allSupported = true;
-        for(const CsgShadowReceiverRangeGpu range : outSnapshot.receiverRanges){
-            if((range.flags & s_ShaderCsgRayReceiverUnsupported) != 0u){
-                allSupported = false;
-                break;
-            }
         }
         u32 headerFlags = 0u;
         if(allSupported)

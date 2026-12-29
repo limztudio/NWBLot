@@ -24,14 +24,6 @@ LayoutNodeDesc MakeAdvLayoutBox(const LayoutDirection direction, const LayoutSiz
     return description;
 }
 
-LayoutNodeDesc MakeAdvFixedLeaf(const f32 width, const f32 height){
-    return MakeAdvLayoutBox(
-        LayoutDirection::Leaf,
-        LayoutSize(LayoutSizePolicy::Fixed, width),
-        LayoutSize(LayoutSizePolicy::Fixed, height)
-    );
-}
-
 void VerifyUiAdvancedLayoutTests_MinMaxConstraintsStretchRedistributionMarginAndAspectRatio(mut UiAdvancedLayoutTests self){
     LayoutTree tree;
     Array<LayoutNodeDesc, 12u> invalidDescriptions;

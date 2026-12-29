@@ -57,8 +57,6 @@ const StringView s_GraphicsAsyncComputeAndTransferSharingLabel = "GraphicsAsyncC
 const StringView s_RendererFrameTitle = "Renderer Frame";
 const f64 s_MillisecondsPerSecondTelemetry = 1000.0;
 const f64 s_PercentScaleTelemetry = 100.0;
-const usize s_OpaqueDrawResourceUseCount = 8u;
-const usize s_NoOpaqueDrawResourceUseCount = 6u;
 const usize s_GbufferMaterialResourceSetUseCapacity = 4u;
 const usize s_NormalizeResourceUseCapacity = 9u;
 

@@ -186,19 +186,7 @@ b8 ShadowVisibilityGraphCoordinator::declareDeferredShadowVisibilityTask(
     const b8 csgShadow = rayTracingPlan.lightSpaceReady() && (rayTracingPlan.lightSpace.deref().snapshot.csgFlags & s_ShaderCsgShadowFlagEnabled) != 0u;
     const b8 hardwareCsgShadow = hardwareShadowSupported && csgShadow;
 
-    this.m_deferredShadowVisibilityOpaqueTask = GpuTaskId();
-    this.m_deferredShadowVisibilityOpaqueFirstWaveletTask = GpuTaskId();
-    this.m_deferredShadowVisibilityOpaqueResolveTask = GpuTaskId();
-    this.m_deferredShadowCombinedUpsample = false;
-    this.m_deferredShadowCombinedWavelet = false;
-    this.m_deferredShadowCombinedTemporal = false;
-    this.m_deferredShadowVisibilityTransparentTraceTask = GpuTaskId();
-    this.m_deferredShadowVisibilityTransparentTemporalMergeTask = GpuTaskId();
-    this.m_deferredShadowVisibilityTransparentFirstWaveletTask = GpuTaskId();
-    this.m_deferredShadowVisibilityDiagnosticsTask = GpuTaskId();
-    this.m_deferredShadowVisibilityAdaptiveCounterClearTask = GpuTaskId();
-    this.m_deferredShadowVisibilityAllLitClearTask = GpuTaskId();
-    this.m_deferredShadowVisibilityTask = GpuTaskId();
+    this.resetDeferredShadowVisibilityTaskState();
     if(
         !deferredTargets.valid() || !deferredTargets.bindless.valid() || !worldPosition.valid() || !normal.valid() || !depth.valid()
         || !shadowVisibility.valid() || !currentBindlessSlots.valid() || !sceneShading.valid() || !lights.valid() || !prefixTask.valid() || !lightSpacePrefixTask.valid()

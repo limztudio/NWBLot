@@ -2,15 +2,31 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include "impl/assets_graphics/common/shader_math.adhd"
+#include "photon_binding_slots.adhd"
 #include "caustic_photon_common.adhd"
+#include "impl/ecs_render/raytrace/constants.adhd"
+#include "impl/ecs_render/shadow/shadow_surface.adhd"
 #include "impl/ecs_render/optics/ray_precision.adhd"
 #include "impl/ecs_render/optics/dielectric.adhd"
+#include "impl/ecs_render/raytrace/optical_scene_constants.adhd"
+#include "impl/ecs_render/raytrace/optical_transport_constants.adhd"
+#include "impl/ecs_render/raytrace/optical_bounds.adhd"
+#include "impl/ecs_render/raytrace/surface_reconstruct.adhd"
+#include "impl/ecs_render/mesh/surface_dispatch.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 const f32 s_CausticOpticalFacingEpsilon = 1.0e-6f;
+
+class NwbCausticFastMedium{
+    public b8 inside = false;
+    public u32 instance = 0u;
+    public f16 ior = 1.0h;
+    public f16x4 absorption = f16x4(0.0h);
+}
 
 class NwbCausticFastSplat{
     public b8 valid = false;
@@ -58,5 +74,93 @@ void NwbCausticFastAdvanceBoundary(
     ioOrigin = hitWorldPos + offsetNormal * NwbOpticsPositionUncertainty(hitWorldPos);
 }
 
+b8 NwbCausticFastContinueSegment(
+    const VectorSingle physicalOrigin,
+    const VectorSingle hitWorldPos,
+    const b8 isRefractive,
+    const NwbCausticFastMedium medium,
+    mut VectorHalf flux,
+    mut NwbCausticFastSplat outSplat
+){
+    const f32 segmentDistance = Length((hitWorldPos - physicalOrigin).xyz);
+    if(!IsFinite(segmentDistance) || segmentDistance <= 0.0f)
+        return false;
+    if(medium.inside)
+        flux = VectorHalf((flux * NwbDielectricBeerTransmission(VectorHalf(medium.absorption), segmentDistance)).xyz, 0.0h);
+    if(isRefractive)
+        return true;
+    outSplat.valid = true;
+    outSplat.worldPos = hitWorldPos.xyz;
+    outSplat.flux = f16x4(flux.x, flux.y, flux.z, 0.0h);
+    return false;
+}
+
+b8 NwbCausticFastTransmitBoundary<const b8 uniformMaterial>(
+    const NwbRayTraceMaterialContextSlots slots,
+    const u32 hitInstance,
+    const VectorSingle hitWorldPos,
+    const VectorSingle boundaryNormal,
+    const b8 entering,
+    mut NwbCausticFastMedium medium,
+    mut VectorHalf flux,
+    mut VectorSingle physicalOrigin,
+    mut VectorSingle direction,
+    mut VectorSingle origin,
+    mut b8 outDefer
+){
+    if(entering == medium.inside || (medium.inside && hitInstance != medium.instance)){
+        outDefer = true;
+        return false;
+    }
+
+    NwbDielectricInterface dielectricInterface;
+    if(entering){
+        NwbRtInstanceMaterial material;
+        if(uniformMaterial)
+            material = slots.instanceMaterial.loadUniform(hitInstance);
+        else
+            material = slots.instanceMaterial[hitInstance];
+        NwbShadowHit input;
+        input.meshInstanceIndex = material.meshInstanceIndex;
+        input.surfaceDispatchId = material.surfaceDispatchId;
+        input.shadingModelId = material.shadingModelId;
+        input.materialConstantByteOffset = material.materialConstantByteOffset;
+        input.worldPosition = hitWorldPos.xyz;
+        input.worldNormal = f32x3u(0.0f, 1.0f, 0.0f);
+        input.rayDirection = direction.xyz;
+        const NwbMeshMaterialContext materialContext = NwbShadowBuildMaterialContext(input, slots.meshInstances.slot, slots.materialTyped.slot, 0u);
+        const NwbMeshSurfaceInputs surfaceInputs = NwbShadowBuildSurfaceInputs(input, materialContext);
+        const NwbMeshSurface surface = NwbShadowDispatchSurface(material.surfaceDispatchId, surfaceInputs);
+        const f32 ior = cast<f32>(surface.refractionIor);
+        const VectorSingle absorptionTint = VectorSingle(
+            cast<f32>(surface.shadowAbsorptionTint.x),
+            cast<f32>(surface.shadowAbsorptionTint.y),
+            cast<f32>(surface.shadowAbsorptionTint.z),
+            0.0f
+        );
+        if(!IsFinite(ior) || ior < 1.0f || !IsFinite(absorptionTint)){
+            outDefer = true;
+            return false;
+        }
+        dielectricInterface = NwbDielectricTransmit(direction, boundaryNormal, 1.0h, cast<f16>(ior));
+        if(dielectricInterface.totalInternalReflection)
+            return false;
+        medium.instance = hitInstance;
+        medium.ior = cast<f16>(ior);
+        medium.absorption = f16x4(NwbDielectricAbsorptionCoefficient(VectorHalf(surface.shadowAbsorptionTint)));
+    }
+    else{
+        dielectricInterface = NwbDielectricTransmit(direction, VectorSingle(-boundaryNormal.xyz, 0.0f), medium.ior, 1.0h);
+        if(dielectricInterface.totalInternalReflection)
+            return false;
+    }
+
+    medium.inside = entering;
+    flux = VectorHalf((flux * (1.0h - cast<f16>(dielectricInterface.reflectedFraction))).xyz, 0.0h);
+    NwbCausticFastAdvanceBoundary(hitWorldPos, boundaryNormal, dielectricInterface, physicalOrigin, direction, origin);
+    return true;
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

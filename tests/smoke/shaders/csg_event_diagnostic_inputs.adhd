@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "impl/ecs_render/csg/constants.adhd"
+#include "impl/ecs_render/csg/receiver_spans.adhd"
 #include "impl/ecs_render/deferred/bxdf_surface.adhd"
 
 
@@ -17,48 +17,48 @@
 
 
 const f16 s_ShaderCsgDiagnosticMaxDisplayLevel = 33.0h;
-const u32 s_ShaderCsgDiagnosticExpectedPairEventCount = 2u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbCsgDiagnosticEventBounds(const DeferredBindlessResourceSlots resources, const i32x2u pixel, out u32 eventLayers){
-    const u32x3u dims = resources.csgReceiverEventData.getDimensions();
-    eventLayers = dims.z;
-    return pixel.x >= 0 && pixel.y >= 0 && cast<u32>(pixel.x) < dims.x && cast<u32>(pixel.y) < dims.y;
+class NwbCsgDiagnosticEvents{
+    public u32x2u pixel;
+    public u32 rawCount = 0u;
+    public u32 storedCount = 0u;
+    public u32 flags = 0u;
 }
 
-f16 NwbCsgDiagnosticSpanState(const DeferredBindlessResourceSlots resources, const i32x2u pixel){
-    if(pixel.x < 0 || pixel.y < 0)
-        return 0.0h;
-    const u32x2u spanCounts = resources.csgReceiverSpanCount.load(u32x3u(cast<u32>(pixel.x), cast<u32>(pixel.y), 0u));
+b8 NwbCsgLoadDiagnosticEvents(const DeferredBindlessResourceSlots resources, const i32x2u pixel, mut NwbCsgDiagnosticEvents events){
+    const u32x3u dims = resources.csgReceiverEventData.getDimensions();
+    if(pixel.x < 0 || pixel.y < 0 || cast<u32>(pixel.x) >= dims.x || cast<u32>(pixel.y) >= dims.y)
+        return false;
+    events.pixel = u32x2u(cast<u32>(pixel.x), cast<u32>(pixel.y));
+    events.rawCount = resources.csgReceiverEventCount.load(u32x3u(events.pixel.x, events.pixel.y, 0u));
+    events.flags = 0u;
+    events.storedCount = NwbCsgClampReceiverEventCount(events.rawCount, Min(dims.z, s_ShaderCsgReceiverEventLayerCount), events.flags);
+    return true;
+}
+
+u32x2u NwbCsgDiagnosticSpanCounts(const DeferredBindlessResourceSlots resources, const NwbCsgDiagnosticEvents events){
+    u32 flags = events.flags;
+    u32 spanCount = 0u;
+    Array<u32x4, s_ShaderCsgReceiverSpanLayerCount> spans;
+    NwbCsgBuildReceiverSpans(resources.csgReceiverEventData, events.pixel, events.storedCount, spans, spanCount, flags);
+    return u32x2u(spanCount, flags);
+}
+
+f16 NwbCsgDiagnosticSpanState(const u32x2u spanCounts){
     if(spanCounts.x > 0u)
         return 1.0h;
     return cast<f16>(spanCounts.y) / s_ShaderCsgDiagnosticMaxDisplayLevel;
 }
 
-b8 NwbCsgDiagnosticReceiverIndex(const DeferredBindlessResourceSlots resources, const i32x2u pixel, out u32 receiverIndex){
-    const u32x3u peelDims = resources.csgIntervalId.getDimensions();
-    receiverIndex = s_ShaderCsgInvalidReceiverIndex;
-    if(pixel.x < 0 || pixel.y < 0 || cast<u32>(pixel.x) >= peelDims.x || cast<u32>(pixel.y) >= peelDims.y)
-        return false;
-
-    u32 selectedPeelId = 0u;
-    [unroll] for(u32 layer = 0u; layer < s_ShaderCsgPeelLayerCount; ++layer){
-        if(layer >= peelDims.z)
-            break;
-        selectedPeelId = resources.csgIntervalId.load(u32x3u(cast<u32>(pixel.x), cast<u32>(pixel.y), layer));
-        if(selectedPeelId != 0u)
-            break;
-    }
-
-    const u32 receiverBits = selectedPeelId & s_ShaderCsgReceiverIndexMask;
-    if(receiverBits == 0u)
-        receiverIndex = s_ShaderCsgInvalidReceiverIndex;
-    else
-        receiverIndex = receiverBits - 1u;
-    return true;
+u32 NwbCsgDiagnosticReceiverIndex(const DeferredBindlessResourceSlots resources, const u32x2u pixel){
+    const u32x3u coord = u32x3u(pixel.x, pixel.y, 0u);
+    if(resources.csgRemovedIntervalCount.load(coord).x == 0u)
+        return s_ShaderCsgInvalidReceiverIndex;
+    return resources.csgRemovedIntervalData.load(coord).x;
 }
 
 

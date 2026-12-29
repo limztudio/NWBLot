@@ -25,9 +25,9 @@ import smoke_cpu_gpu_timing
 from stress_csg_profile import CsgProfileEvidence
 from stress_launch_environment import StressLaunchEnvironment
 from stress_reflection_diagnostics import LIT_SCREEN, LIT_SCREEN_ATTEMPTS, LIT_SCREEN_HITS, LIT_SCREEN_ITERATIONS, LIT_SCREEN_RETURNS, LIT_SUMS, ReflectionDiagnostics
-from stress_presentation_evidence import PresentationEvidence, DISABLE_HARDWARE_RT, GPU_DEBUG, INTERVAL, DONE, verify_ray_tracing
+from stress_presentation_evidence import PresentationEvidence, DISABLE_HARDWARE_RT, INTERVAL, DONE, verify_ray_tracing
 from stress_shadow_evidence import ShadowEvidence, SHADOW_TRANSPARENT_SAMPLING, SHADOW_RECEIVER_RESOLUTION, SOFTWARE_SHADOW_BACKENDS, SOFTWARE_SHADOW_COVERAGE, SOFTWARE_SHADOW_BLOCKER_SEARCH, SOFTWARE_SHADOW_CAPTURE_CADENCE
-from smoke_capture_suite import validate_output_directory_no_overlap
+from smoke_capture_suite import GPU_DEBUG_MARKERS, requested_gpu_debug_markers, validate_output_directory_no_overlap
 from smoke_failure_reporting import write_failure_report
 from window_capture_smoke import SmokeFailure, SmokeSkip, build_launch_environment, run_self_exiting_smoke_process, write_json, write_status
 
@@ -102,7 +102,7 @@ def validate_performance_target_request(args):
         return
     if not math.isfinite(minimum) or minimum <= 0:
         raise SmokeFailure("minimum FPS must be finite and positive")
-    if any(value.partition("=")[0] == "--gpudbg" for value in args.application_arg):
+    if requested_gpu_debug_markers(args.application_arg):
         raise SmokeFailure("minimum FPS cannot qualify runs with GPU validation enabled")
     if args.cpu_diagnostics or args.reflection_diagnostics:
         raise SmokeFailure("minimum FPS cannot qualify CPU or reflection diagnostic runs")
@@ -135,7 +135,7 @@ def acquire(args, output):
     def collect(code, _tail, text):
         result = PresentationEvidence(effective_application_args, args.reflection_diagnostics, args.characters_per_class, (args.width, args.height)).parse_runtime_log(text, code)
         result[LIT_CPU_DIAGNOSTICS] = smoke_cpu_gpu_timing.verify_capture(text, output / LIT_CPU_GPU_TIMING_TXT, result[LIT_MEASUREMENT], args.cpu_diagnostics, "stress")
-        result[LIT_DIAGNOSTIC_ONLY] = args.cpu_diagnostics or args.reflection_diagnostics or any(marker in text for marker in GPU_DEBUG)
+        result[LIT_DIAGNOSTIC_ONLY] = args.cpu_diagnostics or args.reflection_diagnostics or any(marker in text for marker in GPU_DEBUG_MARKERS)
         if args.minimum_fps is not None and result[LIT_DIAGNOSTIC_ONLY]:
             raise SmokeFailure("minimum FPS cannot qualify runs with GPU validation enabled")
         result["performance_qualification"] = not result[LIT_DIAGNOSTIC_ONLY]

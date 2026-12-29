@@ -22,12 +22,10 @@ class TestCounterLogic : ILogic{
 
     private u32 m_startCount = 0u;
     private u32 m_updateCount = 0u;
-    private u32 m_destroyCount = 0u;
     private i32 m_accum = 0;
 
     public u32 startCount()const{ return this.m_startCount; }
     public u32 updateCount()const{ return this.m_updateCount; }
-    public u32 destroyCount()const{ return this.m_destroyCount; }
     public i32 accum()const{ return this.m_accum; }
 
     public void onStart(mut LogicContext context)override{
@@ -38,11 +36,8 @@ class TestCounterLogic : ILogic{
         ++this.m_updateCount;
         this.m_accum += this.step;
     }
-
-    public void onDestroy(mut LogicContext context)override{
-        ++this.m_destroyCount;
-    }
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

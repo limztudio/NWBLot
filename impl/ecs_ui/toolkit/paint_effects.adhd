@@ -282,17 +282,13 @@ void EmitPaintTriangulatedMesh(
     const u32 effectIndex,
     const f32 aaWidth,
     const u32 layer,
-    mut Vector<Vertex> vertices,
-    mut Vector<u32> indices,
-    mut Vector<DrawCommand> commands,
-    mut b8 inOutCommandsOrdered,
-    mut b8 inOutCommandsStrictlyDescending
+    mut PaintDrawList drawList
 ){
     if(!recording){
         ReportPaintQuadRecordingOff();
         return;
     }
-    if(!IsFinite(VectorSingle(color.r, color.g, color.b, color.a)) || color.a < 0.0f || color.a > 1.0f){
+    if(!IsValidPaintColor(color)){
         ReportPaintQuadInvalidColor();
         return;
     }
@@ -330,26 +326,26 @@ void EmitPaintTriangulatedMesh(
     const usize addedVerts = triVerts.size() + fringeEdgeCount * 2u;
     const usize addedIndices = triIndices.size() + fringeEdgeCount * 9u;
     if(
-        vertices.size() > cast<usize>(u32.max) - addedVerts
-        || indices.size() > cast<usize>(u32.max) - addedIndices
+        drawList.vertices.size() > cast<usize>(u32.max) - addedVerts
+        || drawList.indices.size() > cast<usize>(u32.max) - addedIndices
     ){
         assert(false);
         return;
     }
-    vertices.reserve(vertices.size() + addedVerts);
-    indices.reserve(indices.size() + addedIndices);
+    drawList.vertices.reserve(drawList.vertices.size() + addedVerts);
+    drawList.indices.reserve(drawList.indices.size() + addedIndices);
 
     const Color premultiplied = PremultiplyPaintColor(color);
     const Color transparent(0.0f, 0.0f, 0.0f, 0.0f);
     const Point zeroUv(0.0f, 0.0f);
-    const u32 coreBase = cast<u32>(vertices.size());
-    const u32 firstIndex = cast<u32>(indices.size());
+    const u32 coreBase = cast<u32>(drawList.vertices.size());
+    const u32 firstIndex = cast<u32>(drawList.indices.size());
     usize emittedIndices = 0u;
 
     for(const Point pt : triVerts)
-        vertices.push_back(Vertex(pt, zeroUv, premultiplied));
+        drawList.vertices.push_back(Vertex(pt, zeroUv, premultiplied));
     for(const u32 idx : triIndices){
-        indices.push_back(coreBase + idx);
+        drawList.indices.push_back(coreBase + idx);
         ++emittedIndices;
     }
 
@@ -358,7 +354,7 @@ void EmitPaintTriangulatedMesh(
             const usize count = sub.pointEnd - sub.pointBegin;
             if(!sub.closed || count < 3u)
                 continue;
-            const u32 subOutBase = cast<u32>(vertices.size());
+            const u32 subOutBase = cast<u32>(drawList.vertices.size());
             f32 prevNx = 0.0f;
             f32 prevNy = 0.0f;
             f32 firstNx = 0.0f;
@@ -388,17 +384,12 @@ void EmitPaintTriangulatedMesh(
                 const f32 ny = nVec.y;
                 const VectorSingle o0Vec = p0Vec + nVec;
                 const VectorSingle o1Vec = p1Vec + nVec;
-                const u32 out0 = cast<u32>(vertices.size());
+                const u32 out0 = cast<u32>(drawList.vertices.size());
                 const u32 out1 = out0 + 1u;
-                vertices.push_back(Vertex(Point(o0Vec.x, o0Vec.y), zeroUv, transparent));
-                vertices.push_back(Vertex(Point(o1Vec.x, o1Vec.y), zeroUv, transparent));
+                drawList.vertices.push_back(Vertex(Point(o0Vec.x, o0Vec.y), zeroUv, transparent));
+                drawList.vertices.push_back(Vertex(Point(o1Vec.x, o1Vec.y), zeroUv, transparent));
                 if(edgeValid){
-                    indices.push_back(core0);
-                    indices.push_back(out0);
-                    indices.push_back(out1);
-                    indices.push_back(core0);
-                    indices.push_back(out1);
-                    indices.push_back(core1);
+                    drawList.appendQuadIndices(core0, out0, out1, core1);
                     emittedIndices += 6u;
                 }
                 if(i == 0u){
@@ -407,9 +398,9 @@ void EmitPaintTriangulatedMesh(
                     firstValid = edgeValid;
                 }
                 else if(prevValid && edgeValid && (prevNx * ny - prevNy * nx) > 0.0f){
-                    indices.push_back(core0);
-                    indices.push_back(out0 - 1u);
-                    indices.push_back(out0);
+                    drawList.indices.push_back(core0);
+                    drawList.indices.push_back(out0 - 1u);
+                    drawList.indices.push_back(out0);
                     emittedIndices += 3u;
                 }
                 prevNx = nx;
@@ -419,9 +410,9 @@ void EmitPaintTriangulatedMesh(
             if(prevValid && firstValid && (prevNx * firstNy - prevNy * firstNx) > 0.0f){
                 const u32 firstCore = coreBase + cast<u32>(sub.pointBegin);
                 const u32 lastOutEnd = subOutBase + cast<u32>(count) * 2u - 1u;
-                indices.push_back(firstCore);
-                indices.push_back(lastOutEnd);
-                indices.push_back(subOutBase);
+                drawList.indices.push_back(firstCore);
+                drawList.indices.push_back(lastOutEnd);
+                drawList.indices.push_back(subOutBase);
                 emittedIndices += 3u;
             }
         }
@@ -430,7 +421,7 @@ void EmitPaintTriangulatedMesh(
     AppendPaintCommand(
         clipEntry, firstIndex, cast<u32>(emittedIndices), layer, material,
         u32.max, u32.max, 0u, u32.max, effectIndex,
-        commands, inOutCommandsOrdered, inOutCommandsStrictlyDescending
+        drawList
     );
 }
 

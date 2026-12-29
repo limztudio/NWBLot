@@ -1,0 +1,58 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_render/refraction/types.adhd>
+#include <impl/ecs_render/kernel/task_graph_resource_descs.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const Array<u32, 8u> s_RefractionEmptyTileArguments(0u, 1u, 1u, 0u, 0u, 1u, 1u, 0u);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<GpuTaskId> DeclareRefractionTileQueue(
+    const BufferHandle listBuffer,
+    const BufferHandle argumentsBuffer,
+    const borrow GpuTaskId dependency,
+    const GpuTaskTimingPolicy timingPolicy,
+    mut GpuTaskGraph graph,
+    mut GpuGraphResourceId tileList,
+    mut GpuGraphResourceId tileArguments
+){
+    const auto list = graph.importBuffer(listBuffer, BufferResourceDesc(s_RenderNameRenderRefractionTileList, "Refraction Tile List"));
+    const auto arguments = graph.importBuffer(argumentsBuffer, BufferResourceDesc(s_RenderNameRenderRefractionTileArguments, "Refraction Tile Arguments"));
+    if(!list.has_value() || !arguments.has_value())
+        return MakeUnexpected(Failure());
+    tileList = list.value();
+    tileArguments = arguments.value();
+
+    const auto initialArgs = graph.copyUploadElements<u32>(Span<u32>(s_RefractionEmptyTileArguments));
+    if(!initialArgs.has_value())
+        return MakeUnexpected(Failure());
+    GpuTaskTimingMetadata timing;
+    timing.policy = timingPolicy;
+    GpuTaskSchedulingHint scheduling;
+    scheduling.cost = GpuTaskCostHint::Tiny;
+    scheduling.forceSubmissionBoundary = false;
+    scheduling.allowPacketMerge = true;
+    scheduling.mergeWithPrevious = true;
+    scheduling.allowMergeAcrossConsumerFrontier = true;
+    scheduling.overlapPreferred = false;
+    scheduling.avoidQueueCrossing = true;
+    GpuTaskDesc desc = TaskDesc(s_RenderNameRenderAvboitRefractionTileArgumentsClear, "Refraction Tile Arguments Clear", dependency);
+    desc.setScheduling(scheduling).setTiming(timing);
+    GpuUploadBufferTaskDesc upload;
+    upload.source = initialArgs.value();
+    upload.destination = tileArguments;
+    upload.finalState = ResourceStates::UnorderedAccess;
+    return graph.addUploadBufferTask(desc, upload);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

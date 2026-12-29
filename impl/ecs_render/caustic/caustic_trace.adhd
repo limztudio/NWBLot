@@ -554,7 +554,7 @@ NwbCausticSplat NwbCausticTracePhoton<TBackend : INwbCausticTraceBackend>(const 
     }
 
     [loop] for(u32 bounce = 0u; bounce < s_CausticMaxBounces; ++bounce){
-        if(Max(Max(cast<f32>(flux.x), cast<f32>(flux.y)), cast<f32>(flux.z)) < s_CausticFluxEpsilon || !NwbOpticalConsumeQuery(config, result))
+        if(NwbCausticFluxBelowThreshold(flux) || !NwbOpticalConsumeQuery(config, result))
             break;
         f32 maxTraceDistance = s_CausticTraceTMax;
         if(bounce == 0u)

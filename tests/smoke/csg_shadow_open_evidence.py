@@ -4,8 +4,10 @@ import re
 
 from csg_shadow_reference import BYTE_TOLERANCE, region_pixels
 from csg_shadow_geometry import CsgShadowGeometry
+from renderer_workload_log_policy import LIT_HARDWARE_TRANSPARENT_SHADOW_DISPATCH_LOG
 import window_capture_smoke as capture
 from window_capture_smoke import SmokeFailure
+from window_capture_validation import FRAMEBUFFER_CAPTURE_READY_MESSAGE
 
 LIT_WARNING_TAG = "[WARNING]"
 LIT_ENABLED = "enabled"
@@ -13,7 +15,6 @@ LIT_HARDWARE = "hardware"
 LIT_SOFTWARE = "software"
 LIT_DISABLED = "disabled"
 LIT_TERMINAL65 = "terminal65"
-LIT_HARDWARE_TRANSPARENT_SHADOW_DISPATCH_LOG = "RendererSystem: dispatched hardware transparent shadow traversal"
 LIT_ROUTE = "route"
 LIT_RGB = "rgb"
 LIT_RETAINED = "retained"
@@ -59,7 +60,7 @@ class CsgOpenShadowRuntimeEvidence:
             if marker in remaining:
                 raise SmokeFailure(f"{case}: rejected runtime diagnostic {marker}")
         first, second = COUNTS[case]
-        required = ["FramebufferCapture: capture ready", "CsgShadowSmokeProject: shutdown", f"CsgShadowSmokeProject: open_case={case} retained_events={first},{second} receiver_z=0 sheets_z_min=-7 sheets_z_max=-5 ior=1.5 unit_transmission=0.25,0.5,0.75 coverage=1",
+        required = [FRAMEBUFFER_CAPTURE_READY_MESSAGE, "CsgShadowSmokeProject: shutdown", f"CsgShadowSmokeProject: open_case={case} retained_events={first},{second} receiver_z=0 sheets_z_min=-7 sheets_z_max=-5 ior=1.5 unit_transmission=0.25,0.5,0.75 coverage=1",
             f"CsgShadowSmokeProject: atlas arm=1 light=directional hardware={int(route == LIT_HARDWARE)}",
             "SoftwareShadowSmoke: requested backend=0 directional_resolution=512 point_resolution=256 budget_bytes=268435456 coverage=0 blocker_search=0 capture_cadence=0"]
         if route == LIT_SOFTWARE:

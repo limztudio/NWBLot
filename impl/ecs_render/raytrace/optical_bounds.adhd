@@ -114,6 +114,16 @@ b8 NwbOpticalSegmentProvenExterior(const u32 opticalSceneHeapSlot, const VectorS
     return NwbOpticalSegmentOutsideBounds(o3, direction, maxDistance, boundsMin, boundsMax);
 }
 
+b8 NwbOpticalBackwardRayMissesBounds(const VectorSingle origin, const VectorSingle direction, const f32 sourceTolerance, const VectorSingle boundsMin, const VectorSingle boundsMax){
+    const VectorSingle start = origin + direction * sourceTolerance;
+    const VectorSingle backwardDir = VectorSingle((-direction).xyz, 0.0f);
+    const VectorSingle magnitude = Abs(start) + Abs(origin) + Max(Abs(boundsMin), Abs(boundsMax)) + VectorSingle(sourceTolerance + 1.0f, sourceTolerance + 1.0f, sourceTolerance + 1.0f, 0.0f);
+    const VectorSingle margin = magnitude * (s_OpticalBoundsSegmentEpsilonScale * 4.0f * s_FloatEpsilon);
+    const VectorSingle boxMin = boundsMin - margin;
+    const VectorSingle boxMax = boundsMax + margin;
+    return NwbOpticalRayMissesBox(start, backwardDir, s_FloatMax, boxMin, boxMax);
+}
+
 b8 NwbOpticalHalfLineOutsideBounds(const u32 opticalSceneHeapSlot, const VectorSingle origin, const VectorSingle forwardDirection, const f32 sourceTolerance){
     const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
     const VectorSingle f3 = VectorSingle(forwardDirection.xyz, 0.0f);
@@ -133,13 +143,7 @@ b8 NwbOpticalHalfLineOutsideBounds(const u32 opticalSceneHeapSlot, const VectorS
     if(!IsFinite(boundsMin) || !IsFinite(boundsMax) || Any(boundsMin > boundsMax))
         return false;
 
-    const VectorSingle start = o3 + f3 * sourceTolerance;
-    const VectorSingle backwardDir = VectorSingle((-f3).xyz, 0.0f);
-    const VectorSingle magnitude = Abs(start) + Abs(o3) + Max(Abs(boundsMin), Abs(boundsMax)) + VectorSingle(sourceTolerance + 1.0f, sourceTolerance + 1.0f, sourceTolerance + 1.0f, 0.0f);
-    const VectorSingle margin = magnitude * (s_OpticalBoundsSegmentEpsilonScale * 4.0f * s_FloatEpsilon);
-    const VectorSingle boxMin = boundsMin - margin;
-    const VectorSingle boxMax = boundsMax + margin;
-    return NwbOpticalRayMissesBox(start, backwardDir, s_FloatMax, boxMin, boxMax);
+    return NwbOpticalBackwardRayMissesBounds(o3, f3, sourceTolerance, boundsMin, boundsMax);
 }
 #endif
 

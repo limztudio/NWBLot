@@ -331,6 +331,51 @@ void VerifyGpuTextureTransferLayoutTests_CompressedPaddedSlicesPreserveTouchedBy
     EXPECT_FALSE(ComputeTextureUploadByteSize(desc, 0, 0, 48, 100, TextureUploadAspect::Color).has_value());
 }
 
+void VerifyGpuTextureTransferLayoutTests_RequiresOneAspectForDepthStencilSubresources(){
+    TextureDesc desc;
+    desc.dimension = TextureDimension::Texture2DArray;
+    desc.format = Format::D32S8;
+    desc.width = 9u;
+    desc.height = 7u;
+    desc.arraySize = 2u;
+    desc.mipLevels = 3u;
+    const auto depth = ComputeTextureUploadByteSize(desc, 1, 1, 0, 0, TextureUploadAspect::Depth);
+    const auto stencil = ComputeTextureUploadByteSize(desc, 1, 1, 0, 0, TextureUploadAspect::Stencil);
+    ASSERT_TRUE(depth.has_value());
+    ASSERT_TRUE(stencil.has_value());
+    EXPECT_EQ(depth.value(), 48u);
+    EXPECT_EQ(stencil.value(), 12u);
+    EXPECT_FALSE(ComputeTextureUploadByteSize(desc, 1, 1, 0, 0, TextureUploadAspect::Automatic).has_value());
+    EXPECT_FALSE(ComputeTextureUploadByteSize(desc, 1, 1, 0, 0, TextureUploadAspect::Color).has_value());
+    EXPECT_FALSE(ComputeTextureUploadByteSize(desc, 2, 1, 0, 0, TextureUploadAspect::Depth).has_value());
+    EXPECT_FALSE(ComputeTextureUploadByteSize(desc, 1, 3, 0, 0, TextureUploadAspect::Depth).has_value());
+    desc.format = Format::D32;
+    const auto automaticDepth = ComputeTextureUploadByteSize(desc, 0, 2, 0, 0, TextureUploadAspect::Automatic);
+    ASSERT_TRUE(automaticDepth.has_value());
+    EXPECT_EQ(automaticDepth.value(), 8u);
+    EXPECT_FALSE(ComputeTextureUploadByteSize(desc, 0, 2, 0, 0, TextureUploadAspect::Stencil).has_value());
+}
+
+void VerifyGpuTextureTransferLayoutTests_RejectsOverflowBeforeComputingCopyRanges(){
+    TextureDesc desc;
+    desc.dimension = TextureDimension::Texture3D;
+    desc.format = Format::RGBA8_UNORM;
+    desc.width = u32.max;
+    desc.height = u32.max;
+    EXPECT_FALSE(ComputeTextureUploadByteSize(desc, 0, 0, 0, 0, TextureUploadAspect::Automatic).has_value());
+    desc.width = 2u;
+    desc.height = 1073741824u;
+    desc.depth = 2147483648u;
+    EXPECT_FALSE(ComputeTextureUploadByteSize(desc, 0, 0, 0, 0, TextureUploadAspect::Automatic).has_value());
+    desc.width = u32.max;
+    desc.height = 1u;
+    desc.depth = 1u;
+    desc.format = Format::BC7_UNORM;
+    EXPECT_FALSE(ComputeTextureUploadByteSize(desc, 0, 0, 0, 0, TextureUploadAspect::Color).has_value());
+    desc.mipLevels = 33u;
+    EXPECT_FALSE(ComputeTextureUploadByteSize(desc, 0, 32, 0, 0, TextureUploadAspect::Color).has_value());
+}
+
 void VerifyGraphicsSync_ReadOnlyDepthRejectsDestructiveActions(){
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
@@ -374,6 +419,8 @@ NWB_ADHD_GTEST(SetupUploadGraph, LargeThresholdKeepsQueueRoutingAndSubmissionBou
 NWB_ADHD_GTEST(StandaloneGraphWorkspacePool, OverlappingLeasesKeepDistinctWorkspacesAndReuseReleasedStorage, VerifyStandaloneGraphWorkspacePool_OverlappingLeasesKeepDistinctWorkspacesAndReuseReleasedStorage)
 NWB_ADHD_GTEST(StandaloneGraphWorkspacePool, ExceptionDiscardsLeaseWithoutBlockingNextSubmission, VerifyStandaloneGraphWorkspacePool_ExceptionDiscardsLeaseWithoutBlockingNextSubmission)
 NWB_ADHD_GTEST(GpuTextureTransferLayoutTests, CompressedPaddedSlicesPreserveTouchedByteBoundary, VerifyGpuTextureTransferLayoutTests_CompressedPaddedSlicesPreserveTouchedByteBoundary)
+NWB_ADHD_GTEST(GpuTextureTransferLayoutTests, RequiresOneAspectForDepthStencilSubresources, VerifyGpuTextureTransferLayoutTests_RequiresOneAspectForDepthStencilSubresources)
+NWB_ADHD_GTEST(GpuTextureTransferLayoutTests, RejectsOverflowBeforeComputingCopyRanges, VerifyGpuTextureTransferLayoutTests_RejectsOverflowBeforeComputingCopyRanges)
 NWB_ADHD_GTEST(GraphicsSync, ReadOnlyDepthRejectsDestructiveActions, VerifyGraphicsSync_ReadOnlyDepthRejectsDestructiveActions)
 NWB_ADHD_GTEST(GraphicsSync, HostSignalDelaysGpuSubmissionUntilSignaledAndReusesSlot, VerifyGraphicsSync_HostSignalDelaysGpuSubmissionUntilSignaledAndReusesSlot)
 NWB_ADHD_GTEST(GraphicsSync, SubmissionCompletionTaskTriggersAsyncCpuContinuationWithoutPolling, VerifyGraphicsSync_SubmissionCompletionTaskTriggersAsyncCpuContinuationWithoutPolling)

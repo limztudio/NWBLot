@@ -47,7 +47,7 @@ class ReflectionTemporalOmissionEvidence:
         retained = timing_evidence.summarize_intervals(reports[start:end])
         if retained != trial["scopes"]:
             raise benchmark.SmokeFailure("raw timing reports differ from the retained trial summary")
-        ReflectionGpuCoverage.validate_coverage(retained, VARIANT, trial[LIT_REPORTS], 100, trial["mip_count"], history_samples)
+        ReflectionGpuCoverage.validate_coverage(retained, VARIANT, trial[LIT_REPORTS], 100, history_samples)
         frames = retained[benchmark.FRAME][LIT_GPU_SAMPLES]
         for scope in benchmark.OBSERVED_CONTROLS:
             if abs(retained[scope][LIT_GPU_SAMPLES] - frames) > max(2, frames * .02):

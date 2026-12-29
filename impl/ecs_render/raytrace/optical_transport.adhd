@@ -25,6 +25,25 @@ interface INwbOpticalRadianceProvider{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+NwbMeshSurface NwbOpticalEvaluateHitSurface(
+    const NwbOpticalTraceConfig config,
+    const VectorSingle hitPosition,
+    const VectorSingle direction,
+    const NwbRayTraceGeometryHit geometry
+){
+    const NwbRtInstanceMaterial material = config.instanceMaterials.loadUniform(geometry.instance);
+#if NWB_RT_NO_GEOMETRY_MATRIX
+    MatrixSingle worldToObject = MatrixSingle(0.0f);
+#if NWB_RT_CSG_CAP_FIELDS
+    if(geometry.cutter == s_ShaderCsgRayInvalidIndex)
+#endif
+        worldToObject = MatrixSingle(NwbOpticalWorldToObjectFromMaterial<false>(config.csgContext.slot, material, config.instances.slot, geometry.instance));
+    return NwbRayTraceEvaluateGeometrySurfaceNoMatrix(material, config.instances.slot, config.materialTyped.slot, config.view.slot, hitPosition, direction, geometry, worldToObject);
+#else
+    return NwbRayTraceEvaluateGeometrySurface(material, config.instances.slot, config.materialTyped.slot, config.view.slot, hitPosition, direction, geometry);
+#endif
+}
+
 #if NWB_OPTICAL_CSG_FAST
 void NwbOpticalPopulateDeferredResume(
     const u32 step,
@@ -348,17 +367,7 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
             result.termination = s_ShaderOpticalTerminationOpaque;
             return result;
 #else
-            const NwbRtInstanceMaterial hitMaterial = config.instanceMaterials.loadUniform(hit.instance);
-#if NWB_RT_NO_GEOMETRY_MATRIX
-            MatrixSingle hitW2O = MatrixSingle(0.0f);
-#if NWB_RT_CSG_CAP_FIELDS
-            if(closestGeometry.cutter == s_ShaderCsgRayInvalidIndex)
-#endif
-                hitW2O = MatrixSingle(NwbOpticalReconstructWorldToObject(config.csgContext.slot, config.instanceMaterials.slot, config.instances.slot, hit.instance));
-            hit.surface = NwbRayTraceEvaluateGeometrySurfaceNoMatrix(hitMaterial, config.instances.slot, config.materialTyped.slot, config.view.slot, hitPos3, direction, closestGeometry, hitW2O);
-#else
-            hit.surface = NwbRayTraceEvaluateGeometrySurface(hitMaterial, config.instances.slot, config.materialTyped.slot, config.view.slot, hitPos3, direction, closestGeometry);
-#endif
+            hit.surface = NwbOpticalEvaluateHitSurface(config, hitPos3, direction, closestGeometry);
             const VectorHalf updatedRadiance = VectorHalf(result.radiance) + throughput * provider.surfaceRadiance(hit, VectorSingle((-direction).xyz, 0.0f));
             result.radiance = f16x4(updatedRadiance.x, updatedRadiance.y, updatedRadiance.z, 0.0h);
             result.termination = s_ShaderOpticalTerminationOpaque;
@@ -381,17 +390,7 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
             result.termination = s_ShaderOpticalTerminationUnsupported;
             return result;
 #else
-            const NwbRtInstanceMaterial hitMaterial = config.instanceMaterials.loadUniform(hit.instance);
-#if NWB_RT_NO_GEOMETRY_MATRIX
-            MatrixSingle unspecHitW2O = MatrixSingle(0.0f);
-#if NWB_RT_CSG_CAP_FIELDS
-            if(closestGeometry.cutter == s_ShaderCsgRayInvalidIndex)
-#endif
-                unspecHitW2O = MatrixSingle(NwbOpticalReconstructWorldToObject(config.csgContext.slot, config.instanceMaterials.slot, config.instances.slot, hit.instance));
-            hit.surface = NwbRayTraceEvaluateGeometrySurfaceNoMatrix(hitMaterial, config.instances.slot, config.materialTyped.slot, config.view.slot, hitPos3, direction, closestGeometry, unspecHitW2O);
-#else
-            hit.surface = NwbRayTraceEvaluateGeometrySurface(hitMaterial, config.instances.slot, config.materialTyped.slot, config.view.slot, hitPos3, direction, closestGeometry);
-#endif
+            hit.surface = NwbOpticalEvaluateHitSurface(config, hitPos3, direction, closestGeometry);
             if(!NwbOpticalSetMediumProperties(hit.surface, boundaryMedium, result))
                 return result;
             if(boundaryMedium.ior != 1.0f){

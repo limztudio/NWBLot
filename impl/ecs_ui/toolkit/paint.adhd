@@ -18,9 +18,7 @@ class DrawSnapshot : MoveOnly{
     private u64 m_ownerIdentity = 0u;
     private DisplayMetrics m_displayMetrics;
     private SkinBinding m_skinBinding;
-    private Vector<Vertex> m_vertices;
-    private Vector<u32> m_indices;
-    private Vector<DrawCommand> m_commands;
+    private PaintDrawList m_drawList;
     private PaintImageBindings m_images;
     private Vector<UiGradientRecord> m_gradients;
     private Vector<UiDropShadowRecord> m_dropShadows;
@@ -33,9 +31,7 @@ class DrawSnapshot : MoveOnly{
         this.m_generation = 0u;
         this.m_displayMetrics = DisplayMetrics();
         this.m_skinBinding = SkinBinding();
-        this.m_vertices.clear();
-        this.m_indices.clear();
-        this.m_commands.clear();
+        this.m_drawList.clear();
         this.m_images.clear();
         this.m_gradients.clear();
         this.m_dropShadows.clear();
@@ -48,9 +44,9 @@ class DrawSnapshot : MoveOnly{
     public u64 generation()const{ return this.m_generation; }
     public const DisplayMetrics displayMetrics()const{ return this.m_displayMetrics; }
     public const SkinBinding skinBinding()const{ return this.m_skinBinding; }
-    public const Vector<Vertex> vertices()const{ return this.m_vertices; }
-    public const Vector<u32> indices()const{ return this.m_indices; }
-    public const Vector<DrawCommand> commands()const{ return this.m_commands; }
+    public const Vector<Vertex> vertices()const{ return this.m_drawList.vertices; }
+    public const Vector<u32> indices()const{ return this.m_drawList.indices; }
+    public const Vector<DrawCommand> commands()const{ return this.m_drawList.commands; }
     public const Vector<SharedGlyphPage> glyphPages()const{ return this.m_images.glyphPages(); }
     public const Vector<SharedSdfAtlasPage> sdfPages()const{ return this.m_images.sdfPages(); }
     public const Vector<SharedImageSource> textureImages()const{ return this.m_images.textureImages(); }
@@ -142,8 +138,6 @@ class PaintBuilder : NoCopy{
     private usize m_effectLayerSavedAnalyticClipDepth = 0u;
     private f32 m_effectLayerSavedOpacity = 1.0f;
     private PaintBlendMode m_effectLayerSavedBlendMode = PaintBlendMode::Normal;
-    private b8 m_commandsOrdered = true;
-    private b8 m_commandsStrictlyDescending = true;
     private b8 m_recording = false;
     private b8 m_hasActiveTransform = false;
     private b8 m_zOrderActive = false;
@@ -152,18 +146,12 @@ class PaintBuilder : NoCopy{
     private b8 m_effectLayerSavedDescending = true;
 
     public void begin(const DisplayMetrics metrics, const u64 generation, const u64 skinGeneration, const AssetRef<UiSkin> skinRef, const UiSkin skin){
+        this.m_snapshot.resetStorage();
         this.m_snapshot.m_ownerIdentity = this.m_ownerIdentity;
         this.m_snapshot.m_skinBinding = MakePaintSkinBinding<UiSkin, Texture>(skinRef, skin.texture(), skinGeneration, skin.atlasWidth(), skin.atlasHeight(), skin.referenceDensity());
         assert(IsValidPaintSkinBinding(this.m_snapshot.m_skinBinding, skin.virtualPath()));
         this.m_snapshot.m_generation = generation;
         this.m_snapshot.m_displayMetrics = metrics;
-        this.m_snapshot.m_images.clear();
-        this.m_snapshot.m_gradients.clear();
-        this.m_snapshot.m_dropShadows.clear();
-        this.m_snapshot.m_analyticClips.clear();
-        this.m_snapshot.m_blurs.clear();
-        this.m_snapshot.m_effectCommands.clear();
-        this.m_snapshot.m_effectLayers.clear();
         if(this.m_regionsCacheStamp == 0u || this.m_cachedSkinRegionVersion != skin.regionVersion() || this.m_regions.size() != skin.regions().size()){
             RefreshPaintBuilderSkinRegions(Span<UiSkinRegion>(skin.regions()), this.m_regions, this.m_regionLookup);
             this.m_cachedSkinRegionVersion = skin.regionVersion();
@@ -187,18 +175,25 @@ class PaintBuilder : NoCopy{
         this.m_zOrderTransformDepth = 0u;
         this.m_effectLayerActive = false;
         this.m_activeEffectLayer = PaintEffectLayer();
-        BeginPaintBuilderRecordingCached(
-            metrics,
-            this.m_snapshot.m_vertices, this.m_snapshot.m_indices, this.m_snapshot.m_commands,
-            this.m_clips, this.m_overlayDepth, this.m_layer,
-            this.m_zOrderActive, this.m_zOrder, this.m_zOrderCommandStart,
-            this.m_commandsOrdered, this.m_commandsStrictlyDescending, this.m_recording
-        );
+        assert(IsFinite(VectorSingle(metrics.logicalWidth, metrics.logicalHeight, metrics.pixelScaleX, metrics.pixelScaleY)));
+        assert(metrics.logicalWidth >= 0.0f && metrics.logicalHeight >= 0.0f && metrics.pixelScaleX > 0.0f && metrics.pixelScaleY > 0.0f);
+        this.m_clips.clear();
+        PaintClipEntry rootClip;
+        rootClip.rect = Rect(0.0f, 0.0f, metrics.logicalWidth, metrics.logicalHeight);
+        rootClip.right = metrics.logicalWidth;
+        rootClip.bottom = metrics.logicalHeight;
+        this.m_clips.push_back(rootClip);
+        this.m_overlayDepth = 0u;
+        this.m_layer = 0u;
+        this.m_zOrderActive = false;
+        this.m_zOrder = 0u;
+        this.m_zOrderCommandStart = 0u;
+        this.m_recording = true;
     }
     public u64 regionsCacheStamp()const{ return this.m_regionsCacheStamp; }
     public void reserve(const usize quadCount){ this.reserve(quadCount, s_PaintDefaultClipDepth); }
     public void reserve(const usize quadCount, const usize clipDepth){
-        ReservePaintSnapshot(quadCount, clipDepth, this.m_snapshot.m_vertices, this.m_snapshot.m_indices, this.m_snapshot.m_commands, this.m_clips);
+        ReservePaintSnapshot(quadCount, clipDepth, this.m_snapshot.m_drawList, this.m_clips);
     }
     public void pushClip(const Rect clip){
         if(this.m_hasActiveTransform){
@@ -487,6 +482,11 @@ class PaintBuilder : NoCopy{
         this.m_hasActiveTransform = this.m_transformDepth > this.m_transformBase && this.m_transforms[this.m_transformDepth - 1u].active;
         return true;
     }
+    private PaintTransformStackEntry currentTransformEntry()const{
+        if(!this.m_hasActiveTransform)
+            return PaintTransformStackEntry();
+        return this.m_transforms[this.m_transformDepth - 1u];
+    }
     public PaintTransform2D currentTransform()const{
         if(this.m_transformDepth <= this.m_transformBase)
             return PaintTransformIdentity();
@@ -546,7 +546,7 @@ class PaintBuilder : NoCopy{
         if(!this.m_recording || this.m_overlayDepth != 0u || this.m_zOrderActive || this.m_effectLayerActive || zOrder == 0u)
             return false;
         this.m_zOrder = zOrder;
-        this.m_zOrderCommandStart = this.m_snapshot.m_commands.size();
+        this.m_zOrderCommandStart = this.m_snapshot.m_drawList.commands.size();
         this.m_zOrderClipDepth = this.m_clips.size();
         this.m_zOrderTransformDepth = this.m_transformDepth;
         this.m_zOrderActive = true;
@@ -562,18 +562,18 @@ class PaintBuilder : NoCopy{
             || this.m_transformDepth != this.m_zOrderTransformDepth
         )
             return false;
-        for(usize index = this.m_zOrderCommandStart; index < this.m_snapshot.m_commands.size(); ++index){
-            this.m_snapshot.m_commands[index].layer = 0u;
-            this.m_snapshot.m_commands[index].zOrder = this.m_zOrder;
+        for(usize index = this.m_zOrderCommandStart; index < this.m_snapshot.m_drawList.commands.size(); ++index){
+            this.m_snapshot.m_drawList.commands[index].layer = 0u;
+            this.m_snapshot.m_drawList.commands[index].zOrder = this.m_zOrder;
         }
-        if(this.m_snapshot.m_commands.size() > this.m_zOrderCommandStart){
-            this.m_commandsStrictlyDescending = false;
+        if(this.m_snapshot.m_drawList.commands.size() > this.m_zOrderCommandStart){
+            this.m_snapshot.m_drawList.commandsStrictlyDescending = false;
             if(
                 this.m_zOrderCommandStart > 0u
-                && MakePaintCommandSortKey(this.m_snapshot.m_commands[this.m_zOrderCommandStart - 1u])
-                    > MakePaintCommandSortKey(this.m_snapshot.m_commands[this.m_zOrderCommandStart])
+                && MakePaintCommandSortKey(this.m_snapshot.m_drawList.commands[this.m_zOrderCommandStart - 1u])
+                    > MakePaintCommandSortKey(this.m_snapshot.m_drawList.commands[this.m_zOrderCommandStart])
             )
-                this.m_commandsOrdered = false;
+                this.m_snapshot.m_drawList.commandsOrdered = false;
         }
         this.m_layer = 0u;
         this.m_zOrder = 0u;
@@ -614,13 +614,13 @@ class PaintBuilder : NoCopy{
                 this.m_recording, this.m_clips.back(),
                 ApplyPaintTransform(xf, start), ApplyPaintTransform(xf, end),
                 thickness * perpScale, modulated, this.m_layer,
-                this.m_snapshot.m_vertices, this.m_snapshot.m_indices, this.m_snapshot.m_commands, this.m_commandsOrdered, this.m_commandsStrictlyDescending
+                this.m_snapshot.m_drawList
             );
             return;
         }
         EmitPaintLine(
             this.m_recording, this.m_clips.back(), start, end, thickness, modulated, this.m_layer,
-            this.m_snapshot.m_vertices, this.m_snapshot.m_indices, this.m_snapshot.m_commands, this.m_commandsOrdered, this.m_commandsStrictlyDescending
+            this.m_snapshot.m_drawList
         );
     }
     public void drawLine(const Point start, const Point end, const PaintLineStyle style, const Color color){
@@ -654,13 +654,13 @@ class PaintBuilder : NoCopy{
                 this.m_recording, this.m_clips.back(),
                 ApplyPaintTransform(xf, start), ApplyPaintTransform(xf, end),
                 scaledStyle, capHalfLen, this.activeAaWidth(), modulated, this.m_layer,
-                this.m_snapshot.m_vertices, this.m_snapshot.m_indices, this.m_snapshot.m_commands, this.m_commandsOrdered, this.m_commandsStrictlyDescending
+                this.m_snapshot.m_drawList
             );
             return;
         }
         EmitPaintLineStyledCore(
             this.m_recording, this.m_clips.back(), start, end, style, 0.5f * style.thickness, this.activeAaWidth(), modulated, this.m_layer,
-            this.m_snapshot.m_vertices, this.m_snapshot.m_indices, this.m_snapshot.m_commands, this.m_commandsOrdered, this.m_commandsStrictlyDescending
+            this.m_snapshot.m_drawList
         );
     }
     public void drawLineBatch(const Span<PaintLineSegment> lines, const f32 thickness){
@@ -676,39 +676,22 @@ class PaintBuilder : NoCopy{
             }
             batch = Span<PaintLineSegment>(this.m_lineSegScratch);
         }
-        if(this.m_hasActiveTransform){
-            const PaintTransform2D xf = this.m_transforms[this.m_transformDepth - 1u].xf;
-            const f32 scale = this.activeTransformScale();
-            EmitPaintLineBatchTransformed(
-                this.m_recording, this.m_clips.back(), batch, thickness, xf, scale, this.m_layer,
-                this.m_snapshot.m_vertices, this.m_snapshot.m_indices, this.m_snapshot.m_commands, this.m_commandsOrdered, this.m_commandsStrictlyDescending
-            );
-            return;
-        }
         EmitPaintLineBatch(
-            this.m_recording, this.m_clips.back(), batch, thickness, this.m_layer,
-            this.m_snapshot.m_vertices, this.m_snapshot.m_indices, this.m_snapshot.m_commands, this.m_commandsOrdered, this.m_commandsStrictlyDescending
+            this.m_recording, this.m_clips.back(), batch, thickness, this.m_hasActiveTransform, this.currentTransform(), this.currentTransformScale(),
+            this.m_layer, this.m_snapshot.m_drawList
         );
     }
     public void drawPolyline(const Span<Point> points, const b8 closed, const PaintLineStyle style, const Color color){
         assert(this.m_recording);
         const Color modulated = ApplyPaintOpacity(color, this.m_currentOpacity);
         const f32 aaWidth = this.activeAaWidth();
-        if(this.m_hasActiveTransform){
-            const PaintTransformStackEntry entry = this.m_transforms[this.m_transformDepth - 1u];
-            const PaintTransform2D xf = entry.xf;
-            f32 scale = 1.0f;
-            if(entry.uniformScale)
-                scale = this.activeTransformScale();
-            EmitPaintPolylineTransformed(
-                this.m_recording, this.m_clips.back(), points, closed, xf, entry.uniformScale, scale, style, aaWidth, modulated, this.m_layer,
-                this.m_xfPolyScratch, this.m_snapshot.m_vertices, this.m_snapshot.m_indices, this.m_snapshot.m_commands, this.m_commandsOrdered, this.m_commandsStrictlyDescending
-            );
-            return;
-        }
+        const PaintTransformStackEntry entry = this.currentTransformEntry();
+        f32 scale = 1.0f;
+        if(entry.active && entry.uniformScale)
+            scale = this.activeTransformScale();
         EmitPaintPolyline(
-            this.m_recording, this.m_clips.back(), points, closed, style, aaWidth, modulated, this.m_layer,
-            this.m_snapshot.m_vertices, this.m_snapshot.m_indices, this.m_snapshot.m_commands, this.m_commandsOrdered, this.m_commandsStrictlyDescending
+            this.m_recording, this.m_clips.back(), points, closed, entry.active, entry.xf, entry.uniformScale, scale, style, aaWidth, modulated, this.m_layer,
+            this.m_xfPolyScratch, this.m_snapshot.m_drawList
         );
     }
     public void strokeRect(const Rect rectangle, const f32 thickness, const Color color){
@@ -895,7 +878,7 @@ class PaintBuilder : NoCopy{
         EmitPaintFilledConvexPolygon(
             this.m_recording, this.m_clips.back(), Span<Point>(this.m_polyScratch.data(), this.m_polyScratch.size()),
             color, this.activeAaWidth(), this.m_layer,
-            this.m_snapshot.m_vertices, this.m_snapshot.m_indices, this.m_snapshot.m_commands, this.m_commandsOrdered, this.m_commandsStrictlyDescending
+            this.m_snapshot.m_drawList
         );
     }
     public void fillRoundedRect(const Rect rectangle, const f32 radius, const Color color){
@@ -986,13 +969,13 @@ class PaintBuilder : NoCopy{
             EmitPaintFilledConvexPolygon(
                 this.m_recording, this.m_clips.back(), Span<Point>(this.m_polyScratch.data(), this.m_polyScratch.size()),
                 modulated, this.activeAaWidth(), this.m_layer,
-                this.m_snapshot.m_vertices, this.m_snapshot.m_indices, this.m_snapshot.m_commands, this.m_commandsOrdered, this.m_commandsStrictlyDescending
+                this.m_snapshot.m_drawList
             );
             return;
         }
         EmitPaintFilledConvexPolygon(
             this.m_recording, this.m_clips.back(), points, modulated, this.activeAaWidth(), this.m_layer,
-            this.m_snapshot.m_vertices, this.m_snapshot.m_indices, this.m_snapshot.m_commands, this.m_commandsOrdered, this.m_commandsStrictlyDescending
+            this.m_snapshot.m_drawList
         );
     }
     public void drawQuadraticBezier(const Point p0, const Point p1, const Point p2, const PaintLineStyle style, const Color color){
@@ -1022,52 +1005,34 @@ class PaintBuilder : NoCopy{
             EmitPaintTransformedGradientRect(
                 this.m_recording, this.m_clips.back(), xf, rectangle,
                 tl, tr, br, bl, this.m_layer,
-                this.m_snapshot.m_vertices, this.m_snapshot.m_indices, this.m_snapshot.m_commands, this.m_commandsOrdered, this.m_commandsStrictlyDescending
+                this.m_snapshot.m_drawList
             );
             return;
         }
         EmitPaintGradientRect(
             this.m_recording, this.m_clips.back(), rectangle,
             tl, tr, br, bl, this.m_layer,
-            this.m_snapshot.m_vertices, this.m_snapshot.m_indices, this.m_snapshot.m_commands, this.m_commandsOrdered, this.m_commandsStrictlyDescending
+            this.m_snapshot.m_drawList
         );
     }
     private void emitSkinRegionDirect(const UiSkinRegion region, const Rect rectangle, const Color tint){
         const Color modulated = ApplyPaintOpacity(tint, this.m_currentOpacity);
-        if(this.m_hasActiveTransform){
-            const PaintTransformStackEntry entry = this.m_transforms[this.m_transformDepth - 1u];
-            EmitPaintSkinRegionCore(
-                this.m_recording, this.m_clips.back(), region, rectangle, modulated,
-                this.m_snapshot.m_skinBinding.atlasWidth, this.m_snapshot.m_skinBinding.atlasHeight, this.m_snapshot.m_skinBinding.referenceDensity,
-                true, entry.xf, entry.axisAlignedPositive,
-                this.m_layer, this.m_snapshot.m_vertices, this.m_snapshot.m_indices, this.m_snapshot.m_commands, this.m_commandsOrdered, this.m_commandsStrictlyDescending
-            );
-            return;
-        }
+        const PaintTransformStackEntry entry = this.currentTransformEntry();
         EmitPaintSkinRegionCore(
             this.m_recording, this.m_clips.back(), region, rectangle, modulated,
             this.m_snapshot.m_skinBinding.atlasWidth, this.m_snapshot.m_skinBinding.atlasHeight, this.m_snapshot.m_skinBinding.referenceDensity,
-            false, PaintTransformIdentity(), true,
-            this.m_layer, this.m_snapshot.m_vertices, this.m_snapshot.m_indices, this.m_snapshot.m_commands, this.m_commandsOrdered, this.m_commandsStrictlyDescending
+            entry.active, entry.xf, entry.axisAlignedPositive,
+            this.m_layer, this.m_snapshot.m_drawList
         );
     }
     private void emitSkinRegionSubRectDirect(const UiSkinRegion region, const Rect rectangle, const Rect uvSubRect, const Color tint){
         const Color modulated = ApplyPaintOpacity(tint, this.m_currentOpacity);
-        if(this.m_hasActiveTransform){
-            const PaintTransformStackEntry entry = this.m_transforms[this.m_transformDepth - 1u];
-            EmitPaintSkinRegionSubRectCore(
-                this.m_recording, this.m_clips.back(), region, rectangle, uvSubRect, modulated,
-                this.m_snapshot.m_skinBinding.atlasWidth, this.m_snapshot.m_skinBinding.atlasHeight,
-                true, entry.xf, entry.axisAlignedPositive,
-                this.m_layer, this.m_snapshot.m_vertices, this.m_snapshot.m_indices, this.m_snapshot.m_commands, this.m_commandsOrdered, this.m_commandsStrictlyDescending
-            );
-            return;
-        }
+        const PaintTransformStackEntry entry = this.currentTransformEntry();
         EmitPaintSkinRegionSubRectCore(
             this.m_recording, this.m_clips.back(), region, rectangle, uvSubRect, modulated,
             this.m_snapshot.m_skinBinding.atlasWidth, this.m_snapshot.m_skinBinding.atlasHeight,
-            false, PaintTransformIdentity(), true,
-            this.m_layer, this.m_snapshot.m_vertices, this.m_snapshot.m_indices, this.m_snapshot.m_commands, this.m_commandsOrdered, this.m_commandsStrictlyDescending
+            entry.active, entry.xf, entry.axisAlignedPositive,
+            this.m_layer, this.m_snapshot.m_drawList
         );
     }
     public Optional<usize> resolveRegionIndex(const Name regionName, const Name fallbackRegionName)const{
@@ -1152,43 +1117,31 @@ class PaintBuilder : NoCopy{
     public b8 drawResolvedGlyphBatch(const Span<ResolvedGlyphDraw> glyphs, const Color tint){
         assert(this.m_recording);
         const Color modulated = ApplyPaintOpacity(tint, this.m_currentOpacity);
-        if(this.m_hasActiveTransform){
-            const PaintTransformStackEntry entry = this.m_transforms[this.m_transformDepth - 1u];
-            return EmitPaintResolvedGlyphBatchCore(
-                this.m_recording, this.m_clips.back(), glyphs, modulated, true, entry.xf, entry.axisAlignedPositive, this.m_layer,
-                Span<SharedGlyphPage>(this.m_snapshot.m_images.glyphPages()),
-                Span<SharedSdfAtlasPage>(this.m_snapshot.m_images.sdfPages()),
-                this.m_snapshot.m_vertices, this.m_snapshot.m_indices, this.m_snapshot.m_commands, this.m_commandsOrdered, this.m_commandsStrictlyDescending
-            );
-        }
+        const PaintTransformStackEntry entry = this.currentTransformEntry();
         return EmitPaintResolvedGlyphBatch(
-            this.m_recording, this.m_clips.back(), glyphs, modulated, this.m_layer,
+            this.m_recording, this.m_clips.back(), glyphs, modulated, entry.active, entry.xf, entry.axisAlignedPositive, this.m_layer,
             Span<SharedGlyphPage>(this.m_snapshot.m_images.glyphPages()),
             Span<SharedSdfAtlasPage>(this.m_snapshot.m_images.sdfPages()),
-            this.m_snapshot.m_vertices, this.m_snapshot.m_indices, this.m_snapshot.m_commands, this.m_commandsOrdered, this.m_commandsStrictlyDescending
+            this.m_snapshot.m_drawList
         );
     }
 
     public b8 drawGlyph(const SharedGlyphPage page, const Rect rectangle, const Rect uv){ return this.drawGlyph(page, rectangle, uv, Color()); }
     public b8 drawGlyph(const SharedGlyphPage page, const Rect rectangle, const Rect uv, const Color tint){
-        assert(this.m_recording);
-        if(!page.valid() || page.deref().binding().channelCount != 1u || !IsValidPaintUvRect(uv))
-            return false;
-        const Expected<u32> index = this.m_snapshot.m_images.resolveGlyph(page);
-        if(!index.has_value())
-            return false;
-        this.emitQuad(rectangle, uv, tint, PaintMaterial::Glyph, index.value(), u32.max, 0u, u32.max);
-        return true;
+        return this.drawPageGlyph(page, rectangle, uv, tint, PaintMaterial::Glyph, 1u);
     }
     public b8 drawColorGlyph(const SharedGlyphPage page, const Rect rectangle, const Rect uv){ return this.drawColorGlyph(page, rectangle, uv, Color()); }
     public b8 drawColorGlyph(const SharedGlyphPage page, const Rect rectangle, const Rect uv, const Color tint){
+        return this.drawPageGlyph(page, rectangle, uv, tint, PaintMaterial::ColorGlyph, 4u);
+    }
+    private b8 drawPageGlyph(const SharedGlyphPage page, const Rect rectangle, const Rect uv, const Color tint, const PaintMaterial material, const u32 channels){
         assert(this.m_recording);
-        if(!page.valid() || page.deref().binding().channelCount != 4u || !IsValidPaintUvRect(uv))
+        if(!page.valid() || page.deref().binding().channelCount != channels || !IsValidPaintUvRect(uv))
             return false;
         const Expected<u32> index = this.m_snapshot.m_images.resolveGlyph(page);
         if(!index.has_value())
             return false;
-        this.emitQuad(rectangle, uv, tint, PaintMaterial::ColorGlyph, index.value(), u32.max, 0u, u32.max);
+        this.emitQuad(rectangle, uv, tint, material, index.value(), u32.max, 0u, u32.max);
         return true;
     }
     public b8 drawSdfGlyph(const SharedSdfAtlasPage page, const u32 channel, const Rect rectangle, const Rect uv, const Color tint){
@@ -1238,7 +1191,7 @@ class PaintBuilder : NoCopy{
             this.m_recording, this.m_clips.back(),
             Span<Point>(this.m_triVerts), Span<u32>(this.m_triIndices), Span<PaintPathSubpath>(this.m_triFringe),
             modulated, PaintMaterial::Solid, u32.max, this.activeAaWidth(), this.m_layer,
-            this.m_snapshot.m_vertices, this.m_snapshot.m_indices, this.m_snapshot.m_commands, this.m_commandsOrdered, this.m_commandsStrictlyDescending
+            this.m_snapshot.m_drawList
         );
     }
     public void strokePath(const PaintPath path, const PaintLineStyle style, const Color color){
@@ -1275,7 +1228,7 @@ class PaintBuilder : NoCopy{
             this.m_recording, this.m_clips.back(),
             Span<Point>(this.m_triVerts), Span<u32>(this.m_triIndices), Span<PaintPathSubpath>(this.m_triFringe),
             Color(1.0f, 1.0f, 1.0f, this.m_currentOpacity), PaintMaterial::Gradient, effectIndex, aaWidth, this.m_layer,
-            this.m_snapshot.m_vertices, this.m_snapshot.m_indices, this.m_snapshot.m_commands, this.m_commandsOrdered, this.m_commandsStrictlyDescending
+            this.m_snapshot.m_drawList
         );
         return true;
     }
@@ -1307,7 +1260,7 @@ class PaintBuilder : NoCopy{
             this.m_recording, this.m_clips.back(),
             Span<Point>(this.m_polyScratch), Span<u32>(this.m_triIndices), Span<PaintPathSubpath>(this.m_triFringe),
             Color(1.0f, 1.0f, 1.0f, this.m_currentOpacity), PaintMaterial::Gradient, effectIndex, aaWidth, this.m_layer,
-            this.m_snapshot.m_vertices, this.m_snapshot.m_indices, this.m_snapshot.m_commands, this.m_commandsOrdered, this.m_commandsStrictlyDescending
+            this.m_snapshot.m_drawList
         );
     }
     public b8 fillRectGradient(const Rect rectangle, const PaintGradient gradient){
@@ -1331,7 +1284,7 @@ class PaintBuilder : NoCopy{
                 EmitPaintQuadValidated(
                     this.m_recording, this.m_clips.back(), scaledRect, zeroUv, color, PaintMaterial::Gradient, this.m_layer,
                     u32.max, u32.max, 0u, u32.max, effectIndex,
-                    this.m_snapshot.m_vertices, this.m_snapshot.m_indices, this.m_snapshot.m_commands, this.m_commandsOrdered, this.m_commandsStrictlyDescending
+                    this.m_snapshot.m_drawList
                 );
                 return true;
             }
@@ -1346,7 +1299,7 @@ class PaintBuilder : NoCopy{
             EmitPaintTransformedQuad(
                 this.m_recording, this.m_clips.back(), p00, p10, p11, p01, zeroUv, color, PaintMaterial::Gradient, this.m_layer,
                 u32.max, u32.max, 0u, u32.max, effectIndex,
-                this.m_snapshot.m_vertices, this.m_snapshot.m_indices, this.m_snapshot.m_commands, this.m_commandsOrdered, this.m_commandsStrictlyDescending
+                this.m_snapshot.m_drawList
             );
             return true;
         }
@@ -1356,7 +1309,7 @@ class PaintBuilder : NoCopy{
         EmitPaintQuadValidated(
             this.m_recording, this.m_clips.back(), rectangle, zeroUv, color, PaintMaterial::Gradient, this.m_layer,
             u32.max, u32.max, 0u, u32.max, effectIndex,
-            this.m_snapshot.m_vertices, this.m_snapshot.m_indices, this.m_snapshot.m_commands, this.m_commandsOrdered, this.m_commandsStrictlyDescending
+            this.m_snapshot.m_drawList
         );
         return true;
     }
@@ -1472,19 +1425,19 @@ class PaintBuilder : NoCopy{
         this.m_effectLayerSavedAnalyticClipDepth = this.m_analyticClipDepth;
         this.m_effectLayerSavedOpacity = this.m_currentOpacity;
         this.m_effectLayerSavedBlendMode = this.m_currentBlendMode;
-        this.m_effectLayerSavedOrdered = this.m_commandsOrdered;
-        this.m_effectLayerSavedDescending = this.m_commandsStrictlyDescending;
+        this.m_effectLayerSavedOrdered = this.m_snapshot.m_drawList.commandsOrdered;
+        this.m_effectLayerSavedDescending = this.m_snapshot.m_drawList.commandsStrictlyDescending;
 
         this.m_opacityBase = this.m_opacityDepth;
         this.m_currentOpacity = 1.0f;
         this.m_blendModeBase = this.m_blendModeDepth;
         this.m_currentBlendMode = PaintBlendMode::Normal;
         this.m_analyticClipDepth = 0u;
-        this.m_commandsOrdered = true;
-        this.m_commandsStrictlyDescending = true;
+        this.m_snapshot.m_drawList.commandsOrdered = true;
+        this.m_snapshot.m_drawList.commandsStrictlyDescending = true;
 
         this.m_effectLayerScratch.clear();
-        TransferVector<DrawCommand>(this.m_effectLayerScratch, this.m_snapshot.m_commands);
+        TransferVector<DrawCommand>(this.m_effectLayerScratch, this.m_snapshot.m_drawList.commands);
         PaintClipEntry layerClip;
         layerClip.rect = this.m_activeEffectLayer.expandedBounds;
         layerClip.right = layerClip.rect.x + layerClip.rect.width;
@@ -1508,11 +1461,11 @@ class PaintBuilder : NoCopy{
 
         this.m_clips.pop_back();
         const u32 commandBegin = cast<u32>(this.m_snapshot.m_effectCommands.size());
-        for(const DrawCommand cmd : this.m_snapshot.m_commands)
+        for(const DrawCommand cmd : this.m_snapshot.m_drawList.commands)
             this.m_snapshot.m_effectCommands.push_back(cmd);
         const u32 commandEnd = cast<u32>(this.m_snapshot.m_effectCommands.size());
-        this.m_snapshot.m_commands.clear();
-        TransferVector<DrawCommand>(this.m_snapshot.m_commands, this.m_effectLayerScratch);
+        this.m_snapshot.m_drawList.commands.clear();
+        TransferVector<DrawCommand>(this.m_snapshot.m_drawList.commands, this.m_effectLayerScratch);
 
         this.m_opacityBase = this.m_effectLayerOpacityBase;
         this.m_currentOpacity = this.m_effectLayerSavedOpacity;
@@ -1520,8 +1473,8 @@ class PaintBuilder : NoCopy{
         this.m_currentBlendMode = this.m_effectLayerSavedBlendMode;
         this.m_analyticClipDepth = this.m_effectLayerSavedAnalyticClipDepth;
         this.m_clips.back().blendMode = this.m_currentBlendMode;
-        this.m_commandsOrdered = this.m_effectLayerSavedOrdered;
-        this.m_commandsStrictlyDescending = this.m_effectLayerSavedDescending;
+        this.m_snapshot.m_drawList.commandsOrdered = this.m_effectLayerSavedOrdered;
+        this.m_snapshot.m_drawList.commandsStrictlyDescending = this.m_effectLayerSavedDescending;
         this.m_effectLayerActive = false;
 
         const f32 logicalW = this.m_snapshot.m_displayMetrics.logicalWidth;
@@ -1545,8 +1498,7 @@ class PaintBuilder : NoCopy{
 
         if(this.m_activeEffectLayer.blurRadius > 0.0f){
             if(
-                this.m_snapshot.m_vertices.size() > cast<usize>(u32.max - s_PaintQuadVertexCount)
-                || this.m_snapshot.m_indices.size() > cast<usize>(u32.max - s_PaintQuadIndexCount)
+                !this.m_snapshot.m_drawList.canAppendQuad()
             ){
                 assert(false);
                 return false;
@@ -1558,8 +1510,8 @@ class PaintBuilder : NoCopy{
             this.m_activeEffectLayer.blurHorizontalIndex = PackPaintBlurRecord(1.0f / physW, 0.0f, sigma, expUv, this.m_snapshot.m_blurs);
             this.m_activeEffectLayer.blurVerticalIndex = PackPaintBlurRecord(0.0f, 1.0f / physH, sigma, expUv, this.m_snapshot.m_blurs);
 
-            const u32 vBase = cast<u32>(this.m_snapshot.m_vertices.size());
-            const u32 blurFirstIndex = cast<u32>(this.m_snapshot.m_indices.size());
+            const u32 vBase = cast<u32>(this.m_snapshot.m_drawList.vertices.size());
+            const u32 blurFirstIndex = cast<u32>(this.m_snapshot.m_drawList.indices.size());
             const Color whiteColor(1.0f, 1.0f, 1.0f, 1.0f);
             const f32 x0 = expBounds.x;
             const f32 y0 = expBounds.y;
@@ -1569,16 +1521,11 @@ class PaintBuilder : NoCopy{
             const f32 v0 = expUv.y;
             const f32 u1 = u0 + expUv.width;
             const f32 v1 = v0 + expUv.height;
-            this.m_snapshot.m_vertices.push_back(Vertex(Point(x0, y0), Point(u0, v0), whiteColor));
-            this.m_snapshot.m_vertices.push_back(Vertex(Point(x1, y0), Point(u1, v0), whiteColor));
-            this.m_snapshot.m_vertices.push_back(Vertex(Point(x1, y1), Point(u1, v1), whiteColor));
-            this.m_snapshot.m_vertices.push_back(Vertex(Point(x0, y1), Point(u0, v1), whiteColor));
-            this.m_snapshot.m_indices.push_back(vBase);
-            this.m_snapshot.m_indices.push_back(vBase + 1u);
-            this.m_snapshot.m_indices.push_back(vBase + 2u);
-            this.m_snapshot.m_indices.push_back(vBase);
-            this.m_snapshot.m_indices.push_back(vBase + 2u);
-            this.m_snapshot.m_indices.push_back(vBase + 3u);
+            this.m_snapshot.m_drawList.vertices.push_back(Vertex(Point(x0, y0), Point(u0, v0), whiteColor));
+            this.m_snapshot.m_drawList.vertices.push_back(Vertex(Point(x1, y0), Point(u1, v0), whiteColor));
+            this.m_snapshot.m_drawList.vertices.push_back(Vertex(Point(x1, y1), Point(u1, v1), whiteColor));
+            this.m_snapshot.m_drawList.vertices.push_back(Vertex(Point(x0, y1), Point(u0, v1), whiteColor));
+            this.m_snapshot.m_drawList.appendQuadIndices(vBase);
             this.m_activeEffectLayer.blurFirstIndex = blurFirstIndex;
         }
 
@@ -1593,7 +1540,7 @@ class PaintBuilder : NoCopy{
             this.m_recording, this.m_clips.back(), visBounds, compUv,
             Color(1.0f, 1.0f, 1.0f, compositeOpacity), PaintMaterial::EffectLayerComposite, this.m_layer,
             u32.max, u32.max, 0u, u32.max, layerIndex,
-            this.m_snapshot.m_vertices, this.m_snapshot.m_indices, this.m_snapshot.m_commands, this.m_commandsOrdered, this.m_commandsStrictlyDescending
+            this.m_snapshot.m_drawList
         );
         this.m_clips.back().blendMode = prevClipBlend;
         return true;
@@ -1602,7 +1549,10 @@ class PaintBuilder : NoCopy{
     [owner_result]
     public DrawSnapshot freeze(){
         [essential] assert(this.m_transformDepth == 0u && this.m_opacityDepth == 0u && this.m_blendModeDepth == 0u && !this.m_effectLayerActive);
-        FinalizePaintBuilderRecording(this.m_commandsOrdered, this.m_commandsStrictlyDescending, this.m_overlayDepth, this.m_zOrderActive, this.m_snapshot.m_commands, this.m_clips, this.m_sortScratch, this.m_recording);
+        [essential] assert(this.m_recording && this.m_clips.size() == 1u && this.m_overlayDepth == 0u && !this.m_zOrderActive);
+        SortPaintDrawList(this.m_snapshot.m_drawList, this.m_sortScratch);
+        this.m_recording = false;
+        this.m_clips.clear();
         DrawSnapshot result;
         MoveInto<DrawSnapshot>(result, this.m_snapshot);
         return result;
@@ -1654,7 +1604,7 @@ class PaintBuilder : NoCopy{
                 EmitPaintQuadValidated(
                     this.m_recording, this.m_clips.back(), scaledRect, zeroUv, modulated, PaintMaterial::DropShadow, this.m_layer,
                     u32.max, u32.max, 0u, u32.max, effectIndex,
-                    this.m_snapshot.m_vertices, this.m_snapshot.m_indices, this.m_snapshot.m_commands, this.m_commandsOrdered, this.m_commandsStrictlyDescending
+                    this.m_snapshot.m_drawList
                 );
                 if(inset)
                     this.popClip();
@@ -1679,7 +1629,7 @@ class PaintBuilder : NoCopy{
                 this.m_recording, this.m_clips.back(), p00, p10, p11, p01,
                 zeroUv, modulated, PaintMaterial::DropShadow, this.m_layer,
                 u32.max, u32.max, 0u, u32.max, effectIndex,
-                this.m_snapshot.m_vertices, this.m_snapshot.m_indices, this.m_snapshot.m_commands, this.m_commandsOrdered, this.m_commandsStrictlyDescending
+                this.m_snapshot.m_drawList
             );
             if(inset)
                 this.popClip();
@@ -1693,7 +1643,7 @@ class PaintBuilder : NoCopy{
         EmitPaintQuadValidated(
             this.m_recording, this.m_clips.back(), quadRect, zeroUv, modulated, PaintMaterial::DropShadow, this.m_layer,
             u32.max, u32.max, 0u, u32.max, effectIndex,
-            this.m_snapshot.m_vertices, this.m_snapshot.m_indices, this.m_snapshot.m_commands, this.m_commandsOrdered, this.m_commandsStrictlyDescending
+            this.m_snapshot.m_drawList
         );
         if(inset)
             this.popClip();
@@ -1711,7 +1661,7 @@ class PaintBuilder : NoCopy{
                 EmitPaintQuadValidated(
                     this.m_recording, this.m_clips.back(), ScaleAxisAlignedPaintRect(xf, rectangle), uv, modulated, material, this.m_layer,
                     glyphPageIndex, sdfPageIndex, sdfChannel, textureImageIndex, u32.max,
-                    this.m_snapshot.m_vertices, this.m_snapshot.m_indices, this.m_snapshot.m_commands, this.m_commandsOrdered, this.m_commandsStrictlyDescending
+                    this.m_snapshot.m_drawList
                 );
                 return;
             }
@@ -1725,14 +1675,14 @@ class PaintBuilder : NoCopy{
                 p00, p10, p11, p01,
                 uv, modulated, material, this.m_layer,
                 glyphPageIndex, sdfPageIndex, sdfChannel, textureImageIndex, u32.max,
-                this.m_snapshot.m_vertices, this.m_snapshot.m_indices, this.m_snapshot.m_commands, this.m_commandsOrdered, this.m_commandsStrictlyDescending
+                this.m_snapshot.m_drawList
             );
             return;
         }
         EmitPaintQuadValidated(
             this.m_recording, this.m_clips.back(), rectangle, uv, modulated, material, this.m_layer,
             glyphPageIndex, sdfPageIndex, sdfChannel, textureImageIndex, u32.max,
-            this.m_snapshot.m_vertices, this.m_snapshot.m_indices, this.m_snapshot.m_commands, this.m_commandsOrdered, this.m_commandsStrictlyDescending
+            this.m_snapshot.m_drawList
         );
     }
 }
@@ -1772,7 +1722,7 @@ b8 IsValidPaintSdfGlyphRequest(const u32 channel, const u32 channelCount, const 
     return channel < channelCount && IsValidPaintUvRect(uv);
 }
 
-b8 EmitPaintResolvedGlyphBatchCore(
+b8 EmitPaintResolvedGlyphBatch(
     const b8 recording,
     const PaintClipEntry clipEntry,
     const Span<ResolvedGlyphDraw> glyphs,
@@ -1783,11 +1733,7 @@ b8 EmitPaintResolvedGlyphBatchCore(
     const u32 layer,
     const Span<SharedGlyphPage> glyphPages,
     const Span<SharedSdfAtlasPage> sdfPages,
-    mut Vector<Vertex> vertices,
-    mut Vector<u32> indices,
-    mut Vector<DrawCommand> commands,
-    mut b8 inOutCommandsOrdered,
-    mut b8 inOutCommandsStrictlyDescending
+    mut PaintDrawList drawList
 ){
     if(!recording){
         ReportPaintQuadRecordingOff();
@@ -1795,7 +1741,7 @@ b8 EmitPaintResolvedGlyphBatchCore(
     }
     if(glyphs.empty())
         return true;
-    const b8 colorValid = IsFinite(VectorSingle(tint.r, tint.g, tint.b, tint.a)) && tint.a >= 0.0f && tint.a <= 1.0f;
+    const b8 colorValid = IsValidPaintColor(tint);
     if(!colorValid){
         for(const ResolvedGlyphDraw glyph : glyphs){
             if(glyph.pageIndex == u32.max)
@@ -1816,11 +1762,10 @@ b8 EmitPaintResolvedGlyphBatchCore(
     const b8 clipActive = clipEntry.rect.width > 0.0f && clipEntry.rect.height > 0.0f && IsFinite(VectorSingle(clipEntry.right, clipEntry.bottom, 0.0f, 0.0f).xy) && tint.a > 0.0f;
     if(
         clipActive
-        && glyphs.size() <= (cast<usize>(u32.max) - vertices.size()) / cast<usize>(s_PaintQuadVertexCount)
-        && glyphs.size() <= (cast<usize>(u32.max) - indices.size()) / cast<usize>(s_PaintQuadIndexCount)
+        && glyphs.size() <= (cast<usize>(u32.max) - drawList.vertices.size()) / cast<usize>(s_PaintQuadVertexCount)
+        && glyphs.size() <= (cast<usize>(u32.max) - drawList.indices.size()) / cast<usize>(s_PaintQuadIndexCount)
     ){
-        ReservePaintVectorGeometric(vertices.size() + glyphs.size() * cast<usize>(s_PaintQuadVertexCount), vertices);
-        ReservePaintVectorGeometric(indices.size() + glyphs.size() * cast<usize>(s_PaintQuadIndexCount), indices);
+        drawList.reserveAdditional(glyphs.size() * cast<usize>(s_PaintQuadVertexCount), glyphs.size() * cast<usize>(s_PaintQuadIndexCount));
     }
     const Color premultiplied = PremultiplyPaintColor(tint);
     const VectorSingle clipOrigin(clipEntry.rect.x, clipEntry.rect.y, 0.0f, 0.0f);
@@ -1874,8 +1819,8 @@ b8 EmitPaintResolvedGlyphBatchCore(
         if(!IsFinite(srcEnd.xy))
             continue;
 
-        const u32 vertexBase = cast<u32>(vertices.size());
-        const u32 firstIndex = cast<u32>(indices.size());
+        const u32 vertexBase = cast<u32>(drawList.vertices.size());
+        const u32 firstIndex = cast<u32>(drawList.indices.size());
         const Rect uv = glyph.uv;
         if(hasTransform && !axisAlignedPositive){
             Point p00 = Point();
@@ -1885,16 +1830,16 @@ b8 EmitPaintResolvedGlyphBatchCore(
             TransformPaintRectQuad(xf, srcRect, p00, p10, p11, p01);
             if(!IntersectsPaintClipQuadBounds(clipEntry, p00, p10, p11, p01))
                 continue;
-            if(vertices.size() > cast<usize>(u32.max - s_PaintQuadVertexCount) || indices.size() > cast<usize>(u32.max - s_PaintQuadIndexCount)){
+            if(!drawList.canAppendQuad()){
                 assert(false);
                 continue;
             }
             const f32 u1 = uv.x + uv.width;
             const f32 v1 = uv.y + uv.height;
-            vertices.push_back(Vertex(p00, Point(uv.x, uv.y), premultiplied));
-            vertices.push_back(Vertex(p10, Point(u1, uv.y), premultiplied));
-            vertices.push_back(Vertex(p11, Point(u1, v1), premultiplied));
-            vertices.push_back(Vertex(p01, Point(uv.x, v1), premultiplied));
+            drawList.vertices.push_back(Vertex(p00, Point(uv.x, uv.y), premultiplied));
+            drawList.vertices.push_back(Vertex(p10, Point(u1, uv.y), premultiplied));
+            drawList.vertices.push_back(Vertex(p11, Point(u1, v1), premultiplied));
+            drawList.vertices.push_back(Vertex(p01, Point(uv.x, v1), premultiplied));
         }
         else{
             Rect rectangle = srcRect;
@@ -1902,16 +1847,11 @@ b8 EmitPaintResolvedGlyphBatchCore(
                 rectangle = Rect(srcRect.x * xf.m00 + xf.tx, srcRect.y * xf.m11 + xf.ty, srcRect.width * xf.m00, srcRect.height * xf.m11);
             if(!(rectangle.width > 0.0f) || !(rectangle.height > 0.0f))
                 continue;
-            if(!TryAppendClippedQuadVertices(rectangle, clipOrigin, clipEnd, uv, true, premultiplied, vertices, indices))
+            if(!TryAppendClippedQuadVertices(rectangle, clipOrigin, clipEnd, uv, true, premultiplied, drawList))
                 continue;
         }
 
-        indices.push_back(vertexBase);
-        indices.push_back(vertexBase + 1u);
-        indices.push_back(vertexBase + 2u);
-        indices.push_back(vertexBase);
-        indices.push_back(vertexBase + 2u);
-        indices.push_back(vertexBase + 3u);
+        drawList.appendQuadIndices(vertexBase);
         if(
             hasMergedRun
             && mergedMaterial == material
@@ -1919,13 +1859,13 @@ b8 EmitPaintResolvedGlyphBatchCore(
             && mergedSdfPageIndex == sdfPageIndex
             && mergedSdfChannel == sdfChannel
         ){
-            commands[mergedCommandIndex].indexCount += s_PaintQuadIndexCount;
+            drawList.commands[mergedCommandIndex].indexCount += s_PaintQuadIndexCount;
             continue;
         }
         mergedCommandIndex = AppendPaintCommand(
             clipEntry, firstIndex, s_PaintQuadIndexCount, layer, material,
             glyphPageIndex, sdfPageIndex, sdfChannel, u32.max, u32.max,
-            commands, inOutCommandsOrdered, inOutCommandsStrictlyDescending
+            drawList
         );
         hasMergedRun = mergedCommandIndex != usize.max;
         mergedMaterial = material;
@@ -1934,26 +1874,6 @@ b8 EmitPaintResolvedGlyphBatchCore(
         mergedSdfChannel = sdfChannel;
     }
     return true;
-}
-
-b8 EmitPaintResolvedGlyphBatch(
-    const b8 recording,
-    const PaintClipEntry clipEntry,
-    const Span<ResolvedGlyphDraw> glyphs,
-    const Color tint,
-    const u32 layer,
-    const Span<SharedGlyphPage> glyphPages,
-    const Span<SharedSdfAtlasPage> sdfPages,
-    mut Vector<Vertex> vertices,
-    mut Vector<u32> indices,
-    mut Vector<DrawCommand> commands,
-    mut b8 inOutCommandsOrdered,
-    mut b8 inOutCommandsStrictlyDescending
-){
-    return EmitPaintResolvedGlyphBatchCore(
-        recording, clipEntry, glyphs, tint, false, PaintTransformIdentity(), true, layer,
-        glyphPages, sdfPages, vertices, indices, commands, inOutCommandsOrdered, inOutCommandsStrictlyDescending
-    );
 }
 
 

@@ -440,7 +440,6 @@ void VerifyAssetsGraphics_ShaderPlanMergesEvaluatorDependenciesOnceAndKeepsInher
 
 void VerifyAssetsGraphics_CsgShapeCookAndRuntimeUseCanonicalIdsRegardlessOfRegistrationOrder(){
     TestArena testArena = TestArena();
-    GraphicsScratchArena scratch = GraphicsScratchArena(s_ShaderScratchArena);
     const Name alphaShape = s_ProjectCsgAlphaShape;
     const Name zebraShape = s_ProjectCsgZebraShape;
 
@@ -470,7 +469,6 @@ void VerifyAssetsGraphics_CsgShapeIdsRejectDuplicateCanonicalNamesBeforePublishi
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
     TestArena testArena = TestArena();
-    GraphicsScratchArena scratch = GraphicsScratchArena(s_ShaderScratchArena);
     TestValueSlot<CsgShapeCookEntryVector> entriesStorage;
     mut CsgShapeCookEntryVector entries = entriesStorage.constructIn(testArena);
     AddCsgShapeCookEntry(Name("duplicate"), "dup.adhd", testArena, entries);
@@ -488,7 +486,6 @@ void VerifyAssetsGraphics_CsgCookAutoGeneratesModuleIncludeAndRejectsRetiredFiel
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::ReportOnly);
     TestArena testArena = TestArena();
-    GraphicsScratchArena scratch = GraphicsScratchArena(s_ShaderScratchArena);
     const Expected<GraphicsTestPath> rootResult = PrepareCaseRoot(testArena, "csg_auto_generated_module_include");
     ASSERT_TRUE(rootResult.has_value());
     const GraphicsTestPath root = rootResult.value();
@@ -582,7 +579,6 @@ void VerifyAssetsGraphics_CsgProjectShapesCompileWithIntervalsAndSdfFallback(){
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerRegistrationGuard(logger, LoggerBreakPolicy::ReportOnly);
     TestArena testArena = TestArena();
-    GraphicsScratchArena scratch = GraphicsScratchArena(s_ShaderScratchArena);
     const Expected<GraphicsTestPath> rootResult = PrepareCaseRoot(testArena, "csg_project_shapes_compile");
     ASSERT_TRUE(rootResult.has_value());
     const GraphicsTestPath root = rootResult.value();
@@ -631,7 +627,22 @@ void VerifyAssetsGraphics_CsgProjectShapesCompileWithIntervalsAndSdfFallback(){
     tables.push_back(csgDispatch.value());
 
     const GraphicsTestPath combineSource = JoinGraphicsPath(repoRoot, "impl/ecs_render/csg/interval_combine_cs.adhd");
-    EXPECT_TRUE(CompileTestCsgComputeShader("impl/ecs_render/csg/interval_combine_cs/CsgIntervalCombinePipeline_compute", "CsgIntervalCombinePipeline_compute", combineSource, JoinGraphicsPath(root, "out/interval_combine_cs.spv"), Span<ShaderInterfaceDispatchTable>(tables), root));
+    EXPECT_TRUE(CompileTestCsgComputeShader(
+        "impl/ecs_render/csg/interval_combine_cs/CsgIntervalCombineFastPipeline_compute",
+        "CsgIntervalCombineFastPipeline_compute",
+        combineSource,
+        JoinGraphicsPath(root, "out/interval_combine_fast_cs.spv"),
+        Span<ShaderInterfaceDispatchTable>(tables),
+        root
+    ));
+    EXPECT_TRUE(CompileTestCsgComputeShader(
+        "impl/ecs_render/csg/interval_combine_cs/CsgIntervalCombineOverflowPipeline_compute",
+        "CsgIntervalCombineOverflowPipeline_compute",
+        combineSource,
+        JoinGraphicsPath(root, "out/interval_combine_overflow_cs.spv"),
+        Span<ShaderInterfaceDispatchTable>(tables),
+        root
+    ));
     EXPECT_TRUE(CompileTestCsgComputeShader("project/shaders/csg_ray_shadow_probe_cs", "main", probeShaderPath, JoinGraphicsPath(root, "out/csg_ray_shadow_probe_cs.spv"), Span<ShaderInterfaceDispatchTable>(tables), root));
     EXPECT_EQ(logger.errorCount(), 0u);
     EXPECT_TRUE(GraphicsRemoveAllIfExists(root).has_value());

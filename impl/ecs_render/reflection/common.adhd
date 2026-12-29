@@ -246,18 +246,6 @@ b8 NwbReflectionLoadSurfaceWithSampleAndDepth<const b8 glass>(
     return (cast<u32>(All(Abs(direction).xyz <= maxVal.xyz)) & cast<u32>(All(Abs(finalWeightF).xyz <= maxVal.xyz))) != 0u;
 }
 
-b8 NwbReflectionLoadSurfaceWithSample<const b8 glass>(
-    const ReflectionFrameParameters params,
-    const DeferredBindlessResourceSlots resources,
-    const NwbMeshViewBuffer view,
-    const u32x2u pixel,
-    const VectorSingle firstSample,
-    mut NwbReflectionSurface surface,
-    mut b8 stableTraceEligible
-){
-    return NwbReflectionLoadSurfaceWithSampleAndDepth<glass>(params, resources, view, pixel, firstSample, -1.0f, surface, stableTraceEligible);
-}
-
 b8 NwbReflectionLoadSurface<const b8 glass>(
     const ReflectionFrameParameters params,
     const DeferredBindlessResourceSlots resources,
@@ -295,38 +283,6 @@ b8 NwbReflectionLoadSurface(const GpuConstant<ReflectionFrameParameters> framePa
 b8 NwbReflectionLoadSurface(const GpuConstant<ReflectionFrameParameters> frameParameters, const u32x2u pixel, const b8 glass, mut NwbReflectionSurface surface){
     b8 stableTraceEligible = false;
     return NwbReflectionLoadSurface(frameParameters, pixel, glass, surface, stableTraceEligible);
-}
-
-void NwbReflectionWaveCompactMask(const b8 active, mut u32 outCount, mut u32 outPrefix){
-    const u32x4 ballot = WaveActiveBallot(active);
-    const u32 lane = WaveGetLaneIndex();
-    const u32 laneCount = WaveGetLaneCount();
-    const u32 c0 = CountSetBits(ballot.x);
-    const u32 laneMask = (1u << (lane & 31u)) - 1u;
-    if(laneCount <= 32u){
-        outCount = c0;
-        outPrefix = CountSetBits(ballot.x & laneMask);
-    }
-    else if(laneCount <= 64u){
-        outCount = c0 + CountSetBits(ballot.y);
-        if(lane < 32u)
-            outPrefix = CountSetBits(ballot.x & laneMask);
-        else
-            outPrefix = c0 + CountSetBits(ballot.y & laneMask);
-    }
-    else{
-        const u32 c1 = c0 + CountSetBits(ballot.y);
-        const u32 c2 = c1 + CountSetBits(ballot.z);
-        outCount = c2 + CountSetBits(ballot.w);
-        if(lane < 32u)
-            outPrefix = CountSetBits(ballot.x & laneMask);
-        else if(lane < 64u)
-            outPrefix = c0 + CountSetBits(ballot.y & laneMask);
-        else if(lane < 96u)
-            outPrefix = c1 + CountSetBits(ballot.z & laneMask);
-        else
-            outPrefix = c2 + CountSetBits(ballot.w & laneMask);
-    }
 }
 
 

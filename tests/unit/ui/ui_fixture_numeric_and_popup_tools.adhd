@@ -27,7 +27,6 @@ class NumericHost : IEditBoxHost{
     public String displayed;
     public Optional<mut IntegerEditModel> onLoanInteger;
     public Optional<mut IntegerEditModel> onPublishInteger;
-    public Optional<mut FloatEditModel> onPublishFloat;
     public Optional<mut Builder> resetBuilder;
     public PopupToken lastPopup;
     public i64 mutationValue = 99;
@@ -117,8 +116,6 @@ class NumericHost : IEditBoxHost{
         this.displayed.assign(view.displayText());
         if(this.onPublishInteger.has_value())
             this.mutationApplied = this.onPublishInteger.value().setValue(this.mutationValue);
-        if(this.onPublishFloat.has_value())
-            this.mutationApplied = this.onPublishFloat.value().setValue(cast<f64>(this.mutationValue));
         return true;
     }
 }
@@ -228,13 +225,6 @@ class PopupToolsFixture : WidgetFixture{
     public Optional<const HitTarget> menuHost()const{
         for(const HitTarget entry : this.m_context.input().targets()){
             if(entry.navigable && entry.popup.instanceGeneration == this.m_menu.instanceGeneration())
-                return Optional<const HitTarget>(entry);
-        }
-        return Optional<const HitTarget>();
-    }
-    public Optional<const HitTarget> menuRow(const u64 key)const{
-        for(const HitTarget entry : this.m_context.input().targets()){
-            if(entry.value == key && entry.popup.instanceGeneration == this.m_menu.instanceGeneration())
                 return Optional<const HitTarget>(entry);
         }
         return Optional<const HitTarget>();

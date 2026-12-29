@@ -69,6 +69,64 @@ StringView ResolveRefractionVariant(const b8 hardware, const b8 diagnostics, con
     return GpuVariantName(RefractionResolveHwPipeline, denseAxis, diagAxis, csgAxis);
 }
 
+b8 RequireRefractionTilePipelines<PipelineSet : IRendererComputePipelines>(mut PipelineSet pipelines){
+    return pipelines.require(GpuShaderId(RefractionClassifyTilesPipeline, "compute"), s_ShaderArchiveDefaultVariant, false)
+        && pipelines.require(GpuShaderId(RefractionClassifyPixelsPipeline, "compute"), s_ShaderArchiveDefaultVariant, false)
+        && pipelines.require(GpuShaderId(RefractionFinalizeTilesPipeline, "compute"), s_ShaderArchiveDefaultVariant, false)
+    ;
+}
+
+b8 RequireRefractionFastCsgPipelines<PipelineSet : IRendererComputePipelines>(mut PipelineSet pipelines){
+    const Name fastId = GpuShaderId(RefractionResolveHwFastCsgPipeline, "compute");
+    if(
+        !pipelines.require(fastId, GpuVariantName(RefractionResolveHwFastCsgPipeline, RefractionResolveHwFastCsgPipeline::NwbCsgSingleCutter::V0), true)
+        || !pipelines.require(fastId, GpuVariantName(RefractionResolveHwFastCsgPipeline, RefractionResolveHwFastCsgPipeline::NwbCsgSingleCutter::V1), true)
+    )
+        return false;
+    const Name tirId = GpuShaderId(RefractionResolveHwFastTirPipeline, "compute");
+    if(
+        !pipelines.require(tirId, GpuVariantName(RefractionResolveHwFastTirPipeline, RefractionResolveHwFastTirPipeline::NwbCsgSingleCutter::V0), true)
+        || !pipelines.require(tirId, GpuVariantName(RefractionResolveHwFastTirPipeline, RefractionResolveHwFastTirPipeline::NwbCsgSingleCutter::V1), true)
+    )
+        return false;
+    const Name analyticId = GpuShaderId(RefractionResolveHwAnalyticCsgPipeline, "compute");
+    if(
+        !pipelines.require(analyticId, GpuVariantName(RefractionResolveHwAnalyticCsgPipeline, RefractionResolveHwAnalyticCsgPipeline::NwbCsgStreamSingleCutter::V0), true)
+        || !pipelines.require(analyticId, GpuVariantName(RefractionResolveHwAnalyticCsgPipeline, RefractionResolveHwAnalyticCsgPipeline::NwbCsgStreamSingleCutter::V1), true)
+    )
+        return false;
+    const Name streamId = GpuShaderId(RefractionResolveHwStreamCsgPipeline, "compute");
+    if(
+        !pipelines.require(streamId, GpuVariantName(RefractionResolveHwStreamCsgPipeline, RefractionResolveHwStreamCsgPipeline::NwbCsgStreamSingleCutter::V0), true)
+        || !pipelines.require(streamId, GpuVariantName(RefractionResolveHwStreamCsgPipeline, RefractionResolveHwStreamCsgPipeline::NwbCsgStreamSingleCutter::V1), true)
+    )
+        return false;
+    if(
+        !pipelines.require(GpuShaderId(RefractionResolveHwShadePipeline, "compute"), s_ShaderArchiveDefaultVariant, false)
+        || !pipelines.require(GpuShaderId(RefractionResolveHwScreenFallbackPipeline, "compute"), s_ShaderArchiveDefaultVariant, false)
+    )
+        return false;
+
+    const Name deferredId = GpuShaderId(RefractionResolveHwDeferredCsgPipeline, "compute");
+    const Array<RefractionResolveHwDeferredCsgPipeline::NwbCsgExactBoxOnly, 4u> cutterVariants(
+        RefractionResolveHwDeferredCsgPipeline::NwbCsgExactBoxOnly::V0,
+        RefractionResolveHwDeferredCsgPipeline::NwbCsgExactBoxOnly::V1,
+        RefractionResolveHwDeferredCsgPipeline::NwbCsgExactBoxOnly::V2,
+        RefractionResolveHwDeferredCsgPipeline::NwbCsgExactBoxOnly::V3
+    );
+    const Array<RefractionResolveHwDeferredCsgPipeline::NwbRefractionAllTransparentRefractive, 2u> materialVariants(
+        RefractionResolveHwDeferredCsgPipeline::NwbRefractionAllTransparentRefractive::V0,
+        RefractionResolveHwDeferredCsgPipeline::NwbRefractionAllTransparentRefractive::V1
+    );
+    for(const RefractionResolveHwDeferredCsgPipeline::NwbCsgExactBoxOnly cutter : cutterVariants){
+        for(const RefractionResolveHwDeferredCsgPipeline::NwbRefractionAllTransparentRefractive material : materialVariants){
+            if(!pipelines.require(deferredId, GpuVariantName(RefractionResolveHwDeferredCsgPipeline, cutter, material), true))
+                return false;
+        }
+    }
+    return true;
+}
+
 b8 RefractionRenderer::prepareRefractionResources(){
     mut Device device = this.m_system.m_graphics.getDevice();
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
@@ -82,29 +140,8 @@ b8 RefractionRenderer::prepareRefractionResources(){
     kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(RefractionClassifyTilesPipeline, "compute"), 0u);
     kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(RefractionClassifyPixelsPipeline, "compute"), 0u);
     kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(RefractionFinalizeTilesPipeline, "compute"), 0u);
-    if(
-        !RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
-            device,
-            this.m_system.m_shaderSystem,
-            GpuShaderId(RefractionClassifyTilesPipeline, "compute"),
-            s_ShaderArchiveDefaultVariant,
-            false
-        )
-        || !RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
-            device,
-            this.m_system.m_shaderSystem,
-            GpuShaderId(RefractionClassifyPixelsPipeline, "compute"),
-            s_ShaderArchiveDefaultVariant,
-            false
-        )
-        || !RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
-            device,
-            this.m_system.m_shaderSystem,
-            GpuShaderId(RefractionFinalizeTilesPipeline, "compute"),
-            s_ShaderArchiveDefaultVariant,
-            false
-        )
-    )
+    RendererComputePipelineRegistration pipelines(s_SubsystemNameRefractive, kernelPipelineCache, device, this.m_system.m_shaderSystem);
+    if(!RequireRefractionTilePipelines(pipelines))
         return false;
 
     const b8 diagnosticsEnabled = this.diagnosticsEnabled();
@@ -116,13 +153,7 @@ b8 RefractionRenderer::prepareRefractionResources(){
         const b8 isDense = dense != 0u;
         const StringView screenVariant = ResolveRefractionVariant(false, diagnosticsEnabled, csg, isDense);
         const b8 existed = kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveScreenPipeline, "compute"), screenVariant).has_value();
-        if(!RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
-            device,
-            this.m_system.m_shaderSystem,
-            GpuShaderId(RefractionResolveScreenPipeline, "compute"),
-            screenVariant,
-            false
-        ))
+        if(!pipelines.require(GpuShaderId(RefractionResolveScreenPipeline, "compute"), screenVariant, false))
             return false;
         if(!existed)
             LogCreatedRefractionResolvePipeline(false, isDense);
@@ -142,149 +173,13 @@ b8 RefractionRenderer::prepareRefractionResources(){
         RayTraceMaterialResources materials(this.m_system.m_graphics, this.m_system.m_rayTracingState.sceneBvh, this.m_system.m_rayTracingState.shadow);
         if(materials.ensureRayTraceMaterialContextSlotsHeapHandle()){
             b8 prepared = true;
-            b8 fastCsgPrepared = false;
-            if(csg && !diagnosticsEnabled){
-                const b8 fastReady = RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
-                    device,
-                    this.m_system.m_shaderSystem,
-                    GpuShaderId(RefractionResolveHwFastCsgPipeline, "compute"),
-                    GpuVariantName(RefractionResolveHwFastCsgPipeline, RefractionResolveHwFastCsgPipeline::NwbCsgSingleCutter::V0),
-                    true
-                ) && RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
-                    device,
-                    this.m_system.m_shaderSystem,
-                    GpuShaderId(RefractionResolveHwFastCsgPipeline, "compute"),
-                    GpuVariantName(RefractionResolveHwFastCsgPipeline, RefractionResolveHwFastCsgPipeline::NwbCsgSingleCutter::V1),
-                    true
-                );
-                const b8 fastTirReady = fastReady && RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
-                    device,
-                    this.m_system.m_shaderSystem,
-                    GpuShaderId(RefractionResolveHwFastTirPipeline, "compute"),
-                    GpuVariantName(RefractionResolveHwFastTirPipeline, RefractionResolveHwFastTirPipeline::NwbCsgSingleCutter::V0),
-                    true
-                ) && RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
-                    device,
-                    this.m_system.m_shaderSystem,
-                    GpuShaderId(RefractionResolveHwFastTirPipeline, "compute"),
-                    GpuVariantName(RefractionResolveHwFastTirPipeline, RefractionResolveHwFastTirPipeline::NwbCsgSingleCutter::V1),
-                    true
-                );
-                const b8 analyticReady = fastTirReady
-                    && RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
-                        device,
-                        this.m_system.m_shaderSystem,
-                        GpuShaderId(RefractionResolveHwAnalyticCsgPipeline, "compute"),
-                        GpuVariantName(RefractionResolveHwAnalyticCsgPipeline, RefractionResolveHwAnalyticCsgPipeline::NwbCsgStreamSingleCutter::V0),
-                        true
-                    )
-                    && RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
-                        device,
-                        this.m_system.m_shaderSystem,
-                        GpuShaderId(RefractionResolveHwAnalyticCsgPipeline, "compute"),
-                        GpuVariantName(RefractionResolveHwAnalyticCsgPipeline, RefractionResolveHwAnalyticCsgPipeline::NwbCsgStreamSingleCutter::V1),
-                        true
-                    );
-                const b8 streamReady = analyticReady
-                    && RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
-                        device,
-                        this.m_system.m_shaderSystem,
-                        GpuShaderId(RefractionResolveHwStreamCsgPipeline, "compute"),
-                        GpuVariantName(RefractionResolveHwStreamCsgPipeline, RefractionResolveHwStreamCsgPipeline::NwbCsgStreamSingleCutter::V0),
-                        true
-                    )
-                    && RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
-                        device,
-                        this.m_system.m_shaderSystem,
-                        GpuShaderId(RefractionResolveHwStreamCsgPipeline, "compute"),
-                        GpuVariantName(RefractionResolveHwStreamCsgPipeline, RefractionResolveHwStreamCsgPipeline::NwbCsgStreamSingleCutter::V1),
-                        true
-                    );
-                const b8 shadeReady = streamReady && RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
-                    device,
-                    this.m_system.m_shaderSystem,
-                    GpuShaderId(RefractionResolveHwShadePipeline, "compute"),
-                    s_ShaderArchiveDefaultVariant,
-                    false
-                );
-                const b8 fallbackReady = shadeReady && RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
-                    device,
-                    this.m_system.m_shaderSystem,
-                    GpuShaderId(RefractionResolveHwScreenFallbackPipeline, "compute"),
-                    s_ShaderArchiveDefaultVariant,
-                    false
-                );
-                fastCsgPrepared = fallbackReady
-                    && RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
-                        device,
-                        this.m_system.m_shaderSystem,
-                        GpuShaderId(RefractionResolveHwDeferredCsgPipeline, "compute"),
-                        GpuVariantName(RefractionResolveHwDeferredCsgPipeline, RefractionResolveHwDeferredCsgPipeline::NwbCsgExactBoxOnly::V0, RefractionResolveHwDeferredCsgPipeline::NwbRefractionAllTransparentRefractive::V0),
-                        true
-                    )
-                    && RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
-                        device,
-                        this.m_system.m_shaderSystem,
-                        GpuShaderId(RefractionResolveHwDeferredCsgPipeline, "compute"),
-                        GpuVariantName(RefractionResolveHwDeferredCsgPipeline, RefractionResolveHwDeferredCsgPipeline::NwbCsgExactBoxOnly::V0, RefractionResolveHwDeferredCsgPipeline::NwbRefractionAllTransparentRefractive::V1),
-                        true
-                    )
-                    && RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
-                        device,
-                        this.m_system.m_shaderSystem,
-                        GpuShaderId(RefractionResolveHwDeferredCsgPipeline, "compute"),
-                        GpuVariantName(RefractionResolveHwDeferredCsgPipeline, RefractionResolveHwDeferredCsgPipeline::NwbCsgExactBoxOnly::V1, RefractionResolveHwDeferredCsgPipeline::NwbRefractionAllTransparentRefractive::V0),
-                        true
-                    )
-                    && RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
-                        device,
-                        this.m_system.m_shaderSystem,
-                        GpuShaderId(RefractionResolveHwDeferredCsgPipeline, "compute"),
-                        GpuVariantName(RefractionResolveHwDeferredCsgPipeline, RefractionResolveHwDeferredCsgPipeline::NwbCsgExactBoxOnly::V1, RefractionResolveHwDeferredCsgPipeline::NwbRefractionAllTransparentRefractive::V1),
-                        true
-                    )
-                    && RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
-                        device,
-                        this.m_system.m_shaderSystem,
-                        GpuShaderId(RefractionResolveHwDeferredCsgPipeline, "compute"),
-                        GpuVariantName(RefractionResolveHwDeferredCsgPipeline, RefractionResolveHwDeferredCsgPipeline::NwbCsgExactBoxOnly::V2, RefractionResolveHwDeferredCsgPipeline::NwbRefractionAllTransparentRefractive::V0),
-                        true
-                    )
-                    && RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
-                        device,
-                        this.m_system.m_shaderSystem,
-                        GpuShaderId(RefractionResolveHwDeferredCsgPipeline, "compute"),
-                        GpuVariantName(RefractionResolveHwDeferredCsgPipeline, RefractionResolveHwDeferredCsgPipeline::NwbCsgExactBoxOnly::V2, RefractionResolveHwDeferredCsgPipeline::NwbRefractionAllTransparentRefractive::V1),
-                        true
-                    )
-                    && RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
-                        device,
-                        this.m_system.m_shaderSystem,
-                        GpuShaderId(RefractionResolveHwDeferredCsgPipeline, "compute"),
-                        GpuVariantName(RefractionResolveHwDeferredCsgPipeline, RefractionResolveHwDeferredCsgPipeline::NwbCsgExactBoxOnly::V3, RefractionResolveHwDeferredCsgPipeline::NwbRefractionAllTransparentRefractive::V0),
-                        true
-                    )
-                    && RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
-                        device,
-                        this.m_system.m_shaderSystem,
-                        GpuShaderId(RefractionResolveHwDeferredCsgPipeline, "compute"),
-                        GpuVariantName(RefractionResolveHwDeferredCsgPipeline, RefractionResolveHwDeferredCsgPipeline::NwbCsgExactBoxOnly::V3, RefractionResolveHwDeferredCsgPipeline::NwbRefractionAllTransparentRefractive::V1),
-                        true
-                    )
-                ;
-            }
-            if(!csg || diagnosticsEnabled || !fastCsgPrepared){
+            const b8 fastCsgPrepared = csg && !diagnosticsEnabled && RequireRefractionFastCsgPipelines(pipelines);
+            if(!fastCsgPrepared){
                 for(usize dense = 0u; dense < s_RefractionDiagnosticDensityVariantCount; ++dense){
                     const b8 isDense = dense != 0u;
                     const StringView hwVariant = ResolveRefractionVariant(true, diagnosticsEnabled, csg, isDense);
                     const b8 existed = kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwPipeline, "compute"), hwVariant).has_value();
-                    if(!RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
-                        device,
-                        this.m_system.m_shaderSystem,
-                        GpuShaderId(RefractionResolveHwPipeline, "compute"),
-                        hwVariant,
-                        true
-                    )){
+                    if(!pipelines.require(GpuShaderId(RefractionResolveHwPipeline, "compute"), hwVariant, true)){
                         prepared = false;
                         break;
                     }
@@ -292,10 +187,7 @@ b8 RefractionRenderer::prepareRefractionResources(){
                         LogCreatedRefractionResolvePipeline(true, isDense);
                 }
             }
-            else{
-                prepared = false;
-            }
-            state.m_refractionUseHardwareTrace = fastCsgPrepared || prepared;
+            state.m_refractionUseHardwareTrace = prepared;
         }
     }
     return true;
@@ -309,10 +201,8 @@ RayTracingRefractionGraphResources RefractionRenderer::snapshotRefractionGraphRe
     const RtRefractionState refractionState = this.m_system.m_rayTracingState.m_refraction;
     const GpuKernelPipelineCache kernelPipelineCache = this.m_system.kernelPipelineCache();
     resources.viewBuffer = view.buffer;
-    resources.tilePipelinesReady = kernelPipelineCache.findPipeline(GpuShaderId(RefractionClassifyTilesPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
-        && kernelPipelineCache.findPipeline(GpuShaderId(RefractionClassifyPixelsPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
-        && kernelPipelineCache.findPipeline(GpuShaderId(RefractionFinalizeTilesPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
-    ;
+    RendererComputePipelineLookup pipelines(kernelPipelineCache);
+    resources.tilePipelinesReady = RequireRefractionTilePipelines(pipelines);
     resources.screenFallbackReady = kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveScreenPipeline, "compute"), GpuVariantName(RefractionResolveScreenPipeline, RefractionResolveScreenPipeline::NwbRefractionDenseGrid::V0)).has_value()
         && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveScreenPipeline, "compute"), GpuVariantName(RefractionResolveScreenPipeline, RefractionResolveScreenPipeline::NwbRefractionDenseGrid::V1)).has_value()
     ;
@@ -322,57 +212,15 @@ RayTracingRefractionGraphResources RefractionRenderer::snapshotRefractionGraphRe
     const b8 diagnosticsEnabled = this.diagnosticsEnabled();
     resources.diagnosticsEnabled = diagnosticsEnabled;
     resources.csgEnabled = csg;
-    b8 allExactBoxes = csg;
-    b8 allBuiltInAnalytic = csg;
-    for(const NwbCsgCutter cutter : this.m_system.m_lightSpaceShadow.m_csg.snapshot.cutters){
-        const u32 cutterFlags = cutter.localHalfExtentsZFlags >> 16u;
-        if((cutterFlags & s_ShaderCsgCutterFlagExactBox) == 0u)
-            allExactBoxes = false;
-        if((cutterFlags & s_ShaderCsgCutterFlagBuiltInAnalyticMask) == 0u)
-            allBuiltInAnalytic = false;
-        if(!allExactBoxes && !allBuiltInAnalytic)
-            break;
-    }
-    resources.csgAllExactBoxes = allExactBoxes;
-    resources.csgAllBuiltInAnalytic = allBuiltInAnalytic;
-    b8 singleExactBoxCutter = allExactBoxes;
-    if(singleExactBoxCutter){
-        for(const CsgShadowReceiverRangeGpu range : this.m_system.m_lightSpaceShadow.m_csg.snapshot.receiverRanges){
-            if((range.flags & s_ShaderCsgRayReceiverActive) == 0u)
-                continue;
-            if((range.flags & s_ShaderCsgRayReceiverUnsupported) != 0u || range.cutterCount > 1u){
-                singleExactBoxCutter = false;
-                break;
-            }
-        }
-    }
-    resources.csgSingleExactBoxCutter = singleExactBoxCutter;
+    resources.csgAllExactBoxes = this.m_system.m_lightSpaceShadow.m_csg.snapshot.cutterClassification.allExactBoxes;
+    resources.csgAllBuiltInAnalytic = this.m_system.m_lightSpaceShadow.m_csg.snapshot.cutterClassification.allBuiltInAnalytic;
+    resources.csgSingleExactBoxCutter = this.m_system.m_lightSpaceShadow.m_csg.snapshot.singleExactBoxCutter;
     resources.csgAllTransparentRefractive = refractionState.m_refractionAllTransparentRefractive;
     if(resources.usesHardwareTrace){
         resources.hardwarePipelinesReady = kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwPipeline, "compute"), ResolveRefractionVariant(true, diagnosticsEnabled, csg, false)).has_value()
             && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwPipeline, "compute"), ResolveRefractionVariant(true, diagnosticsEnabled, csg, true)).has_value()
         ;
-        resources.fastCsgPipelinesReady = csg
-            && !diagnosticsEnabled
-            && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwFastCsgPipeline, "compute"), GpuVariantName(RefractionResolveHwFastCsgPipeline, RefractionResolveHwFastCsgPipeline::NwbCsgSingleCutter::V0)).has_value()
-            && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwFastCsgPipeline, "compute"), GpuVariantName(RefractionResolveHwFastCsgPipeline, RefractionResolveHwFastCsgPipeline::NwbCsgSingleCutter::V1)).has_value()
-            && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwFastTirPipeline, "compute"), GpuVariantName(RefractionResolveHwFastTirPipeline, RefractionResolveHwFastTirPipeline::NwbCsgSingleCutter::V0)).has_value()
-            && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwFastTirPipeline, "compute"), GpuVariantName(RefractionResolveHwFastTirPipeline, RefractionResolveHwFastTirPipeline::NwbCsgSingleCutter::V1)).has_value()
-            && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwAnalyticCsgPipeline, "compute"), GpuVariantName(RefractionResolveHwAnalyticCsgPipeline, RefractionResolveHwAnalyticCsgPipeline::NwbCsgStreamSingleCutter::V0)).has_value()
-            && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwAnalyticCsgPipeline, "compute"), GpuVariantName(RefractionResolveHwAnalyticCsgPipeline, RefractionResolveHwAnalyticCsgPipeline::NwbCsgStreamSingleCutter::V1)).has_value()
-            && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwStreamCsgPipeline, "compute"), GpuVariantName(RefractionResolveHwStreamCsgPipeline, RefractionResolveHwStreamCsgPipeline::NwbCsgStreamSingleCutter::V0)).has_value()
-            && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwStreamCsgPipeline, "compute"), GpuVariantName(RefractionResolveHwStreamCsgPipeline, RefractionResolveHwStreamCsgPipeline::NwbCsgStreamSingleCutter::V1)).has_value()
-            && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwShadePipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
-            && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwScreenFallbackPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
-            && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwDeferredCsgPipeline, "compute"), GpuVariantName(RefractionResolveHwDeferredCsgPipeline, RefractionResolveHwDeferredCsgPipeline::NwbCsgExactBoxOnly::V0, RefractionResolveHwDeferredCsgPipeline::NwbRefractionAllTransparentRefractive::V0)).has_value()
-            && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwDeferredCsgPipeline, "compute"), GpuVariantName(RefractionResolveHwDeferredCsgPipeline, RefractionResolveHwDeferredCsgPipeline::NwbCsgExactBoxOnly::V0, RefractionResolveHwDeferredCsgPipeline::NwbRefractionAllTransparentRefractive::V1)).has_value()
-            && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwDeferredCsgPipeline, "compute"), GpuVariantName(RefractionResolveHwDeferredCsgPipeline, RefractionResolveHwDeferredCsgPipeline::NwbCsgExactBoxOnly::V1, RefractionResolveHwDeferredCsgPipeline::NwbRefractionAllTransparentRefractive::V0)).has_value()
-            && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwDeferredCsgPipeline, "compute"), GpuVariantName(RefractionResolveHwDeferredCsgPipeline, RefractionResolveHwDeferredCsgPipeline::NwbCsgExactBoxOnly::V1, RefractionResolveHwDeferredCsgPipeline::NwbRefractionAllTransparentRefractive::V1)).has_value()
-            && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwDeferredCsgPipeline, "compute"), GpuVariantName(RefractionResolveHwDeferredCsgPipeline, RefractionResolveHwDeferredCsgPipeline::NwbCsgExactBoxOnly::V2, RefractionResolveHwDeferredCsgPipeline::NwbRefractionAllTransparentRefractive::V0)).has_value()
-            && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwDeferredCsgPipeline, "compute"), GpuVariantName(RefractionResolveHwDeferredCsgPipeline, RefractionResolveHwDeferredCsgPipeline::NwbCsgExactBoxOnly::V2, RefractionResolveHwDeferredCsgPipeline::NwbRefractionAllTransparentRefractive::V1)).has_value()
-            && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwDeferredCsgPipeline, "compute"), GpuVariantName(RefractionResolveHwDeferredCsgPipeline, RefractionResolveHwDeferredCsgPipeline::NwbCsgExactBoxOnly::V3, RefractionResolveHwDeferredCsgPipeline::NwbRefractionAllTransparentRefractive::V0)).has_value()
-            && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwDeferredCsgPipeline, "compute"), GpuVariantName(RefractionResolveHwDeferredCsgPipeline, RefractionResolveHwDeferredCsgPipeline::NwbCsgExactBoxOnly::V3, RefractionResolveHwDeferredCsgPipeline::NwbRefractionAllTransparentRefractive::V1)).has_value()
-        ;
+        resources.fastCsgPipelinesReady = csg && !diagnosticsEnabled && RequireRefractionFastCsgPipelines(pipelines);
     }
     if(diagnosticsEnabled){
         const RefractionStatistics metadata = MakeRefractionSnapshotMetadata(

@@ -32,7 +32,6 @@ class RadioSource : IListDataSource{
     public TestObserved<String> m_label;
     public Optional<mut RadioGroupState> m_state;
     public Optional<mut Builder> m_builder;
-    public Optional<mut PopupState> m_popup;
     public TestObserved<RadioCallbackSite> m_site = TestObserved<RadioCallbackSite>(RadioCallbackSite::None);
     public UiFixtureRadioMutation m_mutation = UiFixtureRadioMutation::None;
 
@@ -84,11 +83,6 @@ class RadioSource : IListDataSource{
         else
             this.m_mutation = UiFixtureRadioMutation::ResetBuilder;
     }
-    public void armClose(mut PopupState popup, const RadioCallbackSite site){
-        this.m_popup = Optional<mut PopupState>(popup);
-        this.m_site.value() = site;
-        this.m_mutation = UiFixtureRadioMutation::ClosePopup;
-    }
     public u64 rawCount()const{ return ComputeRadioFixtureRawCount(this.m_count, this.m_removed); }
     public u64 rawKey(const u64 index)const{
         return ComputeRadioFixtureRawKey(this.m_count, this.m_removed, this.m_reverse, this.m_duplicate, index);
@@ -110,8 +104,6 @@ class RadioSource : IListDataSource{
             ++this.m_generation.value();
         else if(this.m_mutation == UiFixtureRadioMutation::ResetBuilder || this.m_mutation == UiFixtureRadioMutation::PanelBuilder)
             ApplyRadioSourceBuilderMutation(this.m_mutation, this, this.m_builder.value());
-        else if(this.m_mutation == UiFixtureRadioMutation::ClosePopup)
-            this.m_popup.value().close();
     }
 }
 
@@ -168,7 +160,6 @@ class RadioGroupFixture : WidgetFixture{
         return AcceptRadioGroupFixture(this, generation, options, bounds);
     }
     public WidgetId host()const{ return RadioGroupFixtureHost(this); }
-    public b8 hasChoice(const u64 keyValue, const RadioGroupState state)const{ return this.tryChoice(keyValue, state).has_value(); }
     public Expected<RadioGroupChoicePlacement> tryChoice(const u64 keyValue, const RadioGroupState state)const{
         return TryFindRadioGroupChoice(keyValue, state);
     }
@@ -180,12 +171,6 @@ class RadioGroupFixture : WidgetFixture{
     public void expectAccepted(const UiFixtureAcceptedInputState<128u> saved, const b8 focus)const{ this.expectAccepted(saved, focus, true); }
     public void expectAccepted(const UiFixtureAcceptedInputState<128u> saved, const b8 focus, const b8 popupScopes)const{
         ExpectAcceptedInput<128u>(this.m_context.input(), saved, false, focus, popupScopes, true);
-    }
-    public usize regionQuads(const DrawSnapshot snapshot, const Name name)const{
-        const Expected<UiSkinRegion> region = this.m_skin.tryFindRegion(name);
-        if(region.has_value())
-            return CountUiSkinRegionQuads(region.value(), this.m_skin.atlasWidth(), snapshot);
-        return 0u;
     }
 }
 

@@ -125,18 +125,6 @@ u32 NwbCsgReceiverPixelClipStateFromRange(
     return 0u;
 }
 
-u32 NwbCsgReceiverPixelClipState(
-    const u32 csgContextHeapSlot,
-    const u32 receiverIndex,
-    const VectorSingle rasterPosition,
-    const VectorSingle worldPosition,
-    const f32 worldDistanceTolerance,
-    const f32 intervalDistanceTolerance
-){
-    const NwbCsgReceiverRange receiverRange = NwbCsgReceiverRanges(csgContextHeapSlot).loadUniform(receiverIndex);
-    return NwbCsgReceiverPixelClipStateFromRange(csgContextHeapSlot, receiverRange, rasterPosition, worldPosition, worldDistanceTolerance, intervalDistanceTolerance);
-}
-
 u32 NwbCsgClassifyMeshlet(const u32 csgContextHeapSlot, const u32 receiverIndex, const VectorSingle center, const f32 radius){
     const NwbCsgReceiverRange receiverRange = NwbCsgReceiverRanges(csgContextHeapSlot).loadUniform(receiverIndex);
     const GpuBuffer<NwbCsgCutter> cutters = NwbCsgCutters(csgContextHeapSlot);

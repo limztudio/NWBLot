@@ -26,15 +26,15 @@ i32 RunPipelineOptions(mut PipelineOptions options){
     if(!roots.has_value())
         return s_PipelineExitFailure;
     build.assetRoots = roots.value();
-    const auto logicRoots = ResolvePipelineLogicRoots(build.repoRoot, options.logicRoots, "AssetBuilder");
+    const auto logicRoots = ResolvePipelineScriptRoots(build.repoRoot, options.logicRoots, "AssetBuilder", "logic");
     if(!logicRoots.has_value())
         return s_PipelineExitFailure;
     build.logicRoots = logicRoots.value();
-    const auto subsystemRoots = ResolvePipelineSubsystemRoots(build.repoRoot, options.subsystemRoots, "AssetBuilder");
+    const auto subsystemRoots = ResolvePipelineScriptRoots(build.repoRoot, options.subsystemRoots, "AssetBuilder", "subsystem");
     if(!subsystemRoots.has_value())
         return s_PipelineExitFailure;
     build.subsystemRoots = subsystemRoots.value();
-    const auto shaderRoots = ResolvePipelineShaderRoots(build.repoRoot, options.shaderRoots, "AssetBuilder");
+    const auto shaderRoots = ResolvePipelineScriptRoots(build.repoRoot, options.shaderRoots, "AssetBuilder", "shader");
     if(!shaderRoots.has_value())
         return s_PipelineExitFailure;
     build.shaderRoots = shaderRoots.value();

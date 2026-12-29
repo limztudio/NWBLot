@@ -49,72 +49,26 @@ u64 ComputeOpaqueBufferByteRangeLength(const usize elementCount, const usize ele
     return cast<u64>(elementCount * elementStrideBytes);
 }
 
-b8 HasRequiredGraphicsPrefixTimingSlots(const usize timingSlotCount){
-    return timingSlotCount >= cast<usize>(DeferredGraphicsPrefixTimingSlot::kCount);
-}
-
-b8 IsGraphicsPrefixCoreResourcesValid(
-    const b8 targetsValid,
-    const b8 shadowPrepareTaskValid,
-    const b8 lightingResourcesValid,
-    const b8 albedoValid,
-    const b8 normalValid,
-    const b8 worldPositionValid,
-    const b8 specularRoughnessValid,
-    const b8 depthValid,
-    const b8 opaqueColorValid,
-    const b8 sceneShadingValid,
-    const b8 lightsValid,
-    const b8 meshViewValid,
-    const b8 currentBindlessSlotsValid,
-    const b8 materialContextSlotsValid
-){
-    return
-        targetsValid
-        && shadowPrepareTaskValid
-        && lightingResourcesValid
-        && albedoValid
-        && normalValid
-        && worldPositionValid
-        && specularRoughnessValid
-        && depthValid
-        && opaqueColorValid
-        && sceneShadingValid
-        && lightsValid
-        && meshViewValid
-        && currentBindlessSlotsValid
-        && materialContextSlotsValid
-    ;
-}
-
-b8 IsGraphicsPrefixOpaqueCsgResourcesValid(
-    const b8 hasOpaqueCsgFrameWork,
-    const b8 csgCapBackNormalValid,
-    const b8 csgIntervalDepthValid,
-    const b8 csgIntervalIdValid,
-    const b8 csgReceiverEventDataValid,
-    const b8 csgReceiverEventCountValid,
-    const b8 csgReceiverSpanDataValid,
-    const b8 csgReceiverSpanCountValid,
-    const b8 csgRemovedIntervalDepthValid,
-    const b8 csgRemovedIntervalCapNormalValid,
-    const b8 csgRemovedIntervalDataValid,
-    const b8 csgRemovedIntervalCountValid
-){
-    if(!hasOpaqueCsgFrameWork)
-        return true;
-    return
-        csgCapBackNormalValid
-        && csgIntervalDepthValid
-        && csgIntervalIdValid
-        && csgReceiverEventDataValid
-        && csgReceiverEventCountValid
-        && csgReceiverSpanDataValid
-        && csgReceiverSpanCountValid
-        && csgRemovedIntervalDepthValid
-        && csgRemovedIntervalCapNormalValid
-        && csgRemovedIntervalDataValid
-        && csgRemovedIntervalCountValid
+b8 GraphicsPrefixResourcesValid(const DeferredGraphResourceImportResult resources, const b8 hasOpaqueCsgFrameWork){
+    return resources.albedo.valid()
+        && resources.normal.valid()
+        && resources.worldPosition.valid()
+        && resources.specularRoughness.valid()
+        && resources.depth.valid()
+        && resources.opaqueColor.valid()
+        && resources.sceneShading.valid()
+        && resources.lights.valid()
+        && resources.meshView.valid()
+        && resources.currentBindlessSlots.valid()
+        && resources.materialContextSlots.valid()
+        && (!hasOpaqueCsgFrameWork || (
+            resources.csgReceiverEventData.valid()
+            && resources.csgReceiverEventCount.valid()
+            && resources.csgRemovedIntervalDepth.valid()
+            && resources.csgRemovedIntervalCapNormal.valid()
+            && resources.csgRemovedIntervalData.valid()
+            && resources.csgRemovedIntervalCount.valid()
+        ))
     ;
 }
 
@@ -149,7 +103,6 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
 
     this.m_graphicsPrefixMeshViewSetupTask = GpuTaskId();
     this.m_graphicsPrefixSceneShadingSetupTask = GpuTaskId();
-    this.m_graphicsPrefixCsgIntervalClearFirstTask = GpuTaskId();
     this.m_graphicsPrefixCsgIntervalClearTask = GpuTaskId();
     this.resetGraphicsPrefixTaskState();
     this.m_graphicsPrefixMeshViewSetupReady = false;
@@ -158,47 +111,17 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
     const DeferredLightingGraphResources deferredLightingResources = context.deferred.lightingGraphResources();
 
     if(
-        !IsGraphicsPrefixCoreResourcesValid(
-            deferredTargets.valid(),
-            shadowPrepareTask.valid(),
-            deferredLightingResources.valid(),
-            resources.albedo.valid(),
-            resources.normal.valid(),
-            resources.worldPosition.valid(),
-            resources.specularRoughness.valid(),
-            resources.depth.valid(),
-            resources.opaqueColor.valid(),
-            resources.sceneShading.valid(),
-            resources.lights.valid(),
-            resources.meshView.valid(),
-            resources.currentBindlessSlots.valid(),
-            resources.materialContextSlots.valid()
-        )
-        || !IsGraphicsPrefixOpaqueCsgResourcesValid(
-            hasOpaqueCsgFrameWork,
-            resources.csgCapBackNormal.valid(),
-            resources.csgIntervalDepth.valid(),
-            resources.csgIntervalId.valid(),
-            resources.csgReceiverEventData.valid(),
-            resources.csgReceiverEventCount.valid(),
-            resources.csgReceiverSpanData.valid(),
-            resources.csgReceiverSpanCount.valid(),
-            resources.csgRemovedIntervalDepth.valid(),
-            resources.csgRemovedIntervalCapNormal.valid(),
-            resources.csgRemovedIntervalData.valid(),
-            resources.csgRemovedIntervalCount.valid()
-        )
-        || !HasRequiredGraphicsPrefixTimingSlots(timingTickets.size())
+        !deferredTargets.valid()
+        || !shadowPrepareTask.valid()
+        || !deferredLightingResources.valid()
+        || !GraphicsPrefixResourcesValid(resources, hasOpaqueCsgFrameWork)
+        || timingTickets.size() < cast<usize>(DeferredGraphicsPrefixTimingSlot::kCount)
     )
         return MakeUnexpected(Failure());
     for(usize timingSlot = 0u; timingSlot < cast<usize>(DeferredGraphicsPrefixTimingSlot::kCount); ++timingSlot){
         if(!timingTickets[timingSlot].has_value())
             return MakeUnexpected(Failure());
     }
-    const TextureSubresourceSet csgPeelSubresources(0u, 1u, 0u, deferredTargets.csgPeelLayerCount);
-    const TextureSubresourceSet csgReceiverEventDataSubresources(0u, 1u, 0u, deferredTargets.csgReceiverEventLayerCount);
-    const TextureSubresourceSet csgReceiverEventCountSubresources(0u, 1u, 0u, 1u);
-
     const RayTracingLightingClassificationInput rayTracingLightingInput = context.rayTracing.snapshotLightingClassificationInput();
     PrefixSceneUploadBuilder prefixSceneUploadBuilder(context.graph, context.deferred, context.mesh, context.graphics);
     PrefixSceneUploadInputs prefixInputs(meshViewState,
@@ -306,30 +229,28 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
     );
 
     OpaqueCsgIntervalClearBuilder opaqueCsgIntervalClearBuilder(context.graph, context.csg);
-    OpaqueCsgIntervalClearInputs clearInputs;
-    clearInputs.workRegion = csgFrameData.workRegion;
-    clearInputs.width = deferredTargets.width;
-    clearInputs.height = deferredTargets.height;
-    clearInputs.csgIntervalId = resources.csgIntervalId;
+    CsgIntervalRectClearDesc clearInputs;
+    clearInputs.identity = s_RenderNameRenderGraphicsPrefixCsgReceiverEventCountClear;
+    clearInputs.markerLabel = "CSG Receiver Event Count Clear";
+    clearInputs.warningMessage = "RendererSystem: could not declare graph-owned opaque CSG receiver-event clear";
+    if(hasOpaqueCsgFrameWork)
+        clearInputs.clearRect = ToCoreRect(csgFrameData.workRegion.resolveRect(deferredTargets.width, deferredTargets.height));
     clearInputs.csgReceiverEventCount = resources.csgReceiverEventCount;
     clearInputs.csgRemovedIntervalCount = resources.csgRemovedIntervalCount;
-    clearInputs.csgPeelSubresources = csgPeelSubresources;
-    clearInputs.csgReceiverEventCountSubresources = csgReceiverEventCountSubresources;
+    clearInputs.csgReceiverEventCountSubresources = resources.csgReceiverEventCountSubresources;
     clearInputs.csgRemovedIntervalCountSubresources = resources.csgRemovedIntervalCountSubresources;
     clearInputs.csgReceiverEventCountDescriptor = deferredTargets.bindless.slots.csgReceiverEventCount;
     clearInputs.csgRemovedIntervalCountDescriptor = deferredTargets.bindless.slots.csgRemovedIntervalCount;
     clearInputs.dependencyTask = csgFrameUploadTask;
-    clearInputs.hasOpaqueCsgFrameWork = hasOpaqueCsgFrameWork;
-    auto opaqueCsgIntervalClearResult = opaqueCsgIntervalClearBuilder.declare(clearInputs, csgIntervalClearTimingState);
+    auto opaqueCsgIntervalClearResult = opaqueCsgIntervalClearBuilder.declare(clearInputs, hasOpaqueCsgFrameWork, csgIntervalClearTimingState);
     if(!opaqueCsgIntervalClearResult.has_value()){
         warning("RendererSystem: could not declare opaque CSG interval clears");
         return MakeUnexpected(Failure());
     }
-    this.m_graphicsPrefixCsgIntervalClearFirstTask = opaqueCsgIntervalClearResult.value().clearFirstTask;
-    this.m_graphicsPrefixCsgIntervalClearTask = opaqueCsgIntervalClearResult.value().clearTask;
+    this.m_graphicsPrefixCsgIntervalClearTask = opaqueCsgIntervalClearResult.value();
     GpuTaskId csgIntervalClearTask = csgFrameUploadTask;
     if(hasOpaqueCsgFrameWork)
-        csgIntervalClearTask = opaqueCsgIntervalClearResult.value().clearTask;
+        csgIntervalClearTask = this.m_graphicsPrefixCsgIntervalClearTask;
 
     const BufferRange materialInstanceRange(0u, ComputeOpaqueBufferByteRangeLength(instanceData.size(), sizeof(NwbMeshInstanceData)));
     const BufferRange materialTypedRange(0u, ComputeOpaqueBufferByteRangeLength(materialTypedBytes.size(), 1u));
@@ -380,13 +301,12 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
     gbufferUses.materialTypedRange = materialTypedRange;
     gbufferUses.csgReceiverRange = csgReceiverRange;
     gbufferUses.csgCutterRange = csgCutterRange;
-    gbufferUses.csgPeelSubresources = csgPeelSubresources;
-    gbufferUses.csgReceiverEventDataSubresources = csgReceiverEventDataSubresources;
-    gbufferUses.csgReceiverEventCountSubresources = csgReceiverEventCountSubresources;
     gbufferUses.hasOpaqueDrawItems = hasOpaqueDrawItems;
     gbufferUses.hasCsgFrameGpuWork = hasCsgFrameGpuWork;
-    gbufferUses.hasOpaqueCsgFrameWork = hasOpaqueCsgFrameWork;
-    AppendOpaqueGbufferResourceUses(resources, gbufferUses, gbufferResourceUses);
+    OpaqueGbufferPass gbufferPassKind = OpaqueGbufferPass::Regular;
+    if(hasOpaqueCsgFrameWork)
+        gbufferPassKind = OpaqueGbufferPass::CsgReceiver;
+    AppendOpaqueGbufferResourceUses(resources, gbufferUses, gbufferPassKind, gbufferResourceUses);
     const GpuTaskResourceSetUse gbufferMaterialGeometrySetUse = MakeResourceSetUse(gbufferMaterialGeometrySet, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read);
     const GpuTaskResourceSetUse gbufferMaterialSampledTextureSetUse = MakeResourceSetUse(gbufferMaterialSampledTextureSet, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read);
     const GpuTaskResourceSetUse opaqueComputeEmulationOutputUavSetUse = MakeResourceSetUse(opaqueComputeEmulationOutputSet, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Write);
@@ -518,15 +438,10 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
         intervalInputs.regularComputeEmulationOutputSet = opaqueComputeEmulationOutputSet;
         intervalInputs.regularComputeEmulationOutputStatesGraphOwned = opaqueComputeEmulationOutputStatesGraphOwned;
         intervalInputs.intervalSampleTimingTicket = Optional<const GraphicsPrefixTimingTicket>(timingTickets[cast<usize>(DeferredGraphicsPrefixTimingSlot::CsgIntervalSample)]);
-        intervalInputs.materialInstanceRange = materialInstanceRange;
-        intervalInputs.materialTypedRange = materialTypedRange;
-        intervalInputs.csgReceiverRange = csgReceiverRange;
-        intervalInputs.csgCutterRange = csgCutterRange;
+        intervalInputs.gbufferUses = gbufferUses;
         intervalInputs.dependencyTask = gbufferCompletionTask;
         intervalInputs.instanceCount = instanceData.size();
         intervalInputs.materialTypedByteCount = materialTypedBytes.size();
-        intervalInputs.hasOpaqueDrawItems = hasOpaqueDrawItems;
-        intervalInputs.hasCsgFrameGpuWork = hasCsgFrameGpuWork;
         const auto opaqueCsgTasks = opaqueCsgIntervalStage.declare(intervalInputs, objectGeometry);
         if(!opaqueCsgTasks.has_value())
             return MakeUnexpected(Failure());

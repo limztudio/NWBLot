@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/renderer_frame_pipeline.adhd>
 #include <impl/ecs_render/execute/frame_execute_timing_state.adhd>
 #include <impl/ecs_render/execute/types.adhd>
 #include <impl/ecs_render/avboit/task_graph_stage.adhd>
@@ -11,8 +12,7 @@
 
 
 class DeferredFrameTopologyResult{
-    public Array<GpuTaskId, s_GraphicsPrefixTimingTaskCount> graphicsPrefixTimingTasks;
-    public usize graphicsPrefixUniquePacketCount = 0u;
+    public Array<GpuTaskId, s_GraphicsPrefixTimingTaskCount> graphicsPrefixPacketTasks;
     public RendererAvboitTaskGraphValidation avboitValidation;
     public GpuTaskId terminalPresentationTask;
     public Optional<GpuPhysicalQueueInfo> surfelGiCounterReadbackQueue;
@@ -40,6 +40,13 @@ class DeferredFrameTopologyValidator : NoCopy{
         const b8 laggedLightingHistoryWriterWaitPending,
         const b8 surfelCounterReadbackCompletionValid,
         mut FrameExecuteTimingState timing
+    )const;
+
+    public Expected<usize> bindNormalTimingTickets(
+        const DeferredFrameTopologyResult topology,
+        const b8 hardwareShadowSupported,
+        mut FrameExecuteTimingState timing,
+        mut Span<GpuTaskGraphTaskTimingTicket> tickets
     )const;
 }
 

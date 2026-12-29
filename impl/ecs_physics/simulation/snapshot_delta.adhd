@@ -11,9 +11,6 @@
 class DeltaSnapshotScratch{
     public Vector<u8> curBuf;
     public Vector<u32> dirtyIndices;
-    public Vector<u8> elemBlobs;
-    public Vector<u32> elemStarts;
-    public Vector<u32> elemLens;
 }
 
 b8 SnapF32BitsEqual(const f32 a, const f32 b){

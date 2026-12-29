@@ -15,30 +15,25 @@
 class NwbSmokeCsgEventDataBxdf : INwbDeferredBxdf{
     public VectorHalf evaluate(const NwbBxdfSurface surface, const i32x2u pixel, const DeferredBindlessResourceSlots resources)const override{
 #ifdef NWB_GRAPHICS_DEFERRED_LIGHTING_FRAMEWORK_ADHD
-        u32 eventLayers = 0u;
-        if(!NwbCsgDiagnosticEventBounds(resources, pixel, eventLayers))
+        NwbCsgDiagnosticEvents events;
+        if(!NwbCsgLoadDiagnosticEvents(resources, pixel, events))
             return VectorHalf(0.0h);
-
-        const f16 spanState = NwbCsgDiagnosticSpanState(resources, pixel);
-        u32 receiverIndex = 0u;
-        if(!NwbCsgDiagnosticReceiverIndex(resources, pixel, receiverIndex))
+        const f16 spanState = NwbCsgDiagnosticSpanState(NwbCsgDiagnosticSpanCounts(resources, events));
+        const u32 receiverIndex = NwbCsgDiagnosticReceiverIndex(resources, events.pixel);
+        if(receiverIndex == s_ShaderCsgInvalidReceiverIndex)
             return VectorHalf(spanState, 0.0h, 0.0h, 0.0h);
 
-        const u32 px = cast<u32>(pixel.x);
-        const u32 py = cast<u32>(pixel.y);
-        const u32 eventCount = resources.csgReceiverEventCount.load(u32x3u(px, py, 0u));
-        const u32 count = Min(eventCount, Min(eventLayers, s_ShaderCsgReceiverEventLayerCount));
         b8 hasFront = false;
         b8 hasBack = false;
         f32 frontDepth = 0.0f;
         f32 backDepth = 0.0f;
         [unroll] for(u32 index = 0u; index < s_ShaderCsgReceiverEventLayerCount; ++index){
-            if(index >= count)
+            if(index >= events.storedCount)
                 break;
-            const u32x2u data = resources.csgReceiverEventData.load(u32x3u(px, py, index));
+            const u32x2u data = resources.csgReceiverEventData.load(u32x3u(events.pixel.x, events.pixel.y, index));
             const u32 eventReceiverIndex = data.x >> 1u;
             const u32 faceSign = data.x & 1u;
-            if(receiverIndex == s_ShaderCsgInvalidReceiverIndex || eventReceiverIndex != receiverIndex)
+            if(eventReceiverIndex != receiverIndex)
                 continue;
             if(faceSign == s_ShaderCsgReceiverEventFaceFront){
                 hasFront = true;
@@ -50,7 +45,7 @@ class NwbSmokeCsgEventDataBxdf : INwbDeferredBxdf{
             }
         }
 
-        const b8 matchingPair = eventCount == s_ShaderCsgDiagnosticExpectedPairEventCount && hasFront && hasBack;
+        const b8 matchingPair = events.rawCount == s_ShaderCsgReceiverEventPairCount && hasFront && hasBack;
         const b8 orderedDepths = hasFront && hasBack && IsFinite(frontDepth) && IsFinite(backDepth) && backDepth > frontDepth;
 
         f16 matchingPairValue = 0.0h;

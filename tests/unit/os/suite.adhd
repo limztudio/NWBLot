@@ -18,8 +18,6 @@ type OsSessionHook = Func<128u, void(const TextInputSessionToken)>;
 type ClipboardChannelEnum = ClipboardChannel;
 type ClipboardAdmissionEnum = ClipboardAdmission;
 type TextInputAdmissionEnum = TextInputAdmission;
-type TextInputDeletionBasisEnum = TextInputDeletionBasis;
-type TextInputEventKindEnum = TextInputEventKind;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

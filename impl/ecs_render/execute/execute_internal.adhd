@@ -10,23 +10,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class GraphicsPrefixTimingResolver : NoCopy{
-    private const RendererFramePipeline m_pipeline;
-
-    public GraphicsPrefixTimingResolver(const RendererFramePipeline pipeline){
-        this.m_pipeline = pipeline;
-    }
-
-    public void resolve(
-        const GpuCompiledGraphReadView compiledPlan,
-        const Span<GraphicsPrefixTimingTicket> ownedTickets,
-        mut Span<GraphicsPrefixTimingTicket> timingTickets,
-        mut Span<GpuTaskId> timingTasks,
-        mut b8 asyncSpansOnePacket,
-        mut GraphicsPrefixTimingResolutionResult outResult
-    )const;
-}
-
 class SurfelCausticsMergeValidationResult{
     public Optional<GpuPhysicalQueueInfo> hardwareCausticsQueue;
     public Optional<GpuPhysicalQueueInfo> surfelGiQueue;

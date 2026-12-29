@@ -73,7 +73,6 @@ class WindowsCapture:
     SWP_SHOWWINDOW = 0x0040
     SWP_NOSENDCHANGING = 0x0400
     SWP_ASYNCWINDOWPOS = 0x4000
-    VK_RETURN = 0x0D
     VIRTUAL_KEYS = { **{str(index): 0x30 + index for index in range(0, 10)}, **{chr(ord("A") + index): 0x41 + index for index in range(0, 26)}, **{f"F{index}": 0x6F + index for index in range(1, 13)}, }
     WM_KEYDOWN = 0x0100
     WM_KEYUP = 0x0101

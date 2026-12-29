@@ -84,11 +84,6 @@ class DepthWarpReadbackCopyTask{
     }
 }
 
-class DepthWarpUnfocusedPass : IRenderPass{
-    public DepthWarpUnfocusedPass(mut GraphicsRuntime graphics){}
-    public b8 shouldRenderUnfocused()override{ return true; }
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -226,9 +221,7 @@ b8 InitializeDepthWarpProbeProject(
     mut BufferHandle outSlots,
     mut GpuReadbackHandle<u32> outReadback,
     mut GpuDescriptorTracker descriptors,
-    mut GpuConstant<DeferredBindlessResourceSlots> outSlotsConst,
-    mut DepthWarpUnfocusedPass unfocusedPass,
-    mut b8 outUnfocusedPassRegistered
+    mut GpuConstant<DeferredBindlessResourceSlots> outSlotsConst
 ){
     BuildAvboitDepthWarpCases(cases);
     if(cases.size() != cast<usize>(s_AvboitTotalCaseCount)){
@@ -293,7 +286,6 @@ b8 InitializeDepthWarpProbeProject(
         return false;
     }
     outSlotsConst = uniform.value();
-    graphics.addRenderPassToBack(unfocusedPass);
     [essential] info(
         "AvboitDepthWarpProbe: manifest boundary={} exhaustive={} randomized={} total={} seed=0x6b47c2d1"
         , s_AvboitBoundaryCaseCount
@@ -301,7 +293,6 @@ b8 InitializeDepthWarpProbeProject(
         , s_AvboitRandomCaseCount
         , s_AvboitTotalCaseCount
     );
-    outUnfocusedPassRegistered = true;
     return true;
 }
 

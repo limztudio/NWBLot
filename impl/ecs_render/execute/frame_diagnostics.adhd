@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/deferred/deferred_frame_targets.adhd>
 #include <impl/ecs_render/execute/types.adhd>
 
 
@@ -132,65 +133,31 @@ class DeferredFrameDiagnostics{
         );
     }
 
-    public void logCommittedDeferredFrameTargets(
-        const u32 width,
-        const u32 height,
-        const StringView albedoFormat,
-        const StringView normalFormat,
-        const StringView worldPositionFormat,
-        const StringView opaqueColorFormat,
-        const StringView compositeColorFormat,
-        const StringView depthFormat,
-        const StringView shadowVisibilityFormat,
-        const u32 csgPeelLayerCount,
-        const StringView csgCapNormalFormat,
-        const StringView csgIntervalDepthFormat,
-        const StringView csgIntervalIdFormat,
-        const u32 csgReceiverEventLayerCount,
-        const StringView csgReceiverEventDataFormat,
-        const StringView csgReceiverEventCountFormat,
-        const u32 csgReceiverSpanLayerCount,
-        const StringView csgReceiverSpanDataFormat,
-        const StringView csgReceiverSpanCountFormat,
-        const u32 csgRemovedIntervalLayerCount,
-        const StringView csgRemovedIntervalDepthFormat,
-        const StringView csgRemovedIntervalCapNormalFormat,
-        const StringView csgRemovedIntervalDataFormat,
-        const StringView csgRemovedIntervalCountFormat,
-        const StringView avboitAccumColorFormat,
-        const StringView avboitAccumExtinctionFormat,
-        const StringView avboitTransmittanceFormat
-    ){
+    public void logCommittedDeferredFrameTargets(const DeferredFrameTargets targets){
         [essential]
         info(
-            "RendererSystem: deferred rendering targets ready ({}x{}, albedo {}, normal {}, world position {}, opaque color {}, composite color {}, depth {}, shadow visibility {}, CSG peel {} layers: cap back normal {}, interval depth {}, interval id {}, receiver events {} layers: event data {}, event count {}, receiver spans {} layers: span data {}, span count {}, removed intervals {} layers: interval depth {}, cap normal {}, interval data {}, interval count {}, AVBOIT color {}, extinction {}, transmittance {})"
-            , width
-            , height
-            , albedoFormat
-            , normalFormat
-            , worldPositionFormat
-            , opaqueColorFormat
-            , compositeColorFormat
-            , depthFormat
-            , shadowVisibilityFormat
-            , csgPeelLayerCount
-            , csgCapNormalFormat
-            , csgIntervalDepthFormat
-            , csgIntervalIdFormat
-            , csgReceiverEventLayerCount
-            , csgReceiverEventDataFormat
-            , csgReceiverEventCountFormat
-            , csgReceiverSpanLayerCount
-            , csgReceiverSpanDataFormat
-            , csgReceiverSpanCountFormat
-            , csgRemovedIntervalLayerCount
-            , csgRemovedIntervalDepthFormat
-            , csgRemovedIntervalCapNormalFormat
-            , csgRemovedIntervalDataFormat
-            , csgRemovedIntervalCountFormat
-            , avboitAccumColorFormat
-            , avboitAccumExtinctionFormat
-            , avboitTransmittanceFormat
+            "RendererSystem: deferred rendering targets ready ({}x{}, albedo {}, normal {}, world position {}, opaque color {}, composite color {}, depth {}, shadow visibility {}, CSG peel {} layers, receiver events {} layers: event data {}, event count {}, removed intervals {} layers: interval depth {}, cap normal {}, interval data {}, interval count {}, AVBOIT color {}, extinction {}, transmittance {})"
+            , targets.width
+            , targets.height
+            , GetFormatInfo(targets.albedoFormat).getName()
+            , GetFormatInfo(targets.normalFormat).getName()
+            , GetFormatInfo(targets.worldPositionFormat).getName()
+            , GetFormatInfo(targets.opaqueColorFormat).getName()
+            , GetFormatInfo(targets.compositeColorFormat).getName()
+            , GetFormatInfo(targets.depthFormat).getName()
+            , GetFormatInfo(targets.shadowVisibilityFormat).getName()
+            , targets.csgPeelLayerCount
+            , targets.csgReceiverEventLayerCount
+            , GetFormatInfo(targets.csgReceiverEventDataFormat).getName()
+            , GetFormatInfo(targets.csgReceiverEventCountFormat).getName()
+            , targets.csgRemovedIntervalLayerCount
+            , GetFormatInfo(targets.csgRemovedIntervalDepthFormat).getName()
+            , GetFormatInfo(targets.csgRemovedIntervalCapNormalFormat).getName()
+            , GetFormatInfo(targets.csgRemovedIntervalDataFormat).getName()
+            , GetFormatInfo(targets.csgRemovedIntervalCountFormat).getName()
+            , GetFormatInfo(targets.avboit.accumColorFormat).getName()
+            , GetFormatInfo(targets.avboit.accumExtinctionFormat).getName()
+            , GetFormatInfo(targets.avboit.transmittanceFormat).getName()
         );
     }
 };

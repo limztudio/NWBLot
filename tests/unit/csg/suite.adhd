@@ -143,7 +143,6 @@ void VerifyCsg_ShapeIdentityRetains64BitFoldForCookedAssetsAndRejectsAnEmptyName
 
 
 void VerifyCsg_ShapeBoundsRejectShortPayloadAndKeepPlaneUnbounded(){
-    EcsTestWorld testWorld = EcsTestWorld();
     CsgShapeRegistry registry;
     ASSERT_TRUE(RegisterBuiltInCsgShapeTypes(registry));
 
@@ -170,7 +169,6 @@ void VerifyCsg_ShapeBoundsRejectShortPayloadAndKeepPlaneUnbounded(){
 void VerifyCsg_OversizedProjectShapeDoesNotChangeRegistry(){
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
-    EcsTestWorld testWorld = EcsTestWorld();
     CsgShapeRegistry registry;
     ASSERT_TRUE(RegisterBuiltInCsgShapeTypes(registry));
     const usize count = registry.shapeTypeCount();
@@ -178,7 +176,7 @@ void VerifyCsg_OversizedProjectShapeDoesNotChangeRegistry(){
     EXPECT_FALSE(registry.registerShape<OversizedProjectShape>().has_value());
     EXPECT_EQ(registry.shapeTypeCount(), count);
     EXPECT_EQ(registry.revision(), revision);
-    EXPECT_FALSE(registry.findShapeType(s_CsgLookupNameProjectCsgOversized).has_value());
+    EXPECT_FALSE(registry.findShapeType(s_CsgInputNameProjectCsgOversized).has_value());
     EXPECT_TRUE(SawCapturedError(logger, "parameter size larger than the inline shader ABI"));
 }
 

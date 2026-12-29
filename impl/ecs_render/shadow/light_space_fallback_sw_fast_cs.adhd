@@ -28,11 +28,11 @@
 #include "sw_shadow_ray.adhd"
 #include "csg_shadow_diagnostics.adhd"
 #if NWB_LIGHT_SPACE_OCCLUDER == 1
-#include "impl/ecs_render/csg/ray_streaming_sw.adhd"
+#include "impl/ecs_render/csg/ray_streaming_common.adhd"
 #else
 #include "impl/ecs_render/csg/ray_geometry.adhd"
-#include "sw_shadow_intersect.adhd"
 #endif
+#include "sw_shadow_intersect.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

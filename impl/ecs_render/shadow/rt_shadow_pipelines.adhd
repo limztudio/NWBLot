@@ -35,22 +35,6 @@ static_assert(GpuParamsByteSize(ShadowRayqueryPipeline) <= GpuParamsByteSize(Sha
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u64 ResolveSoftwareShadowEdgeCounterByteSize(const u32 counterWordCount){
-    return cast<u64>(counterWordCount) * 4ull;
-}
-
-u64 ResolveSoftwareShadowIndirectArgsByteSize(const u32 indirectArgsWordCount){
-    return cast<u64>(indirectArgsWordCount) * 4ull;
-}
-
-b8 CanPrepareSoftCombinedResolvePipelines(const b8 softShadowReady, const b8 softTransparentReady){
-    return softShadowReady && softTransparentReady;
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 b8 EnsureResolveChannel(
     const StringView channelVariant,
     mut GpuKernelPipelineCache kernelPipelineCache,
@@ -190,7 +174,7 @@ b8 ShadowPipelineSet::ensureSwShadowPipeline(){
     if(!this.m_shadow.m_swShadowEdgeCounterBuffer.valid()){
         BufferDesc edgeCounterDesc;
         edgeCounterDesc
-            .setByteSize(ResolveSoftwareShadowEdgeCounterByteSize(s_ShaderSwEdgeCounterSize))
+            .setByteSize(cast<u64>(s_ShaderSwEdgeCounterSize) * sizeof(u32))
             .setStructStride(sizeof(u32))
             .setCanHaveUAVs(true)
             .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
@@ -212,7 +196,7 @@ b8 ShadowPipelineSet::ensureSwShadowPipeline(){
     if(!this.m_shadow.m_swShadowIndirectArgsBuffer.valid()){
         BufferDesc indirectArgsDesc;
         indirectArgsDesc
-            .setByteSize(ResolveSoftwareShadowIndirectArgsByteSize(s_ShaderSwIndirectArgsWordCount))
+            .setByteSize(cast<u64>(s_ShaderSwIndirectArgsWordCount) * sizeof(u32))
             .setStructStride(sizeof(u32))
             .setCanHaveUAVs(true)
             .setIsDrawIndirectArgs(true)
@@ -304,14 +288,27 @@ b8 ShadowPipelineSet::ensureShadowReprojectMergePipeline(){
 }
 
 void ShadowPipelineSet::prepareSoftCombinedResolvePipelines(){
-    if(!CanPrepareSoftCombinedResolvePipelines(this.m_softShadow.m_softShadowReady, this.m_softShadow.m_softTransparentReady))
+    if(!this.m_softShadow.m_softShadowReady || !this.m_softShadow.m_softTransparentReady)
         return;
-    if(!this.ensureSoftCombinedUpsamplePipeline())
-        this.m_shadow.m_softShadowResolve.m_combinedUpsampleFailed = true;
-    if(!this.ensureSoftCombinedWaveletPipeline())
-        this.m_shadow.m_softShadowResolve.m_combinedWaveletFailed = true;
-    if(!this.ensureSoftCombinedTemporalPipeline())
-        this.m_shadow.m_softShadowResolve.m_combinedTemporalFailed = true;
+    mut Device device = this.m_graphics.getDevice();
+    const Name upsample = GpuShaderId(ShadowResolveCombinedPipeline, "compute");
+    this.m_kernelPipelineCache.setShaderPreferredWaveSize(upsample, 0u);
+    const Array<StringView, 2u> variants(
+        GpuVariantName(ShadowResolveCombinedPipeline, ShadowResolveCombinedPipeline::NwbShadowUpsampleFactor4::V0),
+        GpuVariantName(ShadowResolveCombinedPipeline, ShadowResolveCombinedPipeline::NwbShadowUpsampleFactor4::V1)
+    );
+    for(const StringView variant : variants){
+        if(!RegisterRendererComputePipeline(s_SubsystemNameShadow, this.m_kernelPipelineCache, device, this.m_shaderSystem, upsample, variant, false))
+            break;
+    }
+
+    mut SoftShadowResolveState resolve = this.m_shadow.m_softShadowResolve;
+    const Name wavelet = GpuShaderId(ShadowResolveWaveletCombinedPipeline, "compute");
+    this.m_kernelPipelineCache.setShaderPreferredWaveSize(wavelet, 0u);
+    EnsureCachedShadowPipeline(wavelet, this.m_kernelPipelineCache, device, this.m_shaderSystem, resolve.m_combinedWaveletFailed);
+    const Name temporal = GpuShaderId(ShadowReprojectMergeCombinedPipeline, "compute");
+    this.m_kernelPipelineCache.setShaderPreferredWaveSize(temporal, 0u);
+    EnsureCachedShadowPipeline(temporal, this.m_kernelPipelineCache, device, this.m_shaderSystem, resolve.m_combinedTemporalFailed);
 }
 
 b8 ShadowPipelineSet::ensureSoftwareTransparentSamplingPipeline(){
@@ -331,55 +328,6 @@ b8 ShadowPipelineSet::ensureSoftwareTransparentSamplingPipeline(){
             return false;
     }
     return true;
-}
-
-b8 ShadowPipelineSet::ensureSoftCombinedUpsamplePipeline(){
-    mut SoftShadowResolveState resolve = this.m_shadow.m_softShadowResolve;
-    const Name shaderId = GpuShaderId(ShadowResolveCombinedPipeline, "compute");
-    this.m_kernelPipelineCache.setShaderPreferredWaveSize(shaderId, 0u);
-    mut Device device = this.m_graphics.getDevice();
-    Array<StringView, 2u> variants;
-    variants[0u] = GpuVariantName(ShadowResolveCombinedPipeline, ShadowResolveCombinedPipeline::NwbShadowUpsampleFactor4::V0);
-    variants[1u] = GpuVariantName(ShadowResolveCombinedPipeline, ShadowResolveCombinedPipeline::NwbShadowUpsampleFactor4::V1);
-    for(u32 index = 0u; index < variants.size(); ++index){
-        if(!RegisterRendererComputePipeline(s_SubsystemNameShadow, this.m_kernelPipelineCache,
-            device,
-            this.m_shaderSystem,
-            shaderId,
-            variants[index],
-            false
-        )){
-            resolve.m_combinedUpsampleFailed = true;
-            return false;
-        }
-    }
-    return true;
-}
-
-b8 ShadowPipelineSet::ensureSoftCombinedWaveletPipeline(){
-    mut SoftShadowResolveState resolve = this.m_shadow.m_softShadowResolve;
-    const Name shaderId = GpuShaderId(ShadowResolveWaveletCombinedPipeline, "compute");
-    this.m_kernelPipelineCache.setShaderPreferredWaveSize(shaderId, 0u);
-    return EnsureCachedShadowPipeline(
-        shaderId,
-        this.m_kernelPipelineCache,
-        this.m_graphics.getDevice(),
-        this.m_shaderSystem,
-        resolve.m_combinedWaveletFailed
-    );
-}
-
-b8 ShadowPipelineSet::ensureSoftCombinedTemporalPipeline(){
-    mut SoftShadowResolveState resolve = this.m_shadow.m_softShadowResolve;
-    const Name shaderId = GpuShaderId(ShadowReprojectMergeCombinedPipeline, "compute");
-    this.m_kernelPipelineCache.setShaderPreferredWaveSize(shaderId, 0u);
-    return EnsureCachedShadowPipeline(
-        shaderId,
-        this.m_kernelPipelineCache,
-        this.m_graphics.getDevice(),
-        this.m_shaderSystem,
-        resolve.m_combinedTemporalFailed
-    );
 }
 
 

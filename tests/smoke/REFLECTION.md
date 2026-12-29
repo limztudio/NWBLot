@@ -203,8 +203,11 @@ respectively.
 
 Use `opt` with matching cooked assets for optical counter and frame-graph
 checks. A split CSG optical resolve dispatches five stages in order.
-The first trace handles initial hits, then optical certification and streaming
-process eligible paths. Deferred tracing and shading complete the chain.
+The first trace can send a ray straight to deferred CSG tracing or route it
+through optical certification and streaming first. Each continuation queue
+is bounded by the admitted primary rays. The deferred queue can have more
+entries than the certification queue. Small deferred dispatches use up to two
+workgroups before the usual 64-ray groups take over.
 Ordinary optical work uses the initial trace, deferred trace and shading stages.
 
 The graph builds the initial arguments, then records each resolve chain
@@ -216,13 +219,17 @@ records neither hardware task. `ReflectionSmokeDispatches` reports the measured
 primary and continuation queue lengths and workgroup counts available in
 the diagnostic readback. The boundary suite checks zero, one, and cases
 around the configured ray budgets, including the 64-lane dispatch boundary.
+The active queue capacity sets the stride between continuation segments,
+even when the renderer reuses a larger allocation from a previous frame.
 
 The retained slab fixture has no ordinary transparent instances.
 Entry and exit checks skip the ordinary-glass query once the CSG
 intersection is certified. The closed control uses five physical
-queries against eleven reserved units. With a limit of eight, only
-the entry is checked before termination. The open-tail control needs
-ten physical queries because it cannot reuse the closed crossings.
+queries against eleven reserved units. The optical path uses direct division
+for conservative box intersections so the displaced exit ray clears the
+closed slab. With a limit of eight, only the entry is checked before
+termination. The open-tail control needs ten physical queries because it
+cannot reuse the closed crossings.
 
 The interactive launcher scene is
 `reflection`, with `--reflection-case
@@ -264,14 +271,18 @@ Current scope and limits are explicit:
 
 For timing runs, enable `NWB_REFLECTION_SMOKE_TIMING=1` and use
 `NWB_GPU_TIMING_FILE`. The fixture forwards real frame delta to `FpsProbe` and
-`GpuPassTimingProbe`, while fixed simulation delta remains separate. The reflection
-scopes are `render.reflection_depth_pyramid`,
-`render.reflection_classify` (including screen tracing),
-`render.reflection_build_args`, and `render.reflection_hardware`; temporal and
-spatial filtering add `render.reflection_temporal` and `render.reflection_spatial`.
-The probe uses dynamically sized scope storage. The benchmark must still require all
-expected scopes rather than silently accepting missing timings. Decode opt/fin scope hashes with
-the matching `.namesym` file using `tests/ab/gpu_timing_parse.py`.
+`GpuPassTimingProbe`, while fixed simulation delta remains separate. The reflection fixture measures
+classification in `render.reflection_classify`, including screen tracing
+and the direct hardware argument setup. Hybrid feedback writes use a
+separate `render.reflection_build_args` pass. The fixture presents at the
+render resolution without a debug overlay, so `render.deferred_present`
+includes composition. Hardware tracing, temporal history and spatial
+filtering use `render.reflection_hardware`, `render.reflection_temporal`
+and `render.reflection_spatial` when enabled.
+
+The benchmark checks coverage for the passes active on each route. Decode
+opt/fin scope hashes with the matching `.namesym` file using
+`tests/ab/gpu_timing_parse.py`.
 
 Timing-file records expose `window_avg_ms`, `window_min_ms`, and `window_max_ms`, and
 `published_windows` for publication-window totals and their count. Both parsers require
@@ -286,10 +297,8 @@ depth-pyramid dispatch batches and the barriers between them.
 `total_ms / gpu_samples` gives the mean measured pyramid-pass duration. Use
 `render.frame` critical-path timing for the end-to-end comparison.
 
-`reflection_benchmark.py` expects one depth-pyramid timing sample per native mip
-and multiplies the sample mean by the mip count. This coverage check and work
-estimate are incompatible with the single timed pass used by current multi-mip
-screen-space and hybrid reflection.
+Both reflection and renderer benchmarks count the entire pyramid once per
+frame. The reported native mip count describes the texture layout.
 
 Collect repeated, interleaved route runs after shader/history warm-up. Compare the
 `render.frame` critical path and affected reflection scopes alongside unaffected
@@ -489,6 +498,12 @@ upper bound must fit the current hardware budget before the GPU may bypass a
 screen trace. Changes in scene, view, settings, resources or hardware readiness
 reset the accepted feedback state. Image history remains independent.
 
+When a frame writes feedback, the graphics submission that builds the
+arguments commits the observation. Frames without a feedback write commit
+their settings at classification. Disabling feedback invalidates reuse once
+that frame is accepted. Discarding the frame preserves the last accepted
+observation.
+
 Two banks of 8x8 tile/surface-class entries occupy 172,832 bytes at 960x720,
 including their 16-byte headers, about 168.8 KiB. The 953x713 NPOT fixture has the
 same rounded tile extent. Existing classification and argument-building tasks
@@ -540,5 +555,3 @@ record executable and authored packed-volume hashes, excluding only exact
 contiguous canonical runtime pipeline-cache segments through the shared identity
 helper. CTest entries are `nwb_reflection_feedback_capture_smoke` and
 `nwb_reflection_feedback_diagnostics_off_capture_smoke`.
-
-Screen-miss feedback is disabled by default.

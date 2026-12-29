@@ -1,27 +1,9 @@
 nwb_declare_static_library(nwb_input)
-nwb_target_sources(nwb_input PRIVATE
-    "${CMAKE_CURRENT_LIST_DIR}/*.c"
-    "${CMAKE_CURRENT_LIST_DIR}/*.cc"
-    "${CMAKE_CURRENT_LIST_DIR}/*.cxx"
-    "${CMAKE_CURRENT_LIST_DIR}/*.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/*.h"
-    "${CMAKE_CURRENT_LIST_DIR}/*.hh"
-    "${CMAKE_CURRENT_LIST_DIR}/*.hxx"
-    "${CMAKE_CURRENT_LIST_DIR}/*.hpp"
-    "${CMAKE_CURRENT_LIST_DIR}/*.inl"
-    "${CMAKE_CURRENT_LIST_DIR}/*.ipp"
-    "${CMAKE_CURRENT_LIST_DIR}/*.ixx"
-    "${CMAKE_CURRENT_LIST_DIR}/text/*.c"
-    "${CMAKE_CURRENT_LIST_DIR}/text/*.cc"
-    "${CMAKE_CURRENT_LIST_DIR}/text/*.cxx"
-    "${CMAKE_CURRENT_LIST_DIR}/text/*.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/text/*.h"
-    "${CMAKE_CURRENT_LIST_DIR}/text/*.hh"
-    "${CMAKE_CURRENT_LIST_DIR}/text/*.hxx"
-    "${CMAKE_CURRENT_LIST_DIR}/text/*.hpp"
-    "${CMAKE_CURRENT_LIST_DIR}/text/*.inl"
-    "${CMAKE_CURRENT_LIST_DIR}/text/*.ipp"
-    "${CMAKE_CURRENT_LIST_DIR}/text/*.ixx"
+nwb_target_native_directories(nwb_input PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}"
+    "${CMAKE_CURRENT_LIST_DIR}/text"
+)
+target_sources(nwb_input PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/text/linux/x11/text_input_dispatch.h"
     "${CMAKE_CURRENT_LIST_DIR}/text/linux/x11/text_input_key_history.h"
     "${CMAKE_CURRENT_LIST_DIR}/text/linux/x11/text_input_key_history.cpp"

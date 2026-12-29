@@ -24,8 +24,6 @@ type GpuTextureImageValidationFixture = PaintImageFixture;
 const Name s_ImageFixtureTexturePath = "tests/ui/image_loader/texture";
 const Name s_ImageFixtureTextureType = "texture";
 type TextureDimensionEnum = TexturePayloadDimension;
-type CoreKeyEnum = Key;
-const StringView s_UiGpuVersionedImagePath = "tests/ui/versioned_gpu_image";
 const StringView s_UiGpuOverflowImagePath = "tests/ui/overflow_gpu_image";
 const Name s_UiImageBuilderSpriteRegionName = "image.sprite";
 const StringView s_UiImageBuilderPanelKey = "panel";
@@ -124,11 +122,6 @@ class ImageLoaderTests{
     public void flipFirstBinaryByte(){
         this.m_source.m_binary[0u] ^= 0xFFu;
     }
-    public void zeroAndClearBinary(){
-        for(mut u8 byteValue : this.m_source.m_binary)
-            byteValue = 0u;
-        this.m_source.m_binary.clear();
-    }
     public b8 unregisterTextureCodec(){
         return this.registry().unregisterCodec(s_ImageFixtureTextureType);
     }
@@ -137,10 +130,6 @@ class ImageLoaderTests{
     }
     public b8 sawError(const StringView substring)const{
         return this.m_logger.sawErrorContainingUtf8(substring);
-    }
-    public b8 payloadDisjointFromSource(const SharedImageSource image)const{
-        const usize payloadOffset = s_HeaderBinaryByteSize + 2u * s_MipLevelBinaryByteSize;
-        return TestDataAddress(image.deref().texture().payloadBytes()) != TestDataAddress(this.m_source.m_binary) + payloadOffset;
     }
 }
 
@@ -268,15 +257,6 @@ class UiImageSourceTests{
         case 5u: description.alphaConstant = 77u; break;
         }
         this.install(description, mips, bytes, texture);
-    }
-    public void expectSeparateHdrAlphaStream(const Texture original, const SharedImageSource source)const{
-        const Texture copied = source.deref().texture();
-        EXPECT_EQ(copied.primaryPayloadByteCount(), 144u);
-        ASSERT_EQ(copied.payloadBytes().size(), 288u);
-        ASSERT_FALSE(copied.alphaUastcBlocks().empty());
-        EXPECT_EQ(TestDataAddress(copied.alphaUastcBlocks()), TestDataAddress(copied.payloadBytes()) + 144u);
-        EXPECT_NE(TestDataAddress(copied.alphaUastcBlocks()), TestDataAddress(original.alphaUastcBlocks()));
-        EXPECT_EQ(copied.alphaUastcBlocks()[143u], cast<u8>(37u + 287u * 17u));
     }
 }
 
@@ -413,15 +393,6 @@ void UiImageSourceExpectCopy(const Texture original, const SharedImageSource sou
     EXPECT_NE(TestDataAddress(copied.payloadBytes()), TestDataAddress(original.payloadBytes()));
     EXPECT_EQ(copied.payloadBytes(), original.payloadBytes());
     EXPECT_TRUE(copied.validatePayload());
-}
-
-b8 UiSameTextureAddress(const SharedImageSource first, const SharedImageSource second){
-    return TestValueAddress<Texture>(first.deref().texture()) == TestValueAddress<Texture>(second.deref().texture());
-}
-
-b8 UiDistinctLoadedTextureStorage(const SharedImageSource first, const SharedImageSource second){
-    return TestDataAddress(first.deref().texture().payloadBytes()) != TestDataAddress(second.deref().texture().payloadBytes())
-        && TestDataAddress(first.deref().texture().mipLevels()) != TestDataAddress(second.deref().texture().mipLevels());
 }
 
 UiSkinRegion MakeUiImageLayoutSprite(){

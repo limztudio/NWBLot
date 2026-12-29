@@ -89,12 +89,6 @@ InputEvent MakeEcsUiFocusLostEvent(){
     return event;
 }
 
-InputEvent MakeEcsUiFocusGainedEvent(){
-    InputEvent event = InputEvent();
-    event.type = InputEventType::FocusGained;
-    return event;
-}
-
 PopupToken MakeEcsUiPopupToken(const WidgetState owner, const u64 instanceGen, const u64 openGen){
     PopupToken token = PopupToken();
     token.widget = owner.id;
@@ -866,6 +860,11 @@ void VerifyUiSelectionDeletionTests_AnEarlierUnpublishedCommitMakesTheQueuedSele
     EXPECT_FALSE(self.m_model.canUndo());
 }
 
+void VerifyUiSelectionDeletionTests_PreeditDeletionAndCommitPreserveUndoOrderInBothSelectionDirections(mut UiSelectionDeletionTests self){
+    VerifySelectionDeletionSessionOrder(self, false);
+    VerifySelectionDeletionSessionOrder(self, true);
+}
+
 void VerifyUiSelectionDeletionTests_QueuedSelectionDeletionRejectsSelectionAwayAndBack(mut UiSelectionDeletionTests self){
     VerifySelectionDeletionSessionRejected(self, DeletionMutation::SelectionRoundTrip);
 }
@@ -974,6 +973,7 @@ NWB_ADHD_GTEST_F(UiSelectionDeletionTests, MalformedCopiedDeletionBasisRejectsWi
 NWB_ADHD_GTEST_F(UiSelectionDeletionTests, CaretDeletionStillRejectsANonemptySelectionAndDropsTheFollowingCommit, VerifyUiSelectionDeletionTests_CaretDeletionStillRejectsANonemptySelectionAndDropsTheFollowingCommit)
 NWB_ADHD_GTEST_F(UiSelectionDeletionTests, ANewNativePublicationCannotReviveTheSessionsOldSurroundingSnapshot, VerifyUiSelectionDeletionTests_ANewNativePublicationCannotReviveTheSessionsOldSurroundingSnapshot)
 NWB_ADHD_GTEST_F(UiSelectionDeletionTests, AnEarlierUnpublishedCommitMakesTheQueuedSelectionDeletionStale, VerifyUiSelectionDeletionTests_AnEarlierUnpublishedCommitMakesTheQueuedSelectionDeletionStale)
+NWB_ADHD_GTEST_F(UiSelectionDeletionTests, PreeditDeletionAndCommitPreserveUndoOrderInBothSelectionDirections, VerifyUiSelectionDeletionTests_PreeditDeletionAndCommitPreserveUndoOrderInBothSelectionDirections)
 NWB_ADHD_GTEST_F(UiSelectionDeletionTests, QueuedSelectionDeletionRejectsSelectionAwayAndBack, VerifyUiSelectionDeletionTests_QueuedSelectionDeletionRejectsSelectionAwayAndBack)
 NWB_ADHD_GTEST_F(UiSelectionDeletionTests, QueuedSelectionDeletionRejectsLocalTextAndUndoRoundTrip, VerifyUiSelectionDeletionTests_QueuedSelectionDeletionRejectsLocalTextAndUndoRoundTrip)
 NWB_ADHD_GTEST_F(UiSelectionDeletionTests, OrderedHostFencesApplicationTextSelectionAndExternalOwnershipEpochs, VerifyUiSelectionDeletionTests_OrderedHostFencesApplicationTextSelectionAndExternalOwnershipEpochs)

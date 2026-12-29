@@ -7,22 +7,16 @@
 #include "impl/ecs_render/bvh/ray_iterator.adhd"
 #include "impl/ecs_render/shadow/sw_shadow_intersect.adhd"
 
-#ifndef NWB_CSG_SW_STREAM_LDS_STACK
-#define NWB_CSG_SW_STREAM_LDS_STACK 0
-#endif
-
 #ifndef NWB_CSG_SW_STREAM_OCCLUDED_ONLY
 #define NWB_CSG_SW_STREAM_OCCLUDED_ONLY 0
 #endif
 
-#if NWB_CSG_SW_STREAM_LDS_STACK
 const u32 s_CsgSwStreamLdsStackSize = 24u;
 const u32 s_CsgSwStreamLdsGroupSize = 64u;
 
 [groupshared] Array<u32, s_CsgSwStreamLdsStackSize * s_CsgSwStreamLdsGroupSize> g_NwbCsgSwStreamMeshStack;
 #if !NWB_CSG_SW_STREAM_OCCLUDED_ONLY
 [groupshared] Array<f32, s_CsgSwStreamLdsStackSize * s_CsgSwStreamLdsGroupSize> g_NwbCsgSwStreamMeshEntryT;
-#endif
 #endif
 
 
@@ -84,28 +78,6 @@ b8 NwbCsgSwPickNearChildPaddedFmaPtr(
     }
     outBothHit = leftHit && rightHit;
     return true;
-}
-
-b8 NwbCsgSwPickNearChildPtr<const b8 conservative>(
-    const VectorSingle origin,
-    const VectorSingle direction,
-    const VectorSingle inverseDirection,
-    const VectorSingle minBias,
-    const VectorSingle maxBias,
-    const b8 padded,
-    const f32 minimum,
-    const f32 maximum,
-    const Ptr<NwbBvhNode> nodes,
-    const NwbBvhNode node,
-    out NwbBvhNode outDescendNode,
-    out u32 outFarChild,
-    out f32 outFarEntryT,
-    out b8 outBothHit
-){
-    const NwbBvhNode leftNode = nodes[node.leftChild];
-    const u32 right = NwbBvhNodeRightChildIndex(node);
-    const NwbBvhNode rightNode = nodes[right];
-    return NwbBvhPickNearChildNodes<conservative>(origin, direction, inverseDirection, minBias, maxBias, padded, minimum, maximum, node, leftNode, right, rightNode, outDescendNode, outFarChild, outFarEntryT, outBothHit);
 }
 
 
@@ -236,7 +208,7 @@ u32 NwbCsgSwOpaqueCsgLeafStatus(
     return 0u;
 }
 
-u32 NwbCsgSwBoundaryLeafFastPtr(
+void NwbCsgSwBoundaryLeafFastPtr(
     const Ptr<u32> indicesPtr,
     const Ptr<f32x3u> positionsPtr,
     const u32 fastPrim,
@@ -257,7 +229,7 @@ u32 NwbCsgSwBoundaryLeafFastPtr(
     const VectorSingle v2 = VectorSingle(positionsPtr[i2], 0.0f);
     const NwbRayTriangleHit triHit = NwbSwShadowRayTriangleWoop(fastWoop, minimum, ioWalkMax, v0, v1, v2);
     if(!triHit.hit)
-        return 0u;
+        return;
     if(!ioHasBest || triHit.t < ioBestT){
         ioHasBest = true;
         ioBestT = triHit.t;
@@ -265,7 +237,6 @@ u32 NwbCsgSwBoundaryLeafFastPtr(
         ioBestBary = f32x2u(triHit.u, triHit.v);
         ioWalkMax = triHit.t;
     }
-    return 1u;
 }
 
 b8 NwbCsgSwBoundaryLeafCsgPtr(
@@ -325,10 +296,8 @@ b8 NwbCsgSwBoundaryLeafCsgPtr(
     return true;
 }
 
-#if NWB_CSG_SW_STREAM_LDS_STACK
 u32 NwbCsgRayTryOpaqueOccludedStreamingSwLdsWalk(
     const u32 contextSlot,
-    const NwbCsgRayContextHeader csgHeader,
     const u32 materialSlot,
     const u32 instanceIndex,
     const u32 lane,
@@ -483,7 +452,7 @@ u32 NwbCsgRayTryOpaqueOccludedStreamingSwLdsWalk(
     return 0u;
 }
 
-u32 NwbCsgRayTryOpaqueOccludedStreamingSwFromHeaderLdsWithSkip(
+u32 NwbCsgRayTryOpaqueOccludedStreamingSwFromHeaderLds(
     const u32 contextSlot,
     const NwbCsgRayContextHeader csgHeader,
     const u32 materialSlot,
@@ -508,25 +477,8 @@ u32 NwbCsgRayTryOpaqueOccludedStreamingSwFromHeaderLdsWithSkip(
         return 2u;
 
     return NwbCsgRayTryOpaqueOccludedStreamingSwLdsWalk(
-        contextSlot, csgHeader, materialSlot, instanceIndex, lane, range, instance, root,
+        contextSlot, materialSlot, instanceIndex, lane, range, instance, root,
         origin, direction, minimum, maximum, segment, cuts, skipUncutOutside
-    );
-}
-
-u32 NwbCsgRayTryOpaqueOccludedStreamingSwFromHeaderLds(
-    const u32 contextSlot,
-    const NwbCsgRayContextHeader csgHeader,
-    const u32 materialSlot,
-    const u32 instanceIndex,
-    const u32 lane,
-    const VectorSingle origin,
-    const VectorSingle direction,
-    const f32 minimum,
-    const f32 maximum
-){
-    return NwbCsgRayTryOpaqueOccludedStreamingSwFromHeaderLdsWithSkip(
-        contextSlot, csgHeader, materialSlot, instanceIndex, lane,
-        origin, direction, minimum, maximum, false
     );
 }
 
@@ -774,187 +726,6 @@ u32 NwbCsgRayTryResolveBoundaryStreamingSwFromHeaderLds(
     if(!NwbCsgRayResolvePendingTie(materialSlot, instanceIndex, finalizeMin, cuts, strictNormals, state))
         return 1u;
     return NwbCsgRayStreamingFinalizeBoundary(state, cuts, finalizeMin, maximum, checkTotalWinding, strictNormals, outBoundary);
-}
-#endif
-#else
-
-u32 NwbCsgRayTryOpaqueOccludedStreamingSwWalk<const u32 StackSize, const b8 skipUncutOutside>(
-    const u32 contextSlot,
-    const NwbCsgRayContextHeader csgHeader,
-    const u32 materialSlot,
-    const u32 instanceIndex,
-    const u32x4u range,
-    const NwbCsgRayInstance instance,
-    const NwbBvhNode root,
-    const VectorSingle origin,
-    const VectorSingle direction,
-    const f32 minimum,
-    const f32 maximum,
-    const f32x2u segment,
-    const NwbCsgRayTwoCuts cuts,
-    mut Array<u32, StackSize> sharedStack
-){
-    const VectorSingle localOrigin = NwbCsgRayTransformPoint(instance, origin);
-    if(NwbCsgRayValidateReceiverOrigin(localOrigin, root) != 0u)
-        return 2u;
-
-    const NwbRtMaterialPtrView materialPtrs = NwbRtLoadMaterialPtrs(materialSlot, instanceIndex);
-    const Ptr<NwbBvhNode> nodes = materialPtrs.nodesPtr;
-    const Ptr<u32> indicesPtr = materialPtrs.indicesPtr;
-    const Ptr<f32x3u> positionsPtr = materialPtrs.positionsPtr;
-    const VectorSingle localDirection = NwbCsgRayTransformVector(instance, direction);
-    const VectorSingle boxMin = VectorSingle(root.aabbMin, 0.0f);
-    const VectorSingle boxMax = VectorSingle(root.aabbMax, 0.0f);
-    const b8 outsideRoot = Any(localOrigin.xyz < boxMin.xyz) || Any(localOrigin.xyz > boxMax.xyz);
-    if(outsideRoot && minimum <= segment.x && cuts.cutCount >= 1u){
-        const f32 covMin = Max(minimum, segment.x);
-        const f32 covMax = Min(maximum, segment.y);
-        const f32 cutCovEps = s_ShaderCsgBoundsEpsilon + 2.0f * s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Max(Abs(covMin), Abs(covMax)), s_CsgRayDistanceMagnitudeMin);
-        if(cuts.cut0.x <= covMin - cutCovEps && cuts.cut0.y >= covMax + cutCovEps)
-            return 0u;
-    }
-    if(cuts.cutCount == 0u && outsideRoot){
-        if(skipUncutOutside)
-            return 0u;
-        const f32 walkMinFast = Max(minimum, segment.x);
-        const f32 walkMaxFast = Min(maximum, segment.y);
-        if(walkMaxFast <= walkMinFast)
-            return 0u;
-        VectorSingle invDir = VectorSingle(0.0f);
-        VectorSingle minBias = VectorSingle(0.0f);
-        VectorSingle maxBias = VectorSingle(0.0f);
-        b8 padded = false;
-        NwbCsgSwInitWalkParams(localOrigin, localDirection, invDir, minBias, maxBias, padded);
-        const NwbWoopRay fastWoop = NwbMakeWoopRay(localOrigin, localDirection);
-        sharedStack[0u] = 0u;
-        u32 sp = 1u;
-        [loop] while(sp > 0u){
-            --sp;
-            const u32 nodeIndex = sharedStack[sp];
-            NwbBvhNode node = nodes[nodeIndex];
-            if(nodeIndex == 0u && !NwbBvhRayRootHit<false>(localOrigin, localDirection, invDir, minBias, maxBias, padded, walkMinFast, walkMaxFast, node))
-                continue;
-            [loop] while(true){
-                if(NwbBvhNodeIsLeaf(node)){
-                    if(NwbCsgSwOpaqueAnyHitPtr(indicesPtr, positionsPtr, NwbBvhLeafPrimitive(node), fastWoop, minimum, maximum))
-                        return 1u;
-                    break;
-                }
-                NwbBvhNode descendNode;
-                u32 farChild = 0u;
-                f32 farEntryT = 0.0f;
-                b8 bothHit = false;
-                if(!NwbCsgSwPickNearChildPtr<false>(localOrigin, localDirection, invDir, minBias, maxBias, padded, walkMinFast, walkMaxFast, nodes, node, descendNode, farChild, farEntryT, bothHit))
-                    break;
-                if(bothHit){
-                    if(sp == StackSize)
-                        return 2u;
-                    sharedStack[sp] = farChild;
-                    ++sp;
-                }
-                node = descendNode;
-            }
-        }
-        return 0u;
-    }
-    const b8 allClosed = (range.z & s_ShaderCsgRayReceiverAllClosed) != 0u;
-    b8 checkTotalWinding = outsideRoot;
-    f32 finalizeMin = minimum;
-    f32 walkMin = segment.x;
-    const f32 walkMax = segment.y;
-    if(!outsideRoot || minimum > segment.x){
-        const f32 minTieMargin = s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(minimum), s_CsgRayDistanceMagnitudeMin);
-        walkMin = Max(segment.x, Max(0.0f, minimum - minTieMargin));
-        if(minimum > segment.x)
-            checkTotalWinding = false;
-    }
-    if(cuts.cutCount >= 1u){
-        const f32 startRef = Max(minimum, segment.x);
-        const f32 startTieMargin = s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(startRef), s_CsgRayDistanceMagnitudeMin);
-        if((outsideRoot || cuts.cut0.x < minimum - startTieMargin) && cuts.cut0.x < startRef - startTieMargin && startRef < cuts.cut0.y){
-            const f32 cutFarTieMargin = s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(cuts.cut0.y), s_CsgRayDistanceMagnitudeMin);
-            walkMin = Max(walkMin, Max(0.0f, cuts.cut0.y - cutFarTieMargin));
-            checkTotalWinding = false;
-            finalizeMin = Max(minimum, cuts.cut0.x);
-            if(walkMin >= walkMax)
-                return 0u;
-        }
-    }
-
-    VectorSingle invDir = VectorSingle(0.0f);
-    VectorSingle minBias = VectorSingle(0.0f);
-    VectorSingle maxBias = VectorSingle(0.0f);
-    b8 padded = false;
-    NwbCsgSwInitWalkParams(localOrigin, localDirection, invDir, minBias, maxBias, padded);
-    NwbBvhApplyConservativeWalkParams(nodes[0u], localOrigin, localDirection, invDir, minBias, maxBias, padded);
-    const NwbWoopRay woopRay = NwbMakeWoopRay(localOrigin, localDirection);
-    NwbCsgRayOpaqueStreamingState state;
-    sharedStack[0u] = 0u;
-    u32 sp = 1u;
-    [loop] while(sp > 0u){
-        --sp;
-        const u32 nodeIndex = sharedStack[sp];
-        NwbBvhNode node = nodes[nodeIndex];
-        if(nodeIndex == 0u && !NwbBvhRayRootHit<true>(localOrigin, localDirection, invDir, minBias, maxBias, padded, walkMin, walkMax, node))
-            continue;
-        [loop] while(true){
-            if(NwbBvhNodeIsLeaf(node)){
-                const u32 leafStatus = NwbCsgSwOpaqueCsgLeafStatus(contextSlot, range, indicesPtr, positionsPtr, NwbBvhLeafPrimitive(node), allClosed, woopRay, minimum, maximum, !checkTotalWinding, walkMin, cuts, state);
-                if(leafStatus == 1u)
-                    return 1u;
-                if(leafStatus == 2u)
-                    return 2u;
-                break;
-            }
-            NwbBvhNode descendNode;
-            u32 farChild = 0u;
-            f32 farEntryT = 0.0f;
-            b8 bothHit = false;
-            if(!NwbCsgSwPickNearChildPtr<true>(localOrigin, localDirection, invDir, minBias, maxBias, padded, walkMin, walkMax, nodes, node, descendNode, farChild, farEntryT, bothHit))
-                break;
-            if(bothHit){
-                if(sp == StackSize)
-                    return 2u;
-                sharedStack[sp] = farChild;
-                ++sp;
-            }
-            node = descendNode;
-        }
-    }
-    if(checkTotalWinding && state.totalWinding != 0)
-        return 2u;
-    if(NwbCsgRayOpaqueStateAnyCapOrStartSolid(state, cuts, segment, finalizeMin, maximum))
-        return 1u;
-    return 0u;
-}
-
-u32 NwbCsgRayTryOpaqueOccludedStreamingSwWithSkip<const u32 StackSize, const b8 skipUncutOutside>(
-    const u32 contextSlot,
-    const NwbCsgRayContextHeader csgHeader,
-    const u32 materialSlot,
-    const u32 instanceIndex,
-    const VectorSingle origin,
-    const VectorSingle direction,
-    const f32 minimum,
-    const f32 maximum,
-    mut Array<u32, StackSize> sharedStack
-){
-    const u32x4u range = NwbCsgRayReceiverRangeFromHeader(contextSlot, csgHeader, instanceIndex);
-    const NwbCsgRayInstance instance = NwbCsgRayLoadInstanceFromHeader(contextSlot, csgHeader, instanceIndex);
-    const NwbBvhNode root = NwbCsgRayReceiverRoot(instance);
-
-    f32x2u segment = f32x2u(0.0f);
-    NwbCsgRayTwoCuts cuts;
-    const u32 cutStatus = NwbCsgRayLoadTwoAnalyticCutsFromHeader(contextSlot, csgHeader, range, instance, root, origin, direction, minimum, maximum, segment, cuts);
-    if(cutStatus == 0u || cutStatus == 3u)
-        return 0u;
-    if(cutStatus == 2u)
-        return 2u;
-
-    return NwbCsgRayTryOpaqueOccludedStreamingSwWalk<StackSize, skipUncutOutside>(
-        contextSlot, csgHeader, materialSlot, instanceIndex, range, instance, root,
-        origin, direction, minimum, maximum, segment, cuts, sharedStack
-    );
 }
 #endif
 

@@ -148,13 +148,8 @@ class DeferredBindlessFrameResources{
     }
 
     public b8 csgIntervalDescriptorsValid()const{
-        return this.slots.csgCapBackNormal.valid()
-            && this.slots.csgIntervalDepth.valid()
-            && this.slots.csgIntervalId.valid()
-            && this.slots.csgReceiverEventData.valid()
+        return this.slots.csgReceiverEventData.valid()
             && this.slots.csgReceiverEventCount.valid()
-            && this.slots.csgReceiverSpanData.valid()
-            && this.slots.csgReceiverSpanCount.valid()
             && this.slots.csgRemovedIntervalDepth.valid()
             && this.slots.csgRemovedIntervalCapNormal.valid()
             && this.slots.csgRemovedIntervalData.valid()
@@ -204,13 +199,8 @@ class DeferredFrameTargets{
     public Format surfelIrradianceFormat = Format::UNKNOWN;
     public Format causticAccumulatorFormat = Format::UNKNOWN;
     public Format causticHistoryFormat = Format::UNKNOWN;
-    public Format csgCapNormalFormat = Format::UNKNOWN;
-    public Format csgIntervalDepthFormat = Format::UNKNOWN;
-    public Format csgIntervalIdFormat = Format::UNKNOWN;
     public Format csgReceiverEventDataFormat = Format::UNKNOWN;
     public Format csgReceiverEventCountFormat = Format::UNKNOWN;
-    public Format csgReceiverSpanDataFormat = Format::UNKNOWN;
-    public Format csgReceiverSpanCountFormat = Format::UNKNOWN;
     public Format csgRemovedIntervalDepthFormat = Format::UNKNOWN;
     public Format csgRemovedIntervalCapNormalFormat = Format::UNKNOWN;
     public Format csgRemovedIntervalDataFormat = Format::UNKNOWN;
@@ -221,19 +211,13 @@ class DeferredFrameTargets{
     public Format shadowSoftGeometryFormat = Format::UNKNOWN;
     public u32 csgPeelLayerCount = 0u;
     public u32 csgReceiverEventLayerCount = 0u;
-    public u32 csgReceiverSpanLayerCount = 0u;
     public u32 csgRemovedIntervalLayerCount = 0u;
     public TextureHandle albedo;
     public TextureHandle normal;
     public TextureHandle worldPosition;
     public TextureHandle specularRoughness;
-    public TextureHandle csgCapBackNormal;
-    public TextureHandle csgIntervalDepth;
-    public TextureHandle csgIntervalId;
     public TextureHandle csgReceiverEventData;
     public TextureHandle csgReceiverEventCount;
-    public TextureHandle csgReceiverSpanData;
-    public TextureHandle csgReceiverSpanCount;
     public TextureHandle csgRemovedIntervalDepth;
     public TextureHandle csgRemovedIntervalCapNormal;
     public TextureHandle csgRemovedIntervalData;
@@ -282,13 +266,11 @@ class DeferredFrameTargets{
         if(enabled){
             this.csgPeelLayerCount = s_ShaderCsgPeelLayerCount;
             this.csgReceiverEventLayerCount = s_ShaderCsgReceiverEventLayerCount;
-            this.csgReceiverSpanLayerCount = s_ShaderCsgReceiverSpanLayerCount;
             this.csgRemovedIntervalLayerCount = s_ShaderCsgRemovedIntervalLayerCount;
         }
         else{
             this.csgPeelLayerCount = 0u;
             this.csgReceiverEventLayerCount = 0u;
-            this.csgReceiverSpanLayerCount = 0u;
             this.csgRemovedIntervalLayerCount = 0u;
         }
     }
@@ -297,27 +279,35 @@ class DeferredFrameTargets{
         return this.csgPeelLayerCount != 0u;
     }
 
-    public b8 csgIntervalTargetsValid()const{
+    public b8 gbufferFormatsValid()const{
+        return this.albedoFormat != Format::UNKNOWN
+            && this.normalFormat != Format::UNKNOWN
+            && this.worldPositionFormat != Format::UNKNOWN
+            && this.specularRoughnessFormat != Format::UNKNOWN
+            && this.opaqueColorFormat != Format::UNKNOWN
+            && this.compositeColorFormat != Format::UNKNOWN
+            && this.depthFormat != Format::UNKNOWN
+        ;
+    }
+
+    public b8 csgFormatsValid()const{
         return
-            this.csgCapNormalFormat != Format::UNKNOWN
-            && this.csgIntervalDepthFormat != Format::UNKNOWN
-            && this.csgIntervalIdFormat != Format::UNKNOWN
-            && this.csgReceiverEventDataFormat != Format::UNKNOWN
+            this.csgReceiverEventDataFormat != Format::UNKNOWN
             && this.csgReceiverEventCountFormat != Format::UNKNOWN
-            && this.csgReceiverSpanDataFormat != Format::UNKNOWN
-            && this.csgReceiverSpanCountFormat != Format::UNKNOWN
             && this.csgRemovedIntervalDepthFormat != Format::UNKNOWN
             && this.csgRemovedIntervalCapNormalFormat != Format::UNKNOWN
             && this.csgRemovedIntervalDataFormat != Format::UNKNOWN
             && this.csgRemovedIntervalCountFormat != Format::UNKNOWN
-            && ValidDeferredCsgTargetLayerCounts(this.csgPeelLayerCount, this.csgReceiverEventLayerCount, this.csgReceiverSpanLayerCount, this.csgRemovedIntervalLayerCount)
-            && this.csgCapBackNormal.valid()
-            && this.csgIntervalDepth.valid()
-            && this.csgIntervalId.valid()
+        ;
+    }
+
+    public b8 csgIntervalTargetsValid()const{
+        return this.csgFormatsValid()
+            && this.csgIntervalsEnabled()
+            && this.csgReceiverEventLayerCount != 0u
+            && this.csgRemovedIntervalLayerCount != 0u
             && this.csgReceiverEventData.valid()
             && this.csgReceiverEventCount.valid()
-            && this.csgReceiverSpanData.valid()
-            && this.csgReceiverSpanCount.valid()
             && this.csgRemovedIntervalDepth.valid()
             && this.csgRemovedIntervalCapNormal.valid()
             && this.csgRemovedIntervalData.valid()
@@ -338,27 +328,13 @@ class DeferredFrameTargets{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ValidDeferredCsgTargetLayerCounts(
-    const u32 peelLayerCount,
-    const u32 receiverEventLayerCount,
-    const u32 receiverSpanLayerCount,
-    const u32 removedIntervalLayerCount
-){
-    return peelLayerCount > 0u && receiverEventLayerCount > 0u && receiverSpanLayerCount > 0u && removedIntervalLayerCount > 0u;
-}
-
 b8 ValidLaggedLightingHistoryState(const b8 hasTextures, const b8 hasSlotsBuffer, const b8 descriptorsValid, const u64 generation){
     return hasTextures && hasSlotsBuffer && descriptorsValid && generation != 0u;
 }
 
 void ResetCsgIntervalTargets(mut DeferredFrameTargets targets){
-    targets.csgCapBackNormal.reset();
-    targets.csgIntervalDepth.reset();
-    targets.csgIntervalId.reset();
     targets.csgReceiverEventData.reset();
     targets.csgReceiverEventCount.reset();
-    targets.csgReceiverSpanData.reset();
-    targets.csgReceiverSpanCount.reset();
     targets.csgRemovedIntervalDepth.reset();
     targets.csgRemovedIntervalCapNormal.reset();
     targets.csgRemovedIntervalData.reset();

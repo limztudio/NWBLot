@@ -8,6 +8,7 @@
 #include <core/task/gpu/task_graph.h>
 #include <core/common/log.h>
 #include <core/graphics/rhi/queue_sharing.h>
+#include <core/graphics/rhi/texture_upload_layout.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -46,22 +47,17 @@ inline constexpr AStringView s_UploadTextureBatchMarkerLabel = "Texture Upload B
         return false;
     }
 
-    const FormatInfo& formatInfo = GetFormatInfo(textureDesc.format);
-    if(!ResolveTextureUploadAspect(formatInfo, region.aspect)){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("GraphicsRuntime: failed to set up texture '{}': upload aspect must name one aspect present in the texture format; D24S8/D32S8 require Depth or Stencil"), ConvertString(textureDesc.name.resolvedText()));
-        return false;
-    }
-    const auto requiredBytes = ComputeTextureUploadByteSize(textureDesc, region.arraySlice, region.mipLevel, region.rowPitch, region.depthPitch, region.aspect);
-    if(!requiredBytes){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("GraphicsRuntime: failed to set up texture '{}': invalid upload layout"), ConvertString(textureDesc.name.resolvedText()));
+    const auto layout = ResolveTextureUploadLayout(textureDesc, region.arraySlice, region.mipLevel, region.rowPitch, region.depthPitch, region.aspect);
+    if(!layout){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("GraphicsRuntime: failed to set up texture '{}': {}"), ConvertString(textureDesc.name.resolvedText()), layout.error());
         return false;
     }
     if(textureDesc.keepInitialState && textureDesc.initialState == ResourceStates::Unknown){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("GraphicsRuntime: failed to set up texture '{}': keep-initial-state uploads require a concrete initial state"), ConvertString(textureDesc.name.resolvedText()));
         return false;
     }
-    if(region.dataSize < *requiredBytes){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("GraphicsRuntime: failed to set up texture '{}': upload data size {} is smaller than required size {}"), ConvertString(textureDesc.name.resolvedText()), region.dataSize, *requiredBytes);
+    if(region.dataSize < layout->requiredBytes){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("GraphicsRuntime: failed to set up texture '{}': upload data size {} is smaller than required size {}"), ConvertString(textureDesc.name.resolvedText()), region.dataSize, layout->requiredBytes);
         return false;
     }
 

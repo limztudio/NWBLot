@@ -15,7 +15,6 @@ const usize s_NestedRouterTargetCount = 1u + 3u * s_InputMaxPopups;
 const StringView s_UiNestedPopupRouterParentKey = "parent";
 const StringView s_UiNestedPopupRouterChildKey = "child";
 const StringView s_UiNestedPopupRouterListKey = "list";
-const StringView s_UiNestedPopupRouterComboKey = "combo";
 const StringView s_UiNestedPopupRouterAnchorKey = "anchor";
 const StringView s_UiNestedPopupRouterCallbackQuery = "callback";
 
@@ -31,7 +30,6 @@ class UiNestedPopupLoanMutationSource : ComboSource{
     public TestObserved<Optional<mut PopupState>> reopenPopupOnText;
     public TestObserved<Optional<mut ListState>> selectListOnText;
     public TestObserved<Optional<mut ListState>> selectListOnRevision;
-    public TestObserved<Optional<mut ComboState>> selectComboOnText;
     public TestObserved<Optional<mut ContextMenuState>> closeMenuOnText;
     public TestObserved<Optional<mut EditModel>> queryOnText;
     public TestObserved<Optional<mut UiNestedPopupLoanMutationSource>> armSourceOnText;
@@ -70,11 +68,6 @@ class UiNestedPopupLoanMutationSource : ComboSource{
             this.selectListOnText.value().reset();
             state.select(4u);
         }
-        if(this.selectComboOnText.value().has_value()){
-            mut ComboState state = this.selectComboOnText.value().value();
-            this.selectComboOnText.value().reset();
-            state.select(4u);
-        }
         if(this.closeMenuOnText.value().has_value()){
             mut ContextMenuState state = this.closeMenuOnText.value().value();
             this.closeMenuOnText.value().reset();
@@ -101,7 +94,6 @@ class UiNestedPopupLoanMutationSource : ComboSource{
         this.armList = Optional<mut ListState>(list);
     }
     public b8 hasArmSourceOnText()const{ return this.armSourceOnText.value().has_value(); }
-    public void armSelectComboOnText(mut ComboState state){ this.selectComboOnText.value() = Optional<mut ComboState>(state); }
     public void armQueryOnText(mut EditModel query){ this.queryOnText.value() = Optional<mut EditModel>(query); }
     public void armCloseMenuOnText(mut ContextMenuState state){ this.closeMenuOnText.value() = Optional<mut ContextMenuState>(state); }
     public void armClosePopupOnText(mut PopupState state){ this.closePopupOnText.value() = Optional<mut PopupState>(state); }
@@ -460,12 +452,6 @@ class UiNestedPopupRouterTests : RouterTestFixture{
     }
     public b8 commitSingleScopeTargets(const Span<HitTarget> targets, const u64 generation, const PopupScope scope){
         return this.m_router.commitTargets(targets, generation, MakeUiSinglePopupScopeArray(scope), u64.max);
-    }
-    public Optional<PopupScope> findPopupScope(const PopupToken token)const{
-        const auto found = this.m_router.popupScope(token);
-        if(found.has_value())
-            return Optional<PopupScope>(found.value());
-        return Optional<PopupScope>();
     }
     public b8 hasPopupScope(const PopupToken token)const{
         return this.m_router.popupScope(token).has_value();

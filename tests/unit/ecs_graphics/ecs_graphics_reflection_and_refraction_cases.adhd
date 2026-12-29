@@ -185,6 +185,26 @@ void VerifyReflectionFeedback_SpeculativePlansAndRejectedWriterDoNotAdvanceCaden
 }
 
 
+void VerifyReflectionFeedback_AcceptsInactivePlansAtClassificationAndWritersAfterBuildingArguments(){
+    EXPECT_EQ(ResolveReflectionFeedbackPublicationStage(false, false), ReflectionDispatchStage::Classify);
+    EXPECT_EQ(ResolveReflectionFeedbackPublicationStage(true, false), ReflectionDispatchStage::Classify);
+    EXPECT_EQ(ResolveReflectionFeedbackPublicationStage(true, true), ReflectionDispatchStage::BuildArgs);
+
+    ReflectionFeedbackState state(1u);
+    const ReflectionFeedbackPlan first = state.plan(Stamp(), ReflectionSettings(), false, 7u);
+    ASSERT_TRUE(first.reset);
+    EXPECT_EQ(first.resetReason, ReflectionFeedbackResetReason::Disabled);
+    ReflectionFeedback_Accept(first, state);
+    const ReflectionFeedbackPlan next = state.plan(Stamp(), ReflectionSettings(), false, 8u);
+    EXPECT_EQ(next.acceptedSequence, first.sequence);
+    EXPECT_EQ(next.epoch, first.epoch);
+    EXPECT_EQ(next.startGraphicsFrame, first.graphicsFrameIndex);
+    EXPECT_FALSE(next.reset);
+    EXPECT_FALSE(next.eligible);
+    EXPECT_FALSE(next.reused);
+    EXPECT_EQ(next.probeIndex, 0u);
+}
+
 void VerifyReflectionFeedback_RejectedDisablePreservesAcceptedBankButAcceptedDisableInvalidatesReuse(){
     ReflectionFeedbackState state = ReflectionFeedbackState(1u);
     const ReflectionFeedbackPlan first = state.plan(Stamp(), ReflectionSettings(), true, 1u);
@@ -588,7 +608,6 @@ void VerifyDeferredFrameTargets_OnlyCsgScenesRequestIntervalLayers(){
     EXPECT_TRUE(targets.csgIntervalsEnabled());
     EXPECT_EQ(targets.csgPeelLayerCount, s_ShaderCsgPeelLayerCount);
     EXPECT_EQ(targets.csgReceiverEventLayerCount, s_ShaderCsgReceiverEventLayerCount);
-    EXPECT_EQ(targets.csgReceiverSpanLayerCount, s_ShaderCsgReceiverSpanLayerCount);
     EXPECT_EQ(targets.csgRemovedIntervalLayerCount, s_ShaderCsgRemovedIntervalLayerCount);
     EXPECT_FALSE(targets.csgIntervalTargetsValid());
 
@@ -596,7 +615,6 @@ void VerifyDeferredFrameTargets_OnlyCsgScenesRequestIntervalLayers(){
     EXPECT_FALSE(targets.csgIntervalsEnabled());
     EXPECT_EQ(targets.csgPeelLayerCount, 0u);
     EXPECT_EQ(targets.csgReceiverEventLayerCount, 0u);
-    EXPECT_EQ(targets.csgReceiverSpanLayerCount, 0u);
     EXPECT_EQ(targets.csgRemovedIntervalLayerCount, 0u);
 }
 
@@ -1149,6 +1167,8 @@ NWB_ADHD_GTEST(ReflectionFeedback, ExtentAccountsForTwoSurfaceClassesAndPartialT
 
 NWB_ADHD_GTEST(ReflectionFeedback, SpeculativePlansAndRejectedWriterDoNotAdvanceCadence, VerifyReflectionFeedback_SpeculativePlansAndRejectedWriterDoNotAdvanceCadence)
 
+
+NWB_ADHD_GTEST(ReflectionFeedback, AcceptsInactivePlansAtClassificationAndWritersAfterBuildingArguments, VerifyReflectionFeedback_AcceptsInactivePlansAtClassificationAndWritersAfterBuildingArguments)
 
 NWB_ADHD_GTEST(ReflectionFeedback, RejectedDisablePreservesAcceptedBankButAcceptedDisableInvalidatesReuse, VerifyReflectionFeedback_RejectedDisablePreservesAcceptedBankButAcceptedDisableInvalidatesReuse)
 

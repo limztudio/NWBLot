@@ -246,21 +246,8 @@ extern class CompilerMaterialMetadataTestResult{
 [cpp_name("::NWB::Core::Metascript::Adhd::MaterialMetadataExtractor::MayDeclareMaterialInterface")]
 extern b8 MayDeclareMaterialInterface(const StringView source, mut HeapStorage arena);
 
-[cpp_name("::NWB::Tests::Metascript::LogicMetadataTestResult")]
-extern class CompilerLogicMetadataTestResult{
-    GlobalString className;
-    GlobalString summary;
-    GlobalString firstError;
-    usize fieldCount;
-    usize errorCount;
-    b8 ok;
-};
-
-[cpp_name("::NWB::Tests::Metascript::RunExtractLogicMetadata")]
-extern void RunExtractLogicMetadata(const StringView source, const StringView virtualPath, mut HeapStorage arena, mut CompilerLogicMetadataTestResult result);
-
-[cpp_name("::NWB::Tests::Metascript::SubsystemMetadataTestResult")]
-extern class CompilerSubsystemMetadataTestResult{
+[cpp_name("::NWB::Tests::Metascript::ScriptMetadataTestResult")]
+extern class CompilerScriptMetadataTestResult{
     GlobalString className;
     GlobalString parentTypeNamesSummary;
     GlobalString summary;
@@ -271,8 +258,8 @@ extern class CompilerSubsystemMetadataTestResult{
     b8 ok;
 };
 
-[cpp_name("::NWB::Tests::Metascript::RunExtractSubsystemMetadata")]
-extern void RunExtractSubsystemMetadata(const StringView source, const StringView virtualPath, mut HeapStorage arena, mut CompilerSubsystemMetadataTestResult result);
+[cpp_name("::NWB::Tests::Metascript::RunExtractScriptMetadata")]
+extern void RunExtractScriptMetadata(const ScriptMetadataKind kind, const StringView source, const StringView virtualPath, mut HeapStorage arena, mut CompilerScriptMetadataTestResult result);
 
 [cpp_name("::NWB::Tests::Metascript::RunExtractMaterialMetadata")]
 extern void RunExtractMaterialMetadata(const StringView source, const StringView virtualPath, mut HeapStorage arena, mut CompilerMaterialMetadataTestResult result);

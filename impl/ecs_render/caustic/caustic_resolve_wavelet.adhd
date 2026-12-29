@@ -8,31 +8,19 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class NwbCausticWaveletSpatialParameters{
-    public f32x3u centerWorld = f32x3u(0.0f);
-    public f32 invTwoSigmaWorldSq = 0.0f;
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-NwbCausticWaveletSpatialParameters NwbCausticWaveletComputeSpatialParameters(
-    const GpuTexture2D<f32x4> geometryTex,
-    const i32x2u texel,
-    const i32 halfWidth,
-    const i32 step
-){
-    NwbCausticWaveletSpatialParameters parameters;
-    const VectorSingle centerWorld = NwbCausticResolveWorldHalfToSingle(NwbCausticResolveWorldAtHalf(geometryTex, texel));
-    parameters.centerWorld = centerWorld.xyz;
-    const i32x2u rightTexel = i32x2u(Min(texel.x + 1, halfWidth - 1), texel.y);
-    const VectorSingle rightWorld = NwbCausticResolveWorldHalfToSingle(NwbCausticResolveWorldAtHalf(geometryTex, rightTexel));
+f32 NwbCausticWaveletDistanceScale(const VectorSingle centerWorld, const VectorSingle rightWorld, const i32 step){
     const VectorSingle diff = rightWorld - centerWorld;
     const f32 spacingSq = Max(Dot(diff.xyz, diff.xyz), s_CausticResolveMinPixelSpacing * s_CausticResolveMinPixelSpacing);
     const f32 sigmaScale = cast<f32>(step) * s_CausticResolveWaveletSigmaScale;
-    parameters.invTwoSigmaWorldSq = 0.5f / (spacingSq * sigmaScale * sigmaScale);
-    return parameters;
+    const f32 invTwoSigmaWorldSq = 0.5f / (spacingSq * sigmaScale * sigmaScale);
+    return invTwoSigmaWorldSq * 1.44269504f;
+}
+
+f16 NwbCausticWaveletTapWeight(const i32 kx, const i32 ky, const f16 kyWeight, const VectorHalf tapGeom, const VectorSingle centerWorld, const f32 invTwoSigmaLog2){
+    if(kx == 0 && ky == 0)
+        return 0.140625h;
+    const VectorSingle delta = NwbCausticResolveWorldHalfToSingle(tapGeom) - centerWorld;
+    return NwbCausticResolveKernelWeight(kx) * kyWeight * cast<f16>(Exp2(-Dot(delta.xyz, delta.xyz) * invTwoSigmaLog2));
 }
 
 VectorHalf NwbCausticResolveWaveletFilter(
@@ -125,11 +113,7 @@ VectorHalf NwbCausticResolveWaveletFilter(
         VectorSingle rightWorld = centerWorld;
         if(texel.x + 1 < hw)
             rightWorld = NwbCausticResolveWorldHalfToSingle(VectorHalf(g_NwbCausticResolveTileWorld[centerIdx + 1u]));
-        const VectorSingle diff = rightWorld - centerWorld;
-        const f32 spacingSq = Max(Dot(diff.xyz, diff.xyz), s_CausticResolveMinPixelSpacing * s_CausticResolveMinPixelSpacing);
-        const f32 sigmaScale = cast<f32>(step) * s_CausticResolveWaveletSigmaScale;
-        const f32 invTwoSigmaWorldSq = 0.5f / (spacingSq * sigmaScale * sigmaScale);
-        const f32 invTwoSigmaLog2 = invTwoSigmaWorldSq * 1.44269504f;
+        const f32 invTwoSigmaLog2 = NwbCausticWaveletDistanceScale(centerWorld, rightWorld, step);
 
         VectorHalf sum = VectorHalf(0.0h);
         f16 weightSum = 0.0h;
@@ -140,11 +124,7 @@ VectorHalf NwbCausticResolveWaveletFilter(
                 const f16x4 cachedWorld = g_NwbCausticResolveTileWorld[idx];
                 if(cachedWorld.w <= 0.0h)
                     continue;
-                f16 weight = 0.140625h;
-                if(kx != 0 || ky != 0){
-                    const VectorSingle d = NwbCausticResolveWorldHalfToSingle(VectorHalf(cachedWorld)) - centerWorld;
-                    weight = NwbCausticResolveKernelWeight(kx) * kyWeight * cast<f16>(Exp2(-Dot(d.xyz, d.xyz) * invTwoSigmaLog2));
-                }
+                const f16 weight = NwbCausticWaveletTapWeight(kx, ky, kyWeight, VectorHalf(cachedWorld), centerWorld, invTwoSigmaLog2);
                 sum += VectorHalf(g_NwbCausticResolveTileColor[idx]) * weight;
                 weightSum += weight;
             }
@@ -161,16 +141,12 @@ VectorHalf NwbCausticResolveWaveletFilter(
     if(centerGeom.w <= s_CausticResolveValidThreshold)
         return VectorHalf(0.0h, 0.0h, 0.0h, 1.0h);
 
-    const VectorSingle centerWorld = NwbCausticResolveWorldHalfToSingle(VectorHalf(centerGeom.x, centerGeom.y, centerGeom.z, 0.0h));
+    const VectorSingle centerWorld = NwbCausticResolveWorldHalfToSingle(centerGeom);
     const i32x2u rightTexel = i32x2u(Min(texel.x + 1, hw - 1), texel.y);
     const VectorSingle rightWorld = NwbCausticResolveWorldHalfToSingle(NwbCausticResolveWorldAtHalf(geometryTex, rightTexel));
-    const VectorSingle diff = rightWorld - centerWorld;
-    const f32 spacingSq = Max(Dot(diff.xyz, diff.xyz), s_CausticResolveMinPixelSpacing * s_CausticResolveMinPixelSpacing);
-    const f32 sigmaScale = cast<f32>(step) * s_CausticResolveWaveletSigmaScale;
-    const f32 invTwoSigmaWorldSq = 0.5f / (spacingSq * sigmaScale * sigmaScale);
     const b8 hasActivity = inputActivityMask != 0xffffffffu;
     const b8 smallStep = cast<u32>(step) * 2u <= s_ShaderCausticResolveGroupSize;
-    const f32 invTwoSigmaLog2 = invTwoSigmaWorldSq * 1.44269504f;
+    const f32 invTwoSigmaLog2 = NwbCausticWaveletDistanceScale(centerWorld, rightWorld, step);
 
     VectorHalf sum = VectorHalf(0.0h);
     f16 weightSum = 0.0h;
@@ -186,11 +162,7 @@ VectorHalf NwbCausticResolveWaveletFilter(
                 if(tapGeom.w <= s_CausticResolveValidThreshold)
                     continue;
             }
-            f16 weight = 0.140625h;
-            if(kx != 0 || ky != 0){
-                const VectorSingle d = NwbCausticResolveWorldHalfToSingle(VectorHalf(tapGeom.x, tapGeom.y, tapGeom.z, 0.0h)) - centerWorld;
-                weight = NwbCausticResolveKernelWeight(kx) * kyWeight * cast<f16>(Exp2(-Dot(d.xyz, d.xyz) * invTwoSigmaLog2));
-            }
+            const f16 weight = NwbCausticWaveletTapWeight(kx, ky, kyWeight, tapGeom, centerWorld, invTwoSigmaLog2);
             weightSum += weight;
             b8 tapActive = !hasActivity;
             if(hasActivity){

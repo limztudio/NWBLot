@@ -41,9 +41,6 @@ class UiRadioGroupPopupTests : RadioGroupFixture{
         this.m_parent.open();
         this.m_child.open();
     }
-    public WidgetId parentHost()const{
-        return GetUiRadioGroupPopupParentHost(this);
-    }
     public b8 beginParent(const u64 generation){
         return BeginUiRadioGroupPopupParent(this, generation);
     }
@@ -53,9 +50,6 @@ class UiRadioGroupPopupTests : RadioGroupFixture{
     public b8 finishParent(){
         return FinishUiRadioGroupPopupParent(this);
     }
-    public b8 acceptParent(const u64 generation){
-        return AcceptUiRadioGroupPopupParent(this, generation);
-    }
     public b8 acceptFamily(const u64 generation){
         return AcceptUiRadioGroupPopupFamily(this, generation);
     }
@@ -64,10 +58,6 @@ class UiRadioGroupPopupTests : RadioGroupFixture{
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-WidgetId GetUiRadioGroupPopupParentHost(const UiRadioGroupPopupTests self){
-    return RequireUiWidgetId(RequireUiWidgetId(RequireUiRootId(self.m_root), s_UiFixtureParentPopupKey), s_RadioGroupKey);
-}
 
 b8 BeginUiRadioGroupPopupParent(mut UiRadioGroupPopupTests self, const u64 generation){
     if(!self.begin(generation) || !self.m_builder.beginPopup(s_UiFixtureParentPopupKey, MakeNestedParentPopupOptions(), self.m_parent))
@@ -85,10 +75,6 @@ b8 DeclareUiRadioGroupPopupFamily(mut UiRadioGroupPopupTests self, const u64 gen
 
 b8 FinishUiRadioGroupPopupParent(mut UiRadioGroupPopupTests self){
     return self.m_builder.endPopup() && self.m_context.endRoot() && self.m_context.finishFrame();
-}
-
-b8 AcceptUiRadioGroupPopupParent(mut UiRadioGroupPopupTests self, const u64 generation){
-    return BeginUiRadioGroupPopupParent(self, generation) && FinishUiRadioGroupPopupParent(self) && self.m_context.commitFrame(generation);
 }
 
 b8 AcceptUiRadioGroupPopupFamily(mut UiRadioGroupPopupTests self, const u64 generation){
@@ -111,42 +97,6 @@ RadioGroupChoices MakeUiRadioGroupLayoutChoices(const u32 count){
     return choices;
 }
 
-void ExpectUiRadioGroupPopupSourceClosure(mut UiRadioGroupPopupTests self, const RadioCallbackSite site){
-    ASSERT_TRUE(self.acceptParent(1u));
-    ASSERT_EQ(self.m_context.input().focus(), self.parentHost());
-    InputEvent held = InputEvent();
-    held.type = InputEventType::KeyDown;
-    held.key = Key::Right;
-    ASSERT_TRUE(self.send(held).commandConsumed);
-    const RadioGroupSnapshot before = self.m_state.snapshot();
-    self.m_source.resetCounters();
-    self.m_source.armClose(self.m_parent, site);
-    ASSERT_TRUE(self.beginParent(2u));
-    EXPECT_FALSE(self.m_parent.isOpen());
-    EXPECT_TRUE(self.m_result.valid);
-    EXPECT_FALSE(self.m_result.selectionChanged);
-    EXPECT_FALSE(self.m_result.activated);
-    EXPECT_TRUE(self.m_state.matches(before));
-    EXPECT_EQ(self.m_state.selectedKey(), 10u);
-    EXPECT_EQ(self.m_source.m_mutations.value(), 1u);
-    EXPECT_EQ(self.m_source.m_callbacksAfterMutation.value(), 0u);
-    EXPECT_EQ(self.m_source.m_textCalls.value(), 0u);
-    ASSERT_TRUE(self.finishParent());
-    ASSERT_TRUE(self.m_context.commitFrame(2u));
-    EXPECT_EQ(self.m_context.input().popupCount(), 0u);
-    EXPECT_FALSE(self.hasTarget(self.parentHost()));
-    self.m_parent.open();
-    ASSERT_TRUE(self.acceptParent(3u));
-    held.repeat = true;
-    ASSERT_TRUE(self.send(held).commandConsumed);
-    ASSERT_TRUE(self.acceptParent(4u));
-    EXPECT_EQ(self.m_state.selectedKey(), 10u);
-    EXPECT_FALSE(self.m_result.selectionChanged);
-    EXPECT_FALSE(self.m_result.activated);
-    held.type = InputEventType::KeyUp;
-    ASSERT_TRUE(self.send(held).commandConsumed);
-}
-
 void ExpectUiScrollLayoutRejected(const Rect bounds, const Rect clip, const Insets padding, const f32 width, const f32 minimum, const f32 height, const f64 offset){
     EXPECT_FALSE(CalculateScrollPlacement(bounds, clip, padding, width, minimum, 20u, height, offset).has_value());
 }
@@ -167,26 +117,6 @@ void ExpectUiScrollbarPlacement(const ScrollViewportPlacement actual, const Scro
     ExpectUiRect(actual.corner, expected.corner);
     ExpectUiScrollbarBar(actual.horizontal, expected.horizontal);
     ExpectUiScrollbarBar(actual.vertical, expected.vertical);
-}
-
-void ExpectUiScrollbarReservedGeometry(const ScrollViewportPlacement actual, const ScrollViewportPlacement expected){
-    ExpectUiRect(actual.viewport, expected.viewport);
-    ExpectUiRect(actual.contentClip, expected.contentClip);
-    ExpectUiRect(actual.corner, expected.corner);
-    ExpectUiRect(actual.horizontal.track, expected.horizontal.track);
-    ExpectUiRect(actual.vertical.track, expected.vertical.track);
-    EXPECT_FLOAT_EQ(actual.horizontal.thumb.width, expected.horizontal.thumb.width);
-    EXPECT_FLOAT_EQ(actual.horizontal.thumb.height, expected.horizontal.thumb.height);
-    EXPECT_FLOAT_EQ(actual.vertical.thumb.width, expected.vertical.thumb.width);
-    EXPECT_FLOAT_EQ(actual.vertical.thumb.height, expected.vertical.thumb.height);
-    EXPECT_DOUBLE_EQ(actual.horizontal.contentExtent, expected.horizontal.contentExtent);
-    EXPECT_DOUBLE_EQ(actual.vertical.contentExtent, expected.vertical.contentExtent);
-    EXPECT_DOUBLE_EQ(actual.horizontal.viewportExtent, expected.horizontal.viewportExtent);
-    EXPECT_DOUBLE_EQ(actual.vertical.viewportExtent, expected.vertical.viewportExtent);
-    EXPECT_DOUBLE_EQ(actual.horizontal.maximum, expected.horizontal.maximum);
-    EXPECT_DOUBLE_EQ(actual.vertical.maximum, expected.vertical.maximum);
-    EXPECT_EQ(actual.horizontal.visible, expected.horizontal.visible);
-    EXPECT_EQ(actual.vertical.visible, expected.vertical.visible);
 }
 
 void ExpectUiScrollbarViewportRejected(const Rect valueBounds, const Rect clip, const Insets valuePadding, const Point measure, const f32 caret, const Point scroll, const f32 thickness, const f32 minimum){

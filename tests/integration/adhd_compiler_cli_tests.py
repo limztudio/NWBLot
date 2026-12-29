@@ -1066,7 +1066,6 @@ def check_asset_cook_roles(compiler: pathlib.Path, root: pathlib.Path) -> None:
             raise AssertionError(f"unexpected asset role result: {actual}")
 
     asset = '[asset("sample")] class Sample{ public b8 loadBinary(const Span<u8> bytes); }\n'
-    entry = 'class Entry{ public Name path = s_NameNone; }\n'
     subsystem = '[subsystem("group")] class Group : ISubsystem{ public AssetRef<Sample> owner; }\n'
     check(asset + subsystem, "SubsystemAutoRegistrar", True)
     check(asset + subsystem, '"group"', True)
@@ -1647,8 +1646,6 @@ def run_slang_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
         raise AssertionError(f"CPU-only declarations leaked into .adhd.slangi:\n{kernel_slangi_text}")
     if "struct BodyState" not in kernel_slangi_text or "struct LinearScaler" not in kernel_slangi_text:
         raise AssertionError(f"imported GPU-reachable types missing from self-contained .adhd.slangi:\n{kernel_slangi_text}")
-
-    slangc = require_slangc(compiler)
 
     gpu_for_match = re.search(r"void\s+(GpuFor_\w+)\(", kernel_slangi_text)
     if not gpu_for_match:
@@ -5195,7 +5192,7 @@ def run_wave3b_mesh_amp_perprimitive_e2e_cli_tests(compiler: pathlib.Path, root:
                 raise AssertionError(f"Expected {s!r} in SPIR-V asm for {entry_name}:\n{asm}")
 
     def extract_spv_id(asm: str, op_name_quoted: str) -> str:
-        prefix = f'OpName %'
+        prefix = 'OpName %'
         for line in asm.splitlines():
             if prefix in line and op_name_quoted in line:
                 parts = line.strip().split()
@@ -5983,7 +5980,6 @@ def run_wave5a_gpu_hardware_features_e2e_cli_tests(compiler: pathlib.Path, root:
     slangi = shaders_out / "wave5a_hw_features.adhd.slangi"
     if not slangi.is_file():
         raise AssertionError(f"missing generated wave5a .slangi: {slangi}")
-    slang_text = slangi.read_text(encoding="utf-8", errors="replace")
 
     v15_caps = [
         "-capability", "spvGroupNonUniform",
@@ -6354,8 +6350,6 @@ def run_wave5c_spec_constants_and_wavesize_e2e_cli_tests(compiler: pathlib.Path,
 
 
 def run_wave_a_material_host_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
-    slangc = require_slangc(compiler)
-
     out_dir = root / "wave_a_mat_e2e_out"
     shaders_out = out_dir / "impl" / "wa"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -6739,7 +6733,6 @@ def run_wave_a_material_host_e2e_cli_tests(compiler: pathlib.Path, root: pathlib
 
 
 def run_wave_c1_interface_dispatch_and_instantiation_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
-    slangc = require_slangc(compiler)
     clang_exe = resolve_cxx_compiler()
 
     wc1_root = root / "wc1_e2e"

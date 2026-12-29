@@ -51,8 +51,8 @@ b8 IsReflectionCsgHardwareWorkRequested(const b8 prepareCsgHardware, const u32 m
     return prepareCsgHardware && maxHardwareRaysPerFrame > 0u && hardwareOrHybridTraceMode;
 }
 
-b8 HasPreparedReflectionQueueCapacity(const b8 hasQueueBuffer, const u32 currentCapacity, const u32 requiredCapacity){
-    return hasQueueBuffer && currentCapacity >= requiredCapacity;
+b8 HasReflectionBufferCapacity(const BufferHandle buffer, const u64 requiredBytes){
+    return buffer.valid() && buffer.deref().getCreationDescription().byteSize >= requiredBytes;
 }
 
 Expected<BufferHandle> CreateReflectionScratchBuffer(mut GraphicsRuntime graphics, const Name name, const u64 byteSize, const u32 structStride, const b8 uniform, const b8 indirect){
@@ -96,170 +96,107 @@ b8 RendererReflectionSystem::prepareResources(const u32 width, const u32 height,
     const b8 traceHardware = settings.traceMode == ReflectionTraceMode::Hardware || settings.traceMode == ReflectionTraceMode::Hybrid;
     const b8 hardwareWork = prepareHardware && settings.maxHardwareRaysPerFrame > 0u && traceHardware;
     const b8 csgHardwareWork = IsReflectionCsgHardwareWorkRequested(prepareCsgHardware, settings.maxHardwareRaysPerFrame, traceHardware);
-    u32 shadeCapacity = 1u;
-    u32 glassShadeCapacity = 1u;
-    if(hardwareWork){
-        shadeCapacity = capacity;
-        glassShadeCapacity = glassCapacity;
-    }
-    u32 csgCapacity = 1u;
-    u32 glassCsgCapacity = 1u;
-    if(csgHardwareWork){
-        csgCapacity = capacity;
-        glassCsgCapacity = glassCapacity;
-    }
+    const b8 reuseTargets = this.m_resources.valid() && this.m_resources.parameters.width == width && this.m_resources.parameters.height == height;
     if(
-        this.m_resources.valid() && this.m_resources.parameters.width == width && this.m_resources.parameters.height == height
-        && (!prepareHardware || AreReflectionHardwareVariantsReady(this.m_kernelPipelineCache, false, csgOpticalMode))
-        && (!csgHardwareWork || AreReflectionHardwareVariantsReady(this.m_kernelPipelineCache, true, csgOpticalMode))
-    )
-        return
-            this.prepareQueue(capacity, glassCapacity, hardwareWork, csgHardwareWork)
-            && this.m_statistics.prepareResources()
-            && this.m_postprocess.prepareResources(width, height, settings, this.m_kernelPipelineCache)
-            && this.m_feedback.prepareResources(width, height, settings, settings.screenFeedbackEnabled)
-        ;
-    mut Device device = this.m_graphics.getDevice();
-    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
-    if(!heap.isInitialized() || !this.m_pipelines.prepare(prepareHardware, csgHardwareWork, csgOpticalMode, this.m_kernelPipelineCache, this.m_resources))
-        return false;
-    const Array<Name, 6u> splitScopes(
-        s_TimingScopeReflectionBuildArgs.identity,
-        s_TimingScopeReflectionHardwareFast.identity,
-        s_TimingScopeReflectionHardwareOpticalFast.identity,
-        s_TimingScopeReflectionHardwareOpticalStream.identity,
-        s_TimingScopeReflectionHardwareDeferred.identity,
-        s_TimingScopeReflectionHardwareShade.identity
-    );
-    for(const Name scope : splitScopes){
-        if(!this.m_graphics.gpuTiming().prepareScopeQueries(scope, s_ReflectionGpuTimingQueriesPerRange * 2u, device))
+        !reuseTargets
+        || (prepareHardware && !AreReflectionHardwareVariantsReady(this.m_kernelPipelineCache, false, csgOpticalMode))
+        || (csgHardwareWork && !AreReflectionHardwareVariantsReady(this.m_kernelPipelineCache, true, csgOpticalMode))
+    ){
+        mut Device device = this.m_graphics.getDevice();
+        mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+        if(!heap.isInitialized() || !this.m_pipelines.prepare(prepareHardware, csgHardwareWork, csgOpticalMode, this.m_kernelPipelineCache, this.m_resources))
+            return false;
+        const Array<Name, 6u> splitScopes(
+            s_TimingScopeReflectionBuildArgs.identity,
+            s_TimingScopeReflectionHardwareFast.identity,
+            s_TimingScopeReflectionHardwareOpticalFast.identity,
+            s_TimingScopeReflectionHardwareOpticalStream.identity,
+            s_TimingScopeReflectionHardwareDeferred.identity,
+            s_TimingScopeReflectionHardwareShade.identity
+        );
+        for(const Name scope : splitScopes){
+            if(!this.m_graphics.gpuTiming().prepareScopeQueries(scope, s_ReflectionGpuTimingQueriesPerRange * 2u, device))
+                return false;
+        }
+        if(!this.m_graphics.gpuTiming().prepareScopeQueries(s_TimingScopeReflectionHardware.identity, s_ReflectionGpuTimingQueriesPerRange, device))
+            return false;
+        if(!this.m_graphics.gpuTiming().prepareScopeQueries(s_TimingScopeReflectionClassify.identity, s_ReflectionGpuTimingQueriesPerRange * 3u, device))
+            return false;
+        if(!this.m_graphics.gpuTiming().prepareScopeQueries(s_TimingScopeReflectionDepthPyramid.identity, ReflectionDepthPyramidTimingQueryCount(s_ReflectionGpuTimingQueriesPerRange, s_ReflectionMaxDepthMips), device))
             return false;
     }
-    if(!this.m_graphics.gpuTiming().prepareScopeQueries(s_TimingScopeReflectionHardware.identity, s_ReflectionGpuTimingQueriesPerRange, device))
+    if(!reuseTargets)
+        this.releaseTargets();
+    if((!reuseTargets && !this.createTargets(width, height)) || !this.prepareQueue(capacity, glassCapacity, hardwareWork, csgHardwareWork)){
+        if(!reuseTargets)
+            this.releaseTargets();
         return false;
-    if(!this.m_graphics.gpuTiming().prepareScopeQueries(s_TimingScopeReflectionClassify.identity, s_ReflectionGpuTimingQueriesPerRange * 3u, device))
-        return false;
-    if(!this.m_graphics.gpuTiming().prepareScopeQueries(s_TimingScopeReflectionDepthPyramid.identity, ReflectionDepthPyramidTimingQueryCount(s_ReflectionGpuTimingQueriesPerRange, s_ReflectionMaxDepthMips), device))
-        return false;
-    if(this.m_resources.valid() && this.m_resources.parameters.width == width && this.m_resources.parameters.height == height)
-        return
-            this.prepareQueue(capacity, glassCapacity, hardwareWork, csgHardwareWork)
-            && this.m_statistics.prepareResources()
-            && this.m_postprocess.prepareResources(width, height, settings, this.m_kernelPipelineCache)
-            && this.m_feedback.prepareResources(width, height, settings, settings.screenFeedbackEnabled)
-        ;
-    this.releaseTargets();
+    }
+    this.m_resources.parameters.queueCapacity = capacity;
+    this.m_resources.glassParameters.queueCapacity = glassCapacity;
+    return
+        this.m_statistics.prepareResources()
+        && this.m_postprocess.prepareResources(width, height, settings, this.m_kernelPipelineCache)
+        && this.m_feedback.prepareResources(width, height, settings, settings.screenFeedbackEnabled)
+    ;
+}
 
+b8 RendererReflectionSystem::createTargets(const u32 width, const u32 height){
+    mut Device device = this.m_graphics.getDevice();
+    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
     auto createOutput = lambda[mut device, const width, const height](const Name name) -> Expected<GpuOwnedRwTexture<GpuTexture2D<f32x4>, GpuRWTexture2D<f32x4>>>{
         TextureDesc desc;
         desc.setWidth(width).setHeight(height).setFormat(Format::RGBA16_FLOAT).setIsUAV(true).setName(name).setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute);
         return CreateOwnedGpuRwTexture2D<f32x4>(device, desc);
     };
     auto opaqueRadianceResult = createOutput(s_ReflectionOpaqueRadianceName);
-    if(opaqueRadianceResult.has_value()){
-        this.m_opaqueRadiance = opaqueRadianceResult.value();
-        this.m_resources.opaqueRadiance = this.m_opaqueRadiance.texture;
-    }
+    if(!opaqueRadianceResult.has_value())
+        return false;
+    this.m_opaqueRadiance = opaqueRadianceResult.value();
+    this.m_resources.opaqueRadiance = this.m_opaqueRadiance.texture;
     auto glassRadianceResult = createOutput(s_ReflectionGlassRadianceName);
-    if(glassRadianceResult.has_value()){
-        this.m_glassRadiance = glassRadianceResult.value();
-        this.m_resources.glassRadiance = this.m_glassRadiance.texture;
-    }
-    auto queueResult = CreateReflectionScratchBuffer(this.m_graphics, s_ReflectionRayQueueBufferName, ReflectionRayQueueByteSize(capacity), 0u, false, false);
-    if(queueResult.has_value())
-        this.m_resources.queue = queueResult.value();
-    else
-        this.m_resources.queue.reset();
-    auto deferredQueueResult = CreateReflectionScratchBuffer(this.m_graphics, s_ReflectionDeferredRayQueueBufferName, ReflectionDeferredRayQueueByteSize(capacity, csgHardwareWork), 4u, false, false);
-    if(deferredQueueResult.has_value())
-        this.m_resources.deferredQueue = deferredQueueResult.value();
-    else
-        this.m_resources.deferredQueue.reset();
-    auto glassQueueResult = CreateReflectionScratchBuffer(this.m_graphics, s_ReflectionGlassRayQueueBufferName, ReflectionRayQueueByteSize(glassCapacity), 0u, false, false);
-    if(glassQueueResult.has_value())
-        this.m_resources.glassQueue = glassQueueResult.value();
-    else
-        this.m_resources.glassQueue.reset();
-    auto glassDeferredQueueResult = CreateReflectionScratchBuffer(this.m_graphics, s_ReflectionGlassDeferredRayQueueBufferName, ReflectionDeferredRayQueueByteSize(glassCapacity, csgHardwareWork), 4u, false, false);
-    if(glassDeferredQueueResult.has_value())
-        this.m_resources.glassDeferredQueue = glassDeferredQueueResult.value();
-    else
-        this.m_resources.glassDeferredQueue.reset();
-    auto initialHitsResult = CreateReflectionScratchBuffer(this.m_graphics, s_ReflectionOpticalInitialHitsBufferName, ReflectionOpticalInitialHitsByteSize(csgCapacity), 4u, false, false);
-    if(initialHitsResult.has_value())
-        this.m_resources.opticalInitialHits = initialHitsResult.value();
-    else
-        this.m_resources.opticalInitialHits.reset();
-    auto glassInitialHitsResult = CreateReflectionScratchBuffer(this.m_graphics, s_ReflectionGlassOpticalInitialHitsBufferName, ReflectionOpticalInitialHitsByteSize(glassCsgCapacity), 4u, false, false);
-    if(glassInitialHitsResult.has_value())
-        this.m_resources.glassOpticalInitialHits = glassInitialHitsResult.value();
-    else
-        this.m_resources.glassOpticalInitialHits.reset();
-    auto shadeRecordsResult = CreateReflectionScratchBuffer(this.m_graphics, s_ReflectionShadeRecordsBufferName, ReflectionShadeRecordsByteSize(shadeCapacity), 4u, false, false);
-    if(shadeRecordsResult.has_value())
-        this.m_resources.shadeRecords = shadeRecordsResult.value();
-    else
-        this.m_resources.shadeRecords.reset();
-    auto glassShadeRecordsResult = CreateReflectionScratchBuffer(this.m_graphics, s_ReflectionGlassShadeRecordsBufferName, ReflectionShadeRecordsByteSize(glassShadeCapacity), 4u, false, false);
-    if(glassShadeRecordsResult.has_value())
-        this.m_resources.glassShadeRecords = glassShadeRecordsResult.value();
-    else
-        this.m_resources.glassShadeRecords.reset();
+    if(!glassRadianceResult.has_value())
+        return false;
+    this.m_glassRadiance = glassRadianceResult.value();
+    this.m_resources.glassRadiance = this.m_glassRadiance.texture;
     auto countersResult = CreateReflectionScratchBuffer(this.m_graphics, s_ReflectionCountersBufferName, s_ReflectionCounterBufferBytes, 0u, false, false);
-    if(countersResult.has_value())
-        this.m_resources.counters = countersResult.value();
-    else
-        this.m_resources.counters.reset();
     auto glassCountersResult = CreateReflectionScratchBuffer(this.m_graphics, s_ReflectionGlassCountersBufferName, s_ReflectionCounterBufferBytes, 0u, false, false);
-    if(glassCountersResult.has_value())
-        this.m_resources.glassCounters = glassCountersResult.value();
-    else
-        this.m_resources.glassCounters.reset();
     const u64 indirectArgsByteSize = ReflectionIndirectArgumentsByteSize(1u, s_ReflectionIndirectArgumentBytes);
     auto indirectArgsResult = CreateReflectionScratchBuffer(this.m_graphics, s_ReflectionIndirectArgsBufferName, indirectArgsByteSize, 0u, false, true);
-    if(indirectArgsResult.has_value())
-        this.m_resources.indirectArgs = indirectArgsResult.value();
-    else
-        this.m_resources.indirectArgs.reset();
     auto glassIndirectArgsResult = CreateReflectionScratchBuffer(this.m_graphics, s_ReflectionGlassIndirectArgsBufferName, indirectArgsByteSize, 0u, false, true);
-    if(glassIndirectArgsResult.has_value())
-        this.m_resources.glassIndirectArgs = glassIndirectArgsResult.value();
-    else
-        this.m_resources.glassIndirectArgs.reset();
     const u64 stageArgsByteSize = ReflectionIndirectArgumentsByteSize(cast<u32>(s_ReflectionContinuationStageCount), s_ReflectionStageIndirectArgumentStrideBytes);
     auto stageArgsResult = CreateReflectionScratchBuffer(this.m_graphics, s_ReflectionStageArgsBufferName, stageArgsByteSize, 4u, false, true);
-    if(stageArgsResult.has_value())
-        this.m_resources.stageIndirectArgs = stageArgsResult.value();
-    else
-        this.m_resources.stageIndirectArgs.reset();
     auto glassStageArgsResult = CreateReflectionScratchBuffer(this.m_graphics, s_ReflectionGlassStageArgsBufferName, stageArgsByteSize, 4u, false, true);
-    if(glassStageArgsResult.has_value())
-        this.m_resources.glassStageIndirectArgs = glassStageArgsResult.value();
-    else
-        this.m_resources.glassStageIndirectArgs.reset();
-    const b8 stageArgsOk = stageArgsResult.has_value() && glassStageArgsResult.has_value();
     const u64 spatialTileCount = cast<u64>(DivideUpWrapping(width, s_ShaderReflectionSpatialGroupSize)) * cast<u64>(DivideUpWrapping(height, s_ShaderReflectionSpatialGroupSize));
     const u64 classifyPixelsByteSize = (cast<u64>(width) * cast<u64>(height) * 3u + spatialTileCount) * 4u;
     auto classifyPixelsResult = CreateReflectionScratchBuffer(this.m_graphics, s_ReflectionClassifyPixelsBufferName, classifyPixelsByteSize, 4u, false, false);
-    if(classifyPixelsResult.has_value())
-        this.m_resources.classifyPixels = classifyPixelsResult.value();
-    else
-        this.m_resources.classifyPixels.reset();
     auto classifyArgsResult = CreateReflectionScratchBuffer(this.m_graphics, s_ReflectionClassifyArgsBufferName, s_ReflectionClassifyArgsBufferBytes, 4u, false, true);
-    if(classifyArgsResult.has_value())
-        this.m_resources.classifyArgs = classifyArgsResult.value();
-    else
-        this.m_resources.classifyArgs.reset();
     auto frameParametersResult = CreateReflectionScratchBuffer(this.m_graphics, s_ReflectionFrameParametersBufferName, sizeof(ReflectionFrameParameters), 0u, true, false);
-    if(frameParametersResult.has_value())
-        this.m_resources.frameParameters = frameParametersResult.value();
-    else
-        this.m_resources.frameParameters.reset();
     auto glassFrameParametersResult = CreateReflectionScratchBuffer(this.m_graphics, s_ReflectionGlassFrameParametersBufferName, sizeof(ReflectionFrameParameters), 0u, true, false);
-    if(glassFrameParametersResult.has_value())
-        this.m_resources.glassFrameParameters = glassFrameParametersResult.value();
-    else
-        this.m_resources.glassFrameParameters.reset();
+    if(
+        !countersResult.has_value()
+        || !glassCountersResult.has_value()
+        || !indirectArgsResult.has_value()
+        || !glassIndirectArgsResult.has_value()
+        || !stageArgsResult.has_value()
+        || !glassStageArgsResult.has_value()
+        || !classifyPixelsResult.has_value()
+        || !classifyArgsResult.has_value()
+        || !frameParametersResult.has_value()
+        || !glassFrameParametersResult.has_value()
+    )
+        return false;
+    this.m_resources.counters = countersResult.value();
+    this.m_resources.glassCounters = glassCountersResult.value();
+    this.m_resources.indirectArgs = indirectArgsResult.value();
+    this.m_resources.glassIndirectArgs = glassIndirectArgsResult.value();
+    this.m_resources.stageIndirectArgs = stageArgsResult.value();
+    this.m_resources.glassStageIndirectArgs = glassStageArgsResult.value();
+    this.m_resources.classifyPixels = classifyPixelsResult.value();
+    this.m_resources.classifyArgs = classifyArgsResult.value();
+    this.m_resources.frameParameters = frameParametersResult.value();
+    this.m_resources.glassFrameParameters = glassFrameParametersResult.value();
+
     mut ReflectionDepthPyramidSnapshot depthPyramid = this.m_resources.depthPyramid;
     depthPyramid.mipCount = BuildReflectionDepthPyramidMips(width, height, depthPyramid.mips);
     const FormatSupport depthSupport = FormatSupport::Texture | FormatSupport::ShaderUavStore;
@@ -268,10 +205,8 @@ b8 RendererReflectionSystem::prepareResources(const u32 width, const u32 height,
         depthFormat = Format::RG32_FLOAT;
     if((device.queryFormatSupport(depthFormat) & depthSupport) != depthSupport)
         depthFormat = Format::RGBA32_FLOAT;
-    if((device.queryFormatSupport(depthFormat) & depthSupport) != depthSupport){
-        this.releaseTargets();
+    if((device.queryFormatSupport(depthFormat) & depthSupport) != depthSupport)
         return false;
-    }
     TextureDesc depthDesc;
     depthDesc
         .setWidth(width)
@@ -283,58 +218,34 @@ b8 RendererReflectionSystem::prepareResources(const u32 width, const u32 height,
         .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
     ;
     auto depthPyramidResult = CreateOwnedGpuTexture2DMipChain<f32x4>(device, depthDesc, depthFormat);
-    if(depthPyramidResult.has_value()){
-        this.m_depthPyramid = depthPyramidResult.value();
-        depthPyramid.texture = this.m_depthPyramid.texture;
-    }
-    else
-        depthPyramid.texture.reset();
-    if(!opaqueRadianceResult.has_value() || !glassRadianceResult.has_value() || !queueResult.has_value() || !deferredQueueResult.has_value() || !initialHitsResult.has_value() || !shadeRecordsResult.has_value() || !countersResult.has_value() || !indirectArgsResult.has_value() || !glassQueueResult.has_value() || !glassDeferredQueueResult.has_value() || !glassInitialHitsResult.has_value() || !glassShadeRecordsResult.has_value() || !glassCountersResult.has_value() || !glassIndirectArgsResult.has_value() || !stageArgsOk || !classifyPixelsResult.has_value() || !classifyArgsResult.has_value() || !frameParametersResult.has_value() || !glassFrameParametersResult.has_value() || !depthPyramidResult.has_value()){
-        this.releaseTargets();
+    if(!depthPyramidResult.has_value())
         return false;
-    }
+    this.m_depthPyramid = depthPyramidResult.value();
+    depthPyramid.texture = this.m_depthPyramid.texture;
 
-    const Expected<GpuRWRawBuffer> queueSlot = this.m_queueDescriptors.registerRWRawBuffer(heap, this.m_resources.queue);
-    const Expected<GpuBuffer<u32>> deferredQueueSlot = this.m_queueDescriptors.registerRWBuffer<u32>(heap, this.m_resources.deferredQueue);
-    const Expected<GpuBuffer<u32>> initialHitsSlot = this.m_queueDescriptors.registerRWBuffer<u32>(heap, this.m_resources.opticalInitialHits);
-    const Expected<GpuBuffer<u32>> shadeRecordsSlot = this.m_queueDescriptors.registerRWBuffer<u32>(heap, this.m_resources.shadeRecords);
-    const Expected<GpuRWRawBuffer> glassQueueSlot = this.m_queueDescriptors.registerRWRawBuffer(heap, this.m_resources.glassQueue);
-    const Expected<GpuBuffer<u32>> glassDeferredQueueSlot = this.m_queueDescriptors.registerRWBuffer<u32>(heap, this.m_resources.glassDeferredQueue);
-    const Expected<GpuBuffer<u32>> glassInitialHitsSlot = this.m_queueDescriptors.registerRWBuffer<u32>(heap, this.m_resources.glassOpticalInitialHits);
-    const Expected<GpuBuffer<u32>> glassShadeRecordsSlot = this.m_queueDescriptors.registerRWBuffer<u32>(heap, this.m_resources.glassShadeRecords);
     const Expected<GpuRWRawBuffer> countersSlot = this.m_descriptors.registerRWRawBuffer(heap, this.m_resources.counters);
     const Expected<GpuRWRawBuffer> glassCountersSlot = this.m_descriptors.registerRWRawBuffer(heap, this.m_resources.glassCounters);
     const Expected<GpuRWRawBuffer> argsSlot = this.m_descriptors.registerRWRawBuffer(heap, this.m_resources.indirectArgs);
     const Expected<GpuRWRawBuffer> glassArgsSlot = this.m_descriptors.registerRWRawBuffer(heap, this.m_resources.glassIndirectArgs);
     const Expected<GpuBuffer<u32>> stageArgsSlot = this.m_descriptors.registerRWBuffer<u32>(heap, this.m_resources.stageIndirectArgs);
     const Expected<GpuBuffer<u32>> glassStageArgsSlot = this.m_descriptors.registerRWBuffer<u32>(heap, this.m_resources.glassStageIndirectArgs);
-    const b8 stageSlotsOk = stageArgsSlot.has_value() && glassStageArgsSlot.has_value();
     const Expected<GpuBuffer<u32>> classifyPixelsSlot = this.m_descriptors.registerRWBuffer<u32>(heap, this.m_resources.classifyPixels);
     const Expected<GpuBuffer<u32>> classifyArgsSlot = this.m_descriptors.registerRWBuffer<u32>(heap, this.m_resources.classifyArgs);
     const Expected<GpuConstant<ReflectionFrameParameters>> parametersSlot = this.m_descriptors.registerConstant<ReflectionFrameParameters>(heap, this.m_resources.frameParameters);
     const Expected<GpuConstant<ReflectionFrameParameters>> glassParametersSlot = this.m_descriptors.registerConstant<ReflectionFrameParameters>(heap, this.m_resources.glassFrameParameters);
     if(
-        !queueSlot.has_value()
-        || !deferredQueueSlot.has_value()
-        || !initialHitsSlot.has_value()
-        || !shadeRecordsSlot.has_value()
-        || !glassQueueSlot.has_value()
-        || !glassDeferredQueueSlot.has_value()
-        || !glassInitialHitsSlot.has_value()
-        || !glassShadeRecordsSlot.has_value()
-        || !countersSlot.has_value()
+        !countersSlot.has_value()
         || !glassCountersSlot.has_value()
         || !argsSlot.has_value()
         || !glassArgsSlot.has_value()
-        || !stageSlotsOk
+        || !stageArgsSlot.has_value()
+        || !glassStageArgsSlot.has_value()
         || !classifyPixelsSlot.has_value()
         || !classifyArgsSlot.has_value()
         || !parametersSlot.has_value()
         || !glassParametersSlot.has_value()
-    ){
-        this.releaseTargets();
+    )
         return false;
-    }
     depthPyramid.sampled = this.m_depthPyramid.srvHandle();
     for(u32 mipIndex = 0u; mipIndex < depthPyramid.mipCount; ++mipIndex){
         depthPyramid.mips[mipIndex].sampled = this.m_depthPyramid.mipSrvHandle(mipIndex);
@@ -343,15 +254,10 @@ b8 RendererReflectionSystem::prepareResources(const u32 width, const u32 height,
     PopulateReflectionPreparedFrameParameters(
         width,
         height,
-        capacity,
         this.m_opaqueRadiance.uavHandle(),
         this.m_glassRadiance.uavHandle(),
         this.m_opaqueRadiance.srvHandle(),
         this.m_glassRadiance.srvHandle(),
-        queueSlot.value(),
-        deferredQueueSlot.value(),
-        initialHitsSlot.value(),
-        shadeRecordsSlot.value(),
         countersSlot.value(),
         argsSlot.value(),
         stageArgsSlot.value(),
@@ -362,15 +268,10 @@ b8 RendererReflectionSystem::prepareResources(const u32 width, const u32 height,
     PopulateReflectionPreparedFrameParameters(
         width,
         height,
-        glassCapacity,
         this.m_opaqueRadiance.uavHandle(),
         this.m_glassRadiance.uavHandle(),
         this.m_opaqueRadiance.srvHandle(),
         this.m_glassRadiance.srvHandle(),
-        glassQueueSlot.value(),
-        glassDeferredQueueSlot.value(),
-        glassInitialHitsSlot.value(),
-        glassShadeRecordsSlot.value(),
         glassCountersSlot.value(),
         glassArgsSlot.value(),
         glassStageArgsSlot.value(),
@@ -384,7 +285,7 @@ b8 RendererReflectionSystem::prepareResources(const u32 width, const u32 height,
     this.m_resources.glassStageIndirectArgsDescriptor = glassStageArgsSlot.value();
     this.m_resources.classifyPixelsDescriptor = classifyPixelsSlot.value();
     this.m_resources.classifyArgsDescriptor = classifyArgsSlot.value();
-    return this.m_statistics.prepareResources() && this.m_postprocess.prepareResources(width, height, settings, this.m_kernelPipelineCache) && this.m_feedback.prepareResources(width, height, settings, settings.screenFeedbackEnabled);
+    return true;
 }
 
 ReflectionFrameSnapshot RendererReflectionSystem::snapshotFrameResources(
@@ -645,22 +546,14 @@ b8 RendererReflectionSystem::prepareQueue(const u32 capacity, const u32 glassCap
     const u64 requiredGlassInitialHitsBytes = ReflectionOpticalInitialHitsByteSize(glassCsgCapacity);
     const u64 requiredGlassShadeRecordsBytes = ReflectionShadeRecordsByteSize(glassShadeCapacity);
     if(
-        HasPreparedReflectionQueueCapacity(this.m_resources.queue.valid(), this.m_resources.parameters.queueCapacity, capacity)
-        && this.m_resources.queue.deref().getCreationDescription().byteSize >= requiredQueueBytes
-        && this.m_resources.deferredQueue.valid()
-        && this.m_resources.deferredQueue.deref().getCreationDescription().byteSize >= requiredDeferredQueueBytes
-        && HasPreparedReflectionQueueCapacity(this.m_resources.glassQueue.valid(), this.m_resources.glassParameters.queueCapacity, glassCapacity)
-        && this.m_resources.glassQueue.deref().getCreationDescription().byteSize >= requiredGlassQueueBytes
-        && this.m_resources.glassDeferredQueue.valid()
-        && this.m_resources.glassDeferredQueue.deref().getCreationDescription().byteSize >= requiredGlassDeferredQueueBytes
-        && this.m_resources.opticalInitialHits.valid()
-        && this.m_resources.opticalInitialHits.deref().getCreationDescription().byteSize >= requiredInitialHitsBytes
-        && this.m_resources.shadeRecords.valid()
-        && this.m_resources.shadeRecords.deref().getCreationDescription().byteSize >= requiredShadeRecordsBytes
-        && this.m_resources.glassOpticalInitialHits.valid()
-        && this.m_resources.glassOpticalInitialHits.deref().getCreationDescription().byteSize >= requiredGlassInitialHitsBytes
-        && this.m_resources.glassShadeRecords.valid()
-        && this.m_resources.glassShadeRecords.deref().getCreationDescription().byteSize >= requiredGlassShadeRecordsBytes
+        HasReflectionBufferCapacity(this.m_resources.queue, requiredQueueBytes)
+        && HasReflectionBufferCapacity(this.m_resources.deferredQueue, requiredDeferredQueueBytes)
+        && HasReflectionBufferCapacity(this.m_resources.glassQueue, requiredGlassQueueBytes)
+        && HasReflectionBufferCapacity(this.m_resources.glassDeferredQueue, requiredGlassDeferredQueueBytes)
+        && HasReflectionBufferCapacity(this.m_resources.opticalInitialHits, requiredInitialHitsBytes)
+        && HasReflectionBufferCapacity(this.m_resources.shadeRecords, requiredShadeRecordsBytes)
+        && HasReflectionBufferCapacity(this.m_resources.glassOpticalInitialHits, requiredGlassInitialHitsBytes)
+        && HasReflectionBufferCapacity(this.m_resources.glassShadeRecords, requiredGlassShadeRecordsBytes)
     )
         return true;
     auto queueResult = CreateReflectionScratchBuffer(this.m_graphics, s_ReflectionRayQueueBufferName, requiredQueueBytes, 0u, false, false);
@@ -716,12 +609,10 @@ b8 RendererReflectionSystem::prepareQueue(const u32 capacity, const u32 glassCap
     this.m_resources.glassDeferredQueue = glassDeferredQueueResult.value();
     this.m_resources.glassOpticalInitialHits = glassInitialHitsResult.value();
     this.m_resources.glassShadeRecords = glassShadeRecordsResult.value();
-    this.m_resources.parameters.queueCapacity = capacity;
     this.m_resources.parameters.queue = queueSlot.value();
     this.m_resources.parameters.deferredQueue = deferredQueueSlot.value();
     this.m_resources.parameters.opticalInitialHits = initialHitsSlot.value();
     this.m_resources.parameters.shadeRecords = shadeRecordsSlot.value();
-    this.m_resources.glassParameters.queueCapacity = glassCapacity;
     this.m_resources.glassParameters.queue = glassQueueSlot.value();
     this.m_resources.glassParameters.deferredQueue = glassDeferredQueueSlot.value();
     this.m_resources.glassParameters.opticalInitialHits = glassInitialHitsSlot.value();

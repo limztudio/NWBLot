@@ -58,7 +58,6 @@ enum<u8> UiFixtureRadioMutation{
     Replacement,
     ResetBuilder,
     PanelBuilder,
-    ClosePopup,
 }
 
 enum<u8> UiFixtureSearchFilterMode{
@@ -331,29 +330,6 @@ ImageOptions MakeFixedImageFixtureOptions(const f32 width, const f32 height){
     return options;
 }
 
-Expected<Rect> FindUiSkinSlotQuad(const DrawSnapshot snapshot, const u32 slot){
-    const f32 left = cast<f32>(slot) / 16.0f;
-    const f32 right = cast<f32>(slot + 1u) / 16.0f;
-    for(const DrawCommand command : snapshot.commands()){
-        if(command.material != PaintMaterial::Skin)
-            continue;
-        for(u32 index = command.firstIndex; index + 5u < command.firstIndex + command.indexCount; index += 6u){
-            const Vertex first = snapshot.vertices()[snapshot.indices()[index]];
-            const Vertex opposite = snapshot.vertices()[snapshot.indices()[index + 2u]];
-            if(first.texCoord.x == left && opposite.texCoord.x == right){
-                Rect bounds = Rect();
-                bounds.x = first.position.x;
-                bounds.y = first.position.y;
-                const VectorSingle size = VectorSingle(opposite.position.x, opposite.position.y, 0.0f, 0.0f) - VectorSingle(first.position.x, first.position.y, 0.0f, 0.0f);
-                bounds.width = size.x;
-                bounds.height = size.y;
-                return bounds;
-            }
-        }
-    }
-    return MakeUnexpected(Failure());
-}
-
 Expected<UiFixtureSkinPaintSample> SampleUiSkinRegionPaint(const UiSkinRegion region, const u32 atlasWidthPx, const u32 atlasHeightPx, const DrawSnapshot snapshot){
     const f32 atlasWidth = cast<f32>(atlasWidthPx);
     const f32 atlasHeight = cast<f32>(atlasHeightPx);
@@ -402,25 +378,6 @@ AssetRef<T> MakeUiFixtureAssetRef<T>(const StringView path){
     if(name.has_value())
         return AssetRef<T>(name.value());
     return AssetRef<T>();
-}
-
-usize CountUiSkinRegionQuads(const UiSkinRegion region, const u32 atlasWidthPx, const DrawSnapshot snapshot){
-    const f32 s_UvTolerance = 0.00000024f;
-    const f32 atlasWidth = cast<f32>(atlasWidthPx);
-    const VectorSingle edges = VectorSingle(cast<f32>(region.rectangle.x), cast<f32>(region.rectangle.x + region.rectangle.width), 0.0f, 0.0f) / VectorSingle(atlasWidth, atlasWidth, 1.0f, 1.0f);
-    usize count = 0u;
-    for(const DrawCommand command : snapshot.commands()){
-        if(command.material != PaintMaterial::Skin)
-            continue;
-        for(u32 index = command.firstIndex; index + 5u < command.firstIndex + command.indexCount; index += 6u){
-            const Vertex first = snapshot.vertices()[snapshot.indices()[index]];
-            const Vertex opposite = snapshot.vertices()[snapshot.indices()[index + 2u]];
-            const VectorSingle delta = Abs(VectorSingle(first.texCoord.x, opposite.texCoord.x, 0.0f, 0.0f) - edges);
-            if(delta.x <= s_UvTolerance && delta.y <= s_UvTolerance)
-                ++count;
-        }
-    }
-    return count;
 }
 
 

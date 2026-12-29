@@ -37,10 +37,6 @@ mut MeshSkinningSystem SmokeMeshSkinningSystemRef(mut World world){
     return system.value();
 }
 
-b8 HasSmokeMeshSkinningSystem(mut World world){
-    return world.borrowSystem<MeshSkinningSystem>().has_value();
-}
-
 StringView DefaultSmokeSkinnedLabel(){
     return "SmokeSkinnedScene";
 }
@@ -174,8 +170,6 @@ void AnimateSkinningBenchmarkPoses(mut World world, const Span<EntityID> entitie
         }
     }
 }
-
-
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

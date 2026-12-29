@@ -16,6 +16,7 @@ LIT_ON = "on"
 LIT_RESIZE_CLIENT = "resize_client"
 FRAMEBUFFER_CAPTURE_PATH_ENV = "NWB_SMOKE_FRAMEBUFFER_CAPTURE_PATH"
 FRAMEBUFFER_CAPTURE_FRAME_COUNT_ENV = "NWB_SMOKE_FRAMEBUFFER_CAPTURE_FRAME_COUNT"
+FRAMEBUFFER_CAPTURE_VARIABLES = (FRAMEBUFFER_CAPTURE_PATH_ENV, FRAMEBUFFER_CAPTURE_FRAME_COUNT_ENV)
 
 
 def executable_sibling(executable, name):
@@ -80,6 +81,11 @@ def application_capture_partial_path(output_path):
     return Path(f"{output_path}.partial")
 
 
+def set_application_capture_request(env, output, frame_count):
+    env[FRAMEBUFFER_CAPTURE_PATH_ENV] = str(output)
+    env[FRAMEBUFFER_CAPTURE_FRAME_COUNT_ENV] = str(frame_count)
+
+
 def prepare_application_capture_environment(args, base_environment):
     try:
         args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -96,6 +102,5 @@ def prepare_application_capture_environment(args, base_environment):
             raise SmokeFailure(f"failed to remove stale application capture artifact '{artifact_path}': {error}") from error
 
     env = base_environment.copy()
-    env[FRAMEBUFFER_CAPTURE_PATH_ENV] = str(args.output)
-    env[FRAMEBUFFER_CAPTURE_FRAME_COUNT_ENV] = str(args.application_capture_frame_count)
+    set_application_capture_request(env, args.output, args.application_capture_frame_count)
     return env

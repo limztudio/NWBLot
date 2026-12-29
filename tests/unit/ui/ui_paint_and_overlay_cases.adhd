@@ -13,20 +13,10 @@
 
 type UiPaintOverlayTests = PaintTextFixture;
 const StringView s_UiPaintOverlayDefaultImagePath = "tests/ui/image";
-const StringView s_UiPaintOverlayVersionedImagePath = "tests/ui/versioned_image";
-const StringView s_UiPaintOverlaySameImagePath = "tests/ui/same_image";
 const StringView s_UiPaintOverlayReplacementImagePath = "tests/ui/replacement";
 const u64 s_UiPaintOverlayDefaultAtlasIdentity = 11u;
 const Name s_UiPaintOverlayTextureName = "tests/ui/texture";
 const Name s_UiPaintOverlayPanelRegionName = "panel";
-
-class UiPaintSdfAssetFactorySample{
-    public SharedSdfAtlasPage page;
-    public Sha256Digest sourceHash;
-    public b8 valid = false;
-
-
-}
 
 
 class UiPaintSdfTests : PaintTextFixture{
@@ -38,35 +28,6 @@ class UiPaintSdfTests : PaintTextFixture{
     }
     public b8 prepareSingleGlyphAndSingleSdf(const SharedGlyphPage glyph, const SharedSdfAtlasPage sdf){
         return this.m_builder.prepareImages(Array<SharedGlyphPage, 1u>(glyph), Array<SharedSdfAtlasPage, 1u>(sdf), Span<SharedImageSource>());
-    }
-    public UiPaintSdfAssetFactorySample createPageFromTemporaryAtlas(){
-        UiPaintSdfAssetFactorySample sample;
-        FontAtlas atlas = FontAtlas(Name(s_UiCaseTestsUiFontAtlas));
-        FontAtlasPayload payload;
-        payload.font = AssetRef<Font>("tests/ui/font");
-        payload.fontSha256.bytes[0u] = 99u;
-        payload.unitsPerEm = 1000u;
-        payload.sourceGlyphCount = 1u;
-        payload.ascenderUnits = 800.0f;
-        payload.descenderUnits = -200.0f;
-        payload.glyphs.push_back(FontAtlasGlyph());
-        FontImageGroup group;
-        group.width = 8u;
-        group.height = 8u;
-        group.pixels.resize(256u, 0u);
-        group.pixels[3u] = 192u;
-        group.sha256 = ComputeSha256(group.pixels);
-        sample.sourceHash = group.sha256;
-        payload.groups.push_back(group);
-        atlas.setPayload(payload);
-        if(!atlas.validatePayload())
-            return sample;
-        auto pageResult = CreateSdfAtlasPage(this.pool, atlas, 7u, 123u, 0u);
-        if(!pageResult.has_value())
-            return sample;
-        TestMoveAssign<SharedSdfAtlasPage>(sample.page, pageResult.value());
-        sample.valid = sample.page.valid();
-        return sample;
     }
     public Expected<SharedSdfAtlasPage> createMovedSdfPage(const SdfAtlasPageBinding binding, mut SdfAtlasPixels pixels){ return CreateSdfAtlasPage(this.pool, binding, pixels); }
 }
@@ -120,18 +81,15 @@ b8 UiPaintOverlayPrepareGlyphsAndSingleSdfAndImage(mut PaintBuilder builder, con
 b8 UiPaintOverlayPrepareOneEach(mut PaintBuilder builder, const SharedGlyphPage glyph, const SharedSdfAtlasPage sdf, const SharedImageSource image){ return builder.prepareImages(Array<SharedGlyphPage, 1u>(glyph), Array<SharedSdfAtlasPage, 1u>(sdf), Array<SharedImageSource, 1u>(image)); }
 b8 UiPaintOverlayPrepareOneGlyphAndOneImage(mut PaintBuilder builder, const SharedGlyphPage glyph, const SharedImageSource image){ return builder.prepareImages(Array<SharedGlyphPage, 1u>(glyph), Span<SharedSdfAtlasPage>(), Array<SharedImageSource, 1u>(image)); }
 b8 UiPaintOverlayPrepareOneGlyphOneSdfAndImageSpan(mut PaintBuilder builder, const SharedGlyphPage glyph, const SharedSdfAtlasPage sdf, const Span<SharedImageSource> images){ return builder.prepareImages(Array<SharedGlyphPage, 1u>(glyph), Array<SharedSdfAtlasPage, 1u>(sdf), images); }
-b8 UiPaintOverlayPrepareSingleTextureImage(mut PaintBuilder builder, const SharedImageSource image){ return builder.prepareTextureImages(Array<SharedImageSource, 1u>(image)); }
 b8 UiPaintOverlayHasGlyphPage(const SharedGlyphPage page){ return page.valid(); }
 b8 UiPaintOverlayHasSdfPage(const SharedSdfAtlasPage page){ return page.valid(); }
 usize UiPaintOverlaySdfPageAddress(const SharedSdfAtlasPage page){ return UiSharedAddress<SdfAtlasPage>(page); }
 u8 UiPaintOverlaySdfPagePixel(const SharedSdfAtlasPage page, const usize index){ return page.deref().pixels()[index]; }
 Sha256Digest UiPaintOverlaySdfPagePixelsHash(const SharedSdfAtlasPage page){ return page.deref().binding().pixelsSha256; }
-u8 UiPaintOverlaySdfPageFontHashByte(const SharedSdfAtlasPage page, const usize index){ return page.deref().binding().fontSha256.bytes[index]; }
 SdfAtlasPageBinding UiPaintOverlaySdfPageBinding(const SharedSdfAtlasPage page){ return page.deref().binding(); }
 b8 UiPaintOverlayHasImage(const SharedImageSource image){ return image.valid(); }
 usize UiPaintOverlayImageAddress(const SharedImageSource image){ return UiSharedAddress<ImageSource>(image); }
 u64 UiPaintOverlayImageGeneration(const SharedImageSource image){ return image.deref().generation(); }
-AssetRef<Texture> UiPaintOverlayImageIdentity(const SharedImageSource image){ return image.deref().identity(); }
 u8 UiPaintOverlayImagePayloadByte(const SharedImageSource image, const usize index){ return image.deref().texture().payloadBytes()[index]; }
 u32 UiPaintOverlayImageWidth(const SharedImageSource image){ return image.deref().texture().width(); }
 u32 UiPaintOverlayImageHeight(const SharedImageSource image){ return image.deref().texture().height(); }
@@ -149,19 +107,6 @@ UiSkinSliceInsets MakeUiPaintOverlaySliceInsets(const u32 left, const u32 top, c
     insets.right = right;
     insets.bottom = bottom;
     return insets;
-}
-
-void RecordUiPaintImageAdmissionBaseline(
-    mut PaintBuilder builder,
-    const Span<SharedGlyphPage> glyphs,
-    const SharedSdfAtlasPage sdf,
-    const SharedImageSource image
-){
-    ASSERT_TRUE(UiPaintOverlayPrepareGlyphsAndSingleSdfAndImage(builder, glyphs, sdf, image));
-    builder.fillRect(Rect(2.0f, 3.0f, 4.0f, 5.0f), Color(0.8f, 0.4f, 0.2f, 0.5f));
-    ASSERT_TRUE(builder.drawGlyph(glyphs[0u], Rect(12.0f, 3.0f, 4.0f, 5.0f), Rect(0.125f, 0.25f, 0.5f, 0.5f)));
-    ASSERT_TRUE(builder.drawSdfGlyph(sdf, 3u, Rect(22.0f, 3.0f, 4.0f, 5.0f), Rect(0.0f, 0.0f, 0.5f, 0.5f), Color()));
-    ASSERT_TRUE(builder.drawImage(image, Rect(32.0f, 3.0f, 8.0f, 4.0f)));
 }
 
 void RecordUiPaintImageMixedOverflowBaseline(
@@ -797,6 +742,39 @@ void VerifyUiPaintTests_FrozenSnapshotOwnsPaintAcrossBuilderReuseAndSourceSkinCh
     EXPECT_NE(UiPaintOverlayVerticesAddress(first), UiPaintOverlayVerticesAddress(second));
 }
 
+void VerifyUiPaintTests_LineBatchSkipsInvisibleAndDegenerateSegmentsAcrossVectorGroups(mut UiPaintTests self){
+    Array<PaintLineSegment, 9u> lines;
+    for(usize i = 0u; i < lines.size(); ++i){
+        const f32 y = 6.0f + 5.0f * cast<f32>(i);
+        lines[i].start = Point(8.0f, y);
+        lines[i].end = Point(40.0f, y);
+        lines[i].color = Color(1.0f, 0.0f, 0.0f, 0.5f);
+    }
+    lines[1u].color.a = 0.0f;
+    lines[3u].end = lines[3u].start;
+    lines[5u].color = Color(0.0f, 1.0f, 0.0f, 0.25f);
+    lines[8u].thickness = 3.0f;
+    self.m_builder.drawLineBatch(Span<PaintLineSegment>(lines), 2.0f);
+    DrawSnapshot first = self.m_builder.freeze();
+    ASSERT_EQ(first.vertices().size(), 28u);
+    ASSERT_EQ(first.indices().size(), 42u);
+    EXPECT_FLOAT_EQ(first.vertices()[4u].color.r, 0.5f);
+    EXPECT_FLOAT_EQ(first.vertices()[12u].color.g, 0.25f);
+    EXPECT_FLOAT_EQ(first.vertices()[16u].color.r, 0.5f);
+    EXPECT_NEAR(Abs(first.vertices()[27u].position.y - first.vertices()[24u].position.y), 3.0f, 0.01f);
+
+    self.m_builder.recycle(first);
+    self.m_builder.begin(DisplayMetrics(200.0f, 120.0f), 8u, 3u, AssetRef<UiSkin>(s_TestSkinPath), self.m_skin);
+    self.m_builder.pushScale(1.5f, 2.0f);
+    self.m_builder.drawLineBatch(Span<PaintLineSegment>(lines), 2.0f);
+    ASSERT_TRUE(self.m_builder.popTransform());
+    const DrawSnapshot scaled = self.m_builder.freeze();
+    ASSERT_EQ(scaled.vertices().size(), 28u);
+    ASSERT_EQ(scaled.indices().size(), 42u);
+    EXPECT_NEAR(Abs(scaled.vertices()[3u].position.y - scaled.vertices()[0u].position.y), 4.0f, 0.01f);
+    EXPECT_NEAR(Abs(scaled.vertices()[27u].position.y - scaled.vertices()[24u].position.y), 6.0f, 0.01f);
+}
+
 void VerifyUiPaintTests_ClippedStyledPolylinesAndTransformStackEdgeCases(mut UiPaintTests self){
     EXPECT_FALSE(self.m_builder.popTransform());
 
@@ -1107,6 +1085,7 @@ NWB_ADHD_GTEST_F(UiPaintTests, BoundaryClipsKeepEmptyExtentsAndSecondOperandSign
 NWB_ADHD_GTEST_F(UiPaintTests, UndersizedNineSliceCollapsesCenterAndScalesOpposingBorders, VerifyUiPaintTests_UndersizedNineSliceCollapsesCenterAndScalesOpposingBorders)
 NWB_ADHD_GTEST_F(UiPaintTests, NineSliceZeroBordersDoNotEvaluateInactiveShrinkRatios, VerifyUiPaintTests_NineSliceZeroBordersDoNotEvaluateInactiveShrinkRatios)
 NWB_ADHD_GTEST_F(UiPaintTests, FrozenSnapshotOwnsPaintAcrossBuilderReuseAndSourceSkinChanges, VerifyUiPaintTests_FrozenSnapshotOwnsPaintAcrossBuilderReuseAndSourceSkinChanges)
+NWB_ADHD_GTEST_F(UiPaintTests, LineBatchSkipsInvisibleAndDegenerateSegmentsAcrossVectorGroups, VerifyUiPaintTests_LineBatchSkipsInvisibleAndDegenerateSegmentsAcrossVectorGroups)
 NWB_ADHD_GTEST_F(UiPaintTests, ClippedStyledPolylinesAndTransformStackEdgeCases, VerifyUiPaintTests_ClippedStyledPolylinesAndTransformStackEdgeCases)
 NWB_ADHD_GTEST_F(UiPaintTests, TransformsClipsOverlaysPolylinesAndAaEdgeCases, VerifyUiPaintTests_TransformsClipsOverlaysPolylinesAndAaEdgeCases)
 NWB_ADHD_GTEST_F(UiPaintTests, VectorPrimitivesShearCapAaAndGradientEdgeCases, VerifyUiPaintTests_VectorPrimitivesShearCapAaAndGradientEdgeCases)

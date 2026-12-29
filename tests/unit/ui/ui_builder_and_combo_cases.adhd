@@ -245,8 +245,6 @@ b8 UiComboBehaviorNavigate(const UiComboBehaviorSource source, const ControlActi
 }
 
 b8 UiComboBehaviorReconcilePreview(mut ComboState state, const IListDataSource source){ return ReconcileListState(state.listState(), source); }
-b8 UiComboBehaviorScrollPreviewTo(mut ComboState state, const f64 offset){ return state.listState().scrollTo(offset); }
-
 Sha256Digest ComputeUiBuilderFirstGlyphPageHash(const DrawSnapshot snapshot){ return ComputeSha256(snapshot.glyphPages().front().deref().pixels()); }
 u64 ReadUiBuilderFirstGlyphPageFontGeneration(const DrawSnapshot snapshot){ return snapshot.glyphPages().front().deref().binding().fontGeneration; }
 b8 EqualUiBuilderVertexBytes(const Span<Vertex> lhs, const Span<Vertex> rhs){
@@ -295,17 +293,6 @@ u32 CountUiBuilderTextShapingGlyphQuads(const DrawSnapshot snapshot){
             count += command.indexCount / 6u;
     }
     return count;
-}
-
-b8 AcceptUiComboBuilderNeighbors(mut UiComboBuilderTests self, const u64 generation){
-    if(!self.begin(generation) || !self.m_builder.beginPanel(s_UiComboBuilderPanelKey, Rect(10.0f, 10.0f, 320.0f, 240.0f)))
-        return false;
-    if(self.m_builder.button("before", "Before"))
-        return false;
-    self.m_result = self.m_builder.comboBox(s_UiComboBuilderKey, self.m_source, MakeComboFixtureOptions(), self.m_state);
-    if(self.m_builder.button("after", "After"))
-        return false;
-    return self.m_result.valid && self.finishPanel() && self.m_context.commitFrame(generation);
 }
 
 

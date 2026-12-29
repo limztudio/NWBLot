@@ -105,6 +105,9 @@ private:
         }
         return 0u;
     }
+    void retainMember(MembershipEntry& membership);
+    template<b8 Own, typename Resource>
+    void trackTypedResourceSlow(Resource& resource, Vector<NotNull<Resource*>, Alloc::GlobalArena>& tracked, Resource*& lastRetained);
     void retainResourceSlow(GraphicsResource& resource);
     void retainBufferSlow(Buffer& buffer);
     void trackRetainedBufferSlow(Buffer& buffer);
@@ -145,8 +148,10 @@ private:
     }
     void promoteMembershipIndex();
     void rehashMembershipTable(usize newCapacity);
-    void pushRetainedBuffer(Buffer& buffer);
-    void pushRetainedTexture(Texture& texture);
+    template<typename Resource>
+    [[nodiscard]] b8 requiresCloseValidation(Resource& resource, VkSharingMode sharingMode);
+    void pushRetained(Buffer& buffer);
+    void pushRetained(Texture& texture);
     [[nodiscard]] MembershipEntry& findOrInsertMembership(GraphicsResource* key);
     [[nodiscard]] MembershipEntry* findMembershipEntry(GraphicsResource* key)noexcept;
 

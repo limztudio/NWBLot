@@ -23,8 +23,29 @@ b8 HasQueueCapabilityMask(const u8 queueCapabilities, const u8 requiredCapabilit
     return (queueCapabilities & requiredCapability) != 0u;
 }
 
-b8 IsValidGraphicsPrefixTimingSliceLengths(const usize ownedTicketsSize, const usize timingTicketsSize, const usize timingTasksSize){
-    return ownedTicketsSize == s_GraphicsPrefixTimingTaskCount && timingTicketsSize == s_GraphicsPrefixTimingTaskCount && timingTasksSize == s_GraphicsPrefixTimingTaskCount;
+b8 ResolveGraphicsPrefixTiming(
+    const GpuCompiledGraphReadView compiledPlan,
+    const Array<GpuTaskId, s_GraphicsPrefixTimingTaskCount> tasks,
+    mut FrameExecuteTimingState timing,
+    mut Array<GpuTaskId, s_GraphicsPrefixTimingTaskCount> packetTasks
+){
+    timing.asyncPrefixTimingSpansOnePacket = false;
+    for(usize index = 0u; index < s_GraphicsPrefixTimingTaskCount; ++index){
+        const GpuTaskId task = tasks[index];
+        if(!compiledPlan.findTask(task).valid() || (index != 0u && !compiledPlan.taskPrecedesOrSharesPacket(tasks[index - 1u], task)))
+            return false;
+        packetTasks[index] = task;
+        timing.graphicsPrefixTimingTickets[index] = timing.graphicsPrefixOwnedTimingTickets[index];
+        for(usize earlier = 0u; earlier < index; ++earlier){
+            if(!compiledPlan.tasksSharePacket(task, tasks[earlier]))
+                continue;
+            timing.graphicsPrefixTimingTickets[index] = timing.graphicsPrefixTimingTickets[earlier];
+            packetTasks[index] = GpuTaskId();
+            break;
+        }
+    }
+    timing.asyncPrefixTimingSpansOnePacket = compiledPlan.tasksSharePacket(tasks[0u], tasks[s_GraphicsPrefixTimingTaskCount - 1u]);
+    return true;
 }
 
 b8 IsAcceptedShadowPreparePacketMerges(
@@ -58,7 +79,7 @@ b8 IsAcceptedOpaqueEmulationMerges(const OpaqueEmulationMergeValidationResult va
         && validation.opaqueSharedComputeEmulationMerged
         && validation.opaqueCsgReceiverComputeEmulationMerged
         && validation.opaqueCsgIntervalSampleComputeEmulationMerged
-        && validation.csgIntervalClearBundleMerged
+        && validation.csgIntervalClearMerged
     ;
 }
 
@@ -129,12 +150,16 @@ Expected<DeferredFrameTopologyResult> DeferredFrameTopologyValidator::validate(
     ShadowPreparePacketValidator shadowPreparePacketValidator(this.m_pipeline);
     ShadowPreparePacketValidationResult shadowPreparePacket;
     shadowPreparePacketValidator.validate(deferredCompiledPlan, shadowPreparePacket);
-    Array<GpuTaskId, s_GraphicsPrefixTimingTaskCount> graphicsPrefixTimingTasks;
-    GraphicsPrefixTimingResolver graphicsPrefixTimingResolver(this.m_pipeline);
-    GraphicsPrefixTimingResolutionResult graphicsPrefixTimingResolution;
-    graphicsPrefixTimingResolver.resolve(deferredCompiledPlan, timing.graphicsPrefixOwnedTimingTickets, timing.graphicsPrefixTimingTickets, graphicsPrefixTimingTasks, timing.asyncPrefixTimingSpansOnePacket, graphicsPrefixTimingResolution);
-    const b8 graphicsPrefixTimingBindingsValid = graphicsPrefixTimingResolution.bindingsValid;
-    const usize graphicsPrefixUniquePacketCount = graphicsPrefixTimingResolution.uniquePacketCount;
+    DeferredFrameTopologyResult result;
+    const Array<GpuTaskId, s_GraphicsPrefixTimingTaskCount> graphicsPrefixTimingTasks(
+        this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixMeshViewSetupTask,
+        this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixSceneShadingSetupTask,
+        this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixGbufferTask,
+        GraphicsPrefixTaskOrFallback(this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixCsgIntervalCombineTask, this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixGbufferTask),
+        GraphicsPrefixTaskOrFallback(this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixCsgIntervalSampleTask, this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixGbufferTask),
+        this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixTask
+    );
+    const b8 graphicsPrefixTimingBindingsValid = ResolveGraphicsPrefixTiming(deferredCompiledPlan, graphicsPrefixTimingTasks, timing, result.graphicsPrefixPacketTasks);
     ShadowVisibilityMergeValidator shadowVisibilityMergeValidator(this.m_pipeline);
     ShadowVisibilityMergeValidationResult shadowVisibilityMerge;
     shadowVisibilityMergeValidator.validate(deferredCompiledPlan, shadowVisibilityMerge);
@@ -356,9 +381,6 @@ Expected<DeferredFrameTopologyResult> DeferredFrameTopologyValidator::validate(
         );
         return MakeUnexpected(Failure());
     }
-    DeferredFrameTopologyResult result = DeferredFrameTopologyResult();
-    result.graphicsPrefixTimingTasks = graphicsPrefixTimingTasks;
-    result.graphicsPrefixUniquePacketCount = graphicsPrefixUniquePacketCount;
     result.avboitValidation = avboitValidation;
     result.terminalPresentationTask = terminalPresentationTask;
     result.surfelGiCounterReadbackQueue = surfelGiCounterReadbackQueue;
@@ -370,48 +392,52 @@ Expected<DeferredFrameTopologyResult> DeferredFrameTopologyValidator::validate(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void GraphicsPrefixTimingResolver::resolve(
-    const GpuCompiledGraphReadView compiledPlan,
-    const Span<GraphicsPrefixTimingTicket> ownedTickets,
-    mut Span<GraphicsPrefixTimingTicket> timingTickets,
-    mut Span<GpuTaskId> timingTasks,
-    mut b8 asyncSpansOnePacket,
-    mut GraphicsPrefixTimingResolutionResult outResult
+Expected<usize> DeferredFrameTopologyValidator::bindNormalTimingTickets(
+    const DeferredFrameTopologyResult topology,
+    const b8 hardwareShadowSupported,
+    mut FrameExecuteTimingState timing,
+    mut Span<GpuTaskGraphTaskTimingTicket> tickets
 )const{
-    const RendererFramePipeline pipeline = this.m_pipeline;
-    outResult = GraphicsPrefixTimingResolutionResult();
-    const Array<GpuTaskId, s_GraphicsPrefixTimingTaskCount> resolvedTasks(
-        pipeline.m_graphicsPrefixGraph.m_graphicsPrefixMeshViewSetupTask,
-        pipeline.m_graphicsPrefixGraph.m_graphicsPrefixSceneShadingSetupTask,
-        pipeline.m_graphicsPrefixGraph.m_graphicsPrefixGbufferTask,
-        GraphicsPrefixTaskOrFallback(pipeline.m_graphicsPrefixGraph.m_graphicsPrefixCsgIntervalCombineTask, pipeline.m_graphicsPrefixGraph.m_graphicsPrefixGbufferTask),
-        GraphicsPrefixTaskOrFallback(pipeline.m_graphicsPrefixGraph.m_graphicsPrefixCsgIntervalSampleTask, pipeline.m_graphicsPrefixGraph.m_graphicsPrefixGbufferTask),
-        pipeline.m_graphicsPrefixGraph.m_graphicsPrefixTask
-    );
-    if(!IsValidGraphicsPrefixTimingSliceLengths(ownedTickets.size(), timingTickets.size(), timingTasks.size()))
-        return;
-    for(usize taskIndex = 0u; taskIndex < s_GraphicsPrefixTimingTaskCount; ++taskIndex)
-        timingTasks[taskIndex] = resolvedTasks[taskIndex];
-    for(usize prefixTaskIndex = 0u; prefixTaskIndex < s_GraphicsPrefixTimingTaskCount; ++prefixTaskIndex){
-        const GpuTaskId task = timingTasks[prefixTaskIndex];
-        if(!compiledPlan.findTask(task).valid() || (prefixTaskIndex != 0u && !compiledPlan.taskPrecedesOrSharesPacket(timingTasks[prefixTaskIndex - 1u], task))){
-            outResult.bindingsValid = false;
-            break;
-        }
-        b8 sharesPacketWithEarlierTask = false;
-        for(usize earlierTaskIndex = 0u; earlierTaskIndex < prefixTaskIndex; ++earlierTaskIndex){
-            if(!compiledPlan.tasksSharePacket(task, timingTasks[earlierTaskIndex]))
-                continue;
-            timingTickets[prefixTaskIndex] = timingTickets[earlierTaskIndex];
-            sharesPacketWithEarlierTask = true;
-            break;
-        }
-        if(!sharesPacketWithEarlierTask){
-            timingTickets[prefixTaskIndex] = ownedTickets[prefixTaskIndex];
-            ++outResult.uniquePacketCount;
-        }
+    usize ticketCount = 0u;
+    Func<64u, b8(const GpuTaskId, mut GpuTimingSubmissionTicket)> appendTicket = lambda[mut tickets, mut ticketCount](const GpuTaskId task, mut GpuTimingSubmissionTicket timingTicket) -> b8 {
+        if(!task.valid() || ticketCount >= tickets.size())
+            return false;
+        tickets[ticketCount++].bind(task, timingTicket);
+        return true;
+    };
+    b8 ready = appendTicket(this.m_pipeline.m_shadowPrepareGraph.m_deferredShadowPrepareTask, timing.shadowPrepareTimingTicket);
+    for(usize index = 0u; ready && index < s_GraphicsPrefixTimingTaskCount; ++index){
+        const GpuTaskId task = topology.graphicsPrefixPacketTasks[index];
+        if(task.valid())
+            ready = timing.graphicsPrefixTimingTickets[index].has_value() && appendTicket(task, timing.graphicsPrefixTimingTickets[index].value());
     }
-    asyncSpansOnePacket = outResult.bindingsValid && compiledPlan.tasksSharePacket(pipeline.m_graphicsPrefixGraph.m_graphicsPrefixMeshViewSetupTask, pipeline.m_graphicsPrefixGraph.m_graphicsPrefixTask);
+    ready = ready && appendTicket(this.m_pipeline.m_shadowVisibilityGraph.m_deferredShadowVisibilityTask, timing.shadowVisibilityTimingTicket);
+    if(ready){
+        if(hardwareShadowSupported)
+            ready = appendTicket(this.m_pipeline.m_causticsGraph.m_deferredHardwareCausticsTask, timing.hardwareCausticsTimingTicket);
+        else
+            ready = appendTicket(this.m_pipeline.m_causticsGraph.m_deferredSoftwareCausticsTask, timing.softwareCausticsTimingTicket);
+    }
+    ready = ready && appendTicket(this.m_pipeline.m_surfelGiGraph.m_deferredSurfelGiTask, timing.surfelGiTimingTicket);
+    RendererAvboitTaskGraphTimingTickets avboitTimingTickets(
+        timing.avboitPreTimingTicket,
+        timing.avboitDepthWarpTimingTicket,
+        timing.avboitIntegrationTimingTicket,
+        timing.avboitAccumulationTimingTicket
+    );
+    ready = ready
+        && this.m_pipeline.m_avboitSystem.appendTaskGraphTimingTickets(topology.avboitValidation, ticketCount, tickets.size(), appendTicket, avboitTimingTickets)
+        && appendTicket(this.m_pipeline.m_deferredLightingTask, timing.deferredLightingTimingTicket);
+    if(ready){
+        if(this.m_pipeline.m_deferredCompositeTask.valid())
+            ready = appendTicket(this.m_pipeline.m_deferredCompositeTask, timing.deferredCompositeTimingTicket);
+        else
+            timing.deferredCompositeTimingTicket.discard();
+    }
+    ready = ready && appendTicket(this.m_pipeline.m_deferredPresentTask, timing.deferredPresentTimingTicket);
+    if(!ready)
+        return MakeUnexpected(Failure());
+    return ticketCount;
 }
 
 
@@ -516,23 +542,19 @@ void OpaqueEmulationMergeValidator::validate(
         )
     ;
     outResult.opaqueCsgIntervalSampleComputeEmulationMerged = this.intervalSampleMerges(compiledPlan, opaqueCsgIntervalSampleComputeEmulationQueue);
-    Optional<GpuPhysicalQueueInfo> csgIntervalClearQueue;
-    if(pipeline.m_graphicsPrefixGraph.m_graphicsPrefixCsgIntervalClearTask.valid())
-        csgIntervalClearQueue = compiledPlan.findQueueInfoForTask(pipeline.m_graphicsPrefixGraph.m_graphicsPrefixCsgIntervalClearTask);
+    const GpuTaskId clearTask = pipeline.m_graphicsPrefixGraph.m_graphicsPrefixCsgIntervalClearTask;
     if(!hasOpaqueCsgFrameWork)
-        outResult.csgIntervalClearBundleMerged = (!pipeline.m_graphicsPrefixGraph.m_graphicsPrefixCsgIntervalClearFirstTask.valid() && !pipeline.m_graphicsPrefixGraph.m_graphicsPrefixCsgIntervalClearTask.valid());
-    else
-        outResult.csgIntervalClearBundleMerged = (
-            pipeline.m_graphicsPrefixGraph.m_graphicsPrefixCsgIntervalClearFirstTask.valid()
-            && pipeline.m_graphicsPrefixGraph.m_graphicsPrefixCsgIntervalClearTask.valid()
-            && compiledPlan.findTask(pipeline.m_graphicsPrefixGraph.m_graphicsPrefixCsgIntervalClearFirstTask).valid()
-            && compiledPlan.findTask(pipeline.m_graphicsPrefixGraph.m_graphicsPrefixCsgIntervalClearTask).valid()
-            && compiledPlan.tasksSharePacket(pipeline.m_graphicsPrefixGraph.m_graphicsPrefixCsgIntervalClearFirstTask, pipeline.m_graphicsPrefixGraph.m_graphicsPrefixCsgIntervalClearTask)
-            && compiledPlan.tasksSharePacket(pipeline.m_graphicsPrefixGraph.m_graphicsPrefixCsgIntervalClearTask, pipeline.m_graphicsPrefixGraph.m_graphicsPrefixGbufferTask)
+        outResult.csgIntervalClearMerged = !clearTask.valid();
+    else if(!clearTask.valid())
+        outResult.csgIntervalClearMerged = false;
+    else{
+        const Optional<GpuPhysicalQueueInfo> csgIntervalClearQueue = compiledPlan.findQueueInfoForTask(clearTask);
+        outResult.csgIntervalClearMerged = compiledPlan.findTask(clearTask).valid()
+            && compiledPlan.tasksSharePacket(clearTask, pipeline.m_graphicsPrefixGraph.m_graphicsPrefixGbufferTask)
             && csgIntervalClearQueue.has_value()
             && csgIntervalClearQueue.value().queueClass == CommandQueue::Graphics
-        )
-    ;
+        ;
+    }
 }
 
 

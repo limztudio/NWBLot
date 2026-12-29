@@ -112,13 +112,8 @@ Expected<void> DeferredBindlessDescriptorRegistrar::registerCsgIntervalTargets()
     mut DeferredBindlessFrameResources bindless = this.m_targets.bindless;
     mut GpuDescriptorTracker descriptors = bindless.descriptors;
     if(
-        !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<f32x4>(this.m_heap, this.m_targets.csgCapBackNormal, this.m_targets.csgCapNormalFormat, TextureDimension::Texture2DArray), bindless.slots.csgCapBackNormal)
-        || !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<f32x4>(this.m_heap, this.m_targets.csgIntervalDepth, this.m_targets.csgIntervalDepthFormat, TextureDimension::Texture2DArray), bindless.slots.csgIntervalDepth)
-        || !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<u32>(this.m_heap, this.m_targets.csgIntervalId, this.m_targets.csgIntervalIdFormat, TextureDimension::Texture2DArray), bindless.slots.csgIntervalId)
-        || !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<u32x2u>(this.m_heap, this.m_targets.csgReceiverEventData, this.m_targets.csgReceiverEventDataFormat, TextureDimension::Texture2DArray), bindless.slots.csgReceiverEventData)
+        !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<u32x2u>(this.m_heap, this.m_targets.csgReceiverEventData, this.m_targets.csgReceiverEventDataFormat, TextureDimension::Texture2DArray), bindless.slots.csgReceiverEventData)
         || !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<u32>(this.m_heap, this.m_targets.csgReceiverEventCount, this.m_targets.csgReceiverEventCountFormat, TextureDimension::Texture2DArray), bindless.slots.csgReceiverEventCount)
-        || !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<u32x4>(this.m_heap, this.m_targets.csgReceiverSpanData, this.m_targets.csgReceiverSpanDataFormat, TextureDimension::Texture2DArray), bindless.slots.csgReceiverSpanData)
-        || !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<u32x2u>(this.m_heap, this.m_targets.csgReceiverSpanCount, this.m_targets.csgReceiverSpanCountFormat, TextureDimension::Texture2DArray), bindless.slots.csgReceiverSpanCount)
         || !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<f32x4>(this.m_heap, this.m_targets.csgRemovedIntervalDepth, this.m_targets.csgRemovedIntervalDepthFormat, TextureDimension::Texture2DArray), bindless.slots.csgRemovedIntervalDepth)
         || !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<f32x4>(this.m_heap, this.m_targets.csgRemovedIntervalCapNormal, this.m_targets.csgRemovedIntervalCapNormalFormat, TextureDimension::Texture2DArray), bindless.slots.csgRemovedIntervalCapNormal)
         || !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<u32x2u>(this.m_heap, this.m_targets.csgRemovedIntervalData, this.m_targets.csgRemovedIntervalDataFormat, TextureDimension::Texture2DArray), bindless.slots.csgRemovedIntervalData)
@@ -280,7 +275,7 @@ Expected<DeferredFrameTargets> DeferredFrameTargetBuilder::build(
         ResetCreatedDeferredFrameTargets(this.m_avboit, this.m_deferred, createdTargets);
         return MakeUnexpected(Failure());
     }
-    if(csgEnabled && !this.m_csg.createCsgPeelTargets(createdTargets)){
+    if(csgEnabled && !this.m_csg.createCsgIntervalTargets(createdTargets)){
         ResetCreatedDeferredFrameTargets(this.m_avboit, this.m_deferred, createdTargets);
         return MakeUnexpected(Failure());
     }

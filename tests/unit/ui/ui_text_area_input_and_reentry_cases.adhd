@@ -19,7 +19,6 @@ const u32 s_UiTextAreaPosInfF32Bits = 0x7f800000u;
 const u32 s_UiTextAreaNegInfF32Bits = 0xff800000u;
 const AStringView s_UiTextAreaPanelKey = "panel";
 const AStringView s_UiTextAreaWidgetKey = "area";
-const AStringView s_UiTextAreaPopupKey = "popup";
 const AStringView s_UiTextAreaChildPopupKey = "child";
 const AStringView s_UiTextAreaKoreanLanguage = "ko";
 
@@ -75,9 +74,6 @@ class UiTextAreaInputScrollTests : TextAreaFixture{
     public WidgetId part(const StringView key)const{
         return GetUiTextAreaInputPart(this, key);
     }
-    public b8 framePopup(const u64 generation, mut PopupState popup){
-        return FrameUiTextAreaPopup(generation, this, popup);
-    }
 }
 
 
@@ -132,11 +128,6 @@ class UiTextAreaNavigationTests : WidgetFixture{
     public TextAreaState m_state;
     public EditBoxView m_view;
 
-    public b8 shapeCurrent(){
-        ShapeRequest request;
-        request.fontSize = 14.0f;
-        return this.m_view.snapshot(this.m_model) && this.m_view.shape(this.m_text, request) == TextLayoutStatus::Success;
-    }
     public Expected<EditNavigationResult> resolve(const EditNavigationDirection direction){ return this.resolve(direction, 0.0f); }
     public Expected<EditNavigationResult> resolve(const EditNavigationDirection direction, const f32 viewportHeight){
         TextAreaNavigationResolver resolver = TextAreaNavigationResolver(this.m_text, this.m_context, this.m_state, 14.0f);
@@ -207,31 +198,6 @@ b8 SendUiTextAreaWheel(mut UiTextAreaInputScrollTests self, const f64 x, const f
 
 WidgetId GetUiTextAreaInputPart(const UiTextAreaInputScrollTests self, const StringView key){
     return RequireUiWidgetId(self.id(s_UiTextAreaWidgetKey, s_UiTextAreaPanelKey), key);
-}
-
-b8 FrameUiTextAreaPopup(const u64 generation, mut UiTextAreaInputScrollTests self, mut PopupState popup){
-    PopupOptions options = PopupOptions();
-    options.anchor.x = 20.0f;
-    options.anchor.y = 20.0f;
-    options.anchor.width = 40.0f;
-    options.anchor.height = 20.0f;
-    options.size.x = 300.0f;
-    options.size.y = 180.0f;
-    if(!self.begin(generation) || !self.m_builder.beginPopup("popup", options, popup))
-        return false;
-    self.m_result = self.m_builder.textArea(s_UiTextAreaWidgetKey, MakeUiTextAreaScrollOptions(), self.m_model, self.m_state);
-    return self.m_result.valid
-        && self.m_builder.endPopup()
-        && self.m_context.endRoot()
-        && self.m_context.finishFrame()
-        && self.m_context.commitFrame(generation);
-}
-
-
-ShapeRequest MakeUiTextAreaFontSizeShapeRequest(const f32 fontSize){
-    ShapeRequest request = ShapeRequest();
-    request.fontSize = fontSize;
-    return request;
 }
 
 

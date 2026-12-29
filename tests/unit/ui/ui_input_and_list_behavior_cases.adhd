@@ -14,8 +14,6 @@
 type IntegerModelTests = NumericModelFixture<IntegerEditModel>;
 const StringView s_UiListScrollbarPanelKey = "panel";
 const StringView s_UiListScrollbarListKey = "list";
-const StringView s_UiListScrollbarPopupKey = "popup";
-const StringView s_UiListScrollbarUpperPopupKey = "upper";
 const StringView s_UiListScrollbarKey = "scrollbar";
 
 class UiInputBindingsTests{

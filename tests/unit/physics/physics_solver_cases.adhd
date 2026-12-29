@@ -5,12 +5,69 @@
 #include <tests/common/physics_mesh_fixture.adhd>
 #include <impl/ecs_physics/system.adhd>
 #include <impl/ecs_physics/simulation/snapshot.adhd>
+#include <impl/ecs_physics/simulation/solver_contacts.adhd>
 #include <tests/common/ecs_test_world.adhd>
 #include <tests/common/gtest_macros.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+void VerifyPhysicsEdgeCases_ExtraManifoldsReuseEachMatchOnce(){
+    PhysicsWorld world;
+    BodyDef body;
+    body.type = BodyType::Static;
+    const SphereShape sphere = MakeSphereShape(VectorSingle(0.0f), 0.5f).value();
+    const ShapeId a = world.createSphereShape(world.createBody(body).value(), ShapeDef(), sphere).value();
+    body.type = BodyType::Dynamic;
+    const ShapeId b = world.createSphereShape(world.createBody(body).value(), ShapeDef(), sphere).value();
+    const u32 contactId = world.createContactInternal(a.index, b.index);
+    ASSERT_NE(contactId, s_NullIndex);
+    world.m_contacts[contactId].material.friction = 0.75f;
+
+    Manifold current;
+    current.setPointCount(1u);
+    current.setPointId(0u, 7u);
+    FixedVector<Manifold, s_MaxExtraManifoldsPerContact> evaluated;
+    evaluated.push_back(current);
+    evaluated.push_back(current);
+    evaluated.push_back(current);
+
+    ExtraManifoldRecord previous;
+    previous.manifold = current;
+    previous.material.invMassScaleA = 0.0f;
+    previous.material.maxNormalImpulse = 10.0f;
+    previous.material.flags = cast<u32>(ContactFlags::HasCustomSolverScale);
+    previous.material.friction = 0.25f;
+    previous.manifold.points[0u].setNormalImpulse(2.0f);
+    FixedVector<ExtraManifoldRecord, s_MaxExtraManifoldsPerContact> existing;
+    existing.push_back(previous);
+    previous.material.friction = 0.5f;
+    previous.manifold.points[0u].setNormalImpulse(4.0f);
+    existing.push_back(previous);
+    world.setContactExtraManifolds(contactId, existing);
+
+    FixedVector<ExtraManifoldRecord, s_MaxExtraManifoldsPerContact> matched;
+    UpdateExtraManifoldsWithWarmStart(contactId, evaluated, true, world, matched);
+    ASSERT_EQ(matched.size(), 3u);
+    EXPECT_EQ(matched[0u].manifold.points[0u].normalImpulse(), 4.0f);
+    EXPECT_EQ(matched[1u].manifold.points[0u].normalImpulse(), 2.0f);
+    EXPECT_FALSE(matched[2u].manifold.isPersisted(0u));
+    EXPECT_EQ(matched[0u].material.friction, 0.5f);
+    EXPECT_EQ(matched[1u].material.friction, 0.25f);
+    EXPECT_EQ(matched[2u].material.friction, 0.75f);
+    EXPECT_EQ(matched[0u].material.invMassScaleA, 1.0f);
+    EXPECT_EQ(matched[0u].material.maxNormalImpulse, s_MaxF32);
+    EXPECT_EQ(matched[0u].material.flags, 0u);
+
+    existing[1u].manifold.materialTriangleB = 1u;
+    world.setContactExtraManifolds(contactId, existing);
+    UpdateExtraManifoldsWithWarmStart(contactId, evaluated, false, world, matched);
+    ASSERT_EQ(matched.size(), 3u);
+    EXPECT_EQ(matched[0u].material.friction, 0.75f);
+    EXPECT_EQ(matched[1u].material.friction, 0.25f);
+    EXPECT_FALSE(matched[1u].manifold.isPersisted(0u));
+}
 
 void VerifyPhysicsEdgeCases_ConstraintGraphOverflowColor23(){
     PhysicsWorld physWorld;
@@ -410,7 +467,6 @@ void VerifyPhysicsEdgeCases_WakeupsEventsGettersPreSolveAndHullMerge(){
     ASSERT_TRUE(mergedHullRes.has_value());
     EXPECT_LE(mergedHullRes.value().facePlanes.size(), cast<usize>(6u));
 
-    EcsTestWorld tw;
     PhysicsWorld pw;
     WorldDef wd;
     wd.gravity = f32x4(0.0f, -10.0f, 0.0f, 0.0f);
@@ -1329,6 +1385,7 @@ void VerifyPhysicsEdgeCases_GearReferencesDoNotFollowReusedHinges(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+NWB_ADHD_GTEST(PhysicsEdgeCases, ExtraManifoldsReuseEachMatchOnce, VerifyPhysicsEdgeCases_ExtraManifoldsReuseEachMatchOnce)
 NWB_ADHD_GTEST(PhysicsEdgeCases, ConstraintGraphOverflowColor23, VerifyPhysicsEdgeCases_ConstraintGraphOverflowColor23)
 NWB_ADHD_GTEST(PhysicsEdgeCases, SpeculativeContactAndFastImpact, VerifyPhysicsEdgeCases_SpeculativeContactAndFastImpact)
 NWB_ADHD_GTEST(PhysicsEdgeCases, SleepingStackWakeupAndSensorEvents, VerifyPhysicsEdgeCases_SleepingStackWakeupAndSensorEvents)

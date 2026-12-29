@@ -83,25 +83,19 @@ b8 PushSolidQuadToBuffers(
     const Color cb,
     const Color cc,
     const Color cd,
-    mut Vector<Vertex> vertices,
-    mut Vector<u32> indices,
+    mut PaintDrawList drawList,
     mut u32 inOutEmittedIndices
 ){
-    if(vertices.size() > cast<usize>(u32.max - s_PaintQuadVertexCount) || indices.size() > cast<usize>(u32.max - s_PaintQuadIndexCount)){
+    if(!drawList.canAppendQuad()){
         assert(false);
         return false;
     }
-    const u32 vertexBase = cast<u32>(vertices.size());
-    vertices.push_back(Vertex(a, Point(0.0f, 0.0f), ca));
-    vertices.push_back(Vertex(b, Point(0.0f, 0.0f), cb));
-    vertices.push_back(Vertex(c, Point(0.0f, 0.0f), cc));
-    vertices.push_back(Vertex(d, Point(0.0f, 0.0f), cd));
-    indices.push_back(vertexBase);
-    indices.push_back(vertexBase + 1u);
-    indices.push_back(vertexBase + 2u);
-    indices.push_back(vertexBase);
-    indices.push_back(vertexBase + 2u);
-    indices.push_back(vertexBase + 3u);
+    const u32 vertexBase = cast<u32>(drawList.vertices.size());
+    drawList.vertices.push_back(Vertex(a, Point(0.0f, 0.0f), ca));
+    drawList.vertices.push_back(Vertex(b, Point(0.0f, 0.0f), cb));
+    drawList.vertices.push_back(Vertex(c, Point(0.0f, 0.0f), cc));
+    drawList.vertices.push_back(Vertex(d, Point(0.0f, 0.0f), cd));
+    drawList.appendQuadIndices(vertexBase);
     inOutEmittedIndices += s_PaintQuadIndexCount;
     return true;
 }
@@ -111,21 +105,20 @@ b8 PushSolidTriToBuffers(
     const Point b,
     const Point c,
     const Color color,
-    mut Vector<Vertex> vertices,
-    mut Vector<u32> indices,
+    mut PaintDrawList drawList,
     mut u32 inOutEmittedIndices
 ){
-    if(vertices.size() > cast<usize>(u32.max - 3u) || indices.size() > cast<usize>(u32.max - 3u)){
+    if(drawList.vertices.size() > cast<usize>(u32.max - 3u) || drawList.indices.size() > cast<usize>(u32.max - 3u)){
         assert(false);
         return false;
     }
-    const u32 vertexBase = cast<u32>(vertices.size());
-    vertices.push_back(Vertex(a, Point(0.0f, 0.0f), color));
-    vertices.push_back(Vertex(b, Point(0.0f, 0.0f), color));
-    vertices.push_back(Vertex(c, Point(0.0f, 0.0f), color));
-    indices.push_back(vertexBase);
-    indices.push_back(vertexBase + 1u);
-    indices.push_back(vertexBase + 2u);
+    const u32 vertexBase = cast<u32>(drawList.vertices.size());
+    drawList.vertices.push_back(Vertex(a, Point(0.0f, 0.0f), color));
+    drawList.vertices.push_back(Vertex(b, Point(0.0f, 0.0f), color));
+    drawList.vertices.push_back(Vertex(c, Point(0.0f, 0.0f), color));
+    drawList.indices.push_back(vertexBase);
+    drawList.indices.push_back(vertexBase + 1u);
+    drawList.indices.push_back(vertexBase + 2u);
     inOutEmittedIndices += 3u;
     return true;
 }
@@ -154,8 +147,7 @@ b8 EmitPaintStrokeQuadAndAA(
     const b8 aaCapStart,
     const b8 aaCapEnd,
     const f32 aaWidth,
-    mut Vector<Vertex> vertices,
-    mut Vector<u32> indices,
+    mut PaintDrawList drawList,
     mut u32 inOutEmittedIndices
 ){
     const f32 nx = -uy * halfW;
@@ -165,14 +157,14 @@ b8 EmitPaintStrokeQuadAndAA(
     const Point c(p1.x - nx, p1.y - ny);
     const Point d(p0.x - nx, p0.y - ny);
     if(!antiAlias)
-        return PushSolidQuadToBuffers(a, b, c, d, premultiplied, premultiplied, premultiplied, premultiplied, vertices, indices, inOutEmittedIndices);
+        return PushSolidQuadToBuffers(a, b, c, d, premultiplied, premultiplied, premultiplied, premultiplied, drawList, inOutEmittedIndices);
 
     usize reqIndices = 18u;
     if(aaCapStart)
         reqIndices += 6u;
     if(aaCapEnd)
         reqIndices += 6u;
-    if(vertices.size() > cast<usize>(u32.max - 8u) || indices.size() > cast<usize>(u32.max) - reqIndices){
+    if(drawList.vertices.size() > cast<usize>(u32.max - 8u) || drawList.indices.size() > cast<usize>(u32.max) - reqIndices){
         assert(false);
         return false;
     }
@@ -185,49 +177,24 @@ b8 EmitPaintStrokeQuadAndAA(
     f32 endCapOff = 0.0f;
     if(aaCapEnd)
         endCapOff = effAa;
-    const u32 vertexBase = cast<u32>(vertices.size());
+    const u32 vertexBase = cast<u32>(drawList.vertices.size());
     const Color zeroAlpha(0.0f, 0.0f, 0.0f, 0.0f);
-    vertices.push_back(Vertex(a, Point(0.0f, 0.0f), premultiplied));
-    vertices.push_back(Vertex(b, Point(0.0f, 0.0f), premultiplied));
-    vertices.push_back(Vertex(c, Point(0.0f, 0.0f), premultiplied));
-    vertices.push_back(Vertex(d, Point(0.0f, 0.0f), premultiplied));
-    vertices.push_back(Vertex(Point(p0.x - ux * startCapOff + outerNx, p0.y - uy * startCapOff + outerNy), Point(0.0f, 0.0f), zeroAlpha));
-    vertices.push_back(Vertex(Point(p1.x + ux * endCapOff + outerNx, p1.y + uy * endCapOff + outerNy), Point(0.0f, 0.0f), zeroAlpha));
-    vertices.push_back(Vertex(Point(p1.x + ux * endCapOff - outerNx, p1.y + uy * endCapOff - outerNy), Point(0.0f, 0.0f), zeroAlpha));
-    vertices.push_back(Vertex(Point(p0.x - ux * startCapOff - outerNx, p0.y - uy * startCapOff - outerNy), Point(0.0f, 0.0f), zeroAlpha));
-    indices.push_back(vertexBase);
-    indices.push_back(vertexBase + 1u);
-    indices.push_back(vertexBase + 2u);
-    indices.push_back(vertexBase);
-    indices.push_back(vertexBase + 2u);
-    indices.push_back(vertexBase + 3u);
-    indices.push_back(vertexBase + 4u);
-    indices.push_back(vertexBase + 5u);
-    indices.push_back(vertexBase + 1u);
-    indices.push_back(vertexBase + 4u);
-    indices.push_back(vertexBase + 1u);
-    indices.push_back(vertexBase);
-    indices.push_back(vertexBase + 3u);
-    indices.push_back(vertexBase + 2u);
-    indices.push_back(vertexBase + 6u);
-    indices.push_back(vertexBase + 3u);
-    indices.push_back(vertexBase + 6u);
-    indices.push_back(vertexBase + 7u);
+    drawList.vertices.push_back(Vertex(a, Point(0.0f, 0.0f), premultiplied));
+    drawList.vertices.push_back(Vertex(b, Point(0.0f, 0.0f), premultiplied));
+    drawList.vertices.push_back(Vertex(c, Point(0.0f, 0.0f), premultiplied));
+    drawList.vertices.push_back(Vertex(d, Point(0.0f, 0.0f), premultiplied));
+    drawList.vertices.push_back(Vertex(Point(p0.x - ux * startCapOff + outerNx, p0.y - uy * startCapOff + outerNy), Point(0.0f, 0.0f), zeroAlpha));
+    drawList.vertices.push_back(Vertex(Point(p1.x + ux * endCapOff + outerNx, p1.y + uy * endCapOff + outerNy), Point(0.0f, 0.0f), zeroAlpha));
+    drawList.vertices.push_back(Vertex(Point(p1.x + ux * endCapOff - outerNx, p1.y + uy * endCapOff - outerNy), Point(0.0f, 0.0f), zeroAlpha));
+    drawList.vertices.push_back(Vertex(Point(p0.x - ux * startCapOff - outerNx, p0.y - uy * startCapOff - outerNy), Point(0.0f, 0.0f), zeroAlpha));
+    drawList.appendQuadIndices(vertexBase);
+    drawList.appendQuadIndices(vertexBase + 4u, vertexBase + 5u, vertexBase + 1u, vertexBase);
+    drawList.appendQuadIndices(vertexBase + 3u, vertexBase + 2u, vertexBase + 6u, vertexBase + 7u);
     if(aaCapStart){
-        indices.push_back(vertexBase + 3u);
-        indices.push_back(vertexBase);
-        indices.push_back(vertexBase + 4u);
-        indices.push_back(vertexBase + 3u);
-        indices.push_back(vertexBase + 4u);
-        indices.push_back(vertexBase + 7u);
+        drawList.appendQuadIndices(vertexBase + 3u, vertexBase, vertexBase + 4u, vertexBase + 7u);
     }
     if(aaCapEnd){
-        indices.push_back(vertexBase + 1u);
-        indices.push_back(vertexBase + 2u);
-        indices.push_back(vertexBase + 6u);
-        indices.push_back(vertexBase + 1u);
-        indices.push_back(vertexBase + 6u);
-        indices.push_back(vertexBase + 5u);
+        drawList.appendQuadIndices(vertexBase + 1u, vertexBase + 2u, vertexBase + 6u, vertexBase + 5u);
     }
     inOutEmittedIndices += cast<u32>(reqIndices);
     return true;
@@ -249,8 +216,7 @@ b8 EmitPaintStrokeSegmentPreNormalized(
     const b8 aaCapStart,
     const b8 aaCapEnd,
     const f32 aaWidth,
-    mut Vector<Vertex> vertices,
-    mut Vector<u32> indices,
+    mut PaintDrawList drawList,
     mut u32 inOutEmittedIndices
 ){
     Point p0 = inStart;
@@ -278,7 +244,7 @@ b8 EmitPaintStrokeSegmentPreNormalized(
         )
             return true;
     }
-    return EmitPaintStrokeQuadAndAA(p0, p1, ux, uy, halfW, premultiplied, antiAlias, aaCapStart, aaCapEnd, effAa, vertices, indices, inOutEmittedIndices);
+    return EmitPaintStrokeQuadAndAA(p0, p1, ux, uy, halfW, premultiplied, antiAlias, aaCapStart, aaCapEnd, effAa, drawList, inOutEmittedIndices);
 }
 
 b8 EmitPaintClippedStrokeSegment(
@@ -288,8 +254,7 @@ b8 EmitPaintClippedStrokeSegment(
     const f32 thickness,
     const Color premultiplied,
     const b8 antiAlias,
-    mut Vector<Vertex> vertices,
-    mut Vector<u32> indices,
+    mut PaintDrawList drawList,
     mut u32 inOutEmittedIndices
 ){
     if(!(clipEntry.rect.width > 0.0f) || !(clipEntry.rect.height > 0.0f) || !IsFinite(VectorSingle(clipEntry.right, clipEntry.bottom, 0.0f, 0.0f).xy))
@@ -327,7 +292,7 @@ b8 EmitPaintClippedStrokeSegment(
     return EmitPaintStrokeSegmentPreNormalized(
         clipEntry, minX, maxX, minY, maxY,
         inStart, inEnd, dirVec.x, dirVec.y, halfW, premultiplied, antiAlias, false, false, 1.0f,
-        vertices, indices, inOutEmittedIndices
+        drawList, inOutEmittedIndices
     );
 }
 
@@ -358,8 +323,7 @@ b8 EmitPaintArcWedgeSpanPrecomputed(
     const Color premultiplied,
     const b8 antiAlias,
     const f32 aaWidth,
-    mut Vector<Vertex> vertices,
-    mut Vector<u32> indices,
+    mut PaintDrawList drawList,
     mut u32 inOutEmittedIndices
 ){
     const usize ringCount = cast<usize>(segs) + 1u;
@@ -369,36 +333,35 @@ b8 EmitPaintArcWedgeSpanPrecomputed(
         reqV += ringCount;
         reqI *= 3u;
     }
-    if(vertices.size() > cast<usize>(u32.max) - reqV || indices.size() > cast<usize>(u32.max) - reqI){
+    if(drawList.vertices.size() > cast<usize>(u32.max) - reqV || drawList.indices.size() > cast<usize>(u32.max) - reqI){
         assert(false);
         return false;
     }
-    ReservePaintVectorGeometric(vertices.size() + reqV, vertices);
-    ReservePaintVectorGeometric(indices.size() + reqI, indices);
+    drawList.reserveAdditional(reqV, reqI);
 
     const f32 invSegs = 1.0f / cast<f32>(segs);
     const f32 dRadius = radiusEnd - radiusStart;
     f32 c = 1.0f;
     f32 s = 0.0f;
     const Point zeroUv(0.0f, 0.0f);
-    const u32 vertexBase = cast<u32>(vertices.size());
-    vertices.push_back(Vertex(center, zeroUv, premultiplied));
+    const u32 vertexBase = cast<u32>(drawList.vertices.size());
+    drawList.vertices.push_back(Vertex(center, zeroUv, premultiplied));
 
     if(!antiAlias){
         for(u32 wi = 0u; wi <= segs; ++wi){
             const f32 dx = basisU.x * c + basisV.x * s;
             const f32 dy = basisU.y * c + basisV.y * s;
             const f32 r = radiusStart + dRadius * (cast<f32>(wi) * invSegs);
-            vertices.push_back(Vertex(Point(center.x + dx * r, center.y + dy * r), zeroUv, premultiplied));
+            drawList.vertices.push_back(Vertex(Point(center.x + dx * r, center.y + dy * r), zeroUv, premultiplied));
             const f32 cNext = c * dc - s * ds;
             const f32 sNext = s * dc + c * ds;
             c = cNext;
             s = sNext;
         }
         for(u32 wi = 0u; wi < segs; ++wi){
-            indices.push_back(vertexBase);
-            indices.push_back(vertexBase + wi + 1u);
-            indices.push_back(vertexBase + wi + 2u);
+            drawList.indices.push_back(vertexBase);
+            drawList.indices.push_back(vertexBase + wi + 1u);
+            drawList.indices.push_back(vertexBase + wi + 2u);
         }
     }
     else{
@@ -409,8 +372,8 @@ b8 EmitPaintArcWedgeSpanPrecomputed(
             const f32 dy = basisU.y * c + basisV.y * s;
             const f32 r = radiusStart + dRadius * (cast<f32>(wi) * invSegs);
             const f32 outerR = r + effAa;
-            vertices.push_back(Vertex(Point(center.x + dx * r, center.y + dy * r), zeroUv, premultiplied));
-            vertices.push_back(Vertex(Point(center.x + dx * outerR, center.y + dy * outerR), zeroUv, zeroAlpha));
+            drawList.vertices.push_back(Vertex(Point(center.x + dx * r, center.y + dy * r), zeroUv, premultiplied));
+            drawList.vertices.push_back(Vertex(Point(center.x + dx * outerR, center.y + dy * outerR), zeroUv, zeroAlpha));
             const f32 cNext = c * dc - s * ds;
             const f32 sNext = s * dc + c * ds;
             c = cNext;
@@ -421,15 +384,15 @@ b8 EmitPaintArcWedgeSpanPrecomputed(
             const u32 out0 = in0 + 1u;
             const u32 in1 = in0 + 2u;
             const u32 out1 = in0 + 3u;
-            indices.push_back(vertexBase);
-            indices.push_back(in0);
-            indices.push_back(in1);
-            indices.push_back(in0);
-            indices.push_back(out0);
-            indices.push_back(out1);
-            indices.push_back(in0);
-            indices.push_back(out1);
-            indices.push_back(in1);
+            drawList.indices.push_back(vertexBase);
+            drawList.indices.push_back(in0);
+            drawList.indices.push_back(in1);
+            drawList.indices.push_back(in0);
+            drawList.indices.push_back(out0);
+            drawList.indices.push_back(out1);
+            drawList.indices.push_back(in0);
+            drawList.indices.push_back(out1);
+            drawList.indices.push_back(in1);
         }
     }
     inOutEmittedIndices += cast<u32>(reqI);
@@ -446,8 +409,7 @@ b8 EmitPaintArcWedgeSpan(
     const Color premultiplied,
     const b8 antiAlias,
     const f32 aaWidth,
-    mut Vector<Vertex> vertices,
-    mut Vector<u32> indices,
+    mut PaintDrawList drawList,
     mut u32 inOutEmittedIndices
 ){
     const f32 maxR = Max(radiusStart, radiusEnd);
@@ -459,7 +421,7 @@ b8 EmitPaintArcWedgeSpan(
     VectorSinCos(sStepVec, cStepVec, VectorSingle(stepAngle));
     return EmitPaintArcWedgeSpanPrecomputed(
         center, basisU, basisV, segs, cStepVec.x, sStepVec.x, radiusStart, radiusEnd, premultiplied, antiAlias, aaWidth,
-        vertices, indices, inOutEmittedIndices
+        drawList, inOutEmittedIndices
     );
 }
 
@@ -472,8 +434,7 @@ b8 EmitPaintRoundCapWedges(
     const Color premultiplied,
     const b8 antiAlias,
     const f32 aaWidth,
-    mut Vector<Vertex> vertices,
-    mut Vector<u32> indices,
+    mut PaintDrawList drawList,
     mut u32 inOutEmittedIndices
 ){
     f32 cullRadius = radius;
@@ -501,7 +462,7 @@ b8 EmitPaintRoundCapWedges(
     const usize lutIdx = cast<usize>(segs - 4u);
     return EmitPaintArcWedgeSpanPrecomputed(
         center, u0, u2, segs, cosLut[lutIdx], sinLut[lutIdx], radius, radius, premultiplied, antiAlias, aaWidth,
-        vertices, indices, inOutEmittedIndices
+        drawList, inOutEmittedIndices
     );
 }
 
@@ -516,8 +477,7 @@ b8 EmitPaintArcWedgesNormalized(
     const Color premultiplied,
     const b8 antiAlias,
     const f32 aaWidth,
-    mut Vector<Vertex> vertices,
-    mut Vector<u32> indices,
+    mut PaintDrawList drawList,
     mut u32 inOutEmittedIndices
 ){
     const f32 maxR = Max(radiusStart, radiusEnd);
@@ -542,52 +502,51 @@ b8 EmitPaintArcWedgesNormalized(
             reqV = 5u;
             reqI = 9u;
         }
-        if(vertices.size() > cast<usize>(u32.max) - reqV || indices.size() > cast<usize>(u32.max) - reqI){
+        if(drawList.vertices.size() > cast<usize>(u32.max) - reqV || drawList.indices.size() > cast<usize>(u32.max) - reqI){
             assert(false);
             return false;
         }
-        ReservePaintVectorGeometric(vertices.size() + reqV, vertices);
-        ReservePaintVectorGeometric(indices.size() + reqI, indices);
+        drawList.reserveAdditional(reqV, reqI);
         const Point zeroUv(0.0f, 0.0f);
-        const u32 vertexBase = cast<u32>(vertices.size());
-        vertices.push_back(Vertex(center, zeroUv, premultiplied));
+        const u32 vertexBase = cast<u32>(drawList.vertices.size());
+        drawList.vertices.push_back(Vertex(center, zeroUv, premultiplied));
         const Point pIn0(center.x + u0.x * radiusStart, center.y + u0.y * radiusStart);
         const Point pIn1(center.x + u4.x * radiusEnd, center.y + u4.y * radiusEnd);
         if(!antiAlias){
-            vertices.push_back(Vertex(pIn0, zeroUv, premultiplied));
-            vertices.push_back(Vertex(pIn1, zeroUv, premultiplied));
-            indices.push_back(vertexBase);
-            indices.push_back(vertexBase + 1u);
-            indices.push_back(vertexBase + 2u);
+            drawList.vertices.push_back(Vertex(pIn0, zeroUv, premultiplied));
+            drawList.vertices.push_back(Vertex(pIn1, zeroUv, premultiplied));
+            drawList.indices.push_back(vertexBase);
+            drawList.indices.push_back(vertexBase + 1u);
+            drawList.indices.push_back(vertexBase + 2u);
         }
         else{
             const Color zeroAlpha(0.0f, 0.0f, 0.0f, 0.0f);
             const f32 outR0 = radiusStart + effAa;
             const f32 outR1 = radiusEnd + effAa;
-            vertices.push_back(Vertex(pIn0, zeroUv, premultiplied));
-            vertices.push_back(Vertex(Point(center.x + u0.x * outR0, center.y + u0.y * outR0), zeroUv, zeroAlpha));
-            vertices.push_back(Vertex(pIn1, zeroUv, premultiplied));
-            vertices.push_back(Vertex(Point(center.x + u4.x * outR1, center.y + u4.y * outR1), zeroUv, zeroAlpha));
-            indices.push_back(vertexBase);
-            indices.push_back(vertexBase + 1u);
-            indices.push_back(vertexBase + 3u);
-            indices.push_back(vertexBase + 1u);
-            indices.push_back(vertexBase + 2u);
-            indices.push_back(vertexBase + 4u);
-            indices.push_back(vertexBase + 1u);
-            indices.push_back(vertexBase + 4u);
-            indices.push_back(vertexBase + 3u);
+            drawList.vertices.push_back(Vertex(pIn0, zeroUv, premultiplied));
+            drawList.vertices.push_back(Vertex(Point(center.x + u0.x * outR0, center.y + u0.y * outR0), zeroUv, zeroAlpha));
+            drawList.vertices.push_back(Vertex(pIn1, zeroUv, premultiplied));
+            drawList.vertices.push_back(Vertex(Point(center.x + u4.x * outR1, center.y + u4.y * outR1), zeroUv, zeroAlpha));
+            drawList.indices.push_back(vertexBase);
+            drawList.indices.push_back(vertexBase + 1u);
+            drawList.indices.push_back(vertexBase + 3u);
+            drawList.indices.push_back(vertexBase + 1u);
+            drawList.indices.push_back(vertexBase + 2u);
+            drawList.indices.push_back(vertexBase + 4u);
+            drawList.indices.push_back(vertexBase + 1u);
+            drawList.indices.push_back(vertexBase + 4u);
+            drawList.indices.push_back(vertexBase + 3u);
         }
         inOutEmittedIndices += cast<u32>(reqI);
         return true;
     }
     if(dot <= -0.9999f){
         const Point uMid = NormalizePaintVec2(midHintRaw, Point(-u0.y, u0.x));
-        return EmitPaintArcWedgeSpan(center, u0, uMid, s_Pi, radiusStart, radiusEnd, premultiplied, antiAlias, aaWidth, vertices, indices, inOutEmittedIndices);
+        return EmitPaintArcWedgeSpan(center, u0, uMid, s_Pi, radiusStart, radiusEnd, premultiplied, antiAlias, aaWidth, drawList, inOutEmittedIndices);
     }
     const f32 theta = ATan2(VectorSingle(cross), VectorSingle(dot)).x;
     const Point perp(-u0.y, u0.x);
-    return EmitPaintArcWedgeSpan(center, u0, perp, theta, radiusStart, radiusEnd, premultiplied, antiAlias, aaWidth, vertices, indices, inOutEmittedIndices);
+    return EmitPaintArcWedgeSpan(center, u0, perp, theta, radiusStart, radiusEnd, premultiplied, antiAlias, aaWidth, drawList, inOutEmittedIndices);
 }
 
 
@@ -606,8 +565,7 @@ b8 EmitPaintStrokeWithCapsPreNormalized(
     const b8 capStart,
     const b8 capEnd,
     const Color premultiplied,
-    mut Vector<Vertex> vertices,
-    mut Vector<u32> indices,
+    mut PaintDrawList drawList,
     mut u32 inOutEmittedIndices
 ){
     const f32 halfW = 0.5f * style.thickness;
@@ -649,7 +607,7 @@ b8 EmitPaintStrokeWithCapsPreNormalized(
         if(!EmitPaintStrokeSegmentPreNormalized(
             clipEntry, minX, maxX, minY, maxY,
             segStart, segEnd, ux, uy, halfW, premultiplied, style.antiAlias, aaCapStart, aaCapEnd, aaWidth,
-            vertices, indices, inOutEmittedIndices
+            drawList, inOutEmittedIndices
         ))
             return false;
     }
@@ -658,11 +616,11 @@ b8 EmitPaintStrokeWithCapsPreNormalized(
         const Point leftN(-uy, ux);
         const Point rightN(uy, -ux);
         if(capStart){
-            if(!EmitPaintRoundCapWedges(clipEntry, start, leftN, Point(-ux, -uy), halfW, premultiplied, style.antiAlias, aaWidth, vertices, indices, inOutEmittedIndices))
+            if(!EmitPaintRoundCapWedges(clipEntry, start, leftN, Point(-ux, -uy), halfW, premultiplied, style.antiAlias, aaWidth, drawList, inOutEmittedIndices))
                 return false;
         }
         if(capEnd){
-            if(!EmitPaintRoundCapWedges(clipEntry, end, rightN, Point(ux, uy), halfW, premultiplied, style.antiAlias, aaWidth, vertices, indices, inOutEmittedIndices))
+            if(!EmitPaintRoundCapWedges(clipEntry, end, rightN, Point(ux, uy), halfW, premultiplied, style.antiAlias, aaWidth, drawList, inOutEmittedIndices))
                 return false;
         }
     }
@@ -679,8 +637,7 @@ b8 EmitPaintStrokeWithCaps(
     const b8 capStart,
     const b8 capEnd,
     const Color premultiplied,
-    mut Vector<Vertex> vertices,
-    mut Vector<u32> indices,
+    mut PaintDrawList drawList,
     mut u32 inOutEmittedIndices
 ){
     const VectorSingle dVec = VectorSingle(end.x, end.y, 0.0f, 0.0f) - VectorSingle(start.x, start.y, 0.0f, 0.0f);
@@ -691,7 +648,7 @@ b8 EmitPaintStrokeWithCaps(
     const VectorSingle dirVec = dVec * Rsqrt(lenSqVec);
     return EmitPaintStrokeWithCapsPreNormalized(
         clipEntry, start, end, dirVec.x, dirVec.y, style, capHalfLen, aaWidth, capStart, capEnd, premultiplied,
-        vertices, indices, inOutEmittedIndices
+        drawList, inOutEmittedIndices
     );
 }
 
@@ -709,8 +666,7 @@ b8 EmitPaintDashedSegmentPreNormalized(
     const b8 suppressEndCap,
     const Color premultiplied,
     const f32 origPhase,
-    mut Vector<Vertex> vertices,
-    mut Vector<u32> indices,
+    mut PaintDrawList drawList,
     mut u32 inOutEmittedIndices
 ){
     const f32 dashLen = style.dashLength;
@@ -772,12 +728,11 @@ b8 EmitPaintDashedSegmentPreNormalized(
                 idxPerDash += 48u;
             }
         }
-        const usize maxVA = (cast<usize>(u32.max) - vertices.size()) / vertsPerDash;
-        const usize maxIA = (cast<usize>(u32.max) - indices.size()) / idxPerDash;
+        const usize maxVA = (cast<usize>(u32.max) - drawList.vertices.size()) / vertsPerDash;
+        const usize maxIA = (cast<usize>(u32.max) - drawList.indices.size()) / idxPerDash;
         const usize capDashes = Min(estDashes, Min(maxVA, maxIA));
         if(capDashes > 0u){
-            ReservePaintVectorGeometric(vertices.size() + capDashes * vertsPerDash, vertices);
-            ReservePaintVectorGeometric(indices.size() + capDashes * idxPerDash, indices);
+            drawList.reserveAdditional(capDashes * vertsPerDash, capDashes * idxPerDash);
         }
     }
 
@@ -789,7 +744,7 @@ b8 EmitPaintDashedSegmentPreNormalized(
                 const Point d1(start.x + ux * (s + step), start.y + uy * (s + step));
                 const b8 cStart = !(suppressStartCap && s <= 1.0e-5f);
                 const b8 cEnd = !(suppressEndCap && (s + step) >= segLen - 1.0e-5f);
-                if(!EmitPaintStrokeWithCapsPreNormalized(clipEntry, d0, d1, ux, uy, style, capHalfLen, aaWidth, cStart, cEnd, premultiplied, vertices, indices, inOutEmittedIndices))
+                if(!EmitPaintStrokeWithCapsPreNormalized(clipEntry, d0, d1, ux, uy, style, capHalfLen, aaWidth, cStart, cEnd, premultiplied, drawList, inOutEmittedIndices))
                     return false;
             }
             s += step;
@@ -817,8 +772,7 @@ b8 EmitPaintDashedSegment(
     const b8 suppressEndCap,
     const Color premultiplied,
     mut f32 inOutPhase,
-    mut Vector<Vertex> vertices,
-    mut Vector<u32> indices,
+    mut PaintDrawList drawList,
     mut u32 inOutEmittedIndices
 ){
     const VectorSingle dVec = VectorSingle(end.x, end.y, 0.0f, 0.0f) - VectorSingle(start.x, start.y, 0.0f, 0.0f);
@@ -834,7 +788,7 @@ b8 EmitPaintDashedSegment(
     inOutPhase = WrapPaintDashPhase(origPhase + segLen, cycle);
     return EmitPaintDashedSegmentPreNormalized(
         clipEntry, start, end, segLen, dirVec.x, dirVec.y, style, capHalfLen, aaWidth, suppressStartCap, suppressEndCap, premultiplied, origPhase,
-        vertices, indices, inOutEmittedIndices
+        drawList, inOutEmittedIndices
     );
 }
 
@@ -850,17 +804,13 @@ void EmitPaintLine(
     const f32 thickness,
     const Color color,
     const u32 layer,
-    mut Vector<Vertex> vertices,
-    mut Vector<u32> indices,
-    mut Vector<DrawCommand> commands,
-    mut b8 inOutCommandsOrdered,
-    mut b8 inOutCommandsStrictlyDescending
+    mut PaintDrawList drawList
 ){
     if(!recording){
         ReportPaintLineRecordingOff();
         return;
     }
-    if(!IsFinite(VectorSingle(color.r, color.g, color.b, color.a)) || color.a < 0.0f || color.a > 1.0f){
+    if(!IsValidPaintColor(color)){
         ReportPaintLineInvalidColor();
         return;
     }
@@ -868,15 +818,15 @@ void EmitPaintLine(
         return;
 
     const Color premultiplied = PremultiplyPaintColor(color);
-    const u32 firstIndex = cast<u32>(indices.size());
+    const u32 firstIndex = cast<u32>(drawList.indices.size());
     u32 emittedIndices = 0u;
-    if(!EmitPaintClippedStrokeSegment(clipEntry, start, end, thickness, premultiplied, false, vertices, indices, emittedIndices))
+    if(!EmitPaintClippedStrokeSegment(clipEntry, start, end, thickness, premultiplied, false, drawList, emittedIndices))
         return;
 
     AppendPaintCommand(
         clipEntry, firstIndex, emittedIndices, layer, PaintMaterial::Solid,
         u32.max, u32.max, 0u, u32.max, u32.max,
-        commands, inOutCommandsOrdered, inOutCommandsStrictlyDescending
+        drawList
     );
 }
 
@@ -923,17 +873,13 @@ void EmitPaintLineStyledCore(
     const f32 aaWidth,
     const Color color,
     const u32 layer,
-    mut Vector<Vertex> vertices,
-    mut Vector<u32> indices,
-    mut Vector<DrawCommand> commands,
-    mut b8 inOutCommandsOrdered,
-    mut b8 inOutCommandsStrictlyDescending
+    mut PaintDrawList drawList
 ){
     if(!recording){
         ReportPaintLineRecordingOff();
         return;
     }
-    if(!IsFinite(VectorSingle(color.r, color.g, color.b, color.a)) || color.a < 0.0f || color.a > 1.0f){
+    if(!IsValidPaintColor(color)){
         ReportPaintLineInvalidColor();
         return;
     }
@@ -949,23 +895,23 @@ void EmitPaintLineStyledCore(
         return;
 
     const Color premultiplied = PremultiplyPaintColor(color);
-    const u32 firstIndex = cast<u32>(indices.size());
+    const u32 firstIndex = cast<u32>(drawList.indices.size());
     u32 emittedIndices = 0u;
 
     const b8 useDash = IsFinite(VectorSingle(style.dashLength, style.gapLength, 0.0f, 0.0f).xy) && style.dashLength > 0.0f && style.gapLength > 0.0f;
     if(useDash){
         const f32 cycle = style.dashLength + style.gapLength;
         f32 phase = WrapPaintDashPhase(style.dashOffset, cycle);
-        EmitPaintDashedSegment(clipEntry, start, end, style, capHalfLen, aaWidth, false, false, premultiplied, phase, vertices, indices, emittedIndices);
+        EmitPaintDashedSegment(clipEntry, start, end, style, capHalfLen, aaWidth, false, false, premultiplied, phase, drawList, emittedIndices);
     }
     else{
-        EmitPaintStrokeWithCaps(clipEntry, start, end, style, capHalfLen, aaWidth, true, true, premultiplied, vertices, indices, emittedIndices);
+        EmitPaintStrokeWithCaps(clipEntry, start, end, style, capHalfLen, aaWidth, true, true, premultiplied, drawList, emittedIndices);
     }
 
     AppendPaintCommand(
         clipEntry, firstIndex, emittedIndices, layer, PaintMaterial::Solid,
         u32.max, u32.max, 0u, u32.max, u32.max,
-        commands, inOutCommandsOrdered, inOutCommandsStrictlyDescending
+        drawList
     );
 }
 

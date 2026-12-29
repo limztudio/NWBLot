@@ -16,25 +16,21 @@ from reflection_smoke import capture_environment
 from reflection_history_evidence import ReflectionHistoryEvidence
 from reflection_spatial_owner_evidence import SELECTIONS, ReflectionSpatialOwnerEvidence
 from reflection_spatial_owner_image_evidence import ReflectionSpatialOwnerImageEvidence
-from smoke_capture_suite import GPU_DEBUG_MARKERS, add_capture_suite_arguments, build_window_capture_command, run_window_capture_subprocess, validate_gpu_debug, validate_output_directory_no_overlap
+from smoke_capture_suite import add_capture_suite_arguments, build_window_capture_command, requested_gpu_debug_markers, run_window_capture_subprocess, validate_gpu_debug, validate_output_directory_no_overlap
 from smoke_volume_identity import file_identity
 from window_capture_image_codec import Bmp24Codec
 from window_capture_smoke import SmokeFailure, window_capture_source_paths
 
 LIT_MAXIMUM_CAPTURE_TIMEOUT_SECONDS = 180
 
-LIT_GPUDBG = "--gpudbg"
-LIT_GPUDBG_2 = "--gpudbg="
 LIT_ROUGH = "rough"
 LIT_HARDWARE = "hardware"
-LIT_TIMEOUT = "--timeout"
 LIT_UTF_8 = "utf-8"
 LIT_STATUS = "status"
 LIT_CAPTURES = "captures"
 LIT_QUALIFICATION_INPUT_CHANGED = "qualification arm or shared input changed"
 LIT_PASSED = "passed"
 LIT_MAIN = "__main__"
-LIT_APPEND = "append"
 
 
 def capture_environment_for(selection):
@@ -49,8 +45,7 @@ def capture(args, selection):
     log = output.with_suffix(".log")
     expect_logs = ["ReflectionSmokeProject: case rough created", "ReflectionSmokeProject: shutdown", "ReflectionSmokeProject: hardware available",
         "ReflectionSmokeProject: reflection mode hardware", "Reflection resolve: hardware", "ReflectionSpatialOwnerCapture:", "ReflectionSpatialOwnerWork:"]
-    if any(value == LIT_GPUDBG or value.startswith(LIT_GPUDBG_2) for value in args.application_arg):
-        expect_logs.extend(GPU_DEBUG_MARKERS)
+    expect_logs.extend(requested_gpu_debug_markers(args.application_arg))
     command = build_window_capture_command(args, output, frames=1, log_output=log, expect_logs=expect_logs)
     print("Capturing production spatial owner " + selection, flush=True)
     run_window_capture_subprocess(command, env=capture_environment_for(selection), timeout=args.timeout, failure_message=selection + " capture failed or skipped: {code}", allow_skip=False)
@@ -72,7 +67,7 @@ def main(argv=None):
     parser.add_argument("--source-manifest", type=Path, required=True)
     args = parser.parse_args(argv)
     if not 0 < args.timeout <= LIT_MAXIMUM_CAPTURE_TIMEOUT_SECONDS:
-        parser.error("timeout must be positive and at most180 seconds per capture")
+        parser.error(f"timeout must be positive and at most {LIT_MAXIMUM_CAPTURE_TIMEOUT_SECONDS} seconds per capture")
     for key, value in vars(args).copy().items():
         if isinstance(value, Path):
             setattr(args, key, value.resolve())

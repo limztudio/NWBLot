@@ -46,10 +46,10 @@ def source_identity(namesym):
     files = {Path(__file__).resolve(), *window_capture_source_paths()}
     for module in ("reflection_benchmark", "reflection_workload_qualification", "reflection_gpu_coverage", "reflection_temporal_omission_evidence", "gpu_timing_evidence", "renderer_benchmark_identity", "smoke_volume_identity", "gpu_timing_parse", "name_symbols"):
         files.add(Path(sys.modules[module].__file__).resolve())
-    for relative in ("impl/ecs_render/reflection",):
-        files.update(path for path in (root / relative).rglob("*") if path.is_file())
-    files.update((root / LIT_TESTS_SMOKE).glob("reflection_*.cpp"))
-    files.update((root / LIT_TESTS_SMOKE).glob("reflection_*.h"))
+    files.update((root / "impl/ecs_render/reflection").rglob("*.adhd"))
+    files.add(root / "impl/ecs_render/deferred/deferred_suffix_stages.adhd")
+    files.update((root / LIT_TESTS_SMOKE).glob("reflection_*.adhd"))
+    files.add(root / LIT_TESTS_SMOKE / "subsystems/reflection_smoke_subsystem.adhd")
     if namesym:
         files.add(namesym.resolve())
     return {str(path): benchmark.file_identity(path) for path in sorted(files)}

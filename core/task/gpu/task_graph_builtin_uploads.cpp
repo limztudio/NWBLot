@@ -10,6 +10,7 @@
 #include <core/task/gpu/capture/command_ir.h>
 #include <core/graphics/backend_selection/backend.h>
 #include <core/graphics/rhi/command.h>
+#include <core/graphics/rhi/texture_upload_layout.h>
 
 #include <global/algorithm.h>
 #include <global/bit.h>
@@ -77,8 +78,6 @@ struct UploadTexturePayload{
     GpuGraphResourceId destinationResource;
     TextureHandle destination;
     TextureSlice destinationSlice;
-    u32 arraySlice = 0u;
-    u32 mipLevel = 0u;
     usize rowPitch = 0u;
     usize depthPitch = 0u;
     usize requiredBytes = 0u;
@@ -111,16 +110,17 @@ struct UploadTextureTask : public GpuTaskGraphBuiltinDetail::SingletonTokenTaskB
             return false;
 
         commandList.endRenderPass();
-        const TextureSubresourceSet subresources(payload.mipLevel, 1u, payload.arraySlice, 1u);
+        const TextureSlice& slice = payload.destinationSlice;
+        const TextureSubresourceSet subresources(slice.mipLevel, 1u, slice.arraySlice, 1u);
         commandList.setTextureState(payload.destination.get(), subresources, ResourceStates::CopyDest);
         commandList.commitBarriers();
         const GpuUploadStagingSlice* const stagingSlice = context.declarations.uploadBlobStagingSlice(payload.source);
-        if(stagingSlice && commandList.canCopyBufferToTextureDirect(*payload.destination, payload.arraySlice, payload.mipLevel, *stagingSlice, payload.rowPitch, payload.depthPitch, payload.aspect)){
-            if(!commandList.tryCopyBufferToTexture(*payload.destination, payload.arraySlice, payload.mipLevel, *stagingSlice, payload.rowPitch, payload.depthPitch, payload.aspect))
+        if(stagingSlice && commandList.canCopyBufferToTextureDirect(*payload.destination, slice.arraySlice, slice.mipLevel, *stagingSlice, payload.rowPitch, payload.depthPitch, payload.aspect)){
+            if(!commandList.tryCopyBufferToTexture(*payload.destination, slice.arraySlice, slice.mipLevel, *stagingSlice, payload.rowPitch, payload.depthPitch, payload.aspect))
                 return false;
         }
         else{
-            if(!commandList.tryWriteTexture(*payload.destination, payload.arraySlice, payload.mipLevel, bytes->data(), payload.rowPitch, payload.depthPitch, payload.aspect))
+            if(!commandList.tryWriteTexture(*payload.destination, slice.arraySlice, slice.mipLevel, bytes->data(), payload.rowPitch, payload.depthPitch, payload.aspect))
                 return false;
         }
         if(payload.finalState != ResourceStates::CopyDest){
@@ -389,24 +389,19 @@ Expected<GpuTaskId> GpuTaskGraph::addUploadTextureTask(const GpuTaskDesc& desc, 
     if(!destinationResource)
         return MakeUnexpected(Failure{});
 
-    Expected<usize> requiredBytes = MakeUnexpected(Failure{});
     const TextureDesc& destinationDesc = destinationResource->texture->getCreationDescription();
-    const FormatInfo& destinationFormatInfo = GetFormatInfo(destinationDesc.format);
-    const auto resolvedAspect = ResolveTextureUploadAspect(destinationFormatInfo, uploadDesc.aspect);
-    if(!resolvedAspect)
-        return MakeUnexpected(Failure{});
+    const auto layout = ResolveTextureUploadLayout(destinationDesc, uploadDesc.arraySlice, uploadDesc.mipLevel, uploadDesc.rowPitch, uploadDesc.depthPitch, uploadDesc.aspect);
     if(
-        !GpuTaskGraphBuiltinDetail::UploadTextureTaskCanMaterializeRetainedState(destinationDesc, destinationResource->initialState, destinationResource->externalFinalState, uploadDesc.finalState)
-        ||
-        !(requiredBytes = ComputeTextureUploadByteSize(destinationDesc, uploadDesc.arraySlice, uploadDesc.mipLevel, uploadDesc.rowPitch, uploadDesc.depthPitch, uploadDesc.aspect))
-        || source->dataSize < *requiredBytes
+        !layout
+        || source->dataSize < layout->requiredBytes
+        || !GpuTaskGraphBuiltinDetail::UploadTextureTaskCanMaterializeRetainedState(destinationDesc, destinationResource->initialState, destinationResource->externalFinalState, uploadDesc.finalState)
     )
         return MakeUnexpected(Failure{});
 
     using UploadTask = __hidden_gpu_task_graph_builtin_uploads::UploadTextureTask;
     const GpuTaskResourceRange uploadRange{ .textureSubresources = TextureSubresourceSet(uploadDesc.mipLevel, 1u, uploadDesc.arraySlice, 1u), };
     GpuTaskCommandRequirements commands{ GpuQueueCapability::Transfer };
-    if(*resolvedAspect != TextureUploadAspect::Color)
+    if(layout->aspect != TextureUploadAspect::Color)
         commands.requiredCapabilities |= GpuQueueCapability::Graphics;
     return appendUploadTaskWithinMutation<UploadTask>(
         desc,
@@ -419,15 +414,10 @@ Expected<GpuTaskId> GpuTaskGraph::addUploadTextureTask(const GpuTaskDesc& desc, 
             payload.source = uploadDesc.source;
             payload.destinationResource = uploadDesc.destination;
             payload.destination = destinationResource->texture;
-            TextureSlice destinationSlice;
-            destinationSlice.mipLevel = uploadDesc.mipLevel;
-            destinationSlice.arraySlice = uploadDesc.arraySlice;
-            payload.destinationSlice = destinationSlice.resolve(destinationDesc);
-            payload.arraySlice = uploadDesc.arraySlice;
-            payload.mipLevel = uploadDesc.mipLevel;
+            payload.destinationSlice = layout->slice;
             payload.rowPitch = uploadDesc.rowPitch;
             payload.depthPitch = uploadDesc.depthPitch;
-            payload.requiredBytes = *requiredBytes;
+            payload.requiredBytes = layout->requiredBytes;
             payload.finalState = uploadDesc.finalState;
             payload.acceptedToken = uploadDesc.acceptedToken;
             payload.aspect = uploadDesc.aspect;

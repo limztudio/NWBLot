@@ -36,7 +36,7 @@ class TextLayoutFaultFixture{
 }
 
 class DrawSnapshotFaultFixture{
-    public mut DrawCommand command(mut DrawSnapshot snapshot, const usize index)const{ return snapshot.m_commands[index]; }
+    public mut DrawCommand command(mut DrawSnapshot snapshot, const usize index)const{ return snapshot.m_drawList.commands[index]; }
     public mut Vector<SharedImageSource> images(mut DrawSnapshot snapshot)const{ return snapshot.m_images.m_textureImages; }
 }
 

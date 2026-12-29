@@ -18,17 +18,13 @@ void EmitPaintSkinQuadWithTransform(
     const PaintTransform2D xf,
     const b8 axisAlignedPositive,
     const u32 layer,
-    mut Vector<Vertex> vertices,
-    mut Vector<u32> indices,
-    mut Vector<DrawCommand> commands,
-    mut b8 inOutCommandsOrdered,
-    mut b8 inOutCommandsStrictlyDescending
+    mut PaintDrawList drawList
 ){
     if(!hasTransform){
         EmitPaintQuadValidated(
             recording, clip, rectangle, uv, tint, PaintMaterial::Skin, layer,
             u32.max, u32.max, 0u, u32.max, u32.max,
-            vertices, indices, commands, inOutCommandsOrdered, inOutCommandsStrictlyDescending
+            drawList
         );
         return;
     }
@@ -38,7 +34,7 @@ void EmitPaintSkinQuadWithTransform(
         EmitPaintQuadValidated(
             recording, clip, ScaleAxisAlignedPaintRect(xf, rectangle), uv, tint, PaintMaterial::Skin, layer,
             u32.max, u32.max, 0u, u32.max, u32.max,
-            vertices, indices, commands, inOutCommandsOrdered, inOutCommandsStrictlyDescending
+            drawList
         );
         return;
     }
@@ -50,7 +46,7 @@ void EmitPaintSkinQuadWithTransform(
     EmitPaintTransformedQuad(
         recording, clip, p00, p10, p11, p01, uv, tint, PaintMaterial::Skin, layer,
         u32.max, u32.max, 0u, u32.max, u32.max,
-        vertices, indices, commands, inOutCommandsOrdered, inOutCommandsStrictlyDescending
+        drawList
     );
 }
 
@@ -67,11 +63,7 @@ void EmitPaintNineSliceCore(
     const PaintTransform2D xf,
     const b8 axisAlignedPositive,
     const u32 layer,
-    mut Vector<Vertex> vertices,
-    mut Vector<u32> indices,
-    mut Vector<DrawCommand> commands,
-    mut b8 inOutCommandsOrdered,
-    mut b8 inOutCommandsStrictlyDescending
+    mut PaintDrawList drawList
 ){
     if(!HasUiRectArea(rectangle))
         return;
@@ -79,7 +71,7 @@ void EmitPaintNineSliceCore(
         ReportPaintQuadRecordingOff();
         return;
     }
-    if(!IsFinite(VectorSingle(tint.r, tint.g, tint.b, tint.a)) || tint.a < 0.0f || tint.a > 1.0f){
+    if(!IsValidPaintColor(tint)){
         ReportPaintQuadInvalidColor();
         return;
     }
@@ -220,13 +212,12 @@ void EmitPaintNineSliceCore(
         const usize quadCount = cast<usize>(activeColCount * activeRowCount);
         const usize addedVertices = quadCount * cast<usize>(s_PaintQuadVertexCount);
         const usize addedIndices = quadCount * cast<usize>(s_PaintQuadIndexCount);
-        if(vertices.size() > cast<usize>(u32.max) - addedVertices || indices.size() > cast<usize>(u32.max) - addedIndices){
+        if(drawList.vertices.size() > cast<usize>(u32.max) - addedVertices || drawList.indices.size() > cast<usize>(u32.max) - addedIndices){
             assert(false);
             return;
         }
-        ReservePaintVectorGeometric(vertices.size() + addedVertices, vertices);
-        ReservePaintVectorGeometric(indices.size() + addedIndices, indices);
-        const u32 firstIndex = cast<u32>(indices.size());
+        drawList.reserveAdditional(addedVertices, addedIndices);
+        const u32 firstIndex = cast<u32>(drawList.indices.size());
         for(u32 ri = 0u; ri < activeRowCount; ++ri){
             const usize rowIdx = cast<usize>(ri);
             const f32 y0 = cy0[rowIdx];
@@ -239,23 +230,18 @@ void EmitPaintNineSliceCore(
                 const f32 x1 = cx1[colIdx];
                 const f32 l = uLeft[colIdx];
                 const f32 r = uRight[colIdx];
-                const u32 vertexBase = cast<u32>(vertices.size());
-                vertices.push_back(Vertex(Point(x0, y0), Point(l, t), premultiplied));
-                vertices.push_back(Vertex(Point(x1, y0), Point(r, t), premultiplied));
-                vertices.push_back(Vertex(Point(x1, y1), Point(r, b), premultiplied));
-                vertices.push_back(Vertex(Point(x0, y1), Point(l, b), premultiplied));
-                indices.push_back(vertexBase);
-                indices.push_back(vertexBase + 1u);
-                indices.push_back(vertexBase + 2u);
-                indices.push_back(vertexBase);
-                indices.push_back(vertexBase + 2u);
-                indices.push_back(vertexBase + 3u);
+                const u32 vertexBase = cast<u32>(drawList.vertices.size());
+                drawList.vertices.push_back(Vertex(Point(x0, y0), Point(l, t), premultiplied));
+                drawList.vertices.push_back(Vertex(Point(x1, y0), Point(r, t), premultiplied));
+                drawList.vertices.push_back(Vertex(Point(x1, y1), Point(r, b), premultiplied));
+                drawList.vertices.push_back(Vertex(Point(x0, y1), Point(l, b), premultiplied));
+                drawList.appendQuadIndices(vertexBase);
             }
         }
         AppendPaintCommand(
             clip, firstIndex, cast<u32>(addedIndices), layer, PaintMaterial::Skin,
             u32.max, u32.max, 0u, u32.max, u32.max,
-            commands, inOutCommandsOrdered, inOutCommandsStrictlyDescending
+            drawList
         );
         return;
     }
@@ -309,13 +295,12 @@ void EmitPaintNineSliceCore(
 
     const usize addedVertices = emitCount * cast<usize>(s_PaintQuadVertexCount);
     const usize addedIndices = emitCount * cast<usize>(s_PaintQuadIndexCount);
-    if(vertices.size() > cast<usize>(u32.max) - addedVertices || indices.size() > cast<usize>(u32.max) - addedIndices){
+    if(drawList.vertices.size() > cast<usize>(u32.max) - addedVertices || drawList.indices.size() > cast<usize>(u32.max) - addedIndices){
         assert(false);
         return;
     }
-    ReservePaintVectorGeometric(vertices.size() + addedVertices, vertices);
-    ReservePaintVectorGeometric(indices.size() + addedIndices, indices);
-    const u32 firstIndex = cast<u32>(indices.size());
+    drawList.reserveAdditional(addedVertices, addedIndices);
+    const u32 firstIndex = cast<u32>(drawList.indices.size());
     for(usize qi = 0u; qi < emitCount; ++qi){
         const usize r = emitRows[qi];
         const usize c = emitCols[qi];
@@ -327,22 +312,17 @@ void EmitPaintNineSliceCore(
         const f32 u1 = u[c + 1u];
         const f32 v0 = v[r];
         const f32 v1 = v[r + 1u];
-        const u32 vertexBase = cast<u32>(vertices.size());
-        vertices.push_back(Vertex(p00, Point(u0, v0), premultiplied));
-        vertices.push_back(Vertex(p10, Point(u1, v0), premultiplied));
-        vertices.push_back(Vertex(p11, Point(u1, v1), premultiplied));
-        vertices.push_back(Vertex(p01, Point(u0, v1), premultiplied));
-        indices.push_back(vertexBase);
-        indices.push_back(vertexBase + 1u);
-        indices.push_back(vertexBase + 2u);
-        indices.push_back(vertexBase);
-        indices.push_back(vertexBase + 2u);
-        indices.push_back(vertexBase + 3u);
+        const u32 vertexBase = cast<u32>(drawList.vertices.size());
+        drawList.vertices.push_back(Vertex(p00, Point(u0, v0), premultiplied));
+        drawList.vertices.push_back(Vertex(p10, Point(u1, v0), premultiplied));
+        drawList.vertices.push_back(Vertex(p11, Point(u1, v1), premultiplied));
+        drawList.vertices.push_back(Vertex(p01, Point(u0, v1), premultiplied));
+        drawList.appendQuadIndices(vertexBase);
     }
     AppendPaintCommand(
         clip, firstIndex, cast<u32>(addedIndices), layer, PaintMaterial::Skin,
         u32.max, u32.max, 0u, u32.max, u32.max,
-        commands, inOutCommandsOrdered, inOutCommandsStrictlyDescending
+        drawList
     );
 }
 
@@ -359,11 +339,7 @@ void EmitPaintSkinRegionCore(
     const PaintTransform2D xf,
     const b8 axisAlignedPositive,
     const u32 layer,
-    mut Vector<Vertex> vertices,
-    mut Vector<u32> indices,
-    mut Vector<DrawCommand> commands,
-    mut b8 inOutCommandsOrdered,
-    mut b8 inOutCommandsStrictlyDescending
+    mut PaintDrawList drawList
 ){
     if(region.drawMode == UiSkinDrawMode::NineSlice){
         EmitPaintNineSliceCore(
@@ -379,11 +355,7 @@ void EmitPaintSkinRegionCore(
             xf,
             axisAlignedPositive,
             layer,
-            vertices,
-            indices,
-            commands,
-            inOutCommandsOrdered,
-            inOutCommandsStrictlyDescending
+            drawList
         );
     }
     else{
@@ -398,11 +370,7 @@ void EmitPaintSkinRegionCore(
             xf,
             axisAlignedPositive,
             layer,
-            vertices,
-            indices,
-            commands,
-            inOutCommandsOrdered,
-            inOutCommandsStrictlyDescending
+            drawList
         );
     }
 }
@@ -420,11 +388,7 @@ void EmitPaintSkinRegionSubRectCore(
     const PaintTransform2D xf,
     const b8 axisAlignedPositive,
     const u32 layer,
-    mut Vector<Vertex> vertices,
-    mut Vector<u32> indices,
-    mut Vector<DrawCommand> commands,
-    mut b8 inOutCommandsOrdered,
-    mut b8 inOutCommandsStrictlyDescending
+    mut PaintDrawList drawList
 ){
     const Rect baseUv = ResolveSkinRegionUv(region.rectangle, atlasWidth, atlasHeight);
     const VectorSingle baseExtent(baseUv.width, baseUv.height, baseUv.width, baseUv.height);
@@ -441,11 +405,7 @@ void EmitPaintSkinRegionSubRectCore(
         xf,
         axisAlignedPositive,
         layer,
-        vertices,
-        indices,
-        commands,
-        inOutCommandsOrdered,
-        inOutCommandsStrictlyDescending
+        drawList
     );
 }
 
@@ -487,42 +447,6 @@ void RefreshPaintBuilderSkinRegions(
         outRegions.push_back(skinRegions[index]);
         outRegionLookup.try_emplace(skinRegions[index].name, index);
     }
-}
-
-void BeginPaintBuilderRecordingCached(
-    const DisplayMetrics metrics,
-    mut Vector<Vertex> outVertices,
-    mut Vector<u32> outIndices,
-    mut Vector<DrawCommand> outCommands,
-    mut Vector<PaintClipEntry> outClips,
-    mut usize outOverlayDepth,
-    mut u32 outLayer,
-    mut b8 outZOrderActive,
-    mut u32 outZOrder,
-    mut usize outZOrderCommandStart,
-    mut b8 outCommandsOrdered,
-    mut b8 outCommandsStrictlyDescending,
-    mut b8 outRecording
-){
-    assert(IsFinite(VectorSingle(metrics.logicalWidth, metrics.logicalHeight, metrics.pixelScaleX, metrics.pixelScaleY)));
-    assert(metrics.logicalWidth >= 0.0f && metrics.logicalHeight >= 0.0f && metrics.pixelScaleX > 0.0f && metrics.pixelScaleY > 0.0f);
-    outVertices.clear();
-    outIndices.clear();
-    outCommands.clear();
-    outClips.clear();
-    PaintClipEntry rootClip;
-    rootClip.rect = Rect(0.0f, 0.0f, metrics.logicalWidth, metrics.logicalHeight);
-    rootClip.right = metrics.logicalWidth;
-    rootClip.bottom = metrics.logicalHeight;
-    outClips.push_back(rootClip);
-    outOverlayDepth = 0u;
-    outLayer = 0u;
-    outZOrderActive = false;
-    outZOrder = 0u;
-    outZOrderCommandStart = 0u;
-    outCommandsOrdered = true;
-    outCommandsStrictlyDescending = true;
-    outRecording = true;
 }
 
 void RadixSortPaintCommands(const u64 orDiff, mut Vector<DrawCommand> inOutCommands, mut Vector<DrawCommand> scratch){
@@ -572,48 +496,36 @@ void RadixSortPaintCommands(const u64 orDiff, mut Vector<DrawCommand> inOutComma
         AssignTriviallyCopyableVector(inOutCommands, Span<DrawCommand>(scratch));
 }
 
-void FinalizePaintBuilderRecording(
-    const b8 commandsOrdered,
-    const b8 commandsStrictlyDescending,
-    const usize overlayDepth,
-    const b8 zOrderActive,
-    mut Vector<DrawCommand> inOutCommands,
-    mut Vector<PaintClipEntry> inOutClips,
-    mut Vector<DrawCommand> sortScratch,
-    mut b8 inOutRecording
-){
-    [essential] assert(inOutRecording && inOutClips.size() == 1u && overlayDepth == 0u && !zOrderActive);
-    const usize count = inOutCommands.size();
-    if(!commandsOrdered && count > 1u){
-        if(commandsStrictlyDescending){
+void SortPaintDrawList(mut PaintDrawList drawList, mut Vector<DrawCommand> sortScratch){
+    const usize count = drawList.commands.size();
+    if(!drawList.commandsOrdered && count > 1u){
+        if(drawList.commandsStrictlyDescending){
             const usize half = count / 2u;
             for(usize index = 0u; index < half; ++index){
-                const DrawCommand temp = inOutCommands[index];
-                inOutCommands[index] = inOutCommands[count - 1u - index];
-                inOutCommands[count - 1u - index] = temp;
+                const DrawCommand temp = drawList.commands[index];
+                drawList.commands[index] = drawList.commands[count - 1u - index];
+                drawList.commands[count - 1u - index] = temp;
             }
         }
         else{
             b8 firstIndexMonotonic = true;
             u64 orDiff = 0u;
-            const u64 firstKey = MakePaintCommandSortKey(inOutCommands[0u]);
+            const u64 firstKey = MakePaintCommandSortKey(drawList.commands[0u]);
             for(usize index = 1u; index < count; ++index){
-                const DrawCommand prev = inOutCommands[index - 1u];
-                const DrawCommand cur = inOutCommands[index];
+                const DrawCommand prev = drawList.commands[index - 1u];
+                const DrawCommand cur = drawList.commands[index];
                 if(!(prev.firstIndex < cur.firstIndex))
                     firstIndexMonotonic = false;
                 orDiff |= (MakePaintCommandSortKey(cur) ^ firstKey);
             }
             if(orDiff != 0u){
                 if(count <= 32u || !firstIndexMonotonic)
-                    SortSequence<DrawCommand>(inOutCommands, IsPaintDrawCommandBefore);
+                    SortSequence<DrawCommand>(drawList.commands, IsPaintDrawCommandBefore);
                 else
-                    RadixSortPaintCommands(orDiff, inOutCommands, sortScratch);
+                    RadixSortPaintCommands(orDiff, drawList.commands, sortScratch);
             }
         }
     }
-    inOutRecording = false;
-    inOutClips.clear();
 }
 
 

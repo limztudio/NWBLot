@@ -78,20 +78,19 @@ inline void AppendCpuStructMangledName(
 
 struct AtomicNameEntry final{
     MStringView suffix;
-    MStringView rawMethodName;
     SourceEmitter::CpuAtomicOp::Enum op;
 };
 
 inline constexpr Array<AtomicNameEntry, 9> s_AtomicOpEntries = {{
-    { "Add",             "atomicAdd",             SourceEmitter::CpuAtomicOp::Add             },
-    { "Mul",             "atomicMul",             SourceEmitter::CpuAtomicOp::Mul             },
-    { "And",             "atomicAnd",             SourceEmitter::CpuAtomicOp::And             },
-    { "Or",              "atomicOr",              SourceEmitter::CpuAtomicOp::Or              },
-    { "Xor",             "atomicXor",             SourceEmitter::CpuAtomicOp::Xor             },
-    { "Exchange",        "atomicExchange",        SourceEmitter::CpuAtomicOp::Exchange        },
-    { "Min",             "atomicMin",             SourceEmitter::CpuAtomicOp::Min             },
-    { "Max",             "atomicMax",             SourceEmitter::CpuAtomicOp::Max             },
-    { "CompareExchange", "atomicCompareExchange", SourceEmitter::CpuAtomicOp::CompareExchange },
+    { "Add",             SourceEmitter::CpuAtomicOp::Add             },
+    { "Mul",             SourceEmitter::CpuAtomicOp::Mul             },
+    { "And",             SourceEmitter::CpuAtomicOp::And             },
+    { "Or",              SourceEmitter::CpuAtomicOp::Or              },
+    { "Xor",             SourceEmitter::CpuAtomicOp::Xor             },
+    { "Exchange",        SourceEmitter::CpuAtomicOp::Exchange        },
+    { "Min",             SourceEmitter::CpuAtomicOp::Min             },
+    { "Max",             SourceEmitter::CpuAtomicOp::Max             },
+    { "CompareExchange", SourceEmitter::CpuAtomicOp::CompareExchange },
 }};
 
 [[nodiscard]] constexpr MStringView CpuSamplerCppType(const GpuHandleKind::Enum hk)noexcept{

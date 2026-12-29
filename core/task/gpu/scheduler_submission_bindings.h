@@ -73,7 +73,16 @@ public:
     [[nodiscard]] b8 validateTicket(GpuSubmissionPacketId packet, const Optional<NotNull<GpuTimingSubmissionTicket*>>& ticket)const noexcept{
         return validateOwnedTimingTicket(packet, ticket ? ticket->get() : nullptr);
     }
+    [[nodiscard]] const QueueSubmissionPreSubmitHook* findPacketHook(GpuSubmissionPacketId packet)const noexcept;
     [[nodiscard]] const QueueSubmissionPreSubmitHook* collectPacket(GpuSubmissionPacketId packet, Vector<NotNull<GpuTimingSubmissionTicket*>, Alloc::ScratchArena>& inOutTimingTickets)const;
+
+
+private:
+    [[nodiscard]] usize packetOffset(const GpuSubmissionPacketId packet)const noexcept{
+        if(packet.generation != packetGeneration || packet.index < packetRangeFirstIndex)
+            return Limit<usize>::s_Max;
+        return static_cast<usize>(packet.index - packetRangeFirstIndex);
+    }
 };
 
 class CpuTaskHostSignalCache final : NoCopy{

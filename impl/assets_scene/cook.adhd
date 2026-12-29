@@ -2,8 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/assets_scene/adhd_logic_bridge.adhd>
-#include <impl/assets_scene/adhd_subsystem_bridge.adhd>
+#include <impl/assets_scene/adhd_script_metadata.adhd>
 #include <impl/assets_scene/asset.adhd>
 #include <impl/assets_scene/component_asset_binary_codec.adhd>
 #include <impl/assets_scene/cook_component_metadata.adhd>
@@ -567,16 +566,7 @@ b8 ConvertRawScalarFieldVariable(
         }
         if(k == LogicFieldKind::AssetRef){
             outValue = LogicFieldValueFromAssetRef(parsedName.value());
-            if(parsedName.value() != s_NameNone){
-                TypedAssetDependency dep;
-                dep.assetName = parsedName.value();
-                if(!fieldAuxType.empty()){
-                    const Expected<Name> expected = ParseName(fieldAuxType);
-                    if(expected.has_value())
-                        dep.expectedType = expected.value();
-                }
-                outDeps.push_back(dep);
-            }
+            AppendTypedAssetDepIfUnique(parsedName.value(), fieldAuxType, outDeps);
         }
         else{
             outValue = LogicFieldValueFromName(parsedName.value());
@@ -593,56 +583,58 @@ b8 ConvertRawScalarFieldVariable(
     return false;
 }
 
-b8 ConvertRawLogicVariable(
+b8 ConvertRawScriptVariable(
     const Path nwbFile,
+    const StringView diagnosticPrefix,
     const RawLogicVariableEntry rawVar,
-    const borrow BridgedLogicMetadata meta,
-    const usize fieldIndex,
+    const borrow ScriptFieldMetadata field,
     mut LogicFieldValue outValue,
     mut Vector<TypedAssetDependency> outDeps
 ){
-    const borrow BridgedLogicField field = meta.fieldAt(fieldIndex);
     if(field.kind == LogicFieldKind::EnumValue){
         if(rawVar.rawKind == RawLogicVariableKind::String){
-            for(usize ei = 0u; ei < field.enumCount; ++ei){
-                const borrow BridgedLogicEnumEntry enumEntry = meta.enumEntryAt(field.enumBegin + ei);
-                if(enumEntry.name.view() == rawVar.textValue.view()){
+            for(usize ei = 0u; ei < field.enumEntries.size(); ++ei){
+                const borrow ScriptEnumEntryMetadata enumEntry = field.enumEntries[ei];
+                if(StringView(enumEntry.name) == rawVar.textValue.view()){
                     outValue = LogicFieldValueFromEnum(enumEntry.value);
                     return true;
                 }
             }
-            error("{} '{}': variable '{}' invalid enum entry '{}'", s_LogicDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view(), rawVar.textValue.view());
+            error("{} '{}': variable '{}' invalid enum entry '{}'", diagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view(), rawVar.textValue.view());
             return false;
         }
         if(rawVar.rawKind == RawLogicVariableKind::Integer){
-            for(usize ei = 0u; ei < field.enumCount; ++ei){
-                const borrow BridgedLogicEnumEntry enumEntry = meta.enumEntryAt(field.enumBegin + ei);
+            for(usize ei = 0u; ei < field.enumEntries.size(); ++ei){
+                const borrow ScriptEnumEntryMetadata enumEntry = field.enumEntries[ei];
                 if(enumEntry.value == rawVar.intValue){
                     outValue = LogicFieldValueFromEnum(rawVar.intValue);
                     return true;
                 }
             }
-            error("{} '{}': variable '{}' invalid enum value {}", s_LogicDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view(), rawVar.intValue);
+            error("{} '{}': variable '{}' invalid enum value {}", diagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view(), rawVar.intValue);
             return false;
         }
-        error("{} '{}': variable '{}' expects an enum entry name or integer", s_LogicDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view());
+        error("{} '{}': variable '{}' expects an enum entry name or integer", diagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view());
         return false;
     }
 
-    Vector<TypedAssetDependency> typedDeps;
-    if(!ConvertRawScalarFieldVariable(
-        nwbFile,
-        s_LogicDiagnosticPrefix,
-        rawVar,
-        field.kind,
-        field.auxTypeName.view(),
-        outValue,
-        typedDeps
-    ))
-        return false;
-    for(usize i = 0u; i < typedDeps.size(); ++i)
-        AppendTypedAssetDepIfUnique(typedDeps[i].assetName, field.auxTypeName.view(), outDeps);
-    return true;
+    return ConvertRawScalarFieldVariable(nwbFile, diagnosticPrefix, rawVar, field.kind, StringView(field.auxTypeName), outValue, outDeps);
+}
+
+void SortScriptFieldOverrides<OverrideT>(mut Vector<OverrideT> overrides){
+    for(usize i = 1u; i < overrides.size(); ++i){
+        const OverrideT key = overrides[i];
+        const borrow LogicText keyName = key.fieldName;
+        usize j = i;
+        while(j > 0u){
+            const borrow LogicText previous = overrides[j - 1u].fieldName;
+            if(previous.view() <= keyName.view())
+                break;
+            overrides[j] = overrides[j - 1u];
+            --j;
+        }
+        overrides[j] = key;
+    }
 }
 
 void AppendTypedAssetDepIfUnique(
@@ -671,12 +663,10 @@ void AppendTypedAssetDepIfUnique(
 b8 ConvertRawSubsystemVariable(
     const Path nwbFile,
     const RawLogicVariableEntry rawVar,
-    const borrow BridgedSubsystemMetadata meta,
-    const usize fieldIndex,
+    const borrow ScriptFieldMetadata field,
     mut SceneSubsystemFieldOverride outOverride,
     mut Vector<TypedAssetDependency> outDeps
 ){
-    const borrow BridgedSubsystemField field = meta.fieldAt(fieldIndex);
     outOverride.fieldName = rawVar.fieldName;
     outOverride.assetRefList.clear();
 
@@ -706,65 +696,30 @@ b8 ConvertRawSubsystemVariable(
                 }
             }
             outOverride.assetRefList.push_back(parsedRef.value());
-            AppendTypedAssetDepIfUnique(parsedRef.value(), field.auxTypeName.view(), outDeps);
+            AppendTypedAssetDepIfUnique(parsedRef.value(), StringView(field.auxTypeName), outDeps);
         }
         return true;
     }
 
-    if(field.kind == LogicFieldKind::EnumValue){
-        if(rawVar.rawKind == RawLogicVariableKind::String){
-            for(usize ei = 0u; ei < field.enumCount; ++ei){
-                const borrow BridgedSubsystemEnumEntry enumEntry = meta.enumEntryAt(field.enumBegin + ei);
-                if(enumEntry.name.view() == rawVar.textValue.view()){
-                    outOverride.value = LogicFieldValueFromEnum(enumEntry.value);
-                    return true;
-                }
-            }
-            error("{} '{}': variable '{}' invalid enum entry '{}'", s_SceneDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view(), rawVar.textValue.view());
-            return false;
-        }
-        if(rawVar.rawKind == RawLogicVariableKind::Integer){
-            for(usize ei = 0u; ei < field.enumCount; ++ei){
-                const borrow BridgedSubsystemEnumEntry enumEntry = meta.enumEntryAt(field.enumBegin + ei);
-                if(enumEntry.value == rawVar.intValue){
-                    outOverride.value = LogicFieldValueFromEnum(rawVar.intValue);
-                    return true;
-                }
-            }
-            error("{} '{}': variable '{}' invalid enum value {}", s_SceneDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view(), rawVar.intValue);
-            return false;
-        }
-        error("{} '{}': variable '{}' expects an enum entry name or integer", s_SceneDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view());
-        return false;
-    }
-
-    Vector<TypedAssetDependency> convertedDeps;
-    if(!ConvertRawScalarFieldVariable(
-        nwbFile,
-        s_SceneDiagnosticPrefix,
-        rawVar,
-        field.kind,
-        field.auxTypeName.view(),
-        outOverride.value,
-        convertedDeps
-    ))
-        return false;
-    for(usize i = 0u; i < convertedDeps.size(); ++i)
-        AppendTypedAssetDepIfUnique(convertedDeps[i].assetName, field.auxTypeName.view(), outDeps);
-    return true;
+    return ConvertRawScriptVariable(nwbFile, s_SceneDiagnosticPrefix, rawVar, field, outOverride.value, outDeps);
 }
 
-void BuildLogicIncludeDirs(const Path repoRoot, const Span<GlobalPath> logicRoots, mut Vector<Path> outDirs){
-    outDirs.clear();
-    outDirs.reserve(logicRoots.size() * 2u + 1u);
-    if(!repoRoot.empty())
-        AppendOwnedPath(outDirs, repoRoot);
-    for(usize i = 0u; i < logicRoots.size(); ++i){
-        AppendOwnedPath(outDirs, logicRoots[i]);
-        const GlobalPath parentDir = logicRoots[i].parentPath();
-        if(!parentDir.empty() && parentDir != logicRoots[i])
+void AppendScriptIncludeDirs(const Span<GlobalPath> roots, mut Vector<Path> outDirs){
+    for(usize i = 0u; i < roots.size(); ++i){
+        AppendOwnedPath(outDirs, roots[i]);
+        const GlobalPath parentDir = roots[i].parentPath();
+        if(!parentDir.empty() && parentDir != roots[i])
             AppendOwnedPath(outDirs, parentDir);
     }
+}
+
+void BuildScriptIncludeDirs(const Path repoRoot, const Span<GlobalPath> subsystemRoots, const Span<GlobalPath> logicRoots, mut Vector<Path> outDirs){
+    outDirs.clear();
+    outDirs.reserve((subsystemRoots.size() + logicRoots.size()) * 2u + 1u);
+    if(!repoRoot.empty())
+        AppendOwnedPath(outDirs, repoRoot);
+    AppendScriptIncludeDirs(subsystemRoots, outDirs);
+    AppendScriptIncludeDirs(logicRoots, outDirs);
 }
 
 b8 ResolveAndValidateLogicComponentEntry(const CookResolvedPaths resolvedPaths, mut LogicComponentCookEntry entry){
@@ -779,48 +734,34 @@ b8 ResolveAndValidateLogicComponentEntry(const CookResolvedPaths resolvedPaths, 
     }
 
     Vector<Path> includeDirs;
-    BuildLogicIncludeDirs(resolvedPaths.repoRoot, Span<GlobalPath>(resolvedPaths.logicRoots), includeDirs);
+    BuildScriptIncludeDirs(resolvedPaths.repoRoot, Span<GlobalPath>(), Span<GlobalPath>(resolvedPaths.logicRoots), includeDirs);
 
-    BridgedLogicMetadata meta;
-    if(!meta.extractFromFile(scriptDiskPath.value(), Span<Path>(includeDirs))){
-        error("{} '{}': logic '{}' failed metadata extraction: {}", s_LogicDiagnosticPrefix, PathToString(entry.nwbFilePath), entry.script.resolvedText(), meta.errorMessage());
+    CookScriptMetadata meta;
+    if(!meta.extractFromFile(ScriptMetadataKind::Logic, scriptDiskPath.value(), Span<Path>(includeDirs))){
+        error("{} '{}': logic '{}' failed metadata extraction: {}", s_LogicDiagnosticPrefix, PathToString(entry.nwbFilePath), entry.script.resolvedText(), StringView(meta.errorMessage));
         return false;
     }
-    const Expected<Name> metaTypeName = ParseName(meta.logicTypeName());
+    const Expected<Name> metaTypeName = ParseName(StringView(meta.data.typeName));
     if(!metaTypeName.has_value() || metaTypeName.value() != entry.script){
-        error("{} '{}': logic nickname mismatch (expected '{}', got '{}')", s_LogicDiagnosticPrefix, PathToString(entry.nwbFilePath), entry.script.resolvedText(), meta.logicTypeName());
+        error("{} '{}': logic nickname mismatch (expected '{}', got '{}')", s_LogicDiagnosticPrefix, PathToString(entry.nwbFilePath), entry.script.resolvedText(), StringView(meta.data.typeName));
         return false;
     }
 
     for(usize vi = 0u; vi < entry.rawVariables.size(); ++vi){
         const RawLogicVariableEntry rawVar = entry.rawVariables[vi];
-        b8 matched = false;
-        for(usize fi = 0u; fi < meta.fieldCount(); ++fi){
-            if(meta.fieldAt(fi).name.view() == rawVar.fieldName.view()){
-                LogicFieldOverride ov;
-                ov.fieldName = rawVar.fieldName;
-                if(!ConvertRawLogicVariable(entry.nwbFilePath, rawVar, meta, fi, ov.value, entry.assetDependencies))
-                    return false;
-                entry.resolvedOverrides.push_back(ov);
-                matched = true;
-                break;
-            }
-        }
-        if(!matched){
-            error("{} '{}': variable '{}' is not a reflected public field on logic '{}'", s_LogicDiagnosticPrefix, PathToString(entry.nwbFilePath), rawVar.fieldName.view(), meta.className());
+        const usize fi = meta.data.fieldIndex(rawVar.fieldName.view());
+        if(fi == meta.data.fields.size()){
+            error("{} '{}': variable '{}' is not a reflected public field on logic '{}'", s_LogicDiagnosticPrefix, PathToString(entry.nwbFilePath), rawVar.fieldName.view(), StringView(meta.data.className));
             return false;
         }
+        LogicFieldOverride ov;
+        ov.fieldName = rawVar.fieldName;
+        if(!ConvertRawScriptVariable(entry.nwbFilePath, s_LogicDiagnosticPrefix, rawVar, meta.data.fields[fi], ov.value, entry.assetDependencies))
+            return false;
+        entry.resolvedOverrides.push_back(ov);
     }
 
-    for(usize i = 1u; i < entry.resolvedOverrides.size(); ++i){
-        const LogicFieldOverride key = entry.resolvedOverrides[i];
-        usize j = i;
-        while(j > 0u && entry.resolvedOverrides[j - 1u].fieldName.view() > key.fieldName.view()){
-            entry.resolvedOverrides[j] = entry.resolvedOverrides[j - 1u];
-            --j;
-        }
-        entry.resolvedOverrides[j] = key;
-    }
+    SortScriptFieldOverrides<LogicFieldOverride>(entry.resolvedOverrides);
     entry.resolved = true;
     return true;
 }
@@ -964,25 +905,6 @@ Expected<ProjectCookEntry> ParseProjectCookMetadata(const Name path, const Path 
     return entry;
 }
 
-void BuildSubsystemIncludeDirs(const Path repoRoot, const Span<GlobalPath> subsystemRoots, const Span<GlobalPath> logicRoots, mut Vector<Path> outDirs){
-    outDirs.clear();
-    outDirs.reserve((subsystemRoots.size() + logicRoots.size()) * 2u + 1u);
-    if(!repoRoot.empty())
-        AppendOwnedPath(outDirs, repoRoot);
-    for(usize i = 0u; i < subsystemRoots.size(); ++i){
-        AppendOwnedPath(outDirs, subsystemRoots[i]);
-        const GlobalPath parentDir = subsystemRoots[i].parentPath();
-        if(!parentDir.empty() && parentDir != subsystemRoots[i])
-            AppendOwnedPath(outDirs, parentDir);
-    }
-    for(usize i = 0u; i < logicRoots.size(); ++i){
-        AppendOwnedPath(outDirs, logicRoots[i]);
-        const GlobalPath parentDir = logicRoots[i].parentPath();
-        if(!parentDir.empty() && parentDir != logicRoots[i])
-            AppendOwnedPath(outDirs, parentDir);
-    }
-}
-
 b8 ReadSceneSubsystemEntries(const Path file, const MetascriptValue value, mut Vector<RawSceneSubsystemEntry> outEntries){
     if(!value.isList()){
         error("{} '{}': field '{}' must be a list", s_SceneDiagnosticPrefix, PathToString(file), s_SceneSubsystemsField);
@@ -1115,13 +1037,13 @@ b8 ResolveAndVisitSceneSubsystemCook(
         return false;
     }
 
-    BridgedSubsystemMetadata meta;
-    if(!meta.extractFromFile(scriptDiskPath.value(), includeDirs)){
-        error("{} '{}': subsystem '{}' failed metadata extraction: {}", s_SceneDiagnosticPrefix, PathToString(nwbFile), subsystemTypeNameText, meta.errorMessage());
+    CookScriptMetadata meta;
+    if(!meta.extractFromFile(ScriptMetadataKind::Subsystem, scriptDiskPath.value(), includeDirs)){
+        error("{} '{}': subsystem '{}' failed metadata extraction: {}", s_SceneDiagnosticPrefix, PathToString(nwbFile), subsystemTypeNameText, StringView(meta.errorMessage));
         return false;
     }
-    if(meta.subsystemTypeName() != subsystemTypeNameText){
-        error("{} '{}': subsystem nickname mismatch (expected '{}', got '{}')", s_SceneDiagnosticPrefix, PathToString(nwbFile), subsystemTypeNameText, meta.subsystemTypeName());
+    if(StringView(meta.data.typeName) != subsystemTypeNameText){
+        error("{} '{}': subsystem nickname mismatch (expected '{}', got '{}')", s_SceneDiagnosticPrefix, PathToString(nwbFile), subsystemTypeNameText, StringView(meta.data.typeName));
         return false;
     }
 
@@ -1132,42 +1054,24 @@ b8 ResolveAndVisitSceneSubsystemCook(
         targetOverrides.clear();
         for(usize vi = 0u; vi < rawEntry.rawVariables.size(); ++vi){
             const RawLogicVariableEntry rawVar = rawEntry.rawVariables[vi];
-            b8 matched = false;
-            for(usize fi = 0u; fi < meta.fieldCount(); ++fi){
-                if(meta.fieldAt(fi).name.view() == rawVar.fieldName.view()){
-                    SceneSubsystemFieldOverride ov;
-                    if(!ConvertRawSubsystemVariable(nwbFile, rawVar, meta, fi, ov, outDeps))
-                        return false;
-                    overriddenFieldIndices.insert(cast<u64>(fi));
-                    targetOverrides.push_back(ov);
-                    matched = true;
-                    break;
-                }
-            }
-            if(!matched){
-                error("{} '{}': variable '{}' is not a reflected public field on subsystem '{}'", s_SceneDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view(), meta.className());
+            const usize fi = meta.data.fieldIndex(rawVar.fieldName.view());
+            if(fi == meta.data.fields.size()){
+                error("{} '{}': variable '{}' is not a reflected public field on subsystem '{}'", s_SceneDiagnosticPrefix, PathToString(nwbFile), rawVar.fieldName.view(), StringView(meta.data.className));
                 return false;
             }
+            SceneSubsystemFieldOverride ov;
+            if(!ConvertRawSubsystemVariable(nwbFile, rawVar, meta.data.fields[fi], ov, outDeps))
+                return false;
+            overriddenFieldIndices.insert(cast<u64>(fi));
+            targetOverrides.push_back(ov);
         }
-        for(usize i = 1u; i < targetOverrides.size(); ++i){
-            const SceneSubsystemFieldOverride key = targetOverrides[i];
-            usize j = i;
-            while(j > 0u && targetOverrides[j - 1u].fieldName.view() > key.fieldName.view()){
-                targetOverrides[j] = targetOverrides[j - 1u];
-                --j;
-            }
-            targetOverrides[j] = key;
-        }
+        SortScriptFieldOverrides<SceneSubsystemFieldOverride>(targetOverrides);
     }
 
-    CollectDefaultSubsystemFieldAssetDeps(meta, overriddenFieldIndices, outDeps);
+    CollectDefaultSubsystemFieldAssetDeps(meta.data, overriddenFieldIndices, outDeps);
 
-    Vector<LogicText> parents;
-    if(!CollectSubsystemParentNicknames(meta, s_SceneDiagnosticPrefix, parents))
-        return false;
-
-    for(usize pi = 0u; pi < parents.size(); ++pi){
-        const StringView parentText = parents[pi].view();
+    for(usize pi = 0u; pi < meta.data.parentSubsystemTypeNames.size(); ++pi){
+        const StringView parentText = StringView(meta.data.parentSubsystemTypeNames[pi]);
         const Expected<Name> parsedParent = ParseName(parentText);
         if(!parsedParent.has_value() || parsedParent.value() == s_NameNone){
             error("{} '{}': invalid parent subsystem nickname '{}'", s_SceneDiagnosticPrefix, PathToString(nwbFile), parentText);
@@ -1201,52 +1105,30 @@ b8 ResolveAndVisitSceneSubsystemCook(
     return true;
 }
 
+void AppendDefaultAssetDependency(const StringView text, const StringView typeName, mut Vector<TypedAssetDependency> outDeps){
+    if(text.empty())
+        return;
+    const Expected<Name> parsed = ParseName(text);
+    if(parsed.has_value())
+        AppendTypedAssetDepIfUnique(parsed.value(), typeName, outDeps);
+}
+
 void CollectDefaultSubsystemFieldAssetDeps(
-    const BridgedSubsystemMetadata meta,
+    const borrow ExtractedScriptClassMetadata meta,
     const HashSet<u64> overriddenFieldIndices,
     mut Vector<TypedAssetDependency> outDeps
 ){
-    for(usize fi = 0u; fi < meta.fieldCount(); ++fi){
+    for(usize fi = 0u; fi < meta.fields.size(); ++fi){
         if(overriddenFieldIndices.find(cast<u64>(fi)) != overriddenFieldIndices.end())
             continue;
-        const borrow BridgedSubsystemField field = meta.fieldAt(fi);
-        if(field.kind == LogicFieldKind::AssetRef){
-            const StringView defText = field.defaultAssetRef.view();
-            if(!defText.empty()){
-                const Expected<Name> parsedDef = ParseName(defText);
-                if(parsedDef.has_value())
-                    AppendTypedAssetDepIfUnique(parsedDef.value(), field.auxTypeName.view(), outDeps);
-            }
-        }
+        const borrow ScriptFieldMetadata field = meta.fields[fi];
+        if(field.kind == LogicFieldKind::AssetRef)
+            AppendDefaultAssetDependency(StringView(field.defaultAssetRef), StringView(field.auxTypeName), outDeps);
         else if(field.kind == LogicFieldKind::AssetRefList){
-            for(usize li = 0u; li < field.defaultListCount; ++li){
-                const StringView defItem = meta.defaultAssetRefListItemAt(field.defaultListBegin + li);
-                if(!defItem.empty()){
-                    const Expected<Name> parsedItem = ParseName(defItem);
-                    if(parsedItem.has_value())
-                        AppendTypedAssetDepIfUnique(parsedItem.value(), field.auxTypeName.view(), outDeps);
-                }
-            }
+            for(usize li = 0u; li < field.defaultAssetRefList.size(); ++li)
+                AppendDefaultAssetDependency(StringView(field.defaultAssetRefList[li]), StringView(field.auxTypeName), outDeps);
         }
     }
-}
-
-b8 CollectSubsystemParentNicknames(
-    const BridgedSubsystemMetadata meta,
-    const StringView contextPrefix,
-    mut Vector<LogicText> outParents
-){
-    outParents.clear();
-    outParents.reserve(meta.parentTypeNameCount());
-    for(usize pi = 0u; pi < meta.parentTypeNameCount(); ++pi){
-        LogicText p;
-        if(!p.assign(meta.parentTypeNameAt(pi))){
-            error("{}: parent subsystem nickname '{}' exceeds LogicText capacity", contextPrefix, meta.parentTypeNameAt(pi));
-            return false;
-        }
-        outParents.push_back(p);
-    }
-    return true;
 }
 
 Expected<b8> VisitSceneSubsystemTransitive(
@@ -1277,20 +1159,16 @@ Expected<b8> VisitSceneSubsystemTransitive(
         return MakeUnexpected(Failure());
     }
 
-    BridgedSubsystemMetadata meta;
-    if(!meta.extractFromFile(scriptDiskPath.value(), includeDirs)){
-        error("{}: scene subsystem '{}' failed metadata extraction: {}", s_SceneDiagnosticPrefix, script.resolvedText(), meta.errorMessage());
+    CookScriptMetadata meta;
+    if(!meta.extractFromFile(ScriptMetadataKind::Subsystem, scriptDiskPath.value(), includeDirs)){
+        error("{}: scene subsystem '{}' failed metadata extraction: {}", s_SceneDiagnosticPrefix, script.resolvedText(), StringView(meta.errorMessage));
         return MakeUnexpected(Failure());
     }
 
-    Vector<LogicText> parents;
-    if(!CollectSubsystemParentNicknames(meta, s_SceneDiagnosticPrefix, parents))
-        return MakeUnexpected(Failure());
-
-    for(usize pi = 0u; pi < parents.size(); ++pi){
-        const Expected<Name> parsedParent = ParseName(parents[pi].view());
+    for(usize pi = 0u; pi < meta.data.parentSubsystemTypeNames.size(); ++pi){
+        const Expected<Name> parsedParent = ParseName(StringView(meta.data.parentSubsystemTypeNames[pi]));
         if(!parsedParent.has_value() || parsedParent.value() == s_NameNone){
-            error("{}: invalid parent subsystem nickname '{}'", s_SceneDiagnosticPrefix, parents[pi].view());
+            error("{}: invalid parent subsystem nickname '{}'", s_SceneDiagnosticPrefix, StringView(meta.data.parentSubsystemTypeNames[pi]));
             return MakeUnexpected(Failure());
         }
         const Expected<b8> found = VisitSceneSubsystemTransitive(parsedParent.value(), targetSubsystem, resolvedPaths, includeDirs, visitState);
@@ -1316,7 +1194,7 @@ Expected<b8> SceneSubsystemsIncludeTransitive(
             return true;
     }
     Vector<Path> includeDirs;
-    BuildSubsystemIncludeDirs(resolvedPaths.repoRoot, Span<GlobalPath>(resolvedPaths.subsystemRoots), Span<GlobalPath>(resolvedPaths.logicRoots), includeDirs);
+    BuildScriptIncludeDirs(resolvedPaths.repoRoot, Span<GlobalPath>(resolvedPaths.subsystemRoots), Span<GlobalPath>(resolvedPaths.logicRoots), includeDirs);
 
     HashMap<NameHash, u8> visitState;
     visitState.reserve(subsystems.size());
@@ -1338,7 +1216,7 @@ b8 ResolveAndValidateSceneEntry(const CookResolvedPaths resolvedPaths, mut Scene
     entry.resolved = false;
 
     Vector<Path> includeDirs;
-    BuildSubsystemIncludeDirs(resolvedPaths.repoRoot, Span<GlobalPath>(resolvedPaths.subsystemRoots), Span<GlobalPath>(resolvedPaths.logicRoots), includeDirs);
+    BuildScriptIncludeDirs(resolvedPaths.repoRoot, Span<GlobalPath>(resolvedPaths.subsystemRoots), Span<GlobalPath>(resolvedPaths.logicRoots), includeDirs);
 
     HashMap<NameHash, u8> visitState;
     visitState.reserve(entry.rawSubsystems.size());

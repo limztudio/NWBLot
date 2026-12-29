@@ -829,7 +829,6 @@ void VerifyAssetsGraphics_TexturePayloadRejectsAlphaTransportIncompatibleWithFor
 
 void VerifyAssetsGraphics_TextureCookerPreservesImplicitRawSidecarWithoutEncodingItAgain(){
     TestArena testArena = TestArena();
-    GraphicsScratchArena scratch = GraphicsScratchArena(s_CodecScratchArena);
 
     const AssetBytes original = MakeTestTextureUastcPayload(testArena);
     const Expected<GraphicsTestPath> rootResult = PrepareCaseRoot(testArena, "texture_raw_pair_identity");
@@ -960,7 +959,6 @@ void VerifyAssetsGraphics_TextureCookerRejectsMissingImplicitSidecarInsteadOfSel
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
     TestArena testArena = TestArena();
-    GraphicsScratchArena scratch = GraphicsScratchArena(s_CodecScratchArena);
 
     const Expected<GraphicsTestPath> rootResult = PrepareCaseRoot(testArena, "texture_missing_raw_pair");
     ASSERT_TRUE(rootResult.has_value());
@@ -1144,7 +1142,6 @@ void VerifyAssetsGraphics_TextureMipDecoderClassifiesDecodeAndSubmitFailuresWith
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::ReportOnly);
     TestArena testArena = TestArena();
-    GraphicsScratchArena scratch = GraphicsScratchArena(s_CodecScratchArena);
 
     const Expected<AssetBytes> prepared = MakeTestTextureRuntimeBinary(testArena);
     ASSERT_TRUE(prepared.has_value());

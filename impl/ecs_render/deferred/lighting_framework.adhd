@@ -27,47 +27,11 @@ VectorHalf NwbDeferredBxdfLightTransmittanceForSlot(const DeferredBindlessResour
     return NwbBxdfLightTransmittanceForSlot(pixel, resources.shadowVisibility, slot);
 }
 
-VectorHalf NwbBxdfResolvedIndirect(const DeferredBindlessResourceSlots resources, const i32x2u pixel, const VectorSingle normalVector){
-    const VectorSingle resolvedSample = VectorSingle(resources.surfelIrradiance.loadUniform(i32x3u(pixel.x, pixel.y, 0)));
+f16x4 NwbBxdfBlendIndirect(const VectorSingle normalVector, const VectorSingle resolvedSample){
+    const f16 coverage = Saturate(cast<f16>(resolvedSample.w));
     const VectorHalf resolvedColor = VectorHalf(cast<f16>(resolvedSample.x), cast<f16>(resolvedSample.y), cast<f16>(resolvedSample.z), 0.0h);
-    const VectorHalf blended = Lerp(NwbGiHemiAmbient(normalVector), resolvedColor, Saturate(cast<f16>(resolvedSample.w)));
-    return VectorHalf(blended.xyz, 0.0h);
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-NwbBxdfSurface NwbBxdfLoadSurface(const DeferredBindlessResourceSlots resources, const i32x2u pixel){
-    const i32x3u texel = i32x3u(pixel.x, pixel.y, 0);
-    const VectorSingle baseColorSample = VectorSingle(resources.gbufferBaseColor.loadUniform(texel));
-    const u32 shadingModel = cast<u32>(baseColorSample.w * 255.0f + 0.5f);
-    if(shadingModel >= 255u){
-        NwbBxdfSurface surface;
-        surface.baseColor = f16x4(cast<f16>(baseColorSample.x), cast<f16>(baseColorSample.y), cast<f16>(baseColorSample.z), 0.0h);
-        surface.isBackground = true;
-        return surface;
-    }
-
-    const VectorSingle normalSample = VectorSingle(resources.gbufferNormal.loadUniform(texel));
-    const VectorSingle worldSample = VectorSingle(resources.gbufferWorldPosition.loadUniform(texel));
-    const VectorSingle worldPosition = VectorSingle(worldSample.xyz, 0.0f);
-    const VectorSingle normal = NwbGBufferDecodeNormalSample(normalSample);
-    const VectorSingle cameraPosition = NwbSceneCameraPosition(resources.sceneShading);
-    const VectorSingle viewVector = NwbSafeNormalize(VectorSingle(cameraPosition.xyz, 0.0f) - worldPosition, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
-    const VectorHalf indirect = NwbBxdfResolvedIndirect(resources, pixel, normal);
-
-    NwbBxdfSurface surface;
-    surface.baseColor = f16x4(cast<f16>(baseColorSample.x), cast<f16>(baseColorSample.y), cast<f16>(baseColorSample.z), 0.0h);
-    surface.shadingModel = shadingModel;
-    surface.normal = f32x4(normal.x, normal.y, normal.z, 0.0f);
-    surface.param0 = cast<f16>(normalSample.w);
-    surface.worldPosition = f32x4(worldPosition.x, worldPosition.y, worldPosition.z, 0.0f);
-    surface.param1 = cast<f16>(worldSample.w);
-    surface.viewVector = f32x4(viewVector.x, viewVector.y, viewVector.z, 0.0f);
-    surface.isBackground = false;
-    surface.indirectIrradiance = f16x4(indirect.x, indirect.y, indirect.z, 0.0h);
-    return surface;
+    const VectorHalf blended = Lerp(NwbGiHemiAmbient(normalVector), resolvedColor, coverage);
+    return f16x4(blended.x, blended.y, blended.z, coverage);
 }
 
 

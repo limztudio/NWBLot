@@ -90,75 +90,6 @@ class DragDropTests : WidgetFixture{
     }
 }
 
-class HyperlinkRichTextTests : WidgetFixture{
-    public b8 m_link1Activated = false;
-    public b8 m_link3Activated = false;
-    public RichTextResult m_richResult;
-    public RichTextResult m_trailingResult;
-
-    public b8 renderFrame(const u64 generation, const b8 link1Visited){
-        if(!this.panel(generation, "panel", Rect(10.0f, 10.0f, 440.0f, 360.0f)))
-            return false;
-
-        HyperlinkOptions opts1;
-        opts1.visited = link1Visited;
-        this.m_link1Activated = this.m_builder.hyperlink("link1", "Documentation", opts1);
-
-        HyperlinkOptions opts2;
-        opts2.visited = true;
-        this.m_builder.hyperlink("link2", "Visited", opts2);
-
-        HyperlinkOptions opts3;
-        opts3.enabled = false;
-        this.m_link3Activated = this.m_builder.hyperlink("link3", "Disabled", opts3);
-
-        Array<RichTextSpan, 4u> spans;
-        spans[0u].text = "Hello ";
-        spans[0u].color = Color(0.25f, 0.65f, 0.98f, 1.0f);
-        spans[0u].hasColor = true;
-
-        spans[1u].text = "World\nClick ";
-        spans[1u].fontSize = 16.0f;
-        spans[1u].backgroundColor = Color(0.20f, 0.24f, 0.30f, 1.0f);
-        spans[1u].hasBackground = true;
-        spans[1u].strikethrough = true;
-
-        spans[2u].text = "long wrapped hyperlink phrase";
-        spans[2u].underline = true;
-        spans[2u].linkKey = 77u;
-
-        spans[3u].text = " done";
-
-        RichTextOptions richOpts;
-        richOpts.width = LayoutSize(LayoutSizePolicy::Fixed, 96.0f);
-        richOpts.maxWidth = 96.0f;
-        richOpts.wrap = true;
-        richOpts.alignment = TextAlignment::Center;
-        this.m_richResult = this.m_builder.richText("rich", Span<RichTextSpan>(spans.data(), 4u), richOpts);
-
-        RichTextOptions trailOpts;
-        trailOpts.width = LayoutSize(LayoutSizePolicy::Fixed, 180.0f);
-        trailOpts.maxWidth = 180.0f;
-        trailOpts.wrap = true;
-        trailOpts.alignment = TextAlignment::Trailing;
-        Array<RichTextSpan, 1u> singleSpan;
-        singleSpan[0u].text = "Aligned right";
-        this.m_trailingResult = this.m_builder.richText("rich_trail", Span<RichTextSpan>(singleSpan.data(), 1u), trailOpts);
-
-        return this.finishPanel() && this.m_context.commitFrame(generation);
-    }
-
-    public Vector<HitTarget> collectLinkTargets(const u64 linkKey)const{
-        Vector<HitTarget> outTargets;
-        const WidgetId richId = this.id("rich", "panel");
-        for(const HitTarget tgt : this.m_context.input().targets()){
-            if(tgt.owner == richId && tgt.value == linkKey)
-                outTargets.push_back(tgt);
-        }
-        return outTargets;
-    }
-}
-
 class PlotAndCanvasTests : WidgetFixture{
     public PlotResult m_plotResult;
     public PlotResult m_lineResult;
@@ -235,62 +166,6 @@ class PlotAndCanvasTests : WidgetFixture{
         this.m_plotResult = this.m_builder.plot("dense_plot", Span<PlotSeries>(denseSeries.data(), 2u), denseOpts);
 
         return this.finishPanel() && this.m_context.commitFrame(generation);
-    }
-}
-
-class DockSpaceTests : WidgetFixture{
-    public DockSpaceState m_dock;
-    public b8 m_p1Visible = false;
-    public b8 m_p2Visible = false;
-    public u32 m_b1Clicks = 0u;
-    public u32 m_b2Clicks = 0u;
-
-    public b8 renderTwoPanels(const u64 generation, const DockSpaceOptions opts){
-        this.m_p1Visible = false;
-        this.m_p2Visible = false;
-        if(!this.panel(generation, "panel", Rect(10.0f, 10.0f, 420.0f, 320.0f)))
-            return false;
-
-        WidgetOptions btnOpts;
-        btnOpts.width = LayoutSize(LayoutSizePolicy::Fixed, 90.0f);
-        btnOpts.height = LayoutSize(LayoutSizePolicy::Fixed, 26.0f);
-
-        if(this.m_builder.beginDockSpace("dock", opts, this.m_dock)){
-            if(this.m_builder.beginDockedPanel("p1", 1u, "Scene")){
-                this.m_p1Visible = true;
-                if(this.m_builder.button("b1", "Btn1", btnOpts))
-                    ++this.m_b1Clicks;
-                if(!this.m_builder.endDockedPanel())
-                    return false;
-            }
-            if(this.m_builder.beginDockedPanel("p2", 2u, "Props")){
-                this.m_p2Visible = true;
-                if(this.m_builder.button("b2", "Btn2", btnOpts))
-                    ++this.m_b2Clicks;
-                if(!this.m_builder.endDockedPanel())
-                    return false;
-            }
-            if(!this.m_builder.endDockSpace())
-                return false;
-        }
-        return this.finishPanel() && this.m_context.commitFrame(generation);
-    }
-
-    public WidgetId dockId()const{ return this.id("dock", "panel"); }
-    public WidgetId tabPartId(const u64 panelKey)const{
-        const WidgetId root = RequireUiWidgetId(this.dockId(), s_WidgetPartDockTab);
-        return TryMakeWidgetPartId(root, panelKey).value();
-    }
-    public WidgetId closePartId(const u64 panelKey)const{
-        const WidgetId root = RequireUiWidgetId(this.dockId(), s_WidgetPartDockClose);
-        return TryMakeWidgetPartId(root, panelKey).value();
-    }
-    public WidgetId splitPartId(const u32 splitNodeId)const{
-        const WidgetId root = RequireUiWidgetId(this.dockId(), s_WidgetPartDockSplit);
-        return TryMakeWidgetPartId(root, cast<u64>(splitNodeId)).value();
-    }
-    public WidgetId dockedButtonId(const StringView panelScope, const StringView btnKey)const{
-        return RequireUiWidgetId(RequireUiWidgetId(this.dockId(), panelScope), btnKey);
     }
 }
 
@@ -502,7 +377,7 @@ void VerifyPlotAndCanvas_SimdRangeCrosshairPainterAndInput(mut PlotAndCanvasTest
     EXPECT_NEAR(self.m_plotResult.computedMaxY, 100.0f, 0.001f);
 }
 
-void VerifyDockSpace_StateTreeAndDropZones(mut DockSpaceTests self){
+void VerifyDockSpace_StateTreeAndDropZones(){
     DockSpaceState st;
     EXPECT_TRUE(st.autoDockPanel(1u));
     EXPECT_TRUE(st.autoDockPanel(2u));
@@ -549,7 +424,7 @@ void VerifyDockSpace_StateTreeAndDropZones(mut DockSpaceTests self){
 
 NWB_ADHD_GTEST_F(DragDropTests, ThresholdMultiFrameSharedAndTypeCheck, VerifyDragDrop_ThresholdMultiFrameSharedAndTypeCheck)
 NWB_ADHD_GTEST_F(PlotAndCanvasTests, SimdRangeCrosshairPainterAndInput, VerifyPlotAndCanvas_SimdRangeCrosshairPainterAndInput)
-NWB_ADHD_GTEST_F(DockSpaceTests, StateTreeAndDropZones, VerifyDockSpace_StateTreeAndDropZones)
+NWB_ADHD_GTEST(DockSpaceTests, StateTreeAndDropZones, VerifyDockSpace_StateTreeAndDropZones)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

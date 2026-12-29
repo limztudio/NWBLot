@@ -25,6 +25,70 @@ interface INwbOpticalRadianceProvider{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#if NWB_OPTICAL_CSG_FAST
+void NwbOpticalPopulateDeferredResume(
+    const u32 step,
+    const u32 preStepQueryBudgetUnits,
+    const f32 preStepDistance,
+    const b8 preStepTransparentPath,
+    const VectorHalf preStepThroughput,
+    const VectorSingle origin,
+    const VectorSingle physicalOrigin,
+    const VectorSingle direction,
+    const f32 minDistance,
+    const f32 continuationUncertainty,
+    const NwbOpticalMedia media,
+    const NwbRayTraceGeometryHit closestGeometry,
+    const b8 fastGeometryReusable,
+    mut NwbOpticalTraceResult result
+){
+#if NWB_OPTICAL_CSG_CERT_ONLY
+    const b8 canResume = result.csgDeferred && step > 0u && NwbOpticalMediaCount(media) <= 1u;
+#else
+    const b8 canResume = result.csgDeferred && NwbOpticalMediaCount(media) <= 1u;
+#endif
+    if(!canResume)
+        return;
+    result.distance = preStepDistance;
+    result.transparentPath = preStepTransparentPath;
+    result.resumeValid = true;
+    result.resumeStep = step;
+    result.resumeQueryBudgetUnits = preStepQueryBudgetUnits;
+    result.resumeOrigin = origin.xyz;
+    result.resumePhysicalOrigin = physicalOrigin.xyz;
+    result.resumeDirection = direction.xyz;
+#if NWB_OPTICAL_CSG_CERT_ONLY
+    result.resumeContinuationUncertainty = continuationUncertainty;
+#else
+    if(step == 0u)
+        result.resumeContinuationUncertainty = minDistance;
+    else
+        result.resumeContinuationUncertainty = continuationUncertainty;
+#endif
+    result.resumeThroughput = f16x4(preStepThroughput.x, preStepThroughput.y, preStepThroughput.z, 0.0h);
+    if(NwbOpticalMediaCount(media) == 1u){
+        const NwbOpticalMedium firstMed = NwbOpticalMediaFirstEntry(media);
+        result.resumeHasMedium = true;
+        result.resumeMediumInstance = firstMed.instance;
+        result.resumeMediumWinding = firstMed.winding;
+        result.resumeMediumIor = firstMed.ior;
+        result.resumeMediumAbsorption = firstMed.absorption;
+    }
+    if(fastGeometryReusable){
+        result.resumeFastHit = closestGeometry.hit;
+        result.resumeFastFrontFace = closestGeometry.frontFace;
+        result.resumeFastInstance = closestGeometry.instance;
+        result.resumeFastPrimitive = closestGeometry.primitive;
+        result.resumeFastDistance = closestGeometry.distance;
+        result.resumeFastBarycentrics = closestGeometry.barycentrics;
+    }
+    else{
+        result.resumeFastHit = false;
+        result.resumeFastPrimitive = s_ShaderCsgRayInvalidIndex;
+    }
+}
+#endif
+
 NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
     const GpuAccelStruct tlas,
     const TProvider provider,
@@ -143,8 +207,11 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
         }
         if(!NwbOpticalConsumeQuery(config, result))
             return result;
-#if NWB_OPTICAL_CSG_FAST && !NWB_OPTICAL_CSG_CERT_ONLY
+#if NWB_OPTICAL_CSG_FAST
         const u32 preStepQueryBudgetUnits = result.queryBudgetUnits - 1u;
+        const f32 preStepDistance = result.distance;
+        const b8 preStepTransparentPath = result.transparentPath;
+        const VectorHalf preStepThroughput = throughput;
 #endif
 
         NwbRayTraceSurfaceHit hit;
@@ -202,46 +269,8 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
             , csgCrossings
 #endif
         )){
-#if NWB_OPTICAL_CSG_CERT_ONLY
-            if(result.csgDeferred && step > 0u && NwbOpticalMediaCount(media) <= 1u){
-                result.resumeValid = true;
-                result.resumeStep = step;
-                result.resumeQueryBudgetUnits = result.queryBudgetUnits - 1u;
-                result.resumeOrigin = origin.xyz;
-                result.resumePhysicalOrigin = physicalOrigin.xyz;
-                result.resumeDirection = direction.xyz;
-                result.resumeContinuationUncertainty = continuationUncertainty;
-                result.resumeThroughput = f16x4(throughput.x, throughput.y, throughput.z, 0.0h);
-#elif NWB_OPTICAL_CSG_FAST
-            if(result.csgDeferred && NwbOpticalMediaCount(media) <= 1u){
-                result.resumeValid = true;
-                result.resumeStep = step;
-                result.resumeQueryBudgetUnits = preStepQueryBudgetUnits;
-                result.resumeOrigin = origin.xyz;
-                result.resumePhysicalOrigin = physicalOrigin.xyz;
-                result.resumeDirection = direction.xyz;
-                if(step == 0u)
-                    result.resumeContinuationUncertainty = minDistance;
-                else
-                    result.resumeContinuationUncertainty = continuationUncertainty;
-                result.resumeThroughput = f16x4(throughput.x, throughput.y, throughput.z, 0.0h);
-#endif
 #if NWB_OPTICAL_CSG_FAST
-                if(NwbOpticalMediaCount(media) == 1u){
-                    const NwbOpticalMedium firstMed = NwbOpticalMediaFirstEntry(media);
-                    result.resumeHasMedium = true;
-                    result.resumeMediumInstance = firstMed.instance;
-                    result.resumeMediumWinding = firstMed.winding;
-                    result.resumeMediumIor = firstMed.ior;
-                    result.resumeMediumAbsorption = firstMed.absorption;
-                }
-                result.resumeFastHit = closestGeometry.hit;
-                result.resumeFastFrontFace = closestGeometry.frontFace;
-                result.resumeFastInstance = closestGeometry.instance;
-                result.resumeFastPrimitive = closestGeometry.primitive;
-                result.resumeFastDistance = closestGeometry.distance;
-                result.resumeFastBarycentrics = closestGeometry.barycentrics;
-            }
+            NwbOpticalPopulateDeferredResume(step, preStepQueryBudgetUnits, preStepDistance, preStepTransparentPath, preStepThroughput, origin, physicalOrigin, direction, minDistance, continuationUncertainty, media, closestGeometry, true, result);
 #endif
             return result;
         }
@@ -346,6 +375,7 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
         if(optical.mode == s_ShaderRtOpticalBoundaryUnspecified){
 #if NWB_OPTICAL_CSG_FAST
             result.csgDeferred = true;
+            NwbOpticalPopulateDeferredResume(step, preStepQueryBudgetUnits, preStepDistance, preStepTransparentPath, preStepThroughput, origin, physicalOrigin, direction, minDistance, continuationUncertainty, media, closestGeometry, false, result);
             return result;
 #elif NWB_OPTICAL_NO_UNSPECIFIED
             result.termination = s_ShaderOpticalTerminationUnsupported;
@@ -394,8 +424,12 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
 #if NWB_RT_CSG_ENABLED
             , csgCrossings
 #endif
-        ))
+        )){
+#if NWB_OPTICAL_CSG_FAST
+            NwbOpticalPopulateDeferredResume(step, preStepQueryBudgetUnits, preStepDistance, preStepTransparentPath, preStepThroughput, origin, physicalOrigin, direction, minDistance, continuationUncertainty, media, closestGeometry, false, result);
+#endif
             return result;
+        }
 
 #if !NWB_OPTICAL_NO_UNSPECIFIED
         if(optical.mode == s_ShaderRtOpticalBoundaryUnspecified){

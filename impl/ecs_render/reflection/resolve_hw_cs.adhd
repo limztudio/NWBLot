@@ -1566,7 +1566,7 @@ class ReflectionResolveHwPipeline{
             streamInitialHit.frontFace = loadedResume.fastFrontFace;
             if(loadedResume.fastHit)
                 streamInitialHitMode = 4u;
-            else
+            else if(loadedResume.fastPrimitive != s_ShaderCsgRayInvalidIndex)
                 streamInitialHitMode = 5u;
             surfaceWeight = VectorHalf(loadedResume.surfaceWeight);
             traceOrigin = VectorSingle(loadedResume.origin, 0.0f);
@@ -1870,7 +1870,7 @@ class ReflectionResolveHwPipeline{
             resumeInitialHit.frontFace = loadedResume.fastFrontFace;
             if(loadedResume.fastHit)
                 resumeInitialHitMode = 4u;
-            else
+            else if(loadedResume.fastPrimitive != s_ShaderCsgRayInvalidIndex)
                 resumeInitialHitMode = 5u;
             surfaceValid = true;
             surfaceWeight = VectorHalf(loadedResume.surfaceWeight);

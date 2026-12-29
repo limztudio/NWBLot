@@ -1,0 +1,166 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_name("::NWB::Core::GpuGraphSubmissionTransaction::PayloadLifetimeScope")]
+extern class GpuGraphPayloadLifetimeScope;
+
+[cpp_name("::NWB::Core::GpuGraphSubmissionAcceptanceSnapshot")]
+extern class GpuGraphSubmissionAcceptanceSnapshot{
+    Vector<QueueSubmissionToken> packetTokens;
+    u64 recordingAttemptGeneration;
+    u64 acceptanceRevision;
+};
+
+[cpp_name("::NWB::Core::GpuGraphSubmissionTransaction")]
+extern class GpuGraphSubmissionTransaction{
+    b8 discardUnaccepted(...);
+    b8 hasAcceptedPackets(...)const;
+    QueueSubmissionToken packetToken(...)const;
+    QueueSubmissionToken taskToken(const GpuCompiledGraphReadView plan, const GpuTaskId task)const;
+    void rejectTask(...);
+    void reset(...);
+    GpuTaskGraphSubmissionStatistics submissionStatistics(...)const;
+    b8 tryReset(...);
+};
+
+[cpp_name("::NWB::Core::GpuTaskGraphNormalExecutionDesc")]
+extern class GpuTaskGraphNormalExecutionDesc{
+    GpuTaskId terminalTask;
+    usize taskTimingTicketCount;
+    usize taskAcceptedCallbackCount;
+    usize taskSubmissionHookCount;
+    usize taskCompletionBindingCount;
+    void setAcceptedCallbacks(const Span<GpuTaskGraphTaskAcceptedCallback> values);
+    void setReadyFrontierScheduler(mut CpuTaskScheduler scheduler);
+    void setSubmissionHooks(const Span<GpuTaskGraphTaskSubmissionHook> values);
+    void setTimingTickets(const Span<GpuTaskGraphTaskTimingTicket> values);
+    void setCompletionBindings(const Span<GpuTaskGraphTaskCompletionBinding> values);
+};
+
+[cpp_name("::NWB::Core::GpuTaskGraphPacketSubmissionStatistics")]
+extern class GpuTaskGraphPacketSubmissionStatistics{
+    u64 graphGeneration;
+    u64 planGeneration;
+    u64 recordingAttemptGeneration;
+    GpuSubmissionPacketId packet;
+    GpuPhysicalQueueId queue;
+    b8 joinsAcceptedQueueFrontier;
+    b8 isRecoverySubmission;
+    usize taskCount;
+    usize nativeCommandListCount;
+    usize plannedWaitTokenCount;
+    usize sameQueueWaitElisionCount;
+    usize timelineWaitCount;
+    usize mergedTimelineWaitCount;
+    usize inheritedTimelineWaitElisionCount;
+    f64 submissionSeconds;
+    CommandQueue queueClass;
+    u16 deviceGeneration;
+    b8 valid(...)const;
+};
+
+[cpp_name("::NWB::Core::GpuTaskGraphPhysicalQueueSubmissionStatistics")]
+extern class GpuTaskGraphPhysicalQueueSubmissionStatistics{
+    u64 graphGeneration;
+    u64 planGeneration;
+    u64 recordingAttemptGeneration;
+    GpuPhysicalQueueId queue;
+    usize acceptedPacketCount;
+    usize acceptedTaskCount;
+    usize rejectedPacketCount;
+    usize rejectedTaskCount;
+    usize nativeSubmissionCount;
+    usize rejectedSubmissionCount;
+    usize nativeCommandListCount;
+    usize plannedWaitTokenCount;
+    usize sameQueueWaitElisionCount;
+    usize timelineWaitCount;
+    usize mergedTimelineWaitCount;
+    usize inheritedTimelineWaitElisionCount;
+    usize acceptedFrontierSubmissionCount;
+    usize recoverySubmissionCount;
+    f64 submissionSeconds;
+    CommandQueue queueClass;
+    u16 deviceGeneration;
+    b8 valid(...)const;
+};
+
+[cpp_name("::NWB::Core::GpuTaskGraphRuntimeStatistics")]
+extern class GpuTaskGraphRuntimeStatistics{
+    GpuTaskGraphCompileStatistics compile;
+    GpuTaskGraphRecordingStatistics recording;
+    GpuTaskGraphSubmissionStatistics submission;
+    b8 valid(...)const;
+};
+
+[cpp_name("::NWB::Core::GpuTaskGraphSubmissionStatistics")]
+extern class GpuTaskGraphSubmissionStatistics{
+    u64 graphGeneration;
+    u64 planGeneration;
+    u64 recordingAttemptGeneration;
+    usize acceptedPacketCount;
+    usize acceptedTaskCount;
+    usize rejectedPacketCount;
+    usize rejectedTaskCount;
+    usize nativeSubmissionCount;
+    usize rejectedSubmissionCount;
+    usize nativeCommandListCount;
+    usize plannedWaitTokenCount;
+    usize sameQueueWaitElisionCount;
+    usize timelineWaitCount;
+    usize mergedTimelineWaitCount;
+    usize inheritedTimelineWaitElisionCount;
+    usize acceptedFrontierSubmissionCount;
+    usize recoverySubmissionCount;
+    f64 submissionSeconds;
+    u16 deviceGeneration;
+    b8 valid(...)const;
+};
+
+[cpp_name("::NWB::Core::GpuTaskGraphTaskAcceptedCallback")]
+extern class GpuTaskGraphTaskAcceptedCallback{
+    GpuTaskId task;
+    b8 notify(const QueueSubmissionToken token)const;
+};
+
+[cpp_name("::NWB::Core::GpuTaskGraphTaskCompletionBinding")]
+extern class GpuTaskGraphTaskCompletionBinding{
+    GpuTaskId task;
+    CpuTaskHandle completionTask;
+    void bind(const GpuTaskId id, const CpuTaskHandle externalHandle);
+};
+
+[cpp_name("::NWB::Core::MakeGpuTaskAcceptedCallback")]
+extern GpuTaskGraphTaskAcceptedCallback MakeGpuTaskAcceptedCallback(const GpuTaskId task, mut auto observer);
+
+[cpp_name("::NWB::Core::GpuTaskGraphTaskSubmissionHook")]
+extern class GpuTaskGraphTaskSubmissionHook{
+    GpuTaskId task;
+    QueueSubmissionPreSubmitHook hook;
+};
+
+[cpp_name("::NWB::Core::GpuTaskGraphTaskTimingTicket")]
+extern class GpuTaskGraphTaskTimingTicket{
+    GpuTaskId task;
+    void bind(const GpuTaskId id, mut GpuTimingSubmissionTicket ticket);
+};
+
+
+[cpp_header("<core/task/gpu/runtime/packet_runtime_internal.h>"), cpp_name("::NWB::Core::GpuPacketRuntimeDetail::PacketWaitStatistics")]
+extern class PacketWaitStatistics{
+    usize plannedWaitTokenCount;
+    usize sameQueueWaitElisionCount;
+    usize timelineWaitCount;
+    usize mergedTimelineWaitCount;
+};
+[cpp_header("<core/task/gpu/runtime/packet_runtime_internal.h>"), cpp_name("::NWB::Core::GpuPacketRuntimeDetail::CountPacketWaitStatistics")]
+extern PacketWaitStatistics CountPacketWaitStatistics(const GpuPhysicalQueueId queue, const Span<QueueSubmissionToken> waits, mut auto scratch);
+
+
+[cpp_header("<core/task/gpu/runtime/packet_runtime_internal.h>"), cpp_name("::NWB::Core::GpuPacketRuntimeDetail::ValidateExternalDependencyTokens")]
+extern b8 ValidateExternalDependencyTokens(const GpuTaskGraphDeclarationReadView graph, const GpuCompiledGraphReadView plan, const GpuSubmissionPacketRange range);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -6,8 +6,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Mapping, Optional, Sequence
 
-from gpu_timing_parse import MAXIMUM_INCONCLUSIVE_POSITIVE_INTERVALS, ScopeSummary, require_scope_samples
-from window_capture_smoke import SmokeFailure
+from benchmark.gpu_timing_parse import MAXIMUM_INCONCLUSIVE_POSITIVE_INTERVALS, ScopeSummary, require_scope_samples
+from capture.outcome import SmokeFailure
 
 
 LIT_DETAIL = "detail"

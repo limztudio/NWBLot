@@ -8,7 +8,7 @@
 #include "configuration.h"
 
 #if NWB_GRAPHICS_BACKEND_VULKAN
-#include "../vulkan/selected_resource_validation.h"
+#include <core/graphics/vulkan/state/selected_resource_validation.h>
 #endif
 
 

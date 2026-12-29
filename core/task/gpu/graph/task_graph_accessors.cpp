@@ -1,0 +1,212 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "task_graph.h"
+#include <core/task/gpu/compiler/compiler.h>
+
+#include <global/termination.h>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_CORE_BEGIN
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+GpuTaskGraphTaskView GpuTaskGraph::taskAt(const usize index)const noexcept{
+    FOUNDATION_ASSERT(index < m_tasks.size());
+    const GpuTaskNode& task = m_tasks[index];
+    return GpuTaskGraphTaskView{
+        .id = GpuTaskId{ .generation = m_generation, .index = static_cast<u32>(index) },
+        .identity = task.identity,
+        .markerLabel = markerLabel(task.markerLabelOffset, task.markerLabelSize),
+        .commands = task.commands,
+        .scheduling = task.scheduling,
+        .dependencies = task.dependencyCount > 0u ? m_dependencies.data() + task.dependencyOffset : nullptr,
+        .dependencyCount = task.dependencyCount,
+        .externalDependencies = task.externalDependencyCount > 0u ? m_externalDependencies.data() + task.externalDependencyOffset : nullptr,
+        .externalDependencyCount = task.externalDependencyCount,
+        .resourceUses = task.resourceUseCount > 0u ? m_resourceUses.data() + task.resourceUseOffset : nullptr,
+        .resourceUseCount = task.resourceUseCount,
+        .resourceVersionUses = task.resourceVersionUseCount > 0u ? m_resourceVersionUses.data() + task.resourceVersionUseOffset : nullptr,
+        .resourceVersionUseCount = task.resourceVersionUseCount,
+        .payloadObjectSize = task.payloadObjectSize,
+        .directResourceUseCount = task.directResourceUseCount,
+        .declaredResourceSetUseCount = task.declaredResourceSetUseCount,
+        .expandedResourceSetMemberUseCount = task.expandedResourceSetMemberUseCount,
+        .timing = task.timing,
+        .hasPayload = task.payload != nullptr,
+        .hasRecordPayload = task.recordPayload != nullptr,
+        .hasAcceptedPayload = task.acceptPayload != nullptr,
+    };
+}
+
+GpuTaskGraphResourceView GpuTaskGraph::resourceAt(const usize index)const noexcept{
+    FOUNDATION_ASSERT(index < m_resources.size());
+    const GpuGraphResourceNode& resource = m_resources[index];
+    return GpuTaskGraphResourceView{
+        .id = GpuGraphResourceId{ .generation = m_generation, .index = static_cast<u32>(index) },
+        .identity = resource.identity,
+        .markerLabel = markerLabel(resource.markerLabelOffset, resource.markerLabelSize),
+        .initialOwnerHandoffSources = resource.initialOwnerHandoffSourceCount != 0u ? m_initialOwnerHandoffSources.data() + resource.initialOwnerHandoffSourceOffset : nullptr,
+        .initialOwnerHandoffSourceCount = resource.initialOwnerHandoffSourceCount,
+        .initialAvailabilityCompletion = resource.initialAvailabilityCompletion,
+        .queueAdmission = ResourceQueueAdmissionSnapshot{
+            .queueFamilyIndices = resource.queueFamilyIndexCount != 0u ? m_queueFamilyIndices.data() + resource.queueFamilyIndexOffset : nullptr,
+            .queueFamilyIndexCount = resource.queueFamilyIndexCount,
+            .admittedQueueClasses = resource.queueSharing,
+            .usesConcurrentSharing = resource.usesConcurrentSharing,
+        },
+        .initialState = resource.initialState,
+        .externalFinalState = resource.externalFinalState,
+        .externalFinalReleaseDestinationQueue = resource.externalFinalReleaseDestinationQueue,
+        .initialOwnerQueue = resource.initialOwnerQueue,
+        .directConsumerQueue = resource.directConsumerQueue,
+        .type = resource.type,
+        .queueSharing = resource.queueSharing,
+        .hasQueueAdmission = resource.hasQueueAdmission,
+        .hasBackendResource = resource.texture != nullptr || resource.buffer != nullptr || resource.accelStruct != nullptr,
+    };
+}
+
+GpuTaskGraphResourceVersionView GpuTaskGraph::resourceVersionAt(const usize index)const noexcept{
+    FOUNDATION_ASSERT(index < m_resourceVersions.size());
+    const GpuGraphResourceVersionNode& version = m_resourceVersions[index];
+    return GpuTaskGraphResourceVersionView{ .id = GpuGraphResourceVersionId{ .generation = m_generation, .index = static_cast<u32>(index) }, .resource = version.resource, .range = version.range, .origin = version.origin, };
+}
+
+GpuTaskGraphResourceSetView GpuTaskGraph::resourceSetAt(const usize index)const noexcept{
+    FOUNDATION_ASSERT(index < m_resourceSets.size());
+    const GpuGraphResourceSetNode& resourceSet = m_resourceSets[index];
+    return GpuTaskGraphResourceSetView{
+        .id = GpuGraphResourceSetId{ .generation = m_generation, .index = static_cast<u32>(index) },
+        .identity = resourceSet.identity,
+        .markerLabel = markerLabel(resourceSet.markerLabelOffset, resourceSet.markerLabelSize),
+        .members = resourceSet.memberCount > 0u ? m_resourceSetMembers.data() + resourceSet.memberOffset : nullptr,
+        .memberCount = resourceSet.memberCount,
+    };
+}
+
+GpuTaskGraphPipelineView GpuTaskGraph::pipelineAt(const usize index)const noexcept{
+    FOUNDATION_ASSERT(index < m_pipelines.size());
+    const GpuGraphPipelineNode& pipeline = m_pipelines[index];
+    return GpuTaskGraphPipelineView{
+        .id = GpuGraphPipelineId{ .generation = m_generation, .index = static_cast<u32>(index) },
+        .identity = pipeline.identity,
+        .markerLabel = markerLabel(pipeline.markerLabelOffset, pipeline.markerLabelSize),
+        .hasBackendPipeline = pipeline.graphicsPipeline != nullptr
+            || pipeline.computePipeline != nullptr
+            || pipeline.meshletPipeline != nullptr
+            || pipeline.rayTracingPipeline != nullptr,
+        .type = pipeline.type,
+    };
+}
+
+GpuTaskGraphExternalCompletionView GpuTaskGraph::externalCompletionAt(const usize index)const noexcept{
+    FOUNDATION_ASSERT(index < m_externalCompletions.size());
+    const GpuExternalCompletionNode& completion = m_externalCompletions[index];
+    return GpuTaskGraphExternalCompletionView{
+        .id = GpuExternalCompletionId{ .generation = m_generation, .index = static_cast<u32>(index) },
+        .identity = completion.identity,
+        .markerLabel = markerLabel(completion.markerLabelOffset, completion.markerLabelSize),
+        .kind = completion.kind,
+        .cpuDependencyStage = completion.cpuDependencyStage,
+        .token = completion.token,
+        .hostSignal = completion.hostSignal,
+        .cpuTask = completion.cpuTask,
+    };
+}
+
+const QueueSubmissionToken* GpuTaskGraph::externalCompletionToken(const GpuExternalCompletionId& completion)const noexcept{
+    if(!validExternalCompletion(completion) || m_externalCompletions[completion.index].kind != GpuExternalCompletionKind::GpuSubmissionToken)
+        return nullptr;
+    return &m_externalCompletions[completion.index].token;
+}
+
+Texture* GpuTaskGraph::textureForResource(const GpuGraphResourceId& resource)const noexcept{
+    if(!validResource(resource))
+        return nullptr;
+    const GpuGraphResourceNode& node = m_resources[resource.index];
+    return node.type == GpuGraphResourceType::Texture ? node.texture.get() : nullptr;
+}
+
+Buffer* GpuTaskGraph::bufferForResource(const GpuGraphResourceId& resource)const noexcept{
+    if(!validResource(resource))
+        return nullptr;
+    const GpuGraphResourceNode& node = m_resources[resource.index];
+    return node.type == GpuGraphResourceType::Buffer ? node.buffer.get() : nullptr;
+}
+
+RayTracingAccelStruct* GpuTaskGraph::accelStructForResource(const GpuGraphResourceId& resource)const noexcept{
+    if(!validResource(resource))
+        return nullptr;
+    const GpuGraphResourceNode& node = m_resources[resource.index];
+    return node.type == GpuGraphResourceType::AccelStruct ? node.accelStruct.get() : nullptr;
+}
+
+Expected<BinaryByteView> GpuTaskGraph::uploadBlobData(const GpuUploadBlobId& blob)const noexcept{
+    const GpuUploadBlobNode* const node = findUploadBlob(blob);
+    if(!node || node->dataSize == 0u)
+        return MakeUnexpected(Failure{});
+    if(node->stagingSliceIndex != Limit<u32>::s_Max){
+        FOUNDATION_ASSERT(node->stagingSliceIndex < m_uploadStagingSlices.size());
+        const GpuUploadStagingSlice& slice = m_uploadStagingSlices[node->stagingSliceIndex];
+        return BinaryByteView{ static_cast<const u8*>(slice.cpuAddress), node->dataSize };
+    }
+    if(node->overflowIndex != Limit<u32>::s_Max){
+        FOUNDATION_ASSERT(node->overflowIndex < m_overalignedUploadBlobs.size());
+        const GraphicsBytes& bytes = m_overalignedUploadBlobs[node->overflowIndex];
+        return BinaryByteView{ bytes.data() + node->dataOffset, node->dataSize };
+    }
+    return BinaryByteView{ reinterpret_cast<const u8*>(m_uploadBlobStorage.data()) + node->dataOffset, node->dataSize };
+}
+
+const GpuUploadStagingSlice* GpuTaskGraph::uploadBlobStagingSlice(const GpuUploadBlobId& blob)const noexcept{
+    const GpuUploadBlobNode* const node = findUploadBlob(blob);
+    if(!node || node->stagingSliceIndex == Limit<u32>::s_Max)
+        return nullptr;
+    FOUNDATION_ASSERT(node->stagingSliceIndex < m_uploadStagingSlices.size());
+    return &m_uploadStagingSlices[node->stagingSliceIndex];
+}
+
+GraphicsPipeline* GpuTaskGraph::graphicsPipelineFor(const GpuGraphPipelineId& pipeline)const noexcept{
+    if(!validPipeline(pipeline))
+        return nullptr;
+    const GpuGraphPipelineNode& node = m_pipelines[pipeline.index];
+    return node.type == GpuGraphPipelineType::Graphics ? node.graphicsPipeline.get() : nullptr;
+}
+
+ComputePipeline* GpuTaskGraph::computePipelineFor(const GpuGraphPipelineId& pipeline)const noexcept{
+    if(!validPipeline(pipeline))
+        return nullptr;
+    const GpuGraphPipelineNode& node = m_pipelines[pipeline.index];
+    return node.type == GpuGraphPipelineType::Compute ? node.computePipeline.get() : nullptr;
+}
+
+MeshletPipeline* GpuTaskGraph::meshletPipelineFor(const GpuGraphPipelineId& pipeline)const noexcept{
+    if(!validPipeline(pipeline))
+        return nullptr;
+    const GpuGraphPipelineNode& node = m_pipelines[pipeline.index];
+    return node.type == GpuGraphPipelineType::Meshlet ? node.meshletPipeline.get() : nullptr;
+}
+
+RayTracingPipeline* GpuTaskGraph::rayTracingPipelineFor(const GpuGraphPipelineId& pipeline)const noexcept{
+    if(!validPipeline(pipeline))
+        return nullptr;
+    const GpuGraphPipelineNode& node = m_pipelines[pipeline.index];
+    return node.type == GpuGraphPipelineType::RayTracing ? node.rayTracingPipeline.get() : nullptr;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_CORE_END
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

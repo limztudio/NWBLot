@@ -2,6 +2,8 @@ nwb_declare_static_library(nwb_assets_scene_types)
 nwb_target_adhd_sources(nwb_assets_scene_types
     NAMESPACE "NWB::Impl"
     SOURCES
+        "${CMAKE_CURRENT_LIST_DIR}/asset.adhd"
+        "${CMAKE_CURRENT_LIST_DIR}/components.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/component_asset_binary_codec.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/component_assets.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/component_binary.adhd"
@@ -14,10 +16,7 @@ target_link_libraries(nwb_assets_scene_types PUBLIC nwb_assets nwb_ecs nwb_ecs_s
 nwb_declare_static_library(nwb_assets_scene)
 nwb_target_adhd_sources(nwb_assets_scene
     NAMESPACE "NWB::Impl"
-    SOURCES
-        "${CMAKE_CURRENT_LIST_DIR}/asset.adhd"
-        "${CMAKE_CURRENT_LIST_DIR}/components.adhd"
-        "${CMAKE_CURRENT_LIST_DIR}/runtime.adhd"
+    SOURCES "${CMAKE_CURRENT_LIST_DIR}/runtime.adhd"
 )
 target_link_libraries(nwb_assets_scene PUBLIC nwb_assets nwb_ecs nwb_ecs_scene nwb_assets_scene_types)
 
@@ -26,10 +25,10 @@ if(NWB_BUILD_PIPELINE)
     nwb_target_adhd_sources(nwb_assets_scene_cook
         NAMESPACE "NWB::Impl"
         SOURCES
-            "${CMAKE_CURRENT_LIST_DIR}/adhd_script_metadata.adhd"
-            "${CMAKE_CURRENT_LIST_DIR}/cook.adhd"
-            "${CMAKE_CURRENT_LIST_DIR}/cached_entries.adhd"
-            "${CMAKE_CURRENT_LIST_DIR}/cook_component_metadata.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/cook/adhd_script_metadata.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/cook/scene.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/cook/cached_entries.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/cook/component_metadata.adhd"
             "${CMAKE_CURRENT_LIST_DIR}/runtime.adhd"
     )
     target_link_libraries(nwb_assets_scene_cook PUBLIC nwb_assets nwb_ecs nwb_ecs_scene nwb_assets_scene_types nwb_metascript nwb_metascript_adhd)
@@ -39,7 +38,7 @@ if(NWB_BUILD_PIPELINE)
     nwb_target_adhd_sources(nwb_assets_scene_volume_entry
         NAMESPACE "NWB::Impl"
         SOURCES
-            "${CMAKE_CURRENT_LIST_DIR}/volume_entry.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/cook/volume_entry.adhd"
     )
     target_link_libraries(nwb_assets_scene_volume_entry PRIVATE
         nwb_assets_scene_cook

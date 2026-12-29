@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "material_typed_constants.adhd"
+#include "impl/ecs_render/material/material_typed_constants.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -26,7 +26,7 @@
 
 #include "runtime.adhd"
 #include "encoding.adhd"
-#include "material_typed_accessors.adhd"
+#include "impl/ecs_render/material/material_typed_accessors.adhd"
 #if NWB_CSG_ENABLED
 #include "impl/ecs_render/csg/runtime.adhd"
 #endif

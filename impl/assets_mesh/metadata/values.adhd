@@ -1,0 +1,90 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_mesh/meshlet/builder.adhd>
+#include <impl/assets_mesh/solid_topology.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const StringView s_MeshMetaText = "Mesh meta";
+const StringView s_MeshIndicesFieldNameView = "indices";
+const StringView s_MeshVertexRefsFieldNameView = "vertex_refs";
+const StringView s_MeshPositionsFieldNameView = "positions";
+const StringView s_MeshNormalsFieldNameView = "normals";
+const StringView s_MeshTangentsFieldNameView = "tangents";
+const StringView s_MeshUv0FieldNameView = "uv0";
+const StringView s_MeshColorsFieldNameView = "colors";
+const usize s_VertexRefComponentCount = 5u;
+const StringView s_SkinMetaDiagnosticPrefix = "Skin meta";
+const StringView s_SkinMetaMeshField = "mesh";
+const StringView s_SkinMetaSkeletonField = "skeleton";
+const StringView s_SkinInfluencesField = "influences";
+const StringView s_SkinInverseBindMatricesField = "inverse_bind_matrices";
+const StringView s_SkinJointsField = "joints";
+const StringView s_SkinWeightsField = "weights";
+const StringView s_SkinMetaKind = "Skin";
+const StringView s_SkinInfluenceDiagnosticPrefix = "Skin influence";
+const StringView s_SkinIntegerListValueKind = "integer";
+const StringView s_SkinNumericListValueKind = "numeric";
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+enum<u8> MetadataF32ValueFailure{
+    NotNumeric,
+    NonFinite,
+    OutOfRange,
+    WrongComponentCount
+}
+
+enum<u8> MetadataU32ValueFailure{
+    NotNumeric,
+    NonIntegerOrNegative,
+    OutOfRange,
+    WrongComponentCount
+}
+
+enum<u8> SkinInfluenceWeightFailure{
+    NegativeWeight,
+    ZeroTotalWeight,
+    InvalidNormalized
+}
+
+enum<u8> SourceIndexStreamFailure{
+    None,
+    EmptyOrNotMultipleOfThree,
+    IndexOutOfRange
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<f32, MetadataF32ValueFailure> ValidateMetadataFiniteF32Number(const b8 isNumeric, const f64 numericValue){
+    if(!isNumeric)
+        return MakeUnexpected(MetadataF32ValueFailure::NotNumeric);
+    if(!IsFinite(VectorDouble(numericValue)))
+        return MakeUnexpected(MetadataF32ValueFailure::NonFinite);
+    if(numericValue < cast<f64>(f32.min) || numericValue > cast<f64>(f32.max))
+        return MakeUnexpected(MetadataF32ValueFailure::OutOfRange);
+    return cast<f32>(numericValue);
+}
+
+Expected<u32, MetadataU32ValueFailure> ValidateMetadataU32Number(const b8 isNumeric, const f64 numericValue){
+    if(!isNumeric)
+        return MakeUnexpected(MetadataU32ValueFailure::NotNumeric);
+    const VectorDouble numVec(numericValue);
+    if(!IsFinite(numVec) || numericValue < 0.0 || numericValue != VectorDoubleFloor(numVec).x)
+        return MakeUnexpected(MetadataU32ValueFailure::NonIntegerOrNegative);
+    if(numericValue > cast<f64>(u32.max))
+        return MakeUnexpected(MetadataU32ValueFailure::OutOfRange);
+    return cast<u32>(numericValue);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

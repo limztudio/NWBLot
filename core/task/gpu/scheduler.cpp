@@ -4,9 +4,9 @@
 
 #include "scheduler.h"
 
-#include "packet_runtime_internal.h"
+#include <core/task/gpu/runtime/packet_runtime_internal.h>
 #include "scheduler_submission_bindings.h"
-#include "task_graph.h"
+#include <core/task/gpu/graph/task_graph.h>
 
 #include <core/common/log.h>
 #include <core/graphics/backend_selection/backend.h>

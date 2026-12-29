@@ -8,8 +8,7 @@ import time
 from edit_native import EditNativeInput
 from probe_common import center
 from popup_probe import observe_popup, snapshot_from_logs
-from window_smoke import parse_args
-from window_capture_smoke import run_smoke_main
+from smoke_arguments import run_ui_smoke
 from checkpoint_report import CHECKPOINT_SETTLE_SECONDS
 from fixture_launch import UiFixtureRunBase, run_ui_fixture
 
@@ -116,7 +115,7 @@ def run(args):
 
 
 def main(argv):
-    return run_smoke_main(argv, parse_args, run)
+    return run_ui_smoke(argv, run, description=__doc__, include_skin=True)
 
 
 if __name__ == "__main__":

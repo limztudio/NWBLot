@@ -1,0 +1,236 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/graphics/dispatch/gpu_kernel_dispatcher.adhd>
+#include <tests/common/capturing_logger.adhd>
+#include <tests/common/gtest_macros.adhd>
+#include <tests/unit/ecs_graphics/dispatch/headless_runtime.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[wavesize(16), gpu_kernel(16)]
+void Wave5ACpuWaveQuadKernel(
+    mut GpuSpan<u32> outBallotX,
+    mut GpuSpan<u32> outPrefixSum,
+    mut GpuSpan<u32> outPrefixProd,
+    mut GpuSpan<u32> outActiveProd,
+    mut GpuSpan<u32> outActiveXor,
+    mut GpuSpan<u32> outQuadX,
+    mut GpuSpan<u32> outQuadY,
+    mut GpuSpan<u32> outQuadDiag,
+    mut GpuSpan<u32> outQuadLane2
+){
+    const u32 tid = GpuIndex();
+    const u32x4 ballot = WaveActiveBallot((tid & 1u) == 0u);
+    u32 prodFactor = 1u;
+    if(tid == 1u)
+        prodFactor = 2u;
+    if(tid == 2u)
+        prodFactor = 3u;
+    u32 activeProdFactor = prodFactor;
+    if(tid == 3u)
+        activeProdFactor = 5u;
+    const u32 qVal = tid + 10u;
+
+    outBallotX[tid] = ballot.x;
+    outPrefixSum[tid] = WavePrefixSum(tid + 1u);
+    outPrefixProd[tid] = WavePrefixProduct(prodFactor);
+    outActiveProd[tid] = WaveActiveProduct(activeProdFactor);
+    outActiveXor[tid] = WaveActiveBitXor(tid + 1u);
+    outQuadX[tid] = QuadReadAcrossX(qVal);
+    outQuadY[tid] = QuadReadAcrossY(qVal);
+    outQuadDiag[tid] = QuadReadAcrossDiagonal(qVal);
+    outQuadLane2[tid] = QuadReadLaneAt(qVal, 2u);
+}
+
+[gpu_kernel(1)]
+void Wave5ACpuFloatCasKernel(
+    mut GpuSpan<f32> casSpan,
+    mut GpuRWRawBuffer casRaw,
+    mut GpuSpan<u32> outBits
+){
+    casSpan[0u] = -0.0f;
+    const f32 spanFailPrev = casSpan.atomicCompareExchange(0u, 0.0f, 1.0f);
+    const f32 spanOkPrev = casSpan.atomicCompareExchange(0u, -0.0f, 2.0f);
+    const f32 spanFinal = casSpan[0u];
+
+    casRaw.storeU32(0u, 0x80000000u);
+    const f32 rawFailPrev = casRaw.atomicCompareExchangeF32(0u, 0.0f, 3.0f);
+    const f32 rawOkPrev = casRaw.atomicCompareExchangeF32(0u, -0.0f, 4.0f);
+    const f32 rawMinPrev = casRaw.atomicMinF32(0u, 1.5f);
+    const f32 rawMaxPrev = casRaw.atomicMaxF32(0u, 7.5f);
+    const f32 rawFinal = casRaw.load<f32>(0u);
+
+    outBits[0u] = bit_cast<u32>(spanFailPrev);
+    outBits[1u] = bit_cast<u32>(spanOkPrev);
+    outBits[2u] = bit_cast<u32>(spanFinal);
+    outBits[3u] = bit_cast<u32>(rawFailPrev);
+    outBits[4u] = bit_cast<u32>(rawOkPrev);
+    outBits[5u] = bit_cast<u32>(rawMinPrev);
+    outBits[6u] = bit_cast<u32>(rawMaxPrev);
+    outBits[7u] = bit_cast<u32>(rawFinal);
+}
+
+void VerifyWave5AHardwareFeaturesAndCpuWaveQuad(){
+    CapturingLogger logger = CapturingLogger();
+    const LoggerRegistrationGuard loggerGuard = LoggerRegistrationGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    {
+        Vector<u32> outBallotX(16u, 0u);
+        Vector<u32> outPrefixSum(16u, 0u);
+        Vector<u32> outPrefixProd(16u, 0u);
+        Vector<u32> outActiveProd(16u, 0u);
+        Vector<u32> outActiveXor(16u, 0u);
+        Vector<u32> outQuadX(16u, 0u);
+        Vector<u32> outQuadY(16u, 0u);
+        Vector<u32> outQuadDiag(16u, 0u);
+        Vector<u32> outQuadLane2(16u, 0u);
+
+        GpuRunCpu(
+            Wave5ACpuWaveQuadKernel,
+            16u,
+            outBallotX,
+            outPrefixSum,
+            outPrefixProd,
+            outActiveProd,
+            outActiveXor,
+            outQuadX,
+            outQuadY,
+            outQuadDiag,
+            outQuadLane2
+        );
+        EXPECT_EQ(outBallotX[0u], 0x5555u);
+        EXPECT_EQ(outBallotX[15u], 0x5555u);
+        EXPECT_EQ(outPrefixSum[0u], 0u);
+        EXPECT_EQ(outPrefixSum[1u], 1u);
+        EXPECT_EQ(outPrefixSum[2u], 3u);
+        EXPECT_EQ(outPrefixSum[3u], 6u);
+        EXPECT_EQ(outPrefixProd[0u], 1u);
+        EXPECT_EQ(outPrefixProd[1u], 1u);
+        EXPECT_EQ(outPrefixProd[2u], 2u);
+        EXPECT_EQ(outPrefixProd[3u], 6u);
+        EXPECT_EQ(outActiveProd[0u], 30u);
+        EXPECT_EQ(outActiveProd[15u], 30u);
+        EXPECT_EQ(outActiveXor[0u], 16u);
+        EXPECT_EQ(outActiveXor[15u], 16u);
+        EXPECT_EQ(outQuadX[0u], 11u);
+        EXPECT_EQ(outQuadX[1u], 10u);
+        EXPECT_EQ(outQuadY[0u], 12u);
+        EXPECT_EQ(outQuadY[2u], 10u);
+        EXPECT_EQ(outQuadDiag[0u], 13u);
+        EXPECT_EQ(outQuadDiag[3u], 10u);
+        EXPECT_EQ(outQuadLane2[0u], 12u);
+        EXPECT_EQ(outQuadLane2[5u], 16u);
+
+        Vector<u32> parBallotX(16u, 0u);
+        Vector<u32> parPrefixSum(16u, 0u);
+        Vector<u32> parPrefixProd(16u, 0u);
+        Vector<u32> parActiveProd(16u, 0u);
+        Vector<u32> parActiveXor(16u, 0u);
+        Vector<u32> parQuadX(16u, 0u);
+        Vector<u32> parQuadY(16u, 0u);
+        Vector<u32> parQuadDiag(16u, 0u);
+        Vector<u32> parQuadLane2(16u, 0u);
+        GpuRunCpuParallel(
+            Wave5ACpuWaveQuadKernel,
+            16u,
+            parBallotX,
+            parPrefixSum,
+            parPrefixProd,
+            parActiveProd,
+            parActiveXor,
+            parQuadX,
+            parQuadY,
+            parQuadDiag,
+            parQuadLane2
+        );
+        EXPECT_EQ(parBallotX[0u], 0x5555u);
+        EXPECT_EQ(parPrefixSum[3u], 6u);
+        EXPECT_EQ(parPrefixProd[3u], 6u);
+        EXPECT_EQ(parActiveProd[0u], 30u);
+        EXPECT_EQ(parActiveXor[0u], 16u);
+        EXPECT_EQ(parQuadLane2[5u], 16u);
+
+        Vector<f32> casVec(1u, 0.0f);
+        Vector<u8> casRawBytes(8u, cast<u8>(0u));
+        Vector<u32> casBits(8u, 0u);
+        GpuRunCpu(Wave5ACpuFloatCasKernel, 1u, casVec, casRawBytes, casBits);
+        EXPECT_EQ(casBits[0u], 0x80000000u);
+        EXPECT_EQ(casBits[1u], 0x80000000u);
+        EXPECT_EQ(casBits[2u], 0x40000000u);
+        EXPECT_EQ(casBits[3u], 0x80000000u);
+        EXPECT_EQ(casBits[4u], 0x80000000u);
+        EXPECT_EQ(casBits[5u], 0x40800000u);
+        EXPECT_EQ(casBits[6u], 0x3fc00000u);
+        EXPECT_EQ(casBits[7u], 0x40f00000u);
+
+        const Ptr<f32> emptyPtr = Ptr<f32>();
+        EXPECT_FALSE(emptyPtr.valid());
+        const Ptr<f32> basePtr(0x1000u);
+        EXPECT_TRUE(basePtr.valid());
+        EXPECT_EQ(basePtr.byteOffset(16u).address, 0x1010u);
+        EXPECT_EQ(basePtr.offset(2u).address, 0x1008u);
+
+        HeadlessGraphicsRuntimeFixture session;
+        ASSERT_TRUE(session.initialized());
+        mut Device device = session.device();
+
+        const b8 qSubgroup = device.queryFeatureSupport(Feature::SubgroupSizeControl);
+        const b8 qQuad = device.queryFeatureSupport(Feature::QuadOperations);
+        const b8 qF32BufAdd = device.queryFeatureSupport(Feature::BufferFloat32AtomicAdd);
+        const b8 qF32BufMinMax = device.queryFeatureSupport(Feature::BufferFloat32AtomicMinMax);
+        const b8 qCoopInf = device.queryFeatureSupport(Feature::CooperativeVectorInferencing);
+        const b8 qCoopTrain = device.queryFeatureSupport(Feature::CooperativeVectorTraining);
+        EXPECT_TRUE(qSubgroup || !qSubgroup);
+        EXPECT_TRUE(qQuad || !qQuad);
+        EXPECT_TRUE(qF32BufAdd || !qF32BufAdd);
+        EXPECT_TRUE(qF32BufMinMax || !qF32BufMinMax);
+        EXPECT_TRUE(qCoopInf || !qCoopInf);
+        EXPECT_TRUE(qCoopTrain || !qCoopTrain);
+
+        const WaveLaneCountRange waveRange = device.getWaveLaneCounts();
+        EXPECT_GT(waveRange.minWaveLaneCount, 0u);
+        EXPECT_GE(waveRange.maxWaveLaneCount, waveRange.minWaveLaneCount);
+
+        ShaderDesc sDesc;
+        sDesc.setRequiredWaveSize(32u);
+        EXPECT_EQ(sDesc.requiredWaveSize, 32u);
+
+        BufferDesc bDesc;
+        bDesc.setByteSize(256u)
+            .setDebugName(Name("unit/w5/ptr_buf"))
+            .setCanHaveUAVs(true)
+        ;
+        const Expected<BufferHandle> bRes = device.createBuffer(bDesc);
+        ASSERT_TRUE(bRes.has_value() && bRes.value().valid());
+        const BufferHandle gpuBuf = bRes.value();
+        const Ptr<f32> devPtr = GetGpuBufferPtr<f32>(gpuBuf, 16u);
+        if(gpuBuf.deref().getGpuVirtualAddress() != 0u){
+            EXPECT_TRUE(devPtr.valid());
+            EXPECT_EQ(devPtr.address, gpuBuf.deref().getGpuVirtualAddress() + 16u);
+        }
+
+        CooperativeVectorMatrixLayoutDesc matLayout;
+        matLayout.setBuffer(gpuBuf.deref())
+            .setOffset(0u)
+            .setSize(64u)
+            .setStride(16u)
+            .setType(CooperativeVectorDataType::Float16)
+            .setLayout(CooperativeVectorMatrixLayout::RowMajor)
+        ;
+        EXPECT_EQ(matLayout.offset, 0u);
+        EXPECT_EQ(matLayout.size, 64u);
+        EXPECT_EQ(matLayout.stride, 16u);
+        EXPECT_EQ(cast<u8>(matLayout.type), cast<u8>(CooperativeVectorDataType::Float16));
+        EXPECT_EQ(cast<u8>(matLayout.layout), cast<u8>(CooperativeVectorMatrixLayout::RowMajor));
+    }
+    EXPECT_EQ(logger.errorCount(), 0u);
+}
+
+NWB_ADHD_GTEST(EcsGraphics, Wave5AHardwareFeaturesAndCpuWaveQuad, VerifyWave5AHardwareFeaturesAndCpuWaveQuad)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -1,0 +1,231 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <loader/runtime_constants.adhd>
+#include "stress_crowd_scenes.adhd"
+#include <tests/common/smoke_environment.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const f64 s_StressTimingWarmupSeconds = 5.0;
+const f64 s_StressDefaultWarmupSeconds = 0.25;
+const f64 s_StressTimingMeasurementSeconds = 30.0;
+const f32 s_StressMaxM4FreezeFrame = 1000000.0f;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class StressM4QueueEntry{
+    public u16 index = u16.max;
+    public u16 deviceGeneration = 0u;
+
+    public b8 valid()const{
+        return this.index != u16.max && this.deviceGeneration != 0u;
+    }
+
+    public b8 matches(const StressM4QueueEntry other)const{
+        return this.index == other.index && this.deviceGeneration == other.deviceGeneration;
+    }
+}
+
+class StressM4QueueInfoSnapshot{
+    public StressM4QueueEntry id = StressM4QueueEntry();
+    public b8 present = false;
+    public b8 dedicated = false;
+    public b8 computeSupported = false;
+    public b8 graphicsSupported = false;
+}
+
+StringView StressTestProjectName(){
+    return "StressTestSmokeProject";
+}
+
+StringView StressCpuTimingOwnerName(){
+    return "stress";
+}
+
+b8 StressTimingEnabled(){
+    return ReadSmokeEnvironmentFlag("NWB_STRESS_SMOKE_TIMING");
+}
+
+f64 StressFpsWarmupSeconds(const b8 timingEnabled){
+    if(timingEnabled)
+        return s_StressTimingWarmupSeconds;
+    return s_StressDefaultWarmupSeconds;
+}
+
+f64 StressFpsMeasurementSeconds(const b8 timingEnabled){
+    if(timingEnabled)
+        return s_StressTimingMeasurementSeconds;
+    return 0.0;
+}
+
+u32 ParseStressM4PixelCaptureFreezeFrame(){
+    const Expected<f32> configuredFrame = ReadSmokeEnvironmentF32("NWB_M4_PIXEL_CAPTURE_FREEZE_FRAME");
+    if(!configuredFrame.has_value() || !IsFinite(VectorSingle(configuredFrame.value())) || configuredFrame.value() < 1.0f)
+        return 0u;
+    const VectorSingle cfgVec(configuredFrame.value());
+    const VectorSingle maxVec(s_StressMaxM4FreezeFrame);
+    return cast<u32>(VectorSelect(maxVec, cfgVec, VectorLess(cfgVec, maxVec)).x);
+}
+
+u32 ResolveStressM4PixelCaptureFreezeFrame(const b8 asyncShadowM4Benchmark){
+    if(!asyncShadowM4Benchmark)
+        return 0u;
+    return ParseStressM4PixelCaptureFreezeFrame();
+}
+
+b8 StressHardwareShadowOpaqueBaseline(const b8 hardwareShadowBenchmark){
+    if(!hardwareShadowBenchmark)
+        return false;
+    return ReadSmokeEnvironmentFlag("NWB_HARDWARE_SHADOW_BOUNDARY_OPAQUE_BASELINE");
+}
+
+Expected<u32> ReadStressCharactersPerClass(){
+    const Expected<Optional<String>, ErrorCode> value = ReadEnvironmentVariable("NWB_STRESS_CHARACTERS_PER_CLASS");
+    if(!value.has_value()){
+        error("StressTestSmokeProject: failed to read workload environment: {}", ErrorCodeMessage(value.error()));
+        return MakeUnexpected(Failure());
+    }
+    if(!value.value().has_value())
+        return s_StressDefaultCharactersPerClass;
+    const StringView view = StringView(value.value().value());
+    if(view == "5")
+        return s_StressComparisonCharactersPerClass;
+    if(view != "10"){
+        error("StressTestSmokeProject: characters per class must be exactly 5 or 10");
+        return MakeUnexpected(Failure());
+    }
+    return s_StressDefaultCharactersPerClass;
+}
+
+b8 ValidateStressM4QueueTopology(mut RuntimeContext context, const b8 asyncShadowM4Benchmark, const b8 asyncComputeRequested){
+    if(!asyncShadowM4Benchmark)
+        return true;
+
+    StressM4QueueEntry graphicsQueue = StressM4QueueEntry();
+    StressM4QueueEntry computeQueue = StressM4QueueEntry();
+    StressM4QueueInfoSnapshot graphicsInfo = StressM4QueueInfoSnapshot();
+    StressM4QueueInfoSnapshot computeInfo = StressM4QueueInfoSnapshot();
+    Vector<StressM4QueueEntry> queues;
+    u16 deviceGeneration = 0u;
+    b8 hasTopology = false;
+    mut GraphicsRuntime graphics = context.graphics;
+    mut Device device = graphics.getDevice();
+    const GpuPhysicalQueueId rawGraphicsQueue = device.getPrimaryPhysicalQueue(CommandQueue::Graphics);
+    const GpuPhysicalQueueId rawComputeQueue = device.getPrimaryPhysicalQueue(CommandQueue::Compute);
+    graphicsQueue.index = rawGraphicsQueue.index;
+    graphicsQueue.deviceGeneration = rawGraphicsQueue.deviceGeneration;
+    computeQueue.index = rawComputeQueue.index;
+    computeQueue.deviceGeneration = rawComputeQueue.deviceGeneration;
+    GpuPhysicalQueueInfo info;
+    if(device.tryGetPhysicalQueueInfo(rawGraphicsQueue, info)){
+        graphicsInfo.present = true;
+        graphicsInfo.id.index = info.id.index;
+        graphicsInfo.id.deviceGeneration = info.id.deviceGeneration;
+    }
+    if(device.tryGetPhysicalQueueInfo(rawComputeQueue, info)){
+        computeInfo.present = true;
+        computeInfo.id.index = info.id.index;
+        computeInfo.id.deviceGeneration = info.id.deviceGeneration;
+        computeInfo.dedicated = info.dedicated;
+        computeInfo.computeSupported = (info.capabilities & GpuQueueCapability::Compute) != GpuQueueCapability::None;
+        computeInfo.graphicsSupported = (info.capabilities & GpuQueueCapability::Graphics) != GpuQueueCapability::None;
+    }
+    const GpuPhysicalQueueTopology topology = device.getPhysicalQueueTopology();
+    deviceGeneration = device.getDeviceGeneration();
+    const Span<GpuPhysicalQueueInfo> physicalQueues = topology.queueSpan();
+    hasTopology = !physicalQueues.empty();
+    queues.reserve(physicalQueues.size());
+    for(const GpuPhysicalQueueInfo queue : physicalQueues){
+        StressM4QueueEntry entry;
+        entry.index = queue.id.index;
+        entry.deviceGeneration = queue.id.deviceGeneration;
+        queues.push_back(entry);
+    }
+
+    b8 graphicsRegistered = false;
+    b8 computeRegistered = false;
+    b8 topologyValid = hasTopology && !queues.empty();
+    if(topologyValid){
+        for(const StressM4QueueEntry queue : queues){
+            topologyValid = topologyValid && queue.valid() && queue.deviceGeneration == deviceGeneration;
+            graphicsRegistered = graphicsRegistered || queue.matches(graphicsQueue);
+            computeRegistered = computeRegistered || queue.matches(computeQueue);
+        }
+    }
+
+    const StressM4QueueEntry defaultInvalidQueue = StressM4QueueEntry();
+    b8 computeQueueValid = false;
+    if(computeQueue.valid()){
+        computeQueueValid = computeInfo.present
+            && computeInfo.id.matches(computeQueue)
+            && computeRegistered
+            && computeQueue.deviceGeneration == deviceGeneration;
+    }
+    else{
+        computeQueueValid = computeQueue.matches(defaultInvalidQueue) && !computeInfo.present;
+    }
+
+    if(
+        !topologyValid
+        || !graphicsQueue.valid()
+        || graphicsQueue.deviceGeneration != deviceGeneration
+        || !graphicsInfo.present
+        || !graphicsInfo.id.matches(graphicsQueue)
+        || !graphicsRegistered
+        || !computeQueueValid
+    ){
+        error("StressTestSmokeProject: M4 selected queue topology is invalid");
+        return false;
+    }
+
+    const b8 computeDedicated = computeInfo.present && computeInfo.dedicated;
+    const b8 computeSupported = computeInfo.present && computeInfo.computeSupported;
+    const b8 computeGraphics = computeInfo.present && computeInfo.graphicsSupported;
+    const b8 asyncEffective = asyncComputeRequested
+        && !computeQueue.matches(graphicsQueue)
+        && computeDedicated
+        && computeSupported
+        && !computeGraphics;
+
+    u32 asyncRequestedFlag = 0u;
+    if(asyncComputeRequested)
+        asyncRequestedFlag = 1u;
+    u32 asyncEffectiveFlag = 0u;
+    if(asyncEffective)
+        asyncEffectiveFlag = 1u;
+    u32 computeDedicatedFlag = 0u;
+    if(computeDedicated)
+        computeDedicatedFlag = 1u;
+    u32 computeSupportedFlag = 0u;
+    if(computeSupported)
+        computeSupportedFlag = 1u;
+    u32 computeGraphicsFlag = 0u;
+    if(computeGraphics)
+        computeGraphicsFlag = 1u;
+
+    [essential] info(
+        "StressTestSmokeProject: M4 async compute requested={} effective={} graphicsQueue={}:{} computeQueue={}:{} computeDedicated={} computeSupported={} computeGraphics={}"
+        , asyncRequestedFlag
+        , asyncEffectiveFlag
+        , graphicsQueue.index
+        , graphicsQueue.deviceGeneration
+        , computeQueue.index
+        , computeQueue.deviceGeneration
+        , computeDedicatedFlag
+        , computeSupportedFlag
+        , computeGraphicsFlag
+    );
+    return true;
+}
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

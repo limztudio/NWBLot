@@ -2,9 +2,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "impl/assets_graphics/common/math.adhd"
-#include "impl/ecs_render/mesh/meshlet_payload.adhd"
-#include "impl/ecs_render/mesh/runtime_bounds_constants.adhd"
+#include "impl/graphics/common/math.adhd"
+#include "impl/ecs_mesh/gpu/meshlet_payload.adhd"
+#include "impl/ecs_mesh/runtime/bounds.adhd"
 #include "bounds_constants.adhd"
 
 

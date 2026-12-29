@@ -6,7 +6,7 @@
 #include <impl/ecs_mesh/runtime/buffer_upload.adhd>
 #include <impl/ecs_mesh/soft_body/cpu_mesh.adhd>
 #include <impl/ecs_mesh/soft_body/deform_graph.adhd>
-#include <impl/ecs_render/bvh/ray_vertex_attrib.adhd>
+#include <impl/ecs_mesh/gpu/ray_vertex_attrib.adhd>
 #include <impl/ecs_physics/components.adhd>
 #include <impl/ecs_scene/hierarchy.adhd>
 

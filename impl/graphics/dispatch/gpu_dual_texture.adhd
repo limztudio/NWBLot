@@ -1,0 +1,757 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/graphics/dispatch/gpu_dual_sync.adhd>
+#include <impl/graphics/dispatch/gpu_owned_resources.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_header("<global/gpu/cpu/texture_2d.h>"), cpp_name("::GpuConstCpuTexture2D")]
+extern class GpuConstCpuTexture2D<T>{
+    T load(...)const;
+};
+[cpp_header("<global/gpu/cpu/texture_3d.h>"), cpp_name("::GpuConstCpuTexture3D")]
+extern class GpuConstCpuTexture3D<T>{
+    T load(...)const;
+};
+
+[cpp_header("<global/gpu/cpu/texture_2d.h>"), cpp_name("::MakeGpuConstCpuTexture2D")]
+extern GpuConstCpuTexture2D<T> MakeGpuConstCpuTexture2D<T>(const auto container, const u32 width, const u32 height);
+[cpp_header("<global/gpu/cpu/texture_3d.h>"), cpp_name("::MakeGpuConstCpuTexture3D")]
+extern GpuConstCpuTexture3D<T> MakeGpuConstCpuTexture3D<T>(const auto container, const u32 width, const u32 height, const u32 depth);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void AttachOwnedDualTextureGpuWriteToken<SyncStateT : IGpuDualTextureSyncState>(const Shared<SyncStateT> syncState, const QueueSubmissionToken token){
+    if(!syncState.valid())
+        return;
+    mut GpuDualTextureSyncCommon sync = syncState.deref().syncCommon();
+    const FutexGuard lock = AcquireFutex(sync.mutex);
+    sync.lastGpuWriteToken = token;
+    sync.constReadCacheValid = false;
+}
+
+void PrepareOwnedDualTextureGpuAccess<T, SyncStateT : IGpuDualTextureSyncState>(
+    const b8 isValid,
+    const TextureHandle gpuTex,
+    const Vector<T> cpuData,
+    const Shared<SyncStateT> syncState,
+    const u32 width,
+    const u32 height,
+    const u32 slices,
+    const b8 isVolume,
+    const b8 isWrite,
+    const b8 overwriteAll,
+    mut CommandList cmd
+){
+    if(!isValid || !syncState.valid() || slices == 0u || !cmd.isRecording() || cmd.commandRecordingFailed()){
+        cmd.markResourcePreparationFailed();
+        return;
+    }
+    mut GpuDualTextureSyncCommon sync = syncState.deref().syncCommon();
+    const FutexGuard lock = AcquireFutex(sync.mutex);
+    const u64 recording = cmd.submissionScopeIdentity();
+    if(sync.graphAccess.pending() && sync.graphAccess.recording != recording){
+        cmd.markResourcePreparationFailed();
+        return;
+    }
+    sync.device = Optional<mut Device>(cmd.getDevice());
+    const b8 cpuAhead = sync.coherence.isCpuAhead();
+    if(!overwriteAll && cpuAhead){
+        const usize rowPitch = cast<usize>(width) * size_of<T>();
+        usize depthPitch = 0u;
+        if(isVolume)
+            depthPitch = rowPitch * cast<usize>(height);
+        const usize sliceTexels = cpuData.size() / cast<usize>(slices);
+        for(u32 slice = 0u; slice < slices; ++slice){
+            const Span<T> data = Span<T>(cpuData).subspan(cast<usize>(slice) * sliceTexels, sliceTexels);
+            if(!cmd.tryWriteTexture(gpuTex.deref(), slice, 0u, data, rowPitch, depthPitch)){
+                cmd.markResourcePreparationFailed();
+                return;
+            }
+        }
+    }
+    if((cpuAhead || isWrite) && sync.graphAccess.recording == 0ull){
+        const u64 targetRev = sync.cpuRevision;
+        const b8 gpuAhead = sync.coherence.isGpuAhead();
+        const Func<64u, void(const QueueSubmissionToken)> observer = lambda[const syncState, const targetRev, const recording, const cpuAhead, const gpuAhead](const QueueSubmissionToken token) -> void{
+            mut GpuDualTextureSyncCommon st = syncState.deref().syncCommon();
+            const FutexGuard stateLock = AcquireFutex(st.mutex);
+            if(st.cpuRevision != targetRev || st.graphAccess.recording != recording)
+                return;
+            if(token.valid()){
+                if(st.graphAccess.recordingWrites)
+                    st.lastGpuWriteToken = token;
+            }
+            else if(cpuAhead)
+                st.coherence.markCpuAhead();
+            else if(gpuAhead)
+                st.coherence.markGpuAhead();
+            else
+                st.coherence.markSynced();
+            st.graphAccess.finishRecording(token.valid());
+        };
+        if(!cmd.addSubmissionObserver(observer)){
+            cmd.markResourcePreparationFailed();
+            return;
+        }
+        sync.graphAccess.recording = recording;
+    }
+    if(cpuAhead)
+        sync.coherence.markSynced();
+    if(isWrite){
+        sync.graphAccess.beginRecordingWrite();
+        sync.constReadCacheValid = false;
+        sync.coherence.markGpuAhead();
+    }
+}
+
+b8 SyncOwnedDualCpuTextureFromGpu<T>(const b8 isValid, const TextureHandle gpuTex, const Shared<GpuDualTextureSyncState<T>> syncState, mut Vector<T> cpuData){
+    if(!syncState.valid())
+        return true;
+    mut GpuDualTextureSyncState<T> sync = syncState.deref();
+    Optional<mut Device> devOpt;
+    {
+        const FutexGuard lock = AcquireFutex(sync.common.mutex);
+        if(sync.common.graphAccess.pendingWrite())
+            return false;
+        if(!sync.common.coherence.isGpuAhead())
+            return true;
+        if(cpuData.empty()){
+            sync.common.resetSyncTrackingLocked();
+            return true;
+        }
+        if(!isValid)
+            return false;
+        const usize expectedCount = cpuData.size();
+        if(sync.common.constReadCacheValid && sync.constReadCache.size() == expectedCount){
+            cpuData = sync.constReadCache;
+            sync.common.resetSyncTrackingLocked();
+            return true;
+        }
+        devOpt = sync.common.device;
+    }
+    if(!devOpt.has_value())
+        return false;
+    mut Device device = devOpt.value();
+    if(!ReadOwnedDualTextureTexels<T>(cpuData.size(), device, gpuTex.deref(), sync, cpuData))
+        return false;
+    {
+        const FutexGuard lock = AcquireFutex(sync.common.mutex);
+        sync.common.resetSyncTrackingLocked();
+    }
+    return true;
+}
+
+const Vector<T> AcquireOwnedDualTextureCpuReadConst<T>(const b8 isValid, const TextureHandle gpuTex, const Vector<T> cpuData, const Shared<GpuDualTextureSyncState<T>> syncState){
+    if(!syncState.valid())
+        return cpuData;
+    mut GpuDualTextureSyncState<T> sync = syncState.deref();
+    Optional<mut Device> devOpt;
+    {
+        const FutexGuard lock = AcquireFutex(sync.common.mutex);
+        if(sync.common.graphAccess.pendingWrite())
+            TerminateInvariant();
+        if(!sync.common.coherence.isGpuAhead() || cpuData.empty())
+            return cpuData;
+        if(!isValid)
+            TerminateInvariant();
+        if(sync.common.constReadCacheValid && sync.constReadCache.size() == cpuData.size())
+            return sync.constReadCache;
+        devOpt = sync.common.device;
+    }
+    if(!devOpt.has_value())
+        TerminateInvariant();
+    mut Device device = devOpt.value();
+    if(!ReadOwnedDualTextureTexels<T>(cpuData.size(), device, gpuTex.deref(), sync, sync.constReadCache))
+        TerminateInvariant();
+    {
+        const FutexGuard lock = AcquireFutex(sync.common.mutex);
+        sync.common.constReadCacheValid = true;
+    }
+    return sync.constReadCache;
+}
+
+b8 ObserveOwnedDualTextureReadback<SyncStateT>(const Shared<SyncStateT> syncState, mut CommandList cmd){
+    const u64 recording = cmd.submissionScopeIdentity();
+    const Func<64u, void(const QueueSubmissionToken)> observer = lambda[const syncState, const recording](const QueueSubmissionToken token) -> void{
+        mut SyncStateT state = syncState.deref();
+        const FutexGuard lock = AcquireFutex(state.common.mutex);
+        state.readback.finishRecording(recording, token);
+    };
+    if(!cmd.addSubmissionObserver(observer)){
+        syncState.deref().readback.cancel();
+        cmd.markResourcePreparationFailed();
+        return false;
+    }
+    return true;
+}
+
+b8 ScheduleOwnedDualTextureReadback<T>(const b8 isValid, const TextureHandle gpuTex, mut Shared<GpuDualTextureSyncState<T>> syncState, mut Device device, mut CommandList cmd){
+    if(!isValid || !cmd.isRecording() || cmd.commandRecordingFailed())
+        return false;
+    EnsureOwnedDualTextureSyncState<GpuDualTextureSyncState<T>>(syncState, device);
+    if(!syncState.valid())
+        return false;
+    mut GpuDualTextureSyncState<T> sync = syncState.deref();
+    {
+        const FutexGuard lock = AcquireFutex(sync.common.mutex);
+        if(!sync.common.graphAccess.canRecordReadback(cmd.submissionScopeIdentity(), sync.common.coherence.isCpuAhead()))
+            return false;
+        sync.discardStaleReadback();
+        sync.common.readbackRevision = sync.common.graphAccess.revision;
+        sync.common.constReadCacheValid = false;
+    }
+    if(!sync.readback.recordCopy(device, cmd, gpuTex.deref(), gpuTex.deref().getDescription(), TextureSlice()))
+        return false;
+    return ObserveOwnedDualTextureReadback<GpuDualTextureSyncState<T>>(syncState, cmd);
+}
+
+b8 FinishOwnedDualTextureReadback<T>(
+    const b8 isValid,
+    const Shared<GpuDualTextureSyncState<T>> syncState,
+    const b8 wait,
+    mut Device device,
+    mut Vector<T> cpuData
+){
+    if(!isValid || !syncState.valid())
+        return false;
+    mut GpuDualTextureSyncState<T> sync = syncState.deref();
+    if(!sync.common.canApplyReadback() || !sync.readback.token().valid())
+        return false;
+    sync.common.setDevice(device);
+    const usize expectedCount = cpuData.size();
+    b8 readOk = false;
+    if(wait)
+        readOk = sync.readback.waitAndRead(device, cpuData);
+    else
+        readOk = sync.readback.tryRead(device, cpuData);
+    if(!readOk)
+        return false;
+    if(cpuData.size() != expectedCount)
+        cpuData.resize(expectedCount);
+    const FutexGuard lock = AcquireFutex(sync.common.mutex);
+    sync.common.resetSyncTrackingLocked();
+    return true;
+}
+
+void ReleaseOwnedDualTextureSyncState<T>(const Shared<GpuDualTextureSyncState<T>> syncState, mut Vector<T> cpuData){
+    if(syncState.valid()){
+        mut GpuDualTextureSyncState<T> sync = syncState.deref();
+        const FutexGuard lock = AcquireFutex(sync.common.mutex);
+        sync.readback.release();
+        sync.constReadCache.clear();
+        sync.common.device = Optional<mut Device>();
+        sync.common.resetSyncTrackingLocked();
+    }
+    cpuData.clear();
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 CopyOwnedDualTextureCpuData<T, SyncStateT : IGpuDualTextureSyncState>(mut Shared<SyncStateT> syncState, mut Vector<T> cpuData, const Span<T> values){
+    EnsureOwnedDualSyncAllocated<SyncStateT>(syncState);
+    if(!syncState.valid())
+        return false;
+    mut GpuDualTextureSyncCommon sync = syncState.deref().syncCommon();
+    const FutexGuard lock = AcquireFutex(sync.mutex);
+    if(sync.graphAccess.pending())
+        return false;
+    sync.bumpCpuRevisionLocked();
+    const usize copyCount = Min<usize>(values.size(), cpuData.size());
+    for(usize i = 0u; i < copyCount; ++i)
+        cpuData[i] = values[i];
+    if(copyCount > 0u)
+        sync.coherence.markCpuAhead();
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class GpuOwnedDualTexture2D<T> : MoveOnly{
+    private Vector<T> m_cpuData;
+    private GpuDescriptorLease<GpuOwnedRwTexture<GpuTexture2D<T>, GpuRWTexture2D<T>>, GpuDescriptorHeap> m_gpu;
+    private Shared<GpuDualTextureSyncState<T>> m_syncState;
+    public u32 width = 0u;
+    public u32 height = 0u;
+
+    public b8 valid()const{
+        const u64 expectedCount = cast<u64>(this.width) * cast<u64>(this.height);
+        return this.m_gpu.resource.valid()
+            && this.width > 0u
+            && this.height > 0u
+            && cast<u64>(this.m_cpuData.size()) == expectedCount;
+    }
+
+    public void initializeCpu(const usize count){
+        if(this.m_syncState.valid() || !this.m_cpuData.empty() || this.m_gpu.resource.valid())
+            TerminateInvariant();
+        this.m_cpuData.resize(count);
+    }
+
+    public const TextureHandle gpuTexture()const{
+        return this.m_gpu.resource.texture;
+    }
+
+    public void initializeGpu(const Shared<GpuDualTextureSyncState<T>> syncState, mut Device device, mut GpuOwnedRwTexture<GpuTexture2D<T>, GpuRWTexture2D<T>> resource){
+        if(this.m_syncState.valid())
+            TerminateInvariant();
+        this.m_gpu.adopt(device.getDescriptorHeap(), resource);
+        this.m_syncState = syncState;
+        if(syncState.valid())
+            syncState.deref().syncCommon().setDevice(device);
+    }
+
+    private void ensureSyncState(mut Device device){
+        EnsureOwnedDualTextureSyncState<GpuDualTextureSyncState<T>>(this.m_syncState, device);
+    }
+
+    public u32x2u dimensions()const{
+        return u32x2u(this.width, this.height);
+    }
+
+    private GpuCpuTexture2D<T> makeMutableCpuTexture(mut Span<T> texels)const{
+        return GpuCpuTexture2D<T>(texels, this.width, this.height);
+    }
+
+    private GpuCpuTexture2D<T> cpuTexture(){
+        return this.makeMutableCpuTexture(this.m_cpuData);
+    }
+
+    public void attachGpuWriteToken(const QueueSubmissionToken token)const{
+        AttachOwnedDualTextureGpuWriteToken<GpuDualTextureSyncState<T>>(this.m_syncState, token);
+    }
+
+    public b8 syncFromGpu(){
+        return SyncOwnedDualCpuTextureFromGpu<T>(this.valid(), this.m_gpu.resource.texture, this.m_syncState, this.m_cpuData);
+    }
+
+    public GpuConstCpuTexture2D<T> readCpu()const{
+        return MakeGpuConstCpuTexture2D<T>(this.m_cpuData, this.width, this.height);
+    }
+
+    public GpuCpuTexture2D<T> writeCpu(){
+        return this.acquireCpuWrite(false);
+    }
+
+    public Expected<GpuCpuTexture2D<T>> tryWriteCpu(){
+        if(this.isGraphPending() || !this.syncFromGpu())
+            return MakeUnexpected(Failure());
+        this.markCpuDirty();
+        return Expected<GpuCpuTexture2D<T>>(this.cpuTexture());
+    }
+
+    public b8 setCpuData(const Span<T> values){
+        if(values.size() < this.m_cpuData.size() && !this.syncFromGpu())
+            return false;
+        return CopyOwnedDualTextureCpuData<T, GpuDualTextureSyncState<T>>(this.m_syncState, this.m_cpuData, values);
+    }
+
+    public const GpuTexture2D<T> gpuSrv()const{
+        return this.m_gpu.resource.srvHandle();
+    }
+
+    public const GpuRWTexture2D<T> gpuUav()const{
+        return this.m_gpu.resource.uavHandle();
+    }
+
+    public void markCpuDirty(){
+        MarkOwnedDualTextureCpuDirty<GpuDualTextureSyncState<T>>(this.m_syncState);
+    }
+
+    public void markGpuDirty(){
+        MarkOwnedDualTextureGpuDirty<GpuDualTextureSyncState<T>>(this.m_syncState);
+    }
+
+    public b8 isCpuDirty()const{
+        return IsOwnedDualTextureCpuAhead<GpuDualTextureSyncState<T>>(this.m_syncState);
+    }
+
+    public b8 isGpuDirty()const{
+        return IsOwnedDualTextureGpuAhead<GpuDualTextureSyncState<T>>(this.m_syncState);
+    }
+
+    public b8 isGraphPending()const{
+        return IsOwnedDualTextureGraphPending<GpuDualTextureSyncState<T>>(this.m_syncState);
+    }
+
+    public b8 canRunCpu()const{
+        return CanRunOwnedDualTextureOnCpu<GpuDualTextureSyncState<T>>(this.m_syncState);
+    }
+
+    public u64 pendingUploadBytes()const{
+        return OwnedDualTextureUploadBytes<T, GpuDualTextureSyncState<T>>(this.m_syncState, this.m_cpuData);
+    }
+
+    public void syncToGpu(mut CommandList cmd)const{
+        PrepareOwnedDualTextureGpuAccess<T, GpuDualTextureSyncState<T>>(this.valid(), this.m_gpu.resource.texture, this.m_cpuData, this.m_syncState, this.width, this.height, 1u, false, false, false, cmd);
+    }
+
+    public const GpuTexture2D<T> acquireGpuRead<CmdT : IGpuCommandListProvider>(mut CmdT cmd){
+        this.ensureSyncState(cmd.commandList().getDevice());
+        this.syncToGpu(cmd.commandList());
+        return this.m_gpu.resource.srvHandle();
+    }
+
+    public const GpuTexture2D<T> acquireGpuRead<CmdT : IGpuCommandListProvider>(mut CmdT cmd)const{
+        this.syncToGpu(cmd.commandList());
+        return this.m_gpu.resource.srvHandle();
+    }
+
+    public const GpuRWTexture2D<T> acquireGpuWrite<CmdT : IGpuCommandListProvider>(mut CmdT cmd, const b8 overwriteAll){
+        this.ensureSyncState(cmd.commandList().getDevice());
+        PrepareOwnedDualTextureGpuAccess<T, GpuDualTextureSyncState<T>>(this.valid(), this.m_gpu.resource.texture, this.m_cpuData, this.m_syncState, this.width, this.height, 1u, false, true, overwriteAll, cmd.commandList());
+        return this.m_gpu.resource.uavHandle();
+    }
+
+    private void prepareGraphAccess<PassT : IGpuGraphPass>(mut PassT pass, const b8 isWrite, const b8 overwriteAll)const{
+        PrepareOwnedDualTextureGraphImpl<T, GpuDualTextureSyncState<T>, PassT>(this.valid(), this.m_gpu.resource.texture, this.m_cpuData, this.m_syncState, isWrite, overwriteAll, this.width, this.height, 1u, 1u, pass);
+    }
+
+    public const GpuTexture2D<T> prepareGraphRead<PassT : IGpuGraphPass>(mut PassT pass){
+        this.ensureSyncState(pass.graphics().getDevice());
+        this.prepareGraphAccess<PassT>(pass, false, false);
+        return this.m_gpu.resource.srvHandle();
+    }
+
+    public const GpuTexture2D<T> prepareGraphRead<PassT : IGpuGraphPass>(mut PassT pass)const{
+        this.prepareGraphAccess<PassT>(pass, false, false);
+        return this.m_gpu.resource.srvHandle();
+    }
+
+    public const GpuRWTexture2D<T> prepareGraphWrite<PassT : IGpuGraphPass>(mut PassT pass, const b8 overwriteAll){
+        this.ensureSyncState(pass.graphics().getDevice());
+        this.prepareGraphAccess<PassT>(pass, true, overwriteAll);
+        return this.m_gpu.resource.uavHandle();
+    }
+
+    public GpuConstCpuTexture2D<T> acquireCpuRead(){
+        if(!this.syncFromGpu())
+            TerminateInvariant();
+        return this.readCpu();
+    }
+
+    public GpuConstCpuTexture2D<T> acquireCpuRead()const{
+        const Vector<T> texels = AcquireOwnedDualTextureCpuReadConst<T>(this.valid(), this.m_gpu.resource.texture, this.m_cpuData, this.m_syncState);
+        return MakeGpuConstCpuTexture2D<T>(texels, this.width, this.height);
+    }
+
+    public GpuCpuTexture2D<T> acquireCpuWrite(const b8 overwriteAll){
+        if(!overwriteAll && !this.syncFromGpu())
+            TerminateInvariant();
+        this.markCpuDirty();
+        return this.cpuTexture();
+    }
+
+    public b8 scheduleReadback(mut Device device, mut CommandList cmd){
+        return ScheduleOwnedDualTextureReadback<T>(this.valid(), this.m_gpu.resource.texture, this.m_syncState, device, cmd);
+    }
+
+    public b8 isReadbackReady(mut Device device)const{
+        if(!this.m_syncState.valid())
+            return false;
+        mut GpuDualTextureSyncState<T> sync = this.m_syncState.deref();
+        return sync.common.canApplyReadback() && sync.readback.isReady(device);
+    }
+
+    public b8 tryFinishReadback(mut Device device){
+        return FinishOwnedDualTextureReadback<T>(this.valid(), this.m_syncState, false, device, this.m_cpuData);
+    }
+
+    public b8 waitAndFinishReadback(mut Device device){
+        return FinishOwnedDualTextureReadback<T>(this.valid(), this.m_syncState, true, device, this.m_cpuData);
+    }
+
+    public Expected<GpuGraphResourceId> importToGraph(mut GpuTaskGraph graph, const GpuGraphResourceDesc desc){
+        return this.m_gpu.resource.importToGraph(graph, desc);
+    }
+
+    public void clearGraphBinding(){
+        this.m_gpu.resource.clearGraphBinding();
+    }
+
+    public void release(mut GpuDescriptorHeap heap){
+        this.m_gpu.release(heap);
+        ReleaseOwnedDualTextureSyncState<T>(this.m_syncState, this.m_cpuData);
+        this.width = 0u;
+        this.height = 0u;
+    }
+}
+
+class GpuOwnedDualTexture3D<T> : MoveOnly{
+    private Vector<T> m_cpuData;
+    private GpuDescriptorLease<GpuOwnedRwTexture<GpuTexture3D<T>, GpuRWTexture3D<T>>, GpuDescriptorHeap> m_gpu;
+    private Shared<GpuDualTextureSyncState<T>> m_syncState;
+    public u32 width = 0u;
+    public u32 height = 0u;
+    public u32 depth = 0u;
+
+    public b8 valid()const{
+        const u64 expectedCount = cast<u64>(this.width) * cast<u64>(this.height) * cast<u64>(this.depth);
+        return this.m_gpu.resource.valid()
+            && this.width > 0u
+            && this.height > 0u
+            && this.depth > 0u
+            && cast<u64>(this.m_cpuData.size()) == expectedCount;
+    }
+
+    public void initializeCpu(const usize count){
+        if(this.m_syncState.valid() || !this.m_cpuData.empty() || this.m_gpu.resource.valid())
+            TerminateInvariant();
+        this.m_cpuData.resize(count);
+    }
+
+    public const TextureHandle gpuTexture()const{
+        return this.m_gpu.resource.texture;
+    }
+
+    public void initializeGpu(const Shared<GpuDualTextureSyncState<T>> syncState, mut Device device, mut GpuOwnedRwTexture<GpuTexture3D<T>, GpuRWTexture3D<T>> resource){
+        if(this.m_syncState.valid())
+            TerminateInvariant();
+        this.m_gpu.adopt(device.getDescriptorHeap(), resource);
+        this.m_syncState = syncState;
+        if(syncState.valid())
+            syncState.deref().syncCommon().setDevice(device);
+    }
+
+    private void ensureSyncState(mut Device device){
+        EnsureOwnedDualTextureSyncState<GpuDualTextureSyncState<T>>(this.m_syncState, device);
+    }
+
+    public u32x3u dimensions()const{
+        return u32x3u(this.width, this.height, this.depth);
+    }
+
+    private GpuCpuTexture3D<T> makeMutableCpuTexture(mut Span<T> texels)const{
+        return GpuCpuTexture3D<T>(texels, this.width, this.height, this.depth);
+    }
+
+    private GpuCpuTexture3D<T> cpuTexture(){
+        return this.makeMutableCpuTexture(this.m_cpuData);
+    }
+
+    public void attachGpuWriteToken(const QueueSubmissionToken token)const{
+        AttachOwnedDualTextureGpuWriteToken<GpuDualTextureSyncState<T>>(this.m_syncState, token);
+    }
+
+    public b8 syncFromGpu(){
+        return SyncOwnedDualCpuTextureFromGpu<T>(this.valid(), this.m_gpu.resource.texture, this.m_syncState, this.m_cpuData);
+    }
+
+    public GpuConstCpuTexture3D<T> readCpu()const{
+        return MakeGpuConstCpuTexture3D<T>(this.m_cpuData, this.width, this.height, this.depth);
+    }
+
+    public GpuCpuTexture3D<T> writeCpu(){
+        return this.acquireCpuWrite(false);
+    }
+
+    public Expected<GpuCpuTexture3D<T>> tryWriteCpu(){
+        if(this.isGraphPending() || !this.syncFromGpu())
+            return MakeUnexpected(Failure());
+        this.markCpuDirty();
+        return Expected<GpuCpuTexture3D<T>>(this.cpuTexture());
+    }
+
+    public b8 setCpuData(const Span<T> values){
+        if(values.size() < this.m_cpuData.size() && !this.syncFromGpu())
+            return false;
+        return CopyOwnedDualTextureCpuData<T, GpuDualTextureSyncState<T>>(this.m_syncState, this.m_cpuData, values);
+    }
+
+    public const GpuTexture3D<T> gpuSrv()const{
+        return this.m_gpu.resource.srvHandle();
+    }
+
+    public const GpuRWTexture3D<T> gpuUav()const{
+        return this.m_gpu.resource.uavHandle();
+    }
+
+    public void markCpuDirty(){
+        MarkOwnedDualTextureCpuDirty<GpuDualTextureSyncState<T>>(this.m_syncState);
+    }
+
+    public void markGpuDirty(){
+        MarkOwnedDualTextureGpuDirty<GpuDualTextureSyncState<T>>(this.m_syncState);
+    }
+
+    public b8 isCpuDirty()const{
+        return IsOwnedDualTextureCpuAhead<GpuDualTextureSyncState<T>>(this.m_syncState);
+    }
+
+    public b8 isGpuDirty()const{
+        return IsOwnedDualTextureGpuAhead<GpuDualTextureSyncState<T>>(this.m_syncState);
+    }
+
+    public b8 isGraphPending()const{
+        return IsOwnedDualTextureGraphPending<GpuDualTextureSyncState<T>>(this.m_syncState);
+    }
+
+    public b8 canRunCpu()const{
+        return CanRunOwnedDualTextureOnCpu<GpuDualTextureSyncState<T>>(this.m_syncState);
+    }
+
+    public u64 pendingUploadBytes()const{
+        return OwnedDualTextureUploadBytes<T, GpuDualTextureSyncState<T>>(this.m_syncState, this.m_cpuData);
+    }
+
+    public void syncToGpu(mut CommandList cmd)const{
+        PrepareOwnedDualTextureGpuAccess<T, GpuDualTextureSyncState<T>>(this.valid(), this.m_gpu.resource.texture, this.m_cpuData, this.m_syncState, this.width, this.height, 1u, true, false, false, cmd);
+    }
+
+    public const GpuTexture3D<T> acquireGpuRead<CmdT : IGpuCommandListProvider>(mut CmdT cmd){
+        this.ensureSyncState(cmd.commandList().getDevice());
+        this.syncToGpu(cmd.commandList());
+        return this.m_gpu.resource.srvHandle();
+    }
+
+    public const GpuTexture3D<T> acquireGpuRead<CmdT : IGpuCommandListProvider>(mut CmdT cmd)const{
+        this.syncToGpu(cmd.commandList());
+        return this.m_gpu.resource.srvHandle();
+    }
+
+    public const GpuRWTexture3D<T> acquireGpuWrite<CmdT : IGpuCommandListProvider>(mut CmdT cmd, const b8 overwriteAll){
+        this.ensureSyncState(cmd.commandList().getDevice());
+        PrepareOwnedDualTextureGpuAccess<T, GpuDualTextureSyncState<T>>(this.valid(), this.m_gpu.resource.texture, this.m_cpuData, this.m_syncState, this.width, this.height, 1u, true, true, overwriteAll, cmd.commandList());
+        return this.m_gpu.resource.uavHandle();
+    }
+
+    private void prepareGraphAccess<PassT : IGpuGraphPass>(mut PassT pass, const b8 isWrite, const b8 overwriteAll)const{
+        PrepareOwnedDualTextureGraphImpl<T, GpuDualTextureSyncState<T>, PassT>(this.valid(), this.m_gpu.resource.texture, this.m_cpuData, this.m_syncState, isWrite, overwriteAll, this.width, this.height, this.depth, 1u, pass);
+    }
+
+    public const GpuTexture3D<T> prepareGraphRead<PassT : IGpuGraphPass>(mut PassT pass){
+        this.ensureSyncState(pass.graphics().getDevice());
+        this.prepareGraphAccess<PassT>(pass, false, false);
+        return this.m_gpu.resource.srvHandle();
+    }
+
+    public const GpuTexture3D<T> prepareGraphRead<PassT : IGpuGraphPass>(mut PassT pass)const{
+        this.prepareGraphAccess<PassT>(pass, false, false);
+        return this.m_gpu.resource.srvHandle();
+    }
+
+    public const GpuRWTexture3D<T> prepareGraphWrite<PassT : IGpuGraphPass>(mut PassT pass, const b8 overwriteAll){
+        this.ensureSyncState(pass.graphics().getDevice());
+        this.prepareGraphAccess<PassT>(pass, true, overwriteAll);
+        return this.m_gpu.resource.uavHandle();
+    }
+
+    public GpuConstCpuTexture3D<T> acquireCpuRead(){
+        if(!this.syncFromGpu())
+            TerminateInvariant();
+        return this.readCpu();
+    }
+
+    public GpuConstCpuTexture3D<T> acquireCpuRead()const{
+        const Vector<T> texels = AcquireOwnedDualTextureCpuReadConst<T>(this.valid(), this.m_gpu.resource.texture, this.m_cpuData, this.m_syncState);
+        return MakeGpuConstCpuTexture3D<T>(texels, this.width, this.height, this.depth);
+    }
+
+    public GpuCpuTexture3D<T> acquireCpuWrite(const b8 overwriteAll){
+        if(!overwriteAll && !this.syncFromGpu())
+            TerminateInvariant();
+        this.markCpuDirty();
+        return this.cpuTexture();
+    }
+
+    public b8 scheduleReadback(mut Device device, mut CommandList cmd){
+        return ScheduleOwnedDualTextureReadback<T>(this.valid(), this.m_gpu.resource.texture, this.m_syncState, device, cmd);
+    }
+
+    public b8 isReadbackReady(mut Device device)const{
+        if(!this.m_syncState.valid())
+            return false;
+        mut GpuDualTextureSyncState<T> sync = this.m_syncState.deref();
+        return sync.common.canApplyReadback() && sync.readback.isReady(device);
+    }
+
+    public b8 tryFinishReadback(mut Device device){
+        return FinishOwnedDualTextureReadback<T>(this.valid(), this.m_syncState, false, device, this.m_cpuData);
+    }
+
+    public b8 waitAndFinishReadback(mut Device device){
+        return FinishOwnedDualTextureReadback<T>(this.valid(), this.m_syncState, true, device, this.m_cpuData);
+    }
+
+    public Expected<GpuGraphResourceId> importToGraph(mut GpuTaskGraph graph, const GpuGraphResourceDesc desc){
+        return this.m_gpu.resource.importToGraph(graph, desc);
+    }
+
+    public void clearGraphBinding(){
+        this.m_gpu.resource.clearGraphBinding();
+    }
+
+    public void release(mut GpuDescriptorHeap heap){
+        this.m_gpu.release(heap);
+        ReleaseOwnedDualTextureSyncState<T>(this.m_syncState, this.m_cpuData);
+        this.width = 0u;
+        this.height = 0u;
+        this.depth = 0u;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<GpuOwnedDualTexture2D<T>> CreateOwnedGpuDualTexture2D<T>(mut Device device, const TextureDesc desc){
+    if(desc.width == 0u || desc.height == 0u)
+        return MakeUnexpected(Failure());
+    const u64 texelCount64 = cast<u64>(desc.width) * cast<u64>(desc.height);
+    if(texelCount64 > cast<u64>(usize.max))
+        return MakeUnexpected(Failure());
+    const auto syncRes = MakeGpuDualShared<GpuDualTextureSyncState<T>>();
+    if(!syncRes.has_value())
+        return MakeUnexpected(Failure());
+
+    TextureDesc configured = desc;
+    configured.isShaderResource = true;
+    configured.isUAV = true;
+    configured.dimension = TextureDimension::Texture2D;
+    Expected<GpuOwnedRwTexture<GpuTexture2D<T>, GpuRWTexture2D<T>>> gpuRes = CreateOwnedGpuRwTexture2D<T>(device, configured);
+    if(!gpuRes.has_value())
+        return MakeUnexpected(Failure());
+
+    GpuOwnedDualTexture2D<T> dual;
+    dual.initializeCpu(cast<usize>(texelCount64));
+    dual.width = configured.width;
+    dual.height = configured.height;
+    dual.initializeGpu(syncRes.value(), device, gpuRes.value());
+    dual.markCpuDirty();
+    return dual;
+}
+
+Expected<GpuOwnedDualTexture2D<T>> CreateOwnedGpuDualTexture2D<T>(
+    mut Device device,
+    const u32 width,
+    const u32 height,
+    const Format format,
+    const Name debugName
+){
+    TextureDesc desc;
+    desc.setWidth(width)
+        .setHeight(height)
+        .setFormat(format)
+        .setDimension(TextureDimension::Texture2D)
+        .setIsUAV(true)
+        .setName(debugName)
+        .setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer)
+        .setInitialState(ResourceStates::Common)
+        .setKeepInitialState(true)
+    ;
+    return CreateOwnedGpuDualTexture2D<T>(device, desc);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

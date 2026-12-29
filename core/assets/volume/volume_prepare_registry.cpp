@@ -13,7 +13,7 @@
 #include "arena_names.h"
 
 #include <core/assets/arena_names.h>
-#include <core/assets/built_asset_format.h>
+#include <core/assets/cook/built_asset_format.h>
 #include <core/common/log.h>
 
 #include <global/assert.h>

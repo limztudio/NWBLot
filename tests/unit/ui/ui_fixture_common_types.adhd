@@ -5,7 +5,7 @@
 #include <impl/assets_font/asset.adhd>
 #include <impl/assets_font_atlas/asset.adhd>
 #include <impl/assets_texture/asset.adhd>
-#include <impl/ecs_ui/toolkit/builder.adhd>
+#include <impl/ecs_ui/toolkit/widgets/builder.adhd>
 #include <impl/ecs_ui/toolkit/edit/numeric_types.adhd>
 #include <impl/ecs_ui/toolkit/id.adhd>
 #include <impl/ecs_ui/toolkit/images/image_source.adhd>

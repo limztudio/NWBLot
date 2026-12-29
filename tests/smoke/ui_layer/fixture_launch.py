@@ -9,12 +9,14 @@ from checkpoint_report import CHECKPOINT_POLL_SECONDS, CHECKPOINT_STAGE_TIMEOUT_
 from fixture_environment import build_fixture_environment
 from native_input import NativeInput
 from probe_common import center, text_hash
-from window_capture_image_codec import Bmp24Codec
-from window_capture_logs import wait_for_log_message
-from window_capture_smoke import (STRICT_LOG_FAILURE_MESSAGES, SmokeFailure, SmokeSkip, build_launch_environment, collect_log_delta, create_capture_backend, ensure_process_running, launch_logserver, launch_testbed,
-    require_normal_process_exit, shutdown_logserver_and_collect)
-from window_capture_termination import CaptureProcessTermination, LIT_GRACEFUL_EXIT_TIMEOUT_SECONDS
-from window_capture_validation import validate_expected_log_text
+from capture.image_codec import Bmp24Codec
+from capture.logs import wait_for_log_message, collect_log_delta
+from capture.outcome import STRICT_LOG_FAILURE_MESSAGES, SmokeFailure, SmokeSkip
+from capture.environment import build_launch_environment
+from capture.runtime import create_capture_backend, launch_logserver, launch_testbed, shutdown_logserver_and_collect
+from capture.output_reader import ensure_process_running, require_normal_process_exit
+from capture.termination import CaptureProcessTermination, LIT_GRACEFUL_EXIT_TIMEOUT_SECONDS
+from capture.validation import validate_expected_log_text
 
 DISPLAY_MARKER_TIMEOUT_SECONDS = 15.0
 CLIPBOARD_VERIFY_TIMEOUT_SECONDS = 5.0

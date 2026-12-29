@@ -3,18 +3,17 @@
 
 import argparse
 import json
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 
-import reflection_optical_smoke as reflection
-import refraction_gallery_smoke as refraction
-from framebuffer_png_encoder import FramebufferPngEncoder
-from window_capture_smoke import SKIP_EXIT_CODE, SmokeFailure
+from capture.outcome import SKIP_EXIT_CODE, SmokeFailure
+from capture.png_encoder import FramebufferPngEncoder
+from reflection import optical_suite as reflection
+from reflection.optical_capture import OpticalCapture
+from refraction.comparison import require_refraction_distinct, require_refraction_match
+from refraction.gallery import capture as capture_refraction
 
-LIT_PIXELS_OVER_EIGHT = "pixels_over_eight"
-LIT_CHANGED_FRACTION = "changed_fraction"
-LIT_MEAN_ABSOLUTE_RGB_ERROR = "mean_absolute_rgb_error"
 LIT_UTF_8 = "utf-8"
 LIT_CSG_REFERENCE = "csg_reference"
 LIT_AUTOMATIC = "automatic"
@@ -24,43 +23,9 @@ LIT_SCREEN = "screen"
 LIT_REFLECTION = "reflection"
 
 
-REFLECTION_CAPTURES = tuple(reflection.OpticalCapture(name, name) for name in ("optical_csg_reference", "optical_csg_cap", "optical_csg_cavity", "optical_sliver", "optical_csg_sliver",
+REFLECTION_CAPTURES = tuple(OpticalCapture(name, name) for name in ("optical_csg_reference", "optical_csg_cap", "optical_csg_cavity", "optical_sliver", "optical_csg_sliver",
         "optical_sub_ulp", "optical_csg_sub_ulp", "optical_group_gap", "optical_csg_group_gap", "optical_group_gap_sub_ulp", "optical_csg_group_gap_sub_ulp", "optical_group_entry", "optical_csg_group_entry"))
 REFRACTION_CAPTURES = (("csg_reference", "automatic"), ("csg_reference", "screen"), ("csg_cap", "automatic"), ("csg_cap", "screen"), ("csg_middle", "automatic"), ("csg_middle", "screen"), ("csg_uncut", "automatic"))
-REFRACTION_RECTANGLE = (325, 235, 635, 485)
-MAXIMUM_MEAN_ERROR = 0.4
-MAXIMUM_CHANGED_FRACTION = 0.01
-MINIMUM_DISTINCT_PIXELS = 64
-
-
-def refraction_difference(reference, candidate):
-    if reference[:2] != candidate[:2] or reference[:2] != (960, 720):
-        raise SmokeFailure("CSG refraction requires matched 960x720 framebuffers")
-    left, top, right, bottom = REFRACTION_RECTANGLE
-    changed = total = maximum = 0
-    for y in range(top, bottom):
-        for x in range(left, right):
-            deltas = tuple(abs(a - b) for a, b in zip(reference[2][y][x], candidate[2][y][x]))
-            largest = max(deltas)
-            changed += largest > 8
-            total += sum(deltas)
-            maximum = max(maximum, largest)
-    count = (right - left) * (bottom - top)
-    return {"rectangle": list(REFRACTION_RECTANGLE), "pixels": count, LIT_PIXELS_OVER_EIGHT: changed, LIT_CHANGED_FRACTION: changed / count, LIT_MEAN_ABSOLUTE_RGB_ERROR: total / (count * 3), "maximum_channel_error": maximum}
-
-
-def require_refraction_match(reference, candidate):
-    metrics = refraction_difference(reference, candidate)
-    if metrics[LIT_MEAN_ABSOLUTE_RGB_ERROR] > MAXIMUM_MEAN_ERROR or metrics[LIT_CHANGED_FRACTION] > MAXIMUM_CHANGED_FRACTION:
-        raise SmokeFailure("refraction control images disagree in the retained volume comparison region: " + json.dumps(metrics))
-    return metrics
-
-
-def require_refraction_distinct(reference, candidate, label):
-    metrics = refraction_difference(reference, candidate)
-    if metrics[LIT_PIXELS_OVER_EIGHT] < MINIMUM_DISTINCT_PIXELS:
-        raise SmokeFailure(label + " failed to distinguish the optical path: " + json.dumps(metrics))
-    return metrics
 
 
 def run_reflection(args):
@@ -82,7 +47,7 @@ def run_reflection(args):
 def run_refraction(args):
     frames = {}
     for case, route in REFRACTION_CAPTURES:
-        frame = refraction.capture(args, case, route)
+        frame = capture_refraction(args, case, route)
         if frame is None:
             return SKIP_EXIT_CODE
         frames[(case, route)] = frame

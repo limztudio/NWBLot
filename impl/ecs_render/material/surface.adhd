@@ -1,0 +1,99 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/ecs_render/mesh/pixel_input.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const f16 s_ShaderMeshSurfaceIorVacuum = 1.0h;
+const f16 s_ShaderMeshSurfaceIorGlass = 1.5h;
+const f16 s_ShaderMeshSurfaceCoverageOpaque = 1.0h;
+const f16 s_ShaderMeshSurfaceRoughnessMax = 1.0h;
+
+class NwbMeshSurface{
+    public f16x4 albedo = f16x4(0.0h);
+    public f32x4 normal = f32x4(0.0f, 0.0f, 1.0f, 0.0f);
+    public f16 specular = 0.0h;
+    public f16 roughness = 0.0h;
+    public f16 param0 = 0.0h;
+    public f16 param1 = 0.0h;
+    public f16 refractionIor = 1.0h;
+    public f16x4 shadowAbsorptionTint = f16x4(1.0h, 1.0h, 1.0h, 1.0h);
+    public f16 renderCoverage = 1.0h;
+    public f16x4 specularF0 = f16x4(0.0h);
+}
+
+[target(class)]
+attribute surface(StringView name);
+
+interface INwbMaterialSurfaceProvider{
+    NwbMeshSurface evaluate(const NwbMeshSurfaceInputs inputs)const;
+}
+
+VectorHalf NwbPackMeshSurfaceReflection(const VectorHalf specularF0, const f16 perceptualRoughness){
+    const VectorSingle specularF0Single = VectorSingle(cast<f32>(specularF0.x), cast<f32>(specularF0.y), cast<f32>(specularF0.z), 0.0f);
+    VectorHalf validSpecularF0 = VectorHalf(0.0h);
+    if(NwbFiniteFloat3(specularF0Single))
+        validSpecularF0 = Saturate(specularF0);
+
+    f16 validRoughness = s_ShaderMeshSurfaceRoughnessMax;
+    if(NwbFiniteFloat(cast<f32>(perceptualRoughness)))
+        validRoughness = Saturate(perceptualRoughness);
+
+    return VectorHalf(validSpecularF0.x, validSpecularF0.y, validSpecularF0.z, validRoughness);
+}
+
+VectorHalf NwbGBufferEncodeNormal(const VectorSingle normal){
+    const VectorSingle normalVector = NwbSafeNormalize(normal, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+    const VectorSingle encoded = normalVector * 0.5f + VectorSingle(0.5f);
+    return VectorHalf(cast<f16>(encoded.x), cast<f16>(encoded.y), cast<f16>(encoded.z), 0.0h);
+}
+
+NwbMeshSurface NwbMakeMeshSurface(const VectorHalf albedo, const VectorSingle normal, const f16 specular, const f16 roughness){
+    const VectorHalf clampedReflection = NwbPackMeshSurfaceReflection(VectorHalf(specular, specular, specular, 0.0h), roughness);
+
+    NwbMeshSurface surface;
+    surface.albedo = f16x4(albedo.x, albedo.y, albedo.z, albedo.w);
+    surface.normal = f32x4(normal.x, normal.y, normal.z, 0.0f);
+    surface.specular = clampedReflection.x;
+    surface.roughness = clampedReflection.w;
+    surface.param0 = 0.0h;
+    surface.param1 = 0.0h;
+    surface.refractionIor = s_ShaderMeshSurfaceIorVacuum;
+    surface.shadowAbsorptionTint = f16x4(1.0h, 1.0h, 1.0h, 1.0h);
+    surface.renderCoverage = s_ShaderMeshSurfaceCoverageOpaque;
+    surface.specularF0 = f16x4(clampedReflection.x, clampedReflection.y, clampedReflection.z, 0.0h);
+    return surface;
+}
+
+NwbMeshSurface NwbMakeMeshSurface(const VectorHalf albedo, const VectorSingle normal){
+    return NwbMakeMeshSurface(albedo, normal, 0.0h, s_ShaderMeshSurfaceRoughnessMax);
+}
+
+void NwbSetMeshSurfaceReflection(mut NwbMeshSurface surface, const VectorHalf specularF0, const f16 perceptualRoughness){
+    const VectorHalf reflection = NwbPackMeshSurfaceReflection(specularF0, perceptualRoughness);
+    surface.specularF0 = f16x4(reflection.x, reflection.y, reflection.z, 0.0h);
+    surface.specular = Max(reflection.x, Max(reflection.y, reflection.z));
+    surface.roughness = reflection.w;
+}
+
+NwbMeshSurface NwbMakeGlassSurface(const VectorHalf albedo, const VectorSingle normal, const f16 refractionIor, const VectorHalf tint, const f16 density){
+    NwbMeshSurface surface = NwbMakeMeshSurface(albedo, normal);
+    f16 validIor = s_ShaderMeshSurfaceIorVacuum;
+    if(NwbFiniteFloat(cast<f32>(refractionIor)))
+        validIor = Max(refractionIor, s_ShaderMeshSurfaceIorVacuum);
+    const f16 dielectricRatio = (validIor - 1.0h) / (validIor + 1.0h);
+    surface.refractionIor = validIor;
+    NwbSetMeshSurfaceReflection(surface, VectorHalf(dielectricRatio * dielectricRatio), 0.0h);
+    surface.renderCoverage = Clamp(density, 0.0h, 1.0h);
+    const VectorHalf absorbed = Lerp(VectorHalf(1.0h), Clamp(tint, VectorHalf(0.0h), VectorHalf(1.0h)), surface.renderCoverage);
+    surface.shadowAbsorptionTint = f16x4(absorbed.x, absorbed.y, absorbed.z, 1.0h);
+    return surface;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

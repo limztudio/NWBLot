@@ -1,0 +1,181 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_csg/built_in_shapes.adhd>
+#include <impl/ecs_csg/components.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class SmokeBoxBounds{
+    public f32x3u minimum;
+    public f32x3u maximum;
+
+    public SmokeBoxBounds(){
+        this.minimum = f32x3u(0.0f, 0.0f, 0.0f);
+        this.maximum = f32x3u(0.0f, 0.0f, 0.0f);
+    }
+
+    public SmokeBoxBounds(const f32x3u minVal, const f32x3u maxVal){
+        this.minimum = minVal;
+        this.maximum = maxVal;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void ComputeCsgCutterTransforms(
+    const VectorSingle center,
+    const VectorSingle rotation,
+    mut MatrixSingle outWorldToShape,
+    mut MatrixSingle outShapeToWorld
+){
+    const MatrixSingle shapeToWorld = MatrixAffineTransformation(
+        VectorSingle(1.0f, 1.0f, 1.0f, 1.0f),
+        VectorSingle(0.0f, 0.0f, 0.0f, 0.0f),
+        rotation,
+        center
+    );
+    outWorldToShape = Inverse(shapeToWorld);
+    outShapeToWorld = shapeToWorld;
+}
+
+b8 SmokeBoxBoundsValid(const SmokeBoxBounds box){
+    return box.minimum.x < box.maximum.x && box.minimum.y < box.maximum.y && box.minimum.z < box.maximum.z;
+}
+
+b8 BuildSmokeBoxSubtractionPieces(const SmokeBoxBounds box, const SmokeBoxBounds cutter, mut Array<SmokeBoxBounds, 6u> outPieces){
+    const VectorSingle minVec = Max(VectorSingle(box.minimum, 0.0f), VectorSingle(cutter.minimum, 0.0f));
+    const VectorSingle maxVec = Min(VectorSingle(box.maximum, 0.0f), VectorSingle(cutter.maximum, 0.0f));
+    const f32x3u lower = f32x3u(minVec);
+    const f32x3u upper = f32x3u(maxVec);
+    const SmokeBoxBounds intersection = SmokeBoxBounds(lower, upper);
+    outPieces[0u] = SmokeBoxBounds(box.minimum, f32x3u(lower.x, box.maximum.y, box.maximum.z));
+    outPieces[1u] = SmokeBoxBounds(f32x3u(upper.x, box.minimum.y, box.minimum.z), box.maximum);
+    outPieces[2u] = SmokeBoxBounds(f32x3u(lower.x, box.minimum.y, box.minimum.z), f32x3u(upper.x, lower.y, box.maximum.z));
+    outPieces[3u] = SmokeBoxBounds(f32x3u(lower.x, upper.y, box.minimum.z), f32x3u(upper.x, box.maximum.y, box.maximum.z));
+    outPieces[4u] = SmokeBoxBounds(f32x3u(lower.x, lower.y, box.minimum.z), f32x3u(upper.x, upper.y, lower.z));
+    outPieces[5u] = SmokeBoxBounds(f32x3u(lower.x, lower.y, upper.z), f32x3u(upper.x, upper.y, box.maximum.z));
+    return SmokeBoxBoundsValid(intersection);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+VectorSingle BuildCsgVisibleCubeRotation(const f32 time, const f32 phase){
+    const VectorSingle angles = VectorSingle(time * 0.35f, time + phase, time * 0.18f, 0.0f);
+    return QuaternionRotationRollPitchYawFromVector(angles);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+EntityID CreateSmokeCsgCutter<T>(const Name receiverGroup, const Name shapeType, const b8 active, const T parameters, const VectorSingle center, const VectorSingle rotation, mut World world){
+    Entity entity = world.createEntity();
+    mut CsgCutterComponent cutter = entity.addComponent<CsgCutterComponent>();
+    cutter.receiverGroup = receiverGroup;
+    cutter.shapeType = shapeType;
+    cutter.active = active;
+    cutter.parameterBytes.clear();
+    AppendPOD(cutter.parameterBytes, parameters);
+    AssignCsgCutterTransform(center, rotation, cutter);
+    return entity.id();
+}
+
+EntityID CreateSmokeCsgBoxCutter(const Name receiverGroup, const Name shapeType, const b8 active, const VectorSingle halfExtents, const VectorSingle center, const VectorSingle rotation, mut World world){
+    CsgBoxShapeParameters parameters = CsgBoxShapeParameters();
+    parameters.halfExtents = f32x4(halfExtents);
+    return CreateSmokeCsgCutter<CsgBoxShapeParameters>(receiverGroup, shapeType, active, parameters, center, rotation, world);
+}
+
+EntityID CreateSmokeCsgPlaneCutter(const Name receiverGroup, const Name shapeType, const b8 active, const VectorSingle normalDistance, const VectorSingle center, const VectorSingle rotation, mut World world){
+    CsgPlaneShapeParameters parameters = CsgPlaneShapeParameters();
+    parameters.normalDistance = f32x4(normalDistance);
+    return CreateSmokeCsgCutter<CsgPlaneShapeParameters>(receiverGroup, shapeType, active, parameters, center, rotation, world);
+}
+
+EntityID CreateSmokeCsgPlaneCutter(const Name receiverGroup, const Name shapeType, const b8 active, const VectorSingle normalDistance, mut World world){
+    return CreateSmokeCsgPlaneCutter(receiverGroup, shapeType, active, normalDistance, VectorZero(), QuaternionIdentity(), world);
+}
+
+EntityID CreateSmokeCsgSphereCutter(const Name receiverGroup, const Name shapeType, const b8 active, const VectorSingle radius, const VectorSingle center, const VectorSingle rotation, mut World world){
+    CsgSphereShapeParameters parameters = CsgSphereShapeParameters();
+    parameters.radius = f32x4(radius);
+    return CreateSmokeCsgCutter<CsgSphereShapeParameters>(receiverGroup, shapeType, active, parameters, center, rotation, world);
+}
+
+EntityID CreateSmokeCsgSphereCutter(const Name receiverGroup, const Name shapeType, const b8 active, const VectorSingle radius, mut World world){
+    return CreateSmokeCsgSphereCutter(receiverGroup, shapeType, active, radius, VectorZero(), QuaternionIdentity(), world);
+}
+
+EntityID CreateSmokeCsgCapsuleCutter(const Name receiverGroup, const Name shapeType, const b8 active, const VectorSingle radiusHalfHeight, const VectorSingle center, const VectorSingle rotation, mut World world){
+    CsgCapsuleShapeParameters parameters = CsgCapsuleShapeParameters();
+    parameters.radiusHalfHeight = f32x4(radiusHalfHeight);
+    return CreateSmokeCsgCutter<CsgCapsuleShapeParameters>(receiverGroup, shapeType, active, parameters, center, rotation, world);
+}
+
+EntityID CreateSmokeCsgCapsuleCutter(const Name receiverGroup, const Name shapeType, const b8 active, const VectorSingle radiusHalfHeight, mut World world){
+    return CreateSmokeCsgCapsuleCutter(receiverGroup, shapeType, active, radiusHalfHeight, VectorZero(), QuaternionIdentity(), world);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void AddStaticCsgMeshReceiver(const EntityID entity, const Name receiverGroup, const b8 affectOpaquePass, const b8 affectTransparentPass, mut World world){
+    mut StaticCsgMeshComponent receiver = world.entity(entity).addComponent<StaticCsgMeshComponent>();
+    receiver.receiverGroup = receiverGroup;
+    receiver.affectOpaquePass = affectOpaquePass;
+    receiver.affectTransparentPass = affectTransparentPass;
+}
+
+void AddSkinnedCsgMeshReceiver(const EntityID entity, const Name receiverGroup, const b8 affectOpaquePass, const b8 affectTransparentPass, mut World world){
+    mut SkinnedCsgMeshComponent receiver = world.entity(entity).addComponent<SkinnedCsgMeshComponent>();
+    receiver.receiverGroup = receiverGroup;
+    receiver.affectOpaquePass = affectOpaquePass;
+    receiver.affectTransparentPass = affectTransparentPass;
+}
+
+void AssignCsgCutterTransform(const VectorSingle center, const VectorSingle rotation, mut CsgCutterComponent cutter){
+    MatrixSingle worldToShape = MatrixSingle();
+    MatrixSingle shapeToWorld = MatrixSingle();
+    ComputeCsgCutterTransforms(center, rotation, worldToShape, shapeToWorld);
+    cutter.worldToShape = f32x3x4(worldToShape);
+    cutter.shapeToWorld = f32x3x4(shapeToWorld);
+}
+
+void AssignCsgCutterMatrix(const MatrixSingle shapeToWorld, mut CsgCutterComponent cutter){
+    cutter.worldToShape = f32x3x4(Inverse(shapeToWorld));
+    cutter.shapeToWorld = f32x3x4(shapeToWorld);
+}
+
+b8 SetSmokeCsgCutterTransform(const EntityID cutterEntity, const VectorSingle center, const VectorSingle rotation, mut World world){
+    if(!world.hasComponent<CsgCutterComponent>(cutterEntity))
+        return false;
+    mut CsgCutterComponent cutter = world.entity(cutterEntity).getComponent<CsgCutterComponent>();
+    AssignCsgCutterTransform(center, rotation, cutter);
+    return true;
+}
+
+b8 SetSmokeCsgCutterMatrix(const EntityID cutterEntity, const MatrixSingle shapeToWorld, mut World world){
+    if(!world.hasComponent<CsgCutterComponent>(cutterEntity))
+        return false;
+    mut CsgCutterComponent cutter = world.entity(cutterEntity).getComponent<CsgCutterComponent>();
+    AssignCsgCutterMatrix(shapeToWorld, cutter);
+    return true;
+}
+
+void SetSmokeCsgCutterActive(const EntityID cutterEntity, const b8 active, mut World world){
+    mut CsgCutterComponent cutter = world.entity(cutterEntity).getComponent<CsgCutterComponent>();
+    cutter.active = active;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

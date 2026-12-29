@@ -1,0 +1,71 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_name("::NWB::Core::Metascript::Adhd::Compiler::InterfaceDispatchEntry")]
+extern class AdhdDispatchEntry{
+    u32 dispatchId;
+    StringView className;
+    StringView sourceFilePath;
+};
+
+[cpp_name("::NWB::Core::Metascript::Adhd::Compiler::InterfaceDispatchTable")]
+extern class AdhdDispatchTable{
+    StringView interfaceName;
+    Span<AdhdDispatchEntry> entries;
+};
+
+[cpp_name("::NWB::Core::Metascript::Adhd::Compiler::ProgrammaticGpuInstantiation")]
+extern class AdhdGpuInstantiation{
+    StringView targetName;
+    Span<GlobalString> templateArgs;
+    Span<GlobalString> extraModulePaths;
+    StringView shaderCustomName;
+};
+
+[cpp_name("::NWB::Core::Metascript::Adhd::Compiler::CompileOptions")]
+extern class AdhdLoweringOptions{
+    StringView source;
+    StringView virtualFilePath;
+    StringView shaderVirtualFilePath;
+    Span<GlobalString> macroDefinitions;
+    Span<GlobalString> cppIncludeDirectories;
+    Span<GlobalString> cppDefines;
+    Span<GlobalString> slangIncludeDirectories;
+    Span<GlobalString> slangDefines;
+    Span<StringView> reservedShaderDefines;
+    Span<AdhdDispatchTable> interfaceDispatchTables;
+    Span<AdhdGpuInstantiation> programmaticGpuInstantiations;
+    b8 enableAutoProjectCppIncludes;
+    b8 emitCpp;
+    b8 emitOnlyProgrammaticGpuEntrypoints;
+    b8 strictHalfRounding;
+    b8 strictRawBufferBounds;
+};
+
+[cpp_name("::NWB::Core::Metascript::Adhd::CompiledShaderEntrypointInfo")]
+extern class AdhdLoweredEntry{
+    GlobalString entryPoint;
+    u32 capabilityMask;
+};
+
+[cpp_name("::NWB::Core::Metascript::Adhd::CompiledSlangMetadata")]
+extern class AdhdLoweredMetadata{
+    b8 hasExternalIncludes;
+    AdhdCompilerList<AdhdLoweredEntry> entrypoints;
+    AdhdCompilerList<GlobalString> gpuDependencies;
+};
+
+[cpp_name("::NWB::Core::Metascript::Adhd::CompileResult")]
+extern class AdhdLoweringResult{
+    GlobalString generatedSlang;
+    AdhdLoweredMetadata slangMetadata;
+    AdhdCompilerList<MetascriptParseError> errors;
+};
+
+[cpp_name("::NWB::Core::Metascript::Adhd::Compiler::Compile")]
+extern b8 LowerAdhdShader(const AdhdLoweringOptions options, mut GlobalAllocator storage, mut AdhdLoweringResult result);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

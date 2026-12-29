@@ -1,0 +1,1172 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/system.adhd>
+#include <impl/ecs_physics/debug_draw/bodies.adhd>
+#include <impl/ecs_physics/debug_draw/shapes.adhd>
+#include <impl/ecs_physics/debug_draw/subsystems.adhd>
+#include <impl/ecs_physics/debug_draw/environment.adhd>
+#include <impl/ecs_physics/debug_draw/labels.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void BuildPhysicsDebugLinesCore<TSink : IPhysicsDebugLineSink>(
+    const PhysicsWorld world,
+    const PhysicsDebugDrawOptions options,
+    const PhysicsDebugScreenProjector projector,
+    const b8 useProjector,
+    const b8 hasSubsystems,
+    const Optional<const PhysicsSystem> physicsSystemOpt,
+    mut PhysicsDebugDrawScratch scratch,
+    mut TSink sink,
+    mut PhysicsDebugPhaseBudget budget
+){
+    if(options.maxLines == 0u)
+        return;
+
+    const b8 anyContactPass = options.drawContacts || options.drawSpeculativeContacts || options.drawContactImpulses || options.drawContactDetails;
+    const b8 anyJointPass = options.drawJoints || options.drawJointForces;
+
+    usize estimatedLines = 0u;
+    if(options.drawShapes)
+        estimatedLines += world.m_shapes.size() * 24u;
+    if(options.drawAabbs || options.drawFatAabbs)
+        estimatedLines += world.m_shapes.size() * 12u;
+    if(options.drawBroadPhaseTree)
+        estimatedLines += world.m_shapes.size() * 16u;
+    if(options.drawIslands)
+        estimatedLines += world.m_islands.size() * 12u;
+    if(options.drawBodyAxes || options.drawBodyOriginVsCom || options.drawVelocities || options.drawInertiaTensors || options.drawCcdAndFlags){
+        usize bodyMul = 5u;
+        if(options.drawInertiaTensors)
+            bodyMul = 41u;
+        estimatedLines += world.m_bodies.size() * bodyMul;
+    }
+    if(anyContactPass)
+        estimatedLines += world.m_contacts.size() * 6u;
+    if(anyJointPass)
+        estimatedLines += world.m_joints.size() * 16u;
+    if(hasSubsystems)
+        estimatedLines += 128u;
+    sink.reserve(Min(cast<usize>(options.maxLines), estimatedLines));
+
+    u32 reserveContacts = 0u;
+    u32 reserveJoints = 0u;
+    u32 reserveSubsystems = 0u;
+    if(options.maxLines >= 64u && (options.drawShapes || options.drawBroadPhaseTree)){
+        const u32 fifteenPct = Max(cast<u32>(16u), (options.maxLines * 15u) / 100u);
+        if(anyContactPass)
+            reserveContacts = fifteenPct;
+        if(anyJointPass)
+            reserveJoints = fifteenPct;
+        if(hasSubsystems)
+            reserveSubsystems = fifteenPct;
+    }
+    const u32 shapesPhaseLimit = options.maxLines - reserveContacts - reserveJoints - reserveSubsystems;
+    const u32 contactsPhaseLimit = options.maxLines - reserveJoints - reserveSubsystems;
+    const u32 jointsPhaseLimit = options.maxLines - reserveSubsystems;
+    budget.setPhaseLimit(shapesPhaseLimit);
+    scratch.beginBodyPosePass(world.m_bodies.size());
+
+    const VectorSingle aabbColor(0.45f, 0.90f, 0.90f, 0.65f);
+    const VectorSingle fatAabbColor(0.95f, 0.65f, 0.15f, 0.55f);
+    const VectorSingle contactColor(1.0f, 0.22f, 0.22f, 1.0f);
+    const VectorSingle speculativeContactColor(0.95f, 0.78f, 0.20f, 0.85f);
+    const VectorSingle jointColor(1.0f, 0.58f, 0.12f, 1.0f);
+    const VectorSingle disabledJointColor(0.55f, 0.42f, 0.30f, 0.55f);
+
+    if(options.drawShapes || options.drawAabbs || options.drawFatAabbs || options.drawMeshBvh){
+        const b8 computeInterpAabb = options.useInterpolatedTransforms && physicsSystemOpt.has_value();
+        for(usize si = 0u; si < world.m_shapes.size(); ++si){
+            const Shape shape = world.m_shapes[si];
+            if(!shape.alive() || shape.bodyId >= world.m_bodies.size())
+                continue;
+            const Body body = world.m_bodies[shape.bodyId];
+            if(!body.alive || (!options.drawDisabledBodies && body.setIndex == s_DisabledSetIndex) || body.setIndex >= world.m_solverSets.size() || body.localIndex >= world.m_solverSets[body.setIndex].sims.size())
+                continue;
+
+            VectorSingle bodyPos(0.0f);
+            VectorSingle bodyRot(0.0f, 0.0f, 0.0f, 1.0f);
+            b8 hasBodyPose = false;
+            Aabb3D cullAabb = shape.aabb;
+            if(computeInterpAabb){
+                ResolveDebugBodyTransformValuesCached(world, physicsSystemOpt, shape.bodyId, body, scratch, bodyPos, bodyRot);
+                hasBodyPose = true;
+                if(body.setIndex == s_AwakeSetIndex){
+                    const Transform3D simXf = world.m_solverSets[body.setIndex].sims[body.localIndex].transform;
+                    const b8 samePos = Vector3LessOrEqual(Abs(bodyPos - VectorSingle(simXf.position)), VectorSingle(0.0f));
+                    const b8 sameRot = Vector4LessOrEqual(Abs(bodyRot - VectorSingle(simXf.rotation)), VectorSingle(0.0f));
+                    if(!(samePos && sameRot)){
+                        VectorSingle interpMin(0.0f);
+                        VectorSingle interpMax(0.0f);
+                        ComputeShapeWorldAabbValues(shape, bodyPos, bodyRot, world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_compoundShapes, world.m_scaledShapes, world.m_chainShapes, world.m_sdfShapes, interpMin, interpMax);
+                        cullAabb = Aabb3D(interpMin, interpMax);
+                    }
+                }
+            }
+
+            if(useProjector && !projector.isAabbVisible(cullAabb))
+                continue;
+            if(IsPhysicsDebugPhaseFull(sink, budget)){
+                budget.noteOverflow();
+                break;
+            }
+
+            if(options.drawAabbs)
+                AppendPhysicsDebugAabbEdges(VectorSingle(cullAabb.lowerBound), VectorSingle(cullAabb.upperBound), aabbColor, sink, budget);
+            if(options.drawFatAabbs && shape.proxyKey != s_NullIndex){
+                const Aabb3D fBox = world.m_broadPhase.fatAabb(shape.proxyKey);
+                AppendPhysicsDebugAabbEdges(VectorSingle(fBox.lowerBound), VectorSingle(fBox.upperBound), fatAabbColor, sink, budget);
+            }
+            if(!options.drawShapes && !(options.drawMeshBvh && (shape.type == ShapeType::Mesh || shape.type == ShapeType::Compound || shape.type == ShapeType::Scaled || shape.type == ShapeType::Chain)))
+                continue;
+            if(!hasBodyPose)
+                ResolveDebugBodyTransformValuesCached(world, physicsSystemOpt, shape.bodyId, body, scratch, bodyPos, bodyRot);
+            const VectorSingle color = ResolveDebugShapeColor(world, shape, body, options);
+            AppendPhysicsDebugSingleShape(world, shape, bodyPos, bodyRot, projector, useProjector, options.drawShapes, options.drawMeshBvh, options.deduplicateMeshEdges, color, scratch, sink, budget);
+        }
+    }
+
+    if(options.drawBroadPhaseTree && !(IsPhysicsDebugPhaseFull(sink, budget) && budget.dropped() > 0u))
+        AppendPhysicsDebugBroadPhaseTrees(world, projector, useProjector, sink, budget);
+
+    if(options.drawIslands && !(IsPhysicsDebugPhaseFull(sink, budget) && budget.dropped() > 0u))
+        AppendPhysicsDebugIslands(world, options, projector, useProjector, physicsSystemOpt, scratch, sink, budget);
+
+    if((options.drawBodyAxes || options.drawBodyOriginVsCom || options.drawVelocities || options.drawInertiaTensors || options.drawCcdAndFlags) && !(IsPhysicsDebugPhaseFull(sink, budget) && budget.dropped() > 0u)){
+        for(usize bi = 0u; bi < world.m_bodies.size(); ++bi){
+            const Body body = world.m_bodies[bi];
+            if(!body.alive || (!options.drawDisabledBodies && body.setIndex == s_DisabledSetIndex) || body.setIndex >= world.m_solverSets.size() || body.localIndex >= world.m_solverSets[body.setIndex].sims.size())
+                continue;
+            const BodySim sim = world.m_solverSets[body.setIndex].sims[body.localIndex];
+            VectorSingle bodyPos(0.0f);
+            VectorSingle bodyRot(0.0f, 0.0f, 0.0f, 1.0f);
+            ResolveDebugBodyTransformValuesCached(world, physicsSystemOpt, cast<u32>(bi), body, scratch, bodyPos, bodyRot);
+            const VectorSingle origin = bodyPos;
+            const VectorSingle c = TransformDebugPoint(bodyPos, bodyRot, sim.localCenter());
+            f32 bodyCullRadius = 0.35f;
+            b8 hasOriginOffset = false;
+            if(options.drawBodyOriginVsCom){
+                const VectorSingle originSq = VectorSingle(LengthSq(VectorSingle(c - origin, 0.0f).xyz));
+                if(originSq.x > 1.0e-6f){
+                    hasOriginOffset = true;
+                    bodyCullRadius = Max(bodyCullRadius, Sqrt(originSq).x + 0.1f);
+                }
+            }
+            VectorSingle linVelArrow(0.0f);
+            VectorSingle angVelArrow(0.0f);
+            b8 drawLinVel = false;
+            b8 drawAngVel = false;
+            if(options.drawVelocities && body.setIndex == s_AwakeSetIndex && body.localIndex < world.m_solverSets[body.setIndex].states.size()){
+                const BodyState st = world.m_solverSets[body.setIndex].states[body.localIndex];
+                f32 velOutLen = 0.0f;
+                if(ScaleAndClampDebugVector(VectorSingle(st.linearVelocity), 0.2f, 1.0e-5f, 3.0f, linVelArrow, velOutLen)){
+                    bodyCullRadius = Max(bodyCullRadius, velOutLen + 0.1f);
+                    drawLinVel = true;
+                }
+                if(ScaleAndClampDebugVector(VectorSingle(st.angularVelocity), 0.15f, 1.0e-5f, 2.0f, angVelArrow, velOutLen)){
+                    bodyCullRadius = Max(bodyCullRadius, velOutLen + 0.1f);
+                    drawAngVel = true;
+                }
+            }
+            if(options.drawInertiaTensors){
+                const f32 inertiaCullR = ComputeBodyInertiaCullBound(sim.invInertiaLocal, sim.centerInvMass.w);
+                if(inertiaCullR > 0.0f)
+                    bodyCullRadius = Max(bodyCullRadius, inertiaCullR + 0.05f);
+            }
+
+            if(useProjector && !projector.isSphereVisible(c, bodyCullRadius))
+                continue;
+            if(IsPhysicsDebugPhaseFull(sink, budget)){
+                budget.noteOverflow();
+                break;
+            }
+            VectorSingle inEx(0.0f);
+            VectorSingle inEy(0.0f);
+            VectorSingle inEz(0.0f);
+            f32 inMaxR = 0.0f;
+            const b8 drawInertia = options.drawInertiaTensors && ComputeBodyInertiaEllipsoidAxes(sim.invInertiaLocal, sim.centerInvMass.w, bodyRot, inEx, inEy, inEz, inMaxR);
+            if(options.drawBodyAxes)
+                AppendPhysicsDebugMiniAxes(c, bodyRot, 0.18f, sink, budget);
+            if(hasOriginOffset){
+                const VectorSingle comLinkColor(0.95f, 0.70f, 0.25f, 0.90f);
+                AppendPhysicsDebugLine(origin, c, comLinkColor, sink, budget);
+                AppendPhysicsDebugCrossMarker(origin, 0.06f, comLinkColor, sink, budget);
+            }
+            if(drawLinVel)
+                AppendPhysicsDebugCompactArrow(c, c + linVelArrow, 0.10f, 0.04f, VectorSingle(0.20f, 0.95f, 0.95f, 0.95f), sink, budget);
+            if(drawAngVel)
+                AppendPhysicsDebugCompactArrow(c, c + angVelArrow, 0.09f, 0.04f, VectorSingle(0.95f, 0.35f, 0.95f, 0.95f), sink, budget);
+            if(drawInertia)
+                AppendPhysicsDebugSphereWireframeAxes(c, inEx, inEy, inEz, VectorSingle(0.98f, 0.78f, 0.20f, 0.85f), sink, budget);
+            if(options.drawCcdAndFlags){
+                const b8 isBullet = (body.flags & cast<u32>(BodyFlags::IsBullet)) != 0u;
+                const b8 hadToi = (body.flags & cast<u32>(BodyFlags::HadTimeOfImpact)) != 0u;
+                const b8 isFast = (body.flags & cast<u32>(BodyFlags::IsFast)) != 0u;
+                const b8 isCapped = (body.flags & cast<u32>(BodyFlags::IsSpeedCapped)) != 0u;
+                if(isBullet || hadToi){
+                    VectorSingle flagCol(0.25f, 0.98f, 1.0f, 0.95f);
+                    f32 dSz = 0.09f;
+                    if(hadToi){
+                        flagCol = VectorSingle(1.0f, 0.96f, 0.35f, 0.98f);
+                        dSz = 0.13f;
+                    }
+                    const VectorSingle dx(dSz, 0.0f, 0.0f, 0.0f);
+                    const VectorSingle dy(0.0f, dSz, 0.0f, 0.0f);
+                    const VectorSingle dz(0.0f, 0.0f, dSz, 0.0f);
+                    AppendPhysicsDebugLine(c + dx, c + dy, flagCol, sink, budget);
+                    AppendPhysicsDebugLine(c + dy, c - dx, flagCol, sink, budget);
+                    AppendPhysicsDebugLine(c - dx, c - dy, flagCol, sink, budget);
+                    AppendPhysicsDebugLine(c - dy, c + dx, flagCol, sink, budget);
+                    AppendPhysicsDebugLine(c + dz, c + dy, flagCol, sink, budget);
+                    AppendPhysicsDebugLine(c + dy, c - dz, flagCol, sink, budget);
+                }
+                if(isFast || isCapped){
+                    VectorSingle spdCol(0.98f, 0.85f, 0.15f, 0.90f);
+                    if(isCapped)
+                        spdCol = VectorSingle(0.98f, 0.35f, 0.15f, 0.95f);
+                    AppendPhysicsDebugCircle(c, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), 0.14f, spdCol, sink, budget);
+                }
+                const u32 linLockMask = body.flags & (cast<u32>(BodyFlags::LockLinearX) | cast<u32>(BodyFlags::LockLinearY) | cast<u32>(BodyFlags::LockLinearZ));
+                if(linLockMask != 0u){
+                    const VectorSingle lockLinCol(0.98f, 0.30f, 0.35f, 0.90f);
+                    if((linLockMask & cast<u32>(BodyFlags::LockLinearX)) != 0u)
+                        AppendPhysicsDebugLine(c + VectorSingle(0.11f, -0.03f, 0.0f, 0.0f), c + VectorSingle(0.11f, 0.03f, 0.0f, 0.0f), lockLinCol, sink, budget);
+                    if((linLockMask & cast<u32>(BodyFlags::LockLinearY)) != 0u)
+                        AppendPhysicsDebugLine(c + VectorSingle(-0.03f, 0.11f, 0.0f, 0.0f), c + VectorSingle(0.03f, 0.11f, 0.0f, 0.0f), lockLinCol, sink, budget);
+                    if((linLockMask & cast<u32>(BodyFlags::LockLinearZ)) != 0u)
+                        AppendPhysicsDebugLine(c + VectorSingle(0.0f, -0.03f, 0.11f, 0.0f), c + VectorSingle(0.0f, 0.03f, 0.11f, 0.0f), lockLinCol, sink, budget);
+                }
+                const u32 angLockMask = body.flags & (cast<u32>(BodyFlags::LockAngularX) | cast<u32>(BodyFlags::LockAngularY) | cast<u32>(BodyFlags::LockAngularZ));
+                if(angLockMask != 0u){
+                    const VectorSingle lockAngCol(0.98f, 0.65f, 0.15f, 0.90f);
+                    if((angLockMask & cast<u32>(BodyFlags::LockAngularX)) != 0u)
+                        AppendPhysicsDebugLine(c + VectorSingle(-0.12f, -0.025f, -0.025f, 0.0f), c + VectorSingle(-0.12f, 0.025f, 0.025f, 0.0f), lockAngCol, sink, budget);
+                    if((angLockMask & cast<u32>(BodyFlags::LockAngularY)) != 0u)
+                        AppendPhysicsDebugLine(c + VectorSingle(-0.025f, -0.12f, -0.025f, 0.0f), c + VectorSingle(0.025f, -0.12f, 0.025f, 0.0f), lockAngCol, sink, budget);
+                    if((angLockMask & cast<u32>(BodyFlags::LockAngularZ)) != 0u)
+                        AppendPhysicsDebugLine(c + VectorSingle(-0.025f, -0.025f, -0.12f, 0.0f), c + VectorSingle(0.025f, 0.025f, -0.12f, 0.0f), lockAngCol, sink, budget);
+                }
+            }
+        }
+    }
+
+    budget.setPhaseLimit(contactsPhaseLimit);
+
+    if(anyContactPass){
+        const VectorSingle sensorContactColor(0.92f, 0.32f, 0.95f, 0.90f);
+        const VectorSingle impulseBarColor(1.0f, 0.82f, 0.15f, 0.98f);
+        const VectorSingle frictionColor(0.95f, 0.88f, 0.25f, 0.95f);
+        const VectorSingle surfaceVelColor(0.20f, 0.95f, 0.78f, 0.95f);
+        const VectorSingle rollingColor(0.98f, 0.48f, 0.65f, 0.95f);
+        const VectorSingle twistColor(0.25f, 0.88f, 0.98f, 0.95f);
+        for(usize ci = 0u; ci < world.m_contacts.size(); ++ci){
+            const Contact c = world.m_contacts[ci];
+            if((c.flags & cast<u32>(ContactFlags::Alive)) == 0u || c.manifold.pointCount() == 0u)
+                continue;
+            const b8 isSensor = (c.flags & cast<u32>(ContactFlags::Sensor)) != 0u;
+            const b8 isTouching = (c.flags & cast<u32>(ContactFlags::Touching)) != 0u;
+            if(!isTouching && !options.drawSpeculativeContacts)
+                continue;
+            VectorSingle activeContactColor = speculativeContactColor;
+            if(isSensor)
+                activeContactColor = sensorContactColor;
+            else if(isTouching)
+                activeContactColor = contactColor;
+            const VectorSingle n = c.manifold.normal();
+            const b8 drawBaseContact = options.drawContacts || (!isTouching && options.drawSpeculativeContacts);
+            const u32 pCount = Min(c.manifold.pointCount(), cast<u32>(s_MaxManifoldPoints));
+            VectorSingle centroidSum(0.0f);
+            u32 visiblePtCount = 0u;
+            for(u32 pi = 0u; pi < pCount; ++pi){
+                const ManifoldPoint mp = c.manifold.points[pi];
+                const VectorSingle p = mp.point();
+                centroidSum = centroidSum + p;
+                if(useProjector && !projector.isSphereVisible(p, 0.85f))
+                    continue;
+                ++visiblePtCount;
+                if(IsPhysicsDebugPhaseFull(sink, budget)){
+                    budget.noteOverflow();
+                    break;
+                }
+                if(drawBaseContact){
+                    f32 normLen = 0.2f;
+                    if(!isSensor && options.drawContactImpulses)
+                        normLen = Clamp(0.12f + mp.normalImpulse() * 0.05f, 0.12f, 0.8f);
+                    AppendPhysicsDebugCompactArrow(p, p + n * normLen, 0.06f, 0.028f, activeContactColor, sink, budget);
+                    f32 crossHalf = 0.05f;
+                    if(!isSensor && !c.manifold.isPersisted(pi))
+                        crossHalf = 0.065f;
+                    AppendPhysicsDebugCrossMarker(p, crossHalf, activeContactColor, sink, budget);
+                }
+                if(!isSensor && options.drawContactImpulses && mp.normalImpulse() > 1.0e-5f){
+                    const f32 impLen = Clamp(0.08f + mp.normalImpulse() * 0.08f, 0.08f, 1.0f);
+                    const VectorSingle impStart = p + n * 0.02f;
+                    AppendPhysicsDebugCompactArrow(impStart, impStart + n * impLen, 0.07f, 0.032f, impulseBarColor, sink, budget);
+                }
+                if(!isSensor && options.drawContactDetails && mp.separation() < -1.0e-4f){
+                    const f32 depth = Min(-mp.separation(), 0.5f);
+                    AppendPhysicsDebugLine(p, p - n * depth, VectorSingle(0.95f, 0.15f, 0.85f, 0.95f), sink, budget);
+                }
+            }
+            if(!isSensor && options.drawContactDetails && visiblePtCount > 0u && pCount > 0u && !IsPhysicsDebugPhaseFull(sink, budget)){
+                const VectorSingle centroid = centroidSum * (1.0f / cast<f32>(pCount));
+                const b8 hasFrictionImpulse = c.manifold.frictionImpulse.x != 0.0f || c.manifold.frictionImpulse.y != 0.0f;
+                if(hasFrictionImpulse){
+                    VectorSingle tU(0.0f);
+                    VectorSingle tV(0.0f);
+                    ComputeTangentBasisFromUnitNormal(n, tU, tV);
+                    if((c.flags & cast<u32>(ContactFlags::HasAnisotropicFriction)) != 0u){
+                        const VectorSingle dir(c.material.frictionDirection.x, c.material.frictionDirection.y, c.material.frictionDirection.z, 0.0f);
+                        const VectorSingle proj = VectorSingle(dir - n * Dot(dir.xyz, n.xyz), 0.0f);
+                        if(LengthSq(proj.xyz) > 1.0e-10f){
+                            tU = SafeNormalizeVec3(proj, tU);
+                            tV = SafeNormalizeVec3(Cross(n, tU), tV);
+                        }
+                    }
+                    const VectorSingle frictionVec = ClampDebugVectorLength((tU * c.manifold.frictionImpulse.x + tV * c.manifold.frictionImpulse.y) * 0.05f, 0.5f);
+                    if(LengthSq(VectorSingle(frictionVec, 0.0f).xyz) > 1.0e-6f)
+                        AppendPhysicsDebugCompactArrow(centroid, centroid + frictionVec, 0.07f, 0.03f, frictionColor, sink, budget);
+                }
+                const f32 twistImp = c.manifold.twistImpulse();
+                if(Abs(VectorSingle(twistImp)).x > 1.0e-5f){
+                    VectorSingle twU(0.0f);
+                    VectorSingle twV(0.0f);
+                    ComputeTangentBasisFromUnitNormal(n, twU, twV);
+                    const f32 sweep = Clamp(twistImp * 0.4f, -1.25f * s_Pi, 1.25f * s_Pi);
+                    if(sweep >= 0.0f)
+                        AppendPhysicsDebugArc(centroid + n * 0.02f, twU, twV, 0.12f, 0.0f, sweep, twistColor, sink, budget);
+                    else
+                        AppendPhysicsDebugArc(centroid + n * 0.02f, twU, twV, 0.12f, sweep, 0.0f, twistColor, sink, budget);
+                }
+                const VectorSingle rollImp = c.manifold.rollingImpulse();
+                VectorSingle rollArrow(0.0f);
+                f32 rollOutLen = 0.0f;
+                if(ScaleAndClampDebugVector(rollImp, 0.2f, 1.0e-5f, 0.45f, rollArrow, rollOutLen))
+                    AppendPhysicsDebugCompactArrow(centroid, centroid + rollArrow, 0.06f, 0.028f, rollingColor, sink, budget);
+                if((c.flags & cast<u32>(ContactFlags::HasSurfaceVelocity)) != 0u){
+                    VectorSingle surfArrow(0.0f);
+                    f32 surfOutLen = 0.0f;
+                    if(ScaleAndClampDebugVector(VectorSingle(c.material.surfaceVelocity), 0.25f, 1.0e-5f, 0.8f, surfArrow, surfOutLen))
+                        AppendPhysicsDebugCompactArrow(centroid + n * 0.03f, centroid + n * 0.03f + surfArrow, 0.08f, 0.032f, surfaceVelColor, sink, budget);
+                }
+            }
+            if(IsPhysicsDebugPhaseFull(sink, budget))
+                break;
+        }
+    }
+
+    budget.setPhaseLimit(jointsPhaseLimit);
+
+    if(anyJointPass){
+        const VectorSingle springCol(0.30f, 0.92f, 0.55f, 0.90f);
+        const VectorSingle motorCol(0.30f, 0.92f, 0.85f, 0.95f);
+        const VectorSingle slerpCol(0.92f, 0.35f, 0.95f, 0.95f);
+        for(usize ji = 0u; ji < world.m_joints.size(); ++ji){
+            const Joint j = world.m_joints[ji];
+            if(!j.alive())
+                continue;
+            const u32 bAId = j.edges[0u].bodyId;
+            const u32 bBId = j.edges[1u].bodyId;
+            if(bAId >= world.m_bodies.size() || bBId >= world.m_bodies.size())
+                continue;
+            const Body bA = world.m_bodies[bAId];
+            const Body bB = world.m_bodies[bBId];
+            if(!bA.alive || !bB.alive || (!options.drawDisabledBodies && (!j.enabled() || bA.setIndex == s_DisabledSetIndex || bB.setIndex == s_DisabledSetIndex)))
+                continue;
+            if(bA.setIndex >= world.m_solverSets.size() || bB.setIndex >= world.m_solverSets.size())
+                continue;
+            if(bA.localIndex >= world.m_solverSets[bA.setIndex].sims.size() || bB.localIndex >= world.m_solverSets[bB.setIndex].sims.size())
+                continue;
+            const BodySim simA = world.m_solverSets[bA.setIndex].sims[bA.localIndex];
+            const BodySim simB = world.m_solverSets[bB.setIndex].sims[bB.localIndex];
+            VectorSingle posA(0.0f);
+            VectorSingle rotA(0.0f, 0.0f, 0.0f, 1.0f);
+            ResolveDebugBodyTransformValuesCached(world, physicsSystemOpt, bAId, bA, scratch, posA, rotA);
+            VectorSingle posB(0.0f);
+            VectorSingle rotB(0.0f, 0.0f, 0.0f, 1.0f);
+            ResolveDebugBodyTransformValuesCached(world, physicsSystemOpt, bBId, bB, scratch, posB, rotB);
+            const VectorSingle cA = TransformDebugPoint(posA, rotA, simA.localCenter());
+            const VectorSingle cB = TransformDebugPoint(posB, rotB, simB.localCenter());
+            const VectorSingle aA = TransformPointValues(posA, rotA, j.localAnchorA());
+            const VectorSingle aB = TransformPointValues(posB, rotB, j.localAnchorB());
+            const VectorSingle qA = SafeNormalizeQuat(rotA);
+
+            VectorSingle preAxisA(0.0f);
+            VectorSingle preDistDir(0.0f);
+            VectorSingle preRestPt(0.0f);
+            VectorSingle preMinPt(0.0f);
+            VectorSingle preMaxPt(0.0f);
+            b8 hasPreLimits = false;
+            VectorSingle preTargetPos(0.0f);
+            VectorSingle preGroundA(0.0f);
+            VectorSingle preGroundB(0.0f);
+            b8 hasPulleyAnchors = false;
+            VectorSingle sixLinLo(0.0f);
+            VectorSingle sixLinHi(0.0f);
+            b8 hasSixLinLimit = false;
+            VectorSingle sixU(1.0f, 0.0f, 0.0f, 0.0f);
+            VectorSingle sixV(0.0f, 1.0f, 0.0f, 0.0f);
+            VectorSingle sixW(0.0f, 0.0f, 1.0f, 0.0f);
+
+            if(j.type == JointType::Distance){
+                preAxisA = SafeNormalizeVec3(Vector3Rotate(j.localAxisA(), qA), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                preDistDir = SafeNormalizeVec3(VectorSingle(aB - aA, 0.0f), preAxisA);
+                preRestPt = aA + preDistDir * j.length();
+                if(j.enableLimit() && j.minLength() <= j.maxLength()){
+                    hasPreLimits = true;
+                    preMinPt = aA + preDistDir * Min(j.minLength(), 100.0f);
+                    preMaxPt = aA + preDistDir * Min(j.maxLength(), 100.0f);
+                }
+            }
+            else if(j.type == JointType::Prismatic || j.type == JointType::Wheel){
+                preAxisA = SafeNormalizeVec3(Vector3Rotate(j.localAxisA(), qA), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                f32 lo = -0.3f;
+                f32 hi = 0.3f;
+                if(j.type == JointType::Wheel){
+                    lo = -0.25f;
+                    hi = 0.25f;
+                }
+                if(j.enableLimit() && j.lowerLimit() <= j.upperLimit()){
+                    lo = Clamp(j.lowerLimit(), -100.0f, 100.0f);
+                    hi = Clamp(j.upperLimit(), -100.0f, 100.0f);
+                }
+                preMinPt = aA + preAxisA * lo;
+                preMaxPt = aA + preAxisA * hi;
+                hasPreLimits = true;
+            }
+            else if(j.type == JointType::Motor){
+                preTargetPos = TransformPointValues(posA, rotA, j.localAnchorA() + j.linearOffset());
+            }
+            else if(j.type == JointType::Pulley && j.extraDataIndex < world.m_jointExtraData.size()){
+                const JointExtraData ex = world.m_jointExtraData[j.extraDataIndex];
+                preGroundA = VectorSingle(ex.groundAnchorA);
+                preGroundB = VectorSingle(ex.groundAnchorB);
+                hasPulleyAnchors = true;
+            }
+            else if(j.type == JointType::Path && j.extraDataIndex < world.m_jointExtraData.size()){
+                const JointExtraData ex = world.m_jointExtraData[j.extraDataIndex];
+                scratch.pathWorldScratch.clear();
+                scratch.pathWorldScratch.reserve(ex.pathPoints.size());
+                for(usize pi = 0u; pi < ex.pathPoints.size(); ++pi)
+                    scratch.pathWorldScratch.push_back(f32x4(aA + Vector3Rotate(VectorSingle(ex.pathPoints[pi]), qA), 0.0f));
+            }
+            else if(j.type == JointType::SixDof){
+                ComputePhysicsDebugSixDofBasis(j, qA, sixU, sixV, sixW);
+                if(j.extraDataIndex < world.m_jointExtraData.size()){
+                    const JointExtraData ex = world.m_jointExtraData[j.extraDataIndex];
+                    for(u32 ax = 0u; ax < 3u; ++ax){
+                        if(ex.sixDofAxes[ax].motion == JointMotion::Limited){
+                            hasSixLinLimit = true;
+                            const f32 l = Clamp(ex.sixDofAxes[ax].lowerLimit, -10.0f, 10.0f);
+                            const f32 h = Clamp(ex.sixDofAxes[ax].upperLimit, -10.0f, 10.0f);
+                            if(ax == 0u){ sixLinLo = VectorSetX(sixLinLo, l); sixLinHi = VectorSetX(sixLinHi, h); }
+                            else if(ax == 1u){ sixLinLo = VectorSetY(sixLinLo, l); sixLinHi = VectorSetY(sixLinHi, h); }
+                            else{ sixLinLo = VectorSetZ(sixLinLo, l); sixLinHi = VectorSetZ(sixLinHi, h); }
+                        }
+                    }
+                }
+            }
+
+            if(useProjector){
+                const VectorSingle marginVec(0.4f, 0.4f, 0.4f, 0.0f);
+                VectorSingle jLo = Min(Min(cA, aA), Min(aB, cB));
+                VectorSingle jHi = Max(Max(cA, aA), Max(aB, cB));
+                if(j.type == JointType::Distance){
+                    jLo = Min(jLo, preRestPt);
+                    jHi = Max(jHi, preRestPt);
+                    if(hasPreLimits){
+                        jLo = Min(jLo, Min(preMinPt, preMaxPt));
+                        jHi = Max(jHi, Max(preMinPt, preMaxPt));
+                    }
+                }
+                else if(j.type == JointType::Prismatic || j.type == JointType::Wheel){
+                    jLo = Min(jLo, Min(preMinPt, preMaxPt));
+                    jHi = Max(jHi, Max(preMinPt, preMaxPt));
+                }
+                else if(j.type == JointType::Motor){
+                    jLo = Min(jLo, preTargetPos);
+                    jHi = Max(jHi, preTargetPos);
+                }
+                else if(j.type == JointType::Pulley && hasPulleyAnchors){
+                    jLo = Min(jLo, Min(preGroundA, preGroundB));
+                    jHi = Max(jHi, Max(preGroundA, preGroundB));
+                }
+                else if(j.type == JointType::Path && j.extraDataIndex < world.m_jointExtraData.size()){
+                    for(usize pi = 0u; pi < scratch.pathWorldScratch.size(); ++pi){
+                        const VectorSingle wp = VectorSingle(scratch.pathWorldScratch[pi]);
+                        jLo = Min(jLo, wp);
+                        jHi = Max(jHi, wp);
+                    }
+                }
+                else if(j.type == JointType::SixDof && hasSixLinLimit){
+                    const VectorSingle localCenter = (sixLinLo + sixLinHi) * 0.5f;
+                    const VectorSingle boxExt = Max((sixLinHi - sixLinLo) * 0.5f, VectorSingle(0.02f));
+                    const VectorSingle boxCenterW = aA + sixU * localCenter.x + sixV * localCenter.y + sixW * localCenter.z;
+                    const VectorSingle absExtent = Abs(sixU * boxExt.x) + Abs(sixV * boxExt.y) + Abs(sixW * boxExt.z);
+                    jLo = Min(jLo, boxCenterW - absExtent);
+                    jHi = Max(jHi, boxCenterW + absExtent);
+                }
+                jLo = jLo - marginVec;
+                jHi = jHi + marginVec;
+                if(!projector.isAabbVisible(Aabb3D(jLo, jHi)))
+                    continue;
+            }
+            if(IsPhysicsDebugPhaseFull(sink, budget)){
+                budget.noteOverflow();
+                break;
+            }
+
+            if(options.drawJoints){
+                VectorSingle activeJointColor = jointColor;
+                if(!j.enabled() || bA.setIndex == s_DisabledSetIndex || bB.setIndex == s_DisabledSetIndex)
+                    activeJointColor = disabledJointColor;
+                AppendPhysicsDebugLine(cA, aA, activeJointColor, sink, budget);
+                if(j.type != JointType::Rope && j.type != JointType::Pulley)
+                    AppendPhysicsDebugLine(aA, aB, activeJointColor, sink, budget);
+                AppendPhysicsDebugLine(aB, cB, activeJointColor, sink, budget);
+
+                if(j.type == JointType::Distance){
+                    VectorSingle dU(0.0f);
+                    VectorSingle dV(0.0f);
+                    ComputePhysicsDebugBasisFromUnitAxis(preDistDir, dU, dV);
+                    AppendPhysicsDebugLine(preRestPt - dU * 0.08f, preRestPt + dU * 0.08f, activeJointColor, sink, budget);
+                    if(j.enableSpring())
+                        AppendPhysicsDebugSpringCoil(aA, aB, 0.04f, springCol, sink, budget);
+                    if(hasPreLimits){
+                        AppendPhysicsDebugLine(preMinPt - dV * 0.1f, preMinPt + dV * 0.1f, activeJointColor, sink, budget);
+                        AppendPhysicsDebugLine(preMaxPt - dV * 0.1f, preMaxPt + dV * 0.1f, activeJointColor, sink, budget);
+                    }
+                }
+                else if(j.type == JointType::Spherical){
+                    const VectorSingle qB = SafeNormalizeQuat(rotB);
+                    const VectorSingle axisA = SafeNormalizeVec3(Vector3Rotate(j.localAxisA(), qA), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                    const VectorSingle axisB = SafeNormalizeVec3(Vector3Rotate(j.localAxisB(), qB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                    AppendPhysicsDebugLine(aA, aA + axisA * 0.25f, activeJointColor, sink, budget);
+                    AppendPhysicsDebugLine(aB, aB + axisB * 0.25f, activeJointColor, sink, budget);
+                    if(j.enableLimit() && (j.swingLimit > 0.0f || j.swingLimitY > 0.0f)){
+                        VectorSingle locU1(0.0f);
+                        VectorSingle locU2(0.0f);
+                        ComputeTangentBasisFromUnitNormal(SafeNormalizeVec3(j.localAxisA(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)), locU1, locU2);
+                        const VectorSingle jU = SafeNormalizeVec3(Vector3Rotate(locU1, qA), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+                        const VectorSingle jV = SafeNormalizeVec3(Vector3Rotate(locU2, qA), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+                        AppendPhysicsDebugSwingCone(aA, axisA, jU, jV, j.swingLimit, j.swingLimitY, 0.25f, activeJointColor, sink, budget);
+                    }
+                    const b8 drawSphTwist = j.enableTwistLimit() && j.lowerLimit() <= j.upperLimit();
+                    if(drawSphTwist){
+                        const VectorSingle qTarget = SafeNormalizeQuat(QuaternionMultiply(qA, VectorSingle(j.referenceRotation)));
+                        VectorSingle twU(0.0f);
+                        VectorSingle twV(0.0f);
+                        VectorSingle localRefU(0.0f);
+                        ComputePhysicsJointRefBasis(axisA, j.localAxisA(), qTarget, twU, twV, localRefU);
+                        const f32 lo = Clamp(j.lowerLimit(), -s_Pi, s_Pi);
+                        const f32 hi = Clamp(j.upperLimit(), -s_Pi, s_Pi);
+                        if(lo <= hi){
+                            VectorSingle arcS(0.0f);
+                            VectorSingle arcE(0.0f);
+                            AppendPhysicsDebugArcWithEndpoints(aA, twU, twV, 0.16f, lo, hi, activeJointColor, sink, budget, arcS, arcE);
+                            AppendPhysicsDebugLine(aA, arcS, activeJointColor, sink, budget);
+                            AppendPhysicsDebugLine(aA, arcE, activeJointColor, sink, budget);
+                        }
+                        const VectorSingle curRotU = Vector3Rotate(localRefU, qB);
+                        const VectorSingle curProjU = curRotU - axisA * Dot(curRotU.xyz, axisA.xyz);
+                        if(LengthSq(VectorSingle(curProjU, 0.0f).xyz) > s_NormalizeEpsilonSq)
+                            AppendPhysicsDebugLine(aA, aA + SafeNormalizeVec3(curProjU, twU) * 0.18f, VectorSingle(1.0f, 0.95f, 0.45f, 0.95f), sink, budget);
+                    }
+                    if(j.extraDataIndex < world.m_jointExtraData.size()){
+                        const JointExtraData ex = world.m_jointExtraData[j.extraDataIndex];
+                        if(ex.enableSlerpDrive){
+                            const VectorSingle qSlerp = SafeNormalizeQuat(QuaternionMultiply(qA, VectorSingle(ex.targetOrientation)));
+                            AppendPhysicsDebugMiniAxes(aA, qSlerp, 0.13f, sink, budget);
+                        }
+                    }
+                }
+                else if(j.type == JointType::Revolute){
+                    const VectorSingle qB = SafeNormalizeQuat(rotB);
+                    const VectorSingle axisA = SafeNormalizeVec3(Vector3Rotate(j.localAxisA(), qA), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                    AppendPhysicsDebugLine(aA - axisA * 0.2f, aA + axisA * 0.2f, activeJointColor, sink, budget);
+                    const VectorSingle qTarget = SafeNormalizeQuat(QuaternionMultiply(qA, VectorSingle(j.referenceRotation)));
+                    VectorSingle refU(0.0f);
+                    VectorSingle refV(0.0f);
+                    VectorSingle localRefU(0.0f);
+                    ComputePhysicsJointRefBasis(axisA, j.localAxisA(), qTarget, refU, refV, localRefU);
+                    AppendPhysicsDebugCircle(aA, refU, refV, 0.15f, activeJointColor, sink, budget);
+                    const VectorSingle curRotU = Vector3Rotate(localRefU, qB);
+                    const VectorSingle curProjU = curRotU - axisA * Dot(curRotU.xyz, axisA.xyz);
+                    if(LengthSq(VectorSingle(curProjU, 0.0f).xyz) > s_NormalizeEpsilonSq){
+                        const VectorSingle curDir = SafeNormalizeVec3(curProjU, refU);
+                        AppendPhysicsDebugLine(aA, aA + curDir * 0.18f, VectorSingle(1.0f, 0.95f, 0.45f, 0.98f), sink, budget);
+                    }
+                    if(j.enableLimit() && j.lowerLimit() <= j.upperLimit()){
+                        const f32 span = Min(j.upperLimit() - j.lowerLimit(), 2.0f * s_Pi);
+                        VectorSingle arcS(0.0f);
+                        VectorSingle arcE(0.0f);
+                        AppendPhysicsDebugArcWithEndpoints(aA, refU, refV, 0.18f, j.lowerLimit(), j.lowerLimit() + span, activeJointColor, sink, budget, arcS, arcE);
+                        AppendPhysicsDebugLine(aA, arcS, activeJointColor, sink, budget);
+                        AppendPhysicsDebugLine(aA, arcE, activeJointColor, sink, budget);
+                    }
+                    if(j.enableSpring()){
+                        VectorSingle sT(0.0f);
+                        VectorSingle cT(0.0f);
+                        VectorSinCos(sT, cT, VectorSingle(j.springTarget, 0.0f, 0.0f, 0.0f));
+                        const VectorSingle sprDir = refU * cT.x + refV * sT.x;
+                        AppendPhysicsDebugLine(aA + sprDir * 0.12f, aA + sprDir * 0.21f, springCol, sink, budget);
+                    }
+                }
+                else if(j.type == JointType::Prismatic){
+                    VectorSingle jU(0.0f);
+                    VectorSingle jV(0.0f);
+                    ComputePhysicsDebugBasisFromUnitAxis(preAxisA, jU, jV);
+                    AppendPhysicsDebugLine(preMinPt, preMaxPt, activeJointColor, sink, budget);
+                    AppendPhysicsDebugLine(preMinPt - jU * 0.08f, preMinPt + jU * 0.08f, activeJointColor, sink, budget);
+                    AppendPhysicsDebugLine(preMaxPt - jU * 0.08f, preMaxPt + jU * 0.08f, activeJointColor, sink, budget);
+                    const f32 curSlide = Dot((aB - aA).xyz, preAxisA.xyz);
+                    const VectorSingle curPt = aA + preAxisA * Clamp(curSlide, -100.0f, 100.0f);
+                    AppendPhysicsDebugLine(curPt - jV * 0.07f, curPt + jV * 0.07f, VectorSingle(1.0f, 0.95f, 0.45f, 0.98f), sink, budget);
+                    if(j.enableSpring()){
+                        const VectorSingle sprPt = aA + preAxisA * Clamp(j.springTarget, -100.0f, 100.0f);
+                        AppendPhysicsDebugLine(sprPt - jU * 0.06f, sprPt + jU * 0.06f, springCol, sink, budget);
+                        AppendPhysicsDebugSpringCoil(aA, sprPt, 0.035f, springCol, sink, budget);
+                    }
+                    if(j.enableMotor() && Abs(VectorSingle(j.motorSpeed())).x > 1.0e-4f){
+                        f32 mSign = 1.0f;
+                        if(j.motorSpeed() < 0.0f)
+                            mSign = -1.0f;
+                        AppendPhysicsDebugCompactArrow(curPt, curPt + preAxisA * (0.22f * mSign), 0.06f, 0.03f, motorCol, sink, budget);
+                    }
+                }
+                else if(j.type == JointType::Fixed){
+                    const VectorSingle qB = SafeNormalizeQuat(rotB);
+                    const VectorSingle qTarget = SafeNormalizeQuat(QuaternionMultiply(qA, VectorSingle(j.referenceRotation)));
+                    AppendPhysicsDebugMiniAxes(aA, qTarget, 0.15f, sink, budget);
+                    AppendPhysicsDebugMiniAxes(aB, qB, 0.15f, sink, budget);
+                }
+                else if(j.type == JointType::Motor){
+                    const VectorSingle axisA = SafeNormalizeVec3(Vector3Rotate(j.localAxisA(), qA), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                    VectorSingle jU(0.0f);
+                    VectorSingle jV(0.0f);
+                    ComputePhysicsDebugBasisFromUnitAxis(axisA, jU, jV);
+                    AppendPhysicsDebugLine(aA, preTargetPos, activeJointColor, sink, budget);
+                    AppendPhysicsDebugCircle(preTargetPos, jU, jV, 0.08f, activeJointColor, sink, budget);
+                    if(j.maxTorque > 0.0f){
+                        const VectorSingle qTarget = SafeNormalizeQuat(QuaternionMultiply(qA, VectorSingle(j.referenceRotation)));
+                        AppendPhysicsDebugMiniAxes(preTargetPos, qTarget, 0.15f, sink, budget);
+                    }
+                }
+                else if(j.type == JointType::Wheel){
+                    const VectorSingle qB = SafeNormalizeQuat(rotB);
+                    AppendPhysicsDebugLine(preMinPt, preMaxPt, activeJointColor, sink, budget);
+                    const VectorSingle qTarget = SafeNormalizeQuat(QuaternionMultiply(qA, VectorSingle(j.referenceRotation)));
+                    VectorSingle steeredAxle = SafeNormalizeVec3(Vector3Rotate(j.localAxisB(), qTarget), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+                    if(j.steeringAngle != 0.0f)
+                        steeredAxle = SafeNormalizeVec3(Vector3Rotate(steeredAxle, QuaternionRotationNormal(preAxisA, j.steeringAngle)), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+                    const VectorSingle restPt = aA + preAxisA * Clamp(j.suspensionRestLength, -100.0f, 100.0f);
+                    if(j.suspensionHertz > 0.0f)
+                        AppendPhysicsDebugSpringCoil(aA, restPt, 0.035f, springCol, sink, budget);
+                    AppendPhysicsDebugLine(restPt - steeredAxle * 0.08f, restPt + steeredAxle * 0.08f, VectorSingle(0.98f, 0.85f, 0.25f, 0.95f), sink, budget);
+                    AppendPhysicsDebugLine(aA, aA + steeredAxle * 0.18f, VectorSingle(0.98f, 0.85f, 0.25f, 0.95f), sink, budget);
+                    const VectorSingle axle = SafeNormalizeVec3(Vector3Rotate(j.localAxisB(), qB), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+                    VectorSingle wU(0.0f);
+                    VectorSingle wV(0.0f);
+                    ComputePhysicsDebugBasisFromUnitAxis(axle, wU, wV);
+                    AppendPhysicsDebugLine(aB - axle * 0.2f, aB + axle * 0.2f, activeJointColor, sink, budget);
+                    AppendPhysicsDebugCircle(aB, wU, wV, 0.18f, activeJointColor, sink, budget);
+                }
+                else if(j.type == JointType::SixDof){
+                    AppendPhysicsDebugLine(aA, aA + sixU * 0.18f, VectorSingle(0.95f, 0.30f, 0.30f, 0.95f), sink, budget);
+                    AppendPhysicsDebugLine(aA, aA + sixV * 0.18f, VectorSingle(0.30f, 0.95f, 0.30f, 0.95f), sink, budget);
+                    AppendPhysicsDebugLine(aA, aA + sixW * 0.18f, VectorSingle(0.30f, 0.55f, 0.98f, 0.95f), sink, budget);
+                    if(j.extraDataIndex < world.m_jointExtraData.size()){
+                        const JointExtraData ex = world.m_jointExtraData[j.extraDataIndex];
+                        if(hasSixLinLimit){
+                            const VectorSingle localCenter = (sixLinLo + sixLinHi) * 0.5f;
+                            const VectorSingle boxExt = Max((sixLinHi - sixLinLo) * 0.5f, VectorSingle(0.02f));
+                            const VectorSingle boxCenterW = aA + sixU * localCenter.x + sixV * localCenter.y + sixW * localCenter.z;
+                            AppendPhysicsDebugOrientedBoxEdges(boxCenterW, sixU * boxExt.x, sixV * boxExt.y, sixW * boxExt.z, activeJointColor, sink, budget);
+                        }
+                        Array<f32x4, 3u> linAxes;
+                        linAxes[0u] = f32x4(sixU, 0.0f);
+                        linAxes[1u] = f32x4(sixV, 0.0f);
+                        linAxes[2u] = f32x4(sixW, 0.0f);
+                        for(u32 linIdx = 0u; linIdx < 3u; ++linIdx){
+                            if(ex.sixDofAxes[linIdx].motion == JointMotion::Free){
+                                const VectorSingle axisDir(linAxes[linIdx]);
+                                const VectorSingle freeCol(activeJointColor.x, activeJointColor.y, activeJointColor.z, 0.45f);
+                                AppendPhysicsDebugLine(aA - axisDir * 0.20f, aA - axisDir * 0.08f, freeCol, sink, budget);
+                                AppendPhysicsDebugLine(aA + axisDir * 0.08f, aA + axisDir * 0.20f, freeCol, sink, budget);
+                            }
+                        }
+
+                        const VectorSingle qTarget = SafeNormalizeQuat(QuaternionMultiply(qA, VectorSingle(j.referenceRotation)));
+                        VectorSingle angU(1.0f, 0.0f, 0.0f, 0.0f);
+                        VectorSingle angV(0.0f, 1.0f, 0.0f, 0.0f);
+                        VectorSingle angW(0.0f, 0.0f, 1.0f, 0.0f);
+                        ComputePhysicsDebugSixDofBasis(j, qTarget, angU, angV, angW);
+                        Array<f32x4, 3u> unitAxes;
+                        unitAxes[0u] = f32x4(angU, 0.0f);
+                        unitAxes[1u] = f32x4(angV, 0.0f);
+                        unitAxes[2u] = f32x4(angW, 0.0f);
+                        for(u32 angIdx = 0u; angIdx < 3u; ++angIdx){
+                            const SixDofAxisConfig acfg = ex.sixDofAxes[3u + angIdx];
+                            const VectorSingle pU(unitAxes[(angIdx + 1u) % 3u]);
+                            const VectorSingle pV(unitAxes[(angIdx + 2u) % 3u]);
+                            const f32 rad = 0.12f + 0.025f * cast<f32>(angIdx);
+                            if(acfg.motion == JointMotion::Free){
+                                AppendPhysicsDebugCircle(aA, pU, pV, rad, activeJointColor, sink, budget);
+                            }
+                            else if(acfg.motion == JointMotion::Limited){
+                                const VectorSingle angLimits = Clamp(VectorSingle(acfg.lowerLimit, acfg.upperLimit, 0.0f, 0.0f), VectorSingle(-s_Pi), VectorSingle(s_Pi));
+                                const f32 lo = angLimits.x;
+                                const f32 hi = angLimits.y;
+                                if(lo <= hi){
+                                    VectorSingle arcStart(0.0f);
+                                    VectorSingle arcEnd(0.0f);
+                                    AppendPhysicsDebugArcWithEndpoints(aA, pU, pV, rad, lo, hi, activeJointColor, sink, budget, arcStart, arcEnd);
+                                    AppendPhysicsDebugLine(aA, arcStart, activeJointColor, sink, budget);
+                                    AppendPhysicsDebugLine(aA, arcEnd, activeJointColor, sink, budget);
+                                }
+                            }
+                        }
+                        if(ex.sixDofSwingLimitMode == SixDofSwingLimitMode::Cone){
+                            AppendPhysicsDebugSwingCone(aA, angU, angV, angW, ex.sixDofSwingLimitY, ex.sixDofSwingLimitZ, 0.25f, activeJointColor, sink, budget);
+                        }
+                        else if(ex.sixDofSwingLimitMode == SixDofSwingLimitMode::Pyramid){
+                            const f32 sy = Clamp(ex.sixDofSwingLimitY, 0.02f, s_Pi * 0.45f);
+                            const f32 sz = Clamp(ex.sixDofSwingLimitZ, 0.02f, s_Pi * 0.45f);
+                            VectorSingle sAng(0.0f);
+                            VectorSingle cAng(0.0f);
+                            VectorSinCos(sAng, cAng, VectorSingle(sy, sz, 0.0f, 0.0f));
+                            const f32 pyrDist = Min(cAng.x, cAng.y) * 0.25f;
+                            const VectorSingle baseC = aA + angU * pyrDist;
+                            const VectorSingle eV = angV * (sAng.x * 0.25f);
+                            const VectorSingle eW = angW * (sAng.y * 0.25f);
+                            const VectorSingle c00 = baseC - eV - eW;
+                            const VectorSingle c10 = baseC + eV - eW;
+                            const VectorSingle c11 = baseC + eV + eW;
+                            const VectorSingle c01 = baseC - eV + eW;
+                            AppendPhysicsDebugLine(aA, c00, activeJointColor, sink, budget);
+                            AppendPhysicsDebugLine(aA, c10, activeJointColor, sink, budget);
+                            AppendPhysicsDebugLine(aA, c11, activeJointColor, sink, budget);
+                            AppendPhysicsDebugLine(aA, c01, activeJointColor, sink, budget);
+                            AppendPhysicsDebugLine(c00, c10, activeJointColor, sink, budget);
+                            AppendPhysicsDebugLine(c10, c11, activeJointColor, sink, budget);
+                            AppendPhysicsDebugLine(c11, c01, activeJointColor, sink, budget);
+                            AppendPhysicsDebugLine(c01, c00, activeJointColor, sink, budget);
+                        }
+                        if(ex.enableSlerpDrive){
+                            const VectorSingle qSlerp = SafeNormalizeQuat(QuaternionMultiply(qA, VectorSingle(ex.targetOrientation)));
+                            AppendPhysicsDebugMiniAxes(aA, qSlerp, 0.13f, sink, budget);
+                        }
+                    }
+                }
+                else if(j.type == JointType::Gear){
+                    const VectorSingle qB = SafeNormalizeQuat(rotB);
+                    const VectorSingle axisA = SafeNormalizeVec3(Vector3Rotate(j.localAxisA(), qA), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                    const VectorSingle axisB = SafeNormalizeVec3(Vector3Rotate(j.localAxisB(), qB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                    VectorSingle uA(0.0f); VectorSingle vA(0.0f); ComputePhysicsDebugBasisFromUnitAxis(axisA, uA, vA);
+                    VectorSingle uB(0.0f); VectorSingle vB(0.0f); ComputePhysicsDebugBasisFromUnitAxis(axisB, uB, vB);
+                    const f32 rA = 0.16f;
+                    const f32 rB = Clamp(0.16f / Max(Abs(VectorSingle(j.ratio)).x, 0.1f), 0.04f, 0.45f);
+                    AppendPhysicsDebugCircle(aA, uA, vA, rA, activeJointColor, sink, budget);
+                    AppendPhysicsDebugCircle(aB, uB, vB, rB, activeJointColor, sink, budget);
+                    AppendPhysicsDebugLine(aA, aA + axisA * 0.2f, activeJointColor, sink, budget);
+                    AppendPhysicsDebugLine(aB, aB + axisB * 0.2f, activeJointColor, sink, budget);
+                }
+                else if(j.type == JointType::Pulley && hasPulleyAnchors){
+                    const JointExtraData ex = world.m_jointExtraData[j.extraDataIndex];
+                    VectorSingle pulleyCol = activeJointColor;
+                    if(j.enableLimit() && ex.pulleyConstant > 0.0f){
+                        const f32 lenA = Length(VectorSingle(aA - preGroundA, 0.0f).xyz);
+                        const f32 lenB = Length(VectorSingle(aB - preGroundB, 0.0f).xyz);
+                        if(lenA + j.ratio * lenB >= ex.pulleyConstant * 0.99f)
+                            pulleyCol = VectorSingle(0.98f, 0.32f, 0.18f, 1.0f);
+                    }
+                    AppendPhysicsDebugLine(aA, preGroundA, pulleyCol, sink, budget);
+                    AppendPhysicsDebugLine(preGroundA, preGroundB, pulleyCol, sink, budget);
+                    AppendPhysicsDebugLine(preGroundB, aB, pulleyCol, sink, budget);
+                    const VectorSingle cableAxis = SafeNormalizeVec3(VectorSingle(preGroundB - preGroundA, 0.0f), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+                    VectorSingle sU(0.0f); VectorSingle sV(0.0f); ComputePhysicsDebugBasisFromUnitAxis(cableAxis, sU, sV);
+                    AppendPhysicsDebugCircle(preGroundA, sU, cableAxis, 0.08f, pulleyCol, sink, budget);
+                    AppendPhysicsDebugCircle(preGroundB, sU, cableAxis, 0.08f, pulleyCol, sink, budget);
+                }
+                else if(j.type == JointType::RackAndPinion){
+                    const VectorSingle qB = SafeNormalizeQuat(rotB);
+                    const VectorSingle rackAxis = SafeNormalizeVec3(Vector3Rotate(j.localAxisA(), qA), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+                    const VectorSingle pinionAxis = SafeNormalizeVec3(Vector3Rotate(j.localAxisB(), qB), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+                    VectorSingle rU(0.0f);
+                    VectorSingle rV(0.0f);
+                    ComputeTangentBasisFromUnitNormal(rackAxis, rU, rV);
+                    AppendPhysicsDebugLine(aA - rackAxis * 0.35f, aA + rackAxis * 0.35f, activeJointColor, sink, budget);
+                    AppendPhysicsDebugLine(aA - rU * 0.06f, aA + rU * 0.06f, activeJointColor, sink, budget);
+                    AppendPhysicsDebugLine(aA - rackAxis * 0.25f - rU * 0.04f, aA - rackAxis * 0.25f + rU * 0.04f, activeJointColor, sink, budget);
+                    AppendPhysicsDebugLine(aA + rackAxis * 0.25f - rU * 0.04f, aA + rackAxis * 0.25f + rU * 0.04f, activeJointColor, sink, budget);
+                    VectorSingle uB(0.0f);
+                    VectorSingle vB(0.0f);
+                    ComputeTangentBasisFromUnitNormal(pinionAxis, uB, vB);
+                    const f32 pinionRadius = Clamp(Abs(VectorSingle(j.ratio)).x, 0.06f, 0.40f);
+                    AppendPhysicsDebugCircle(aB, uB, vB, pinionRadius, activeJointColor, sink, budget);
+                    AppendPhysicsDebugLine(aB - pinionAxis * 0.2f, aB + pinionAxis * 0.2f, activeJointColor, sink, budget);
+                }
+                else if(j.type == JointType::Path && j.extraDataIndex < world.m_jointExtraData.size()){
+                    const JointExtraData ex = world.m_jointExtraData[j.extraDataIndex];
+                    if(scratch.pathWorldScratch.size() >= 2u)
+                        EmitPhysicsDebugWorldLoop(Span<f32x4>(scratch.pathWorldScratch.data(), scratch.pathWorldScratch.size()), ex.pathClosed, activeJointColor, sink, budget);
+                    if(ex.pathPoints.size() >= 2u){
+                        VectorSingle cpLocal(0.0f);
+                        VectorSingle tanLocal(1.0f, 0.0f, 0.0f, 0.0f);
+                        f32 arcPos = 0.0f;
+                        f32 totalLen = 0.0f;
+                        EvaluatePathClosestPoint(ex, Vector3InverseRotate(VectorSingle(aB - aA, 0.0f), qA), cpLocal, tanLocal, arcPos, totalLen);
+                        const VectorSingle cpW = aA + Vector3Rotate(cpLocal, qA);
+                        const VectorSingle tanW = SafeNormalizeVec3(Vector3Rotate(tanLocal, qA), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+                        AppendPhysicsDebugLine(cpW, aB, VectorSingle(0.35f, 0.95f, 0.85f, 0.90f), sink, budget);
+                        if(ex.pathLockRotation)
+                            AppendPhysicsDebugCompactArrow(cpW, cpW + tanW * 0.22f, 0.06f, 0.025f, VectorSingle(0.95f, 0.88f, 0.25f, 0.95f), sink, budget);
+                        if(j.enableLimit() && !ex.pathSegVecs.empty()){
+                            for(u32 limIdx = 0u; limIdx < 2u; ++limIdx){
+                                f32 targetArc = j.lowerLimit();
+                                if(limIdx == 1u)
+                                    targetArc = j.upperLimit();
+                                targetArc = Clamp(targetArc, 0.0f, ex.pathTotalLen);
+                                usize segIdx = 0u;
+                                while(segIdx + 1u < ex.pathSegCumLens.size() && ex.pathSegCumLens[segIdx + 1u] < targetArc)
+                                    ++segIdx;
+                                const f32 segStart = ex.pathSegCumLens[segIdx];
+                                const f32 segLen = ex.pathSegVecs[segIdx].w;
+                                f32 frac = 0.0f;
+                                if(segLen > 1.0e-5f)
+                                    frac = Clamp((targetArc - segStart) / segLen, 0.0f, 1.0f);
+                                const VectorSingle lPt = aA + Vector3Rotate(VectorSingle(ex.pathPoints[segIdx]) + VectorSingle(ex.pathSegVecs[segIdx], 0.0f) * frac, qA);
+                                const VectorSingle lTan = SafeNormalizeVec3(Vector3Rotate(VectorSingle(ex.pathSegTangentsInvLenSq[segIdx], 0.0f), qA), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+                                VectorSingle lU(0.0f); VectorSingle lV(0.0f); ComputePhysicsDebugBasisFromUnitAxis(lTan, lU, lV);
+                                AppendPhysicsDebugLine(lPt - lU * 0.08f, lPt + lU * 0.08f, VectorSingle(0.98f, 0.35f, 0.25f, 0.95f), sink, budget);
+                            }
+                        }
+                    }
+                }
+                else if(j.type == JointType::Rope){
+                    VectorSingle ropeCol = activeJointColor;
+                    const f32 dist = Length(VectorSingle(aB - aA, 0.0f).xyz);
+                    if(j.maxLength() > 0.0f && dist >= j.maxLength() * 0.99f){
+                        ropeCol = VectorSingle(0.98f, 0.32f, 0.18f, 1.0f);
+                        AppendPhysicsDebugLine(aA, aB, ropeCol, sink, budget);
+                    }
+                    else if(j.maxLength() > 0.0f && j.maxLength() < 1000.0f && dist > 1.0e-4f){
+                        const f32 sag = Clamp(Sqrt(VectorSingle(Max(0.0f, j.maxLength() * j.maxLength() - dist * dist))).x * 0.35f, 0.0f, 1.0f);
+                        Array<f32x4, 7u> sagPts;
+                        for(u32 si = 0u; si <= 6u; ++si){
+                            const f32 t = cast<f32>(si) / 6.0f;
+                            const f32 drop = 4.0f * t * (1.0f - t) * sag;
+                            sagPts[si] = f32x4(Lerp(aA, aB, VectorSingle(t)) - VectorSingle(0.0f, drop, 0.0f, 0.0f), 0.0f);
+                        }
+                        EmitPhysicsDebugWorldLoop(Span<f32x4>(sagPts.data(), 7u), false, ropeCol, sink, budget);
+                    }
+                    else{
+                        AppendPhysicsDebugLine(aA, aB, ropeCol, sink, budget);
+                    }
+                }
+
+                b8 hasMotor = j.enableMotor();
+                b8 hasSpring = j.enableSpring();
+                b8 hasSlerp = false;
+                if(j.type == JointType::SixDof && j.extraDataIndex < world.m_jointExtraData.size()){
+                    const JointExtraData ex = world.m_jointExtraData[j.extraDataIndex];
+                    hasSlerp = ex.enableSlerpDrive;
+                    for(u32 ax = 0u; ax < 6u; ++ax){
+                        if(ex.sixDofAxes[ax].enableMotor)
+                            hasMotor = true;
+                        if(ex.sixDofAxes[ax].enableSpring)
+                            hasSpring = true;
+                    }
+                }
+                else if(j.type == JointType::Spherical && j.extraDataIndex < world.m_jointExtraData.size()){
+                    hasSlerp = world.m_jointExtraData[j.extraDataIndex].enableSlerpDrive;
+                }
+                if(hasMotor){
+                    const f32 sz = 0.05f;
+                    AppendPhysicsDebugLine(aA + VectorSingle(sz, 0.0f, 0.0f, 0.0f), aA + VectorSingle(0.0f, sz, 0.0f, 0.0f), motorCol, sink, budget);
+                    AppendPhysicsDebugLine(aA + VectorSingle(0.0f, sz, 0.0f, 0.0f), aA - VectorSingle(sz, 0.0f, 0.0f, 0.0f), motorCol, sink, budget);
+                    AppendPhysicsDebugLine(aA - VectorSingle(sz, 0.0f, 0.0f, 0.0f), aA - VectorSingle(0.0f, sz, 0.0f, 0.0f), motorCol, sink, budget);
+                    AppendPhysicsDebugLine(aA - VectorSingle(0.0f, sz, 0.0f, 0.0f), aA + VectorSingle(sz, 0.0f, 0.0f, 0.0f), motorCol, sink, budget);
+                }
+                if(hasSpring){
+                    const f32 sSz = 0.045f;
+                    AppendPhysicsDebugLine(aA + VectorSingle(0.0f, sSz, 0.0f, 0.0f), aA + VectorSingle(0.0f, 0.0f, sSz, 0.0f), springCol, sink, budget);
+                    AppendPhysicsDebugLine(aA + VectorSingle(0.0f, 0.0f, sSz, 0.0f), aA - VectorSingle(0.0f, sSz, 0.0f, 0.0f), springCol, sink, budget);
+                    AppendPhysicsDebugLine(aA - VectorSingle(0.0f, sSz, 0.0f, 0.0f), aA - VectorSingle(0.0f, 0.0f, sSz, 0.0f), springCol, sink, budget);
+                    AppendPhysicsDebugLine(aA - VectorSingle(0.0f, 0.0f, sSz, 0.0f), aA + VectorSingle(0.0f, sSz, 0.0f, 0.0f), springCol, sink, budget);
+                }
+                if(hasSlerp)
+                    AppendPhysicsDebugCircle(aA, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), 0.06f, slerpCol, sink, budget);
+            }
+
+            if(options.drawJointForces){
+                const VectorSingle cf = j.lastConstraintForce();
+                const VectorSingle ct = j.lastConstraintTorque();
+                const f32 cfLen = Length(VectorSingle(cf, 0.0f).xyz);
+                const f32 ctLen = Length(VectorSingle(ct, 0.0f).xyz);
+                if(cfLen > 1.0e-3f)
+                    AppendPhysicsDebugCompactArrow(aA, aA + ClampDebugVectorLength(cf * 0.01f, 1.0f), 0.07f, 0.03f, VectorSingle(0.95f, 0.25f, 0.55f, 0.95f), sink, budget);
+                if(ctLen > 1.0e-3f)
+                    AppendPhysicsDebugCompactArrow(aA, aA + ClampDebugVectorLength(ct * 0.02f, 0.8f), 0.07f, 0.03f, VectorSingle(0.75f, 0.45f, 0.98f, 0.95f), sink, budget);
+                const f32 limImp = Abs(VectorSingle(j.limitImpulse())).x;
+                if(limImp > 1.0e-4f){
+                    const f32 barH = Clamp(limImp * 0.04f, 0.06f, 0.55f);
+                    AppendPhysicsDebugLine(aA + VectorSingle(0.03f, 0.0f, 0.0f, 0.0f), aA + VectorSingle(0.03f, barH, 0.0f, 0.0f), VectorSingle(0.98f, 0.42f, 0.18f, 0.95f), sink, budget);
+                }
+                const f32 motImp = Abs(VectorSingle(j.motorImpulse())).x;
+                if(motImp > 1.0e-4f){
+                    const f32 barH = Clamp(motImp * 0.04f, 0.06f, 0.55f);
+                    AppendPhysicsDebugLine(aA + VectorSingle(-0.03f, 0.0f, 0.0f, 0.0f), aA + VectorSingle(-0.03f, barH, 0.0f, 0.0f), motorCol, sink, budget);
+                }
+                const f32 coneSuspImp = Abs(VectorSingle(j.coneOrSuspensionImpulse())).x;
+                if(coneSuspImp > 1.0e-4f){
+                    const f32 barH = Clamp(coneSuspImp * 0.04f, 0.06f, 0.55f);
+                    AppendPhysicsDebugLine(aA + VectorSingle(0.0f, 0.0f, 0.03f, 0.0f), aA + VectorSingle(0.0f, barH, 0.03f, 0.0f), springCol, sink, budget);
+                }
+                if(j.breakForce > 0.0f || j.breakTorque > 0.0f){
+                    f32 stressF = 0.0f;
+                    f32 stressT = 0.0f;
+                    if(j.breakForce > 0.0f)
+                        stressF = cfLen / j.breakForce;
+                    if(j.breakTorque > 0.0f)
+                        stressT = ctLen / j.breakTorque;
+                    const f32 stress = Clamp(Max(stressF, stressT), 0.0f, 1.0f);
+                    const VectorSingle stressCol = Lerp(VectorSingle(0.20f, 0.95f, 0.40f, 0.95f), VectorSingle(0.98f, 0.22f, 0.15f, 0.98f), VectorSingle(stress));
+                    AppendPhysicsDebugCircle(aA, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), 0.11f, stressCol, sink, budget);
+                }
+            }
+        }
+    }
+}
+
+void PruneDeadDebugEntityCaches(const World ecsWorld, mut PhysicsDebugDrawScratch scratch){
+    PruneDeadEntityMapKeys<EcsEnvFluidSlotCache>(ecsWorld, scratch.fluidSlotCache, scratch.pruneScratch);
+    PruneDeadEntityMapKeys<FluidVolume>(ecsWorld, scratch.transformedFluidCache, scratch.pruneScratch);
+    PruneDeadEntityMapKeys<EcsEnvForceFieldSlotCache>(ecsWorld, scratch.forceFieldSlotCache, scratch.pruneScratch);
+    PruneDeadEntityMapKeys<ForceField>(ecsWorld, scratch.transformedForceFieldCache, scratch.pruneScratch);
+    PruneDeadEntityMapKeys<EcsResolvedNamedEntityCacheEntry>(ecsWorld, scratch.ragdollSkeletonNameCache, scratch.pruneScratch);
+}
+
+void AppendEcsSubsystemDebugLines<TSink : IPhysicsDebugLineSink>(
+    const PhysicsWorld physicsWorld,
+    const PhysicsDebugDrawOptions options,
+    const PhysicsDebugScreenProjector projector,
+    const b8 useProjector,
+    const Optional<const PhysicsSystem> physicsSystemOpt,
+    const EcsScopedEntityNames scopedNames,
+    mut World ecsWorld,
+    mut PhysicsDebugDrawScratch scratch,
+    mut TSink sink,
+    mut PhysicsDebugPhaseBudget budget
+){
+    PruneDeadDebugEntityCaches(ecsWorld, scratch);
+    if(IsPhysicsDebugPhaseFull(sink, budget) && budget.dropped() > 0u)
+        return;
+    {
+        for(const auto row : ecsWorld.view<CharacterControllerComponent>()){
+            AppendEcsCharacterDebugLineItem(Get<0>(row), Get<1>(row), physicsWorld, options, projector, useProjector, physicsSystemOpt, scratch, sink, budget);
+            if(IsPhysicsDebugPhaseFull(sink, budget))
+                break;
+        }
+    }
+    if(IsPhysicsDebugPhaseFull(sink, budget) && budget.dropped() > 0u)
+        return;
+
+    {
+        const VectorSingle suspCol(0.95f, 0.65f, 0.20f, 0.95f);
+        const VectorSingle wheelCol(0.35f, 0.85f, 0.98f, 0.95f);
+        for(const auto row : ecsWorld.view<VehicleComponent>()){
+            AppendEcsVehicleDebugLineItem(Get<1>(row), physicsWorld, options, projector, useProjector, physicsSystemOpt, suspCol, wheelCol, scratch, sink, budget);
+            if(IsPhysicsDebugPhaseFull(sink, budget))
+                break;
+        }
+    }
+    if(IsPhysicsDebugPhaseFull(sink, budget) && budget.dropped() > 0u)
+        return;
+
+    {
+        const VectorSingle ragBoneCol(0.98f, 0.80f, 0.25f, 0.95f);
+        const VectorSingle ragJointCol(0.98f, 0.40f, 0.25f, 0.95f);
+        for(const auto row : ecsWorld.view<RagdollComponent>()){
+            AppendEcsRagdollDebugLineItem(Get<0>(row), Get<1>(row), physicsWorld, options, projector, useProjector, physicsSystemOpt, scopedNames, ragBoneCol, ragJointCol, ecsWorld, scratch, sink, budget);
+            if(IsPhysicsDebugPhaseFull(sink, budget))
+                break;
+        }
+    }
+    if(IsPhysicsDebugPhaseFull(sink, budget) && budget.dropped() > 0u)
+        return;
+
+    {
+        const VectorSingle fluidCol(0.18f, 0.65f, 0.98f, 0.70f);
+        for(const auto row : ecsWorld.view<FluidVolumeComponent>()){
+            AppendEcsFluidComponentDebugLineItem(Get<0>(row), Get<1>(row), projector, useProjector, fluidCol, ecsWorld, scratch, sink, budget);
+            if(IsPhysicsDebugPhaseFull(sink, budget))
+                break;
+        }
+    }
+    if(IsPhysicsDebugPhaseFull(sink, budget) && budget.dropped() > 0u)
+        return;
+
+    {
+        const VectorSingle fieldCol(0.75f, 0.35f, 0.98f, 0.80f);
+        for(const auto row : ecsWorld.view<ForceFieldComponent>()){
+            AppendEcsForceFieldComponentDebugLineItem(Get<0>(row), Get<1>(row), projector, useProjector, fieldCol, ecsWorld, scratch, sink, budget);
+            if(IsPhysicsDebugPhaseFull(sink, budget))
+                break;
+        }
+    }
+    if(IsPhysicsDebugPhaseFull(sink, budget) && budget.dropped() > 0u)
+        return;
+
+    {
+        const VectorSingle softCol(0.98f, 0.55f, 0.78f, 0.90f);
+        for(const auto row : ecsWorld.view<SoftBodyComponent>()){
+            AppendEcsSoftBodyDebugLineItem(Get<0>(row), Get<1>(row), physicsWorld, options, projector, useProjector, physicsSystemOpt, softCol, scratch, sink, budget);
+            if(IsPhysicsDebugPhaseFull(sink, budget))
+                break;
+        }
+    }
+    if(IsPhysicsDebugPhaseFull(sink, budget) && budget.dropped() > 0u)
+        return;
+
+    {
+        const VectorSingle artCol(0.95f, 0.72f, 0.28f, 0.95f);
+        for(const auto row : ecsWorld.view<ArticulationComponent>()){
+            AppendEcsArticulationDebugLineItem(Get<0>(row), Get<1>(row), physicsWorld, options, projector, useProjector, physicsSystemOpt, artCol, scratch, sink, budget);
+            if(IsPhysicsDebugPhaseFull(sink, budget))
+                break;
+        }
+    }
+    if(IsPhysicsDebugPhaseFull(sink, budget) && budget.dropped() > 0u)
+        return;
+
+    {
+        for(const auto row : ecsWorld.view<FractureComponent>()){
+            AppendEcsFractureDebugLineItem(Get<1>(row), physicsWorld, options, projector, useProjector, physicsSystemOpt, scratch, sink, budget);
+            if(IsPhysicsDebugPhaseFull(sink, budget))
+                break;
+        }
+    }
+}
+
+PhysicsDebugDrawStats FinalizePhysicsDebugDrawStats(const PhysicsDebugPhaseBudget budget){
+    PhysicsDebugDrawStats stats;
+    stats.emittedLines = budget.emitted();
+    stats.droppedLines = budget.dropped();
+    stats.truncated = stats.droppedLines > 0u;
+    return stats;
+}
+
+PhysicsDebugDrawStats BuildPhysicsDebugLinesToSink<TSink : IPhysicsDebugLineSink>(
+    const PhysicsWorld world,
+    const PhysicsDebugDrawOptions options,
+    const PhysicsDebugScreenProjector projector,
+    mut TSink sink,
+    mut PhysicsDebugDrawScratch scratch
+){
+    sink.clear();
+    if(!CanEnableDebugRuntime())
+        return PhysicsDebugDrawStats();
+    PhysicsDebugPhaseBudget budget(options.maxLines);
+    const Optional<const PhysicsSystem> noPhysicsSystem = Optional<const PhysicsSystem>();
+    BuildPhysicsDebugLinesCore(world, options, projector, projector.valid(), false, noPhysicsSystem, scratch, sink, budget);
+    return FinalizePhysicsDebugDrawStats(budget);
+}
+
+PhysicsDebugDrawStats BuildEcsPhysicsDebugLinesToSink<TSink : IPhysicsDebugLineSink>(
+    const PhysicsSystem physicsSystem,
+    const PhysicsDebugDrawOptions options,
+    const PhysicsDebugScreenProjector projector,
+    mut World ecsWorld,
+    mut TSink sink,
+    mut PhysicsDebugDrawScratch scratch
+){
+    sink.clear();
+    if(!CanEnableDebugRuntime())
+        return PhysicsDebugDrawStats();
+    PhysicsDebugPhaseBudget budget(options.maxLines);
+
+    const PhysicsWorld physicsWorld = physicsSystem.physicsWorld();
+    Optional<const PhysicsSystem> physicsSystemOpt;
+    if(options.useInterpolatedTransforms)
+        physicsSystemOpt = Optional<const PhysicsSystem>(physicsSystem);
+
+    BuildPhysicsDebugLinesCore(physicsWorld, options, projector, projector.valid(), options.drawSubsystems, physicsSystemOpt, scratch, sink, budget);
+    if(options.drawSubsystems){
+        budget.setPhaseLimit(options.maxLines);
+        AppendEcsSubsystemDebugLines(physicsWorld, options, projector, projector.valid(), physicsSystemOpt, physicsSystem.scopedEntityNames(), ecsWorld, scratch, sink, budget);
+    }
+
+    return FinalizePhysicsDebugDrawStats(budget);
+}
+
+void PhysicsSystem::refreshDebugWorldLabels(const PhysicsDebugScreenProjector projector, const b8 checkCache){
+    if(!CanEnableDebugRuntime())
+        return;
+    const u64 fHash = projector.frustumHash();
+    if(checkCache){
+        const b8 cacheHit =
+            this.m_debugDrawScratch.worldLabelsCacheValid
+            && this.m_debugDrawScratch.worldLabelsCachePoseVer == this.m_physicsWorld.m_poseMutationVersion
+            && this.m_debugDrawScratch.worldLabelsCacheTopoVer == this.m_physicsWorld.m_topologyVersion
+            && this.m_debugDrawScratch.worldLabelsCacheAwakeStamp == this.m_physicsWorld.m_awakeSetStamp
+            && this.m_debugDrawScratch.worldLabelsCacheFrustumHash == fHash
+        ;
+        if(cacheHit)
+            return;
+    }
+    this.m_debugDrawScratch.worldLabels.clear();
+    BuildEcsPhysicsDebugLabels(this, this.m_debugDrawOptions, projector, this.m_world, this.m_debugDrawScratch, this.m_debugDrawScratch.worldLabels);
+    this.m_debugDrawScratch.worldLabelsCacheValid = true;
+    this.m_debugDrawScratch.worldLabelsCachePoseVer = this.m_physicsWorld.m_poseMutationVersion;
+    this.m_debugDrawScratch.worldLabelsCacheTopoVer = this.m_physicsWorld.m_topologyVersion;
+    this.m_debugDrawScratch.worldLabelsCacheAwakeStamp = this.m_physicsWorld.m_awakeSetStamp;
+    this.m_debugDrawScratch.worldLabelsCacheFrustumHash = fHash;
+}
+
+void PhysicsSystem::updateDebugLabels(const PhysicsDebugScreenProjector projector){
+    this.m_debugDrawScratch.projectedLabels.clear();
+    if(!this.debugDrawEnabled() || !this.m_debugDrawOptions.drawLabels){
+        this.m_debugDrawScratch.worldLabels.clear();
+        this.m_debugDrawScratch.worldLabelsCacheValid = false;
+        return;
+    }
+    if(this.m_gpuDispatcher.isGpuResidentDirtyCpu()){
+        this.syncGpuResidentBodiesToWorldOnly();
+        this.m_debugDrawScratch.worldLabelsCacheValid = false;
+    }
+    if(this.m_debugDrawOptions.drawSubsystems && this.m_gpuDispatcher.hasAnySoftBodyGpuDirtyCpu())
+        this.m_debugDrawScratch.worldLabelsCacheValid = false;
+    this.refreshDebugWorldLabels(projector, true);
+    if(projector.valid())
+        ProjectPhysicsDebugLabels(projector, Span<PhysicsDebugLabel>(this.m_debugDrawScratch.worldLabels.data(), this.m_debugDrawScratch.worldLabels.size()), this.m_debugDrawScratch.projectedLabels);
+}
+
+void PhysicsSystem::collectDebugLines(mut GpuDebugLineCollector collector, const MatrixSingle viewProj){
+    if(!this.debugDrawEnabled())
+        return;
+    if(this.m_gpuDispatcher.isGpuResidentDirtyCpu() && !this.syncGpuResidentToWorld())
+        return;
+    if((this.m_debugDrawOptions.drawSubsystems || this.m_debugDrawOptions.drawSoftBodyNormals || this.m_debugDrawOptions.drawSoftBodyVelocities) && !this.syncAllDirtySoftBodiesToCpu())
+        return;
+    PhysicsGpuDebugLineSink sink(collector, this.m_debugDrawOptions.maxLines, this.m_debugDrawOptions.depthTest, ResolvePhysicsDebugLineThickness(this.m_debugDrawOptions), viewProj);
+    PhysicsDebugScreenProjector projector;
+    projector.initFromViewProj(viewProj);
+    this.m_debugDrawStats = BuildEcsPhysicsDebugLinesToSink(this, this.m_debugDrawOptions, projector, this.m_world, sink, this.m_debugDrawScratch);
+    this.m_debugDrawScratch.projectedLabels.clear();
+    if(this.m_debugDrawOptions.drawLabels){
+        this.refreshDebugWorldLabels(projector, false);
+    }
+    else{
+        this.m_debugDrawScratch.worldLabels.clear();
+        this.m_debugDrawScratch.worldLabelsCacheValid = false;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

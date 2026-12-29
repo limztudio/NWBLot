@@ -11,8 +11,8 @@
 #pragma once
 
 
-#include <core/assets/cook_metadata.h>
-#include <core/assets/expanded_metadata.h>
+#include <core/assets/cook/cook_metadata.h>
+#include <core/assets/cook/expanded_metadata.h>
 #include <core/metascript/parser.h>
 
 

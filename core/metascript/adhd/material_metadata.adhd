@@ -1,0 +1,44 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_name("::NWB::Core::Metascript::Adhd::ExtractedMaterialField")]
+extern class CompilerMaterialField{
+    GlobalString name;
+    u32 fieldType;
+    u32 offset;
+    u32 byteSize;
+    Array<u32, 4u> defaultWords;
+};
+
+[cpp_name("::NWB::Core::Metascript::Adhd::ExtractedMaterialBlock")]
+extern class CompilerMaterialBlock{
+    GlobalString name;
+    GlobalString className;
+    u8 blockClass;
+    u32 storageByteBegin;
+    u32 byteSize;
+    AdhdCompilerList<CompilerMaterialField> fields;
+};
+
+[cpp_name("::NWB::Core::Metascript::Adhd::ExtractedMaterialInterface")]
+extern class CompilerMaterialInterface{
+    GlobalString name;
+    u32 constantByteSize;
+    u32 mutableByteSize;
+    b8 hasMutableBlocks;
+    AdhdCompilerList<CompilerMaterialBlock> blocks;
+};
+
+[cpp_name("::NWB::Core::Metascript::Adhd::MaterialMetadataExtractor::MayDeclareMaterialInterface")]
+extern b8 MayDeclareMaterialInterface(const StringView text, mut GlobalAllocator storage);
+
+[cpp_name("::NWB::Core::Metascript::Adhd::ExtractMaterialInterfaces")]
+extern b8 ReadMaterialInterfaces(
+    const StringView text, const StringView path, const Span<GlobalString> macros, const b8 imported, mut GlobalAllocator storage,
+    mut AdhdCompilerList<CompilerMaterialInterface> interfaces, mut AdhdCompilerList<MetascriptParseError> errors, mut AdhdSourceResolver resolver
+);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

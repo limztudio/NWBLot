@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/assets_shader/gpu_ray_tracing_context.adhd>
+#include <impl/graphics/dispatch/gpu_ray_tracing_context.adhd>
 #include <tests/common/gtest_macros.adhd>
 
 

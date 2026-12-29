@@ -144,7 +144,7 @@ A `Value` copy constructor uses the source arena. Copy and move assignment retai
 
 ## Integration and source layout
 
-MetaScript handles syntax and generic value operations. File access, UTF-8 BOM removal, asset type dispatch, schema validation, dependency expansion, and reference resolution belong to callers. The asset metadata entry point is [cook_metadata.cpp](../assets/cook_metadata.cpp); bunch expansion is in [core/assets/bunch](../assets/bunch). Concrete schemas belong to their consuming modules.
+MetaScript handles syntax and generic value operations. File access, UTF-8 BOM removal, asset type dispatch, schema validation, dependency expansion, and reference resolution belong to callers. The asset metadata entry point is [cook_metadata.cpp](../assets/cook/cook_metadata.cpp). Bunch expansion is in [core/assets/bunch](../assets/bunch). Concrete schemas belong to their consuming modules.
 
 | Files | Responsibility |
 | --- | --- |

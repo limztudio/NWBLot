@@ -35,13 +35,13 @@
 
 
 #include "constants.adhd"
-#include "impl/assets_graphics/common/math.adhd"
+#include "impl/graphics/common/math.adhd"
 #include "impl/ecs_render/bvh/constants.adhd"
-#include "impl/ecs_render/bvh/ray_vertex_attrib.adhd"
+#include "impl/ecs_mesh/gpu/ray_vertex_attrib.adhd"
 #include "impl/ecs_render/bvh/triangle_geometry.adhd"
 #include "impl/ecs_render/bvh/bindless_heap_rt.adhd"
 #include "impl/ecs_render/shadow/shadow_surface.adhd"
-#include "impl/ecs_render/mesh/surface_dispatch.adhd"
+#include "impl/ecs_render/material/surface_dispatch.adhd"
 #if NWB_RT_CSG_CAP_FIELDS
 #include "impl/ecs_render/csg/ray_constants.adhd"
 #endif

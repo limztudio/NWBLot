@@ -9,7 +9,7 @@
 #include "sw_shadow_intersect.adhd"
 #include "sw_shadow_geometry.adhd"
 #include "shadow_surface.adhd"
-#include "impl/ecs_render/mesh/surface_dispatch.adhd"
+#include "impl/ecs_render/material/surface_dispatch.adhd"
 #include "shadow_integrate.adhd"
 
 

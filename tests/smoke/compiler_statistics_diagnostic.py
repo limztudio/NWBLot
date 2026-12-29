@@ -3,12 +3,25 @@
 import argparse
 import hashlib
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 
-import renderer_gather_benchmark as gather
-from compiler_statistics_rows import CompilerStatisticsRows, LIT_UTF_8, LIT_STATUS, LIT_INPUTS, LIT_LIMITS, LIT_PATH, LIT_N, LIT_MAIN, LIT_APPEND, LIMITS
-from window_capture_smoke import SmokeFailure
+from benchmark.compiler_statistics_rows import (
+    LIMITS,
+    LIT_APPEND,
+    LIT_INPUTS,
+    LIT_LIMITS,
+    LIT_MAIN,
+    LIT_N,
+    LIT_PATH,
+    LIT_STATUS,
+    LIT_UTF_8,
+    CompilerStatisticsRows,
+)
+from benchmark.gather_contract import WORKLOADS
+from benchmark.sources import runner_source_paths
+from capture.outcome import SmokeFailure
+
 
 def file_snapshot(path):
     path = path.resolve(strict=True)
@@ -20,7 +33,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--compiler-statistics", type=Path, required=True)
     parser.add_argument("--gather-result", type=Path, required=True)
-    parser.add_argument("--workload", choices=gather.WORKLOADS, required=True)
+    parser.add_argument("--workload", choices=WORKLOADS, required=True)
     parser.add_argument("--evidence", type=Path, action=LIT_APPEND, default=[], help="Optional frozen build/source identity evidence; hashed, not inferred as provenance")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
@@ -28,9 +41,7 @@ def main(argv=None):
     inputs = []
     try:
         CompilerStatisticsRows.require(not output.exists(), "output must be new; existing reports are preserved")
-        paths = [args.compiler_statistics, args.gather_result, Path(__file__), *args.evidence]
-        for name in ("compiler_statistics_rows", "renderer_gather_benchmark", "renderer_gather_contract", "renderer_gather_comparison", "renderer_gather_measurement", "renderer_ab_benchmark", "renderer_wall_frame_evidence", "renderer_workload_log_policy", "renderer_workload_registry", "renderer_trial_comparison", "gpu_timing_evidence", "reflection_benchmark", "reflection_workload_qualification", "reflection_gpu_coverage", "window_capture_smoke", "window_capture_arguments", "window_capture_frame", "window_capture_output_reader", "window_capture_process_output", "window_capture_termination", "window_capture_process_closer", "window_capture_outcome", "smoke_volume_identity", "gpu_timing_parse", "name_symbols"):
-            paths.append(Path(sys.modules[name].__file__))
+        paths = [args.compiler_statistics, args.gather_result, *args.evidence, *runner_source_paths(__file__)]
         CompilerStatisticsRows.require(all(output != path.resolve() for path in paths), "output aliases an input")
         snapshots = [file_snapshot(path) for path in paths]
         inputs = [item[1] for item in snapshots]

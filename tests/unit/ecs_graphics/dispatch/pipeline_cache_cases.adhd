@@ -1,0 +1,656 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/graphics/dispatch/gpu_kernel_dispatcher.adhd>
+#include <tests/common/capturing_logger.adhd>
+#include <tests/common/gtest_macros.adhd>
+#include <tests/common/memory.adhd>
+#include <tests/unit/ecs_graphics/dispatch/headless_runtime.adhd>
+#include <tests/unit/ecs_graphics/dispatch/pipeline_cache_context.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyGraphicsRuntimeShaderInvalidationBus(){
+    HeapStorage storage(Name("unit/ecs_graphics/runtime_shader_invalidation_bus"));
+    PipelineCacheTestContext ctx(storage.arena);
+    mut GraphicsRuntime graphics = ctx.graphics();
+
+    u32 observerCalls = 0u;
+    Name lastObservedShader = s_NameNone;
+    const u64 probeId = graphics.registerShaderInvalidationListener(
+        lambda[mut observerCalls, mut lastObservedShader](const Name shaderAssetId) -> u32{
+            ++observerCalls;
+            lastObservedShader = shaderAssetId;
+            return 0u;
+        });
+
+    const Name projectCustomCompute("my_project/shaders/custom_cs");
+    const Name projectVs("my_project/shaders/surface_vs");
+    const Name projectPs("my_project/shaders/surface_ps");
+    const Name projectRt("my_project/shaders/raytrace_rgen");
+    const Name unhandledShader("my_project/shaders/direct_pipeline_cs");
+
+    if(probeId == 0u){
+        EXPECT_EQ(graphics.notifyShaderInvalidated(projectCustomCompute), 0u);
+        EXPECT_EQ(observerCalls, 0u);
+        EXPECT_EQ(lastObservedShader, s_NameNone);
+        return;
+    }
+
+    {
+        GpuKernelPipelineCache kernelCache(graphics);
+        GpuGraphicsPipelineCache gfxCache(graphics);
+        GpuRayTracingPipelineCache rtCache(graphics);
+
+        ASSERT_TRUE(kernelCache.registerPipeline(projectCustomCompute, "default", ctx.makeComputePipelineHandle(), false));
+        ASSERT_TRUE(gfxCache.registerGraphics(projectVs, s_NameNone, s_NameNone, s_NameNone, projectPs, "default", 1u, ctx.makeGraphicsPipelineHandle(), false, 0u));
+
+        EXPECT_EQ(graphics.notifyShaderInvalidated(projectCustomCompute), 1u);
+        EXPECT_FALSE(kernelCache.findPipeline(projectCustomCompute, "default", false).has_value());
+        EXPECT_EQ(observerCalls, 1u);
+        EXPECT_EQ(lastObservedShader, projectCustomCompute);
+
+        EXPECT_EQ(graphics.notifyShaderInvalidated(projectVs), 1u);
+        EXPECT_FALSE(gfxCache.findGraphics(projectVs, projectPs, "default", 1u).has_value());
+        EXPECT_EQ(observerCalls, 2u);
+        EXPECT_EQ(lastObservedShader, projectVs);
+
+        EXPECT_EQ(graphics.notifyShaderInvalidated(unhandledShader), 0u);
+        EXPECT_EQ(observerCalls, 3u);
+        EXPECT_EQ(lastObservedShader, unhandledShader);
+    }
+
+    EXPECT_EQ(graphics.notifyShaderInvalidated(projectRt), 0u);
+    EXPECT_EQ(observerCalls, 4u);
+    EXPECT_EQ(lastObservedShader, projectRt);
+
+    graphics.unregisterShaderInvalidationListener(probeId);
+    EXPECT_EQ(graphics.notifyShaderInvalidated(unhandledShader), 0u);
+    EXPECT_EQ(observerCalls, 4u);
+}
+
+NWB_ADHD_GTEST(EcsGraphics, GraphicsRuntimeShaderInvalidationBus, VerifyGraphicsRuntimeShaderInvalidationBus)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyWave2PipelineStateKeyHashingAndRtConfig(){
+    FramebufferInfo fbA;
+    fbA.addColorFormat(Format::RGBA16_FLOAT);
+    fbA.depthFormat = Format::D32;
+    fbA.sampleCount = 1u;
+
+    FramebufferInfo fbB;
+    fbB.addColorFormat(Format::RGBA16_FLOAT);
+    fbB.depthFormat = Format::D32;
+    fbB.sampleCount = 4u;
+
+    EXPECT_EQ(HashFramebufferInfo(fbA), HashFramebufferInfo(fbA));
+    EXPECT_NE(HashFramebufferInfo(fbA), HashFramebufferInfo(fbB));
+    EXPECT_NE(CombinePipelineStateKeyWithFramebuffer(0x1234ull, fbA), CombinePipelineStateKeyWithFramebuffer(0x1234ull, fbB));
+
+    GraphicsPipelineDesc descPosZero;
+    descPosZero.primType = PrimitiveType::TriangleList;
+    descPosZero.renderState.rasterState.fillMode = RasterFillMode::Solid;
+    descPosZero.renderState.rasterState.cullMode = RasterCullMode::Back;
+    descPosZero.renderState.rasterState.depthBiasClamp = 0.0f;
+
+    GraphicsPipelineDesc descNegZero = descPosZero;
+    descNegZero.renderState.rasterState.depthBiasClamp = -0.0f;
+    EXPECT_EQ(HashGraphicsPipelineState(descPosZero, fbA), HashGraphicsPipelineState(descNegZero, fbA));
+
+    GraphicsPipelineDesc descDiff = descPosZero;
+    descDiff.renderState.depthStencilState.depthFunc = ComparisonFunc::GreaterOrEqual;
+    EXPECT_NE(HashGraphicsPipelineState(descPosZero, fbA), HashGraphicsPipelineState(descDiff, fbA));
+
+    descDiff = descPosZero;
+    descDiff.renderState.depthStencilState.frontFaceStencil.failOp = StencilOp::Replace;
+    EXPECT_NE(HashGraphicsPipelineState(descPosZero, fbA), HashGraphicsPipelineState(descDiff, fbA));
+
+    descDiff = descPosZero;
+    descDiff.renderState.blendState.targets[0u].blendEnable = true;
+    EXPECT_NE(HashGraphicsPipelineState(descPosZero, fbA), HashGraphicsPipelineState(descDiff, fbA));
+
+    GpuRayTracingPipelineStateConfig rtCfg;
+    EXPECT_EQ(rtCfg.maxAttributeSize, 8u);
+    EXPECT_EQ(rtCfg.maxRecursionDepth, 1u);
+    rtCfg.addHitGroup("Primary", true, true, false, false);
+    rtCfg.addHitGroup("Proc", true, false, true, true);
+    ASSERT_EQ(rtCfg.hitGroups.size(), 2u);
+    EXPECT_EQ(rtCfg.hitGroups[0u].exportName, StringView("Primary"));
+    EXPECT_TRUE(rtCfg.hitGroups[0u].hasClosestHit && rtCfg.hitGroups[0u].hasAnyHit && !rtCfg.hitGroups[0u].isProcedural);
+    EXPECT_EQ(rtCfg.hitGroups[1u].exportName, StringView("Proc"));
+    EXPECT_TRUE(rtCfg.hitGroups[1u].hasIntersection && rtCfg.hitGroups[1u].isProcedural);
+
+    CapturingLogger logger = CapturingLogger();
+    const LoggerRegistrationGuard loggerGuard = LoggerRegistrationGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    {
+        HeapStorage storage(Name("unit/ecs_graphics/wave2_state_key_routing"));
+        PipelineCacheTestContext testCtx(storage.arena);
+        mut GraphicsRuntime graphics = testCtx.graphics();
+        HeadlessDeviceFixture session;
+        ASSERT_TRUE(session.initialized());
+        mut Device device = session.device();
+        CommandListParameters cmdParams;
+        cmdParams.setQueueType(CommandQueue::Graphics)
+            .setPhysicalQueue(device.getPrimaryPhysicalQueue(CommandQueue::Graphics))
+        ;
+        const Expected<CommandListHandle> cmdRes = device.createCommandList(cmdParams);
+        ASSERT_TRUE(cmdRes.has_value() && cmdRes.value().valid());
+        mut CommandList cmd = cmdRes.value().deref();
+        GpuGraphicsPipelineCache gfxCache(graphics);
+        const Name vsId("unit/w2/vs");
+        const Name fsId("unit/w2/fs");
+        const Name msId("unit/w2/ms");
+        const u64 defaultGfxKey = 0xCAFEBABE11223344ull;
+        const u64 overrideGfxKey = 0xDEADBEEF55667788ull;
+        const u64 defaultMeshKey = 0x0102030405060708ull;
+        ASSERT_TRUE(gfxCache.registerGraphics(vsId, s_NameNone, s_NameNone, s_NameNone, fsId, "default", defaultGfxKey, testCtx.makeGraphicsPipelineHandle(), false, 0u));
+        ASSERT_TRUE(gfxCache.registerGraphics(vsId, s_NameNone, s_NameNone, s_NameNone, fsId, "default", overrideGfxKey, testCtx.makeGraphicsPipelineHandle(), false, 0u));
+        ASSERT_TRUE(gfxCache.registerMeshlet(Name(), msId, fsId, "default", defaultMeshKey, testCtx.makeMeshletPipelineHandle(), false, 0u));
+
+        u64 observedGfxKey = 0u;
+        gfxCache.setAutoAcquireGraphics(lambda[mut observedGfxKey](const Name vs, const Name hs, const Name ds, const Name gs, const Name fs, const StringView v, const u64 sk, const b8 includeAccelStruct, const GpuGraphicsShaderLoadOptions loadOptions) -> Expected<GraphicsPipelineHandle>{
+            observedGfxKey = sk;
+            return MakeUnexpected(Failure());
+        });
+        const Name missingVs("unit/w2/missing_vs");
+        GpuGraphicsCommandContext gfxCtx(graphics, gfxCache, cmd);
+        gfxCtx.bindGraphicsPipeline(missingVs, fsId, "default", defaultGfxKey);
+        EXPECT_EQ(observedGfxKey, defaultGfxKey);
+        gfxCtx.setStateKey(overrideGfxKey);
+        gfxCtx.bindGraphicsPipeline(missingVs, fsId, "default", defaultGfxKey);
+        EXPECT_EQ(observedGfxKey, overrideGfxKey);
+        gfxCtx.clearStateKey();
+        gfxCtx.bindGraphicsPipeline(missingVs, fsId, "default", defaultGfxKey);
+        EXPECT_EQ(observedGfxKey, defaultGfxKey);
+
+        u64 observedMeshKey = 0u;
+        gfxCache.setAutoAcquireMeshlet(lambda[mut observedMeshKey](const Name asId, const Name ms, const Name fs, const StringView v, const u64 sk, const b8 includeAccelStruct, const GpuMeshletShaderLoadOptions loadOptions) -> Expected<MeshletPipelineHandle>{
+            observedMeshKey = sk;
+            return MakeUnexpected(Failure());
+        });
+        gfxCtx.bindMeshletPipeline(Name(), Name("unit/w2/missing_ms"), fsId, "default", defaultMeshKey);
+        EXPECT_EQ(observedMeshKey, defaultMeshKey);
+
+        GpuRayTracingPipelineCache rtCache(graphics);
+        const Name rgenId("unit/w2/rgen");
+        const u64 defaultRtKey = 0x1122334455667788ull;
+        const u64 overrideRtKey = 0x8877665544332211ull;
+        u64 observedRtKey = 0u;
+        rtCache.setAutoAcquire(lambda[mut observedRtKey](const Name rg, const Name mi, const Name ch, const Name ah, const Name isect, const Name cb, const StringView v, const u64 sk, const GpuRayTracingShaderLoadOptions loadOptions) -> Expected<RayTracingShaderTableHandle>{
+            observedRtKey = sk;
+            return MakeUnexpected(Failure());
+        });
+        GpuRayTracingCommandContext rtCtx(graphics, rtCache, cmd);
+        rtCtx.bindRayTracingPipeline(rgenId, Name(), Name(), Name(), Name(), Name(), "default", defaultRtKey);
+        EXPECT_EQ(observedRtKey, defaultRtKey);
+        rtCtx.setStateKey(overrideRtKey);
+        rtCtx.bindRayTracingPipeline(rgenId, Name(), Name(), Name(), Name(), Name(), "default", defaultRtKey);
+        EXPECT_EQ(observedRtKey, overrideRtKey);
+        rtCtx.clearStateKey();
+        rtCtx.bindRayTracingPipeline(rgenId, Name(), Name(), Name(), Name(), Name(), "default", defaultRtKey);
+        EXPECT_EQ(observedRtKey, defaultRtKey);
+    }
+    EXPECT_EQ(logger.errorCount(), 0u);
+}
+
+NWB_ADHD_GTEST(EcsGraphics, Wave2PipelineStateKeyHashingAndRtConfig, VerifyWave2PipelineStateKeyHashingAndRtConfig)
+
+
+void VerifyWave3ARayTracingSbtBuilderAndIndirect(){
+    EXPECT_EQ(size_of<RayTracingDispatchRaysIndirectArguments>(), 12u);
+    RayTracingDispatchRaysIndirectArguments indirectArgs;
+    indirectArgs.setDimensions(320u, 240u, 2u);
+    EXPECT_EQ(indirectArgs.width, 320u);
+    EXPECT_EQ(indirectArgs.height, 240u);
+    EXPECT_EQ(indirectArgs.depth, 2u);
+
+    GpuRayTracingShaderTableBuilder builderA;
+    builderA.setRayGeneration(Name("unit/w3a/rgen"), "raygen")
+        .addMiss(Name("unit/w3a/miss0"), "missPrimary")
+        .addMiss(Name("unit/w3a/miss1"), "missShadow")
+        .addHitGroup(Name("unit/w3a/chit"), Name("unit/w3a/ahit"), Name(), "opaqueHit", false)
+        .addHitGroup(Name("unit/w3a/pchit"), Name(), Name("unit/w3a/isect"), "procHit", true)
+        .addCallable(Name("unit/w3a/call0"), "materialEval")
+        .setVariant("hq")
+        .setStateKey(0xCAFE1234ull)
+        .setMaxPayloadSize(32u)
+        .setMaxAttributeSize(16u)
+        .setMaxRecursionDepth(3u)
+    ;
+    const u64 keyA0 = builderA.computeLayoutKey();
+    const u64 keyA1 = builderA.computeLayoutKey();
+    EXPECT_NE(keyA0, 0ull);
+    EXPECT_EQ(keyA0, keyA1);
+    EXPECT_EQ(builderA.desc().missShaders.size(), 2u);
+    EXPECT_EQ(builderA.desc().hitGroups.size(), 2u);
+    EXPECT_EQ(builderA.desc().callableShaders.size(), 1u);
+
+    GpuRayTracingShaderTableBuilder builderB;
+    builderB.setRayGeneration(Name("unit/w3a/rgen"), "raygen")
+        .addMiss(Name("unit/w3a/miss0"), "missPrimary")
+        .addMiss(Name("unit/w3a/miss1"), "missShadow")
+        .addHitGroup(Name("unit/w3a/chit"), Name("unit/w3a/ahit"), Name(), "opaqueHit", false)
+        .addHitGroup(Name("unit/w3a/pchit"), Name(), Name("unit/w3a/isect"), "procHit", true)
+        .addCallable(Name("unit/w3a/call0"), "materialEval")
+        .setVariant("hq")
+        .setStateKey(0xCAFE1234ull)
+        .setMaxPayloadSize(32u)
+        .setMaxAttributeSize(16u)
+        .setMaxRecursionDepth(4u)
+    ;
+    EXPECT_NE(keyA0, builderB.computeLayoutKey());
+
+    CapturingLogger logger = CapturingLogger();
+    const LoggerRegistrationGuard loggerGuard = LoggerRegistrationGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    {
+        HeapStorage storage(Name("unit/ecs_graphics/wave3a_rt_sbt_builder"));
+        PipelineCacheTestContext testCtx(storage.arena);
+        mut GraphicsRuntime graphics = testCtx.graphics();
+        HeadlessDeviceFixture session;
+        ASSERT_TRUE(session.initialized());
+        mut Device device = session.device();
+
+        GpuRayTracingPipelineCache rtCache(graphics);
+        const RayTracingShaderTableHandle table0 = testCtx.makeRayTracingShaderTableHandle(device);
+        Vector<Name> deps0;
+        deps0.push_back(Name("unit/w3a/rgen"));
+        deps0.push_back(Name("unit/w3a/miss1"));
+        ASSERT_TRUE(rtCache.registerShaderTableByKeyWithDeps(keyA0, table0, deps0));
+        EXPECT_TRUE(rtCache.findShaderTable(keyA0).has_value());
+        EXPECT_FALSE(rtCache.findShaderTable(builderB.computeLayoutKey()).has_value());
+
+        EXPECT_EQ(rtCache.invalidateShader(Name("unit/w3a/miss1")), 1u);
+        EXPECT_FALSE(rtCache.findShaderTable(keyA0).has_value());
+
+        Vector<Name> invalidDeps;
+        EXPECT_FALSE(rtCache.registerShaderTableByKeyWithDeps(keyA0, table0, invalidDeps));
+        EXPECT_FALSE(rtCache.findShaderTable(keyA0).has_value());
+        ASSERT_TRUE(rtCache.registerShaderTableByKeyWithDeps(keyA0, table0, deps0));
+        invalidDeps.push_back(s_NameNone);
+        EXPECT_FALSE(rtCache.registerShaderTableByKeyWithDeps(keyA0, table0, invalidDeps));
+        EXPECT_EQ(rtCache.invalidateShader(Name("unit/w3a/rgen")), 1u);
+        ASSERT_TRUE(rtCache.registerShaderTableByKeyWithDeps(keyA0, table0, deps0));
+        EXPECT_TRUE(rtCache.findShaderTable(keyA0).has_value());
+        rtCache.invalidateAll();
+        EXPECT_FALSE(rtCache.findShaderTable(keyA0).has_value());
+
+        CommandListParameters cmdParams;
+        cmdParams.setQueueType(CommandQueue::Graphics)
+            .setPhysicalQueue(device.getPrimaryPhysicalQueue(CommandQueue::Graphics))
+        ;
+        const Expected<CommandListHandle> cmdRes = device.createCommandList(cmdParams);
+        ASSERT_TRUE(cmdRes.has_value() && cmdRes.value().valid());
+        mut CommandList cmd = cmdRes.value().deref();
+        GpuRayTracingCommandContext rtCtx(graphics, rtCache, cmd);
+
+        RayTracingShaderTableHandle emptyTable;
+        rtCtx.bindShaderTable(emptyTable);
+        EXPECT_FALSE(rtCtx.lastBindSucceeded());
+
+        BufferHandle emptyBuf;
+        rtCtx.dispatchRaysIndirect(emptyBuf, 0u);
+        EXPECT_FALSE(rtCtx.lastBindSucceeded());
+
+        rtCache.reset();
+        EXPECT_FALSE(rtCache.findShaderTable(keyA0).has_value());
+    }
+    EXPECT_EQ(logger.errorCount(), 0u);
+}
+
+NWB_ADHD_GTEST(EcsGraphics, Wave3ARayTracingSbtBuilderAndIndirect, VerifyWave3ARayTracingSbtBuilderAndIndirect)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyWave5BTexturesAndMultiTlas(){
+    EXPECT_EQ(s_DefaultBindlessHeapAbi.sampledImage1DBinding, 9u);
+    EXPECT_EQ(s_DefaultBindlessHeapAbi.sampledImage2DMSBinding, 10u);
+    EXPECT_EQ(s_DefaultBindlessHeapAbi.sampledImageCubeArrayBinding, 11u);
+    EXPECT_EQ(s_MaxBoundAccelStructHandles, 16u);
+
+    const GpuTexture1D<f32x4> t1d = TryToGpuTexture1D<f32x4>(GpuDescriptorHandleMake(GpuDescriptorClass::SampledImage1D, 11u));
+    const GpuRWTexture1D<u32> rwt1d = TryToGpuRWTexture1D<u32>(GpuDescriptorHandleMake(GpuDescriptorClass::StorageImage, 12u));
+    const GpuTexture2DMS<f32x4> t2dms = TryToGpuTexture2DMS<f32x4>(GpuDescriptorHandleMake(GpuDescriptorClass::SampledImage2DMS, 13u));
+    const GpuTextureCubeArray<f32x4> tcubeArr = TryToGpuTextureCubeArray<f32x4>(GpuDescriptorHandleMake(GpuDescriptorClass::SampledImageCubeArray, 14u));
+    EXPECT_TRUE(t1d.valid() && t1d.slot == 11u);
+    EXPECT_TRUE(rwt1d.valid() && rwt1d.slot == 12u);
+    EXPECT_TRUE(t2dms.valid() && t2dms.slot == 13u);
+    EXPECT_TRUE(tcubeArr.valid() && tcubeArr.slot == 14u);
+    EXPECT_FALSE(TryToGpuTexture1D<f32x4>(GpuDescriptorHandleMake(GpuDescriptorClass::SampledImage, 11u)).valid());
+    EXPECT_FALSE(TryToGpuTexture2DMS<f32x4>(GpuDescriptorHandleMake(GpuDescriptorClass::SampledImage1D, 13u)).valid());
+    EXPECT_FALSE(TryToGpuTextureCubeArray<f32x4>(GpuDescriptorHandleMake(GpuDescriptorClass::SampledImageCube, 14u)).valid());
+
+    GpuResourceBindings<4> multiAs;
+    multiAs[0u].slot = 3u;
+    multiAs[0u].kind = GpuResourceKind::AccelStruct;
+    multiAs[0u].access = GpuResourceAccess::Read;
+    multiAs[1u].slot = 9u;
+    multiAs[1u].kind = GpuResourceKind::Texture2DMS;
+    multiAs[1u].access = GpuResourceAccess::Read;
+    multiAs[2u].slot = 3u;
+    multiAs[2u].kind = GpuResourceKind::AccelStruct;
+    multiAs[2u].access = GpuResourceAccess::Read;
+    multiAs[3u].slot = 17u;
+    multiAs[3u].kind = GpuResourceKind::AccelStruct;
+    multiAs[3u].access = GpuResourceAccess::Read;
+
+    GpuBoundAccelStructList collected;
+    EXPECT_TRUE(CollectBoundAccelStructHandles<4>(multiAs, collected));
+    EXPECT_EQ(collected.size(), 2u);
+    EXPECT_EQ(collected[0u].slot(), 3u);
+    EXPECT_EQ(collected[1u].slot(), 17u);
+
+    GpuBoundAccelStructList explicitList;
+    EXPECT_TRUE(AppendUniqueAccelStructHandle(explicitList, GpuDescriptorHandleMake(GpuDescriptorClass::AccelStruct, 21u)));
+    EXPECT_TRUE(AppendUniqueAccelStructHandle(explicitList, GpuDescriptorHandleMake(GpuDescriptorClass::AccelStruct, 3u)));
+    GpuBoundAccelStructList merged;
+    EXPECT_TRUE(MergeUniqueAccelStructHandles(explicitList, collected, merged));
+    EXPECT_EQ(merged.size(), 3u);
+    EXPECT_EQ(merged[0u].slot(), 21u);
+    EXPECT_EQ(merged[1u].slot(), 3u);
+    EXPECT_EQ(merged[2u].slot(), 17u);
+
+    GpuResourceBindings<17> overflowAs;
+    for(usize i = 0u; i < 17u; ++i){
+        overflowAs[i].slot = cast<u32>(i + 1u);
+        overflowAs[i].kind = GpuResourceKind::AccelStruct;
+        overflowAs[i].access = GpuResourceAccess::Read;
+    }
+    GpuBoundAccelStructList overflowOut;
+    EXPECT_FALSE(CollectBoundAccelStructHandles<17>(overflowAs, overflowOut));
+    EXPECT_TRUE(overflowOut.empty());
+
+    HeapStorage storage(Name("unit/ecs_graphics/wave5b_textures_multi_tlas"));
+    PipelineCacheTestContext ctx(storage.arena);
+    mut GraphicsRuntime graphics = ctx.graphics();
+    GpuKernelPipelineCache kernelCache(graphics);
+    const Name kernelId("unit/w5b/multi_tlas_compute");
+    const ComputePipelineHandle hNoAs = ctx.makeComputePipelineHandle();
+    const ComputePipelineHandle hWithAs = ctx.makeComputePipelineHandle();
+    ASSERT_TRUE(kernelCache.registerPipeline(kernelId, "default", hWithAs, true));
+    EXPECT_FALSE(kernelCache.findPipeline(kernelId, "default", false).has_value());
+    ASSERT_TRUE(kernelCache.registerPipeline(kernelId, "default", hNoAs, false));
+    EXPECT_TRUE(kernelCache.findPipeline(kernelId, "default", false).has_value());
+    EXPECT_TRUE(kernelCache.findPipeline(kernelId, "default", true).has_value());
+    EXPECT_NE(kernelCache.findPipeline(kernelId, "default", false).value().identity(), kernelCache.findPipeline(kernelId, "default", true).value().identity());
+
+    GpuGraphicsPipelineCache gfxCache(graphics);
+    const Name vsId("unit/w5b/vs");
+    const Name psId("unit/w5b/ps");
+    const Name asId("unit/w5b/as");
+    const Name msId("unit/w5b/ms");
+    const GraphicsPipelineHandle gNoAs = ctx.makeGraphicsPipelineHandle();
+    const GraphicsPipelineHandle gWithAs = ctx.makeGraphicsPipelineHandle();
+    ASSERT_TRUE(gfxCache.registerGraphics(vsId, s_NameNone, s_NameNone, s_NameNone, psId, "default", 7u, gNoAs, false, 0u));
+    ASSERT_TRUE(gfxCache.registerGraphics(vsId, s_NameNone, s_NameNone, s_NameNone, psId, "default", 7u, gWithAs, true, 0u));
+    EXPECT_NE(gfxCache.findGraphics(vsId, s_NameNone, s_NameNone, s_NameNone, psId, "default", 7u, false, 0u).value().identity(), gfxCache.findGraphics(vsId, s_NameNone, s_NameNone, s_NameNone, psId, "default", 7u, true, 0u).value().identity());
+
+    const MeshletPipelineHandle mNoAs = ctx.makeMeshletPipelineHandle();
+    const MeshletPipelineHandle mWithAs = ctx.makeMeshletPipelineHandle();
+    ASSERT_TRUE(gfxCache.registerMeshlet(asId, msId, psId, "default", 9u, mNoAs, false, 0u));
+    ASSERT_TRUE(gfxCache.registerMeshlet(asId, msId, psId, "default", 9u, mWithAs, true, 0u));
+    EXPECT_NE(gfxCache.findMeshlet(asId, msId, psId, "default", 9u, false, 0u).value().identity(), gfxCache.findMeshlet(asId, msId, psId, "default", 9u, true, 0u).value().identity());
+}
+
+NWB_ADHD_GTEST(EcsGraphics, Wave5BTexturesAndMultiTlas, VerifyWave5BTexturesAndMultiTlas)
+
+void VerifyInvalidStageKeysCannotAcquireOrReplacePipelines(){
+    HeapStorage storage(Name("unit/ecs_graphics/invalid_stage_keys"));
+    PipelineCacheTestContext testCtx(storage.arena);
+    mut GraphicsRuntime graphics = testCtx.graphics();
+    const Name vs("unit/stage_keys/vertex");
+    const Name fs("unit/stage_keys/fragment");
+    GpuKernelPipelineCache compute(graphics);
+    const ComputePipelineHandle first = testCtx.makeComputePipelineHandle();
+    ASSERT_TRUE(compute.registerPipeline(vs, "default", first, false));
+    EXPECT_FALSE(compute.registerPipeline(vs, "", testCtx.makeComputePipelineHandle(), false));
+    EXPECT_FALSE(compute.registerPipeline(vs, "A=0|B=1", testCtx.makeComputePipelineHandle(), false));
+    EXPECT_FALSE(compute.acquireOrFind(vs, "", false, ShaderLoadOptions()).has_value());
+    EXPECT_EQ(compute.findPipeline(vs, "default", false).value().identity(), first.identity());
+
+    GpuGraphicsPipelineCache raster(graphics);
+    const GraphicsPipelineHandle pipeline = testCtx.makeGraphicsPipelineHandle();
+    ASSERT_TRUE(raster.registerGraphics(vs, s_NameNone, s_NameNone, s_NameNone, fs, "default", 1u, pipeline, false, 0u));
+    u32 attempts = 0u;
+    raster.setAutoAcquireGraphics(lambda[mut attempts](const Name v, const Name h, const Name d, const Name g, const Name f, const StringView key, const u64 state, const b8 accel, const GpuGraphicsShaderLoadOptions opts) -> Expected<GraphicsPipelineHandle>{
+        ++attempts;
+        return MakeUnexpected(Failure());
+    });
+    const Array<StringView, 7u> invalid("", "|f", "v|", "v|h|d", "v|h|d|g", "v|h||g|f", "v|h|d|g|f|extra");
+    for(const StringView key : invalid){
+        EXPECT_FALSE(raster.registerGraphics(vs, s_NameNone, s_NameNone, s_NameNone, fs, key, 1u, pipeline, false, 0u));
+        EXPECT_FALSE(raster.acquireOrFindGraphics(vs, s_NameNone, s_NameNone, s_NameNone, fs, key, 1u, false, GpuGraphicsShaderLoadOptions()).has_value());
+    }
+    EXPECT_EQ(attempts, 0u);
+    EXPECT_TRUE(raster.acquireOrFindGraphics(vs, s_NameNone, s_NameNone, s_NameNone, fs, "default", 1u, false, GpuGraphicsShaderLoadOptions()).has_value());
+    EXPECT_FALSE(raster.acquireOrFindGraphics(vs, s_NameNone, s_NameNone, s_NameNone, fs, "v|f", 1u, false, GpuGraphicsShaderLoadOptions()).has_value());
+    EXPECT_EQ(attempts, 1u);
+
+    const MeshletPipelineHandle mesh = testCtx.makeMeshletPipelineHandle();
+    EXPECT_FALSE(raster.registerMeshlet(s_NameNone, vs, fs, "m||f", 2u, mesh, false, 0u));
+    EXPECT_FALSE(raster.registerMeshlet(s_NameNone, vs, fs, "a|m|f|extra", 2u, mesh, false, 0u));
+    EXPECT_TRUE(raster.registerMeshlet(s_NameNone, vs, fs, "m|f", 2u, mesh, false, 0u));
+
+    GpuRayTracingPipelineCache rays(graphics);
+    rays.setAutoAcquire(lambda[mut attempts](const Name rg, const Name ms, const Name ch, const Name ah, const Name isect, const Name cb, const StringView v, const u64 state, const GpuRayTracingShaderLoadOptions opts) -> Expected<RayTracingShaderTableHandle>{
+        ++attempts;
+        return MakeUnexpected(Failure());
+    });
+    const Array<StringView, 6u> incomplete("rg|ms", "rg|ms|ch", "rg|ms|ch|ah", "rg|ms|ch|ah|is", "rg|ms|ch||is|cb", "rg|ms|ch|ah|is|cb|extra");
+    for(const StringView key : incomplete)
+        EXPECT_FALSE(rays.acquireOrFind(vs, fs, s_NameNone, s_NameNone, s_NameNone, s_NameNone, key, 1u, GpuRayTracingShaderLoadOptions()).has_value());
+    EXPECT_EQ(attempts, 1u);
+    EXPECT_FALSE(rays.acquireOrFind(vs, fs, s_NameNone, s_NameNone, s_NameNone, s_NameNone, "rg|ms|ch|ah|is|cb", 1u, GpuRayTracingShaderLoadOptions()).has_value());
+    EXPECT_EQ(attempts, 2u);
+}
+
+NWB_ADHD_GTEST(EcsGraphics, InvalidStageKeysCannotAcquireOrReplacePipelines, VerifyInvalidStageKeysCannotAcquireOrReplacePipelines)
+
+void VerifyComputeWaveSizePrefersSupportedWidthsWithoutOverridingRequirements(){
+    WaveLaneCountRange lanes;
+    lanes.minWaveLaneCount = 32u;
+    lanes.maxWaveLaneCount = 64u;
+    lanes.requiredWaveSizeStages = ShaderTypeMask::Compute;
+    EXPECT_EQ(ResolveComputeWaveSize(0u, 32u, lanes), 32u);
+    EXPECT_EQ(ResolveComputeWaveSize(64u, 32u, lanes), 64u);
+    EXPECT_EQ(ResolveComputeWaveSize(0u, 0u, lanes), 0u);
+    EXPECT_EQ(ResolveComputeWaveSize(0u, 48u, lanes), 0u);
+    EXPECT_EQ(ResolveComputeWaveSize(0u, 16u, lanes), 0u);
+    EXPECT_EQ(ResolveComputeWaveSize(0u, 128u, lanes), 0u);
+    lanes.requiredWaveSizeStages = ShaderTypeMask::Pixel;
+    EXPECT_EQ(ResolveComputeWaveSize(0u, 32u, lanes), 0u);
+    EXPECT_EQ(ResolveComputeWaveSize(64u, 32u, lanes), 64u);
+}
+
+NWB_ADHD_GTEST(EcsGraphics, ComputeWaveSizePreference, VerifyComputeWaveSizePrefersSupportedWidthsWithoutOverridingRequirements)
+
+void VerifyWave5CSpecConstantsAndWaveSizeRuntime(){
+    const ShaderSpecialization bTrue = MakeShaderSpecBool(0u, true);
+    const ShaderSpecialization bFalse = MakeShaderSpecBool(0u, false);
+    const ShaderSpecialization iNeg = MakeShaderSpecI32(2u, -7);
+    const ShaderSpecialization uVal = MakeShaderSpecU32(5u, 42u);
+    const ShaderSpecialization fVal = MakeShaderSpecF32(9u, 1.5f);
+    EXPECT_EQ(bTrue.constantID, 0u);
+    EXPECT_EQ(bTrue.rawBits(), 1u);
+    EXPECT_EQ(bFalse.rawBits(), 0u);
+    EXPECT_EQ(iNeg.rawBits(), cast<u32>(-7));
+    EXPECT_EQ(uVal.rawBits(), 42u);
+    EXPECT_EQ(fVal.rawBits(), bit_cast<u32>(1.5f));
+
+    const Span<ShaderSpecialization> emptySpecs = Span<ShaderSpecialization>();
+    EXPECT_EQ(HashShaderSpecializations(emptySpecs), 0u);
+
+    Array<ShaderSpecialization, 3u> orderA;
+    orderA[0u] = iNeg;
+    orderA[1u] = bTrue;
+    orderA[2u] = fVal;
+    Array<ShaderSpecialization, 3u> orderB;
+    orderB[0u] = fVal;
+    orderB[1u] = iNeg;
+    orderB[2u] = bTrue;
+    const u64 hashA = HashShaderSpecializations(Span<ShaderSpecialization>(orderA));
+    const u64 hashB = HashShaderSpecializations(Span<ShaderSpecialization>(orderB));
+    EXPECT_NE(hashA, 0u);
+    EXPECT_EQ(hashA, hashB);
+
+    Array<ShaderSpecialization, 3u> changed;
+    changed[0u] = iNeg;
+    changed[1u] = bFalse;
+    changed[2u] = fVal;
+    EXPECT_NE(HashShaderSpecializations(Span<ShaderSpecialization>(changed)), hashA);
+
+    ShaderLoadOptions optsA;
+    EXPECT_TRUE(optsA.isDefault());
+    EXPECT_EQ(optsA.specializationKey(), 0u);
+    EXPECT_TRUE(optsA.addSpecialization(uVal));
+    EXPECT_TRUE(optsA.addSpecialization(iNeg));
+    EXPECT_TRUE(optsA.addSpecialization(MakeShaderSpecU32(5u, 99u)));
+    EXPECT_EQ(optsA.specializations.size(), 2u);
+    EXPECT_FALSE(optsA.isDefault());
+    EXPECT_NE(optsA.specializationKey(), 0u);
+
+    Array<ShaderSpecialization, 2u> dupEntries;
+    dupEntries[0u] = MakeShaderSpecU32(3u, 1u);
+    dupEntries[1u] = MakeShaderSpecU32(3u, 2u);
+    ShaderLoadOptions dupOpts;
+    EXPECT_FALSE(dupOpts.setSpecializations(Span<ShaderSpecialization>(dupEntries)));
+
+    optsA.requiredWaveSize = 32u;
+    ShaderLoadOptions optsWave64 = optsA;
+    optsWave64.requiredWaveSize = 64u;
+    EXPECT_NE(ComputeShaderLoadOptionsKey(optsA), 0u);
+    EXPECT_NE(ComputeShaderLoadOptionsKey(optsA), ComputeShaderLoadOptionsKey(optsWave64));
+    EXPECT_EQ(ComputeShaderLoadOptionsKey(ShaderLoadOptions()), 0u);
+
+    GpuGraphicsShaderLoadOptions gfxOptsA;
+    EXPECT_TRUE(gfxOptsA.isDefault());
+    EXPECT_EQ(gfxOptsA.cacheKey(), 0u);
+    gfxOptsA.fragment = optsA;
+    GpuGraphicsShaderLoadOptions gfxOptsB;
+    gfxOptsB.vertex = optsA;
+    EXPECT_NE(gfxOptsA.cacheKey(), 0u);
+    EXPECT_NE(gfxOptsA.cacheKey(), gfxOptsB.cacheKey());
+
+    GpuMeshletShaderLoadOptions meshOptsA;
+    EXPECT_EQ(meshOptsA.cacheKey(), 0u);
+    meshOptsA.mesh.requiredWaveSize = 32u;
+    GpuMeshletShaderLoadOptions meshOptsB;
+    meshOptsB.fragment.requiredWaveSize = 32u;
+    EXPECT_NE(meshOptsA.cacheKey(), 0u);
+    EXPECT_NE(meshOptsA.cacheKey(), meshOptsB.cacheKey());
+
+    GpuRayTracingShaderLoadOptions rtOptsA;
+    EXPECT_EQ(rtOptsA.cacheKey(), 0u);
+    rtOptsA.rayGeneration = optsA;
+    GpuRayTracingShaderLoadOptions rtOptsB;
+    rtOptsB.closestHit = optsA;
+    EXPECT_NE(rtOptsA.cacheKey(), 0u);
+    EXPECT_NE(rtOptsA.cacheKey(), rtOptsB.cacheKey());
+
+    CapturingLogger logger = CapturingLogger();
+    const LoggerRegistrationGuard loggerGuard = LoggerRegistrationGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    {
+        HeapStorage storage(Name("unit/ecs_graphics/wave5c_spec_const_wavesize"));
+        PipelineCacheTestContext ctx(storage.arena);
+        mut GraphicsRuntime graphics = ctx.graphics();
+        HeadlessDeviceFixture session;
+        ASSERT_TRUE(session.initialized());
+        mut Device sessionDevice = session.device();
+        CommandListParameters cmdParams;
+        cmdParams.setQueueType(CommandQueue::Graphics)
+            .setPhysicalQueue(sessionDevice.getPrimaryPhysicalQueue(CommandQueue::Graphics))
+        ;
+        const Expected<CommandListHandle> cmdRes = sessionDevice.createCommandList(cmdParams);
+        ASSERT_TRUE(cmdRes.has_value() && cmdRes.value().valid());
+        CommandListHandle cmdHandle = cmdRes.value();
+        mut CommandList cmd = cmdHandle.deref();
+
+        GpuKernelPipelineCache kernelCache(graphics);
+        const Name computeId("unit/w5c/compute");
+        const ComputePipelineHandle hDefault = ctx.makeComputePipelineHandle();
+        const ComputePipelineHandle hWave32 = ctx.makeComputePipelineHandle();
+        const ComputePipelineHandle hSpec32 = ctx.makeComputePipelineHandle();
+        ASSERT_TRUE(kernelCache.registerPipeline(computeId, "default", hDefault, false, 0u, 0u));
+        ASSERT_TRUE(kernelCache.registerPipeline(computeId, "default", hWave32, false, 32u, 0u));
+        ASSERT_TRUE(kernelCache.registerPipeline(computeId, "default", hSpec32, false, 32u, optsA.specializationKey()));
+        EXPECT_EQ(kernelCache.findPipeline(computeId, "default", false, 0u, 0u).value().identity(), hDefault.identity());
+        EXPECT_EQ(kernelCache.findPipeline(computeId, "default", false, 32u, 0u).value().identity(), hWave32.identity());
+        EXPECT_EQ(kernelCache.findPipeline(computeId, "default", false, 32u, optsA.specializationKey()).value().identity(), hSpec32.identity());
+
+        u32 observedAutoWave = 0u;
+        u64 observedAutoSpecKey = 0u;
+        const Name missingComputeId("unit/w5c/missing_compute");
+        kernelCache.setAutoAcquire(lambda[mut observedAutoWave, mut observedAutoSpecKey](const Name shaderId, const StringView variantName, const b8 includeAccelStruct, const ShaderLoadOptions loadOptions) -> Expected<ComputePipelineHandle>{
+            observedAutoWave = loadOptions.requiredWaveSize;
+            observedAutoSpecKey = loadOptions.specializationKey();
+            return MakeUnexpected(Failure());
+        });
+        GpuKernelCommandContext kernelCtx(graphics, kernelCache, cmd);
+        kernelCtx.setShaderLoadOptions(optsA);
+        kernelCtx.bindKernel(missingComputeId, "default", 64u);
+        EXPECT_EQ(observedAutoWave, 64u);
+        EXPECT_EQ(observedAutoSpecKey, optsA.specializationKey());
+
+        GpuGraphicsPipelineCache gfxCache(graphics);
+        const Name vsId("unit/w5c/vs");
+        const Name psId("unit/w5c/ps");
+        const Name asId("unit/w5c/as");
+        const Name msId("unit/w5c/ms");
+        const GraphicsPipelineHandle gBase = ctx.makeGraphicsPipelineHandle();
+        const GraphicsPipelineHandle gOpt = ctx.makeGraphicsPipelineHandle();
+        ASSERT_TRUE(gfxCache.registerGraphics(vsId, s_NameNone, s_NameNone, s_NameNone, psId, "default", 11u, gBase, false, 0u));
+        ASSERT_TRUE(gfxCache.registerGraphics(vsId, s_NameNone, s_NameNone, s_NameNone, psId, "default", 11u, gOpt, false, gfxOptsA.cacheKey()));
+        EXPECT_NE(gfxCache.findGraphics(vsId, s_NameNone, s_NameNone, s_NameNone, psId, "default", 11u, false, 0u).value().identity(), gfxCache.findGraphics(vsId, s_NameNone, s_NameNone, s_NameNone, psId, "default", 11u, false, gfxOptsA.cacheKey()).value().identity());
+
+        u64 observedGfxOptKey = 0u;
+        gfxCache.setAutoAcquireGraphics(lambda[mut observedGfxOptKey](const Name vs, const Name hs, const Name ds, const Name gs, const Name fs, const StringView v, const u64 sk, const b8 includeAs, const GpuGraphicsShaderLoadOptions loadOptions) -> Expected<GraphicsPipelineHandle>{
+            observedGfxOptKey = loadOptions.cacheKey();
+            return MakeUnexpected(Failure());
+        });
+        GpuGraphicsCommandContext gfxCtx(graphics, gfxCache, cmd);
+        gfxCtx.setGraphicsShaderLoadOptions(gfxOptsA);
+        gfxCtx.bindGraphicsPipeline(Name("unit/w5c/missing_vs"), psId, "default", 11u);
+        EXPECT_EQ(observedGfxOptKey, gfxOptsA.cacheKey());
+
+        const MeshletPipelineHandle mBase = ctx.makeMeshletPipelineHandle();
+        const MeshletPipelineHandle mOpt = ctx.makeMeshletPipelineHandle();
+        ASSERT_TRUE(gfxCache.registerMeshlet(asId, msId, psId, "default", 13u, mBase, false, 0u));
+        ASSERT_TRUE(gfxCache.registerMeshlet(asId, msId, psId, "default", 13u, mOpt, false, meshOptsA.cacheKey()));
+        EXPECT_NE(gfxCache.findMeshlet(asId, msId, psId, "default", 13u, false, 0u).value().identity(), gfxCache.findMeshlet(asId, msId, psId, "default", 13u, false, meshOptsA.cacheKey()).value().identity());
+
+        u64 observedMeshOptKey = 0u;
+        gfxCache.setAutoAcquireMeshlet(lambda[mut observedMeshOptKey](const Name aId, const Name mId, const Name fId, const StringView v, const u64 sk, const b8 includeAs, const GpuMeshletShaderLoadOptions loadOptions) -> Expected<MeshletPipelineHandle>{
+            observedMeshOptKey = loadOptions.cacheKey();
+            return MakeUnexpected(Failure());
+        });
+        gfxCtx.setMeshletShaderLoadOptions(meshOptsA);
+        gfxCtx.bindMeshletPipeline(asId, Name("unit/w5c/missing_ms"), psId, "default", 13u);
+        EXPECT_EQ(observedMeshOptKey, meshOptsA.cacheKey());
+
+        GpuRayTracingPipelineCache rtCache(graphics);
+        const Name rgenId("unit/w5c/rgen");
+        u64 observedRtOptKey = 0u;
+        rtCache.setAutoAcquire(lambda[mut observedRtOptKey](const Name rg, const Name mi, const Name ch, const Name ah, const Name isect, const Name cb, const StringView v, const u64 sk, const GpuRayTracingShaderLoadOptions loadOptions) -> Expected<RayTracingShaderTableHandle>{
+            observedRtOptKey = loadOptions.cacheKey();
+            return MakeUnexpected(Failure());
+        });
+        GpuRayTracingCommandContext rtCtx(graphics, rtCache, cmd);
+        rtCtx.setRayTracingShaderLoadOptions(rtOptsA);
+        rtCtx.bindRayTracingPipeline(rgenId, Name(), Name(), Name(), Name(), Name(), "default", 17u);
+        EXPECT_EQ(observedRtOptKey, rtOptsA.cacheKey());
+    }
+    EXPECT_EQ(logger.errorCount(), 0u);
+}
+
+NWB_ADHD_GTEST(EcsGraphics, Wave5CSpecConstantsAndWaveSizeRuntime, VerifyWave5CSpecConstantsAndWaveSizeRuntime)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

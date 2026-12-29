@@ -1,0 +1,569 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/graphics/dispatch/gpu_kernel_dispatcher.adhd>
+#include <tests/common/capturing_logger.adhd>
+#include <tests/common/gtest_macros.adhd>
+#include <tests/common/memory.adhd>
+#include <tests/unit/ecs_graphics/dispatch/dispatch_cost.adhd>
+#include <tests/unit/ecs_graphics/dispatch/headless_runtime.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_header("<global/type_borrow.h>"), cpp_name("::IsCopyConstructible")]
+extern b8 IsGpuResourceCopyConstructible<T>();
+
+static_assert(!IsGpuResourceCopyConstructible<GpuOwnedDualBuffer<u32>>());
+static_assert(!IsGpuResourceCopyConstructible<GpuOwnedDualRawBuffer>());
+static_assert(!IsGpuResourceCopyConstructible<GpuOwnedDualTexture2D<f32x4>>());
+static_assert(!IsGpuResourceCopyConstructible<GpuOwnedDualTexture3D<f32x4>>());
+static_assert(!IsGpuResourceCopyConstructible<GpuOwnedDualTexture2DArray<f32x4>>());
+static_assert(!IsGpuResourceCopyConstructible<GpuOwnedDualTextureCube<f32x4>>());
+static_assert(IsGpuResourceCopyConstructible<GpuDualSpan<u32>>());
+static_assert(IsGpuResourceCopyConstructible<GpuDualBuffer<u32>>());
+static_assert(IsGpuResourceCopyConstructible<GpuDualRawBuffer>());
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyGpuSpillAllocatorInvariants(){
+    EXPECT_EQ(AlignGpuSpillBytes(0u), 0u);
+    EXPECT_EQ(AlignGpuSpillBytes(1u), 16u);
+    EXPECT_EQ(AlignGpuSpillBytes(16u), 16u);
+    EXPECT_EQ(AlignGpuSpillBytes(17u), 32u);
+    EXPECT_EQ(AlignGpuSpillBytes(129u), 144u);
+
+    EXPECT_EQ(ResolveGpuSpillRingSlot(0u, 0u), 0u);
+    EXPECT_EQ(ResolveGpuSpillRingSlot(5u, 0u), 0u);
+
+    for(u64 frame = 0u; frame < 8u; ++frame){
+        EXPECT_EQ(ResolveGpuSpillRingSlot(frame, 2u), cast<u32>(frame % 2u));
+        EXPECT_EQ(ResolveGpuSpillRingSlot(frame, 3u), cast<u32>(frame % 3u));
+    }
+
+    EXPECT_EQ(ComputeGpuSpillChunkCapacity(100u, 0u), s_GpuKernelInitialSpillBytes);
+    EXPECT_EQ(ComputeGpuSpillChunkCapacity(100000u, 0u), 131072u);
+    EXPECT_EQ(ComputeGpuSpillChunkCapacity(100u, s_GpuKernelInitialSpillBytes), s_GpuKernelInitialSpillBytes * 2u);
+
+    GpuSpillParamAllocator defaultAlloc;
+    EXPECT_EQ(defaultAlloc.ringSlotCount(), s_MaxFramesInFlight);
+    EXPECT_EQ(defaultAlloc.activeRingSlotIndex(), 0u);
+
+    GpuSpillParamAllocator tripleAlloc(3u);
+    EXPECT_EQ(tripleAlloc.ringSlotCount(), 3u);
+    EXPECT_EQ(tripleAlloc.activeRingSlotIndex(), 0u);
+
+    GpuSpillParamAllocator zeroAlloc(0u);
+    EXPECT_EQ(zeroAlloc.ringSlotCount(), s_MaxFramesInFlight);
+}
+
+NWB_ADHD_GTEST(EcsGraphics, GpuSpillAllocatorRingAndCapacityInvariants, VerifyGpuSpillAllocatorInvariants)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyWave1TextureFixesAndCoherence(){
+    Vector<f32x4> cmpPixels(4u, f32x4(0.0f));
+    cmpPixels[0u] = f32x4(1.0f, 0.0f, 0.0f, 1.0f);
+    cmpPixels[1u] = f32x4(2.0f, 0.0f, 0.0f, 1.0f);
+    cmpPixels[2u] = f32x4(3.0f, 0.0f, 0.0f, 1.0f);
+    cmpPixels[3u] = f32x4(4.0f, 0.0f, 0.0f, 1.0f);
+    const GpuCpuTexture2D<f32x4> cmpTex(cmpPixels, 2u, 2u);
+    const GpuSamplerComparison cmpSmp(1u);
+    EXPECT_NEAR(cmpTex.sampleCmpLevelZero(cmpSmp, f32x2u(0.5f, 0.5f), 2.5f), 0.5f, 0.001f);
+    EXPECT_NEAR(cmpTex.sampleCmpLevelZero(cmpSmp, f32x2u(0.5f, 0.5f), 1.5f), 0.75f, 0.001f);
+
+    Vector<u32> intPixels(4u, 0u);
+    intPixels[0u] = 10u;
+    intPixels[1u] = 20u;
+    intPixels[2u] = 30u;
+    intPixels[3u] = 40u;
+    const GpuCpuTexture2D<u32> intTex(intPixels, 2u, 2u);
+    const GpuSampler nearestSmp(1u);
+    EXPECT_EQ(intTex.sample(nearestSmp, f32x2u(0.4f, 0.4f)), 10u);
+    EXPECT_EQ(intTex.sample(nearestSmp, f32x2u(0.6f, 0.6f)), 40u);
+    EXPECT_EQ(intTex.load(i32x2u(-3, -1)), 10u);
+    EXPECT_EQ(intTex.load(i32x2u(5, 5)), 40u);
+
+    Vector<u32> shortPixels(3u, 99u);
+    const GpuCpuTexture2D<u32> badTex(shortPixels, 2u, 2u);
+    EXPECT_FALSE(badTex.valid());
+    EXPECT_EQ(badTex.sample(nearestSmp, f32x2u(0.5f, 0.5f)), 0u);
+
+    GpuDualCoherenceState coherence;
+    EXPECT_FALSE(coherence.isCpuAhead());
+    EXPECT_FALSE(coherence.isGpuAhead());
+    coherence.markCpuAhead();
+    EXPECT_TRUE(coherence.isCpuAhead());
+    EXPECT_FALSE(coherence.isGpuAhead());
+    EXPECT_TRUE(coherence.consumeCpuAheadToSynced());
+    EXPECT_FALSE(coherence.isCpuAhead());
+    coherence.markGpuAhead();
+    EXPECT_TRUE(coherence.isGpuAhead());
+    coherence.markSynced();
+    EXPECT_FALSE(coherence.isCpuAhead());
+    EXPECT_FALSE(coherence.isGpuAhead());
+}
+
+NWB_ADHD_GTEST(EcsGraphics, Wave1TextureFixesAndCoherence, VerifyWave1TextureFixesAndCoherence)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyAsyncReadbackAndOwnedPrimitives(){
+    u64 byteOffset = 999u;
+    usize elemOffset = 999u;
+    usize elemCount = 999u;
+
+    ComputeAlignedDirtyUploadRange(5u, 5u, 4u, byteOffset, elemOffset, elemCount);
+    EXPECT_EQ(byteOffset, 0u);
+    EXPECT_EQ(elemOffset, 0u);
+    EXPECT_EQ(elemCount, 0u);
+
+    ComputeAlignedDirtyUploadRange(3u, 7u, 4u, byteOffset, elemOffset, elemCount);
+    EXPECT_EQ(byteOffset, 12u);
+    EXPECT_EQ(elemOffset, 3u);
+    EXPECT_EQ(elemCount, 4u);
+
+    ComputeAlignedDirtyUploadRange(5u, 7u, 1u, byteOffset, elemOffset, elemCount);
+    EXPECT_EQ(byteOffset, 4u);
+    EXPECT_EQ(elemOffset, 4u);
+    EXPECT_EQ(elemCount, 3u);
+
+    ComputeAlignedDirtyUploadRange(3u, 6u, 2u, byteOffset, elemOffset, elemCount);
+    EXPECT_EQ(byteOffset, 4u);
+    EXPECT_EQ(elemOffset, 2u);
+    EXPECT_EQ(elemCount, 4u);
+
+    const TextureSubresourceSet defaultUavSub = MakeDefaultUavSubresources();
+    EXPECT_EQ(defaultUavSub.baseMipLevel, 0u);
+    EXPECT_EQ(defaultUavSub.numMipLevels, 1u);
+    EXPECT_EQ(defaultUavSub.baseArraySlice, 0u);
+    EXPECT_EQ(defaultUavSub.numArraySlices, s_AllArraySlices);
+
+    const TextureSubresourceSet mip3Sub = MakeMipSliceSubresources(3u, 1u, 2u, 4u);
+    EXPECT_EQ(mip3Sub.baseMipLevel, 3u);
+    EXPECT_EQ(mip3Sub.numMipLevels, 1u);
+    EXPECT_EQ(mip3Sub.baseArraySlice, 2u);
+    EXPECT_EQ(mip3Sub.numArraySlices, 4u);
+
+    GpuReadbackHandle<u32> readback;
+    EXPECT_FALSE(readback.valid());
+    EXPECT_FALSE(readback.pending());
+    EXPECT_EQ(readback.elementCount(), 0u);
+    EXPECT_EQ(readback.capacityBytes(), 0u);
+    EXPECT_FALSE(readback.token().valid());
+    readback.discarded();
+    readback.cancel();
+    readback.release();
+
+    GpuReadbackRing<u32, 3u> ring;
+    EXPECT_FALSE(ring.hasPending());
+    ring.cancelSlot(0u);
+    ring.releaseAll();
+
+    GpuOwnedRwBuffer<GpuBuffer<u32>, GpuBuffer<u32>> rwBuf;
+    EXPECT_FALSE(rwBuf.valid());
+    EXPECT_FALSE(rwBuf.hasGraphBinding());
+
+    GpuOwnedRwTexture<GpuTexture2D<f32x4>, GpuRWTexture2D<f32x4>> rwTex;
+    EXPECT_FALSE(rwTex.valid());
+    EXPECT_EQ(rwTex.uavSubresources.numMipLevels, 1u);
+
+    GpuOwnedTextureViewSet<GpuTexture2D<f32x4>, GpuRWTexture2D<f32x4>> viewSet;
+    EXPECT_FALSE(viewSet.valid());
+    EXPECT_EQ(viewSet.mipCount(), 0u);
+    EXPECT_EQ(viewSet.mipSrvSlot(0u), s_BindlessInvalidSlot);
+    EXPECT_EQ(viewSet.mipUavSlot(0u), s_BindlessInvalidSlot);
+
+    GpuGrowingBuffer<GpuBuffer<u32>> growingBuf;
+    EXPECT_FALSE(growingBuf.valid());
+    EXPECT_EQ(growingBuf.capacity, 0u);
+
+    GpuGrowingRwBuffer<GpuBuffer<u32>, GpuBuffer<u32>> growingRwBuf;
+    EXPECT_FALSE(growingRwBuf.valid());
+    EXPECT_EQ(growingRwBuf.capacity, 0u);
+
+    GpuOwnedDualBuffer<u32> dualBuf;
+    EXPECT_FALSE(dualBuf.valid());
+    EXPECT_EQ(dualBuf.capacity(), 0u);
+    dualBuf.initializeCpu(16u);
+    EXPECT_FALSE(dualBuf.isCpuDirty());
+    dualBuf.writeCpuElement(5u, 42u);
+    EXPECT_TRUE(dualBuf.isCpuDirty());
+    EXPECT_FALSE(dualBuf.isDirtyFull());
+    EXPECT_EQ(dualBuf.dirtyBegin(), 5u);
+    EXPECT_EQ(dualBuf.dirtyEnd(), 6u);
+    EXPECT_EQ(dualBuf.readCpu()[5u], 42u);
+
+    const Array<u32, 3u> patchValues(11u, 22u, 33u);
+    dualBuf.writeCpuRange(10u, Span<u32>(patchValues));
+    EXPECT_FALSE(dualBuf.isDirtyFull());
+    EXPECT_EQ(dualBuf.dirtyBegin(), 5u);
+    EXPECT_EQ(dualBuf.dirtyEnd(), 13u);
+    EXPECT_EQ(dualBuf.readCpu()[12u], 33u);
+
+    TestDispatchCost partialCost;
+    partialCost.dual(dualBuf, false);
+    EXPECT_EQ(partialCost.uploadBytes, 32ull);
+    EXPECT_EQ(partialCost.readbackBytes, 0ull);
+    TestDispatchCost overwriteCost;
+    overwriteCost.dual(dualBuf, true);
+    EXPECT_EQ(overwriteCost.uploadBytes, 0ull);
+
+    ASSERT_TRUE(dualBuf.setCpuData(Span<u32>(patchValues)));
+    EXPECT_EQ(dualBuf.dirtyBegin(), 0u);
+    EXPECT_EQ(dualBuf.dirtyEnd(), 13u);
+    dualBuf.markCpuDirty();
+    ASSERT_TRUE(dualBuf.setCpuData(Span<u32>(patchValues)));
+    EXPECT_TRUE(dualBuf.isDirtyFull());
+    EXPECT_EQ(dualBuf.dirtyEnd(), 16u);
+
+    dualBuf.markGpuDirty();
+    EXPECT_TRUE(dualBuf.isGpuDirty());
+    EXPECT_EQ(dualBuf.dirtyBegin(), 0u);
+    EXPECT_EQ(dualBuf.dirtyEnd(), 0u);
+
+    GpuOwnedDualRawBuffer dualRaw;
+    EXPECT_FALSE(dualRaw.valid());
+    dualRaw.initializeCpu(16u);
+    const Array<u8, 3u> rawPatch(7u, 8u, 9u);
+    dualRaw.writeCpuRange(5u, Span<u8>(rawPatch));
+    EXPECT_TRUE(dualRaw.isCpuDirty());
+    EXPECT_EQ(dualRaw.readCpu()[6u], 8u);
+
+    GpuDualBufferCoherenceState dirty;
+    dirty.markCpuDirtyRange(5u, 2u, dualRaw.readCpu().size());
+    dirty.computeUploadSlice<u8>(dualRaw.readCpu(), byteOffset, elemOffset, elemCount);
+    EXPECT_EQ(byteOffset, 4u);
+    EXPECT_EQ(elemOffset, 4u);
+    EXPECT_EQ(elemCount, 4u);
+    dirty.markCpuDirtyRange(14u, usize.max, 15u);
+    EXPECT_EQ(dirty.dirtyEnd, 15u);
+    dualRaw.writeCpu().resize(15u);
+    dirty.computeUploadSlice<u8>(dualRaw.readCpu(), byteOffset, elemOffset, elemCount);
+    EXPECT_EQ(elemCount, 11u);
+    Vector<u16> halves(6u, 1u);
+    dirty.markSynced();
+    dirty.markCpuDirtyRange(2u, 1u, halves.size());
+    dirty.computeUploadSlice<u16>(halves, byteOffset, elemOffset, elemCount);
+    EXPECT_EQ(elemOffset, 2u);
+    EXPECT_EQ(elemCount, 2u);
+
+    Vector<u32> stage(128u, 0u);
+    TestDispatchCost staged;
+    EXPECT_TRUE(staged.shouldRunCpu(64ull));
+    EXPECT_FALSE(staged.shouldRunCpu(128ull));
+    staged.host(stage, true, false);
+    EXPECT_EQ(staged.uploadBytes, 512ull);
+    EXPECT_EQ(staged.readbackBytes, 512ull);
+    EXPECT_TRUE(staged.shouldRunCpu(128ull));
+    EXPECT_FALSE(staged.shouldRunCpu(129ull));
+    staged.host(stage, true, true);
+    EXPECT_EQ(staged.uploadBytes, 512ull);
+    EXPECT_EQ(staged.readbackBytes, 1024ull);
+    staged.dual(dualBuf, false);
+    EXPECT_TRUE(staged.requiresGpu);
+    EXPECT_FALSE(staged.shouldRunCpu(1ull));
+
+    GpuDualGraphAccess graphAccess;
+    EXPECT_TRUE(graphAccess.reserve(1ull, true, true));
+    EXPECT_TRUE(graphAccess.reserve(1ull, true, false));
+    EXPECT_FALSE(graphAccess.reserve(2ull, false, false));
+    graphAccess.finish(true, false);
+    EXPECT_TRUE(graphAccess.pending());
+    graphAccess.finish(true, true);
+    EXPECT_FALSE(graphAccess.pending());
+    EXPECT_TRUE(graphAccess.reserve(2ull, false, true));
+    graphAccess.finish(false, true);
+    EXPECT_FALSE(graphAccess.pending());
+
+    GpuOwnedDualTexture2D<f32x4> dualTex2D;
+    EXPECT_FALSE(dualTex2D.valid());
+    dualTex2D.width = 2u;
+    dualTex2D.height = 2u;
+    dualTex2D.initializeCpu(4u);
+    EXPECT_TRUE(dualTex2D.acquireCpuWrite(true).valid());
+    EXPECT_TRUE(dualTex2D.isCpuDirty());
+    TestDispatchCost textureCost;
+    textureCost.dual(dualTex2D, false);
+    EXPECT_EQ(textureCost.uploadBytes, 64ull);
+    dualTex2D.markGpuDirty();
+    EXPECT_TRUE(dualTex2D.isGpuDirty());
+    EXPECT_EQ(dualTex2D.pendingUploadBytes(), 0ull);
+
+    GpuOwnedDualTexture3D<f32x4> dualTex3D;
+    EXPECT_FALSE(dualTex3D.valid());
+    dualTex3D.width = 2u;
+    dualTex3D.height = 2u;
+    dualTex3D.depth = 2u;
+    dualTex3D.initializeCpu(8u);
+    EXPECT_TRUE(dualTex3D.acquireCpuWrite(true).valid());
+
+    GpuOwnedDualTexture2DArray<f32x4> dualTexArr;
+    EXPECT_FALSE(dualTexArr.valid());
+    dualTexArr.width = 2u;
+    dualTexArr.height = 2u;
+    dualTexArr.arraySize = 2u;
+    dualTexArr.initializeCpu(8u);
+    EXPECT_TRUE(dualTexArr.acquireCpuWrite(true).valid());
+}
+
+NWB_ADHD_GTEST(EcsGraphics, AsyncReadbackAndOwnedPrimitives, VerifyAsyncReadbackAndOwnedPrimitives)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<QueueSubmissionToken> SubmitHostGatedEmptyCommandList(mut Device device, const GpuHostSignalToken hostSignal){
+    CommandListParameters cmdParams;
+    cmdParams.setQueueType(CommandQueue::Graphics)
+        .setPhysicalQueue(device.getPrimaryPhysicalQueue(CommandQueue::Graphics))
+    ;
+    const Expected<CommandListHandle> cmdRes = device.createCommandList(cmdParams);
+    if(!cmdRes.has_value() || !cmdRes.value().valid())
+        return MakeUnexpected(Failure());
+    mut CommandList cmd = cmdRes.value().deref();
+    cmd.open();
+    cmd.close();
+    if(cmd.commandRecordingFailed())
+        return MakeUnexpected(Failure());
+    Array<GpuHostSignalToken, 1u> waitSignals;
+    waitSignals[0u] = hostSignal;
+    QueueSubmissionDesc submitDesc;
+    submitDesc.setWaitHostSignals(Span<GpuHostSignalToken>(waitSignals));
+    const Expected<QueueSubmissionReceipt> receipt = device.executeCommandLists(
+        cmd,
+        device.getPrimaryPhysicalQueue(CommandQueue::Graphics),
+        submitDesc
+    );
+    if(!receipt.has_value() || !receipt.value().token.valid())
+        return MakeUnexpected(Failure());
+    return receipt.value().token;
+}
+
+void VerifyGpuSpillAllocatorTimelineGuardedRecycling(){
+    CapturingLogger logger = CapturingLogger();
+    const LoggerRegistrationGuard loggerGuard = LoggerRegistrationGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    {
+        HeadlessDeviceFixture session;
+        ASSERT_TRUE(session.initialized());
+        mut Device device = session.device();
+
+        const Expected<GpuHostSignalToken> sigRes = device.allocateHostSignal();
+        ASSERT_TRUE(sigRes.has_value());
+        const GpuHostSignalToken hostSignal = sigRes.value();
+
+        GpuSpillParamAllocator allocator(2u);
+        EXPECT_EQ(allocator.ringSlotCount(), 2u);
+
+        allocator.beginFrame(device, 0u);
+        EXPECT_EQ(allocator.activeRingSlotIndex(), 0u);
+        const GpuParamsSpillHandle h0 = allocator.spillParams<u32>(device, 0u, 0x11112222u);
+        EXPECT_NE(h0.slot, 0xffffffffu);
+        const Expected<QueueSubmissionToken> tok0Res = SubmitHostGatedEmptyCommandList(device, hostSignal);
+        ASSERT_TRUE(tok0Res.has_value());
+        allocator.recordSubmission(device, tok0Res.value());
+
+        allocator.beginFrame(device, 1u);
+        EXPECT_EQ(allocator.activeRingSlotIndex(), 1u);
+        const GpuParamsSpillHandle h1 = allocator.spillParams<u32>(device, 1u, 0x33334444u);
+        EXPECT_NE(h1.slot, 0xffffffffu);
+        const Expected<QueueSubmissionToken> tok1Res = SubmitHostGatedEmptyCommandList(device, hostSignal);
+        ASSERT_TRUE(tok1Res.has_value());
+        allocator.recordSubmission(device, tok1Res.value());
+
+        allocator.beginFrame(device, 2u);
+        EXPECT_EQ(allocator.activeRingSlotIndex(), 2u);
+        EXPECT_EQ(allocator.ringSlotCount(), 3u);
+
+        EXPECT_TRUE(device.signalHostSignal(hostSignal));
+        EXPECT_TRUE(device.waitForSubmissionToken(tok0Res.value()));
+        EXPECT_TRUE(device.waitForSubmissionToken(tok1Res.value()));
+
+        ASSERT_TRUE(allocator.beginFrame(device, 3u));
+        EXPECT_EQ(allocator.activeRingSlotIndex(), 1u);
+        EXPECT_EQ(allocator.ringSlotCount(), 2u);
+
+        allocator.beginFrame(device, 4u);
+        EXPECT_EQ(allocator.activeRingSlotIndex(), 0u);
+        EXPECT_EQ(allocator.ringSlotCount(), 2u);
+
+        allocator.release(device);
+    }
+    EXPECT_EQ(logger.errorCount(), 0u);
+}
+
+NWB_ADHD_GTEST(EcsGraphics, GpuSpillAllocatorTimelineGuardedRecycling, VerifyGpuSpillAllocatorTimelineGuardedRecycling)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyWave4ADispatcherAndReadbackGuards(){
+    {
+        CapturingLogger errLogger = CapturingLogger();
+        const LoggerRegistrationGuard loggerGuard = LoggerRegistrationGuard(errLogger, LoggerBreakPolicy::ReportOnly);
+        HeadlessDeviceFixture devSession;
+        ASSERT_TRUE(devSession.initialized());
+        mut Device device = devSession.device();
+
+        GpuSpillParamAllocator allocator(2u);
+        EXPECT_EQ(allocator.ringSlotCount(), 2u);
+        for(u64 f = 0u; f < 8u; ++f){
+            EXPECT_TRUE(allocator.beginFrame(device, f));
+            const GpuParamsSpillHandle h = allocator.spillParams<u32>(device, f, cast<u32>(f + 100u));
+            EXPECT_NE(h.slot, 0xffffffffu);
+        }
+        EXPECT_EQ(allocator.ringSlotCount(), 8u);
+        EXPECT_FALSE(allocator.beginFrame(device, 8u));
+        EXPECT_EQ(allocator.ringSlotCount(), 8u);
+        EXPECT_GT(errLogger.errorCount(), 0u);
+        allocator.release(device);
+    }
+
+    CapturingLogger logger = CapturingLogger();
+    const LoggerRegistrationGuard loggerGuard = LoggerRegistrationGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    {
+        HeadlessGraphicsRuntimeFixture session;
+        ASSERT_TRUE(session.initialized());
+        mut GraphicsRuntime graphics = session.graphics();
+        mut Device device = session.device();
+        HeapStorage storage(Name("unit/ecs_graphics/wave4a_guards"));
+        {
+            GpuKernelPipelineCache kernelCache(graphics);
+            EXPECT_TRUE(kernelCache.beginFrame());
+
+            GpuTaskGraph graph(storage.arena);
+            Vector<u32> wbVals(2u, 0u);
+            wbVals[0u] = 55u;
+            wbVals[1u] = 66u;
+            GpuGraphWriteBackBatch batch;
+            {
+                GpuTaskDesc passDesc;
+                passDesc.setIdentity(Name("unit.w4a.scope_wb")).setMarkerLabel("unit.w4a.scope_wb");
+                GpuGraphComputePass gPass(passDesc, graph, graphics, kernelCache);
+                const GpuWriteBackSpanHandle<u32> h = gPass.stageWriteBackSpan<u32>(wbVals, true);
+                ASSERT_TRUE(h.valid);
+                gPass.commitWriteBackSpan<u32>(h);
+                batch = gPass.writeBackBatch();
+                const Expected<GpuTaskId> subRes = gPass.submitBatch(
+                    lambda[](mut GpuKernelCommandContext kctx, const GpuTaskRecordContext recCtx) -> b8{
+                        return true;
+                    });
+                ASSERT_TRUE(subRes.has_value());
+            }
+
+            EXPECT_TRUE(batch.valid());
+            EXPECT_EQ(batch.pendingCount(), 1u);
+
+            GpuTaskGraphCompileOptions compileOpts;
+            GpuTaskGraphAnalysis analysis(storage.arena);
+            GpuTaskGraphQueueAssignments assignments(storage.arena);
+            GpuCompiledGraph compiled(storage.arena);
+            GpuRecordedGraph recorded(storage.arena);
+            GpuGraphSubmissionTransaction transaction(storage.arena);
+            ASSERT_TRUE(graphics.gpuTasks().scheduleGraph(graph, compileOpts, analysis, assignments, compiled, recorded, transaction));
+            const b8 executed = graphics.gpuTasks().executeGraph(GpuTaskGraphNormalExecutionDesc(), graph, compiled, recorded, transaction);
+            const u64 attemptGen = recorded.recordingAttemptGeneration();
+            if(attemptGen != 0u)
+                EXPECT_TRUE(transaction.discardUnaccepted(graph, compiled, attemptGen));
+            EXPECT_TRUE(executed);
+            if(executed){
+                wbVals[0u] = 0u;
+                wbVals[1u] = 0u;
+                EXPECT_TRUE(batch.acceptedToken().has_value());
+                EXPECT_TRUE(batch.syncPending());
+                EXPECT_EQ(batch.pendingCount(), 0u);
+                EXPECT_EQ(wbVals[0u], 55u);
+                EXPECT_EQ(wbVals[1u], 66u);
+            }
+            transaction.reset(compiled);
+            recorded.reset(compiled);
+            compiled.reset();
+            assignments.reset();
+            analysis.reset();
+            graph.reset();
+
+            BufferDesc srcDesc;
+            srcDesc.setByteSize(16u)
+                .setCpuAccess(CpuAccessMode::Write)
+                .setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer)
+                .setDebugName(Name("unit/w4a/rb_src"))
+                .enableAutomaticStateTracking(ResourceStates::CopySource)
+            ;
+            const Expected<BufferHandle> srcBufRes = device.createBuffer(srcDesc);
+            ASSERT_TRUE(srcBufRes.has_value());
+            BufferHandle srcBuf = srcBufRes.value();
+
+            const Expected<GpuHostSignalToken> sigRes = device.allocateHostSignal();
+            ASSERT_TRUE(sigRes.has_value());
+            const GpuHostSignalToken hostSignal = sigRes.value();
+
+            CommandListParameters cmdParams;
+            cmdParams.setQueueType(CommandQueue::Graphics)
+                .setPhysicalQueue(device.getPrimaryPhysicalQueue(CommandQueue::Graphics))
+            ;
+            const Expected<CommandListHandle> cmdRes = device.createCommandList(cmdParams);
+            ASSERT_TRUE(cmdRes.has_value() && cmdRes.value().valid());
+            mut CommandList cmd = cmdRes.value().deref();
+            const Expected<CommandListHandle> cmd2Res = device.createCommandList(cmdParams);
+            ASSERT_TRUE(cmd2Res.has_value() && cmd2Res.value().valid());
+            mut CommandList cmd2 = cmd2Res.value().deref();
+
+            GpuReadbackHandle<u32> rbHandle;
+            cmd.open();
+            EXPECT_TRUE(rbHandle.recordCopy(device, cmd, srcBuf.deref(), 4u, 0u, ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name("unit/w4a/rb_stage")));
+            EXPECT_TRUE(rbHandle.pending());
+            EXPECT_FALSE(rbHandle.recordCopy(device, cmd, srcBuf.deref(), 4u, 0u, ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name("unit/w4a/rb_stage")));
+            cmd.close();
+
+            Array<GpuHostSignalToken, 1u> waitSignals;
+            waitSignals[0u] = hostSignal;
+            QueueSubmissionDesc submitDesc;
+            submitDesc.setWaitHostSignals(Span<GpuHostSignalToken>(waitSignals));
+            const Expected<QueueSubmissionReceipt> rbReceipt = device.executeCommandLists(
+                cmd,
+                device.getPrimaryPhysicalQueue(CommandQueue::Graphics),
+                submitDesc
+            );
+            ASSERT_TRUE(rbReceipt.has_value() && rbReceipt.value().token.valid());
+            rbHandle.attachToken(rbReceipt.value().token);
+
+            EXPECT_TRUE(rbHandle.ensureStagingCapacity(device, 4u, ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name("unit/w4a/rb_stage")));
+            EXPECT_TRUE(rbHandle.pending());
+            EXPECT_FALSE(rbHandle.ensureStagingCapacity(device, 1024u, ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name("unit/w4a/rb_stage")));
+            EXPECT_TRUE(rbHandle.pending());
+
+            cmd2.open();
+            EXPECT_FALSE(rbHandle.recordCopy(device, cmd2, srcBuf.deref(), 4u, 0u, ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name("unit/w4a/rb_stage")));
+            cmd2.close();
+
+            EXPECT_TRUE(device.signalHostSignal(hostSignal));
+            EXPECT_TRUE(device.waitForSubmissionToken(rbReceipt.value().token));
+
+            EXPECT_TRUE(rbHandle.ensureStagingCapacity(device, 4u, ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name("unit/w4a/rb_stage")));
+            EXPECT_TRUE(rbHandle.pending());
+            EXPECT_TRUE(rbHandle.isReady(device));
+
+            cmd2.open();
+            EXPECT_TRUE(rbHandle.recordCopy(device, cmd2, srcBuf.deref(), 4u, 0u, ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name("unit/w4a/rb_stage")));
+            cmd2.close();
+            rbHandle.release();
+            kernelCache.reset();
+        }
+    }
+    EXPECT_EQ(logger.errorCount(), 0u);
+}
+
+NWB_ADHD_GTEST(EcsGraphics, Wave4ADispatcherAndReadbackGuards, VerifyWave4ADispatcherAndReadbackGuards)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

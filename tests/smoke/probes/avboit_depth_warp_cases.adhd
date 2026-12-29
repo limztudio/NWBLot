@@ -1,0 +1,189 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "avboit_probe_layout.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class AvboitDepthWarpCase{
+    public Array<u32, s_AvboitCoverageWords> coverage;
+    public u32 virtualCount = 1u;
+    public u32 physicalCount = 1u;
+    public u32 scenario = 0u;
+
+    public b8 occupied(const u32 slice)const{
+        return (this.coverage[slice / 32u] & (1u << (slice % 32u))) != 0u;
+    }
+
+    public void setOccupied(const u32 slice){
+        if(slice < this.virtualCount)
+            this.coverage[slice / 32u] |= 1u << (slice % 32u);
+    }
+
+    public void poisonUnusedCoverage(){
+        for(u32 slice = this.virtualCount; slice < s_AvboitCoverageWords * 32u; ++slice)
+            this.coverage[slice / 32u] |= 1u << (slice % 32u);
+    }
+}
+
+class AvboitDepthWarpResult{
+    public Array<u32, s_AvboitMaxVirtualCount> warp;
+    public Array<u32, s_AvboitProbeControlWordCount> control;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+AvboitDepthWarpResult BuildAvboitDepthWarpOracle(const AvboitDepthWarpCase probe, const Array<u32, 4u> frame){
+    Array<u32, s_AvboitMaxVirtualCount> occupiedSlices;
+    u32 occupiedCount = 0u;
+    for(u32 slice = 0u; slice < probe.virtualCount; ++slice){
+        if(probe.occupied(slice)){
+            occupiedSlices[occupiedCount] = slice;
+            ++occupiedCount;
+        }
+    }
+
+    Array<u32, s_AvboitMaxVirtualCount> distinctBins;
+    u32 binWidth = 1u;
+    u32 shift = 0u;
+    u32 distinctCount = 0u;
+    while(true){
+        distinctCount = 0u;
+        for(u32 index = 0u; index < occupiedCount; ++index){
+            const u32 bin = occupiedSlices[index] / binWidth;
+            if(distinctCount == 0u || distinctBins[distinctCount - 1u] != bin){
+                distinctBins[distinctCount] = bin;
+                ++distinctCount;
+            }
+        }
+        if(distinctCount <= probe.physicalCount)
+            break;
+        binWidth *= 2u;
+        ++shift;
+    }
+
+    AvboitDepthWarpResult oracle;
+    u32 nextBin = 0u;
+    u32 precedingRank = 0u;
+    for(u32 slice = 0u; slice < probe.virtualCount; ++slice){
+        while(nextBin < distinctCount && distinctBins[nextBin] <= slice / binWidth){
+            precedingRank = nextBin;
+            ++nextBin;
+        }
+        oracle.warp[slice] = precedingRank;
+    }
+    oracle.control[0u] = Max(distinctCount, 1u);
+    oracle.control[1u] = shift;
+    oracle.control[2u] = probe.virtualCount;
+    oracle.control[3u] = probe.physicalCount;
+    oracle.control[4u] = frame[2u];
+    oracle.control[5u] = frame[3u];
+    oracle.control[6u] = frame[0u];
+    oracle.control[7u] = frame[1u];
+    return oracle;
+}
+
+u32 AvboitVirtualCount(const u32 index){
+    switch(index){
+    case 0u: return 1u;
+    case 1u: return 2u;
+    case 2u: return 3u;
+    case 3u: return 7u;
+    case 4u: return 8u;
+    case 5u: return 9u;
+    case 6u: return 31u;
+    case 7u: return 32u;
+    case 8u: return 33u;
+    case 9u: return 63u;
+    case 10u: return 64u;
+    case 11u: return 65u;
+    case 12u: return 95u;
+    case 13u: return 96u;
+    case 14u: return 97u;
+    case 15u: return 127u;
+    case 16u: return 128u;
+    case 17u: return 129u;
+    case 18u: return 255u;
+    case 19u: return 256u;
+    }
+    return 257u;
+}
+
+u32 AvboitPhysicalCount(const u32 index){
+    switch(index){
+    case 0u: return 1u;
+    case 1u: return 2u;
+    case 2u: return 31u;
+    case 3u: return 32u;
+    }
+    return 64u;
+}
+
+void BuildAvboitDepthWarpCases(mut Vector<AvboitDepthWarpCase> cases){
+    cases.reserve(s_AvboitTotalCaseCount);
+    for(u32 vIdx = 0u; vIdx < s_AvboitVirtualCountCount; ++vIdx){
+        const u32 virtualCount = AvboitVirtualCount(vIdx);
+        for(u32 pIdx = 0u; pIdx < s_AvboitPhysicalCountCount; ++pIdx){
+            const u32 physicalCount = AvboitPhysicalCount(pIdx);
+            for(u32 pattern = 0u; pattern < 10u; ++pattern){
+                AvboitDepthWarpCase probe;
+                probe.virtualCount = virtualCount;
+                probe.physicalCount = physicalCount;
+                probe.scenario = pattern;
+                for(u32 slice = 0u; slice < virtualCount; ++slice){
+                    const b8 occupied = pattern == 1u
+                        || (pattern == 2u && slice + 1u == virtualCount)
+                        || (pattern == 3u && slice >= virtualCount / 2u && slice < virtualCount / 2u + 3u)
+                        || (pattern == 4u && slice % 2u == 1u)
+                        || (pattern == 5u && (slice % 32u == 0u || slice % 32u == 31u))
+                        || (pattern == 6u && slice < 64u)
+                        || (pattern == 7u && slice < 65u)
+                        || (pattern == 8u && slice + 64u >= virtualCount)
+                        || (pattern == 9u && slice == 0u);
+                    if(occupied)
+                        probe.setOccupied(slice);
+                }
+                probe.poisonUnusedCoverage();
+                cases.push_back(probe);
+            }
+        }
+    }
+    for(u32 virtualCount = 1u; virtualCount <= 8u; ++virtualCount){
+        for(u32 mask = 0u; mask < (1u << virtualCount); ++mask){
+            for(u32 pIdx = 0u; pIdx < s_AvboitPhysicalCountCount; ++pIdx){
+                AvboitDepthWarpCase probe;
+                probe.virtualCount = virtualCount;
+                probe.physicalCount = AvboitPhysicalCount(pIdx);
+                probe.scenario = 10u;
+                probe.coverage[0u] = mask;
+                probe.poisonUnusedCoverage();
+                cases.push_back(probe);
+            }
+        }
+    }
+    u32 random = s_AvboitRandomCaseInitialSeed;
+    for(u32 index = 0u; index < s_AvboitRandomCaseCount; ++index){
+        AvboitDepthWarpCase probe;
+        probe.virtualCount = 1u + index * s_AvboitRandomVirtualCountStride % s_AvboitMaxVirtualCount;
+        probe.physicalCount = AvboitPhysicalCount(index % s_AvboitPhysicalCountCount);
+        probe.scenario = s_AvboitRandomScenarioId;
+        for(u32 slice = 0u; slice < probe.virtualCount; ++slice){
+            random ^= random << s_AvboitXorShift1;
+            random ^= random >> s_AvboitXorShift2;
+            random ^= random << s_AvboitXorShift3;
+            if(random % 8u < 1u + index % 7u)
+                probe.setOccupied(slice);
+        }
+        probe.poisonUnusedCoverage();
+        cases.push_back(probe);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -1,0 +1,31 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <pipeline/volume_workspace.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_name("::NWB::Pipeline::CookVolumePreparation")]
+extern class CookVolumePreparation{
+    u64 plannedFileCount;
+    b8 registerEntryTypes();
+    b8 parse(mut CpuTaskScheduler scheduler);
+    void setConfiguration(const StringView value);
+    void setEmitShaderDebugInfo(const b8 enabled);
+    b8 registerPreparers();
+    usize entryCount()const;
+    u64 cachedEntryCount()const;
+    void reservePaths(const usize count);
+    b8 seedCachedPaths();
+    usize writerCount()const;
+    b8 writeManifest(const usize index, mut CookVolumeManifest volume);
+    b8 writeRegistryObjects(mut CpuTaskScheduler scheduler, mut CookVolumeManifest volume);
+    b8 writeBuiltAssets(const Path output, const CookVolumeManifest volume)const;
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

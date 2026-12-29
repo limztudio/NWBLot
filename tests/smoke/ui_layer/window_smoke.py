@@ -9,8 +9,8 @@ import time
 from native_input import NativeInput
 from probe_common import center
 from window_probe import ACTION, observe_window, snapshot_from_logs
-from window_capture_smoke import run_smoke_main, SmokeFailure
-from smoke_arguments import parse_ui_smoke_args
+from capture.outcome import SmokeFailure
+from smoke_arguments import run_ui_smoke
 from checkpoint_report import CHECKPOINT_SETTLE_SECONDS
 from fixture_launch import UiFixtureRunBase, run_ui_fixture
 
@@ -27,10 +27,6 @@ LIT_COLLAPSE = "collapse"
 LIT_LOCK = "lock"
 LIT_LOCKED = "locked"
 LIT_INCREASE = "increase"
-
-
-def parse_args(argv):
-    return parse_ui_smoke_args(argv, description=__doc__, include_skin=True)
 
 
 class WindowRun(UiFixtureRunBase):
@@ -146,7 +142,7 @@ def run(args):
 
 
 def main(argv):
-    return run_smoke_main(argv, parse_args, run)
+    return run_ui_smoke(argv, run, description=__doc__, include_skin=True)
 
 
 if __name__ == "__main__":

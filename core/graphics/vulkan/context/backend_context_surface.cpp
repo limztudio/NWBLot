@@ -1,0 +1,439 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "backend_context.h"
+#include "backend_context_detail.h"
+#include <core/graphics/vulkan/presentation/swap_chain_surface_policy.h>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_VULKAN_BEGIN
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+namespace VulkanDetail{
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void SwapChainImagePresentationState::observeQueuePresentWaitDisposition(const QueuePresentWaitDisposition::Enum disposition)noexcept{
+    if(disposition == QueuePresentWaitDisposition::Consumed)
+        hasPresented = true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+QueuePresentWaitDisposition::Enum ClassifyQueuePresentWaitDisposition(const VkResult result)noexcept{
+    switch(result){
+    case VK_SUCCESS:
+    case VK_SUBOPTIMAL_KHR:
+    case VK_ERROR_OUT_OF_DATE_KHR:
+    case VK_ERROR_SURFACE_LOST_KHR:
+    case VK_ERROR_FULL_SCREEN_EXCLUSIVE_MODE_LOST_EXT:
+    case VK_ERROR_PRESENT_TIMING_QUEUE_FULL_EXT:
+        return QueuePresentWaitDisposition::Consumed;
+    case VK_ERROR_OUT_OF_HOST_MEMORY:
+    case VK_ERROR_OUT_OF_DEVICE_MEMORY:
+        return QueuePresentWaitDisposition::NotConsumed;
+    case VK_ERROR_DEVICE_LOST:
+        return QueuePresentWaitDisposition::DeviceLost;
+    default:
+        return QueuePresentWaitDisposition::Unknown;
+    }
+}
+
+DirectPresentTransitionPolicy::Enum ResolveDirectPresentTransitionPolicy(const ResourceStates::Mask nativeInitialState)noexcept{
+    if(nativeInitialState == ResourceStates::Unknown)
+        return DirectPresentTransitionPolicy::TransitionFromUnknown;
+    if(nativeInitialState == ResourceStates::Present)
+        return DirectPresentTransitionPolicy::PreservePresent;
+    return DirectPresentTransitionPolicy::Invalid;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 BackendContext::createWindowSurface(){
+    VkResult res = VK_SUCCESS;
+
+#ifdef FOUNDATION_PLATFORM_WINDOWS
+    Win32WindowSurface surface;
+    surface.surfaceParam() = m_platformSurfaceParam;
+
+    VkWin32SurfaceCreateInfoKHR createInfo = {};
+    createInfo.sType = VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR;
+    createInfo.hinstance = surface.instance();
+    createInfo.hwnd = surface.hwnd();
+
+    res = m_instanceDispatch.vkCreateWin32SurfaceKHR(m_vulkanInstance, &createInfo, nullptr, &m_windowSurface);
+    if(res != VK_SUCCESS){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to create Win32 surface. {}"), ResultToString(res));
+        return false;
+    }
+    return true;
+#elif defined(FOUNDATION_PLATFORM_LINUX)
+    LinuxWindowSurface surface;
+    surface.surfaceParam() = m_platformSurfaceParam;
+
+    switch(surface.backend()){
+    case LinuxWindowBackend::X11:
+    {
+        VkXlibSurfaceCreateInfoKHR createInfo = {};
+        createInfo.sType = VK_STRUCTURE_TYPE_XLIB_SURFACE_CREATE_INFO_KHR;
+        createInfo.dpy = static_cast<decltype(createInfo.dpy)>(surface.nativeDisplay());
+        createInfo.window = static_cast<decltype(createInfo.window)>(surface.nativeWindowHandle());
+
+        res = m_instanceDispatch.vkCreateXlibSurfaceKHR(m_vulkanInstance, &createInfo, nullptr, &m_windowSurface);
+        if(res != VK_SUCCESS){
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to create Xlib surface. {}"), ResultToString(res));
+            return false;
+        }
+        return true;
+    }
+#if defined(NWB_WITH_WAYLAND)
+    case LinuxWindowBackend::Wayland:
+    {
+        VkWaylandSurfaceCreateInfoKHR createInfo = {};
+        createInfo.sType = VK_STRUCTURE_TYPE_WAYLAND_SURFACE_CREATE_INFO_KHR;
+        createInfo.display = static_cast<decltype(createInfo.display)>(surface.nativeDisplay());
+        createInfo.surface = reinterpret_cast<decltype(createInfo.surface)>(static_cast<usize>(surface.nativeWindowHandle()));
+
+        res = m_instanceDispatch.vkCreateWaylandSurfaceKHR(m_vulkanInstance, &createInfo, nullptr, &m_windowSurface);
+        if(res != VK_SUCCESS){
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to create Wayland surface. {}"), ResultToString(res));
+            return false;
+        }
+        return true;
+    }
+#endif
+    case LinuxWindowBackend::None:
+    default:
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Unsupported Linux window backend for surface creation."));
+        return false;
+    }
+#else
+    NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Surface creation not supported on this platform."));
+    return false;
+#endif
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 BackendContext::createVulkanSwapChain(Alloc::ScratchArena& scratchArena){
+    VkResult res = VK_SUCCESS;
+
+    if(m_swapChain || !m_swapChainImages.empty()){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Refusing to create a swapchain while the previous one is still live."));
+        return false;
+    }
+
+    const Format::Enum requestedSdrFormat = VulkanDetail::GetBackBufferFormat(m_deviceParams);
+    if(VulkanDetail::ConvertFormat(requestedSdrFormat) == VK_FORMAT_UNDEFINED){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to create swapchain: requested SDR back buffer format is unsupported"));
+        return false;
+    }
+
+    const b8 hdr10ExtensionEnabled = m_hdr10ColorSpaceExtensionEnabled;
+    const b8 hdr10Allowed = m_deviceParams.enableHDR10Output && hdr10ExtensionEnabled;
+
+    uint32_t surfaceFormatCount = 0u;
+    res = m_instanceDispatch.vkGetPhysicalDeviceSurfaceFormatsKHR(m_vulkanPhysicalDevice, m_windowSurface, &surfaceFormatCount, nullptr);
+    if(res != VK_SUCCESS || surfaceFormatCount == 0u){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to enumerate surface formats for swapchain creation. {}"), ResultToString(res));
+        return false;
+    }
+
+    Vector<VkSurfaceFormatKHR, Alloc::ScratchArena> surfaceFormats(surfaceFormatCount, scratchArena);
+    res = m_instanceDispatch.vkGetPhysicalDeviceSurfaceFormatsKHR(m_vulkanPhysicalDevice, m_windowSurface, &surfaceFormatCount, surfaceFormats.data());
+    if(res != VK_SUCCESS){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to retrieve surface formats for swapchain creation. {}"), ResultToString(res));
+        return false;
+    }
+
+    const auto surfaceFormatSelection = SwapChainSurfacePolicy::SelectFormat(surfaceFormats, requestedSdrFormat, hdr10Allowed);
+    if(!surfaceFormatSelection){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Surface exposes neither HDR10 nor a compatible SDR swapchain format."));
+        return false;
+    }
+
+    m_swapChainFormat = surfaceFormatSelection->surfaceFormat;
+    m_swapChainState.backBufferFormat = surfaceFormatSelection->backBufferFormat;
+    m_swapChainState.outputMode = surfaceFormatSelection->outputMode;
+    if(m_deviceParams.enableHDR10Output && m_swapChainState.outputMode != SwapChainOutputMode::HDR10){
+        const TStringView reason = hdr10ExtensionEnabled ? FOUNDATION_TEXT("the active surface does not advertise a HDR10/PQ format") : FOUNDATION_TEXT("VK_EXT_swapchain_colorspace is unavailable");
+        NWB_LOGGER_ESSENTIAL_INFO(FOUNDATION_TEXT("Vulkan: HDR10 presentation unavailable; using SDR because {}."), reason);
+    }
+
+    VkSurfaceCapabilitiesKHR surfaceCaps = {};
+    res = m_instanceDispatch.vkGetPhysicalDeviceSurfaceCapabilitiesKHR(m_vulkanPhysicalDevice, m_windowSurface, &surfaceCaps);
+    if(res != VK_SUCCESS){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to query surface capabilities. {}"), ResultToString(res));
+        return false;
+    }
+
+    constexpr VkImageUsageFlags s_RequiredSwapChainImageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+    if((surfaceCaps.supportedUsageFlags & s_RequiredSwapChainImageUsage) != s_RequiredSwapChainImageUsage){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to create swapchain: surface lacks required color-attachment image usage"));
+        return false;
+    }
+    const b8 swapChainReadbackAvailable = m_deviceParams.enableSwapChainReadback && (surfaceCaps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) != 0u;
+    if(m_deviceParams.enableSwapChainReadback){
+        const TStringView status = swapChainReadbackAvailable ? FOUNDATION_TEXT("enabled") : FOUNDATION_TEXT("unavailable because the surface lacks transfer-source image usage");
+        NWB_LOGGER_ESSENTIAL_INFO(FOUNDATION_TEXT("Vulkan: Swapchain readback {}."), status);
+    }
+
+    const VkExtent2D extent = SwapChainSurfacePolicy::ResolveExtent(surfaceCaps, m_swapChainState.backBufferWidth, m_swapChainState.backBufferHeight);
+    if(extent.width == 0 || extent.height == 0){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Surface extent is invalid ({}x{})."), extent.width, extent.height);
+        return false;
+    }
+
+    m_swapChainState.backBufferWidth = extent.width;
+    m_swapChainState.backBufferHeight = extent.height;
+
+    uint32_t presentModeCount = 0;
+    res = m_instanceDispatch.vkGetPhysicalDeviceSurfacePresentModesKHR(m_vulkanPhysicalDevice, m_windowSurface, &presentModeCount, nullptr);
+    if(res != VK_SUCCESS){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to enumerate present mode count. {}"), ResultToString(res));
+        return false;
+    }
+
+    Vector<VkPresentModeKHR, Alloc::ScratchArena> presentModes(presentModeCount, scratchArena);
+    res = m_instanceDispatch.vkGetPhysicalDeviceSurfacePresentModesKHR(m_vulkanPhysicalDevice, m_windowSurface, &presentModeCount, presentModes.data());
+    if(res != VK_SUCCESS){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to enumerate present modes. {}"), ResultToString(res));
+        return false;
+    }
+
+    const auto selectedPresentMode = SwapChainSurfacePolicy::SelectPresentMode(presentModes, m_swapChainState.vsyncEnabled);
+    if(!selectedPresentMode){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Surface exposes no present modes."));
+        return false;
+    }
+
+    const u32 selectedImageCount = SwapChainSurfacePolicy::ImageCount(surfaceCaps, m_deviceParams.swapChainBufferCount);
+    const VkSurfaceTransformFlagBitsKHR selectedPreTransform = SwapChainSurfacePolicy::PreTransform(surfaceCaps);
+    const auto selectedCompositeAlpha = SwapChainSurfacePolicy::SelectCompositeAlpha(surfaceCaps);
+    if(!selectedCompositeAlpha){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Surface supports no compatible composite alpha mode."));
+        return false;
+    }
+
+    const GpuPhysicalQueueTopology topology = m_rhiDevice->getPhysicalQueueTopology();
+    Vector<u32, Alloc::ScratchArena> queueFamilyIndices(scratchArena);
+    queueFamilyIndices.reserve(topology.queueCount + 1u);
+    const auto appendQueueFamily = [&queueFamilyIndices](const u32 familyIndex)noexcept{
+        for(const u32 existingFamilyIndex : queueFamilyIndices){
+            if(existingFamilyIndex == familyIndex)
+                return;
+        }
+        queueFamilyIndices.push_back(familyIndex);
+    };
+    appendQueueFamily(static_cast<u32>(m_graphicsQueueFamily));
+    for(usize queueIndex = 0u; queueIndex < topology.queueCount; ++queueIndex){
+        const GpuPhysicalQueueInfo& queue = topology.queues[queueIndex];
+        if(queue.queueClass == CommandQueue::Graphics)
+            appendQueueFamily(queue.familyIndex);
+    }
+    appendQueueFamily(static_cast<u32>(m_presentQueueFamily));
+    const b8 enableSwapChainSharing = queueFamilyIndices.size() > 1u;
+
+    VkSwapchainCreateInfoKHR desc = {};
+    desc.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
+    desc.surface = m_windowSurface;
+    desc.minImageCount = selectedImageCount;
+    desc.imageFormat = m_swapChainFormat.format;
+    desc.imageColorSpace = m_swapChainFormat.colorSpace;
+    desc.imageExtent = extent;
+    desc.imageArrayLayers = 1;
+    desc.imageUsage = s_RequiredSwapChainImageUsage;
+    if(swapChainReadbackAvailable)
+        desc.imageUsage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    desc.imageSharingMode = enableSwapChainSharing ? VK_SHARING_MODE_CONCURRENT : VK_SHARING_MODE_EXCLUSIVE;
+    FOUNDATION_ASSERT(queueFamilyIndices.size() <= Limit<u32>::s_Max);
+    desc.queueFamilyIndexCount = enableSwapChainSharing ? static_cast<u32>(queueFamilyIndices.size()) : 0u;
+    desc.pQueueFamilyIndices = enableSwapChainSharing ? queueFamilyIndices.data() : nullptr;
+    desc.preTransform = selectedPreTransform;
+    desc.compositeAlpha = *selectedCompositeAlpha;
+    desc.presentMode = *selectedPresentMode;
+    desc.clipped = VK_TRUE;
+    desc.oldSwapchain = VK_NULL_HANDLE;
+
+    res = m_deviceDispatch.vkCreateSwapchainKHR(m_vulkanDevice, &desc, nullptr, &m_swapChain);
+    if(res != VK_SUCCESS){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to create swap chain. {}"), ResultToString(res));
+        return false;
+    }
+
+    if(m_swapChainState.outputMode == SwapChainOutputMode::HDR10 && isDeviceExtensionEnabled(VK_EXT_HDR_METADATA_EXTENSION_NAME))
+        VulkanDetail::SetHdr10Metadata(m_deviceDispatch, m_vulkanDevice, m_swapChain);
+
+    uint32_t imageCount = 0;
+    res = m_deviceDispatch.vkGetSwapchainImagesKHR(m_vulkanDevice, m_swapChain, &imageCount, nullptr);
+    if(res != VK_SUCCESS){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to query swap chain image count. {}"), ResultToString(res));
+        if(!destroySwapChainAfterCreateFailure())
+            NWB_LOGGER_CRITICAL_WARNING(FOUNDATION_TEXT("Vulkan: Failed to destroy incomplete swapchain after image-count query failure."));
+        return false;
+    }
+
+    if(imageCount == 0){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Swap chain reported zero images."));
+        if(!destroySwapChainAfterCreateFailure())
+            NWB_LOGGER_CRITICAL_WARNING(FOUNDATION_TEXT("Vulkan: Failed to destroy incomplete zero-image swapchain."));
+        return false;
+    }
+
+    Vector<VkImage, Alloc::ScratchArena> images(imageCount, scratchArena);
+    res = m_deviceDispatch.vkGetSwapchainImagesKHR(m_vulkanDevice, m_swapChain, &imageCount, images.data());
+    if(res != VK_SUCCESS){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to retrieve swap chain images. {}"), ResultToString(res));
+        if(!destroySwapChainAfterCreateFailure())
+            NWB_LOGGER_CRITICAL_WARNING(FOUNDATION_TEXT("Vulkan: Failed to destroy incomplete swapchain after image retrieval failure."));
+        return false;
+    }
+
+    const VkImageCreateFlags swapChainImageFlags = 0u;
+    m_swapChainImages.reserve(imageCount);
+    for(uint32_t imageIndex = 0; imageIndex < imageCount; ++imageIndex){
+        const VkImage image = images[imageIndex];
+        SwapChainImage sci;
+        sci.image = image;
+
+        TextureDesc textureDesc;
+        textureDesc.width = m_swapChainState.backBufferWidth;
+        textureDesc.height = m_swapChainState.backBufferHeight;
+        textureDesc.format = m_swapChainState.backBufferFormat;
+        textureDesc.initialState = ResourceStates::Present;
+        textureDesc.keepInitialState = true;
+        textureDesc.isShaderResource = false;
+        textureDesc.isRenderTarget = true;
+        textureDesc.queueSharing = ResourceQueueSharing::Graphics;
+        const NativeTextureProvenance nativeProvenance{
+            .queueFamilyIndices = desc.pQueueFamilyIndices,
+            .usage = desc.imageUsage,
+            .flags = swapChainImageFlags,
+            .sharingMode = desc.imageSharingMode,
+            .queueFamilyIndexCount = desc.queueFamilyIndexCount,
+            .initialStateKnown = false,
+        };
+
+        auto imageHandle = m_rhiDevice->createHandleForNativeTexture(ObjectTypes::s_Image, Object(sci.image), textureDesc, nativeProvenance);
+        if(!imageHandle){
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to create RHI handle for a swap chain image."));
+            if(!destroySwapChainAfterCreateFailure())
+                NWB_LOGGER_CRITICAL_WARNING(FOUNDATION_TEXT("Vulkan: Failed to destroy incomplete swapchain after image import failure."));
+            return false;
+        }
+        sci.rhiHandle = Move(*imageHandle);
+        m_swapChainImages.push_back(Move(sci));
+    }
+
+    m_swapChainIndex = Limit<u32>::s_Max;
+    m_swapChainState.swapChainReadbackAvailable = swapChainReadbackAvailable;
+
+#if !defined(NWB_FINAL)
+    if(m_deviceParams.enableDebugRuntime){
+        auto ss = VulkanDetail::ScratchStringStream(s_FileOpenWrite, scratchArena);
+        ss << "Vulkan GPU debug: swap chain"
+           << "\n    extent: " << extent.width << "x" << extent.height
+           << "\n    format: " << VulkanDetail::SwapChainFormatToString(m_swapChainFormat.format)
+           << " (" << static_cast<i32>(m_swapChainFormat.format) << ")"
+           << "\n    color space: " << VulkanDetail::ColorSpaceToString(m_swapChainFormat.colorSpace)
+           << " (" << static_cast<i32>(m_swapChainFormat.colorSpace) << ")"
+           << "\n    output mode: " << (m_swapChainState.outputMode == SwapChainOutputMode::HDR10 ? "HDR10/PQ" : "SDR/sRGB")
+           << "\n    present mode: " << VulkanDetail::PresentModeToString(*selectedPresentMode)
+           << " (" << static_cast<i32>(*selectedPresentMode) << ")"
+           << "\n    requested images: " << m_deviceParams.swapChainBufferCount
+           << "\n    created images: " << imageCount
+           << "\n    readback: " << BoolToYesNoText(m_swapChainState.swapChainReadbackAvailable)
+           << "\n    queue sharing: " << (enableSwapChainSharing ? "concurrent" : "exclusive")
+        ;
+        NWB_LOGGER_ESSENTIAL_INFO(ConvertString(ss.str()));
+    }
+#endif
+
+    return true;
+}
+
+b8 BackendContext::prepareSwapChainImageRevocation(){
+    for(SwapChainImage& swapChainImage : m_swapChainImages){
+        if(swapChainImage.rhiHandle && !swapChainImage.rhiHandle->canRevokeUnmanagedNativeImage(swapChainImage.image)){
+            NWB_LOGGER_CRITICAL_WARNING(FOUNDATION_TEXT("Vulkan: Swapchain Texture wrapper identity is not revocable."));
+            return false;
+        }
+    }
+
+    for(SwapChainImage& swapChainImage : m_swapChainImages){
+        if(swapChainImage.rhiHandle && !swapChainImage.rhiHandle->prepareRevokeUnmanagedNativeImage(swapChainImage.image)){
+            NWB_LOGGER_CRITICAL_WARNING(FOUNDATION_TEXT("Vulkan: Swapchain Texture wrapper identity could not be prepared for revocation."));
+            return false;
+        }
+    }
+    return true;
+}
+
+void BackendContext::commitPreparedSwapChainDestruction()noexcept{
+    m_swapChainState.swapChainReadbackAvailable = false;
+    resetDirectPresentCommandList();
+
+    {
+        NothrowScopedLock presentationLock(m_framePresentation.m_framePresentationMutex);
+        resetFramePresentationSignal();
+    }
+    m_frameAcquired = false;
+    m_frameAbandonmentComplete = false;
+    m_swapChainIndex = Limit<u32>::s_Max;
+
+    for(SwapChainImage& swapChainImage : m_swapChainImages){
+        if(swapChainImage.rhiHandle)
+            swapChainImage.rhiHandle->commitRevokeUnmanagedNativeImage(swapChainImage.image);
+    }
+
+    if(m_swapChain){
+        m_deviceDispatch.vkDestroySwapchainKHR(m_vulkanDevice, m_swapChain, nullptr);
+        m_swapChain = VK_NULL_HANDLE;
+    }
+
+    for(SwapChainImage& swapChainImage : m_swapChainImages){
+        if(swapChainImage.rhiHandle)
+            swapChainImage.rhiHandle->releasePreparedRevokeUnmanagedNativeImageIdentity(swapChainImage.image);
+    }
+
+    m_swapChainImages.clear();
+}
+
+b8 BackendContext::destroySwapChainAfterCreateFailure(){
+    if(!prepareSwapChainImageRevocation())
+        return false;
+
+    commitPreparedSwapChainDestruction();
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_VULKAN_END
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

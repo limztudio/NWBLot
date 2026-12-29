@@ -4,8 +4,7 @@
 import argparse
 from pathlib import Path
 
-from generate_refraction_gallery_meshes import Mesh, serialize, validate
-
+from scenes.mesh import Mesh, serialize, validate
 
 OUTPUT = Path(__file__).resolve().parent / "assets" / "characters" / "skinned_caustic_prism.nwb"
 

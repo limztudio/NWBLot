@@ -1,0 +1,207 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_render/module.adhd>
+#include <impl/ecs_mesh/skinning/system.adhd>
+#include <loader/runtime_constants.adhd>
+#include "renderer_gather_benchmark_probes.adhd"
+#include "../scenes/smoke_project_helpers.adhd"
+#include "../scenes/smoke_scene_helpers.adhd"
+#include "../scenes/smoke_skinned_scene_helpers.adhd"
+#include "../scenes/scene_settings.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const StringView s_GatherBenchmarkOpaqueWorkload = "opaque";
+const StringView s_GatherBenchmarkHybridWorkload = "hybrid";
+const StringView s_GatherBenchmarkUniqueWorkload = "unique";
+const StringView s_GatherBenchmarkOverridesWorkload = "overrides";
+const u32 s_GatherBenchmarkObjectCount = 64u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class RendererGatherBenchmarkSceneCounts{
+    public u32 renderers = 0u;
+    public u32 runtimeRenderers = 0u;
+    public u32 runtimeOwners = 0u;
+    public u32 transparentRenderers = 0u;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const f32 s_GatherBenchmarkFixedDelta = 0.016666667f;
+const u32 s_GatherBenchmarkInFlightRanges = 32u;
+const StringView s_GatherBenchmarkSharedWorkload = "shared";
+const StringView s_GatherBenchmarkRuntimeWorkload = "runtime";
+const StringView s_GatherBenchmarkMemoryMode = "memory";
+const StringView s_GatherBenchmarkTimingMode = "timing";
+const SmokeMeshRef s_GatherBenchmarkOctahedronMesh = "project/meshes/octahedron";
+const SmokeMeshRef s_GatherBenchmarkPlaneMesh = "project/meshes/shadow_plane";
+const SmokeMaterialRef s_GatherBenchmarkOpaqueMaterial = "project/smoke/reflection/materials/opaque";
+const SmokeMaterialRef s_GatherBenchmarkGlassMaterial = "project/smoke/gather_benchmark/materials/glass_00";
+const SmokeModelRef s_GatherBenchmarkCharacterModel = "project/characters/body/model";
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class GatherBenchmarkTimingPass : IRenderPass{
+    public GatherBenchmarkTimingPass(mut GraphicsRuntime graphics){}
+
+    public b8 prepareQueries(){
+        mut GraphicsRuntime graphics = this.getGraphics();
+        for(const StringView scope : s_GatherBenchmarkGpuScopes){
+            if(scope == "render.reflection_depth_pyramid")
+                continue;
+            const auto name = ParseName(scope);
+            if(!name.has_value() || !graphics.gpuTiming().prepareScopeQueries(name.value(), s_GatherBenchmarkInFlightRanges, graphics.getDevice()))
+                return false;
+        }
+        return true;
+    }
+
+    public b8 shouldRenderUnfocused()override{ return true; }
+}
+
+class RendererGatherBenchmarkScene{
+    public b8 build(const StringView workload, const b8 runtime, mut World world){
+        this.m_runtime = runtime;
+        const EntityID cameraEntity = CreateSmokeCamera(2.6f, 9.0f, 0.0f, world);
+        if(!cameraEntity.valid())
+            return false;
+        if(!CreateSmokeDirectionalLight(0.9f, 0.65f, 0.0f, VectorSingle(1.0f, 0.96f, 0.88f, 1.0f), 2.0f, false, world).valid())
+            return false;
+        if(!this.createBackdrop(world))
+            return false;
+
+        for(u32 index = 0u; index < s_GatherBenchmarkObjectCount; ++index){
+            const VectorSingle grid = VectorSingle(cast<f32>(index % 8u), cast<f32>(index / 8u), 0.0f, 0.0f) - VectorSingle(3.5f, 0.0f, 0.0f, 0.0f);
+            const VectorSingle spacing = grid * VectorSingle(0.75f, 0.58f, 0.0f, 0.0f);
+            const VectorSingle position = VectorSingle(0.0f, 0.7f, 0.0f, 0.0f) + spacing;
+            if(this.m_runtime && index % 8u == 0u){
+                if(!this.createRuntime(index, position, world))
+                    return false;
+                continue;
+            }
+            const b8 opaque = workload == s_GatherBenchmarkOpaqueWorkload || (workload == s_GatherBenchmarkHybridWorkload && index % 2u == 0u);
+            SmokeMeshRef mesh = s_GatherBenchmarkOctahedronMesh;
+            SmokeMaterialRef material = s_GatherBenchmarkGlassMaterial;
+            if(opaque)
+                material = s_GatherBenchmarkOpaqueMaterial;
+            if(workload == s_GatherBenchmarkUniqueWorkload){
+                CompactString meshPath = CompactString("project/smoke/gather_benchmark/meshes/mesh_");
+                CompactString materialPath = CompactString("project/smoke/gather_benchmark/materials/glass_");
+                if(index < 10u){
+                    if(!meshPath.append("0") || !materialPath.append("0"))
+                        return false;
+                }
+                AppendUnsignedU64Text(meshPath, cast<u64>(index));
+                AppendUnsignedU64Text(materialPath, cast<u64>(index));
+                const Expected<SmokeMeshRef, NameTextError> meshReference = SmokeMeshRefFromText(meshPath.view());
+                const Expected<SmokeMaterialRef, NameTextError> materialReference = SmokeMaterialRefFromText(materialPath.view());
+                if(!meshReference.has_value() || !materialReference.has_value())
+                    return false;
+                mesh = meshReference.value();
+                material = materialReference.value();
+            }
+
+            const f32x4 storedPosition = f32x4(position);
+            const b8 applyOverride = workload == s_GatherBenchmarkOverridesWorkload;
+            const VectorSingle overrideTint = VectorSingle(0.55f + cast<f32>(index) / 256.0f, 0.85f, 1.0f, 1.0f);
+            Entity entity = world.createEntity();
+            mut TransformComponent transform = entity.addComponent<TransformComponent>();
+            transform.position = storedPosition;
+            transform.scale = f32x4(0.43f, 0.43f, 0.43f, 0.0f);
+            mut MeshComponent meshComponent = entity.addComponent<MeshComponent>();
+            meshComponent.mesh = mesh;
+            mut RendererComponent component = entity.addComponent<RendererComponent>();
+            component.material = material;
+            if(!opaque)
+                component.opticalBoundaryMode = OpticalBoundaryMode::ClosedNested;
+            if(applyOverride){
+                entity.addComponent<MaterialInstanceComponent>(Name(s_SmokeSurfaceMaterialInterface));
+                if(!SetSmokeMaterialTint(entity.id(), Name(s_SmokeSurfaceMaterialInterface), overrideTint, world))
+                    return false;
+            }
+            if(!opaque)
+                ++this.m_counts.transparentRenderers;
+            ++this.m_counts.renderers;
+        }
+        if(this.m_runtime)
+            SyncSmokeModelRuntimes(world);
+        return true;
+    }
+
+    public RendererGatherBenchmarkSceneCounts counts()const{
+        return this.m_counts;
+    }
+
+    public void setResolvedCounts(const u32 renderers, const u32 runtimeRenderers){
+        this.m_counts.renderers = renderers;
+        this.m_counts.runtimeRenderers = runtimeRenderers;
+    }
+
+    private b8 createBackdrop(mut World world){
+        const EntityID backdrop = CreateTintedStaticMeshEntity(
+            s_GatherBenchmarkPlaneMesh,
+            s_GatherBenchmarkOpaqueMaterial,
+            NameTextAscii(s_SmokeSurfaceMaterialInterface),
+            VectorSingle(0.1f, 0.1f, 0.1f, 1.0f),
+            VectorSingle(0.0f, 2.6f, 2.0f, 0.0f),
+            VectorSingle(5.0f, 1.0f, 3.5f, 0.0f),
+            world
+        );
+        if(!backdrop.valid())
+            return false;
+        const VectorSingle rotation = QuaternionRotationRollPitchYawFromVector(VectorSingle(-s_HalfPi, 0.0f, 0.0f, 0.0f));
+        if(!SetSmokeEntityRotation(backdrop, rotation, world))
+            return false;
+        if(!SetSmokeSurfaceRoughnessF0(backdrop, Name(s_SmokeSurfaceMaterialInterface), 0.35f, 0.0f, world))
+            return false;
+        ++this.m_counts.renderers;
+        return true;
+    }
+
+    private b8 createRuntime(const u32 index, const VectorSingle position, mut World world){
+        const SmokeTintedModelEntityResult modelResult = CreateTintedModelEntity(
+            s_GatherBenchmarkCharacterModel,
+            s_GatherBenchmarkOpaqueMaterial,
+            NameTextAscii(s_SmokeSurfaceMaterialInterface),
+            VectorSingle(0.9f, 0.45f, 0.2f, 1.0f),
+            position,
+            VectorSingle(0.22f, 0.22f, 0.22f, 0.0f),
+            world
+        );
+        const EntityID owner = modelResult.entity;
+        if(!owner.valid() || !modelResult.tintApplied)
+            return false;
+        SyncSmokeModelRuntimes(world);
+        const EntityID skeleton = FindSpawnedModelObject(owner, s_SmokeNameSkeleton, ModelObjectKind::Skeleton, world);
+        if(!skeleton.valid())
+            return false;
+        f32 yaw = -0.08f;
+        if((index & 8u) != 0u)
+            yaw = 0.08f;
+        const MatrixSingle yawRotation = MatrixRotationRollPitchYawFromVector(VectorSingle(0.0f, yaw, 0.0f, 0.0f));
+        mut SkeletonPoseComponent pose = world.entity(skeleton).getComponent<SkeletonPoseComponent>();
+        if(pose.localJoints.size() < 2u)
+            return false;
+        pose.localJoints[1u] = f32x3x4(MatrixMultiply(MatrixSingle(pose.localJoints[1u]), yawRotation));
+        ++this.m_counts.runtimeOwners;
+        return true;
+    }
+
+    private RendererGatherBenchmarkSceneCounts m_counts;
+    private b8 m_runtime = false;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

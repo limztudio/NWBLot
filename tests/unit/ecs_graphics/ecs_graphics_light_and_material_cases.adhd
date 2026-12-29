@@ -10,7 +10,7 @@
 #include <tests/common/value_storage.adhd>
 #include <tests/common/test_context.adhd>
 #include <tests/common/capturing_logger.adhd>
-#include <impl/assets_mesh/meshlet_ref_encode.adhd>
+#include <impl/assets_mesh/meshlet/ref_encoding.adhd>
 #include <impl/ecs_csg/module.adhd>
 #include <impl/ecs_mesh/skinning/skin_payload.adhd>
 #include <impl/ecs_mesh/system.adhd>

@@ -3,7 +3,7 @@ from __future__ import annotations
 import ctypes
 
 from popup_tools_native import PopupToolsNativeInput
-from window_capture_smoke import SmokeFailure
+from capture.outcome import SmokeFailure
 
 
 class GuardedNativeInput(PopupToolsNativeInput):

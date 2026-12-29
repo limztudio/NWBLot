@@ -1,0 +1,139 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_shader/loader.adhd>
+#include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class GpuProbeProgress{
+    public StringView stage = "probe initialization";
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<GpuTaskId> DeclareTrackedProbeTask<TaskT>(
+    const Name probeName,
+    const StringView label,
+    const Span<GpuTaskResourceUse> uses,
+    const TaskT payload,
+    const Optional<GpuTaskId> dependency,
+    mut GpuTaskGraph graph,
+    mut GpuProbeProgress progress
+){
+    progress.stage = "task declaration";
+    GpuTaskDesc desc;
+    desc.setIdentity(probeName).setMarkerLabel(label).setResourceUses(uses);
+    if(dependency.has_value())
+        desc.setDependency(dependency.value());
+    TaskT recorded = payload;
+    const auto task = graph.addPayloadTask(desc, recorded);
+    if(task.has_value())
+        progress.stage = "scheduling or initial-state recording admission";
+    return task;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[arena]
+class GpuProbeDescriptors : NoCopy{
+    private mut GraphicsRuntime m_graphics;
+    public GpuDescriptorTracker tracker;
+
+    public GpuProbeDescriptors(mut GraphicsRuntime graphics){
+        this.m_graphics = graphics;
+    }
+
+    public ~GpuProbeDescriptors(){
+        if(!this.m_graphics.waitForIdle())
+            TerminateInvariant();
+        mut GpuDescriptorHeap heap = this.m_graphics.getDevice().getDescriptorHeap();
+        this.tracker.releaseAll(heap);
+    }
+}
+
+class ProbeBufferImport{
+    public BufferHandle buffer;
+    public StringView label;
+    public ResourceStates state;
+    public GpuTaskResourceAccess access;
+
+    public ProbeBufferImport(const BufferHandle buffer, const StringView label, const ResourceStates state, const GpuTaskResourceAccess access){
+        this.buffer = buffer;
+        this.label = label;
+        this.state = state;
+        this.access = access;
+    }
+
+    public Expected<GpuTaskResourceUse> importUse(mut GpuTaskGraph graph)const{
+        GpuGraphResourceDesc desc;
+        desc.setIdentity(this.buffer.deref().getCreationDescription().debugName).setMarkerLabel(this.label).setType(GpuGraphResourceType::Buffer)
+            .setInitialState(this.state).setExternalFinalState(this.state);
+        const auto resource = graph.importBuffer(this.buffer, desc);
+        if(!resource.has_value())
+            return MakeUnexpected(Failure());
+        return ProbeResourceUse(resource.value(), this.state, this.access);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+GpuTaskResourceUse ProbeResourceUse(const GpuGraphResourceId resource, const ResourceStates state, const GpuTaskResourceAccess access){
+    GpuTaskResourceUse use;
+    use.resource = resource;
+    use.requiredState = state;
+    use.access = access;
+    return use;
+}
+
+GpuTaskResourceUse ProbeReadUse(const GpuGraphResourceId resource, const ResourceStates state){
+    return ProbeResourceUse(resource, state, GpuTaskResourceAccess::Read);
+}
+
+GpuTaskResourceUse ProbeWriteUse(const GpuGraphResourceId resource, const ResourceStates state){
+    return ProbeResourceUse(resource, state, GpuTaskResourceAccess::Write);
+}
+
+GpuTaskResourceUse ProbeReadWriteUse(const GpuGraphResourceId resource, const ResourceStates state){
+    return ProbeResourceUse(resource, state, GpuTaskResourceAccess::ReadWrite);
+}
+
+b8 ImportProbeBufferUses(const Span<ProbeBufferImport> buffers, mut GpuTaskGraph graph, mut Span<GpuTaskResourceUse> uses){
+    if(uses.size() < buffers.size())
+        return false;
+    for(usize i = 0u; i < buffers.size(); ++i){
+        const auto use = buffers[i].importUse(graph);
+        if(!use.has_value())
+            return false;
+        uses[i] = use.value();
+    }
+    return true;
+}
+
+Expected<BufferHandle> CreateGpuProbeWordBuffer(mut GraphicsRuntime graphics, const Name name, const u64 wordCount, const b8 indirect){
+    BufferDesc desc;
+    desc.setDebugName(name).setByteSize(wordCount * size_of<u32>()).setStructStride(size_of<u32>()).setCanHaveUAVs(true)
+        .setIsDrawIndirectArgs(indirect).setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer)
+        .enableAutomaticStateTracking(ResourceStates::CopyDest);
+    return graphics.createBuffer(desc);
+}
+
+GpuTaskCommandRequirements ComputeTransferProbeCommands(){
+    GpuTaskCommandRequirements commands;
+    commands.requiredCapabilities = GpuQueueCapability::Compute | GpuQueueCapability::Transfer;
+    commands.requiresPrimaryGraphicsQueue = true;
+    return commands;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

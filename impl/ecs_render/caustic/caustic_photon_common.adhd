@@ -10,7 +10,7 @@
 #include "impl/ecs_render/bvh/bindless_heap_rt.adhd"
 #include "impl/ecs_render/mesh/bindless_heap_mesh.adhd"
 #include "impl/ecs_render/scene/buffer.adhd"
-#include "impl/assets_graphics/common/math.adhd"
+#include "impl/graphics/common/math.adhd"
 #include "splat_constants.adhd"
 #include "light_pick.adhd"
 #include "caustic_photon_emission.adhd"

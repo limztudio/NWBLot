@@ -1,6 +1,14 @@
 import argparse
 import math
+from functools import partial
 from pathlib import Path
+import sys
+
+SMOKE_DIRECTORY = str(Path(__file__).resolve().parents[1])
+if SMOKE_DIRECTORY not in sys.path:
+    sys.path.insert(0, SMOKE_DIRECTORY)
+
+from capture.outcome import run_smoke_main
 
 LIT_DEFAULT = "default"
 
@@ -33,3 +41,8 @@ def parse_ui_smoke_args(argv, *, description, include_skin=False, include_many_r
     if args.gpu_validation:
         args.application_arg = ["--gpudbg", *args.application_arg]
     return args
+
+
+def run_ui_smoke(argv, run, *, description, include_skin=False, include_many_roots=False, default_timeout=None):
+    parse = partial(parse_ui_smoke_args, description=description, include_skin=include_skin, include_many_roots=include_many_roots)
+    return run_smoke_main(argv, parse, run, default_timeout=default_timeout)

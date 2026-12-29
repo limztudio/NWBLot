@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
+#include <impl/graphics/dispatch/gpu_kernel_dispatcher.adhd>
 #include <impl/ecs_render/csg/context_types.adhd>
 #include <impl/ecs_render/csg/renderer_csg_types.adhd>
 

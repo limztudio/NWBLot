@@ -4,8 +4,8 @@
 
 #include <impl/ecs_ui/toolkit/paint.adhd>
 #include <impl/ecs_ui/toolkit/paint_types.adhd>
-#include <tests/smoke/smoke_environment.adhd>
-#include <tests/unit/ui/arithmetic_fixture_rows.adhd>
+#include <tests/common/arithmetic_fixture_rows.adhd>
+#include <tests/common/smoke_environment.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

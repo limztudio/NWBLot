@@ -7,8 +7,9 @@
 
 #include <engine_namespace.h>
 
+#include <pipeline/asset_gatherer/merge.h>
 #include <pipeline/volume_workspace.h>
-#include <core/assets/cook_metadata_internal.h>
+#include <core/assets/cook/cook_metadata_internal.h>
 #include <tests/common/memory_sdk.h>
 #include <core/metascript/parser.h>
 #include <gtest/gtest.h>

@@ -1,0 +1,62 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_shader/cook/types.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class SlangCompilerValidatedInputs{
+    public StringView stage = "";
+    public StringView optimization = "";
+}
+
+class SlangCompilerRequestValidator{
+    private Expected<StringView> mapStage(const StringView stage, const Span<SlangStageMapping> mappings)const{
+        for(const SlangStageMapping mapping : mappings){
+            if(stage == mapping.stage)
+                return mapping.slangStage;
+        }
+        return MakeUnexpected(Failure());
+    }
+
+    public Expected<SlangCompilerValidatedInputs> validateInputs(
+        const StringView shaderName,
+        const b8 sourcePathEmpty,
+        const b8 outputPathEmpty,
+        const b8 requireOutputPath,
+        const StringView entryPoint,
+        const StringView stage,
+        const StringView buildConfiguration,
+        const b8 emitDebugInfo,
+        const Span<SlangStageMapping> stageMappings
+    )const{
+        if(sourcePathEmpty){
+            error("Failed to compile shader '{}' : source path is empty", shaderName);
+            return MakeUnexpected(Failure());
+        }
+        if(requireOutputPath && outputPathEmpty){
+            error("Failed to compile shader '{}' : output path is empty", shaderName);
+            return MakeUnexpected(Failure());
+        }
+        if(entryPoint.empty()){
+            error("Failed to compile shader '{}' : entry point is empty", shaderName);
+            return MakeUnexpected(Failure());
+        }
+        const Expected<StringView> slangStage = this.mapStage(stage, stageMappings);
+        if(!slangStage.has_value()){
+            error("Unknown shader stage '{}' in entry '{}'", stage, shaderName);
+            return MakeUnexpected(Failure());
+        }
+        SlangCompilerValidatedInputs result = SlangCompilerValidatedInputs();
+        result.stage = slangStage.value();
+        result.optimization = ResolveAutomaticSlangOptimizationArgument(buildConfiguration, emitDebugInfo);
+        return result;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

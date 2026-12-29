@@ -2,8 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "meshlet_payload.adhd"
-#include "material_typed_bindings.adhd"
+#include "impl/ecs_mesh/gpu/meshlet_payload.adhd"
+#include "impl/ecs_render/material/material_typed_bindings.adhd"
 #include "bindless_heap_mesh_view.adhd"
 
 

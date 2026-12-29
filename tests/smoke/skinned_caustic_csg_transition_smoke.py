@@ -6,17 +6,24 @@ import hashlib
 import json
 import math
 import os
-from pathlib import Path
 import re
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
-from skinned_caustic_transition_image_evidence import (MATCH_LIMITS, REGIONS, SAMPLE_COUNT, SIGNAL_LIMITS, VARIANTS, SkinnedCausticTransitionImageEvidence)
-from smoke_capture_suite import build_window_capture_command, run_window_capture_subprocess
-from window_capture_image_codec import Bmp24Codec
-from window_capture_smoke import (SKIP_EXIT_CODE, STRICT_LOG_FAILURE_MESSAGES, SmokeFailure)
-from window_capture_validation import FRAMEBUFFER_CAPTURE_READY_MESSAGE, validate_expected_log_text
+from capture.image_codec import Bmp24Codec
+from capture.outcome import SKIP_EXIT_CODE, STRICT_LOG_FAILURE_MESSAGES, SmokeFailure
+from capture.suite import build_window_capture_command, run_window_capture_subprocess
+from capture.validation import FRAMEBUFFER_CAPTURE_READY_MESSAGE, validate_expected_log_text
+from caustic.skinned_transition_image_evidence import (
+    MATCH_LIMITS,
+    REGIONS,
+    SAMPLE_COUNT,
+    SIGNAL_LIMITS,
+    VARIANTS,
+    SkinnedCausticTransitionImageEvidence,
+)
 
 LIT_MINIMUM_LIVE_WARMUP_SECONDS = 30
 LIT_CAPTURE_TIMEOUT_MARGIN_SECONDS = 45
@@ -92,16 +99,6 @@ def validate_series_log(log, variant):
         if "RendererSystem: frame-lagged async lighting Graphics queue route accepted" in log:
             raise SmokeFailure("Graphics fallback cannot qualify the dedicated Compute reader lifetime")
     return {LIT_VARIANT: variant, "first_frame": first, "warmup_elapsed_seconds": elapsed, "source_frames": [sample[1] for sample in samples], "gpu_phases": gpu, "accepted_photon_routes": routes}
-
-
-
-
-
-
-
-
-
-
 
 
 def capture(args, variant):

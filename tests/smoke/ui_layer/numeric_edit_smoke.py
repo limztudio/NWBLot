@@ -9,8 +9,7 @@ from numeric_edit_probe import draft_fields, float_bits, integer_bits, observe_n
 from edit_probe import caret_pixel_column
 from caret_capture import wait_for_caret_phase
 from probe_common import center
-from window_smoke import parse_args
-from window_capture_smoke import run_smoke_main
+from smoke_arguments import run_ui_smoke
 from checkpoint_report import prepare_guarded_checkpoint
 from fixture_launch import UiFixtureRunBase, run_ui_fixture
 from probe_reference import linear_rgb_bytes
@@ -319,7 +318,7 @@ def run(args):
 
 
 def main(argv):
-    return run_smoke_main(argv, parse_args, run)
+    return run_ui_smoke(argv, run, description=__doc__, include_skin=True)
 
 
 if __name__ == "__main__":

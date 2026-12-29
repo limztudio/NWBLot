@@ -10,9 +10,9 @@
 
 #include <tests/unit/graphics/resource_test_helpers.h>
 
-#include <core/task/gpu/compiler.h>
-#include <core/task/gpu/compiler_internal.h>
-#include <core/task/gpu/packet_runtime_internal.h>
+#include <core/task/gpu/compiler/compiler.h>
+#include <core/task/gpu/compiler/compiler_internal.h>
+#include <core/task/gpu/runtime/packet_runtime_internal.h>
 #include <core/task/gpu/scheduler.h>
 
 

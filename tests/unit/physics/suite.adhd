@@ -2,8 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_physics/debug_draw.adhd>
-#include <impl/ecs_physics/debug_draw_primitives.adhd>
+#include <impl/ecs_physics/debug_draw/draw.adhd>
+#include <impl/ecs_physics/debug_draw/primitives.adhd>
 #include <impl/ecs_physics/system.adhd>
 
 

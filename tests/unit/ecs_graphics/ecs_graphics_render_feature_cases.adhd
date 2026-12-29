@@ -5,9 +5,20 @@
 #include <tests/common/capturing_logger.adhd>
 #include <tests/common/ecs_test_world.adhd>
 #include <tests/common/gtest_macros.adhd>
-#include <tests/unit/ecs_graphics/hot_reload_test_helpers.adhd>
+#include <tests/unit/ecs_graphics/dispatch/headless_runtime.adhd>
+#include <tests/unit/ecs_graphics/dispatch/pipeline_cache_context.adhd>
 #include <impl/ecs_render/module.adhd>
 #include <impl/ecs_render/render_feature.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_name("::NWB::Tests::EcsGraphics::TestFallbackBinarySource")]
+extern class TestFallbackBinarySource : IAssetBinarySource{
+    TestFallbackBinarySource(const auto arena);
+    void put(const Name virtualPath, const Span<u8> bytes);
+};
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

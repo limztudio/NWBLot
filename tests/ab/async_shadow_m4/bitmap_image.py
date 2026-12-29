@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from window_capture_image_codec import Bmp24Codec, PixelDiff
+from capture.image_codec import Bmp24Codec, PixelDiff
 
 
 class BitmapImage:

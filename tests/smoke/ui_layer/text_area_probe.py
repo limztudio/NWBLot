@@ -5,7 +5,7 @@ import re
 
 from edit_probe import caret_pixel_column
 from probe_common import FrameProbeRecorder, NUMBER, center, compile_smoke_patterns, ink_coverage, text_hash
-from window_capture_smoke import SmokeFailure
+from capture.outcome import SmokeFailure
 from probe_reference import linear_channels, linear_rgb_bytes
 
 LIT_COHERENT = "coherent"

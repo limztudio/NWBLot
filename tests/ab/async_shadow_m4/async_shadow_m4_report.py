@@ -8,7 +8,7 @@ from typing import Dict, List, Mapping, Optional, Sequence
 
 from async_shadow_m4_lane import LaneStatus
 from bitmap_image import BitmapImage, PixelDiff
-from gpu_timing_parse import MAXIMUM_INCONCLUSIVE_POSITIVE_INTERVALS, ScopeSummary, require_scope_samples
+from benchmark.gpu_timing_parse import MAXIMUM_INCONCLUSIVE_POSITIVE_INTERVALS, ScopeSummary, require_scope_samples
 
 LIT_NAME = 'name'
 LIT_DETAIL = 'detail'

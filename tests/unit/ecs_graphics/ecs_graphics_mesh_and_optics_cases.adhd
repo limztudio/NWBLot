@@ -3,11 +3,11 @@
 
 
 #include <impl/ecs_render/mesh/object_geometry_constants.adhd>
-#include <impl/ecs_render/raytrace/optical_scene_constants.adhd>
+#include <impl/ecs_render/optics/optical_scene_constants.adhd>
 #include <impl/ecs_render/avboit/avboit_stage_graph_tasks.adhd>
 #include <impl/ecs_render/deferred/opaque_gbuffer_resource_uses.adhd>
 #include <impl/ecs_render/mesh/renderer_mesh_types.adhd>
-#include <impl/assets_graphics/common/hdr10.adhd>
+#include <impl/graphics/common/hdr10.adhd>
 #include <tests/common/gtest_macros.adhd>
 #include <tests/common/gpu_task_test_helpers.adhd>
 #include <tests/common/test_helpers.adhd>
@@ -30,7 +30,7 @@
 #include <impl/ecs_render/raytrace/prepared_software_bvh_graph_resources.adhd>
 #include <impl/ecs_render/raytrace/raytracing_build_policy.adhd>
 #include <impl/ecs_render/raytrace/raytracing_scene_identity_builder.adhd>
-#include <impl/ecs_render/raytrace/refractive_bounds_isolation.adhd>
+#include <impl/ecs_render/optics/refractive_bounds_isolation.adhd>
 #include <impl/ecs_render/raytrace/scene_bvh_upload_policy.adhd>
 #include <impl/ecs_render/raytrace/task_graph_scene_resources.adhd>
 #include <tests/unit/ecs_graphics/suite.adhd>

@@ -4,7 +4,7 @@ import argparse
 from pathlib import Path
 from typing import List, Tuple
 
-from window_capture_image_codec import Bmp24Codec, PixelDiff
+from capture.image_codec import Bmp24Codec, PixelDiff
 
 PixelDifference = PixelDiff
 

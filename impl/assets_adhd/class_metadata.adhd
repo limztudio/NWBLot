@@ -1,0 +1,75 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_adhd/source.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class AdhdExtractedCustomAttributeArg{
+    public String name;
+    public String value;
+    public u8 kind = 0u;
+}
+
+class AdhdExtractedCustomAttribute{
+    public String name;
+    public Vector<AdhdExtractedCustomAttributeArg> arguments;
+}
+
+class AdhdExtractedClassMetadata{
+    public String name;
+    public Vector<String> implementedInterfaces;
+    public Vector<AdhdExtractedCustomAttribute> customAttributes;
+}
+
+b8 ExtractAdhdClassMetadata(const Path path, const Span<Path> includeDirectories, mut Vector<AdhdExtractedClassMetadata> outClasses, mut String outMessage){
+    outClasses.clear();
+    AdhdSource source;
+    if(!source.load(path, true, "ADHD class metadata source", outMessage))
+        return false;
+    const StringView sourcePath(source.generic);
+    const String parent = PathToGenericString(source.effective.parentPath());
+    AdhdSourceResolver resolver(parent, includeDirectories, source.storage, sourcePath);
+    AdhdClassMetadataOptions options;
+    BindAdhdResolver(options, resolver);
+    AdhdCompilerList<CompilerClassMetadata> extracted(source.storage);
+    AdhdCompilerList<MetascriptParseError> errors(source.storage);
+    if(!ReadAdhdClassMetadata(StringView(source.text), source.storage, extracted, errors, options)){
+        FormatAdhdErrors(sourcePath, errors, "ADHD class metadata scan failed", outMessage);
+        return false;
+    }
+    outClasses.reserve(extracted.size());
+    for(usize i = 0u; i < extracted.size(); ++i){
+        const borrow CompilerClassMetadata srcCls = extracted[i];
+        outClasses.emplace_back();
+        mut AdhdExtractedClassMetadata dstCls = outClasses.back();
+        dstCls.name.assign(StringView(srcCls.name));
+        dstCls.implementedInterfaces.reserve(srcCls.implementedInterfaces.size());
+        for(usize ii = 0u; ii < srcCls.implementedInterfaces.size(); ++ii)
+            dstCls.implementedInterfaces.emplace_back(StringView(srcCls.implementedInterfaces[ii]));
+        dstCls.customAttributes.reserve(srcCls.customAttributes.size());
+        for(usize ai = 0u; ai < srcCls.customAttributes.size(); ++ai){
+            const borrow CompilerCustomAttribute srcAttr = srcCls.customAttributes[ai];
+            dstCls.customAttributes.emplace_back();
+            mut AdhdExtractedCustomAttribute dstAttr = dstCls.customAttributes.back();
+            dstAttr.name.assign(StringView(srcAttr.name));
+            dstAttr.arguments.reserve(srcAttr.arguments.size());
+            for(usize gi = 0u; gi < srcAttr.arguments.size(); ++gi){
+                const borrow CompilerCustomAttributeArg srcArg = srcAttr.arguments[gi];
+                dstAttr.arguments.emplace_back();
+                mut AdhdExtractedCustomAttributeArg dstArg = dstAttr.arguments.back();
+                dstArg.name.assign(StringView(srcArg.name));
+                dstArg.value.assign(StringView(srcArg.value));
+                dstArg.kind = srcArg.kind;
+            }
+        }
+    }
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

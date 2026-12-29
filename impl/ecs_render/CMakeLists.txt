@@ -1,53 +1,52 @@
 set(_nwb_ecs_render_component_adhd_sources
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/scene/binding_slots.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/scene/buffer_types.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/deferred/bindless_resource_types.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/bvh/constants.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/bvh/ray_vertex_attrib.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/bvh/bvh_common.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/bvh/instance_material.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/bvh/scene_refit_constants.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/shadow/constants.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/shadow/sw_binding_slots.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/caustic/photon_push_constants.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/caustic/photon_binding_slots.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/raytrace/constants.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/deferred/binding_slots.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/deferred/push_constants.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/avboit/constants.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/avboit/push_constants.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/caustic/resolve_binding_slots.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/csg/constants.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/csg/context_types.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/csg/ray_constants.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/gi/constants.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/gi/surfel/surfel_binding_slots.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/gi/surfel/surfel_constants.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/gi/surfel/surfel_coverage.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/gi/surfel/surfel_hash.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/gi/surfel/surfel_record.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/gi/surfel/surfel_sh.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/gi/surfel/surfel_spawn_policy.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/mesh/binding_slots.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/mesh/view_buffer.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/mesh/material_typed_constants.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/mesh/meshlet_constants.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/mesh/object_geometry_constants.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/mesh/runtime_constants.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/raytrace/material_context_slots_types.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/raytrace/optical_bounds_common.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/raytrace/optical_bounds_finalize_constants.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/raytrace/optical_scene_constants.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/raytrace/optical_transport_constants.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/reflection/frame_constants.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/reflection/frame_parameters_types.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/refraction/diagnostics_layout.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/refraction/push_constants.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/shadow/csg_shadow_constants.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/shadow/hardware_transparent_binding_slots.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/shadow/light_space_constants.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/shadow/light_space_view_types.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/shadow/shadow_resolve_binding_slots.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/scene/binding_slots.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/scene/buffer_types.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/deferred/bindless_resource_types.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/bvh/constants.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/bvh/bvh_common.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/bvh/instance_material.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/bvh/scene_refit_constants.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/shadow/constants.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/shadow/sw_binding_slots.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/caustic/photon_push_constants.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/caustic/photon_binding_slots.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/raytrace/constants.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/deferred/binding_slots.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/deferred/push_constants.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/avboit/constants.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/avboit/push_constants.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/caustic/resolve_binding_slots.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/csg/constants.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/csg/context_types.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/csg/ray_constants.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/gi/constants.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/gi/surfel/surfel_binding_slots.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/gi/surfel/surfel_constants.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/gi/surfel/surfel_coverage.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/gi/surfel/surfel_hash.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/gi/surfel/surfel_record.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/gi/surfel/surfel_sh.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/gi/surfel/surfel_spawn_policy.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/mesh/binding_slots.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/mesh/view_buffer.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/material/material_typed_constants.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/mesh/meshlet_constants.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/mesh/object_geometry_constants.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/mesh/runtime_constants.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/raytrace/material_context_slots_types.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/optics/optical_bounds_common.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/optics/optical_bounds_finalize_constants.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/optics/optical_scene_constants.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/optics/optical_transport_constants.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/reflection/frame_constants.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/reflection/frame_parameters_types.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/refraction/diagnostics_layout.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/refraction/push_constants.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/shadow/csg_shadow_constants.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/shadow/hardware_transparent_binding_slots.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/shadow/light_space_constants.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/shadow/light_space_view_types.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/shadow/shadow_resolve_binding_slots.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/components.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/avboit/graph_types.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/avboit/phase_identities.adhd"
@@ -67,7 +66,6 @@ set(_nwb_ecs_render_component_adhd_sources
     "${CMAKE_CURRENT_LIST_DIR}/deferred/import_types.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/deferred/presentation_settings.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/deferred/scene_shading_upload_tracker.adhd"
-    "${CMAKE_CURRENT_LIST_DIR}/execute/frame_diagnostics.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/execute/types.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/gi/lifecycle_types.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/gi/quality_settings.adhd"
@@ -78,13 +76,11 @@ set(_nwb_ecs_render_component_adhd_sources
     "${CMAKE_CURRENT_LIST_DIR}/material/surface_param.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/material/pipeline_enums.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/material/pipeline_types.adhd"
-    "${CMAKE_CURRENT_LIST_DIR}/material/render_pass_specs.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/mesh/instance_gpu_data.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/mesh/mesh_acceleration_state_policy.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/mesh/mesh_geometry_buffer_policy.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/mesh/mesh_view_state_policy.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/optics/coincident_volume_types.adhd"
-    "${CMAKE_CURRENT_LIST_DIR}/optics/graph_types.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/optics/optical_bounds_evaluator.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/optics/optical_scene_binary_codec.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/optics/optical_scene_identity_builder.adhd"
@@ -94,7 +90,7 @@ set(_nwb_ecs_render_component_adhd_sources
     "${CMAKE_CURRENT_LIST_DIR}/raytrace/raytracing_build_policy.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/raytrace/raytracing_diagnostics.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/raytrace/raytracing_scene_identity_builder.adhd"
-    "${CMAKE_CURRENT_LIST_DIR}/raytrace/refractive_bounds_isolation.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/optics/refractive_bounds_isolation.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/raytrace/scene_bvh.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/raytrace/scene_bvh_build.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/raytrace/scene_bvh_upload_policy.adhd"
@@ -131,18 +127,47 @@ nwb_target_adhd_sources(nwb_ecs_render_components
     SOURCES
         ${_nwb_ecs_render_component_adhd_sources}
 )
-nwb_target_adhd_sources(nwb_ecs_render_components
-    NAMESPACE "NWB::Impl"
-    SOURCES
-        "${CMAKE_CURRENT_LIST_DIR}/mesh/shared_ms.adhd"
+target_link_libraries(nwb_ecs_render_components PUBLIC nwb_impl_graphics_common nwb_assets nwb_assets_material_types nwb_assets_mesh_types nwb_ecs nwb_ecs_mesh_components nwb_ecs_csg nwb_ecs_scene nwb_gpu_task nwb_gpu_dispatch)
+
+set(_nwb_ecs_render_mesh_shader_sources
+    "${CMAKE_CURRENT_LIST_DIR}/bvh/ray_intersect.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/csg/context_access.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/csg/dispatch.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/csg/interval_sample.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/csg/pixel_runtime.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/csg/removed_cap_sample.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/csg/runtime.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/csg/shape_eval.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/csg/shape_eval_types.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/deferred/bindless_resources.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/material/material_typed_accessors.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/material/material_typed_bindings.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/mesh/authoring.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/mesh/bindless_heap_mesh.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/mesh/bindless_heap_mesh_view.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/mesh/culling.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/mesh/emulation_output.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/mesh/encoding.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/mesh/entrypoints.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/mesh/meshlet.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/mesh/pixel_input.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/mesh/raster_fields.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/mesh/runtime.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/mesh/shared_ms.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/mesh/view_ray.adhd"
 )
-target_link_libraries(nwb_ecs_render_components PUBLIC nwb_assets_graphics_common nwb_assets nwb_assets_material_types nwb_assets_mesh_types nwb_ecs nwb_ecs_mesh nwb_ecs_csg nwb_ecs_scene nwb_gpu_task)
+nwb_declare_static_library(nwb_ecs_render_mesh_shaders)
+nwb_target_adhd_sources(nwb_ecs_render_mesh_shaders
+    NAMESPACE "NWB::Impl"
+    SOURCES ${_nwb_ecs_render_mesh_shader_sources}
+)
+target_link_libraries(nwb_ecs_render_mesh_shaders PUBLIC nwb_ecs_render_components)
 
 file(GLOB _nwb_ecs_render_adhd_sources CONFIGURE_DEPENDS LIST_DIRECTORIES false
     "${CMAKE_CURRENT_LIST_DIR}/*.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/*/*.adhd"
 )
-list(REMOVE_ITEM _nwb_ecs_render_adhd_sources ${_nwb_ecs_render_component_adhd_sources} "${CMAKE_CURRENT_LIST_DIR}/mesh/shared_ms.adhd" "${CMAKE_CURRENT_LIST_DIR}/mesh/runtime_bounds_constants.adhd")
+list(REMOVE_ITEM _nwb_ecs_render_adhd_sources ${_nwb_ecs_render_component_adhd_sources} ${_nwb_ecs_render_mesh_shader_sources})
 
 nwb_declare_static_library(nwb_ecs_render)
 nwb_target_adhd_sources(nwb_ecs_render
@@ -166,8 +191,9 @@ nwb_target_adhd_sources(nwb_ecs_render
         "${CMAKE_CURRENT_LIST_DIR}/gi/surfel/surfel_upsample_cs.adhd"
 )
 unset(_nwb_ecs_render_component_adhd_sources)
+unset(_nwb_ecs_render_mesh_shader_sources)
 unset(_nwb_ecs_render_adhd_sources)
-target_link_libraries(nwb_ecs_render PUBLIC nwb_ecs_render_components nwb_ecs nwb_ecs_mesh nwb_graphics nwb_assets_material nwb_ecs_csg nwb_ecs_scene nwb_assets_scene nwb_assets_graphics_types)
-target_link_libraries(nwb_ecs_render PRIVATE nwb_assets_mesh nwb_assets_shader_loader nwb_assets_texture_loader nwb_assets_texture nwb_assets_sampler_loader)
+target_link_libraries(nwb_ecs_render PUBLIC nwb_ecs_render_components nwb_ecs nwb_ecs_mesh nwb_graphics nwb_assets_material nwb_ecs_csg nwb_ecs_scene nwb_assets_scene nwb_assets_shader_loader)
+target_link_libraries(nwb_ecs_render PRIVATE nwb_ecs_render_mesh_shaders nwb_assets_mesh nwb_gpu_dispatch nwb_assets_texture_loader nwb_assets_texture nwb_assets_sampler_loader)
 
 nwb_register_shader_hot_reload_include_dir("${PROJECT_SOURCE_DIR}/impl/shaders")

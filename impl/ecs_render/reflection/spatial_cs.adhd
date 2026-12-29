@@ -18,7 +18,7 @@
 #include "impl/ecs_render/deferred/bindless_resource_types.adhd"
 #include "impl/ecs_render/deferred/bindless_resources.adhd"
 #include "impl/ecs_render/mesh/view_buffer.adhd"
-#include "impl/assets_graphics/common/math.adhd"
+#include "impl/graphics/common/math.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

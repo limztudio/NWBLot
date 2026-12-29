@@ -17,8 +17,8 @@ LIT_CAPTURE_TIMEOUT_MARGIN_SECONDS = 90.0
 SMOKE_DIRECTORY = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SMOKE_DIRECTORY))
 
-from window_capture_image_codec import Bmp24Codec  # noqa: E402
-from window_capture_smoke import SKIP_EXIT_CODE, SmokeFailure  # noqa: E402
+from capture.image_codec import Bmp24Codec
+from capture.outcome import SKIP_EXIT_CODE, SmokeFailure
 from fixture_environment import build_fixture_environment
 
 LIT_EXECUTABLE = "--executable"

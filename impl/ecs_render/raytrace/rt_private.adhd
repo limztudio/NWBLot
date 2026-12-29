@@ -18,7 +18,6 @@
 #include <impl/ecs_render/shared/renderer_scene_private.adhd>
 #include <impl/ecs_render/kernel/timing_names.adhd>
 #include <impl/ecs_render/shared/frame_types.adhd>
-#include <impl/assets_graphics/components.adhd>
 #include <impl/assets_mesh/asset.adhd>
 #include <impl/assets_material/asset.adhd>
 #include <impl/assets_shader/loader.adhd>

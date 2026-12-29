@@ -24,7 +24,7 @@
 
 #if NWB_CSG_RAY_HARDWARE
 #define NWB_CSG_RAY_RETAINED_POSE 1
-#include "impl/assets_graphics/common/math.adhd"
+#include "impl/graphics/common/math.adhd"
 
 b8 NwbCsgRayPrepareHardwareRay(
     const u32 contextSlot,

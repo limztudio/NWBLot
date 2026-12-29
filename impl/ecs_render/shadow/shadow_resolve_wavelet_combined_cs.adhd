@@ -7,7 +7,7 @@
 #include "constants.adhd"
 #include "push_constants_types.adhd"
 #include "impl/ecs_render/scene/binding_slots.adhd"
-#include "impl/assets_graphics/common/math.adhd"
+#include "impl/graphics/common/math.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

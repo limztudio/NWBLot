@@ -228,11 +228,24 @@ Root `engine_namespace.h` owns the engine namespace wrappers. Engine domains rea
 
 Project-owned abstract interfaces retain the lowercase `interface` annotation supplied by `global/compile.h`, which expands portably to `struct` when an external SDK has not defined it. Their virtual methods retain the declared ownership, lifetime, and exception contracts.
 
+## Source ownership
+
+| Area | Responsibility |
+| --- | --- |
+| [Global](global) | Scalar types, portable utilities, shared data layouts and platform primitives |
+| [Core](core) | Engine contracts and services. [Graphics](core/graphics) owns the selected backend, [GPU tasks](core/task/gpu) schedule work, and [telemetry](core/telemetry) reports frame execution. |
+| [Asset formats](impl) | Each `assets_*` module owns its payload and runtime reader. Its `cook/` directory owns build-time metadata, conversions and volume entries. [Shared cook services](core/assets/cook) handle registries and dependencies. |
+| [Graphics](impl/graphics) | Shared GPU math, bindless bindings and dispatch. [Mesh](impl/ecs_mesh/gpu) owns GPU geometry layouts and decoding. [Rendering](impl/ecs_render) owns passes, materials and optics. |
+| [Projects](CoolStuff) | Project-specific scenes, logic and subsystem registration. The [loader](loader) starts the selected project. |
+| [Tests](tests/README.md) | Unit and integration cases, shared fixtures, capture workflows and benchmarks |
+
+The ADHD compiler includes [`global/gpu_span.h`](global/gpu_span.h) for generated CPU/GPU launches. Native consumers include [resource handles](global/gpu/handles.h), [binding records](global/gpu/bindings.h), or the relevant [CPU execution module](global/gpu/cpu/) directly.
+
 ## Source and dependency registration
 
 Write implementation code under `impl/` in ADHD. For external libraries used from ADHD, keep the typed declarations, native adapters and CMake target in `3rd_parties/<package>/adhd/`. CMake discovers each bridge through its local `CMakeLists.txt`. Only consumers link the binding. Libraries used exclusively from native code need no ADHD bridge. Follow the [package update policy](.helper/3rd_parties.md#12-adhd-bridges) when upgrading a dependency.
 
-The [mesh converter](utilities/nwb_mesh/source) owns foreign format parsing. It uses the [UFBX binding](3rd_parties/ufbx/adhd/ufbx.adhd) and shares the [Basis image binding](3rd_parties/basis_universal/adhd/basis_image.adhd) with texture conversion. The [physics geometry reader](impl/assets_physics/cook_source_io.adhd) consumes converted NWB metadata.
+The [mesh converter](utilities/nwb_mesh/source) owns foreign format parsing. It uses the [UFBX binding](3rd_parties/ufbx/adhd/ufbx.adhd) and shares the [Basis image binding](3rd_parties/basis_universal/adhd/basis_image.adhd) with texture conversion. The [physics geometry reader](impl/assets_physics/cook/source_io.adhd) consumes converted NWB metadata.
 
 `CMakePresets.json` defines supported build variants, and `configuration/UnityBuild.cmake` enables CMake Unity Build across the repository. Each target's nearest `CMakeLists.txt` owns its source list through `target_sources` (for C/C++ files) and `nwb_target_adhd_sources(<target> NAMESPACE "..." SOURCES ...)` (for `.adhd` files); add new source files there and use `python -m launcher build <target> --configure always` to refresh the build.
 

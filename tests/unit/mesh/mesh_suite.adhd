@@ -3,7 +3,7 @@
 
 
 #include <impl/ecs_mesh/skinning/constants.adhd>
-#include <impl/assets_mesh/meshlet_ref_validation.adhd>
+#include <impl/assets_mesh/meshlet/ref_validation.adhd>
 #include <impl/ecs_mesh/skinning/deformation_state.adhd>
 #include <impl/ecs_mesh/skinning/graph_resource_uses.adhd>
 #include <impl/ecs_mesh/skinning/skin_payload.adhd>

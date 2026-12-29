@@ -10,9 +10,11 @@ from caret_capture import wait_for_caret_phase
 from probe_common import center
 from text_area_native import TextAreaNativeInput
 from text_area_probe import document_fields, observe_text_area, snapshot_from_logs
-from window_smoke import parse_args
-from window_capture_image_codec import Bmp24Codec
-from window_capture_smoke import run_smoke_main, SmokeFailure, SmokeSkip, collect_log_delta, ensure_process_running
+from smoke_arguments import run_ui_smoke
+from capture.image_codec import Bmp24Codec
+from capture.outcome import SmokeFailure, SmokeSkip
+from capture.logs import collect_log_delta
+from capture.output_reader import ensure_process_running
 from checkpoint_report import CHECKPOINT_POLL_SECONDS, CHECKPOINT_STAGE_TIMEOUT_SECONDS
 from fixture_launch import UiFixtureRunBase, run_ui_fixture
 
@@ -386,7 +388,7 @@ def run(args):
 
 
 def main(argv):
-    return run_smoke_main(argv, parse_args, run)
+    return run_ui_smoke(argv, run, description=__doc__, include_skin=True)
 
 
 if __name__ == "__main__":

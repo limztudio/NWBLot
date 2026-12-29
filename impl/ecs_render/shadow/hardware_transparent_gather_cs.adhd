@@ -5,7 +5,7 @@
 #define NWB_OPTICAL_BOUNDS_OUTSIDE_ONLY 1
 #include "hardware_transparent_collect.adhd"
 #include "hardware_transparent_ray.adhd"
-#include "impl/ecs_render/raytrace/optical_bounds.adhd"
+#include "impl/ecs_render/optics/optical_bounds.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

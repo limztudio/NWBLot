@@ -11,7 +11,7 @@
 #include <impl/ecs_render/mesh/runtime_mesh_pruning.adhd>
 #include <impl/ecs_render/csg/ray_constants.adhd>
 #include <impl/ecs_render/raytrace/graph_snapshots.adhd>
-#include <impl/ecs_render/raytrace/optical_dispatch.adhd>
+#include <impl/ecs_render/refraction/optical_dispatch.adhd>
 #include <impl/ecs_render/refraction/refraction_target_builder.adhd>
 #include <impl/ecs_render/refraction/push_constants.adhd>
 #include <impl/ecs_render/reflection/feedback.adhd>

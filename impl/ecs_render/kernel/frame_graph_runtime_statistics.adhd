@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::NWB::Core::GpuTaskTelemetryDetail::TranslateQueueClass"), cpp_header("<core/task/gpu/telemetry_queue_class.h>")]
+[cpp_name("::NWB::Core::GpuTaskTelemetryDetail::TranslateQueueClass"), cpp_header("<core/task/gpu/timing/telemetry_queue_class.h>")]
 extern Expected<FrameGraphQueueClass> TranslateQueueClass(const CommandQueue queueClass);
 
 

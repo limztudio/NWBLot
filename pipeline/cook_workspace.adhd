@@ -9,13 +9,13 @@ extern class AssetCookWorkspace;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/assets/cook_paths.h>"), cpp_name("::NWB::Core::Assets::AssetRootDuplicatePolicy::Enum")]
+[cpp_header("<core/assets/cook/cook_paths.h>"), cpp_name("::NWB::Core::Assets::AssetRootDuplicatePolicy::Enum")]
 extern enum AssetRootDuplicatePolicy : u8{
     ExactText,
     HostFilesystem
 };
 
-[cpp_header("<core/assets/cook_input_selection.h>"), cpp_name("::NWB::Core::Assets::CookInputSelectionFailure::Enum")]
+[cpp_header("<core/assets/cook/cook_input_selection.h>"), cpp_name("::NWB::Core::Assets::CookInputSelectionFailure::Enum")]
 extern enum CookInputSelectionFailure : u8{
     None,
     ResolveInput,
@@ -24,7 +24,7 @@ extern enum CookInputSelectionFailure : u8{
     NoMatchingAsset
 };
 
-[cpp_header("<core/assets/cook_input_selection.h>"), cpp_name("::NWB::Core::Assets::CookInputSelectionError")]
+[cpp_header("<core/assets/cook/cook_input_selection.h>"), cpp_name("::NWB::Core::Assets::CookInputSelectionError")]
 extern class CookInputSelectionError{
     StringView rawInput;
     Path resolvedPath;

@@ -3,7 +3,7 @@
 
 
 #include "scheduler.h"
-#include "persistent_state_tracker.h"
+#include <core/task/gpu/graph/persistent_state_tracker.h>
 
 #include <core/common/log.h>
 #include <core/graphics/backend_selection/backend.h>

@@ -9,7 +9,7 @@
 #include "texture_contract_types.h"
 
 #if NWB_GRAPHICS_BACKEND_VULKAN
-#include "../vulkan/selected_texture_copy_contract.h"
+#include <core/graphics/vulkan/texture/selected_texture_copy_contract.h>
 #endif
 
 

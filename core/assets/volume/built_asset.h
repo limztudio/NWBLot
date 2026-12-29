@@ -13,8 +13,8 @@
 
 #include "pack_manifest.h"
 
-#include <core/assets/built_asset_format.h>
-#include <core/assets/cook_metadata.h>
+#include <core/assets/cook/built_asset_format.h>
+#include <core/assets/cook/cook_metadata.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

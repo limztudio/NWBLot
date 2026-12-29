@@ -2,12 +2,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "constants.adhd"
+#include "impl/ecs_physics/simulation/shared/gpu_constants.adhd"
 #include "impl/ecs_physics/simulation/shared/math_common.adhd"
 #include "impl/ecs_physics/simulation/shared/geometry_common.adhd"
 #include "gpu_types.adhd"
 #include "gpu_kernel_helpers.adhd"
-#include "impl/assets_graphics/common/math.adhd"
+#include "impl/graphics/common/math.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -1,6 +1,15 @@
+function(nwb_add_python_unit test_name import_root pattern)
+    add_test(NAME ${test_name}
+        COMMAND "${Python3_EXECUTABLE}" -B -m unittest discover -s "${CMAKE_CURRENT_LIST_DIR}" -p "${pattern}"
+        WORKING_DIRECTORY "${import_root}"
+    )
+    set_tests_properties(${test_name} PROPERTIES FAIL_REGULAR_EXPRESSION "Ran 0 tests")
+endfunction()
+
 add_subdirectory(alloc)
 add_subdirectory(audio)
 add_subdirectory(common)
+add_subdirectory(configuration)
 add_subdirectory(csg)
 add_subdirectory(ecs)
 add_subdirectory(ecs_audio)
@@ -9,47 +18,18 @@ add_subdirectory(ecs_ui)
 add_subdirectory(filesystem)
 add_subdirectory(frame)
 add_subdirectory(global)
-add_subdirectory(input)
 add_subdirectory(graphics)
+add_subdirectory(input)
+add_subdirectory(launcher)
 add_subdirectory(math)
 add_subdirectory(mesh)
 add_subdirectory(metascript)
 add_subdirectory(model)
+add_subdirectory(name_symbols)
 add_subdirectory(os)
 add_subdirectory(physics)
 add_subdirectory(scene)
+add_subdirectory(smoke)
 add_subdirectory(task)
 add_subdirectory(telemetry)
 add_subdirectory(ui)
-
-set(_nwb_build_config_unit_timeout_seconds 30)
-set(_nwb_string_literal_compiler_tests_timeout_seconds 120)
-
-add_test(NAME nwb_build_configuration_contract_unit COMMAND "${CMAKE_COMMAND}" "-DNWB_TEST_SOURCE_DIR=${PROJECT_SOURCE_DIR}" -P "${CMAKE_CURRENT_LIST_DIR}/build_configuration_tests.cmake")
-set_tests_properties(nwb_build_configuration_contract_unit PROPERTIES TIMEOUT ${_nwb_build_config_unit_timeout_seconds})
-
-if(NWB_OBFUSCATE_STRING_LITERALS)
-    set(_nwb_literal_test_target_arguments)
-    if(CMAKE_CXX_COMPILER_TARGET)
-        list(APPEND _nwb_literal_test_target_arguments --target "${CMAKE_CXX_COMPILER_TARGET}")
-    endif()
-    nwb_get_string_literal_pass_plugin_path(_nwb_literal_pass_plugin)
-    add_test(NAME nwb_string_literal_compiler_tests COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/string_literal_compiler_tests.py" --compiler "${CMAKE_CXX_COMPILER}" --c-compiler "${CMAKE_C_COMPILER}"
-            --runtime-object $<TARGET_OBJECTS:nwb_string_literal_runtime> --pass-plugin "${_nwb_literal_pass_plugin}" --configuration "$<CONFIG>" --source-dir "${PROJECT_SOURCE_DIR}"
-            ${_nwb_literal_test_target_arguments})
-    set_tests_properties(nwb_string_literal_compiler_tests PROPERTIES TIMEOUT ${_nwb_string_literal_compiler_tests_timeout_seconds})
-    unset(_nwb_literal_pass_plugin)
-endif()
-
-unset(_nwb_build_config_unit_timeout_seconds)
-unset(_nwb_string_literal_compiler_tests_timeout_seconds)
-
-if(Python3_Interpreter_FOUND)
-    add_test(NAME nwb_stress_timing_unit COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_LIST_DIR}/stress_timing_smoke_tests.py")
-endif()
-
-if((TARGET testbed OR (TARGET nwb_loader AND TARGET nwb_asset_builder)) AND Python3_Interpreter_FOUND)
-    add_test(NAME nwb_launcher_unit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/repository_launcher_tests.py")
-    add_test(NAME nwb_launcher_process_unit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/repository_launcher_process_tests.py")
-    add_test(NAME nwb_launcher_pipeline_unit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/repository_launcher_pipeline_tests.py")
-endif()

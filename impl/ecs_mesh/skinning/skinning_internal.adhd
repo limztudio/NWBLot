@@ -2,9 +2,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
-#include <impl/assets_mesh/meshlet_triangle_indices.adhd>
-#include <impl/assets_mesh/meshlet_vertex_attributes.adhd>
+#include <impl/graphics/dispatch/gpu_kernel_dispatcher.adhd>
+#include <impl/assets_mesh/meshlet/triangle_indices.adhd>
+#include <impl/assets_mesh/meshlet/vertex_attributes.adhd>
 #include <impl/ecs_mesh/skinning/runtime_instance.adhd>
 #include <impl/ecs_mesh/skinning/system.adhd>
 

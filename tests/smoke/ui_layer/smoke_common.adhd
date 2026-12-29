@@ -3,13 +3,12 @@
 
 
 #include "snapshots.adhd"
-#include <tests/smoke/presentation_types.adhd>
-#include <tests/smoke/framebuffer_capture.adhd>
-#include <tests/smoke/smoke_project_helpers.adhd>
-#include <tests/smoke/smoke_scene_helpers.adhd>
+#include <tests/smoke/capture/framebuffer_capture.adhd>
+#include <tests/smoke/scenes/smoke_project_helpers.adhd>
+#include <tests/smoke/scenes/smoke_scene_helpers.adhd>
 #include <impl/ecs_ui/paint_context.adhd>
 #include <impl/ecs_ui/layer_system.adhd>
-#include <impl/ecs_ui/toolkit/builder.adhd>
+#include <impl/ecs_ui/toolkit/widgets/builder.adhd>
 #include <impl/ecs_ui/toolkit/paint.adhd>
 #include <impl/ecs_ui/toolkit/layout/validation.adhd>
 #include <impl/ecs_ui/toolkit/images/image_loader.adhd>

@@ -10,7 +10,7 @@
 
 #include <tests/unit/graphics/resource_test_helpers.h>
 
-#include <core/task/gpu/compiler.h>
+#include <core/task/gpu/compiler/compiler.h>
 #include <core/task/gpu/scheduler.h>
 
 

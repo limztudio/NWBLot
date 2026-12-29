@@ -6,13 +6,13 @@ import json
 import math
 import os
 import re
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 
-from window_capture_image_codec import Bmp24Codec
-from csg_gi_image_evidence import ARMS, EXPECTED_EXTENT, CsgGiImageEvidence
-from window_capture_smoke import SKIP_EXIT_CODE, SmokeFailure
+from capture.image_codec import Bmp24Codec
+from capture.outcome import SKIP_EXIT_CODE, SmokeFailure
+from csg.gi_image_evidence import ARMS, EXPECTED_EXTENT, CsgGiImageEvidence
 
 LIT_CAPTURE_TIMEOUT_MARGIN_SECONDS = 45.0
 
@@ -114,12 +114,6 @@ def capture_arm(args, arm):
     if frame[:2] != EXPECTED_EXTENT:
         raise SmokeFailure("CSG GI requires the actual 1280x900 framebuffer")
     return frame, evidence
-
-
-
-
-
-
 
 
 def parse_args(argv):

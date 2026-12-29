@@ -19,20 +19,21 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import List, Sequence
 
-
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO))
 sys.path.insert(0, str(REPO / "tests" / "ab"))
 
-import launch as AB_LAUNCH  # noqa: E402
+import ab_runner  # noqa: E402
+
 from launcher.build import BuildController  # noqa: E402
+from launcher.cli import LauncherCli  # noqa: E402
 from launcher.constants import DEFAULT_DOMAIN  # noqa: E402
 
 LIT_ASYNC_SHADOW_M4 = "async-shadow-m4"
 LIT_SYNC_EXECUTABLE = "--sync-executable"
 LIT_ASYNC_EXECUTABLE = "--async-executable"
-LIT_RUNTIME_DIR = AB_LAUNCH.LIT_RUNTIME_DIR
-LIT_OUTPUT_DIR = AB_LAUNCH.LIT_OUTPUT_DIR
+LIT_RUNTIME_DIR = ab_runner.LIT_RUNTIME_DIR
+LIT_OUTPUT_DIR = ab_runner.LIT_OUTPUT_DIR
 LIT_MAIN = "__main__"
 
 
@@ -40,7 +41,7 @@ RUNNER_SCRIPT = Path("tests") / "ab" / "async_shadow_m4" / "run.py"
 SYNC_TARGET = "nwb_async_shadow_m4_sync_benchmark"
 ASYNC_TARGET = "nwb_async_shadow_m4_async_benchmark"
 RUNTIME_DIRECTORY = Path("Testing") / "skinning_culling_benchmark_runtime"
-REQUIRED_DEFINES = AB_LAUNCH.REQUIRED_AB_DEFINES
+REQUIRED_DEFINES = ab_runner.REQUIRED_AB_DEFINES
 
 
 @dataclass(frozen=True)
@@ -54,24 +55,24 @@ class M4Paths:
 def resolve_paths(args: argparse.Namespace, settings) -> M4Paths:
     sync_executable = BuildController.resolve_executable_path(settings, SYNC_TARGET, args.sync_executable, None, args.dry_run,)
     async_executable = BuildController.resolve_executable_path(settings, ASYNC_TARGET, args.async_executable, None, args.dry_run,)
-    runtime_directory = AB_LAUNCH.resolve_ab_runtime_directory(settings, args.runtime_dir, RUNTIME_DIRECTORY)
-    output_directory = AB_LAUNCH.resolve_ab_output_directory(settings, args.output_dir, LIT_ASYNC_SHADOW_M4)
+    runtime_directory = ab_runner.resolve_ab_runtime_directory(settings, args.runtime_dir, RUNTIME_DIRECTORY)
+    output_directory = ab_runner.resolve_ab_output_directory(settings, args.output_dir, LIT_ASYNC_SHADOW_M4)
     return M4Paths(sync_executable, async_executable, runtime_directory, output_directory)
 
 
 def runner_command(args: argparse.Namespace, paths: M4Paths) -> List[object]:
     command: List[object] = [sys.executable, REPO / RUNNER_SCRIPT, LIT_SYNC_EXECUTABLE, paths.sync_executable, LIT_ASYNC_EXECUTABLE, paths.async_executable, LIT_RUNTIME_DIR, paths.runtime_directory, LIT_OUTPUT_DIR, paths.output_directory,]
-    return AB_LAUNCH.append_ab_runner_args(command, args, REPO)
+    return ab_runner.append_ab_runner_args(command, args, REPO)
 
 
 def make_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
-    AB_LAUNCH.LauncherCli.add_build_options(parser)
+    LauncherCli.add_build_options(parser)
     parser.add_argument(LIT_SYNC_EXECUTABLE, type=Path, help="Override the synchronous benchmark executable.")
     parser.add_argument(LIT_ASYNC_EXECUTABLE, type=Path, help="Override the asynchronous benchmark executable.")
     parser.add_argument(LIT_RUNTIME_DIR, type=Path, help="Override the cooked M4 runtime directory.")
     parser.add_argument(LIT_OUTPUT_DIR, type=Path, help="Directory for M4 logs, captures, and reports.")
-    AB_LAUNCH.add_ab_runner_options(
+    ab_runner.add_ab_runner_options(
         parser,
         default_gpu_validation=True,
         gpu_validation_help="Enable selected-backend GPU validation (the default).",
@@ -81,13 +82,13 @@ def make_parser() -> argparse.ArgumentParser:
 
 
 def parse_args(argv: Sequence[str]) -> argparse.Namespace:
-    return AB_LAUNCH.parse_ab_launcher_args(make_parser, argv)
+    return ab_runner.parse_ab_launcher_args(make_parser, argv)
 
 
 def run(args: argparse.Namespace) -> int:
-    settings = AB_LAUNCH.configure_and_build_ab_targets(args, DEFAULT_DOMAIN, REQUIRED_DEFINES, (SYNC_TARGET, ASYNC_TARGET))
+    settings = ab_runner.configure_and_build_ab_targets(args, DEFAULT_DOMAIN, REQUIRED_DEFINES, (SYNC_TARGET, ASYNC_TARGET))
     paths = resolve_paths(args, settings)
-    return AB_LAUNCH.run_ab_runner(runner_command(args, paths), args.dry_run, REPO, f"M4 validation artifacts: {paths.output_directory}")
+    return ab_runner.run_ab_runner(runner_command(args, paths), args.dry_run, REPO, f"M4 validation artifacts: {paths.output_directory}")
 
 
 def main(argv: Sequence[str]) -> int:

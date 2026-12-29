@@ -2,16 +2,15 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
-#include <impl/ecs_render/raytrace/optical_bounds_common.adhd>
-#include <impl/ecs_render/raytrace/optical_scene_constants.adhd>
-#include <impl/ecs_render/raytrace/optical_bounds_finalize_constants.adhd>
-#include <impl/ecs_render/mesh/runtime_bounds_constants.adhd>
-#include <impl/assets_graphics/bindless/binding_slots.adhd>
-#include <impl/assets_graphics/common/math.adhd>
+#include <impl/graphics/dispatch/gpu_kernel_dispatcher.adhd>
+#include <impl/ecs_render/optics/optical_bounds_common.adhd>
+#include <impl/ecs_render/optics/optical_scene_constants.adhd>
+#include <impl/ecs_render/optics/optical_bounds_finalize_constants.adhd>
+#include <impl/ecs_mesh/runtime/bounds.adhd>
+#include <impl/graphics/bindless/binding_slots.adhd>
+#include <impl/graphics/common/math.adhd>
 #include <impl/ecs_render/optics/optical_scene.adhd>
 #include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
-#include <impl/ecs_mesh/skinning/local_bounds.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

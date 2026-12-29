@@ -1,0 +1,222 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_shader/cook/adhd_metadata.adhd>
+#include <impl/assets_shader/cook/types.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class ShaderCachedIncludeDirective{
+    public String name;
+    public String rawLine;
+    public IncludeKind kind = IncludeKind::Relative;
+    public b8 isSlangHeader = false;
+}
+
+class ShaderCachedSourceFile{
+    public u64 byteSize = 0u;
+    public u64 contentFnv64 = 0u;
+    public b8 parsedIncludes = false;
+    public Vector<ShaderCachedIncludeDirective> includes;
+    public Vector<String> dispatchInterfaces;
+}
+
+class ShaderSourceFileCache{
+    public Vector<ShaderCachedSourceFile> files;
+    public HashMap<String, usize> fileIndexByPath;
+    public HashMap<String, b8> regularFileExists;
+}
+
+Expected<b8> CheckShaderIncludeCandidateCached(const Path candidate, mut ShaderSourceFileCache cache){
+    const String key = NativePathComparisonKey(candidate);
+    if(cache.regularFileExists.contains(key))
+        return cache.regularFileExists.at(key);
+    const Expected<b8, ErrorCode> exists = IsRegularFile(candidate);
+    if(exists.has_value()){
+        cache.regularFileExists.emplace(key, exists.value());
+        return exists.value();
+    }
+    if(IsMissingPathError(exists.error())){
+        cache.regularFileExists.emplace(key, false);
+        return false;
+    }
+    error("Failed to query include candidate '{}': {}", candidate, ErrorCodeMessage(exists.error()));
+    return MakeUnexpected(Failure());
+}
+
+Expected<Path> ResolveShaderIncludeFileCached<Directories>(
+    const StringView includeName,
+    const IncludeKind kind,
+    const Path sourceDirectory,
+    const Directories directories,
+    mut ShaderSourceFileCache cache
+){
+    if(kind == IncludeKind::Relative){
+        const Path localCandidate = (sourceDirectory / includeName).lexicallyNormal();
+        const Expected<b8> local = CheckShaderIncludeCandidateCached(localCandidate, cache);
+        if(!local.has_value())
+            return MakeUnexpected(Failure());
+        if(local.value())
+            return localCandidate;
+    }
+    for(const auto directory : directories){
+        const Path base(directory);
+        const Path candidate = (base / includeName).lexicallyNormal();
+        const Expected<b8> found = CheckShaderIncludeCandidateCached(candidate, cache);
+        if(!found.has_value())
+            return MakeUnexpected(Failure());
+        if(found.value())
+            return candidate;
+    }
+    return MakeUnexpected(Failure());
+}
+
+Expected<usize> EnsureShaderSourceFileEntryCached(
+    const Path normalizedPath,
+    const b8 parseIncludes,
+    mut ShaderSourceFileCache cache,
+    mut String scratchText
+){
+    const String pathKey = NativePathComparisonKey(normalizedPath);
+    b8 hasExisting = false;
+    usize entryIndex = 0u;
+    if(cache.fileIndexByPath.contains(pathKey)){
+        entryIndex = cache.fileIndexByPath.at(pathKey);
+        hasExisting = true;
+        if(!parseIncludes || cache.files[entryIndex].parsedIncludes)
+            return entryIndex;
+    }
+
+    scratchText.clear();
+    const Expected<void, ErrorCode> read = ReadBinaryFile(normalizedPath, scratchText);
+    if(!read.has_value()){
+        if(read.error().value() != 0)
+            error("Failed to read dependency '{}' : {}:{}", normalizedPath, ErrorCodeCategoryName(read.error()), read.error().value());
+        else
+            error("Failed to read dependency '{}'", normalizedPath);
+        return MakeUnexpected(Failure());
+    }
+
+    const u64 byteSize = cast<u64>(scratchText.size());
+    const u64 contentFnv64 = UpdateFnv64TextExact(s_Fnv64OffsetBasis, StringView(scratchText));
+
+    if(!hasExisting){
+        AppendArenaElement<ShaderCachedSourceFile>(cache.files);
+        entryIndex = cache.files.size() - 1u;
+        cache.fileIndexByPath.emplace(pathKey, entryIndex);
+    }
+
+    mut ShaderCachedSourceFile entry = cache.files[entryIndex];
+    entry.byteSize = byteSize;
+    entry.contentFnv64 = contentFnv64;
+
+    if(parseIncludes && !entry.parsedIncludes){
+        Vector<AdhdScannedSourceDirective> scanned;
+        if(!ScanAdhdShaderSourceDirectives(StringView(scratchText), scanned))
+            return MakeUnexpected(Failure());
+
+        entry.includes.reserve(scanned.size());
+        for(const AdhdScannedSourceDirective dir : scanned){
+            AppendArenaElement<ShaderCachedIncludeDirective>(entry.includes);
+            mut ShaderCachedIncludeDirective item = entry.includes[entry.includes.size() - 1u];
+            item.name.assign(StringView(dir.name));
+            item.rawLine.assign(StringView(dir.rawLine));
+            item.kind = dir.kind;
+            item.isSlangHeader = dir.isSlangHeader;
+        }
+        entry.dispatchInterfaces.clear();
+        if(!ScanAdhdInterfaceDispatchUsages(StringView(scratchText), entry.dispatchInterfaces))
+            return MakeUnexpected(Failure());
+        entry.parsedIncludes = true;
+    }
+
+    return entryIndex;
+}
+
+b8 GatherShaderSourceDependenciesAndDispatchesCached<Directories, Dependencies>(
+    const Path sourcePath,
+    const Directories directories,
+    mut ShaderSourceFileCache cache,
+    mut Vector<Dependencies> dependencies,
+    mut Vector<String> outDispatchInterfaces
+){
+    dependencies.clear();
+    outDispatchInterfaces.clear();
+    HashSet<String> visited;
+    HashSet<String> seenDispatches;
+    Vector<Path> pending;
+    AppendOwnedPath(pending, sourcePath);
+    String sourceText;
+    while(!pending.empty()){
+        const Path dependency(pending.back());
+        pending.pop_back();
+        const Expected<Path, ErrorCode> absolute = AbsolutePath(dependency);
+        if(!absolute.has_value()){
+            error("Failed to resolve dependency path '{}' : {}", dependency, ErrorCodeMessage(absolute.error()));
+            return false;
+        }
+        const Path path = absolute.value().lexicallyNormal();
+        if(!visited.insert(NativePathComparisonKey(path)).second)
+            continue;
+        const Expected<usize> entryIndex = EnsureShaderSourceFileEntryCached(path, true, cache, sourceText);
+        if(!entryIndex.has_value())
+            return false;
+        AppendOwnedPath(dependencies, path);
+
+        const ShaderCachedSourceFile entry = cache.files[entryIndex.value()];
+        for(const String ifaceName : entry.dispatchInterfaces){
+            if(seenDispatches.insert(ifaceName).second)
+                outDispatchInterfaces.push_back(ifaceName);
+        }
+        for(const ShaderCachedIncludeDirective directive : entry.includes){
+            const StringView name = StringView(directive.name);
+            if(!directive.isSlangHeader){
+                if(directive.kind == IncludeKind::Macro || directive.kind == IncludeKind::Unsupported){
+                    error("ShaderCook: unsupported or untracked dependency directive '{}' in '{}'", directive.rawLine, path);
+                    return false;
+                }
+                const Expected<Path> include = ResolveShaderIncludeFileCached(name, directive.kind, path.parentPath(), directories, cache);
+                if(!include.has_value()){
+                    error("Unable to resolve include '{}' from '{}'", name, path);
+                    return false;
+                }
+                pending.push_back(include.value());
+                continue;
+            }
+
+            const Expected<Path> extFile = ResolveShaderIncludeFileCached(name, directive.kind, path.parentPath(), directories, cache);
+            if(!extFile.has_value()){
+                error("Unable to resolve Slang extern header '{}' from '{}'", name, path);
+                return false;
+            }
+            pending.push_back(extFile.value());
+        }
+    }
+    return true;
+}
+
+b8 GatherShaderSourceDependenciesCached<Directories, Dependencies>(
+    const Path sourcePath,
+    const Directories directories,
+    mut ShaderSourceFileCache cache,
+    mut Vector<Dependencies> dependencies
+){
+    Vector<String> unusedDispatches;
+    return GatherShaderSourceDependenciesAndDispatchesCached(sourcePath, directories, cache, dependencies, unusedDispatches);
+}
+
+b8 GatherShaderSourceDependencies<Directories, Dependencies>(
+    const Path sourcePath,
+    const Directories directories,
+    mut Vector<Dependencies> dependencies
+){
+    ShaderSourceFileCache localCache;
+    return GatherShaderSourceDependenciesCached(sourcePath, directories, localCache, dependencies);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

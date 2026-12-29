@@ -3,7 +3,7 @@
 
 
 #include <impl/ecs_render/shadow/task_graph_light_space_shadow.adhd>
-#include <impl/assets_graphics/common/math.adhd>
+#include <impl/graphics/common/math.adhd>
 #include <impl/ecs_render/shadow/csg_bounds_finalize_cs.adhd>
 #include <impl/ecs_render/shadow/light_space_cull_cs.adhd>
 #include <impl/ecs_render/shadow/light_space_settings.adhd>

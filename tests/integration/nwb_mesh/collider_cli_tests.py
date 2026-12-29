@@ -12,9 +12,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE.parents[1] / "common"))
 
-from pipeline_cli_tests import read_artifacts, run_command
+from asset_pipeline.artifacts import read_artifacts
+from asset_pipeline.commands import run_command
 from png_fixture import write_png_rows
-
 
 TRIANGLE = "0 0 0\n1 0 0\n0 1 0\n"
 POINTS = TRIANGLE + "0 0 1\n"

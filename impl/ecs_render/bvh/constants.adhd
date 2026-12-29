@@ -27,7 +27,6 @@ const u32 s_ShaderRtShadowTransparentInstanceMask = 0x8u;
 const u32 s_ShaderRtShadowOpaqueInstanceMask = 0x40u;
 
 const u32 s_RaytraceTriangleCornerCount = 3u;
-const u32 s_RaytraceVertexAttributeStrideBytes = 16u;
 
 const f32 s_BvhMortonBoundsExtentMin = 1.0e-8f;
 

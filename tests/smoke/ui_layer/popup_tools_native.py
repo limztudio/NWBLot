@@ -5,8 +5,8 @@ import time
 
 from combo_native import ComboNativeInput
 from native_input import INPUT_SETTLE_SECONDS, PRESS_HOLD_SECONDS, WIN32_WORD_MASK
-from window_capture_smoke import SmokeFailure
-from window_capture_x11_input import LinuxXEvent
+from capture.outcome import SmokeFailure
+from capture.x11_input import LinuxXEvent
 
 
 CAPTURE_PHASE_TIMEOUT_SECONDS = 2.0

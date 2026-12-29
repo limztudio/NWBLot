@@ -4,7 +4,7 @@
 
 #include <utilities/cli/tool_cli.adhd>
 #include "name_cases.adhd"
-#include <impl/assets_texture/cook.adhd>
+#include <impl/assets_texture/cook/texture.adhd>
 #include <impl/assets_texture/texture_mip_decoder.adhd>
 
 

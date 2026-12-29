@@ -8,7 +8,7 @@
 #include <core/graphics/backend_selection/resource_validation.h>
 #include <core/graphics/rhi/queue_sharing.h>
 #include <core/graphics/backend_selection/raster_validation.h>
-#include <core/task/gpu/task_graph.h>
+#include <core/task/gpu/graph/task_graph.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

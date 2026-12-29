@@ -2,9 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "impl/ecs_render/bvh/constants.adhd"
-#include "impl/ecs_render/bvh/ray_vertex_attrib.adhd"
-#include "impl/ecs_render/mesh/meshlet_payload.adhd"
+#include "impl/ecs_mesh/gpu/ray_vertex_attrib.adhd"
+#include "impl/ecs_mesh/gpu/meshlet_payload.adhd"
 #include "bounds_constants.adhd"
 
 

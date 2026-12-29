@@ -1,0 +1,42 @@
+import hashlib
+
+LIT_RES = "res"
+LIT_SHA256 = "sha256"
+LIT_UTF_8 = "utf-8"
+
+
+def volume_segment_filename(volume_name, segment_index):
+    value = 14695981039346656037
+    for byte in f"{volume_name}_{segment_index}.vol".encode(LIT_UTF_8):
+        value = ((value ^ byte) * 1099511628211) & 0xffffffffffffffff
+    return f"{value:016x}.vol"
+
+
+def runtime_pipeline_cache_paths(directory):
+    resources = directory / LIT_RES
+    if not resources.is_dir():
+        return []
+    result = []
+    index = 0
+    while True:
+        path = resources / volume_segment_filename("runtime_pipeline_cache", index)
+        if not path.is_file():
+            break
+        result.append(path)
+        index += 1
+    return result
+
+
+def file_identity(path):
+    digest = hashlib.sha256()
+    byte_count = 0
+    with path.open("rb") as source:
+        for block in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(block)
+            byte_count += len(block)
+    return {"bytes": byte_count, LIT_SHA256: digest.hexdigest()}
+
+
+def authored_volume_hashes(directory):
+    mutable = set(runtime_pipeline_cache_paths(directory))
+    return {path.relative_to(directory).as_posix(): file_identity(path)[LIT_SHA256] for path in sorted((directory / LIT_RES).rglob("*.vol")) if path.is_file() and path not in mutable}

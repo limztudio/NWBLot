@@ -1,0 +1,94 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#pragma once
+
+
+#include <core/graphics/vulkan/module.h>
+#include <core/graphics/vulkan/backend_forward.h>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_VULKAN_BEGIN
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class TimerQuery final : public RefCounter<GraphicsResource>{
+    friend class Device;
+    friend class CommandList;
+    friend class TrackedCommandBuffer;
+    friend class TimerQueryClaimJournal;
+
+
+private:
+    struct RecordingOwner{
+        TrackedCommandBuffer* commandBuffer = nullptr;
+        u64 recordingID = 0u;
+    };
+
+
+public:
+    TimerQuery(const VulkanContext& context, u64 incarnation);
+    ~TimerQuery()noexcept;
+
+
+public:
+    [[nodiscard]] b8 discardUnacceptedRecording(const TimerQueryRecordingToken& token)noexcept;
+    [[nodiscard]] b8 releaseUnacceptedEndForRecovery(const TimerQueryRecordingToken& token)noexcept;
+
+
+private:
+    [[nodiscard]] QueueSubmissionToken prerequisiteSubmissionWithinLock()const noexcept{
+        return m_completedCycleSubmission.valid() ? m_completedCycleSubmission : m_resetAuthorizationSubmission;
+    }
+    [[nodiscard]] b8 hasCompletedCycleWithinLock()const noexcept;
+    [[nodiscard]] b8 completedCycleMatchesWithinLock(u64 generation, const QueueSubmissionToken& submission, const GpuPhysicalQueueInfo* queueInfo)const noexcept;
+
+
+private:
+    Futex m_mutex;
+    VkQueryPool m_queryPool = VK_NULL_HANDLE;
+    RecordingOwner m_resetRecordingOwner;
+    RecordingOwner m_beginRecordingOwner;
+    RecordingOwner m_endRecordingOwner;
+    u64 m_incarnation = 0u;
+    u64 m_nextRecordingGeneration = 0u;
+    u64 m_nextResetAuthorizationGeneration = 0u;
+    u64 m_lastAcceptedRecordingGeneration = 0u;
+    u64 m_resetRecordingAuthorizationGeneration = 0u;
+    u64 m_cycleGeneration = 0u;
+    u64 m_cycleBaselineCompletionGeneration = 0u;
+    u64 m_completedCycleGeneration = 0u;
+    u64 m_resetAuthorizationGeneration = 0u;
+    QueueSubmissionToken m_cycleBaselineCompletion;
+    QueueSubmissionToken m_completedCycleSubmission;
+    QueueSubmissionToken m_resetAuthorizationSubmission;
+    u32 m_timestampValidBits = 0u;
+    u32 m_cycleBaselineValidBits = 0u;
+    u32 m_cycleValidBits = 0u;
+    b8 m_cycleBaselineActive = false;
+    b8 m_beginAccepted = false;
+    b8 m_cycleInvalidated = false;
+    b8 m_resetAuthorizationAvailable = false;
+    b8 m_recordingActive = false;
+    GpuPhysicalQueueId m_timestampQueue;
+    GpuPhysicalQueueId m_cycleBaselineQueue;
+    GpuPhysicalQueueId m_cycleQueue;
+
+    const VulkanContext& m_context;
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_VULKAN_END
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

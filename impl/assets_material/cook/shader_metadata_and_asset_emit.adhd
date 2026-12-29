@@ -1,0 +1,558 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_material/cook/entry.adhd>
+#include <impl/assets_shader/cook/types.adhd>
+#include <impl/assets_material/cook/material_binary_writer.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+enum<u8> MaterialInterfaceDependencyMergeAction{
+    KeepMultiInterface = 0,
+    AssignFirstInterface = 1,
+    MatchExistingInterface = 2,
+    PromoteToMultiInterface = 3,
+    kCount
+}
+
+MaterialInterfaceDependencyMergeAction ClassifyMaterialInterfaceDependencyInterface(const b8 dependsOnMultipleInterfaces, const Name currentInterfaceName, const Name incomingInterfaceName){
+    if(dependsOnMultipleInterfaces)
+        return MaterialInterfaceDependencyMergeAction::KeepMultiInterface;
+    if(currentInterfaceName == s_NameNone)
+        return MaterialInterfaceDependencyMergeAction::AssignFirstInterface;
+    if(currentInterfaceName == incomingInterfaceName)
+        return MaterialInterfaceDependencyMergeAction::MatchExistingInterface;
+    return MaterialInterfaceDependencyMergeAction::PromoteToMultiInterface;
+}
+
+Expected<b8> TryConvertMaterialBoolInteger(const i64 propertyInt){
+    if(propertyInt == 0)
+        return false;
+    if(propertyInt == 1)
+        return true;
+    return MakeUnexpected(Failure());
+}
+
+b8 ValidateNonEmptyMaterialCookInterface(const StringView materialVirtualPath, const StringView materialInterface){
+    if(!materialInterface.empty())
+        return true;
+
+    error("Material '{}' is missing required material interface", materialVirtualPath);
+    return false;
+}
+
+Expected<b8> ParseMaterialBoolProperty(const Path nwbFilePath, const MetascriptValue asset, const StringView fieldName){
+    b8 isInteger = false;
+    i64 integerValue = 0;
+    const b8 found = asset.visitField(
+        fieldName,
+        lambda[mut isInteger, mut integerValue](const MetascriptValue propertyValue) -> void{
+            if(propertyValue.isInteger()){
+                isInteger = true;
+                integerValue = propertyValue.asInteger();
+            }
+        });
+    if(!found){
+        error("Material meta '{}': '{}' is required and must be 0 or 1", PathToString(nwbFilePath), fieldName);
+        return MakeUnexpected(Failure());
+    }
+    if(isInteger){
+        const Expected<b8> converted = TryConvertMaterialBoolInteger(integerValue);
+        if(converted.has_value())
+            return converted.value();
+    }
+    error("Material meta '{}': '{}' must be 0 or 1", PathToString(nwbFilePath), fieldName);
+    return MakeUnexpected(Failure());
+}
+
+b8 AppendParsedMaterialParameter(
+    const Path nwbFilePath,
+    const StringView paramKeyText,
+    const MetascriptValue paramValue,
+    mut HashMap<CompactString, CompactString> outParameters
+){
+    if(!paramValue.isString()){
+        error("Material meta '{}': parameter '{}' must be a string", nwbFilePath, paramKeyText);
+        return false;
+    }
+
+    CompactString key;
+    CompactString value;
+    if(!key.assign(paramKeyText) || !value.assign(paramValue.asString())){
+        error("Material meta '{}': parameter '{}' exceeds ACompactString capacity", nwbFilePath, paramKeyText);
+        return false;
+    }
+    if(key.view().empty()){
+        error("Material meta '{}': parameter names must not be empty", nwbFilePath);
+        return false;
+    }
+
+    if(!outParameters.try_emplace(key, value).second){
+        error("Material meta '{}': duplicate parameter '{}'", nwbFilePath, key.view());
+        return false;
+    }
+
+    return true;
+}
+
+b8 ParseMaterialMetadataParametersInto(
+    const Path nwbFilePath,
+    const MetascriptValue asset,
+    mut HashMap<CompactString, CompactString> outParameters
+){
+    outParameters.clear();
+
+    b8 found = false;
+    b8 isMap = false;
+    b8 ok = true;
+    const borrow auto nwbFilePathRef = nwbFilePath;
+    asset.visitField(
+        s_MaterialMetaParametersField,
+        lambda[const nwbFilePathRef, mut found, mut isMap, mut ok, mut outParameters](const MetascriptValue parametersValue) -> void{
+            found = true;
+            isMap = parametersValue.isMap();
+            if(!isMap){
+                ok = false;
+                return;
+            }
+            if(!parametersValue.forEachMapEntry(
+                lambda[const nwbFilePathRef, mut ok, mut outParameters](const StringView paramKeyText, const MetascriptValue paramValue) -> b8{
+                    if(paramValue.isString()){
+                        error("Material meta '{}': interface parameter '{}' must be declared inside a block map", nwbFilePathRef, paramKeyText);
+                        ok = false;
+                        return false;
+                    }
+                    if(!paramValue.isMap()){
+                        error("Material meta '{}': parameter '{}' must be a block map", nwbFilePathRef, paramKeyText);
+                        ok = false;
+                        return false;
+                    }
+                    if(paramKeyText.empty()){
+                        error("Material meta '{}': parameter block names must not be empty", nwbFilePathRef);
+                        ok = false;
+                        return false;
+                    }
+
+                    return paramValue.forEachMapEntry(
+                        lambda[const nwbFilePathRef, const paramKeyText, mut ok, mut outParameters](const StringView blockParamKeyText, const MetascriptValue blockParamValue) -> b8{
+                            if(blockParamKeyText.empty()){
+                                error("Material meta '{}': parameter names in block '{}' must not be empty", nwbFilePathRef, paramKeyText);
+                                ok = false;
+                                return false;
+                            }
+
+                            const Expected<CompactString> flattenedKey = BuildMaterialParameterKey(paramKeyText, blockParamKeyText);
+                            if(!flattenedKey.has_value()){
+                                error("Material meta '{}': parameter '{}.{}' exceeds ACompactString capacity", nwbFilePathRef, paramKeyText, blockParamKeyText);
+                                ok = false;
+                                return false;
+                            }
+                            if(!AppendParsedMaterialParameter(nwbFilePathRef, flattenedKey.value().view(), blockParamValue, outParameters)){
+                                ok = false;
+                                return false;
+                            }
+                            return true;
+                        });
+                }
+            ))
+                ok = false;
+        });
+    if(!found)
+        return true;
+    if(!isMap){
+        error("Material meta '{}': parameters must be a map", nwbFilePath);
+        return false;
+    }
+    return ok;
+}
+
+b8 HasProjectAssetVirtualRoot(const StringView path){
+    const Expected<CompactString> root = ExtractAssetVirtualRoot(path);
+    return root.has_value() && root.value().view() == s_ProjectVirtualRoot;
+}
+
+b8 ReadMaterialStageShaders(const Path file, const MetascriptValue asset, mut MaterialStageShaderMap stages){
+    const Optional<const MetascriptValue> field = asset.borrowField(s_MaterialMetaShadersField);
+    if(!field.has_value())
+        return true;
+    if(!field.value().isMap()){
+        error("Material meta '{}': shaders must be a map", file);
+        return false;
+    }
+    const borrow auto fileRef = file;
+    if(!field.value().forEachMapEntry(lambda[const fileRef, mut stages](const StringView key, const MetascriptValue value) -> b8{
+        if(!value.isString()){
+            error("Material meta '{}': shader '{}' must be a string", fileRef, key);
+            return false;
+        }
+        const StringView path = TrimView(value.asString());
+        if(!HasProjectAssetVirtualRoot(path)){
+            error("Material meta '{}': shader stage '{}' must use the project/ virtual root", fileRef, key);
+            return false;
+        }
+        const Expected<Optional<Name>, NameTextError> keyName = ToName(key);
+        const Expected<Optional<Name>, NameTextError> pathName = ToName(path);
+        if(!keyName.has_value() || !keyName.value().has_value() || !pathName.has_value() || !pathName.value().has_value()){
+            error("Material meta '{}': shader stage entries must not be empty", fileRef);
+            return false;
+        }
+        const ShaderType stage = ShaderTypeFromArchiveStageName(keyName.value().value());
+        const AssetRef<IShader> shader(pathName.value().value());
+        if(stage == ShaderType::Invalid || !shader.valid()){
+            error("Material meta '{}': shader stage entries must not be empty", fileRef);
+            return false;
+        }
+        if(!IsSupportedMaterialShaderStage(stage)){
+            error("Material meta '{}': shader stage '{}' is not supported by the ECS renderer material contract; only 'mesh' and 'ps' are allowed", fileRef, key);
+            return false;
+        }
+        if(!stages.emplace(stage, shader).second){
+            error("Material meta '{}': duplicate shader stage '{}'", fileRef, key);
+            return false;
+        }
+        return true;
+    }))
+        return false;
+    if(stages.empty()){
+        error("Material meta '{}': shaders must not be empty", file);
+        return false;
+    }
+    return true;
+}
+
+b8 ReadMaterialNicknameField(const Path file, const MetascriptValue asset, const StringView field, const b8 required, mut String result){
+    const Expected<MetadataStringField> value = ReadMetadataStringField(file, asset, s_MaterialMetaDiagnosticPrefix, field, required);
+    if(!value.has_value())
+        return false;
+    if(!value.value().present)
+        return true;
+    const StringView text = TrimView(value.value().text);
+    if(text.empty() || text != value.value().text){
+        error("Material meta '{}': field '{}' must not be empty or padded", file, field);
+        return false;
+    }
+    if(!IsValidScriptNicknameText(text)){
+        error("Material meta '{}': field '{}' must be a valid short identifier nickname (got '{}')", file, field, text);
+        return false;
+    }
+    const Expected<Optional<Name>, NameTextError> name = ToName(text);
+    if(!name.has_value() || !name.value().has_value()){
+        error("Material meta '{}': field '{}' nickname '{}' is invalid", file, field, text);
+        return false;
+    }
+    result.assign(text);
+    return true;
+}
+
+b8 FillMaterialCookEntry(const Path root, const StringView virtualRoot, const Path file, const MetascriptValue asset, mut MaterialCookEntry entry){
+    const Expected<String> path = DeriveAssetVirtualPathText(root, virtualRoot, file);
+    if(!path.has_value())
+        return false;
+    if(!entry.setVirtualPath(StringView(path.value()))){
+        error("Material meta '{}': failed to derive a valid virtual path", file);
+        return false;
+    }
+    if(!ValidateMetadataAssetFields(file, asset, s_MaterialMetaDiagnosticPrefix, IsAllowedMaterialAssetField)
+        || !ReadMaterialNicknameField(file, asset, s_MaterialMetaSurfaceParamField, true, entry.materialInterface)
+        || !ReadMaterialNicknameField(file, asset, s_MaterialMetaBxdfField, false, entry.bxdfName)
+        || !ReadMaterialNicknameField(file, asset, s_MaterialMetaSurfaceField, false, entry.surfaceName))
+        return false;
+    const Expected<b8> transparent = ParseMaterialBoolProperty(file, asset, s_MaterialMetaTransparentField);
+    if(!transparent.has_value())
+        return false;
+    entry.transparent = transparent.value();
+    const Expected<b8> twoSided = ParseMaterialBoolProperty(file, asset, s_MaterialMetaTwoSidedField);
+    if(!twoSided.has_value())
+        return false;
+    entry.twoSided = twoSided.value();
+    const Expected<b8> refractive = ParseMaterialBoolProperty(file, asset, s_MaterialMetaRefractiveField);
+    if(!refractive.has_value())
+        return false;
+    entry.refractive = refractive.value();
+    if(!ReadMaterialStageShaders(file, asset, entry.stageShaders))
+        return false;
+    if(!IsMaterialOpticalStageCombinationValid(!entry.stageShaders.empty(), !entry.surfaceName.empty(), entry.transparent, entry.refractive)){
+        error("Material meta '{}': explicit 'shaders' cannot be used with transparent/refractive materials; author a project 'surface' hook so AVBOIT and shadow optical passes use the material contract", file);
+        return false;
+    }
+    return ParseMaterialMetadataParametersInto(file, asset, entry.parameters);
+}
+
+Expected<MaterialCookEntry> ParseMaterialCookMetadata(const Path root, const StringView virtualRoot, const Path file, const MetascriptDocument doc){
+    MaterialCookEntry entry;
+    const borrow auto rootRef = root;
+    const borrow auto fileRef = file;
+    if(!VisitMetadataAssetMap(file, doc, s_MaterialMetaDiagnosticPrefix, lambda[const rootRef, const virtualRoot, const fileRef, mut entry](const MetascriptValue asset) -> b8{
+        return FillMaterialCookEntry(rootRef, virtualRoot, fileRef, asset, entry);
+    }))
+        return MakeUnexpected(Failure());
+    return entry;
+}
+
+b8 SerializeMaterialAsset(const Material material, mut Vector<u8> outBinary){
+    if(!material.validatePayload(s_MaterialSerializeContextText))
+        return false;
+    return MaterialBinaryWriter().serialize(
+        material.materialInterface(),
+        material.typedLayoutHash(),
+        material.typedLayoutBlocks(),
+        material.typedLayoutFields(),
+        material.typedBlockBytes(),
+        material.resourceReferences(),
+        material.stageShaders(),
+        material.stageShaderCount(),
+        material.transparent(),
+        material.twoSided(),
+        material.refractive(),
+        material.shadingModelId(),
+        material.surfaceDispatchId(),
+        material.avboitAccumulatePixelShader(),
+        material.avboitOccupancyPixelShader(),
+        material.avboitRefractionCapturePixelShader(),
+        outBinary
+    );
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<Material> BuildMaterialAsset(const MaterialCookEntry entry){
+    if(!ValidateMaterialCookEntryRequiredFields(entry.virtualPathText(), entry.materialInterface, entry.typedLayoutHash))
+        return MakeUnexpected(Failure());
+    if(entry.virtualPath == s_NameNone){
+        error("Material cook: virtual path is empty");
+        return MakeUnexpected(Failure());
+    }
+    Material asset(entry.virtualPath);
+    const Expected<Optional<Name>, NameTextError> interfaceName = ToName(entry.materialInterface);
+    if(!interfaceName.has_value() || !interfaceName.value().has_value()){
+        error("Material cook: interface contains an embedded null");
+        return MakeUnexpected(Failure());
+    }
+    asset.setMaterialInterface(interfaceName.value().value());
+    asset.setShadingModelId(entry.shadingModelId);
+    asset.setSurfaceDispatchId(entry.surfaceDispatchId);
+    const Expected<AssetRef<PixelShader>> accumulateResult = TryResolveOptionalMaterialAvboitPixelShader(entry.virtualPathText(), entry.avboitAccumulatePixelShaderName, s_MaterialAvboitAccumulatePassLabel);
+    if(!accumulateResult.has_value())
+        return MakeUnexpected(accumulateResult.error());
+    const AssetRef<PixelShader> accumulate = accumulateResult.value();
+    const Expected<AssetRef<PixelShader>> occupancyResult = TryResolveOptionalMaterialAvboitPixelShader(entry.virtualPathText(), entry.avboitOccupancyPixelShaderName, s_MaterialAvboitOccupancyPassLabel);
+    if(!occupancyResult.has_value())
+        return MakeUnexpected(occupancyResult.error());
+    const AssetRef<PixelShader> occupancy = occupancyResult.value();
+    const Expected<AssetRef<PixelShader>> refractionCaptureResult = TryResolveOptionalMaterialAvboitPixelShader(entry.virtualPathText(), entry.avboitRefractionCapturePixelShaderName, s_MaterialAvboitRefractionCapturePassLabel);
+    if(!refractionCaptureResult.has_value())
+        return MakeUnexpected(refractionCaptureResult.error());
+    const AssetRef<PixelShader> refractionCapture = refractionCaptureResult.value();
+    asset.setAvboitAccumulatePixelShader(accumulate);
+    asset.setAvboitOccupancyPixelShader(occupancy);
+    asset.setAvboitRefractionCapturePixelShader(refractionCapture);
+    asset.setTransparent(entry.transparent);
+    asset.setTwoSided(entry.twoSided);
+    asset.setRefractive(entry.refractive);
+    if(!HasValidMaterialAvboitPixelShaderContract(entry.transparent, accumulate, occupancy, refractionCapture)){
+        error("Material cook: material '{}' AVBOIT pixel shaders must be present if and only if it is transparent", entry.virtualPathText());
+        return MakeUnexpected(Failure());
+    }
+    asset.setTypedLayout(entry.typedLayoutHash, entry.typedLayoutBlocks, entry.typedLayoutFields, entry.typedBlockBytes);
+    asset.setResourceReferences(entry.resourceReferences);
+    for(const auto stage : entry.stageShaders){
+        if(!asset.setShaderForStage(stage.first, stage.second)){
+            error("Material cook: invalid shader stage '{}' for '{}'", ArchiveStageNameFromShaderType(stage.first).resolvedText(), entry.virtualPathText());
+            return MakeUnexpected(Failure());
+        }
+    }
+    return asset;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+String NormalizeMaterialDependencyPathString(const Path p){
+    String text = PathToString(p.lexicallyNormal());
+    NormalizePathSlashes(text);
+    return text;
+}
+
+Expected<MaterialInterfaceDependency> ResolveMaterialInterfaceDependencyCached<PathRange>(
+    const StringView shaderName,
+    const Path cacheDirectory,
+    const Span<GlobalPath> shaderRoots,
+    const Span<Path> includeDirectories,
+    const Span<MaterialInterfaceEntry> entries,
+    const PathRange dependencies,
+    mut HashMap<String, b8> nonInterfaceCache
+){
+    MaterialInterfaceDependency result;
+    Path cacheRoot;
+    if(!cacheDirectory.empty()){
+        const Expected<Path, ErrorCode> absCache = AbsolutePath(cacheDirectory);
+        if(!absCache.has_value()){
+            error("Material interface dependency: failed to normalize cache directory '{}': {}", PathToString(cacheDirectory), ErrorCodeMessage(absCache.error()));
+            return MakeUnexpected(Failure());
+        }
+        cacheRoot = absCache.value().lexicallyNormal();
+    }
+
+    HashMap<String, usize> entryByPath;
+    entryByPath.reserve(entries.size());
+    for(usize i = 0u; i < entries.size(); ++i){
+        const Expected<Path, ErrorCode> absSrc = AbsolutePath(Path(entries[i].source));
+        if(!absSrc.has_value()){
+            error("Material interface dependency: failed to normalize interface source '{}': {}", entries[i].source, ErrorCodeMessage(absSrc.error()));
+            return MakeUnexpected(Failure());
+        }
+        entryByPath.emplace(NormalizeMaterialDependencyPathString(absSrc.value()), i);
+    }
+
+    Vector<Path> normalizedRoots;
+    normalizedRoots.reserve(shaderRoots.size());
+    for(const GlobalPath root : shaderRoots){
+        const Expected<Path, ErrorCode> absRoot = AbsolutePath(Path(root));
+        if(!absRoot.has_value()){
+            error("Material interface dependency: failed to normalize shader root '{}': {}", PathToString(root), ErrorCodeMessage(absRoot.error()));
+            return MakeUnexpected(Failure());
+        }
+        AppendOwnedPath(normalizedRoots, absRoot.value().lexicallyNormal());
+    }
+
+    String ifacePath;
+    b8 multiple = false;
+    for(const auto dependency : dependencies){
+        const Expected<Path, ErrorCode> absDep = AbsolutePath(dependency);
+        if(!absDep.has_value()){
+            error("Material interface dependency: failed to normalize shader dependency '{}': {}", PathToString(dependency), ErrorCodeMessage(absDep.error()));
+            return MakeUnexpected(Failure());
+        }
+        const Path normDep = absDep.value().lexicallyNormal();
+        if(!AssetPathHasExtension(normDep, s_MaterialInterfaceSourceExtension))
+            continue;
+        if(!cacheRoot.empty() && PathHasDirectoryAncestor(normDep, cacheRoot))
+            continue;
+
+        ifacePath.clear();
+        Path interfaceSourcePath;
+        const String depKey = NormalizeMaterialDependencyPathString(normDep);
+        if(entryByPath.contains(depKey)){
+            const MaterialInterfaceEntry matched = entries[entryByPath.at(depKey)];
+            ifacePath.assign(StringView(matched.virtualPath));
+            interfaceSourcePath = Path(matched.source);
+        }
+        else{
+            if(nonInterfaceCache.contains(depKey))
+                continue;
+            b8 foundRoot = false;
+            for(usize rIdx = 0u; rIdx < normalizedRoots.size(); ++rIdx){
+                if(PathHasDirectoryAncestor(normDep, normalizedRoots[rIdx])){
+                    foundRoot = true;
+                    break;
+                }
+            }
+            if(!foundRoot){
+                nonInterfaceCache.emplace(depKey, false);
+                continue;
+            }
+
+            b8 hasIface = false;
+            AdhdExtractedMaterialInterface extracted;
+            String extractErr;
+            if(!TryExtractAdhdMaterialInterfaceIfPresent(normDep, includeDirectories, hasIface, extracted, extractErr)){
+                error("Material interface dependency: failed to inspect '{}' referenced by shader '{}': {}", depKey, shaderName, extractErr);
+                return MakeUnexpected(Failure());
+            }
+            if(!hasIface){
+                nonInterfaceCache.emplace(depKey, false);
+                continue;
+            }
+
+            if(!ExtractAdhdSurfaceParamNickname(normDep, includeDirectories, StringView(extracted.name), ifacePath, extractErr)){
+                error("Material interface dependency: failed to read '[surface_param]' on '{}' referenced by shader '{}': {}", depKey, shaderName, extractErr);
+                return MakeUnexpected(Failure());
+            }
+            interfaceSourcePath = normDep;
+        }
+
+        const Expected<Name> name = ReadMaterialCookName(ifacePath);
+        if(!name.has_value()){
+            error("Material interface dependency: shader '{}' includes invalid material interface '{}'", shaderName, ifacePath);
+            return MakeUnexpected(Failure());
+        }
+        AppendOwnedPath(result.interfaceSources, interfaceSourcePath);
+        const MaterialInterfaceDependencyMergeAction action = ClassifyMaterialInterfaceDependencyInterface(multiple, result.interfaceName, name.value());
+        if(action == MaterialInterfaceDependencyMergeAction::AssignFirstInterface){
+            result.interfacePath = ifacePath;
+            result.interfaceName = name.value();
+        }
+        else if(action == MaterialInterfaceDependencyMergeAction::PromoteToMultiInterface){
+            result.interfacePath.clear();
+            result.interfaceName = s_NameNone;
+            multiple = true;
+        }
+    }
+    return result;
+}
+
+b8 PopulateMaterialTypedLayoutAndParameters(
+    const Name interfaceName,
+    const MaterialInterfaceEntry source,
+    mut MaterialCookEntry material,
+    mut MaterialTypedLayoutCache cache
+){
+    material.typedLayoutHash = 0u;
+    material.typedLayoutBlocks.clear();
+    material.typedLayoutFields.clear();
+    material.typedBlockBytes.clear();
+    material.resourceReferences.clear();
+
+    const Expected<usize> layoutIndex = FindOrBuildMaterialTypedLayout(interfaceName, source, cache);
+    if(!layoutIndex.has_value()){
+        error("Material '{}' failed to resolve typed layout cache for interface '{}'", material.virtualPathText(), material.materialInterface);
+        return false;
+    }
+    const MaterialTypedLayout layout = cache.entries[layoutIndex.value()];
+    CopyMaterialTypedLayoutDefaults(layout, material.typedLayoutHash, material.typedLayoutBlocks, material.typedLayoutFields, material.typedBlockBytes);
+    if(!ApplyMaterialTypedLayoutParameters(layout, material.virtualPath, material.parameters, material.typedBlockBytes, material.resourceReferences))
+        return false;
+    if(!ValidateMaterialResourceReferences(material.typedLayoutBlocks, material.typedLayoutFields, material.resourceReferences)){
+        error("Material '{}': resource fields must be assigned engine or project asset paths in parameters", material.virtualPathText());
+        return false;
+    }
+    return true;
+}
+
+b8 ValidateMaterialCookInterfaces(const Span<MaterialInterfaceEntry> entries, mut Span<MaterialCookEntry> materials){
+    const Expected<MaterialInterfaceLookup> lookup = BuildMaterialInterfaceLookup(entries);
+    if(!lookup.has_value())
+        return false;
+    MaterialTypedLayoutCache cache;
+    cache.reserve(Min(entries.size(), materials.size()));
+    for(mut MaterialCookEntry material : materials){
+        material.typedLayoutHash = 0u;
+        material.typedLayoutBlocks.clear();
+        material.typedLayoutFields.clear();
+        material.typedBlockBytes.clear();
+        material.resourceReferences.clear();
+        if(!ValidateNonEmptyMaterialCookInterface(material.virtualPathText(), material.materialInterface))
+            return false;
+        const Expected<Name> interfaceName = ReadMaterialCookName(material.materialInterface);
+        if(!interfaceName.has_value() || !lookup.value().contains(interfaceName.value())){
+            error("Material '{}' references unknown material interface '{}'", material.virtualPathText(), material.materialInterface);
+            return false;
+        }
+        const MaterialInterfaceEntry source = entries[lookup.value().at(interfaceName.value())];
+        if(!PopulateMaterialTypedLayoutAndParameters(interfaceName.value(), source, material, cache))
+            return false;
+    }
+    return true;
+}
+
+registration AssetCodecSerialize(MaterialAssetCodec, Material, SerializeMaterialAsset);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

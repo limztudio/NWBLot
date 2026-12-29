@@ -3,7 +3,7 @@
 
 
 #include <impl/assets_mesh/asset.adhd>
-#include <impl/assets_mesh/cook_meshlet_bounds.adhd>
+#include <impl/assets_mesh/meshlet/bounds.adhd>
 #include <impl/ecs_mesh/runtime/mesh_requests.adhd>
 
 

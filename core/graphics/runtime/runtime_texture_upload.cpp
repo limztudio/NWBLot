@@ -5,7 +5,7 @@
 #include "runtime_setup_upload_graph.h"
 
 #include <core/graphics/backend_selection.h>
-#include <core/task/gpu/task_graph.h>
+#include <core/task/gpu/graph/task_graph.h>
 #include <core/common/log.h>
 #include <core/graphics/rhi/queue_sharing.h>
 #include <core/graphics/rhi/texture_upload_layout.h>

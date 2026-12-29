@@ -2,9 +2,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/assets_mesh/meshlet_ref_decoding.adhd>
-#include <impl/assets_mesh/meshlet_triangle_indices.adhd>
-#include <impl/assets_mesh/meshlet_vertex_attributes.adhd>
+#include <impl/assets_mesh/meshlet/ref_decoding.adhd>
+#include <impl/assets_mesh/meshlet/triangle_indices.adhd>
+#include <impl/assets_mesh/meshlet/vertex_attributes.adhd>
 #include <impl/ecs_mesh/runtime/buffer_upload.adhd>
 #include <impl/ecs_render/mesh/mesh_resources_internal.adhd>
 #include <impl/ecs_render/mesh/runtime_mesh_pruning.adhd>

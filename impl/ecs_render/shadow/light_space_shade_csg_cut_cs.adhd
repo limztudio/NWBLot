@@ -14,7 +14,7 @@
 #endif
 #define NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS 1
 
-#include "impl/assets_graphics/common/shader_math.adhd"
+#include "impl/graphics/common/shader_math.adhd"
 #include "light_space_scene.adhd"
 #include "csg_shadow_shade.adhd"
 

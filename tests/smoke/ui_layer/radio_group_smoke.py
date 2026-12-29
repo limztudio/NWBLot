@@ -7,8 +7,7 @@ import time
 
 from radio_group_native import RadioGroupNativeInput
 from radio_group_probe import LIT_LOGICAL_EXTENT, observe_radio_group, snapshot_from_logs
-from window_smoke import parse_args
-from window_capture_smoke import run_smoke_main
+from smoke_arguments import run_ui_smoke
 from checkpoint_report import CHECKPOINT_SETTLE_SECONDS
 from fixture_launch import UiFixtureRunBase, run_ui_fixture
 
@@ -166,7 +165,7 @@ def run(args):
 
 
 def main(argv):
-    return run_smoke_main(argv, parse_args, run, default_timeout=FIXTURE_TIMEOUT_SECONDS)
+    return run_ui_smoke(argv, run, description=__doc__, include_skin=True, default_timeout=FIXTURE_TIMEOUT_SECONDS)
 
 
 if __name__ == "__main__":

@@ -600,7 +600,8 @@ void CollectTranslationUnitInclusions(
     const b8 skipGeneratedHeaders,
     MetaArena& arena,
     MVector<MString>& outAllFiles,
-    MVector<MString>* const outProjectFiles
+    MVector<MString>* const outProjectFiles,
+    MVector<ImportedHeaderOrigin>* const outHeaderOrigins
 ){
     MStringMap<u8> seenAll(arena);
     MStringMap<u8> seenProject(arena);
@@ -612,6 +613,7 @@ void CollectTranslationUnitInclusions(
         MStringMap<u8>* seenAll;
         MVector<MString>* projectFiles;
         MStringMap<u8>* seenProject;
+        MVector<ImportedHeaderOrigin>* headerOrigins;
     } ctx{
         &arena,
         projectRootNorm,
@@ -619,10 +621,11 @@ void CollectTranslationUnitInclusions(
         &outAllFiles,
         &seenAll,
         outProjectFiles,
-        &seenProject
+        &seenProject,
+        outHeaderOrigins
     };
 
-    ::clang_getInclusions(tu, [](CXFile includedFile, CXSourceLocation*, unsigned, CXClientData clientData){
+    ::clang_getInclusions(tu, [](CXFile includedFile, CXSourceLocation* stack, unsigned depth, CXClientData clientData){
         auto* inc = static_cast<InclusionCtx*>(clientData);
         if(!includedFile)
             return;
@@ -633,6 +636,12 @@ void CollectTranslationUnitInclusions(
             return;
         if(inc->skipGeneratedHeaders && normView.ends_with(ContractSemantics::s_GeneratedHeaderSuffix))
             return;
+        if(inc->headerOrigins && depth > 1u){
+            CXFile entryHeader = nullptr;
+            ::clang_getSpellingLocation(stack[depth - 2u], &entryHeader, nullptr, nullptr, nullptr);
+            if(entryHeader)
+                inc->headerOrigins->push_back(ImportedHeaderOrigin{ includedFile, entryHeader });
+        }
         AddExistingUnique(*inc->allFiles, *inc->seenAll, normalized);
         if(inc->projectFiles && (inc->projectRootNorm.empty() || StartsWithCaseInsensitivePrefix(normView, inc->projectRootNorm)))
             AddExistingUnique(*inc->projectFiles, *inc->seenProject, normalized);
@@ -871,9 +880,17 @@ void ImporterContext::reportImportError(const MStringView message){
     m_hasErrors = true;
 }
 
-void ImporterContext::run(CXTranslationUnit tu, const Span<const MString> normalizedIncludeRoots){
+void ImporterContext::run(
+    CXTranslationUnit tu,
+    const Span<const MString> normalizedIncludeRoots,
+    const Span<const ImportedHeaderOrigin> headerOrigins
+){
     for(const MString& root : normalizedIncludeRoots)
         m_includeRoots.push_back(root);
+    for(const ImportedHeaderOrigin& origin : headerOrigins){
+        const MStringView header = resolveFileHeader(origin.entryHeader);
+        m_headerByFile.emplace(origin.includedFile, header);
+    }
 
     for(ClassDecl* cls : m_unit.classes){
         if(!cls)
@@ -941,9 +958,10 @@ MStringView ImporterContext::resolveRequiredHeader(CXCursor cursor){
     const CXSourceLocation loc = ::clang_getCursorLocation(cursor);
     CXFile file = nullptr;
     ::clang_getSpellingLocation(loc, &file, nullptr, nullptr, nullptr);
-    if(!file)
-        return {};
+    return file ? resolveFileHeader(file) : MStringView{};
+}
 
+MStringView ImporterContext::resolveFileHeader(CXFile file){
     if(const auto byFileIt = m_headerByFile.find(file); byFileIt != m_headerByFile.end())
         return byFileIt->second;
 
@@ -1394,7 +1412,8 @@ b8 CppHeaderImporter::ImportHeaders(
     }
 
     MVector<MString> collectedIncludedFiles(arena);
-    CppHeaderImportDetail::CollectTranslationUnitInclusions(tu, {}, false, arena, collectedIncludedFiles, nullptr);
+    MVector<ImportedHeaderOrigin> headerOrigins(arena);
+    CppHeaderImportDetail::CollectTranslationUnitInclusions(tu, {}, false, arena, collectedIncludedFiles, nullptr, &headerOrigins);
 
     if(hasFatalErrors){
         __hidden_cpp_header_importer::MergeResolvedIncludedFiles(Span<const MString>(collectedIncludedFiles.data(), collectedIncludedFiles.size()), arena, outUnit);
@@ -1426,7 +1445,7 @@ b8 CppHeaderImporter::ImportHeaders(
         for(const MString& root : normalizedRoots)
             cachedRoots.push_back(MString(root.data(), root.size(), cached->arena));
         ImporterContext importer(cached->arena, arena, cached->unit, outErrors, options.headers[0].span);
-        importer.run(tu, Span<const MString>(cachedRoots.data(), cachedRoots.size()));
+        importer.run(tu, Span<const MString>(cachedRoots), Span<const ImportedHeaderOrigin>(headerOrigins));
 
         ::clang_disposeTranslationUnit(tu);
         ::clang_disposeIndex(index);
@@ -1440,7 +1459,7 @@ b8 CppHeaderImporter::ImportHeaders(
 
     __hidden_cpp_header_importer::MergeResolvedIncludedFiles(Span<const MString>(collectedIncludedFiles.data(), collectedIncludedFiles.size()), arena, outUnit);
     ImporterContext importer(arena, arena, outUnit, outErrors, options.headers[0].span);
-    importer.run(tu, Span<const MString>(normalizedRoots.data(), normalizedRoots.size()));
+    importer.run(tu, Span<const MString>(normalizedRoots), Span<const ImportedHeaderOrigin>(headerOrigins));
 
     ::clang_disposeTranslationUnit(tu);
     ::clang_disposeIndex(index);

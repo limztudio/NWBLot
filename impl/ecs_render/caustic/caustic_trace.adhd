@@ -6,13 +6,13 @@
 #define NWB_RT_CSG_ENABLED 0
 #endif
 
-#include "impl/assets_graphics/common/shader_math.adhd"
+#include "impl/graphics/common/shader_math.adhd"
 #include "impl/ecs_render/shadow/shadow_surface.adhd"
-#include "impl/ecs_render/mesh/surface.adhd"
+#include "impl/ecs_render/material/surface.adhd"
 #include "impl/ecs_render/optics/ray_precision.adhd"
 #include "photon_push_constants.adhd"
-#include "impl/ecs_render/raytrace/optical_events.adhd"
-#include "impl/ecs_render/raytrace/optical_bounds.adhd"
+#include "impl/ecs_render/optics/optical_events.adhd"
+#include "impl/ecs_render/optics/optical_bounds.adhd"
 #include "splat_constants.adhd"
 #include "caustic_photon_emission.adhd"
 #include "caustic_photon_common.adhd"

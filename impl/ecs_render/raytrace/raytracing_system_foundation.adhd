@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
+#include <impl/graphics/dispatch/gpu_kernel_dispatcher.adhd>
 #include <impl/ecs_render/raytrace/prepared_scene_sw_bvh_traversal.adhd>
 #include <impl/ecs_render/shadow/quality_settings.adhd>
 #include <impl/ecs_render/deferred/deferred_frame_targets.adhd>
@@ -28,7 +28,7 @@
 #include <impl/ecs_render/optics/coincident_volumes.adhd>
 #include <impl/ecs_csg/shape_registry.adhd>
 #include <impl/ecs_render/material/material_system.adhd>
-#include <impl/ecs_render/raytrace/refractive_bounds_isolation.adhd>
+#include <impl/ecs_render/optics/refractive_bounds_isolation.adhd>
 #include <impl/ecs_render/raytrace/scene_bvh.adhd>
 
 

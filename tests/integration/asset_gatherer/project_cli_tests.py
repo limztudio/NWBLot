@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 
-from pathlib import Path
 import sys
 import tempfile
+from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from pipeline_cli_tests import encode_volume_artifact, run_command  # noqa: E402
+from asset_pipeline.artifacts import encode_volume_artifact  # noqa: E402
+from asset_pipeline.commands import run_command  # noqa: E402
 
 
 def verify_project_gatherer(executable: Path, root: Path) -> None:

@@ -1,0 +1,93 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class CookScriptMetadata : NoCopy{
+    private GlobalAllocator m_storage(Name("impl/assets_scene/script_metadata"));
+    public ExtractedScriptClassMetadata data(this.m_storage);
+    public AdhdCompilerList<GlobalString> includedPaths(this.m_storage);
+    public String errorMessage;
+
+    public b8 extractFromFile(const ScriptMetadataKind kind, const Path filePath, const Span<Path> includeDirectories){
+        this.errorMessage.clear();
+        const GlobalPath source(this.m_storage, filePath.native());
+        AdhdCompilerList<GlobalPath> directories(this.m_storage);
+        directories.reserve(includeDirectories.size());
+        for(const Path path : includeDirectories)
+            directories.emplace_back(this.m_storage, path.native());
+        AdhdCompilerList<MetascriptParseError> errors(this.m_storage);
+        const b8 subsystem = kind == ScriptMetadataKind::Subsystem;
+        if(!ExtractScriptMetadataFromFile(kind, source, directories, this.m_storage, this.data, this.includedPaths, errors)){
+            if(!errors.empty())
+                this.errorMessage.assign(StringView(errors[0u].message));
+            else if(subsystem)
+                this.errorMessage.assign("failed to extract subsystem script metadata");
+            else
+                this.errorMessage.assign("failed to extract logic script metadata");
+            return false;
+        }
+
+        LogicText text;
+        if(!text.assign(StringView(this.data.typeName))){
+            if(subsystem)
+                this.errorMessage.assign("subsystem type name exceeds LogicText capacity");
+            else
+                this.errorMessage.assign("logic type name exceeds LogicText capacity");
+            return false;
+        }
+        if(!text.assign(StringView(this.data.className))){
+            if(subsystem)
+                this.errorMessage.assign("subsystem class name exceeds LogicText capacity");
+            else
+                this.errorMessage.assign("logic class name exceeds LogicText capacity");
+            return false;
+        }
+        for(usize i = 0u; i < this.data.parentSubsystemTypeNames.size(); ++i){
+            if(!text.assign(StringView(this.data.parentSubsystemTypeNames[i]))){
+                this.errorMessage.assign("parent subsystem nickname exceeds LogicText capacity");
+                return false;
+            }
+        }
+        for(usize i = 0u; i < this.data.fields.size(); ++i){
+            const borrow ScriptFieldMetadata field = this.data.fields[i];
+            if(!text.assign(StringView(field.name))){
+                if(subsystem)
+                    this.errorMessage.assign("subsystem field name exceeds LogicText capacity");
+                else
+                    this.errorMessage.assign("logic field name exceeds LogicText capacity");
+                return false;
+            }
+            if(!text.assign(StringView(field.auxTypeName))){
+                if(subsystem)
+                    this.errorMessage.assign("subsystem field aux type name exceeds LogicText capacity");
+                else
+                    this.errorMessage.assign("logic field auxiliary type name exceeds LogicText capacity");
+                return false;
+            }
+            for(usize ei = 0u; ei < field.enumEntries.size(); ++ei){
+                if(!text.assign(StringView(field.enumEntries[ei].name))){
+                    if(subsystem)
+                        this.errorMessage.assign("subsystem enum entry name exceeds LogicText capacity");
+                    else
+                        this.errorMessage.assign("logic enum entry name exceeds LogicText capacity");
+                    return false;
+                }
+            }
+            if(!text.assign(StringView(field.defaultAssetRef))){
+                this.errorMessage.assign("subsystem default asset ref exceeds LogicText capacity");
+                return false;
+            }
+            for(usize li = 0u; li < field.defaultAssetRefList.size(); ++li){
+                if(!text.assign(StringView(field.defaultAssetRefList[li]))){
+                    this.errorMessage.assign("subsystem default asset ref list item exceeds LogicText capacity");
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

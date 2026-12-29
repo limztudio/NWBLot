@@ -5,7 +5,7 @@
 #include <impl/assets_physics/physics_asset_binary_codec.adhd>
 #include <impl/assets_physics/runtime_components.adhd>
 #include <impl/ecs_physics/system.adhd>
-#include <impl/ecs_physics/sync_transforms.adhd>
+#include <impl/ecs_physics/sync/transforms.adhd>
 #include <tests/common/capturing_logger.adhd>
 #include <tests/common/ecs_test_world.adhd>
 #include <tests/common/gtest_macros.adhd>

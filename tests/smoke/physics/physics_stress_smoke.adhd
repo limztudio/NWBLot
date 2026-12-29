@@ -1,0 +1,235 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <loader/runtime_constants.adhd>
+#include <impl/assets_scene/asset.adhd>
+#include <impl/ecs_physics/simulation/gpu/gpu_dispatcher.adhd>
+#include "../scenes/smoke_project_helpers.adhd"
+#include "physics_stress_scene.adhd"
+#include "physics_solver_parity.adhd"
+#include "physics_export_parity.adhd"
+#include "physics_mesh_parity.adhd"
+#include "physics_resident_parity.adhd"
+#include <tests/common/timing/presentation.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+StringView ResolveBackendLabel(const ExecutionBackendUsed backend){
+    if(backend == ExecutionBackendUsed::Cpu)
+        return "Cpu";
+    if(backend == ExecutionBackendUsed::Gpu)
+        return "Gpu";
+    return "None";
+}
+
+b8 VerifyExpectedPhysicsBackend(
+    const StringView caseName,
+    const b8 useGpuDispatcher,
+    const PhysicsBackendMode backendMode,
+    const WorldStepStats stats
+){
+    if(stats.awakeBodyCount == 0u){
+        error("PhysicsStressSmoke: case '{}' has 0 awake bodies", caseName);
+        return false;
+    }
+
+    if(!useGpuDispatcher || backendMode == PhysicsBackendMode::CpuOnly){
+        if(stats.backendUsed != ExecutionBackendUsed::Cpu || stats.gpuSolvedBodyCount != 0u){
+            error(
+                "PhysicsStressSmoke: case '{}' expected Cpu backend, got backend={} gpu_bodies={}"
+                , caseName
+                , cast<u32>(stats.backendUsed)
+                , stats.gpuSolvedBodyCount
+            );
+            return false;
+        }
+        return true;
+    }
+
+    if(stats.backendUsed != ExecutionBackendUsed::Gpu || stats.gpuSolvedBodyCount == 0u){
+        error(
+            "PhysicsStressSmoke: case '{}' expected Gpu backend, got backend={} cpu_bodies={} gpu_bodies={}"
+            , caseName
+            , cast<u32>(stats.backendUsed)
+            , stats.cpuSolvedBodyCount
+            , stats.gpuSolvedBodyCount
+        );
+        return false;
+    }
+
+    return true;
+}
+
+b8 RunPhysicsStressCase(
+    const StringView caseName,
+    const u32 dynamicCount,
+    const u32 warmupSteps,
+    const u32 measureSteps,
+    const b8 useGpuDispatcher,
+    const PhysicsBackendMode backendMode,
+    const b8 enableCpuParallel,
+    mut PhysicsGpuDispatcher gpuDispatcher
+){
+    if(measureSteps == 0u)
+        return false;
+
+    PhysicsWorld physWorld;
+    Vector<BodyId> dynBodies;
+    if(!BuildPhysicsStressScene(dynamicCount, 0x51a7beefu, physWorld, dynBodies)){
+        error("PhysicsStressSmoke: failed to build scene for case '{}'", caseName);
+        return false;
+    }
+
+    physWorld.setBackendMode(backendMode);
+    physWorld.setCpuParallelEnabled(enableCpuParallel);
+    physWorld.setGpuDispatchThreshold(s_DefaultGpuBodyThreshold);
+
+    const f32 dt = 1.0f / 60.0f;
+    const u32 subSteps = 4u;
+
+    for(u32 s = 0u; s < warmupSteps; ++s){
+        if(useGpuDispatcher){
+            if(!StepWorldWithGpu(physWorld, gpuDispatcher, dt, subSteps))
+                return false;
+        }
+        else
+            StepPhysicsWorld(physWorld, dt, subSteps);
+    }
+
+    Vector<f64> samplesMs;
+    samplesMs.resize(measureSteps);
+    f64 totalMs = 0.0;
+
+    for(u32 s = 0u; s < measureSteps; ++s){
+        const Timer stepStart = TimerNow();
+        if(useGpuDispatcher){
+            if(!StepWorldWithGpu(physWorld, gpuDispatcher, dt, subSteps))
+                return false;
+        }
+        else
+            StepPhysicsWorld(physWorld, dt, subSteps);
+        const f64 stepMs = DurationInMS<f64>(TimerNow(), stepStart);
+        samplesMs[s] = stepMs;
+        totalMs += stepMs;
+
+        if(!VerifyExpectedPhysicsBackend(caseName, useGpuDispatcher, backendMode, physWorld.lastStepStats()))
+            return false;
+    }
+
+    if(!VerifyPhysicsStressWorldState(physWorld, Span<BodyId>(dynBodies))){
+        error("PhysicsStressSmoke: numerical state validation failed for case '{}'", caseName);
+        return false;
+    }
+
+    SortSamples(samplesMs, samplesMs.size());
+    usize p50Idx = (samplesMs.size() * 50u) / 100u;
+    if(p50Idx >= samplesMs.size())
+        p50Idx = samplesMs.size() - 1u;
+    usize p95Idx = (samplesMs.size() * 95u) / 100u;
+    if(p95Idx >= samplesMs.size())
+        p95Idx = samplesMs.size() - 1u;
+
+    const f64 avgMs = totalMs / cast<f64>(measureSteps);
+    const f64 p50Ms = samplesMs[p50Idx];
+    const f64 p95Ms = samplesMs[p95Idx];
+    const f64 maxMs = samplesMs[samplesMs.size() - 1u];
+    f64 stepsPerSec = 0.0;
+    if(avgMs > 0.0)
+        stepsPerSec = 1000.0 / avgMs;
+
+    const WorldStepStats stats = physWorld.lastStepStats();
+    [essential] info(
+        "PhysicsStressSmoke: case={} dyn_bodies={} total_bodies={} awake={} contacts={} pairs={} joints={} islands={} backend={} cpu_bodies={} gpu_bodies={} cpu_islands={} gpu_islands={} avg_ms={:.3f} p50_ms={:.3f} p95_ms={:.3f} max_ms={:.3f} steps_per_sec={:.1f}"
+        , caseName
+        , dynamicCount
+        , stats.bodyCount
+        , stats.awakeBodyCount
+        , stats.contactCount
+        , stats.broadphasePairCount
+        , stats.jointCount
+        , stats.islandCount
+        , ResolveBackendLabel(stats.backendUsed)
+        , stats.cpuSolvedBodyCount
+        , stats.gpuSolvedBodyCount
+        , stats.cpuSolvedIslandCount
+        , stats.gpuSolvedIslandCount
+        , avgMs
+        , p50Ms
+        , p95Ms
+        , maxMs
+        , stepsPerSec
+    );
+    return true;
+}
+
+b8 RunPhysicsGpuParitySmoke(
+    mut GraphicsRuntime graphics,
+    mut PhysicsGpuDispatcher gpuDispatcher,
+    mut RuntimeContext context,
+    const SceneContextRef activeSubsystems
+){
+    f32 hullY = 0.0f;
+    if(!RunGpuParityCoreSubtest(gpuDispatcher, hullY))
+        return false;
+    if(!RunGpuParityJointsSubtest(gpuDispatcher))
+        return false;
+    f32 bulletY = 0.0f;
+    if(!RunGpuParityLbvhAndBulletToiSubtest(gpuDispatcher, bulletY))
+        return false;
+    if(!RunGpuParityResidentAndExportSubtest(graphics, gpuDispatcher))
+        return false;
+    if(!RunGpuParitySpatialQueriesSubtest(gpuDispatcher))
+        return false;
+    if(!RunGpuParityZeroReadbackResidentSubtest(graphics, gpuDispatcher))
+        return false;
+    if(!RunGpuParityAsyncAndTaskGraphExportSubtest(graphics, gpuDispatcher))
+        return false;
+    if(!RunGpuParitySubsystemsSubtest(gpuDispatcher))
+        return false;
+    if(!RunGpuParityWave4CContributorAndSoftBodyMeshSubtest(context, activeSubsystems))
+        return false;
+    if(!RunGpuParityWave5And6Subtest(graphics, gpuDispatcher, context, activeSubsystems))
+        return false;
+    if(!RunGpuParityStageF3ZeroReadbackUnblockSubtest(context.graphics, context, activeSubsystems))
+        return false;
+    if(!RunGpuParityWave5C4ZeroReadbackUnblockSubtest(context.graphics, context, activeSubsystems))
+        return false;
+
+    [essential] info("PhysicsStressSmoke: gpu_parity_passed hull_y={:.3f} bullet_y={:.3f}", hullY, bulletY);
+    return true;
+}
+
+b8 RunPhysicsStressTier(
+    const u32 dynamicCount,
+    const u32 warmupSteps,
+    const u32 measureSteps,
+    const b8 includeSingleThread,
+    mut PhysicsGpuDispatcher gpuDispatcher,
+    mut u32 inOutCaseCount
+){
+    if(includeSingleThread){
+        const String n1 = StringFormat("cpu_1t_{}", dynamicCount);
+        if(!RunPhysicsStressCase(StringView(n1), dynamicCount, warmupSteps, measureSteps, false, PhysicsBackendMode::CpuOnly, false, gpuDispatcher))
+            return false;
+        ++inOutCaseCount;
+    }
+
+    const String nMt = StringFormat("cpu_mt_{}", dynamicCount);
+    if(!RunPhysicsStressCase(StringView(nMt), dynamicCount, warmupSteps, measureSteps, false, PhysicsBackendMode::CpuOnly, true, gpuDispatcher))
+        return false;
+    ++inOutCaseCount;
+
+    const String nGpu = StringFormat("gpu100_{}", dynamicCount);
+    if(!RunPhysicsStressCase(StringView(nGpu), dynamicCount, warmupSteps, measureSteps, true, PhysicsBackendMode::GpuPreferred, true, gpuDispatcher))
+        return false;
+    ++inOutCaseCount;
+
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

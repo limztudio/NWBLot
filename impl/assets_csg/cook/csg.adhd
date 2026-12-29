@@ -1,0 +1,163 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_csg/shape_id.adhd>
+#include <impl/assets_adhd/class_metadata.adhd>
+#include <impl/assets_adhd/interface_dispatch.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const StringView s_CsgShapeAttrName = "csg_shape";
+const StringView s_CsgShapeEvaluatorInterfaceName = "INwbCsgShapeEvaluator";
+
+class CsgShapeCookEntry{
+    public Name shapeName = s_NameNone;
+    public u32 shapeTypeId = 0u;
+    public String evalInclude;
+    public String evaluatorClassName;
+}
+
+type CsgShapeCookEntryVector = Vector<CsgShapeCookEntry>;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<CsgShapeCookEntry> ParseCsgShapeFromAdhd(const Path adhdFilePath, const Span<Path> includeDirectories){
+    Vector<AdhdExtractedClassMetadata> classes;
+    String errMsg;
+    if(!ExtractAdhdClassMetadata(adhdFilePath, includeDirectories, classes, errMsg)){
+        error("CSG shape '{}': {}", adhdFilePath, errMsg);
+        return MakeUnexpected(Failure());
+    }
+
+    b8 found = false;
+    CsgShapeCookEntry entry;
+    for(usize ci = 0u; ci < classes.size(); ++ci){
+        const borrow AdhdExtractedClassMetadata cls = classes[ci];
+        b8 implementsEvaluator = false;
+        for(usize ii = 0u; ii < cls.implementedInterfaces.size(); ++ii){
+            if(StringView(cls.implementedInterfaces[ii]) == s_CsgShapeEvaluatorInterfaceName){
+                implementsEvaluator = true;
+                break;
+            }
+        }
+        b8 hasShapeAttr = false;
+        usize shapeAttrIndex = 0u;
+        for(usize ai = 0u; ai < cls.customAttributes.size(); ++ai){
+            if(StringView(cls.customAttributes[ai].name) == s_CsgShapeAttrName){
+                hasShapeAttr = true;
+                shapeAttrIndex = ai;
+                break;
+            }
+        }
+        if(!implementsEvaluator && !hasShapeAttr)
+            continue;
+        if(hasShapeAttr && !implementsEvaluator){
+            error("CSG shape '{}': '[csg_shape]' class '{}' must implement '{}'", adhdFilePath, cls.name, s_CsgShapeEvaluatorInterfaceName);
+            return MakeUnexpected(Failure());
+        }
+        if(implementsEvaluator && !hasShapeAttr){
+            error("CSG shape '{}': class '{}' implementing '{}' must declare '[csg_shape(\"...\")]'", adhdFilePath, cls.name, s_CsgShapeEvaluatorInterfaceName);
+            return MakeUnexpected(Failure());
+        }
+        const borrow AdhdExtractedCustomAttribute attr = cls.customAttributes[shapeAttrIndex];
+        if(attr.arguments.size() != 1u || attr.arguments[0u].kind != 0u){
+            error("CSG shape '{}': '[csg_shape(\"...\")]' on class '{}' must take a single string literal name", adhdFilePath, cls.name);
+            return MakeUnexpected(Failure());
+        }
+        const StringView rawShapeName = StringView(attr.arguments[0u].value);
+        if(!IsValidScriptNicknameText(rawShapeName)){
+            error("CSG shape '{}': '[csg_shape(\"{}\")]' on class '{}' must be a valid short identifier nickname", adhdFilePath, rawShapeName, cls.name);
+            return MakeUnexpected(Failure());
+        }
+        const Expected<Name> parsedName = ParseName(rawShapeName);
+        if(!parsedName.has_value() || parsedName.value() == s_NameNone){
+            error("CSG shape '{}': invalid '[csg_shape(\"{}\")]' name on class '{}'", adhdFilePath, rawShapeName, cls.name);
+            return MakeUnexpected(Failure());
+        }
+        if(found){
+            error("CSG shape '{}': must declare exactly one '[csg_shape]' evaluator class", adhdFilePath);
+            return MakeUnexpected(Failure());
+        }
+        found = true;
+        entry.shapeName = parsedName.value();
+        entry.evalInclude = PathToGenericString(adhdFilePath);
+        entry.evaluatorClassName.assign(StringView(cls.name));
+    }
+
+    if(!found){
+        error("CSG shape '{}': defines no '[csg_shape]' class implementing '{}'", adhdFilePath, s_CsgShapeEvaluatorInterfaceName);
+        return MakeUnexpected(Failure());
+    }
+
+    return entry;
+}
+
+Expected<CsgShapeCookEntry> ParseCsgShapeFromAdhd(const Path adhdFilePath, const Path repoRoot){
+    Vector<Path> includeDirectories;
+    if(!repoRoot.empty())
+        AppendOwnedPath(includeDirectories, repoRoot);
+    return ParseCsgShapeFromAdhd(adhdFilePath, Span<Path>(includeDirectories));
+}
+
+b8 AssignCsgShapeCookIds(mut CsgShapeCookEntryVector entries){
+    SortSequence<CsgShapeCookEntry>(entries, lambda[](const CsgShapeCookEntry lhs, const CsgShapeCookEntry rhs) -> b8{
+        return IsBeforeCsgShapeCookName(lhs.shapeName, rhs.shapeName);
+    });
+    HashMap<CsgShapeTypeId, Name> names;
+    names.reserve(entries.size());
+    for(usize index = 0u; index < entries.size(); ++index){
+        const Expected<CsgShapeTypeId> shapeTypeId = ResolveAndCheckCsgShapeTypeIdCollision(index, entries[index].shapeName, names);
+        if(!shapeTypeId.has_value())
+            return false;
+        entries[index].shapeTypeId = shapeTypeId.value();
+    }
+    return true;
+}
+
+Expected<ShaderInterfaceDispatchTable> BuildCsgShapeDispatchTable(const Span<CsgShapeCookEntry> entries, const Span<Path> includeDirectories){
+    ShaderInterfaceDispatchTable table;
+    table.interfaceName.assign(s_CsgShapeEvaluatorInterfaceName);
+    table.entries.reserve(entries.size());
+
+    for(const CsgShapeCookEntry entry : entries){
+        if(entry.evalInclude.empty()){
+            error("CSG shape dispatch: shape '{}' is missing an eval source path", entry.shapeName.resolvedText());
+            return MakeUnexpected(Failure());
+        }
+        String className;
+        if(!entry.evaluatorClassName.empty()){
+            className.assign(StringView(entry.evaluatorClassName));
+        }
+        else{
+            const Expected<CsgShapeCookEntry> parsed = ParseCsgShapeFromAdhd(Path(StringView(entry.evalInclude)), includeDirectories);
+            if(!parsed.has_value())
+                return MakeUnexpected(Failure());
+            if(parsed.value().shapeName != entry.shapeName){
+                error("CSG shape dispatch: '{}' declares shape '{}', expected '{}'", entry.evalInclude, parsed.value().shapeName.resolvedText(), entry.shapeName.resolvedText());
+                return MakeUnexpected(Failure());
+            }
+            className.assign(StringView(parsed.value().evaluatorClassName));
+        }
+        AppendArenaElement<ShaderInterfaceDispatchEntry>(table.entries);
+        mut ShaderInterfaceDispatchEntry dst = table.entries[table.entries.size() - 1u];
+        dst.dispatchId = entry.shapeTypeId;
+        dst.className.assign(StringView(className));
+        dst.sourcePath.assign(StringView(entry.evalInclude));
+    }
+    return table;
+}
+
+Expected<ShaderInterfaceDispatchTable> BuildCsgShapeDispatchTable(const Span<CsgShapeCookEntry> entries, const Path repoRoot){
+    Vector<Path> includeDirectories;
+    if(!repoRoot.empty())
+        AppendOwnedPath(includeDirectories, repoRoot);
+    return BuildCsgShapeDispatchTable(entries, Span<Path>(includeDirectories));
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

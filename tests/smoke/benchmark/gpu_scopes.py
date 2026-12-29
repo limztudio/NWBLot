@@ -1,0 +1,11 @@
+LIT_RENDER_SHADOW_VISIBILITY = "render.shadow_visibility"
+FRAME = "render.frame"
+CONTROLS = ("render.opaque_regular", LIT_RENDER_SHADOW_VISIBILITY, "render.deferred_lighting")
+COMPOSITE = "render.deferred_composite"
+PRESENT = "render.deferred_present"
+OBSERVED_CONTROLS = CONTROLS + (PRESENT,)
+DEPTH_WARP = "render.avboit_depth_warp"
+AVBOIT = (DEPTH_WARP, "render.avboit_integration")
+REFRACTION_CAPTURE = "render.avboit.refraction_capture"
+REFRACTION_RESOLVE = "render.avboit.refraction_resolve"
+REFRACTION = (REFRACTION_CAPTURE, REFRACTION_RESOLVE)

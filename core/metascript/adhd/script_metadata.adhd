@@ -12,3 +12,43 @@ extern enum ScriptMetadataKind : u8{
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+[cpp_name("::NWB::Core::Metascript::Adhd::ScriptEnumEntryMetadata")]
+extern class ScriptEnumEntryMetadata{
+    GlobalString name;
+    i64 value;
+};
+
+[cpp_name("::NWB::Core::Metascript::Adhd::ScriptFieldMetadata")]
+extern class ScriptFieldMetadata{
+    GlobalString name;
+    LogicFieldKind kind;
+    GlobalString auxTypeName;
+    AdhdCompilerList<ScriptEnumEntryMetadata> enumEntries;
+    GlobalString defaultAssetRef;
+    AdhdCompilerList<GlobalString> defaultAssetRefList;
+};
+
+[cpp_name("::NWB::Core::Metascript::Adhd::ExtractedScriptClassMetadata")]
+extern class ExtractedScriptClassMetadata{
+    GlobalString typeName;
+    GlobalString className;
+    AdhdCompilerList<GlobalString> parentSubsystemTypeNames;
+    AdhdCompilerList<ScriptFieldMetadata> fields;
+    usize fieldIndex(const StringView name)const;
+};
+
+[cpp_name("::NWB::Core::Metascript::Adhd::ScriptMetadataExtractor::ExtractFromFile")]
+extern b8 ExtractScriptMetadataFromFile(
+    const ScriptMetadataKind kind,
+    const GlobalPath path,
+    const auto includeDirectories,
+    mut GlobalAllocator storage,
+    mut ExtractedScriptClassMetadata metadata,
+    mut AdhdCompilerList<GlobalString> includedPaths,
+    mut AdhdCompilerList<MetascriptParseError> errors
+);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

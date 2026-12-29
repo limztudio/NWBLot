@@ -4,7 +4,7 @@ import math
 import re
 
 from probe_common import FrameProbeRecorder, NUMBER
-from window_capture_smoke import SmokeFailure
+from capture.outcome import SmokeFailure
 from probe_reference import encoded_marker, linear_rgb_bytes
 
 LIT_SKIN = "skin"

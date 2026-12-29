@@ -2,16 +2,16 @@
 """Compare exact duplicate optical volumes with matched single-volume framebuffer renders."""
 
 import argparse
-from datetime import datetime, timezone
 import json
-from pathlib import Path
 import subprocess
 import sys
+from datetime import datetime, timezone
+from pathlib import Path
 
-from refraction_gallery_smoke import CASES, COMMON_LIMIT, VARIANT_LABELS, capture, parse_selection
-from refraction_gallery_publisher import RefractionGalleryPublisher
-from window_capture_image_codec import Bmp24Codec
-from window_capture_smoke import SKIP_EXIT_CODE, SmokeFailure
+from capture.image_codec import Bmp24Codec
+from capture.outcome import SKIP_EXIT_CODE, SmokeFailure
+from refraction.gallery import CASES, COMMON_LIMIT, VARIANT_LABELS, capture, parse_selection
+from refraction.gallery_publisher import RefractionGalleryPublisher
 
 LIT_DUPLICATE_SINGLE_COOL = "duplicate_single_cool"
 LIT_DUPLICATE_SINGLE_WARM = "duplicate_single_warm"

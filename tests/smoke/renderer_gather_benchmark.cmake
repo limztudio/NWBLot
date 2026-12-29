@@ -12,8 +12,8 @@ if(NWB_BUILD_RENDERER_GATHER_BENCHMARK)
         COMMENT "Generating and cooking optional renderer gathering benchmark assets...")
     nwb_declare_executable(nwb_renderer_gather_benchmark)
     nwb_target_adhd_sources(nwb_renderer_gather_benchmark NAMESPACE "NWB::Tests::Smoke" SOURCES
-            "${CMAKE_CURRENT_LIST_DIR}/renderer_gather_benchmark_probes.adhd"
-            "${CMAKE_CURRENT_LIST_DIR}/renderer_gather_benchmark_scene_and_runtime.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/benchmark/renderer_gather_benchmark_probes.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/benchmark/renderer_gather_benchmark_scene_and_runtime.adhd"
             "${CMAKE_CURRENT_LIST_DIR}/subsystems/renderer_gather_benchmark_subsystem.adhd"
         )
     nwb_configure_runtime_smoke_target(nwb_renderer_gather_benchmark "${_nwb_gather_runtime_root}" "project/project"

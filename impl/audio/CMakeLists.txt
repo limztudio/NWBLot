@@ -30,4 +30,4 @@ target_link_libraries(nwb_audio_music_player PUBLIC nwb_audio_music nwb_assets_a
 
 nwb_declare_static_library(nwb_audio_streams)
 nwb_target_adhd_sources(nwb_audio_streams NAMESPACE "NWB::Impl" SOURCES "${CMAKE_CURRENT_LIST_DIR}/clip_stream.adhd")
-target_link_libraries(nwb_audio_streams PUBLIC nwb_assets_audio nwb_filesystem)
+target_link_libraries(nwb_audio_streams PUBLIC nwb_assets_audio_decoder nwb_filesystem)

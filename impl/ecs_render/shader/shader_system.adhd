@@ -3,7 +3,6 @@
 
 
 #include <impl/assets_scene/asset.adhd>
-#include <impl/assets_graphics/components.adhd>
 #include <impl/assets_shader/loader.adhd>
 
 

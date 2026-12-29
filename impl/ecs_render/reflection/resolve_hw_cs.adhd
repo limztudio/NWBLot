@@ -261,7 +261,7 @@
 #define NWB_OPTICAL_CLOSED_MEDIA 0
 #endif
 
-#include "impl/ecs_render/raytrace/optical_dispatch.adhd"
+#include "impl/ecs_render/refraction/optical_dispatch.adhd"
 #include "common.adhd"
 
 #include "impl/ecs_render/raytrace/material_context_slots_types.adhd"
@@ -286,15 +286,15 @@
 #endif
 
 #if NWB_REFLECTION_OPTICAL_TRANSPORT
-#include "impl/ecs_render/raytrace/optical_bounds.adhd"
+#include "impl/ecs_render/optics/optical_bounds.adhd"
 #if NWB_REFLECTION_OPTICAL_FAST
-#include "impl/ecs_render/raytrace/optical_transport_constants.adhd"
+#include "impl/ecs_render/optics/optical_transport_constants.adhd"
 #include "impl/ecs_render/optics/ray_precision.adhd"
 #if NWB_REFLECTION_DEFERRED_SHADE && NWB_RT_CSG_ENABLED
 #include "impl/ecs_render/csg/ray_streaming_common.adhd"
 #endif
 #else
-#include "impl/ecs_render/raytrace/optical_transport.adhd"
+#include "impl/ecs_render/optics/optical_transport.adhd"
 #endif
 #endif
 

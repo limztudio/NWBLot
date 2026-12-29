@@ -3,7 +3,7 @@ nwb_target_adhd_sources(nwb_ui_name_cases NAMESPACE "NWB::Tests::UiCases" SOURCE
 nwb_target_adhd_sources(nwb_ui_name_cases NAMESPACE "NWB::Tests::UiFixtureText" SOURCES "${CMAKE_CURRENT_LIST_DIR}/fixture_text_shaping.adhd")
 nwb_target_adhd_sources(nwb_ui_name_cases NAMESPACE "NWB::UiMultilineTests" SOURCES "${CMAKE_CURRENT_LIST_DIR}/multiline_fixture.adhd")
 nwb_target_adhd_sources(nwb_ui_name_cases NAMESPACE "UiTestSupport" SOURCES "${CMAKE_CURRENT_LIST_DIR}/native_input.adhd")
-target_link_libraries(nwb_ui_name_cases PUBLIC nwb_ecs_ui nwb_ui_edit nwb_ui_text nwb_test_common_names)
+target_link_libraries(nwb_ui_name_cases PUBLIC nwb_ecs_ui nwb_ui_edit nwb_ui_text nwb_test_common)
 
 nwb_declare_gtest_executable(nwb_ui_tests)
 nwb_target_adhd_sources(nwb_ui_tests NAMESPACE "NWB::Impl::Ui" SOURCES "${CMAKE_CURRENT_LIST_DIR}/snapshot_fault_fixture.adhd")
@@ -18,3 +18,6 @@ set_source_files_properties(
 target_include_directories(nwb_ui_tests PRIVATE "${CMAKE_CURRENT_LIST_DIR}")
 target_link_libraries(nwb_ui_tests PRIVATE nwb_ui_name_cases nwb_ui_gpu nwb_ui_images nwb_ui_edit nwb_ui_widgets nwb_ui nwb_ui_text nwb_assets_font_atlas)
 target_compile_definitions(nwb_ui_tests PRIVATE NWB_TEST_FONT_DIRECTORY="${CMAKE_SOURCE_DIR}/impl/assets/ui/fonts/default")
+
+nwb_add_python_unit(nwb_ui_skin_publication_unit "${PROJECT_SOURCE_DIR}" "test_skin_publication.py")
+set_tests_properties(nwb_ui_skin_publication_unit PROPERTIES TIMEOUT 240)

@@ -8,7 +8,7 @@
 #include <core/os/window/surface.h>
 #include <core/graphics/api.h>
 #include <core/task/cpu/scheduler.h>
-#include <core/graphics/gpu_timing.h>
+#include <core/graphics/timing/gpu_timing.h>
 #include <core/graphics/runtime/render_pass_collection.h>
 #include <core/graphics/runtime/standalone_service.h>
 

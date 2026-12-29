@@ -1,0 +1,141 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#pragma once
+
+
+#include "backend_context.h"
+#include <core/graphics/vulkan/arena_names.h>
+#include <core/graphics/vulkan/diagnostics/aftermath.h>
+#include <core/graphics/vulkan/presentation/swap_chain_presentation.h>
+
+#include <core/common/log.h>
+
+#include <global/text_utils.h>
+
+#ifdef FOUNDATION_PLATFORM_WINDOWS
+#include <windows.h>
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_VULKAN_BEGIN
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+namespace VulkanDetail{
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+using ScratchString = AString<Alloc::ScratchArena>;
+using ScratchStringStream = AStringStream<Alloc::ScratchArena>;
+
+static constexpr u64 s_BytesPerMiB = 1024ull * 1024ull;
+static constexpr VkXYColorEXT s_Hdr10DisplayPrimaryRed = { 0.708f, 0.292f };
+static constexpr VkXYColorEXT s_Hdr10DisplayPrimaryGreen = { 0.170f, 0.797f };
+static constexpr VkXYColorEXT s_Hdr10DisplayPrimaryBlue = { 0.131f, 0.046f };
+static constexpr VkXYColorEXT s_Hdr10WhitePointD65 = { 0.3127f, 0.3290f };
+static constexpr f32 s_Hdr10MasteringPeakLuminance = 1000.0f;
+static constexpr f32 s_Hdr10MinimumLuminance = 0.005f;
+static constexpr f32 s_Hdr10MaximumFrameAverageLightLevel = 400.0f;
+static constexpr u32 s_Hdr10MetadataSwapChainCount = 1u;
+
+#if !defined(NWB_FINAL)
+inline constexpr StringView s_UnknownDebugLabel = "unknown";
+inline constexpr StringView s_DisabledQueueReason = "disabled";
+#endif
+inline constexpr AStringView s_ValidationLayerName = "VK_LAYER_KHRONOS_validation";
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[[nodiscard]] inline constexpr GpuQueueCapability::Mask QueueCapabilitiesForQueueFlags(const VkQueueFlags queueFlags)noexcept{
+    u8 capabilities = 0u;
+    if((queueFlags & VK_QUEUE_GRAPHICS_BIT) != 0u){
+        capabilities |= static_cast<u8>(GpuQueueCapability::Graphics);
+        capabilities |= static_cast<u8>(GpuQueueCapability::Transfer);
+    }
+    if((queueFlags & VK_QUEUE_COMPUTE_BIT) != 0u){
+        capabilities |= static_cast<u8>(GpuQueueCapability::Compute);
+        capabilities |= static_cast<u8>(GpuQueueCapability::Transfer);
+    }
+    if((queueFlags & VK_QUEUE_TRANSFER_BIT) != 0u)
+        capabilities |= static_cast<u8>(GpuQueueCapability::Transfer);
+    return static_cast<GpuQueueCapability::Mask>(capabilities);
+}
+
+template<typename T>
+static T MakeVkFeatureStruct(VkStructureType sType)noexcept(noexcept(T{}) && noexcept(static_cast<T*>(nullptr)->sType = sType) && noexcept(static_cast<T*>(nullptr)->pNext = nullptr) && IsNothrowMoveConstructible_V<T> && IsNothrowDestructible_V<T>){
+    T feature = {};
+    feature.sType = sType;
+    feature.pNext = nullptr;
+    return feature;
+}
+
+struct OptionalDeviceFeatureSet{
+    VkPhysicalDeviceAccelerationStructureFeaturesKHR accelerationStructure = MakeVkFeatureStruct<VkPhysicalDeviceAccelerationStructureFeaturesKHR>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR);
+    VkPhysicalDeviceRayTracingPipelineFeaturesKHR rayTracingPipeline = MakeVkFeatureStruct<VkPhysicalDeviceRayTracingPipelineFeaturesKHR>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_PIPELINE_FEATURES_KHR);
+    VkPhysicalDeviceRayQueryFeaturesKHR rayQuery = MakeVkFeatureStruct<VkPhysicalDeviceRayQueryFeaturesKHR>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR);
+    VkPhysicalDeviceOpacityMicromapFeaturesEXT opacityMicromap = MakeVkFeatureStruct<VkPhysicalDeviceOpacityMicromapFeaturesEXT>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_OPACITY_MICROMAP_FEATURES_EXT);
+    VkPhysicalDeviceClusterAccelerationStructureFeaturesNV clusterAccelerationStructure = MakeVkFeatureStruct<VkPhysicalDeviceClusterAccelerationStructureFeaturesNV>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_CLUSTER_ACCELERATION_STRUCTURE_FEATURES_NV);
+    VkPhysicalDeviceRayTracingInvocationReorderFeaturesNV rayTracingInvocationReorder = MakeVkFeatureStruct<VkPhysicalDeviceRayTracingInvocationReorderFeaturesNV>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_INVOCATION_REORDER_FEATURES_NV);
+    VkPhysicalDeviceRayTracingInvocationReorderFeaturesEXT rayTracingInvocationReorderExt = MakeVkFeatureStruct<VkPhysicalDeviceRayTracingInvocationReorderFeaturesEXT>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_INVOCATION_REORDER_FEATURES_EXT);
+    VkPhysicalDeviceRayTracingLinearSweptSpheresFeaturesNV rayTracingLinearSweptSpheres = MakeVkFeatureStruct<VkPhysicalDeviceRayTracingLinearSweptSpheresFeaturesNV>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_LINEAR_SWEPT_SPHERES_FEATURES_NV);
+    VkPhysicalDeviceMeshShaderFeaturesEXT meshShader = MakeVkFeatureStruct<VkPhysicalDeviceMeshShaderFeaturesEXT>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MESH_SHADER_FEATURES_EXT);
+    VkPhysicalDeviceDescriptorBufferFeaturesEXT descriptorBuffer = MakeVkFeatureStruct<VkPhysicalDeviceDescriptorBufferFeaturesEXT>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_BUFFER_FEATURES_EXT);
+    VkPhysicalDeviceFaultFeaturesEXT deviceFault = MakeVkFeatureStruct<VkPhysicalDeviceFaultFeaturesEXT>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FAULT_FEATURES_EXT);
+};
+
+[[nodiscard]] Format::Enum GetBackBufferFormat(const DeviceCreationParameters& params)noexcept;
+
+[[nodiscard]] inline constexpr b8 SupportsRequestedValue(VkBool32 requested, VkBool32 supported)noexcept{
+    return requested != VK_TRUE || supported == VK_TRUE;
+}
+
+#if !defined(NWB_FINAL)
+[[nodiscard]] ScratchString VulkanVersionToString(Alloc::ScratchArena& arena, u32 version);
+
+[[nodiscard]] AStringView PhysicalDeviceTypeToString(VkPhysicalDeviceType type)noexcept;
+[[nodiscard]] AStringView SwapChainFormatToString(VkFormat format)noexcept;
+[[nodiscard]] AStringView ColorSpaceToString(VkColorSpaceKHR colorSpace)noexcept;
+[[nodiscard]] AStringView PresentModeToString(VkPresentModeKHR mode)noexcept;
+#endif
+void SetHdr10Metadata(const VolkDeviceTable& deviceDispatch, VkDevice device, VkSwapchainKHR swapChain);
+[[nodiscard]] u64 GetDeviceLocalMemoryBytes(const VolkInstanceTable& instanceDispatch, VkPhysicalDevice physicalDevice);
+void PopulateAdapterInfo(const VolkInstanceTable& instanceDispatch, VkPhysicalDevice physicalDevice, AdapterInfo& outAdapter);
+
+
+template<typename FeatureT>
+inline void AppendFeatureStruct(void*& pNext, FeatureT& feature)noexcept{
+    feature.pNext = static_cast<decltype(feature.pNext)>(pNext);
+    pNext = &feature;
+}
+
+#if !defined(NWB_FINAL)
+[[nodiscard]] AStringView DebugUtilsSeverityToString(VkDebugUtilsMessageSeverityFlagBitsEXT severity)noexcept;
+VKAPI_ATTR VkBool32 VKAPI_CALL VulkanDebugCallback(VkDebugUtilsMessageSeverityFlagBitsEXT severity, VkDebugUtilsMessageTypeFlagsEXT types, const VkDebugUtilsMessengerCallbackDataEXT* callbackData, void* userData);
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_VULKAN_END
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

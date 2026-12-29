@@ -8,7 +8,7 @@
 #include "backend_selection/configuration.h"
 
 #if NWB_GRAPHICS_BACKEND_VULKAN
-#include "vulkan/backend_context.h"
+#include <core/graphics/vulkan/context/backend_context.h>
 #endif
 
 

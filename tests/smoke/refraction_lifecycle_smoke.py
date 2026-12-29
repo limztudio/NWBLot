@@ -4,15 +4,15 @@
 import argparse
 import json
 import os
-from pathlib import Path
 import re
 import subprocess
 import sys
+from pathlib import Path
 
-from refraction_lifecycle_analysis import PHASES, RefractionLifecycleAnalysis
-from smoke_capture_suite import add_capture_suite_arguments
-from window_capture_image_codec import Bmp24Codec
-from window_capture_smoke import SKIP_EXIT_CODE, SmokeFailure
+from capture.image_codec import Bmp24Codec
+from capture.outcome import SKIP_EXIT_CODE, SmokeFailure
+from capture.suite import add_capture_suite_arguments
+from refraction.lifecycle_analysis import PHASES, RefractionLifecycleAnalysis
 
 
 def capture_route(args, name, hardware):

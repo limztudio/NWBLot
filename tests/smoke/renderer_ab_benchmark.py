@@ -8,38 +8,57 @@ Correctness qualification is separate; this runner never captures framebuffers.
 """
 
 import argparse
-from dataclasses import asdict, dataclass
 import math
-from pathlib import Path
-import subprocess
 import sys
 import time
+from dataclasses import asdict
+from pathlib import Path
 from types import SimpleNamespace
 
-LIT_MINIMUM_WARMUP_INTERVALS = 2
+from benchmark.benchmark_identity import Arm, RendererBenchmarkIdentity
+from benchmark.experiment_statistics import PairedExperimentAnalysis
+from benchmark.gpu_scopes import FRAME
+from benchmark.gpu_timing_evidence import GpuTimingEvidence
+from benchmark.gpu_timing_parse import (
+    MAXIMUM_INCONCLUSIVE_POSITIVE_INTERVALS,
+    load_name_symbols,
+)
+from benchmark.paired_trials import run_benchmark_main, run_paired_trials
+from benchmark.sources import runner_source_paths
+from benchmark.trial_comparison import RendererTrialComparison
+from benchmark.volume_identity import file_identity
+from benchmark.wall_frame_evidence import (
+    SYNTHETIC_FRAME_REASON,
+    WALL_FRAME_POLICY,
+    RendererWallFrameEvidence,
+)
+from benchmark.workload_log_policy import RendererWorkloadLogPolicy
+from benchmark.workload_registry import (
+    LIT_TRANSPARENT_MULTI,
+    RendererWorkloadRegistry,
+    configure_environment,
+    validate_coverage,
+    validate_inactive_scopes,
+)
+from capture.environment import build_launch_environment
+from capture.outcome import SmokeFailure, write_status
+from capture.output_reader import ensure_process_running, require_normal_process_exit
+from capture.reporting import write_failure_report, write_json
+from capture.runtime import (
+    create_capture_backend,
+    launch_logserver,
+    launch_testbed,
+    shutdown_logserver_and_collect,
+)
+from capture.termination import CaptureProcessTermination
+from caustic.qualification import validate_report
+from caustic.workload import CausticWorkload
+from reflection.gpu_coverage import DEPTH_RANGE_POLICY, HARDWARE
+from reflection.timing import LIT_POSITIVE_FRAME_REPORTS
 
+LIT_MINIMUM_WARMUP_INTERVALS = 2
 LIT_WINDOW_TIMEOUT_SECONDS = 30.0
 LIT_PROCESS_POLL_SECONDS = .1
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ab"))
-from gpu_timing_parse import MAXIMUM_INCONCLUSIVE_POSITIVE_INTERVALS, load_name_symbols
-from experiment_statistics import PairedExperimentAnalysis
-import reflection_benchmark as reflection
-from reflection_gpu_coverage import DEPTH_RANGE_POLICY, FRAME, HARDWARE, ReflectionGpuCoverage
-import caustic_timing_qualification as caustic
-from caustic_workload import CausticWorkload
-from reflection_benchmark import LIT_POSITIVE_FRAME_REPORTS
-from gpu_timing_evidence import GpuTimingEvidence
-from renderer_wall_frame_evidence import WALL_FRAME_POLICY, SYNTHETIC_FRAME_REASON, RendererWallFrameEvidence
-from renderer_workload_log_policy import RendererWorkloadLogPolicy
-from renderer_trial_comparison import RendererTrialComparison
-from renderer_workload_registry import LIT_TRANSPARENT_MULTI, RendererWorkloadRegistry
-from smoke_volume_identity import file_identity
-from renderer_benchmark_identity import RendererBenchmarkIdentity
-from smoke_failure_reporting import write_failure_report
-from window_capture_termination import CaptureProcessTermination
-from window_capture_smoke import (SmokeFailure, SmokeSkip, build_launch_environment, create_capture_backend, ensure_process_running, launch_logserver, launch_testbed,
-    require_normal_process_exit, shutdown_logserver_and_collect, window_capture_source_paths, write_json, write_status,)
 
 LIT_RETAINED_REPORT_RANGE = "retained_report_range"
 LIT_WALL_FRAME = "wall_frame"
@@ -51,9 +70,8 @@ LIT_HARDWARE = "hardware"
 LIT_HYBRID = "hybrid"
 LIT_TIMING_IN_FLIGHT_RANGES = "timing_in_flight_ranges"
 LIT_REFLECTION_POLICY = "reflection_policy"
-LIT_NWB_GPU_TIMING_FILE = "NWB_GPU_TIMING_FILE"
-LIT_GPU_SAMPLES = "gpu_samples"
-LIT_MEAN_MS = "mean_ms"
+
+
 LIT_REPORTS = "reports"
 LIT_UTF_8 = "utf-8"
 LIT_EXECUTABLE = "executable"
@@ -66,7 +84,7 @@ LIT_CANDIDATE = "candidate"
 LIT_SCOPES = "scopes"
 LIT_SECONDARY_SCOPE = "secondary_scope"
 LIT_CONTROLS = "controls"
-LIT_COMPLETED_TRIALS = "completed_trials"
+
 LIT_APPLICATION_ARGS = "application_args"
 LIT_RENDERER_A_B_BENCHMARK = "renderer A/B benchmark"
 LIT_RUNTIME_LOG = "runtime.log"
@@ -79,57 +97,6 @@ LIT_CONTROL_FLOOR_MS = "control_floor_ms"
 LIT_CAPTURE = "capture"
 LIT_MAIN = "__main__"
 LIT_APPEND = "append"
-
-
-@dataclass(frozen=True)
-class Arm:
-    name: str
-    executable: Path
-    runtime: Path
-    source_manifest: Path
-
-
-def configure_environment(base, workload, timing_file):
-    env = dict(base)
-    for key in ("VK_INSTANCE_LAYERS", "VK_LOADER_LAYERS_ENABLE"):
-        if env.get(key, "").strip():
-            raise SmokeFailure(f"explicit validation layer override is incompatible with timing: {key}")
-    for key in tuple(env):
-        if (key.startswith("NWB_") and ("SMOKE" in key or key.startswith("NWB_TRANSPARENT_"))) \
-            or key.startswith("NWB_RENDERER_BASELINE_") or key.startswith("NWB_SOFT_SHADOW_TEST_") or key == LIT_NWB_GPU_TIMING_FILE:
-            del env[key]
-    if workload.reflection_policy is not None:
-        return reflection.timed_environment(env, RendererWorkloadLogPolicy.reflection_arguments(workload), workload.reflection_policy.variant, timing_file)
-    overrides = dict(workload.environment_overrides)
-    overrides[LIT_NWB_GPU_TIMING_FILE] = str(timing_file)
-    env.update(overrides)
-    return env, overrides
-
-
-def validate_inactive_scopes(scopes, workload):
-    unexpected = [scope for scope in workload.inactive_scopes if scope in scopes]
-    if unexpected:
-        raise SmokeFailure("inactive scopes recorded GPU work: " + ", ".join(unexpected))
-
-
-def validate_coverage(scopes, workload, report_count, minimum_frames):
-    validate_inactive_scopes(scopes, workload)
-    if workload.reflection_policy is not None:
-        policy = workload.reflection_policy
-        ReflectionGpuCoverage.validate_coverage(scopes, policy.variant, report_count, minimum_frames, policy.history_samples)
-    missing = [scope for scope in workload.scopes if scope not in scopes]
-    if missing:
-        raise SmokeFailure("missing completed GPU scopes: " + ", ".join(missing))
-    frames = scopes[FRAME][LIT_GPU_SAMPLES]
-    if frames < minimum_frames or scopes[FRAME][LIT_MEAN_MS] <= 0:
-        raise SmokeFailure("insufficient completed GPU frame samples")
-    for name, multiplier in workload.scope_multipliers:
-        scope = scopes[name]
-        if scope[LIT_REPORTS] < math.ceil(report_count * .75):
-            raise SmokeFailure(f"scope {name} is absent from too many publications")
-        expected = frames * multiplier
-        if abs(scope[LIT_GPU_SAMPLES] - expected) > max(2 * multiplier, expected * .02):
-            raise SmokeFailure(f"scope {name} sample ratio differs from {multiplier} range(s) per frame")
 
 
 def acquire_trial(args, arm, workload, block, position, symbols):
@@ -307,13 +274,9 @@ def run(args):
     if workload.validate_log is RendererWorkloadLogPolicy.caustic_log:
         for arm in arms:
             path = getattr(args, arm.name + "_caustic_qualification")
-            qualification[arm.name], paths = caustic.validate_report(path, identities[arm.name])
+            qualification[arm.name], paths = validate_report(path, identities[arm.name])
             qualification_paths.extend(paths)
-    local_modules = ("renderer_trial_comparison", "renderer_workload_registry", "renderer_workload_log_policy", "renderer_wall_frame_evidence", "gpu_timing_evidence", "renderer_benchmark_identity", "reflection_benchmark", "reflection_workload_qualification", "reflection_gpu_coverage", "experiment_statistics", "gpu_timing_parse", "name_symbols", "smoke_volume_identity", "caustic_timing_qualification", "caustic_footprint", "caustic_workload")
-    shared_paths = [Path(__file__), args.logserver_executable, *qualification_paths, *window_capture_source_paths()]
-    shared_paths.extend(Path(sys.modules[name].__file__) for name in local_modules)
-    if args.namesym:
-        shared_paths.append(args.namesym)
+    shared_paths = [args.logserver_executable, *qualification_paths, *runner_source_paths(__file__)]
     shared = {str(path.resolve()): file_identity(path) for path in shared_paths}
     orders = [[arm.name for arm in row] for row in PairedExperimentAnalysis(args.order_seed).balanced_orders(arms, args.blocks)]
     symbols = load_name_symbols(args.namesym, workload.observed_scopes)
@@ -354,38 +317,6 @@ def _finish_ab_report(args, plan, trials, orders, workload):
     write_json(args.output_directory / LIT_REPORT_JSON, {"plan": plan, "trials": trials, LIT_COMPARISON: comparison}, sort_keys=True, allow_nan=False)
     write_status(f"Renderer A/B complete: {args.output_directory / LIT_REPORT_JSON}")
     return 0
-
-
-def run_paired_trials(args, arms, orders, identities, shared, *, acquire_fn, status_fn, mismatch_message, finish_fn, write_trial_summary=False):
-    trials = []
-    signature = None
-    by_name = {arm.name: arm for arm in arms}
-    try:
-        for block, row in enumerate(orders):
-            for position, name in enumerate(row):
-                RendererBenchmarkIdentity.verify_frozen(arms, identities, shared)
-                write_status(status_fn(block, name))
-                trial = acquire_fn(args, by_name[name], block, position)
-                RendererBenchmarkIdentity.verify_frozen(arms, identities, shared)
-                if signature is not None and trial[LIT_RUNTIME_SIGNATURE] != signature:
-                    raise SmokeFailure(mismatch_message)
-                signature = trial[LIT_RUNTIME_SIGNATURE]
-                if write_trial_summary:
-                    write_json(Path(trial[LIT_ARTIFACTS]) / "summary.json", trial, sort_keys=True, allow_nan=False)
-                trials.append(trial)
-                write_json(args.output_directory / "trials.json", trials, sort_keys=True, allow_nan=False)
-        return finish_fn(trials)
-    except Exception as error:
-        write_failure_report(lambda path, payload: write_json(path, payload, sort_keys=True, allow_nan=False), args.output_directory / "failure.json", {"error": str(error), LIT_COMPLETED_TRIALS: len(trials)})
-        raise
-
-
-def run_benchmark_main(parse_fn, run_fn, argv=None):
-    try:
-        return run_fn(parse_fn(argv))
-    except (SmokeFailure, SmokeSkip, OSError, ValueError, subprocess.SubprocessError) as error:
-        write_status(f"FAIL: {error}")
-        return 1
 
 
 def main(argv=None):

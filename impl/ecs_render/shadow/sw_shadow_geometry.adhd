@@ -5,9 +5,9 @@
 #include "sw_binding_slots.adhd"
 #include "impl/ecs_render/bvh/constants.adhd"
 #include "impl/ecs_render/bvh/bvh_common.adhd"
-#include "impl/ecs_render/bvh/ray_vertex_attrib.adhd"
+#include "impl/ecs_mesh/gpu/ray_vertex_attrib.adhd"
 #include "impl/ecs_render/bvh/sw_instance.adhd"
-#include "impl/assets_graphics/common/math.adhd"
+#include "impl/graphics/common/math.adhd"
 #include "impl/ecs_render/bvh/instance_material.adhd"
 #include "impl/ecs_render/bvh/bindless_heap_rt.adhd"
 

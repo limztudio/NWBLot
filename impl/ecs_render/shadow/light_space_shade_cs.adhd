@@ -6,11 +6,11 @@
 #define NWB_LIGHT_SPACE_CSG_SHADE 0
 #endif
 
-#include "impl/assets_graphics/common/shader_math.adhd"
+#include "impl/graphics/common/shader_math.adhd"
 #include "light_space_scene.adhd"
 #include "light_space_interpolation.adhd"
 #include "shadow_surface.adhd"
-#include "impl/ecs_render/mesh/surface_dispatch.adhd"
+#include "impl/ecs_render/material/surface_dispatch.adhd"
 #include "shadow_integrate.adhd"
 
 

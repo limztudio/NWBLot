@@ -1,0 +1,155 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_material/cook/entry.adhd>
+#include <impl/assets_shader/cook/shader_metadata.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class MaterialPixelShaderPendingUpdate{
+    public usize entryIndex = 0u;
+    public Name shaderName = s_NameNone;
+    public String rawShaderName;
+}
+
+b8 ShouldEmitMaterialAvboitPixelShader(const b8 transparent, const StringView surfaceSource){
+    return transparent && !surfaceSource.empty();
+}
+
+b8 ShouldEmitGeneratedMaterialPixelShader(const b8 hasExplicitShaders, const StringView surfaceSource){
+    return !hasExplicitShaders && !surfaceSource.empty();
+}
+
+Expected<Vector<ShaderCookEntry>> BuildMaterialPassPixelShaderEntries(
+    const Name sharedMesh,
+    const MaterialPixelPass pass,
+    const MaterialPixelShaderPassSpec spec,
+    const Span<Path> includeDirectories,
+    mut Span<MaterialCookEntry> entries
+){
+    if(spec.authoring.empty() || spec.pipelineClass.empty() || spec.surfaceInterface.empty() || spec.prefix.empty()){
+        error("Material cook: pixel shader pass spec is incomplete");
+        return MakeUnexpected(Failure());
+    }
+    const StringView archiveStageText = ArchiveStageTextFromShaderType(spec.stage);
+    const StringView slangStageText = SlangStageTextFromShaderType(spec.stage);
+    if(archiveStageText.empty() || slangStageText.empty()){
+        error("Material cook: pixel shader pass spec uses unsupported shader stage");
+        return MakeUnexpected(Failure());
+    }
+
+    const b8 mainPass = pass == MaterialPixelPass::Surface;
+    usize count = 0u;
+    for(const MaterialCookEntry entry : entries){
+        if(mainPass && ShouldEmitGeneratedMaterialPixelShader(!entry.stageShaders.empty(), entry.surfaceSource))
+            ++count;
+        if(!mainPass && ShouldEmitMaterialAvboitPixelShader(entry.transparent, entry.surfaceSource))
+            ++count;
+    }
+
+    Vector<ShaderCookEntry> generated;
+    generated.reserve(count);
+    Vector<MaterialPixelShaderPendingUpdate> pendingUpdates;
+    pendingUpdates.reserve(count);
+    HashMap<String, String> surfaceClassCache;
+    surfaceClassCache.reserve(count);
+    Vector<StringView> templateArgViews;
+    templateArgViews.reserve(1u);
+
+    String errMsg;
+    String ep;
+    for(usize idx = 0u; idx < entries.size(); ++idx){
+        const MaterialCookEntry entry = entries[idx];
+        if(mainPass){
+            if(!ValidateMaterialGeneratedPixelShaderEntry(entry.virtualPathText(), !entry.stageShaders.empty(), !entry.surfaceSource.empty(), entry.materialInterface))
+                return MakeUnexpected(Failure());
+            if(!entry.stageShaders.empty())
+                continue;
+        }
+        else{
+            if(!ShouldEmitMaterialAvboitPixelShader(entry.transparent, entry.surfaceSource))
+                continue;
+            if(!ValidateTransparentMaterialInterface(entry.virtualPathText(), entry.materialInterface, spec.passLabel))
+                return MakeUnexpected(Failure());
+        }
+
+        String surfaceClassName;
+        if(surfaceClassCache.contains(entry.surfaceSource)){
+            surfaceClassName.assign(StringView(surfaceClassCache.at(entry.surfaceSource)));
+        }
+        else{
+            errMsg.clear();
+            if(!ExtractAdhdAttributedInterfaceClass(Path(StringView(entry.surfaceSource)), includeDirectories, s_MaterialSurfaceAttrName, spec.surfaceInterface, StringView(entry.surfaceName), surfaceClassName, errMsg)){
+                error("Material cook: material '{}' failed to inspect surface '{}': {}", entry.virtualPathText(), entry.surfaceSource, errMsg);
+                return MakeUnexpected(Failure());
+            }
+            surfaceClassCache.emplace(entry.surfaceSource, surfaceClassName);
+        }
+
+        ep.clear();
+        templateArgViews.clear();
+        templateArgViews.push_back(StringView(surfaceClassName));
+        if(!FormatAdhdProgrammaticPipelineEntryPoint(spec.pipelineClass, Span<StringView>(templateArgViews), slangStageText, ep)){
+            error("Material cook: failed to format programmatic entrypoint for material '{}' pass '{}'", entry.virtualPathText(), spec.pipelineClass);
+            return MakeUnexpected(Failure());
+        }
+
+        String fullName(spec.prefix);
+        fullName.append(entry.virtualPathText());
+        const Expected<Name> name = ParseNameText(StringView(fullName));
+        if(!name.has_value()){
+            if(mainPass)
+                error("Material cook: generated pixel shader name is invalid for material '{}'", entry.virtualPathText());
+            else
+                error("Material cook: generated AVBOIT {} pixel shader name is invalid for material '{}'", spec.passLabel, entry.virtualPathText());
+            return MakeUnexpected(Failure());
+        }
+
+        AppendArenaElement<ShaderCookEntry>(generated);
+        mut ShaderCookEntry shader = generated[generated.size() - 1u];
+        shader.name.assign(StringView(fullName));
+        shader.archiveStage = archiveStageText;
+        shader.stage = archiveStageText;
+        shader.entryPoint.assign(StringView(ep));
+        shader.source.assign(spec.authoring);
+        shader.emitOnlyProgrammaticGpuEntrypoints = true;
+
+        ShaderProgrammaticInstantiation inst;
+        inst.targetName.assign(spec.pipelineClass);
+        inst.templateArgs.emplace_back(StringView(surfaceClassName));
+        inst.extraModulePaths.emplace_back(StringView(entry.surfaceSource));
+        inst.shaderCustomName.assign(StringView(fullName));
+        shader.programmaticInstantiation = Optional<ShaderProgrammaticInstantiation>(inst);
+
+        AppendArenaElement<MaterialPixelShaderPendingUpdate>(pendingUpdates);
+        mut MaterialPixelShaderPendingUpdate update = pendingUpdates[pendingUpdates.size() - 1u];
+        update.entryIndex = idx;
+        update.shaderName = name.value();
+        update.rawShaderName.assign(StringView(fullName));
+    }
+
+    for(const MaterialPixelShaderPendingUpdate update : pendingUpdates){
+        mut MaterialCookEntry entry = entries[update.entryIndex];
+        if(mainPass){
+            if(!entry.stageShaders.emplace(ShaderType::PixelStage, AssetRef<IShader>(update.shaderName)).second
+                || !entry.stageShaders.emplace(ShaderType::MeshStage, AssetRef<IShader>(sharedMesh)).second){
+                error("Material cook: failed to assign generated stage shaders for material '{}'", entry.virtualPathText());
+                return MakeUnexpected(Failure());
+            }
+        }
+        else if(pass == MaterialPixelPass::Accumulate)
+            entry.avboitAccumulatePixelShaderName.assign(StringView(update.rawShaderName));
+        else if(pass == MaterialPixelPass::Occupancy)
+            entry.avboitOccupancyPixelShaderName.assign(StringView(update.rawShaderName));
+        else
+            entry.avboitRefractionCapturePixelShaderName.assign(StringView(update.rawShaderName));
+    }
+    return generated;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

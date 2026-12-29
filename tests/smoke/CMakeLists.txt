@@ -9,36 +9,13 @@ if(TARGET nwb_logserver AND Python3_Interpreter_FOUND)
 endif()
 
 nwb_declare_gtest_executable(nwb_audio_device_smoke)
-nwb_target_adhd_sources(nwb_audio_device_smoke NAMESPACE "NWB::Tests::AudioSmoke" SOURCES "${CMAKE_CURRENT_LIST_DIR}/audio_device.adhd")
+nwb_target_adhd_sources(nwb_audio_device_smoke NAMESPACE "NWB::Tests::AudioSmoke" SOURCES "${CMAKE_CURRENT_LIST_DIR}/audio/audio_device.adhd")
 target_link_libraries(nwb_audio_device_smoke PRIVATE nwb_audio_effects)
 set_tests_properties(nwb_audio_device_smoke PROPERTIES TIMEOUT 30 SKIP_REGULAR_EXPRESSION "No playback device available")
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND Python3_Interpreter_FOUND)
     add_test(NAME nwb_audio_device_recovery COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_LIST_DIR}/audio_device_recovery.py" "$<TARGET_FILE:nwb_audio_device_smoke>")
     set_tests_properties(nwb_audio_device_recovery PROPERTIES SKIP_RETURN_CODE ${NWB_TEST_SKIP_RETURN_CODE} TIMEOUT 75)
 endif()
-
-nwb_declare_static_library(nwb_presentation_smoke_types)
-nwb_target_adhd_sources(nwb_presentation_smoke_types NAMESPACE "NWB::Tests::Smoke" SOURCES
-    "${CMAKE_CURRENT_LIST_DIR}/presentation_types.adhd"
-    "${CMAKE_CURRENT_LIST_DIR}/scene_types.adhd"
-    "${CMAKE_CURRENT_LIST_DIR}/smoke_environment.adhd"
-    "${CMAKE_CURRENT_LIST_DIR}/gpu_pass_timing_probe.adhd"
-    "${CMAKE_CURRENT_LIST_DIR}/smoke_cpu_gpu_timing_probe.adhd"
-)
-target_link_libraries(nwb_presentation_smoke_types PUBLIC nwb_common nwb_alloc nwb_perf nwb_test_common_names nwb_loader_runtime_constants)
-
-nwb_declare_gtest_executable(nwb_presentation_fps_probe_tests)
-nwb_target_adhd_sources(nwb_presentation_fps_probe_tests NAMESPACE "NWB::Tests::Smoke" SOURCES "${CMAKE_CURRENT_LIST_DIR}/presentation_fps_probe_tests.adhd")
-target_link_libraries(nwb_presentation_fps_probe_tests PRIVATE nwb_common nwb_presentation_smoke_types)
-
-
-nwb_declare_gtest_executable(nwb_skinning_benchmark_pose_tests)
-nwb_target_adhd_sources(nwb_skinning_benchmark_pose_tests NAMESPACE "NWB::Tests::Smoke" SOURCES "${CMAKE_CURRENT_LIST_DIR}/skinning_benchmark_pose_tests.adhd")
-target_link_libraries(nwb_skinning_benchmark_pose_tests PRIVATE nwb_ecs_skeleton nwb_ecs nwb_common nwb_alloc nwb_presentation_smoke_types)
-
-nwb_declare_gtest_executable(nwb_csg_shadow_mode_tests)
-nwb_target_adhd_sources(nwb_csg_shadow_mode_tests NAMESPACE "NWB::Tests::Smoke" SOURCES "${CMAKE_CURRENT_LIST_DIR}/csg_shadow_mode_tests.adhd")
-target_link_libraries(nwb_csg_shadow_mode_tests PRIVATE nwb_common nwb_alloc nwb_presentation_smoke_types)
 
 if(TARGET rgd_backend)
     add_subdirectory(rgd_decode)
@@ -198,19 +175,23 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
         "${CMAKE_CURRENT_LIST_DIR}/shaders/reflection_optical.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/shaders/csg_shadow.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/shaders/frost_surface.adhd"
-        "${CMAKE_CURRENT_LIST_DIR}/bitmap_capture_writer.adhd"
-        "${CMAKE_CURRENT_LIST_DIR}/framebuffer_capture.adhd"
-        "${CMAKE_CURRENT_LIST_DIR}/frame_graph_observation.adhd"
-        "${CMAKE_CURRENT_LIST_DIR}/gpu_probe_resources.adhd"
-        "${CMAKE_CURRENT_LIST_DIR}/smoke_project_helpers.adhd"
-        "${CMAKE_CURRENT_LIST_DIR}/smoke_scene_helpers.adhd"
-        "${CMAKE_CURRENT_LIST_DIR}/smoke_skinned_scene_helpers.adhd"
-        "${CMAKE_CURRENT_LIST_DIR}/csg_smoke_helpers.adhd"
-        "${CMAKE_CURRENT_LIST_DIR}/stress_frame_graph_snapshot.adhd"
-        "${CMAKE_CURRENT_LIST_DIR}/avboit_timing_render_pass.adhd"
+        "${CMAKE_CURRENT_LIST_DIR}/capture/image_rows.adhd"
+        "${CMAKE_CURRENT_LIST_DIR}/capture/bitmap_capture_writer.adhd"
+        "${CMAKE_CURRENT_LIST_DIR}/capture/framebuffer_capture.adhd"
+        "${CMAKE_CURRENT_LIST_DIR}/capture/frame_graph_observation.adhd"
+        "${CMAKE_CURRENT_LIST_DIR}/probes/gpu_probe_resources.adhd"
+        "${CMAKE_CURRENT_LIST_DIR}/scenes/smoke_project_helpers.adhd"
+        "${CMAKE_CURRENT_LIST_DIR}/scenes/scene_settings.adhd"
+        "${CMAKE_CURRENT_LIST_DIR}/scenes/smoke_scene_helpers.adhd"
+        "${CMAKE_CURRENT_LIST_DIR}/scenes/smoke_skinned_scene_helpers.adhd"
+        "${CMAKE_CURRENT_LIST_DIR}/csg/csg_smoke_helpers.adhd"
+        "${CMAKE_CURRENT_LIST_DIR}/stress/stress_frame_graph_snapshot.adhd"
+        "${CMAKE_CURRENT_LIST_DIR}/transparency/avboit_timing_render_pass.adhd"
     )
     target_link_libraries(nwb_smoke_runtime_helpers PUBLIC
-        nwb_presentation_smoke_types
+        nwb_test_common_timing
+        nwb_test_common_scenes
+        nwb_loader_runtime_constants
         nwb_frame
         nwb_ecs_scene
         nwb_ecs_render
@@ -237,7 +218,7 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
         nwb_register_shader_hot_reload_include_dir("${CMAKE_CURRENT_LIST_DIR}/shaders")
         set_target_properties("${TARGET_NAME}" PROPERTIES WIN32_EXECUTABLE ON VS_DEBUGGER_WORKING_DIRECTORY "${RUNTIME_ROOT}")
         nwb_target_link_libraries_whole_archive("${TARGET_NAME}" nwb_fs_volume nwb_assets_mesh nwb_assets_skeleton nwb_assets_model nwb_assets_material nwb_assets_shader nwb_assets_texture nwb_assets_sampler ${_nwb_smoke_SUBSYSTEM_LIBS} nwb_assets_scene nwb_assets_graphics)
-        target_link_libraries("${TARGET_NAME}" PRIVATE nwb_common nwb_alloc nwb_input nwb_loader nwb_ecs_scene nwb_ecs_mesh nwb_ecs_render nwb_ecs_model_renderer nwb_assets_graphics nwb_presentation_smoke_types nwb_smoke_runtime_helpers ${_nwb_smoke_EXTRA_LIBS})
+        target_link_libraries("${TARGET_NAME}" PRIVATE nwb_common nwb_alloc nwb_input nwb_loader nwb_ecs_scene nwb_ecs_mesh nwb_ecs_render nwb_ecs_model_renderer nwb_assets_graphics nwb_test_common_timing nwb_smoke_runtime_helpers ${_nwb_smoke_EXTRA_LIBS})
         if(TARGET nwb_logserver)
             add_dependencies("${TARGET_NAME}" nwb_logserver)
         endif()
@@ -247,8 +228,8 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
 
         nwb_declare_executable(nwb_transparent_multi_smoke)
         nwb_target_adhd_sources(nwb_transparent_multi_smoke NAMESPACE "NWB::Tests::Smoke" SOURCES
-            "${CMAKE_CURRENT_LIST_DIR}/transparent_multi_scene_and_setup.adhd"
-            "${CMAKE_CURRENT_LIST_DIR}/transparent_multi_runtime.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/transparency/transparent_multi_scene_and_setup.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/transparency/transparent_multi_runtime.adhd"
             "${CMAKE_CURRENT_LIST_DIR}/subsystems/transparent_multi_subsystem.adhd"
         )
         nwb_configure_runtime_smoke_target(nwb_transparent_multi_smoke "${_nwb_transparent_multi_runtime_root}" "project/projects/transparent_multi"
@@ -256,8 +237,8 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
 
         nwb_declare_executable(nwb_frame_lagged_async_lighting_smoke)
         nwb_target_adhd_sources(nwb_frame_lagged_async_lighting_smoke NAMESPACE "NWB::Tests::Smoke" SOURCES
-            "${CMAKE_CURRENT_LIST_DIR}/transparent_multi_scene_and_setup.adhd"
-            "${CMAKE_CURRENT_LIST_DIR}/transparent_multi_runtime.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/transparency/transparent_multi_scene_and_setup.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/transparency/transparent_multi_runtime.adhd"
             "${CMAKE_CURRENT_LIST_DIR}/subsystems/transparent_multi_subsystem.adhd"
         )
         nwb_configure_runtime_smoke_target(nwb_frame_lagged_async_lighting_smoke "${_nwb_transparent_multi_runtime_root}" "project/projects/frame_lagged_async_lighting"
@@ -272,9 +253,12 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
             SMOKE_SHADERS
             NAMESPACE "NWB::Tests::Smoke"
             SOURCES
-                "${CMAKE_CURRENT_LIST_DIR}/avboit_integration_and_refraction_tile_probes.adhd"
-                "${CMAKE_CURRENT_LIST_DIR}/optical_bounds_runtime_probe.adhd"
-                "${CMAKE_CURRENT_LIST_DIR}/avboit_depth_warp_probe_interop.adhd"
+                "${CMAKE_CURRENT_LIST_DIR}/probes/avboit_probe_layout.adhd"
+                "${CMAKE_CURRENT_LIST_DIR}/probes/avboit_depth_warp_cases.adhd"
+                "${CMAKE_CURRENT_LIST_DIR}/probes/avboit_integration_probe.adhd"
+                "${CMAKE_CURRENT_LIST_DIR}/probes/refraction_tile_probe.adhd"
+                "${CMAKE_CURRENT_LIST_DIR}/probes/optical_bounds_runtime_probe.adhd"
+                "${CMAKE_CURRENT_LIST_DIR}/probes/avboit_depth_warp_probe_interop.adhd"
                 "${CMAKE_CURRENT_LIST_DIR}/subsystems/avboit_depth_warp_probe_subsystem.adhd"
                 "${CMAKE_CURRENT_LIST_DIR}/gpu/refraction_tile_probe_cs.adhd"
         )
@@ -295,8 +279,8 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
 
         nwb_declare_executable(nwb_transparent_csg_smoke)
         nwb_target_adhd_sources(nwb_transparent_csg_smoke NAMESPACE "NWB::Tests::Smoke" SOURCES
-            "${CMAKE_CURRENT_LIST_DIR}/transparent_multi_scene_and_setup.adhd"
-            "${CMAKE_CURRENT_LIST_DIR}/transparent_multi_runtime.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/transparency/transparent_multi_scene_and_setup.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/transparency/transparent_multi_runtime.adhd"
             "${CMAKE_CURRENT_LIST_DIR}/subsystems/transparent_multi_subsystem.adhd"
         )
         nwb_configure_runtime_smoke_target(nwb_transparent_csg_smoke "${_nwb_transparent_multi_runtime_root}" "project/projects/transparent_csg"
@@ -335,8 +319,8 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
 
         nwb_declare_executable(nwb_caustic_sphere_smoke)
         nwb_target_adhd_sources(nwb_caustic_sphere_smoke NAMESPACE "NWB::Tests::Smoke" SOURCES
-            "${CMAKE_CURRENT_LIST_DIR}/transparent_multi_scene_and_setup.adhd"
-            "${CMAKE_CURRENT_LIST_DIR}/transparent_multi_runtime.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/transparency/transparent_multi_scene_and_setup.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/transparency/transparent_multi_runtime.adhd"
             "${CMAKE_CURRENT_LIST_DIR}/subsystems/transparent_multi_subsystem.adhd"
         )
         nwb_configure_runtime_smoke_target(nwb_caustic_sphere_smoke "${_nwb_transparent_multi_runtime_root}" "project/projects/caustic_sphere"
@@ -359,10 +343,10 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
             SMOKE_SHADERS
             NAMESPACE "NWB::Tests::Smoke"
             SOURCES
-                "${CMAKE_CURRENT_LIST_DIR}/csg_visible_scene.adhd"
-                "${CMAKE_CURRENT_LIST_DIR}/csg_visible_project.adhd"
+                "${CMAKE_CURRENT_LIST_DIR}/csg/csg_visible_scene.adhd"
+                "${CMAKE_CURRENT_LIST_DIR}/csg/csg_visible_project.adhd"
                 "${CMAKE_CURRENT_LIST_DIR}/subsystems/csg_visible_subsystem.adhd"
-                "${CMAKE_CURRENT_LIST_DIR}/csg_ray_runtime_probe.adhd"
+                "${CMAKE_CURRENT_LIST_DIR}/probes/csg_ray_runtime_probe.adhd"
                 "${CMAKE_CURRENT_LIST_DIR}/gpu/csg_ray_probe_cs.adhd"
         )
         nwb_configure_runtime_smoke_target(nwb_csg_visible_smoke "${_nwb_csg_visible_runtime_root}" "project/project"
@@ -371,10 +355,10 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
 
         nwb_declare_gtest_executable(nwb_csg_visible_scene_tests)
         nwb_target_adhd_sources(nwb_csg_visible_scene_tests NAMESPACE "NWB::Tests::Smoke" SOURCES
-            "${CMAKE_CURRENT_LIST_DIR}/csg_visible_scene.adhd"
-            "${CMAKE_CURRENT_LIST_DIR}/csg_visible_scene_tests.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/csg/csg_visible_scene.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/csg/csg_visible_scene_tests.adhd"
         )
-        target_link_libraries(nwb_csg_visible_scene_tests PRIVATE nwb_ecs_csg nwb_ecs_scene nwb_ecs_mesh nwb_ecs_render nwb_input nwb_common nwb_alloc nwb_presentation_smoke_types nwb_smoke_runtime_helpers)
+        target_link_libraries(nwb_csg_visible_scene_tests PRIVATE nwb_ecs_csg nwb_ecs_scene nwb_ecs_mesh nwb_ecs_render nwb_input nwb_common nwb_alloc nwb_test_common_timing nwb_smoke_runtime_helpers)
         nwb_add_fixture_smoke_assets(nwb_csg_visible_smoke_assets csg_visible "${_nwb_csg_visible_runtime_root}" "CSG visible" SMOKE_ROOTS csg_visible_assets)
         add_dependencies(nwb_csg_visible_smoke nwb_csg_visible_smoke_assets)
 
@@ -417,7 +401,7 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
 
         nwb_declare_executable(nwb_csg_skinned_visible_smoke)
         nwb_target_adhd_sources(nwb_csg_skinned_visible_smoke NAMESPACE "NWB::Tests::Smoke" SOURCES
-            "${CMAKE_CURRENT_LIST_DIR}/csg_skinned_visible_project.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/csg/csg_skinned_visible_project.adhd"
             "${CMAKE_CURRENT_LIST_DIR}/subsystems/csg_skinned_visible_subsystem.adhd"
         )
         nwb_configure_runtime_smoke_target(nwb_csg_skinned_visible_smoke "${_nwb_csg_skinned_visible_runtime_root}" "project/projects/csg_skinned_visible"
@@ -429,7 +413,7 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
 
         nwb_declare_executable(nwb_csg_skinned_sphere_visible_smoke)
         nwb_target_adhd_sources(nwb_csg_skinned_sphere_visible_smoke NAMESPACE "NWB::Tests::Smoke" SOURCES
-            "${CMAKE_CURRENT_LIST_DIR}/csg_skinned_visible_project.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/csg/csg_skinned_visible_project.adhd"
             "${CMAKE_CURRENT_LIST_DIR}/subsystems/csg_skinned_visible_subsystem.adhd"
         )
         nwb_configure_runtime_smoke_target(nwb_csg_skinned_sphere_visible_smoke "${_nwb_csg_skinned_visible_runtime_root}" "project/projects/csg_skinned_sphere_visible"
@@ -439,7 +423,7 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
 
         nwb_declare_executable(nwb_csg_skinned_transparent_sphere_visible_smoke)
         nwb_target_adhd_sources(nwb_csg_skinned_transparent_sphere_visible_smoke NAMESPACE "NWB::Tests::Smoke" SOURCES
-            "${CMAKE_CURRENT_LIST_DIR}/csg_skinned_visible_project.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/csg/csg_skinned_visible_project.adhd"
             "${CMAKE_CURRENT_LIST_DIR}/subsystems/csg_skinned_visible_subsystem.adhd"
         )
         nwb_configure_runtime_smoke_target(nwb_csg_skinned_transparent_sphere_visible_smoke "${_nwb_csg_skinned_visible_runtime_root}" "project/projects/csg_skinned_transparent_sphere_visible"
@@ -457,7 +441,7 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
 
         nwb_declare_executable(nwb_skinning_culling_benchmark)
         nwb_target_adhd_sources(nwb_skinning_culling_benchmark NAMESPACE "NWB::Tests::Smoke" SOURCES
-            "${CMAKE_CURRENT_LIST_DIR}/skinning_culling_benchmark_project.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/benchmark/skinning_culling_benchmark_project.adhd"
             "${CMAKE_CURRENT_LIST_DIR}/subsystems/skinning_culling_benchmark_subsystem.adhd"
         )
         nwb_configure_runtime_smoke_target(nwb_skinning_culling_benchmark "${_nwb_skinning_culling_runtime_root}" "project/projects/skinning_culling_benchmark"
@@ -474,8 +458,8 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
 
         nwb_declare_executable(nwb_skinned_caustic_smoke)
         nwb_target_adhd_sources(nwb_skinned_caustic_smoke NAMESPACE "NWB::Tests::Smoke" SOURCES
-            "${CMAKE_CURRENT_LIST_DIR}/skinned_caustic_transition.adhd"
-            "${CMAKE_CURRENT_LIST_DIR}/skinned_caustic_runtime.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/caustic/skinned_caustic_transition.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/caustic/skinned_caustic_runtime.adhd"
             "${CMAKE_CURRENT_LIST_DIR}/subsystems/skinned_caustic_subsystem.adhd"
         )
         nwb_configure_runtime_smoke_target(nwb_skinned_caustic_smoke "${_nwb_skinning_culling_runtime_root}" "project/projects/skinned_caustic"
@@ -494,8 +478,8 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
 
         nwb_declare_executable(nwb_stress_test_smoke)
         nwb_target_adhd_sources(nwb_stress_test_smoke NAMESPACE "NWB::Tests::Smoke" SOURCES
-            "${CMAKE_CURRENT_LIST_DIR}/stress_crowd_scenes.adhd"
-            "${CMAKE_CURRENT_LIST_DIR}/stress_test_runtime.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/stress/stress_crowd_scenes.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/stress/stress_test_runtime.adhd"
             "${CMAKE_CURRENT_LIST_DIR}/subsystems/stress_test_subsystem.adhd"
         )
         nwb_configure_runtime_smoke_target(nwb_stress_test_smoke "${_nwb_skinning_culling_runtime_root}" "project/projects/stress_test"
@@ -511,8 +495,8 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
 
         nwb_declare_executable(nwb_hardware_shadow_boundary_healthy_benchmark)
         nwb_target_adhd_sources(nwb_hardware_shadow_boundary_healthy_benchmark NAMESPACE "NWB::Tests::Smoke" SOURCES
-            "${CMAKE_CURRENT_LIST_DIR}/stress_crowd_scenes.adhd"
-            "${CMAKE_CURRENT_LIST_DIR}/stress_test_runtime.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/stress/stress_crowd_scenes.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/stress/stress_test_runtime.adhd"
             "${CMAKE_CURRENT_LIST_DIR}/subsystems/stress_test_subsystem.adhd"
         )
         nwb_configure_runtime_smoke_target(nwb_hardware_shadow_boundary_healthy_benchmark "${_nwb_skinning_culling_runtime_root}" "project/projects/hardware_shadow_boundary_healthy"
@@ -522,8 +506,8 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
 
         nwb_declare_executable(nwb_async_shadow_m4_sync_benchmark)
         nwb_target_adhd_sources(nwb_async_shadow_m4_sync_benchmark NAMESPACE "NWB::Tests::Smoke" SOURCES
-            "${CMAKE_CURRENT_LIST_DIR}/stress_crowd_scenes.adhd"
-            "${CMAKE_CURRENT_LIST_DIR}/stress_test_runtime.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/stress/stress_crowd_scenes.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/stress/stress_test_runtime.adhd"
             "${CMAKE_CURRENT_LIST_DIR}/subsystems/stress_test_subsystem.adhd"
         )
         nwb_configure_runtime_smoke_target(nwb_async_shadow_m4_sync_benchmark "${_nwb_skinning_culling_runtime_root}" "project/projects/async_shadow_m4_sync"
@@ -534,8 +518,8 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
 
         nwb_declare_executable(nwb_async_shadow_m4_async_benchmark)
         nwb_target_adhd_sources(nwb_async_shadow_m4_async_benchmark NAMESPACE "NWB::Tests::Smoke" SOURCES
-            "${CMAKE_CURRENT_LIST_DIR}/stress_crowd_scenes.adhd"
-            "${CMAKE_CURRENT_LIST_DIR}/stress_test_runtime.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/stress/stress_crowd_scenes.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/stress/stress_test_runtime.adhd"
             "${CMAKE_CURRENT_LIST_DIR}/subsystems/stress_test_subsystem.adhd"
         )
         nwb_configure_runtime_smoke_target(nwb_async_shadow_m4_async_benchmark "${_nwb_skinning_culling_runtime_root}" "project/projects/async_shadow_m4_async"
@@ -546,7 +530,7 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
 
         nwb_declare_executable(nwb_flicker_test_smoke)
         nwb_target_adhd_sources(nwb_flicker_test_smoke NAMESPACE "NWB::Tests::Smoke" SOURCES
-            "${CMAKE_CURRENT_LIST_DIR}/flicker_test_project.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/scenes/flicker_test_project.adhd"
             "${CMAKE_CURRENT_LIST_DIR}/subsystems/flicker_test_subsystem.adhd"
         )
         nwb_configure_runtime_smoke_target(nwb_flicker_test_smoke "${_nwb_skinning_culling_runtime_root}" "project/projects/flicker_test"
@@ -556,7 +540,7 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
 
         nwb_declare_executable(nwb_soft_shadow_test_smoke)
         nwb_target_adhd_sources(nwb_soft_shadow_test_smoke NAMESPACE "NWB::Tests::Smoke" SOURCES
-            "${CMAKE_CURRENT_LIST_DIR}/soft_shadow_test_project.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/benchmark/soft_shadow_test_project.adhd"
             "${CMAKE_CURRENT_LIST_DIR}/subsystems/soft_shadow_test_subsystem.adhd"
         )
         nwb_configure_runtime_smoke_target(nwb_soft_shadow_test_smoke "${_nwb_skinning_culling_runtime_root}" "project/projects/soft_shadow_test"
@@ -567,8 +551,8 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
 
         nwb_declare_executable(nwb_gi_test_smoke)
         nwb_target_adhd_sources(nwb_gi_test_smoke NAMESPACE "NWB::Tests::Smoke" SOURCES
-            "${CMAKE_CURRENT_LIST_DIR}/gi_test_scenes.adhd"
-            "${CMAKE_CURRENT_LIST_DIR}/gi_test_runtime.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/gi/gi_test_scenes.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/gi/gi_test_runtime.adhd"
             "${CMAKE_CURRENT_LIST_DIR}/subsystems/gi_test_subsystem.adhd"
         )
         nwb_configure_runtime_smoke_target(nwb_gi_test_smoke "${_nwb_skinning_culling_runtime_root}" "project/projects/gi_test"
@@ -612,13 +596,13 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
             set(_nwb_physics_stress_runtime_root "${CMAKE_BINARY_DIR}/Testing/physics_stress_runtime/$<CONFIG>")
             nwb_declare_executable(nwb_physics_stress_smoke)
             nwb_target_adhd_sources(nwb_physics_stress_smoke NAMESPACE "NWB::Tests::Smoke" SOURCES
-                "${CMAKE_CURRENT_LIST_DIR}/physics_stress_scene.adhd"
-                "${CMAKE_CURRENT_LIST_DIR}/physics_parity_helpers.adhd"
-                "${CMAKE_CURRENT_LIST_DIR}/physics_solver_parity.adhd"
-                "${CMAKE_CURRENT_LIST_DIR}/physics_export_parity.adhd"
-                "${CMAKE_CURRENT_LIST_DIR}/physics_mesh_parity.adhd"
-                "${CMAKE_CURRENT_LIST_DIR}/physics_resident_parity.adhd"
-                "${CMAKE_CURRENT_LIST_DIR}/physics_stress_smoke.adhd"
+                "${CMAKE_CURRENT_LIST_DIR}/physics/physics_stress_scene.adhd"
+                "${CMAKE_CURRENT_LIST_DIR}/physics/physics_parity_helpers.adhd"
+                "${CMAKE_CURRENT_LIST_DIR}/physics/physics_solver_parity.adhd"
+                "${CMAKE_CURRENT_LIST_DIR}/physics/physics_export_parity.adhd"
+                "${CMAKE_CURRENT_LIST_DIR}/physics/physics_mesh_parity.adhd"
+                "${CMAKE_CURRENT_LIST_DIR}/physics/physics_resident_parity.adhd"
+                "${CMAKE_CURRENT_LIST_DIR}/physics/physics_stress_smoke.adhd"
                 "${CMAKE_CURRENT_LIST_DIR}/subsystems/physics_stress_subsystem.adhd"
             )
             nwb_configure_runtime_smoke_target(nwb_physics_stress_smoke "${_nwb_physics_stress_runtime_root}" "project/project"

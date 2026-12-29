@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "impl/assets_graphics/bindless/binding_slots.adhd"
+#include "impl/graphics/bindless/binding_slots.adhd"
 #include "impl/ecs_render/bvh/instance_material.adhd"
 #include "impl/ecs_render/mesh/runtime_constants.adhd"
 

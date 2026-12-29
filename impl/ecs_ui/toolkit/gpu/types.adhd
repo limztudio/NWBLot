@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/assets_shader/gpu_readback.adhd>
+#include <impl/graphics/dispatch/gpu_readback.adhd>
 #include <impl/ecs_ui/toolkit/gpu/effect_records.adhd>
 #include <impl/ecs_ui/toolkit/gpu/renderer_constants.adhd>
 #include <impl/ecs_ui/toolkit/gpu/scissor.adhd>

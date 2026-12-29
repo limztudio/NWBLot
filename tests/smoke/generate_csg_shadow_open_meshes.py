@@ -5,8 +5,7 @@ import argparse
 from collections import Counter
 from pathlib import Path
 
-from generate_refraction_gallery_meshes import Mesh, serialize
-
+from scenes.mesh import Mesh, serialize
 
 ROOT = Path(__file__).resolve().parent / "assets" / "meshes"
 SHEET_COUNTS = (2, 5, 6, 64, 65)

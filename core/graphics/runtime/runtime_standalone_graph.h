@@ -5,8 +5,8 @@
 #pragma once
 
 
-#include <core/task/gpu/compiler.h>
-#include <core/task/gpu/packet_runtime.h>
+#include <core/task/gpu/compiler/compiler.h>
+#include <core/task/gpu/runtime/packet_runtime.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

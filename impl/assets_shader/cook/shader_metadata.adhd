@@ -1,0 +1,108 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_shader/cook/adhd_metadata.adhd>
+#include <impl/assets_shader/shader_types.adhd>
+#include <impl/assets_shader/cook/slang_output_validation.adhd>
+#include <impl/assets_shader/cook/types.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+type ShaderDefineMap = HashMap<String, ShaderDefineEntry>;
+type ShaderDefineCombo = HashMap<StringView, StringView>;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class ShaderDefineEntry{
+    public Vector<String> values;
+}
+
+class ShaderCookEntry{
+    public String name;
+    public StringView stage = "";
+    public StringView archiveStage = "";
+    public String entryPoint;
+    public String meshComputeShadowEntryPoint;
+    public String source;
+    public ShaderDefineMap defineValues;
+    public HashMap<String, String> implicitDefines;
+    public Optional<ShaderProgrammaticInstantiation> programmaticInstantiation;
+    public b8 emitOnlyProgrammaticGpuEntrypoints = false;
+
+    public ShaderCookEntry(){ this.entryPoint.assign(s_DefaultEntryName); }
+}
+
+b8 ExtractAdhdShaderCookEntries(const Path sourcePath, const Path repoRoot, const Span<Path> includeDirectories, const StringView virtualSourcePath, mut Vector<ShaderCookEntry> outEntries){
+    outEntries.clear();
+    Vector<AdhdExtractedShaderEntry> extracted;
+    String errMsg;
+    if(!ExtractAdhdShaderMetadata(sourcePath, repoRoot, includeDirectories, virtualSourcePath, Span<StringView>(s_ReservedShaderDefines), s_MeshComputeImplicitDefineText, extracted, errMsg)){
+        error("Shader: {}", errMsg);
+        return false;
+    }
+    outEntries.reserve(extracted.size());
+    for(const AdhdExtractedShaderEntry src : extracted){
+        const Expected<Optional<Name>, NameTextError> stageName = ToName(src.archiveStage);
+        if(!stageName.has_value() || !stageName.value().has_value()){
+            error("Shader '{}': failed to resolve stage '{}'", src.sourcePath, src.archiveStage);
+            return false;
+        }
+        const ShaderType shaderType = ShaderTypeFromArchiveStageName(stageName.value().value());
+        const StringView canonicalStage = ArchiveStageTextFromShaderType(shaderType);
+        if(canonicalStage.empty()){
+            error("Shader '{}': unsupported shader stage '{}'", src.sourcePath, src.archiveStage);
+            return false;
+        }
+        AppendArenaElement<ShaderCookEntry>(outEntries);
+        mut ShaderCookEntry dst = outEntries[outEntries.size() - 1u];
+        dst.name.assign(StringView(src.name));
+        dst.stage = canonicalStage;
+        dst.archiveStage = canonicalStage;
+        dst.entryPoint.assign(StringView(src.entryPoint));
+        dst.meshComputeShadowEntryPoint.assign(StringView(src.meshComputeShadowEntryPoint));
+        dst.source.assign(StringView(src.sourcePath));
+        for(const AdhdExtractedShaderDefine srcDef : src.defines){
+            mut ShaderDefineEntry defEntry = GetOrCreateTextRecord<ShaderDefineEntry>(dst.defineValues, StringView(srcDef.name));
+            defEntry.values.reserve(srcDef.values.size());
+            for(const String srcVal : srcDef.values)
+                defEntry.values.emplace_back(StringView(srcVal));
+        }
+    }
+    return true;
+}
+
+b8 ExtractAdhdShaderCookEntries(const Path sourcePath, const Path repoRoot, const StringView virtualSourcePath, mut Vector<ShaderCookEntry> outEntries){
+    Vector<Path> includeDirectories;
+    if(!repoRoot.empty())
+        AppendOwnedPath(includeDirectories, repoRoot);
+    return ExtractAdhdShaderCookEntries(sourcePath, repoRoot, Span<Path>(includeDirectories), virtualSourcePath, outEntries);
+}
+
+b8 SetShaderImplicitDefineValue(const StringView name, const StringView value, mut ShaderCookEntry entry){
+    if(entry.defineValues.contains(name)){
+        error("Shader '{}': explicit shader_define '{}' conflicts with implicit define", entry.name, name);
+        return false;
+    }
+    GetOrCreateTextRecord<String>(entry.implicitDefines, name).assign(value);
+    return true;
+}
+
+b8 BuildMeshComputeShadowCookEntry(const ShaderCookEntry meshEntry, mut ShaderCookEntry outShadow){
+    if(meshEntry.meshComputeShadowEntryPoint.empty())
+        return false;
+    outShadow = meshEntry;
+    outShadow.archiveStage = s_MeshComputeArchiveStageText;
+    outShadow.stage = ArchiveStageTextFromShaderType(ShaderType::ComputeStage);
+    outShadow.entryPoint.assign(StringView(meshEntry.meshComputeShadowEntryPoint));
+    outShadow.meshComputeShadowEntryPoint.clear();
+    return SetShaderImplicitDefineValue(s_MeshComputeImplicitDefineText, s_EnabledImplicitDefineValue, outShadow);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

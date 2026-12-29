@@ -1,0 +1,265 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "packet_runtime.h"
+#include "packet_runtime_internal.h"
+#include <core/task/gpu/graph/persistent_state_tracker.h>
+#include <core/task/gpu/compiler/compiler_internal.h>
+#include <core/task/gpu/graph/task_graph.h>
+
+#include <core/graphics/backend_selection/backend.h>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_CORE_BEGIN
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<const CommandListResourceStateHandoff*> GpuRecordedGraph::buildPacketInitialStateSeed(
+    PacketRecordingScratch& scratch,
+    Alloc::ScratchArena& stateFanInScratchArena,
+    const Device& device,
+    const GpuPersistentStateTracker* const persistentStateTracker,
+    const GpuTaskGraph& graph,
+    const GpuTaskGraph::DeclarationReadView& declarationAccess,
+    const GpuCompiledGraph& compiledGraph,
+    const GpuCompiledGraph::ReadView& planAccess,
+    const ArtifactOperation& artifactAccess,
+    const GpuSubmissionPacketId& packetID
+){
+    if(!declarationAccess.validFor(graph) || !planAccess.validFor(declarationAccess) || !validForWithinArtifactOperation(compiledGraph, planAccess, artifactAccess) || !planAccess.validPacket(packetID))
+        return MakeUnexpected(Failure{});
+
+    const u8 packetFlags = planAccess.packetRuntimeFlags(packetID.index);
+    constexpr u8 s_AnyStateSeedFlags =
+        GpuCompiledGraph::PacketRuntimeFlag::HasInitialOwnerHandoff
+        | GpuCompiledGraph::PacketRuntimeFlag::HasPersistentStateQueries
+        | GpuCompiledGraph::PacketRuntimeFlag::HasPrologueStateSeeds
+    ;
+    if((packetFlags & s_AnyStateSeedFlags) == 0u)
+        return nullptr;
+
+    scratch.initialStateSeed.reset();
+    scratch.stateSubsetScratch.reset();
+    scratch.stateMergeScratch.reset();
+    scratch.externalBaseStateSeed.reset();
+    scratch.externalMergedStateSeed.reset();
+
+    const auto appendSourceSubset = [&]{
+        if(scratch.stateSubsetScratch.empty())
+            return true;
+
+        if(!scratch.stateMergeScratch.valid())
+            return scratch.stateMergeScratch.exchangeSnapshot(scratch.stateSubsetScratch);
+
+        const Array<const CommandListResourceStateHandoff*, 1> branches = {{ &scratch.stateSubsetScratch }};
+        if(!scratch.initialStateSeed.buildFanIn(scratch.stateMergeScratch, branches.data(), branches.size(), stateFanInScratchArena))
+            return false;
+        return scratch.stateMergeScratch.exchangeSnapshot(scratch.initialStateSeed);
+    };
+
+    const auto appendMergedExternalSource = [&]{
+        if(!scratch.stateMergeScratch.valid())
+            return true;
+
+        if(!scratch.externalBaseStateSeed.valid()){
+            if(!scratch.externalBaseStateSeed.copyFrom(scratch.stateMergeScratch))
+                return false;
+            return scratch.externalMergedStateSeed.exchangeSnapshot(scratch.stateMergeScratch);
+        }
+
+        const Array<const CommandListResourceStateHandoff*, 2> branches = {{ &scratch.externalMergedStateSeed, &scratch.stateMergeScratch }};
+        if(!scratch.initialStateSeed.buildFanIn(scratch.externalBaseStateSeed, branches.data(), branches.size(), stateFanInScratchArena))
+            return false;
+        return scratch.externalMergedStateSeed.exchangeSnapshot(scratch.initialStateSeed);
+    };
+
+    const GpuCompiledPacketView packetView = planAccess.packetWithTasks(packetID);
+    if(!packetView.valid())
+        return MakeUnexpected(Failure{});
+    const GpuSubmissionPacket& packet = *packetView.plan;
+    const GpuTaskId* const tasks = packetView.tasks;
+
+    const auto appendInitialOwnerStateSource = [&](const GpuCompiledBarrier& barrier){
+        const GpuTaskGraphResourceView resource = declarationAccess.resourceAt(barrier.resource.index);
+        const GpuTaskGraphInitialOwnerHandoffSourceView* const source = GpuTaskGraphCompilerDetail::FindInitialOwnerHandoffSource(resource, barrier.range, barrier.destinationQueue, &barrier.sourceQueue);
+        if(!source)
+            return false;
+        const CommandListResourceStateHandoff* const sourceStates = source->stateSource;
+        if(!sourceStates || !sourceStates->validForDeviceGeneration(planAccess.deviceGeneration()) || source->sourceQueue != barrier.sourceQueue || source->destinationQueue != barrier.destinationQueue)
+            return false;
+
+        scratch.stateMergeScratch.reset();
+        scratch.stateSubsetScratch.reset();
+        switch(resource.type){
+        case GpuGraphResourceType::Texture:{
+            Texture* const texture = declarationAccess.textureForResource(barrier.resource);
+            if(
+                !texture
+                || !sourceStates->coversTextureRangeWithOwnership(texture, barrier.range.textureSubresources, barrier.sourceQueue, barrier.destinationQueue)
+                || !scratch.stateSubsetScratch.buildTextureRangeSubset(*sourceStates, barrier.range.textureSubresources, texture)
+            )
+                return false;
+            break;
+        }
+        case GpuGraphResourceType::Buffer:{
+            Buffer* const buffer = declarationAccess.bufferForResource(barrier.resource);
+            if(!buffer || !sourceStates->coversBufferWithOwnership(buffer, barrier.sourceQueue, barrier.destinationQueue, barrier.range.bufferRange))
+                return false;
+            if(!scratch.stateSubsetScratch.buildBufferRangeSubset(*sourceStates, barrier.range.bufferRange, buffer))
+                return false;
+            break;
+        }
+        case GpuGraphResourceType::AccelStruct:{
+            RayTracingAccelStruct* const accelStruct = declarationAccess.accelStructForResource(barrier.resource);
+            Buffer* const backingBuffer = accelStruct ? accelStruct->getBackingBuffer() : nullptr;
+            if(!backingBuffer || !sourceStates->coversBufferWithOwnership(backingBuffer, barrier.sourceQueue, barrier.destinationQueue))
+                return false;
+            const Array<Buffer*, 1> buffers = {{ backingBuffer }};
+            if(!scratch.stateSubsetScratch.buildResourceSubset(stateFanInScratchArena, nullptr, buffers.data(), *sourceStates, 0u, buffers.size()))
+                return false;
+            break;
+        }
+        default:
+            return false;
+        }
+
+        if(scratch.stateSubsetScratch.empty() || !appendSourceSubset())
+            return false;
+        return appendMergedExternalSource();
+    };
+
+    if((packetFlags & GpuCompiledGraph::PacketRuntimeFlag::HasInitialOwnerHandoff) != 0u){
+        for(u32 taskIndex = 0u; taskIndex < packet.taskCount; ++taskIndex){
+            const GpuCompiledTaskView compiledTaskView = planAccess.findTask(tasks[taskIndex]);
+            if(!compiledTaskView.valid())
+                return MakeUnexpected(Failure{});
+            const GpuCompiledTask& compiledTask = *compiledTaskView.plan;
+            const GpuCompiledBarrier* const barriers = compiledTaskView.prologueBarriers;
+            for(u32 barrierIndex = 0u; barrierIndex < compiledTask.prologueBarrierCount; ++barrierIndex){
+                const GpuCompiledBarrier& barrier = barriers[barrierIndex];
+                if(!barrier.isInitialOwnerHandoff || (barrier.type != GpuCompiledBarrierType::TextureOwnershipAcquire && barrier.type != GpuCompiledBarrierType::BufferOwnershipAcquire && barrier.type != GpuCompiledBarrierType::AccelStructOwnershipAcquire))
+                    continue;
+                if(!appendInitialOwnerStateSource(barrier))
+                    return MakeUnexpected(Failure{});
+            }
+        }
+    }
+
+    if(persistentStateTracker && (packetFlags & GpuCompiledGraph::PacketRuntimeFlag::HasPersistentStateQueries) != 0u){
+        scratch.stateMergeScratch.reset();
+        if(!persistentStateTracker->buildPacketPersistentStateSeed(device, declarationAccess, planAccess, packetID, scratch.stateMergeScratch))
+            return MakeUnexpected(Failure{});
+        if(!appendMergedExternalSource())
+            return MakeUnexpected(Failure{});
+    }
+
+    scratch.initialStateSeed.reset();
+    if(scratch.externalMergedStateSeed.valid() && !scratch.initialStateSeed.exchangeSnapshot(scratch.externalMergedStateSeed))
+        return MakeUnexpected(Failure{});
+    scratch.stateMergeScratch.reset();
+
+    if((packetFlags & GpuCompiledGraph::PacketRuntimeFlag::HasPrologueStateSeeds) == 0u)
+        return scratch.initialStateSeed.valid() ? &scratch.initialStateSeed : nullptr;
+
+    const auto appendInitialStateSubset = [&]{
+        if(!scratch.initialStateSeed.valid())
+            return scratch.initialStateSeed.exchangeSnapshot(scratch.stateSubsetScratch);
+
+        const Array<const CommandListResourceStateHandoff*, 1> branches = {{ &scratch.stateSubsetScratch }};
+        if(!scratch.stateMergeScratch.buildFanIn(scratch.initialStateSeed, branches.data(), branches.size(), stateFanInScratchArena))
+            return false;
+        return scratch.initialStateSeed.exchangeSnapshot(scratch.stateMergeScratch);
+    };
+
+    const auto buildSeedSubset = [&](const GpuPacketStateSeed& seed, const CommandListResourceStateHandoff& sourceStates, CommandListResourceStateHandoff& subset){
+        subset.reset();
+        if(Texture* const texture = declarationAccess.textureForResource(seed.resource)){
+            if(!subset.buildTextureRangeSubset(sourceStates, seed.range.textureSubresources, texture))
+                return false;
+        }
+        else if(Buffer* const buffer = declarationAccess.bufferForResource(seed.resource)){
+            if(!subset.buildBufferRangeSubset(sourceStates, seed.range.bufferRange, buffer))
+                return false;
+        }
+        else if(RayTracingAccelStruct* const accelStruct = declarationAccess.accelStructForResource(seed.resource)){
+            Buffer* const backingBuffer = accelStruct->getBackingBuffer();
+            if(!backingBuffer)
+                return false;
+            const Array<Buffer*, 1> buffers = {{ backingBuffer }};
+            if(!subset.buildResourceSubset(stateFanInScratchArena, nullptr, buffers.data(), sourceStates, 0u, buffers.size()))
+                return false;
+        }
+        else
+            return false;
+        return !subset.empty();
+    };
+
+    constexpr usize s_MaxSeedSubsetBatch = 8u;
+    GraphicsVector<CommandListResourceStateHandoff>& seedSubsetBatch = scratch.seedSubsetBatch;
+    for(u32 taskIndex = 0u; taskIndex < packet.taskCount; ++taskIndex){
+        const GpuCompiledTaskView compiledTaskView = planAccess.findTask(tasks[taskIndex]);
+        if(!compiledTaskView.valid())
+            return MakeUnexpected(Failure{});
+        const GpuCompiledTask& compiledTask = *compiledTaskView.plan;
+        const GpuPacketStateSeed* const stateSeeds = compiledTaskView.prologueStateSeeds;
+        for(u32 seedIndex = 0u; seedIndex < compiledTask.prologueStateSeedCount;){
+            const GpuPacketStateSeed& firstSeed = stateSeeds[seedIndex];
+            const CommandListResourceStateHandoff* const sourceStates = packetStateSeed(firstSeed.sourcePacket, artifactAccess);
+            if(!sourceStates || !sourceStates->validForDeviceGeneration(planAccess.deviceGeneration()))
+                return MakeUnexpected(Failure{});
+            usize batchCount = 1u;
+            while(batchCount < s_MaxSeedSubsetBatch && batchCount < compiledTask.prologueStateSeedCount - seedIndex && stateSeeds[seedIndex + batchCount].sourcePacket == firstSeed.sourcePacket)
+                ++batchCount;
+
+            if(batchCount == 1u || scratch.initialStateSeed.hasPendingBufferReleases() || sourceStates->hasPendingBufferReleases()){
+                for(usize offset = 0u; offset < batchCount; ++offset){
+                    if(!buildSeedSubset(stateSeeds[seedIndex + offset], *sourceStates, scratch.stateSubsetScratch) || !appendInitialStateSubset())
+                        return MakeUnexpected(Failure{});
+                }
+                seedIndex += static_cast<u32>(batchCount);
+                continue;
+            }
+
+            if(seedSubsetBatch.capacity() == 0u)
+                seedSubsetBatch.reserve(s_MaxSeedSubsetBatch);
+            while(seedSubsetBatch.size() < batchCount)
+                seedSubsetBatch.emplace_back(m_arena);
+            Array<const CommandListResourceStateHandoff*, s_MaxSeedSubsetBatch> branches = {};
+            for(usize offset = 0u; offset < batchCount; ++offset){
+                CommandListResourceStateHandoff& subset = seedSubsetBatch[offset];
+                if(!buildSeedSubset(stateSeeds[seedIndex + offset], *sourceStates, subset))
+                    return MakeUnexpected(Failure{});
+                branches[offset] = &subset;
+            }
+            usize firstBranch = 0u;
+            if(!scratch.initialStateSeed.valid()){
+                if(!scratch.initialStateSeed.exchangeSnapshot(seedSubsetBatch[0u]))
+                    return MakeUnexpected(Failure{});
+                firstBranch = 1u;
+            }
+            if(!scratch.stateMergeScratch.buildFanIn(scratch.initialStateSeed, branches.data() + firstBranch, batchCount - firstBranch, stateFanInScratchArena))
+                return MakeUnexpected(Failure{});
+            if(!scratch.initialStateSeed.exchangeSnapshot(scratch.stateMergeScratch))
+                return MakeUnexpected(Failure{});
+            seedIndex += static_cast<u32>(batchCount);
+        }
+    }
+
+    return scratch.initialStateSeed.valid() ? &scratch.initialStateSeed : nullptr;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_CORE_END
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -65,4 +65,4 @@ Add `asset.toolkit_contract = "widgets";` to a complete skin's metadata to rejec
 
 All consumers must retain the selected skin and texture version for the lifetime of their frame snapshot and GPU work. This module stores asset identity and immutable decoded metadata; GPU residency and frame retirement belong to the UI rendering adapter.
 
-`asset.adhd`, `types.adhd`, `palette_types.adhd`, `runtime.adhd`, and `validation.adhd` own runtime asset types, loading, and shared validation. `ui_skin_binary_codec.adhd` owns binary encoding and decoding, `cook.adhd` owns metadata reading and cook entry construction, and `cook_entry.adhd` / `volume_entry.adhd` own build-pipeline registration.
+`asset.adhd`, `types.adhd`, `palette_types.adhd`, `runtime.adhd`, and `validation.adhd` own runtime asset types, loading, and shared validation. `ui_skin_binary_codec.adhd` owns binary encoding and decoding, `cook/ui_skin.adhd` owns metadata reading and cook entry construction, and `cook/entry.adhd` and `cook/volume_entry.adhd` own build-pipeline registration.

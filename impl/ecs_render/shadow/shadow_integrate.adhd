@@ -4,7 +4,7 @@
 
 #include "shadow_crossing.adhd"
 #include "shadow_surface.adhd"
-#include "impl/assets_graphics/common/shader_math.adhd"
+#include "impl/graphics/common/shader_math.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

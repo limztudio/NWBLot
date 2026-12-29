@@ -1,0 +1,88 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_render/caustic/push_constants.adhd>
+#include <loader/runtime_constants.adhd>
+#include "transparent_multi_scene_and_setup.adhd"
+#include <tests/common/smoke_environment.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_CausticSphereTemporalPhaseCount = s_CausticTemporalPhaseCount;
+const StringView s_CausticSparsePreset = "sparse";
+const StringView s_CausticPopulatedPreset = "populated";
+const u32 s_CausticSphereDefaultCaptureFrameCount = 360u;
+const u32 s_TransparentMultiQuietNaNBits = 0x7fc00000u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class FrameLaggedAsyncLightingToggleInputHandler : IInputEventHandler{
+    public KeyboardInputResult keyboardUpdate(const i32 key, const i32 scancode, const i32 action, const i32 mods)override{
+        if(key != Key::F1)
+            return false;
+        if(action == InputAction::Press)
+            this.m_toggleRequested = true;
+        return true;
+    }
+
+    public b8 consumeToggleRequest(){
+        const b8 requested = this.m_toggleRequested;
+        this.m_toggleRequested = false;
+        return requested;
+    }
+
+    private b8 m_toggleRequested = false;
+}
+
+StringView TransparentMultiProjectName(){
+    return "TransparentMultiSmokeProject";
+}
+
+StringView CausticSphereProjectName(){
+    return "CausticSphereSmokeProject";
+}
+
+StringView TransparentMultiFpsLabel(const b8 frameLagged, const b8 enableCsg, const b8 causticSphere){
+    if(frameLagged)
+        return "FrameLaggedAsyncLightingSmokeProject";
+    if(enableCsg)
+        return "TransparentCsgSmokeProject";
+    if(causticSphere)
+        return CausticSphereProjectName();
+    return TransparentMultiProjectName();
+}
+
+f32 DefaultTransparentMultiRotationSpeed(const b8 causticSphere){
+    if(causticSphere)
+        return 0.0f;
+    return 0.55f;
+}
+
+f32 ParseTransparentMultiRotationSpeed(const b8 causticSphere){
+    const Expected<f32> parsed = ReadSmokeEnvironmentF32("NWB_TRANSPARENT_MULTI_SPIN_SPEED");
+    if(!parsed.has_value())
+        return DefaultTransparentMultiRotationSpeed(causticSphere);
+    const f32 speed = parsed.value();
+    if(IsFinite(VectorSingle(speed)) && speed >= 0.0f)
+        return speed;
+    return DefaultTransparentMultiRotationSpeed(causticSphere);
+}
+
+f32 ParseTransparentMultiFrozenAngle(){
+    const Expected<f32> parsed = ReadSmokeEnvironmentF32("NWB_TRANSPARENT_MULTI_SPIN_ANGLE");
+    if(!parsed.has_value())
+        return bit_cast<f32>(s_TransparentMultiQuietNaNBits);
+    const f32 angle = parsed.value();
+    if(IsFinite(VectorSingle(angle)))
+        return angle;
+    return bit_cast<f32>(s_TransparentMultiQuietNaNBits);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

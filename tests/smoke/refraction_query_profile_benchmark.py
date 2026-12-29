@@ -8,20 +8,20 @@ not an optimization A/B comparison. Diagnostic counter acquisition is separate.
 
 import argparse
 import math
-from pathlib import Path
 import subprocess
 import sys
 import time
+from pathlib import Path
 from types import SimpleNamespace
 
-import refraction_density_benchmark as density
-from gpu_load_telemetry import WindowsGpuTelemetry
-from refraction_profile_results import ProfileResultAnalysis
-from refraction_profile_plan import CELLS, RefractionProfilePlan
-from smoke_volume_identity import file_identity
-from window_capture_smoke import write_json
-
-RUNNER_SOURCES = ("refraction_query_profile_benchmark.py", "refraction_density_benchmark.py", "refraction_density_comparison.py", "refraction_density_evidence.py", "gpu_load_telemetry.py", "gpu_load_analysis.py", "gpu_load_host.py", "refraction_profile_results.py", "refraction_profile_plan.py", "window_capture_termination.py", "window_capture_frame.py", "gpu_timing_evidence.py", "reflection_benchmark.py", "reflection_workload_qualification.py", "reflection_gpu_coverage.py", "reflection_experiment_analysis.py", "renderer_ab_benchmark.py", "renderer_wall_frame_evidence.py", "renderer_workload_log_policy.py", "renderer_workload_registry.py", "renderer_trial_comparison.py", "experiment_statistics.py")
+from benchmark.gpu_load_telemetry import WindowsGpuTelemetry
+from benchmark.sources import runner_source_paths
+from benchmark.volume_identity import file_identity
+from capture.outcome import SmokeFailure, SmokeSkip
+from capture.reporting import write_json
+from refraction.density import acquire, fixture_source_digests, freeze
+from refraction.profile_plan import CELLS, RefractionProfilePlan
+from refraction.profile_results import ProfileResultAnalysis
 
 
 def parse_args(argv=None):
@@ -55,14 +55,14 @@ def parse_args(argv=None):
 
 
 def runner_identity():
-    directory = Path(__file__).resolve().parent
-    return {name: file_identity(directory / name) for name in RUNNER_SOURCES}
+    root = Path(__file__).resolve().parents[2]
+    return {path.relative_to(root).as_posix(): file_identity(path) for path in runner_source_paths(__file__)}
 
 
 def run(args):
     arm = SimpleNamespace(name="candidate", scheduling="tiled", **{name: getattr(args, name) for name in ("executable", "runtime", "logserver", "namesym", "source_manifest")})
-    frozen = density.freeze(arm)
-    density.fixture_source_digests(frozen)
+    frozen = freeze(arm)
+    fixture_source_digests(frozen)
     args.output_directory.mkdir(parents=True, exist_ok=False)
     plan = RefractionProfilePlan.create_plan(args, arm, frozen, runner_identity)
     write_json(args.output_directory / "plan.json", plan, sort_keys=True, allow_nan=False)
@@ -73,34 +73,34 @@ def run(args):
     try:
         by_key = {cell.key: cell for cell in CELLS}
         for row in plan["sequence"]:
-            if density.freeze(arm) != frozen or runner_identity() != plan["runner_identity"]:
-                raise density.SmokeFailure("frozen profile renderer or acquisition source changed before trial")
+            if freeze(arm) != frozen or runner_identity() != plan["runner_identity"]:
+                raise SmokeFailure("frozen profile renderer or acquisition source changed before trial")
             cell = by_key[row["cell"]]
             print(f"Starting block {row['block'] + 1}/{args.blocks}, position {row['position'] + 1}/4: {cell.key}", flush=True)
-            trial = density.acquire(args, arm, cell, row["block"], row["position"])
+            trial = acquire(args, arm, cell, row["block"], row["position"])
             trial.update(predecessor=row["predecessor"], predecessor_within_block=row["predecessor_within_block"], campaign_elapsed_seconds=time.monotonic() - started)
             trials.append(trial)
             write_json(args.output_directory / "trials.json", trials, sort_keys=True, allow_nan=False)
-            if density.freeze(arm) != frozen or runner_identity() != plan["runner_identity"]:
-                raise density.SmokeFailure("frozen profile renderer or acquisition source changed during trial")
+            if freeze(arm) != frozen or runner_identity() != plan["runner_identity"]:
+                raise SmokeFailure("frozen profile renderer or acquisition source changed during trial")
             if not trial["telemetry"]["eligible"]:
-                raise density.SmokeFailure("profile timing saved but passive GPU telemetry is incomplete")
+                raise SmokeFailure("profile timing saved but passive GPU telemetry is incomplete")
         report = ProfileResultAnalysis.summarize(trials, plan, CELLS)
         write_json(args.output_directory / "report.json", report, sort_keys=True, allow_nan=False)
         print("Completed: " + str(args.output_directory / "report.json"), flush=True)
         return 0
-    except (density.SmokeFailure, density.SmokeSkip, OSError, ValueError, subprocess.SubprocessError) as error:
+    except (SmokeFailure, SmokeSkip, OSError, ValueError, subprocess.SubprocessError) as error:
         write_json(args.output_directory / "failure.json", {"status": "incomplete_profile", "error": str(error), "completed_trials": len(trials), "all_acquired_trials_retained": True}, sort_keys=True, allow_nan=False)
         print("FAIL/INCONCLUSIVE: " + str(error), file=sys.stderr)
-        return 77 if isinstance(error, density.SmokeSkip) else 1
+        return 77 if isinstance(error, SmokeSkip) else 1
 
 
 def main(argv=None):
     try:
         return run(parse_args(argv))
-    except (density.SmokeFailure, density.SmokeSkip, OSError, ValueError, subprocess.SubprocessError) as error:
+    except (SmokeFailure, SmokeSkip, OSError, ValueError, subprocess.SubprocessError) as error:
         print("FAIL/INCONCLUSIVE: " + str(error), file=sys.stderr)
-        return 77 if isinstance(error, density.SmokeSkip) else 1
+        return 77 if isinstance(error, SmokeSkip) else 1
 
 
 if __name__ == "__main__":

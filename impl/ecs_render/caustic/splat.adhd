@@ -4,7 +4,7 @@
 
 #include "resolve_binding_slots.adhd"
 #include "impl/ecs_render/scene/binding_slots.adhd"
-#include "impl/assets_graphics/common/math.adhd"
+#include "impl/graphics/common/math.adhd"
 #include "splat_constants.adhd"
 
 

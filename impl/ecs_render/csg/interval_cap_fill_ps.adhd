@@ -6,7 +6,7 @@
 #include <impl/ecs_render/deferred/composite_pipeline.adhd>
 
 #define NWB_GBUFFER_OUTPUT_DEPTH 1
-#include "impl/ecs_render/mesh/gbuffer_io.adhd"
+#include "impl/ecs_render/deferred/gbuffer_io.adhd"
 #undef NWB_GBUFFER_OUTPUT_DEPTH
 
 

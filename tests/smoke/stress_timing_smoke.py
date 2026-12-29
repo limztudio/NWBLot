@@ -2,34 +2,51 @@
 """One self-exiting stress presentation measurement using the existing runtime process owners."""
 
 import argparse
-from functools import partial
 import math
-from pathlib import Path
 import sys
 import tempfile
+from functools import partial
+from pathlib import Path
 from types import SimpleNamespace
+
+import benchmark.cpu_gpu_timing as smoke_cpu_gpu_timing
+import caustic.quality as caustic_quality_smoke
+import gi.quality as surfel_gi_quality_smoke
+from benchmark.benchmark_identity import RendererBenchmarkIdentity
+from benchmark.gpu_timing_parse import MAXIMUM_INCONCLUSIVE_POSITIVE_INTERVALS
+from benchmark.sources import runner_source_paths
+from benchmark.volume_identity import file_identity
+from benchmark.workload_log_policy import RendererWorkloadLogPolicy
+from capture.environment import build_launch_environment
+from capture.outcome import SmokeFailure, SmokeSkip, write_status
+from capture.reporting import write_failure_report, write_json
+from capture.runtime import run_self_exiting_smoke_process
+from capture.suite import GPU_DEBUG_MARKERS, requested_gpu_debug_markers, validate_output_directory_no_overlap
+from stress.csg_profile import CsgProfileEvidence
+from stress.launch_environment import StressLaunchEnvironment
+from stress.presentation_evidence import DISABLE_HARDWARE_RT, DONE, INTERVAL, PresentationEvidence, verify_ray_tracing
+from stress.reflection_diagnostics import (
+    LIT_SCREEN,
+    LIT_SCREEN_ATTEMPTS,
+    LIT_SCREEN_HITS,
+    LIT_SCREEN_ITERATIONS,
+    LIT_SCREEN_RETURNS,
+    LIT_SUMS,
+    ReflectionDiagnostics,
+)
+from stress.shadow_evidence import (
+    SHADOW_RECEIVER_RESOLUTION,
+    SHADOW_TRANSPARENT_SAMPLING,
+    SOFTWARE_SHADOW_BACKENDS,
+    SOFTWARE_SHADOW_BLOCKER_SEARCH,
+    SOFTWARE_SHADOW_CAPTURE_CADENCE,
+    SOFTWARE_SHADOW_COVERAGE,
+    ShadowEvidence,
+)
 
 LIT_MINIMUM_TIMEOUT_SECONDS = 35
 LIT_MAXIMUM_TIMEOUT_SECONDS = 300
 LIT_MAXIMUM_FIXED_DELTA_SECONDS = .25
-
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ab"))
-from gpu_timing_parse import MAXIMUM_INCONCLUSIVE_POSITIVE_INTERVALS
-from renderer_workload_log_policy import RendererWorkloadLogPolicy
-from renderer_benchmark_identity import RendererBenchmarkIdentity
-from smoke_volume_identity import file_identity
-import caustic_quality_smoke
-import surfel_gi_quality_smoke
-import smoke_cpu_gpu_timing
-from stress_csg_profile import CsgProfileEvidence
-from stress_launch_environment import StressLaunchEnvironment
-from stress_reflection_diagnostics import LIT_SCREEN, LIT_SCREEN_ATTEMPTS, LIT_SCREEN_HITS, LIT_SCREEN_ITERATIONS, LIT_SCREEN_RETURNS, LIT_SUMS, ReflectionDiagnostics
-from stress_presentation_evidence import PresentationEvidence, DISABLE_HARDWARE_RT, INTERVAL, DONE, verify_ray_tracing
-from stress_shadow_evidence import ShadowEvidence, SHADOW_TRANSPARENT_SAMPLING, SHADOW_RECEIVER_RESOLUTION, SOFTWARE_SHADOW_BACKENDS, SOFTWARE_SHADOW_COVERAGE, SOFTWARE_SHADOW_BLOCKER_SEARCH, SOFTWARE_SHADOW_CAPTURE_CADENCE
-from smoke_capture_suite import GPU_DEBUG_MARKERS, requested_gpu_debug_markers, validate_output_directory_no_overlap
-from smoke_failure_reporting import write_failure_report
-from window_capture_smoke import SmokeFailure, SmokeSkip, build_launch_environment, run_self_exiting_smoke_process, write_json, write_status
 
 LIT_UNSUPPORTED_RATIO = "unsupported_ratio"
 LIT_EXTERIOR_ELIGIBLE_RATIO = "exterior_eligible_ratio"
@@ -118,8 +135,7 @@ def performance_target(measurement, intervals, minimum):
 
 def acquire(args, output):
     validate_performance_target_request(args)
-    helpers = sorted({Path(module.__file__).resolve() for module in list(sys.modules.values()) if getattr(module, "__file__", None) and Path(module.__file__).suffix == ".py"
-        and ("tests" in Path(module.__file__).parts or Path(module.__file__).resolve() == Path(__file__).resolve())})
+    helpers = runner_source_paths(__file__)
     before = RendererBenchmarkIdentity.collect_runtime_identities(args, helpers)
     effective_application_args = list(args.application_arg)
     if (args.width, args.height) != (1280, 900):

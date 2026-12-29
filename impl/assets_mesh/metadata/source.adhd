@@ -1,0 +1,343 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_mesh/metadata/validation.adhd>
+#include <impl/assets_mesh/skin_types.adhd>
+#include <impl/assets_mesh/stream_validation.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const Array<StringView, s_VertexRefComponentCount> s_MeshVertexRefComponentNames(
+    s_VertexRefPositionName, s_VertexRefNormalName, s_VertexRefTangentName, s_VertexRefUvName, s_VertexRefColorName
+);
+
+class MeshMetadataStreams{
+    public Vector<f32x3u> positions;
+    public Vector<f32x3u> normals;
+    public Vector<f32x4u> tangents;
+    public Vector<f32x2u> uv0;
+    public Vector<f32x4u> colors;
+    public Vector<MeshVertexRef> vertexRefs;
+    public Vector<u32> indices;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+f32x2u MakeMeshFloatVector(const Array<f32, 2u> values){
+    return f32x2u(values[0u], values[1u]);
+}
+
+f32x3u MakeMeshFloatVector(const Array<f32, 3u> values){
+    return f32x3u(values[0u], values[1u], values[2u]);
+}
+
+f32x4u MakeMeshFloatVector(const Array<f32, 4u> values){
+    return f32x4u(values[0u], values[1u], values[2u], values[3u]);
+}
+
+b8 FillMeshMetadataFloatListField<Element, const usize N>(const Path file, const MetascriptValue asset, const StringView field, mut Vector<Element> outValues){
+    outValues.clear();
+    const Expected<Span<MetascriptValue>> list = ReadMetadataListField(file, asset, s_MeshMetaText, field);
+    if(!list.has_value())
+        return false;
+    outValues.reserve(list.value().size());
+    for(usize i = 0u; i < list.value().size(); ++i){
+        const Expected<Array<f32, N>, MeshMetadataComponentError<MetadataF32ValueFailure>> tuple = ParseMeshF32Tuple<N>(list.value()[i]);
+        if(!tuple.has_value()){
+            const String label = FormatMeshMetadataIndexedLabel(field, i);
+            if(tuple.error().reason == MetadataF32ValueFailure::WrongComponentCount)
+                error("{} '{}': '{}' must be a {}-component list", s_MeshMetaText, PathToString(file), label, N);
+            else{
+                const String component = FormatMeshMetadataIndexedLabel(label, tuple.error().index);
+                error("{} '{}': '{}' {}", s_MeshMetaText, PathToString(file), component, ResolveMetadataF32ValueFailureReason(tuple.error().reason));
+            }
+            return false;
+        }
+        outValues.push_back(MakeMeshFloatVector(tuple.value()));
+    }
+    if(outValues.empty()){
+        error("{} '{}': '{}' must not be empty", s_MeshMetaText, PathToString(file), field);
+        return false;
+    }
+    return true;
+}
+
+b8 ParseSourceVertexRefsInto<VertexRef>(const Path file, const MetascriptValue asset, mut Vector<VertexRef> outRefs){
+    outRefs.clear();
+    const Expected<Span<MetascriptValue>> list = ReadMetadataListField(file, asset, s_MeshMetaText, s_MeshVertexRefsFieldNameView);
+    if(!list.has_value())
+        return false;
+    outRefs.reserve(list.value().size());
+    for(usize i = 0u; i < list.value().size(); ++i){
+        const Expected<VertexRef, MeshMetadataComponentError<MetadataU32ValueFailure>> parsed = ParseMeshVertexRef<VertexRef>(list.value()[i]);
+        if(!parsed.has_value()){
+            if(parsed.error().reason == MetadataU32ValueFailure::WrongComponentCount)
+                error("{} '{}': 'vertex_refs[{}]' must contain {} integer stream indices", s_MeshMetaText, PathToString(file), i, s_VertexRefComponentCount);
+            else{
+                const String label = FormatMeshVertexRefComponentLabel(i, s_MeshVertexRefComponentNames[parsed.error().index]);
+                error("{} '{}': '{}' {}", s_MeshMetaText, PathToString(file), label, ResolveMetadataU32ValueFailureReason(parsed.error().reason));
+            }
+            return false;
+        }
+        outRefs.push_back(parsed.value());
+    }
+    if(outRefs.empty()){
+        error("{} '{}': 'vertex_refs' must not be empty", s_MeshMetaText, PathToString(file));
+        return false;
+    }
+    return true;
+}
+
+b8 CountMeshIndexLeaves(const Span<MetascriptValue> values, mut usize count){
+    for(const MetascriptValue value : values){
+        if(value.isList()){
+            if(!CountMeshIndexLeaves(value.listView(), count))
+                return false;
+        }
+        else{
+            if(count == usize.max)
+                return false;
+            ++count;
+        }
+    }
+    return true;
+}
+
+b8 AppendMeshIndexLeaves(const Path file, const Span<MetascriptValue> values, mut Vector<usize> path, mut Vector<u32> outIndices){
+    for(usize i = 0u; i < values.size(); ++i){
+        const MetascriptValue value = values[i];
+        if(value.isList()){
+            path.push_back(i);
+            if(!AppendMeshIndexLeaves(file, value.listView(), path, outIndices))
+                return false;
+            path.pop_back();
+        }
+        else{
+            const Expected<u32, MetadataU32ValueFailure> index = ValidateMetadataU32Value(value);
+            if(!index.has_value()){
+                String label = s_MeshIndicesFieldNameView;
+                for(const usize parent : path)
+                    label.append(StringFormat("[{}]", parent));
+                label.append(StringFormat("[{}]", i));
+                error("{} '{}': '{}' {}", s_MeshMetaText, PathToString(file), label, ResolveMetadataU32ValueFailureReason(index.error()));
+                return false;
+            }
+            outIndices.push_back(index.value());
+        }
+    }
+    return true;
+}
+
+b8 ParseMeshSourceIndices(const Path file, const MetascriptValue asset, mut Vector<u32> outIndices){
+    outIndices.clear();
+    const Expected<Span<MetascriptValue>> list = ReadMetadataListField(file, asset, s_MeshMetaText, s_MeshIndicesFieldNameView);
+    if(!list.has_value())
+        return false;
+    usize count = 0u;
+    if(!CountMeshIndexLeaves(list.value(), count)){
+        error("{} '{}': 'indices' scalar count overflows", s_MeshMetaText, PathToString(file));
+        return false;
+    }
+    if(count == 0u){
+        error("{} '{}': 'indices' must not be empty", s_MeshMetaText, PathToString(file));
+        return false;
+    }
+    outIndices.reserve(count);
+    Vector<usize> path;
+    return AppendMeshIndexLeaves(file, list.value(), path, outIndices);
+}
+
+b8 ValidateSourceMeshIndices(const Path file, const Span<u32> indices, const usize vertexRefCount){
+    const StringView reason = ResolveSourceIndexStreamFailureReason(ValidateSourceIndexStreamValues(indices, vertexRefCount));
+    if(reason.empty())
+        return true;
+    error("{} '{}': {}", s_MeshMetaText, PathToString(file), reason);
+    return false;
+}
+
+b8 ValidateSourceVertexRefStreams<VertexRef>(
+    const Path file,
+    const Span<VertexRef> refs,
+    const usize positions,
+    const usize normals,
+    const usize tangents,
+    const usize uv0,
+    const usize colors
+){
+    for(const VertexRef ref : refs){
+        const StringView invalid = FindOutOfRangeVertexRefStreamName(ref.position, ref.normal, ref.tangent, ref.uv0, ref.color, positions, normals, tangents, uv0, colors);
+        if(!invalid.empty()){
+            error("{} '{}': vertex_ref {} index is out of range", s_MeshMetaText, PathToString(file), invalid);
+            return false;
+        }
+    }
+    return true;
+}
+
+b8 ReadCommonSourceMeshStreams(const Path file, const MetascriptValue asset, mut MeshMetadataStreams streams){
+    return FillMeshMetadataFloatListField<f32x3u, 3u>(file, asset, s_MeshPositionsFieldNameView, streams.positions)
+        && FillMeshMetadataFloatListField<f32x3u, 3u>(file, asset, s_MeshNormalsFieldNameView, streams.normals)
+        && FillMeshMetadataFloatListField<f32x4u, 4u>(file, asset, s_MeshTangentsFieldNameView, streams.tangents)
+        && FillMeshMetadataFloatListField<f32x2u, 2u>(file, asset, s_MeshUv0FieldNameView, streams.uv0)
+        && FillMeshMetadataFloatListField<f32x4u, 4u>(file, asset, s_MeshColorsFieldNameView, streams.colors)
+        && ParseSourceVertexRefsInto<MeshVertexRef>(file, asset, streams.vertexRefs)
+        && ParseMeshSourceIndices(file, asset, streams.indices)
+        && ValidateSourceMeshIndices(file, streams.indices, streams.vertexRefs.size())
+        && ValidateSourceVertexRefStreams<MeshVertexRef>(file, streams.vertexRefs, streams.positions.size(), streams.normals.size(), streams.tangents.size(), streams.uv0.size(), streams.colors.size());
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 ParseSkinInfluenceMetadataEntry(
+    const Path nwbFilePath,
+    const MetascriptValue influenceValue,
+    const StringView metaKind,
+    const StringView ownerPrefix,
+    const usize influenceIndex,
+    const b8 normalizeWeights,
+    mut Vector<SkinInfluence4> outInfluences
+){
+    if(!influenceValue.isMap()){
+        if(ownerPrefix.empty())
+            error("{} meta '{}': influences[{}] must be a map", metaKind, nwbFilePath, influenceIndex);
+        else
+            error("{} meta '{}': '{}.influences[{}]' must be a map", metaKind, nwbFilePath, ownerPrefix, influenceIndex);
+        return false;
+    }
+
+    if(normalizeWeights){
+        if(!ValidateMetadataAssetFields(nwbFilePath, influenceValue, s_SkinInfluenceDiagnosticPrefix, lambda[](const StringView fieldName) -> b8{
+            return IsAllowedSkinInfluenceMetadataField(fieldName);
+        }))
+            return false;
+    }
+
+    b8 foundJoints = false;
+    b8 jointsIsList = false;
+    Span<MetascriptValue> jointList = Span<MetascriptValue>();
+    influenceValue.visitField(
+        s_SkinJointsField,
+        lambda[mut foundJoints, mut jointsIsList, mut jointList](const MetascriptValue value) -> void{
+            foundJoints = true;
+            jointsIsList = value.isList();
+            if(jointsIsList)
+                jointList = value.listView();
+        });
+
+    b8 foundWeights = false;
+    b8 weightsIsList = false;
+    Span<MetascriptValue> weightList = Span<MetascriptValue>();
+    influenceValue.visitField(
+        s_SkinWeightsField,
+        lambda[mut foundWeights, mut weightsIsList, mut weightList](const MetascriptValue value) -> void{
+            foundWeights = true;
+            weightsIsList = value.isList();
+            if(weightsIsList)
+                weightList = value.listView();
+        });
+
+    if(!foundJoints || !foundWeights){
+        error("{} meta '{}': influences[{}] requires 'joints' and 'weights'", metaKind, nwbFilePath, influenceIndex);
+        return false;
+    }
+    if(!jointsIsList || jointList.size() != cast<usize>(s_SkinInfluenceJointCount)){
+        error("{} meta '{}': '{}' must be a {}-component {} list", metaKind, nwbFilePath, s_SkinJointsField, s_SkinInfluenceJointCount, s_SkinIntegerListValueKind);
+        return false;
+    }
+    if(!weightsIsList || weightList.size() != cast<usize>(s_SkinInfluenceJointCount)){
+        error("{} meta '{}': '{}' must be a {}-component {} list", metaKind, nwbFilePath, s_SkinWeightsField, s_SkinInfluenceJointCount, s_SkinNumericListValueKind);
+        return false;
+    }
+
+    SkinInfluence4 influence;
+    Array<f32, 4> parsedWeights = Array<f32, 4>();
+    for(usize componentIndex = 0u; componentIndex < cast<usize>(s_SkinInfluenceJointCount); ++componentIndex){
+        const MetascriptValue jointValue = jointList[componentIndex];
+        f64 jointNumericValue = 0.0;
+        const b8 jointIsNumeric = jointValue.isNumeric();
+        if(jointIsNumeric)
+            jointNumericValue = jointValue.toDouble();
+        const Expected<u16> parsedJoint = TryValidateSkinInfluenceJointIndex(jointIsNumeric, jointNumericValue);
+        if(!parsedJoint.has_value()){
+            error("{} meta '{}': '{}[{}]' must be a u16 integer", metaKind, nwbFilePath, s_SkinJointsField, componentIndex);
+            return false;
+        }
+        const MetascriptValue weightValue = weightList[componentIndex];
+        f64 weightNumericValue = 0.0;
+        const b8 weightIsNumeric = weightValue.isNumeric();
+        if(weightIsNumeric)
+            weightNumericValue = weightValue.toDouble();
+        const Expected<f32, MetadataF32ValueFailure> parsedWeight = ValidateMetadataFiniteF32Number(weightIsNumeric, weightNumericValue);
+        if(!parsedWeight.has_value()){
+            error("{} meta '{}': '{}[{}]' is non-finite or outside f32 range", metaKind, nwbFilePath, s_SkinWeightsField, componentIndex);
+            return false;
+        }
+        influence.joint[componentIndex] = parsedJoint.value();
+        parsedWeights[componentIndex] = parsedWeight.value();
+    }
+
+    const VectorSingle rawWeights(parsedWeights[0u], parsedWeights[1u], parsedWeights[2u], parsedWeights[3u]);
+    if(normalizeWeights){
+        VectorSingle normalizedWeights(0.0f);
+        const Expected<void, SkinInfluenceWeightFailure> normalization = TryNormalizeSkinInfluenceWeights(rawWeights, normalizedWeights);
+        if(!normalization.has_value()){
+            const StringView reason = ResolveSkinInfluenceWeightFailureReason(normalization.error());
+            if(!reason.empty())
+                error("{} meta '{}': influences[{}].weights {}", metaKind, nwbFilePath, influenceIndex, reason);
+            return false;
+        }
+        influence.weight = f32x4u(normalizedWeights);
+    }
+    else
+        influence.weight = f32x4u(rawWeights);
+
+    outInfluences.push_back(influence);
+    return true;
+}
+
+b8 ParseSkinInfluenceMetadataInto(
+    const Path nwbFilePath,
+    const MetascriptValue skinAsset,
+    const StringView metaKind,
+    const StringView ownerPrefix,
+    const b8 normalizeWeights,
+    mut Vector<SkinInfluence4> outInfluences
+){
+    outInfluences.clear();
+    b8 listValid = false;
+    Span<MetascriptValue> list = Span<MetascriptValue>();
+    skinAsset.visitField(
+        s_SkinInfluencesField,
+        lambda[mut listValid, mut list](const MetascriptValue value) -> void{
+            listValid = value.isList();
+            if(listValid)
+                list = value.listView();
+        });
+    if(!listValid){
+        error("{} meta '{}': field '{}' must be a list", metaKind, nwbFilePath, s_SkinInfluencesField);
+        return false;
+    }
+
+    outInfluences.reserve(list.size());
+    for(usize influenceIndex = 0u; influenceIndex < list.size(); ++influenceIndex){
+        if(!ParseSkinInfluenceMetadataEntry(nwbFilePath, list[influenceIndex], metaKind, ownerPrefix, influenceIndex, normalizeWeights, outInfluences))
+            return false;
+    }
+
+    if(outInfluences.empty()){
+        error("{} meta '{}': '{}' must not be empty", metaKind, nwbFilePath, s_SkinInfluencesField);
+        return false;
+    }
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

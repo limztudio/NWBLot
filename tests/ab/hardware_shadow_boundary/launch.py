@@ -21,13 +21,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import List, Sequence
 
-
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO))
 sys.path.insert(0, str(REPO / "tests" / "ab"))
 
-import launch as AB_LAUNCH  # noqa: E402
+import ab_runner  # noqa: E402
+
 from launcher.build import BuildController  # noqa: E402
+from launcher.cli import LauncherCli  # noqa: E402
 from launcher.constants import DEFAULT_DOMAIN  # noqa: E402
 
 LIT_DBG = "dbg"
@@ -35,15 +36,15 @@ LIT_OPT = "opt"
 LIT_HARDWARE_SHADOW_BOUNDARY = "hardware-shadow-boundary"
 LIT_HEALTHY_EXECUTABLE = "--healthy-executable"
 LIT_BASELINE_EXECUTABLE = "--baseline-executable"
-LIT_RUNTIME_DIR = AB_LAUNCH.LIT_RUNTIME_DIR
-LIT_OUTPUT_DIR = AB_LAUNCH.LIT_OUTPUT_DIR
+LIT_RUNTIME_DIR = ab_runner.LIT_RUNTIME_DIR
+LIT_OUTPUT_DIR = ab_runner.LIT_OUTPUT_DIR
 LIT_MAIN = "__main__"
 
 
 RUNNER_SCRIPT = Path("tests") / "ab" / "hardware_shadow_boundary" / "run.py"
 HEALTHY_TARGET = "nwb_hardware_shadow_boundary_healthy_benchmark"
 RUNTIME_DIRECTORY = Path("Testing") / "skinning_culling_benchmark_runtime"
-REQUIRED_DEFINES = AB_LAUNCH.REQUIRED_AB_DEFINES
+REQUIRED_DEFINES = ab_runner.REQUIRED_AB_DEFINES
 DIAGNOSTIC_CONFIGURATIONS = (LIT_DBG, LIT_OPT)
 
 
@@ -67,24 +68,24 @@ def resolve_paths(args: argparse.Namespace, settings) -> BoundaryPaths:
         baseline_executable = healthy_executable
     else:
         baseline_executable = BuildController.resolve_executable_path(settings, HEALTHY_TARGET, baseline_executable, None, args.dry_run,)
-    runtime_directory = AB_LAUNCH.resolve_ab_runtime_directory(settings, args.runtime_dir, RUNTIME_DIRECTORY)
-    output_directory = AB_LAUNCH.resolve_ab_output_directory(settings, args.output_dir, LIT_HARDWARE_SHADOW_BOUNDARY)
+    runtime_directory = ab_runner.resolve_ab_runtime_directory(settings, args.runtime_dir, RUNTIME_DIRECTORY)
+    output_directory = ab_runner.resolve_ab_output_directory(settings, args.output_dir, LIT_HARDWARE_SHADOW_BOUNDARY)
     return BoundaryPaths(healthy_executable, baseline_executable, runtime_directory, output_directory)
 
 
 def runner_command(args: argparse.Namespace, paths: BoundaryPaths) -> List[object]:
     command: List[object] = [sys.executable, REPO / RUNNER_SCRIPT, LIT_HEALTHY_EXECUTABLE, paths.healthy_executable, LIT_BASELINE_EXECUTABLE, paths.baseline_executable, LIT_RUNTIME_DIR, paths.runtime_directory, LIT_OUTPUT_DIR, paths.output_directory,]
-    return AB_LAUNCH.append_ab_runner_args(command, args, REPO)
+    return ab_runner.append_ab_runner_args(command, args, REPO)
 
 
 def make_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
-    AB_LAUNCH.LauncherCli.add_build_options(parser)
+    LauncherCli.add_build_options(parser)
     parser.add_argument(LIT_HEALTHY_EXECUTABLE, type=Path, help="Override the healthy hardware transparent-shadow executable.")
     parser.add_argument(LIT_BASELINE_EXECUTABLE, dest="baseline_executable", type=Path, help="Override the executable reused for the opaque baseline arm.",)
     parser.add_argument(LIT_RUNTIME_DIR, type=Path, help="Override the cooked stress-scene runtime directory.")
     parser.add_argument(LIT_OUTPUT_DIR, type=Path, help="Directory for boundary timing, logs, captures, and reports.")
-    AB_LAUNCH.add_ab_runner_options(
+    ab_runner.add_ab_runner_options(
         parser,
         default_gpu_validation=False,
         gpu_validation_help="Enable GPU validation for a correctness-oriented run.",
@@ -94,14 +95,14 @@ def make_parser() -> argparse.ArgumentParser:
 
 
 def parse_args(argv: Sequence[str]) -> argparse.Namespace:
-    return AB_LAUNCH.parse_ab_launcher_args(make_parser, argv)
+    return ab_runner.parse_ab_launcher_args(make_parser, argv)
 
 
 def run(args: argparse.Namespace) -> int:
     require_diagnostic_configuration(args.config)
-    settings = AB_LAUNCH.configure_and_build_ab_targets(args, DEFAULT_DOMAIN, REQUIRED_DEFINES, (HEALTHY_TARGET,))
+    settings = ab_runner.configure_and_build_ab_targets(args, DEFAULT_DOMAIN, REQUIRED_DEFINES, (HEALTHY_TARGET,))
     paths = resolve_paths(args, settings)
-    return AB_LAUNCH.run_ab_runner(runner_command(args, paths), args.dry_run, REPO, f"Hardware-shadow boundary artifacts: {paths.output_directory}")
+    return ab_runner.run_ab_runner(runner_command(args, paths), args.dry_run, REPO, f"Hardware-shadow boundary artifacts: {paths.output_directory}")
 
 
 def main(argv: Sequence[str]) -> int:

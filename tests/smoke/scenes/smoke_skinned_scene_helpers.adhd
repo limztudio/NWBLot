@@ -1,0 +1,177 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_model/asset.adhd>
+#include <impl/assets_skeleton/asset.adhd>
+#include <impl/ecs_mesh/skinning/system.adhd>
+#include <impl/ecs_model/system.adhd>
+#include <impl/ecs_model_renderer/model_renderer.adhd>
+#include <impl/ecs_model/components.adhd>
+#include <impl/ecs_skeleton/components.adhd>
+#include "smoke_scene_helpers.adhd"
+#include <tests/common/scenes/skinning_benchmark_pose.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+type SmokeModelRef = AssetRef<Model>;
+type ModelObjectKindEnum = ModelObjectKind;
+type SkeletonJointMatrixVector = Vector<f32x3x4>;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class SmokeTintedModelEntityResult{
+    public EntityID entity = s_InvalidEntityId;
+    public b8 tintApplied = false;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+mut MeshSkinningSystem SmokeMeshSkinningSystemRef(mut World world){
+    const Optional<mut MeshSkinningSystem> system = world.borrowSystem<MeshSkinningSystem>();
+    return system.value();
+}
+
+StringView DefaultSmokeSkinnedLabel(){
+    return "SmokeSkinnedScene";
+}
+
+b8 SetSmokeSkeletonLocalJoints(const EntityID entity, const Span<f32x3x4> joints, mut World world){
+    if(!world.hasComponent<SkeletonPoseComponent>(entity))
+        return false;
+
+    mut SkeletonPoseComponent pose = world.getComponent<SkeletonPoseComponent>(entity);
+    if(pose.localJoints.size() != joints.size())
+        return false;
+
+    for(usize index = 0u; index < joints.size(); ++index)
+        pose.localJoints[index] = joints[index];
+    return true;
+}
+
+Expected<SkeletonJointMatrixVector> LoadSmokeSkeletonBindJoints(
+    const SmokeModelRef modelRef,
+    const StringView projectName,
+    const Name preferredSkeletonObject,
+    const b8 requireInvertibleBindPose,
+    mut AssetManager assetManager
+){
+    const auto loadedModel = assetManager.loadSync(Model::AssetTypeName(), modelRef.name());
+    if(!loadedModel.has_value()){
+        error("{}: failed to load model for skeleton bind joints", projectName);
+        return MakeUnexpected(Failure());
+    }
+    assert(loadedModel.value().valid());
+    const Optional<const Model> model = BorrowTypedAsset<Model>(loadedModel.value().deref());
+    if(!model.has_value()){
+        error("{}: loaded model has unexpected type", projectName);
+        return MakeUnexpected(Failure());
+    }
+    const SkeletonObjectVector objects = model.value().skeletonObjects();
+    usize selected = 0u;
+    if(preferredSkeletonObject != s_NameNone){
+        for(usize i = 0u; i < objects.size(); ++i){
+            if(objects[i].name == preferredSkeletonObject){
+                selected = i;
+                break;
+            }
+        }
+    }
+    if(objects.empty() || !objects[selected].skeleton.valid()){
+        error("{}: model has no skeleton object", projectName);
+        return MakeUnexpected(Failure());
+    }
+    const auto loadedSkeleton = assetManager.loadSync(Skeleton::AssetTypeName(), objects[selected].skeleton.name());
+    if(!loadedSkeleton.has_value()){
+        error("{}: failed to load skeleton for bind joints", projectName);
+        return MakeUnexpected(Failure());
+    }
+    assert(loadedSkeleton.value().valid());
+    const Optional<const Skeleton> skeleton = BorrowTypedAsset<Skeleton>(loadedSkeleton.value().deref());
+    if(!skeleton.has_value()){
+        error("{}: loaded skeleton has unexpected type", projectName);
+        return MakeUnexpected(Failure());
+    }
+    const JointVector joints = skeleton.value().joints();
+    if(joints.empty()){
+        error("{}: skeleton has no joints", projectName);
+        return MakeUnexpected(Failure());
+    }
+    SkeletonJointMatrixVector bindJoints;
+    bindJoints.reserve(joints.size());
+    for(const SkeletonJoint joint : joints){
+        if(requireInvertibleBindPose && !MatrixIsInvertibleAffine(MatrixSingle(joint.localBindPose), s_SkeletonAffineEpsilon, s_SkeletonJointDeterminantEpsilon)){
+            error("{}: skeleton contains an invalid bind pose", projectName);
+            return MakeUnexpected(Failure());
+        }
+        bindJoints.push_back(joint.localBindPose);
+    }
+    return bindJoints;
+}
+
+Expected<SkeletonJointMatrixVector> LoadSmokeSkeletonBindJoints(
+    const SmokeModelRef modelRef,
+    const Name preferredSkeletonObject,
+    const b8 requireInvertibleBindPose,
+    mut AssetManager assetManager
+){
+    return LoadSmokeSkeletonBindJoints(
+        modelRef,
+        DefaultSmokeSkinnedLabel(),
+        preferredSkeletonObject,
+        requireInvertibleBindPose,
+        assetManager
+    );
+}
+
+void SyncSmokeModelRuntimes(mut World world){
+    const Optional<mut ModelSystem> models = world.borrowSystem<ModelSystem>();
+    models.value().syncModelRuntimes();
+}
+
+SmokeTintedModelEntityResult CreateTintedModelEntity(
+    const SmokeModelRef model,
+    const SmokeMaterialRef material,
+    const NameTextAscii materialInterfacePath,
+    const VectorSingle colorTint,
+    const VectorSingle position,
+    const VectorSingle scale,
+    mut World world
+){
+    const SmokeTintedEntitySetup setup = CreateSmokeTintedEntity(material, materialInterfacePath, position, scale, world);
+    mut ModelComponent modelComponent = world.entity(setup.entity).addComponent<ModelComponent>();
+    modelComponent.model = model;
+    SmokeTintedModelEntityResult result = SmokeTintedModelEntityResult();
+    result.entity = setup.entity;
+    result.tintApplied = ApplySmokeMaterialTint(setup, colorTint, world);
+    return result;
+}
+
+EntityID FindSpawnedModelObject(const EntityID owner, const Name objectName, const ModelObjectKindEnum objectKind, mut World world){
+    for(const auto row : world.view<ModelObjectComponent>()){
+        if(Get<1>(row).owner == owner && Get<1>(row).object == objectName && Get<1>(row).kind == objectKind)
+            return Get<0>(row);
+    }
+    return s_InvalidEntityId;
+}
+
+void AnimateSkinningBenchmarkPoses(mut World world, const Span<EntityID> entities, const Span<f32x3x4> bindJoints, const f32 timeSeconds, const b8 staticPreview){
+    for(usize entityIndex = 0u; entityIndex < entities.size(); ++entityIndex){
+        const EntityID entity = entities[entityIndex];
+        const u32 seedIndex = cast<u32>(entityIndex);
+        if(world.hasComponent<SkeletonPoseComponent>(entity)){
+            mut SkeletonPoseComponent pose = world.getComponent<SkeletonPoseComponent>(entity);
+            AnimateSkinningBenchmarkPoseJoints(bindJoints, seedIndex, timeSeconds, staticPreview, pose.localJoints);
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

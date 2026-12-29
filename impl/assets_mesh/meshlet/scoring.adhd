@@ -1,0 +1,183 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_mesh/meshlet/score_state.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void UpdateBestMeshletCandidateFromResult(const MeshletCandidateSearchResult candidate, mut b8 found, mut MeshletFrontierCandidate outCandidate){
+    if(!candidate.found)
+        return;
+
+    if(found && (candidate.candidate.score < outCandidate.score || (candidate.candidate.score == outCandidate.score && candidate.candidate.triangleIndex > outCandidate.triangleIndex)))
+        return;
+
+    found = true;
+    outCandidate = candidate.candidate;
+}
+
+Expected<MeshletFrontierCandidate> SelectBestMeshletCandidateFromResults(const Span<MeshletCandidateSearchResult> results){
+    b8 found = false;
+    MeshletFrontierCandidate bestCandidate;
+    for(const MeshletCandidateSearchResult result : results)
+        UpdateBestMeshletCandidateFromResult(result, found, bestCandidate);
+    if(!found)
+        return MakeUnexpected(Failure());
+    return bestCandidate;
+}
+
+b8 IsBetterMeshletCandidate(const f32 score, const u32 triangleIndex, const b8 hasExisting, const MeshletFrontierCandidate existing){
+    if(!hasExisting)
+        return true;
+    if(score > existing.score)
+        return true;
+    return score == existing.score && triangleIndex < existing.triangleIndex;
+}
+
+usize ResolveMeshletDisconnectedCandidateChunkCount(const usize searchCount, const u32 workerThreadCount){
+    const usize workerCount = cast<usize>(workerThreadCount) + 1u;
+    const usize maxChunkCount = workerCount * s_MeshletDisconnectedCandidateParallelOversubscription;
+    return Min(searchCount, maxChunkCount);
+}
+
+void ResolveMeshletDisconnectedCandidateChunkRange(
+    const usize searchOffset,
+    const usize searchCount,
+    const usize chunkCount,
+    const usize chunkIndex,
+    mut usize outChunkBegin,
+    mut usize outChunkEnd
+){
+    const usize chunkSize = searchCount / chunkCount;
+    const usize remainder = searchCount % chunkCount;
+    usize extraOffset = remainder;
+    usize extraCount = 0u;
+    if(chunkIndex < remainder){
+        extraOffset = chunkIndex;
+        extraCount = 1u;
+    }
+    outChunkBegin = searchOffset + chunkIndex * chunkSize + extraOffset;
+    outChunkEnd = outChunkBegin + chunkSize + extraCount;
+}
+
+void UpdateBestMeshletCandidateFromPrecompute(
+    const Span<MeshletTriangleData> triangles,
+    const Span<MeshletTriangleCalculation> triangleCalculations,
+    const MeshletScoreState scoreState,
+    const UnpackedMeshletDesc meshlet,
+    const usize localVertexCount,
+    const Span<u32> vertexMeshletStamps,
+    const u32 currentMeshletStamp,
+    const usize frontierOffset,
+    const u32 triangleIndex,
+    const b8 disconnected,
+    mut b8 found,
+    mut MeshletFrontierCandidate outCandidate
+){
+    const MeshletTriangleData triangle = triangles[cast<usize>(triangleIndex)];
+    const Expected<MeshletVertexCounts> vertexCounts = TryMeshletCanFitTriangleStamped(meshlet, localVertexCount, vertexMeshletStamps, currentMeshletStamp, triangle);
+    if(!vertexCounts.has_value())
+        return;
+
+    const Expected<f32> score = TryScoreMeshletCandidateBetterThanBound(
+        triangleCalculations,
+        scoreState,
+        triangleIndex,
+        vertexCounts.value().shared,
+        vertexCounts.value().missing,
+        disconnected,
+        found,
+        outCandidate.score,
+        outCandidate.triangleIndex
+    );
+    if(!score.has_value())
+        return;
+    if(!IsBetterMeshletCandidate(score.value(), triangleIndex, found, outCandidate))
+        return;
+
+    found = true;
+    outCandidate.frontierOffset = frontierOffset;
+    outCandidate.triangleIndex = triangleIndex;
+    outCandidate.score = score.value();
+}
+
+Expected<MeshletFrontierCandidate> FindBestMeshletFrontierCandidateFromPrecompute(
+    const Span<MeshletTriangleData> triangles,
+    const Span<MeshletTriangleCalculation> triangleCalculations,
+    const Span<u32> frontier,
+    const MeshletScoreState scoreState,
+    const UnpackedMeshletDesc meshlet,
+    const usize localVertexCount,
+    const Span<u32> vertexMeshletStamps,
+    const u32 currentMeshletStamp
+){
+    b8 found = false;
+    MeshletFrontierCandidate candidate;
+    for(usize frontierOffset = 0u; frontierOffset < frontier.size(); ++frontierOffset){
+        const u32 triangleIndex = frontier[frontierOffset];
+        UpdateBestMeshletCandidateFromPrecompute(
+            triangles,
+            triangleCalculations,
+            scoreState,
+            meshlet,
+            localVertexCount,
+            vertexMeshletStamps,
+            currentMeshletStamp,
+            frontierOffset,
+            triangleIndex,
+            false,
+            found,
+            candidate
+        );
+    }
+
+    if(!found)
+        return MakeUnexpected(Failure());
+    return candidate;
+}
+
+Expected<MeshletFrontierCandidate> FindBestDisconnectedMeshletCandidateRangeFromPrecompute(
+    const Span<MeshletTriangleData> triangles,
+    const Span<MeshletTriangleCalculation> triangleCalculations,
+    const Span<u8> visitedTriangles,
+    const usize searchBegin,
+    const usize searchEnd,
+    const MeshletScoreState scoreState,
+    const UnpackedMeshletDesc meshlet,
+    const usize localVertexCount,
+    const Span<u32> vertexMeshletStamps,
+    const u32 currentMeshletStamp
+){
+    b8 found = false;
+    MeshletFrontierCandidate candidate;
+    for(usize triangleIndex = searchBegin; triangleIndex < searchEnd; ++triangleIndex){
+        if(visitedTriangles[triangleIndex] != 0u)
+            continue;
+
+        UpdateBestMeshletCandidateFromPrecompute(
+            triangles,
+            triangleCalculations,
+            scoreState,
+            meshlet,
+            localVertexCount,
+            vertexMeshletStamps,
+            currentMeshletStamp,
+            0u,
+            cast<u32>(triangleIndex),
+            true,
+            found,
+            candidate
+        );
+    }
+
+    if(!found)
+        return MakeUnexpected(Failure());
+    return candidate;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

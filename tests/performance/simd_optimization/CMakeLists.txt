@@ -3,7 +3,7 @@ nwb_target_adhd_sources(nwb_simd_benchmark_support NAMESPACE "SimdOptimizationBe
     "${CMAKE_CURRENT_LIST_DIR}/benchmark_support.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/benchmark_cli.adhd"
 )
-target_link_libraries(nwb_simd_benchmark_support PUBLIC nwb_test_common_names nwb_common nwb_alloc nwb_tool_cli)
+target_link_libraries(nwb_simd_benchmark_support PUBLIC nwb_test_common nwb_common nwb_alloc nwb_tool_cli)
 target_compile_options(nwb_simd_benchmark_support PRIVATE
     "$<$<CXX_COMPILER_ID:Clang,AppleClang>:-ffp-model=strict>"
 )

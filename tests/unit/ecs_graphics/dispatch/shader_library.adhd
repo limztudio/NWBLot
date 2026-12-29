@@ -1,0 +1,45 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/graphics/dispatch/gpu_kernel_dispatcher.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_name("::NWB::Tests::EcsGraphics::CompiledTestShaderLibraryView")]
+extern class CompiledTestShaderLibraryView{
+    CompiledTestShaderLibraryView();
+    ComputePipelineHandle createBindlessComputePipeline(mut Device device, const BindingLayoutHandle pushLayout, const Name shaderId, const b8 includeAccelStruct)const;
+};
+
+[cpp_name("::NWB::Tests::EcsGraphics::CompiledTestShaderLibrary")]
+extern class CompiledTestShaderLibrary : NoCopy{
+    CompiledTestShaderLibrary(const StringView moduleName);
+    b8 initialized()const;
+    CompiledTestShaderLibraryView view()const;
+    ComputePipelineHandle createBindlessComputePipeline(mut Device device, const BindingLayoutHandle pushLayout, const Name shaderId, const b8 includeAccelStruct)const;
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 PrepareTestKernelCache(mut GpuKernelPipelineCache kernelCache, mut Device device, const CompiledTestShaderLibrary shaderLib){
+    if(!shaderLib.initialized() || !kernelCache.beginFrame() || !kernelCache.ensureBindingLayout())
+        return false;
+    const CompiledTestShaderLibraryView shaderLibView = shaderLib.view();
+    const BindingLayoutHandle pushLayout = kernelCache.pushBindingLayout();
+    kernelCache.setAutoAcquire(lambda[const shaderLibView, mut device, const pushLayout](const Name shaderId, const StringView variantName, const b8 includeAccelStruct, const ShaderLoadOptions loadOptions) -> Expected<ComputePipelineHandle>{
+        const ComputePipelineHandle pipe = shaderLibView.createBindlessComputePipeline(device, pushLayout, shaderId, includeAccelStruct);
+        if(!pipe.valid())
+            return MakeUnexpected(Failure());
+        return pipe;
+    });
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

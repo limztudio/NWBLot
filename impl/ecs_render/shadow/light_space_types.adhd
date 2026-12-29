@@ -2,10 +2,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/assets_mesh/meshlet_desc_types.adhd>
-#include <impl/assets_shader/gpu_readback.adhd>
+#include <impl/assets_mesh/meshlet/descriptor.adhd>
+#include <impl/graphics/dispatch/gpu_readback.adhd>
 #include <impl/ecs_render/csg/ray_constants.adhd>
-#include <impl/ecs_render/mesh/runtime_bounds_constants.adhd>
+#include <impl/ecs_mesh/runtime/bounds.adhd>
 #include <impl/ecs_render/shadow/light_space_view_types.adhd>
 #include <impl/ecs_render/shadow/push_constants_types.adhd>
 #include <impl/ecs_render/shadow/light_space_settings.adhd>

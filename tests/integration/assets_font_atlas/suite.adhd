@@ -2,14 +2,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <tests/integration/asset_fixture_paths.adhd>
+#include <tests/common/asset_fixture_paths.adhd>
 #include <impl/assets_font/asset.adhd>
 #include <impl/assets_font/sfnt_directory.adhd>
 #include <impl/assets_font_atlas/asset.adhd>
 #include <tests/common/capturing_logger.adhd>
 #include <tests/common/font_fixture.adhd>
-#include <impl/assets_font/cook.adhd>
-#include <impl/assets_font_atlas/cook.adhd>
+#include <impl/assets_font/cook/font.adhd>
+#include <impl/assets_font_atlas/cook/font_atlas.adhd>
 #include <tests/common/floating_point_environment_guard.adhd>
 #include <tests/common/test_helpers.adhd>
 #include <tests/common/memory.adhd>

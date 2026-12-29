@@ -7,7 +7,7 @@ from edit_native import KEYS, TEXT_SETTLE_SECONDS
 from numeric_clipboard_reader import NumericClipboardReader
 from native_input import WinInput, WinKeyboardInput
 from popup_tools_native import PopupToolsNativeInput
-from window_capture_smoke import SmokeFailure
+from capture.outcome import SmokeFailure
 
 LIT_MINUS = "minus"
 LIT_PERIOD = "period"

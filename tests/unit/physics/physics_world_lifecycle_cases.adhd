@@ -4,7 +4,7 @@
 
 #include <tests/common/physics_mesh_fixture.adhd>
 #include <impl/assets_physics/runtime_components.adhd>
-#include <impl/ecs_physics/debug_draw.adhd>
+#include <impl/ecs_physics/debug_draw/draw.adhd>
 #include <impl/ecs_physics/system.adhd>
 #include <tests/common/capturing_logger.adhd>
 #include <tests/common/ecs_test_world.adhd>

@@ -13,7 +13,7 @@
 #include "csg_shadow_constants.adhd"
 #include "sw_binding_slots.adhd"
 #include "shadow_sampling.adhd"
-#include "impl/assets_graphics/common/shader_math.adhd"
+#include "impl/graphics/common/shader_math.adhd"
 #include "impl/ecs_render/mesh/view_buffer.adhd"
 #include "impl/ecs_render/csg/context_types.adhd"
 #if NWB_LIGHT_SPACE_CSG_ENABLED

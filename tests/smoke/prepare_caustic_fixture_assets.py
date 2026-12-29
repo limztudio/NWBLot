@@ -3,13 +3,13 @@
 
 import argparse
 import ast
-from collections import defaultdict
 import hashlib
 import math
-from pathlib import Path
 import struct
+from collections import defaultdict
+from pathlib import Path
 
-from smoke_vec3 import cross, sub
+from scenes.vec3 import cross, sub
 
 COMMON_PRELOAD_ASSETS = [
     "project/characters/body/model",

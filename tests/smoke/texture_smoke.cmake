@@ -9,7 +9,7 @@ if(TARGET nwb_tex_conv)
 
     nwb_declare_executable(nwb_texture_smoke)
     nwb_target_adhd_sources(nwb_texture_smoke NAMESPACE "NWB::Tests::Smoke" SOURCES
-            "${CMAKE_CURRENT_LIST_DIR}/texture_smoke_project.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/texture/texture_smoke_project.adhd"
             "${CMAKE_CURRENT_LIST_DIR}/subsystems/texture_smoke_subsystem.adhd"
         )
     nwb_configure_runtime_smoke_target(nwb_texture_smoke "${_nwb_texture_smoke_runtime_root}" "project/project"

@@ -1,8 +1,8 @@
 nwb_declare_executable(nwb_reflection_smoke)
 nwb_target_adhd_sources(nwb_reflection_smoke NAMESPACE "NWB::Tests::Smoke" SOURCES
-            "${CMAKE_CURRENT_LIST_DIR}/reflection_optical_scenes.adhd"
-            "${CMAKE_CURRENT_LIST_DIR}/reflection_suite_scenes.adhd"
-            "${CMAKE_CURRENT_LIST_DIR}/reflection_probes_and_runtime.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/reflection/reflection_optical_scenes.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/reflection/reflection_suite_scenes.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/reflection/reflection_probes_and_runtime.adhd"
             "${CMAKE_CURRENT_LIST_DIR}/subsystems/reflection_smoke_subsystem.adhd"
         )
 nwb_configure_runtime_smoke_target(nwb_reflection_smoke "${_nwb_transparent_multi_runtime_root}" "project/projects/reflection"

@@ -9,7 +9,7 @@ SMOKE_DIRECTORY = str(Path(__file__).resolve().parent.parent)
 if SMOKE_DIRECTORY not in sys.path:
     sys.path.insert(0, SMOKE_DIRECTORY)
 
-from window_capture_smoke import SmokeFailure
+from capture.outcome import SmokeFailure
 from probe_reference import encoded_marker, linear_channels, linear_rgb_bytes
 
 

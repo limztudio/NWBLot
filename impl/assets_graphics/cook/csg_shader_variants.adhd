@@ -1,0 +1,123 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_graphics/cook/types.adhd>
+#include <impl/assets_material/cook/entry.adhd>
+#include <impl/assets_shader/cook/shader_metadata.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 ValidateInsertedCsgClipImplicitDefine(const b8 inserted, const StringView defineName, const StringView entryName){
+    if(inserted)
+        return true;
+
+    error("GraphicsCook: reserved CSG shader define '{}' already exists for entry '{}'", defineName, entryName);
+    return false;
+}
+
+void InsertCsgClipShaderStageKey(const Name shaderName, const Name stageName, mut HashSet<ShaderStageKey> inOutShaderKeys){
+    if(shaderName == s_NameNone || stageName == s_NameNone)
+        return;
+    const ShaderStageKey key(shaderName, stageName);
+    if(inOutShaderKeys.contains(key))
+        return;
+    inOutShaderKeys.insert(key);
+}
+
+Expected<b8, NameTextError> SupportsCsgClipShaderVariant(const HashSet<ShaderStageKey> shaderKeys, const StringView shaderNameText, const StringView archiveStageText){
+    const Expected<Optional<Name>, NameTextError> shaderName = ToName(shaderNameText);
+    const Expected<Optional<Name>, NameTextError> stageName = ToName(archiveStageText);
+    if(!shaderName.has_value())
+        return MakeUnexpected(shaderName.error());
+    if(!stageName.has_value())
+        return MakeUnexpected(stageName.error());
+
+    Name resolvedShaderName = s_NameNone;
+    if(shaderName.value().has_value())
+        resolvedShaderName = shaderName.value().value();
+    Name resolvedStageName = s_NameNone;
+    if(stageName.value().has_value())
+        resolvedStageName = stageName.value().value();
+    const ShaderStageKey shaderKey(resolvedShaderName, resolvedStageName);
+    return shaderKeys.contains(shaderKey);
+}
+
+b8 PopulateCsgClipDefineCombo(
+    const StringView entryName,
+    const HashMap<StringView, StringView> sourceCombo,
+    mut HashMap<StringView, StringView> outCombo
+){
+    const Expected<usize> capacity = TryComputeCsgClipDefineCapacity(entryName, sourceCombo.size());
+    if(!capacity.has_value())
+        return false;
+
+    outCombo.clear();
+    outCombo.reserve(capacity.value());
+    for(const auto entry : sourceCombo){
+        if(!outCombo.try_emplace(entry.first, entry.second).second){
+            assert(false);
+            return false;
+        }
+    }
+
+    return ValidateInsertedCsgClipImplicitDefine(outCombo.try_emplace(s_CsgClipImplicitDefineName, s_EnabledImplicitDefineValue).second, s_CsgClipImplicitDefineName, entryName);
+}
+
+
+void CollectMaterialStageClipShaderKeys(const Span<MaterialCookEntry> materials, const ShaderType stage, mut HashSet<ShaderStageKey> keys){
+    const Name stageName = ArchiveStageNameFromShaderType(stage);
+    for(const MaterialCookEntry material : materials){
+        if(material.stageShaders.contains(stage)){
+            const Name shaderName = material.stageShaders.at(stage).name();
+            InsertCsgClipShaderStageKey(shaderName, stageName, keys);
+            if(stage == ShaderType::MeshStage)
+                InsertCsgClipShaderStageKey(shaderName, s_MeshComputeArchiveStageName, keys);
+        }
+    }
+}
+
+HashSet<ShaderStageKey> CollectMaterialClipShaderKeys(const Span<MaterialCookEntry> materials){
+    HashSet<ShaderStageKey> keys;
+    keys.reserve(materials.size());
+    CollectMaterialStageClipShaderKeys(materials, ShaderType::PixelStage, keys);
+    CollectMaterialStageClipShaderKeys(materials, ShaderType::MeshStage, keys);
+    return keys;
+}
+
+Expected<HashSet<ShaderStageKey>, NameTextError> CollectAvboitClipShaderKeys(const Span<MaterialCookEntry> materials){
+    HashSet<ShaderStageKey> keys;
+    keys.reserve(materials.size());
+    CollectMaterialStageClipShaderKeys(materials, ShaderType::MeshStage, keys);
+    const Name stage = ArchiveStageNameFromShaderType(ShaderType::PixelStage);
+    for(const MaterialCookEntry material : materials){
+        const Array<StringView, 3u> names(StringView(material.avboitAccumulatePixelShaderName), StringView(material.avboitOccupancyPixelShaderName), StringView(material.avboitRefractionCapturePixelShaderName));
+        for(const StringView text : names){
+            if(text.empty())
+                continue;
+            const Expected<Optional<Name>, NameTextError> name = ToName(text);
+            if(!name.has_value())
+                return MakeUnexpected(name.error());
+            if(name.value().has_value())
+                InsertCsgClipShaderStageKey(name.value().value(), stage, keys);
+        }
+    }
+    return keys;
+}
+
+Expected<b8, NameTextError> SupportsClipVariant(const HashSet<ShaderStageKey> keys, const ShaderCookEntry entry){
+    return SupportsCsgClipShaderVariant(keys, entry.name, entry.archiveStage);
+}
+
+Expected<ShaderDefineCombo> BuildClipDefineCombo(const StringView entryName, const ShaderDefineCombo source){
+    ShaderDefineCombo combo;
+    if(!PopulateCsgClipDefineCombo(entryName, source, combo))
+        return MakeUnexpected(Failure());
+    return combo;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

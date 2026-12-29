@@ -1,0 +1,23 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/graphics/dispatch/gpu_kernel_dispatcher.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_name("::NWB::Tests::EcsGraphics::PipelineCacheTestContext")]
+extern class PipelineCacheTestContext : NoCopy{
+    PipelineCacheTestContext(const auto arena);
+    mut GraphicsRuntime graphics();
+    ComputePipelineHandle makeComputePipelineHandle();
+    GraphicsPipelineHandle makeGraphicsPipelineHandle();
+    MeshletPipelineHandle makeMeshletPipelineHandle();
+    RayTracingShaderTableHandle makeRayTracingShaderTableHandle(mut Device device);
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

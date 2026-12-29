@@ -3,7 +3,7 @@
 
 
 #include "suite.adhd"
-#include <impl/assets_sampler/cook.adhd>
+#include <impl/assets_sampler/cook/sampler.adhd>
 #include <impl/assets_shader/asset.adhd>
 #include <tests/common/memory.adhd>
 #include <tests/common/value_storage.adhd>

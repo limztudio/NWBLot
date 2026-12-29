@@ -7,8 +7,8 @@
 #include "light_space_deferred.adhd"
 #include "constants.adhd"
 #include "shadow_crossing.adhd"
-#include "impl/assets_graphics/common/math.adhd"
-#include "impl/ecs_render/raytrace/optical_scene_constants.adhd"
+#include "impl/graphics/common/math.adhd"
+#include "impl/ecs_render/optics/optical_scene_constants.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

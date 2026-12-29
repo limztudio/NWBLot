@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 
 from probe_common import FrameProbeRecorder, center, compile_smoke_patterns, snapshot_from_patterns
-from window_capture_smoke import SmokeFailure
+from capture.outcome import SmokeFailure
 from probe_reference import compose, linear_rgb_bytes, sampled_region, sampled_tile
 
 LIT_BUILDER_SOURCE = "builder_source"

@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "impl/assets_graphics/common/shader_math.adhd"
+#include "impl/graphics/common/shader_math.adhd"
 #include "constants.adhd"
 #include "shadow_heap_resources.adhd"
 #include "sw_binding_slots.adhd"

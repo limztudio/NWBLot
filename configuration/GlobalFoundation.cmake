@@ -23,6 +23,9 @@ target_sources(global_foundation PRIVATE
 nwb_target_native_directories(global_foundation PRIVATE HEADERS_ONLY "${PROJECT_SOURCE_DIR}/global")
 nwb_target_native_directories(global_foundation PRIVATE
     "${PROJECT_SOURCE_DIR}/global/container"
+    "${PROJECT_SOURCE_DIR}/global/gpu"
+    "${PROJECT_SOURCE_DIR}/global/gpu/cpu"
+    "${PROJECT_SOURCE_DIR}/global/posix"
     "${PROJECT_SOURCE_DIR}/global/simd"
     "${PROJECT_SOURCE_DIR}/global/unicode"
 )

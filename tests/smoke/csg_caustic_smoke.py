@@ -3,16 +3,16 @@
 
 import argparse
 import json
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 
-from caustic_quality_smoke import verify_settings
-from csg_caustic_reference import analyze_route, compare_routes
-from csg_shadow_smoke import capture_environment
-from smoke_capture_suite import build_window_capture_command, run_window_capture_subprocess
-from window_capture_image_codec import Bmp24Codec
-from window_capture_smoke import SKIP_EXIT_CODE, SmokeFailure
+from capture.image_codec import Bmp24Codec
+from capture.outcome import SKIP_EXIT_CODE, SmokeFailure
+from capture.suite import build_window_capture_command, run_window_capture_subprocess
+from caustic.quality import verify_settings
+from csg.caustic_reference import analyze_route, compare_routes
+from csg.shadow_capture import capture_environment
 
 LIT_CAPTURE_TIMEOUT_MARGIN_SECONDS = 45.0
 

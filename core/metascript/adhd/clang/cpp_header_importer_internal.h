@@ -55,6 +55,11 @@ struct CppClangConfigGroupEntry{
     MStringView finalPrefix;
 };
 
+struct ImportedHeaderOrigin{
+    CXFile includedFile;
+    CXFile entryHeader;
+};
+
 class CppImporterSemantics final{
 public:
     inline static constexpr MStringView s_ClangVersionMarker = "version ";
@@ -334,7 +339,8 @@ void CollectTranslationUnitInclusions(
     b8 skipGeneratedHeaders,
     MetaArena& arena,
     MVector<MString>& outAllFiles,
-    MVector<MString>* outProjectFiles
+    MVector<MString>* outProjectFiles,
+    MVector<ImportedHeaderOrigin>* outHeaderOrigins = nullptr
 );
 
 template<typename DeclT>
@@ -469,7 +475,11 @@ public:
 
 
 public:
-    void run(CXTranslationUnit tu, Span<const MString> normalizedIncludeRoots);
+    void run(
+        CXTranslationUnit tu,
+        Span<const MString> normalizedIncludeRoots,
+        Span<const ImportedHeaderOrigin> headerOrigins
+    );
     [[nodiscard]] b8 hasErrors()const noexcept{ return m_hasErrors; }
 
 
@@ -518,6 +528,7 @@ private:
     void reportImportError(MStringView message);
     [[nodiscard]] b8 formatDeclName(CXCursor declCursor, MStringView& outName, MStringView& outNamespace, MStringView& outCppExportName, b8& outIsDirectEnum, b8& outIsFlag);
     [[nodiscard]] MStringView resolveRequiredHeader(CXCursor cursor);
+    [[nodiscard]] MStringView resolveFileHeader(CXFile file);
     [[nodiscard]] TypeRef* mapGenericContainerType(CXType type, CXType canonical, ParamPassingMode::Enum refMode, u32 depth, b8& outWasGenericContainer);
     [[nodiscard]] TypeRef* mapTypeUncached(CXType type, b8 isParamContext, u32 depth);
     [[nodiscard]] TypeRef* mapType(CXType type, b8 isParamContext, u32 depth = 0u);

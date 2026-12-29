@@ -4,8 +4,8 @@
 
 #include "constants.adhd"
 #include "gi_trace_common.adhd"
-#include "impl/ecs_render/mesh/surface_dispatch.adhd"
-#include "impl/ecs_render/bvh/ray_vertex_attrib.adhd"
+#include "impl/ecs_render/material/surface_dispatch.adhd"
+#include "impl/ecs_mesh/gpu/ray_vertex_attrib.adhd"
 #include "impl/ecs_render/bvh/bindless_heap_rt.adhd"
 #include "impl/ecs_render/bvh/triangle_geometry.adhd"
 #ifndef NWB_GI_CSG_STREAM

@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
+#include <impl/graphics/dispatch/gpu_kernel_dispatcher.adhd>
 #include <impl/ecs_render/bvh/bvh_bitonic_sort_cs.adhd>
 #include <impl/ecs_render/bvh/bvh_fit_cs.adhd>
 #include <impl/ecs_render/bvh/bvh_morton_cs.adhd>

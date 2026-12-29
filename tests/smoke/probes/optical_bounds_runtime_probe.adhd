@@ -1,0 +1,689 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_render/optics/optical_bounds_finalize_constants.adhd>
+#include <impl/ecs_mesh/runtime/bounds.adhd>
+#include <impl/ecs_render/optics/types.adhd>
+#include <impl/ecs_render/optics/optical_bounds_finalize.adhd>
+#include <impl/assets_scene/asset.adhd>
+#include "gpu_probe_resources.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_OpticalProbeSentinel = 0xa5e0317bu;
+const u32 s_OpticalProbeScenarioCount = 8u;
+const u32 s_OpticalProbeGuardWords = 4u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[arena]
+class OpticalProbeScenario{
+    public Vector<u32> source;
+    public Vector<NwbOpticalRuntimeInput> inputs;
+    public Vector<u32> expected;
+    public NwbRuntimeMeshBounds local;
+    public NwbRuntimeMeshBounds invalidLocal;
+    public Array<BufferHandle, 5u> buffers;
+    public GpuReadbackHandle<u32> readback;
+    public u32 localValidSlot = 0u;
+    public u32 localInvalidSlot = 0u;
+    public GpuRawBuffer sourceHandle;
+    public GpuBuffer<NwbOpticalRuntimeInput> inputsHandle;
+    public GpuRWRawBuffer outputHandle;
+    public u32 instanceCount = 0u;
+    public u32 runtimeCount = 0u;
+    public u32 staticComplete = 1u;
+    public u32 ordinal = 0u;
+}
+
+class OpticalProbeUploadClearTask{
+    public const OpticalProbeScenario data;
+
+    public OpticalProbeUploadClearTask(const borrow OpticalProbeScenario data){
+        this.data = data;
+    }
+
+    public GpuTaskCommandRequirements commandRequirements()const{ return ComputeTransferProbeCommands(); }
+
+    public b8 record(mut CommandList commands, const GpuTaskRecordContext context)const{
+        const OpticalProbeScenario data = this.data;
+        const Array<NwbRuntimeMeshBounds, 1u> localBounds(data.local);
+        const Array<NwbRuntimeMeshBounds, 1u> invalidLocalBounds(data.invalidLocal);
+        if(!commands.tryWriteBuffer(data.buffers[0u].deref(), Span<u32>(data.source))
+            || !commands.tryWriteBuffer(data.buffers[1u].deref(), Span<NwbOpticalRuntimeInput>(data.inputs))
+            || !commands.tryWriteBuffer(data.buffers[3u].deref(), Span<NwbRuntimeMeshBounds>(localBounds))
+            || !commands.tryWriteBuffer(data.buffers[4u].deref(), Span<NwbRuntimeMeshBounds>(invalidLocalBounds))
+        )
+            return false;
+        commands.clearBufferUInt(data.buffers[2u].deref(), s_OpticalProbeSentinel);
+        return !commands.commandRecordingFailed();
+    }
+}
+
+class OpticalProbeReadbackTask{
+    public const OpticalProbeScenario data;
+
+    public OpticalProbeReadbackTask(const borrow OpticalProbeScenario data){
+        this.data = data;
+    }
+
+    public GpuTaskCommandRequirements commandRequirements()const{ return ComputeTransferProbeCommands(); }
+
+    public b8 record(mut CommandList commands, const GpuTaskRecordContext context)const{
+        const OpticalProbeScenario data = this.data;
+        commands.copyBuffer(data.readback.stagingBuffer().deref(), data.buffers[2u].deref(), 0u, 0u, data.expected.size() * size_of<u32>());
+        return !commands.commandRecordingFailed();
+    }
+}
+
+class OpticalProbeTask{
+    public mut OpticalProbeScenario data;
+    public mut GraphicsRuntime graphics;
+    public mut GpuKernelPipelineCache pipelineCache;
+
+    public OpticalProbeTask(mut OpticalProbeScenario data, mut GraphicsRuntime graphics, mut GpuKernelPipelineCache pipelineCache){
+        this.data = data;
+        this.graphics = graphics;
+        this.pipelineCache = pipelineCache;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<void> BuildOpticalProbeScenario(mut OpticalProbeScenario data){
+    const u32 ordinal = data.ordinal;
+    if(ordinal == 2u)
+        data.runtimeCount = 1u;
+    else if(ordinal > 2u)
+        data.runtimeCount = s_ShaderOpticalBoundsFinalizeGroupSize + 1u;
+    u32 staticCount = 0u;
+    if(ordinal == 1u || ordinal >= 3u)
+        staticCount = 1u;
+    const u32 transparentCount = staticCount + data.runtimeCount;
+    data.instanceCount = transparentCount + 1u;
+    if(ordinal == 7u)
+        data.staticComplete = 0u;
+    const u32 sceneWords = cast<u32>(size_of<NwbOpticalSceneHeader>() / size_of<u32>()) + data.instanceCount * cast<u32>(size_of<NwbOpticalInstance>() / size_of<u32>());
+    data.source.resize(sceneWords, 0u);
+    data.inputs.resize(Max(1u, data.runtimeCount));
+    data.source[offset_of<NwbOpticalSceneHeader>(transparentCount) / size_of<u32>()] = transparentCount;
+    data.source[offset_of<NwbOpticalSceneHeader>(flags) / size_of<u32>()] = 0x400u | s_ShaderRtOpticalSceneFlagBoundsValid;
+    for(u32 instance = 0u; instance < data.instanceCount; ++instance){
+        const u32 word = (cast<u32>(size_of<NwbOpticalSceneHeader>()) + instance * cast<u32>(size_of<NwbOpticalInstance>())) / cast<u32>(size_of<u32>());
+        data.source[word] = 0x81000000u + instance;
+        data.source[word + 1u] = 17u;
+        data.source[word + 2u] = s_ShaderRtOpticalBoundaryClosedNested;
+        data.source[word + 3u] = 0x40u | s_ShaderRtOpticalInstanceFlagBoundsValid;
+        if(instance < transparentCount)
+            data.source[word + 3u] |= s_ShaderRtOpticalInstanceFlagTransparent;
+    }
+    data.local.minBounds = f32x3u(bit_cast<f32>(0x3f7fffffu), bit_cast<f32>(0x3f800000u), 0.0f);
+    data.local.flags = s_RuntimeMeshBoundsFlagValid;
+    data.local.maxBounds = f32x3u(bit_cast<f32>(0x3f7fffffu), bit_cast<f32>(0x3f800000u), 0.0f);
+    data.local.reserved = 0x7f800123u;
+    data.invalidLocal = data.local;
+    data.invalidLocal.flags = 0u;
+    VectorSingle minimum = VectorSingle(bit_cast<f32>(0x7f7fffffu));
+    VectorSingle maximum = VectorSingle(bit_cast<f32>(0xff7fffffu));
+    if(staticCount != 0u){
+        const auto bounds = ComputeOpticalWorldBounds(MatrixTranslation(300.0f, 400.0f, 500.0f), VectorZero(), VectorZero());
+        if(!bounds.has_value())
+            return MakeUnexpected(Failure());
+        minimum = VectorSingle(bounds.value().minimum);
+        maximum = VectorSingle(bounds.value().maximum);
+        for(u32 axis = 0u; axis < 3u; ++axis){
+            data.source[axis] = VectorGetIntByIndex(minimum, axis);
+            data.source[4u + axis] = VectorGetIntByIndex(maximum, axis);
+        }
+    }
+    data.expected.assign(data.source.begin(), data.source.end());
+    data.expected.resize(sceneWords + s_OpticalProbeGuardWords, s_OpticalProbeSentinel);
+    b8 complete = data.staticComplete != 0u;
+    for(u32 runtime = 0u; runtime < data.runtimeCount; ++runtime){
+        Array<f32, 12u> transform;
+        const u32 axis = runtime % 3u;
+        transform[axis * 4u] = bit_cast<f32>(0x4b800001u);
+        transform[axis * 4u + 1u] = bit_cast<f32>(0xcb800000u);
+        if(runtime % 2u != 0u){
+            transform[axis * 4u] = bit_cast<f32>(0xcb800000u);
+            transform[axis * 4u + 1u] = bit_cast<f32>(0x4b800001u);
+        }
+        const b8 last = runtime + 1u == data.runtimeCount;
+        if(ordinal == 4u && last)
+            transform[axis * 4u] = bit_cast<f32>(1u);
+        for(u32 row = 0u; row < 3u; ++row){
+            data.inputs[runtime].rows[row] = u32x4u(
+                bit_cast<u32>(transform[row * 4u + 0u]),
+                bit_cast<u32>(transform[row * 4u + 1u]),
+                bit_cast<u32>(transform[row * 4u + 2u]),
+                bit_cast<u32>(transform[row * 4u + 3u])
+            );
+        }
+        const b8 invalidLocal = ordinal == 5u && last;
+        u32 instance = staticCount + runtime;
+        if(ordinal == 6u && last)
+            instance = data.instanceCount + 1u;
+        u32 localSlot = data.localValidSlot;
+        if(invalidLocal)
+            localSlot = data.localInvalidSlot;
+        data.inputs[runtime].localBoundsSlot = localSlot;
+        data.inputs[runtime].instanceIndex = instance;
+        data.inputs[runtime].reserved[0u] = 0x7f800123u;
+        data.inputs[runtime].reserved[1u] = 0x7f800123u;
+        const VectorSingle point = VectorSetInt(bit_cast<u32>(data.local.minBounds.x), bit_cast<u32>(data.local.minBounds.y), bit_cast<u32>(data.local.minBounds.z), 0x7f800123u);
+        const auto bounds = ComputeOpticalWorldBounds(MatrixSingle(f32x3x4u(transform[0u], transform[1u], transform[2u], transform[3u], transform[4u], transform[5u], transform[6u], transform[7u], transform[8u], transform[9u], transform[10u], transform[11u])), point, point);
+        const b8 valid = instance < data.instanceCount && !invalidLocal && bounds.has_value();
+        if(instance < data.instanceCount){
+            const u32 flags = (cast<u32>(size_of<NwbOpticalSceneHeader>()) + instance * cast<u32>(size_of<NwbOpticalInstance>()) + cast<u32>(offset_of<NwbOpticalInstance>(flags))) / cast<u32>(size_of<u32>());
+            data.expected[flags] &= ~s_ShaderRtOpticalInstanceFlagBoundsValid;
+            if(valid)
+                data.expected[flags] |= s_ShaderRtOpticalInstanceFlagBoundsValid;
+        }
+        if(valid){
+            minimum = VectorMin(minimum, VectorSingle(bounds.value().minimum));
+            maximum = VectorMax(maximum, VectorSingle(bounds.value().maximum));
+        }
+        else
+            complete = false;
+    }
+    for(u32 axis = 0u; axis < 3u; ++axis){
+        data.expected[axis] = 0u;
+        data.expected[4u + axis] = 0u;
+        if(complete && transparentCount != 0u){
+            data.expected[axis] = VectorGetIntByIndex(minimum, axis);
+            data.expected[4u + axis] = VectorGetIntByIndex(maximum, axis);
+        }
+    }
+    data.expected[7u] = 0x400u;
+    if(complete)
+        data.expected[7u] |= s_ShaderRtOpticalSceneFlagBoundsValid;
+    return Expected<void>();
+}
+
+Expected<GpuTaskId> DeclareOpticalProbe(mut OpticalProbeTask payload, mut GpuTaskGraph graph){
+    Array<GpuGraphResourceId, 6u> resources;
+    for(u32 i = 0u; i < 6u; ++i){
+        BufferHandle buffer = payload.data.readback.stagingBuffer();
+        if(i < 5u)
+            buffer = payload.data.buffers[i];
+        GpuGraphResourceDesc description;
+        description.setIdentity(buffer.deref().getCreationDescription().debugName).setMarkerLabel("Optical bounds probe buffer").setType(GpuGraphResourceType::Buffer).setInitialState(ResourceStates::CopyDest).setExternalFinalState(ResourceStates::CopyDest);
+        const auto imported = graph.importBuffer(buffer, description);
+        if(!imported.has_value())
+            return MakeUnexpected(Failure());
+        resources[i] = imported.value();
+    }
+
+    const Array<GpuTaskResourceUse, 5u> uploadUses(
+        ProbeWriteUse(resources[0u], ResourceStates::CopyDest),
+        ProbeWriteUse(resources[1u], ResourceStates::CopyDest),
+        ProbeWriteUse(resources[2u], ResourceStates::CopyDest),
+        ProbeWriteUse(resources[3u], ResourceStates::CopyDest),
+        ProbeWriteUse(resources[4u], ResourceStates::CopyDest)
+    );
+    GpuTaskDesc uploadDesc;
+    uploadDesc.setIdentity(Name("tests/optical_bounds/upload")).setMarkerLabel("Optical bounds probe upload and clear").setResourceUses(uploadUses);
+    const auto uploadId = graph.addPayloadTask(uploadDesc, OpticalProbeUploadClearTask(payload.data));
+    if(!uploadId.has_value() || !uploadId.value().valid())
+        return MakeUnexpected(Failure());
+
+    const Array<GpuTaskResourceUse, 2u> indirectUses(
+        ProbeReadUse(resources[3u], ResourceStates::ShaderResource),
+        ProbeReadUse(resources[4u], ResourceStates::ShaderResource)
+    );
+    GpuTaskDesc dispatchDesc;
+    dispatchDesc.setIdentity(Name("tests/optical_bounds/dispatch")).setMarkerLabel("Optical bounds boundary probe").setDependency(uploadId.value());
+    GpuGraphComputePass computePass(dispatchDesc, indirectUses, graph, payload.graphics, payload.pipelineCache);
+    const auto dispatchId = GpuGraphDispatchGroups(
+        computePass,
+        OpticalBoundsFinalizePipeline,
+        1u,
+        1u,
+        1u,
+        payload.data.sourceHandle,
+        payload.data.inputsHandle,
+        payload.data.instanceCount,
+        payload.data.runtimeCount,
+        payload.data.staticComplete,
+        payload.data.outputHandle
+    );
+    if(!dispatchId.has_value() || !dispatchId.value().valid())
+        return MakeUnexpected(Failure());
+
+    const Array<GpuTaskResourceUse, 2u> readbackUses(
+        ProbeReadUse(resources[2u], ResourceStates::CopySource),
+        ProbeWriteUse(resources[5u], ResourceStates::CopyDest)
+    );
+    GpuTaskDesc readbackDesc;
+    readbackDesc.setIdentity(Name("tests/optical_bounds/readback")).setMarkerLabel("Optical bounds probe readback").setDependency(dispatchId.value()).setResourceUses(readbackUses);
+    const auto readbackTask = graph.addPayloadTask(readbackDesc, OpticalProbeReadbackTask(payload.data));
+    if(!readbackTask.has_value() || !readbackTask.value().valid())
+        return MakeUnexpected(Failure());
+    return readbackTask;
+}
+
+[arena]
+class CoherentOpticalProbeScenario{
+    public Vector<u8> sourceBytes;
+    public Vector<NwbOpticalRuntimeInput> inputs;
+    public Vector<u32> expected;
+    public GpuOwnedDualRawBuffer outputScene;
+    public GpuOwnedDualBuffer<NwbRuntimeMeshBounds> localValid;
+    public GpuOwnedDualBuffer<NwbRuntimeMeshBounds> localInvalid;
+    public u32 instanceCount = 0u;
+    public u32 runtimeCount = 0u;
+    public u32 staticComplete = 1u;
+    public u32 spanSumOk = 0u;
+}
+
+void ReleaseCoherentOpticalProbe(mut CoherentOpticalProbeScenario cohData, mut GpuDescriptorHeap heap){
+    cohData.outputScene.release(heap);
+    cohData.localValid.release(heap);
+    cohData.localInvalid.release(heap);
+}
+
+void AppendU32WordsAsLeBytes(const Vector<u32> words, mut Vector<u8> outBytes){
+    outBytes.resize(words.size() * size_of<u32>());
+    for(usize i = 0u; i < words.size(); ++i){
+        const u32 w = words[i];
+        outBytes[i * 4u + 0u] = cast<u8>(w & 0xffu);
+        outBytes[i * 4u + 1u] = cast<u8>((w >> 8u) & 0xffu);
+        outBytes[i * 4u + 2u] = cast<u8>((w >> 16u) & 0xffu);
+        outBytes[i * 4u + 3u] = cast<u8>((w >> 24u) & 0xffu);
+    }
+}
+
+u32 ReadLeU32FromBytes(const Vector<u8> bytes, const usize wordIndex){
+    const usize b = wordIndex * 4u;
+    return cast<u32>(bytes[b])
+        | (cast<u32>(bytes[b + 1u]) << 8u)
+        | (cast<u32>(bytes[b + 2u]) << 16u)
+        | (cast<u32>(bytes[b + 3u]) << 24u);
+}
+
+class CoherentOpticalProbeTask{
+    public mut CoherentOpticalProbeScenario data;
+    public mut GraphicsRuntime graphics;
+    public mut GpuKernelPipelineCache pipelineCache;
+
+    public CoherentOpticalProbeTask(mut CoherentOpticalProbeScenario data, mut GraphicsRuntime graphics, mut GpuKernelPipelineCache pipelineCache){
+        this.data = data;
+        this.graphics = graphics;
+        this.pipelineCache = pipelineCache;
+    }
+
+    public GpuTaskCommandRequirements commandRequirements()const{ return ComputeTransferProbeCommands(); }
+
+    public b8 record(mut CommandList commands, const GpuTaskRecordContext context)const{
+        GpuKernelCommandContext ctx(this.graphics, this.pipelineCache, commands);
+        const Array<u32, 4u> sampleWords(10u, 20u, 30u, 40u);
+        const GpuSpan<u32> stagedSpan = ctx.uploadReadOnlySpan<u32>(Span<u32>(sampleWords));
+        const GpuBuffer<u32> stagedBuf = ctx.uploadReadOnlyBuffer<u32>(Span<u32>(sampleWords));
+        const u32 constSample = 123u;
+        const GpuConstant<u32> stagedConst = ctx.uploadConstant<u32>(constSample);
+        if(stagedSpan.valid() && stagedBuf.valid() && stagedConst.valid())
+            this.data.spanSumOk = 1u;
+
+        this.data.localValid.syncToGpu(commands);
+        this.data.localInvalid.syncToGpu(commands);
+
+        if(!GpuDispatchGroups(
+            ctx,
+            OpticalBoundsFinalizePipeline,
+            1u,
+            1u,
+            1u,
+            this.data.sourceBytes,
+            this.data.inputs,
+            this.data.instanceCount,
+            this.data.runtimeCount,
+            this.data.staticComplete,
+            this.data.outputScene
+        ))
+            return false;
+        if(ctx.hasCommandRecordingFailed())
+            return false;
+        if(!this.data.outputScene.scheduleReadback(this.graphics.getDevice(), commands))
+            return false;
+        return !commands.commandRecordingFailed();
+    }
+}
+
+Expected<GpuTaskId> DeclareCoherentOpticalProbe(mut CoherentOpticalProbeTask payload, mut GpuTaskGraph graph){
+    Array<GpuTaskResourceUse, 3u> uses;
+    const Array<BufferHandle, 3u> importedBuffers(
+        payload.data.outputScene.gpuBuffer(),
+        payload.data.localValid.gpuBuffer(),
+        payload.data.localInvalid.gpuBuffer()
+    );
+    for(u32 i = 0u; i < uses.size(); ++i){
+        const BufferHandle buf = importedBuffers[i];
+        GpuGraphResourceDesc description;
+        description.setIdentity(buf.deref().getCreationDescription().debugName)
+            .setMarkerLabel("Optical bounds coherent dual buffer")
+            .setType(GpuGraphResourceType::Buffer)
+            .setInitialState(ResourceStates::Common)
+            .setExternalFinalState(ResourceStates::Common);
+        const auto imported = graph.importBuffer(buf, description);
+        if(!imported.has_value())
+            return MakeUnexpected(Failure());
+        uses[i].resource = imported.value();
+        uses[i].requiredState = ResourceStates::CopyDest;
+        uses[i].access = GpuTaskResourceAccess::ReadWrite;
+    }
+
+    GpuTaskDesc taskDesc;
+    taskDesc.setIdentity(Name("tests/optical_bounds/coherent_dispatch")).setMarkerLabel("Optical bounds coherent probe").setResourceUses(uses);
+    CoherentOpticalProbeTask recorded = payload;
+    const auto task = graph.addPayloadTask(taskDesc, recorded);
+    if(!task.has_value() || !task.value().valid())
+        return MakeUnexpected(Failure());
+    return task;
+}
+
+class DualTexture2DRoundtripTask{
+    public mut GraphicsRuntime graphics;
+    public mut GpuOwnedDualTexture2D<f32x4> dualTex;
+
+    public DualTexture2DRoundtripTask(mut GraphicsRuntime graphics, mut GpuOwnedDualTexture2D<f32x4> dualTex){
+        this.graphics = graphics;
+        this.dualTex = dualTex;
+    }
+
+    public GpuTaskCommandRequirements commandRequirements()const{ return ComputeTransferProbeCommands(); }
+
+    public b8 record(mut CommandList commands, const GpuTaskRecordContext context)const{
+        this.dualTex.syncToGpu(commands);
+        if(!this.dualTex.scheduleReadback(this.graphics.getDevice(), commands))
+            return false;
+        return !commands.commandRecordingFailed();
+    }
+}
+
+Expected<GpuTaskId> DeclareDualTexture2DRoundtrip(mut DualTexture2DRoundtripTask payload, mut GpuTaskGraph graph){
+    GpuGraphResourceDesc description;
+    description.setIdentity(payload.dualTex.gpuTexture().deref().getCreationDescription().name)
+        .setMarkerLabel("Optical bounds dual texture2d")
+        .setType(GpuGraphResourceType::Texture)
+        .setInitialState(ResourceStates::Unknown)
+        .setExternalFinalState(ResourceStates::Common);
+    const auto imported = graph.importTexture(payload.dualTex.gpuTexture(), description);
+    if(!imported.has_value())
+        return MakeUnexpected(Failure());
+    Array<GpuTaskResourceUse, 1u> uses;
+    uses[0u].resource = imported.value();
+    uses[0u].requiredState = ResourceStates::CopyDest;
+    uses[0u].access = GpuTaskResourceAccess::Write;
+
+    GpuTaskDesc taskDesc;
+    taskDesc.setIdentity(Name("tests/optical_bounds/dual_tex2d_roundtrip")).setMarkerLabel("Dual Texture2D roundtrip").setResourceUses(uses);
+    DualTexture2DRoundtripTask recorded = payload;
+    const auto task = graph.addPayloadTask(taskDesc, recorded);
+    if(!task.has_value() || !task.value().valid())
+        return MakeUnexpected(Failure());
+    return task;
+}
+
+b8 VerifyCoherentDualAndAutoStagingProbe(mut GraphicsRuntime graphics, mut GpuKernelPipelineCache pipelineCache){
+    mut Device device = graphics.getDevice();
+    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+
+    const Array<u32, 4u> seed(1u, 2u, 3u, 4u);
+    Expected<GpuOwnedDualBuffer<u32>> typedDualRes = CreateOwnedGpuDualBufferFromData<u32>(device, Span<u32>(seed), Name("tests/optical_bounds/typed_dual"));
+    if(!typedDualRes.has_value() || !typedDualRes.value().valid() || typedDualRes.value().size() != 4u || !typedDualRes.value().isCpuDirty()){
+        error("OpticalBoundsProbe: CreateOwnedGpuDualBufferFromData failed");
+        return false;
+    }
+    typedDualRes.value().writeCpuElement(1u, 99u);
+    const Array<u32, 2u> patchWords(77u, 88u);
+    typedDualRes.value().writeCpuRange(2u, Span<u32>(patchWords));
+    if(!typedDualRes.value().isCpuDirty() || typedDualRes.value().readCpu()[1u] != 99u || typedDualRes.value().readCpu()[3u] != 88u){
+        error("OpticalBoundsProbe: GpuOwnedDualBuffer dirty-range writes failed");
+        typedDualRes.value().release(heap);
+        return false;
+    }
+    if(!typedDualRes.value().resize(device, 8u, Name("tests/optical_bounds/typed_dual_resized")) || typedDualRes.value().size() != 8u || typedDualRes.value().capacity() < 8u){
+        error("OpticalBoundsProbe: GpuOwnedDualBuffer grow resize failed");
+        typedDualRes.value().release(heap);
+        return false;
+    }
+    const u32 grownCap = typedDualRes.value().capacity();
+    if(!typedDualRes.value().resize(device, 4u, Name("tests/optical_bounds/typed_dual_shrunk")) || typedDualRes.value().size() != 4u || typedDualRes.value().capacity() != grownCap){
+        error("OpticalBoundsProbe: GpuOwnedDualBuffer shrink capacity retention failed");
+        typedDualRes.value().release(heap);
+        return false;
+    }
+    typedDualRes.value().release(heap);
+
+    Expected<GpuOwnedDualTexture2D<f32x4>> dualTexRes = CreateOwnedGpuDualTexture2D<f32x4>(device, 4u, 4u, Format::RGBA32_FLOAT, Name("tests/optical_bounds/dual_tex2d"));
+    if(!dualTexRes.has_value() || !dualTexRes.value().valid()){
+        error("OpticalBoundsProbe: CreateOwnedGpuDualTexture2D failed");
+        return false;
+    }
+    Vector<f32x4> expectedTexels;
+    expectedTexels.resize(16u);
+    for(u32 ti = 0u; ti < 16u; ++ti)
+        expectedTexels[ti] = f32x4(cast<f32>(ti) + 0.25f, cast<f32>(ti) * 2.0f, -1.5f, 1.0f);
+    dualTexRes.value().setCpuData(Span<f32x4>(expectedTexels));
+
+    DualTexture2DRoundtripTask texTask(graphics, dualTexRes.value());
+    const auto texToken = graphics.standaloneGraph().submitStandaloneTaskGraph(
+        lambda[mut texTask](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{ return DeclareDualTexture2DRoundtrip(texTask, graph); }, GpuPhysicalQueueId());
+    if(!texToken.has_value()){
+        dualTexRes.value().release(heap);
+        error("OpticalBoundsProbe: DualTexture2D Vulkan submission failed");
+        return false;
+    }
+    if(!dualTexRes.value().waitAndFinishReadback(device)){
+        dualTexRes.value().release(heap);
+        error("OpticalBoundsProbe: DualTexture2D waitAndFinishReadback failed");
+        return false;
+    }
+    for(u32 ti = 0u; ti < 16u; ++ti){
+        const f32x4 got = dualTexRes.value().readCpu().load(u32x2u(ti % 4u, ti / 4u));
+        const f32x4 exp = expectedTexels[ti];
+        if(got.x != exp.x || got.y != exp.y || got.z != exp.z || got.w != exp.w){
+            dualTexRes.value().release(heap);
+            error("OpticalBoundsProbe: DualTexture2D texel {} mismatch", ti);
+            return false;
+        }
+    }
+    dualTexRes.value().release(heap);
+
+    CoherentOpticalProbeScenario cohData;
+    Expected<GpuOwnedDualBuffer<NwbRuntimeMeshBounds>> localValidRes = CreateOwnedGpuDualBuffer<NwbRuntimeMeshBounds>(device, 1u, Name("tests/optical_bounds/coherent_local_valid"));
+    Expected<GpuOwnedDualBuffer<NwbRuntimeMeshBounds>> localInvalidRes = CreateOwnedGpuDualBuffer<NwbRuntimeMeshBounds>(device, 1u, Name("tests/optical_bounds/coherent_local_invalid"));
+    if(!localValidRes.has_value() || !localInvalidRes.has_value()){
+        if(localValidRes.has_value())
+            localValidRes.value().release(heap);
+        if(localInvalidRes.has_value())
+            localInvalidRes.value().release(heap);
+        error("OpticalBoundsProbe: local GpuOwnedDualBuffer creation failed");
+        return false;
+    }
+    MoveInto<GpuOwnedDualBuffer<NwbRuntimeMeshBounds>>(cohData.localValid, localValidRes.value());
+    MoveInto<GpuOwnedDualBuffer<NwbRuntimeMeshBounds>>(cohData.localInvalid, localInvalidRes.value());
+
+    OpticalProbeScenario rawScenario;
+    rawScenario.ordinal = 3u;
+    rawScenario.localValidSlot = cohData.localValid.gpuSpan().slot;
+    rawScenario.localInvalidSlot = cohData.localInvalid.gpuSpan().slot;
+    if(!BuildOpticalProbeScenario(rawScenario).has_value()){
+        ReleaseCoherentOpticalProbe(cohData, heap);
+        return false;
+    }
+
+    const Array<NwbRuntimeMeshBounds, 1u> localBounds(rawScenario.local);
+    const Array<NwbRuntimeMeshBounds, 1u> invalidLocalBounds(rawScenario.invalidLocal);
+    cohData.localValid.setCpuData(Span<NwbRuntimeMeshBounds>(localBounds));
+    cohData.localInvalid.setCpuData(Span<NwbRuntimeMeshBounds>(invalidLocalBounds));
+    cohData.instanceCount = rawScenario.instanceCount;
+    cohData.runtimeCount = rawScenario.runtimeCount;
+    cohData.staticComplete = rawScenario.staticComplete;
+    cohData.expected = rawScenario.expected;
+    AppendU32WordsAsLeBytes(rawScenario.source, cohData.sourceBytes);
+    cohData.inputs = rawScenario.inputs;
+
+    Vector<u32> sentinelWords;
+    sentinelWords.resize(rawScenario.expected.size(), s_OpticalProbeSentinel);
+    Vector<u8> sentinelBytes;
+    AppendU32WordsAsLeBytes(sentinelWords, sentinelBytes);
+
+    Expected<GpuOwnedDualRawBuffer> outDualRes = CreateOwnedGpuDualRawBufferFromData(device, Span<u8>(sentinelBytes), Name("tests/optical_bounds/coherent_out"));
+    if(!outDualRes.has_value() || !outDualRes.value().valid()){
+        ReleaseCoherentOpticalProbe(cohData, heap);
+        error("OpticalBoundsProbe: CreateOwnedGpuDualRawBufferFromData failed");
+        return false;
+    }
+    MoveInto<GpuOwnedDualRawBuffer>(cohData.outputScene, outDualRes.value());
+
+    CoherentOpticalProbeTask payload(cohData, graphics, pipelineCache);
+    const auto token = graphics.standaloneGraph().submitStandaloneTaskGraph(
+        lambda[mut payload](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{ return DeclareCoherentOpticalProbe(payload, graph); }, GpuPhysicalQueueId());
+    if(!token.has_value()){
+        ReleaseCoherentOpticalProbe(cohData, heap);
+        error("OpticalBoundsProbe: coherent Vulkan submission failed");
+        return false;
+    }
+
+    if(!cohData.outputScene.isGpuDirty() || cohData.outputScene.isCpuDirty()){
+        ReleaseCoherentOpticalProbe(cohData, heap);
+        error("OpticalBoundsProbe: coherent dirty flags unexpected after GPU dispatch");
+        return false;
+    }
+    if(!cohData.outputScene.waitAndFinishReadback(device)){
+        ReleaseCoherentOpticalProbe(cohData, heap);
+        error("OpticalBoundsProbe: coherent waitAndFinishReadback failed");
+        return false;
+    }
+    if(cohData.outputScene.isGpuDirty() || cohData.outputScene.isCpuDirty() || cohData.spanSumOk != 1u){
+        ReleaseCoherentOpticalProbe(cohData, heap);
+        error("OpticalBoundsProbe: coherent state or auto-staged helper descriptors failed");
+        return false;
+    }
+
+    const Vector<u8> readBytes = cohData.outputScene.readCpu();
+    const usize sceneWords = size_of<NwbOpticalSceneHeader>() / size_of<u32>() + cast<usize>(cohData.instanceCount) * size_of<NwbOpticalInstance>() / size_of<u32>();
+    for(usize word = 0u; word < sceneWords; ++word){
+        const u32 observed = ReadLeU32FromBytes(readBytes, word);
+        if(observed != cohData.expected[word]){
+            ReleaseCoherentOpticalProbe(cohData, heap);
+            error("OpticalBoundsProbe: coherent scenario word {} expected {} observed {}", word, cohData.expected[word], observed);
+            return false;
+        }
+    }
+    ReleaseCoherentOpticalProbe(cohData, heap);
+    [essential] info("OpticalBoundsProbe: coherent GpuOwnedDualRawBuffer + GpuOwnedDualBuffer + auto-staged GpuRawBuffer/GpuBuffer/GpuConstant passed Vulkan validation with exact {} word parity", sceneWords);
+    return true;
+}
+
+b8 RunOpticalBoundsProbe(const ISceneContext sceneContext, mut RuntimeContext context){
+    mut GraphicsRuntime graphics = context.graphics;
+    mut Device device = graphics.getDevice();
+    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+    if(!sceneContext.hasSubsystemByName(s_SubsystemNameTransparent)){
+        error("OpticalBoundsProbe: production shader is unavailable");
+        return false;
+    }
+    GpuKernelPipelineCache pipelineCache(graphics);
+    const auto pipelineResult = pipelineCache.acquire<ShaderArchivePathResolver>(
+        GpuShaderId(OpticalBoundsFinalizePipeline, "compute"),
+        s_DefaultVariant,
+        false,
+        context.assetManager,
+        context.shaderPathResolver
+    );
+    if(!pipelineResult.has_value())
+        return false;
+    pipelineCache.beginFrame();
+    for(u32 ordinal = 0u; ordinal < s_OpticalProbeScenarioCount; ++ordinal){
+        OpticalProbeScenario data;
+        data.ordinal = ordinal;
+        GpuProbeDescriptors cleanup(graphics);
+        const Array<Name, 2u> localNames(Name("tests/optical_bounds/local_valid"), Name("tests/optical_bounds/local_invalid"));
+        for(u32 i = 0u; i < 2u; ++i){
+            BufferDesc localDesc;
+            localDesc.setDebugName(localNames[i]).setByteSize(size_of<NwbRuntimeMeshBounds>()).setStructStride(size_of<NwbRuntimeMeshBounds>())
+                .setCanHaveUAVs(true).setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer)
+                .enableAutomaticStateTracking(ResourceStates::CopyDest);
+            const auto buffer = graphics.createBuffer(localDesc);
+            if(!buffer.has_value())
+                return false;
+            data.buffers[3u + i] = buffer.value();
+        }
+        const auto localValidBuf = cleanup.tracker.registerBuffer<NwbRuntimeMeshBounds>(heap, data.buffers[3u]);
+        const auto localInvalidBuf = cleanup.tracker.registerBuffer<NwbRuntimeMeshBounds>(heap, data.buffers[4u]);
+        if(!localValidBuf.has_value() || !localInvalidBuf.has_value())
+            return false;
+        data.localValidSlot = localValidBuf.value().slot;
+        data.localInvalidSlot = localInvalidBuf.value().slot;
+
+        if(!BuildOpticalProbeScenario(data).has_value())
+            return false;
+        const Array<Name, 3u> bufferNames(Name("tests/optical_bounds/source"), Name("tests/optical_bounds/inputs"), Name("tests/optical_bounds/output"));
+        const Array<u64, 3u> sizes(data.source.size() * size_of<u32>(), data.inputs.size() * size_of<NwbOpticalRuntimeInput>(), data.expected.size() * size_of<u32>());
+        const Array<u32, 3u> strides(cast<u32>(size_of<u32>()), cast<u32>(size_of<NwbOpticalRuntimeInput>()), cast<u32>(size_of<u32>()));
+        for(u32 i = 0u; i < 3u; ++i){
+            BufferDesc description;
+            description.setDebugName(bufferNames[i]).setByteSize(sizes[i]).setStructStride(strides[i]).setCanHaveUAVs(true)
+                .setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer)
+                .enableAutomaticStateTracking(ResourceStates::CopyDest);
+            if(i == 0u || i == 2u)
+                description.setCanHaveRawViews(true);
+            const auto buffer = graphics.createBuffer(description);
+            if(!buffer.has_value())
+                return false;
+            data.buffers[i] = buffer.value();
+        }
+        const auto sourceRes = cleanup.tracker.registerRawBuffer(heap, data.buffers[0u]);
+        const auto inputsRes = cleanup.tracker.registerBuffer<NwbOpticalRuntimeInput>(heap, data.buffers[1u]);
+        const auto outputRes = cleanup.tracker.registerRWRawBuffer(heap, data.buffers[2u]);
+        if(!sourceRes.has_value() || !inputsRes.has_value() || !outputRes.has_value())
+            return false;
+        data.sourceHandle = sourceRes.value();
+        data.inputsHandle = inputsRes.value();
+        data.outputHandle = outputRes.value();
+
+        const u32 expectedWords = cast<u32>(data.expected.size());
+        if(!data.readback.ensureStagingCapacity(device, expectedWords, ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name("tests/optical_bounds/readback")))
+            return false;
+        OpticalProbeTask payload(data, graphics, pipelineCache);
+        const auto token = graphics.standaloneGraph().submitStandaloneTaskGraph(
+            lambda[mut payload](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{ return DeclareOpticalProbe(payload, graph); }, GpuPhysicalQueueId());
+        if(!token.has_value()){
+            data.readback.release();
+            error("OpticalBoundsProbe: submission failed at scenario {}", ordinal);
+            return false;
+        }
+        data.readback.markGraphCopyScheduled(expectedWords);
+        data.readback.attachToken(token.value());
+        Vector<u32> words;
+        if(!data.readback.waitAndRead(device, words)){
+            data.readback.release();
+            return false;
+        }
+        data.readback.release();
+        for(usize word = 0u; word < data.expected.size(); ++word){
+            if(words[word] != data.expected[word]){
+                error("OpticalBoundsProbe: scenario {} word {} expected {} observed {}", ordinal, word, data.expected[word], words[word]);
+                return false;
+            }
+        }
+        [essential] info("OpticalBoundsProbe: scenario {} instances {} runtime {} matched {} words", ordinal, data.instanceCount, data.runtimeCount, data.expected.size());
+    }
+    [essential] info("OpticalBoundsProbe: passed 8 scenarios with exact CPU parity, mixed contributors, partial groups, rejection and sentinel checks");
+    if(!VerifyCoherentDualAndAutoStagingProbe(graphics, pipelineCache))
+        return false;
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

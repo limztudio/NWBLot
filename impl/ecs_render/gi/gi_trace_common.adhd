@@ -5,7 +5,7 @@
 #include "constants.adhd"
 #include "impl/ecs_render/scene/buffer.adhd"
 #include "impl/ecs_render/scene/lighting.adhd"
-#include "impl/assets_graphics/common/math.adhd"
+#include "impl/graphics/common/math.adhd"
 #include "impl/ecs_render/bvh/instance_material.adhd"
 #include "gi_trace_bindless.adhd"
 

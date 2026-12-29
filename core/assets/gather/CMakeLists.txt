@@ -1,0 +1,3 @@
+nwb_declare_static_library(nwb_assets_gather)
+nwb_target_native_directories(nwb_assets_gather PRIVATE "${CMAKE_CURRENT_LIST_DIR}")
+target_link_libraries(nwb_assets_gather PUBLIC nwb_assets)

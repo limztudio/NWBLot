@@ -26,14 +26,17 @@ sys.path.insert(0, str(REPO / "tests" / "smoke"))
 from baseline_image_comparison import BaselineImageComparison  # noqa: E402
 from baseline_warmup_evidence import BaselineWarmupEvidence, LIT_COMPLEX_GI_SCENE_REQUIRED, LIT_ENABLED_FLAG, LIT_NWB_GI_SMOKE_COMPLEX_SCENE  # noqa: E402
 from profiles import BaselineProfile, get_profile, profile_names  # noqa: E402
-from window_capture_environment import make_runtime_launch_args, set_application_capture_request  # noqa: E402
-from window_capture_logs import wait_for_log_message  # noqa: E402
-from window_capture_termination import CaptureProcessTermination
-from window_capture_smoke import (  # noqa: E402
-    SKIP_EXIT_CODE, STRICT_LOG_FAILURE_MESSAGES, SmokeFailure, SmokeSkip, WindowsCapture, read_bmp_24, wait_for_application_capture_exit,
-    build_launch_environment, create_capture_backend, ensure_process_running, launch_logserver, launch_testbed, require_normal_process_exit,
-    shutdown_logserver_and_collect, write_json, )
-from window_capture_validation import FRAMEBUFFER_CAPTURE_SKIP_MESSAGE, validate_capture_result  # noqa: E402
+from capture.environment import make_runtime_launch_args, set_application_capture_request, build_launch_environment
+from capture.logs import wait_for_log_message
+from capture.termination import CaptureProcessTermination
+from capture.outcome import SKIP_EXIT_CODE, STRICT_LOG_FAILURE_MESSAGES, SmokeFailure, SmokeSkip
+from capture.win32 import WindowsCapture
+from capture.image import read_bmp_24
+from capture.session import wait_for_application_capture_exit
+from capture.runtime import create_capture_backend, launch_logserver, launch_testbed, shutdown_logserver_and_collect
+from capture.output_reader import ensure_process_running, require_normal_process_exit
+from capture.reporting import write_json
+from capture.validation import FRAMEBUFFER_CAPTURE_SKIP_MESSAGE, validate_capture_result
 from renderer_baseline_corpus import (  # noqa: E402
     CorpusReference,
     LIT_BASELINE,

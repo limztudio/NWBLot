@@ -2,11 +2,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/assets_mesh/meshlet_desc_types.adhd>
+#include <impl/assets_mesh/meshlet/descriptor.adhd>
 #include <impl/assets_skeleton/joint_types.adhd>
-#include "impl/ecs_render/mesh/meshlet_constants.adhd"
-#include "impl/ecs_render/mesh/runtime_bounds_constants.adhd"
-#include "impl/ecs_render/bvh/ray_vertex_attrib.adhd"
+#include "impl/ecs_mesh/runtime/bounds.adhd"
+#include "impl/ecs_mesh/gpu/ray_vertex_attrib.adhd"
 #include "constants.adhd"
 
 

@@ -20,16 +20,15 @@ LIT_WINDOW_SETTLE_SECONDS = 0.1
 
 
 REPO = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(REPO / "tests" / "ab"))
 sys.path.insert(0, str(REPO / "tests" / "smoke"))
 
-from gpu_timing_parse import require_positive  # noqa: E402
-from window_capture_environment import make_runtime_launch_args  # noqa: E402
-from window_capture_logs import LOG_TAIL_CHAR_LIMIT  # noqa: E402
-from window_capture_termination import CaptureProcessTermination
-from window_capture_smoke import (  # noqa: E402
-    run_smoke_main, SmokeFailure, build_launch_environment, collect_log_delta, create_capture_backend, ensure_process_running, launch_logserver, launch_testbed,
-    shutdown_logserver_and_collect, )
+from benchmark.gpu_timing_parse import require_positive
+from capture.environment import make_runtime_launch_args, build_launch_environment
+from capture.logs import LOG_TAIL_CHAR_LIMIT, collect_log_delta
+from capture.termination import CaptureProcessTermination
+from capture.outcome import run_smoke_main, SmokeFailure
+from capture.runtime import create_capture_backend, launch_logserver, launch_testbed, shutdown_logserver_and_collect
+from capture.output_reader import ensure_process_running
 from lifecycle_evidence import LightingLifecycleEvidence, NO_DEDICATED_ASYNC_COMPUTE, LAGGED_LIGHTING_LIFECYCLE
 
 

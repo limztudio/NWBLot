@@ -19,7 +19,7 @@
 #include <impl/ecs_render/raytrace/raytracing_diagnostics.adhd>
 #include <impl/ecs_render/raytrace/raytracing_scene_identity_builder.adhd>
 #include <impl/ecs_render/raytrace/raytracing_system.adhd>
-#include <impl/ecs_render/raytrace/refractive_bounds_isolation.adhd>
+#include <impl/ecs_render/optics/refractive_bounds_isolation.adhd>
 #include <impl/ecs_render/raytrace/renderer_raytracing_state.adhd>
 #include <impl/ecs_render/raytrace/rt_private.adhd>
 #include <impl/ecs_render/raytrace/rt_swbvh_helpers.adhd>

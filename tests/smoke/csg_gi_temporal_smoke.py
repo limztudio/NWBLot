@@ -4,14 +4,13 @@
 import argparse
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 
-from csg_gi_temporal_analysis import CsgTemporalAnalysis
-from csg_gi_temporal_gates import CsgTemporalGates
-from window_capture_smoke import SKIP_EXIT_CODE, SmokeFailure
-from csg_gi_temporal_contract import (
+from capture.outcome import SKIP_EXIT_CODE, SmokeFailure
+from csg.gi_temporal_analysis import CsgTemporalAnalysis
+from csg.gi_temporal_contract import (
     CAP_STATE_REQUIRED_PROBES,
     EVENT_DATA_FLAGS_MARKER,
     EVENT_ORDER_MARKER,
@@ -19,10 +18,10 @@ from csg_gi_temporal_contract import (
     GEOMETRY_LIMITS,
     GEOMETRY_PROBES,
     LIT_ANIMATED,
-    LIT_CAPTURE_TIMEOUT_MARGIN_SECONDS,
     LIT_CAP_STATE,
-    LIT_CSGVISIBLESMOKEPROJECT_SHUTDOWN,
+    LIT_CAPTURE_TIMEOUT_MARGIN_SECONDS,
     LIT_CSG_TEMPORAL_WARMUP_STARTED,
+    LIT_CSGVISIBLESMOKEPROJECT_SHUTDOWN,
     LIT_DIRECT,
     LIT_EVENT_DATA,
     LIT_EVENT_ORDER,
@@ -31,8 +30,9 @@ from csg_gi_temporal_contract import (
     LIT_EXPECT_LOG_MESSAGE,
     LIT_FULL,
     LIT_GPU_VALIDATION,
-    LIT_LAGGED_LIGHTING,
     LIT_HARDWARE_RAY_TRACING_DISABLED_LOG,
+    LIT_LAGGED_LIGHTING,
+    LIT_LAGGED_LIGHTING_HISTORY_ACCEPTED_LOG,
     LIT_LOGSERVER_EXECUTABLE,
     LIT_MANIFEST_JSON,
     LIT_MAXIMUM_FRAME_INTERVAL,
@@ -48,8 +48,6 @@ from csg_gi_temporal_contract import (
     LIT_POSITION,
     LIT_REGIONS,
     LIT_REJECT_LOG_MESSAGE,
-    LIT_SURFEL_GI_RESOLVE_DISPATCH_LOG,
-    LIT_LAGGED_LIGHTING_HISTORY_ACCEPTED_LOG,
     LIT_ROUTE,
     LIT_RUNTIME_LOG,
     LIT_SAMPLES,
@@ -57,6 +55,7 @@ from csg_gi_temporal_contract import (
     LIT_SPAN_STATE,
     LIT_STATIC,
     LIT_STORE_TRUE,
+    LIT_SURFEL_GI_RESOLVE_DISPATCH_LOG,
     LIT_TEMPORAL_SERIES_COMPLETE,
     LIT_TEMPORAL_WARMUP_COMPLETE,
     LIT_TIMEOUT,
@@ -70,6 +69,7 @@ from csg_gi_temporal_contract import (
     SPAN_STATE_MARKER,
     STATE_CHANNELS,
 )
+from csg.gi_temporal_gates import CsgTemporalGates
 
 
 def capture_series(args):

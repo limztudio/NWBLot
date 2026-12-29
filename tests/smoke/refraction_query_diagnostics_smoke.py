@@ -5,19 +5,22 @@ import argparse
 import json
 import math
 import os
-from pathlib import Path
 import re
 import subprocess
 import sys
+from pathlib import Path
 
-from refraction_density_benchmark import Cell, DEFAULT_EXTENTS, EXTENTS
-from refraction_density_evidence import RefractionDensityEvidence
-from refraction_density_capture_smoke import SANITIZED_ENVIRONMENT, launch_density_capture, selection
-from refraction_density_image_evidence import RefractionDensityImageEvidence
-from refraction_query_evidence import RefractionQueryEvidence
-from window_capture_image_codec import Bmp24Codec
-from window_capture_smoke import SKIP_EXIT_CODE, SmokeFailure, SmokeSkip
-
+from capture.image_codec import Bmp24Codec
+from capture.outcome import SKIP_EXIT_CODE, SmokeFailure, SmokeSkip
+from refraction.density import DEFAULT_EXTENTS, EXTENTS, Cell
+from refraction.density_capture import (
+    SANITIZED_ENVIRONMENT,
+    launch_density_capture,
+    selection,
+)
+from refraction.density_evidence import RefractionDensityEvidence
+from refraction.density_image_evidence import RefractionDensityImageEvidence
+from refraction.query_evidence import RefractionQueryEvidence
 
 PROFILE_DENSITIES = (0, 50, 100)
 

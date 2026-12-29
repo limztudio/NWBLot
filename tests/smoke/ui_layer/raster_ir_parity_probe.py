@@ -4,7 +4,7 @@ import hashlib
 
 from capture_reference import analyze_frame
 from texture_image_probe import observe_texture_image, snapshot_from_logs
-from window_capture_smoke import SmokeFailure
+from capture.outcome import SmokeFailure
 
 LIT_PASSED = "passed"
 LIT_EXTENT = "extent"

@@ -11,9 +11,9 @@
 #include <core/alloc/global.h>
 #include <tests/common/memory_sdk.h>
 #include <impl/assets_mesh/asset.adhd.h>
-#include <impl/assets_mesh/cook.adhd.h>
-#include <impl/assets_mesh/cook_solid_topology.adhd.h>
-#include <impl/assets_mesh/meshlet_triangle_indices.adhd.h>
+#include <impl/assets_mesh/cook/mesh.adhd.h>
+#include <impl/assets_mesh/solid_topology.adhd.h>
+#include <impl/assets_mesh/meshlet/triangle_indices.adhd.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

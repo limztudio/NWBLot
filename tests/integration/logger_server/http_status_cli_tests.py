@@ -14,9 +14,11 @@ import time
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "smoke"))
-from window_capture_logs import collect_log_delta
-from window_capture_termination import CaptureProcessTermination
-from window_capture_smoke import SKIP_EXIT_CODE, SmokeFailure, SmokeSkip, create_capture_backend, launch_logserver, require_normal_process_exit
+from capture.logs import collect_log_delta
+from capture.termination import CaptureProcessTermination
+from capture.outcome import SKIP_EXIT_CODE, SmokeFailure, SmokeSkip
+from capture.runtime import create_capture_backend, launch_logserver
+from capture.output_reader import require_normal_process_exit
 
 
 def post(port, path, body, token=None):

@@ -15,7 +15,7 @@
 [cpp_header("<core/graphics/backend_selection/raster_validation.h>"), cpp_name("::NWB::Core::GraphicsBackend::IsImplicitScissorValid")]
 extern b8 IsImplicitScissorValid(const Viewport viewport);
 
-[cpp_header("<core/graphics/gpu_timing_metrics.h>"), cpp_name("::NWB::Core::TryAggregateGpuPacketEnvelopeMetrics")]
+[cpp_header("<core/graphics/timing/gpu_timing_metrics.h>"), cpp_name("::NWB::Core::TryAggregateGpuPacketEnvelopeMetrics")]
 extern Expected<GpuPacketEnvelopeMetrics> TryAggregateGpuPacketEnvelopeMetrics(const Span<GpuComparableTimestampRange> ranges, mut ScratchStorage scratch, mut ScratchStorageVector<GpuQueuePacketEnvelopeMetrics> metrics);
 
 type GpuPacketEnvelopeMetricScopeScratchVector = ScratchStorageVector<GpuPacketEnvelopeMetricScope>;

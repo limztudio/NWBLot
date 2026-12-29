@@ -3,13 +3,13 @@
 
 
 #include "scheduler.h"
-#include "packet_runtime_internal.h"
-#include "persistent_state_tracker.h"
+#include <core/task/gpu/runtime/packet_runtime_internal.h>
+#include <core/task/gpu/graph/persistent_state_tracker.h>
 #include "scheduler_submission_bindings.h"
-#include "task_graph.h"
+#include <core/task/gpu/graph/task_graph.h>
 
 #include <core/graphics/backend_selection/backend.h>
-#include <core/graphics/gpu_timing.h>
+#include <core/graphics/timing/gpu_timing.h>
 
 #include <global/overflow.h>
 #include <global/simd/vector.h>

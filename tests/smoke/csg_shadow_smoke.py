@@ -4,15 +4,15 @@
 import argparse
 import json
 import math
-import os
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 
-from csg_shadow_reference import ANALYTIC_ARMS, ARMS, compare_analytic_frames, compare_frames
-from renderer_workload_log_policy import LIT_HARDWARE_TRANSPARENT_SHADOW_DISPATCH_LOG
-from window_capture_image_codec import Bmp24Codec
-from window_capture_smoke import SKIP_EXIT_CODE, SmokeFailure
+from benchmark.workload_log_policy import LIT_HARDWARE_TRANSPARENT_SHADOW_DISPATCH_LOG
+from capture.image_codec import Bmp24Codec
+from capture.outcome import SKIP_EXIT_CODE, SmokeFailure
+from csg.shadow_capture import LIT_BOXES, LIT_EVERY_FRAME, LIT_HARD, LIT_REFERENCE, LIT_REFERENCE_GRID9, capture_environment
+from csg.shadow_reference import ANALYTIC_ARMS, ARMS, compare_analytic_frames, compare_frames
 
 LIT_CAPTURE_TIMEOUT_MARGIN_SECONDS = 45.0
 
@@ -21,11 +21,7 @@ LIT_FINITE = 'finite'
 LIT_POINT = 'point'
 LIT_GPU_VALIDATION = "--gpu-validation"
 
-LIT_REFERENCE_GRID9 = "reference_grid9"
-LIT_BOXES = "boxes"
-LIT_EVERY_FRAME = "every_frame"
-LIT_HARD = "hard"
-LIT_REFERENCE = "reference"
+
 LIT_EXECUTABLE = "--executable"
 LIT_WORKING_DIRECTORY = "--working-directory"
 LIT_TIMEOUT = "--timeout"
@@ -45,19 +41,6 @@ LIT_APPEND = "append"
 
 
 BLOCKER_SEARCH = {LIT_REFERENCE_GRID9: 0, "compact_cross5": 1, "center1": 2}
-
-
-def capture_environment(arm, light, atlas=LIT_BOXES, cadence=LIT_EVERY_FRAME, map_resolution_divisor=1, blocker_search=LIT_REFERENCE_GRID9, light_source=LIT_HARD):
-    environment = dict(os.environ)
-    for key in tuple(environment):
-        if key.startswith(("NWB_CSG_SHADOW_", "NWB_SOFTWARE_SHADOW_", "NWB_SHADOW_")):
-            environment.pop(key)
-    environment.update({ "NWB_CSG_SHADOW_ARM": arm, "NWB_CSG_SHADOW_LIGHT": light, "NWB_CSG_SHADOW_LIGHT_SOURCE": light_source, "NWB_CSG_SHADOW_ATLAS": atlas, "NWB_SOFTWARE_SHADOW_BACKEND": "automatic", "NWB_SOFTWARE_SHADOW_COVERAGE": LIT_REFERENCE,
-        "NWB_SOFTWARE_SHADOW_BLOCKER_SEARCH": blocker_search, "NWB_SOFTWARE_SHADOW_CAPTURE_CADENCE": cadence, "NWB_SOFTWARE_SHADOW_DIRECTIONAL_RESOLUTION": str(512 // map_resolution_divisor),
-        "NWB_SOFTWARE_SHADOW_POINT_RESOLUTION": str(256 // map_resolution_divisor), "NWB_SOFTWARE_SHADOW_BUDGET_MIB": "256", "NWB_SHADOW_TRANSPARENT_SAMPLING": "reference_three", "NWB_RENDERER_BASELINE_FIXED_DELTA_SECONDS": "0.016666667", })
-    environment.pop("NWB_RENDERER_BASELINE_CAPTURE_FREEZE_FRAME", None)
-    environment.pop("NWB_GPU_TIMING_FILE", None)
-    return environment
 
 
 def capture_arm(args, arm):

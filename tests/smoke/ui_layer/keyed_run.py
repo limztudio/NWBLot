@@ -4,8 +4,8 @@ import time
 
 from checkpoint_report import CHECKPOINT_SETTLE_SECONDS
 from fixture_launch import UiFixtureRunBase, run_ui_fixture
-from window_capture_smoke import SmokeFailure
-from window_capture_termination import LIT_GRACEFUL_EXIT_TIMEOUT_SECONDS
+from capture.outcome import SmokeFailure
+from capture.termination import LIT_GRACEFUL_EXIT_TIMEOUT_SECONDS
 
 LIT_RECTANGLES = "rectangles"
 

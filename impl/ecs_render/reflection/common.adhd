@@ -6,8 +6,8 @@
 #include "frame_parameters_types.adhd"
 #include "impl/ecs_render/deferred/bindless_resources.adhd"
 #include "impl/ecs_render/mesh/view_buffer.adhd"
-#include "impl/assets_graphics/common/shader_math.adhd"
-#include "impl/ecs_render/raytrace/optical_dispatch.adhd"
+#include "impl/graphics/common/shader_math.adhd"
+#include "impl/ecs_render/refraction/optical_dispatch.adhd"
 #include "sampling.adhd"
 
 #ifndef NWB_RT_CSG_ENABLED

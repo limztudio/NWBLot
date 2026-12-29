@@ -6,8 +6,8 @@
 
 #include "common.adhd"
 #include "resolve_hw_records.adhd"
-#include "impl/ecs_render/raytrace/optical_transform.adhd"
-#include "impl/ecs_render/raytrace/optical_transport_constants.adhd"
+#include "impl/ecs_render/optics/optical_transform.adhd"
+#include "impl/ecs_render/optics/optical_transport_constants.adhd"
 #include "impl/ecs_render/raytrace/surface_lighting.adhd"
 
 

@@ -6,8 +6,8 @@
 #define NWB_DEFERRED_COMPOSITE_PIPELINE_ADHD
 
 #include <impl/ecs_render/deferred/binding_slots.adhd>
-#include <impl/assets_graphics/common/hdr10.adhd>
-#include <impl/assets_graphics/common/shader_math.adhd>
+#include <impl/graphics/common/hdr10.adhd>
+#include <impl/graphics/common/shader_math.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

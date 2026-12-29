@@ -1,0 +1,37 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+String AdhdRepositoryPath(const Path root){
+    if(root.empty())
+        return String();
+    const auto resolved = ResolveComparisonPath(root);
+    String text;
+    if(resolved.has_value())
+        text = PathToGenericString(resolved.value());
+    else
+        text = PathToGenericString(root);
+    while(text.size() > 1u && text.back() == '/')
+        text.pop_back();
+    return text;
+}
+
+StringView AdhdVirtualPath(const StringView source, const StringView repo, const StringView requested){
+    if(!requested.empty())
+        return requested;
+    if(!repo.empty() && source.size() > repo.size() + 1u && SameGenericPrefixText(source.substr(0u, repo.size()), repo) && source[repo.size()] == '/')
+        return source.substr(repo.size() + 1u);
+    return source;
+}
+
+void CopyReservedDefines(const Span<StringView> defines, mut Vector<StringView> filtered){
+    filtered.reserve(defines.size());
+    for(const StringView name : defines){
+        if(!name.empty())
+            filtered.push_back(name);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

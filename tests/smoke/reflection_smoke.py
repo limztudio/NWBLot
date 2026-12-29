@@ -3,14 +3,22 @@
 
 import argparse
 import json
-import os
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 
-from reflection_image_analysis import ReflectionImageAnalysis, LIT_BOUNDARY, LIT_MOVED, LIT_ONSCREEN, LIT_ONSCREEN_MOVED
-from reflection_statistics import (
-    ReflectionStatistics,
+from capture.image_codec import Bmp24Codec
+from capture.outcome import SKIP_EXIT_CODE, SmokeFailure
+from capture.suite import write_evidence_gallery_report
+from reflection.capture import capture_environment, run_reflection_capture
+from reflection.image_analysis import (
+    LIT_BOUNDARY,
+    LIT_MOVED,
+    LIT_ONSCREEN,
+    LIT_ONSCREEN_MOVED,
+    ReflectionImageAnalysis,
+)
+from reflection.statistics import (
     DEFAULT_RAY_BUDGET,
     LIT_DISABLED,
     LIT_FLOOR,
@@ -21,10 +29,8 @@ from reflection_statistics import (
     LIT_OPAQUE_GLASS,
     LIT_REFLECTIONSMOKESTATISTICS,
     LIT_SCREEN,
+    ReflectionStatistics,
 )
-from smoke_capture_suite import build_window_capture_command, run_window_capture_subprocess, write_evidence_gallery_report
-from window_capture_image_codec import Bmp24Codec
-from window_capture_smoke import SKIP_EXIT_CODE, SmokeFailure
 
 LIT_LOG_2 = "log"
 
@@ -66,66 +72,6 @@ BUDGET_CAPTURES = ((LIT_FLOOR, LIT_HYBRID, 0), (LIT_FLOOR, LIT_HYBRID, 64))
 
 def capture_stem(case, mode, budget=DEFAULT_RAY_BUDGET):
     return LIT_CASE_MODE.format(case=case, mode=mode) + (f"_budget_{budget}" if budget != DEFAULT_RAY_BUDGET else "")
-
-
-def capture_environment(case, mode, budget=DEFAULT_RAY_BUDGET):
-    env = os.environ.copy()
-    for name in tuple(env):
-        if name.startswith("NWB_REFLECTION_SMOKE_") or name.startswith("NWB_REFRACTION_SMOKE_"):
-            env.pop(name)
-    env.pop("NWB_RENDERER_BASELINE_CAPTURE_FREEZE_FRAME", None)
-    env.pop("NWB_GPU_TIMING_FILE", None)
-    env["NWB_REFLECTION_SMOKE_CASE"] = case
-    env["NWB_REFLECTION_SMOKE_MODE"] = mode
-    env["NWB_REFLECTION_SMOKE_RAY_BUDGET"] = str(budget)
-    env["NWB_RENDERER_BASELINE_FIXED_DELTA_SECONDS"] = "0.016666667"
-    return env
-
-
-def run_reflection_capture(
-    args,
-    *,
-    stem,
-    env,
-    expect_logs,
-    reject_logs=(),
-    skip_logs=(),
-    frames=1,
-    expected_dimensions=(960, 720),
-    dimension_error=None,
-    message=None,
-    failure_label="reflection capture",
-):
-    output = args.output_directory / (stem + LIT_BMP)
-    log_path = output.with_suffix(LIT_LOG)
-    command_args = args
-    if expected_dimensions is not None:
-        command_args = argparse.Namespace(**vars(args))
-        command_args.application_arg = [
-            *getattr(args, "application_arg", ()),
-            "--width",
-            str(expected_dimensions[0]),
-            "--height",
-            str(expected_dimensions[1]),
-        ]
-    command = build_window_capture_command(
-        command_args,
-        output,
-        frames=frames,
-        log_output=log_path,
-        expect_logs=expect_logs,
-        reject_logs=reject_logs,
-        skip_logs=skip_logs,
-    )
-    if message:
-        print(message, flush=True)
-    if run_window_capture_subprocess(command, env=env, timeout=args.timeout, failure_message=f"{failure_label} failed with exit {{code}}") is None:
-        return None
-    frame = Bmp24Codec.read_bmp_24_rows(output)
-    ReflectionImageAnalysis.validate_frame(frame)
-    if expected_dimensions is not None and frame[:2] != expected_dimensions:
-        raise SmokeFailure(dimension_error or f"expected actual {expected_dimensions[0]}x{expected_dimensions[1]} framebuffer, got {frame[0]}x{frame[1]}")
-    return frame, log_path.read_text(encoding=LIT_UTF_8)
 
 
 def capture(args, case, mode, budget=DEFAULT_RAY_BUDGET):
@@ -211,13 +157,13 @@ def main(argv):
     args = parse_args(argv)
     args.output_directory.mkdir(parents=True, exist_ok=True)
     if args.suite in (LIT_ROUGH, LIT_TEMPORAL):
-        from reflection_roughness_smoke import run_suite
+        from reflection.roughness_suite import run_suite
         return run_suite(args)
     if args.suite in (LIT_FEEDBACK, LIT_FEEDBACK_DIAGNOSTICS_OFF):
-        from reflection_feedback_smoke import run_suite
+        from reflection.feedback_suite import run_suite
         return run_suite(args)
     if args.suite == LIT_OPTICAL:
-        from reflection_optical_smoke import run_suite
+        from reflection.optical_suite import run_suite
         return run_suite(args)
     completed = []
     statistics = {}

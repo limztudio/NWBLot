@@ -5,8 +5,8 @@
 #pragma once
 
 
-#include "compiled_graph.h"
-#include "task_graph.h"
+#include <core/task/gpu/compiler/compiled_graph.h>
+#include <core/task/gpu/graph/task_graph.h>
 
 #include <core/alloc/scratch.h>
 

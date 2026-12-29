@@ -1,0 +1,37 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_font/asset.adhd>
+#include <impl/assets_font_atlas/cook/font_atlas.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 ExtractFontAtlasDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
+    const Expected<AssetRef<Font>> fontRef = ReadMetadataAssetRefField<Font>(context.nwbFilePath, context.asset, s_FontAtlasMetaDiagnosticPrefix, s_FontAtlasMetaFontField, true);
+    if(!fontRef.has_value())
+        return false;
+    return collector.addAssetDependency(fontRef.value().name(), Font::AssetTypeName());
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<FontAtlas> CookFontAtlasVolumeEntry(const FontAtlasCookEntry entry){
+    return BuildFontAtlasAsset(entry);
+}
+
+b8 RegisterFontAtlasCookDependency(mut CookDependencyRegistry registry){
+    return registry.registerType(FontAtlas::AssetTypeName(), ExtractFontAtlasDependencies);
+}
+
+registration AssetPairedSidecar(s_PreparedFontExtension);
+registration CookEntry(FontAtlasCookEntry, FontAtlas, FontAtlasAssetCodec, s_FontAtlasMetaDiagnosticPrefix, true, "font atlas", false, ParseFontAtlasCookMetadataValue, CookFontAtlasVolumeEntry);
+registration CookDependency(RegisterFontAtlasCookDependency);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -9,7 +9,7 @@
 #include "raster_types.h"
 
 #if NWB_GRAPHICS_BACKEND_VULKAN
-#include "../vulkan/selected_raster_validation.h"
+#include <core/graphics/vulkan/pipeline/selected_raster_validation.h>
 #endif
 
 

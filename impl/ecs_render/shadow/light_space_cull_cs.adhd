@@ -5,8 +5,8 @@
 #include "light_space_scene.adhd"
 #include "light_space_cull.adhd"
 #include "csg_shadow_resources.adhd"
-#include "impl/assets_graphics/bindless/binding_slots.adhd"
-#include "impl/ecs_render/mesh/runtime_bounds_constants.adhd"
+#include "impl/graphics/bindless/binding_slots.adhd"
+#include "impl/ecs_mesh/runtime/bounds.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

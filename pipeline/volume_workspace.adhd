@@ -8,84 +8,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::NWB::Pipeline::GatherMergeCallback")]
-extern class GatherMergeCallback{
-    b8 apply(const Name path, const Span<u8> incoming, mut AssetCookWorkspace workspace, mut Vector<u8> existing)const;
-};
-
-[cpp_name("::NWB::Pipeline::RegisteredGatherMerge")]
-extern GatherMergeCallback RegisteredGatherMerge(mut AssetCookWorkspace workspace);
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-[cpp_header("<core/assets/volume/pack_manifest.h>"), cpp_name("::NWB::Core::Assets::AssetsVolumeCookDetail::AssetVolumePayloadIdentity")]
-extern class CookPayloadIdentity{
-    u64 payloadSize;
-    u64 payloadHash;
-    u64 cookKeyHash;
-};
-
-[cpp_header("<core/assets/volume/pack_manifest.h>"), cpp_name("::NWB::Core::Assets::AssetsVolumeCookDetail::AssetVolumePackEntry")]
-extern class CookPackEntry{
-    Name virtualPath;
-    CookPayloadIdentity identity;
-    Vector<u8> payloadBytes;
-};
-
-[cpp_header("<core/assets/volume/pack_manifest.h>"), cpp_name("::NWB::Core::Assets::AssetsVolumeCookDetail::AssetVolumePackManifest")]
-extern class CookPackManifest{
-    Vector<CookPackEntry> entries;
-    u64 plannedFileCount;
-};
-
-[cpp_header("<core/assets/volume/built_asset.h>"), cpp_name("::NWB::Core::Assets::BuiltAssetDetail::BuiltAssetPayload")]
-extern class BuiltAssetPayload{
-    Name virtualPath;
-    usize payloadOffset;
-    usize payloadSize;
-};
-
-[cpp_header("<core/assets/volume/cook_types.h>"), cpp_name("::NWB::Core::Assets::AssetsVolumeCookDetail::AssetVolumeWriteResult")]
-extern class CookVolumeWriteResult{
-    u64 fileCount;
-};
-
 [cpp_name("::NWB::Pipeline::CookVolumeManifest")]
 extern class CookVolumeManifest{
     CookPackManifest manifest;
     b8 reserve(const u64 count);
     b8 append(const Name path, const Span<u8> bytes);
-    Expected<usize> readBuiltAsset(const Path file);
-    BuiltAssetPayload builtEntry(const usize index)const;
-    Span<u8> sourceBytes(const usize offset, const usize size)const;
     Expected<CookVolumeWriteResult> writeVolume(const Path output, const StringView configuration, const AssetFilesystemPublisher publisher)const;
-};
-
-[cpp_header("<core/assets/volume/built_asset.h>"), cpp_name("::NWB::Core::Assets::BuiltAssetDetail::s_ManifestFilename")]
-extern const StringView s_BuiltAssetManifestFilename;
-[cpp_header("<core/assets/volume/built_asset.h>"), cpp_name("::NWB::Core::Assets::BuiltAssetDetail::s_Extension")]
-extern const StringView s_BuiltAssetExtension;
-[cpp_header("<core/assets/volume/cook_types.h>"), cpp_name("::NWB::Core::Assets::AssetsVolumeCookDetail::s_AssetVolumeName")]
-extern const StringView s_CookAssetVolumeName;
-
-[cpp_name("::NWB::Pipeline::CookVolumePreparation")]
-extern class CookVolumePreparation{
-    u64 plannedFileCount;
-    b8 registerEntryTypes();
-    b8 parse(mut CpuTaskScheduler scheduler);
-    void setConfiguration(const StringView value);
-    void setEmitShaderDebugInfo(const b8 enabled);
-    b8 registerPreparers();
-    usize entryCount()const;
-    u64 cachedEntryCount()const;
-    void reservePaths(const usize count);
-    b8 seedCachedPaths();
-    usize writerCount()const;
-    b8 writeManifest(const usize index, mut CookVolumeManifest volume);
-    b8 writeRegistryObjects(mut CpuTaskScheduler scheduler, mut CookVolumeManifest volume);
-    b8 writeBuiltAssets(const Path output, const CookVolumeManifest volume)const;
 };
 
 

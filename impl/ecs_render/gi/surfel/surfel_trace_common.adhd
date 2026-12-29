@@ -3,7 +3,7 @@
 
 
 #include "impl/ecs_render/gi/constants.adhd"
-#include "impl/assets_graphics/common/math.adhd"
+#include "impl/graphics/common/math.adhd"
 #include "impl/ecs_render/gi/gi_trace_common.adhd"
 #include "surfel_sh.adhd"
 #include "surfel_guide.adhd"

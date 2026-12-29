@@ -3,7 +3,8 @@
 
 
 #include "raster_fields.adhd"
-#include "meshlet_payload.adhd"
+#include "meshlet_constants.adhd"
+#include "impl/ecs_mesh/gpu/meshlet_payload.adhd"
 #include "binding_slots.adhd"
 #include "runtime_constants.adhd"
 #include "bindless_heap_mesh.adhd"

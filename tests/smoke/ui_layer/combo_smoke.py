@@ -8,8 +8,7 @@ import sys
 from combo_native import ComboNativeInput
 from combo_probe import COMBO_PROBE
 from probe_common import center
-from window_smoke import parse_args
-from window_capture_smoke import run_smoke_main
+from smoke_arguments import run_ui_smoke
 from keyed_run import KeyedRun, run_keyed_fixture
 
 LIT_COMBO = "combo"
@@ -195,7 +194,7 @@ def run(args):
 
 
 def main(argv):
-    return run_smoke_main(argv, parse_args, run)
+    return run_ui_smoke(argv, run, description=__doc__, include_skin=True)
 
 
 if __name__ == "__main__":

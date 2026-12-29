@@ -6,16 +6,16 @@ import hashlib
 import json
 import math
 import os
-from pathlib import Path
 import sys
 import tempfile
+from pathlib import Path
 
-from csg_shadow_smoke import capture_environment
-from csg_shadow_open_evidence import CASES, CsgOpenShadowImageEvidence, CsgOpenShadowRuntimeEvidence
-import window_capture_smoke as capture
-from window_capture_arguments import WindowCaptureArguments
-from window_capture_image_codec import Bmp24Codec
-from window_capture_smoke import SKIP_EXIT_CODE, SmokeFailure, SmokeSkip
+from capture.arguments import WindowCaptureArguments
+from capture.image_codec import Bmp24Codec
+from capture.outcome import SKIP_EXIT_CODE, STRICT_LOG_FAILURE_MESSAGES, SmokeFailure, SmokeSkip
+from capture.session import launch_and_capture_application
+from csg.shadow_capture import capture_environment
+from csg.shadow_open_evidence import CASES, CsgOpenShadowImageEvidence, CsgOpenShadowRuntimeEvidence
 
 LIT_WARNING_TAG = "[WARNING]"
 
@@ -48,7 +48,7 @@ def capture_case(args, case):
     else:
         command.extend(("--skip-log-message", "atlas arm=1 light=directional hardware=0"))
     command.extend("--application-arg=" + argument for argument in args.application_arg)
-    capture_args = WindowCaptureArguments(capture.STRICT_LOG_FAILURE_MESSAGES).parse_args(command)
+    capture_args = WindowCaptureArguments(STRICT_LOG_FAILURE_MESSAGES).parse_args(command)
     if case == LIT_TERMINAL65 and args.warning_policy == LIT_ENABLED:
         capture_args.reject_log_message.remove(LIT_WARNING_TAG)
     environment = capture_environment("cut", "directional", "open")
@@ -61,7 +61,7 @@ def capture_case(args, case):
     try:
         os.environ.clear()
         os.environ.update(environment)
-        capture_result = capture.launch_and_capture_application(capture_args)
+        capture_result = launch_and_capture_application(capture_args)
         if (capture_result.width, capture_result.height) != (960, 720):
             raise SmokeFailure("open-shadow native capture has the wrong framebuffer extent")
     finally:

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from window_capture_outcome import DedicatedComputeUnavailable, SmokeFailure
-from window_capture_smoke import STRICT_LOG_FAILURE_MESSAGES, require_normal_process_exit
+from capture.outcome import DedicatedComputeUnavailable, SmokeFailure, STRICT_LOG_FAILURE_MESSAGES
+from capture.output_reader import require_normal_process_exit
 
 LIT_BOOTSTRAP = "bootstrap"
 LIT_ACTIVE_HISTORY = "active history"

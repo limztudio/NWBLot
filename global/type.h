@@ -7,7 +7,6 @@
 
 #include <exception>
 #include <cstddef>
-#include <cstdint>
 #include <initializer_list>
 #include <stdexcept>
 #include <system_error>
@@ -15,6 +14,9 @@
 
 #include "platform.h"
 #include "string_view.h"
+#include "primitive_types.h"
+#include "type_properties.h"
+#include "compile.h"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -27,26 +29,6 @@
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-typedef bool b8;
-
-typedef char i8;
-typedef unsigned char u8;
-
-typedef short i16;
-typedef unsigned short u16;
-
-typedef int i32;
-typedef unsigned int u32;
-
-using i64 = std::int64_t;
-using u64 = std::uint64_t;
-
-using isize = std::intptr_t;
-using usize = std::uintptr_t;
-
-typedef float f32;
-typedef double f64;
 
 typedef wchar_t wchar;
 #if defined(FOUNDATION_UNICODE)
@@ -87,14 +69,6 @@ using InitializerList = std::initializer_list<T>;
 #define FOUNDATION_DETAIL_TEXT(x) x
 #endif
 #define FOUNDATION_TEXT(x) FOUNDATION_DETAIL_TEXT(x)
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-#include "type_borrow.h"
-#include "type_properties.h"
-#include "compile.h"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

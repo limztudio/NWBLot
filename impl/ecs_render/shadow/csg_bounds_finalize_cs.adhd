@@ -2,11 +2,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "impl/assets_graphics/common/shader_math.adhd"
+#include "impl/graphics/common/shader_math.adhd"
 #include "impl/ecs_render/csg/ray_constants.adhd"
 #include "impl/ecs_render/csg/constants.adhd"
-#include "impl/assets_graphics/bindless/binding_slots.adhd"
-#include "impl/ecs_render/mesh/runtime_bounds_constants.adhd"
+#include "impl/graphics/bindless/binding_slots.adhd"
+#include "impl/ecs_mesh/runtime/bounds.adhd"
 #include "impl/ecs_render/bvh/constants.adhd"
 
 

@@ -6,8 +6,8 @@
 
 #include <core/graphics/backend_selection/backend.h>
 #include <core/graphics/backend_selection/resource_validation.h>
-#include <core/task/gpu/texture_clear_value.h>
-#include <core/task/gpu/task_graph.h>
+#include <core/task/gpu/graph/texture_clear_value.h>
+#include <core/task/gpu/graph/task_graph.h>
 #include <core/graphics/backend_selection/texture_clear_contract.h>
 #include <core/graphics/backend_selection/texture_copy_contract.h>
 

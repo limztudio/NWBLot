@@ -4,7 +4,7 @@
 
 #include "constants.adhd"
 #include "impl/ecs_render/bvh/constants.adhd"
-#include "impl/ecs_render/bvh/ray_vertex_attrib.adhd"
+#include "impl/ecs_mesh/gpu/ray_vertex_attrib.adhd"
 #include "impl/ecs_render/raytrace/constants.adhd"
 #include "impl/ecs_render/deferred/bindless_resources.adhd"
 #include "impl/ecs_render/raytrace/material_context_slots_types.adhd"

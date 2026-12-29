@@ -12,8 +12,8 @@ import tempfile
 import wave
 from xml.etree import ElementTree
 
-from pipeline_cli_tests import read_artifacts, read_volume, run_command
-
+from asset_pipeline.artifacts import read_artifacts, read_volume
+from asset_pipeline.commands import run_command
 
 CLIP = struct.Struct("<6IQ4f")
 CLIP_MAGIC = 0x4341574E
@@ -266,38 +266,20 @@ def damaged_sources(source: bytes) -> tuple[bytes, ...]:
 
 
 def check_pipeline(root: pathlib.Path, dependencies: str, builder: str, gatherer: str, repository: str, probe: str | None, tool: str | None) -> None:
-    for relative in (
-        "impl/global.adhd",
-        "impl/assets_audio/asset.adhd",
-        "impl/assets_audio/control_assets.adhd",
-        "impl/assets_audio/runtime_controls.adhd",
-        "impl/audio/events.adhd",
-        "impl/audio/music.adhd",
-        "impl/assets_audio/music.adhd",
-        "impl/assets_audio/runtime_music.adhd",
-        "impl/audio/music_player.adhd",
-        "impl/assets_audio/runtime.adhd",
-        "3rd_parties/opusfile/adhd/opus_decoder.adhd",
-        "3rd_parties/vorbis/adhd/vorbis_decoder.adhd",
-        "3rd_parties/dr_libs/adhd/flac_decoder.adhd",
-        "impl/audio/clip_stream.adhd",
-        "impl/audio/spatial.adhd",
-        "impl/audio/acoustics.adhd",
-        "impl/audio/filter.adhd",
-        "impl/audio/reverb.adhd",
-        "impl/audio/samples.adhd",
-        "impl/ecs_scene/global.adhd",
-        "impl/ecs_scene/camera_types.adhd",
-        "impl/ecs_scene/lighting_types.adhd",
-        "impl/ecs_scene/view_types.adhd",
-        "impl/ecs_scene/component_types.adhd",
-        "impl/ecs_audio/components.adhd",
-        "impl/ecs_audio/system.adhd",
-        "impl/subsystems/audio.adhd",
-    ):
-        target = root / relative
+    repo = pathlib.Path(repository)
+    sources = [
+        repo / "impl/global.adhd",
+        repo / "impl/subsystems/audio.adhd",
+        repo / "3rd_parties/opusfile/adhd/opus_decoder.adhd",
+        repo / "3rd_parties/vorbis/adhd/vorbis_decoder.adhd",
+        repo / "3rd_parties/dr_libs/adhd/flac_decoder.adhd",
+    ]
+    for domain in ("assets_audio", "audio", "ecs_audio", "ecs_scene"):
+        sources.extend((repo / "impl" / domain).glob("*.adhd"))
+    for source in sources:
+        target = root / source.relative_to(repo)
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(pathlib.Path(repository) / relative, target)
+        shutil.copyfile(source, target)
 
     assets = root / "test project" / "assets"
     (assets / "audio").mkdir(parents=True)

@@ -1,0 +1,365 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_shader/cook/adhd_lowering.adhd>
+#include <impl/assets_shader/cook/adhd_metadata.adhd>
+#include <impl/assets_shader/cook/slang_session.adhd>
+#include <impl/assets_shader/cook/source_dependencies.adhd>
+#include <impl/assets_shader/cook/constants.adhd>
+#include <impl/assets_shader/cook/types.adhd>
+#include <impl/assets_shader/cook/slang_output_validation.adhd>
+#include <impl/assets_shader/cook/slang_compiler_request_validator.adhd>
+#include <impl/assets_shader/cook/shader_source_fingerprint.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class ShaderCompilerRequest{
+    public StringView shaderName = "";
+    public StringView stage = "";
+    public StringView entryPoint = "";
+    public StringView variantName = "";
+    public Span<ShaderMacroDefinition> defines;
+    public Span<ShaderInterfaceDispatchTable> dispatchTables;
+    public Optional<ShaderProgrammaticInstantiation> programmaticInstantiation;
+    public b8 emitOnlyProgrammaticGpuEntrypoints = false;
+    public Path sourcePath;
+    public Path repoRoot;
+    public Path outputPath;
+    public Vector<Path> includeDirectories;
+    public StringView buildConfiguration = "";
+    public u64 compilerFingerprint = 0u;
+    public b8 emitDebugInfo = false;
+    public b8 useLoweredSlangCache = false;
+    public b8 publishOutputFile = true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const Array<StringView, s_CommonCompilerArgumentCount> s_CommonCompilerArguments(
+    s_SlangTargetArgument, s_SlangTargetSpirv,
+    s_SlangEmitSpirvDirectlyArgument,
+    s_SlangUseEntryPointNameArgument,
+    s_SlangWarningsAsErrorsArgument, s_SlangWarningsAsErrorsAll,
+    s_SlangMatrixLayoutRowMajorArgument,
+    s_SlangUseScalarLayoutArgument
+);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Array<SlangStageMapping, 14u> BuildSlangStageMappings(){
+    const Array<SlangStageMapping, 14u> mappings(
+        SlangStageMapping(ArchiveStageTextFromShaderType(ShaderType::VertexStage), SlangStageTextFromShaderType(ShaderType::VertexStage)),
+        SlangStageMapping(ArchiveStageTextFromShaderType(ShaderType::HullStage), SlangStageTextFromShaderType(ShaderType::HullStage)),
+        SlangStageMapping(ArchiveStageTextFromShaderType(ShaderType::DomainStage), SlangStageTextFromShaderType(ShaderType::DomainStage)),
+        SlangStageMapping(ArchiveStageTextFromShaderType(ShaderType::GeometryStage), SlangStageTextFromShaderType(ShaderType::GeometryStage)),
+        SlangStageMapping(ArchiveStageTextFromShaderType(ShaderType::PixelStage), SlangStageTextFromShaderType(ShaderType::PixelStage)),
+        SlangStageMapping(ArchiveStageTextFromShaderType(ShaderType::ComputeStage), SlangStageTextFromShaderType(ShaderType::ComputeStage)),
+        SlangStageMapping(ArchiveStageTextFromShaderType(ShaderType::AmplificationStage), SlangStageTextFromShaderType(ShaderType::AmplificationStage)),
+        SlangStageMapping(ArchiveStageTextFromShaderType(ShaderType::MeshStage), SlangStageTextFromShaderType(ShaderType::MeshStage)),
+        SlangStageMapping(ArchiveStageTextFromShaderType(ShaderType::RayGenerationStage), SlangStageTextFromShaderType(ShaderType::RayGenerationStage)),
+        SlangStageMapping(ArchiveStageTextFromShaderType(ShaderType::AnyHitStage), SlangStageTextFromShaderType(ShaderType::AnyHitStage)),
+        SlangStageMapping(ArchiveStageTextFromShaderType(ShaderType::ClosestHitStage), SlangStageTextFromShaderType(ShaderType::ClosestHitStage)),
+        SlangStageMapping(ArchiveStageTextFromShaderType(ShaderType::MissStage), SlangStageTextFromShaderType(ShaderType::MissStage)),
+        SlangStageMapping(ArchiveStageTextFromShaderType(ShaderType::IntersectionStage), SlangStageTextFromShaderType(ShaderType::IntersectionStage)),
+        SlangStageMapping(ArchiveStageTextFromShaderType(ShaderType::CallableStage), SlangStageTextFromShaderType(ShaderType::CallableStage))
+    );
+    return mappings;
+}
+
+Expected<u64> ComputeSlangCompilerFingerprint(){
+    u64 fingerprint = s_Fnv64OffsetBasis;
+    const StringView buildTag = SlangCompilerBuildTag();
+    if(!ValidateNonEmptyCompilerVersionText("slang", buildTag))
+        return MakeUnexpected(Failure());
+    const String adhdVersion = AdhdShaderCompilerVersionTag();
+    if(!ValidateNonEmptyCompilerVersionText("adhd", adhdVersion))
+        return MakeUnexpected(Failure());
+    fingerprint = UpdateFnv64TextExact(fingerprint, adhdVersion);
+    return ShaderSourceFingerprint().finalizeCompilerFingerprint(buildTag, s_CommonCompilerArguments, Spirv15BaselineCapabilities(), BuildSlangStageMappings(), fingerprint);
+}
+
+b8 RunSlangShaderCompiler(
+    const ShaderCompilerRequest request,
+    const StringView loweredSlang,
+    const StringView slangStage,
+    const StringView optimization,
+    const u32 capabilityMask,
+    mut Vector<u8> outBytecode
+){
+    const Span<StringView> baselineCapabilities = Spirv15BaselineCapabilities();
+    Vector<StringView> extraCapabilities;
+    CollectSpirvCapabilitiesForMask(capabilityMask, extraCapabilities);
+    Vector<StringView> compilerArgs;
+    compilerArgs.reserve(s_CommonCompilerArgumentCount + 6u + (baselineCapabilities.size() + extraCapabilities.size()) * 2u);
+    for(const StringView arg : s_CommonCompilerArguments)
+        compilerArgs.push_back(arg);
+    compilerArgs.push_back(s_SlangProfileArgument);
+    compilerArgs.push_back(SpirvTargetProfileForCapabilities(capabilityMask));
+    if(!optimization.empty())
+        compilerArgs.push_back(optimization);
+    if(!request.emitDebugInfo){
+        compilerArgs.push_back(s_SlangFpModeArgument);
+        compilerArgs.push_back(s_SlangFpModeFast);
+    }
+    if(request.emitDebugInfo)
+        compilerArgs.push_back(s_SlangDebugInfoArgument);
+    for(const StringView capability : extraCapabilities){
+        compilerArgs.push_back(s_SlangCapabilityArgument);
+        compilerArgs.push_back(capability);
+    }
+    for(const StringView capability : baselineCapabilities){
+        compilerArgs.push_back(s_SlangCapabilityArgument);
+        compilerArgs.push_back(capability);
+    }
+
+    String diagnostics;
+    if(!CompileSlangSourceToSpirv(
+        loweredSlang,
+        request.sourcePath,
+        request.entryPoint,
+        slangStage,
+        Span<StringView>(compilerArgs),
+        Span<Path>(request.includeDirectories),
+        request.defines,
+        !request.emitDebugInfo,
+        outBytecode,
+        diagnostics
+    )){
+        if(!diagnostics.empty())
+            error("Shader compile failed for '{}' (variant '{}'):\n{}", request.shaderName, request.variantName, diagnostics);
+        else
+            error("Shader compile failed for '{}' (variant '{}')", request.shaderName, request.variantName);
+        return false;
+    }
+    return ValidateUnexpectedCompilerDiagnosticsEmpty(request.shaderName, request.variantName, StringView(diagnostics));
+}
+
+u64 ComputeLoweredSlangCacheChecksum(
+    const StringView loweredSlang,
+    const u32 capabilityMask,
+    const StringView stage,
+    const StringView entryPoint,
+    const StringView slangOptimization,
+    const b8 emitDebugInfo,
+    const u64 compilerFingerprint,
+    const Span<ShaderMacroDefinition> defines
+){
+    ShaderSourceFingerprint fingerprint;
+    u64 checksum = s_Fnv64OffsetBasis;
+    fingerprint.appendChecksumLine("lowered-slang-v5", checksum);
+    fingerprint.appendChecksumLine(stage, checksum);
+    fingerprint.appendChecksumLine(SpirvTargetProfileForCapabilities(capabilityMask), checksum);
+    fingerprint.appendChecksumLine(slangOptimization, checksum);
+    if(emitDebugInfo)
+        fingerprint.appendChecksumLine("debug-info:1", checksum);
+    else
+        fingerprint.appendChecksumLine("debug-info:0", checksum);
+    fingerprint.appendChecksumLine(entryPoint, checksum);
+    checksum = UpdateFnv64U64(checksum, cast<u64>(capabilityMask));
+    if(!defines.empty()){
+        Vector<ShaderMacroDefinition> sortedDefines;
+        sortedDefines.reserve(defines.size());
+        for(const ShaderMacroDefinition def : defines){
+            if(def.name.empty())
+                continue;
+            ShaderMacroDefinition item;
+            item.name = def.name;
+            if(!def.value.empty())
+                item.value = def.value;
+            else
+                item.value = "1";
+            sortedDefines.push_back(item);
+        }
+        SortSequence<ShaderMacroDefinition>(sortedDefines, lambda[](const ShaderMacroDefinition lhs, const ShaderMacroDefinition rhs) -> b8{
+            if(lhs.name != rhs.name)
+                return lhs.name < rhs.name;
+            return lhs.value < rhs.value;
+        });
+        for(const ShaderMacroDefinition def : sortedDefines){
+            fingerprint.appendChecksumLine("define", checksum);
+            fingerprint.appendChecksumLine(def.name, checksum);
+            fingerprint.appendChecksumLine(def.value, checksum);
+        }
+    }
+    checksum = UpdateFnv64U64(checksum, compilerFingerprint);
+    checksum = UpdateFnv64TextExact(checksum, loweredSlang);
+    return checksum;
+}
+
+b8 ReadVerifiedSpirvBytecodeFile(const Path spvPath, const StringView entryPoint, const ShaderType shaderType, mut Vector<u8> outBytecode){
+    outBytecode.clear();
+    if(!ReadBinaryFile(spvPath, outBytecode).has_value() || outBytecode.empty())
+        return false;
+    if(!ResolveSpirvEntryPointName(Span<u8>(outBytecode), entryPoint, ShaderType::ToMask(shaderType)).has_value()){
+        outBytecode.clear();
+        return false;
+    }
+    return true;
+}
+
+b8 PublishVerifiedSpirvFile(
+    const Path targetPath,
+    const StringView entryPoint,
+    const ShaderType shaderType,
+    const Vector<u8> expectedBytecode,
+    const b8 reportErrorOnFail
+){
+    if(StagedFileWriter(targetPath).writeBinaryAtomic(expectedBytecode))
+        return true;
+    Vector<u8> published;
+    if(
+        ReadBinaryFile(targetPath, published).has_value()
+        && published == expectedBytecode
+        && ResolveSpirvEntryPointName(Span<u8>(published), entryPoint, ShaderType::ToMask(shaderType)).has_value()
+    )
+        return true;
+    if(reportErrorOnFail)
+        error("ShaderCook: failed to publish verified bytecode cache '{}'", targetPath);
+    return false;
+}
+
+Path BuildLoweredSlangCachePath(const Path cacheDir, const u64 loweredChecksum){
+    String fileName("slang_");
+    AppendHexU64(loweredChecksum, fileName);
+    fileName += ".spv";
+    return cacheDir / fileName;
+}
+
+b8 CompileLoweredSlangToBytecodeValidated(
+    const ShaderCompilerRequest request,
+    const StringView loweredSlang,
+    const u32 capabilityMask,
+    const SlangCompilerValidatedInputs validated,
+    const ShaderType shaderType,
+    mut Vector<u8> bytecode
+){
+    bytecode.clear();
+    if(!RunSlangShaderCompiler(request, loweredSlang, validated.stage, validated.optimization, capabilityMask, bytecode))
+        return false;
+    if(!ValidateCompiledSpirvEntryPoint(request.shaderName, request.variantName, ResolveSpirvEntryPointName(Span<u8>(bytecode), request.entryPoint, ShaderType::ToMask(shaderType)).has_value())){
+        bytecode.clear();
+        return false;
+    }
+    return true;
+}
+
+b8 CompileLoweredSlangToBytecode(
+    const ShaderCompilerRequest request,
+    const StringView loweredSlang,
+    const u32 capabilityMask,
+    mut Vector<u8> bytecode
+){
+    bytecode.clear();
+    const Expected<SlangCompilerValidatedInputs> validated = SlangCompilerRequestValidator().validateInputs(request.shaderName, request.sourcePath.empty(), request.outputPath.empty(), false, request.entryPoint, request.stage, request.buildConfiguration, request.emitDebugInfo, BuildSlangStageMappings());
+    if(!validated.has_value())
+        return false;
+    const Expected<Optional<Name>, NameTextError> stageName = ToName(request.stage);
+    if(!ValidateCompiledShaderStageName(request.shaderName, request.variantName, stageName.has_value() && stageName.value().has_value()))
+        return false;
+    const ShaderType shaderType = ShaderTypeFromArchiveStageName(stageName.value().value());
+    return CompileLoweredSlangToBytecodeValidated(request, loweredSlang, capabilityMask, validated.value(), shaderType, bytecode);
+}
+
+b8 CompileLoweredSlangVariantValidated(
+    const ShaderCompilerRequest request,
+    const StringView loweredSlang,
+    const u32 capabilityMask,
+    const b8 hasExternalIncludes,
+    const SlangCompilerValidatedInputs validated,
+    mut Vector<u8> bytecode
+){
+    bytecode.clear();
+    const Expected<Optional<Name>, NameTextError> stageName = ToName(request.stage);
+    if(!ValidateCompiledShaderStageName(request.shaderName, request.variantName, stageName.has_value() && stageName.value().has_value()))
+        return false;
+    const ShaderType shaderType = ShaderTypeFromArchiveStageName(stageName.value().value());
+
+    Path parent = request.outputPath.parentPath();
+    if(parent.empty())
+        parent = Path(s_CurrentDirectoryPathText);
+    const Expected<void, ErrorCode> ensured = EnsureDirectories(parent);
+    if(!ensured.has_value()){
+        error("ShaderCook: failed to create shader cache directory '{}': {}", parent, ErrorCodeMessage(ensured.error()));
+        return false;
+    }
+
+    const b8 canUseL2Cache = request.useLoweredSlangCache && !hasExternalIncludes;
+    Path loweredCachePath;
+    if(canUseL2Cache){
+        const u64 loweredChecksum = ComputeLoweredSlangCacheChecksum(
+            loweredSlang,
+            capabilityMask,
+            request.stage,
+            request.entryPoint,
+            validated.optimization,
+            request.emitDebugInfo,
+            request.compilerFingerprint,
+            request.defines
+        );
+        loweredCachePath = BuildLoweredSlangCachePath(parent, loweredChecksum);
+        if(ReadVerifiedSpirvBytecodeFile(loweredCachePath, request.entryPoint, shaderType, bytecode)){
+            if(request.publishOutputFile && !PublishVerifiedSpirvFile(request.outputPath, request.entryPoint, shaderType, bytecode, true)){
+                bytecode.clear();
+                return false;
+            }
+            info("ShaderCook: shader '{}' variant '{}' reused lowered-Slang cache '{}'", request.shaderName, request.variantName, loweredCachePath);
+            return true;
+        }
+    }
+
+    if(!CompileLoweredSlangToBytecodeValidated(request, loweredSlang, capabilityMask, validated, shaderType, bytecode))
+        return false;
+    if(canUseL2Cache)
+        PublishVerifiedSpirvFile(loweredCachePath, request.entryPoint, shaderType, bytecode, false);
+    if(request.publishOutputFile && !PublishVerifiedSpirvFile(request.outputPath, request.entryPoint, shaderType, bytecode, true)){
+        bytecode.clear();
+        return false;
+    }
+    return true;
+}
+
+b8 CompileSlangShaderVariant(const ShaderCompilerRequest request, mut Vector<u8> bytecode, mut Vector<Path> outGpuDependencies){
+    bytecode.clear();
+    outGpuDependencies.clear();
+    const Expected<SlangCompilerValidatedInputs> validated = SlangCompilerRequestValidator().validateInputs(request.shaderName, request.sourcePath.empty(), request.outputPath.empty(), true, request.entryPoint, request.stage, request.buildConfiguration, request.emitDebugInfo, BuildSlangStageMappings());
+    if(!validated.has_value())
+        return false;
+    String loweredSlang;
+    u32 capabilityMask = 0u;
+    b8 hasExternalIncludes = false;
+    String adhdError;
+    Vector<ShaderProgrammaticInstantiation> programmaticInsts;
+    if(request.programmaticInstantiation.has_value())
+        programmaticInsts.push_back(request.programmaticInstantiation.value());
+    if(!CompileAdhdShaderToSlang(
+        request.sourcePath,
+        request.repoRoot,
+        request.entryPoint,
+        Span<Path>(request.includeDirectories),
+        request.defines,
+        Span<StringView>(s_ReservedShaderDefines),
+        request.dispatchTables,
+        Span<ShaderProgrammaticInstantiation>(programmaticInsts),
+        request.emitOnlyProgrammaticGpuEntrypoints,
+        loweredSlang,
+        capabilityMask,
+        hasExternalIncludes,
+        outGpuDependencies,
+        adhdError
+    )){
+        error("Shader compile failed for '{}' (variant '{}'):\n{}", request.shaderName, request.variantName, adhdError);
+        return false;
+    }
+    return CompileLoweredSlangVariantValidated(request, StringView(loweredSlang), capabilityMask, hasExternalIncludes, validated.value(), bytecode);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

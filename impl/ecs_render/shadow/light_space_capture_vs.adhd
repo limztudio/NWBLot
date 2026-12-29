@@ -4,7 +4,7 @@
 
 #include "light_space_scene.adhd"
 #include "light_space_capture_io.adhd"
-#include "impl/assets_graphics/bindless/binding_slots.adhd"
+#include "impl/graphics/bindless/binding_slots.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

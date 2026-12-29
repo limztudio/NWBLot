@@ -4,8 +4,10 @@
 
 #include <pipeline/command_line.adhd>
 #include <pipeline/volume_workspace.adhd>
+#include "built_asset_reader.adhd"
 #include "constants.adhd"
 #include "gather_input_discovery.adhd"
+#include "merge.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -137,19 +139,20 @@ b8 GatherAssets(const AssetGatherOptions options){
     if(!files.has_value())
         return false;
     AssetCookWorkspace workspace(s_AssetGathererArena);
+    BuiltAssetReader reader(workspace);
     CookVolumeManifest volume(workspace);
     if(!volume.reserve(cast<u64>(files.value().size())))
         return false;
     HashMap<Name, usize> indices;
     indices.reserve(files.value().size());
     for(const String file : files.value()){
-        const auto builtCount = volume.readBuiltAsset(Path(StringView(file)));
+        const auto builtCount = reader.readBuiltAsset(Path(StringView(file)));
         if(!builtCount.has_value())
             return false;
         for(usize entryIndex = 0u; entryIndex < builtCount.value(); ++entryIndex){
-            const BuiltAssetPayload built = volume.builtEntry(entryIndex);
+            const BuiltAssetPayload built = reader.builtEntry(entryIndex);
             const Name path = built.virtualPath;
-            const Span<u8> bytes = volume.sourceBytes(built.payloadOffset, built.payloadSize);
+            const Span<u8> bytes = reader.sourceBytes(built.payloadOffset, built.payloadSize);
             const auto inserted = indices.try_emplace(path, volume.manifest.entries.size());
             if(!inserted.second){
                 mut CookPackEntry existing = volume.manifest.entries[inserted.first.value()];

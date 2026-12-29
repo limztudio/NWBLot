@@ -6,7 +6,8 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from window_capture_smoke import SmokeFailure, ensure_process_running  # noqa: E402
+from capture.outcome import SmokeFailure
+from capture.output_reader import ensure_process_running
 
 CARET_PHASE_WINDOW_SECONDS = 0.15
 CARET_POLL_SECONDS = 0.025

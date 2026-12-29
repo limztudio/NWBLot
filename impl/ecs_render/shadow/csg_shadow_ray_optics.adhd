@@ -2,12 +2,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "impl/assets_graphics/common/shader_math.adhd"
-#include "impl/ecs_render/bvh/ray_vertex_attrib.adhd"
+#include "impl/graphics/common/shader_math.adhd"
+#include "impl/ecs_mesh/gpu/ray_vertex_attrib.adhd"
 #include "impl/ecs_render/bvh/triangle_geometry.adhd"
 #include "impl/ecs_render/csg/ray_geometry.adhd"
 #include "shadow_surface.adhd"
-#include "impl/ecs_render/mesh/surface_dispatch.adhd"
+#include "impl/ecs_render/material/surface_dispatch.adhd"
 #include "shadow_integrate.adhd"
 
 

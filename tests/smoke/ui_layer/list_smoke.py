@@ -7,8 +7,7 @@ import sys
 from list_native import ListNativeInput
 from probe_common import center
 from list_probe import observe_list, snapshot_from_logs
-from window_smoke import parse_args
-from window_capture_smoke import run_smoke_main
+from smoke_arguments import run_ui_smoke
 from keyed_run import KeyedRun, run_keyed_fixture
 
 LIT_LIST = "list"
@@ -122,7 +121,7 @@ def run(args):
 
 
 def main(argv):
-    return run_smoke_main(argv, parse_args, run)
+    return run_ui_smoke(argv, run, description=__doc__, include_skin=True)
 
 
 if __name__ == "__main__":

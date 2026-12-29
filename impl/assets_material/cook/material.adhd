@@ -1,0 +1,86 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_material/cook/shader_generation.adhd>
+#include <impl/assets_material/cook/shader_metadata_and_asset_emit.adhd>
+#include <impl/assets_material/cook/material_avboit_shader_generator.adhd>
+#include <impl/assets_material/cook/material_shadow_dispatch.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<MaterialInterfaceEntry> LoadMaterialInterfaceEntry(
+    const Path file,
+    const StringView expectedNickname,
+    const Span<Path> includeDirectories
+){
+    MaterialInterfaceEntry entry;
+    entry.source.assign(StringView(PathToString(file)));
+    String errMsg;
+    if(!ExtractAdhdMaterialInterface(file, includeDirectories, entry.extracted, errMsg)){
+        error("Material surface_param '{}' ('{}'): {}", expectedNickname, file, errMsg);
+        return MakeUnexpected(Failure());
+    }
+    String declaredNickname;
+    if(!ExtractAdhdSurfaceParamNickname(file, includeDirectories, StringView(entry.extracted.name), declaredNickname, errMsg)){
+        error("Material surface_param '{}' ('{}'): {}", expectedNickname, file, errMsg);
+        return MakeUnexpected(Failure());
+    }
+    if(!expectedNickname.empty() && StringView(declaredNickname) != expectedNickname){
+        error("Material surface_param '{}' ('{}'): declares '[surface_param(\"{}\")]', expected '{}'", expectedNickname, file, declaredNickname, expectedNickname);
+        return MakeUnexpected(Failure());
+    }
+    entry.virtualPath.assign(StringView(declaredNickname));
+    return entry;
+}
+
+b8 ResolveAndPopulateMaterialResourceReferences(const CookResolvedPaths resolvedPaths, mut MaterialCookEntry material){
+    if(material.materialInterface.empty()){
+        error("Material cook: material '{}' is missing required 'surface_param'", material.virtualPathText());
+        return false;
+    }
+    const Expected<Name> interfaceName = ReadMaterialCookName(material.materialInterface);
+    if(!interfaceName.has_value())
+        return false;
+
+    const Expected<Path> interfacePath = ResolveCookShaderAttribute(resolvedPaths, s_MaterialSurfaceParamAttrName, StringView(material.materialInterface));
+    if(!interfacePath.has_value()){
+        error("Material cook: material '{}' surface_param '{}' does not resolve against any shader root", material.virtualPathText(), material.materialInterface);
+        return false;
+    }
+    if(!material.bxdfName.empty()){
+        if(!ResolveCookShaderAttribute(resolvedPaths, s_MaterialBxdfAttrName, StringView(material.bxdfName)).has_value()){
+            error("Material cook: material '{}' bxdf '{}' does not resolve against any shader root", material.virtualPathText(), material.bxdfName);
+            return false;
+        }
+    }
+    if(!material.surfaceName.empty()){
+        if(!ResolveCookShaderAttribute(resolvedPaths, s_MaterialSurfaceAttrName, StringView(material.surfaceName)).has_value()){
+            error("Material cook: material '{}' surface '{}' does not resolve against any shader root", material.virtualPathText(), material.surfaceName);
+            return false;
+        }
+    }
+
+    Vector<Path> includeDirs;
+    includeDirs.reserve(resolvedPaths.shaderRoots.size() + resolvedPaths.assetRoots.size() + 1u);
+    if(!resolvedPaths.repoRoot.empty())
+        AppendOwnedPath(includeDirs, resolvedPaths.repoRoot);
+    for(const GlobalPath root : resolvedPaths.shaderRoots)
+        AppendOwnedPath(includeDirs, root);
+    for(const ResolvedAssetRoot root : resolvedPaths.assetRoots)
+        AppendOwnedPath(includeDirs, root.path);
+
+    const Expected<MaterialInterfaceEntry> loaded = LoadMaterialInterfaceEntry(interfacePath.value(), StringView(material.materialInterface), Span<Path>(includeDirs));
+    if(!loaded.has_value())
+        return false;
+
+    MaterialTypedLayoutCache cache;
+    cache.reserve(1u);
+    return PopulateMaterialTypedLayoutAndParameters(interfaceName.value(), loaded.value(), material, cache);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -3,7 +3,7 @@
 
 
 #include <utilities/global.adhd>
-#include <impl/assets_mesh/cook_types.adhd>
+#include <impl/assets_mesh/metadata/validation.adhd>
 #include <impl/assets_mesh/skin_types.adhd>
 #include <impl/assets_skeleton/joint_types.adhd>
 

@@ -3,7 +3,7 @@
 
 
 #include "bindless_resource_types.adhd"
-#include "impl/ecs_render/mesh/meshlet_payload.adhd"
+#include "impl/ecs_mesh/gpu/meshlet_payload.adhd"
 #include "constants.adhd"
 
 

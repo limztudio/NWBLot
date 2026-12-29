@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "impl/assets_graphics/common/shader_math.adhd"
+#include "impl/graphics/common/shader_math.adhd"
 #include "sw_binding_slots.adhd"
 #include "impl/ecs_render/deferred/bindless_resources.adhd"
 #include "impl/ecs_render/raytrace/material_context_slots_types.adhd"

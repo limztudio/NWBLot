@@ -11,7 +11,7 @@
 
 
 #include <tests/common/frame_graph_snapshot_validation.adhd>
-#include <tests/smoke/gpu_pass_timing_probe.adhd>
+#include <tests/common/timing/gpu_pass_timing_probe.adhd>
 
 
 const StringView s_ScalingTargetText = "target";

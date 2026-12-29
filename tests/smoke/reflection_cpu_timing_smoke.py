@@ -2,23 +2,22 @@
 """Capture actual CPU/GPU publications for matched ordinary/CSG slabs; diagnostic evidence, not FPS qualification."""
 
 import argparse
-from functools import partial
 import math
-from pathlib import Path
 import subprocess
 import sys
+from functools import partial
+from pathlib import Path
 
-import renderer_ab_benchmark as ab
-from renderer_workload_registry import RendererWorkloadRegistry
-from renderer_benchmark_identity import RendererBenchmarkIdentity
-from reflection_cpu_timing_evidence import CASES, LIT_DIAGNOSTIC, LIT_HARDWARE, LIT_PRESENTATIONS, ReflectionCpuTimingEvidence
-from reflection_gpu_coverage import HARDWARE
-from smoke_volume_identity import file_identity
-from smoke_failure_reporting import write_failure_report
-from window_capture_smoke import SmokeFailure, SmokeSkip, build_launch_environment, run_self_exiting_smoke_process, write_json
-
-
-LIT_PYTHON_FILE_GLOB = "*.py"
+from benchmark.benchmark_identity import RendererBenchmarkIdentity
+from benchmark.sources import runner_source_paths
+from benchmark.volume_identity import file_identity
+from benchmark.workload_registry import RendererWorkloadRegistry, configure_environment
+from capture.environment import build_launch_environment
+from capture.outcome import SmokeFailure, SmokeSkip
+from capture.reporting import write_failure_report, write_json
+from capture.runtime import run_self_exiting_smoke_process
+from reflection.cpu_timing_evidence import CASES, LIT_DIAGNOSTIC, LIT_HARDWARE, LIT_PRESENTATIONS, ReflectionCpuTimingEvidence
+from reflection.gpu_coverage import HARDWARE
 
 LIT_NWB_REFLECTION_CPU_GPU_TIMING_FILE = "NWB_REFLECTION_CPU_GPU_TIMING_FILE"
 LIT_REFLECTION_CPU_DIAGNOSTIC = "reflection CPU diagnostic"
@@ -31,7 +30,7 @@ RAW_NAME = "cpu_gpu_timing.txt"
 
 def launch_environment(base, case, raw_path):
     workload = RendererWorkloadRegistry.reflection_workload(LIT_DIAGNOSTIC, case, LIT_HARDWARE, 0.0, False, False, HARDWARE)
-    env, overrides = ab.configure_environment(base, workload, raw_path)
+    env, overrides = configure_environment(base, workload, raw_path)
     env.pop("NWB_GPU_TIMING_FILE", None)
     env.pop(LIT_NWB_REFLECTION_CPU_GPU_TIMING_FILE, None)
     env["NWB_REFLECTION_SMOKE_CPU_DIAGNOSTICS"] = "1"
@@ -44,8 +43,7 @@ def acquire(args):
     if output.exists() or any(output == protected or output in protected.parents or protected in output.parents for protected in (args.working_directory, args.executable.parent, args.logserver_executable.parent)):
         raise SmokeFailure("reflection diagnostic requires a fresh, separate output directory")
     output.mkdir(parents=True)
-    helpers = sorted(Path(__file__).resolve().parent.glob(LIT_PYTHON_FILE_GLOB))
-    helpers += sorted((Path(__file__).resolve().parents[1] / "ab").glob(LIT_PYTHON_FILE_GLOB))
+    helpers = runner_source_paths(__file__)
     before = RendererBenchmarkIdentity.collect_runtime_identities(args, helpers)
     env = launch_environment(build_launch_environment(args), args.case, output / RAW_NAME)
     write_sorted_json = partial(write_json, sort_keys=True)

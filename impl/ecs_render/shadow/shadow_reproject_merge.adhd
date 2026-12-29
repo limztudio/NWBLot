@@ -4,7 +4,7 @@
 
 #include "shadow_resolve_binding_slots.adhd"
 #include "shadow_heap_resources.adhd"
-#include "impl/assets_graphics/common/math.adhd"
+#include "impl/graphics/common/math.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -21,7 +21,7 @@
 #include "impl/ecs_render/bvh/bvh_common.adhd"
 #include "impl/ecs_render/bvh/ray_iterator.adhd"
 #include "impl/ecs_render/bvh/sw_instance.adhd"
-#include "impl/ecs_render/bvh/ray_vertex_attrib.adhd"
+#include "impl/ecs_mesh/gpu/ray_vertex_attrib.adhd"
 #include "impl/ecs_render/shadow/sw_shadow_intersect.adhd"
 
 

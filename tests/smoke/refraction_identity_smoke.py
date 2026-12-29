@@ -6,11 +6,11 @@ import json
 import subprocess
 import sys
 
-from csg_optics_smoke import require_refraction_match, require_refraction_distinct
-from refraction_gallery_smoke import capture
-from framebuffer_png_encoder import FramebufferPngEncoder
-from smoke_capture_suite import add_capture_suite_arguments
-from window_capture_smoke import SKIP_EXIT_CODE, SmokeFailure
+from capture.outcome import SKIP_EXIT_CODE, SmokeFailure
+from capture.png_encoder import FramebufferPngEncoder
+from capture.suite import add_capture_suite_arguments
+from refraction.comparison import require_refraction_distinct, require_refraction_match
+from refraction.gallery import capture
 
 LIT_AUTOMATIC = "automatic"
 LIT_SCREEN = "screen"

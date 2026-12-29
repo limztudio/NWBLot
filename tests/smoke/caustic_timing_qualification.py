@@ -7,52 +7,57 @@ the measured footprint is visible positive image gain, not an internal active-ti
 """
 
 import argparse
-import json
 import math
 import os
-from pathlib import Path
 import subprocess
 import sys
-from types import SimpleNamespace
+from pathlib import Path
 
-from smoke_volume_identity import file_identity
-from renderer_benchmark_identity import RendererBenchmarkIdentity
-from renderer_workload_registry import RendererWorkloadRegistry
-from caustic_workload import CausticWorkload, PRESETS, FRAME_COUNT, WIDTH, HEIGHT
-from caustic_footprint import (CausticFootprint, LIT_CAMERA_HEIGHT, LIT_VERTICAL_FOV_DEGREES, LIT_SPHERE_RADIUS, LIT_SPHERE_EXCLUSION_MARGIN,
-    LIT_GROUND_Y, LIT_GROUND_X, LIT_GROUND_Z, LIT_RECEIVER_EDGE_MARGIN, LIT_POSITIVE_CHANNEL_SUM_THRESHOLD, LIT_MINIMUM_POSITIVE_PIXELS, LIT_MINIMUM_CHANNEL_GAIN,
-    LIT_TILE_EXTENT, LIT_MAXIMUM_SPARSE_PIXEL_RATIO, LIT_MAXIMUM_SPARSE_TILE_RATIO)
-from window_capture_image_codec import Bmp24Codec
-from smoke_capture_suite import build_window_capture_command, requested_gpu_debug_markers, run_window_capture_subprocess, validate_gpu_debug, validate_output_directory_no_overlap
-from window_capture_smoke import SmokeFailure, write_json
+from benchmark.benchmark_identity import Arm, RendererBenchmarkIdentity
+from benchmark.volume_identity import file_identity
+from benchmark.workload_registry import RendererWorkloadRegistry, configure_environment
+from capture.image_codec import Bmp24Codec
+from capture.outcome import SmokeFailure
+from capture.reporting import write_json
+from capture.suite import (
+    run_window_capture_subprocess,
+    validate_gpu_debug,
+    validate_output_directory_no_overlap,
+)
+from caustic.footprint import (
+    CausticFootprint,
+)
+from caustic.qualification import (
+    LIT_APPLICATION_ARGS,
+    LIT_ARM,
+    LIT_CAPTURES,
+    LIT_COMMAND,
+    LIT_EXECUTABLE,
+    LIT_IDENTITY,
+    LIT_IMAGE,
+    LIT_LOG,
+    LIT_LOG_2,
+    LIT_LOGSERVER,
+    LIT_LOGSERVER_BINARIES,
+    LIT_LOGSERVER_PATH,
+    LIT_METRICS,
+    LIT_OFF,
+    LIT_ON_2,
+    LIT_PATH,
+    LIT_POLICY,
+    LIT_RUNTIME,
+    LIT_SCHEMA,
+    LIT_SETTINGS,
+    LIT_TIMEOUT_SECONDS,
+    LIT_UTF_8,
+    POLICY,
+    SCHEMA,
+    capture_command,
+    measure_footprints,
+    qualification_sources,
+)
+from caustic.workload import HEIGHT, PRESETS, WIDTH, CausticWorkload
 
-LIT_TRANSPARENTMULTISMOKEPROJECT_SHUTDOWN = "TransparentMultiSmokeProject: shutdown"
-LIT_UTF_8 = "utf-8"
-LIT_SCHEMA = "schema"
-LIT_POLICY = "policy"
-LIT_ARM = "arm"
-LIT_ON = "on"
-LIT_CAPTURES = "captures"
-LIT_QUALIFICATION_TOOL = "qualification_tool"
-LIT_LAUNCHER = "launcher"
-LIT_WINDOW_CAPTURE_SMOKE_PY = "window_capture_smoke.py"
-LIT_LOGSERVER_PATH = "logserver_path"
-LIT_LOGSERVER = "logserver"
-LIT_LOGSERVER_BINARIES = "logserver_binaries"
-LIT_SETTINGS = "settings"
-LIT_IMAGE = "image"
-LIT_LOG = "log"
-LIT_PATH = "path"
-LIT_IDENTITY = "identity"
-LIT_APPLICATION_ARGS = "application_args"
-LIT_RUNTIME = "runtime"
-LIT_EXECUTABLE = "executable"
-LIT_TIMEOUT_SECONDS = "timeout_seconds"
-LIT_COMMAND = "command"
-LIT_ON_2 = "_on"
-LIT_OFF = "_off"
-LIT_METRICS = "metrics"
-LIT_LOG_2 = ".log"
 LIT_TIMEOUT = "--timeout"
 LIT_FROZEN_CAUSTIC_DEPENDENCY_CHANGED = "frozen caustic arm or logger dependency inventory changed during capture"
 LIT_MAIN = "__main__"
@@ -69,80 +74,6 @@ def validate_output_path(output, protected_roots):
     )
 
 
-SCHEMA = "caustic-visible-footprint-v1"
-POLICY = {"width": WIDTH, "height": HEIGHT, "presentation_count": FRAME_COUNT, LIT_CAMERA_HEIGHT: .85, "camera_pitch": 0, LIT_VERTICAL_FOV_DEGREES: 60, "sphere_center": [0, .85, 0], LIT_SPHERE_RADIUS: .7, LIT_SPHERE_EXCLUSION_MARGIN: .001,
-    LIT_GROUND_Y: -.08, LIT_GROUND_X: [-1.75, 1.75], LIT_GROUND_Z: [-1.47, 1.63], LIT_RECEIVER_EDGE_MARGIN: .02, LIT_POSITIVE_CHANNEL_SUM_THRESHOLD: 24, LIT_MINIMUM_POSITIVE_PIXELS: 100, LIT_MINIMUM_CHANNEL_GAIN: 1500,
-    LIT_TILE_EXTENT: 16, LIT_MAXIMUM_SPARSE_PIXEL_RATIO: .8, LIT_MAXIMUM_SPARSE_TILE_RATIO: .8, "scope": "visible caustic contribution on unoccluded ground; no internal wavelet occupancy claim"}
-
-
-def measure_footprints(analysis, frames):
-    return {preset: analysis.footprint(frames[preset + LIT_ON_2], frames[preset + LIT_OFF], distance) for preset, distance in PRESETS.items()}
-
-
-def validate_report(path, identity):
-    report = json.loads(path.read_text(encoding=LIT_UTF_8))
-    if report.get(LIT_SCHEMA) != SCHEMA or report.get(LIT_POLICY) != POLICY or report.get(LIT_ARM) != identity:
-        raise SmokeFailure("caustic qualification policy or frozen arm identity changed")
-    expected = {preset + "_" + state for preset in PRESETS for state in (LIT_ON, "off")}
-    if set(report.get(LIT_CAPTURES, {})) != expected:
-        raise SmokeFailure("qualification must retain all four real on/off captures")
-    if report.get(LIT_QUALIFICATION_TOOL) != file_identity(Path(__file__)) \
-        or report.get(LIT_LAUNCHER) != file_identity(Path(__file__).with_name(LIT_WINDOW_CAPTURE_SMOKE_PY)) \
-        or report.get("footprint_analysis") != file_identity(Path(__file__).with_name("caustic_footprint.py")) \
-        or report.get("workload_analysis") != file_identity(Path(__file__).with_name("caustic_workload.py")):
-        raise SmokeFailure("qualification producer, footprint or workload analysis or framebuffer launcher changed")
-    source = identity.get("source", {})
-    manifest = source.get("manifest")
-    if not isinstance(manifest, str):
-        raise SmokeFailure("qualification requires a pinned frozen source launcher")
-    launcher = (Path(manifest).resolve().parent / "source/tests/smoke/window_capture_smoke.py").resolve()
-    if not launcher.is_file() or source.get("files", {}).get(str(launcher)) != file_identity(launcher)["sha256"] \
-        or file_identity(launcher) != report.get(LIT_LAUNCHER):
-        raise SmokeFailure("qualification frozen launcher is unpinned or its bytes changed")
-    frames, paths = {}, [path]
-    logger = Path(report[LIT_LOGSERVER_PATH])
-    logger_binaries = RendererBenchmarkIdentity.binary_identity(logger)
-    if file_identity(logger) != report[LIT_LOGSERVER] or logger_binaries != report.get(LIT_LOGSERVER_BINARIES):
-        raise SmokeFailure("qualification logserver or dependency inventory changed")
-    paths.extend(logger.parent / name for name in logger_binaries)
-    for key, record in report[LIT_CAPTURES].items():
-        preset, state = key.rsplit("_", 1)
-        if record.get(LIT_SETTINGS) != CausticWorkload.environment(preset, state == LIT_ON):
-            raise SmokeFailure("capture settings differ from the paired policy")
-        files = {}
-        for kind in (LIT_IMAGE, LIT_LOG):
-            evidence = (path.parent / record[kind][LIT_PATH]).resolve()
-            if file_identity(evidence) != record[kind][LIT_IDENTITY]:
-                raise SmokeFailure("qualification raw " + kind + " changed")
-            paths.append(evidence)
-            files[kind] = evidence
-        text = files[LIT_LOG].read_text(encoding=LIT_UTF_8)
-        validate_gpu_debug(text, report[LIT_APPLICATION_ARGS])
-        actual = CausticWorkload(WIDTH, HEIGHT).validate_log(text, record[LIT_SETTINGS], capture=True)
-        if actual != record[LIT_RUNTIME]:
-            raise SmokeFailure("qualification runtime metadata does not match its actual log")
-        args = SimpleNamespace(executable=identity[LIT_EXECUTABLE], runtime=identity[LIT_RUNTIME], logserver_executable=logger, timeout=report[LIT_TIMEOUT_SECONDS], application_arg=report[LIT_APPLICATION_ARGS])
-        if record.get(LIT_COMMAND) != capture_command(args, files[LIT_IMAGE], launcher=launcher):
-            raise SmokeFailure("qualification launch command changed its exact capture contract")
-        frames[key] = Bmp24Codec.read_bmp_24_rows(files[LIT_IMAGE])
-        if frames[key][:2] != (WIDTH, HEIGHT):
-            raise SmokeFailure("qualification must use the native 1280x900 framebuffer")
-    analysis = CausticFootprint(POLICY, PRESETS)
-    metrics = measure_footprints(analysis, frames)
-    analysis.validate_metrics(metrics)
-    if metrics != report.get(LIT_METRICS):
-        raise SmokeFailure("qualification metrics differ from raw image analysis")
-    return {"report": str(path), LIT_IDENTITY: file_identity(path), LIT_METRICS: metrics, LIT_POLICY: POLICY, LIT_CAPTURES: report[LIT_CAPTURES]}, paths
-
-
-def capture_command(args, image, *, launcher=None):
-    capture = SimpleNamespace(executable=args.executable, working_directory=args.runtime, logserver_executable=args.logserver_executable, timeout=args.timeout, application_arg=args.application_arg)
-    return build_window_capture_command(
-        capture, image, script_path=launcher, frames=FRAME_COUNT, log_output=image.with_suffix(LIT_LOG_2),
-        expect_logs=(LIT_TRANSPARENTMULTISMOKEPROJECT_SHUTDOWN, *requested_gpu_debug_markers(args.application_arg)),
-    )
-
-
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     for name in (LIT_EXECUTABLE, LIT_RUNTIME, "source-manifest", "logserver-executable", "output-directory"):
@@ -155,8 +86,7 @@ def main(argv=None):
     for name, value in vars(args).copy().items():
         if isinstance(value, Path):
             setattr(args, name, value.resolve())
-    import renderer_ab_benchmark as benchmark
-    arm = benchmark.Arm("qualification", args.executable, args.runtime, args.source_manifest)
+    arm = Arm("qualification", args.executable, args.runtime, args.source_manifest)
     output = args.output_directory
     owns_output = False
     try:
@@ -167,8 +97,8 @@ def main(argv=None):
         logger_binaries = RendererBenchmarkIdentity.binary_identity(args.logserver_executable)
         output.mkdir(parents=True, exist_ok=False)
         owns_output = True
-        report = {LIT_SCHEMA: SCHEMA, LIT_POLICY: POLICY, LIT_ARM: identity, LIT_CAPTURES: {}, LIT_METRICS: {}, LIT_APPLICATION_ARGS: args.application_arg, LIT_LAUNCHER: file_identity(Path(__file__).with_name(LIT_WINDOW_CAPTURE_SMOKE_PY)),
-            LIT_QUALIFICATION_TOOL: file_identity(Path(__file__)), "footprint_analysis": file_identity(Path(__file__).with_name("caustic_footprint.py")), "workload_analysis": file_identity(Path(__file__).with_name("caustic_workload.py")), LIT_LOGSERVER: file_identity(args.logserver_executable), LIT_LOGSERVER_PATH: str(args.logserver_executable), LIT_LOGSERVER_BINARIES: logger_binaries, LIT_TIMEOUT_SECONDS: args.timeout}
+        report = {LIT_SCHEMA: SCHEMA, LIT_POLICY: POLICY, LIT_ARM: identity, LIT_CAPTURES: {}, LIT_METRICS: {}, LIT_APPLICATION_ARGS: args.application_arg, **qualification_sources(),
+            LIT_LOGSERVER: file_identity(args.logserver_executable), LIT_LOGSERVER_PATH: str(args.logserver_executable), LIT_LOGSERVER_BINARIES: logger_binaries, LIT_TIMEOUT_SECONDS: args.timeout}
         write_json(output / "plan.json", report, sort_keys=True, allow_nan=False)
         frames = {}
         for preset in PRESETS:
@@ -178,7 +108,7 @@ def main(argv=None):
                 key = preset + (LIT_ON_2 if enabled else LIT_OFF)
                 image = output / (key + ".bmp")
                 workload = RendererWorkloadRegistry.workloads()["caustic-" + preset]
-                env, _ = benchmark.configure_environment(os.environ, workload, output / "unused.txt")
+                env, _ = configure_environment(os.environ, workload, output / "unused.txt")
                 env.pop("NWB_GPU_TIMING_FILE", None)
                 settings = CausticWorkload.environment(preset, enabled)
                 env.update(settings)

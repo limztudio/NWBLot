@@ -26,7 +26,6 @@
 #include <impl/ecs_render/shader/shader_system.adhd>
 #include <impl/ecs_render/shadow/shadow_prepare_graph_coordinator.adhd>
 #include <impl/ecs_render/shadow/shadow_visibility_graph_coordinator.adhd>
-#include <impl/assets_graphics/components.adhd>
 #include <impl/assets_material/asset.adhd>
 #include <impl/assets_scene/asset.adhd>
 #include <impl/ecs_csg/frame_state.adhd>

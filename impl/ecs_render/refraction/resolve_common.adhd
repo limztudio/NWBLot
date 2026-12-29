@@ -8,7 +8,7 @@
 #include "impl/ecs_render/mesh/view_buffer.adhd"
 #include "impl/ecs_render/avboit/constants.adhd"
 #include "impl/ecs_render/avboit/refraction_identity.adhd"
-#include "impl/assets_graphics/common/shader_math.adhd"
+#include "impl/graphics/common/shader_math.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

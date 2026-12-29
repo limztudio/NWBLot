@@ -5,9 +5,9 @@
 #pragma once
 
 
-#include <core/assets/asset_file_discovery.h>
-#include <core/assets/cook_input_selection.h>
-#include <core/assets/cook_paths.h>
+#include <core/assets/cook/asset_file_discovery.h>
+#include <core/assets/cook/cook_input_selection.h>
+#include <core/assets/cook/cook_paths.h>
 #include <core/alloc/adhd_arena.h>
 
 

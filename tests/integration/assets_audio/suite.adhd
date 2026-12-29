@@ -4,10 +4,10 @@
 
 #include <tests/common/gtest_macros.adhd>
 #include <tests/common/capturing_logger.adhd>
-#include <impl/assets_audio/cook.adhd>
-#include <impl/assets_audio/cook_components.adhd>
-#include <impl/assets_audio/cook_controls.adhd>
-#include <impl/assets_audio/cook_music.adhd>
+#include <impl/assets_audio/cook/clip.adhd>
+#include <impl/assets_audio/cook/components.adhd>
+#include <impl/assets_audio/cook/controls.adhd>
+#include <impl/assets_audio/cook/music.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

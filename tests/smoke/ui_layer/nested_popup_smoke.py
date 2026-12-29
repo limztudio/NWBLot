@@ -8,8 +8,7 @@ import time
 from nested_popup_native import NestedPopupNativeInput
 from nested_popup_probe import observe_nested_popup, snapshot_from_logs
 from probe_common import center
-from window_smoke import parse_args
-from window_capture_smoke import run_smoke_main
+from smoke_arguments import run_ui_smoke
 from fixture_launch import UiFixtureRunBase, run_ui_fixture
 
 LIT_FOCUS_CODE = "focus_code"
@@ -168,7 +167,7 @@ def run(args):
 
 
 def main(argv):
-    return run_smoke_main(argv, parse_args, run)
+    return run_ui_smoke(argv, run, description=__doc__, include_skin=True)
 
 
 if __name__ == "__main__":

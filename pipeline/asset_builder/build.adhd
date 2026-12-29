@@ -3,7 +3,7 @@
 
 
 #include <pipeline/command_line.adhd>
-#include <pipeline/volume_workspace.adhd>
+#include "volume_preparation.adhd"
 #include "constants.adhd"
 #include "cook_paths.adhd"
 #include <pipeline/root_discovery.adhd>

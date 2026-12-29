@@ -1,0 +1,532 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_render/avboit/constants.adhd>
+#include <impl/ecs_render/avboit/integrate_cs.adhd>
+#include <impl/ecs_render/avboit/types.adhd>
+#include <impl/ecs_render/avboit/avboit_pass_and_geometry_reuse.adhd>
+#include <impl/subsystems/transparent.adhd>
+#include <impl/assets_scene/asset.adhd>
+#include <tests/smoke/capture/image_rows.adhd>
+#include "avboit_probe_layout.adhd"
+#include "gpu_probe_resources.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const Name s_SmokeNameAvboitIntegrationReadback = "AvboitIntegrationReadback";
+const Name s_SmokeNameAvboitIntegrationCoverage = "AvboitIntegrationCoverage";
+const Name s_SmokeNameAvboitIntegrationDepthWarp = "AvboitIntegrationDepthWarp";
+const Name s_SmokeNameAvboitIntegrationExtinction = "AvboitIntegrationExtinction";
+const Name s_SmokeNameAvboitIntegrationOverflow = "AvboitIntegrationOverflow";
+const Name s_SmokeNameAvboitIntegrationControl = "AvboitIntegrationControl";
+const Name s_SmokeNameAvboitIntegrationSlots = "AvboitIntegrationSlots";
+const Name s_SmokeNameAvboitIntegrationProbe = "AvboitIntegrationProbe";
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_AvboitIntegrationProbeWidth = 7u;
+const u32 s_AvboitIntegrationProbeHeight = 3u;
+const u32 s_AvboitIntegrationProbePixelCount = s_AvboitIntegrationProbeWidth * s_AvboitIntegrationProbeHeight;
+const u32 s_AvboitIntegrationProbeSliceCount = 17u;
+const u32 s_AvboitIntegrationSlicesPerWord = 4u;
+const u32 s_AvboitIntegrationByteBits = 8u;
+const u32 s_AvboitIntegrationProbeWordCount = 5u * s_AvboitIntegrationProbePixelCount;
+const u32 s_AvboitIntegrationProbePhaseCount = 5u;
+const u32 s_AvboitIntegrationProbeFixedScale = 16u;
+const u32 s_AvboitOverflowInvalid = 0xffffffffu;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+type IntegrationProbeExtinctionWords = Array<u32, s_AvboitIntegrationProbeWordCount>;
+type IntegrationProbePixelWords = Array<u32, s_AvboitIntegrationProbePixelCount>;
+type IntegrationProbeControlWords = Array<u32, s_AvboitProbeControlWordCount>;
+type IntegrationProbeCoverageWords = Array<u32, 1u>;
+type IntegrationProbeDepthWarpWords = Array<u32, s_AvboitIntegrationProbeSliceCount>;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class AvboitIntegrationPhaseState{
+    public Array<u32, s_AvboitIntegrationProbeWordCount> words;
+    public Array<u32, s_AvboitIntegrationProbePixelCount> overflowSlices;
+    public u32 activeSlices = s_AvboitIntegrationProbeSliceCount;
+
+    public void setExtinction(const u32 pixel, const u32 slice, const u32 value){
+        const u32 wordIndex = (slice / s_AvboitIntegrationSlicesPerWord) * s_AvboitIntegrationProbePixelCount + pixel;
+        const u32 shift = (slice % s_AvboitIntegrationSlicesPerWord) * s_AvboitIntegrationByteBits;
+        this.words[wordIndex] |= value << shift;
+    }
+
+    public void prepare(const u32 phase){
+        for(u32 i = 0u; i < s_AvboitIntegrationProbeWordCount; ++i)
+            this.words[i] = 0u;
+        for(u32 i = 0u; i < s_AvboitIntegrationProbePixelCount; ++i)
+            this.overflowSlices[i] = s_AvboitOverflowInvalid;
+
+        u32 active = s_AvboitIntegrationProbeSliceCount;
+        if(phase == 3u)
+            active = 5u;
+        else if(phase == 4u)
+            active = 1u;
+        this.activeSlices = active;
+
+        for(u32 pixel = 0u; pixel < s_AvboitIntegrationProbePixelCount; ++pixel){
+            if(phase == 0u){
+                this.setExtinction(pixel, 0u, 255u);
+                this.setExtinction(pixel, 1u, 255u);
+                continue;
+            }
+            if(phase == 1u)
+                continue;
+
+            const u32 bucket = pixel % 7u;
+            if(bucket == 1u){
+                u32 targetSlice = active - 1u;
+                if(active > 12u)
+                    targetSlice = 12u;
+                this.setExtinction(pixel, targetSlice, 16u);
+            }
+            else if(bucket == 2u){
+                this.setExtinction(pixel, 0u, 255u);
+                this.setExtinction(pixel, 1u, 255u);
+            }
+            else if(bucket == 3u){
+                this.overflowSlices[pixel] = 0u;
+            }
+            else if(bucket == 4u){
+                this.overflowSlices[pixel] = active - 1u;
+            }
+            else if(bucket == 5u){
+                const u32 rounded = ((active + 3u) / 4u) * 4u - 1u;
+                this.setExtinction(pixel, Min(rounded, s_AvboitIntegrationProbeSliceCount - 1u), 255u);
+            }
+            else if(bucket == 6u){
+                this.setExtinction(pixel, active - 1u, 16u);
+            }
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class AvboitIntegrationInitTask{
+    public BufferHandle coverage = BufferHandle();
+    public BufferHandle depthWarp = BufferHandle();
+    public BufferHandle extinction = BufferHandle();
+    public BufferHandle overflow = BufferHandle();
+    public BufferHandle control = BufferHandle();
+    public TextureHandle volume = TextureHandle();
+    public Array<u32, 1u> coverageWords = IntegrationProbeCoverageWords();
+    public Array<u32, s_AvboitIntegrationProbeSliceCount> depthWarpWords = IntegrationProbeDepthWarpWords();
+    public Array<u32, s_AvboitIntegrationProbeWordCount> words = IntegrationProbeExtinctionWords();
+    public Array<u32, s_AvboitIntegrationProbePixelCount> overflowSlices = IntegrationProbePixelWords();
+    public Array<u32, s_AvboitProbeControlWordCount> controlWords = IntegrationProbeControlWords();
+    public mut GpuProbeProgress progress;
+
+    public AvboitIntegrationInitTask(mut GpuProbeProgress progress){
+        this.progress = progress;
+    }
+
+    public GpuTaskCommandRequirements commandRequirements()const{ return ComputeTransferProbeCommands(); }
+
+    public b8 record(mut CommandList commands, const GpuTaskRecordContext context)const{
+        this.progress.stage = "buffer uploads and volume clear";
+        if(context.hasCommandIrCapture())
+            return false;
+        if(
+            !commands.tryWriteBuffer(this.coverage.deref(), this.coverageWords)
+            || !commands.tryWriteBuffer(this.depthWarp.deref(), this.depthWarpWords)
+            || !commands.tryWriteBuffer(this.extinction.deref(), this.words)
+            || !commands.tryWriteBuffer(this.overflow.deref(), this.overflowSlices)
+            || !commands.tryWriteBuffer(this.control.deref(), this.controlWords)
+        )
+            return false;
+        commands.clearTextureFloat(this.volume.deref(), TextureSubresourceSet(), Color(1.0f, 1.0f, 1.0f, 1.0f));
+        return !commands.commandRecordingFailed();
+    }
+}
+
+class AvboitIntegrationReadbackTask{
+    public TextureHandle volume = TextureHandle();
+    public StagingTextureHandle readback = StagingTextureHandle();
+    public mut GpuProbeProgress progress;
+
+    public AvboitIntegrationReadbackTask(mut GpuProbeProgress progress){
+        this.progress = progress;
+    }
+
+    public GpuTaskCommandRequirements commandRequirements()const{ return ComputeTransferProbeCommands(); }
+
+    public b8 record(mut CommandList commands, const GpuTaskRecordContext context)const{
+        this.progress.stage = "volume readback copy";
+        if(context.hasCommandIrCapture())
+            return false;
+        commands.copyTexture(this.readback.deref(), this.volume.deref(), TextureSlice(), TextureSlice());
+        if(commands.commandRecordingFailed())
+            return false;
+        this.progress.stage = "native close and submission";
+        return true;
+    }
+}
+
+class AvboitIntegrationProbeTask{
+    public BufferHandle coverage = BufferHandle();
+    public BufferHandle depthWarp = BufferHandle();
+    public BufferHandle extinction = BufferHandle();
+    public BufferHandle overflow = BufferHandle();
+    public BufferHandle control = BufferHandle();
+    public BufferHandle slots = BufferHandle();
+    public TextureHandle volume = TextureHandle();
+    public StagingTextureHandle readback = StagingTextureHandle();
+    public ResourceStates volumeInitialState = ResourceStates::Unknown;
+    public Array<u32, 1u> coverageWords = IntegrationProbeCoverageWords();
+    public Array<u32, s_AvboitIntegrationProbeSliceCount> depthWarpWords = IntegrationProbeDepthWarpWords();
+    public Array<u32, s_AvboitIntegrationProbeWordCount> words = IntegrationProbeExtinctionWords();
+    public Array<u32, s_AvboitIntegrationProbePixelCount> overflowSlices = IntegrationProbePixelWords();
+    public Array<u32, s_AvboitProbeControlWordCount> controlWords = IntegrationProbeControlWords();
+    public NwbAvboitPushHeader push = NwbAvboitPushHeader();
+    public mut GraphicsRuntime graphics;
+    public mut GpuKernelPipelineCache pipelineCache;
+    public mut GpuProbeProgress progress;
+
+    public AvboitIntegrationProbeTask(mut GraphicsRuntime graphics, mut GpuKernelPipelineCache pipelineCache, mut GpuProbeProgress progress){
+        this.graphics = graphics;
+        this.pipelineCache = pipelineCache;
+        this.progress = progress;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 VerifyAvboitIntegrationSliceValues(
+    const AvboitIntegrationPhaseState state,
+    const u32 phase,
+    const u32 slice,
+    const Span<f32> observedPixels,
+    const Span<f32> expectedPixels,
+    mut Array<u32, s_AvboitIntegrationProbePixelCount> extinctionFixed
+){
+    for(u32 pixel = 0u; pixel < s_AvboitIntegrationProbePixelCount; ++pixel){
+        const f32 expected = expectedPixels[pixel];
+        const f32 actual = observedPixels[pixel];
+        b8 mismatch = !IsFinite(VectorSingle(actual));
+        if(!mismatch){
+            if(extinctionFixed[pixel] == 0u)
+                mismatch = actual != 1.0f;
+            else{
+                const VectorSingle minTol(0.0000002f);
+                const VectorSingle relTol(expected * 0.002f);
+                const f32 tolerance = VectorSelect(relTol, minTol, VectorGreater(minTol, relTol)).x;
+                mismatch = VectorAbs(VectorSingle(actual - expected)).x > tolerance;
+            }
+        }
+        if(mismatch){
+            error(
+                "AvboitIntegrationProbe: mismatch phase {} pixel {} slice {} expected {} observed {}"
+                , phase
+                , pixel
+                , slice
+                , expected
+                , actual
+            );
+            return false;
+        }
+        if(slice < state.activeSlices){
+            if(slice >= state.overflowSlices[pixel]){
+                extinctionFixed[pixel] = 16u * s_AvboitIntegrationProbeFixedScale;
+            }
+            else{
+                const u32 packed = state.words[(slice / 4u) * s_AvboitIntegrationProbePixelCount + pixel];
+                const u32 byteVal = (packed >> ((slice % 4u) * 8u)) & 255u;
+                extinctionFixed[pixel] = Min(extinctionFixed[pixel] + byteVal, 16u * s_AvboitIntegrationProbeFixedScale);
+            }
+        }
+    }
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<GpuTaskId> DeclareAvboitIntegrationProbe(const AvboitIntegrationProbeTask payload, mut GpuTaskGraph graph){
+    const Name probeName = s_SmokeNameAvboitIntegrationProbe;
+    payload.progress.stage = "buffer imports";
+    const Array<ProbeBufferImport, 6u> buffers(
+        ProbeBufferImport(payload.coverage, "Integration probe coverage", ResourceStates::CopyDest, GpuTaskResourceAccess::ReadWrite),
+        ProbeBufferImport(payload.depthWarp, "Integration probe depth warp", ResourceStates::CopyDest, GpuTaskResourceAccess::ReadWrite),
+        ProbeBufferImport(payload.extinction, "Integration probe extinction", ResourceStates::CopyDest, GpuTaskResourceAccess::ReadWrite),
+        ProbeBufferImport(payload.overflow, "Integration probe overflow", ResourceStates::CopyDest, GpuTaskResourceAccess::ReadWrite),
+        ProbeBufferImport(payload.control, "Integration probe control", ResourceStates::CopyDest, GpuTaskResourceAccess::ReadWrite),
+        ProbeBufferImport(payload.slots, "Integration probe heap slots", ResourceStates::ConstantBuffer, GpuTaskResourceAccess::Read)
+    );
+    Array<GpuTaskResourceUse, 6u> importedBuffers;
+    if(!ImportProbeBufferUses(buffers, graph, importedBuffers))
+        return MakeUnexpected(Failure());
+    payload.progress.stage = "volume and staging imports";
+    GpuGraphResourceDesc textureDesc;
+    textureDesc.setIdentity(probeName).setMarkerLabel("Integration probe transmittance volume").setType(GpuGraphResourceType::Texture).setInitialState(payload.volumeInitialState).setExternalFinalState(ResourceStates::CopyDest);
+    const auto volume = graph.importTexture(payload.volume, textureDesc);
+    GpuGraphResourceDesc stagingDesc;
+    stagingDesc.setIdentity(s_SmokeNameAvboitIntegrationReadback).setMarkerLabel("Integration probe staging writes").setType(GpuGraphResourceType::HazardDomain);
+    const auto readback = graph.importHazardDomain(stagingDesc);
+    if(!volume.has_value() || !readback.has_value())
+        return MakeUnexpected(Failure());
+
+    const auto coverageId = importedBuffers[0u].resource;
+    const auto depthWarpId = importedBuffers[1u].resource;
+    const auto extinctionId = importedBuffers[2u].resource;
+    const auto overflowId = importedBuffers[3u].resource;
+    const auto controlId = importedBuffers[4u].resource;
+    const auto slotsId = importedBuffers[5u].resource;
+    const auto volumeId = volume.value();
+    const auto readbackId = readback.value();
+
+    AvboitIntegrationInitTask initTask(payload.progress);
+    initTask.coverage = payload.coverage;
+    initTask.depthWarp = payload.depthWarp;
+    initTask.extinction = payload.extinction;
+    initTask.overflow = payload.overflow;
+    initTask.control = payload.control;
+    initTask.volume = payload.volume;
+    initTask.coverageWords = payload.coverageWords;
+    initTask.depthWarpWords = payload.depthWarpWords;
+    initTask.words = payload.words;
+    initTask.overflowSlices = payload.overflowSlices;
+    initTask.controlWords = payload.controlWords;
+    const Array<GpuTaskResourceUse, 6u> initUses(
+        ProbeWriteUse(coverageId, ResourceStates::CopyDest),
+        ProbeWriteUse(depthWarpId, ResourceStates::CopyDest),
+        ProbeWriteUse(extinctionId, ResourceStates::CopyDest),
+        ProbeWriteUse(overflowId, ResourceStates::CopyDest),
+        ProbeWriteUse(controlId, ResourceStates::CopyDest),
+        ProbeWriteUse(volumeId, ResourceStates::CopyDest)
+    );
+    const auto initId = DeclareTrackedProbeTask(probeName, "AVBOIT integration probe upload and clear", initUses, initTask, Optional<GpuTaskId>(), graph, payload.progress);
+    if(!initId.has_value())
+        return MakeUnexpected(Failure());
+
+    const Array<GpuTaskResourceUse, 7u> dispatchUses(
+        ProbeReadUse(coverageId, ResourceStates::ShaderResource),
+        ProbeReadUse(depthWarpId, ResourceStates::ShaderResource),
+        ProbeReadUse(extinctionId, ResourceStates::ShaderResource),
+        ProbeReadUse(overflowId, ResourceStates::ShaderResource),
+        ProbeReadUse(controlId, ResourceStates::ShaderResource),
+        ProbeReadUse(slotsId, ResourceStates::ConstantBuffer),
+        ProbeReadWriteUse(volumeId, ResourceStates::UnorderedAccess)
+    );
+    mut GpuProbeProgress progress = payload.progress;
+    GpuTaskDesc dispatchDesc;
+    dispatchDesc.setIdentity(probeName).setMarkerLabel("AVBOIT sparse integration dispatch").setDependency(initId.value());
+    GpuGraphComputePass computePass(dispatchDesc, dispatchUses, graph, payload.graphics, payload.pipelineCache);
+    computePass.setBeforeLaunch(lambda[mut progress](mut GpuKernelCommandContext cmd) -> void{
+        progress.stage = "integration dispatch";
+    });
+    const auto dispatchId = GpuGraphDispatchGroups(
+        computePass,
+        AvboitIntegratePipeline,
+        DivideUp(s_AvboitIntegrationProbePixelCount, cast<u32>(s_AvboitIntegrateGroupSizeX)),
+        1u,
+        1u,
+        payload.push
+    );
+    if(!dispatchId.has_value())
+        return MakeUnexpected(Failure());
+
+    AvboitIntegrationReadbackTask readbackTask(payload.progress);
+    readbackTask.volume = payload.volume;
+    readbackTask.readback = payload.readback;
+    const Array<GpuTaskResourceUse, 2u> readbackUses(
+        ProbeReadUse(volumeId, ResourceStates::CopySource),
+        ProbeWriteUse(readbackId, ResourceStates::Unknown)
+    );
+    return DeclareTrackedProbeTask(probeName, "AVBOIT integration probe volume readback", readbackUses, readbackTask, Optional<GpuTaskId>(dispatchId.value()), graph, payload.progress);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<BufferHandle> CreateProbeSlots(
+    const Name name,
+    const DeferredBindlessResourceSlots slots,
+    mut GraphicsRuntime graphics,
+    mut GpuProbeDescriptors descriptors,
+    mut GpuConstant<DeferredBindlessResourceSlots> outConstant
+){
+    const Array<DeferredBindlessResourceSlots, 1u> data(slots);
+    StandaloneBufferSetupDesc setup;
+    setup.bufferDesc.setDebugName(name).setByteSize(size_of<DeferredBindlessResourceSlots>()).setIsConstantBuffer(true)
+        .setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer)
+        .enableAutomaticStateTracking(ResourceStates::ConstantBuffer);
+    setup.queue = CommandQueue::Graphics;
+    setup.setData<DeferredBindlessResourceSlots>(Span<DeferredBindlessResourceSlots>(data));
+    const auto buffer = graphics.standaloneGraph().setupBuffer(setup);
+    if(!buffer.has_value())
+        return MakeUnexpected(Failure());
+    mut GpuDescriptorHeap heap = graphics.getDevice().getDescriptorHeap();
+    const auto uniform = descriptors.tracker.registerConstant<DeferredBindlessResourceSlots>(heap, buffer.value());
+    if(!uniform.has_value())
+        return MakeUnexpected(Failure());
+    outConstant = uniform.value();
+    return buffer;
+}
+
+b8 CompareIntegrationSlice(const StagingTextureMapping mapping, const AvboitIntegrationPhaseState phaseState, const u32 phase, const u32 slice, mut Array<u32, s_AvboitIntegrationProbePixelCount> extinctionFixed){
+    const Span<u8> bytes = mapping.readBytes();
+    const usize rowBytes = s_AvboitIntegrationProbeWidth * size_of<u16>();
+    if(!ContainsSmokeImageRows(bytes.size(), mapping.rowPitch, rowBytes, s_AvboitIntegrationProbeHeight))
+        return false;
+    Array<f32, s_AvboitIntegrationProbePixelCount> observedPixels;
+    Array<f32, s_AvboitIntegrationProbePixelCount> expectedPixels;
+    for(u32 pixel = 0u; pixel < s_AvboitIntegrationProbePixelCount; ++pixel){
+        const usize offset = (pixel / s_AvboitIntegrationProbeWidth) * mapping.rowPitch + (pixel % s_AvboitIntegrationProbeWidth) * size_of<u16>();
+        const u16 halfBits = cast<u16>(cast<u32>(bytes[offset]) | (cast<u32>(bytes[offset + 1u]) << 8u));
+        const f32 exponent = -cast<f32>(extinctionFixed[pixel]) / cast<f32>(s_AvboitIntegrationProbeFixedScale);
+        expectedPixels[pixel] = ConvertHalfToFloat(ConvertFloatToHalf(VectorExp(VectorSingle(exponent)).x));
+        observedPixels[pixel] = ConvertHalfToFloat(halfBits);
+    }
+    return VerifyAvboitIntegrationSliceValues(phaseState, phase, slice, Span<f32>(observedPixels), Span<f32>(expectedPixels), extinctionFixed);
+}
+
+b8 RunAvboitIntegrationProbe(const ISceneContext sceneContext, mut RuntimeContext context){
+    AvboitIntegrationPhaseState phaseState = AvboitIntegrationPhaseState();
+    mut GraphicsRuntime graphics = context.graphics;
+    mut Device device = graphics.getDevice();
+    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+    const Name probeName = s_SmokeNameAvboitIntegrationProbe;
+    if(!sceneContext.hasSubsystemByName(s_SubsystemNameTransparent))
+        return false;
+    GpuKernelPipelineCache pipelineCache(graphics);
+    const auto pipelineResult = pipelineCache.acquire<ShaderArchivePathResolver>(
+        GpuShaderId(AvboitIntegratePipeline, "compute"),
+        s_DefaultVariant,
+        false,
+        context.assetManager,
+        context.shaderPathResolver
+    );
+    if(!pipelineResult.has_value())
+        return false;
+    pipelineCache.beginFrame();
+
+    const auto coverage = CreateGpuProbeWordBuffer(graphics, s_SmokeNameAvboitIntegrationCoverage, 1u, false);
+    const auto depthWarp = CreateGpuProbeWordBuffer(graphics, s_SmokeNameAvboitIntegrationDepthWarp, s_AvboitIntegrationProbeSliceCount, false);
+    const auto extinction = CreateGpuProbeWordBuffer(graphics, s_SmokeNameAvboitIntegrationExtinction, s_AvboitIntegrationProbeWordCount, false);
+    const auto overflow = CreateGpuProbeWordBuffer(graphics, s_SmokeNameAvboitIntegrationOverflow, s_AvboitIntegrationProbePixelCount, false);
+    const auto control = CreateGpuProbeWordBuffer(graphics, s_SmokeNameAvboitIntegrationControl, s_AvboitProbeControlWordCount, false);
+    TextureDesc textureDesc;
+    textureDesc.setWidth(s_AvboitIntegrationProbeWidth)
+        .setHeight(s_AvboitIntegrationProbeHeight)
+        .setDepth(s_AvboitIntegrationProbeSliceCount)
+        .setDimension(TextureDimension::Texture3D)
+        .setFormat(s_ShaderAvboitTransmittanceCoreFormat)
+        .setIsUAV(true)
+        .setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer)
+        .setName(probeName)
+        .setInitialState(ResourceStates::CopyDest)
+        .setKeepInitialState(true)
+    ;
+    const auto volume = graphics.createTexture(textureDesc);
+    const auto readback = device.createStagingTexture(textureDesc, CpuAccessMode::Read);
+    if(!coverage.has_value() || !depthWarp.has_value() || !extinction.has_value() || !overflow.has_value() || !control.has_value() || !volume.has_value() || !readback.has_value())
+        return false;
+
+    GpuProbeDescriptors descriptors(graphics);
+    const auto covBuf = descriptors.tracker.registerRWBuffer<u32>(heap, coverage.value());
+    const auto warpBuf = descriptors.tracker.registerRWBuffer<u32>(heap, depthWarp.value());
+    const auto extBuf = descriptors.tracker.registerRWBuffer<u32>(heap, extinction.value());
+    const auto ovfBuf = descriptors.tracker.registerRWBuffer<u32>(heap, overflow.value());
+    const auto ctrlBuf = descriptors.tracker.registerRWBuffer<u32>(heap, control.value());
+    const auto volTex = descriptors.tracker.registerRWTexture3D<f32>(heap, volume.value(), textureDesc.format, TextureSubresourceSet(), TextureDimension::Texture3D);
+    if(!covBuf.has_value() || !warpBuf.has_value() || !extBuf.has_value() || !ovfBuf.has_value() || !ctrlBuf.has_value() || !volTex.has_value())
+        return false;
+
+    DeferredBindlessResourceSlots slots;
+    slots.avboitCoverage = covBuf.value();
+    slots.avboitDepthWarp = warpBuf.value();
+    slots.avboitExtinction = extBuf.value();
+    slots.avboitExtinctionOverflow = ovfBuf.value();
+    slots.avboitControl = ctrlBuf.value();
+    slots.avboitTransmittanceStorage = volTex.value();
+    GpuConstant<DeferredBindlessResourceSlots> slotsConst;
+    const auto slotBuffer = CreateProbeSlots(s_SmokeNameAvboitIntegrationSlots, slots, graphics, descriptors, slotsConst);
+    if(!slotBuffer.has_value())
+        return false;
+
+    GpuProbeProgress progress;
+    AvboitIntegrationProbeTask payload(graphics, pipelineCache, progress);
+    payload.coverage = coverage.value();
+    payload.depthWarp = depthWarp.value();
+    payload.extinction = extinction.value();
+    payload.overflow = overflow.value();
+    payload.control = control.value();
+    payload.slots = slotBuffer.value();
+    payload.volume = volume.value();
+    payload.readback = readback.value();
+    payload.push.nwbAvboitFrame = u32x4(
+        s_AvboitIntegrationProbeWidth * 4u,
+        s_AvboitIntegrationProbeHeight * 4u,
+        s_AvboitIntegrationProbeWidth,
+        s_AvboitIntegrationProbeHeight
+    );
+    payload.push.nwbAvboitVolume = u32x4(s_AvboitIntegrationProbeSliceCount, s_AvboitIntegrationProbeSliceCount, s_AvboitIntegrationProbeWordCount, 1u);
+    payload.push.nwbAvboitParams = f32x4(VectorSetByIndex(VectorZero(), cast<f32>(s_AvboitIntegrationProbeFixedScale), s_ShaderAvboitPushParamsExtinctionFixedScale));
+    payload.push.nwbAvboitHeapSlots.x = slotsConst.slot;
+    for(u32 phase = 0u; phase < s_AvboitIntegrationProbePhaseCount; ++phase){
+        phaseState.prepare(phase);
+        payload.volumeInitialState = ResourceStates::Unknown;
+        if(phase != 0u)
+            payload.volumeInitialState = ResourceStates::CopyDest;
+        payload.coverageWords[0u] = (1u << phaseState.activeSlices) - 1u;
+        for(u32 v = 0u; v < s_AvboitIntegrationProbeSliceCount; ++v)
+            payload.depthWarpWords[v] = Min(v, phaseState.activeSlices - 1u);
+        payload.words = phaseState.words;
+        payload.overflowSlices = phaseState.overflowSlices;
+        payload.controlWords.fill(0u);
+        payload.controlWords[s_ShaderAvboitControlActivePhysicalSlices] = phaseState.activeSlices;
+        const auto token = graphics.standaloneGraph().submitStandaloneTaskGraph(
+            lambda[mut payload](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{ return DeclareAvboitIntegrationProbe(payload, graph); }, GpuPhysicalQueueId());
+        if(!token.has_value()){
+            error("AvboitIntegrationProbe: phase {} standalone graph rejected at {}", phase, progress.stage);
+            return false;
+        }
+        if(!device.waitForSubmissionToken(token.value())){
+            error("AvboitIntegrationProbe: phase {} submission completion wait failed", phase);
+            return false;
+        }
+        Array<u32, s_AvboitIntegrationProbePixelCount> extinctionFixed;
+        for(u32 slice = 0u; slice < s_AvboitIntegrationProbeSliceCount; ++slice){
+            TextureSlice region;
+            region.setOrigin(0u, 0u, slice).setSize(s_AvboitIntegrationProbeWidth, s_AvboitIntegrationProbeHeight, 1u);
+            const auto mapping = device.mapStagingTexture(payload.readback.deref(), region, CpuAccessMode::Read);
+            if(!mapping.has_value()){
+                error("AvboitIntegrationProbe: phase {} volume readback comparison failed", phase);
+                return false;
+            }
+            const b8 matched = CompareIntegrationSlice(mapping.value(), phaseState, phase, slice, extinctionFixed);
+            device.unmapStagingTexture(payload.readback.deref());
+            if(!matched){
+                error("AvboitIntegrationProbe: phase {} volume readback comparison failed", phase);
+                return false;
+            }
+        }
+    }
+    [essential] info("AvboitIntegrationProbe: passed 5 phases with empty, late, partial, saturation, wrapped overflow and active-to-empty clear checks");
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

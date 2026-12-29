@@ -11,7 +11,7 @@
 #include "cook.h"
 #include "reference_resolver.h"
 
-#include <core/assets/cook_metadata.h>
+#include <core/assets/cook/cook_metadata.h>
 #include <core/assets/paths.h>
 #include <core/common/log.h>
 

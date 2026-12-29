@@ -17,24 +17,25 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import List, Sequence
 
-
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO))
 sys.path.insert(0, str(REPO / "tests" / "ab"))
 
-import launch as AB_LAUNCH  # noqa: E402
+import ab_runner  # noqa: E402
+
 from launcher.build import BuildController  # noqa: E402
+from launcher.cli import LauncherCli  # noqa: E402
 from launcher.constants import DEFAULT_DOMAIN  # noqa: E402
 
 LIT_EXECUTABLE = "--executable"
-LIT_RUNTIME_DIR = AB_LAUNCH.LIT_RUNTIME_DIR
+LIT_RUNTIME_DIR = ab_runner.LIT_RUNTIME_DIR
 LIT_MAIN = "__main__"
 
 
 RUNNER_SCRIPT = Path("tests") / "ab" / "frame_lagged_async_lighting" / "run.py"
 SMOKE_TARGET = "nwb_frame_lagged_async_lighting_smoke"
 RUNTIME_DIRECTORY = Path("Testing") / "smoke_runtime"
-REQUIRED_DEFINES = AB_LAUNCH.REQUIRED_AB_DEFINES
+REQUIRED_DEFINES = ab_runner.REQUIRED_AB_DEFINES
 
 
 @dataclass(frozen=True)
@@ -45,21 +46,21 @@ class FrameLaggedPaths:
 
 def resolve_paths(args: argparse.Namespace, settings) -> FrameLaggedPaths:
     executable = BuildController.resolve_executable_path(settings, SMOKE_TARGET, args.executable, None, args.dry_run,)
-    runtime_directory = AB_LAUNCH.resolve_ab_runtime_directory(settings, args.runtime_dir, RUNTIME_DIRECTORY)
+    runtime_directory = ab_runner.resolve_ab_runtime_directory(settings, args.runtime_dir, RUNTIME_DIRECTORY)
     return FrameLaggedPaths(executable, runtime_directory)
 
 
 def runner_command(args: argparse.Namespace, paths: FrameLaggedPaths) -> List[object]:
     command: List[object] = [sys.executable, REPO / RUNNER_SCRIPT, LIT_EXECUTABLE, paths.executable, LIT_RUNTIME_DIR, paths.runtime_directory,]
-    return AB_LAUNCH.append_ab_runner_args(command, args, REPO)
+    return ab_runner.append_ab_runner_args(command, args, REPO)
 
 
 def make_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
-    AB_LAUNCH.LauncherCli.add_build_options(parser)
+    LauncherCli.add_build_options(parser)
     parser.add_argument(LIT_EXECUTABLE, type=Path, help="Override the frame-lagged smoke executable.")
     parser.add_argument(LIT_RUNTIME_DIR, type=Path, help="Override the cooked smoke runtime directory.")
-    AB_LAUNCH.add_ab_runner_options(
+    ab_runner.add_ab_runner_options(
         parser,
         default_gpu_validation=True,
         gpu_validation_help="Enable GPU validation for the selected backend (the default).",
@@ -69,12 +70,12 @@ def make_parser() -> argparse.ArgumentParser:
 
 
 def parse_args(argv: Sequence[str]) -> argparse.Namespace:
-    return AB_LAUNCH.parse_ab_launcher_args(make_parser, argv)
+    return ab_runner.parse_ab_launcher_args(make_parser, argv)
 
 
 def run(args: argparse.Namespace) -> int:
-    settings = AB_LAUNCH.configure_and_build_ab_targets(args, DEFAULT_DOMAIN, REQUIRED_DEFINES, (SMOKE_TARGET,))
-    return AB_LAUNCH.run_ab_runner(runner_command(args, resolve_paths(args, settings)), args.dry_run, REPO)
+    settings = ab_runner.configure_and_build_ab_targets(args, DEFAULT_DOMAIN, REQUIRED_DEFINES, (SMOKE_TARGET,))
+    return ab_runner.run_ab_runner(runner_command(args, resolve_paths(args, settings)), args.dry_run, REPO)
 
 
 def main(argv: Sequence[str]) -> int:

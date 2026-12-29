@@ -1,0 +1,34 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const usize s_MaterialCompactStringMaxLength = 254u;
+const StringView s_MaterialParameterKeySeparator = ".";
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<CompactString> BuildMaterialParameterKey(const StringView instanceName, const StringView fieldName){
+    if(
+        instanceName.size() > s_MaterialCompactStringMaxLength
+        || fieldName.size() > s_MaterialCompactStringMaxLength - instanceName.size()
+        || instanceName.size() + fieldName.size() + s_MaterialParameterKeySeparator.size() > s_MaterialCompactStringMaxLength
+        || HasEmbeddedNull(instanceName)
+        || HasEmbeddedNull(fieldName)
+    )
+        return MakeUnexpected(Failure());
+
+    CompactString outKey;
+    if(
+        !outKey.assign(instanceName)
+        || !outKey.append(s_MaterialParameterKeySeparator)
+        || !outKey.append(fieldName)
+    )
+        return MakeUnexpected(Failure());
+    return outKey;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

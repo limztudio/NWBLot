@@ -21,7 +21,7 @@ if(WIN32)
         "${CMAKE_CURRENT_LIST_DIR}/windows/minidump_records.adhd"
     )
 endif()
-target_link_libraries(nwb_crash_test_paths PUBLIC nwb_crash_package nwb_common nwb_alloc nwb_test_common_names)
+target_link_libraries(nwb_crash_test_paths PUBLIC nwb_crash_package nwb_common nwb_alloc nwb_test_common)
 
 if(TARGET nwb_crash)
     add_subdirectory(crash)
@@ -51,12 +51,6 @@ if(TARGET nwb_adhd_compiler AND Python3_Interpreter_FOUND)
     unset(_nwb_adhd_cli_spirv_val_args)
     unset(_nwb_spirv_val_exe)
     unset(_nwb_adhd_compiler_exe)
-endif()
-
-if(Python3_Interpreter_FOUND)
-    add_test(NAME nwb_adhd_gpu_hardware_unit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/test_adhd_gpu_hardware.py")
-    add_test(NAME nwb_ui_skin_publication_unit COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tests/unit/ui_skin_publication_tests.py")
-    set_tests_properties(nwb_ui_skin_publication_unit PROPERTIES TIMEOUT ${_nwb_cli_integration_timeout_seconds})
 endif()
 
 if(TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)

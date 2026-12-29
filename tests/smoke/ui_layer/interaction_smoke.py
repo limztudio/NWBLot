@@ -17,12 +17,12 @@ SMOKE_DIRECTORY = Path(__file__).resolve().parent.parent
 if str(SMOKE_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(SMOKE_DIRECTORY))
 
-from window_capture_image_codec import Bmp24Codec  # noqa: E402
-from window_capture_logs import wait_for_log_message  # noqa: E402
-from window_capture_smoke import (  # noqa: E402
-    ensure_process_running, run_smoke_main, SmokeFailure, )
+from capture.image_codec import Bmp24Codec
+from capture.logs import wait_for_log_message
+from capture.output_reader import ensure_process_running
+from capture.outcome import SmokeFailure
 import native_input
-from smoke_arguments import parse_ui_smoke_args
+from smoke_arguments import run_ui_smoke
 from fixture_launch import DISPLAY_MARKER_TIMEOUT_SECONDS, UiFixtureRunBase, run_ui_fixture
 from checkpoint_report import CHECKPOINT_POLL_SECONDS, CHECKPOINT_SETTLE_SECONDS, CHECKPOINT_STAGE_TIMEOUT_SECONDS
 from probe_reference import linear_rgb_bytes
@@ -44,10 +44,6 @@ COUNT_MARKER_BITS = 8
 BUTTON_POINT = (91, 76)
 RESIZED_CLIENT_EXTENT = (800, 600)
 HIT_LAYOUT_SETTLE_SECONDS = 0.2
-
-
-def parse_args(argv, *, description=__doc__):
-    return parse_ui_smoke_args(argv, description=description, include_many_roots=True)
 
 
 def observe_markers(frame, scale_x, scale_y, expected_count, enabled):
@@ -192,7 +188,7 @@ def run(args):
 
 
 def main(argv):
-    return run_smoke_main(argv, parse_args, run)
+    return run_ui_smoke(argv, run, description=__doc__, include_many_roots=True)
 
 
 if __name__ == "__main__":

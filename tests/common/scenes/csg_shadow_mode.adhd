@@ -1,0 +1,195 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const StringView s_ShadowSmokeAnalyticAtlas = "analytic";
+const f32 s_ShadowSmokeCameraDepth = -4.0f;
+const StringView s_ShadowSmokeCapsuleShapePath = "capsule";
+const u32 s_ShadowSmokeDefaultCaptureFrameCount = 120u;
+const StringView s_ShadowSmokeDirectional = "directional";
+const StringView s_ShadowSmokeEngineCsgSphere = "sphere";
+const StringView s_ShadowSmokeFinite = "finite";
+const StringView s_ShadowSmokeHard = "hard";
+const StringView s_ShadowSmokeMaterialInterface = "csg_shadow";
+const u32 s_ShadowSmokeMoveUpdate = 40u;
+const StringView s_ShadowSmokeOpenAtlas = "open";
+const StringView s_ShadowSmokeOpenCaseReference = "reference";
+const StringView s_ShadowSmokeOpenCaseRetained = "retained";
+const StringView s_ShadowSmokeOpenCaseClippedReference = "clipped_reference";
+const StringView s_ShadowSmokeOpenCaseClipped = "clipped";
+const StringView s_ShadowSmokeOpenCaseBoundary64 = "boundary64";
+const StringView s_ShadowSmokeOpenCaseTerminal65 = "terminal65";
+const StringView s_ShadowSmokeOpenInterface = "reflection_optical";
+const StringView s_ShadowSmokePlaneShapePath = "plane";
+const StringView s_ShadowSmokePoint = "point";
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+enum<u8> CsgShadowArm{
+    Reference,
+    Cut,
+    Uncut,
+    Moved,
+    CameraShift
+}
+
+enum<u8> CsgShadowOpenCase{
+    Reference,
+    Retained,
+    ClippedReference,
+    Clipped,
+    Boundary64,
+    Terminal65
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class CsgShadowMode{
+    public CsgShadowArm arm = CsgShadowArm::Cut;
+    public CsgShadowOpenCase openCase = CsgShadowOpenCase::Retained;
+    public b8 pointLight = false;
+    public b8 finiteLightSource = false;
+    public b8 analyticAtlas = false;
+    public b8 openAtlas = false;
+
+    public b8 applyEnvironmentValues(
+        const StringView armText,
+        const b8 hasArm,
+        const StringView lightText,
+        const b8 hasLight,
+        const StringView sourceText,
+        const b8 hasSource,
+        const StringView atlasText,
+        const b8 hasAtlas,
+        const StringView openCaseText,
+        const b8 hasOpenCase,
+        const b8 caustic
+    ){
+        if(hasArm){
+            const Expected<CsgShadowArm> parsedArm = ParseCsgShadowArm(armText);
+            if(!parsedArm.has_value())
+                return false;
+            this.arm = parsedArm.value();
+        }
+        if(hasLight){
+            if(lightText != s_ShadowSmokeDirectional && lightText != s_ShadowSmokePoint)
+                return false;
+            this.pointLight = lightText == s_ShadowSmokePoint;
+        }
+        if(hasSource){
+            if(sourceText != s_ShadowSmokeHard && sourceText != s_ShadowSmokeFinite)
+                return false;
+            this.finiteLightSource = sourceText == s_ShadowSmokeFinite;
+        }
+        if(hasAtlas){
+            if(atlasText != "boxes" && atlasText != s_ShadowSmokeAnalyticAtlas && atlasText != s_ShadowSmokeOpenAtlas)
+                return false;
+            this.analyticAtlas = atlasText == s_ShadowSmokeAnalyticAtlas;
+            this.openAtlas = atlasText == s_ShadowSmokeOpenAtlas;
+        }
+        if(this.openAtlas){
+            if(!hasOpenCase || this.pointLight || this.finiteLightSource || this.arm != CsgShadowArm::Cut || caustic)
+                return false;
+            const Expected<CsgShadowOpenCase> parsedOpenCase = ParseCsgShadowOpenCase(openCaseText);
+            if(!parsedOpenCase.has_value())
+                return false;
+            this.openCase = parsedOpenCase.value();
+        }
+        return !this.analyticAtlas || (!this.pointLight && (this.arm == CsgShadowArm::Cut || this.arm == CsgShadowArm::Uncut));
+    }
+
+    public b8 read(const b8 caustic){
+        const Expected<String> arm = TryReadNonEmptySmokeEnvVar("NWB_CSG_SHADOW_ARM");
+        const Expected<String> light = TryReadNonEmptySmokeEnvVar("NWB_CSG_SHADOW_LIGHT");
+        const Expected<String> source = TryReadNonEmptySmokeEnvVar("NWB_CSG_SHADOW_LIGHT_SOURCE");
+        const Expected<String> atlas = TryReadNonEmptySmokeEnvVar("NWB_CSG_SHADOW_ATLAS");
+        const Expected<String> openCase = TryReadNonEmptySmokeEnvVar("NWB_CSG_SHADOW_OPEN_CASE");
+        String armStr;
+        String lightStr;
+        String sourceStr;
+        String atlasStr;
+        String openCaseStr;
+        if(arm.has_value())
+            armStr = arm.value();
+        if(light.has_value())
+            lightStr = light.value();
+        if(source.has_value())
+            sourceStr = source.value();
+        if(atlas.has_value())
+            atlasStr = atlas.value();
+        if(openCase.has_value())
+            openCaseStr = openCase.value();
+        return this.applyEnvironmentValues(armStr, arm.has_value(), lightStr, light.has_value(), sourceStr, source.has_value(), atlasStr, atlas.has_value(), openCaseStr, openCase.has_value(), caustic);
+    }
+
+    public StringView openCaseName()const{
+        return ResolveCsgShadowOpenCaseName(this.openCase);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+StringView ResolveCsgShadowOpenCaseName(const CsgShadowOpenCase openCase){
+    switch(openCase){
+    case CsgShadowOpenCase::Reference: return s_ShadowSmokeOpenCaseReference;
+    case CsgShadowOpenCase::Retained: return s_ShadowSmokeOpenCaseRetained;
+    case CsgShadowOpenCase::ClippedReference: return s_ShadowSmokeOpenCaseClippedReference;
+    case CsgShadowOpenCase::Clipped: return s_ShadowSmokeOpenCaseClipped;
+    case CsgShadowOpenCase::Boundary64: return s_ShadowSmokeOpenCaseBoundary64;
+    case CsgShadowOpenCase::Terminal65: return s_ShadowSmokeOpenCaseTerminal65;
+    }
+    return s_ShadowSmokeOpenCaseRetained;
+}
+
+Expected<CsgShadowArm> ParseCsgShadowArm(const StringView text){
+    if(text == "reference")
+        return CsgShadowArm::Reference;
+    if(text == "cut")
+        return CsgShadowArm::Cut;
+    if(text == "uncut")
+        return CsgShadowArm::Uncut;
+    if(text == "moved")
+        return CsgShadowArm::Moved;
+    if(text == "camera_shift")
+        return CsgShadowArm::CameraShift;
+    return MakeUnexpected(Failure());
+}
+
+Expected<CsgShadowOpenCase> ParseCsgShadowOpenCase(const StringView text){
+    if(text == s_ShadowSmokeOpenCaseReference)
+        return CsgShadowOpenCase::Reference;
+    if(text == s_ShadowSmokeOpenCaseRetained)
+        return CsgShadowOpenCase::Retained;
+    if(text == s_ShadowSmokeOpenCaseClippedReference)
+        return CsgShadowOpenCase::ClippedReference;
+    if(text == s_ShadowSmokeOpenCaseClipped)
+        return CsgShadowOpenCase::Clipped;
+    if(text == s_ShadowSmokeOpenCaseBoundary64)
+        return CsgShadowOpenCase::Boundary64;
+    if(text == s_ShadowSmokeOpenCaseTerminal65)
+        return CsgShadowOpenCase::Terminal65;
+    return MakeUnexpected(Failure());
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<String> TryReadNonEmptySmokeEnvVar(const StringView name){
+    const Expected<Optional<String>, ErrorCode> result = ReadEnvironmentVariable(name);
+    if(!result.has_value())
+        return MakeUnexpected(Failure());
+    if(!result.value().has_value() || result.value().value().empty())
+        return MakeUnexpected(Failure());
+    return result.value().value();
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

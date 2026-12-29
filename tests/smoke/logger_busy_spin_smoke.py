@@ -1,26 +1,36 @@
 #!/usr/bin/env python3
 """Regress an active logger window busy-spinning while it has no new messages."""
 import argparse
-from concurrent.futures import ThreadPoolExecutor
 import ctypes
 import http.client
 import json
 import os
-from pathlib import Path
 import struct
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from types import SimpleNamespace
 
-from window_capture_logs import wait_for_log_message
-from window_capture_process_closer import WindowProcessCloser
-from window_capture_process_output import CapturedProcessOutput
-from window_capture_termination import CaptureProcessTermination
-from window_capture_smoke import (SKIP_EXIT_CODE, STRICT_LOG_FAILURE_MESSAGES, SmokeFailure, SmokeSkip, WindowsCapture, collect_log_delta, ensure_process_running, launch_logserver, require_normal_process_exit,
-    snapshot_log_files, write_status,)
-from window_capture_validation import validate_expected_log_text
-from logger_window_evidence import (LoggerWindowEvidence, LB_GETCOUNT, LIT_LOGGER_READY_TIMEOUT_SECONDS, LIT_LOGSERVER, LIT_SINGLE_CORE_CPU_FRACTION,
-    LIT_WINDOW_MESSAGE_TIMEOUT_MS, SAMPLE_SECONDS, SMTO_ABORTIFHUNG,)
+from capture.logs import collect_log_delta, snapshot_log_files, wait_for_log_message
+from capture.outcome import SKIP_EXIT_CODE, STRICT_LOG_FAILURE_MESSAGES, SmokeFailure, SmokeSkip, write_status
+from capture.output_reader import ensure_process_running, require_normal_process_exit
+from capture.process_closer import WindowProcessCloser
+from capture.process_output import CapturedProcessOutput
+from capture.runtime import launch_logserver
+from capture.termination import CaptureProcessTermination
+from capture.validation import validate_expected_log_text
+from capture.win32 import WindowsCapture
+from logserver.window_evidence import (
+    LB_GETCOUNT,
+    LIT_LOGGER_READY_TIMEOUT_SECONDS,
+    LIT_LOGSERVER,
+    LIT_SINGLE_CORE_CPU_FRACTION,
+    LIT_WINDOW_MESSAGE_TIMEOUT_MS,
+    SAMPLE_SECONDS,
+    SMTO_ABORTIFHUNG,
+    LoggerWindowEvidence,
+)
 
 LIT_MINIMUM_WAIT_SECONDS = 0.001
 

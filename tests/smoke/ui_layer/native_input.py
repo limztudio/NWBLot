@@ -8,9 +8,10 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from window_capture_smoke import SmokeFailure, SmokeSkip, ensure_process_running
-from window_capture_win32 import WinRect
-from window_capture_x11_input import LinuxXEvent
+from capture.outcome import SmokeFailure, SmokeSkip
+from capture.output_reader import ensure_process_running
+from capture.win32 import WinRect
+from capture.x11_input import LinuxXEvent
 
 LIT_FLAGS = "flags"
 LIT_TIME = "time"

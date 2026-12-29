@@ -10,7 +10,7 @@
 #include "impl/ecs_render/bvh/triangle_geometry.adhd"
 #include "impl/ecs_render/bvh/sw_instance.adhd"
 #include "impl/ecs_render/bvh/bvh_common.adhd"
-#include "impl/ecs_render/mesh/runtime_bounds_constants.adhd"
+#include "impl/ecs_mesh/runtime/bounds.adhd"
 #if NWB_CSG_RAY_OPTICAL_REUSE
 #include "impl/ecs_render/optics/ray_precision.adhd"
 #endif

@@ -4,7 +4,7 @@ import ctypes
 import time
 
 from guarded_native import GuardedNativeInput
-from window_capture_smoke import SmokeFailure
+from capture.outcome import SmokeFailure
 
 LIT_REQUESTED_CLIENT = "requested_client"
 LIT_CURSOR_SCREEN = "cursor_screen"

@@ -2,10 +2,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/assets_shader/adhd_lowering.adhd>
-#include <impl/assets_shader/adhd_metadata.adhd>
-#include <impl/assets_shader/cook.adhd>
-#include <impl/assets_shader/shader_composition.adhd>
+#include <impl/assets_shader/cook/adhd_lowering.adhd>
+#include <impl/assets_shader/cook/adhd_metadata.adhd>
+#include <impl/assets_shader/cook/slang_variant_compiler.adhd>
+#include <impl/assets_shader/cook/variant_planner.adhd>
+#include <impl/assets_shader/cook/shader_composition.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

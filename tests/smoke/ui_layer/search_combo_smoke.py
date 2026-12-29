@@ -7,8 +7,7 @@ import sys
 from search_combo_native import SearchComboNativeInput
 from probe_common import text_hash
 from search_combo_probe import SEARCH_COMBO_PROBE
-from window_smoke import parse_args
-from window_capture_smoke import run_smoke_main
+from smoke_arguments import run_ui_smoke
 from keyed_run import KeyedRun, run_keyed_fixture
 
 LIT_CURSOR = "cursor"
@@ -163,7 +162,7 @@ def run(args):
 
 
 def main(argv):
-    return run_smoke_main(argv, parse_args, run)
+    return run_ui_smoke(argv, run, description=__doc__, include_skin=True)
 
 
 if __name__ == "__main__":

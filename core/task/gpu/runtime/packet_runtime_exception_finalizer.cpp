@@ -1,0 +1,154 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "packet_runtime.h"
+#include <core/task/gpu/scheduler.h>
+#include <core/task/gpu/graph/task_graph.h>
+
+#include <core/common/log.h>
+#include <core/graphics/timing/gpu_timing.h>
+
+#include <global/exception.h>
+#include <global/termination.h>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_CORE_BEGIN
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+thread_local GpuTaskScheduler::SubmissionAttemptExceptionFinalizer* GpuTaskScheduler::SubmissionAttemptExceptionFinalizer::s_ActiveFinalizer = nullptr;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+GpuTaskScheduler::SubmissionAttemptExceptionFinalizer* GpuTaskScheduler::SubmissionAttemptExceptionFinalizer::ActiveFor(
+    const GpuTaskGraph& graph,
+    const GpuCompiledGraph& compiledGraph,
+    const GpuRecordedGraph& recordedGraph,
+    const GpuGraphSubmissionTransaction& transaction
+)noexcept{
+    for(SubmissionAttemptExceptionFinalizer* finalizer = s_ActiveFinalizer; finalizer; finalizer = finalizer->m_previousFinalizer){
+        if(&finalizer->m_graph == &graph && &finalizer->m_compiledGraph == &compiledGraph && &finalizer->m_recordedGraph == &recordedGraph && &finalizer->m_transaction == &transaction)
+            return finalizer->m_owner;
+    }
+    return nullptr;
+}
+
+
+GpuTaskScheduler::SubmissionAttemptExceptionFinalizer::SubmissionAttemptExceptionFinalizer(GpuTaskGraph& graph, GpuGraphSubmissionTransaction& transaction, const GpuCompiledGraph& compiledGraph, const GpuRecordedGraph& recordedGraph)noexcept
+    : m_graph(graph)
+    , m_compiledGraph(compiledGraph)
+    , m_recordedGraph(recordedGraph)
+    , m_transaction(transaction)
+    , m_uncaughtExceptionCount(UncaughtExceptionCount())
+{
+    if(!s_ActiveFinalizer){
+        m_owner = this;
+    }
+    else{
+        m_owner = ActiveFor(graph, compiledGraph, recordedGraph, transaction);
+        if(!m_owner)
+            return;
+    }
+    m_previousFinalizer = s_ActiveFinalizer;
+    s_ActiveFinalizer = this;
+    m_installed = true;
+}
+
+GpuTaskScheduler::SubmissionAttemptExceptionFinalizer::~SubmissionAttemptExceptionFinalizer()noexcept{
+    if(!m_installed)
+        return;
+    if(s_ActiveFinalizer != this)
+        TerminateInvariant();
+    s_ActiveFinalizer = m_previousFinalizer;
+    if(m_owner != this || !m_armed || UncaughtExceptionCount() <= m_uncaughtExceptionCount)
+        return;
+
+    if(GpuGraphSubmissionTransaction::WaitForSubmissionExceptionClosing(m_transaction, m_graph, m_compiledGraph, m_recordingAttemptGeneration, m_submissionBinding))
+        return;
+
+    GpuRecordedGraph::ArtifactOperation artifactOperation(m_recordedGraph, GpuRecordedGraph::ArtifactOperationMode::WaitRead);
+    if(!artifactOperation.valid())
+        TerminateInvariant();
+    if(m_transaction.submissionExceptionClosingResolved(m_compiledGraph, m_recordingAttemptGeneration, m_submissionBinding))
+        return;
+    GpuGraphSubmissionTransaction::SubmissionOperation submissionOperation(m_transaction, GpuGraphSubmissionTransaction::SubmissionOperationMode::ExceptionFinalizer, &artifactOperation);
+    if(!GpuGraphSubmissionTransaction::AcquireExceptionClosingStep(m_transaction, submissionOperation.valid(), m_compiledGraph, m_recordingAttemptGeneration, m_submissionBinding))
+        return;
+    GpuCompiledGraph::ReadView planAccess(m_compiledGraph);
+    if(!GpuGraphSubmissionTransaction::AcquireExceptionClosingStep(m_transaction, planAccess.valid(), m_compiledGraph, m_recordingAttemptGeneration, m_submissionBinding))
+        return;
+    GpuTaskGraph::DeclarationReadView declarationAccess = GpuTaskGraph::DeclarationReadView::TryAcquire(m_graph);
+    if(!GpuGraphSubmissionTransaction::AcquireExceptionClosingStep(m_transaction, planAccess.validFor(declarationAccess), m_compiledGraph, m_recordingAttemptGeneration, m_submissionBinding))
+        return;
+
+    const b8 artifactMatchesAttempt = m_recordedGraph.validForWithinArtifactOperation(m_graph, declarationAccess, m_compiledGraph, planAccess, artifactOperation);
+    if(artifactMatchesAttempt){
+        for(usize packetIndex = 0u; packetIndex < planAccess.packetCount(); ++packetIndex){
+            const GpuSubmissionPacketId packet = planAccess.packetIdAt(packetIndex);
+            if(m_transaction.packetToken(packet).valid())
+                continue;
+            GpuTimingSubmissionTicket* const timingTicket = m_recordedGraph.packetTimingTicket(packet, artifactOperation);
+            if(timingTicket)
+                timingTicket->abandonWithoutCallbacks();
+        }
+    }
+    m_transaction.completeSubmissionExceptionClosingWithinSubmissionOperation(m_graph, m_compiledGraph, planAccess, m_recordingAttemptGeneration, m_submissionBinding);
+}
+
+
+void GpuTaskScheduler::SubmissionAttemptExceptionFinalizer::beginClosingWithinSubmissionOperation()noexcept{
+    if(!m_owner)
+        return;
+
+    m_owner->m_transaction.armSubmissionExceptionClosingWithinSubmissionOperation(
+        m_owner->m_compiledGraph,
+        m_owner->m_graph,
+        m_owner->m_armed,
+        m_owner->m_recordingAttemptGeneration,
+        m_owner->m_submissionBinding
+    );
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+GpuTaskScheduler::SubmissionAttemptExceptionScope::SubmissionAttemptExceptionScope(
+    const GpuCompiledGraph& compiledGraph,
+    const GpuRecordedGraph& recordedGraph,
+    GpuTaskGraph& graph,
+    GpuGraphSubmissionTransaction& transaction,
+    GpuSubmissionPacketId* const outFailedPacket
+)noexcept
+    : m_finalizer(SubmissionAttemptExceptionFinalizer::ActiveFor(graph, compiledGraph, recordedGraph, transaction))
+    , m_outFailedPacket(outFailedPacket)
+    , m_uncaughtExceptionCount(UncaughtExceptionCount())
+{}
+
+GpuTaskScheduler::SubmissionAttemptExceptionScope::~SubmissionAttemptExceptionScope()noexcept{
+    if(!m_active || UncaughtExceptionCount() <= m_uncaughtExceptionCount)
+        return;
+    if(m_outFailedPacket && m_failedPacket.valid() && !m_outFailedPacket->valid())
+        *m_outFailedPacket = m_failedPacket;
+    if(!m_finalizer)
+        TerminateInvariant();
+    m_finalizer->beginClosingWithinSubmissionOperation();
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_CORE_END
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

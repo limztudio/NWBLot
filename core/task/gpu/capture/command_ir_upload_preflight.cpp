@@ -7,8 +7,8 @@
 #include <core/graphics/backend_selection/backend.h>
 #include <core/graphics/backend_selection/resource_validation.h>
 #include <core/graphics/rhi/texture_upload_layout.h>
-#include <core/task/gpu/task_graph.h>
-#include <core/task/gpu/task_graph_builtin_internal.h>
+#include <core/task/gpu/graph/task_graph.h>
+#include <core/task/gpu/graph/task_graph_builtin_internal.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

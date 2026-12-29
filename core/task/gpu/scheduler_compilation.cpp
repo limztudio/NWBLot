@@ -3,8 +3,8 @@
 
 
 #include "scheduler.h"
-#include "compiler_internal.h"
-#include "packet_runtime_internal.h"
+#include <core/task/gpu/compiler/compiler_internal.h>
+#include <core/task/gpu/runtime/packet_runtime_internal.h>
 #include "scheduler_callback_bindings.h"
 
 #include <core/graphics/backend_selection/backend.h>

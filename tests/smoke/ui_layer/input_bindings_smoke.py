@@ -8,9 +8,9 @@ import time
 
 from edit_native import KEYS, TEXT_SETTLE_SECONDS
 from edit_probe import model
-from edit_smoke import EditRun, run
-from interaction_smoke import parse_args
-from window_capture_smoke import SmokeFailure, run_smoke_main
+from edit_run import EditRun, run
+from smoke_arguments import run_ui_smoke
+from capture.outcome import SmokeFailure
 
 LIT_W = "w"
 LIT_X = "x"
@@ -103,7 +103,7 @@ class InputBindingsRun(EditRun):
 
 
 def main(argv):
-    return run_smoke_main(argv, lambda current_argv: parse_args(current_argv, description=__doc__), lambda args: run(args, run_type=InputBindingsRun, input_bindings=True))
+    return run_ui_smoke(argv, lambda args: run(args, run_type=InputBindingsRun, input_bindings=True), description=__doc__, include_many_roots=True)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,34 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_ui_skin/cook/ui_skin.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<UiSkin> CookUiSkinVolumeEntry(const UiSkinCookEntry entry){
+    return BuildUiSkinAsset(entry);
+}
+
+b8 ExtractUiSkinDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
+    const borrow CookDependencyItemContext contextRef = context;
+    return context.visitDocument(lambda[const contextRef, mut collector](const MetascriptDocument doc) -> b8{
+        const Expected<UiSkinCookEntry> entry = ParseUiSkinCookMetadata(contextRef.assetRoot, contextRef.virtualRoot, contextRef.nwbFilePath, doc);
+        if(!entry.has_value())
+            return false;
+        return collector.addAssetDependency(entry.value().texture.name(), Texture::AssetTypeName());
+    });
+}
+
+b8 RegisterUiSkinDependency(mut CookDependencyRegistry registry){
+    return registry.registerType(UiSkin::AssetTypeName(), ExtractUiSkinDependencies);
+}
+
+registration CookEntry(UiSkinCookEntry, UiSkin, UiSkinAssetCodec, s_UiSkinDiagnosticPrefix, false, "UI skin", false, ParseUiSkinCookMetadata, CookUiSkinVolumeEntry);
+registration CookDependency(RegisterUiSkinDependency);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

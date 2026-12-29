@@ -2,8 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/assets_mesh/meshlet_constants.adhd>
-#include <impl/assets_mesh/meshlet_desc_types.adhd>
+#include <impl/assets_mesh/meshlet/constants.adhd>
+#include <impl/assets_mesh/meshlet/descriptor.adhd>
 #include <impl/assets_mesh/skin_types.adhd>
 
 

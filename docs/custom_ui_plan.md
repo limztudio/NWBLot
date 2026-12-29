@@ -22,8 +22,6 @@ impl/
     toolkit/                  nwb_ui: CPU toolkit core (no ECS or GPU dependency)
       context.adhd            identity, state, frame lifecycle, actions
       id.adhd                 hierarchical widget IDs and generation claims
-      builder.adhd            widget/layout declaration builder API
-      builder_scope.adhd      transient builder frame scopes and deferred loans
       accessibility/          UI accessible tree nodes and roles
       state/                  retained control/focus/capture stores
       layout/                 measure/arrange, containers, scrolling
@@ -32,6 +30,8 @@ impl/
       edit/                   nwb_ui_edit: Unicode model, commands, navigation, history, composition
       paint*.adhd             primitives and immutable paint output
       widgets/                nwb_ui_widgets: controls, layout builders, geometry, skin metrics, visual paint, and hit targets
+        builder.adhd            widget/layout declaration builder API
+        builder_scope.adhd      transient builder frame scopes and deferred loans
       images/                 nwb_ui_images: immutable owned texture sources
       gpu/                    nwb_ui_gpu: uploads, atlases, raster pipeline shaders, resources
   assets_ui_skin/             typed skin/atlas asset, author fields, cook, runtime load
@@ -101,7 +101,7 @@ UI raster executes as separate tasks in the shared task graph using Graphics cap
 
 `UiLayerSystem` declares this branch independently of scene presentation and swapchain acquisition. `DeferredGraphSuffixBuilder::declare()` in `impl/ecs_render/deferred/deferred_suffix_stages.adhd` makes the final output task wait for scene and UI readiness and declares the UI texture read. When the back buffer matches the deferred target extent and no debug lines or post-composite features are active, that task also composites the scene. Otherwise it consumes the separate scene composite after its post-composite work. The separate presentation contributor is a generic post-output extension. The suffix builder validates the layer and declares the presentation endpoint. Renderer execution preserves the final timing endpoint, presentation signal and accepted-queue recovery behavior after all contributors.
 
-The frame timer begins in `Core::FrameTimingBeginGraphTask::Record()`, declared in `core/task/gpu/frame_timing_begin_task.h`. The normal-execution prelude precedes both scene and independent UI branches; the frame ends after their final join. Standalone UI uses the same shared task contract. Timing recovery retains accepted work without making UI depend on shadow preparation to inherit its timing start.
+The frame timer begins in `Core::FrameTimingBeginGraphTask::Record()`, declared in `core/task/gpu/contributors/frame_timing_begin_task.h`. The normal-execution prelude precedes both scene and independent UI branches; the frame ends after their final join. Standalone UI uses the same shared task contract. Timing recovery retains accepted work without making UI depend on shadow preparation to inherit its timing start.
 
 The final compositor samples the UI layer inside the existing fullscreen output pass rather than adding a separate full-screen merge pass. A standalone UI-only path (`UiLayerPresentation::Standalone` in `impl/ecs_ui/layer_system.adhd` / `impl/ecs_ui/toolkit/gpu/renderer_declaration_and_standalone.adhd`) uses a defined background and the same shared layer/output contract when no scene renderer contributes, presenting once and avoiding duplicate UI submission when a scene renderer claims the layer.
 

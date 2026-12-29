@@ -1,0 +1,63 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/graphics/common/shader_math.adhd"
+#include "optical_media.adhd"
+#include "impl/ecs_render/raytrace/surface_reconstruct.adhd"
+#include "impl/ecs_render/material/surface_dispatch.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 NwbOpticalReadInstance(const NwbOpticalTraceConfig config, const u32 instance, mut NwbOpticalInstance optical, mut NwbOpticalTraceResult result){
+    optical = NwbOpticalInstance();
+    if(instance >= config.opticalInstanceCount){
+        result.termination = s_ShaderOpticalTerminationUnsupported;
+        return false;
+    }
+    optical = NwbOpticalLoadInstanceRecord(config.opticalScene.slot, instance);
+    if((optical.flags & s_ShaderRtOpticalInstanceFlagTransparent) != 0u && (optical.flags & s_ShaderRtOpticalInstanceFlagBoundsValid) == 0u){
+        result.termination = s_ShaderOpticalTerminationUnsupported;
+        return false;
+    }
+    return true;
+}
+
+b8 NwbOpticalSetMediumProperties(const NwbMeshSurface surface, mut NwbOpticalMedium medium, mut NwbOpticalTraceResult result){
+    medium.ior = cast<f32>(surface.refractionIor);
+    const VectorSingle absorptionTint = VectorSingle(
+        cast<f32>(surface.shadowAbsorptionTint.x),
+        cast<f32>(surface.shadowAbsorptionTint.y),
+        cast<f32>(surface.shadowAbsorptionTint.z),
+        0.0f
+    );
+    if(!IsFinite(medium.ior) || medium.ior < 1.0f || !IsFinite(absorptionTint)){
+        result.termination = s_ShaderOpticalTerminationUnsupported;
+        return false;
+    }
+    const VectorHalf absorption = NwbDielectricAbsorptionCoefficient(VectorHalf(surface.shadowAbsorptionTint));
+    medium.absorption = f16x4(absorption.x, absorption.y, absorption.z, 0.0h);
+    return true;
+}
+
+b8 NwbOpticalLoadHomogeneousMedium(const NwbOpticalTraceConfig config, const VectorSingle origin, const VectorSingle direction, mut NwbOpticalMedium medium, mut NwbOpticalTraceResult result){
+    const NwbRtInstanceMaterial material = config.instanceMaterials.loadUniform(medium.instance);
+    NwbShadowHit hit;
+    hit.meshInstanceIndex = material.meshInstanceIndex;
+    hit.surfaceDispatchId = material.surfaceDispatchId;
+    hit.shadingModelId = material.shadingModelId;
+    hit.materialConstantByteOffset = material.materialConstantByteOffset;
+    hit.worldPosition = VectorSingle(origin.xyz, 0.0f).xyz;
+    hit.worldNormal = f32x3u(0.0f, 1.0f, 0.0f);
+    hit.rayDirection = VectorSingle(direction.xyz, 0.0f).xyz;
+    const NwbMeshMaterialContext materialContext = NwbShadowBuildMaterialContext(hit, config.instances.slot, config.materialTyped.slot, config.view.slot);
+    const NwbMeshSurfaceInputs inputs = NwbShadowBuildSurfaceInputs(hit, materialContext);
+    const NwbMeshSurface surface = NwbShadowDispatchSurface(material.surfaceDispatchId, inputs);
+    return NwbOpticalSetMediumProperties(surface, medium, result);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

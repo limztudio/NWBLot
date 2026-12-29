@@ -34,18 +34,25 @@ LIT_TIMING_POLL_SECONDS = 0.05
 LIT_TESTS_DIRECTORY = "tests"
 
 REPO = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(REPO / LIT_TESTS_DIRECTORY / "ab"))
 sys.path.insert(0, str(REPO / LIT_TESTS_DIRECTORY / "smoke"))
 
-from gpu_timing_parse import (  # noqa: E402
-    INTERVAL_RE, load_name_symbols, parse_timing_file, require_non_negative, require_positive, summarize_scopes,)
-from window_capture_environment import make_runtime_launch_args  # noqa: E402
-from window_capture_logs import (LOG_TAIL_CHAR_LIMIT, find_log_messages, wait_for_process_log_message, wait_while_running)  # noqa: E402
-from window_capture_termination import CaptureProcessTermination
-from window_capture_smoke import (  # noqa: E402
-    run_smoke_main, STRICT_LOG_FAILURE_MESSAGES, SmokeFailure, WindowsCapture, build_launch_environment, collect_log_delta, create_capture_backend, ensure_process_running, launch_logserver, launch_testbed,
-    require_normal_process_exit, shutdown_logserver_and_collect, write_json, )
-from window_capture_validation import validate_capture_result  # noqa: E402
+from benchmark.gpu_timing_parse import (
+    INTERVAL_RE,
+    load_name_symbols,
+    parse_timing_file,
+    require_non_negative,
+    require_positive,
+    summarize_scopes,
+)
+from capture.environment import make_runtime_launch_args, build_launch_environment
+from capture.logs import LOG_TAIL_CHAR_LIMIT, find_log_messages, wait_for_process_log_message, wait_while_running, collect_log_delta
+from capture.termination import CaptureProcessTermination
+from capture.outcome import run_smoke_main, STRICT_LOG_FAILURE_MESSAGES, SmokeFailure
+from capture.win32 import WindowsCapture
+from capture.runtime import create_capture_backend, launch_logserver, launch_testbed, shutdown_logserver_and_collect
+from capture.output_reader import ensure_process_running, require_normal_process_exit
+from capture.reporting import write_json
+from capture.validation import validate_capture_result
 from async_shadow_m4_lane import LaneStatus  # noqa: E402
 from async_shadow_m4_report import (  # noqa: E402
     AsyncShadowM4Report, RunResult, LIT_ASYNC, LIT_COLLECTION_ERROR, LIT_FAIL, LIT_GATES, LIT_NWB_ASYNC_SHADOW_M4_V3, LIT_PASS, LIT_PIXEL_DIFF, LIT_SCHEMA, LIT_SYNC, LIT_UTF_8, LIT_VERDICT, REQUIRED_ASYNC_SCOPES,

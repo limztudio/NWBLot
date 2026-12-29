@@ -1,6 +1,6 @@
 nwb_declare_static_library(nwb_pipeline_asset_gatherer)
 nwb_target_adhd_sources(nwb_pipeline_asset_gatherer NAMESPACE "NWB::Pipeline::AssetGatherer" SOURCES "${CMAKE_CURRENT_LIST_DIR}/*.adhd")
-target_link_libraries(nwb_pipeline_asset_gatherer PUBLIC nwb_pipeline_tools_common nwb_assets_volume_cook)
+target_link_libraries(nwb_pipeline_asset_gatherer PUBLIC nwb_pipeline_tools_common nwb_assets_gather nwb_assets_volume_cook)
 target_compile_definitions(nwb_pipeline_asset_gatherer PUBLIC NWB_COOK=1)
 
 function(nwb_declare_asset_gatherer target)

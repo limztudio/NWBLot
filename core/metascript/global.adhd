@@ -8,3 +8,19 @@ extern class IMetaReader;
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+[cpp_name("::NWB::Core::Metascript::MVector")]
+extern class AdhdCompilerList<T>{
+    mut T emplace_back(...);
+    void push_back(const T item);
+    void reserve(const usize count);
+    b8 empty()const;
+    usize size()const;
+    mut T operator[](const usize index);
+    const T operator[](const usize index)const;
+    mut T back();
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

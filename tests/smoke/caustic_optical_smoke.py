@@ -1,21 +1,20 @@
 #!/usr/bin/env python3
 """Separate reflection, camera-refraction and photon-caustic contributions in one actual static scene."""
 
-from reflection_image_analysis import ReflectionImageAnalysis
-
 import argparse
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 
-import caustic_quality_smoke
-from caustic_optical_image_evidence import VARIANTS, CausticOpticalImageEvidence
-from smoke_capture_suite import build_window_capture_command, run_window_capture_subprocess, write_evidence_gallery_report
-from renderer_workload_log_policy import LIT_HARDWARE_TRANSPARENT_SHADOW_DISPATCH_LOG
-from window_capture_image_codec import Bmp24Codec
-from window_capture_smoke import SKIP_EXIT_CODE, SmokeFailure
+import caustic.quality as caustic_quality_smoke
+from benchmark.workload_log_policy import LIT_HARDWARE_TRANSPARENT_SHADOW_DISPATCH_LOG
+from capture.image_codec import Bmp24Codec
+from capture.outcome import SKIP_EXIT_CODE, SmokeFailure
+from capture.suite import build_window_capture_command, run_window_capture_subprocess, write_evidence_gallery_report
+from caustic.optical_image_evidence import VARIANTS, CausticOpticalImageEvidence
+from reflection.image_analysis import ReflectionImageAnalysis
 
 LIT_GPU_VALIDATION = "--gpu-validation"
 
@@ -35,8 +34,6 @@ LIT_UTF_8 = "utf-8"
 LIT_STORE_TRUE = "store_true"
 LIT_MAIN = "__main__"
 LIT_APPEND = "append"
-
-
 
 
 def capture_environment(variant, software_ray_tracing=False, caustic_photon_grid_divisor=1):

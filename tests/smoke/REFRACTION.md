@@ -253,8 +253,8 @@ the same fixture and toolchain before launching either arm:
 2. Save the arm's compiled source bytes and a manifest with a nonempty
    `revision` string and `files` object mapping relative paths to SHA256 hashes,
    including the compiled fixture files
-   `tests/smoke/refraction_scenes_and_runtime.adhd` and
-   `tests/smoke/avboit_timing_render_pass.adhd`. Keep compilation and cooking
+   `tests/smoke/refraction/refraction_scenes_and_runtime.adhd` and
+   `tests/smoke/transparency/avboit_timing_render_pass.adhd`. Keep compilation and cooking
    separate from measured acquisition.
    The manifest records the compiled source state, and source manifests are
    checked against saved file bytes. The runner also requires identical

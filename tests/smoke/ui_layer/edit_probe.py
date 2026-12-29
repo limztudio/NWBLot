@@ -4,7 +4,7 @@ import math
 import re
 
 from probe_common import FrameProbeRecorder, NUMBER, text_hash
-from window_capture_smoke import SmokeFailure
+from capture.outcome import SmokeFailure
 from probe_reference import linear_channels, linear_rgb_bytes
 
 LIT_UTF_8 = "utf-8"

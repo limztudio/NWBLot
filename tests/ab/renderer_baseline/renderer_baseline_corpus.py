@@ -14,7 +14,7 @@ REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "tests" / "smoke"))
 
 from profiles import BaselineProfile, corpus_profile_names, get_profile  # noqa: E402
-from window_capture_smoke import SmokeFailure  # noqa: E402
+from capture.outcome import SmokeFailure
 
 
 LIT_FRAME_LOCKED = "frame-locked"

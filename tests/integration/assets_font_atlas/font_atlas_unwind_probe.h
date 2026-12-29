@@ -9,7 +9,7 @@
 
 
 #include <impl/assets_font_atlas/asset.adhd.h>
-#include <impl/assets_font_atlas/cook.adhd.h>
+#include <impl/assets_font_atlas/cook/font_atlas.adhd.h>
 #include <tests/common/gtest_sdk.h>
 #include <tests/common/memory_sdk.h>
 

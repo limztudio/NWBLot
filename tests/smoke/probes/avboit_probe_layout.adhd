@@ -1,0 +1,23 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_AvboitMaxVirtualCount = 257u;
+const u32 s_AvboitBoundaryCaseCount = 1050u;
+const u32 s_AvboitExhaustiveCaseCount = 2550u;
+const u32 s_AvboitRandomCaseCount = 512u;
+const u32 s_AvboitRandomCaseInitialSeed = 0x6b47c2d1u;
+const u32 s_AvboitRandomVirtualCountStride = 73u;
+const u32 s_AvboitRandomScenarioId = 11u;
+const u32 s_AvboitXorShift1 = 13u;
+const u32 s_AvboitXorShift2 = 17u;
+const u32 s_AvboitXorShift3 = 5u;
+const u32 s_AvboitCoverageWords = 9u;
+const u32 s_AvboitTotalCaseCount = s_AvboitBoundaryCaseCount + s_AvboitExhaustiveCaseCount + s_AvboitRandomCaseCount;
+const u32 s_AvboitVirtualCountCount = 21u;
+const u32 s_AvboitPhysicalCountCount = 5u;
+const u32 s_AvboitProbeControlWordCount = 8u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

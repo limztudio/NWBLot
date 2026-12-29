@@ -4,7 +4,7 @@ import time
 
 from combo_native import ComboNativeInput
 from edit_native import TEXT_SETTLE_SECONDS
-from window_capture_smoke import SmokeFailure
+from capture.outcome import SmokeFailure
 
 
 class SearchComboNativeInput(ComboNativeInput):

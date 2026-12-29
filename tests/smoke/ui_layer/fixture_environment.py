@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import platform
 
-from window_capture_environment import FRAMEBUFFER_CAPTURE_VARIABLES
+from capture.environment import FRAMEBUFFER_CAPTURE_VARIABLES
 
 LIT_DEFAULT = "default"
 LIT_ALTERNATE = "alternate"

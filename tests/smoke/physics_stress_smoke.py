@@ -2,27 +2,19 @@
 """Run the hardware-validated physics stress smoke test or multi-tier performance benchmark."""
 
 import argparse
+import re
+import sys
 from datetime import datetime, timezone
 from functools import partial
 from pathlib import Path
-import re
-import sys
 from types import SimpleNamespace
 from uuid import uuid4
 
-from smoke_failure_reporting import write_failure_report
-from window_capture_outcome import WindowsDesktopUnavailable
-from window_capture_smoke import (
-    SKIP_EXIT_CODE,
-    STRICT_LOG_FAILURE_MESSAGES,
-    SmokeFailure,
-    SmokeSkip,
-    build_launch_environment,
-    run_self_exiting_smoke_process,
-    write_json,
-)
-from window_capture_validation import validate_expected_log_text
-
+from capture.environment import build_launch_environment
+from capture.outcome import SKIP_EXIT_CODE, STRICT_LOG_FAILURE_MESSAGES, SmokeFailure, SmokeSkip, WindowsDesktopUnavailable
+from capture.reporting import write_failure_report, write_json
+from capture.runtime import run_self_exiting_smoke_process
+from capture.validation import validate_expected_log_text
 
 LIT_MAXIMUM_TIMEOUT_SECONDS = 600.0
 LIT_PHYSICS_STRESS_SMOKE = "Physics stress smoke"

@@ -6,7 +6,7 @@
 #include "sw_binding_slots.adhd"
 #include "shadow_heap_resources.adhd"
 #include "impl/ecs_render/scene/binding_slots.adhd"
-#include "impl/assets_graphics/common/math.adhd"
+#include "impl/graphics/common/math.adhd"
 #include "shadow_reproject_merge.adhd"
 #include "push_constants_types.adhd"
 

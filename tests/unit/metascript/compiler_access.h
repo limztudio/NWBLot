@@ -17,7 +17,7 @@
 #include <core/graphics/backend_selection/backend.h>
 #include <core/graphics/runtime/runtime.h>
 #include <core/metascript/parser.h>
-#include <core/task/gpu/task_graph.h>
+#include <core/task/gpu/graph/task_graph.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

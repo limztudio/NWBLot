@@ -161,20 +161,22 @@ to call it. The gather entry point is `NWB::Pipeline::AssetGatherer::GatherAsset
 declared with `AssetGatherOptions` in `pipeline/asset_gatherer/gather.adhd`; link
 `nwb_pipeline_asset_gatherer` to call it. The library has no built-in filesystem or merge
 implementation. Link the desired registrations and set `AssetGatherOptions::filesystem` to the
-registered name when more than one is present. Each tool is authored in `.adhd` and owns its orchestration API and
-implementation alongside the shared pipeline CLI/workspace layer (`nwb_pipeline_tools_common`
-with `pipeline/command_line.adhd` and `pipeline/root_discovery.adhd`, `pipeline/cook_workspace.{h,adhd}`,
-`pipeline/volume_workspace.{h,adhd}`, `pipeline/dependency_computer/dependency_workspace.{h,adhd}`,
-and `utilities/cli/` for `nwb_tool_cli` / `nwb_target_console_entry`). Shared artifact, cache and manifest validation lives
+registered name when more than one is present.
+
+The [shared workspace](cook_workspace.adhd) owns allocation and input catalogs. The builder
+uses [volume preparation](asset_builder/volume_preparation.adhd) for cook registration, cache
+entries and manifest writers. The gatherer uses a [built-asset reader](asset_gatherer/built_asset_reader.adhd)
+and [merge callbacks](asset_gatherer/merge.adhd). Both use the [volume manifest](volume_workspace.adhd).
+The dependency computer has its own [discovery workspace](dependency_computer/dependency_workspace.adhd).
+Shared artifact, cache and manifest validation lives
 in `core/assets/volume`. Each filesystem owns publication of its storage format. Asset codecs,
 metadata parsers and build registrations remain in their owning asset modules.
 
-Library callers gathering independently built graphics assets configure
-`NWB::Pipeline::AssetGatherer::AssetGatherOptions::mergePayloads` (`NWB::Pipeline::GatherMergeCallback`):
-C++ callers may assign `NWB::Core::Assets::QueryAutoCollectedAssetGatherMerge(scratchArena)`
-(`core/assets/gather_merge_registry.h`), while `.adhd` callers use
-`NWB::Pipeline::RegisteredGatherMerge(workspace)` (`pipeline/volume_workspace.adhd`).
-The graphics asset implementation self-registers its merge hook; the gather tool consumes the core registration contract.
+For independently built graphics assets, configure
+`NWB::Pipeline::AssetGatherer::AssetGatherOptions::mergePayloads` with a `NWB::Pipeline::GatherMergeCallback`.
+C++ callers get the registered merge function from `NWB::Core::Assets::QueryAutoCollectedAssetGatherMerge(scratchArena)`
+in the [gather registry](../core/assets/gather/merge_registry.h). ADHD callers use
+`NWB::Pipeline::RegisteredGatherMerge(workspace)`. The graphics gather provider registers its own merge hook.
 The generic gather API also accepts a project callback for other metadata merge
 contracts. An `AssetGatherMergeFunction` callback receives the duplicate virtual identity,
 the incoming payload bytes, the operation scratch arena, and an existing payload

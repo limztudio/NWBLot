@@ -5,15 +5,16 @@
 import argparse
 import json
 import math
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 
-from reflection_csg_context_evidence import LIT_CONTEXT_CAPTURES_COMPLETE, ReflectionCsgContextEvidence
-from reflection_csg_context_images import LIT_CONTEXT_TRANSITION_BMP, ReflectionCsgContextImageEvidence
-from reflection_smoke import DEFAULT_RAY_BUDGET, capture_environment
-from smoke_capture_suite import add_capture_suite_arguments
-from window_capture_smoke import SKIP_EXIT_CODE, SmokeFailure
+from capture.outcome import SKIP_EXIT_CODE, SmokeFailure
+from capture.suite import add_capture_suite_arguments
+from reflection.capture import capture_environment
+from reflection.csg_context_evidence import LIT_CONTEXT_CAPTURES_COMPLETE, ReflectionCsgContextEvidence
+from reflection.csg_context_images import LIT_CONTEXT_TRANSITION_BMP, ReflectionCsgContextImageEvidence
+from reflection.statistics import DEFAULT_RAY_BUDGET
 
 LIT_CAPTURE_TIMEOUT_MARGIN_SECONDS = 90
 
@@ -26,8 +27,6 @@ LIT_UTF_8 = "utf-8"
 LIT_METRICS = "metrics"
 
 CASE = "optical_csg_context_transition"
-
-
 
 
 def main(argv):

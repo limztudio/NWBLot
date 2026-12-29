@@ -4,7 +4,7 @@
 
 #include "light_space_view_types.adhd"
 #include "csg_shadow_constants.adhd"
-#include "impl/assets_graphics/common/math.adhd"
+#include "impl/graphics/common/math.adhd"
 #include "impl/ecs_render/deferred/bindless_resources.adhd"
 #include "push_constants_types.adhd"
 

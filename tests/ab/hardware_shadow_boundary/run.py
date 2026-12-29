@@ -32,11 +32,9 @@ LIT_TESTS_DIRECTORY = "tests"
 
 
 REPO = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(REPO / LIT_TESTS_DIRECTORY / "ab"))
 sys.path.insert(0, str(REPO / LIT_TESTS_DIRECTORY / "smoke"))
 
-from gpu_timing_parse import (  # noqa: E402
-    load_name_symbols, parse_timing_file, require_non_negative, require_positive, summarize_scopes,)
+from benchmark.gpu_timing_parse import load_name_symbols, parse_timing_file, require_non_negative, require_positive, summarize_scopes
 from hardware_shadow_report import (  # noqa: E402
     HardwareShadowReport,
     RunResult,
@@ -49,13 +47,14 @@ from hardware_shadow_report import (  # noqa: E402
     LIT_VERDICT,
     OPTIONAL_COMPARISON_SCOPES,
 )
-from window_capture_environment import make_runtime_launch_args  # noqa: E402
-from window_capture_logs import (find_log_messages, wait_for_process_log_message, wait_while_running)  # noqa: E402
-from window_capture_termination import CaptureProcessTermination
-from window_capture_smoke import (  # noqa: E402
-    SKIP_EXIT_CODE, STRICT_LOG_FAILURE_MESSAGES, SmokeFailure, SmokeSkip, build_launch_environment, create_capture_backend, ensure_process_running, launch_logserver, launch_testbed, require_normal_process_exit,
-    shutdown_logserver_and_collect, write_json, )
-from window_capture_validation import validate_capture_result  # noqa: E402
+from capture.environment import make_runtime_launch_args, build_launch_environment
+from capture.logs import find_log_messages, wait_for_process_log_message, wait_while_running
+from capture.termination import CaptureProcessTermination
+from capture.outcome import SKIP_EXIT_CODE, STRICT_LOG_FAILURE_MESSAGES, SmokeFailure, SmokeSkip
+from capture.runtime import create_capture_backend, launch_logserver, launch_testbed, shutdown_logserver_and_collect
+from capture.output_reader import ensure_process_running, require_normal_process_exit
+from capture.reporting import write_json
+from capture.validation import validate_capture_result
 
 LIT_HEALTHY_EXECUTABLE = "--healthy-executable"
 LIT_BASELINE_EXECUTABLE_2 = "--baseline-executable"

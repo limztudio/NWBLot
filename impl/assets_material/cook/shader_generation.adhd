@@ -1,0 +1,154 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_material/cook/entry.adhd>
+#include <impl/assets_material/cook/material_shadow_dispatch.adhd>
+#include <impl/assets_adhd/interface_dispatch.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 AssignMaterialShadingModelIds(mut Span<MaterialCookEntry> entries){
+    Vector<StringView> bxdfNames;
+    bxdfNames.reserve(entries.size());
+    for(const MaterialCookEntry entry : entries){
+        if(!ValidateDeferredBxdfSource(entry.virtualPathText(), entry.bxdfName))
+            return false;
+        bxdfNames.push_back(StringView(entry.bxdfName));
+    }
+    SortUniqueSequence<StringView>(bxdfNames);
+    if(!ValidateMaterialShaderStageCount(bxdfNames.size(), "deferred bxdfs"))
+        return false;
+    for(mut MaterialCookEntry entry : entries){
+        const usize index = LowerBoundValueIndex<StringView>(bxdfNames, StringView(entry.bxdfName));
+        assert(index < bxdfNames.size() && bxdfNames[index] == entry.bxdfName);
+        entry.shadingModelId = cast<u32>(index);
+    }
+    Vector<StringView> surfaceNames;
+    surfaceNames.reserve(entries.size());
+    for(const MaterialCookEntry entry : entries){
+        if(!entry.surfaceName.empty())
+            surfaceNames.push_back(StringView(entry.surfaceName));
+    }
+    SortUniqueSequence<StringView>(surfaceNames);
+    if(!ValidateMaterialShaderStageCount(surfaceNames.size(), "material surfaces"))
+        return false;
+    for(mut MaterialCookEntry entry : entries){
+        if(entry.surfaceName.empty()){
+            entry.surfaceDispatchId = s_NoSurfaceDispatchId;
+            continue;
+        }
+        const usize index = LowerBoundValueIndex<StringView>(surfaceNames, StringView(entry.surfaceName));
+        assert(index < surfaceNames.size() && surfaceNames[index] == entry.surfaceName);
+        entry.surfaceDispatchId = cast<u32>(index);
+    }
+    return true;
+}
+
+Expected<ShaderInterfaceDispatchTable> BuildDeferredBxdfDispatchTable(const StringView bxdfInterfaceName, const Span<Path> includeDirectories, const Span<MaterialCookEntry> entries){
+    if(bxdfInterfaceName.empty()){
+        error("Deferred bxdf dispatch: interface name cannot be empty");
+        return MakeUnexpected(Failure());
+    }
+    usize slots = 0u;
+    for(const MaterialCookEntry entry : entries){
+        if(!entry.bxdfSource.empty())
+            slots = Max(slots, ResolveDispatchSlotTableCapacity(true, entry.shadingModelId));
+    }
+    Vector<StringView> sources;
+    Vector<StringView> names;
+    sources.resize(slots);
+    names.resize(slots);
+    for(const MaterialCookEntry entry : entries){
+        if(entry.bxdfSource.empty())
+            continue;
+        if(!ValidateUniqueDeferredBxdfSlot(entry.shadingModelId, sources[entry.shadingModelId], entry.bxdfSource))
+            return MakeUnexpected(Failure());
+        sources[entry.shadingModelId] = entry.bxdfSource;
+        names[entry.shadingModelId] = entry.bxdfName;
+    }
+
+    ShaderInterfaceDispatchTable table;
+    table.interfaceName.assign(bxdfInterfaceName);
+    String className;
+    String errMsg;
+    for(usize id = 0u; id < slots; ++id){
+        if(sources[id].empty())
+            continue;
+        className.clear();
+        errMsg.clear();
+        if(!ExtractAdhdAttributedInterfaceClass(Path(sources[id]), includeDirectories, s_MaterialBxdfAttrName, bxdfInterfaceName, names[id], className, errMsg)){
+            error("Deferred bxdf dispatch: model id {} failed to inspect '{}': {}", id, sources[id], errMsg);
+            return MakeUnexpected(Failure());
+        }
+        AppendArenaElement<ShaderInterfaceDispatchEntry>(table.entries);
+        mut ShaderInterfaceDispatchEntry dst = table.entries[table.entries.size() - 1u];
+        dst.dispatchId = cast<u32>(id);
+        dst.className.assign(StringView(className));
+        dst.sourcePath.assign(sources[id]);
+    }
+    return table;
+}
+
+Expected<ShaderInterfaceDispatchTable> BuildShadowSurfaceDispatchTable(const StringView surfaceInterfaceName, const Span<Path> includeDirectories, const Span<MaterialInterfaceEntry> interfaces, const Span<MaterialCookEntry> entries){
+    if(surfaceInterfaceName.empty()){
+        error("Shadow surface dispatch: interface name cannot be empty");
+        return MakeUnexpected(Failure());
+    }
+    usize slots = 0u;
+    for(const MaterialCookEntry entry : entries){
+        if(!entry.surfaceSource.empty())
+            slots = Max(slots, ResolveDispatchSlotTableCapacity(true, entry.surfaceDispatchId));
+    }
+    Vector<StringView> surfaces;
+    Vector<StringView> surfaceNames;
+    Vector<StringView> interfaceNames;
+    surfaces.resize(slots);
+    surfaceNames.resize(slots);
+    interfaceNames.resize(slots);
+    for(const MaterialCookEntry entry : entries){
+        if(entry.surfaceSource.empty())
+            continue;
+        const u32 id = entry.surfaceDispatchId;
+        if(!ValidateUniqueShadowSurfaceDispatchSlot(id, surfaces[id], entry.surfaceSource, interfaceNames[id], entry.materialInterface))
+            return MakeUnexpected(Failure());
+        surfaces[id] = entry.surfaceSource;
+        surfaceNames[id] = entry.surfaceName;
+        interfaceNames[id] = entry.materialInterface;
+    }
+    const Expected<MaterialInterfaceLookup> lookup = BuildMaterialInterfaceLookup(interfaces);
+    if(!lookup.has_value())
+        return MakeUnexpected(Failure());
+
+    ShaderInterfaceDispatchTable table;
+    table.interfaceName.assign(surfaceInterfaceName);
+    String className;
+    String errMsg;
+    for(usize id = 0u; id < slots; ++id){
+        if(surfaces[id].empty())
+            continue;
+        const Expected<Name> name = ReadMaterialCookName(interfaceNames[id]);
+        if(!name.has_value() || !lookup.value().contains(name.value())){
+            error("Shadow surface dispatch: model id {} references unknown material interface '{}'", id, interfaceNames[id]);
+            return MakeUnexpected(Failure());
+        }
+        className.clear();
+        errMsg.clear();
+        if(!ExtractAdhdAttributedInterfaceClass(Path(surfaces[id]), includeDirectories, s_MaterialSurfaceAttrName, surfaceInterfaceName, surfaceNames[id], className, errMsg)){
+            error("Shadow surface dispatch: model id {} failed to inspect '{}': {}", id, surfaces[id], errMsg);
+            return MakeUnexpected(Failure());
+        }
+        AppendArenaElement<ShaderInterfaceDispatchEntry>(table.entries);
+        mut ShaderInterfaceDispatchEntry dst = table.entries[table.entries.size() - 1u];
+        dst.dispatchId = cast<u32>(id);
+        dst.className.assign(StringView(className));
+        dst.sourcePath.assign(surfaces[id]);
+    }
+    return table;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

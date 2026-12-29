@@ -1,0 +1,27 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_name("::NWB::Core::Assets::AssetsVolumeCookDetail::AssetVolumePayloadIdentity")]
+extern class CookPayloadIdentity{
+    u64 payloadSize;
+    u64 payloadHash;
+    u64 cookKeyHash;
+};
+
+[cpp_name("::NWB::Core::Assets::AssetsVolumeCookDetail::AssetVolumePackEntry")]
+extern class CookPackEntry{
+    Name virtualPath;
+    CookPayloadIdentity identity;
+    Vector<u8> payloadBytes;
+};
+
+[cpp_name("::NWB::Core::Assets::AssetsVolumeCookDetail::AssetVolumePackManifest")]
+extern class CookPackManifest{
+    Vector<CookPackEntry> entries;
+    u64 plannedFileCount;
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

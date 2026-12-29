@@ -3,7 +3,7 @@ from __future__ import annotations
 import ctypes
 import time
 
-from window_capture_smoke import SmokeFailure
+from capture.outcome import SmokeFailure
 
 LIT_TYPE = "type"
 LIT_SELECTION = "selection"

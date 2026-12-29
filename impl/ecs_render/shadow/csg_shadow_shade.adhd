@@ -2,11 +2,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "impl/assets_graphics/common/shader_math.adhd"
+#include "impl/graphics/common/shader_math.adhd"
 #include "csg_shadow_resources.adhd"
 #include "light_space_scene.adhd"
 #include "shadow_surface.adhd"
-#include "impl/ecs_render/mesh/surface_dispatch.adhd"
+#include "impl/ecs_render/material/surface_dispatch.adhd"
 #include "shadow_integrate.adhd"
 #include "impl/ecs_render/bvh/triangle_geometry.adhd"
 

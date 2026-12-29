@@ -7,7 +7,7 @@
 
 #include <engine_namespace.h>
 
-#include <core/assets/cook_metadata.h>
+#include <core/assets/cook/cook_metadata.h>
 #include <tests/common/memory_sdk.h>
 
 

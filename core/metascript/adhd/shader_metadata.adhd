@@ -1,0 +1,80 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_name("::NWB::Core::Metascript::Adhd::ShaderCapabilityInfo")]
+extern class AdhdShaderCapability{
+    u32 bit;
+    StringView slangCapability;
+    b8 requiresSpirv16;
+    b8 requiresVulkanMemoryModel;
+};
+
+[cpp_name("::NWB::Core::Metascript::Adhd::s_ShaderCapabilityTable")]
+extern const Span<AdhdShaderCapability> s_AdhdCapabilities;
+
+[cpp_name("::NWB::Core::Metascript::Adhd::s_Spirv15BaselineCapabilities")]
+extern const Span<StringView> s_AdhdSpirvBaseline;
+
+[cpp_name("::NWB::Core::Metascript::Adhd::s_Spirv15TargetProfile")]
+extern const StringView s_AdhdSpirv15;
+
+[cpp_name("::NWB::Core::Metascript::Adhd::s_Spirv16TargetProfile")]
+extern const StringView s_AdhdSpirv16;
+
+[cpp_name("::NWB::Core::Metascript::Adhd::s_SpvVulkanMemoryModelCapability")]
+extern const StringView s_AdhdVulkanMemoryModel;
+
+[cpp_name("::NWB::Core::Metascript::Adhd::s_SpvReplicatedCompositesCapability")]
+extern const StringView s_AdhdReplicatedComposites;
+
+[cpp_name("::NWB::Core::Metascript::Adhd::ScannedSourceDirective")]
+extern class CompilerSourceDirective{
+    GlobalString name;
+    GlobalString rawLine;
+    u8 kind;
+    b8 isSlangHeader;
+};
+
+[cpp_name("::NWB::Core::Metascript::Adhd::ShaderMetadataExtractor::ScanSourceDirectives")]
+extern b8 ReadAdhdDirectives(const StringView source, mut GlobalAllocator storage, mut AdhdCompilerList<CompilerSourceDirective> scanned);
+
+[cpp_name("::NWB::Core::Metascript::Adhd::ShaderMetadataExtractor::ScanInterfaceDispatchUsages")]
+extern b8 ReadAdhdDispatchNames(const StringView source, mut GlobalAllocator storage, mut AdhdCompilerList<GlobalString> names);
+
+[cpp_name("::NWB::Core::Metascript::Adhd::ShaderMetadataExtractor::FormatGpuTemplateMangledSuffix")]
+extern GlobalString AdhdMangledSuffix(const StringView signature, mut GlobalAllocator storage);
+
+[cpp_name("::NWB::Core::Metascript::Adhd::ShaderMetadataExtractor::FormatGpuTemplateEntryBase")]
+extern GlobalString AdhdEntryBase(const StringView target, const StringView suffix, mut GlobalAllocator storage);
+
+[cpp_name("::NWB::Core::Metascript::Adhd::ExtractedShaderDefine")]
+extern class CompilerShaderDefine{
+    GlobalString name;
+    AdhdCompilerList<GlobalString> values;
+};
+
+[cpp_name("::NWB::Core::Metascript::Adhd::ExtractedShaderEntry")]
+extern class CompilerShaderEntry{
+    GlobalString name;
+    GlobalString stage;
+    GlobalString entryPoint;
+    GlobalString meshComputeShadowEntryPoint;
+    AdhdCompilerList<CompilerShaderDefine> defines;
+};
+
+[cpp_name("::NWB::Core::Metascript::Adhd::ShaderMetadataOptions")]
+extern class AdhdMetadataOptions{
+    Span<StringView> reservedDefines;
+    StringView meshComputeEmulationDefine;
+};
+
+[cpp_name("::NWB::Core::Metascript::Adhd::ShaderMetadataExtractor::ExtractFromSource")]
+extern b8 ReadAdhdShaderEntries(
+    mut GlobalAllocator storage, mut AdhdCompilerList<CompilerShaderEntry> entries, mut AdhdCompilerList<MetascriptParseError> errors,
+    const StringView text, const StringView path, const AdhdMetadataOptions options
+);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

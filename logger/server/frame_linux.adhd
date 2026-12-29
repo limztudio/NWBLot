@@ -9,7 +9,7 @@
 
 
 #if defined(NWB_LOGSERVER_LINUX)
-[cpp_header("<global/posix_signal_event.h>"), cpp_name("::PosixSignalEvent")]
+[cpp_header("<global/posix/signal_event.h>"), cpp_name("::PosixSignalEvent")]
 extern class ExitSignals{
     b8 listen(const ProcessSignal first, const ProcessSignal second);
     b8 wait()const;

@@ -31,7 +31,7 @@ A separate diagnostic launch of either benchmark may set `NWB_STRESS_FRAME_GRAPH
 
 On Windows, the M4 capture path restores, raises, and foregrounds the benchmark window before waiting for that
 held-frame marker. It uses `WindowsCapture.prepare_raw_client_window` / `capture_prepared_raw_client_window` in
-`tests/smoke/window_capture_win32.py` (shared with `renderer_baseline` and UI smokes), requiring
+`tests/smoke/capture/win32.py` (shared with `renderer_baseline` and UI smokes), requiring
 `DwmSetWindowAttribute(DWMWA_WINDOW_CORNER_PREFERENCE=33, DWMWCP_DONOTROUND=1)` and `DwmFlush` to succeed before the
 raw client-area screen capture. Specific to M4, `prepare_m4_client_area` obtains the actual client rectangle in screen
 coordinates and moves the pointer to its center before waiting for the held-frame marker and the existing settle

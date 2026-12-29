@@ -1,0 +1,5 @@
+if(TARGET testbed OR (TARGET nwb_loader AND TARGET nwb_asset_builder))
+    nwb_add_python_unit(nwb_launcher_unit "${PROJECT_SOURCE_DIR}" "test_launcher_*.py")
+    nwb_add_python_unit(nwb_launcher_process_unit "${PROJECT_SOURCE_DIR}" "test_process_*.py")
+    nwb_add_python_unit(nwb_launcher_pipeline_unit "${PROJECT_SOURCE_DIR}" "test_pipeline.py")
+endif()

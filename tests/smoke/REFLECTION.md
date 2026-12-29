@@ -282,7 +282,7 @@ and `render.reflection_spatial` when enabled.
 
 The benchmark checks coverage for the passes active on each route. Decode
 opt/fin scope hashes with the matching `.namesym` file using
-`tests/ab/gpu_timing_parse.py`.
+`tests/smoke/benchmark/gpu_timing_parse.py`.
 
 Timing-file records expose `window_avg_ms`, `window_min_ms`, and `window_max_ms`, and
 `published_windows` for publication-window totals and their count. Both parsers require
@@ -387,7 +387,7 @@ contracts, independent unsuppressed coincident instances, five active media, a o
 after three queries. Each optical capture verifies GPU validation (when enabled),
 completed counters, and independent image analysis.
 
-`reflection_optical_reference.py` uses float64 plane, convex-box and authored
+[`reflection/optical_reference.py`](reflection/optical_reference.py) uses float64 plane, convex-box and authored
 triangle intersections, exact unpolarized dielectric Fresnel and Snell's law.
 Unit-distance transmission is half-quantized exactly as authored and integrated
 over world-space segment lengths. Camera-radiance transport includes

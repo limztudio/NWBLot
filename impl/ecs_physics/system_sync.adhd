@@ -2,10 +2,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_physics/sync_colliders.adhd>
-#include <impl/ecs_physics/sync_joints.adhd>
-#include <impl/ecs_physics/sync_lifecycle.adhd>
-#include <impl/ecs_physics/sync_write_back.adhd>
+#include <impl/ecs_physics/sync/colliders.adhd>
+#include <impl/ecs_physics/sync/joints.adhd>
+#include <impl/ecs_physics/sync/lifecycle.adhd>
+#include <impl/ecs_physics/sync/write_back.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

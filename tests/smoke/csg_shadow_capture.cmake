@@ -1,7 +1,7 @@
         set(_nwb_csg_shadow_runtime_root "${CMAKE_BINARY_DIR}/Testing/csg_shadow_smoke_runtime/$<CONFIG>")
         nwb_declare_executable(nwb_csg_shadow_smoke)
         nwb_target_adhd_sources(nwb_csg_shadow_smoke NAMESPACE "NWB::Tests::Smoke" SOURCES
-            "${CMAKE_CURRENT_LIST_DIR}/csg_shadow_probes_and_atlas.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/csg/csg_shadow_probes_and_atlas.adhd"
             "${CMAKE_CURRENT_LIST_DIR}/subsystems/csg_shadow_subsystem.adhd"
         )
         nwb_configure_runtime_smoke_target(nwb_csg_shadow_smoke "${_nwb_csg_shadow_runtime_root}" "project/project"
@@ -48,7 +48,7 @@
         set(_nwb_csg_caustic_runtime_root "${CMAKE_BINARY_DIR}/Testing/csg_caustic_smoke_runtime/$<CONFIG>")
         nwb_declare_executable(nwb_csg_caustic_smoke)
         nwb_target_adhd_sources(nwb_csg_caustic_smoke NAMESPACE "NWB::Tests::Smoke" SOURCES
-            "${CMAKE_CURRENT_LIST_DIR}/csg_shadow_probes_and_atlas.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/csg/csg_shadow_probes_and_atlas.adhd"
             "${CMAKE_CURRENT_LIST_DIR}/subsystems/csg_shadow_subsystem.adhd"
         )
         nwb_configure_runtime_smoke_target(nwb_csg_caustic_smoke "${_nwb_csg_caustic_runtime_root}" "project/project"

@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <pipeline/asset_gatherer/merge.adhd>
 #include <pipeline/volume_workspace.adhd>
 #include "path_sdk.adhd"
 #include <tests/common/memory.adhd>
@@ -36,9 +37,9 @@ extern Expected<GlobalString> DeriveOwnedPathText(const auto root, const StringV
 extern mut HeapStorageVector<Entry> GraphicsRegistryEntries<Entry>(mut CookEntryRegistry registry, const Name type);
 [cpp_name("::NWB::Tests::GraphicsCookToolSdk::HasBucket")]
 extern b8 HasCookEntryRegistryBucket(const CookEntryRegistry registry, const Name type);
-[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::ParseAssetMetadata")]
+[cpp_header("<core/assets/cook/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::ParseAssetMetadata")]
 extern b8 ParseGraphicsAssetMetadata(mut auto outputStorage, mut auto scheduler, mut auto scratch, mut ParsedAssetMetadata metadata, const auto files, const auto repoRoot, const auto logicRoots, const auto subsystemRoots, const auto shaderRoots, const auto cache);
-[cpp_header("<core/assets/cook_metadata_internal.h>"), cpp_name("::NWB::Core::Assets::CookMetadataDetail::CopyPairedSidecarRules")]
+[cpp_header("<core/assets/cook/cook_metadata_internal.h>"), cpp_name("::NWB::Core::Assets::CookMetadataDetail::CopyPairedSidecarRules")]
 extern void CopyGraphicsSidecarRules(mut ScratchStorageVector<AssetPairedSidecarRule> rules);
 [cpp_header("<core/assets/paths.h>"), cpp_name("::NWB::Core::Assets::ResolveVirtualAssetPath")]
 extern Expected<GlobalPath> ResolveGraphicsVirtualPath(const auto roots, const StringView path, mut auto owner, mut auto scratch);
@@ -47,9 +48,9 @@ extern void CountGraphicsNativeBytes(mut CountingByteOutput counter, const Platf
 [cpp_header("<core/assets/input_list.h>"), cpp_name("::NWB::Core::Assets::EncodeAssetInputList")]
 extern Expected<PathScratchString> EncodeGraphicsInputs(const auto inputs, mut auto scratch);
 
-[cpp_header("<core/assets/cook_metadata_internal.h>"), cpp_name("::std::pair<::NWB::Core::Assets::CookMetadataDetail::DiscoveredPathSet::iterator, bool>")]
+[cpp_header("<core/assets/cook/cook_metadata_internal.h>"), cpp_name("::std::pair<::NWB::Core::Assets::CookMetadataDetail::DiscoveredPathSet::iterator, bool>")]
 extern class InsertedPath{ b8 second; };
-[cpp_header("<core/assets/cook_metadata_internal.h>"), cpp_name("::NWB::Core::Assets::CookMetadataDetail::DiscoveredPathSet")]
+[cpp_header("<core/assets/cook/cook_metadata_internal.h>"), cpp_name("::NWB::Core::Assets::CookMetadataDetail::DiscoveredPathSet")]
 extern class DiscoveredPathSet{
     void reserve(const usize count);
     InsertedPath insert(const PathScratchString path);
@@ -72,7 +73,7 @@ extern class TestAString{
     b8 empty()const;
     void push_back(const u8 byte);
 };
-[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::NwbFileAssetCacheRecord")]
+[cpp_header("<core/assets/cook/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::NwbFileAssetCacheRecord")]
 extern class NwbFileAssetCacheRecord{
     GlobalPath cacheFilePath;
     GlobalString sourcePathText;
@@ -81,7 +82,7 @@ extern class NwbFileAssetCacheRecord{
     b8 loadedFromCache;
     b8 canWriteCache;
 };
-[cpp_header("<core/assets/built_asset_format.h>"), cpp_name("::NWB::Core::Assets::BuiltAssetFileHeader")]
+[cpp_header("<core/assets/cook/built_asset_format.h>"), cpp_name("::NWB::Core::Assets::BuiltAssetFileHeader")]
 extern class BuiltAssetFileHeader{
     u32 magic;
     u16 version;
@@ -92,16 +93,16 @@ extern class BuiltAssetFileHeader{
     u64 payloadSectionSize;
     u64 payloadSectionHashFnv64;
 };
-[cpp_header("<core/assets/cook_paths.h>"), cpp_name("::NWB::Core::Assets::AssetRootResolutionFailure::Enum")]
+[cpp_header("<core/assets/cook/cook_paths.h>"), cpp_name("::NWB::Core::Assets::AssetRootResolutionFailure::Enum")]
 extern enum AssetRootResolutionFailure : u8{ ResolvePath };
-[cpp_header("<core/assets/cook_paths.h>"), cpp_name("::NWB::Core::Assets::AssetRootResolutionError")]
+[cpp_header("<core/assets/cook/cook_paths.h>"), cpp_name("::NWB::Core::Assets::AssetRootResolutionError")]
 extern class AssetRootResolutionError{
     GlobalPath inputPath;
     usize sourceIndex;
     AssetRootResolutionFailure reason;
     ErrorCode error;
 };
-[cpp_header("<core/assets/cook_paths.h>"), cpp_name("::NWB::Core::Assets::ResolveAssetRoots")]
+[cpp_header("<core/assets/cook/cook_paths.h>"), cpp_name("::NWB::Core::Assets::ResolveAssetRoots")]
 extern Expected<HeapStorageVector<ResolvedAssetRoot>, AssetRootResolutionError> ResolveGraphicsRoots(const auto root, const auto sources, const b8 infer, const AssetRootDuplicatePolicy policy, mut auto scratch);
 [cpp_name("::NWB::Tests::GraphicsCookToolSdk::PrepareCacheRecord")]
 extern void PrepareGraphicsCacheRecord(...);
@@ -141,11 +142,11 @@ extern mut AssetByteBuffer GraphicsCodecBytes(mut auto buffer);
 
 [cpp_header("<core/assets/input_list.h>"), cpp_name("::NWB::Core::Assets::ReadAssetInputList")]
 extern b8 ReadGraphicsInputList(mut auto outputs, mut auto scratch, const auto path, const b8 resolve);
-[cpp_header("<core/assets/built_asset_format.h>"), cpp_name("::NWB::Core::Assets::s_BuiltAssetMagic")]
+[cpp_header("<core/assets/cook/built_asset_format.h>"), cpp_name("::NWB::Core::Assets::s_BuiltAssetMagic")]
 extern const u32 s_BuiltAssetMagic;
-[cpp_header("<core/assets/built_asset_format.h>"), cpp_name("::NWB::Core::Assets::s_BuiltAssetVersion")]
+[cpp_header("<core/assets/cook/built_asset_format.h>"), cpp_name("::NWB::Core::Assets::s_BuiltAssetVersion")]
 extern const u16 s_BuiltAssetVersion;
-[cpp_header("<core/assets/built_asset_format.h>"), cpp_name("::NWB::Core::Assets::s_BuiltAssetFlagStandalone")]
+[cpp_header("<core/assets/cook/built_asset_format.h>"), cpp_name("::NWB::Core::Assets::s_BuiltAssetFlagStandalone")]
 extern const u32 s_BuiltAssetFlagStandalone;
 [cpp_header("<tests/integration/assets_graphics/step2_unwind_probe.h>"), cpp_name("::NWB::Tests::AssetsGraphicsStep2Probe::VerifyFindOrBuildMaterialTypedLayoutOom")]
 extern b8 VerifyFindOrBuildMaterialTypedLayoutOom(const auto entryA, const Name nameA, const auto entryB, const Name nameB);

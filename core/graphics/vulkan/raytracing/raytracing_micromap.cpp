@@ -1,0 +1,362 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "raytracing_internal.h"
+#include <core/graphics/vulkan/arena_names.h>
+
+#include <core/common/log.h>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_VULKAN_BEGIN
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+namespace VulkanDetail{
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+using MicromapUsageVector = Vector<VkMicromapUsageEXT, Alloc::ScratchArena>;
+VkOpacityMicromapFormatEXT ConvertOpacityMicromapFormat(const OpacityMicromapFormat::Enum format)noexcept{
+    switch(format){
+    case OpacityMicromapFormat::OC1_2_State:
+        return VK_OPACITY_MICROMAP_FORMAT_2_STATE_EXT;
+    case OpacityMicromapFormat::OC1_4_State:
+        return VK_OPACITY_MICROMAP_FORMAT_4_STATE_EXT;
+    default:
+        return VK_OPACITY_MICROMAP_FORMAT_MAX_ENUM_KHR;
+    }
+}
+
+Expected<VkBuildMicromapFlagsEXT> ConvertOpacityMicromapBuildFlags(const RayTracingOpacityMicromapBuildFlags::Mask flags, TStringView operation){
+    constexpr u8 s_KnownFlags = RayTracingOpacityMicromapBuildFlags::FastTrace | RayTracingOpacityMicromapBuildFlags::FastBuild | RayTracingOpacityMicromapBuildFlags::AllowCompaction;
+    if((static_cast<u8>(flags) & static_cast<u8>(~s_KnownFlags)) != 0u){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to {}: opacity micromap build flags contain unknown bits"), operation);
+        return MakeUnexpected(Failure{});
+    }
+    if((flags & RayTracingOpacityMicromapBuildFlags::FastTrace) && (flags & RayTracingOpacityMicromapBuildFlags::FastBuild)){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to {}: fast-trace and fast-build flags are mutually exclusive"), operation);
+        return MakeUnexpected(Failure{});
+    }
+
+    VkBuildMicromapFlagsEXT nativeFlags = 0u;
+    if(flags & RayTracingOpacityMicromapBuildFlags::FastTrace)
+        nativeFlags |= VK_BUILD_MICROMAP_PREFER_FAST_TRACE_BIT_EXT;
+    if(flags & RayTracingOpacityMicromapBuildFlags::FastBuild)
+        nativeFlags |= VK_BUILD_MICROMAP_PREFER_FAST_BUILD_BIT_EXT;
+    if(flags & RayTracingOpacityMicromapBuildFlags::AllowCompaction)
+        nativeFlags |= VK_BUILD_MICROMAP_ALLOW_COMPACTION_BIT_EXT;
+    return nativeFlags;
+}
+
+Expected<MicromapUsageVector> BuildOpacityMicromapUsageCounts(
+    const Span<const RayTracingOpacityMicromapUsageCount> counts,
+    const u32 maxOpacity2StateSubdivisionLevel,
+    const u32 maxOpacity4StateSubdivisionLevel,
+    TStringView operation,
+    Alloc::ScratchArena& scratchArena
+){
+    MicromapUsageVector usageCounts(scratchArena);
+    usageCounts.reserve(counts.size());
+
+    for(usize i = 0u; i < counts.size(); ++i){
+        const RayTracingOpacityMicromapUsageCount& count = counts[i];
+        const VkOpacityMicromapFormatEXT format = ConvertOpacityMicromapFormat(count.format);
+        if(format == VK_OPACITY_MICROMAP_FORMAT_MAX_ENUM_KHR){
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to {}: opacity micromap usage count {} has invalid format {}"), operation, i, static_cast<u32>(count.format));
+            return MakeUnexpected(Failure{});
+        }
+        const u32 maxSubdivisionLevel = format == VK_OPACITY_MICROMAP_FORMAT_2_STATE_EXT ? maxOpacity2StateSubdivisionLevel : maxOpacity4StateSubdivisionLevel;
+        if(count.subdivisionLevel > maxSubdivisionLevel){
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to {}: opacity micromap usage count {} subdivision level {} exceeds device limit {}"), operation, i, count.subdivisionLevel, maxSubdivisionLevel);
+            return MakeUnexpected(Failure{});
+        }
+
+        VkMicromapUsageEXT usageCount = {};
+        usageCount.count = count.count;
+        usageCount.subdivisionLevel = count.subdivisionLevel;
+        usageCount.format = static_cast<u32>(format);
+        usageCounts.push_back(usageCount);
+    }
+
+    return usageCounts;
+}
+
+Expected<VkDeviceAddress> ResolveOpacityMicromapBuildInputAddress(Buffer& buffer, const u64 offset, const u64 byteSize, TStringView resourceName){
+    constexpr u64 s_DeviceAddressAlignment = 256u;
+    const u64 validatedByteSize = byteSize != 0u ? byteSize : 1u;
+    if(!IsBufferRangeInBounds(buffer.getCreationDescription(), offset, validatedByteSize)){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to build opacity micromap: {} range is outside the buffer"), resourceName);
+        return MakeUnexpected(Failure{});
+    }
+
+    const VkDeviceAddress address = GetBufferDeviceAddress(&buffer, offset);
+    if(address == 0u){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to build opacity micromap: {} device address is null or overflows"), resourceName);
+        return MakeUnexpected(Failure{});
+    }
+    if((address % s_DeviceAddressAlignment) != 0u){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to build opacity micromap: {} device address is not 256-byte aligned"), resourceName);
+        return MakeUnexpected(Failure{});
+    }
+
+    return address;
+}
+
+VkMemoryBarrier2 BuildOpacityMicromapWriteAfterWriteBarrier()noexcept{
+    auto barrier = MakeVkStruct<VkMemoryBarrier2>(VK_STRUCTURE_TYPE_MEMORY_BARRIER_2);
+    barrier.srcStageMask = VK_PIPELINE_STAGE_2_MICROMAP_BUILD_BIT_EXT;
+    barrier.srcAccessMask = VK_ACCESS_2_MICROMAP_WRITE_BIT_EXT;
+    barrier.dstStageMask = VK_PIPELINE_STAGE_2_MICROMAP_BUILD_BIT_EXT;
+    barrier.dstAccessMask = VK_ACCESS_2_MICROMAP_WRITE_BIT_EXT;
+    return barrier;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+OpacityMicromap::OpacityMicromap(const VulkanContext& context)noexcept
+    : RefCounter<GraphicsResource>(context.cpuScheduler)
+    , m_desc(context.objectArena)
+    , m_context(context)
+{}
+
+OpacityMicromap::~OpacityMicromap()noexcept{
+    if(m_micromap != VK_NULL_HANDLE){
+        m_context.deviceDispatch.vkDestroyMicromapEXT(m_context.device, m_micromap, m_context.allocationCallbacks);
+        m_micromap = VK_NULL_HANDLE;
+    }
+    m_dataBuffer.reset();
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<RayTracingOpacityMicromapHandle> Device::createOpacityMicromap(const RayTracingOpacityMicromapDesc& desc){
+    constexpr TStringView s_CreateOperation = FOUNDATION_TEXT("create opacity micromap");
+    VkResult res = VK_SUCCESS;
+
+    if(!m_context.extensions.extOpacityMicromap || !m_context.opacityMicromapFeatureEnabled){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Enabled opacity micromap feature support is required to create opacity micromaps."));
+        return MakeUnexpected(Failure{});
+    }
+    if(desc.counts.size() > UINT32_MAX){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to create opacity micromap: usage-count count exceeds Vulkan limit"));
+        return MakeUnexpected(Failure{});
+    }
+
+    const auto buildFlags = VulkanDetail::ConvertOpacityMicromapBuildFlags(desc.flags, s_CreateOperation);
+    if(!buildFlags)
+        return MakeUnexpected(Failure{});
+
+    auto opacityMicromapProperties = VulkanDetail::MakeVkStruct<VkPhysicalDeviceOpacityMicromapPropertiesEXT>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_OPACITY_MICROMAP_PROPERTIES_EXT);
+    auto physicalDeviceProperties = VulkanDetail::MakeVkStruct<VkPhysicalDeviceProperties2>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2);
+    physicalDeviceProperties.pNext = &opacityMicromapProperties;
+    m_context.instanceDispatch.vkGetPhysicalDeviceProperties2(m_context.physicalDevice, &physicalDeviceProperties);
+
+    Alloc::ScratchArena scratchArena(VulkanArenaScope::s_RayTracingArena);
+    const auto usageCounts = VulkanDetail::BuildOpacityMicromapUsageCounts(desc.counts, opacityMicromapProperties.maxOpacity2StateSubdivisionLevel, opacityMicromapProperties.maxOpacity4StateSubdivisionLevel, s_CreateOperation, scratchArena);
+    if(!usageCounts)
+        return MakeUnexpected(Failure{});
+
+    auto buildInfo = VulkanDetail::MakeVkStruct<VkMicromapBuildInfoEXT>(VK_STRUCTURE_TYPE_MICROMAP_BUILD_INFO_EXT);
+    buildInfo.type = VK_MICROMAP_TYPE_OPACITY_MICROMAP_EXT;
+    buildInfo.flags = *buildFlags;
+    buildInfo.mode = VK_BUILD_MICROMAP_MODE_BUILD_EXT;
+    buildInfo.usageCountsCount = static_cast<u32>(usageCounts->size());
+    buildInfo.pUsageCounts = usageCounts->empty() ? nullptr : usageCounts->data();
+
+    auto buildSize = VulkanDetail::MakeVkStruct<VkMicromapBuildSizesInfoEXT>(VK_STRUCTURE_TYPE_MICROMAP_BUILD_SIZES_INFO_EXT);
+    m_context.deviceDispatch.vkGetMicromapBuildSizesEXT(m_context.device, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, &buildInfo, &buildSize);
+
+    RayTracingOpacityMicromapHandle om(NewArenaObject<OpacityMicromap>(m_context.objectArena, m_context), RayTracingOpacityMicromapHandle::deleter_type(&m_context.objectArena), s_AdoptRef);
+    if(!om)
+        return MakeUnexpected(Failure{});
+    om->m_desc = desc;
+    om->m_maxOpacity2StateSubdivisionLevel = opacityMicromapProperties.maxOpacity2StateSubdivisionLevel;
+    om->m_maxOpacity4StateSubdivisionLevel = opacityMicromapProperties.maxOpacity4StateSubdivisionLevel;
+
+    BufferDesc bufferDesc;
+    bufferDesc.canHaveUAVs = true;
+    bufferDesc.byteSize = buildSize.micromapSize;
+    bufferDesc.initialState = ResourceStates::OpacityMicromapWrite;
+    bufferDesc.keepInitialState = true;
+    bufferDesc.isAccelStructStorage = true;
+    bufferDesc.debugName = desc.debugName;
+
+    auto bufferResult = createBuffer(bufferDesc);
+    if(!bufferResult){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to allocate opacity micromap storage buffer"));
+        return MakeUnexpected(Failure{});
+    }
+    om->m_dataBuffer = Move(*bufferResult);
+
+    auto& buffer = *MakeNotNull(om->m_dataBuffer.get());
+    if(!isBufferReadyForGpuUse(&buffer, VK_BUFFER_USAGE_MICROMAP_STORAGE_BIT_EXT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT)){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to create opacity micromap: storage buffer is not ready for device-address access"));
+        return MakeUnexpected(Failure{});
+    }
+
+    auto createInfo = VulkanDetail::MakeVkStruct<VkMicromapCreateInfoEXT>(VK_STRUCTURE_TYPE_MICROMAP_CREATE_INFO_EXT);
+    createInfo.type = VK_MICROMAP_TYPE_OPACITY_MICROMAP_EXT;
+    createInfo.buffer = buffer.m_buffer;
+    createInfo.size = buildSize.micromapSize;
+
+    res = m_context.deviceDispatch.vkCreateMicromapEXT(m_context.device, &createInfo, m_context.allocationCallbacks, &om->m_micromap);
+    if(res != VK_SUCCESS){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to create opacity micromap: {}"), ResultToString(res));
+        return MakeUnexpected(Failure{});
+    }
+
+    return om;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void CommandList::buildOpacityMicromap(RayTracingOpacityMicromap* opacityMicromapResource, const RayTracingOpacityMicromapDesc& ommDesc){
+    constexpr TStringView s_OperationName = FOUNDATION_TEXT("build opacity micromap");
+    if(!recordAndValidateCommandCapability(GpuQueueCapability::Compute, s_OperationName))
+        return;
+    if(!m_context.extensions.extOpacityMicromap || !m_context.opacityMicromapFeatureEnabled){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to build opacity micromap: enabled opacity micromap feature support is unavailable"));
+        return;
+    }
+
+    if(!opacityMicromapResource){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to build opacity micromap: micromap is null"));
+        return;
+    }
+
+    auto& omm = *MakeNotNull(opacityMicromapResource);
+    if(&omm.m_context != &m_context || omm.m_micromap == VK_NULL_HANDLE || !omm.m_dataBuffer){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to build opacity micromap: micromap is foreign or invalid"));
+        return;
+    }
+    if(ommDesc.counts.size() > UINT32_MAX){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to build opacity micromap: usage-count count exceeds Vulkan limit"));
+        return;
+    }
+
+    u64 triangleDescBytes = 0;
+    for(const RayTracingOpacityMicromapUsageCount& count : ommDesc.counts){
+        const auto countBytes = TryMultiply<u64>(static_cast<u64>(count.count), sizeof(VkMicromapTriangleEXT));
+        if(!countBytes || triangleDescBytes > Limit<u64>::s_Max - *countBytes){
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to build opacity micromap: per-OMM descriptor size overflows"));
+            return;
+        }
+        triangleDescBytes += *countBytes;
+    }
+
+    const auto buildFlags = VulkanDetail::ConvertOpacityMicromapBuildFlags(ommDesc.flags, s_OperationName);
+    if(!buildFlags)
+        return;
+
+    Alloc::ScratchArena scratchArena(VulkanArenaScope::s_RayTracingArena);
+    const auto usageCounts = VulkanDetail::BuildOpacityMicromapUsageCounts(ommDesc.counts, omm.m_maxOpacity2StateSubdivisionLevel, omm.m_maxOpacity4StateSubdivisionLevel, s_OperationName, scratchArena);
+    if(!usageCounts)
+        return;
+
+    auto* inputBuffer = ommDesc.inputBuffer;
+    if(!inputBuffer){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to build opacity micromap: input buffer is invalid"));
+        return;
+    }
+    auto& dataBuffer = *MakeNotNull(omm.m_dataBuffer.get());
+    constexpr VkBufferUsageFlags s_BuildInputUsage = VK_BUFFER_USAGE_MICROMAP_BUILD_INPUT_READ_ONLY_BIT_EXT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
+    constexpr VkBufferUsageFlags s_StorageUsage = VK_BUFFER_USAGE_MICROMAP_STORAGE_BIT_EXT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
+    if(!validateBufferForGpuState(inputBuffer, ResourceStates::OpacityMicromapBuildInput, s_OperationName, s_BuildInputUsage) || !validateBufferForGpuState(&dataBuffer, ResourceStates::OpacityMicromapWrite, s_OperationName, s_StorageUsage))
+        return;
+
+    auto* perOmmDescs = ommDesc.perOmmDescs;
+    if(!perOmmDescs){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to build opacity micromap: per-OMM descriptor buffer is invalid"));
+        return;
+    }
+    if(!validateBufferForGpuState(perOmmDescs, ResourceStates::OpacityMicromapBuildInput, s_OperationName, s_BuildInputUsage))
+        return;
+
+    const auto inputAddress = VulkanDetail::ResolveOpacityMicromapBuildInputAddress(*inputBuffer, ommDesc.inputBufferOffset, 1u, FOUNDATION_TEXT("input data"));
+    if(!inputAddress)
+        return;
+    const auto triangleDescAddress = VulkanDetail::ResolveOpacityMicromapBuildInputAddress(*perOmmDescs, ommDesc.perOmmDescsOffset, triangleDescBytes, FOUNDATION_TEXT("per-OMM descriptor"));
+    if(!triangleDescAddress)
+        return;
+
+    auto buildInfo = VulkanDetail::MakeVkStruct<VkMicromapBuildInfoEXT>(VK_STRUCTURE_TYPE_MICROMAP_BUILD_INFO_EXT);
+    buildInfo.type = VK_MICROMAP_TYPE_OPACITY_MICROMAP_EXT;
+    buildInfo.flags = *buildFlags;
+    buildInfo.mode = VK_BUILD_MICROMAP_MODE_BUILD_EXT;
+    buildInfo.dstMicromap = omm.m_micromap;
+    buildInfo.usageCountsCount = static_cast<u32>(usageCounts->size());
+    buildInfo.pUsageCounts = usageCounts->empty() ? nullptr : usageCounts->data();
+    buildInfo.data.deviceAddress = *inputAddress;
+    buildInfo.triangleArray.deviceAddress = *triangleDescAddress;
+    buildInfo.triangleArrayStride = sizeof(VkMicromapTriangleEXT);
+
+    auto buildSize = VulkanDetail::MakeVkStruct<VkMicromapBuildSizesInfoEXT>(VK_STRUCTURE_TYPE_MICROMAP_BUILD_SIZES_INFO_EXT);
+    m_context.deviceDispatch.vkGetMicromapBuildSizesEXT(m_context.device, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, &buildInfo, &buildSize);
+
+    if(dataBuffer.getCreationDescription().byteSize < buildSize.micromapSize){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to build opacity micromap: micromap storage is too small"));
+        return;
+    }
+
+    if(buildSize.buildScratchSize != 0u){
+        const u64 scratchAlignment = Max<u64>(static_cast<u64>(m_context.accelStructProperties.minAccelerationStructureScratchOffsetAlignment), 1u);
+        const auto scratchAddressResult = suballocateBuildScratchAddress(buildSize.buildScratchSize, scratchAlignment, s_OperationName);
+        if(!scratchAddressResult)
+            return;
+        buildInfo.scratchData.deviceAddress = *scratchAddressResult;
+    }
+
+    setBufferState(inputBuffer, ResourceStates::OpacityMicromapBuildInput);
+    setBufferState(perOmmDescs, ResourceStates::OpacityMicromapBuildInput);
+    setBufferState(&dataBuffer, ResourceStates::OpacityMicromapWrite);
+    if(m_commandRecordingFailed)
+        return;
+
+    retainResource(inputBuffer);
+    retainResource(perOmmDescs);
+    retainResource(&dataBuffer);
+
+    commitBarriers();
+    if(m_commandRecordingFailed)
+        return;
+
+    VkMemoryBarrier2 reuseBarrier = VulkanDetail::BuildOpacityMicromapWriteAfterWriteBarrier();
+    executePipelineBarrier({ &reuseBarrier, 1u }, {}, {});
+    if(m_commandRecordingFailed)
+        return;
+
+    m_context.deviceDispatch.vkCmdBuildMicromapsEXT(m_currentCmdBuf->m_cmdBuf, 1u, &buildInfo);
+    m_currentCmdBuf->appendPendingOpacityMicromapBuildCommit(omm);
+
+    retainResource(&omm);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_VULKAN_END
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

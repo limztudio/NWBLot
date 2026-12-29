@@ -18,7 +18,7 @@
 #include <core/graphics/runtime/runtime.h>
 #include <core/perf/session.h>
 #include <core/telemetry/codec.h>
-#include <core/telemetry/frame_graph_registry.h>
+#include <core/telemetry/frame_graph/frame_graph_registry.h>
 #include <core/telemetry/session.h>
 
 

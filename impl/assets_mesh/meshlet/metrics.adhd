@@ -1,0 +1,238 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_mesh/meshlet/scoring.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const f64 s_MeshletPercentScale = 100.0;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class MeshletCookMetrics{
+    public u64 primitiveCountSum = 0u;
+    public u64 vertexCountSum = 0u;
+    public u64 positionCountSum = 0u;
+    public u64 attributeCountSum = 0u;
+    public f64 radiusSum = 0.0;
+    public f64 coneCutoffSum = 0.0;
+    public u32 meshletCount = 0u;
+    public u32 minPrimitiveCount = 0xffffffffu;
+    public u32 maxPrimitiveCount = 0u;
+    public u32 minVertexCount = 0xffffffffu;
+    public u32 maxVertexCount = 0u;
+    public f32 worstConeCutoff = 1.0f;
+    public u32 coneDisabledCount = 0u;
+    public u32 coneEnabledCount = 0u;
+}
+
+class MeshletCookSummary{
+    public f64 primitiveCountAverage = 0.0;
+    public f64 vertexCountAverage = 0.0;
+    public f64 positionCountAverage = 0.0;
+    public f64 attributeCountAverage = 0.0;
+    public f64 radiusAverage = 0.0;
+    public f64 coneDisabledPercentage = 0.0;
+    public f64 coneCutoffAverage = 0.0;
+    public f32 worstConeCutoff = 0.0f;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+MeshletCookMetrics BuildMeshletCookMetricsFromStreams(const Span<MeshletDesc> meshlets, const Span<MeshletBounds> meshletBounds){
+    MeshletCookMetrics metrics;
+    metrics.meshletCount = cast<u32>(meshlets.size());
+    VectorDouble radiusAndCutoffSums(0.0, 0.0, 0.0, 0.0);
+    VectorSingle worstConeCutoff(metrics.worstConeCutoff);
+    for(usize meshletIndex = 0u; meshletIndex < meshlets.size(); ++meshletIndex){
+        const MeshletDesc meshlet = meshlets[meshletIndex];
+        const MeshletBounds bounds = meshletBounds[meshletIndex];
+        const u32 primitiveCount = MeshletPrimitiveCount(meshlet);
+        const u32 vertexCount = MeshletVertexCount(meshlet);
+        metrics.minPrimitiveCount = Min(metrics.minPrimitiveCount, primitiveCount);
+        metrics.maxPrimitiveCount = Max(metrics.maxPrimitiveCount, primitiveCount);
+        metrics.minVertexCount = Min(metrics.minVertexCount, vertexCount);
+        metrics.maxVertexCount = Max(metrics.maxVertexCount, vertexCount);
+        metrics.primitiveCountSum += cast<u64>(primitiveCount);
+        metrics.vertexCountSum += cast<u64>(vertexCount);
+        metrics.positionCountSum += cast<u64>(MeshletPositionCount(meshlet));
+        metrics.attributeCountSum += cast<u64>(MeshletAttributeCount(meshlet));
+        if(!MeshletConeEnabled(bounds)){
+            radiusAndCutoffSums = radiusAndCutoffSums + VectorDouble(cast<f64>(bounds.sphere.w), 0.0, 0.0, 0.0);
+            ++metrics.coneDisabledCount;
+            continue;
+        }
+
+        const VectorSingle coneCutoff = VectorSingle(cast<f32>(MeshletConePackedCutoff(bounds))) * (1.0f / s_MeshletUnorm8Max);
+        ++metrics.coneEnabledCount;
+        radiusAndCutoffSums = radiusAndCutoffSums + VectorDouble(cast<f64>(bounds.sphere.w), cast<f64>(coneCutoff.x), 0.0, 0.0);
+        worstConeCutoff = Min(worstConeCutoff, coneCutoff);
+    }
+    metrics.worstConeCutoff = worstConeCutoff.x;
+    metrics.radiusSum = radiusAndCutoffSums.x;
+    metrics.coneCutoffSum = radiusAndCutoffSums.y;
+
+    if(metrics.meshletCount == 0u){
+        metrics.minPrimitiveCount = 0u;
+        metrics.minVertexCount = 0u;
+    }
+
+    return metrics;
+}
+
+MeshletCookSummary SummarizeMeshletCookMetrics(const MeshletCookMetrics metrics){
+    MeshletCookSummary summary;
+    if(metrics.meshletCount == 0u)
+        return summary;
+
+    const VectorDouble invMeshletCount = VectorDouble(1.0) / VectorDouble(cast<f64>(metrics.meshletCount));
+    const VectorDouble countSums(
+        cast<f64>(metrics.primitiveCountSum),
+        cast<f64>(metrics.vertexCountSum),
+        cast<f64>(metrics.positionCountSum),
+        cast<f64>(metrics.attributeCountSum)
+    );
+    const VectorDouble countAverages = countSums * invMeshletCount;
+    const VectorDouble disabledPercentSum = VectorDouble(cast<f64>(metrics.coneDisabledCount)) * s_MeshletPercentScale;
+    const VectorDouble radiusAndDisabledAverages = VectorDouble(metrics.radiusSum, disabledPercentSum.x, metrics.radiusSum, disabledPercentSum.x) * invMeshletCount;
+    summary.primitiveCountAverage = countAverages.x;
+    summary.vertexCountAverage = countAverages.y;
+    summary.positionCountAverage = countAverages.z;
+    summary.attributeCountAverage = countAverages.w;
+    summary.radiusAverage = radiusAndDisabledAverages.x;
+    summary.coneDisabledPercentage = radiusAndDisabledAverages.y;
+    if(metrics.coneEnabledCount != 0u){
+        const VectorDouble average = VectorDouble(metrics.coneCutoffSum) / VectorDouble(cast<f64>(metrics.coneEnabledCount));
+        summary.coneCutoffAverage = average.x;
+        summary.worstConeCutoff = metrics.worstConeCutoff;
+    }
+    return summary;
+}
+
+usize EstimateMeshletSourceBytes(
+    const usize indexCount,
+    const usize positionCount,
+    const usize normalCount,
+    const usize tangentCount,
+    const usize uv0Count,
+    const usize colorCount,
+    const usize vertexRefCount
+){
+    return
+        indexCount * size_of<u32>()
+        + positionCount * size_of<f32x3u>()
+        + normalCount * size_of<f16x4u>()
+        + tangentCount * size_of<f16x4u>()
+        + uv0Count * size_of<f32x2u>()
+        + colorCount * size_of<f16x4u>()
+        + vertexRefCount * size_of<MeshVertexRef>()
+    ;
+}
+
+usize EstimateMeshletRuntimeBytes(
+    const usize positionCount,
+    const usize normalCount,
+    const usize tangentCount,
+    const usize uv0Count,
+    const usize colorCount,
+    const usize meshletCount,
+    const usize meshletBoundsCount,
+    const usize positionRefDeltaBytes,
+    const usize attributeRefDeltaBytes,
+    const usize localVertexRefCount,
+    const usize primitiveIndexCount
+){
+    return
+        positionCount * size_of<f32x3u>()
+        + normalCount * size_of<f16x4u>()
+        + tangentCount * size_of<f16x4u>()
+        + uv0Count * size_of<f32x2u>()
+        + colorCount * size_of<f16x4u>()
+        + meshletCount * size_of<MeshletDesc>()
+        + meshletBoundsCount * size_of<MeshletBounds>()
+        + positionRefDeltaBytes
+        + attributeRefDeltaBytes
+        + localVertexRefCount * size_of<MeshletLocalVertexRef>()
+        + primitiveIndexCount
+    ;
+}
+
+void LogMeshletCookMetrics(
+    const StringView metaKind,
+    const StringView filePathText,
+    const usize sourceIndexCount,
+    const usize positionCount,
+    const usize normalCount,
+    const usize tangentCount,
+    const usize uv0Count,
+    const usize colorCount,
+    const usize sourceVertexRefCount,
+    const Span<MeshletDesc> meshlets,
+    const Span<MeshletBounds> meshletBounds,
+    const Span<u8> positionRefDeltas,
+    const Span<u8> attributeRefDeltas,
+    const Span<MeshletLocalVertexRef> meshletLocalVertexRefs,
+    const Span<u8> meshletPrimitiveIndices
+){
+    const MeshletCookMetrics metrics = BuildMeshletCookMetricsFromStreams(meshlets, meshletBounds);
+    if(metrics.meshletCount == 0u)
+        return;
+
+    const MeshletCookSummary summary = SummarizeMeshletCookMetrics(metrics);
+    const usize sourceBytes = EstimateMeshletSourceBytes(
+        sourceIndexCount,
+        positionCount,
+        normalCount,
+        tangentCount,
+        uv0Count,
+        colorCount,
+        sourceVertexRefCount
+    );
+    const usize runtimeBytes = EstimateMeshletRuntimeBytes(
+        positionCount,
+        normalCount,
+        tangentCount,
+        uv0Count,
+        colorCount,
+        meshlets.size(),
+        meshletBounds.size(),
+        positionRefDeltas.size(),
+        attributeRefDeltas.size(),
+        meshletLocalVertexRefs.size(),
+        meshletPrimitiveIndices.size()
+    );
+
+    [essential] info(
+        "{} meta '{}': meshlet cook metrics - meshlets {}, primitives avg {:.2f} min {} max {}, local vertices avg {:.2f} min {} max {}, deformed positions avg {:.2f}, attributes avg {:.2f}, sphere radius avg {:.4f}, cones disabled {:.2f}% ({}/{}), cone cutoff avg {:.4f} worst {:.4f}, bytes source {} runtime {}"
+        , metaKind
+        , filePathText
+        , metrics.meshletCount
+        , summary.primitiveCountAverage
+        , metrics.minPrimitiveCount
+        , metrics.maxPrimitiveCount
+        , summary.vertexCountAverage
+        , metrics.minVertexCount
+        , metrics.maxVertexCount
+        , summary.positionCountAverage
+        , summary.attributeCountAverage
+        , summary.radiusAverage
+        , summary.coneDisabledPercentage
+        , metrics.coneDisabledCount
+        , metrics.meshletCount
+        , summary.coneCutoffAverage
+        , summary.worstConeCutoff
+        , sourceBytes
+        , runtimeBytes
+    );
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

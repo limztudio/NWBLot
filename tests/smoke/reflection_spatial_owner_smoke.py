@@ -1,25 +1,31 @@
 #!/usr/bin/env python3
 """Six actual-framebuffer comparisons for the production reflection spatial-radius owner."""
 
-from reflection_statistics import ReflectionStatistics
-
 import argparse
 import json
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 
-import renderer_ab_benchmark as ab
-from renderer_benchmark_identity import RendererBenchmarkIdentity
-from reflection_image_analysis import ReflectionImageAnalysis
-from reflection_smoke import capture_environment
-from reflection_history_evidence import ReflectionHistoryEvidence
-from reflection_spatial_owner_evidence import SELECTIONS, ReflectionSpatialOwnerEvidence
-from reflection_spatial_owner_image_evidence import ReflectionSpatialOwnerImageEvidence
-from smoke_capture_suite import add_capture_suite_arguments, build_window_capture_command, requested_gpu_debug_markers, run_window_capture_subprocess, validate_gpu_debug, validate_output_directory_no_overlap
-from smoke_volume_identity import file_identity
-from window_capture_image_codec import Bmp24Codec
-from window_capture_smoke import SmokeFailure, window_capture_source_paths
+from benchmark.benchmark_identity import Arm, RendererBenchmarkIdentity
+from benchmark.sources import runner_source_paths
+from benchmark.volume_identity import file_identity
+from capture.image_codec import Bmp24Codec
+from capture.outcome import SmokeFailure
+from capture.suite import (
+    add_capture_suite_arguments,
+    build_window_capture_command,
+    requested_gpu_debug_markers,
+    run_window_capture_subprocess,
+    validate_gpu_debug,
+    validate_output_directory_no_overlap,
+)
+from reflection.capture import capture_environment
+from reflection.history_evidence import ReflectionHistoryEvidence
+from reflection.image_analysis import ReflectionImageAnalysis
+from reflection.spatial_owner_evidence import SELECTIONS, ReflectionSpatialOwnerEvidence
+from reflection.spatial_owner_image_evidence import ReflectionSpatialOwnerImageEvidence
+from reflection.statistics import ReflectionStatistics
 
 LIT_MAXIMUM_CAPTURE_TIMEOUT_SECONDS = 180
 
@@ -81,11 +87,9 @@ def main(argv=None):
         )
     except SmokeFailure as error:
         parser.error(str(error))
-    arm = ab.Arm("qualification", args.executable, args.working_directory, args.source_manifest)
+    arm = Arm("qualification", args.executable, args.working_directory, args.source_manifest)
     identity = RendererBenchmarkIdentity.freeze_arm(arm)
-    shared = {str(Path(module.__file__).resolve()): file_identity(Path(module.__file__)) for module in (sys.modules[__name__], ab, sys.modules["renderer_wall_frame_evidence"], sys.modules["renderer_workload_log_policy"], sys.modules["renderer_workload_registry"], sys.modules["renderer_trial_comparison"], sys.modules["gpu_timing_evidence"], sys.modules["reflection_smoke"], sys.modules["reflection_statistics"], sys.modules["reflection_image_analysis"], sys.modules["reflection_roughness_oracle"], sys.modules["reflection_history_evidence"], sys.modules["reflection_spatial_owner_evidence"], sys.modules["reflection_spatial_owner_image_evidence"], sys.modules["renderer_benchmark_identity"], sys.modules["framebuffer_png_encoder"],
-            sys.modules["window_capture_smoke"], sys.modules["smoke_capture_suite"], sys.modules["smoke_volume_identity"])}
-    shared.update({str(path): file_identity(path) for path in window_capture_source_paths()})
+    shared = {str(path): file_identity(path) for path in runner_source_paths(__file__)}
     logger_identity = RendererBenchmarkIdentity.binary_identity(args.logserver_executable)
     for name, saved in logger_identity.items():
         shared[str(args.logserver_executable.parent / name)] = saved

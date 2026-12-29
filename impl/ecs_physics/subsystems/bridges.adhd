@@ -1,0 +1,1777 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/subsystems/articulations.adhd>
+#include <impl/ecs_physics/subsystems/controllers.adhd>
+#include <impl/ecs_physics/subsystems/environment.adhd>
+#include <impl/ecs_physics/subsystems/fractures.adhd>
+#include <impl/ecs_physics/subsystems/gpu_export.adhd>
+#include <impl/ecs_physics/subsystems/ragdolls.adhd>
+#include <impl/ecs_physics/subsystems/skeleton.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 StepEcsPhysicsSubsystemBridges(
+    const HashMap<EntityID, EcsEntityPhysicsRecord> entityRecords,
+    const EcsScopedEntityNames scopedNames,
+    const CollisionLayerMatrix collisionLayerMatrix,
+    const b8 collisionLayerMatrixChanged,
+    const Optional<mut AssetManager> assetManager,
+    const f32 dt,
+    const b8 useCollectedEnv,
+    const b8 gpuResidentActive,
+    const b8 writeBackCharacters,
+    const b8 interpolateTransforms,
+    const b8 hasAnyPhysicsParents,
+    const b8 isFinalStep,
+    const b8 wantSoftBodyImpactEvents,
+    mut World world,
+    mut PhysicsWorld physicsWorld,
+    mut Vector<EcsSlotOwner> bodyIndexToEntity,
+    mut Vector<EcsSlotOwner> shapeIndexToEntity,
+    mut Vector<EcsSlotOwner> jointIndexToEntity,
+    mut PhysicsEnvironment envScratch,
+    mut HashMap<EntityID, EcsTrackedRagdoll> activeRagdolls,
+    mut HashMap<EntityID, EcsTrackedFracture> activeFractures,
+    mut EcsPhysicsSyncScratch scratch,
+    mut EcsPhysicsAssetCache assetCache,
+    mut PhysicsGpuDispatcher gpuDispatcher
+){
+    if(hasAnyPhysicsParents)
+        scratch.writeBackPoseCache.clear();
+
+    const auto charView = world.view<CharacterControllerComponent>();
+    const b8 hasCharacters = charView.candidateCount() > 0u;
+    const auto vehicleView = world.view<VehicleComponent>();
+    const b8 hasVehicles = vehicleView.candidateCount() > 0u;
+    const auto ragdollView = world.view<RagdollComponent>();
+    const b8 hasRagdolls = ragdollView.candidateCount() > 0u;
+    const auto softView = world.view<SoftBodyComponent>();
+    const b8 hasSoftBodies = softView.candidateCount() > 0u;
+    const auto artView = world.view<ArticulationComponent>();
+    const b8 hasArticulations = artView.candidateCount() > 0u;
+    const b8 cacheEnvFields = hasCharacters || hasVehicles || hasRagdolls || hasSoftBodies || hasArticulations;
+
+    if(useCollectedEnv){
+        if(dt > 0.0f && !gpuResidentActive){
+            scratch.seenFluidIdsThisStep.clear();
+            scratch.ecsFluidSplashScratch.clear();
+            if(!envScratch.fluids.empty() || !envScratch.forceFields.empty())
+                StepEcsCollectedEnvironment(true, true, dt, physicsWorld, world, envScratch, scratch);
+            if(!scratch.ecsFluidSplashScratch.empty() || !scratch.ecsFluidImmersionState.empty() || !scratch.activeFluidEntitiesById.empty())
+                FinalizeEcsFluidStepEvents(bodyIndexToEntity, scratch);
+        }
+    }
+    else if(dt > 0.0f && !gpuResidentActive){
+        scratch.seenFluidIdsThisStep.clear();
+        scratch.ecsFluidSplashScratch.clear();
+        const auto fluidView = world.view<FluidVolumeComponent>();
+        const auto fieldView = world.view<ForceFieldComponent>();
+        const usize fluidCandidateCount = fluidView.candidateCount();
+        const b8 hasFluids = fluidCandidateCount > 0u;
+        const usize fieldCandidateCount = fieldView.candidateCount();
+        const b8 hasFields = fieldCandidateCount > 0u;
+        scratch.envFluidEntitiesScratch.clear();
+        if(!cacheEnvFields){
+            envScratch.fluids.clear();
+            envScratch.forceFields.clear();
+        }
+        usize activeFluidCount = 0u;
+        usize activeFieldCount = 0u;
+        if(hasFluids || hasFields){
+            f32 activeTimeSec = envScratch.elapsedTimeSec;
+            b8 advancedEnvTime = false;
+            if(hasFluids){
+                scratch.envFluidEntitiesScratch.reserve(fluidCandidateCount);
+                fluidView.each(
+                    lambda[const dt, const hasAnyPhysicsParents, const collisionLayerMatrix, const cacheEnvFields, mut world, mut physicsWorld, mut envScratch, mut scratch, mut activeTimeSec, mut advancedEnvTime, mut activeFluidCount](const EntityID ent, mut FluidVolumeComponent fvc) -> void{
+                        if(!fvc.enabled || !fvc.volume.enabled)
+                            return;
+                        if(!advancedEnvTime){
+                            envScratch.elapsedTimeSec += dt;
+                            activeTimeSec = envScratch.elapsedTimeSec;
+                            advancedEnvTime = true;
+                        }
+                        scratch.seenFluidIdsThisStep.insert(ent.id);
+                        scratch.activeFluidEntitiesById.insert_or_assign(ent.id, ent);
+                        const usize slotIdx = activeFluidCount;
+                        ++activeFluidCount;
+                        if(slotIdx >= scratch.envFluidSlotCache.size())
+                            scratch.envFluidSlotCache.resize(slotIdx + 1u);
+                        if(cacheEnvFields){
+                            EnsureEnvVectorSlot<FluidVolume>(slotIdx, envScratch.fluids);
+                            StepEcsTransformedFluidVolume(ent, activeTimeSec, dt, hasAnyPhysicsParents, collisionLayerMatrix, true, world, physicsWorld, envScratch, scratch, scratch.envFluidSlotCache[slotIdx], fvc, envScratch.fluids[slotIdx]);
+                            scratch.envFluidEntitiesScratch.push_back(ent);
+                        }
+                        else{
+                            EnsureEnvVectorSlot<FluidVolume>(slotIdx, scratch.envFluidStepScratch);
+                            StepEcsTransformedFluidVolume(ent, activeTimeSec, dt, hasAnyPhysicsParents, collisionLayerMatrix, false, world, physicsWorld, envScratch, scratch, scratch.envFluidSlotCache[slotIdx], fvc, scratch.envFluidStepScratch[slotIdx]);
+                        }
+                    });
+            }
+            if(hasFields){
+                const u32 gravEpoch = ResetWorldForceFieldGravityOverrideEpoch(physicsWorld);
+                fieldView.each(
+                    lambda[const dt, const hasAnyPhysicsParents, const collisionLayerMatrix, const cacheEnvFields, const gravEpoch, mut world, mut physicsWorld, mut envScratch, mut scratch, mut activeTimeSec, mut advancedEnvTime, mut activeFieldCount](const EntityID ent, const ForceFieldComponent ffc) -> void{
+                        if(!ffc.enabled || !ffc.field.enabled)
+                            return;
+                        if(!advancedEnvTime){
+                            envScratch.elapsedTimeSec += dt;
+                            activeTimeSec = envScratch.elapsedTimeSec;
+                            advancedEnvTime = true;
+                        }
+                        const usize slotIdx = activeFieldCount;
+                        ++activeFieldCount;
+                        EnsureEnvVectorSlot<EcsEnvForceFieldSlotCache>(slotIdx, scratch.envForceFieldSlotCache);
+                        if(cacheEnvFields){
+                            EnsureEnvVectorSlot<ForceField>(slotIdx, envScratch.forceFields);
+                            StepEcsTransformedForceField(ent, ffc, activeTimeSec, dt, hasAnyPhysicsParents, collisionLayerMatrix, true, gravEpoch, world, physicsWorld, scratch, scratch.envForceFieldSlotCache[slotIdx], envScratch.forceFields[slotIdx]);
+                        }
+                        else{
+                            EnsureEnvVectorSlot<ForceField>(slotIdx, scratch.envForceFieldStepScratch);
+                            StepEcsTransformedForceField(ent, ffc, activeTimeSec, dt, hasAnyPhysicsParents, collisionLayerMatrix, false, gravEpoch, world, physicsWorld, scratch, scratch.envForceFieldSlotCache[slotIdx], scratch.envForceFieldStepScratch[slotIdx]);
+                        }
+                    });
+            }
+        }
+        if(cacheEnvFields){
+            envScratch.fluids.resize(activeFluidCount);
+            scratch.envFluidSlotCache.resize(activeFluidCount);
+            envScratch.forceFields.resize(activeFieldCount);
+            scratch.envForceFieldSlotCache.resize(activeFieldCount);
+        }
+        else{
+            scratch.envFluidStepScratch.resize(activeFluidCount);
+            scratch.envFluidSlotCache.resize(activeFluidCount);
+            scratch.envForceFieldStepScratch.resize(activeFieldCount);
+            scratch.envForceFieldSlotCache.resize(activeFieldCount);
+        }
+        if(!scratch.ecsFluidSplashScratch.empty() || !scratch.ecsFluidImmersionState.empty() || !scratch.activeFluidEntitiesById.empty())
+            FinalizeEcsFluidStepEvents(bodyIndexToEntity, scratch);
+    }
+
+    if(dt > 0.0f && !gpuResidentActive)
+        envScratch.stepSplashEvents.clear();
+
+    if(hasCharacters){
+        const borrow HashMap<EntityID, EcsEntityPhysicsRecord> charRecordsRef = entityRecords;
+        const borrow Vector<EcsSlotOwner> charBodyOwnersRef = bodyIndexToEntity;
+        const borrow Vector<EcsSlotOwner> charShapeOwnersRef = shapeIndexToEntity;
+        const borrow Optional<mut AssetManager> charAssetManagerRef = assetManager;
+        const b8 hasCharEnvForces = dt > 0.0f && (!envScratch.fluids.empty() || !envScratch.forceFields.empty());
+        scratch.activeCharacterEntitiesScratch.clear();
+        charView.each(
+            lambda[const dt, const writeBackCharacters, const hasAnyPhysicsParents, const collisionLayerMatrix, const collisionLayerMatrixChanged, const charRecordsRef, const charBodyOwnersRef, const charShapeOwnersRef, const charAssetManagerRef, const hasCharEnvForces, mut assetCache, mut world, mut physicsWorld, mut envScratch, mut scratch](const EntityID entity, mut CharacterControllerComponent cc) -> void{
+                if(!cc.enabled)
+                    return;
+                mut EcsCharacterControllerSyncState syncState = scratch.characterSyncStates.try_emplace(entity, EcsCharacterControllerSyncState()).first.value();
+                if(!cc.def.ignoreBodyId.valid() || !physicsWorld.isValidBody(cc.def.ignoreBodyId)){
+                    cc.def.ignoreBodyId = BodyId();
+                    if(world.hasComponent<RigidBodyComponent>(entity) || world.hasComponent<ColliderComponent>(entity)){
+                        const BodyId ownBodyId = ResolveEntityOwnPhysicsBody(entity, charRecordsRef, physicsWorld, world);
+                        if(ownBodyId.valid())
+                            cc.def.ignoreBodyId = ownBodyId;
+                    }
+                }
+                SyncEcsCharacterCustomAssets(charAssetManagerRef, physicsWorld, assetCache, cc, syncState);
+                if(!cc.initialized){
+                    EcsWorldPose worldPose;
+                    const b8 hasXf = ResolveEcsSubsystemWorldPoseCached(entity, hasAnyPhysicsParents, world, scratch.writeBackPoseCache, worldPose);
+                    VectorSingle startPos(0.0f);
+                    VectorSingle startRot(0.0f, 0.0f, 0.0f, 1.0f);
+                    VectorSingle worldScale(1.0f, 1.0f, 1.0f, 0.0f);
+                    if(hasXf){
+                        startPos = VectorSingle(worldPose.transform.position);
+                        startRot = SafeNormalizeQuat(VectorSingle(worldPose.transform.rotation));
+                        worldScale = VectorSingle(worldPose.scale);
+                    }
+                    const u64 curDefSig = ComputeEcsCharacterLiveSyncSignature(cc, worldScale);
+                    CharacterControllerDef effDef = BuildScaledCharacterControllerDef(cc.def, worldScale);
+                    effDef.filter = ResolveEcsNamedLayerFilter(effDef.filter, cc.collisionLayer, collisionLayerMatrix);
+                    cc.controller.init(effDef, startPos, startRot);
+                    cc.initialized = true;
+                    cc.dirty = false;
+                    cc.syncFromTransform = false;
+                    syncState.syncedDefSig = curDefSig;
+                    syncState.syncedCollisionLayer = cc.collisionLayer;
+                    syncState.hasSyncedDef = true;
+                    ResetEcsCharacterSyncSnapshot(cc.controller, syncState);
+                }
+                else{
+                    EcsWorldPose scalePose;
+                    VectorSingle worldScale(1.0f, 1.0f, 1.0f, 0.0f);
+                    const b8 hasPose = ResolveEcsSubsystemWorldPoseCached(entity, hasAnyPhysicsParents, world, scratch.writeBackPoseCache, scalePose);
+                    if(hasPose)
+                        worldScale = VectorSingle(scalePose.scale);
+                    const u64 curDefSig = ComputeEcsCharacterLiveSyncSignature(cc, worldScale);
+                    if(cc.dirty || collisionLayerMatrixChanged || !syncState.hasSyncedDef || syncState.syncedDefSig != curDefSig || syncState.syncedCollisionLayer != cc.collisionLayer){
+                        CharacterControllerDef effDef = BuildScaledCharacterControllerDef(cc.def, worldScale);
+                        effDef.filter = ResolveEcsNamedLayerFilter(effDef.filter, cc.collisionLayer, collisionLayerMatrix);
+                        cc.controller.applyDefInPlace(effDef);
+                        syncState.syncedDefSig = curDefSig;
+                        syncState.syncedCollisionLayer = cc.collisionLayer;
+                        syncState.hasSyncedDef = true;
+                    }
+                    cc.dirty = false;
+                    cc.controller.def.ignoreBodyId = cc.def.ignoreBodyId;
+                    cc.controller.def.ignoreShapeId = cc.def.ignoreShapeId;
+                    if(cc.syncFromTransform){
+                        if(hasPose){
+                            cc.controller.position = scalePose.transform.position;
+                            cc.controller.rotation = f32x4(SafeNormalizeQuat(VectorSingle(scalePose.transform.rotation)));
+                        }
+                        cc.controller.hasPrevGroundTransform = false;
+                        cc.controller.groundBodyId = BodyId();
+                        cc.controller.groundShapeId = ShapeId();
+                        cc.controller.groundState = CharacterGroundState::InAir;
+                        cc.controller.groundVelocity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+                        cc.controller.platformInheritedVelocity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+                        ResetEcsCharacterSyncSnapshot(cc.controller, syncState);
+                        cc.syncFromTransform = false;
+                    }
+                    else{
+                        syncState.prevPosition = cc.controller.position;
+                        syncState.prevRotation = cc.controller.rotation;
+                        syncState.hasPrevSnapshot = true;
+                    }
+                }
+                if(hasCharEnvForces)
+                    cc.controller.applyEnvironment(physicsWorld, dt, envScratch);
+                else
+                    cc.controller.clearWaterState();
+                cc.controller.update(physicsWorld, dt);
+                scratch.activeCharacterEntitiesScratch.push_back(entity);
+                syncState.currPosition = cc.controller.position;
+                syncState.currRotation = cc.controller.rotation;
+                for(usize ei = 0u; ei < cc.controller.stepEvents.size(); ++ei){
+                    const CharacterControllerEvent ce = cc.controller.stepEvents[ei];
+                    EcsCharacterControllerEvent ecsEv;
+                    ecsEv.entity = entity;
+                    ecsEv.otherEntity = ResolveEcsBodyOrShapeOwnerEntity(ce.otherBodyId, ce.otherShapeId, charBodyOwnersRef, charShapeOwnersRef);
+                    ecsEv.event = ce;
+                    scratch.frameCharacterEvents.push_back(ecsEv);
+                }
+                const b8 groundChanged = !syncState.hasPrevGroundState
+                    || (cc.controller.groundState != syncState.prevGroundState)
+                    || !(cc.controller.groundBodyId == syncState.prevGroundBodyId)
+                    || (cc.controller.hitCeiling && !syncState.prevHitCeiling);
+                if(groundChanged){
+                    const EntityID gEnt = ResolveEcsBodyOrShapeOwnerEntity(cc.controller.groundBodyId, cc.controller.groundShapeId, charBodyOwnersRef, charShapeOwnersRef);
+                    EcsCharacterGroundChangedEvent ev;
+                    ev.entity = entity;
+                    ev.previousState = syncState.prevGroundState;
+                    ev.currentState = cc.controller.groundState;
+                    ev.groundEntity = gEnt;
+                    ev.groundBodyId = cc.controller.groundBodyId;
+                    ev.groundShapeId = cc.controller.groundShapeId;
+                    ev.groundNormal = cc.controller.groundNormal;
+                    ev.hitCeiling = cc.controller.hitCeiling;
+                    scratch.frameCharacterGroundEvents.push_back(ev);
+                }
+                syncState.prevGroundState = cc.controller.groundState;
+                syncState.prevGroundBodyId = cc.controller.groundBodyId;
+                syncState.prevHitCeiling = cc.controller.hitCeiling;
+                syncState.hasPrevGroundState = true;
+                if(writeBackCharacters){
+                    const Transform3D worldXf(VectorSingle(cc.controller.position), SafeNormalizeQuat(VectorSingle(cc.controller.rotation)));
+                    WriteWorldPoseBackToEntityTransform(entity, worldXf, hasAnyPhysicsParents, world, scratch.writeBackPoseCache);
+                }
+            });
+        const usize activeCharCount = scratch.activeCharacterEntitiesScratch.size();
+        if(activeCharCount >= 2u && dt > 0.0f){
+            scratch.characterPairwiseEntriesScratch.clear();
+            scratch.characterPairwiseEntriesScratch.reserve(activeCharCount);
+            for(usize i = 0u; i < activeCharCount; ++i){
+                const EntityID ent = scratch.activeCharacterEntitiesScratch[i];
+                if(!world.alive(ent) || !world.hasComponent<CharacterControllerComponent>(ent))
+                    continue;
+                mut CharacterControllerComponent cc = world.getComponent<CharacterControllerComponent>(ent);
+                if(!cc.enabled || !cc.initialized)
+                    continue;
+                EcsCharacterPairwiseEntry pw;
+                pw.entity = ent;
+                pw.worldAabb = cc.controller.computeWorldAabb(physicsWorld);
+                scratch.characterPairwiseEntriesScratch.push_back(pw);
+            }
+            const usize pwCharCount = scratch.characterPairwiseEntriesScratch.size();
+            for(usize i = 0u; i < pwCharCount; ++i){
+                mut EcsCharacterPairwiseEntry entryA = scratch.characterPairwiseEntriesScratch[i];
+                const EntityID entA = entryA.entity;
+                for(usize j = i + 1u; j < pwCharCount; ++j){
+                    mut EcsCharacterPairwiseEntry entryB = scratch.characterPairwiseEntriesScratch[j];
+                    if(!AabbOverlapsValues(
+                        VectorSingle(entryA.worldAabb.lowerBound),
+                        VectorSingle(entryA.worldAabb.upperBound),
+                        VectorSingle(entryB.worldAabb.lowerBound),
+                        VectorSingle(entryB.worldAabb.upperBound)
+                    ))
+                        continue;
+                    const EntityID entB = entryB.entity;
+                    mut CharacterControllerComponent ccA = world.getComponent<CharacterControllerComponent>(entA);
+                    mut CharacterControllerComponent ccB = world.getComponent<CharacterControllerComponent>(entB);
+                    if(!ccA.enabled || !ccA.initialized || !ccB.enabled || !ccB.initialized)
+                        continue;
+                    if(ccA.controller.resolveAgainstOtherCharacter(physicsWorld, ccB.controller)){
+                        entryA.worldAabb = ccA.controller.computeWorldAabb(physicsWorld);
+                        entryB.worldAabb = ccB.controller.computeWorldAabb(physicsWorld);
+                        const auto itA = scratch.characterSyncStates.find(entA);
+                        if(itA != scratch.characterSyncStates.end())
+                            itA.value().currPosition = ccA.controller.position;
+                        const auto itB = scratch.characterSyncStates.find(entB);
+                        if(itB != scratch.characterSyncStates.end())
+                            itB.value().currPosition = ccB.controller.position;
+                        if(writeBackCharacters){
+                            const Transform3D xfA(VectorSingle(ccA.controller.position), SafeNormalizeQuat(VectorSingle(ccA.controller.rotation)));
+                            WriteWorldPoseBackToEntityTransform(entA, xfA, hasAnyPhysicsParents, world, scratch.writeBackPoseCache);
+                            const Transform3D xfB(VectorSingle(ccB.controller.position), SafeNormalizeQuat(VectorSingle(ccB.controller.rotation)));
+                            WriteWorldPoseBackToEntityTransform(entB, xfB, hasAnyPhysicsParents, world, scratch.writeBackPoseCache);
+                        }
+                    }
+                }
+            }
+        }
+        scratch.activeCharacterEntitiesScratch.clear();
+        if(isFinalStep)
+            PruneRemovedEcsComponentMap<CharacterControllerComponent, EcsCharacterControllerSyncState>(world, scratch.characterSyncStates, scratch.deadRagdolls);
+    }
+    else if(!scratch.characterSyncStates.empty()){
+        scratch.characterSyncStates.clear();
+    }
+
+    if(hasVehicles){
+        const u32 ownerCount = cast<u32>(bodyIndexToEntity.size());
+        const borrow EcsScopedEntityNames vehScopedRef = scopedNames;
+        const borrow HashMap<EntityID, EcsEntityPhysicsRecord> recordsRef = entityRecords;
+        const borrow Vector<EcsSlotOwner> ownersRef = bodyIndexToEntity;
+        const borrow Optional<mut AssetManager> vehAssetManagerRef = assetManager;
+        const b8 hasVehEnv = dt > 0.0f && (!envScratch.fluids.empty() || !envScratch.forceFields.empty());
+        const u64 vehNamedVersion = scratch.namedEntitiesVersion;
+        vehicleView.each(
+            lambda[const dt, const ownerCount, const hasAnyPhysicsParents, const collisionLayerMatrix, const collisionLayerMatrixChanged, const vehScopedRef, const recordsRef, const ownersRef, const vehAssetManagerRef, const hasVehEnv, const vehNamedVersion, mut assetCache, mut world, mut physicsWorld, mut envScratch, mut scratch](
+                const EntityID entity,
+                mut VehicleComponent vc
+            ) -> void{
+                if(!vc.enabled){
+                    vc.controller.detachTrailer(physicsWorld);
+                    const auto disIt = scratch.vehicleEventSyncStates.find(entity);
+                    if(disIt != scratch.vehicleEventSyncStates.end())
+                        DestroyTrackedVehicleTrailerJoints(physicsWorld, disIt.value());
+                    return;
+                }
+                mut EcsVehicleEventSyncState vehEvState = scratch.vehicleEventSyncStates.try_emplace(entity, EcsVehicleEventSyncState()).first.value();
+                if(vc.vehicleAsset.valid()){
+                    const Name wantVehAsset = vc.vehicleAsset.name();
+                    if(vehEvState.syncedVehicleAsset != wantVehAsset){
+                        if(vehEvState.failedVehicleAsset == wantVehAsset && !vc.dirty){
+                            vc.controller.detachTrailer(physicsWorld);
+                            DestroyTrackedVehicleTrailerJoints(physicsWorld, vehEvState);
+                            return;
+                        }
+                        VehicleAssetData vehData;
+                        if(!TryResolveEcsVehicleAsset(vc.vehicleAsset, vehAssetManagerRef, assetCache, vehData)){
+                            vehEvState.failedVehicleAsset = wantVehAsset;
+                            vc.dirty = false;
+                            vc.controller.detachTrailer(physicsWorld);
+                            DestroyTrackedVehicleTrailerJoints(physicsWorld, vehEvState);
+                            return;
+                        }
+                        vc.engine = vehData.engine;
+                        vc.wheels = vehData.wheels;
+                        vc.queryFilter = vehData.queryFilter;
+                        vc.wheelSlipEventThreshold = vehData.wheelSlipEventThreshold;
+                        vc.trailerLocalHitchChassis = vehData.trailerLocalHitchChassis;
+                        vc.trailerLocalHitchTrailer = vehData.trailerLocalHitchTrailer;
+                        vc.trailerSwingLimitRad = vehData.trailerSwingLimitRad;
+                        vc.initialized = false;
+                        vc.dirty = true;
+                        vehEvState.syncedVehicleAsset = wantVehAsset;
+                        vehEvState.failedVehicleAsset = s_NameNone;
+                    }
+                }
+                else{
+                    vehEvState.syncedVehicleAsset = s_NameNone;
+                    vehEvState.failedVehicleAsset = s_NameNone;
+                }
+                BodyId chassisId = vc.controller.chassisBodyId;
+                b8 chassisValid = chassisId.valid()
+                    && chassisId.index < ownerCount
+                    && ownersRef[chassisId.index].entity == entity
+                    && ownersRef[chassisId.index].generation == chassisId.generation
+                    && physicsWorld.isValidBody(chassisId);
+                if(!chassisValid){
+                    const Optional<mut RigidBodyComponent> rbOpt = world.borrowComponent<RigidBodyComponent>(entity);
+                    if(rbOpt.has_value()){
+                        chassisId = rbOpt.value().runtimeBodyId;
+                        chassisValid = chassisId.valid() && physicsWorld.isValidBody(chassisId);
+                    }
+                    if(!chassisValid){
+                        const auto recIt = recordsRef.find(entity);
+                        if(recIt == recordsRef.end()){
+                            vc.controller.detachTrailer(physicsWorld);
+                            DestroyTrackedVehicleTrailerJoints(physicsWorld, vehEvState);
+                            return;
+                        }
+                        chassisId = recIt.value().bodyId;
+                        chassisValid = chassisId.valid() && physicsWorld.isValidBody(chassisId);
+                    }
+                }
+                if(!chassisValid){
+                    vc.controller.detachTrailer(physicsWorld);
+                    DestroyTrackedVehicleTrailerJoints(physicsWorld, vehEvState);
+                    return;
+                }
+
+                EcsWorldPose chassisPose;
+                VectorSingle chassisSignedScale(1.0f, 1.0f, 1.0f, 0.0f);
+                if(ResolveEcsSubsystemWorldPoseCached(entity, hasAnyPhysicsParents, world, scratch.writeBackPoseCache, chassisPose))
+                    chassisSignedScale = ResolveSignedColliderScale(VectorSingle(chassisPose.scale));
+                const u64 curVehSig = ComputeEcsVehicleLiveSyncSignature(vc, chassisSignedScale);
+                const b8 vehStructureInvalid = !vc.initialized || !(vc.controller.chassisBodyId == chassisId) || vc.wheels.size() != vc.controller.wheelDefs.size();
+                if(vehStructureInvalid || vc.dirty || collisionLayerMatrixChanged || !vehEvState.hasSyncedLiveDefs || vehEvState.syncedLiveDefsSig != curVehSig || vehEvState.syncedCollisionLayer != vc.collisionLayer){
+                    VehicleEngineDef scaledEng;
+                    VectorSingle unusedScale(1.0f, 1.0f, 1.0f, 0.0f);
+                    BuildScaledEcsVehicleDefs(entity, hasAnyPhysicsParents, vc, world, scratch.writeBackPoseCache, scaledEng, scratch.scaledVehicleWheelsScratch, unusedScale);
+                    if(vehStructureInvalid){
+                        vc.controller.init(chassisId, scaledEng, Span<VehicleWheelDef>(scratch.scaledVehicleWheelsScratch.data(), scratch.scaledVehicleWheelsScratch.size()));
+                        vc.initialized = true;
+                    }
+                    else{
+                        vc.controller.engine = scaledEng;
+                        vc.controller.wheelDefs = scratch.scaledVehicleWheelsScratch;
+                    }
+                    vc.controller.queryFilter = ResolveEcsNamedLayerFilter(vc.queryFilter, vc.collisionLayer, collisionLayerMatrix);
+                    vehEvState.hasSyncedLiveDefs = true;
+                    vehEvState.syncedLiveDefsSig = curVehSig;
+                    vehEvState.syncedCollisionLayer = vc.collisionLayer;
+                }
+                vc.dirty = false;
+                vc.controller.wheelSlipEventThreshold = Max(0.01f, vc.wheelSlipEventThreshold);
+
+                EntityID resolvedTrailerEnt = s_InvalidEntityId;
+                if(vc.trailerEntity.valid() && world.alive(vc.trailerEntity)){
+                    resolvedTrailerEnt = vc.trailerEntity;
+                }
+                else if(vc.trailerEntityName != s_NameNone){
+                    mut EcsResolvedNamedEntityCacheEntry tCache = vehEvState.syncedTrailerNameCache;
+                    if(!TryGetCachedResolvedEntity(tCache, vc.trailerEntityName, vehNamedVersion, world, resolvedTrailerEnt)){
+                        resolvedTrailerEnt = vehScopedRef.resolve(entity, vc.trailerEntityName);
+                        if(!resolvedTrailerEnt.valid() || !world.alive(resolvedTrailerEnt))
+                            resolvedTrailerEnt = FindSceneEntityByName(entity, vc.trailerEntityName, world);
+                        StoreCachedResolvedEntity(vc.trailerEntityName, resolvedTrailerEnt, vehNamedVersion, world, tCache);
+                    }
+                }
+                BodyId resolvedTrailerBodyId;
+                if(resolvedTrailerEnt.valid() && world.alive(resolvedTrailerEnt))
+                    resolvedTrailerBodyId = ResolveEntityOwnPhysicsBody(resolvedTrailerEnt, recordsRef, physicsWorld, world);
+                if(resolvedTrailerBodyId.valid() && !(resolvedTrailerBodyId == chassisId)){
+                    VectorSingle trailerScale(1.0f, 1.0f, 1.0f, 0.0f);
+                    EcsWorldPose trPose;
+                    if(ResolveEcsSubsystemWorldPoseCached(resolvedTrailerEnt, hasAnyPhysicsParents, world, scratch.writeBackPoseCache, trPose))
+                        trailerScale = ResolveSignedColliderScale(VectorSingle(trPose.scale));
+                    const VectorSingle hitchA = VectorSetW(VectorSingle(vc.trailerLocalHitchChassis) * chassisSignedScale, 0.0f);
+                    const VectorSingle hitchB = VectorSetW(VectorSingle(vc.trailerLocalHitchTrailer) * trailerScale, 0.0f);
+                    const b8 trailerChanged = !vehEvState.ecsManagedTrailer
+                        || !(vc.controller.trailerBodyId == resolvedTrailerBodyId)
+                        || !(vehEvState.syncedTrailerBodyId == resolvedTrailerBodyId)
+                        || !EcsVec3NearlyEqual(VectorSingle(vehEvState.syncedTrailerHitchChassis), hitchA, 1.0e-5f)
+                        || !EcsVec3NearlyEqual(VectorSingle(vehEvState.syncedTrailerHitchTrailer), hitchB, 1.0e-5f)
+                        || Abs(VectorSingle(vehEvState.syncedTrailerSwingLimitRad - vc.trailerSwingLimitRad)).x > 1.0e-5f;
+                    if(trailerChanged){
+                        if(vc.controller.attachTrailer(physicsWorld, resolvedTrailerBodyId, hitchA, hitchB, vc.trailerSwingLimitRad)){
+                            vc.trailerEntity = resolvedTrailerEnt;
+                            vehEvState.ecsManagedTrailer = true;
+                            vehEvState.syncedTrailerBodyId = resolvedTrailerBodyId;
+                            vehEvState.syncedTrailerHitchChassis = f32x4(hitchA);
+                            vehEvState.syncedTrailerHitchTrailer = f32x4(hitchB);
+                            vehEvState.syncedTrailerSwingLimitRad = vc.trailerSwingLimitRad;
+                        }
+                    }
+                }
+                else if(vehEvState.ecsManagedTrailer){
+                    vc.controller.detachTrailer(physicsWorld);
+                    DestroyTrackedVehicleTrailerJoints(physicsWorld, vehEvState);
+                    if(vc.trailerEntityName != s_NameNone)
+                        vc.trailerEntity = s_InvalidEntityId;
+                }
+                SyncTrackedVehicleTrailerJoints(vc.controller, vehEvState);
+
+                if(!vehEvState.valid){
+                    u32 preGrounded = 0u;
+                    for(usize wi = 0u; wi < vc.controller.wheelStates.size(); ++wi){
+                        if(vc.controller.wheelStates[wi].isGrounded)
+                            ++preGrounded;
+                    }
+                    vehEvState.prevGear = vc.controller.currentGear;
+                    vehEvState.prevGroundedWheelCount = preGrounded;
+                    vehEvState.valid = true;
+                }
+                if(hasVehEnv)
+                    vc.controller.applyWheelAndWindEnvironment(physicsWorld, envScratch, dt);
+                vc.controller.step(physicsWorld, vc.input, dt);
+                for(usize ei = 0u; ei < vc.controller.stepEvents.size(); ++ei){
+                    EcsVehicleTelemetryEvent telEv;
+                    telEv.entity = entity;
+                    telEv.event = vc.controller.stepEvents[ei];
+                    scratch.frameVehicleTelemetryEvents.push_back(telEv);
+                }
+                u32 groundedCount = 0u;
+                f32 maxSlip = 0.0f;
+                for(usize wi = 0u; wi < vc.controller.wheelStates.size(); ++wi){
+                    const VehicleWheelState ws = vc.controller.wheelStates[wi];
+                    if(ws.isGrounded)
+                        ++groundedCount;
+                    const f32 wheelSlip = Max(Abs(VectorSingle(ws.longitudinalSlip)).x, Abs(VectorSingle(ws.lateralSlip)).x);
+                    maxSlip = Max(maxSlip, wheelSlip);
+                }
+                if(vc.controller.currentGear != vehEvState.prevGear || groundedCount != vehEvState.prevGroundedWheelCount){
+                    EcsVehicleStateEvent ev;
+                    ev.entity = entity;
+                    ev.previousGear = vehEvState.prevGear;
+                    ev.currentGear = vc.controller.currentGear;
+                    ev.groundedWheelCount = groundedCount;
+                    ev.maxSlip = maxSlip;
+                    ev.speedMps = vc.controller.currentSpeedMps;
+                    scratch.frameVehicleStateEvents.push_back(ev);
+                    vehEvState.prevGear = vc.controller.currentGear;
+                    vehEvState.prevGroundedWheelCount = groundedCount;
+                }
+            });
+        if(isFinalStep)
+            PruneRemovedEcsVehicleSyncStates(world, false, physicsWorld, scratch.vehicleEventSyncStates, scratch.deadRagdolls);
+    }
+    else if(!scratch.vehicleEventSyncStates.empty()){
+        PruneRemovedEcsVehicleSyncStates(world, true, physicsWorld, scratch.vehicleEventSyncStates, scratch.deadRagdolls);
+    }
+
+    if(hasRagdolls){
+        const b8 checkTopology = !scratch.hasRagdollTopology || (physicsWorld.m_topologyVersion != scratch.lastRagdollTopologyVersion);
+        const borrow EcsScopedEntityNames ragdollScopedRef = scopedNames;
+        const borrow Optional<mut AssetManager> ragdollAssetManagerRef = assetManager;
+        const b8 hasRagdollEnvForces = dt > 0.0f && (!envScratch.fluids.empty() || !envScratch.forceFields.empty());
+        ragdollView.each(
+            lambda[const checkTopology, const dt, const hasAnyPhysicsParents, const collisionLayerMatrix, const collisionLayerMatrixChanged, const ragdollScopedRef, const ragdollAssetManagerRef, const hasRagdollEnvForces, mut assetCache, mut world, mut physicsWorld, mut envScratch, mut activeRagdolls, mut bodyIndexToEntity, mut shapeIndexToEntity, mut jointIndexToEntity, mut scratch](const EntityID entity, mut RagdollComponent rc) -> void{
+                if(!rc.enabled)
+                    return;
+                const auto trackedIt = activeRagdolls.find(entity);
+                b8 assetOrMatChanged = false;
+                if(trackedIt != activeRagdolls.end()){
+                    if(trackedIt.value().syncedRagdollAsset != rc.ragdollAsset.name() || trackedIt.value().syncedMaterialAsset != rc.materialAsset.name()){
+                        assetOrMatChanged = true;
+                    }
+                    else if(trackedIt.value().syncedBoneMaterialAssets.size() != rc.boneMaterialAssets.size()){
+                        assetOrMatChanged = true;
+                    }
+                    else{
+                        for(usize mi = 0u; mi < rc.boneMaterialAssets.size(); ++mi){
+                            if(trackedIt.value().syncedBoneMaterialAssets[mi] != rc.boneMaterialAssets[mi].name()){
+                                assetOrMatChanged = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+                const b8 needsRecreate = !rc.initialized
+                    || rc.dirty
+                    || assetOrMatChanged
+                    || (rc.mode != rc.instance.mode)
+                    || (trackedIt != activeRagdolls.end() && (rc.mode != trackedIt.value().syncedMode || rc.autoExcludeInitialOverlaps != trackedIt.value().syncedAutoExcludeInitialOverlaps))
+                    || (checkTopology && !rc.instance.isValid(physicsWorld));
+                if(needsRecreate){
+                    if(rc.ragdollAsset.valid() && !rc.dirty){
+                        const auto failIt = scratch.failedRagdollAssets.find(entity);
+                        if(failIt != scratch.failedRagdollAssets.end() && failIt.value() == rc.ragdollAsset.name())
+                            return;
+                    }
+                    RebuildEcsRagdollComponent(entity, hasAnyPhysicsParents, collisionLayerMatrix, ragdollScopedRef, ragdollAssetManagerRef, assetCache, world, physicsWorld, activeRagdolls, bodyIndexToEntity, shapeIndexToEntity, jointIndexToEntity, scratch, rc);
+                }
+                else{
+                    if(trackedIt != activeRagdolls.end()){
+                        mut EcsTrackedRagdoll tr = trackedIt.value();
+                        b8 maskChanged = !rc.kinematic && (tr.syncedKinematicMask.size() != rc.boneKinematicMask.size());
+                        if(!maskChanged && !rc.kinematic){
+                            for(usize mi = 0u; mi < rc.boneKinematicMask.size(); ++mi){
+                                if(rc.boneKinematicMask[mi] != tr.syncedKinematicMask[mi]){
+                                    maskChanged = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if(rc.kinematic != tr.syncedKinematic || maskChanged){
+                            if(rc.kinematic)
+                                rc.instance.setKinematic(physicsWorld, true);
+                            else if(!rc.boneKinematicMask.empty())
+                                rc.instance.setKinematicMask(rc.boneKinematicMask, physicsWorld);
+                            else
+                                rc.instance.setKinematic(physicsWorld, false);
+                            tr.syncedKinematic = rc.kinematic;
+                            tr.syncedKinematicMask = rc.boneKinematicMask;
+                        }
+                        const b8 selfColChanged = (rc.enableSelfCollision != tr.syncedEnableSelfCollision)
+                            || !RagdollSelfCollisionPairsEqual(rc.disabledSelfCollisionPairs, tr.syncedDisabledSelfCollisionPairs);
+                        if(selfColChanged){
+                            rc.instance.enableSelfCollision = rc.enableSelfCollision;
+                            if(!rc.enableSelfCollision)
+                                rc.instance.applySelfCollisionMatrix(physicsWorld, false, Span<RagdollSelfCollisionPair>());
+                            else
+                                rc.instance.applySelfCollisionMatrix(physicsWorld, true, Span<RagdollSelfCollisionPair>(rc.disabledSelfCollisionPairs.data(), rc.disabledSelfCollisionPairs.size()));
+                            tr.syncedEnableSelfCollision = rc.enableSelfCollision;
+                            tr.syncedDisabledSelfCollisionPairs = rc.disabledSelfCollisionPairs;
+                        }
+                        const b8 layerChanged = (rc.collisionLayer != tr.syncedCollisionLayer) || (collisionLayerMatrixChanged && rc.collisionLayer != s_NameNone);
+                        if(layerChanged){
+                            for(usize bi = 0u; bi < rc.instance.boneBodies.size(); ++bi){
+                                const BodyId bId = rc.instance.boneBodies[bi];
+                                if(!physicsWorld.isValidBody(bId))
+                                    continue;
+                                physicsWorld.bodyShapes(bId, scratch.fluidOverlapShapesScratch);
+                                for(usize si = 0u; si < scratch.fluidOverlapShapesScratch.size(); ++si){
+                                    const ShapeId sId = scratch.fluidOverlapShapesScratch[si];
+                                    if(!physicsWorld.isValidShape(sId))
+                                        continue;
+                                    Filter targetFilter = physicsWorld.m_shapes[sId.index].filter;
+                                    if(rc.collisionLayer != s_NameNone){
+                                        targetFilter = ResolveEcsNamedLayerFilter(targetFilter, rc.collisionLayer, collisionLayerMatrix);
+                                    }
+                                    else if(bi < rc.bones.size()){
+                                        const RagdollBoneDef bDef = rc.bones[bi];
+                                        if(si == 0u)
+                                            targetFilter = bDef.shapeDef.filter;
+                                        else if(si - 1u < bDef.extraShapes.size())
+                                            targetFilter = bDef.extraShapes[si - 1u].shapeDef.filter;
+                                    }
+                                    physicsWorld.setShapeFilter(sId, targetFilter);
+                                }
+                            }
+                            scratch.fluidOverlapShapesScratch.clear();
+                            tr.syncedCollisionLayer = rc.collisionLayer;
+                        }
+                    }
+                }
+                if(rc.initialized){
+                    b8 hasTargetPose = false;
+                    if(rc.driveFromSkeleton){
+                        const EntityID skelEnt = ResolveEcsSkeletonTargetEntityCached(entity, rc.skeletonEntity, rc.skeletonEntityName, ragdollScopedRef, world, scratch);
+                        const auto trIt = activeRagdolls.find(entity);
+                        Span<Transform3D> boneOffsets;
+                        if(trIt != activeRagdolls.end())
+                            boneOffsets = Span<Transform3D>(trIt.value().boneToJointLocalOffsets.data(), trIt.value().boneToJointLocalOffsets.size());
+                        hasTargetPose = BuildEcsRagdollSkeletonWorldTargetPose(entity, skelEnt, rc, boneOffsets, hasAnyPhysicsParents, physicsWorld, world, scratch.writeBackPoseCache, scratch.skeletonModelJointsScratch, scratch.ragdollWorldTargetPoseScratch);
+                    }
+                    else if(!rc.targetPose.empty()){
+                        EcsWorldPose pose;
+                        const b8 hasPose = ResolveEcsSubsystemWorldPoseCached(entity, hasAnyPhysicsParents, world, scratch.writeBackPoseCache, pose);
+                        BuildRagdollWorldTargetPose(Span<Transform3D>(rc.targetPose.data(), rc.targetPose.size()), pose, hasPose, scratch.ragdollWorldTargetPoseScratch);
+                        hasTargetPose = !scratch.ragdollWorldTargetPoseScratch.empty();
+                    }
+
+                    if(hasTargetPose){
+                        if(rc.kinematic){
+                            rc.instance.setPose(physicsWorld, Span<Transform3D>(scratch.ragdollWorldTargetPoseScratch.data(), scratch.ragdollWorldTargetPoseScratch.size()), true);
+                        }
+                        else{
+                            if(!rc.boneKinematicMask.empty()){
+                                rc.instance.applyKinematicMaskPose(
+                                    physicsWorld,
+                                    Span<Transform3D>(scratch.ragdollWorldTargetPoseScratch.data(), scratch.ragdollWorldTargetPoseScratch.size()),
+                                    rc.boneKinematicMask,
+                                    true
+                                );
+                            }
+                            if((rc.driveToPose || rc.driveFromSkeleton) && dt > 0.0f)
+                                rc.instance.driveToPose(physicsWorld, Span<Transform3D>(scratch.ragdollWorldTargetPoseScratch.data(), scratch.ragdollWorldTargetPoseScratch.size()), rc.driveStrengthMultiplier, dt);
+                        }
+                    }
+                    if(rc.enableActiveBalance && dt > 0.0f)
+                        rc.instance.applyActiveBalance(rc.balanceParams, dt, physicsWorld);
+                    if(hasRagdollEnvForces && rc.mode == RagdollMode::Articulation)
+                        rc.instance.articulation.applyEnvironment(physicsWorld, dt, envScratch);
+                    rc.instance.step(physicsWorld, dt);
+                    if(rc.mode == RagdollMode::Articulation && !rc.instance.articulation.stepBreakEvents.empty())
+                        DrainEcsArticulationBreakEvents(entity, Span<ArticulationJointBreakEvent>(rc.instance.articulation.stepBreakEvents.data(), rc.instance.articulation.stepBreakEvents.size()), true, scratch.frameArticulationJointBreakEvents);
+                }
+            });
+        scratch.lastRagdollTopologyVersion = physicsWorld.m_topologyVersion;
+        scratch.hasRagdollTopology = true;
+        if(isFinalStep)
+            PruneRemovedEcsComponentMap<RagdollComponent, Name>(world, scratch.failedRagdollAssets, scratch.deadRagdolls);
+    }
+    else if(!scratch.failedRagdollAssets.empty()){
+        scratch.failedRagdollAssets.clear();
+    }
+
+    if(hasArticulations){
+        const borrow EcsScopedEntityNames artScopedNamesRef = scopedNames;
+        const borrow HashMap<EntityID, EcsEntityPhysicsRecord> artRecordsRef = entityRecords;
+        const borrow Optional<mut AssetManager> artAssetManagerRef = assetManager;
+        const u64 namedVersion = scratch.namedEntitiesVersion;
+        const b8 hasArtEnvForces = dt > 0.0f && (!envScratch.fluids.empty() || !envScratch.forceFields.empty());
+        scratch.activeArticulationEntitiesScratch.clear();
+        artView.each(
+            lambda[const dt, const isFinalStep, const interpolateTransforms, const namedVersion, const hasAnyPhysicsParents, const collisionLayerMatrix, const collisionLayerMatrixChanged, const artScopedNamesRef, const artRecordsRef, const artAssetManagerRef, const hasArtEnvForces, mut assetCache, mut world, mut physicsWorld, mut bodyIndexToEntity, mut shapeIndexToEntity, mut envScratch, mut scratch](const EntityID entity, mut ArticulationComponent ac) -> void{
+                if(!ac.enabled){
+                    const auto disArtIt = scratch.articulationLiveStates.find(entity);
+                    if(disArtIt != scratch.articulationLiveStates.end())
+                        DestroyArticulationImportedProxies(physicsWorld, disArtIt.value(), bodyIndexToEntity, shapeIndexToEntity);
+                    ac.initialized = false;
+                    return;
+                }
+                mut EcsArticulationLiveState live = scratch.articulationLiveStates.try_emplace(entity, EcsArticulationLiveState()).first.value();
+                if(ac.articulationAsset.valid()){
+                    const Name wantArtAsset = ac.articulationAsset.name();
+                    if(live.syncedArticulationAsset != wantArtAsset){
+                        if(live.failedArticulationAsset == wantArtAsset && !ac.dirty)
+                            return;
+                        ArticulationAssetData artData;
+                        if(!TryResolveEcsArticulationAsset(ac.articulationAsset, artAssetManagerRef, assetCache, artData)){
+                            live.failedArticulationAsset = wantArtAsset;
+                            ac.initialized = false;
+                            ac.dirty = false;
+                            return;
+                        }
+                        ac.links = artData.links;
+                        ac.isFixedBase = artData.isFixedBase;
+                        ac.subSteps = artData.subSteps;
+                        ac.solverIterations = artData.solverIterations;
+                        ac.enableContactCoupling = artData.enableContactCoupling;
+                        ac.overrideContactFriction = artData.overrideContactFriction;
+                        ac.contactRestitution = artData.contactRestitution;
+                        ac.contactFriction = artData.contactFriction;
+                        ac.contactFilter = artData.contactFilter;
+                        ac.mimicConstraints = artData.mimicConstraints;
+                        ac.tendonConstraints = artData.tendonConstraints;
+                        ac.spatialTendons = artData.spatialTendons;
+                        ac.loopConstraints = artData.loopConstraints;
+                        ac.enableSelfCollision = artData.enableSelfCollision;
+                        ac.selfCollisionMargin = artData.selfCollisionMargin;
+                        ac.enableCcd = artData.enableCcd;
+                        ac.ccdMotionThreshold = artData.ccdMotionThreshold;
+                        ac.enableSleep = artData.enableSleep;
+                        ac.sleepLinearThreshold = artData.sleepLinearThreshold;
+                        ac.sleepAngularThreshold = artData.sleepAngularThreshold;
+                        ac.sleepTimeThreshold = artData.sleepTimeThreshold;
+                        ac.driveStrengthMultiplier = artData.driveStrengthMultiplier;
+                        ac.linkJointIndices = artData.linkJointIndices;
+                        ac.hasImportedRootTransform = artData.hasRootTransform;
+                        ac.importedRootTransform = artData.rootTransform;
+                        ac.importedVisualGeoms = artData.visualGeoms;
+                        ac.importedCollisionGeoms = artData.collisionGeoms;
+                        ac.initialized = false;
+                        ac.dirty = true;
+                        live.syncedArticulationAsset = wantArtAsset;
+                        live.failedArticulationAsset = s_NameNone;
+                    }
+                }
+                else{
+                    live.syncedArticulationAsset = s_NameNone;
+                    live.failedArticulationAsset = s_NameNone;
+                }
+                if(ac.links.empty()){
+                    if(!ac.urdfXml.empty() || !ac.mjcfXml.empty()){
+                        ArticulationImportResult importRes;
+                        b8 importOk = false;
+                        if(!ac.urdfXml.empty())
+                            importOk = ParseUrdfArticulation(StringView(ac.urdfXml), importRes);
+                        else
+                            importOk = ParseMjcfArticulation(StringView(ac.mjcfXml), importRes);
+                        if(importOk && !importRes.links.empty()){
+                            ac.links = importRes.links;
+                            ac.isFixedBase = importRes.fixedBase;
+                            ac.importedRootTransform = importRes.rootTransform;
+                            ac.hasImportedRootTransform = true;
+                            ac.importedVisualGeoms.resize(importRes.visualGeoms.size());
+                            for(usize vgi = 0u; vgi < importRes.visualGeoms.size(); ++vgi)
+                                CopyImportedVisualGeomFromImport(importRes.visualGeoms[vgi], ac.importedVisualGeoms[vgi]);
+                            ac.importedCollisionGeoms.resize(importRes.collisionGeoms.size());
+                            for(usize cgi = 0u; cgi < importRes.collisionGeoms.size(); ++cgi)
+                                CopyImportedVisualGeomFromImport(importRes.collisionGeoms[cgi], ac.importedCollisionGeoms[cgi]);
+                            if(ac.mimicConstraints.empty() && !importRes.mimicConstraints.empty())
+                                ac.mimicConstraints = importRes.mimicConstraints;
+                            if(ac.tendonConstraints.empty() && !importRes.tendonConstraints.empty())
+                                ac.tendonConstraints = importRes.tendonConstraints;
+                            if(ac.spatialTendons.empty() && !importRes.spatialTendons.empty())
+                                ac.spatialTendons = importRes.spatialTendons;
+                            if(ac.loopConstraints.empty() && !importRes.loopConstraints.empty())
+                                ac.loopConstraints = importRes.loopConstraints;
+                            ac.dirty = true;
+                        }
+                    }
+                    else if(ac.autoGenerateFromSkeleton){
+                        const EntityID skelEntGen = ResolveEcsSkeletonTargetEntityCached(entity, ac.skeletonEntity, ac.skeletonEntityName, artScopedNamesRef, world, scratch);
+                        b8 generatedArt = false;
+                        if(skelEntGen.valid() && world.hasComponent<SkeletonPoseComponent>(skelEntGen)){
+                            const SkeletonPoseComponent poseComp = world.getComponent<SkeletonPoseComponent>(skelEntGen);
+                            const Expected<Vector<ArticulationLinkDef>> genRes = BuildArticulationLinksFromSkeletonPose(poseComp, ac.isFixedBase);
+                            if(genRes.has_value() && !genRes.value().empty()){
+                                ac.links = genRes.value();
+                                generatedArt = true;
+                            }
+                        }
+                        if(!generatedArt && ac.skeletonAsset.valid() && artAssetManagerRef.has_value()){
+                            const auto skelRes = LoadTypedAssetSync<Skeleton>(artAssetManagerRef.value(), ac.skeletonAsset.name(), "PhysicsArticulation");
+                            if(skelRes.has_value()){
+                                const Expected<Vector<ArticulationLinkDef>> genRes = BuildArticulationLinksFromSkeletonAsset(skelRes.value().deref(), ac.isFixedBase);
+                                if(genRes.has_value() && !genRes.value().empty()){
+                                    ac.links = genRes.value();
+                                    generatedArt = true;
+                                }
+                            }
+                        }
+                        if(generatedArt){
+                            if(ac.linkJointIndices.empty()){
+                                ac.linkJointIndices.resize(ac.links.size());
+                                for(usize li = 0u; li < ac.links.size(); ++li)
+                                    ac.linkJointIndices[li] = cast<u32>(li);
+                            }
+                            ac.dirty = true;
+                        }
+                    }
+                }
+                EcsWorldPose rootPose;
+                const b8 hasXf = ResolveEcsSubsystemWorldPoseCached(entity, hasAnyPhysicsParents, world, scratch.writeBackPoseCache, rootPose);
+                Transform3D rootXf;
+                VectorSingle signedScale(1.0f, 1.0f, 1.0f, 0.0f);
+                if(hasXf){
+                    rootXf = rootPose.transform;
+                    signedScale = ResolveSignedColliderScale(VectorSingle(rootPose.scale));
+                }
+                const VectorSingle absScale = Max(Abs(signedScale), VectorSingle(1.0e-4f));
+                if(ac.hasImportedRootTransform){
+                    Transform3D scaledImportedRoot = ac.importedRootTransform;
+                    scaledImportedRoot.position = f32x4(VectorSetW(VectorSingle(scaledImportedRoot.position) * signedScale, 0.0f));
+                    const VectorSingle rootPos(rootXf.position);
+                    const VectorSingle rootRot = SafeNormalizeQuat(VectorSingle(rootXf.rotation));
+                    rootXf = Transform3D(
+                        TransformPointValues(rootPos, rootRot, VectorSingle(scaledImportedRoot.position)),
+                        SafeNormalizeQuat(QuaternionMultiply(rootRot, SafeNormalizeQuat(VectorSingle(scaledImportedRoot.rotation))))
+                    );
+                }
+
+                const b8 proxyToggleChanged = live.hasSyncedImportedProxies && (live.syncedCreateImportedCollisionProxies != ac.createImportedCollisionProxies);
+                const b8 needsRebuild = !ac.initialized || proxyToggleChanged || ArticulationStructuralChanged(ac, live, signedScale);
+                if(needsRebuild){
+                    DestroyArticulationImportedProxies(physicsWorld, live, bodyIndexToEntity, shapeIndexToEntity);
+                    for(usize li = ac.proxyEntityNames.size(); li < ac.links.size(); ++li){
+                        if(ac.links[li].proxyBodyId.valid() && !physicsWorld.isValidBody(ac.links[li].proxyBodyId))
+                            ac.links[li].proxyBodyId = BodyId();
+                    }
+                    ResolveArticulationProxyBodies(entity, artScopedNamesRef, artRecordsRef, physicsWorld, namedVersion, ac, scratch.articulationProxySyncStates);
+                    ResolveArticulationRigidBodyConstraintBodies(entity, artScopedNamesRef, artRecordsRef, physicsWorld, ac);
+                    scratch.articulationWorldLinksScratch.resize(ac.links.size());
+                    for(usize li = 0u; li < ac.links.size(); ++li)
+                        scratch.articulationWorldLinksScratch[li] = ScaleArticulationLinkDef(ac.links[li], signedScale, absScale);
+                    if(ac.articulation.init(rootXf, ac.isFixedBase, Span<ArticulationLinkDef>(scratch.articulationWorldLinksScratch.data(), scratch.articulationWorldLinksScratch.size()))){
+                        if(ac.createImportedCollisionProxies && !ac.importedCollisionGeoms.empty()){
+                            Vector<BodyId> preInitProxyBodies;
+                            preInitProxyBodies.resize(ac.articulation.linkDefs.size());
+                            for(usize li = 0u; li < ac.articulation.linkDefs.size(); ++li)
+                                preInitProxyBodies[li] = ac.articulation.linkDefs[li].proxyBodyId;
+                            ArticulationImportResult proxyImport;
+                            proxyImport.collisionGeoms.resize(ac.importedCollisionGeoms.size());
+                            for(usize cgi = 0u; cgi < ac.importedCollisionGeoms.size(); ++cgi){
+                                const borrow ArticulationImportedVisualGeom srcG = ac.importedCollisionGeoms[cgi];
+                                mut ArticulationImportedGeom dstG = proxyImport.collisionGeoms[cgi];
+                                dstG.linkIndex = srcG.linkIndex;
+                                dstG.geomType = srcG.geomType;
+                                dstG.isCollision = true;
+                                dstG.localTransform = srcG.localTransform;
+                                dstG.localTransform.position = f32x4(VectorSetW(VectorSingle(srcG.localTransform.position) * signedScale, 0.0f));
+                                dstG.size = f32x4(VectorSetW(VectorSingle(srcG.size) * absScale, 0.0f));
+                                dstG.radius = srcG.radius * Max(absScale.x, Max(absScale.y, absScale.z));
+                                dstG.length = srcG.length * Max(absScale.x, Max(absScale.y, absScale.z));
+                                dstG.name = StringView(srcG.name);
+                                dstG.meshFilename = StringView(srcG.meshFilename);
+                            }
+                            AttachImportedArticulationProxyShapesWithMeshResolver(proxyImport, Optional<ArticulationMeshGeomResolverCallback>(), physicsWorld, ac.articulation);
+                            Vector<ShapeId> tmpProxyShapes;
+                            for(usize li = 0u; li < ac.articulation.linkDefs.size(); ++li){
+                                const BodyId newProxyBody = ac.articulation.linkDefs[li].proxyBodyId;
+                                const b8 wasUserProvided = (li < preInitProxyBodies.size()) && (preInitProxyBodies[li] == newProxyBody);
+                                if(!wasUserProvided && newProxyBody.valid() && physicsWorld.isValidBody(newProxyBody)){
+                                    live.importedProxyBodies.push_back(newProxyBody);
+                                    InsertSlotOwner(newProxyBody.index, newProxyBody.generation, entity, bodyIndexToEntity);
+                                    physicsWorld.bodyShapes(newProxyBody, tmpProxyShapes);
+                                    for(usize si = 0u; si < tmpProxyShapes.size(); ++si){
+                                        live.importedProxyShapes.push_back(tmpProxyShapes[si]);
+                                        InsertSlotOwner(tmpProxyShapes[si].index, tmpProxyShapes[si].generation, entity, shapeIndexToEntity);
+                                    }
+                                    if(li < ac.links.size())
+                                        ac.links[li].proxyBodyId = newProxyBody;
+                                }
+                            }
+                        }
+                        live.syncedCreateImportedCollisionProxies = ac.createImportedCollisionProxies;
+                        live.hasSyncedImportedProxies = true;
+                        live.hasSyncedLiveSettings = false;
+                        SyncArticulationLiveSettings(signedScale, absScale, collisionLayerMatrix, collisionLayerMatrixChanged, artAssetManagerRef, ac, assetCache, live);
+                        live.syncedRootScale = f32x4(signedScale);
+                        live.hasSyncedRootScale = true;
+                        live.syncedIsFixedBase = ac.isFixedBase;
+                        live.syncedLinks = ac.links;
+                        ac.initialized = true;
+                        ac.dirty = false;
+                    }
+                    else{
+                        ac.initialized = false;
+                    }
+                }
+                else{
+                    if(!ac.proxyEntityNames.empty())
+                        ResolveArticulationProxyBodies(entity, artScopedNamesRef, artRecordsRef, physicsWorld, namedVersion, ac, scratch.articulationProxySyncStates);
+                    if(!ac.rigidBodyConstraints.empty())
+                        ResolveArticulationRigidBodyConstraintBodies(entity, artScopedNamesRef, artRecordsRef, physicsWorld, ac);
+                    SyncArticulationLiveSettings(signedScale, absScale, collisionLayerMatrix, collisionLayerMatrixChanged, artAssetManagerRef, ac, assetCache, live);
+                    if(ac.dirty)
+                        live.syncedLinks = ac.links;
+                    ac.dirty = false;
+                    if(ac.isFixedBase && hasXf && !EcsTransformsNearlyEqual(ac.articulation.baseTransform, rootXf)){
+                        ac.articulation.baseTransform = rootXf;
+                        ac.articulation.computeForwardKinematics();
+                    }
+                }
+                if(ac.initialized){
+                    if(ac.driveFromSkeleton && dt > 0.0f){
+                        const EntityID skelDriveEnt = ResolveEcsSkeletonTargetEntityCached(entity, ac.skeletonEntity, ac.skeletonEntityName, artScopedNamesRef, world, scratch);
+                        if(skelDriveEnt.valid()){
+                            scratch.skeletonModelJointsScratch.clear();
+                            if(ReadSkeletonModelJointMatrices(skelDriveEnt, world, scratch.skeletonModelJointsScratch))
+                                ApplyArticulationDriveFromSkeleton(ac, Span<SkeletonJointMatrix>(scratch.skeletonModelJointsScratch.data(), scratch.skeletonModelJointsScratch.size()));
+                        }
+                    }
+                    if(ac.enableIk && !ac.ikTargets.empty() && dt > 0.0f)
+                        ac.articulation.solveInverseKinematics(Span<ArticulationIkTarget>(ac.ikTargets.data(), ac.ikTargets.size()), ac.ikParams);
+                    if(isFinalStep && interpolateTransforms){
+                        live.prevBaseTransform = ac.articulation.baseTransform;
+                        const usize snapLinkCount = ac.articulation.linkStates.size();
+                        live.prevLinkWorldTransforms.resize(snapLinkCount);
+                        for(usize li = 0u; li < snapLinkCount; ++li)
+                            live.prevLinkWorldTransforms[li] = ac.articulation.linkStates[li].worldTransform;
+                    }
+                    else if(!interpolateTransforms){
+                        live.hasPrevPoseSnapshot = false;
+                    }
+
+                    if(hasArtEnvForces)
+                        ac.articulation.applyEnvironment(physicsWorld, dt, envScratch);
+                    ac.articulation.step(physicsWorld, dt);
+                    if(!ac.articulation.stepBreakEvents.empty())
+                        DrainEcsArticulationBreakEvents(entity, Span<ArticulationJointBreakEvent>(ac.articulation.stepBreakEvents.data(), ac.articulation.stepBreakEvents.size()), false, scratch.frameArticulationJointBreakEvents);
+                    if(ac.articulation.enableContactCoupling)
+                        scratch.activeArticulationEntitiesScratch.push_back(entity);
+
+                    if(isFinalStep && interpolateTransforms){
+                        live.currBaseTransform = ac.articulation.baseTransform;
+                        const usize postSnapCount = ac.articulation.linkStates.size();
+                        live.currLinkWorldTransforms.resize(postSnapCount);
+                        for(usize li = 0u; li < postSnapCount; ++li)
+                            live.currLinkWorldTransforms[li] = ac.articulation.linkStates[li].worldTransform;
+                        if(!live.hasPrevPoseSnapshot || live.prevLinkWorldTransforms.size() != postSnapCount){
+                            live.prevBaseTransform = live.currBaseTransform;
+                            live.prevLinkWorldTransforms = live.currLinkWorldTransforms;
+                        }
+                        live.hasPrevPoseSnapshot = true;
+                    }
+
+                    const usize postCount = ac.articulation.linkDefs.size();
+                    for(usize li = 0u; li < postCount; ++li){
+                        const BodyId proxyId = ac.articulation.linkDefs[li].proxyBodyId;
+                        if(!proxyId.valid() || !physicsWorld.isValidBody(proxyId))
+                            continue;
+                        if(physicsWorld.m_bodies[proxyId.index].type == BodyType::Static)
+                            MarkStaticBodyMoved(proxyId, scratch.movedStaticBodyFlags, scratch.movedStaticBodyIndices);
+                    }
+                }
+            });
+        const usize activeArtCount = scratch.activeArticulationEntitiesScratch.size();
+        if(activeArtCount >= 2u && dt > 0.0f){
+            scratch.articulationPairwiseEntriesScratch.clear();
+            scratch.articulationPairwiseEntriesScratch.reserve(activeArtCount);
+            for(usize i = 0u; i < activeArtCount; ++i){
+                const EntityID ent = scratch.activeArticulationEntitiesScratch[i];
+                if(!world.alive(ent) || !world.hasComponent<ArticulationComponent>(ent))
+                    continue;
+                const ArticulationComponent ac = world.getComponent<ArticulationComponent>(ent);
+                if(!ac.enabled || !ac.initialized || !ac.articulation.enableContactCoupling)
+                    continue;
+                EcsArticulationPairwiseEntry pw;
+                pw.entity = ent;
+                pw.hasAabb = ac.articulation.tryGetCachedAggregateAabb(pw.worldAabb);
+                scratch.articulationPairwiseEntriesScratch.push_back(pw);
+            }
+            const usize pwArtCount = scratch.articulationPairwiseEntriesScratch.size();
+            for(usize i = 0u; i < pwArtCount; ++i){
+                mut EcsArticulationPairwiseEntry entryA = scratch.articulationPairwiseEntriesScratch[i];
+                const EntityID entA = entryA.entity;
+                for(usize j = i + 1u; j < pwArtCount; ++j){
+                    mut EcsArticulationPairwiseEntry entryB = scratch.articulationPairwiseEntriesScratch[j];
+                    if(entryA.hasAabb && entryB.hasAabb && !AabbOverlapsValues(
+                        VectorSingle(entryA.worldAabb.lowerBound),
+                        VectorSingle(entryA.worldAabb.upperBound),
+                        VectorSingle(entryB.worldAabb.lowerBound),
+                        VectorSingle(entryB.worldAabb.upperBound)
+                    ))
+                        continue;
+                    const EntityID entB = entryB.entity;
+                    mut ArticulationComponent acA = world.getComponent<ArticulationComponent>(entA);
+                    mut ArticulationComponent acB = world.getComponent<ArticulationComponent>(entB);
+                    if(!acA.enabled || !acA.initialized || !acB.enabled || !acB.initialized)
+                        continue;
+                    const u32 pairSteps = Max(1u, Max(acA.articulation.subSteps, acB.articulation.subSteps));
+                    const f32 pairDt = dt / cast<f32>(pairSteps);
+                    for(u32 ps = 0u; ps < pairSteps; ++ps)
+                        acA.articulation.solvePairwiseContactsWith(acB.articulation, physicsWorld, pairDt);
+                    entryA.hasAabb = acA.articulation.tryGetCachedAggregateAabb(entryA.worldAabb);
+                    entryB.hasAabb = acB.articulation.tryGetCachedAggregateAabb(entryB.worldAabb);
+                }
+            }
+        }
+        scratch.activeArticulationEntitiesScratch.clear();
+        if(isFinalStep){
+            PruneRemovedEcsComponentMap<ArticulationComponent, EcsArticulationProxySyncState>(world, scratch.articulationProxySyncStates, scratch.deadRagdolls);
+            PruneRemovedEcsArticulationLiveStates(world, false, physicsWorld, scratch.articulationLiveStates, bodyIndexToEntity, shapeIndexToEntity, scratch.deadRagdolls);
+        }
+    }
+    else{
+        if(!scratch.articulationProxySyncStates.empty())
+            scratch.articulationProxySyncStates.clear();
+        if(!scratch.articulationLiveStates.empty())
+            PruneRemovedEcsArticulationLiveStates(world, true, physicsWorld, scratch.articulationLiveStates, bodyIndexToEntity, shapeIndexToEntity, scratch.deadRagdolls);
+    }
+
+    if(hasSoftBodies){
+        const borrow EcsScopedEntityNames softScopedRef = scopedNames;
+        const borrow HashMap<EntityID, EcsEntityPhysicsRecord> softRecordsRef = entityRecords;
+        const borrow Vector<EcsSlotOwner> softOwnersRef = bodyIndexToEntity;
+        const borrow Vector<EcsSlotOwner> softShapeOwnersRef = shapeIndexToEntity;
+        const borrow Optional<mut AssetManager> softAssetManagerRef = assetManager;
+        const u32 softOwnerCount = cast<u32>(bodyIndexToEntity.size());
+        const VectorSingle softGravityW = physicsWorld.gravity();
+        const b8 gpuSoftReady = (physicsWorld.m_backendMode != PhysicsBackendMode::CpuOnly) && gpuDispatcher.isReady();
+        b8 softEnvGpuSupported = true;
+        if(gpuSoftReady){
+            for(usize fli = 0u; fli < envScratch.fluids.size(); ++fli){
+                if(envScratch.fluids[fli].enabled && !CanGpuHandleGpuFluidVolume(envScratch.fluids[fli])){
+                    softEnvGpuSupported = false;
+                    break;
+                }
+            }
+            if(softEnvGpuSupported){
+                for(usize ffi = 0u; ffi < envScratch.forceFields.size(); ++ffi){
+                    if(envScratch.forceFields[ffi].enabled && !CanGpuHandleGpuForceField(envScratch.forceFields[ffi])){
+                        softEnvGpuSupported = false;
+                        break;
+                    }
+                }
+            }
+        }
+        scratch.softBodyPairwiseEntriesScratch.clear();
+        b8 softBodySyncFailed = false;
+        softView.each(
+            lambda[mut softBodySyncFailed, const dt, const softGravityW, const hasAnyPhysicsParents, const collisionLayerMatrix, const collisionLayerMatrixChanged, const softOwnerCount, const gpuSoftReady, const softEnvGpuSupported, const wantSoftBodyImpactEvents, const softScopedRef, const softRecordsRef, const softOwnersRef, const softShapeOwnersRef, const softAssetManagerRef, mut assetCache, mut world, mut physicsWorld, mut envScratch, mut scratch, mut gpuDispatcher](const EntityID entity, mut SoftBodyComponent sb) -> void{
+                if(softBodySyncFailed || !sb.enabled)
+                    return;
+                mut EcsSoftBodySyncState syncState = scratch.softBodySyncStates.try_emplace(entity, EcsSoftBodySyncState()).first.value();
+                if(sb.softBodyAsset.valid()){
+                    const Name wantSbAsset = sb.softBodyAsset.name();
+                    if(syncState.syncedSoftBodyAsset != wantSbAsset || sb.dirty){
+                        if(syncState.failedSoftBodyAsset == wantSbAsset && !sb.dirty)
+                            return;
+                        SoftBody loadedSb;
+                        if(!TryResolveEcsSoftBodyAsset(sb.softBodyAsset, softAssetManagerRef, assetCache, loadedSb)){
+                            syncState.failedSoftBodyAsset = wantSbAsset;
+                            sb.dirty = false;
+                            return;
+                        }
+                        gpuDispatcher.invalidateSoftBodyGpuInstance(entity.id);
+                        sb.softBody = loadedSb;
+                        sb.softBody.setWorldSpaceBaked(false);
+                        syncState.syncedSoftBodyAsset = wantSbAsset;
+                        syncState.failedSoftBodyAsset = s_NameNone;
+                        syncState.transformApplied = false;
+                        syncState.hasAppliedWorldPose = false;
+                        syncState.hasBaseCollisionFilter = false;
+                        syncState.hasBaseSurfaceMaterial = false;
+                        syncState.syncedCollisionLayer = s_NameNone;
+                        syncState.syncedMaterialAsset = s_NameNone;
+                        syncState.hasSyncedLiveSettings = false;
+                        sb.dirty = true;
+                    }
+                }
+                else{
+                    syncState.syncedSoftBodyAsset = s_NameNone;
+                    syncState.failedSoftBodyAsset = s_NameNone;
+                }
+                if(!syncState.hasBaseCollisionFilter){
+                    syncState.baseCollisionFilter = sb.softBody.collisionFilter;
+                    syncState.hasBaseCollisionFilter = true;
+                }
+                if(sb.collisionLayer != s_NameNone){
+                    if(collisionLayerMatrixChanged || sb.dirty || syncState.syncedCollisionLayer != sb.collisionLayer || !syncState.hasSyncedLiveSettings){
+                        sb.softBody.collisionFilter = ResolveEcsNamedLayerFilter(syncState.baseCollisionFilter, sb.collisionLayer, collisionLayerMatrix);
+                        syncState.syncedCollisionLayer = sb.collisionLayer;
+                    }
+                }
+                else if(syncState.syncedCollisionLayer != s_NameNone){
+                    sb.softBody.collisionFilter = syncState.baseCollisionFilter;
+                    syncState.syncedCollisionLayer = s_NameNone;
+                }
+                else{
+                    syncState.baseCollisionFilter = sb.softBody.collisionFilter;
+                }
+
+                if(!syncState.hasBaseSurfaceMaterial){
+                    syncState.baseSurfaceMaterial = sb.softBody.surfaceMaterial;
+                    syncState.hasBaseSurfaceMaterial = true;
+                }
+                if(sb.materialAsset.valid()){
+                    const Name wantSbMat = sb.materialAsset.name();
+                    if(sb.dirty || syncState.syncedMaterialAsset != wantSbMat || !syncState.hasSyncedLiveSettings){
+                        SurfaceMaterial assetMat;
+                        if(TryResolveEcsPhysicsMaterialAsset(sb.materialAsset, softAssetManagerRef, assetCache, assetMat))
+                            sb.softBody.surfaceMaterial = assetMat;
+                        syncState.syncedMaterialAsset = wantSbMat;
+                    }
+                }
+                else if(syncState.syncedMaterialAsset != s_NameNone){
+                    sb.softBody.surfaceMaterial = syncState.baseSurfaceMaterial;
+                    syncState.syncedMaterialAsset = s_NameNone;
+                }
+                else{
+                    syncState.baseSurfaceMaterial = sb.softBody.surfaceMaterial;
+                }
+                syncState.hasSyncedLiveSettings = true;
+
+                if(!syncState.transformApplied && !sb.softBody.isWorldSpaceBaked()){
+                    EcsWorldPose worldPose;
+                    if(ResolveEcsSubsystemWorldPoseCached(entity, hasAnyPhysicsParents, world, scratch.writeBackPoseCache, worldPose)){
+                        const VectorSingle signedScale = ResolveSignedColliderScale(VectorSingle(worldPose.scale));
+                        const VectorSingle pos(worldPose.transform.position);
+                        const VectorSingle rot = SafeNormalizeQuat(VectorSingle(worldPose.transform.rotation));
+                        if(IsSoftBodyPoseNonIdentity(pos, rot, signedScale))
+                            TransformSoftBodyPoseInPlace(pos, rot, signedScale, true, sb.softBody);
+                        syncState.appliedWorldPose = worldPose.transform;
+                        syncState.appliedWorldScale = f32x4(signedScale);
+                        syncState.hasAppliedWorldPose = true;
+                    }
+                    syncState.transformApplied = true;
+                    sb.softBody.setWorldSpaceBaked(true);
+                    ++sb.softBody.deformVersion;
+                    sb.dirty = false;
+                }
+                else if(sb.dirty){
+                    EcsWorldPose worldPose;
+                    if(ResolveEcsSubsystemWorldPoseCached(entity, hasAnyPhysicsParents, world, scratch.writeBackPoseCache, worldPose)){
+                        const VectorSingle signedScale = ResolveSignedColliderScale(VectorSingle(worldPose.scale));
+                        if(!syncState.hasAppliedWorldPose){
+                            syncState.appliedWorldPose = worldPose.transform;
+                            syncState.appliedWorldScale = f32x4(signedScale);
+                            syncState.hasAppliedWorldPose = true;
+                        }
+                        else if(
+                            !EcsTransformsNearlyEqual(syncState.appliedWorldPose, worldPose.transform)
+                            || !EcsVec4NearlyEqual(VectorSingle(syncState.appliedWorldScale), signedScale, 1.0e-5f)
+                        ){
+                            if(!gpuDispatcher.prepareSoftBodyCpuWrite(entity.id, sb.softBody)){
+                                softBodySyncFailed = true;
+                                return;
+                            }
+                            const VectorSingle oldPos(syncState.appliedWorldPose.position);
+                            const VectorSingle oldRot = SafeNormalizeQuat(VectorSingle(syncState.appliedWorldPose.rotation));
+                            const VectorSingle oldScale(syncState.appliedWorldScale);
+                            if(IsSoftBodyPoseNonIdentity(oldPos, oldRot, oldScale))
+                                TransformSoftBodyPoseInPlace(oldPos, oldRot, oldScale, false, sb.softBody);
+                            const VectorSingle pos(worldPose.transform.position);
+                            const VectorSingle rot = SafeNormalizeQuat(VectorSingle(worldPose.transform.rotation));
+                            if(IsSoftBodyPoseNonIdentity(pos, rot, signedScale))
+                                TransformSoftBodyPoseInPlace(pos, rot, signedScale, true, sb.softBody);
+                            syncState.appliedWorldPose = worldPose.transform;
+                            syncState.appliedWorldScale = f32x4(signedScale);
+                            ++sb.softBody.deformVersion;
+                        }
+                    }
+                    syncState.transformApplied = true;
+                    sb.dirty = false;
+                }
+                else if(!syncState.transformApplied){
+                    EcsWorldPose worldPose;
+                    if(ResolveEcsSubsystemWorldPoseCached(entity, hasAnyPhysicsParents, world, scratch.writeBackPoseCache, worldPose)){
+                        syncState.appliedWorldPose = worldPose.transform;
+                        syncState.appliedWorldScale = f32x4(ResolveSignedColliderScale(VectorSingle(worldPose.scale)));
+                        syncState.hasAppliedWorldPose = true;
+                    }
+                    syncState.transformApplied = true;
+                }
+                const usize attachCount = sb.softBody.attachments.size();
+                if(attachCount > 0u){
+                    const usize attachNameCount = sb.attachmentBodyEntityNames.size();
+                    mut Vector<EcsResolvedNamedEntityCacheEntry> attachCache = scratch.softBodyAttachmentNameCache.try_emplace(entity, Vector<EcsResolvedNamedEntityCacheEntry>()).first.value();
+                    if(attachCache.size() < attachCount)
+                        attachCache.resize(attachCount);
+                    for(usize ai = 0u; ai < attachCount; ++ai){
+                        mut SoftBodyAttachment att = sb.softBody.attachments[ai];
+                        if(ai < attachNameCount && sb.attachmentBodyEntityNames[ai] != s_NameNone){
+                            const Name attachName = sb.attachmentBodyEntityNames[ai];
+                            mut EcsResolvedNamedEntityCacheEntry cEntry = attachCache[ai];
+                            EntityID targetEnt = s_InvalidEntityId;
+                            if(!TryGetCachedResolvedEntity(cEntry, attachName, scratch.namedEntitiesVersion, world, targetEnt)){
+                                targetEnt = softScopedRef.resolve(entity, attachName);
+                                StoreCachedResolvedEntity(attachName, targetEnt, scratch.namedEntitiesVersion, world, cEntry);
+                            }
+                            if(!targetEnt.valid()){
+                                att.bodyId = BodyId();
+                                continue;
+                            }
+                            if(
+                                att.bodyId.valid()
+                                && att.bodyId.index < softOwnerCount
+                                && softOwnersRef[att.bodyId.index].entity == targetEnt
+                                && softOwnersRef[att.bodyId.index].generation == att.bodyId.generation
+                                && physicsWorld.isValidBody(att.bodyId)
+                            )
+                                continue;
+                            BodyId resolvedBody;
+                            const auto rIt = softRecordsRef.find(targetEnt);
+                            if(rIt != softRecordsRef.end() && rIt.value().bodyId.valid() && physicsWorld.isValidBody(rIt.value().bodyId))
+                                resolvedBody = rIt.value().bodyId;
+                            att.bodyId = resolvedBody;
+                        }
+                        else if(att.bodyId.valid() && !physicsWorld.isValidBody(att.bodyId)){
+                            att.bodyId = BodyId();
+                        }
+                    }
+                }
+                const usize preDistCount = sb.softBody.distanceConstraints.size();
+                b8 softGpuEligible = gpuSoftReady && dt > 0.0f && softEnvGpuSupported && CanGpuHandleSoftBodyFastFlags(sb.softBody, wantSoftBodyImpactEvents);
+                if(softGpuEligible){
+                    const usize volCnt = sb.softBody.volumeConstraints.size();
+                    const usize distCnt = sb.softBody.distanceConstraints.size();
+                    const usize dihCnt = sb.softBody.dihedralBendingConstraints.size();
+                    if(
+                        !syncState.hasCachedGpuConstraintCheck
+                        || syncState.cachedGpuConstraintTopoVer != sb.softBody.topologyVersion
+                        || syncState.cachedGpuConstraintVolCount != volCnt
+                        || syncState.cachedGpuConstraintDistCount != distCnt
+                        || syncState.cachedGpuConstraintDihedralCount != dihCnt
+                    ){
+                        syncState.cachedHasGpuUnsupportedConstraints = SoftBodyHasGpuUnsupportedConstraints(sb.softBody);
+                        syncState.cachedGpuConstraintTopoVer = sb.softBody.topologyVersion;
+                        syncState.cachedGpuConstraintVolCount = volCnt;
+                        syncState.cachedGpuConstraintDistCount = distCnt;
+                        syncState.cachedGpuConstraintDihedralCount = dihCnt;
+                        syncState.hasCachedGpuConstraintCheck = true;
+                    }
+                    if(syncState.cachedHasGpuUnsupportedConstraints)
+                        softGpuEligible = false;
+                }
+                b8 steppedOnGpu = false;
+                Aabb3D gpuStepWorldBox;
+                b8 hasGpuStepWorldBox = false;
+                if(softGpuEligible){
+                    if(gpuDispatcher.stepSoftBodyGpu(entity.id, physicsWorld, Optional<const PhysicsEnvironment>(envScratch), dt, true, sb.softBody, gpuStepWorldBox)){
+                        steppedOnGpu = true;
+                        hasGpuStepWorldBox = true;
+                    }
+                }
+                if(!steppedOnGpu){
+                    if(!gpuDispatcher.prepareSoftBodyCpuWrite(entity.id, sb.softBody)){
+                        softBodySyncFailed = true;
+                        return;
+                    }
+                    sb.softBody.applyEnvironment(physicsWorld, softGravityW, dt, envScratch);
+                    sb.softBody.step(physicsWorld, dt);
+                }
+                if(!sb.softBody.particles.empty()){
+                    EcsSoftBodyPairwiseEntry pwEntry;
+                    pwEntry.entity = entity;
+                    pwEntry.steppedOnGpu = steppedOnGpu;
+                    if(hasGpuStepWorldBox){
+                        pwEntry.worldAabb = gpuStepWorldBox;
+                        pwEntry.hasWorldAabb = true;
+                    }
+                    scratch.softBodyPairwiseEntriesScratch.push_back(pwEntry);
+                }
+                if(sb.softBody.distanceConstraints.size() < preDistCount){
+                    EcsSoftBodyTearEvent ev;
+                    ev.entity = entity;
+                    ev.tornConstraintCount = cast<u32>(preDistCount - sb.softBody.distanceConstraints.size());
+                    ev.particleCount = cast<u32>(sb.softBody.particles.size());
+                    scratch.frameSoftBodyTearEvents.push_back(ev);
+                }
+                for(usize ei = 0u; ei < sb.softBody.stepTearEvents.size(); ++ei){
+                    EcsSoftBodyConstraintTearEvent tearEv;
+                    tearEv.entity = entity;
+                    tearEv.event = sb.softBody.stepTearEvents[ei];
+                    scratch.frameSoftBodyConstraintTearEvents.push_back(tearEv);
+                }
+                for(usize ei = 0u; ei < sb.softBody.stepImpactEvents.size(); ++ei){
+                    const SoftBodyImpactEvent imp = sb.softBody.stepImpactEvents[ei];
+                    EcsSoftBodyImpactEvent impEv;
+                    impEv.entity = entity;
+                    impEv.otherEntity = ResolveEcsBodyOrShapeOwnerEntity(imp.otherBodyId, imp.otherShapeId, softOwnersRef, softShapeOwnersRef);
+                    impEv.event = imp;
+                    scratch.frameSoftBodyImpactEvents.push_back(impEv);
+                }
+            });
+        if(softBodySyncFailed)
+            return false;
+        const usize activeSoftCount = scratch.softBodyPairwiseEntriesScratch.size();
+        if(activeSoftCount >= 2u && dt > 0.0f){
+            for(usize i = 0u; i < activeSoftCount; ++i){
+                mut EcsSoftBodyPairwiseEntry entry = scratch.softBodyPairwiseEntriesScratch[i];
+                entry.valid = false;
+                if(!world.alive(entry.entity))
+                    continue;
+                const Optional<mut SoftBodyComponent> sbOpt = world.borrowComponent<SoftBodyComponent>(entry.entity);
+                if(!sbOpt.has_value())
+                    continue;
+                const SoftBodyComponent sbComp = sbOpt.value();
+                if(!sbComp.enabled || sbComp.softBody.particles.empty())
+                    continue;
+                entry.collisionFilter = sbComp.softBody.collisionFilter;
+                entry.friction = sbComp.softBody.surfaceMaterial.friction;
+                entry.frictionCombineMode = sbComp.softBody.surfaceMaterial.frictionCombineMode;
+                entry.selfCollisionStiffness = sbComp.softBody.selfCollisionStiffness;
+                entry.isSleeping = sbComp.softBody.isSleeping;
+                if(!entry.hasWorldAabb){
+                    entry.worldAabb = sbComp.softBody.computeWorldAabb();
+                    entry.hasWorldAabb = true;
+                }
+                entry.valid = true;
+            }
+            for(usize i = 0u; i < activeSoftCount; ++i){
+                mut EcsSoftBodyPairwiseEntry entryA = scratch.softBodyPairwiseEntriesScratch[i];
+                if(!entryA.valid)
+                    continue;
+                const VectorSingle minA(entryA.worldAabb.lowerBound);
+                const VectorSingle maxA(entryA.worldAabb.upperBound);
+                for(usize j = i + 1u; j < activeSoftCount; ++j){
+                    mut EcsSoftBodyPairwiseEntry entryB = scratch.softBodyPairwiseEntriesScratch[j];
+                    if(!entryB.valid)
+                        continue;
+                    if(entryA.isSleeping && entryB.isSleeping)
+                        continue;
+                    if(!ShouldCollideFilters(entryA.collisionFilter, entryB.collisionFilter))
+                        continue;
+                    if(!AabbOverlapsValues(minA, maxA, VectorSingle(entryB.worldAabb.lowerBound), VectorSingle(entryB.worldAabb.upperBound)))
+                        continue;
+                    const Optional<mut SoftBodyComponent> sbAOpt = world.borrowComponent<SoftBodyComponent>(entryA.entity);
+                    const Optional<mut SoftBodyComponent> sbBOpt = world.borrowComponent<SoftBodyComponent>(entryB.entity);
+                    if(!sbAOpt.has_value() || !sbBOpt.has_value())
+                        continue;
+                    mut SoftBodyComponent sbA = sbAOpt.value();
+                    mut SoftBodyComponent sbB = sbBOpt.value();
+                    const MaterialCombineMode fricMode = ResolveMaterialCombineMode(
+                        entryA.frictionCombineMode,
+                        entryB.frictionCombineMode,
+                        MaterialCombineMode::GeometricMean
+                    );
+                    const f32 combFric = Clamp(CombineMaterialWithMode(Max(entryA.friction, 0.0f), Max(entryB.friction, 0.0f), fricMode), 0.0f, 1.0f);
+                    const f32 combStiff = Clamp(0.5f * (entryA.selfCollisionStiffness + entryB.selfCollisionStiffness), 0.1f, 1.0f);
+                    if(
+                        entryA.steppedOnGpu
+                        && entryB.steppedOnGpu
+                        && gpuDispatcher.collideSoftBodiesGpu(entryA.entity.id, entryB.entity.id, combFric, combStiff, sbA.softBody, sbB.softBody)
+                    ){
+                        entryA.isSleeping = sbA.softBody.isSleeping;
+                        entryB.isSleeping = sbB.softBody.isSleeping;
+                        continue;
+                    }
+                    if(entryA.steppedOnGpu && !gpuDispatcher.prepareSoftBodyCpuWrite(entryA.entity.id, sbA.softBody))
+                        return false;
+                    if(entryB.steppedOnGpu && !gpuDispatcher.prepareSoftBodyCpuWrite(entryB.entity.id, sbB.softBody))
+                        return false;
+                    entryA.steppedOnGpu = false;
+                    entryB.steppedOnGpu = false;
+                    if(sbA.softBody.isSleeping){
+                        sbA.softBody.wake();
+                        entryA.isSleeping = false;
+                    }
+                    if(sbB.softBody.isSleeping){
+                        sbB.softBody.wake();
+                        entryB.isSleeping = false;
+                    }
+                    CollideSoftBodiesWithAabbs(sbA.softBody, sbB.softBody, entryA.worldAabb, entryB.worldAabb, combFric, combStiff);
+                }
+            }
+        }
+        scratch.softBodyPairwiseEntriesScratch.clear();
+        if(isFinalStep && !scratch.softBodySyncStates.empty()){
+            scratch.deadRagdolls.clear();
+            for(const auto kv : scratch.softBodySyncStates){
+                const EntityID deadEnt = kv.first;
+                if(!world.alive(deadEnt) || !world.hasComponent<SoftBodyComponent>(deadEnt))
+                    scratch.deadRagdolls.push_back(deadEnt);
+            }
+            for(usize di = 0u; di < scratch.deadRagdolls.size(); ++di){
+                const EntityID deadEnt = scratch.deadRagdolls[di];
+                gpuDispatcher.invalidateSoftBodyGpuInstance(deadEnt.id);
+                scratch.softBodySyncStates.erase(deadEnt);
+            }
+            scratch.deadRagdolls.clear();
+        }
+    }
+    else if(!scratch.softBodySyncStates.empty()){
+        gpuDispatcher.invalidateAllSoftBodyGpuInstances();
+        scratch.softBodySyncStates.clear();
+    }
+
+    if(dt > 0.0f && !gpuResidentActive && (hasCharacters || hasVehicles || hasRagdolls || hasArticulations || hasSoftBodies) && !envScratch.fluids.empty()){
+        const usize fluidSyncCount = Min(envScratch.fluids.size(), scratch.envFluidEntitiesScratch.size());
+        for(usize fi = 0u; fi < fluidSyncCount; ++fi){
+            if(envScratch.fluids[fi].hasDynamicWaveGrid()){
+                const EntityID fEnt = scratch.envFluidEntitiesScratch[fi];
+                if(fEnt.valid() && world.alive(fEnt)){
+                    const Optional<mut FluidVolumeComponent> fvcOpt = world.borrowComponent<FluidVolumeComponent>(fEnt);
+                    if(fvcOpt.has_value()){
+                        fvcOpt.value().volume.waveHeights = envScratch.fluids[fi].waveHeights;
+                        fvcOpt.value().volume.waveVelocities = envScratch.fluids[fi].waveVelocities;
+                    }
+                }
+            }
+        }
+        if(!envScratch.stepSplashEvents.empty()){
+            scratch.ecsFluidSplashScratch.clear();
+            for(usize si = 0u; si < envScratch.stepSplashEvents.size(); ++si){
+                FluidSplashEvent ev = envScratch.stepSplashEvents[si];
+                const usize fi = cast<usize>(ev.fluidIndex);
+                if(fi < scratch.envFluidEntitiesScratch.size())
+                    ev.fluidIndex = scratch.envFluidEntitiesScratch[fi].id;
+                scratch.ecsFluidSplashScratch.push_back(ev);
+            }
+            EmitEcsFluidSplashBatch(
+                Span<FluidSplashEvent>(scratch.ecsFluidSplashScratch.data(), scratch.ecsFluidSplashScratch.size()),
+                scratch.activeFluidEntitiesById,
+                bodyIndexToEntity,
+                scratch.frameFluidSplashEvents,
+                scratch.frameFluidVolumeEvents
+            );
+            scratch.ecsFluidSplashScratch.clear();
+            envScratch.stepSplashEvents.clear();
+        }
+    }
+
+    if(isFinalStep){
+        PruneRemovedEcsComponentMap<SoftBodyComponent, Vector<EcsResolvedNamedEntityCacheEntry>>(world, scratch.softBodyAttachmentNameCache, scratch.deadRagdolls);
+        PruneDeadEntityMapKeys<Vector<EcsResolvedNamedEntityCacheEntry>>(world, scratch.subsystemBoundTargetNameCache, scratch.deadRagdolls);
+        PruneDeadEntityMapKeys<EcsResolvedNamedEntityCacheEntry>(world, scratch.subsystemSkeletonTargetNameCache, scratch.deadRagdolls);
+    }
+
+    const auto fracView = world.view<FractureComponent>();
+    if(fracView.candidateCount() > 0u){
+        const borrow Optional<mut AssetManager> fracAssetManagerRef = assetManager;
+        scratch.fractureChunkSyncEntitiesScratch.clear();
+        fracView.each(
+            lambda[const dt, const collisionLayerMatrix, const collisionLayerMatrixChanged, const hasAnyPhysicsParents, const fracAssetManagerRef, mut assetCache, mut world, mut physicsWorld, mut bodyIndexToEntity, mut shapeIndexToEntity, mut activeFractures, mut scratch](const EntityID entity, mut FractureComponent fc) -> void{
+                if(!fc.enabled)
+                    return;
+
+                const auto trackedIt = activeFractures.find(entity);
+                const Name wantFracAsset = fc.fractureAsset.name();
+                const b8 assetChanged = (trackedIt != activeFractures.end() && trackedIt.value().syncedFractureAsset != wantFracAsset);
+                const b8 layerChanged = (collisionLayerMatrixChanged && fc.collisionLayer != s_NameNone)
+                    || (trackedIt != activeFractures.end() && trackedIt.value().syncedCollisionLayer != fc.collisionLayer);
+                const b8 anyClusterLive = physicsWorld.isValidBody(fc.cluster.rootBodyId)
+                    || !fc.cluster.detachedBodies.empty()
+                    || !fc.cluster.anchoredBodies.empty();
+                SurfaceMaterial effMat = fc.material;
+                if(fc.materialAsset.valid())
+                    TryResolveEcsPhysicsMaterialAsset(fc.materialAsset, fracAssetManagerRef, assetCache, effMat);
+
+                if(!fc.initialized || fc.dirty || layerChanged || assetChanged || !anyClusterLive){
+                    if(fc.fractureAsset.valid() && !fc.dirty && !assetChanged){
+                        const auto failIt = scratch.failedFractureAssets.find(entity);
+                        if(failIt != scratch.failedFractureAssets.end() && failIt.value() == wantFracAsset)
+                            return;
+                    }
+                    if(trackedIt != activeFractures.end()){
+                        DestroyTrackedFracture(world, trackedIt.value(), physicsWorld, bodyIndexToEntity, shapeIndexToEntity, scratch.fractureChunkEntityToBody);
+                        activeFractures.erase(entity);
+                    }
+                    else{
+                        fc.cluster.destroy(physicsWorld);
+                    }
+                    fc.detachedChunkEntities.clear();
+                    fc.chunkVisualMeshes.clear();
+
+                    EcsWorldPose worldPose;
+                    Transform3D worldXf;
+                    VectorSingle absScale(1.0f, 1.0f, 1.0f, 0.0f);
+                    if(ResolveEcsSubsystemWorldPoseCached(entity, hasAnyPhysicsParents, world, scratch.writeBackPoseCache, worldPose)){
+                        worldXf = worldPose.transform;
+                        absScale = Max(Abs(VectorSingle(worldPose.scale)), VectorSingle(1.0e-3f));
+                    }
+
+                    Vector<FractureChunkSpec> builtChunks;
+                    Vector<FractureNeighborPair> builtNeighbors;
+                    b8 builtFracOk = false;
+                    FracturePatternParams fp;
+                    fp.pattern = fc.pattern;
+                    fp.siteCount = Max(2u, fc.chunkCount);
+                    fp.seed = fc.seed;
+                    fp.hullRadius = Max(0.0f, fc.convexRadius);
+                    fp.minChunkVolumeRatio = Max(1.0e-5f, fc.minChunkVolumeRatio);
+                    fp.impactPointBias = Clamp(fc.impactPointBias, 0.0f, 1.0f);
+                    fp.totalMassOverride = fc.totalMass;
+
+                    if(fc.fractureAsset.valid()){
+                        FractureCollection assetCol;
+                        if(!TryResolveEcsFractureAsset(fc.fractureAsset, fracAssetManagerRef, assetCache, assetCol)){
+                            scratch.failedFractureAssets.insert_or_assign(entity, wantFracAsset);
+                            fc.initialized = false;
+                            fc.dirty = false;
+                            return;
+                        }
+                        scratch.failedFractureAssets.erase(entity);
+                        assetCol.collectLeafChunks(builtChunks);
+                        builtNeighbors = assetCol.leafNeighborPairs;
+                        builtFracOk = !builtChunks.empty();
+                        if(builtFracOk && !EcsVec3NearlyEqual(absScale, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), 1.0e-5f)){
+                            const f32 volScale = Max(absScale.x * absScale.y * absScale.z, 1.0e-9f);
+                            const f32 areaScale = Pow(VectorSingle(volScale), VectorSingle(2.0f / 3.0f)).x;
+                            ColliderShapeEntry scaleEntry;
+                            scaleEntry.center = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+                            scaleEntry.localRotation = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
+                            scaleEntry.skinRadius = 0.0f;
+                            for(usize ci = 0u; ci < builtChunks.size(); ++ci){
+                                mut FractureChunkSpec ch = builtChunks[ci];
+                                const Expected<HullShape> scaledChunkRes = TransformEcsHullShape(ch.hull, scaleEntry, absScale);
+                                if(!scaledChunkRes.has_value()){
+                                    builtFracOk = false;
+                                    break;
+                                }
+                                ch.hull = scaledChunkRes.value();
+                                ch.localCentroid = f32x4(VectorSetW(VectorSingle(ch.localCentroid) * absScale, 0.0f));
+                                ch.localAabbMin = f32x4(VectorSetW(VectorSingle(ch.localAabbMin) * absScale, 0.0f));
+                                ch.localAabbMax = f32x4(VectorSetW(VectorSingle(ch.localAabbMax) * absScale, 0.0f));
+                                ch.volume *= volScale;
+                            }
+                            if(builtFracOk){
+                                for(usize ni = 0u; ni < builtNeighbors.size(); ++ni){
+                                    mut FractureNeighborPair np = builtNeighbors[ni];
+                                    np.localSharedCentroid = f32x4(VectorSetW(VectorSingle(np.localSharedCentroid) * absScale, 0.0f));
+                                    np.sharedArea *= areaScale;
+                                }
+                            }
+                        }
+                    }
+                    else{
+                        scratch.failedFractureAssets.erase(entity);
+                        HullShape srcHull;
+                        b8 hasHull = false;
+                        if(fc.useCustomHull && !fc.customHull.vertices.empty()){
+                            if(EcsVec3NearlyEqual(absScale, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), 1.0e-5f)){
+                                srcHull = fc.customHull;
+                                hasHull = true;
+                            }
+                            else{
+                                Vector<f32x4> scaledHullVerts;
+                                scaledHullVerts.resize(fc.customHull.vertices.size());
+                                for(usize vi = 0u; vi < fc.customHull.vertices.size(); ++vi)
+                                    scaledHullVerts[vi] = f32x4(VectorSetW(VectorSingle(fc.customHull.vertices[vi]) * absScale, 0.0f));
+                                const f32 maxS = Vector3MaxComponent(absScale).x;
+                                const Expected<HullShape> scaledHullRes = BuildConvexHull(
+                                    Span<f32x4>(scaledHullVerts.data(), scaledHullVerts.size()),
+                                    Max(Max(fc.customHull.radius(), fc.convexRadius) * maxS, 0.0f)
+                                );
+                                if(scaledHullRes.has_value())
+                                    srcHull = scaledHullRes.value();
+                                else
+                                    srcHull = fc.customHull;
+                                hasHull = true;
+                            }
+                        }
+                        else{
+                            const VectorSingle ext = Max(VectorSingle(fc.boxHalfExtents, 0.0f) * absScale, VectorSingle(1.0e-3f));
+                            const Expected<HullShape> boxHullRes = MakeBoxHull(
+                                ext.x,
+                                ext.y,
+                                ext.z,
+                                Max(0.0f, fc.convexRadius)
+                            );
+                            if(boxHullRes.has_value()){
+                                srcHull = boxHullRes.value();
+                                hasHull = true;
+                            }
+                        }
+
+                        if(hasHull){
+                            if(fc.useHierarchyCollection){
+                                FractureCollection col;
+                                if(col.buildHierarchy(srcHull, fp, Max(2u, fc.hierarchyLevel2SiteCount), 2u, fc.seed ^ 0x9e3779b9u)){
+                                    col.collectLeafChunks(builtChunks);
+                                    builtNeighbors = col.leafNeighborPairs;
+                                    builtFracOk = !builtChunks.empty();
+                                }
+                            }
+                            if(!builtFracOk){
+                                const Expected<FractureResult> vorRes = GenerateVoronoiFractureChunks(srcHull, fp);
+                                if(vorRes.has_value()){
+                                    builtChunks = vorRes.value().chunks;
+                                    builtNeighbors = vorRes.value().neighborPairs;
+                                    builtFracOk = !builtChunks.empty();
+                                }
+                            }
+                        }
+                    }
+
+                    if(builtFracOk){
+                            Vector<u8> anchoredMask;
+                            anchoredMask.assign(builtChunks.size(), 0u);
+                            if(fc.anchorBottomChunks && !builtChunks.empty()){
+                                f32 minY = s_MaxF32;
+                                f32 maxY = -s_MaxF32;
+                                for(usize ci = 0u; ci < builtChunks.size(); ++ci){
+                                    minY = Min(minY, builtChunks[ci].localCentroid.y);
+                                    maxY = Max(maxY, builtChunks[ci].localCentroid.y);
+                                }
+                                const f32 cutY = minY + Max(0.01f, (maxY - minY) * Clamp(fc.anchorBottomThreshold, 0.01f, 0.95f));
+                                for(usize ci = 0u; ci < builtChunks.size(); ++ci){
+                                    if(builtChunks[ci].localCentroid.y <= cutY)
+                                        anchoredMask[ci] = 1u;
+                                }
+                            }
+                            const Filter effFilter = ResolveEcsNamedLayerFilter(fc.collisionFilter, fc.collisionLayer, collisionLayerMatrix);
+                            if(fc.cluster.initCluster(
+                                physicsWorld,
+                                worldXf,
+                                Span<FractureChunkSpec>(builtChunks.data(), builtChunks.size()),
+                                Span<FractureNeighborPair>(builtNeighbors.data(), builtNeighbors.size()),
+                                Span<u8>(anchoredMask.data(), anchoredMask.size()),
+                                fc.bondStrengthPerArea,
+                                fc.totalMass,
+                                effFilter,
+                                effMat
+                            )){
+                                fc.cluster.stressPropagationDecay = fc.stressPropagationDecay;
+                                fc.cluster.gravityStressScale = fc.gravityStressScale;
+                                fc.cluster.outwardBurstScale = Max(0.0f, fc.outwardBurstScale);
+                                fc.cluster.compressionStrengthMultiplier = Max(1.0e-3f, fc.compressionStrengthMultiplier);
+
+                                if(fc.generateChunkVisualMeshes && world.hasComponent<MeshComponent>(entity) && fracAssetManagerRef.has_value()){
+                                    const MeshComponent meshComp = world.getComponent<MeshComponent>(entity);
+                                    if(meshComp.mesh.valid()){
+                                        const auto meshRes = LoadTypedAssetSync<Mesh>(fracAssetManagerRef.value(), meshComp.mesh.name(), "PhysicsFracture");
+                                        if(meshRes.has_value()){
+                                            const Mesh loadedMesh = meshRes.value().deref();
+                                            const Span<f32x3u> srcPos(loadedMesh.positionStream());
+                                            const Span<f16x4u> srcNorm(loadedMesh.normalStream());
+                                            const Span<f32x2u> srcUv(loadedMesh.uv0Stream());
+                                            Vector<f32x3u> flatPos;
+                                            Vector<u32> flatIdx;
+                                            Vector<f32x2u> flatUv;
+                                            Vector<f32x3u> flatNorm;
+                                            const VectorSingle invAbsScale = VectorSingle(VectorSingle(1.0f) / Max(absScale, VectorSingle(1.0e-4f)), 0.0f);
+                                            const usize estCorners = loadedMesh.meshletPrimitiveIndices().size();
+                                            flatPos.reserve(estCorners);
+                                            flatIdx.reserve(estCorners);
+                                            flatUv.reserve(estCorners);
+                                            flatNorm.reserve(estCorners);
+                                            ForEachDecodedMeshletTriangle(
+                                                loadedMesh,
+                                                lambda[const srcPos, const srcUv, const srcNorm, const absScale, const invAbsScale, mut flatPos, mut flatIdx, mut flatUv, mut flatNorm](const DecodedMeshletTriangle tri) -> void{
+                                                    const u32 baseV = cast<u32>(flatPos.size());
+                                                    for(u32 c = 0u; c < cast<u32>(s_MeshletTriangleIndexCount); ++c){
+                                                        const f32x3u rawP = srcPos[cast<usize>(tri.positions[c])];
+                                                        const VectorSingle scaledP = VectorSingle(rawP.x, rawP.y, rawP.z, 0.0f) * absScale;
+                                                        flatPos.push_back(f32x3u(scaledP.x, scaledP.y, scaledP.z));
+
+                                                        f32x2u uvVal(0.0f, 0.0f);
+                                                        if(cast<usize>(tri.uv0s[c]) < srcUv.size())
+                                                            uvVal = srcUv[cast<usize>(tri.uv0s[c])];
+                                                        flatUv.push_back(uvVal);
+
+                                                        f32x3u nVal(0.0f, 1.0f, 0.0f);
+                                                        if(cast<usize>(tri.normals[c]) < srcNorm.size()){
+                                                            const VectorSingle rawN = LoadHalf(srcNorm[cast<usize>(tri.normals[c])]) * invAbsScale;
+                                                            const VectorSingle unitN = SafeNormalizeVec3(VectorSingle(rawN.x, rawN.y, rawN.z, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                                                            nVal = f32x3u(unitN.x, unitN.y, unitN.z);
+                                                        }
+                                                        flatNorm.push_back(nVal);
+                                                        flatIdx.push_back(baseV + c);
+                                                    }
+                                                });
+                                            if(!flatPos.empty() && flatIdx.size() >= 3u){
+                                                const Span<f32x3u> posSpan(flatPos.data(), flatPos.size());
+                                                const Span<u32> idxSpan(flatIdx.data(), flatIdx.size());
+                                                const Span<f32x2u> uvSpan(flatUv.data(), flatUv.size());
+                                                Span<f32x3u> normSpan;
+                                                if(!srcNorm.empty())
+                                                    normSpan = Span<f32x3u>(flatNorm.data(), flatNorm.size());
+                                                b8 genVisOk = false;
+                                                if(fc.fractureAsset.valid() || fc.useHierarchyCollection)
+                                                    genVisOk = GenerateFractureMeshesFromChunks(posSpan, idxSpan, uvSpan, normSpan, Span<FractureChunkSpec>(builtChunks.data(), builtChunks.size()), 1.0f, fc.chunkVisualMeshes);
+                                                else
+                                                    genVisOk = GenerateVoronoiFractureMeshes(posSpan, idxSpan, uvSpan, normSpan, fp, 1.0f, fc.chunkVisualMeshes);
+                                                if(genVisOk && !fc.chunkVisualMeshes.empty())
+                                                    fc.cluster.attachChunkVisualMeshes(Span<FractureChunkMesh>(fc.chunkVisualMeshes.data(), fc.chunkVisualMeshes.size()));
+                                            }
+                                        }
+                                    }
+                                }
+
+                                EcsTrackedFracture tracked;
+                                tracked.syncedCollisionLayer = fc.collisionLayer;
+                                tracked.syncedFractureAsset = wantFracAsset;
+                                tracked.syncedShapePropsSig = HashEcsFilterSig(MixColliderSurfaceMaterialHash(0x9E3779B97F4A7C15u, effMat), effFilter);
+                                tracked.hasSyncedShapeProps = true;
+                                RegisterTrackedFractureSlots(entity, fc.cluster, physicsWorld, bodyIndexToEntity, shapeIndexToEntity, tracked);
+                                activeFractures.insert_or_assign(entity, tracked);
+                                fc.initialized = true;
+                                fc.dirty = false;
+                            }
+                    }
+                    else if(!fc.fractureAsset.valid()){
+                        fc.initialized = false;
+                    }
+                    else{
+                        fc.initialized = false;
+                        fc.dirty = false;
+                    }
+                }
+                else if(fc.initialized){
+                    fc.cluster.stressPropagationDecay = fc.stressPropagationDecay;
+                    fc.cluster.gravityStressScale = fc.gravityStressScale;
+                    fc.cluster.outwardBurstScale = Max(0.0f, fc.outwardBurstScale);
+                    fc.cluster.compressionStrengthMultiplier = Max(1.0e-3f, fc.compressionStrengthMultiplier);
+                    fc.cluster.material = effMat;
+                    if(trackedIt != activeFractures.end()){
+                        const Filter effFilter = ResolveEcsNamedLayerFilter(fc.collisionFilter, fc.collisionLayer, collisionLayerMatrix);
+                        const u64 curShapePropsSig = HashEcsFilterSig(MixColliderSurfaceMaterialHash(0x9E3779B97F4A7C15u, effMat), effFilter);
+                        if(!trackedIt.value().hasSyncedShapeProps || trackedIt.value().syncedShapePropsSig != curShapePropsSig){
+                            for(usize si = 0u; si < trackedIt.value().shapes.size(); ++si){
+                                const ShapeId sId = trackedIt.value().shapes[si];
+                                if(!physicsWorld.isValidShape(sId))
+                                    continue;
+                                physicsWorld.setShapeMaterial(sId, effMat);
+                                physicsWorld.setShapeFilter(sId, effFilter);
+                            }
+                            trackedIt.value().syncedShapePropsSig = curShapePropsSig;
+                            trackedIt.value().hasSyncedShapeProps = true;
+                        }
+                        if(fc.enableStructuralStability && dt > 0.0f){
+                            scratch.fractureSplitScratch.clear();
+                            if(fc.cluster.evaluateStructuralStability(physicsWorld, scratch.fractureSplitScratch) > 0u || !scratch.fractureSplitScratch.empty())
+                                EmitEcsFractureSplitEvents(entity, fc, physicsWorld, bodyIndexToEntity, shapeIndexToEntity, trackedIt.value(), scratch);
+                        }
+                        const b8 mismatchChunkEnts = (!fc.spawnDetachedChunkEntities && (!trackedIt.value().spawnedChunkEntities.empty() || !fc.detachedChunkEntities.empty()))
+                            || (fc.spawnDetachedChunkEntities && fc.detachedChunkEntities.size() != fc.cluster.detachedBodies.size());
+                        if(mismatchChunkEnts)
+                            scratch.fractureChunkSyncEntitiesScratch.push_back(entity);
+                    }
+                }
+            });
+        FlushPendingFractureChunkEntitySyncs(world, physicsWorld, activeFractures, scratch.fractureChunkSyncEntitiesScratch, scratch.fractureChunkEntityToBody);
+        if(isFinalStep)
+            PruneRemovedEcsComponentMap<FractureComponent, Name>(world, scratch.failedFractureAssets, scratch.deadRagdolls);
+    }
+    else if(!scratch.failedFractureAssets.empty()){
+        scratch.failedFractureAssets.clear();
+    }
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

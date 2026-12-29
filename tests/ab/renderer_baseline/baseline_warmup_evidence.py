@@ -6,7 +6,7 @@ import struct
 from typing import Mapping, Optional
 
 from profiles import BaselineProfile
-from window_capture_smoke import SmokeFailure
+from capture.outcome import SmokeFailure
 
 LIT_MINIMUM_COMPLEX_GI_SETTLE_SECONDS = 30.0
 LIT_ENABLED_FLAG = "1"

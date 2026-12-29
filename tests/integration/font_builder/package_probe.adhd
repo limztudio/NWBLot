@@ -7,8 +7,8 @@
 #include <impl/assets_font/asset.adhd>
 #include <impl/assets_font_atlas/asset.adhd>
 #include "package_name_cases.adhd"
-#include <impl/assets_font/cook.adhd>
-#include <impl/assets_font_atlas/cook.adhd>
+#include <impl/assets_font/cook/font.adhd>
+#include <impl/assets_font_atlas/cook/font_atlas.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

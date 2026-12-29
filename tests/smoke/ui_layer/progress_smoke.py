@@ -4,11 +4,10 @@ from __future__ import annotations
 
 import sys
 
-from window_smoke import parse_args
+from smoke_arguments import run_ui_smoke
 from progress_probe import observe_progress, snapshot_from_logs
 from slider_probe import value_bits
 from probe_common import center
-from window_capture_smoke import run_smoke_main
 from passive_run import PassiveImageRun, run_passive_image
 from checkpoint_report import CHECKPOINT_STAGE_TIMEOUT_SECONDS
 
@@ -74,7 +73,7 @@ def run(args):
 
 
 def main(argv):
-    return run_smoke_main(argv, parse_args, run, default_timeout=FIXTURE_TIMEOUT_SECONDS)
+    return run_ui_smoke(argv, run, description=__doc__, include_skin=True, default_timeout=FIXTURE_TIMEOUT_SECONDS)
 
 
 if __name__ == "__main__":

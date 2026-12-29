@@ -5,7 +5,7 @@
 #pragma once
 
 
-#include <impl/assets_material/cook_entry.adhd.h>
+#include <impl/assets_material/cook/entry.adhd.h>
 #include <impl/assets_texture/texture_mip_decoder.adhd.h>
 
 #include <core/graphics/backend_selection.h>

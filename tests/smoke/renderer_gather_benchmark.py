@@ -1,65 +1,66 @@
-#!/usr/bin/env python3
 """Balanced, source-frozen CPU gathering A/B; memory acquisition is a separate mode."""
 
 import argparse
-from dataclasses import asdict
-from functools import partial
 import math
-from pathlib import Path
 import re
 import sys
 import time
+from dataclasses import asdict
+from functools import partial
+from pathlib import Path
 from types import SimpleNamespace
 
-import renderer_ab_benchmark as ab
-from renderer_workload_log_policy import RendererWorkloadLogPolicy
-from renderer_benchmark_identity import RendererBenchmarkIdentity
-from renderer_gather_comparison import GatherComparison
-from renderer_gather_measurement import GatherMeasurement
-from experiment_statistics import PairedExperimentAnalysis
-from smoke_volume_identity import file_identity
-from window_capture_smoke import (STRICT_LOG_FAILURE_MESSAGES, SmokeFailure, build_launch_environment, create_capture_backend,
-    run_self_exiting_smoke_process, window_capture_source_paths, write_json,)
-from window_capture_validation import validate_expected_log_text
-
-from renderer_gather_contract import (
-    LIT_WINDOW_TIMEOUT_SECONDS,
-    LIT_PROCESS_POLL_SECONDS,
-    LIT_RUNTIME,
-    LIT_GRAPHICS_PREPARE_RESOURCES,
-    LIT_GRAPHICS_RENDER_PASSES,
-    LIT_GRAPHICS_RENDER,
-    LIT_TIMING,
-    LIT_MEMORY,
-    LIT_CONFIGURATION,
-    LIT_WORKLOAD,
-    LIT_MODE,
-    LIT_RUNTIME_RENDERERS,
-    LIT_RUNTIME_OWNERS,
-    LIT_RENDERERS,
-    LIT_TRANSPARENT_RENDERERS,
-    LIT_SCOPE,
-    LIT_BLOCK,
-    LIT_POSITION,
+from benchmark.benchmark_identity import Arm, RendererBenchmarkIdentity
+from benchmark.experiment_statistics import PairedExperimentAnalysis
+from benchmark.gather_comparison import GatherComparison
+from benchmark.gather_contract import (
+    FROZEN_SETTINGS,
+    GPU_CONTROLS,
     LIT_ARM,
-    LIT_RESULT,
+    LIT_AUTHORED_VOLUME_HASHES,
     LIT_BASELINE,
+    LIT_BLOCK,
     LIT_CANDIDATE,
+    LIT_CONFIGURATION,
+    LIT_EXECUTABLE,
     LIT_GPU_CONTROLS,
+    LIT_GRAPHICS_PREPARE_RESOURCES,
+    LIT_GRAPHICS_RENDER,
+    LIT_GRAPHICS_RENDER_PASSES,
+    LIT_MAIN,
+    LIT_MEMORY,
+    LIT_MODE,
     LIT_NWB,
     LIT_NWB_LINUX_BACKEND,
-    LIT_EXECUTABLE,
-    LIT_VK,
+    LIT_POSITION,
+    LIT_PROCESS_POLL_SECONDS,
     LIT_RENDERER_GATHER_BENCHMARK,
-    LIT_RUNTIME_SIGNATURE,
-    LIT_STORE_TRUE,
+    LIT_RENDERERS,
     LIT_RESOURCES,
-    LIT_AUTHORED_VOLUME_HASHES,
-    LIT_MAIN,
+    LIT_RESULT,
+    LIT_RUNTIME,
+    LIT_RUNTIME_OWNERS,
+    LIT_RUNTIME_RENDERERS,
+    LIT_RUNTIME_SIGNATURE,
+    LIT_SCOPE,
+    LIT_STORE_TRUE,
+    LIT_TIMING,
+    LIT_TRANSPARENT_RENDERERS,
+    LIT_VK,
+    LIT_WINDOW_TIMEOUT_SECONDS,
+    LIT_WORKLOAD,
     WORKLOADS,
-    GPU_CONTROLS,
-    FROZEN_SETTINGS,
 )
+from benchmark.gather_measurement import GatherMeasurement
+from benchmark.paired_trials import run_benchmark_main, run_paired_trials
+from benchmark.sources import runner_source_paths
+from benchmark.volume_identity import file_identity
+from benchmark.workload_log_policy import RendererWorkloadLogPolicy
+from capture.environment import build_launch_environment
+from capture.outcome import STRICT_LOG_FAILURE_MESSAGES, SmokeFailure
+from capture.reporting import write_json
+from capture.runtime import create_capture_backend, run_self_exiting_smoke_process
+from capture.validation import validate_expected_log_text
 
 
 def environment(base, workload, mode, output, compiler_statistics_output=None):
@@ -171,7 +172,7 @@ def parse_args(argv=None):
 
 
 def run(args):
-    arms = tuple(ab.Arm(name, getattr(args, name + "_executable"), getattr(args, name + "_runtime"), getattr(args, name + "_source_manifest")) for name in (LIT_BASELINE, LIT_CANDIDATE))
+    arms = tuple(Arm(name, getattr(args, name + "_executable"), getattr(args, name + "_runtime"), getattr(args, name + "_source_manifest")) for name in (LIT_BASELINE, LIT_CANDIDATE))
     RendererBenchmarkIdentity.validate_arm_separation(arms)
     identities = {arm.name: RendererBenchmarkIdentity.freeze_arm(arm) for arm in arms}
     if identities[LIT_BASELINE][LIT_RESOURCES][LIT_AUTHORED_VOLUME_HASHES] != identities[LIT_CANDIDATE][LIT_RESOURCES][LIT_AUTHORED_VOLUME_HASHES]:
@@ -182,10 +183,8 @@ def run(args):
         raise SmokeFailure("explicit shared logserver is missing")
     orders = [[arm.name for arm in row] for row in PairedExperimentAnalysis(args.order_seed).balanced_orders(arms, args.blocks)]
     args.frozen_environment = environment(build_launch_environment(args), args.workload, args.mode, "<per-trial-output>")
-    modules = ("renderer_gather_contract", "renderer_gather_comparison", "renderer_gather_measurement", "renderer_benchmark_identity", "renderer_ab_benchmark", "renderer_wall_frame_evidence", "renderer_workload_log_policy", "renderer_workload_registry", "renderer_trial_comparison", "gpu_timing_evidence", "reflection_benchmark", "reflection_workload_qualification", "reflection_gpu_coverage", "experiment_statistics", "smoke_volume_identity", "gpu_timing_parse", "name_symbols")
-    paths = [Path(__file__).resolve(), Path(sys.executable).resolve(), *window_capture_source_paths()]
+    paths = [Path(sys.executable).resolve(), *runner_source_paths(__file__)]
     paths.extend(args.logserver_executable.parent / name for name in RendererBenchmarkIdentity.binary_identity(args.logserver_executable))
-    paths.extend(Path(sys.modules[name].__file__).resolve() for name in modules)
     shared = {str(path): file_identity(path) for path in paths}
     plan = {LIT_WORKLOAD: args.workload, LIT_MODE: args.mode, "orders": orders, "arms": identities, "shared_files": shared, "settings": FROZEN_SETTINGS, "planned_trials": args.blocks * 2,
         "gpu_environment": {key: value for key, value in args.frozen_environment.items() if key.startswith(LIT_VK) or key == LIT_NWB_LINUX_BACKEND},
@@ -205,7 +204,7 @@ def run(args):
         write_json(args.output_directory / "report.json", {"plan": plan, "trials": trials, "comparison": comparison}, sort_keys=True, allow_nan=False)
         return 0
 
-    return ab.run_paired_trials(
+    return run_paired_trials(
         args,
         arms,
         orders,
@@ -219,7 +218,7 @@ def run(args):
 
 
 def main(argv=None):
-    return ab.run_benchmark_main(parse_args, run, argv)
+    return run_benchmark_main(parse_args, run, argv)
 
 
 if __name__ == LIT_MAIN:

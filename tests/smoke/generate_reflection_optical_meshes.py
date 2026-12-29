@@ -4,7 +4,7 @@
 import argparse
 from pathlib import Path
 
-from generate_refraction_gallery_meshes import Mesh, serialize, validate
+from scenes.mesh import Mesh, serialize, validate
 
 LIT_MAIN = "__main__"
 LIT_UTF_8 = "utf-8"

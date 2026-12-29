@@ -6,8 +6,8 @@
 
 
 #include <core/assets/bunch/cook.h>
-#include <core/assets/cook_metadata.h>
-#include <core/assets/cook_paths.h>
+#include <core/assets/cook/cook_metadata.h>
+#include <core/assets/cook/cook_paths.h>
 #include <global/string_view.h>
 
 

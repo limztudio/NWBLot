@@ -14,7 +14,7 @@
 #include "cook_types.h"
 #include "pack_manifest.h"
 
-#include <core/assets/asset_file_discovery.h>
+#include <core/assets/cook/asset_file_discovery.h>
 #include <core/common/binary_update.h>
 
 

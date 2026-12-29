@@ -116,9 +116,14 @@ NwbRayTraceGeometryHit NwbRayTraceCsgBoundaryGeometry(
                 if(cutterIndex == boundary.cutter)
                     continue;
                 const NwbCsgCutter other = NwbCsgRayLoadCutter(contextSlot, cutterIndex);
-#if NWB_CSG_EXACT_BOX_ONLY
+#if NWB_CSG_EXACT_BOX_ONLY || NWB_CSG_BUILTIN_ANALYTIC_ONLY
                 VectorSingle interval = VectorSingle(0.0f);
-                if(NwbCsgTryExactBoxInterval(origin, direction, other, interval) != s_CsgIntervalResultOk){
+#if NWB_CSG_EXACT_BOX_ONLY
+                const u32 intervalRes = NwbCsgTryExactBoxInterval(origin, direction, other, interval);
+#else
+                const u32 intervalRes = NwbCsgTryBuiltInAnalyticInterval(origin, direction, other, interval);
+#endif
+                if(intervalRes != s_CsgIntervalResultOk){
                     geometry.failure = s_ShaderCsgRayFailureTopology;
                     geometry.distance = minimum;
                     return geometry;
@@ -176,11 +181,42 @@ NwbRayTraceGeometryHit NwbRayTraceCsgBoundaryGeometry(
 }
 
 #if NWB_CSG_RAY_HARDWARE
-NwbRayTraceGeometryHit NwbRayTraceCsgGeometryHitWithCrossings(
+NwbRayTraceGeometryHit NwbRayTraceCsgGeometryHitWithCrossingsShared(
     const GpuAccelStruct tlas,
+    const u32 contextSlot,
+    const u32 materialSlot,
+    const u32 instanceIndex,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 maximum,
+#if NWB_CSG_RAY_OPTICAL_REUSE
+    const b8 requestCertificate,
+#endif
+    mut Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings,
+    mut RayQuery<RAY_FLAG_NONE> sharedQuery
+){
+    u32 crossingCount = 0u;
+    b8 closedCrossingsReady = false;
+    const NwbCsgRayResolution resolution = NwbCsgRayResolveBoundaryWithCrossingsShared(
+        tlas,
+        contextSlot,
+        materialSlot,
+        instanceIndex,
+        origin,
+        direction,
+        minimum,
+        maximum,
+#if NWB_CSG_RAY_OPTICAL_REUSE
+        requestCertificate,
+#endif
+        crossings,
+        crossingCount,
+        closedCrossingsReady,
+        sharedQuery
+    );
 #else
 NwbRayTraceGeometryHit NwbRayTraceCsgGeometryHitWithCrossings<const u32 StackSize>(
-#endif
     const u32 contextSlot,
     const u32 materialSlot,
     const u32 instanceIndex,
@@ -195,12 +231,7 @@ NwbRayTraceGeometryHit NwbRayTraceCsgGeometryHitWithCrossings<const u32 StackSiz
 ){
     u32 crossingCount = 0u;
     b8 closedCrossingsReady = false;
-#if NWB_CSG_RAY_HARDWARE
-    const NwbCsgRayResolution resolution = NwbCsgRayResolveBoundaryWithCrossings(
-        tlas,
-#else
     const NwbCsgRayResolution resolution = NwbCsgRayResolveBoundaryWithCrossings<StackSize>(
-#endif
         crossings,
         crossingCount,
         closedCrossingsReady,
@@ -215,6 +246,7 @@ NwbRayTraceGeometryHit NwbRayTraceCsgGeometryHitWithCrossings<const u32 StackSiz
         , requestCertificate
 #endif
     );
+#endif
 #if NWB_CSG_RAY_OPTICAL_REUSE
     NwbRayTraceGeometryHit geometry;
     NwbCsgRayBoundary boundary = resolution.boundary;
@@ -250,6 +282,40 @@ NwbRayTraceGeometryHit NwbRayTraceCsgGeometryHitWithCrossings<const u32 StackSiz
     geometry.physicalQueries = resolution.physicalQueries;
     return geometry;
 }
+
+#if NWB_CSG_RAY_HARDWARE
+NwbRayTraceGeometryHit NwbRayTraceCsgGeometryHitWithCrossings(
+    const GpuAccelStruct tlas,
+    const u32 contextSlot,
+    const u32 materialSlot,
+    const u32 instanceIndex,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 maximum,
+#if NWB_CSG_RAY_OPTICAL_REUSE
+    const b8 requestCertificate,
+#endif
+    mut Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings
+){
+    RayQuery<RAY_FLAG_NONE> sharedQuery;
+    return NwbRayTraceCsgGeometryHitWithCrossingsShared(
+        tlas,
+        contextSlot,
+        materialSlot,
+        instanceIndex,
+        origin,
+        direction,
+        minimum,
+        maximum,
+#if NWB_CSG_RAY_OPTICAL_REUSE
+        requestCertificate,
+#endif
+        crossings,
+        sharedQuery
+    );
+}
+#endif
 
 #if NWB_CSG_RAY_HARDWARE
 NwbRayTraceGeometryHit NwbRayTraceCsgGeometryHit(
@@ -305,7 +371,8 @@ void NwbRayTraceCsgClosestGeometryHitWithFastHint(
     const b8 deferOrdinaryQuery,
     const u32 preferredPriorityInstance,
     mut NwbRayTraceGeometryHit closest,
-    mut b8 inOutKeptFastClosest
+    mut b8 inOutKeptFastClosest,
+    mut RayQuery<RAY_FLAG_NONE> sharedQuery
 ){
     u32 priorityInstance = s_ShaderCsgRayInvalidIndex;
     b8 priorityIsolated = false;
@@ -343,7 +410,7 @@ void NwbRayTraceCsgClosestGeometryHitWithFastHint(
         else{
             if(pendingOrdinaryQuery){
                 pendingOrdinaryQuery = false;
-                const NwbRayTraceGeometryHit ordHit = NwbRayTraceClosestOrdinaryGeometryHit(tlas, origin, direction, ordMin, closest.distance);
+                const NwbRayTraceGeometryHit ordHit = NwbRayTraceClosestOrdinaryGeometryHitShared(tlas, origin, direction, ordMin, closest.distance, sharedQuery);
                 const u32 totalBudget = closest.queryBudgetUnits + ordHit.queryBudgetUnits;
                 const u32 totalPhys = closest.physicalQueries + ordHit.physicalQueries;
                 if(ordHit.hit && (!closest.hit || ordHit.distance < closest.distance)){
@@ -388,7 +455,7 @@ void NwbRayTraceCsgClosestGeometryHitWithFastHint(
 #endif
             }
         }
-        const NwbRayTraceGeometryHit geometry = NwbRayTraceCsgGeometryHitWithCrossings(
+        const NwbRayTraceGeometryHit geometry = NwbRayTraceCsgGeometryHitWithCrossingsShared(
             tlas,
             contextSlot,
             materialSlot,
@@ -400,7 +467,8 @@ void NwbRayTraceCsgClosestGeometryHitWithFastHint(
 #if NWB_CSG_RAY_OPTICAL_REUSE
             false,
 #endif
-            crossings
+            crossings,
+            sharedQuery
         );
         const u32 queryBudgetUnits = closest.queryBudgetUnits + geometry.queryBudgetUnits;
         const u32 physicalQueries = closest.physicalQueries + geometry.physicalQueries;
@@ -434,5 +502,4 @@ void NwbRayTraceCsgClosestGeometryHitWithFastHint(
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 

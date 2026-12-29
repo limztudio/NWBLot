@@ -67,7 +67,7 @@ VectorHalf NwbRefractionResolveFastCsgBackground<const b8 extendedCert>(
     const b8 isRefractive = isNonOpaque && (hitMatFlags & s_ShaderRtInstanceMaterialFlagRefractive) != 0u;
     if(!bgCertified || (isNonOpaque && !isRefractive)){
         NwbRefractionStreamState st;
-        NwbRefractionPopulateStreamState(s_ShaderRefractionStreamModeCsg, nextQueryStep, exitBounce, true, primaryInstance, true, false, exitPos, outgoing, streamEntryBias, contAtten, bgGeom, st);
+        NwbRefractionPopulateStreamState(s_ShaderRefractionStreamModeCsg, nextQueryStep, exitBounce, true, primaryInstance, true, false, exitPos, outgoing, streamEntryBias, streamEntryBias, 0u, contAtten, bgGeom, st);
         NwbRefractionPackStreamStateWords(st, outWords);
         if(!bgCertified && !extendedCert && bgGeom.hit)
             outOutcome = s_ShaderRefractionOutcomeDeferNextCsg;
@@ -371,7 +371,7 @@ VectorHalf NwbRefractionResolveFastTwoStep(
     if(!exitCertified){
         const VectorSingle entryPos = exitOrigin - dir0 * entryBias;
         NwbRefractionStreamState st;
-        NwbRefractionPopulateStreamState(s_ShaderRefractionStreamModeCsg, 0u, 0u, true, primaryInstance, false, false, entryPos, dir0, 0.0f, VectorHalf(0.0h), exitGeom, st);
+        NwbRefractionPopulateStreamState(s_ShaderRefractionStreamModeCsg, 0u, 0u, true, primaryInstance, false, false, entryPos, dir0, 0.0f, entryBias, NwbPackHalf2x16(cast<f32>(entryIor), cast<f32>(entryCosine)), VectorHalf(0.0h), exitGeom, st);
         st.uniqueEntryAssociated = uniqueEntryAssociated;
         NwbRefractionPackStreamStateWords(st, outWords);
         outOutcome = s_ShaderRefractionOutcomeDeferNextCsg;
@@ -691,7 +691,7 @@ VectorHalf NwbRefractionResolveFastTir(
         }
         if(!entryCertified){
             NwbRefractionStreamState st;
-            NwbRefractionPopulateStreamState(s_ShaderRefractionStreamModeCsg, 0u, 0u, false, 0u, false, false, segOrigin, refractedDir, 0.0f, VectorHalf(0.0h), entryGeom, st);
+            NwbRefractionPopulateStreamState(s_ShaderRefractionStreamModeCsg, 0u, 0u, false, 0u, false, false, segOrigin, refractedDir, 0.0f, 0.0f, 0u, VectorHalf(0.0h), entryGeom, st);
             NwbRefractionPackStreamStateWords(st, outWords);
             outOutcome = s_ShaderRefractionOutcomeDeferDirectStream;
             return VectorHalf(0.0h);
@@ -815,7 +815,7 @@ VectorHalf NwbRefractionResolveFastTir(
         }
         if(!exitCertified){
             NwbRefractionStreamState st;
-            NwbRefractionPopulateStreamState(s_ShaderRefractionStreamModeCsg, bounce + queryOffset, bounce, true, primaryInstance, false, false, segOrigin, dir, pathLength, VectorHalf(0.0h), exitGeom, st);
+            NwbRefractionPopulateStreamState(s_ShaderRefractionStreamModeCsg, bounce + queryOffset, bounce, true, primaryInstance, false, false, segOrigin, dir, pathLength, entryBias, NwbPackHalf2x16(cast<f32>(entryIor), cast<f32>(rec.entryCosine)), VectorHalf(0.0h), exitGeom, st);
             NwbRefractionPackStreamStateWords(st, outWords);
             outOutcome = s_ShaderRefractionOutcomeDeferNextCsg;
             return VectorHalf(0.0h);

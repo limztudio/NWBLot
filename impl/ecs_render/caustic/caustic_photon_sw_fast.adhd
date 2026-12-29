@@ -260,31 +260,22 @@ void NwbCausticSwFastTraceInstance(
                     outDefer = true;
                     return;
                 }
+                const b8 isCloser = !best.hit || hitT < best.t;
+                f32 triTol = 0.0f;
+                if(instRefractive || isCloser)
+                    triTol = NwbCausticSwFastBoundaryTolerance(worldOrigin, worldDirection, hitT);
                 if(instRefractive){
-                    const f32 triTol = NwbCausticSwFastBoundaryTolerance(worldOrigin, worldDirection, hitT);
-                    if(hasRefractiveHit){
-                        if(Abs(hitT - minRefractiveT) <= Max(triTol, minRefractiveTol)){
-                            outDefer = true;
-                            return;
-                        }
+                    if(hasRefractiveHit && Abs(hitT - minRefractiveT) <= Max(triTol, minRefractiveTol)){
+                        outDefer = true;
+                        return;
                     }
                     if(!hasRefractiveHit || hitT < minRefractiveT){
                         hasRefractiveHit = true;
                         minRefractiveT = hitT;
                         minRefractiveTol = triTol;
                     }
-                    if(!best.hit || hitT < best.t){
-                        best.hit = true;
-                        best.t = hitT;
-                        best.instance = instanceIndex;
-                        best.primitive = triangle;
-                        best.isRefractive = instRefractive;
-                        best.isTransparent = instTransparent;
-                        best.isCsg = instCsg;
-                        searchMax = Min(tMax, best.t + triTol);
-                    }
                 }
-                else if(!best.hit || hitT < best.t){
+                if(isCloser){
                     best.hit = true;
                     best.t = hitT;
                     best.instance = instanceIndex;
@@ -292,7 +283,7 @@ void NwbCausticSwFastTraceInstance(
                     best.isRefractive = instRefractive;
                     best.isTransparent = instTransparent;
                     best.isCsg = instCsg;
-                    searchMax = Min(tMax, best.t + NwbCausticSwFastBoundaryTolerance(worldOrigin, worldDirection, best.t));
+                    searchMax = Min(tMax, hitT + triTol);
                 }
             }
         }
@@ -414,16 +405,19 @@ NwbCausticSwFastUnifiedHit NwbCausticSwFastTraceUnified(
     NwbBvhNode sceneNode = g_NwbCausticSwFastSceneRoot;
     u32 sceneStackPointer = 0u;
     b8 testingHint = hasHintInstance;
-    b8 walkScene = false;
-    if(!testingHint){
-        f32 unusedRootEntry = 0.0f;
-        walkScene = NwbBvhRayAabbIntervalFma(invDir, negOriginInvDir, tMin, searchMax, VectorSingle(sceneNode.aabbMin, 0.0f), VectorSingle(sceneNode.aabbMax, 0.0f), unusedRootEntry);
-    }
-    [loop] while(testingHint || walkScene){
+    b8 checkRoot = !hasHintInstance;
+    [loop] while(true){
+        if(checkRoot){
+            checkRoot = false;
+            f32 unusedRootEntry = 0.0f;
+            if(!NwbBvhRayAabbIntervalFma(invDir, negOriginInvDir, tMin, searchMax, VectorSingle(sceneNode.aabbMin, 0.0f), VectorSingle(sceneNode.aabbMax, 0.0f), unusedRootEntry))
+                break;
+        }
         u32 traceInstance = s_BvhInvalid;
         b8 advanceStack = false;
         if(testingHint){
             testingHint = false;
+            checkRoot = true;
             traceInstance = hintInstance;
         }
         else if(NwbBvhNodeIsLeaf(sceneNode)){
@@ -473,11 +467,8 @@ NwbCausticSwFastUnifiedHit NwbCausticSwFastTraceUnified(
             if(outDefer)
                 return best;
         }
-        if(!advanceStack){
-            f32 unusedRootEntry = 0.0f;
-            walkScene = NwbBvhRayAabbIntervalFma(invDir, negOriginInvDir, tMin, searchMax, VectorSingle(sceneNode.aabbMin, 0.0f), VectorSingle(sceneNode.aabbMax, 0.0f), unusedRootEntry);
+        if(!advanceStack)
             continue;
-        }
         b8 popped = false;
         while(sceneStackPointer > 0u){
             --sceneStackPointer;

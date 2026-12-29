@@ -214,6 +214,8 @@ b8 NwbLightSpaceNearestBlocker(
         blocker = depth;
 #else
     const u32 count = counts.loadUniform(pixelIndex);
+    if(count == 0u)
+        return true;
 #if NWB_LIGHT_SPACE_CSG_ENABLED
     if(NwbCsgShadowEnabled(csgFlags) && count == s_ShaderCsgShadowConservativeCount)
         return false;

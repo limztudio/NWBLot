@@ -114,6 +114,7 @@ class RefractionResolveHwDeferredCsgPipeline{
                             gbufferWorldPosition,
                             sceneShading,
                             lightList,
+                            refractionTintCoverage,
                             width,
                             height,
                             flags,

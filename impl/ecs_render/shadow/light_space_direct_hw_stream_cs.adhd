@@ -99,6 +99,9 @@ u32 NwbLightSpaceHwDirectStreamTraceRay(
             const u32 curAi = cast<u32>(CountTrailingZeros(candMask));
             candMask &= candMask - 1u;
             const u32 testInst = g_NwbHwFastReceiverInst[curAi];
+            const NwbCsgRayInstance testRec = NwbCsgRayLoadInstanceFromHeader(contextSlot, g_NwbHwFastCsgHeader, testInst);
+            if(!NwbCsgRayBoundsIntersect(testRec, NwbCsgRayReceiverRoot(testRec), o3, d3, minimum, maximum))
+                continue;
             const u32 st = NwbCsgRayTryOpaqueOccludedStreamingHwFromHeader(tlas, contextSlot, g_NwbHwFastCsgHeader, materialSlot, testInst, o3, d3, minimum, maximum, csgQuery);
             if(st == 1u)
                 return 1u;

@@ -129,7 +129,17 @@ class NwbShadowUpsampleGuidance{
     public u32 anchorTap = 0u;
     public u32 anchorTileIdx = 0u;
     public b8 guided = false;
-    public Array<f32, s_ShadowResolveGuidedTapCount> coefficients;
+    public f32 regScaleNorm = 0.0f;
+    public f32 regBiasNorm = 0.0f;
+    public f16x4 weightsX = f16x4(0.0h);
+    public f16x4 weightsY = f16x4(0.0h);
+}
+
+f32 NwbShadowUpsampleTapCoefficient(const NwbShadowUpsampleGuidance taps, const i32 dx, const i32 dy, const u32 tileIdx){
+    const VectorHalf weightsX = VectorHalf(taps.weightsX);
+    const VectorHalf weightsY = VectorHalf(taps.weightsY);
+    const f32 spatialWeight = cast<f32>(weightsX[dx + s_ShadowResolveGuidedRadius] * weightsY[dy + s_ShadowResolveGuidedRadius]);
+    return spatialWeight * Fma(-taps.regScaleNorm, cast<f32>(g_NwbShadowUpsampleGeom[tileIdx].w), taps.regBiasNorm);
 }
 
 NwbShadowUpsampleGuidance NwbShadowUpsampleBuildGuidance(
@@ -155,8 +165,6 @@ NwbShadowUpsampleGuidance NwbShadowUpsampleBuildGuidance(
     const f32 guidedEpsSq = guidedEps * guidedEps;
 
     NwbShadowUpsampleGuidance result;
-    [force_unroll] for(u32 tapInit = 0u; tapInit < s_ShadowResolveGuidedTapCount; ++tapInit)
-        result.coefficients[tapInit] = 0.0f;
     u32 validTapMask = 0u;
     u32 guidedTapMask = 0u;
     u32 validAnchorTap = 0u;
@@ -193,7 +201,6 @@ NwbShadowUpsampleGuidance NwbShadowUpsampleBuildGuidance(
                 guidedAnchorTileIdx = tileIdx;
             }
             guidedTapMask |= tapBit;
-            result.coefficients[tapIndex] = g;
             sumG = sumG + spatialWeight * g;
             sumG2 = sumG2 + spatialWeight * g * g;
             guidedWeightSum = guidedWeightSum + spatialWeight;
@@ -215,22 +222,14 @@ NwbShadowUpsampleGuidance NwbShadowUpsampleBuildGuidance(
         invWeightSum = 1.0f / weightSum;
     const f32 guidedMeanG = sumG * invWeightSum;
     const f32 guidedVarG = Max(sumG2 * invWeightSum - guidedMeanG * guidedMeanG, 0.0f);
-    f32 regressionScale = 0.0f;
-    if(result.guided)
-        regressionScale = guidedMeanG / (guidedVarG + guidedEpsSq);
-    if((result.mask & (result.mask - 1u)) != 0u){
-        [force_unroll] for(i32 dy = -s_ShadowResolveGuidedRadius; dy <= s_ShadowResolveGuidedRadius; ++dy){
-            [force_unroll] for(i32 dx = -s_ShadowResolveGuidedRadius; dx <= s_ShadowResolveGuidedRadius; ++dx){
-                const u32 tapIndex = cast<u32>((dy + s_ShadowResolveGuidedRadius) * s_ShadowResolveGuidedTapSide + dx + s_ShadowResolveGuidedRadius);
-                if(tapIndex == result.anchorTap || (result.mask & (1u << tapIndex)) == 0u)
-                    continue;
-                const f32 spatialWeight = cast<f32>(weightsX[dx + s_ShadowResolveGuidedRadius] * weightsY[dy + s_ShadowResolveGuidedRadius]);
-                f32 regressionWeight = 1.0f;
-                if(result.guided)
-                    regressionWeight = 1.0f - regressionScale * (result.coefficients[tapIndex] - guidedMeanG);
-                result.coefficients[tapIndex] = spatialWeight * invWeightSum * regressionWeight;
-            }
-        }
+    result.weightsX = f16x4(weightsX.x, weightsX.y, weightsX.z, 0.0h);
+    result.weightsY = f16x4(weightsY.x, weightsY.y, weightsY.z, 0.0h);
+    result.regScaleNorm = 0.0f;
+    result.regBiasNorm = invWeightSum;
+    if(result.guided){
+        const f32 regressionScale = guidedMeanG / (guidedVarG + guidedEpsSq);
+        result.regScaleNorm = invWeightSum * regressionScale;
+        result.regBiasNorm = invWeightSum * (1.0f + regressionScale * (centerDist + guidedMeanG));
     }
     return result;
 }
@@ -712,8 +711,8 @@ void NwbShadowGuidedUpsampleRun(
                                 const u32 tapIndex = cast<u32>((dy + s_ShadowResolveGuidedRadius) * s_ShadowResolveGuidedTapSide + dx + s_ShadowResolveGuidedRadius);
                                 if(tapIndex == taps.anchorTap || (taps.mask & (1u << tapIndex)) == 0u)
                                     continue;
-                                const f32 coeff = taps.coefficients[tapIndex];
                                 const u32 tileIdx = cast<u32>((relBase.y + dy) * tileStride + (relBase.x + dx));
+                                const f32 coeff = NwbShadowUpsampleTapCoefficient(taps, dx, dy, tileIdx);
                                 const VectorHalf vh = VectorHalf(g_NwbShadowUpsampleVis[visBase + tileIdx]);
                                 if(needOp)
                                     rx = rx + coeff * (cast<f32>(vh.x) - ax);
@@ -1022,8 +1021,8 @@ void NwbShadowGuidedUpsampleRun(
                         const u32 tapIndex = cast<u32>((dy + s_ShadowResolveGuidedRadius) * s_ShadowResolveGuidedTapSide + dx + s_ShadowResolveGuidedRadius);
                         if(tapIndex == taps.anchorTap || (taps.mask & (1u << tapIndex)) == 0u)
                             continue;
-                        const f32 coeff = taps.coefficients[tapIndex];
                         const u32 tileIdx = cast<u32>((relBase.y + dy) * tileStride + (relBase.x + dx));
+                        const f32 coeff = NwbShadowUpsampleTapCoefficient(taps, dx, dy, tileIdx);
                         if(needOp0 || needTr0){
                             const VectorHalf v0h = VectorHalf(g_NwbShadowUpsampleVis[tileIdx]);
                             if(needOp0)
@@ -1223,7 +1222,7 @@ void NwbShadowGuidedUpsampleRun(
                         const u32 tileIdx = cast<u32>((relBase.y + dy) * tileStride + (relBase.x + dx));
                         const VectorHalf valueHalf = VectorHalf(g_NwbShadowUpsampleVis[tileIdx]);
                         const VectorSingle value = VectorSingle(cast<f32>(valueHalf.x), cast<f32>(valueHalf.y), cast<f32>(valueHalf.z), cast<f32>(valueHalf.w));
-                        result = result + taps.coefficients[tapIndex] * (value - anchor);
+                        result = result + NwbShadowUpsampleTapCoefficient(taps, dx, dy, tileIdx) * (value - anchor);
                     }
                 }
                 if(taps.guided)

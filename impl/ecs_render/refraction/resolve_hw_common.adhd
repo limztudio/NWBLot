@@ -237,6 +237,8 @@ void NwbRefractionPopulateStreamState(
     const VectorSingle segmentOrigin,
     const VectorSingle direction,
     const f32 pathLength,
+    const f32 entryBias,
+    const u32 entryIorCosinePacked,
     const VectorHalf contAtten,
     const NwbRayTraceGeometryHit geometry,
     out NwbRefractionStreamState outState
@@ -252,6 +254,8 @@ void NwbRefractionPopulateStreamState(
     outState.segmentOrigin = segmentOrigin.xyz;
     outState.direction = direction.xyz;
     outState.pathLength = pathLength;
+    outState.entryBias = entryBias;
+    outState.entryIorCosinePacked = entryIorCosinePacked;
     outState.contAtten = f16x4(contAtten.x, contAtten.y, contAtten.z, contAtten.w);
     outState.fastHit = geometry.hit;
     outState.fastFrontFace = geometry.frontFace;
@@ -314,27 +318,38 @@ b8 NwbRefractionLoadStreamOrCachedEntry(
     const NwbRefractionStreamState streamState,
     mut NwbRefractionEntry outEntry
 ){
-    if(streamState.mode == s_ShaderRefractionStreamModeCsg && streamState.volumeExited && streamState.assocValid){
+    if(streamState.mode == s_ShaderRefractionStreamModeCsg && streamState.assocValid){
         outEntry = NwbRefractionEntry();
-        outEntry.bias = streamState.pathLength;
+        if(streamState.volumeExited){
+            outEntry.bias = streamState.pathLength;
+        }
+        else{
+            outEntry.bias = streamState.entryBias;
+            outEntry.ior = cast<f16>(NwbUnpackHalfLo(streamState.entryIorCosinePacked));
+            outEntry.cosine = cast<f16>(NwbUnpackHalfHi(streamState.entryIorCosinePacked));
+        }
 #if NWB_REFRACTION_CSG_DEFERRED_RESUME && !NWB_REFRACTION_ALL_TRANSPARENT_REFRACTIVE
         const NwbRtInstanceMaterial primaryMat = NwbHeapRtInstanceMaterials(materialContext.instanceMaterial.slot).loadUniform(streamState.primaryInstance);
         outEntry.primaryEntityId = NwbHeapMeshInstances(materialContext.meshInstances.slot).loadUniform(primaryMat.meshInstanceIndex).entityId;
 #endif
         return true;
     }
-#if NWB_REFRACTION_CSG_STREAM || (NWB_REFRACTION_CSG_DEFERRED_RESUME && NWB_REFRACTION_ALL_TRANSPARENT_REFRACTIVE)
 #if NWB_REFRACTION_CSG_ANALYTIC_ONLY
-    const b8 loadInstance = false;
-#else
+    outEntry = NwbRefractionEntry();
+    return false;
+#elif NWB_REFRACTION_CSG_STREAM || (NWB_REFRACTION_CSG_DEFERRED_RESUME && NWB_REFRACTION_ALL_TRANSPARENT_REFRACTIVE)
     const b8 loadInstance = !(streamState.mode == s_ShaderRefractionStreamModeCsg && streamState.assocValid);
-#endif
     return NwbRefractionLoadEntryOptionalInstance(view.loadUniform(), refractionDepth, refractionNormalIor, refractionInstance, refractionTintCoverage, width, height, pixel, loadInstance, outEntry);
 #else
     return NwbRefractionLoadEntry(view.loadUniform(), refractionDepth, refractionNormalIor, refractionInstance, refractionTintCoverage, width, height, pixel, outEntry);
 #endif
 }
 #endif
+
+VectorHalf NwbRefractionUnpackContAtten(const u32 packedXY, const u32 packedZ){
+    const VectorSingle xy = NwbUnpackHalf2x16(packedXY);
+    return VectorHalf(cast<f16>(xy.x), cast<f16>(xy.y), cast<f16>(F16ToF32(packedZ)), 0.0h);
+}
 
 b8 NwbRefractionTryResolveHardware(
     const GpuAccelStruct tlas,
@@ -360,6 +375,9 @@ b8 NwbRefractionTryResolveHardware(
     const GpuConstant<NwbSceneShadingBuffer> sceneShading,
     const GpuBuffer<NwbSceneLight> lightList,
 #endif
+#if NWB_REFRACTION_CSG_STREAM || NWB_REFRACTION_CSG_DEFERRED_RESUME
+    const GpuTexture2D<f32x4> refractionTintCoverage,
+#endif
     const u32 width,
     const u32 height,
     const u32 flags,
@@ -372,7 +390,8 @@ b8 NwbRefractionTryResolveHardware(
     mut VectorHalf outRadiance,
     mut VectorSingle outContinuationOrigin,
     mut VectorSingle outContinuationDirection,
-    mut VectorHalf outContinuationAttenuation,
+    mut u32 outPackedContAttenXY,
+    mut u32 outPackedContAttenZ,
     mut b8 outVolumeExited
 #if NWB_REFRACTION_CSG_FAST || NWB_REFRACTION_CSG_STREAM || NWB_REFRACTION_CSG_DEFERRED_RESUME
     , out NwbRefractionOutputWords outWords,
@@ -382,7 +401,8 @@ b8 NwbRefractionTryResolveHardware(
     outRadiance = VectorHalf(0.0h, 0.0h, 0.0h, 1.0h);
     outContinuationOrigin = VectorSingle(entry.position);
     outContinuationDirection = VectorSingle(0.0f);
-    outContinuationAttenuation = VectorHalf(0.0h);
+    outPackedContAttenXY = 0u;
+    outPackedContAttenZ = 0u;
     outVolumeExited = false;
 #if NWB_REFRACTION_CSG_FAST || NWB_REFRACTION_CSG_STREAM || NWB_REFRACTION_CSG_DEFERRED_RESUME
     outWords = NwbRefractionOutputWords();
@@ -427,6 +447,7 @@ b8 NwbRefractionTryResolveHardware(
     u32 startQueryIndex = 0u;
     b8 resumeCsgStep = false;
     b8 uniqueEntryAssociated = false;
+    const u32 entryIorCosinePacked = NwbPackHalf2x16(cast<f32>(entry.ior), cast<f32>(entry.cosine));
 #if NWB_REFRACTION_CSG_STREAM || NWB_REFRACTION_CSG_DEFERRED_RESUME
     b8 exitedViaCap = false;
     if(resumeState.mode == s_ShaderRefractionStreamModeCsg){
@@ -449,7 +470,8 @@ b8 NwbRefractionTryResolveHardware(
         if(outVolumeExited){
             outContinuationOrigin = segmentOrigin;
             outContinuationDirection = direction;
-            outContinuationAttenuation = VectorHalf(resumeState.contAtten);
+            outPackedContAttenXY = NwbPackHalf2x16(cast<f32>(resumeState.contAtten.x), cast<f32>(resumeState.contAtten.y));
+            outPackedContAttenZ = NwbPackHalfBits(cast<f32>(resumeState.contAtten.z));
         }
         resumeCsgStep = true;
     }
@@ -781,7 +803,8 @@ b8 NwbRefractionTryResolveHardware(
                     minimum,
                     maximum,
                     preferredPriorityInst,
-                    keptFast
+                    keptFast,
+                    sharedQuery
                 );
 #if !NWB_RT_NO_GEOMETRY_MATRIX
                 if(fromResume && keptFast && geometry.hit)
@@ -1237,13 +1260,23 @@ b8 NwbRefractionTryResolveHardware(
                 const f32 exitDot = Dot(exitNormal.xyz, direction.xyz);
                 if(exitDot < 0.0f)
                     exitNormal = VectorSingle((-exitNormal).xyz, 0.0f);
-                const VectorSingle outgoing = Refract(direction.xyz, (-exitNormal).xyz, cast<f32>(entry.ior));
+                const f32 exitIorF = NwbUnpackHalfLo(entryIorCosinePacked);
+                const VectorSingle outgoing = Refract(direction.xyz, (-exitNormal).xyz, exitIorF);
                 if(Dot(outgoing.xyz, outgoing.xyz) >= s_RefractionDirectionLengthSquaredMin){
                     NwbRefractionCount(s_ShaderRefractionCounterVolumeExits);
                     const f16 exitCosine = cast<f16>(Saturate(Abs(exitDot)));
                     outContinuationOrigin = position;
                     outContinuationDirection = outgoing;
-                    outContinuationAttenuation = NwbRefractionAttenuation(VectorHalf(entry.tint), pathLength, entry.ior, entry.cosine, exitCosine);
+#if NWB_REFRACTION_CSG_STREAM || NWB_REFRACTION_CSG_DEFERRED_RESUME
+                    const VectorSingle tintSample = VectorSingle(refractionTintCoverage.loadUniform(i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0)));
+                    const VectorHalf exitTint = Saturate(VectorHalf(cast<f16>(tintSample.x), cast<f16>(tintSample.y), cast<f16>(tintSample.z), 0.0h));
+#else
+                    const VectorHalf exitTint = VectorHalf(entry.tint);
+#endif
+                    const f16 entryCosineH = cast<f16>(NwbUnpackHalfHi(entryIorCosinePacked));
+                    const VectorHalf exitAtten = NwbRefractionAttenuation(exitTint, pathLength, cast<f16>(exitIorF), entryCosineH, exitCosine);
+                    outPackedContAttenXY = NwbPackHalf2x16(cast<f32>(exitAtten.x), cast<f32>(exitAtten.y));
+                    outPackedContAttenZ = NwbPackHalfBits(cast<f32>(exitAtten.z));
                     outVolumeExited = true;
 #if NWB_REFRACTION_CSG_DEFERRED_RESUME
                     exitedViaCap = geometry.cutter != s_ShaderCsgRayInvalidIndex;
@@ -1298,7 +1331,7 @@ b8 NwbRefractionTryResolveHardware(
                     return false;
             }
             else{
-                NwbRefractionPackShadeOutcome(position, rayDirection, NwbRefractionToPendingHit(geometry), outContinuationAttenuation, outWords, outOutcome);
+                NwbRefractionPackShadeOutcome(position, rayDirection, NwbRefractionToPendingHit(geometry), NwbRefractionUnpackContAtten(outPackedContAttenXY, outPackedContAttenZ), outWords, outOutcome);
                 return false;
             }
         }
@@ -1322,7 +1355,9 @@ b8 NwbRefractionTryResolveHardware(
             segmentOrigin,
             direction,
             packedPathOrBias,
-            outContinuationAttenuation,
+            entry.bias,
+            entryIorCosinePacked,
+            NwbRefractionUnpackContAtten(outPackedContAttenXY, outPackedContAttenZ),
             geometry,
             streamState
         );
@@ -1334,7 +1369,7 @@ b8 NwbRefractionTryResolveHardware(
         else if(!nonOpaque && !skippedQuery){
 #if NWB_REFRACTION_CSG_DEFERRED_RESUME
             if(layer == 0u){
-                NwbRefractionPackShadeOutcome(position, rayDirection, NwbRefractionToPendingHit(geometry), outContinuationAttenuation, outWords, outOutcome);
+                NwbRefractionPackShadeOutcome(position, rayDirection, NwbRefractionToPendingHit(geometry), NwbRefractionUnpackContAtten(outPackedContAttenXY, outPackedContAttenZ), outWords, outOutcome);
                 return false;
             }
 #if !NWB_REFRACTION_ALL_TRANSPARENT_REFRACTIVE
@@ -1342,7 +1377,7 @@ b8 NwbRefractionTryResolveHardware(
             NwbRefractionCount(s_ShaderRefractionCounterCachedHitAttempts);
             if(NwbRefractionHardwareCachedHit(viewBuffer.loadUniform(), refractionDepth, refractionInstance, avboitAccumColor, avboitAccumExtinction, avboitForegroundExtinction, opaqueColor, opaqueReflection, opaqueSpecular, reflectionClassifyArgs, gbufferDepth, gbufferWorldPosition, width, height, flags, position, entry, false, radiance)){
                 NwbRefractionCount(s_ShaderRefractionCounterCachedOpaqueReturns);
-                const VectorHalf combined = (accumulated + radiance * transmittance) * outContinuationAttenuation;
+                const VectorHalf combined = (accumulated + radiance * transmittance) * NwbRefractionUnpackContAtten(outPackedContAttenXY, outPackedContAttenZ);
                 outRadiance = VectorHalf(combined.x, combined.y, combined.z, 1.0h);
                 return true;
             }
@@ -1354,7 +1389,7 @@ b8 NwbRefractionTryResolveHardware(
             NwbRefractionCount(s_ShaderRefractionCounterCachedHitAttempts);
             if(NwbRefractionHardwareCachedHit(viewBuffer.loadUniform(), refractionDepth, refractionInstance, avboitAccumColor, avboitAccumExtinction, avboitForegroundExtinction, opaqueColor, opaqueReflection, opaqueSpecular, reflectionClassifyArgs, gbufferDepth, gbufferWorldPosition, width, height, flags, position, entry, layer == 0u, radiance)){
                 NwbRefractionCount(s_ShaderRefractionCounterCachedOpaqueReturns);
-                const VectorHalf combined = (accumulated + radiance * transmittance) * outContinuationAttenuation;
+                const VectorHalf combined = (accumulated + radiance * transmittance) * NwbRefractionUnpackContAtten(outPackedContAttenXY, outPackedContAttenZ);
                 outRadiance = VectorHalf(combined.x, combined.y, combined.z, 1.0h);
                 return true;
             }
@@ -1416,7 +1451,7 @@ b8 NwbRefractionTryResolveHardware(
         }
         const VectorHalf shaded = NwbRefractionHardwareShadeSurfaceHit(sceneShading, lightList, surface, position, rayDirection);
         if(opaqueHit){
-            const VectorHalf combined = (accumulated + shaded * transmittance) * outContinuationAttenuation;
+            const VectorHalf combined = (accumulated + shaded * transmittance) * NwbRefractionUnpackContAtten(outPackedContAttenXY, outPackedContAttenZ);
             outRadiance = VectorHalf(combined.x, combined.y, combined.z, 1.0h);
             return true;
         }
@@ -1456,6 +1491,9 @@ VectorHalf NwbRefractionResolveHardware(
     const GpuConstant<NwbSceneShadingBuffer> sceneShading,
     const GpuBuffer<NwbSceneLight> lightList,
 #endif
+#if NWB_REFRACTION_CSG_STREAM || NWB_REFRACTION_CSG_DEFERRED_RESUME
+    const GpuTexture2D<f32x4> refractionTintCoverage,
+#endif
     const u32 width,
     const u32 height,
     const u32 flags,
@@ -1473,7 +1511,8 @@ VectorHalf NwbRefractionResolveHardware(
     VectorHalf radiance = VectorHalf(0.0h);
     VectorSingle continuationOrigin = VectorSingle(entry.position);
     VectorSingle continuationDirection = VectorSingle(0.0f);
-    VectorHalf continuationAttenuation = VectorHalf(0.0h);
+    u32 packedContAttenXY = 0u;
+    u32 packedContAttenZ = 0u;
     b8 volumeExited = false;
 #if NWB_REFRACTION_CSG_FAST || NWB_REFRACTION_CSG_STREAM || NWB_REFRACTION_CSG_DEFERRED_RESUME
     outWords = NwbRefractionOutputWords();
@@ -1504,6 +1543,9 @@ VectorHalf NwbRefractionResolveHardware(
             sceneShading,
             lightList,
 #endif
+#if NWB_REFRACTION_CSG_STREAM || NWB_REFRACTION_CSG_DEFERRED_RESUME
+            refractionTintCoverage,
+#endif
             width,
             height,
             flags,
@@ -1516,7 +1558,8 @@ VectorHalf NwbRefractionResolveHardware(
             radiance,
             continuationOrigin,
             continuationDirection,
-            continuationAttenuation,
+            packedContAttenXY,
+            packedContAttenZ,
             volumeExited
 #if NWB_REFRACTION_CSG_FAST || NWB_REFRACTION_CSG_STREAM || NWB_REFRACTION_CSG_DEFERRED_RESUME
             , outWords,
@@ -1533,6 +1576,9 @@ VectorHalf NwbRefractionResolveHardware(
 #endif
     }
 #if NWB_REFRACTION_CSG_FAST || NWB_REFRACTION_CSG_STREAM || NWB_REFRACTION_CSG_DEFERRED_RESUME
+    VectorHalf continuationAttenuation = VectorHalf(0.0h);
+    if(volumeExited)
+        continuationAttenuation = NwbRefractionUnpackContAtten(packedContAttenXY, packedContAttenZ);
     NwbRefractionFallbackRecord fallbackRecord;
     fallbackRecord.packedPixel = 0u;
     fallbackRecord.volumeExited = volumeExited;
@@ -1545,7 +1591,9 @@ VectorHalf NwbRefractionResolveHardware(
 #else
     const NwbMeshViewBuffer fallbackView = viewBuffer.loadUniform();
     NwbRefractionEntry continuationEntry = entry;
+    VectorHalf continuationAttenuation = VectorHalf(0.0h);
     if(volumeExited){
+        continuationAttenuation = NwbRefractionUnpackContAtten(packedContAttenXY, packedContAttenZ);
         continuationEntry.position = f32x4(continuationOrigin.x, continuationOrigin.y, continuationOrigin.z, 0.0f);
         const VectorSingle cameraPosition = VectorSingle(fallbackView.cameraPosition);
         continuationEntry.cameraDistance = Length((continuationOrigin - cameraPosition).xyz);

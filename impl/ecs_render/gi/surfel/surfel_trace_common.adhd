@@ -31,18 +31,15 @@ const u32 s_SurfelCachedHitFastPrimary = 2u;
 
 
 #if !NWB_SURFEL_RAY_LIST
-[groupshared] Array<f32x4, s_ShaderSurfelRaysPerSurfel> g_NwbSurfelShR;
-[groupshared] Array<f32x4, s_ShaderSurfelRaysPerSurfel> g_NwbSurfelShG;
-[groupshared] Array<f32x4, s_ShaderSurfelRaysPerSurfel> g_NwbSurfelShB;
-[groupshared] Array<u32, s_ShaderSurfelRaysPerSurfel> g_NwbSurfelGuideBin;
-[groupshared] Array<f32, s_ShaderSurfelRaysPerSurfel> g_NwbSurfelGuideObservation;
+[groupshared] Array<u32x4u, s_ShaderSurfelRaysPerSurfel> g_NwbSurfelPacked0;
+[groupshared] Array<u32x2u, s_ShaderSurfelRaysPerSurfel> g_NwbSurfelPacked1;
+[groupshared] Array<u32, s_ShaderSurfelRaysPerSurfel> g_NwbSurfelGuideBinObs;
 [groupshared] Array<f32, s_ShaderSurfelPackCount * s_ShaderSurfelGuideBinCount> g_NwbSurfelGuideUpdated;
 [groupshared] Array<u32, s_ShaderSurfelPackCount> g_NwbSurfelSlotIndex;
 [groupshared] Array<u32, s_ShaderSurfelPackCount> g_NwbSurfelSlotSampleCount;
 [groupshared] Array<u32, s_ShaderSurfelPackCount> g_NwbSurfelSlotRayCount;
 [groupshared] Array<u32, s_ShaderSurfelPackCount> g_NwbSurfelSlotUniformCount;
 [groupshared] Array<u32, s_ShaderSurfelPackCount> g_NwbSurfelSlotUpdateGuide;
-[groupshared] Array<u32, s_ShaderSurfelPackCount> g_NwbSurfelSlotRawGroup;
 [groupshared] Array<f32x3u, s_ShaderSurfelPackCount> g_NwbSurfelSlotPos;
 [groupshared] Array<f32x3u, s_ShaderSurfelPackCount> g_NwbSurfelSlotNormal;
 [groupshared] Array<f32x3u, s_ShaderSurfelPackCount> g_NwbSurfelSlotTangent;
@@ -219,6 +216,22 @@ u32 NwbSurfelTracePreparedRay<T : INwbGiTraceBackend>(
 }
 
 #if !NWB_SURFEL_RAY_LIST
+void NwbSurfelStorePackedSh(const u32 index, const f32x4 shR, const f32x4 shG, const f32x4 shB){
+    const u32x2u packedR = NwbPackHalf4(VectorSingle(shR));
+    const u32x2u packedG = NwbPackHalf4(VectorSingle(shG));
+    const u32x2u packedB = NwbPackHalf4(VectorSingle(shB));
+    g_NwbSurfelPacked0[index] = u32x4u(packedR.x, packedR.y, packedG.x, packedG.y);
+    g_NwbSurfelPacked1[index] = packedB;
+}
+
+void NwbSurfelLoadPackedSh(const u32 index, out VectorSingle outShR, out VectorSingle outShG, out VectorSingle outShB){
+    const u32x4u p0 = g_NwbSurfelPacked0[index];
+    const u32x2u p1 = g_NwbSurfelPacked1[index];
+    outShR = NwbUnpackHalf4(u32x2u(p0.x, p0.y));
+    outShG = NwbUnpackHalf4(u32x2u(p0.z, p0.w));
+    outShB = NwbUnpackHalf4(p1);
+}
+
 u32 NwbSurfelTraceAndWriteRay<T : INwbGiTraceBackend>(
     mut T backend,
     const NwbSurfelConstants constants,
@@ -263,39 +276,32 @@ u32 NwbSurfelTraceAndWriteRay<T : INwbGiTraceBackend>(
     );
 #if NWB_GI_CSG_FAST
     if(outcome == 2u){
-        g_NwbSurfelShR[storageIndex] = f32x4(traceHit.worldPos.x, traceHit.worldPos.y, traceHit.worldPos.z, traceHit.t);
-        g_NwbSurfelShG[storageIndex] = f32x4(traceHit.normal.x, traceHit.normal.y, traceHit.normal.z, cast<f32>(traceHit.albedo.x));
-        f32 clearFlag = 0.0f;
+        u32 clearBit = 0u;
         if(traceHit.shadowNonCsgClear)
-            clearFlag = 1.0f;
-        g_NwbSurfelShB[storageIndex] = f32x4(cast<f32>(traceHit.albedo.y), cast<f32>(traceHit.albedo.z), clearFlag, 0.0f);
+            clearBit = 0x100u;
+        const u32 packedNormal = NwbPackOctNormalSnorm16(VectorSingle(traceHit.normal, 0.0f));
+        g_NwbSurfelPacked0[storageIndex] = u32x4u(AsUInt(traceHit.worldPos.x), AsUInt(traceHit.worldPos.y), AsUInt(traceHit.worldPos.z), AsUInt(traceHit.t));
+        g_NwbSurfelPacked1[storageIndex] = u32x2u(packedNormal, NwbPackHalf2x16(cast<f32>(traceHit.albedo.x), cast<f32>(traceHit.albedo.y)));
+        g_NwbSurfelGuideBinObs[storageIndex] = NwbPackU16x2(s_ShaderSurfelGuideBinCount | clearBit, F32ToF16(cast<f32>(traceHit.albedo.z)));
     }
     else if(outcome == 1u && traceHit.fastHit){
-        g_NwbSurfelShR[storageIndex] = f32x4(AsFloat(traceHit.fastInstance), traceHit.fastT, AsFloat(traceHit.fastPrimitive), 1.0f);
-        g_NwbSurfelShG[storageIndex] = f32x4(traceHit.fastBary.x, traceHit.fastBary.y, 0.0f, 0.0f);
+        g_NwbSurfelPacked0[storageIndex] = u32x4u(traceHit.fastInstance, AsUInt(traceHit.fastT), traceHit.fastPrimitive, 1u);
+        g_NwbSurfelPacked1[storageIndex] = u32x2u(AsUInt(traceHit.fastBary.x), AsUInt(traceHit.fastBary.y));
     }
     else if(outcome != 0u){
-        g_NwbSurfelShR[storageIndex] = f32x4(0.0f);
+        g_NwbSurfelPacked0[storageIndex] = u32x4u(0u);
     }
     else{
-        g_NwbSurfelShR[storageIndex] = shR;
-        g_NwbSurfelShG[storageIndex] = shG;
-        g_NwbSurfelShB[storageIndex] = shB;
+        NwbSurfelStorePackedSh(storageIndex, shR, shG, shB);
     }
 #else
-    g_NwbSurfelShR[storageIndex] = shR;
-    g_NwbSurfelShG[storageIndex] = shG;
-    g_NwbSurfelShB[storageIndex] = shB;
+    NwbSurfelStorePackedSh(storageIndex, shR, shG, shB);
 #endif
     if(updateGuide){
-        if(outcome != 0u){
-            g_NwbSurfelGuideBin[storageIndex] = s_ShaderSurfelGuideBinCount;
-            g_NwbSurfelGuideObservation[storageIndex] = 0.0f;
-        }
-        else{
-            g_NwbSurfelGuideBin[storageIndex] = bin;
-            g_NwbSurfelGuideObservation[storageIndex] = obs;
-        }
+        if(outcome == 0u)
+            g_NwbSurfelGuideBinObs[storageIndex] = NwbPackU16x2(bin, F32ToF16(obs));
+        else if(outcome != 2u)
+            g_NwbSurfelGuideBinObs[storageIndex] = s_ShaderSurfelGuideBinCount;
     }
     return outcome;
 }
@@ -309,8 +315,9 @@ f32 NwbSurfelComputeUpdatedGuideBin(
     f32 observed = 0.0f;
     u32 observations = 0u;
     [loop] for(u32 sampleIndex = 0u; sampleIndex < rayCount; ++sampleIndex){
-        if(g_NwbSurfelGuideBin[obsStart + sampleIndex] == binIndex){
-            observed += g_NwbSurfelGuideObservation[obsStart + sampleIndex];
+        const u32 packed = g_NwbSurfelGuideBinObs[obsStart + sampleIndex];
+        if(NwbUnpackU16Lo(packed) == binIndex){
+            observed += NwbUnpackHalfHi(packed);
             ++observations;
         }
     }
@@ -380,8 +387,12 @@ void NwbSurfelComputePartialGuideLane(
     VectorSingle obsVec = VectorSingle(0.0f);
     VectorSingle cntVec = VectorSingle(0.0f);
     [loop] for(u32 sampleIndex = 0u; sampleIndex < rayCount; ++sampleIndex){
-        const VectorSingle binMatch = Select(VectorSingle(cast<f32>(g_NwbSurfelGuideBin[obsStart + sampleIndex])) == targetBins, VectorSingle(1.0f), VectorSingle(0.0f));
-        obsVec = obsVec + binMatch * g_NwbSurfelGuideObservation[obsStart + sampleIndex];
+        const u32 packed = g_NwbSurfelGuideBinObs[obsStart + sampleIndex];
+        const u32 sampleBin = NwbUnpackU16Lo(packed);
+        if(sampleBin >= s_ShaderSurfelGuideBinCount)
+            continue;
+        const VectorSingle binMatch = Select(VectorSingle(cast<f32>(sampleBin)) == targetBins, VectorSingle(1.0f), VectorSingle(0.0f));
+        obsVec = obsVec + binMatch * NwbUnpackHalfHi(packed);
         cntVec = cntVec + binMatch;
     }
     outObs = obsVec.xyzw;
@@ -455,57 +466,50 @@ void NwbSurfelEmitPartialSurfel(
     partialStates[partialSlot] = partial;
 
     u32 writeIdx = 0u;
-    u32 lowBits = maskLow;
-    while(lowBits != 0u && writeIdx < storedCount){
-        const u32 lsb = lowBits & (~lowBits + 1u);
-        const u32 bitIndex = CountSetBits(lsb - 1u);
-        u32 encoded = (partialSlot << 6u) | bitIndex;
-        const b8 shadowOnly = (shadowMaskLow & lsb) != 0u;
-        if(shadowOnly)
-            encoded |= 0x80000000u;
-        streamRayList[rayBase + writeIdx] = encoded;
-        const u32 dataIdx = obsStart + bitIndex;
-        NwbSurfelCsgRayResult cached;
-        if(shadowOnly){
-            cached.shR = g_NwbSurfelShR[dataIdx];
-            cached.shG = g_NwbSurfelShG[dataIdx];
-            cached.shB = g_NwbSurfelShB[dataIdx];
-            cached.pad0 = s_SurfelCachedHitShadowOnly;
+    [loop] for(u32 wordIdx = 0u; wordIdx < 2u && writeIdx < storedCount; ++wordIdx){
+        u32 bits = maskLow;
+        u32 shadowMask = shadowMaskLow;
+        u32 bitBase = 0u;
+        if(wordIdx != 0u){
+            bits = maskHigh;
+            shadowMask = shadowMaskHigh;
+            bitBase = 32u;
         }
-        else if(g_NwbSurfelShR[dataIdx].w != 0.0f){
-            cached.shR = g_NwbSurfelShR[dataIdx];
-            cached.shG = g_NwbSurfelShG[dataIdx];
-            cached.pad0 = s_SurfelCachedHitFastPrimary;
+        while(bits != 0u && writeIdx < storedCount){
+            const u32 lsb = bits & (~bits + 1u);
+            const u32 bitIndex = CountSetBits(lsb - 1u) + bitBase;
+            u32 encoded = (partialSlot << 6u) | bitIndex;
+            const b8 shadowOnly = (shadowMask & lsb) != 0u;
+            if(shadowOnly)
+                encoded |= 0x80000000u;
+            streamRayList[rayBase + writeIdx] = encoded;
+            const u32 dataIdx = obsStart + bitIndex;
+            NwbSurfelCsgRayResult cached;
+            if(shadowOnly){
+                const u32x4u p0 = g_NwbSurfelPacked0[dataIdx];
+                const u32x2u p1 = g_NwbSurfelPacked1[dataIdx];
+                const u32 gbo = g_NwbSurfelGuideBinObs[dataIdx];
+                const VectorSingle normal = NwbUnpackOctNormalSnorm16(p1.x);
+                const VectorSingle albedoXY = NwbUnpackHalf2x16(p1.y);
+                f32 clearFlag = 0.0f;
+                if((gbo & 0x100u) != 0u)
+                    clearFlag = 1.0f;
+                cached.shR = f32x4(AsFloat(p0.x), AsFloat(p0.y), AsFloat(p0.z), AsFloat(p0.w));
+                cached.shG = f32x4(normal.x, normal.y, normal.z, albedoXY.x);
+                cached.shB = f32x4(albedoXY.y, NwbUnpackHalfHi(gbo), clearFlag, 0.0f);
+                cached.pad0 = s_SurfelCachedHitShadowOnly;
+            }
+            else if(g_NwbSurfelPacked0[dataIdx].w != 0u){
+                const u32x4u p0 = g_NwbSurfelPacked0[dataIdx];
+                const u32x2u p1 = g_NwbSurfelPacked1[dataIdx];
+                cached.shR = f32x4(AsFloat(p0.x), AsFloat(p0.y), AsFloat(p0.z), 1.0f);
+                cached.shG = f32x4(AsFloat(p1.x), AsFloat(p1.y), 0.0f, 0.0f);
+                cached.pad0 = s_SurfelCachedHitFastPrimary;
+            }
+            streamRayResults[rayBase + writeIdx] = cached;
+            ++writeIdx;
+            bits ^= lsb;
         }
-        streamRayResults[rayBase + writeIdx] = cached;
-        ++writeIdx;
-        lowBits ^= lsb;
-    }
-    u32 highBits = maskHigh;
-    while(highBits != 0u && writeIdx < storedCount){
-        const u32 lsb = highBits & (~highBits + 1u);
-        const u32 bitIndex = CountSetBits(lsb - 1u) + 32u;
-        u32 encoded = (partialSlot << 6u) | bitIndex;
-        const b8 shadowOnly = (shadowMaskHigh & lsb) != 0u;
-        if(shadowOnly)
-            encoded |= 0x80000000u;
-        streamRayList[rayBase + writeIdx] = encoded;
-        const u32 dataIdx = obsStart + bitIndex;
-        NwbSurfelCsgRayResult cached;
-        if(shadowOnly){
-            cached.shR = g_NwbSurfelShR[dataIdx];
-            cached.shG = g_NwbSurfelShG[dataIdx];
-            cached.shB = g_NwbSurfelShB[dataIdx];
-            cached.pad0 = s_SurfelCachedHitShadowOnly;
-        }
-        else if(g_NwbSurfelShR[dataIdx].w != 0.0f){
-            cached.shR = g_NwbSurfelShR[dataIdx];
-            cached.shG = g_NwbSurfelShG[dataIdx];
-            cached.pad0 = s_SurfelCachedHitFastPrimary;
-        }
-        streamRayResults[rayBase + writeIdx] = cached;
-        ++writeIdx;
-        highBits ^= lsb;
     }
 }
 #endif
@@ -580,7 +584,6 @@ void NwbSurfelTraceDispatch<T : INwbGiTraceBackend>(
                 if(updateGuide)
                     updateFlag = 1u;
                 g_NwbSurfelSlotUpdateGuide[lane] = updateFlag;
-                g_NwbSurfelSlotRawGroup[lane] = rawGroup;
                 const VectorSingle n = NwbUnpackOctNormalSnorm16(loadedSurfel.packedNormal);
                 VectorSingle tangent = VectorSingle(0.0f);
                 VectorSingle bitangent = VectorSingle(0.0f);
@@ -708,9 +711,13 @@ void NwbSurfelTraceDispatch<T : INwbGiTraceBackend>(
                     if((slotMaskLow & (1u << i)) != 0u)
                         continue;
 #endif
-                    shRSum = shRSum + VectorSingle(g_NwbSurfelShR[obsStart + i]);
-                    shGSum = shGSum + VectorSingle(g_NwbSurfelShG[obsStart + i]);
-                    shBSum = shBSum + VectorSingle(g_NwbSurfelShB[obsStart + i]);
+                    VectorSingle itemR = VectorSingle(0.0f);
+                    VectorSingle itemG = VectorSingle(0.0f);
+                    VectorSingle itemB = VectorSingle(0.0f);
+                    NwbSurfelLoadPackedSh(obsStart + i, itemR, itemG, itemB);
+                    shRSum = shRSum + itemR;
+                    shGSum = shGSum + itemG;
+                    shBSum = shBSum + itemB;
                 }
 #if NWB_GI_CSG_FAST
                 if(slotHasDeferred){
@@ -738,17 +745,20 @@ void NwbSurfelTraceDispatch<T : INwbGiTraceBackend>(
 #if NWB_GI_CSG_FAST
             if(!slotHasDeferred){
                 if(lane < 16u){
-                    VectorSingle r = VectorSingle(g_NwbSurfelShR[lane]);
-                    VectorSingle g = VectorSingle(g_NwbSurfelShG[lane]);
-                    VectorSingle b = VectorSingle(g_NwbSurfelShB[lane]);
+                    VectorSingle r = VectorSingle(0.0f);
+                    VectorSingle g = VectorSingle(0.0f);
+                    VectorSingle b = VectorSingle(0.0f);
+                    NwbSurfelLoadPackedSh(lane, r, g, b);
                     [loop] for(u32 i = lane + 16u; i < rayCount; i += 16u){
-                        r = r + VectorSingle(g_NwbSurfelShR[i]);
-                        g = g + VectorSingle(g_NwbSurfelShG[i]);
-                        b = b + VectorSingle(g_NwbSurfelShB[i]);
+                        VectorSingle ir = VectorSingle(0.0f);
+                        VectorSingle ig = VectorSingle(0.0f);
+                        VectorSingle ib = VectorSingle(0.0f);
+                        NwbSurfelLoadPackedSh(i, ir, ig, ib);
+                        r = r + ir;
+                        g = g + ig;
+                        b = b + ib;
                     }
-                    g_NwbSurfelShR[lane] = r.xyzw;
-                    g_NwbSurfelShG[lane] = g.xyzw;
-                    g_NwbSurfelShB[lane] = b.xyzw;
+                    NwbSurfelStorePackedSh(lane, r.xyzw, g.xyzw, b.xyzw);
                 }
                 if(updateGuide && lane < s_ShaderSurfelGuideBinCount)
                     g_NwbSurfelGuideUpdated[lane] = NwbSurfelComputeUpdatedGuideBin(lane, obsStart, rayCount, guideBase);
@@ -756,11 +766,14 @@ void NwbSurfelTraceDispatch<T : INwbGiTraceBackend>(
             }
 
             if(lane == 0u){
-                if(slotHasDeferred){
-                    VectorSingle shRSum = VectorSingle(0.0f);
-                    VectorSingle shGSum = VectorSingle(0.0f);
-                    VectorSingle shBSum = VectorSingle(0.0f);
-                    [loop] for(u32 i = 0u; i < rayCount; ++i){
+                VectorSingle shRSum = VectorSingle(0.0f);
+                VectorSingle shGSum = VectorSingle(0.0f);
+                VectorSingle shBSum = VectorSingle(0.0f);
+                u32 reduceCount = Min(rayCount, 16u);
+                if(slotHasDeferred)
+                    reduceCount = rayCount;
+                [loop] for(u32 i = 0u; i < reduceCount; ++i){
+                    if(slotHasDeferred){
                         const u32 bit = 1u << (i & 31u);
                         b8 isDeferred = false;
                         if(i < 32u)
@@ -769,10 +782,16 @@ void NwbSurfelTraceDispatch<T : INwbGiTraceBackend>(
                             isDeferred = (slotMaskHigh & bit) != 0u;
                         if(isDeferred)
                             continue;
-                        shRSum = shRSum + VectorSingle(g_NwbSurfelShR[i]);
-                        shGSum = shGSum + VectorSingle(g_NwbSurfelShG[i]);
-                        shBSum = shBSum + VectorSingle(g_NwbSurfelShB[i]);
                     }
+                    VectorSingle itemR = VectorSingle(0.0f);
+                    VectorSingle itemG = VectorSingle(0.0f);
+                    VectorSingle itemB = VectorSingle(0.0f);
+                    NwbSurfelLoadPackedSh(i, itemR, itemG, itemB);
+                    shRSum = shRSum + itemR;
+                    shGSum = shGSum + itemG;
+                    shBSum = shBSum + itemB;
+                }
+                if(slotHasDeferred){
                     NwbSurfelEmitPartialSurfel(
                         constants, surfelIndex, g_NwbSurfelSlotSampleCount[slot],
                         rayCount, g_NwbSurfelSlotUniformCount[slot], updateGuide,
@@ -782,15 +801,6 @@ void NwbSurfelTraceDispatch<T : INwbGiTraceBackend>(
                     );
                 }
                 else{
-                    VectorSingle shRSum = VectorSingle(0.0f);
-                    VectorSingle shGSum = VectorSingle(0.0f);
-                    VectorSingle shBSum = VectorSingle(0.0f);
-                    const u32 reduceCount = Min(rayCount, 16u);
-                    [loop] for(u32 i = 0u; i < reduceCount; ++i){
-                        shRSum = shRSum + VectorSingle(g_NwbSurfelShR[i]);
-                        shGSum = shGSum + VectorSingle(g_NwbSurfelShG[i]);
-                        shBSum = shBSum + VectorSingle(g_NwbSurfelShB[i]);
-                    }
                     NwbSurfelWriteSurfelResult(
                         constants, surfelIndex, g_NwbSurfelSlotSampleCount[slot],
                         rayCount, updateGuide, shRSum, shGSum, shBSum, guideOutStart, pool, guidePool
@@ -800,17 +810,20 @@ void NwbSurfelTraceDispatch<T : INwbGiTraceBackend>(
             GroupMemoryBarrierWithGroupSync();
 #else
             if(lane < 16u){
-                VectorSingle r = VectorSingle(g_NwbSurfelShR[lane]);
-                VectorSingle g = VectorSingle(g_NwbSurfelShG[lane]);
-                VectorSingle b = VectorSingle(g_NwbSurfelShB[lane]);
+                VectorSingle r = VectorSingle(0.0f);
+                VectorSingle g = VectorSingle(0.0f);
+                VectorSingle b = VectorSingle(0.0f);
+                NwbSurfelLoadPackedSh(lane, r, g, b);
                 [loop] for(u32 i = lane + 16u; i < rayCount; i += 16u){
-                    r = r + VectorSingle(g_NwbSurfelShR[i]);
-                    g = g + VectorSingle(g_NwbSurfelShG[i]);
-                    b = b + VectorSingle(g_NwbSurfelShB[i]);
+                    VectorSingle ir = VectorSingle(0.0f);
+                    VectorSingle ig = VectorSingle(0.0f);
+                    VectorSingle ib = VectorSingle(0.0f);
+                    NwbSurfelLoadPackedSh(i, ir, ig, ib);
+                    r = r + ir;
+                    g = g + ig;
+                    b = b + ib;
                 }
-                g_NwbSurfelShR[lane] = r.xyzw;
-                g_NwbSurfelShG[lane] = g.xyzw;
-                g_NwbSurfelShB[lane] = b.xyzw;
+                NwbSurfelStorePackedSh(lane, r.xyzw, g.xyzw, b.xyzw);
             }
             if(updateGuide && lane < s_ShaderSurfelGuideBinCount)
                 g_NwbSurfelGuideUpdated[lane] = NwbSurfelComputeUpdatedGuideBin(lane, obsStart, rayCount, guideBase);
@@ -822,9 +835,13 @@ void NwbSurfelTraceDispatch<T : INwbGiTraceBackend>(
                 VectorSingle shBSum = VectorSingle(0.0f);
                 const u32 reduceCount = Min(rayCount, 16u);
                 [loop] for(u32 i = 0u; i < reduceCount; ++i){
-                    shRSum = shRSum + VectorSingle(g_NwbSurfelShR[i]);
-                    shGSum = shGSum + VectorSingle(g_NwbSurfelShG[i]);
-                    shBSum = shBSum + VectorSingle(g_NwbSurfelShB[i]);
+                    VectorSingle itemR = VectorSingle(0.0f);
+                    VectorSingle itemG = VectorSingle(0.0f);
+                    VectorSingle itemB = VectorSingle(0.0f);
+                    NwbSurfelLoadPackedSh(i, itemR, itemG, itemB);
+                    shRSum = shRSum + itemR;
+                    shGSum = shGSum + itemG;
+                    shBSum = shBSum + itemB;
                 }
                 NwbSurfelWriteSurfelResult(
                     constants, surfelIndex, g_NwbSurfelSlotSampleCount[slot],

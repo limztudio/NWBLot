@@ -238,11 +238,28 @@ NwbCsgRayClosedWindows NwbCsgRayResolveClosedWindows(
 #endif
 
 #if NWB_CSG_RAY_HARDWARE
-NwbCsgRayResolution NwbCsgRayResolveBoundaryWithCrossings(
+NwbCsgRayResolution NwbCsgRayResolveBoundaryWithCrossingsShared(
     const GpuAccelStruct tlas,
+    const u32 contextSlot,
+    const u32 materialSlot,
+#if NWB_CSG_RAY_RETAINED_POSE
+    const u32 instanceHeapSlot,
+#endif
+    const u32 instanceIndex,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 maximum,
+#if NWB_CSG_RAY_OPTICAL_REUSE
+    const b8 requestCertificate,
+#endif
+    mut Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings,
+    mut u32 crossingCount,
+    mut b8 closedCrossingsReady,
+    mut RayQuery<RAY_FLAG_NONE> sharedQuery
+){
 #else
 NwbCsgRayResolution NwbCsgRayResolveBoundaryWithCrossings<const u32 StackSize>(
-#endif
     mut Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings,
     mut u32 crossingCount,
     mut b8 closedCrossingsReady,
@@ -260,6 +277,7 @@ NwbCsgRayResolution NwbCsgRayResolveBoundaryWithCrossings<const u32 StackSize>(
     , const b8 requestCertificate
 #endif
 ){
+#endif
     NwbCsgRayResolution result;
     const u32x4u range = NwbCsgRayReceiverRange(contextSlot, instanceIndex);
     result.boundary.failure = NwbCsgRayValidateReceiverRange(contextSlot, range);
@@ -306,7 +324,7 @@ NwbCsgRayResolution NwbCsgRayResolveBoundaryWithCrossings<const u32 StackSize>(
         crossingCount = 0u;
         const b8 allClosed = (range.z & s_ShaderCsgRayReceiverAllClosed) != 0u;
 #if NWB_CSG_RAY_HARDWARE
-        const NwbCsgRayCollection collection = NwbCsgRayCollectCrossingsHw(
+        const NwbCsgRayCollection collection = NwbCsgRayCollectCrossingsHwShared<NwbCsgRayNearestOpenVisitor>(
             tlas,
             contextSlot,
             materialSlot,
@@ -325,7 +343,8 @@ NwbCsgRayResolution NwbCsgRayResolveBoundaryWithCrossings<const u32 StackSize>(
             cutCount,
             crossings,
             crossingCount,
-            openVisitor
+            openVisitor,
+            sharedQuery
         );
 #else
         const NwbCsgRayCollection collection = NwbCsgRayCollectCrossingsSw<StackSize, NwbCsgRayNearestOpenVisitor>(
@@ -367,6 +386,50 @@ NwbCsgRayResolution NwbCsgRayResolveBoundaryWithCrossings<const u32 StackSize>(
 #endif
     return result;
 }
+
+#if NWB_CSG_RAY_HARDWARE
+NwbCsgRayResolution NwbCsgRayResolveBoundaryWithCrossings(
+    const GpuAccelStruct tlas,
+    mut Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings,
+    mut u32 crossingCount,
+    mut b8 closedCrossingsReady,
+    const u32 contextSlot,
+    const u32 materialSlot,
+#if NWB_CSG_RAY_RETAINED_POSE
+    const u32 instanceHeapSlot,
+#endif
+    const u32 instanceIndex,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 maximum
+#if NWB_CSG_RAY_OPTICAL_REUSE
+    , const b8 requestCertificate
+#endif
+){
+    RayQuery<RAY_FLAG_NONE> sharedQuery;
+    return NwbCsgRayResolveBoundaryWithCrossingsShared(
+        tlas,
+        contextSlot,
+        materialSlot,
+#if NWB_CSG_RAY_RETAINED_POSE
+        instanceHeapSlot,
+#endif
+        instanceIndex,
+        origin,
+        direction,
+        minimum,
+        maximum,
+#if NWB_CSG_RAY_OPTICAL_REUSE
+        requestCertificate,
+#endif
+        crossings,
+        crossingCount,
+        closedCrossingsReady,
+        sharedQuery
+    );
+}
+#endif
 
 #if NWB_CSG_RAY_HARDWARE
 NwbCsgRayResolution NwbCsgRayResolveBoundary(

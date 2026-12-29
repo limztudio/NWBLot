@@ -152,7 +152,7 @@ void NwbSwShadowEvalInstanceCuts(
                 VectorSingle interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
                 u32 evalStatus = s_CsgIntervalResultUnhandled;
                 if((cutFlags & (s_ShaderCsgCutterFlagExactBox | s_ShaderCsgCutterFlagExactSphere | s_ShaderCsgCutterFlagExactCapsule)) != 0u){
-                    evalStatus = NwbCsgTryBuiltInAnalyticInterval(origin, direction, cutter, interval);
+                    evalStatus = NwbCsgTryBuiltInAnalyticIntervalClipped(origin, direction, cutter, clipMin, clipMax, interval);
                 }
                 else{
                     VectorSingle obbInterval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);

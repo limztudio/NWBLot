@@ -64,23 +64,25 @@ NwbRayTraceGeometryHit NwbOpticalNextCsgBoundary(
     const f32 maximum,
     mut Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings,
     mut u32 crossingCount,
-    mut b8 closedCrossingsReady
+    mut b8 closedCrossingsReady,
+    mut RayQuery<RAY_FLAG_NONE> sharedQuery
 ){
-    const NwbCsgRayResolution resolution = NwbCsgRayResolveBoundaryWithCrossings(
+    const NwbCsgRayResolution resolution = NwbCsgRayResolveBoundaryWithCrossingsShared(
         tlas,
-        crossings,
-        crossingCount,
-        closedCrossingsReady,
         config.csgContext.slot,
         config.instanceMaterials.slot,
         instance,
         origin,
         direction,
         minimum,
-        maximum
+        maximum,
 #if NWB_CSG_RAY_OPTICAL_REUSE
-        , false
+        false,
 #endif
+        crossings,
+        crossingCount,
+        closedCrossingsReady,
+        sharedQuery
     );
     NwbRayTraceGeometryHit geometry = NwbRayTraceCsgBoundaryGeometry(config.csgContext.slot, config.instanceMaterials.slot, instance, origin, direction, minimum, maximum, resolution.boundary);
     geometry.physicalQueries = resolution.physicalQueries;
@@ -490,7 +492,8 @@ b8 NwbOpticalBootstrap(
                 bootstrapDistance,
                 csgCrossings,
                 crossingCount,
-                closedCrossingsReady
+                closedCrossingsReady,
+                sharedQuery
             );
             result.physicalQueries += geometry.physicalQueries;
             if(geometry.failure != 0u){

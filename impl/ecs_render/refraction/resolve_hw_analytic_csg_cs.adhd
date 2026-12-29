@@ -73,28 +73,35 @@ class RefractionResolveHwAnalyticCsgPipeline{
             packed = streamState.packedPixel;
             const u32x2u pixel = NwbUnpackU16x2(packed);
             if(pixel.x < width && pixel.y < height){
-                NwbRefractionEntry entry;
-                if(NwbRefractionLoadStreamOrCachedEntry(view, materialContext, refractionDepth, refractionNormalIor, refractionInstance, refractionTintCoverage, width, height, pixel, streamState, entry)){
-                    const VectorHalf resolved = NwbRefractionResolveHardware(
-                        tlas,
-                        view,
-                        view.slot,
-                        materialContext,
-                        width,
-                        height,
-                        flags,
-                        certifiedInstanceIndex,
-                        pixel,
-                        entry,
-                        streamState,
-                        outWords,
-                        outcome
-                    );
-                    if(outcome == s_ShaderRefractionOutcomeResolved)
-                        outputImage.storeUniform(pixel, f32x4(cast<f32>(resolved.x), cast<f32>(resolved.y), cast<f32>(resolved.z), cast<f32>(resolved.w)));
+                if(streamState.mode != s_ShaderRefractionStreamModeCsg || !streamState.assocValid){
+                    NwbRefractionPackStreamStateWords(streamState, outWords);
+                    outcome = s_ShaderRefractionOutcomeDeferNextCsg;
                 }
                 else{
-                    outputImage.storeUniform(pixel, f32x4(0.0f));
+                    NwbRefractionEntry entry;
+                    if(NwbRefractionLoadStreamOrCachedEntry(view, materialContext, refractionDepth, refractionNormalIor, refractionInstance, refractionTintCoverage, width, height, pixel, streamState, entry)){
+                        const VectorHalf resolved = NwbRefractionResolveHardware(
+                            tlas,
+                            view,
+                            view.slot,
+                            materialContext,
+                            refractionTintCoverage,
+                            width,
+                            height,
+                            flags,
+                            certifiedInstanceIndex,
+                            pixel,
+                            entry,
+                            streamState,
+                            outWords,
+                            outcome
+                        );
+                        if(outcome == s_ShaderRefractionOutcomeResolved)
+                            outputImage.storeUniform(pixel, f32x4(cast<f32>(resolved.x), cast<f32>(resolved.y), cast<f32>(resolved.z), cast<f32>(resolved.w)));
+                    }
+                    else{
+                        outputImage.storeUniform(pixel, f32x4(0.0f));
+                    }
                 }
             }
         }
@@ -120,3 +127,4 @@ class RefractionResolveHwAnalyticCsgPipeline{
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

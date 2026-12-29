@@ -44,6 +44,7 @@ const u32 s_ShaderCsgRemovedIntervalOverflowFlag = 2u;
 const u32 s_ShaderCsgRemovedIntervalReceiverSpanAmbiguousFlag = 4u;
 const u32 s_ShaderCsgRemovedIntervalReceiverSpanOverflowFlag = 8u;
 const u32 s_ShaderCsgRemovedIntervalReceiverEventOverflowFlag = 16u;
+const u32 s_ShaderCsgRemovedIntervalAnyBackCapVisibleFlag = 32u;
 
 const u32 s_ShaderCsgIntervalDispatchPushConstantByteSize = 48u;
 

@@ -233,7 +233,7 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
         allClosed
         && cuts.cutCount >= 1u
 #if !NWB_CSG_STREAM_SINGLE_CUTTER
-        && !cuts.hasCutterSeamTie
+        && !cuts.hasSeamTie()
 #endif
         && !outsideRoot
         && !originZeroWinding
@@ -256,7 +256,7 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
             if(cuts.cut0.x > minBound && cuts.cut0.x < maxBound){
                 outBoundary.hit = true;
                 outBoundary.primitive = s_ShaderCsgRayInvalidIndex;
-                outBoundary.cutter = cuts.cut0Near;
+                outBoundary.cutter = cuts.getCut0Near();
                 outBoundary.distance = cuts.cut0.x;
                 outBoundary.frontFace = false;
 #if NWB_CSG_STREAM_CAP_CLEAR_TRACKING
@@ -275,9 +275,9 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
                 outBoundary.hit = true;
                 outBoundary.primitive = s_ShaderCsgRayInvalidIndex;
 #if NWB_CSG_STREAM_SINGLE_CUTTER
-                outBoundary.cutter = cuts.cut0Near;
+                outBoundary.cutter = cuts.getCut0Near();
 #else
-                outBoundary.cutter = cuts.cut0Far;
+                outBoundary.cutter = cuts.getCut0Far();
 #endif
                 outBoundary.distance = cuts.cut0.y;
                 outBoundary.frontFace = true;
@@ -298,7 +298,7 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
                 if(cuts.cut1.x > minBound && cuts.cut1.x < maxBound){
                     outBoundary.hit = true;
                     outBoundary.primitive = s_ShaderCsgRayInvalidIndex;
-                    outBoundary.cutter = cuts.cut1Near;
+                    outBoundary.cutter = cuts.getCut1Near();
                     outBoundary.distance = cuts.cut1.x;
                     outBoundary.frontFace = false;
 #if NWB_CSG_STREAM_CAP_CLEAR_TRACKING
@@ -310,7 +310,7 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
                 if(cuts.cut1.x < minimum - capWinEps && cuts.cut1.y > minBound && cuts.cut1.y < maxBound){
                     outBoundary.hit = true;
                     outBoundary.primitive = s_ShaderCsgRayInvalidIndex;
-                    outBoundary.cutter = cuts.cut1Far;
+                    outBoundary.cutter = cuts.getCut1Far();
                     outBoundary.distance = cuts.cut1.y;
                     outBoundary.frontFace = true;
 #if NWB_CSG_STREAM_CAP_CLEAR_TRACKING
@@ -390,8 +390,7 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
     const VectorSingle o3Cap = VectorSingle(origin.xyz, 0.0f);
     const f32 oMaxCap = Max(Max(Abs(o3Cap.x), Abs(o3Cap.y)), Abs(o3Cap.z));
     const f32 capNearTol = Max(4.0e-6f, 16.0f * s_FloatEpsilon * Max(1.0f, oMaxCap + Max(Abs(ray.TMax), 1.0f)));
-    b8 triNearCut0Near = false;
-    b8 triNearCut0Far = false;
+    u32 triNearCutMask = 0u;
 #endif
 
     NwbCsgRayStreamingState state;
@@ -405,9 +404,9 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
 #if NWB_CSG_STREAM_CAP_CLEAR_TRACKING
         if(isTransparent && cuts.cutCount == 1u){
             if(Abs(t - cuts.cut0.x) <= capNearTol)
-                triNearCut0Near = true;
+                triNearCutMask |= 1u;
             if(Abs(t - cuts.cut0.y) <= capNearTol)
-                triNearCut0Far = true;
+                triNearCutMask |= 2u;
         }
 #endif
         if(noCutsFast){
@@ -478,9 +477,9 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader(
         const b8 minCovers = ray.TMin <= segment.x || outBoundary.distance - ray.TMin > capNearTol;
         const b8 maxCovers = ray.TMax >= segment.y || ray.TMax - outBoundary.distance > capNearTol;
         if(minCovers && maxCovers){
-            if(outBoundary.distance == cuts.cut0.x && !triNearCut0Near)
+            if(outBoundary.distance == cuts.cut0.x && (triNearCutMask & 1u) == 0u)
                 outCapBoundaryClear = true;
-            else if(outBoundary.distance == cuts.cut0.y && !triNearCut0Far)
+            else if(outBoundary.distance == cuts.cut0.y && (triNearCutMask & 2u) == 0u)
                 outCapBoundaryClear = true;
         }
     }

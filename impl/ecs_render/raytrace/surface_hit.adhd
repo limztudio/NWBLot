@@ -159,7 +159,8 @@ NwbRayTraceGeometryHit NwbRayTraceCsgFallbackFromFastHit(
     const f32 minDistance,
     const f32 maxDistance,
     const u32 preferredPriorityInstance,
-    out b8 outKeptFastClosest
+    out b8 outKeptFastClosest,
+    mut RayQuery<RAY_FLAG_NONE> sharedQuery
 ){
     NwbRayTraceGeometryHit hit;
     b8 needOrdinaryQuery = false;
@@ -190,7 +191,8 @@ NwbRayTraceGeometryHit NwbRayTraceCsgFallbackFromFastHit(
         needOrdinaryQuery,
         preferredPriorityInstance,
         hit,
-        outKeptFastClosest
+        outKeptFastClosest,
+        sharedQuery
     );
     return hit;
 }
@@ -219,7 +221,8 @@ NwbRayTraceGeometryHit NwbRayTraceClosestGeometryHit(
             return fastClosest;
     }
     b8 unusedKeptFast = false;
-    return NwbRayTraceCsgFallbackFromFastHit(tlas, csgContextSlot, csgMaterialSlot, csgHeader, fastValid, fastClosest, origin, direction, minDistance, maxDistance, s_ShaderCsgRayInvalidIndex, unusedKeptFast);
+    RayQuery<RAY_FLAG_NONE> sharedQuery;
+    return NwbRayTraceCsgFallbackFromFastHit(tlas, csgContextSlot, csgMaterialSlot, csgHeader, fastValid, fastClosest, origin, direction, minDistance, maxDistance, s_ShaderCsgRayInvalidIndex, unusedKeptFast, sharedQuery);
 #else
     return NwbRayTraceClosestOrdinaryGeometryHit(tlas, origin, direction, minDistance, maxDistance);
 #endif
@@ -245,5 +248,4 @@ NwbRayTraceSurfaceHit NwbRayTraceClosestSurfaceHit(
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 

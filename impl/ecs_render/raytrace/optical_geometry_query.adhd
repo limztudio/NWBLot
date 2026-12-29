@@ -272,61 +272,39 @@ b8 NwbOpticalQueryClosestSurfaceHit(
                     const f32 pad = Max(hitTol, s_ShaderCsgBoundsEpsilon);
                     if(NwbCsgRayPointOutsideTransparentCutter(NWB_OPT_CSG_HDR, o3, pad) && NwbCsgRayPointOutsideOpaqueReceivers(NWB_OPT_CSG_HDR, o3, pad)){
                         const VectorSingle hitPos = o3 + d3 * fastClosest.distance;
-                        if(!hitIsTrans){
-                            if(!hitIsCsg || NwbCsgRayPointOutsideOpaqueCutter(NWB_OPT_CSG_HDR, hitPos, pad)){
-                                certified = true;
-                            }
-#if !NWB_OPTICAL_CSG_FAST || NWB_OPTICAL_CSG_CERT_ONLY
-                            else if(fastClosest.instance < NWB_OPT_CSG_HDR.instanceCount){
-                                const u32x4u hitRange = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, NWB_OPT_CSG_HDR, fastClosest.instance);
-                                if((hitRange.z & s_ShaderCsgRayReceiverUnsupported) == 0u && hitRange.x <= NWB_OPT_CSG_HDR.cutterCount && hitRange.y <= NWB_OPT_CSG_HDR.cutterCount - hitRange.x){
-                                    const f32 cutEps = pad + s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(fastClosest.distance), s_CsgRayDistanceMagnitudeMin);
-                                    b8 clearCut = true;
-                                    [loop] for(u32 ci = 0u; ci < hitRange.y; ++ci){
-                                        const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, NWB_OPT_CSG_HDR, hitRange.x + ci);
-                                        VectorSingle cInt = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-                                        if(NwbCsgTryFastCutterObbInterval(origin, direction, cutter, cInt) != s_CsgIntervalResultOk || (cInt.y > cInt.x && fastClosest.distance >= cInt.x - cutEps && fastClosest.distance <= cInt.y + cutEps)){
-                                            clearCut = false;
-                                            break;
-                                        }
-                                    }
-                                    if(clearCut)
-                                        certified = true;
-                                }
-                            }
-#endif
+                        b8 outsideClassCutter = !hitIsCsg;
+                        if(hitIsCsg){
+                            if(hitIsTrans)
+                                outsideClassCutter = NwbCsgRayPointOutsideTransparentCutter(NWB_OPT_CSG_HDR, hitPos, pad);
+                            else
+                                outsideClassCutter = NwbCsgRayPointOutsideOpaqueCutter(NWB_OPT_CSG_HDR, hitPos, pad);
                         }
-                        else{
-                            if(NwbCsgRayPointOutsideTransparentCutter(NWB_OPT_CSG_HDR, hitPos, pad)){
-                                certified = true;
-#if NWB_OPTICAL_CSG_FAST
-                                outHitClearOfCutters = true;
-#endif
-                            }
+                        if(outsideClassCutter){
+                            certified = true;
+                        }
 #if !NWB_OPTICAL_CSG_FAST || NWB_OPTICAL_CSG_CERT_ONLY
-                            else if(hitIsCsg && fastClosest.instance < NWB_OPT_CSG_HDR.instanceCount){
-                                const u32x4u hitRange = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, NWB_OPT_CSG_HDR, fastClosest.instance);
-                                if((hitRange.z & s_ShaderCsgRayReceiverUnsupported) == 0u && hitRange.x <= NWB_OPT_CSG_HDR.cutterCount && hitRange.y <= NWB_OPT_CSG_HDR.cutterCount - hitRange.x){
-                                    const f32 cutEps = pad + s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(fastClosest.distance), s_CsgRayDistanceMagnitudeMin);
-                                    b8 clearCut = true;
-                                    [loop] for(u32 ci = 0u; ci < hitRange.y; ++ci){
-                                        const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, NWB_OPT_CSG_HDR, hitRange.x + ci);
-                                        VectorSingle cInt = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-                                        if(NwbCsgTryFastCutterObbInterval(origin, direction, cutter, cInt) != s_CsgIntervalResultOk || (cInt.y > cInt.x && fastClosest.distance >= cInt.x - cutEps && fastClosest.distance <= cInt.y + cutEps)){
-                                            clearCut = false;
-                                            break;
-                                        }
-                                    }
-                                    if(clearCut){
-                                        certified = true;
-#if NWB_OPTICAL_CSG_FAST
-                                        outHitClearOfCutters = true;
-#endif
+                        else if(fastClosest.instance < NWB_OPT_CSG_HDR.instanceCount){
+                            const u32x4u hitRange = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, NWB_OPT_CSG_HDR, fastClosest.instance);
+                            if((hitRange.z & s_ShaderCsgRayReceiverUnsupported) == 0u && hitRange.x <= NWB_OPT_CSG_HDR.cutterCount && hitRange.y <= NWB_OPT_CSG_HDR.cutterCount - hitRange.x){
+                                const f32 cutEps = pad + s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(fastClosest.distance), s_CsgRayDistanceMagnitudeMin);
+                                b8 clearCut = true;
+                                [loop] for(u32 ci = 0u; ci < hitRange.y; ++ci){
+                                    const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, NWB_OPT_CSG_HDR, hitRange.x + ci);
+                                    VectorSingle cInt = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+                                    if(NwbCsgTryFastCutterObbInterval(origin, direction, cutter, cInt) != s_CsgIntervalResultOk || (cInt.y > cInt.x && fastClosest.distance >= cInt.x - cutEps && fastClosest.distance <= cInt.y + cutEps)){
+                                        clearCut = false;
+                                        break;
                                     }
                                 }
+                                if(clearCut)
+                                    certified = true;
                             }
-#endif
                         }
+#endif
+#if NWB_OPTICAL_CSG_FAST
+                        if(certified && hitIsTrans)
+                            outHitClearOfCutters = true;
+#endif
                     }
                 }
             }
@@ -873,7 +851,7 @@ b8 NwbOpticalQueryClosestSurfaceHit(
                 }
                 if(!NwbOpticalConsumeQuery(config, result))
                     return false;
-                const NwbRayTraceGeometryHit geometry = NwbRayTraceCsgGeometryHitWithCrossings(
+                const NwbRayTraceGeometryHit geometry = NwbRayTraceCsgGeometryHitWithCrossingsShared(
                     tlas,
                     csgContextSlot,
                     config.instanceMaterials.slot,
@@ -885,7 +863,8 @@ b8 NwbOpticalQueryClosestSurfaceHit(
 #if NWB_CSG_RAY_OPTICAL_REUSE
                     true,
 #endif
-                    csgCrossings
+                    csgCrossings,
+                    sharedQuery
                 );
                 result.physicalQueries += geometry.physicalQueries;
                 if(geometry.hit){
@@ -1123,7 +1102,7 @@ b8 NwbOpticalQueryCheckBoundary(
             [loop] for(u32 check = 0u; check < 2u; ++check){
                 if(!NwbOpticalConsumeQuery(config, result))
                     return false;
-                const NwbRayTraceGeometryHit geometry = NwbOpticalNextCsgBoundary(tlas, config, instance, o3, d3, boundaryMinimum, ray.TMax, csgCrossings, crossingCount, closedCrossingsReady);
+                const NwbRayTraceGeometryHit geometry = NwbOpticalNextCsgBoundary(tlas, config, instance, o3, d3, boundaryMinimum, ray.TMax, csgCrossings, crossingCount, closedCrossingsReady, sharedQuery);
                 result.physicalQueries += geometry.physicalQueries;
                 if(geometry.failure != 0u || (geometry.hit && (check != 0u || instance != hit.instance || geometry.primitive != hit.primitive || geometry.cutter != hit.cutter))){
                     result.termination = s_ShaderOpticalTerminationAmbiguous;

@@ -1619,15 +1619,35 @@ b8 NwbCsgRayLoadCutUnion(
     for(u32 index = 0u; index < range.y; ++index){
         const u32 cutterIndex = range.x + index;
         const NwbCsgCutter cutter = NwbCsgRayLoadCutter(contextSlot, cutterIndex);
+#if NWB_CSG_BUILTIN_ANALYTIC_ONLY
+        VectorSingle singleInterval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+        if(NwbCsgTryBuiltInAnalyticInterval(origin, direction, cutter, singleInterval) != s_CsgIntervalResultOk)
+            return false;
+        if(singleInterval.y <= singleInterval.x || singleInterval.y <= 0.0f)
+            continue;
+        if(cutCount == s_ShaderCsgRayCutArrayCapacity){
+            cutCount = NwbCsgRayCompactCutUnion(cuts, cutCount);
+            if(cutCount == s_ShaderCsgRayCutArrayCapacity)
+                return false;
+        }
+        NwbCsgRayCutInterval cut;
+        cut.nearCutter = cutterIndex;
+        cut.farCutter = cutterIndex;
+        cut.distance = f32x2u(singleInterval.x, singleInterval.y);
+        u32 destination = cutCount;
+        while(destination > 0u && cuts[destination - 1u].distance.x > cut.distance.x){
+            cuts[destination] = cuts[destination - 1u];
+            --destination;
+        }
+        cuts[destination] = cut;
+        ++cutCount;
+#else
         Array<f32x2u, s_ShaderCsgMaxIntervalsPerCutter> resolvedIntervals;
         u32 resolvedCount = 0u;
         const u32 status = NwbCsgAnalyticCutterIntervals(cutter, origin, direction, resolvedIntervals, resolvedCount);
         if(status == s_CsgIntervalResultInvalid)
             return false;
         if(status != s_CsgIntervalResultOk){
-#if NWB_CSG_BUILTIN_ANALYTIC_ONLY
-            return false;
-#else
             if(!windowDependent){
                 if(!NwbCsgRaySearchRange(instance, root, origin, direction, minimum, maximum, searchRange))
                     searchRange = VectorSingle(0.0f);
@@ -1635,7 +1655,6 @@ b8 NwbCsgRayLoadCutUnion(
             }
             if(!NwbCsgResolveSdfCutterIntervals(cutter, origin, direction, searchRange.x, searchRange.y, resolvedIntervals, resolvedCount))
                 return false;
-#endif
         }
 
         for(u32 intervalIndex = 0u; intervalIndex < resolvedCount; ++intervalIndex){
@@ -1659,6 +1678,7 @@ b8 NwbCsgRayLoadCutUnion(
             cuts[destination] = cut;
             ++cutCount;
         }
+#endif
     }
 
     if(cutCount > 1u)

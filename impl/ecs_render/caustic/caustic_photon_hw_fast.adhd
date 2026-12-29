@@ -215,8 +215,9 @@ void NwbCausticFastTracePhoton(
         return;
     }
 #if NWB_RT_CSG_ENABLED
-    const b8 hit0IsCsg = (hit0Flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
-    const f32 hit0Tol = s_OpticsPositionToleranceScale * Max(NwbOpticsPositionUncertainty(origin), NwbOpticsPositionUncertainty(hitWorldPos));
+    b8 segHitIsCsg = (hit0Flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
+    b8 segHitIsTrans = true;
+    f32 segTol = s_OpticsPositionToleranceScale * Max(NwbOpticsPositionUncertainty(origin), NwbOpticsPositionUncertainty(hitWorldPos));
 #endif
     b8 isRefractive = true;
     if(needsBackwardCheck){
@@ -239,14 +240,6 @@ void NwbCausticFastTracePhoton(
         queryCount = 2u;
 
     [loop] for(u32 bounce = 0u; bounce < s_CausticMaxBounces; ++bounce){
-#if NWB_RT_CSG_ENABLED
-        if(bounce == 0u){
-            if(!NwbCsgRayHitCertifiedForClass(slots.csgContext.slot, g_NwbCsgRayLdsHeader, origin, direction, 0.0f, hitT, hit0Tol, hit0IsCsg, true)){
-                outDefer = true;
-                return;
-            }
-        }
-#endif
         if(bounce > 0u){
             if(NwbCausticFluxBelowThreshold(flux))
                 return;
@@ -281,25 +274,27 @@ void NwbCausticFastTracePhoton(
             const u32 segHitFlags = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot)[hitInstance].flags;
             isRefractive = (segHitFlags & s_ShaderRtInstanceMaterialFlagRefractive) != 0u;
 #if NWB_RT_CSG_ENABLED
-            const b8 segHitIsCsg = (segHitFlags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
-            const b8 segHitIsTrans = (segHitFlags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
-            f32 segTol = 0.0f;
+            segHitIsCsg = (segHitFlags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
+            segHitIsTrans = (segHitFlags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
+            segTol = 0.0f;
             if(isRefractive)
                 segTol = s_OpticsPositionToleranceScale * Max(NwbOpticsPositionUncertainty(origin), NwbOpticsPositionUncertainty(hitWorldPos));
-            if(medium.inside){
-                const f32 checkT = hitT + Max(segTol, s_ShaderCsgBoundsEpsilon);
-                f32 segCutEntry = 0.0f;
-                if(NwbCsgRayInsideCutsPossible(g_NwbCsgRayLdsHeader, origin, direction, 0.0f, checkT, segCutEntry)){
-                    outDefer = true;
-                    return;
-                }
-            }
-            else if(!NwbCsgRayHitCertifiedForClass(slots.csgContext.slot, g_NwbCsgRayLdsHeader, origin, direction, 0.0f, hitT, segTol, segHitIsCsg, segHitIsTrans)){
+#endif
+        }
+#if NWB_RT_CSG_ENABLED
+        if(medium.inside){
+            const f32 checkT = hitT + Max(segTol, s_ShaderCsgBoundsEpsilon);
+            f32 segCutEntry = 0.0f;
+            if(NwbCsgRayInsideCutsPossible(g_NwbCsgRayLdsHeader, origin, direction, 0.0f, checkT, segCutEntry)){
                 outDefer = true;
                 return;
             }
-#endif
         }
+        else if(!NwbCsgRayHitCertifiedForClass(slots.csgContext.slot, g_NwbCsgRayLdsHeader, origin, direction, 0.0f, hitT, segTol, segHitIsCsg, segHitIsTrans)){
+            outDefer = true;
+            return;
+        }
+#endif
 
         if(!NwbCausticFastContinueSegment(physicalOrigin, hitWorldPos, isRefractive, medium, flux, outSplat))
             return;

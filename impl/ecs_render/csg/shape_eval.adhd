@@ -96,16 +96,119 @@ u32 NwbCsgTryExactCapsuleInterval(const VectorSingle rayOrigin, const VectorSing
     return NwbCsgAnalyticCapsule(o3, d3, radius, halfHeight, interval);
 }
 
-u32 NwbCsgTryBuiltInAnalyticInterval(const VectorSingle rayOrigin, const VectorSingle rayDirection, const NwbCsgCutter cutter, mut VectorSingle interval){
-    const u32 flags = NwbUnpackU16Hi(cutter.localHalfExtentsZFlags);
-    if((flags & s_ShaderCsgCutterFlagExactBox) != 0u)
-        return NwbCsgTryExactBoxInterval(rayOrigin, rayDirection, cutter, interval);
-    if((flags & s_ShaderCsgCutterFlagExactSphere) != 0u)
-        return NwbCsgTryExactSphereInterval(rayOrigin, rayDirection, cutter, interval);
-    if((flags & s_ShaderCsgCutterFlagExactCapsule) != 0u)
-        return NwbCsgTryExactCapsuleInterval(rayOrigin, rayDirection, cutter, interval);
+u32 NwbCsgTryBuiltInAnalyticIntervalClipped(
+    const VectorSingle rayOrigin,
+    const VectorSingle rayDirection,
+    const NwbCsgCutter cutter,
+    const f32 clipMin,
+    const f32 clipMax,
+    mut VectorSingle interval
+){
     interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-    return s_CsgIntervalResultUnhandled;
+    const u32 flags = NwbUnpackU16Hi(cutter.localHalfExtentsZFlags);
+    const u32 builtInMask = s_ShaderCsgCutterFlagExactBox | s_ShaderCsgCutterFlagExactSphere | s_ShaderCsgCutterFlagExactCapsule;
+    if((flags & builtInMask) == 0u)
+        return s_CsgIntervalResultUnhandled;
+
+    const VectorSingle param0 = VectorSingle(cutter.parameter0);
+    const VectorSingle origin = VectorSingle(NwbCsgTransformWorldToShape(rayOrigin, cutter).xyz, 0.0f);
+    const VectorSingle direction = VectorSingle(NwbCsgTransformWorldVectorToShape(rayDirection, cutter).xyz, 0.0f);
+    const b8 isBox = (flags & s_ShaderCsgCutterFlagExactBox) != 0u;
+    const b8 isSphere = !isBox && (flags & s_ShaderCsgCutterFlagExactSphere) != 0u;
+    VectorSingle he3 = VectorSingle(param0.xyz, 0.0f);
+    if(isSphere)
+        he3 = VectorSingle(param0.x, param0.x, param0.x, 0.0f);
+    else if(!isBox)
+        he3 = VectorSingle(param0.x, param0.y + param0.x, param0.x, 0.0f);
+
+    const VectorSingle zero = VectorSingle(0.0f);
+    const VectorSingle maxVal = VectorSingle(s_FloatMax);
+    const f32 dirDot = Dot(direction.xyz, direction.xyz);
+    u32 dimsNonNeg = cast<u32>(All(he3.xyz >= zero.xyz));
+    if(!isBox && !isSphere)
+        dimsNonNeg = cast<u32>(param0.x >= 0.0f) & cast<u32>(param0.y >= 0.0f);
+    const u32 validInputs = cast<u32>(All(Abs(param0) <= maxVal))
+        & cast<u32>(All(Abs(origin).xyz <= maxVal.xyz))
+        & cast<u32>(All(Abs(direction).xyz <= maxVal.xyz))
+        & cast<u32>(dirDot > 0.0f)
+        & dimsNonNeg;
+    if(validInputs == 0u)
+        return s_CsgIntervalResultInvalid;
+
+    VectorSingle slabHe = he3;
+    if(!isBox)
+        slabHe = he3 * (1.0f + 8.0f * s_FloatEpsilon) + VectorSingle(8.0f * s_FloatEpsilon);
+    const VectorSingle parallelTest = Select(direction == zero, Abs(origin), zero);
+    if(Any(parallelTest.xyz > slabHe.xyz))
+        return s_CsgIntervalResultOk;
+
+    const VectorSingle divisor = Select(direction == zero, VectorSingle(1.0f), direction);
+    const VectorSingle first = (-slabHe - origin) / divisor;
+    const VectorSingle second = (slabHe - origin) / divisor;
+    const VectorSingle absFirst = Select(direction == zero, zero, Abs(first));
+    const VectorSingle absSecond = Select(direction == zero, zero, Abs(second));
+    const u32 slabsFinite = cast<u32>(All(absFirst.xyz <= maxVal.xyz))
+        & cast<u32>(All(absSecond.xyz <= maxVal.xyz));
+    const f32 unbounded = AsFloat(s_FloatMaxBits);
+    if(slabsFinite == 0u){
+        if(isBox)
+            return s_CsgIntervalResultInvalid;
+    }
+    else{
+        const VectorSingle lower = Select(direction == zero, VectorSingle(-unbounded), Min(first, second));
+        const VectorSingle upper = Select(direction == zero, VectorSingle(unbounded), Max(first, second));
+        const f32 boxEntry = Max(-unbounded, Max(lower.x, Max(lower.y, lower.z)));
+        const f32 boxExit = Min(unbounded, Min(upper.x, Min(upper.y, upper.z)));
+        if(isBox){
+            interval = VectorSingle(boxEntry, boxExit, 0.0f, 0.0f);
+            return s_CsgIntervalResultOk;
+        }
+        if(boxExit < boxEntry || boxExit < clipMin || boxEntry > clipMax)
+            return s_CsgIntervalResultOk;
+    }
+
+    const f32 radius = param0.x;
+    const f32 rSq = radius * radius;
+    if(isSphere){
+        if(!NwbCsgAnalyticQuadratic(dirDot, Dot(origin.xyz, direction.xyz), Dot(origin.xyz, origin.xyz) - rSq, interval))
+            return s_CsgIntervalResultInvalid;
+        return s_CsgIntervalResultOk;
+    }
+
+    const f32 halfHeight = param0.y;
+    [loop] for(u32 capIdx = 0u; capIdx < 2u; ++capIdx){
+        f32 yShift = halfHeight;
+        if(capIdx != 0u)
+            yShift = -halfHeight;
+        const VectorSingle capOrig = VectorSingle(origin.x, origin.y + yShift, origin.z, 0.0f);
+        VectorSingle capInt = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+        if(!NwbCsgAnalyticQuadratic(dirDot, Dot(capOrig.xyz, direction.xyz), Dot(capOrig.xyz, capOrig.xyz) - rSq, capInt))
+            return s_CsgIntervalResultInvalid;
+        NwbCsgAnalyticUnionConvexPart(capInt, interval);
+    }
+    const VectorSingle oXz = VectorSingle(origin.x, origin.z, 0.0f, 0.0f);
+    const VectorSingle dXz = VectorSingle(direction.x, direction.z, 0.0f, 0.0f);
+    const f32 radialSpeed = LengthSq(dXz.xy);
+    const f32 oRadialSq = LengthSq(oXz.xy);
+    VectorSingle cylinder = VectorSingle(-unbounded, unbounded, 0.0f, 0.0f);
+    if(radialSpeed == 0.0f){
+        if(oRadialSq > radius * radius)
+            cylinder = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+    }
+    else if(!NwbCsgAnalyticQuadratic(radialSpeed, Dot(oXz.xy, dXz.xy), oRadialSq - radius * radius, cylinder))
+        return s_CsgIntervalResultInvalid;
+    if(cylinder.y > cylinder.x){
+        if(direction.y == 0.0f && Abs(origin.y) > halfHeight)
+            cylinder = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+        else if(!NwbCsgAnalyticSlab(origin.y, direction.y, halfHeight, cylinder))
+            return s_CsgIntervalResultInvalid;
+    }
+    NwbCsgAnalyticUnionConvexPart(cylinder, interval);
+    return s_CsgIntervalResultOk;
+}
+
+u32 NwbCsgTryBuiltInAnalyticInterval(const VectorSingle rayOrigin, const VectorSingle rayDirection, const NwbCsgCutter cutter, mut VectorSingle interval){
+    return NwbCsgTryBuiltInAnalyticIntervalClipped(rayOrigin, rayDirection, cutter, -s_FloatMax, s_FloatMax, interval);
 }
 
 b8 NwbCsgShapeNormalToWorldCapNormal(const VectorSingle shapeNormal, const NwbCsgCutter cutter, mut VectorSingle normal){
@@ -192,10 +295,7 @@ VectorSingle NwbCsgFlippedCutterWorldNormal(const VectorSingle worldPosition, co
 #endif
 #endif
 
-b8 NwbCsgBuiltInCutterCapNormal(const NwbCsgCutter cutter, const VectorSingle worldPosition, mut VectorSingle normal){
-    const u32 flags = NwbUnpackU16Hi(cutter.localHalfExtentsZFlags);
-    if((flags & s_ShaderCsgCutterFlagExactBox) != 0u)
-        return NwbCsgExactBoxCapNormal(cutter, worldPosition, normal);
+b8 NwbCsgBuiltInNonBoxCutterCapNormal(const u32 flags, const NwbCsgCutter cutter, const VectorSingle worldPosition, mut VectorSingle normal){
     normal = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
     const VectorSingle shapePosition = NwbCsgTransformWorldToShape(worldPosition, cutter);
     if((flags & s_ShaderCsgCutterFlagExactSphere) != 0u){
@@ -209,6 +309,13 @@ b8 NwbCsgBuiltInCutterCapNormal(const NwbCsgCutter cutter, const VectorSingle wo
         return NwbCsgShapeNormalToWorldCapNormal(shapeNormal, cutter, normal);
     }
     return false;
+}
+
+b8 NwbCsgBuiltInCutterCapNormal(const NwbCsgCutter cutter, const VectorSingle worldPosition, mut VectorSingle normal){
+    const u32 flags = NwbUnpackU16Hi(cutter.localHalfExtentsZFlags);
+    if((flags & s_ShaderCsgCutterFlagExactBox) != 0u)
+        return NwbCsgExactBoxCapNormal(cutter, worldPosition, normal);
+    return NwbCsgBuiltInNonBoxCutterCapNormal(flags, cutter, worldPosition, normal);
 }
 
 b8 NwbCsgCutterCapNormal(const NwbCsgCutter cutter, const VectorSingle worldPosition, mut VectorSingle normal){
@@ -240,6 +347,16 @@ b8 NwbCsgCutterNormalUnique(const NwbCsgCutter cutter, const VectorSingle worldP
     return NwbCsgShapeNormalUnique(cutter.shapeType, worldPosition, cutter);
 #else
     return false;
+#endif
+}
+
+u32 NwbCsgTryAnalyticCutterIntervalClipped(const VectorSingle rayOrigin, const VectorSingle rayDirection, const NwbCsgCutter cutter, const f32 clipMin, const f32 clipMax, mut VectorSingle interval){
+#if NWB_CSG_BUILTIN_ANALYTIC_ONLY
+    return NwbCsgTryBuiltInAnalyticIntervalClipped(rayOrigin, rayDirection, cutter, clipMin, clipMax, interval);
+#elif NWB_CSG_EXACT_BOX_ONLY
+    return NwbCsgTryExactBoxInterval(rayOrigin, rayDirection, cutter, interval);
+#else
+    return NwbCsgTryAnalyticCutterInterval(rayOrigin, rayDirection, cutter, interval);
 #endif
 }
 

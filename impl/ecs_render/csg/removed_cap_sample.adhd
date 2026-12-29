@@ -34,11 +34,11 @@ NwbCsgRemovedCapSample NwbCsgSampleRemovedCapAtPixelWithDims(
     if(pixel.x >= dims.x || pixel.y >= dims.y)
         return result;
 
-    const u32 rawCount = removedIntervalCount.loadUniform(u32x3u(pixel.x, pixel.y, 0u)).x;
-    if(rawCount == 0u)
+    const u32x2u rawCountFlags = removedIntervalCount.loadUniform(u32x3u(pixel.x, pixel.y, 0u));
+    if(rawCountFlags.x == 0u || (rawCountFlags.y & s_ShaderCsgRemovedIntervalAnyBackCapVisibleFlag) == 0u)
         return result;
 
-    const u32 count = Min(rawCount, Min(dims.z, s_ShaderCsgRemovedIntervalLayerCount));
+    const u32 count = Min(rawCountFlags.x, Min(dims.z, s_ShaderCsgRemovedIntervalLayerCount));
     [loop] for(u32 index = 0u; index < count; ++index){
 
         const u32x3u texel = u32x3u(pixel.x, pixel.y, index);

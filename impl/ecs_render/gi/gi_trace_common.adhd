@@ -73,7 +73,7 @@ VectorHalf NwbGiShadeHit<T : INwbGiTraceBackend>(
     mut b8 outShadowNonCsgClear
 #endif
 ){
-    VectorHalf irradiance = VectorHalf(0.0h);
+    VectorSingle irradiance = VectorSingle(0.0f);
 #if NWB_GI_CSG_FAST || NWB_GI_CSG_STREAM
     outAmbiguous = false;
     outShadowNonCsgClear = false;
@@ -87,33 +87,36 @@ VectorHalf NwbGiShadeHit<T : INwbGiTraceBackend>(
 
     const VectorSingle hitWorldPos = VectorSingle(hit.worldPos, 0.0f);
     const u32 lightCount = Min(NwbSceneLightCount(sceneShading), s_ShaderMaxSceneLights);
-    f16 bestNdotl = 0.0h;
+    f32 bestNdotl = 0.0f;
     VectorSingle dominantLightDir = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-    NwbSceneLight dominantLight;
+    b8 dominantIsPoint = false;
+    f32x3u dominantLightPos = f32x3u(0.0f);
     u32 dominantLightIndex = s_ShaderGiInvalidLightIndex;
     [loop] for(u32 i = 0u; i < lightCount; ++i){
-        const NwbSceneLight light = lights[i];
+        const NwbSceneLight light = lights.loadUniform(i);
         VectorSingle lightVector = VectorSingle(0.0f);
         VectorHalf lightRadiance = VectorHalf(0.0h);
         NwbSceneResolveLight(light, hitWorldPos, lightVector, lightRadiance);
         if(All(VectorHalf(lightRadiance.xyz, 0.0h) <= VectorHalf(0.0h)))
             continue;
-        const f16 ndotl = cast<f16>(Max(Dot(facingNormal.xyz, lightVector.xyz), 0.0f));
-        irradiance = irradiance + VectorHalf((lightRadiance * ndotl).xyz, 0.0h);
+        const f32 ndotl = Dot(facingNormal.xyz, lightVector.xyz);
+        if(ndotl <= 0.0f)
+            continue;
+        irradiance = irradiance + VectorSingle(cast<f32>(lightRadiance.x), cast<f32>(lightRadiance.y), cast<f32>(lightRadiance.z), 0.0f) * ndotl;
         if(ndotl > bestNdotl){
             bestNdotl = ndotl;
             dominantLightDir = lightVector;
-            dominantLight = light;
+            dominantIsPoint = light.params.y >= s_SceneLightTypeDirectionalMax;
+            dominantLightPos = VectorSingle(light.position).xyz;
             dominantLightIndex = i;
         }
     }
 
-    if(dominantLightIndex != s_ShaderGiInvalidLightIndex && bestNdotl > 0.0h){
+    if(dominantLightIndex != s_ShaderGiInvalidLightIndex && bestNdotl > 0.0f){
         const VectorSingle shadowOrigin = hitWorldPos + facingNormal * s_ShaderGiTraceRayMinDistance;
         f32 shadowMaximum = s_ShaderGiTraceRayMaxDistance;
-        if(dominantLight.params.y >= s_SceneLightTypeDirectionalMax){
-            const VectorSingle lightPosition = VectorSingle(dominantLight.position);
-            const VectorSingle toLight = VectorSingle(lightPosition.xyz, 0.0f) - shadowOrigin;
+        if(dominantIsPoint){
+            const VectorSingle toLight = VectorSingle(dominantLightPos, 0.0f) - shadowOrigin;
             const f32 dist = Length(toLight.xyz);
             shadowMaximum = Min(shadowMaximum, dist - s_ShaderGiTraceRayMinDistance);
             if(dist > 0.0f)
@@ -130,11 +133,12 @@ VectorHalf NwbGiShadeHit<T : INwbGiTraceBackend>(
         const b8 occluded = shadowMaximum > s_ShaderGiTraceRayMinDistance && backend.traceOccluded(materialSlots, shadowOrigin, dominantLightDir, s_ShaderGiTraceRayMinDistance, shadowMaximum, counter);
 #endif
         if(occluded)
-            irradiance = VectorHalf(0.0h);
+            irradiance = VectorSingle(0.0f);
     }
 
     const VectorHalf albedo = VectorHalf(hit.albedo.x, hit.albedo.y, hit.albedo.z, 0.0h);
-    return VectorHalf((irradiance * albedo).xyz, 0.0h);
+    const VectorHalf irradHalf = VectorHalf(cast<f16>(irradiance.x), cast<f16>(irradiance.y), cast<f16>(irradiance.z), 0.0h);
+    return VectorHalf((irradHalf * albedo).xyz, 0.0h);
 }
 
 

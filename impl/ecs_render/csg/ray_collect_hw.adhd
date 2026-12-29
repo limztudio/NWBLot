@@ -21,7 +21,7 @@ b8 NwbCsgRayPrepareHardwareRay(const u32 contextSlot, const u32 materialSlot, co
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NwbCsgRayCollection NwbCsgRayCollectCrossingsHw<T : NwbCsgRayOpenVisitor>(
+NwbCsgRayCollection NwbCsgRayCollectCrossingsHwShared<T : NwbCsgRayOpenVisitor>(
     const GpuAccelStruct tlas,
     const u32 contextSlot,
     const u32 materialSlot,
@@ -40,7 +40,8 @@ NwbCsgRayCollection NwbCsgRayCollectCrossingsHw<T : NwbCsgRayOpenVisitor>(
     const u32 cutCount,
     mut Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings,
     mut u32 crossingCount,
-    mut T openVisitor
+    mut T openVisitor,
+    mut RayQuery<RAY_FLAG_NONE> query
 ){
     NwbCsgRayCollection result;
     RayDesc ray;
@@ -68,7 +69,6 @@ NwbCsgRayCollection NwbCsgRayCollectCrossingsHw<T : NwbCsgRayOpenVisitor>(
     if((NwbHeapRtInstanceMaterials(materialSlot).loadUniform(instanceIndex).flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u)
         csgMask = s_ShaderRtCsgTransparentInstanceMask;
 
-    RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> query;
     query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, csgMask, ray);
     ++result.physicalQueries;
     while(query.Proceed()){
@@ -105,6 +105,52 @@ NwbCsgRayCollection NwbCsgRayCollectCrossingsHw<T : NwbCsgRayOpenVisitor>(
         }
     }
     return result;
+}
+
+NwbCsgRayCollection NwbCsgRayCollectCrossingsHw<T : NwbCsgRayOpenVisitor>(
+    const GpuAccelStruct tlas,
+    const u32 contextSlot,
+    const u32 materialSlot,
+#if NWB_CSG_RAY_RETAINED_POSE
+    const u32 instanceHeapSlot,
+#endif
+    const VectorSingle segment,
+    const u32 instanceIndex,
+    const u32 membershipOffset,
+    const b8 allClosed,
+    const VectorSingle worldOrigin,
+    const VectorSingle worldDirection,
+    const f32 minimum,
+    const f32 maximum,
+    const Array<NwbCsgRayCutInterval, s_ShaderCsgRayCutArrayCapacity> cuts,
+    const u32 cutCount,
+    mut Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings,
+    mut u32 crossingCount,
+    mut T openVisitor
+){
+    RayQuery<RAY_FLAG_NONE> query;
+    return NwbCsgRayCollectCrossingsHwShared<T>(
+        tlas,
+        contextSlot,
+        materialSlot,
+#if NWB_CSG_RAY_RETAINED_POSE
+        instanceHeapSlot,
+#endif
+        segment,
+        instanceIndex,
+        membershipOffset,
+        allClosed,
+        worldOrigin,
+        worldDirection,
+        minimum,
+        maximum,
+        cuts,
+        cutCount,
+        crossings,
+        crossingCount,
+        openVisitor,
+        query
+    );
 }
 
 

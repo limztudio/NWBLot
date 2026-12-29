@@ -50,7 +50,7 @@ void NwbOpticalPopulateDeferredResume(
     const u32 preStepQueryBudgetUnits,
     const f32 preStepDistance,
     const b8 preStepTransparentPath,
-    const VectorHalf preStepThroughput,
+    const u32x2u preStepPackedThroughput,
     const VectorSingle origin,
     const VectorSingle physicalOrigin,
     const VectorSingle direction,
@@ -84,6 +84,7 @@ void NwbOpticalPopulateDeferredResume(
     else
         result.resumeContinuationUncertainty = continuationUncertainty;
 #endif
+    const VectorHalf preStepThroughput = NwbUnpackHalf4Half(preStepPackedThroughput);
     result.resumeThroughput = f16x4(preStepThroughput.x, preStepThroughput.y, preStepThroughput.z, 0.0h);
     if(NwbOpticalMediaCount(media) == 1u){
         const NwbOpticalMedium firstMed = NwbOpticalMediaFirstEntry(media);
@@ -175,7 +176,7 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
     }
 #endif
 
-    VectorHalf throughput = VectorHalf(1.0h, 1.0h, 1.0h, 0.0h);
+    u32x2u packedThroughput = u32x2u(s_HalfOneBits | (s_HalfOneBits << s_HalfBitCount), s_HalfOneBits);
     f32 minDistance = config.minDistance;
     f32 continuationUncertainty = 0.0f;
     u32 startStep = 0u;
@@ -192,7 +193,7 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
         result.queryBudgetUnits = resume.queryBudgetUnits;
         result.tirCount = resume.tirCount;
         result.transparentPath = resume.transparentPath;
-        throughput = VectorHalf(resume.throughput);
+        packedThroughput = NwbPackHalf4Half(VectorHalf(resume.throughput));
         if(resume.step == 0u){
             minDistance = resume.continuationUncertainty;
             continuationUncertainty = 0.0f;
@@ -230,7 +231,7 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
         const u32 preStepQueryBudgetUnits = result.queryBudgetUnits - 1u;
         const f32 preStepDistance = result.distance;
         const b8 preStepTransparentPath = result.transparentPath;
-        const VectorHalf preStepThroughput = throughput;
+        const u32x2u preStepThroughput = packedThroughput;
 #endif
 
         NwbRayTraceSurfaceHit hit;
@@ -299,7 +300,7 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
                 result.termination = s_ShaderOpticalTerminationRange;
                 return result;
             }
-            const VectorHalf updatedRadiance = VectorHalf(result.radiance) + throughput * provider.environmentRadiance(direction);
+            const VectorHalf updatedRadiance = VectorHalf(result.radiance) + NwbUnpackHalf4Half(packedThroughput) * provider.environmentRadiance(direction);
             result.radiance = f16x4(updatedRadiance.x, updatedRadiance.y, updatedRadiance.z, 0.0h);
             result.termination = s_ShaderOpticalTerminationMissOutside;
             return result;
@@ -338,8 +339,10 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
 
         result.distance += segmentDistance;
         const NwbOpticalMedium incidentMedium = NwbOpticalDominantMedium(media);
-        if(NwbOpticalMediaCount(media) != 0u)
-            throughput = throughput * NwbDielectricBeerTransmission(VectorHalf(incidentMedium.absorption), segmentDistance);
+        if(NwbOpticalMediaCount(media) != 0u){
+            const VectorHalf nextThroughput = NwbUnpackHalf4Half(packedThroughput) * NwbDielectricBeerTransmission(VectorHalf(incidentMedium.absorption), segmentDistance);
+            packedThroughput = NwbPackHalf4Half(VectorHalf(nextThroughput.x, nextThroughput.y, nextThroughput.z, 0.0h));
+        }
 
         NwbOpticalInstance optical;
         if(!exterior && !NwbOpticalReadInstance(config, hit.instance, optical, result))
@@ -363,12 +366,13 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
             result.shadePrimitive = hit.primitive;
             result.shadeBarycentrics = closestGeometry.barycentrics;
             result.shadeCapNormal = hitGeomNormal3.xyz;
-            result.shadeThroughput = f16x4(throughput.x, throughput.y, throughput.z, 0.0h);
+            const VectorHalf shadeThroughput = NwbUnpackHalf4Half(packedThroughput);
+            result.shadeThroughput = f16x4(shadeThroughput.x, shadeThroughput.y, shadeThroughput.z, 0.0h);
             result.termination = s_ShaderOpticalTerminationOpaque;
             return result;
 #else
             hit.surface = NwbOpticalEvaluateHitSurface(config, hitPos3, direction, closestGeometry);
-            const VectorHalf updatedRadiance = VectorHalf(result.radiance) + throughput * provider.surfaceRadiance(hit, VectorSingle((-direction).xyz, 0.0f));
+            const VectorHalf updatedRadiance = VectorHalf(result.radiance) + NwbUnpackHalf4Half(packedThroughput) * provider.surfaceRadiance(hit, VectorSingle((-direction).xyz, 0.0f));
             result.radiance = f16x4(updatedRadiance.x, updatedRadiance.y, updatedRadiance.z, 0.0h);
             result.termination = s_ShaderOpticalTerminationOpaque;
             return result;
@@ -442,7 +446,7 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
 #if NWB_OPTICAL_DEFERRED_SHADE
                 if(result.shadeDeferred)
                     provider.spillDeferredShade(result);
-                const VectorHalf unspecThroughput = throughput * alpha;
+                const VectorHalf unspecThroughput = NwbUnpackHalf4Half(packedThroughput) * alpha;
                 result.shadeDeferred = true;
                 result.shadePosition = hitPos3.xyz;
                 result.shadeDirection = direction.xyz;
@@ -458,11 +462,12 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
                 result.shadeCapNormal = hitGeomNormal3.xyz;
                 result.shadeThroughput = f16x4(unspecThroughput.x, unspecThroughput.y, unspecThroughput.z, 0.0h);
 #else
-                const VectorHalf updatedRadiance = VectorHalf(result.radiance) + throughput * alpha * provider.surfaceRadiance(hit, VectorSingle((-direction).xyz, 0.0f));
+                const VectorHalf updatedRadiance = VectorHalf(result.radiance) + NwbUnpackHalf4Half(packedThroughput) * alpha * provider.surfaceRadiance(hit, VectorSingle((-direction).xyz, 0.0f));
                 result.radiance = f16x4(updatedRadiance.x, updatedRadiance.y, updatedRadiance.z, 0.0h);
 #endif
             }
-            throughput = throughput * (1.0h - alpha);
+            const VectorHalf nextUnspecThroughput = NwbUnpackHalf4Half(packedThroughput) * (1.0h - alpha);
+            packedThroughput = NwbPackHalf4Half(VectorHalf(nextUnspecThroughput.x, nextUnspecThroughput.y, nextUnspecThroughput.z, 0.0h));
             if(alpha == 1.0h){
                 result.termination = s_ShaderOpticalTerminationOpaque;
                 return result;
@@ -502,7 +507,8 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
 #endif
             }
             else{
-                throughput = throughput * boundary.radianceTransmission;
+                const VectorHalf nextTransThroughput = NwbUnpackHalf4Half(packedThroughput) * boundary.radianceTransmission;
+                packedThroughput = NwbPackHalf4Half(VectorHalf(nextTransThroughput.x, nextTransThroughput.y, nextTransThroughput.z, 0.0h));
                 media = transmittedMedia;
 #if NWB_OPTICAL_CSG_CERT_ONLY
                 if(!entering && closestGeometry.cutter != s_ShaderCsgRayInvalidIndex && NwbOpticalMediaCount(transmittedMedia) == 0u){

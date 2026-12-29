@@ -26,6 +26,8 @@ class NwbRefractionStreamState{
     public u32 fastInstance = 0u;
     public f32x3u segmentOrigin = f32x3u(0.0f);
     public f32 pathLength = 0.0f;
+    public f32 entryBias = 0.0f;
+    public u32 entryIorCosinePacked = 0u;
     public f32x3u direction = f32x3u(0.0f);
     public f32 fastDistance = 0.0f;
     public u32 fastPrimitive = 0u;
@@ -79,10 +81,23 @@ class NwbRefractionOutputWords{
 
 
 void NwbRefractionPackStreamStateWords(const NwbRefractionStreamState st, out NwbRefractionOutputWords outWords){
+    u32 hiFlagsBits = NwbPackHalfHiBits(cast<f32>(st.contAtten.z));
+    u32 primaryWord = st.primaryInstance & 0x00ffffffu;
+    u32 fastWord = st.fastInstance & 0x00ffffffu;
+    u32 tailWord = NwbPackHalf2x16(cast<f32>(st.contAtten.x), cast<f32>(st.contAtten.y));
+    if(st.assocValid && !st.volumeExited){
+        hiFlagsBits = (st.entryIorCosinePacked & s_HalfBitsMask) << s_HalfBitCount;
+        const u32 cosineBits = st.entryIorCosinePacked >> s_HalfBitCount;
+        primaryWord |= (cosineBits & 0xffu) << 24u;
+        if(!st.fastHit)
+            fastWord = 0u;
+        fastWord |= ((cosineBits >> 8u) & 0xffu) << 24u;
+        tailWord = AsUInt(st.entryBias);
+    }
     u32 packedFlags = (st.mode & 3u)
         | ((st.queryIndex & 0xfu) << 6u)
         | ((st.internalBounce & 0xfu) << 10u)
-        | NwbPackHalfHiBits(cast<f32>(st.contAtten.z));
+        | hiFlagsBits;
     if(st.assocValid)
         packedFlags |= 4u;
     if(st.volumeExited)
@@ -95,14 +110,14 @@ void NwbRefractionPackStreamStateWords(const NwbRefractionStreamState st, out Nw
         packedFlags |= 16384u;
     if(st.uniqueEntryAssociated)
         packedFlags |= 32768u;
-    outWords.w0 = u32x4u(st.packedPixel, packedFlags, st.primaryInstance, st.fastInstance);
+    outWords.w0 = u32x4u(st.packedPixel, packedFlags, primaryWord, fastWord);
     outWords.w1 = u32x4u(AsUInt(st.segmentOrigin.x), AsUInt(st.segmentOrigin.y), AsUInt(st.segmentOrigin.z), AsUInt(st.pathLength));
     outWords.w2 = u32x4u(AsUInt(st.direction.x), AsUInt(st.direction.y), AsUInt(st.direction.z), AsUInt(st.fastDistance));
     outWords.w3 = u32x4u(
         st.fastPrimitive,
         AsUInt(st.fastBary.x),
         AsUInt(st.fastBary.y),
-        NwbPackHalf2x16(cast<f32>(st.contAtten.x), cast<f32>(st.contAtten.y))
+        tailWord
     );
 }
 
@@ -140,17 +155,32 @@ NwbRefractionStreamState NwbRefractionLoadStreamState(const GpuBuffer<u32> buffe
     st.uniqueEntryAssociated = (packedFlags & 32768u) != 0u;
     st.queryIndex = (packedFlags >> 6u) & 0xfu;
     st.internalBounce = (packedFlags >> 10u) & 0xfu;
-    st.primaryInstance = buffer[baseWord + 2u];
-    st.fastInstance = buffer[baseWord + 3u];
+    const u32 rawPrimary = buffer[baseWord + 2u];
+    const u32 rawFast = buffer[baseWord + 3u];
+    st.primaryInstance = rawPrimary & 0x00ffffffu;
+    st.fastInstance = rawFast & 0x00ffffffu;
+    if(!st.fastHit)
+        st.fastInstance = s_ShaderCsgRayInvalidIndex;
     st.segmentOrigin = f32x3u(AsFloat(buffer[baseWord + 4u]), AsFloat(buffer[baseWord + 5u]), AsFloat(buffer[baseWord + 6u]));
     st.pathLength = AsFloat(buffer[baseWord + 7u]);
     st.direction = f32x3u(AsFloat(buffer[baseWord + 8u]), AsFloat(buffer[baseWord + 9u]), AsFloat(buffer[baseWord + 10u]));
     st.fastDistance = AsFloat(buffer[baseWord + 11u]);
     st.fastPrimitive = buffer[baseWord + 12u];
     st.fastBary = f32x2u(AsFloat(buffer[baseWord + 13u]), AsFloat(buffer[baseWord + 14u]));
-    const VectorSingle attenXY = NwbUnpackHalf2x16(buffer[baseWord + 15u]);
-    const f32 attenZ = NwbUnpackHalfHi(packedFlags);
-    st.contAtten = f16x4(cast<f16>(attenXY.x), cast<f16>(attenXY.y), cast<f16>(attenZ), 0.0h);
+    const u32 tailWord = buffer[baseWord + 15u];
+    if(st.assocValid && !st.volumeExited){
+        st.entryBias = AsFloat(tailWord);
+        const u32 iorBits = packedFlags >> s_HalfBitCount;
+        const u32 cosineBits = (rawPrimary >> 24u) | ((rawFast >> 24u) << 8u);
+        st.entryIorCosinePacked = iorBits | (cosineBits << s_HalfBitCount);
+        st.contAtten = f16x4(0.0h);
+    }
+    else{
+        st.entryBias = st.pathLength;
+        const VectorSingle attenXY = NwbUnpackHalf2x16(tailWord);
+        const f32 attenZ = NwbUnpackHalfHi(packedFlags);
+        st.contAtten = f16x4(cast<f16>(attenXY.x), cast<f16>(attenXY.y), cast<f16>(attenZ), 0.0h);
+    }
     return st;
 }
 

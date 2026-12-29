@@ -28,9 +28,13 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#if NWB_GI_CSG_FAST || NWB_GI_CSG_STREAM
+#if NWB_GI_CSG_FAST
+const u32 s_GiSwActiveMeshStackSize = 22u;
+const u32 s_GiSwSharedSceneStackSize = 6u;
+const u32 s_GiSwSharedGroupSize = 64u;
+#elif NWB_GI_CSG_STREAM
 const u32 s_GiSwActiveMeshStackSize = 24u;
-const u32 s_GiSwSharedSceneStackSize = 10u;
+const u32 s_GiSwSharedSceneStackSize = 6u;
 const u32 s_GiSwSharedGroupSize = 64u;
 #else
 const u32 s_GiSwActiveMeshStackSize = s_ShaderGiSwMeshStackSize;
@@ -500,16 +504,8 @@ void NwbGiSwInstanceClosest(
 ){
     if(s_GiSwActiveMeshStackSize == 0u)
         return;
-    const NwbRtMaterialPtrView materialPtrs = NwbRtLoadMaterialPtrs(slots.instanceMaterial.slot, instanceIndex);
-#if NWB_GI_CSG_ENABLED
-    if(csgCutPossible && (materialPtrs.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u){
-        const NwbGiGeometryHit geometry = NwbGiCsgGeometryHit(slots.csgContext.slot, slots.instanceMaterial.slot, instanceIndex, worldOrigin, worldDirection, minimum, closest.distance, counterBuffer);
-        if(geometry.hit)
-            closest = geometry;
-        return;
-    }
-#elif NWB_GI_CSG_STREAM
-    if(csgCutPossible && (materialPtrs.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u){
+#if NWB_GI_CSG_STREAM
+    if(csgCutPossible && (slots.instanceMaterial.loadUniform(instanceIndex).flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u){
         NwbCsgRayBoundary boundary;
         const u32 streamStatus = NwbCsgRayTryResolveBoundaryStreamingSwFromHeaderLds(slots.csgContext.slot, g_NwbGiSwCsgHeader, slots.instanceMaterial.slot, instanceIndex, lane, worldOrigin, worldDirection, minimum, closest.distance, false, canKeepFastHit, fastHintT, boundary);
         if(streamStatus == 2u){
@@ -546,6 +542,15 @@ void NwbGiSwInstanceClosest(
                 closest.primitive = boundary.primitive;
             }
         }
+        return;
+    }
+#endif
+    const NwbRtMaterialPtrView materialPtrs = NwbRtLoadMaterialPtrs(slots.instanceMaterial.slot, instanceIndex);
+#if NWB_GI_CSG_ENABLED
+    if(csgCutPossible && (materialPtrs.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u){
+        const NwbGiGeometryHit geometry = NwbGiCsgGeometryHit(slots.csgContext.slot, slots.instanceMaterial.slot, instanceIndex, worldOrigin, worldDirection, minimum, closest.distance, counterBuffer);
+        if(geometry.hit)
+            closest = geometry;
         return;
     }
 #endif

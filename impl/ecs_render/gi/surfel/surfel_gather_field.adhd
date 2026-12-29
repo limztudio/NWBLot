@@ -40,13 +40,15 @@ b8 NwbSurfelGatherField<const b8 boundedByPoolCapacity>(
     const f32 radius = Max(constants.defaultRadius, s_ShaderSurfelRadiusMin);
     const f32 radiusSq = radius * radius;
     const f32 invRadius = 1.0f / radius;
-    const f16 invFullConf = cast<f16>(1.0f / s_ShaderSurfelGatherFullConfidenceSampleCount);
+    const f32 invFullConfF = 1.0f / s_ShaderSurfelGatherFullConfidenceSampleCount;
     const VectorSingle normal3 = VectorSingle(normal.xyz, 0.0f);
-    const VectorHalf shBasis = NwbSurfelShReconstructionBasis(VectorHalf(cast<f16>(normal3.x), cast<f16>(normal3.y), cast<f16>(normal3.z), 0.0h));
+    const f32 y1Scale = s_ShaderSurfelShY1Scale * s_ShaderSurfelShL1CosineReconstructionScale;
+    const VectorSingle shBasis = VectorSingle(s_ShaderSurfelShY00Scale, y1Scale * normal3.y, y1Scale * normal3.z, y1Scale * normal3.x);
     const VectorSingle biasedPosition = VectorSingle(worldPosition.xyz, 0.0f) + normal3 * normalBias;
+    const GpuBuffer<u32x4u> rawPool = GpuBuffer<u32x4u>(pool.slot);
 
-    VectorHalf irradianceSum = VectorHalf(0.0h);
-    f16 totalWeight = 0.0h;
+    VectorSingle irradianceSum = VectorSingle(0.0f);
+    f32 totalWeight = 0.0f;
     const i32x3u baseCell = NwbSurfelCellCoordInv(biasedPosition, invCellSize);
     const i32x3u radiusMinCell = NwbSurfelCellCoordInv(biasedPosition - VectorSingle(radius, radius, radius, 0.0f), invCellSize);
     const i32x3u radiusMaxCell = NwbSurfelCellCoordInv(biasedPosition + VectorSingle(radius, radius, radius, 0.0f), invCellSize);
@@ -87,26 +89,39 @@ b8 NwbSurfelGatherField<const b8 boundedByPoolCapacity>(
                 u32 id = cellHead.loadUniform(bucket);
                 u32 walk = 0u;
                 [loop] while(NwbSurfelGatherFieldIndexValid<boundedByPoolCapacity>(id, poolCapacity) && walk < s_ShaderSurfelMaxWalk){
-                    const NwbSurfel surfel = pool.loadUniform(id);
-                    const u32 nextInCell = surfel.nextInCell;
-                    const u32 sampleState = surfel.sampleState;
-                    const u32 sampleCount = NwbSurfelSampleCount(sampleState);
-                    if(NwbSurfelIsAlive(sampleState) && sampleCount != 0u && NwbSurfelSameCell(surfel.cell, cell)){
-                        const VectorSingle delta = biasedPosition - VectorSingle(surfel.position, 0.0f);
+                    const u32 vecBase = id * 4u;
+                    const u32x4u w0 = rawPool[vecBase + 0u];
+                    const u32x4u w1 = rawPool[vecBase + 1u];
+                    const u32 nextInCell = w0.w;
+                    const i32x3u surfelCell = i32x3u(cast<i32>(w1.x), cast<i32>(w1.y), cast<i32>(w1.z));
+                    if(NwbSurfelSameCell(surfelCell, cell)){
+                        const VectorSingle delta = biasedPosition - VectorSingle(AsFloat(w0.x), AsFloat(w0.y), AsFloat(w0.z), 0.0f);
                         const f32 distSq = Dot(delta.xyz, delta.xyz);
                         if(distSq < radiusSq){
-                            const VectorSingle surfelNormal = NwbUnpackOctNormalSnorm16(surfel.packedNormal);
-                            const f16 normalWeight = cast<f16>(Saturate(Dot(normal3.xyz, surfelNormal.xyz)));
-                            if(normalWeight > 0.0h){
-                                const f16 distanceWeight = cast<f16>(Saturate(1.0f - Sqrt(distSq) * invRadius));
-                                const f16 confidence = Saturate(cast<f16>(sampleCount) * invFullConf);
-                                const f16 weight = normalWeight * distanceWeight * confidence;
-                                if(weight > 0.0h){
-                                    const VectorHalf shR = NwbUnpackHalf4Half(surfel.shR);
-                                    const VectorHalf shG = NwbUnpackHalf4Half(surfel.shG);
-                                    const VectorHalf shB = NwbUnpackHalf4Half(surfel.shB);
-                                    irradianceSum = irradianceSum + VectorHalf((NwbSurfelShReconstructWithScaledBasis(shR, shG, shB, shBasis) * weight).xyz, 0.0h);
-                                    totalWeight = totalWeight + weight;
+                            const VectorSingle surfelNormal = NwbUnpackOctNormalSnorm16(w1.w);
+                            const f32 normalWeight = Saturate(Dot(normal3.xyz, surfelNormal.xyz));
+                            if(normalWeight > 0.0f){
+                                const u32x4u w2 = rawPool[vecBase + 2u];
+                                const u32 sampleState = w2.x;
+                                const u32 sampleCount = NwbSurfelSampleCount(sampleState);
+                                if(NwbSurfelIsAlive(sampleState) && sampleCount != 0u){
+                                    const f32 distanceWeight = Saturate(1.0f - Sqrt(distSq) * invRadius);
+                                    const f32 confidence = Saturate(cast<f32>(sampleCount) * invFullConfF);
+                                    const f32 weight = normalWeight * distanceWeight * confidence;
+                                    if(weight > 0.0f){
+                                        const u32x4u w3 = rawPool[vecBase + 3u];
+                                        const VectorSingle shR = NwbUnpackHalf4(u32x2u(w2.z, w2.w));
+                                        const VectorSingle shG = NwbUnpackHalf4(u32x2u(w3.x, w3.y));
+                                        const VectorSingle shB = NwbUnpackHalf4(u32x2u(w3.z, w3.w));
+                                        const VectorSingle rec = VectorSingle(
+                                            Max(Dot(shR, shBasis), 0.0f),
+                                            Max(Dot(shG, shBasis), 0.0f),
+                                            Max(Dot(shB, shBasis), 0.0f),
+                                            0.0f
+                                        );
+                                        irradianceSum = irradianceSum + rec * weight;
+                                        totalWeight = totalWeight + weight;
+                                    }
                                 }
                             }
                         }
@@ -118,10 +133,11 @@ b8 NwbSurfelGatherField<const b8 boundedByPoolCapacity>(
         }
     }
 
-    if(totalWeight < cast<f16>(s_ShaderSurfelGatherWeightEpsilon))
+    if(totalWeight < s_ShaderSurfelGatherWeightEpsilon)
         return false;
-    outIrradiance = VectorHalf((irradianceSum / totalWeight).xyz, 0.0h);
-    outCoverage = cast<f16>(NwbSurfelGatherCoverage(cast<f32>(totalWeight)));
+    const VectorSingle gi = irradianceSum / totalWeight;
+    outIrradiance = VectorHalf(cast<f16>(gi.x), cast<f16>(gi.y), cast<f16>(gi.z), 0.0h);
+    outCoverage = cast<f16>(NwbSurfelGatherCoverage(totalWeight));
     return true;
 }
 

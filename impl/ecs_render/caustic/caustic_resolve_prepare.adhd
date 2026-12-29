@@ -23,12 +23,11 @@ f16x4 NwbCausticPrepareSampleGeom(
     const i32 fx = Min(cast<i32>(hx) * 2, cast<i32>(params.width) - 1);
     const i32 fy = Min(cast<i32>(hy) * 2, cast<i32>(params.height) - 1);
     const i32x3u fullCoord = i32x3u(fx, fy, 0);
-    const VectorSingle worldSample = VectorSingle(worldPositionTex.loadUniform(fullCoord));
     const f32 depthValue = depthTex.loadUniform(fullCoord).x;
-    f16 validity = 1.0h;
     if(depthValue >= s_SceneBackgroundDepth)
-        validity = 0.0h;
-    return f16x4(cast<f16>(worldSample.x), cast<f16>(worldSample.y), cast<f16>(worldSample.z), validity);
+        return f16x4(0.0h, 0.0h, 0.0h, 0.0h);
+    const VectorSingle worldSample = VectorSingle(worldPositionTex.loadUniform(fullCoord));
+    return f16x4(cast<f16>(worldSample.x), cast<f16>(worldSample.y), cast<f16>(worldSample.z), 1.0h);
 }
 
 void NwbCausticResolvePrepareRun(

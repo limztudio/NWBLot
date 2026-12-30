@@ -20,7 +20,7 @@ extern class InitializerTestArguments{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class InitializerProbe : Initializerable{
+class InitializerProbe : InitializationHook{
     private u32 m_index;
 
     public InitializerProbe(const u32 index){ this.m_index = index; }

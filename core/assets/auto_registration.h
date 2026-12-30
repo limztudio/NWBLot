@@ -27,7 +27,7 @@ template<typename AssetCodecT>
     return MakeUnique<AssetCodecT>();
 }
 
-class AssetCodecAutoRegistrar final : public Core::Common::Initializerable{
+class AssetCodecAutoRegistrar final : public Core::Common::InitializationHook{
 public:
     explicit AssetCodecAutoRegistrar(AssetCodecFactory factory)
         : m_factory(factory)

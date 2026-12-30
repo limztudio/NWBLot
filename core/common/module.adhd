@@ -17,8 +17,8 @@ extern class InitializerGuard{
     b8 initialize(...);
 };
 
-[cpp_name("::NWB::Core::Common::Initializerable")]
-extern class Initializerable{
+[cpp_name("::NWB::Core::Common::InitializationHook")]
+extern class InitializationHook{
     b8 initialize();
     void finalize();
 };

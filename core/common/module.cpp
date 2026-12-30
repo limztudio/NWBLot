@@ -14,7 +14,7 @@ NWB_COMMON_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Initializerable::Initializerable(){
+InitializationHook::InitializationHook(){
     Initializer::Instance().enqueue(*this);
 }
 
@@ -28,22 +28,22 @@ Initializer& Initializer::Instance(){
 }
 
 b8 Initializer::initialize(){
-    m_initializedItemCount = 0u;
-    usize initializedItemCount = 0u;
-    ScopeExit rollback([&]()noexcept{ finalizeInitialized(initializedItemCount); });
-    for(auto& cur : m_items){
-        if(!cur.item->initialize())
+    m_initializedHookCount = 0u;
+    usize initializedHookCount = 0u;
+    ScopeExit rollback([&]()noexcept{ finalizeInitialized(initializedHookCount); });
+    for(const auto& hook : m_hooks){
+        if(!hook->initialize())
             return false;
-        ++initializedItemCount;
+        ++initializedHookCount;
     }
-    m_initializedItemCount = initializedItemCount;
+    m_initializedHookCount = initializedHookCount;
     rollback.release();
     return true;
 }
 
 void Initializer::finalize()noexcept{
-    finalizeInitialized(m_initializedItemCount);
-    m_initializedItemCount = 0u;
+    finalizeInitialized(m_initializedHookCount);
+    m_initializedHookCount = 0u;
 }
 
 b8 Initializer::acquire(){
@@ -68,14 +68,14 @@ void Initializer::release()noexcept{
         finalize();
 }
 
-void Initializer::finalizeInitialized(const usize initializedItemCount)noexcept{
-    usize itemIndex = 0u;
-    for(auto& cur : m_items){
-        if(itemIndex >= initializedItemCount)
+void Initializer::finalizeInitialized(const usize initializedHookCount)noexcept{
+    usize hookIndex = 0u;
+    for(const auto& hook : m_hooks){
+        if(hookIndex >= initializedHookCount)
             return;
 
-        cur.item->finalize();
-        ++itemIndex;
+        hook->finalize();
+        ++hookIndex;
     }
 }
 

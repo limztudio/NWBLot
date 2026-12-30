@@ -10,6 +10,7 @@
 
 #include <core/alloc/general.h>
 
+#include <global/not_null.h>
 #include <global/scope_exit.h>
 #include <global/termination.h>
 
@@ -23,15 +24,10 @@ NWB_COMMON_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-namespace CommonDetail{
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-class BaseInitializerable{
+class InitializationHook{
 public:
-    virtual ~BaseInitializerable()noexcept = default;
+    InitializationHook();
+    virtual ~InitializationHook()noexcept = default;
 
 
 public:
@@ -40,34 +36,7 @@ public:
 };
 
 
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-};
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-class Initializerable : public CommonDetail::BaseInitializerable{
-public:
-    Initializerable();
-};
-
-
-class Initializer{
-private:
-    struct InitializerItem{
-        NotNull<CommonDetail::BaseInitializerable*> item;
-
-
-    public:
-        explicit InitializerItem(CommonDetail::BaseInitializerable& value)noexcept
-            : item(MakeNotNull(&value))
-        {}
-    };
-
-
+class Initializer final{
 public:
     static Initializer& Instance();
 
@@ -75,35 +44,35 @@ public:
 private:
     Initializer()
         : m_arena(CommonArenaScope::s_InitializerArena)
-        , m_items(m_arena)
-        , m_cursor(m_items.before_begin())
+        , m_hooks(m_arena)
+        , m_tail(m_hooks.before_begin())
     {}
 
 
 public:
-    b8 initialize();
+    [[nodiscard]] b8 initialize();
     void finalize()noexcept;
     [[nodiscard]] b8 acquire();
     void release()noexcept;
 
 
 public:
-    inline void enqueue(Initializerable& item){ m_cursor = m_items.emplace_after(m_cursor, item); }
+    void enqueue(InitializationHook& hook){ m_tail = m_hooks.emplace_after(m_tail, MakeNotNull(&hook)); }
 
 
 private:
-    void finalizeInitialized(usize initializedItemCount)noexcept;
+    void finalizeInitialized(usize initializedHookCount)noexcept;
 
 
 private:
     Alloc::GlobalArena m_arena;
-    ForwardList<InitializerItem, Alloc::GlobalArena> m_items;
-    decltype(m_items)::iterator m_cursor;
-    usize m_initializedItemCount = 0;
+    ForwardList<NotNull<InitializationHook*>, Alloc::GlobalArena> m_hooks;
+    decltype(m_hooks)::iterator m_tail;
+    usize m_initializedHookCount = 0;
     usize m_activeCount = 0;
 };
 
-class InitializerGuard : NoCopy{
+class InitializerGuard final : NoCopy{
 public:
     ~InitializerGuard()noexcept{ finalize(); }
 

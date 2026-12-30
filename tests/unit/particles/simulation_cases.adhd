@@ -1,0 +1,77 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "programs.adhd"
+
+#include <tests/common/gtest_macros.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyRetiringLanePreservesEventBeforeCompaction(){
+    Array<NwbParticleGroup, 2u> groups;
+    groups[0u].lifetime = 0.25f;
+    groups[0u].destination = u32.max;
+    groups[0u].speed = 4.0f;
+    groups[1u].first = 1u;
+    groups[1u].firstId = 1u;
+    groups[1u].speed = 6.0f;
+    Array<Particle, 1u> before;
+    Array<ImpactState, 1u> priorStates;
+    Array<Particle, 1u> after;
+    Array<ImpactState, 1u> nextStates;
+    Array<Shake, 2u> hits;
+    Array<u32, 2u> counts;
+    GpuRunCpu(NwbParticleStep<ImpactState, Shake, Impact>, 2u, 0.5f, groups, before, priorStates, after, nextStates, hits, counts);
+    EXPECT_EQ(counts[0u], 1u);
+    EXPECT_EQ(counts[1u], 0u);
+    EXPECT_EQ(hits[0u].strength, 1.0f);
+    EXPECT_EQ(after[0u].id, 1u);
+    EXPECT_EQ(after[0u].position.y, 3.0f);
+    EXPECT_EQ(after[0u].step, 1u);
+}
+
+void VerifyMotionSurvivesSlotChangeWithoutRespawning(){
+    Array<NwbParticleGroup, 1u> groups;
+    groups[0u].source = 1u;
+    groups[0u].speed = 0.0f;
+    Array<Particle, 2u> before;
+    before[1u].age = 0.25f;
+    before[1u].id = 91u;
+    Array<f32, 2u> priorStates(0.0f, 4.0f);
+    Array<Particle, 1u> after;
+    Array<f32, 1u> nextStates;
+    GpuRunCpu(NwbParticleMotion<f32, Drift>, 1u, 0.25f, groups, before, priorStates, after, nextStates);
+    EXPECT_EQ(after[0u].size, 2.0f);
+    EXPECT_EQ(after[0u].id, 91u);
+    EXPECT_EQ(nextStates[0u], 4.0f);
+}
+
+void VerifySecondEmissionCannotOverwriteFirst(){
+    Array<NwbParticleGroup, 1u> groups;
+    groups[0u].firstId = 42u;
+    Array<Particle, 1u> before;
+    Array<u32, 1u> priorStates;
+    Array<Particle, 1u> after;
+    Array<u32, 1u> nextStates;
+    Array<Pulse, 1u> pulses;
+    Array<u32, 1u> counts;
+    GpuRunCpu(NwbParticleStep<u32, Pulse, Flash>, 1u, 0.5f, groups, before, priorStates, after, nextStates, pulses, counts);
+    EXPECT_EQ(counts[0u], 2u);
+    EXPECT_EQ(pulses[0u].color.x, 42.0f);
+    EXPECT_EQ(pulses[0u].color.y, 0.5f);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(Particles, RetiringLanePreservesEventBeforeCompaction, VerifyRetiringLanePreservesEventBeforeCompaction)
+NWB_ADHD_GTEST(Particles, MotionSurvivesSlotChangeWithoutRespawning, VerifyMotionSurvivesSlotChangeWithoutRespawning)
+NWB_ADHD_GTEST(Particles, SecondEmissionCannotOverwriteFirst, VerifySecondEmissionCannotOverwriteFirst)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

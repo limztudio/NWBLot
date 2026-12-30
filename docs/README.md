@@ -17,6 +17,7 @@ Start with [the project README](../readme.md) for prerequisites or [follow the T
 | Question | Guides |
 | --- | --- |
 | Where does work run? | [Execution domains](../core/task/README.md) · [CPU scheduling](cpu_task_scheduler.md) · [GPU graph and queues](../core/task/gpu/README.md) |
+| How do I write a particle effect and trigger a project event? | [Particle programs](particle_system_plan.md) |
 | Which GPU or window system did the engine select? | [Device selection](graphics_device_selection.md) · [Native services](../core/os/README.md) |
 | How does a ray get its color? | [Shader assets](../impl/assets_shader/README.md) · [Surface lighting](../impl/ecs_render/raytrace/surface_lighting.md) · [Refraction](refraction.md) · [GPU data layout](gpu_payload_packing.md) |
 | Where do I inspect a failure or memory cost? | [Logging](logger.md) · [Allocation telemetry](allocation_perf_telemetry.md) |

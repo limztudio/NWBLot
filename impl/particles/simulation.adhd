@@ -1,0 +1,126 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "program.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbParticleGroup{
+    public f32x4 origin = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
+    public f32x4 orientation = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
+    public u32 first = 0u;
+    public u32 source = u32.max;
+    public u32 destination = 0u;
+    public u32 firstId = 0u;
+    public u32 seed = 0u;
+    public f32 lifetime = 1.0f;
+    public f32 speed = 0.0f;
+    public f32 coneCos = 1.0f;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+static_assert(size_of<NwbParticleGroup>() == 64u, "Particle birth and compaction records must occupy four SIMD lanes");
+
+VectorSingle NwbParticleBirthDirection(const u32 seed, const u32 id, const f32 coneCos, const VectorSingle orientation){
+    const f32 azimuth = NwbParticleRandom(seed, id, 0u, 0u) * s_ShaderTwoPi;
+    const f32 y = 1.0f - NwbParticleRandom(seed, id, 0u, 1u) * (1.0f - coneCos);
+    const f32 radius = Sqrt(Max(0.0f, 1.0f - y * y));
+    return NwbRotateVectorByQuaternion(VectorSingle(radius * Cos(azimuth), y, radius * Sin(azimuth), 0.0f), orientation);
+}
+
+void NwbAdvanceParticle<S, E, Program : IParticleProgram<S, E>>(
+    const u32 index,
+    const f32 dt,
+    const GpuSpan<NwbParticleGroup> groups,
+    const GpuSpan<Particle> previous,
+    const GpuSpan<S> previousStates,
+    mut GpuSpan<Particle> particles,
+    mut GpuSpan<S> states,
+    mut ParticleEvents<E> events
+){
+    u32 low = 0u;
+    u32 high = cast<u32>(groups.size());
+    while(high - low > 1u){
+        const u32 middle = low + (high - low) / 2u;
+        if(groups[middle].first <= index)
+            low = middle;
+        else
+            high = middle;
+    }
+    const NwbParticleGroup group = groups[low];
+    const u32 offset = index - group.first;
+    const Program program = Program();
+    Particle p;
+    S state = S();
+    if(group.source == u32.max){
+        p.position = group.origin;
+        p.id = group.firstId + offset;
+        p.seed = group.seed;
+        p.lifetime = group.lifetime;
+        ParticleSpawn birth;
+        birth.direction = f32x4(NwbParticleBirthDirection(p.seed, p.id, group.coneCos, VectorSingle(group.orientation)));
+        birth.speed = group.speed;
+        program.spawn(p, state, birth);
+    }
+    else{
+        p = previous[group.source + offset];
+        state = previousStates[group.source + offset];
+    }
+    const f32 stepTime = Clamp(group.lifetime - p.age, 0.0f, dt);
+    p.age += stepTime;
+    if(group.destination == u32.max)
+        p.age = group.lifetime;
+    p.normalizedAge = p.age / group.lifetime;
+    program.update(p, state, stepTime, events);
+    if(group.destination != u32.max){
+        ++p.step;
+        particles[group.destination + offset] = p;
+        states[group.destination + offset] = state;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_kernel]
+void NwbParticleStep<S, E, Program : IParticleProgram<S, E>>(
+    const f32 dt,
+    const GpuSpan<NwbParticleGroup> groups,
+    const GpuSpan<Particle> previous,
+    const GpuSpan<S> previousStates,
+    out GpuSpan<Particle> particles,
+    out GpuSpan<S> states,
+    out GpuSpan<E> payloads,
+    out GpuSpan<u32> counts
+){
+    const u32 index = GpuIndex();
+    ParticleEvents<E> events;
+    NwbAdvanceParticle<S, E, Program>(index, dt, groups, previous, previousStates, particles, states, events);
+    payloads[index] = events.payload;
+    counts[index] = events.count;
+}
+
+[gpu_kernel]
+void NwbParticleMotion<S, Program : IParticleProgram<S, NoParticleEvent>>(const f32 dt, const GpuSpan<NwbParticleGroup> groups, const GpuSpan<Particle> previous, const GpuSpan<S> previousStates, out GpuSpan<Particle> particles, out GpuSpan<S> states){
+    ParticleEvents<NoParticleEvent> events;
+    NwbAdvanceParticle<S, NoParticleEvent, Program>(GpuIndex(), dt, groups, previous, previousStates, particles, states, events);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#define NWB_PARTICLE_DATA(T) static_assert(is_trivially_copyable<T>() && is_standard_layout<T>(), "Particle state and event types must be plain, fixed-size values");
+#define NWB_PARTICLE_PROGRAM(P, S, E) NWB_PARTICLE_DATA(S) NWB_PARTICLE_DATA(E) gpu_instantiate NwbParticleStep<S, E, P>;
+#define NWB_PARTICLE_MOTION(P, S) NWB_PARTICLE_DATA(S) gpu_instantiate NwbParticleMotion<S, P>;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

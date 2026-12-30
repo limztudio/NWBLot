@@ -1,0 +1,63 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/graphics/common/math.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class Particle{
+    public f32x4 position = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
+    public f32x4 color = f32x4(1.0f);
+    public f32 size = 0.1f;
+    public f32 rotation = 0.0f;
+    public f32 age = 0.0f;
+    public f32 lifetime = 1.0f;
+    public u32 id = 0u;
+    public u32 seed = 0u;
+    public u32 step = 0u;
+    public f32 normalizedAge = 0.0f;
+}
+
+class ParticleSpawn{
+    public f32x4 direction = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
+    public f32 speed = 0.0f;
+}
+
+class NoParticleEvent{
+}
+
+class ParticleEvents<E>{
+    public void emit(const E value){
+        if(this.count == 0u)
+            this.payload = value;
+        if(this.count < u32.max)
+            ++this.count;
+    }
+
+
+    public E payload;
+    public u32 count = 0u;
+}
+
+interface IParticleProgram<S, E>{
+    void spawn(mut Particle p, mut S state, const ParticleSpawn birth)const;
+    void update(mut Particle p, mut S state, const f32 dt, mut ParticleEvents<E> events)const;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+static_assert(size_of<Particle>() == 64u, "Particle storage must occupy four SIMD lanes");
+
+f32 NwbParticleRandom(const u32 seed, const u32 id, const u32 step, const u32 stream){
+    const u32 bits = NwbHashU32(NwbHashU32(seed ^ 0x9e3779b9u) ^ NwbHashU32(id) ^ NwbHashU32(step + 0x85ebca6bu) ^ NwbHashU32(stream + 0xc2b2ae35u));
+    return cast<f32>(bits >> 8u) * (1.0f / 16777216.0f);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

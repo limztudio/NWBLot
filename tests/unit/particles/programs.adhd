@@ -1,0 +1,73 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/particles/simulation.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class ImpactState{
+    public f32x4 velocity = f32x4(0.0f);
+}
+
+class Shake{
+    public u32 id = 0u;
+    public f32 strength = 0.0f;
+}
+
+class Pulse{
+    public f32x4 color = f32x4(0.0f);
+}
+
+class Impact : IParticleProgram<ImpactState, Shake>{
+    public void spawn(mut Particle p, mut ImpactState state, const ParticleSpawn birth)const override{
+        state.velocity = f32x4(VectorSingle(birth.direction) * birth.speed);
+    }
+
+    public void update(mut Particle p, mut ImpactState state, const f32 dt, mut ParticleEvents<Shake> events)const override{
+        p.position = f32x4(VectorSingle(p.position) + VectorSingle(state.velocity) * dt);
+        if(p.normalizedAge >= 1.0f){
+            Shake hit;
+            hit.id = p.id;
+            hit.strength = p.position.y;
+            events.emit(hit);
+        }
+    }
+}
+
+class Flash : IParticleProgram<u32, Pulse>{
+    public void spawn(mut Particle p, mut u32 state, const ParticleSpawn birth)const override{
+        state = p.id;
+    }
+
+    public void update(mut Particle p, mut u32 state, const f32 dt, mut ParticleEvents<Pulse> events)const override{
+        Pulse first;
+        first.color = f32x4(cast<f32>(state), p.age, p.position.y, 1.0f);
+        events.emit(first);
+        events.emit(Pulse());
+    }
+}
+
+class Drift : IParticleProgram<f32, NoParticleEvent>{
+    public void spawn(mut Particle p, mut f32 state, const ParticleSpawn birth)const override{
+        state = birth.speed;
+    }
+
+    public void update(mut Particle p, mut f32 state, const f32 dt, mut ParticleEvents<NoParticleEvent> events)const override{
+        p.size = state * p.normalizedAge;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_PARTICLE_PROGRAM(Impact, ImpactState, Shake)
+NWB_PARTICLE_PROGRAM(Flash, u32, Pulse)
+NWB_PARTICLE_MOTION(Drift, f32)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
